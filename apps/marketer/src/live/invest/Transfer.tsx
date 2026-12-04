@@ -3,15 +3,18 @@
 // Journey: direction and amount → the server's preview (both accounts before and after) → review → slide to confirm →
 // waiting inside the action → the receipt. Nothing is shown as moved before the server answered: the receipt screen
 // opens only with the server's own receipt.
-// Idempotency: the UUID is made once and stored on the phone before the request leaves. If no answer arrives the draft
-// stays and the same call repeats with the same UUID; a definite refusal (or NC409/NC403) drops it.
+// Idempotency: the UUID is made once and stored on the phone before the request leaves; a definite refusal (or
+// NC409/NC403) drops it. If no answer arrives the draft stays: the receipt is first READ by that UUID (nothing is sent);
+// if the server has it, it is shown; if not, she is asked plainly whether to run it now. An old money operation never
+// leaves the phone again without that choice.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Landmark, Sprout } from "lucide-react-native";
-import { BalanceShift, SkeletonBlock, SlideToConfirm, TransferRoute } from "@naturecare/ui";
+import { ArrowLeftRight, Landmark, Sprout } from "lucide-react-native";
+import { SkeletonBlock, SlideToConfirm, StatePanel, TransferRoute } from "@naturecare/ui";
 import { Banner, Button, Chip, Txt } from "../../design/kit";
 import { useFeedback, useKitHaptics, useNotify } from "../../design/Feedback";
+import { usePalette } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { ServerError } from "../api";
 import { confirmOnDevice } from "../authProtection";
@@ -19,9 +22,9 @@ import { vault } from "../vault";
 import { investApi } from "./api";
 import { limitedHome } from "./gate";
 import { accountName, directionShort, directionTitle, FINANCIAL_NAME, transferStatus, WALLET_NAME } from "./labels";
-import { AmountInput, DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, ReceiptPaper, rtl, TermLine, when } from "./parts";
+import { AmountInput, DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, ReceiptPaper, rtl, Shift, TermLine, useSlideLabel, when } from "./parts";
 import { usePreview } from "./preview";
-import { amountProblem, draftKey, flip, keepsDraft, lostReplyNote, movedNote, offNote, parseAmount, readDraft, writeOutcome, type PendingWrite } from "./rules";
+import { amountProblem, checkFailedNote, checkOutcome, draftIsOld, draftKey, flip, keepsDraft, localSaveNote, movedNote, offNote, parseAmount, pendingStep, readDraft, writeOutcome, type PendingWrite } from "./rules";
 import { useBackGuard, useFocused, useForeground, useInvest } from "./session";
 import type { Direction, TransferPreview, TransferReceipt } from "./types";
 
@@ -37,6 +40,8 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
   const haptic = useKitHaptics();
   const feedback = useFeedback();
   const notify = useNotify();
+  const color = usePalette();
+  const slideLabel = useSlideLabel("اسحبي لتأكيد التحويل");
   const currency = home.currency;
   // An account that is no longer eligible can only move its available money out (the server refuses the other way).
   const limited = limitedHome(home);
@@ -47,7 +52,11 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
-  const [pending, setPending] = useState<Draft | null | undefined>(undefined);
+  const [pending, setPendingDraft] = useState<Draft | null | undefined>(undefined);
+  // What is known of the pending transfer: the read-only check answered «not on the server», and it is older than a day.
+  const [absent, setAbsent] = useState(false);
+  const [old, setOld] = useState(false);
+  const setPending = useCallback((draft: Draft | null) => { setPendingDraft(draft); setAbsent(false); setOld(!!draft && draftIsOld(draft, Date.now())); }, []);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const key = draftKey(owner, "transfer");
@@ -57,7 +66,7 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
     void vault.get<unknown>(key).then((stored) => { if (current) setPending(readDraft<{ direction: Direction; amount: number }>(stored, validDraft)); })
       .catch(() => { if (current) setPending(null); });
     return () => { current = false; };
-  }, [key]);
+  }, [key, setPending]);
 
   const amount = parseAmount(raw);
   const sourceAvailable = direction === "to_invest" ? home.financial.available : home.wallet.withdrawable;
@@ -76,6 +85,17 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
     return false;
   });
 
+  const finish = (receipt: TransferReceipt, fresh: boolean) => {
+    justConfirmed.set(receipt.id, receipt);
+    changed();
+    if (!alive.current) return;
+    setPending(null);
+    if (!fresh) { nav.replace({ k: "transferReceipt", id: receipt.id }); return; }
+    setDone(true);
+    // The slide shows its done state for a beat, then the receipt takes the screen's place (Back never returns here).
+    setTimeout(() => { if (alive.current) nav.replace({ k: "transferReceipt", id: receipt.id, fresh: true }); }, 400);
+  };
+  /** `existing`: the pending transfer, sent again under its own UUID: only ever on her explicit «نفّذيها الآن». */
   async function send(existing?: Draft) {
     if (busy || done) return;
     const draft: Draft | null = existing ?? (amount != null && allowed ? { id: randomUUID(), at: Date.now(), direction, amount } : null);
@@ -85,32 +105,45 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
     if (!existing && requireVerification && !await confirmOnDevice("تأكيد التحويل الداخلي").catch(() => false)) { setError("أُلغي التحقق؛ لم يُرسل التحويل."); return; }
     setBusy(true);
     try {
-      if (!existing) { await vault.set(key, draft); setPending(null); }
+      // The draft is on the phone before the request leaves. If the phone cannot keep it, nothing is sent.
+      if (!existing) {
+        try { await vault.set(key, draft); }
+        catch { if (alive.current) setError(localSaveNote); return; }
+      }
       const receipt = await investApi.transfer(draft.id, draft.direction, draft.amount);
       await vault.remove(key).catch(() => {});
-      justConfirmed.set(receipt.id, receipt);
       notify(true);
-      changed();
-      if (!alive.current) return;
-      setPending(null); setDone(true); setBusy(false);
-      // The slide shows its done state for a beat, then the receipt takes the screen's place (Back never returns here).
-      setTimeout(() => { if (alive.current) nav.replace({ k: "transferReceipt", id: receipt.id, fresh: true }); }, 650);
+      finish(receipt, true);
     } catch (failure) {
       const known = failure instanceof ServerError ? failure : new ServerError("", false, true);
       const outcome = writeOutcome(known);
       if (!keepsDraft(outcome)) await vault.remove(key).catch(() => {});
-      notify(false);
       if (!alive.current) return;
-      setBusy(false);
+      // A lost reply is not a failure: nothing is known yet, so nothing is signalled.
       if (outcome === "lost") { setPending(draft); setStep("amount"); return; }
+      notify(false);
       setPending(null);
-      setError(outcome === "moved" ? movedNote : outcome === "off" ? offNote : known.message || "تعذّر تنفيذ التحويل.");
+      setError(outcome === "moved" ? movedNote : outcome === "off" ? (known.message || offNote) : known.message || "تعذّر تنفيذ التحويل.");
       if (outcome === "moved" || outcome === "off") { setStep("amount"); changed(); asked.again(); }
-    }
+    } finally { if (alive.current) setBusy(false); }
+  }
+  /** The read-only check of a pending transfer: its receipt by the same UUID. Nothing is sent. */
+  async function check(draft: Draft) {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      const receipt = await investApi.transferReceipt(draft.id);
+      await vault.remove(key).catch(() => {});
+      finish(receipt, false);
+    } catch (failure) {
+      const known = failure instanceof ServerError ? failure : new ServerError("", false, true);
+      if (!alive.current) return;
+      if (checkOutcome(known) === "absent") setAbsent(true); else setError(checkFailedNote);
+    } finally { if (alive.current) setBusy(false); }
   }
   async function dropPending() {
     await vault.remove(key).catch(() => {});
-    setPending(null);
+    setPending(null); setError("");
   }
 
   const accounts: [Parameters<typeof TransferRoute>[0]["accounts"][0], Parameters<typeof TransferRoute>[0]["accounts"][1]] = [
@@ -119,23 +152,19 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
   ];
 
   if (pending === undefined) return <Page><DetailSkeleton rows={3} /></Page>;
+  if (!home.features.transfers && !pending) return (
+    <Page><StatePanel testID="invest-transfer-off" icon={<ArrowLeftRight size={28} color={color.brand} strokeWidth={1.8} />} title="التحويل الداخلي غير متاح الآن"
+      body="أوقفت الإدارة التحويل بين الحسابين مؤقتاً. رصيدكِ في الحسابين محفوظ كما هو." action={<Button small variant="secondary" title="رجوع" onPress={nav.pop} />} /></Page>
+  );
   if (pending) {
     return (
-      <Page testID="invest-transfer-pending" footer={<>
-        <Button title="التحقق من التحويل وإكماله" loading={busy} onPress={() => void send(pending)} />
-        <Button variant="ghost" title="لا أريد إكماله" disabled={busy} onPress={() => void dropPending()} />
-      </>}>
-        <Banner tone="warning" animate={false} message={lostReplyNote} />
-        <Panel>
-          <Txt kind="heading" accessibilityRole="header">تحويل لم يصلنا تأكيده</Txt>
+      <Page testID="invest-transfer-pending">
+        <PendingPanel title="تحويل لم يصلنا تأكيده" state={{ busy, error, absent, old, step: pendingStep(true, absent) }}
+          onCheck={() => void check(pending)} onRun={() => void send(pending)} onDrop={() => void dropPending()}>
           <Line label="المبلغ" value={money(pending.amount, currency, hidden)} strong />
           <Line label="الاتجاه" value={directionTitle(pending.direction)} />
-          <Line label="وقت المحاولة" value={when(new Date(pending.at).toISOString())} />
-          <Divider dashed />
-          <TermLine text="التحقق يرسل العملية نفسها برقمها: إن كانت نُفِّذت يعرض إيصالها، وإن لم تصل تُنفَّذ الآن مرة واحدة فقط." />
-          <TermLine text="إن اخترتِ عدم إكماله وكان قد وصل الخادم، فسيظهر في سجل المحفظة كما هو." />
-        </Panel>
-        {!!error && <Banner tone="danger" message={error} />}
+          <Line label="وقت المحاولة" value={when(new Date(pending.at).toISOString())} ltr />
+        </PendingPanel>
       </Page>
     );
   }
@@ -145,14 +174,20 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
   const lockedFunds = direction === "to_wallet" && (home.wallet.active_principal > 0 || home.wallet.held > 0 || home.wallet.pending_deposits > 0);
   return (
     <Page testID="invest-transfer" footer={reviewing ? (
-      <SlideToConfirm testID="invest-transfer-slide" thumbTestID="invest-transfer-thumb" label="اسحبي لتأكيد التحويل" busyLabel="جارٍ تنفيذ التحويل…" doneLabel="تم التحويل"
+      <SlideToConfirm testID="invest-transfer-slide" thumbTestID="invest-transfer-thumb" label={slideLabel} busyLabel="جارٍ تنفيذ التحويل…" doneLabel="تم التحويل"
         failedLabel="لم يُنفَّذ، اسحبي مرة أخرى" accessibilityLabel={`تأكيد تحويل ${money(amount, currency)} ${directionShort(direction)}`}
         accessibilityHint="اسحبي الزر إلى اليسار أو انقري مرتين للتأكيد" busy={busy} done={done} disabled={!allowed && !busy && !done} onConfirm={() => send()} onHaptic={haptic} />
     ) : (
       <Button title="مراجعة التحويل" disabled={!allowed} onPress={() => { Keyboard.dismiss(); setError(""); setStep("review"); }}
         hint={allowed ? undefined : "اكتبي مبلغاً تسمح به المعاينة أولاً"} />
     )}>
-      {!!reason && !reviewing && <Banner tone="info" animate={false} message={reason} />}
+      {/* The server's refusal comes first, above the fold, and is announced when it arrives. */}
+      {short && (
+        <View testID="invest-transfer-refused" accessibilityLiveRegion="polite">
+          <Banner tone="warning" animate={false} message={preview.reason || "لا يمكن تنفيذ هذا التحويل الآن."} />
+        </View>
+      )}
+      {!!reason && !reviewing && !short && <Banner tone="info" animate={false} message={reason} />}
       <TransferRoute testID="invest-transfer-route" accounts={accounts} reversed={direction === "to_wallet"} busy={busy} done={done} active={focused && foreground}
         onSwap={reviewing || limited ? undefined : () => { feedback(); setDirection(flip(direction)); setError(""); }} />
       {!reviewing && (
@@ -177,8 +212,9 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
           <Txt kind="small" tone="soft">{reviewing ? "ما سيتغيّر في الحسابين" : "معاينة من الخادم"}</Txt>
           {matches ? (
             <>
-              <BalanceShift testID="invest-preview-source" label={accountName(preview.source.account)} before={money(preview.source.before, currency, hidden)} after={money(preview.source.after, currency, hidden)} tone="down" />
-              <BalanceShift testID="invest-preview-destination" label={accountName(preview.destination.account)} before={money(preview.destination.before, currency, hidden)} after={money(preview.destination.after, currency, hidden)} tone="up" />
+              <Shift testID="invest-preview-source" label={accountName(preview.source.account)} before={preview.source.before} after={preview.source.after} currency={currency} hidden={hidden} tone="down" />
+              {/* What the destination would hold is shown only for a transfer the server allows. */}
+              {preview.allowed && <Shift testID="invest-preview-destination" label={accountName(preview.destination.account)} before={preview.destination.before} after={preview.destination.after} currency={currency} hidden={hidden} tone="up" />}
               <Divider dashed />
               <Line label="الرسوم" value={preview.fee > 0 ? money(preview.fee, currency) : "بدون رسوم"} />
             </>
@@ -190,14 +226,11 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
           )}
         </Panel>
       )}
-      {short && (
-        <Banner tone="warning" animate={false} message={preview.reason || "لا يمكن تنفيذ هذا التحويل الآن."} />
-      )}
       {short && lockedFunds && (
         <Panel tone="soft" testID="invest-transfer-locked" style={{ gap: space.sm }}>
           <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>ما يمكن تحويله هو الرصيد المتاح فقط</Txt>
           <Line label="المتاح للتحويل" value={money(home.wallet.withdrawable, currency, hidden)} />
-          {home.wallet.active_principal > 0 && <Line label="رأس مال نشط" value={money(home.wallet.active_principal, currency, hidden)} note="لا يُحوَّل؛ يعود إلى المتاح مع كل تسوية." />}
+          {home.wallet.active_principal > 0 && <Line label="رأس المال النشط" value={money(home.wallet.active_principal, currency, hidden)} note="لا يُحوَّل؛ يعود إلى المتاح مع كل تسوية." />}
           {home.wallet.held > 0 && <Line label="محجوز لاكتتاب" value={money(home.wallet.held, currency, hidden)} note="لا يُحوَّل قبل تفعيل الفرصة أو إلغاء الاكتتاب." />}
           {home.wallet.pending_deposits > 0 && <Line label="إيداعات بانتظار التحقق" value={money(home.wallet.pending_deposits, currency, hidden)} note="ليست رصيداً بعد." />}
         </Panel>
@@ -218,7 +251,7 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
 
 /** The receipt of a transfer: right after the server confirmed it (`fresh`), or reopened from a statement. */
 export function TransferReceiptScreen({ id, fresh }: { id: string; fresh: boolean }) {
-  const { home, hidden, homeTitle, nav } = useInvest();
+  const { home, hidden, homeTitle, receiptOnly, nav } = useInvest();
   const [receipt, setReceipt] = useState<TransferReceipt | undefined>(() => justConfirmed.get(id));
   const [failure, setFailure] = useState<{ message: string; connection: boolean } | null>(null);
   const [loading, setLoading] = useState(!receipt);
@@ -235,7 +268,7 @@ export function TransferReceiptScreen({ id, fresh }: { id: string; fresh: boolea
   return (
     <Page testID="invest-transfer-receipt" footer={<>
       <Button title={homeTitle} onPress={nav.exit} />
-      <Button variant="ghost" title="سجل المحفظة" onPress={() => nav.returnTo({ k: "statement" })} />
+      {!receiptOnly && <Button variant="ghost" title="سجل المحفظة" onPress={() => nav.returnTo({ k: "statement" })} />}
     </>}>
       <ReceiptPaper testID="invest-receipt-paper" fresh={fresh} title={fresh ? "تم التحويل" : "إيصال تحويل داخلي"} reference={receipt.reference}>
         <Line label="المبلغ" value={money(receipt.amount, currency, hidden)} strong />
@@ -244,8 +277,8 @@ export function TransferReceiptScreen({ id, fresh }: { id: string; fresh: boolea
         <Line label="التاريخ" value={when(receipt.at)} ltr />
         <Line label="الرسوم" value={receipt.fee > 0 ? money(receipt.fee, currency) : "بدون رسوم"} />
         <Divider dashed />
-        <BalanceShift label={FINANCIAL_NAME} before={money(receipt.financial.before, currency, hidden)} after={money(receipt.financial.after, currency, hidden)} tone={receipt.direction === "to_wallet" ? "up" : "down"} />
-        <BalanceShift label={WALLET_NAME} before={money(receipt.investment.before, currency, hidden)} after={money(receipt.investment.after, currency, hidden)} tone={receipt.direction === "to_invest" ? "up" : "down"} />
+        <Shift label={FINANCIAL_NAME} before={receipt.financial.before} after={receipt.financial.after} currency={currency} hidden={hidden} tone={receipt.direction === "to_wallet" ? "up" : "down"} />
+        <Shift label={WALLET_NAME} before={receipt.investment.before} after={receipt.investment.after} currency={currency} hidden={hidden} tone={receipt.direction === "to_invest" ? "up" : "down"} />
       </ReceiptPaper>
     </Page>
   );

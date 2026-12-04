@@ -67,3 +67,5 @@ export type { BalanceShiftTone } from "./BalanceShift";
 export { CountStepper } from "./CountStepper";
 export type { CountStepperProps } from "./CountStepper";
 export { ShareBar } from "./ShareBar";
+export { WalletEntry } from "./WalletEntry";
+export type { WalletEntryProps } from "./WalletEntry";

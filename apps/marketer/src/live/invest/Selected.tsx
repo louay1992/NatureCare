@@ -13,7 +13,7 @@ import React, { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { ChevronDown, PackageSearch } from "lucide-react-native";
-import { BalanceShift, CountStepper, SlideToConfirm, StatePanel } from "@naturecare/ui";
+import { CountStepper, SlideToConfirm, StatePanel } from "@naturecare/ui";
 import { Banner, Button, Txt } from "../../design/kit";
 import { useFeedback, useKitHaptics, useNotify } from "../../design/Feedback";
 import { ReduceMotion, timing } from "../../design/motion";
@@ -21,8 +21,8 @@ import { themedStyles, usePalette } from "../../design/Theme";
 import { space, touch } from "../../design/tokens";
 import { Sheet } from "../storefront/controls";
 import { investApi } from "./api";
-import { allocationLine, piecesCount, selfExclusionLine, settlementLine, teamLine, WALLET_NAME } from "./labels";
-import { Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, RowsSkeleton, rtl, StaleNote, tabular, TermLine, Thumb, useSize } from "./parts";
+import { allocationLine, noCancelLine, piecesCount, selfExclusionLine, settlementLine, teamLine, WALLET_NAME } from "./labels";
+import { Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, RowsSkeleton, rtl, Shift, StaleNote, tabular, TermLine, Thumb, useSize } from "./parts";
 import { PickHead, PreviewSkeleton, Shortfall, useCloseWhenFree } from "./Picker";
 import { rememberPosition } from "./Positions";
 import { usePreview } from "./preview";
@@ -45,22 +45,25 @@ export function ProductsScreen() {
   const [picking, setPicking] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const write = usePendingWrite<SelectedDraft, Position>({ storageKey: draftKey(owner, "selected"), valid: validSelected,
-    call: (draft) => investApi.selectedConfirm(draft.id, draft.product, draft.pieces, draft.terms), verify: requireVerification ? "تأكيد المشاركة" : null });
+    call: (draft) => investApi.selectedConfirm(draft.id, draft.product, draft.pieces, draft.terms), verify: requireVerification ? "تأكيد المشاركة" : null,
+    // The participation carries the request's own id: reading it answers whether the confirmation arrived.
+    check: (draft) => investApi.position(draft.id) });
   useBackGuard(() => write.busy);
   const currency = list.data?.currency || home.currency;
   const rows = list.data?.rows ?? [];
   const product = picking ? rows.find((row) => row.product_id === picking) ?? null : null;
   const finish = (position: Position) => { notify(true); changed(); nav.push({ k: "position", id: rememberPosition(position).id, fresh: true }); };
-  async function retry() {
-    const result = await write.send(null);
+  // A lost reply: first a read by the same id; sending again only on her explicit «نفّذيها الآن».
+  async function settle(run: boolean) {
+    const result = run ? await write.send(null) : await write.resolve();
     if (result.ok) finish(result.result);
-    else if (result.outcome !== "cancelled") { notify(false); if (result.outcome === "moved" || result.outcome === "off") { changed(); void list.reload(); } }
+    else if (result.outcome === "refused" || result.outcome === "moved" || result.outcome === "off") { notify(false); if (result.outcome !== "refused") { changed(); void list.reload(); } }
   }
 
   if (write.pending === undefined) return <Page><RowsSkeleton count={3} /></Page>;
   if (write.pending && !picking) return (
     <Page testID="invest-selected-pending">
-      <PendingPanel title="مشاركة لم يصلنا تأكيدها" busy={write.busy} error={write.error} verifyTitle="التحقق من المشاركة وإكمالها" onVerify={() => void retry()} onDrop={() => void write.drop()}>
+      <PendingPanel title="مشاركة لم يصلنا تأكيدها" state={write} onCheck={() => void settle(false)} onRun={() => void settle(true)} onDrop={() => void write.drop()}>
         <Line label="المنتج" value={write.pending.name} />
         <Line label="العدد" value={piecesCount(write.pending.pieces)} />
         <Line label="أصل المشاركة" value={money(write.pending.principal, currency, hidden)} strong />
@@ -211,7 +214,7 @@ function PieceSheet({ product, currency, write, onClose, onDone, onMoved, go }: 
     if (result.ok) {
       setDone(true); setLeaving(true);
       // The slide shows its done state for a beat, then the receipt takes over.
-      setTimeout(() => { close(); onDone(result.result); }, 650);
+      setTimeout(() => { close(); onDone(result.result); }, 400);
       return;
     }
     if (result.outcome === "lost") { setLeaving(true); close(); return; }
@@ -250,7 +253,7 @@ function PieceSheet({ product, currency, write, onClose, onDone, onMoved, go }: 
               <View style={{ gap: space.sm, opacity: current ? 1 : 0.45 }} accessibilityState={{ busy: !current }}>
                 <Line testID="invest-selected-principal" label="أصل المشاركة" value={amount(latest.principal)} strong />
                 <Line label="ربح القطعة الثابت" value={amount(latest.terms.unit_profit)} tone="gold" />
-                <BalanceShift testID="invest-selected-wallet" label={WALLET_NAME} before={amount(latest.wallet.before)} after={amount(latest.wallet.after)} tone="down" />
+                <Shift testID="invest-selected-wallet" label={WALLET_NAME} before={latest.wallet.before} after={latest.wallet.after} currency={currency} hidden={hidden} tone="down" />
               </View>
             ) : preview.error ? null : <PreviewSkeleton />}
             {!!preview.error && (preview.connection
@@ -266,23 +269,25 @@ function PieceSheet({ product, currency, write, onClose, onDone, onMoved, go }: 
       ) : (
         <View testID="invest-selected-review" style={{ gap: space.md }}>
           <PickHead image={product.image} name={product.name} caption={`الشروط: الإصدار ${current.terms.version}`} count={current.pieces} countLabel={piecesCount(current.pieces)} />
+          {/* The terms come first: she reads them before the totals and before the slide is within reach. */}
+          <Panel tone="soft" testID="invest-selected-terms" style={{ gap: space.sm, padding: space.md }}>
+            <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>شروط تقرئينها قبل التأكيد</Txt>
+            <TermLine testID="invest-selected-no-cancel" text={noCancelLine} />
+            {current.exclusions.self && <TermLine text={selfExclusionLine} />}
+            {!!teamLine(current.terms.team_policy, current.exclusions.applies_team) && <TermLine text={teamLine(current.terms.team_policy, current.exclusions.applies_team)} />}
+            <TermLine text={allocationLine(current.allocation)} />
+            <TermLine text={settlementLine} />
+            {!!current.terms.warehouses?.length && <TermLine text={`تُحتسب مبيعات: ${current.terms.warehouses.join("، ")}.`} />}
+          </Panel>
           <Panel style={{ gap: space.sm, padding: space.md }}>
             <Line label="أصل المشاركة" value={amount(current.principal)} strong note={`${piecesCount(current.pieces)} × ${amount(current.terms.unit_cost)}`} />
-            <BalanceShift label={WALLET_NAME} before={amount(current.wallet.before)} after={amount(current.wallet.after)} tone="down" />
+            <Shift label={WALLET_NAME} before={current.wallet.before} after={current.wallet.after} currency={currency} hidden={hidden} tone="down" />
             <Divider dashed />
             <Txt kind="caption" tone="soft">عند اكتمال بيع القطع كلها وتسويتها</Txt>
             <Line label="الربح عند الاكتمال" value={amount(current.profit_at_completion)} tone="gold" note={`${amount(current.terms.unit_profit)} عن كل قطعة`} />
             <Line label="الأصل والربح معاً" value={amount(current.total_at_completion)} note="ليس رصيداً الآن: يتحقق قطعةً قطعةً مع كل تسوية." />
             <Divider dashed />
             <Line label="قطعكِ في هذا المنتج بعدها" value={`${current.cap.after} من ${current.cap.max}`} note={`يبقى من حدّكِ ${piecesCount(Math.max(0, current.cap.max - current.cap.after))}.`} />
-          </Panel>
-          <Panel tone="soft" testID="invest-selected-terms" style={{ gap: space.sm, padding: space.md }}>
-            <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>شروط تقرئينها قبل التأكيد</Txt>
-            {current.exclusions.self && <TermLine text={selfExclusionLine} />}
-            <TermLine text={teamLine(current.terms.team_policy, current.exclusions.applies_team)} />
-            <TermLine text={allocationLine(current.allocation)} />
-            <TermLine text={settlementLine} />
-            {!!current.terms.warehouses?.length && <TermLine text={`تُحتسب مبيعات: ${current.terms.warehouses.join("، ")}.`} />}
           </Panel>
           {!!write.error && <Banner tone="danger" message={write.error} />}
         </View>

@@ -13,10 +13,9 @@ import Animated from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle, Path } from "react-native-svg";
 import {
-  ArrowDownToLine, ArrowLeftRight, Boxes, ClipboardList, Eye, EyeOff, Hourglass, Info, Layers, Lock, PackageSearch, ReceiptText, RotateCcw, ShieldAlert, Sprout, TrendingUp, UsersRound,
-} from "lucide-react-native";
-import { PumpCounter, QuickActions, SkeletonBlock, StageTrack, StatePanel, SyncChip, useToast, type StagePart } from "@naturecare/ui";
-import { Button, Txt } from "../../design/kit";
+  ArrowDownToLine, ArrowLeftRight, Boxes, ClipboardList, Eye, EyeOff, Hourglass, Info, Layers, Lock, PackageSearch, ReceiptText, RotateCcw, ShieldAlert, Sprout, TrendingUp, UsersRound, PauseCircle } from "lucide-react-native";
+import { PumpCounter, QuickActions, SkeletonBlock, StageTrack, StatePanel, SyncChip, useToast, WalletEntry, type StagePart } from "@naturecare/ui";
+import { Txt } from "../../design/kit";
 import { formatDate } from "../../design/format";
 import { useReducedMotionSetting } from "../../design/motion";
 import { themedStyles, useCorners, usePalette } from "../../design/Theme";
@@ -24,7 +23,7 @@ import { space, touch } from "../../design/tokens";
 import { LiveBrandMark } from "../BrandLogo";
 import { InvestIntro } from "../plus/Intros";
 import { IconButton } from "../storefront/controls";
-import { limitedHome } from "./gate";
+import { limitedHome, stoppedHome } from "./gate";
 import { pendingDecisionsNote, positionsCount, requestsCount, WALLET_NAME } from "./labels";
 import { EntryRow, FigureTile, LoadProblem, money, Panel, rtl, SectionTitle, spokenMoney, StaleNote } from "./parts";
 import type { InvestRoute } from "./routes";
@@ -104,8 +103,10 @@ export function Hub({ home, hidden, hideForced, onToggleHide, stale, refreshing,
   const color = usePalette();
   const reduced = useReducedMotionSetting();
   const { wallet, features, currency } = home;
-  // No longer eligible, still holding a wallet: she follows what is hers and moves the available money out; nothing new.
+  // No longer eligible, or the section is stopped, and she still has money here: she follows what is hers and moves
+  // the available money out; nothing that brings new money in is offered (the server refuses it anyway).
   const limited = limitedHome(home);
+  const stopped = stoppedHome(home);
   const canDeposit = !limited && (features.cash_deposit || features.shamcash);
   const pieces = progressModel(home.positions ? {
     waiting: home.positions.pieces_waiting, reserved: home.positions.pieces_reserved,
@@ -118,16 +119,26 @@ export function Hub({ home, hidden, hideForced, onToggleHide, stale, refreshing,
       <WalletCard home={home} hidden={hidden} hideForced={hideForced} onToggleHide={onToggleHide} sync={stale ? "stale" : refreshing ? "refreshing" : "fresh"}
         onPending={() => onOpen({ k: "deposits" })} />
       <QuickActions items={[
-        { key: "deposit", label: "إيداع", accent: true, testID: "invest-action-deposit", disabled: !canDeposit, hint: canDeposit ? undefined : "الإيداع غير متاح حالياً",
-          icon: (ink) => <ArrowDownToLine size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "depositNew" }) },
-        { key: "transfer", label: "تحويل", testID: "invest-action-transfer", disabled: !features.transfers, hint: features.transfers ? undefined : "التحويل الداخلي غير متاح حالياً",
+        // A limited hub has no deposit at all (it is not shown disabled: nothing new is on offer there).
+        ...(limited ? [] : [{ key: "deposit", label: "إيداع", accent: true, testID: "invest-action-deposit", disabled: !canDeposit, hint: canDeposit ? undefined : "الإيداع غير متاح حالياً",
+          icon: (ink: string) => <ArrowDownToLine size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "depositNew" }) }]),
+        { key: "transfer", label: limited ? "تحويل إلى رصيدي" : "تحويل", testID: "invest-action-transfer", disabled: !features.transfers, hint: features.transfers ? undefined : "التحويل الداخلي غير متاح حالياً",
           icon: (ink) => <ArrowLeftRight size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen(limited ? { k: "transfer", direction: "to_wallet" } : { k: "transfer" }) },
         { key: "statement", label: "السجل", testID: "invest-action-statement", icon: (ink) => <ReceiptText size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "statement" }) },
         { key: "deposits", label: "طلبات الإيداع", testID: "invest-action-deposits", badge: wallet.pending_deposit_count || undefined,
           icon: (ink) => <ClipboardList size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "deposits" }) },
       ]} />
       {stale && <StaleNote onRetry={onRetry} />}
-      {limited && (
+      {stopped && (
+        <Panel tone="gold" testID="invest-stopped" style={{ flexDirection: "row-reverse", alignItems: "flex-start", gap: space.sm, padding: space.md }}>
+          <PauseCircle size={20} color={color.goldInk} strokeWidth={2} aria-hidden style={{ marginTop: 2 }} />
+          <View style={{ flex: 1, gap: space.xs }}>
+            <Txt kind="small" style={{ fontFamily: "ArabicBold" }} accessibilityRole="header">القسم موقوف مؤقتاً</Txt>
+            <Txt kind="small" tone="soft">القسم موقوف مؤقتاً؛ مالكِ محفوظ ويمكنكِ تحويله إلى رصيدكِ ومتابعة مشاركاتكِ.</Txt>
+          </View>
+        </Panel>
+      )}
+      {limited && !stopped && (
         <Panel tone="gold" testID="invest-limited" style={{ gap: space.xs, padding: space.md }}>
           <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>حسابكِ غير مؤهل لمشاركات أو إيداعات جديدة الآن</Txt>
           {!!home.reason && <Txt kind="small" tone="soft">{home.reason}</Txt>}
@@ -215,13 +226,20 @@ export function InvestTab({ owner, hidden, turn = 0, onOpen }: { owner: string; 
     onRetry={retry} onOpen={onOpen} />;
 }
 
-/** The supervisor's way in: shown only once the server says the section is open for her; nothing at all otherwise. */
-export function LeaderInvestEntry({ owner, onOpen }: { owner: string; onOpen: () => void }) {
+/** The supervisor's way in: shown only once the server says the section is open for her (or stopped while she still
+ * has money in it); nothing at all otherwise. The figure is the server's available balance, hidden with the rest of
+ * her amounts (her own switch, the app's setting, or the wallet lock). */
+export function LeaderInvestEntry({ owner, hidden, onOpen }: { owner: string; hidden: boolean; onOpen: () => void }) {
   const reading = useInvestGate(owner);
+  const hide = useInvestHide(owner, hidden);
   if (reading.view !== "hub" || !reading.home) return null;
+  const home = reading.home;
   return (
     <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}>
-      <Button variant="secondary" icon={TrendingUp} title="استثماري" hint="يفتح محفظة استثماراتي ومشاركاتكِ" onPress={onOpen} />
+      <WalletEntry testID="invest-leader-entry" title="استثماري" caption="محفظة استثماراتي ومشاركاتكِ" figureLabel="الرصيد المتاح" figure={money(home.wallet.available, home.currency, hide.hidden)}
+        note={stoppedHome(home) ? "القسم موقوف مؤقتاً؛ مالكِ محفوظ." : reading.stale ? "آخر نسخة وصلت" : undefined}
+        icon={(ink) => <TrendingUp size={22} color={ink} strokeWidth={2} />} onPress={onOpen}
+        accessibilityLabel={`استثماري. الرصيد المتاح في ${WALLET_NAME}: ${spokenMoney(home.wallet.available, home.currency, hide.hidden)}`} accessibilityHint="يفتح محفظة استثماراتي ومشاركاتكِ" />
     </View>
   );
 }

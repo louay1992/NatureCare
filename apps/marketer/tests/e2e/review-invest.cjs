@@ -111,12 +111,13 @@ async function journey({ page, shot, fixture }) {
   // ---- A supervisor has no NatureCare Plus: her way in is a button on her own surface, absent while the section is off.
   if (supervisor) {
     await button("تسجيل الخروج").first().waitFor({ timeout: 20000 });
-    assert.equal(await button("استثماري").count(), 0, "no entry for a supervisor while the server has no investment section");
+    assert.equal(await id("invest-leader-entry").count(), 0, "no entry for a supervisor while the server has no investment section");
     fixture.mode = "open";
     await page.reload();
-    await button("استثماري").waitFor({ timeout: 20000 });
+    await seen("invest-leader-entry", 20000);
+    await has("invest-leader-entry", fmt(wallet().available));
     await look("supervisor-entry");
-    await button("استثماري").click();
+    await id("invest-leader-entry").click();
     await seen("invest-hub");
   } else {
     await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
@@ -198,7 +199,13 @@ async function journey({ page, shot, fixture }) {
   await title("تحويل داخلي");
   await type("invest-transfer-amount", financial() + 5000);
   await seen("invest-preview-source");
-  await page.getByText("المبلغ أكبر من المتاح في الرصيد المالي.", { exact: true }).waitFor();
+  // The server's refusal is the first thing on the screen, and what is missing is said in words, never as a negative balance.
+  await has("invest-transfer-refused", "المبلغ أكبر من المتاح في الرصيد المالي.");
+  const refusedAt = await id("invest-transfer-refused").boundingBox(), routeAt = await id("invest-transfer-route").boundingBox();
+  assert.ok(refusedAt.y < routeAt.y, "the refusal sits above the route, not under the fold");
+  await has("invest-preview-source", "لا يكفي، ينقصكِ 5,000");
+  assert.ok(!(await textOf("invest-preview-source")).includes("-"), "no negative balance is drawn");
+  assert.equal(await id("invest-preview-destination").count(), 0, "a refused transfer previews no destination balance");
   assert.ok(await button("مراجعة التحويل").isDisabled(), "a preview the server refuses cannot be reviewed");
   await look("transfer-refused-preview");
   const before = { financial: financial(), invest: wallet().available };
@@ -209,19 +216,21 @@ async function journey({ page, shot, fixture }) {
   await button("مراجعة التحويل").click();
   await has("invest-transfer-review", "40,000");
   await look("transfer-review");
-  // The reply is lost after the server applied the transfer: no success is claimed, and the same UUID is sent again.
+  // The reply is lost after the server applied the transfer: no success is claimed, and nothing is sent again. The
+  // app first READS the receipt by the same UUID; the server has it, so it is shown.
   fixture.fail.invest_transfer = ["lost"];
   await slide("invest-transfer");
   await seen("invest-transfer-pending");
   assert.equal(await id("invest-transfer-receipt").count(), 0, "a lost reply shows no receipt");
   assert.equal(wallet().available, before.invest + 40000, "the fixture applied the transfer whose reply was lost");
   await look("transfer-lost-reply");
-  await button("التحقق من التحويل وإكماله").click();
+  assert.equal(await button("نفّذيها الآن").count(), 0, "sending again is not offered before the read-only check");
+  await button("التحقق من العملية").click();
   await seen("invest-transfer-receipt");
   const sent = fixture.calls.filter((c) => c.name === "invest_transfer").map((c) => c.input.p_id);
-  assert.equal(sent.length, 2, "the transfer was sent twice");
-  assert.equal(sent[0], sent[1], "the repeat carries the same UUID");
-  assert.equal(wallet().available, before.invest + 40000, "the repeat moved no money a second time");
+  assert.equal(sent.length, 1, "the transfer itself was sent once: the check only read");
+  assert.equal(fixture.last("invest_transfer_receipt").p_id, sent[0], "the check read the receipt by the same UUID");
+  assert.equal(wallet().available, before.invest + 40000, "no money moved a second time");
   await has("invest-receipt-paper", "40,000");
   await has("invest-receipt-paper", "NC-TRF-12");
   await look("transfer-receipt");
@@ -321,15 +330,21 @@ async function journey({ page, shot, fixture }) {
   await button("مراجعة الطلب").click();
   await has("invest-cash-review", "60,000");
   await look("deposit-cash-review");
-  fixture.fail.invest_cash_deposit_submit = ["lost"];
+  // The request never reached the server. The check reads by its id and finds nothing; only then is she asked, and
+  // only her «نفّذيها الآن» sends it, under the same UUID.
+  fixture.fail.invest_cash_deposit_submit = ["offline"];
   await button("إرسال طلب الإيداع").click();
   await seen("invest-cash-pending");
   await look("deposit-cash-lost-reply");
-  await button("التحقق من الطلب السابق").click();
+  await button("التحقق من العملية").click();
+  await page.getByText("سألنا الخادم: هذه العملية لم تُنفَّذ.", { exact: false }).waitFor();
+  assert.equal(fixture.deposits.filter((d) => d.channel === "captain_cash").length, 0, "the check created nothing");
+  await look("deposit-cash-absent-ask");
+  await button("نفّذيها الآن").click();
   await seen("invest-deposit");
   const cashCalls = fixture.calls.filter((c) => c.name === "invest_cash_deposit_submit").map((c) => c.input.p_id);
   assert.equal(cashCalls.length, 2);
-  assert.equal(cashCalls[0], cashCalls[1], "the cash request is repeated under the same UUID");
+  assert.equal(cashCalls[0], cashCalls[1], "her explicit choice sends the same UUID");
   assert.equal(fixture.deposits.filter((d) => d.channel === "captain_cash" && d.status === "pending").length, 1, "one cash request exists");
   const cash = fixture.deposits[0];
   await has("invest-deposit-reference", cash.reference);
@@ -596,8 +611,7 @@ async function journey({ page, shot, fixture }) {
   await verify().click();
   await seen("invest-position-receipt");
   const subscribed = fixture.calls.filter((c) => c.name === "invest_collective_subscribe").map((c) => c.input);
-  assert.equal(subscribed.length, 2);
-  assert.equal(subscribed[0].p_id, subscribed[1].p_id, "the subscription is repeated under the same UUID");
+  assert.equal(subscribed.length, 1, "the subscription was sent once: the check read the participation by the same id");
   assert.equal(subscribed[0].p_revision, 4, "the subscription carries the revision the preview read");
   assert.equal(wallet().held, heldBefore + 75000);
   assert.equal(wallet().available, availableBeforeShares - 75000, "the amount was held once");
@@ -693,6 +707,47 @@ async function journey({ page, shot, fixture }) {
     await back();
     await toHub();
 
+    // ---- The section is stopped while she has money in it: the hub stays, limited, with the banner. She follows what
+    //      is hers and moves the available money out; nothing that brings new money in is offered.
+    fixture.mode = "stopped";
+    await page.reload();
+    await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor({ timeout: 20000 });
+    await openPlusInvest();
+    await has("invest-stopped", "القسم موقوف مؤقتاً؛ مالكِ محفوظ ويمكنكِ تحويله إلى رصيدكِ ومتابعة مشاركاتكِ");
+    await says("invest-available", fmt(wallet().available));
+    for (const gone of ["invest-action-deposit", "invest-go-products", "invest-go-campaigns", "invest-go-baskets", "invest-limited", "invest-intro"])
+      assert.equal(await id(gone).count(), 0, `stopped: ${gone} is not shown`);
+    await seen("invest-go-positions");
+    await look("hub-stopped");
+    await id("invest-action-statement").click();
+    await seen("invest-statement");
+    await has("invest-statement-count", String(fixture.entries.length));
+    await back();
+    await toHub();
+    await id("invest-action-deposits").click();
+    await seen("invest-deposits");
+    assert.equal(await button("إيداع جديد").count(), 0, "stopped: no new deposit from the requests list");
+    await back();
+    await toHub();
+    await id("invest-go-positions").click();
+    await seen("invest-positions");
+    await back();
+    await toHub();
+    const stoppedBefore = { invest: wallet().available, financial: financial() };
+    await id("invest-action-transfer").click();
+    await seen("invest-transfer");
+    assert.equal(await id("invest-transfer-route-swap").count(), 0, "stopped: the transfer goes out only");
+    await type("invest-transfer-amount", 10000);
+    await has("invest-preview-source", fmt(stoppedBefore.invest - 10000));
+    await button("مراجعة التحويل").click();
+    await slide("invest-transfer");
+    await seen("invest-transfer-receipt");
+    assert.equal(fixture.last("invest_transfer").p_direction, "to_wallet");
+    assert.equal(financial(), stoppedBefore.financial + 10000, "the money reached her financial balance");
+    await look("transfer-stopped-receipt");
+    await button("العودة إلى استثماري").click();
+    await toHub();
+
     // ---- The first read fails: a retry, never an empty or invented balance.
     fixture.mode = "error";
     await leavePlus();
@@ -706,6 +761,33 @@ async function journey({ page, shot, fixture }) {
     await button("إعادة المحاولة").first().click();
     await seen("invest-hub");
     await says("invest-available", fmt(wallet().available));
+
+    // ---- Switched off with the bare answer (nothing of hers in it): the section is shut as before, but the receipt of
+    //      a transfer still opens from her financial statement.
+    fixture.mode = "off";
+    await page.reload();
+    await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor({ timeout: 20000 });
+    await tab("حسابي").click();
+    await button("الرصيد وكشف الحركات").click();
+    await seen("wallet-screen");
+    await page.getByRole("button", { name: /^تحويل إلى محفظة استثماراتي/ }).first().click();
+    await button("عرض إيصال التحويل").click();
+    await seen("invest-transfer-receipt");
+    await has("invest-receipt-paper", "NC-TRF-");
+    assert.equal(await button("سجل المحفظة").count(), 0, "off: the receipt opens alone, with no way into the section");
+    await look("receipt-while-off");
+    await button("العودة إلى الرصيد المالي").click();
+    await seen("wallet-screen");
+  } else {
+    // ---- A supervisor keeps her entry while the section is stopped and she has money in it.
+    fixture.mode = "stopped";
+    await page.reload();
+    await has("invest-leader-entry", "القسم موقوف مؤقتاً");
+    await look("supervisor-entry-stopped");
+    await id("invest-leader-entry").click();
+    await seen("invest-stopped");
+    assert.equal(await id("invest-action-deposit").count(), 0, "stopped: no deposit for a supervisor either");
+    await look("supervisor-hub-stopped");
   }
 
   console.log("invest review: complete (" + shots + " captures)");

@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   amountProblem, cashProblems, clampCount, cleanReference, countProblem, draftKey, flip, keepsDraft, parseAmount, parseCount, pieceBounds,
   proofPath, proofProblem, PROOF_MAX_BYTES, readDraft, referenceProblem, rangeHint, shareBounds, writeOutcome,
+  checkOutcome, draftIsOld, pendingStep, DRAFT_MAX_AGE_MS,
 } from "../src/live/invest/rules.ts";
 
 test("an amount is read as a plain figure with at most two decimals, and refused early only as a courtesy", () => {
@@ -84,6 +85,7 @@ test("a proof file is an image or a PDF up to 5 MB, stored only under her own fo
   assert.equal(proofProblem({ mime: "image/jpeg", size: 300000 }), "");
   assert.equal(proofProblem({ mime: "application/pdf", size: 1000 }), "");
   assert.match(proofProblem({ mime: "video/mp4", size: 1000 }), /صورة/);
+  assert.match(proofProblem({ mime: "image/heic", size: 1000 }), /صورة/, "the bucket does not accept HEIC");
   assert.match(proofProblem({ mime: "image/png", size: PROOF_MAX_BYTES + 1 }), /5 ميغابايت/);
   assert.match(proofProblem({ mime: "image/png", size: 0 }), /فارغ/);
   assert.equal(proofPath("user-1", "dep-9", "image/png", 1700000000000), "user-1/dep-9/proof-1700000000000.png");
@@ -95,4 +97,21 @@ test("a deposit range hint: both limits, only a minimum when the server sets no 
   assert.equal(rangeHint({ min: 5000, max: null }, "ل.س"), "أقل مبلغ 5,000 ل.س");
   assert.equal(rangeHint({ min: 0, max: null }, "ل.س"), "");
   assert.equal(amountProblem(9000000, { min: 5000, max: null }, "ل.س"), "");
+});
+
+test("a lost reply is first checked by a read; sending again is only ever her explicit choice", () => {
+  // A read by the operation's number exists: only the check is offered until it answers «not there».
+  assert.equal(pendingStep(true, false), "check");
+  assert.equal(pendingStep(true, true), "ask");
+  // No such read exists (a basket): she is asked plainly at once.
+  assert.equal(pendingStep(false, false), "ask");
+  // The check itself: a definite answer means the server has no such operation; anything else leaves it unknown.
+  assert.equal(checkOutcome({ definitive: true, status: 400, message: "غير موجود" }), "absent");
+  assert.equal(checkOutcome({ definitive: false, connection: true }), "unknown");
+  assert.equal(checkOutcome({ definitive: false, status: 503 }), "unknown");
+  // Older than a day: said so; never sent on its own.
+  const now = 1_800_000_000_000;
+  assert.equal(draftIsOld({ at: now - DRAFT_MAX_AGE_MS - 1 }, now), true);
+  assert.equal(draftIsOld({ at: now - 60_000 }, now), false);
+  assert.equal(draftIsOld({ at: Number.NaN }, now), true);
 });

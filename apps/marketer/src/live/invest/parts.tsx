@@ -2,21 +2,22 @@
 // and failure states, the amount field and the receipt paper. Layout is right-to-left by hand, colours come from the
 // active theme only, and every amount shown here is a server value passed in by its screen.
 import React, { useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { FadeInDown, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import Svg, { Path, Rect } from "react-native-svg";
 import { ChevronLeft, CloudOff, RefreshCw, TriangleAlert, type LucideIcon } from "lucide-react-native";
-import { SkeletonBlock, StateGlyph, StatePanel } from "@naturecare/ui";
+import { BalanceShift, SkeletonBlock, StateGlyph, StatePanel } from "@naturecare/ui";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { BrandLoading } from "../../design/BrandLoading";
 import { SuccessCheck } from "../../design/SuccessCheck";
 import { formatAmount, formatDate, keepUnit } from "../../design/format";
-import { ReduceMotion, timing, useReducedMotionSetting } from "../../design/motion";
+import { timing, useReducedMotionSetting } from "../../design/motion";
 import { themedStyles, useCorners, usePalette, useTextScale } from "../../design/Theme";
 import { shadow, space, touch } from "../../design/tokens";
 import { useFeedback } from "../../design/Feedback";
 import { Photo, safeUrl } from "../parts";
 import { amountTyping, formatAmountText, rawAmountText } from "../screens/wallet/amountInput";
+import { absentNote, lostReplyNote, oldDraftNote, uncheckableNote } from "./rules";
 import { MASK } from "./view";
 
 export const rtl = { flexDirection: "row-reverse", alignItems: "center" } as const;
@@ -136,7 +137,7 @@ export function FigureTile({ icon: Icon, label, value, note, tone = "plain", tes
 
 /** A label and its value inside a card; the value keeps its line and wraps under the label when the screen is narrow. */
 export function Line({ label, value, strong = false, tone = "ink", ltr = false, testID, note }: {
-  label: string; value: string; strong?: boolean; tone?: "ink" | "success" | "danger" | "gold" | "soft"; ltr?: boolean; testID?: string; note?: string;
+  label: string; value: string; strong?: boolean; tone?: "ink" | "success" | "danger" | "gold" | "soft" | "warning"; ltr?: boolean; testID?: string; note?: string;
 }) {
   const size = useSize();
   return (
@@ -148,6 +149,15 @@ export function Line({ label, value, strong = false, tone = "ink", ltr = false, 
       {!!note && <Txt kind="caption" tone="faint">{note}</Txt>}
     </View>
   );
+}
+
+/** A balance before and after an operation, as the server previewed it. What the balance cannot cover is said in
+ * words (how much is missing), never drawn as a negative balance. */
+export function Shift({ testID, label, before, after, currency, hidden, tone }: {
+  testID?: string; label: string; before: number; after: number; currency: string; hidden: boolean; tone?: "plain" | "down" | "up";
+}) {
+  if (after < 0) return <Line testID={testID} label={label} tone="warning" value={hidden ? "لا يكفي" : `لا يكفي، ينقصكِ ${money(-after, currency)}`} note={`المتاح ${money(before, currency, hidden)}`} />;
+  return <BalanceShift stacked testID={testID} label={label} before={money(before, currency, hidden)} after={money(after, currency, hidden)} tone={tone} />;
 }
 
 export function Divider({ dashed = false }: { dashed?: boolean }) {
@@ -163,10 +173,10 @@ export function Panel({ children, style, testID, tone = "plain" }: { children: R
 }
 
 /** A calm line of terms or context with a small mark: never a warning colour, never a promise. */
-export function TermLine({ text, tone = "neutral" }: { text: string; tone?: "neutral" | "gold" }) {
+export function TermLine({ text, tone = "neutral", testID }: { text: string; tone?: "neutral" | "gold"; testID?: string }) {
   const color = usePalette();
   return (
-    <View style={{ flexDirection: "row-reverse", gap: space.sm, alignItems: "flex-start" }}>
+    <View testID={testID} style={{ flexDirection: "row-reverse", gap: space.sm, alignItems: "flex-start" }}>
       <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 9, backgroundColor: tone === "gold" ? color.gold : color.lineStrong }} />
       <Txt kind="small" tone="soft" style={{ flex: 1 }}>{text}</Txt>
     </View>
@@ -264,11 +274,19 @@ export function AmountInput({ raw, onRaw, label, currency, error, hint, editable
     style={{ fontSize: Math.round(26 * textScale), fontWeight: "700", textAlign: "right" }} error={error} hint={hint} />;
 }
 
+/** The slide control's label: the full sentence where it fits, the short one on a narrow screen or at a larger text
+ * size, where the long sentence would run under the control's hint arrows. */
+export function useSlideLabel(full: string, short = "اسحبي للتأكيد") {
+  const { width } = useWindowDimensions();
+  const scale = useTextScale();
+  return width < 380 || scale > 1.05 ? short : full;
+}
+
 // ---- Receipt -----------------------------------------------------------------------------------------------------
 /**
  * The paper of a confirmed operation: its mark, title and reference, then its lines. `fresh` (the server has just
- * confirmed it in this visit) draws the check once and lets the paper settle in; a receipt reopened from a list is
- * simply there, with a still mark. Nothing is celebrated twice.
+ * confirmed it in this visit) draws the check once while the screen rises; a receipt reopened from a list is simply
+ * there, with a still mark. Nothing is celebrated twice, and the paper has no entrance of its own.
  */
 export function ReceiptPaper({ fresh, title, reference, status, children, testID, mark = "done" }: {
   fresh: boolean; title: string; reference: string; status?: React.ReactNode; children: React.ReactNode; testID?: string; mark?: "done" | "attention" | "info";
@@ -287,8 +305,8 @@ export function ReceiptPaper({ fresh, title, reference, status, children, testID
       {children}
     </>
   );
-  if (!fresh) return <View testID={testID} style={styles.paper}>{body}</View>;
-  return <Animated.View testID={testID} entering={FadeInDown.duration(700).reduceMotion(ReduceMotion.System)} style={styles.paper}>{body}</Animated.View>;
+  // One entrance only: the screen's own rise carries the paper in, and the check draws itself once on a fresh receipt.
+  return <View testID={testID} style={styles.paper}>{body}</View>;
 }
 
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
@@ -303,23 +321,32 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
 }));
 
 // ---- A write whose answer never arrived ---------------------------------------------------------------------------
-/** The pending operation, said plainly, with the one safe way forward (the same call, the same UUID) and a way out. */
-export function PendingPanel({ title, children, busy, onVerify, onDrop, verifyTitle = "التحقق من العملية وإكمالها", error, testID = "invest-pending-write" }: {
-  title: string; children: React.ReactNode; busy: boolean; onVerify: () => void; onDrop: () => void; verifyTitle?: string; error?: string; testID?: string;
+export type PendingState = { busy: boolean; error: string; step: "check" | "ask" | null; absent: boolean; old: boolean };
+/**
+ * The pending operation, said plainly. First only a read-only check by its own number is offered (nothing is sent).
+ * If the server has it, the screen shows its result; if not (or when no such read exists) she is asked explicitly
+ * «نفّذيها الآن / لا أريدها»: an old money operation never leaves the phone again without that choice.
+ */
+export function PendingPanel({ title, children, state, onCheck, onRun, onDrop, testID = "invest-pending-write" }: {
+  title: string; children: React.ReactNode; state: PendingState; onCheck: () => void; onRun: () => void; onDrop: () => void; testID?: string;
 }) {
   const styles = useStyles();
+  const asking = state.step === "ask";
   return (
     <View testID={testID} style={{ gap: space.md }}>
-      <Banner tone="warning" animate={false} message="لم يصلنا ردّ الخادم. لم نعرض أي نتيجة لأنها غير مؤكدة. التحقق يسأل عن العملية نفسها برقمها، ولا يكرّرها." />
+      <Banner tone={state.absent ? "info" : "warning"} animate={false} message={state.absent ? absentNote : asking ? uncheckableNote : lostReplyNote} />
       <View style={styles.panel}>
         <Txt kind="heading" accessibilityRole="header">{title}</Txt>
         {children}
         <Divider dashed />
-        <TermLine text="إن كانت العملية قد نُفِّذت يعرض التحقق نتيجتها، وإن لم تصل تُنفَّذ الآن مرة واحدة فقط." />
+        {state.old && <TermLine testID="invest-pending-old" text={oldDraftNote} />}
+        <TermLine text={state.absent ? "إن اخترتِ «لا أريدها» فلن يُرسل شيء." : "إن اخترتِ «لا أريدها» وكانت العملية قد وصلت الخادم، فستظهر في سجلّكِ كما هي."} />
       </View>
-      {!!error && <Banner tone="danger" message={error} />}
-      <Button title={verifyTitle} loading={busy} onPress={onVerify} />
-      <Button variant="ghost" title="لا أريد إكمالها" disabled={busy} onPress={onDrop} />
+      {!!state.error && <Banner tone="danger" message={state.error} />}
+      {asking
+        ? <Button title="نفّذيها الآن" loading={state.busy} onPress={onRun} />
+        : <Button title="التحقق من العملية" loading={state.busy} onPress={onCheck} />}
+      <Button variant="ghost" title="لا أريدها" disabled={state.busy} onPress={onDrop} />
     </View>
   );
 }

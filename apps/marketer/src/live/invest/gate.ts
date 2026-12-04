@@ -3,6 +3,9 @@
 // - `invest_home()` missing on the server (PGRST202 / 42883 / 404), switched off (`enabled: false`) or refused with
 //   NC403: the product behaves exactly as before the section existed (the «قيد الإعداد» introduction, no entry for a
 //   supervisor). Production does not change until the owner switches the section on.
+// - Switched off AFTER people put money in it: the server answers `stopped: true` with the wallet for a person who
+//   still has a balance, a participation or an open deposit request. She keeps a limited hub (her figures, statement,
+//   participations, deposit requests to cancel, the transfer back to her financial balance); nothing new is offered.
 // - Whether the section was open the last time this account read it is remembered on the phone, so a later visit starts
 //   with the hub's own skeleton instead of flashing the introduction; an account that never saw it open keeps the
 //   introduction while the first answer is on its way, and when that answer cannot be read at all.
@@ -33,14 +36,16 @@ const holdsWallet = (home: InvestHome) =>
  * open to it, so the section opens for following what is hers and moving the available money out, and nothing else
  * (no deposit, no new participation).
  */
-export const limitedHome = (home: Pick<InvestHome, "eligible">) => home.eligible !== true;
+export const limitedHome = (home: Pick<InvestHome, "eligible" | "enabled" | "stopped">) => home.eligible !== true || stoppedHome(home);
+/** The section is switched off and the server says this person still has money in it. */
+export const stoppedHome = (home: Pick<InvestHome, "enabled" | "stopped">) => home.enabled !== true && home.stopped === true;
 const ineligibleReason = (home: InvestHome) => (typeof home.reason === "string" && home.reason.trim()) || "هذا القسم غير متاح لحسابكِ حالياً.";
 
 /** What an answer of `invest_home()` means. Anything unreadable counts as off: nothing new is shown on a guess. */
 export function readGate(data: unknown): Gate {
   if (!data || typeof data !== "object") return { k: "off" };
   const home = data as InvestHome;
-  if (home.enabled !== true) return { k: "off" };
+  if (home.enabled !== true) return stoppedHome(home) && isOpen(home) ? { k: "open", home } : { k: "off" };
   if (home.eligible !== true) return isOpen(home) && holdsWallet(home) ? { k: "open", home } : { k: "ineligible", reason: ineligibleReason(home) };
   return isOpen(home) ? { k: "open", home } : { k: "off" };
 }

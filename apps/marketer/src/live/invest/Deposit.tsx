@@ -19,14 +19,14 @@ import { ServerError } from "../api";
 import { localPhone } from "../model";
 import { safeUrl, StateBadge } from "../parts";
 import { Sheet, useSheetClose } from "../storefront/controls";
-import { vault } from "../vault";
 import { investApi, signedProofUrl, uploadProof } from "./api";
 import { actorName, channelName, depositCorrected, depositOpen, depositShownLabel, depositShownMeaning, eventMeaning, requestsCount } from "./labels";
 import { AmountInput, BusyBar, DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, StaleNote, tabular, TermLine, when, useSize } from "./parts";
 import { amountProblem, cashProblems, cleanReference, draftKey, parseAmount, proofPath, proofProblem, rangeHint, referenceProblem, writeOutcome } from "./rules";
-import { useBackGuard, useInvest, useLoaded } from "./session";
+import { confirmationIsNews, markConfirmationSeen, useBackGuard, useInvest, useLoaded } from "./session";
+import { limitedHome } from "./gate";
 import type { Deposit, DepositArea, DepositOptions } from "./types";
-import { depositNext, depositSteps, mergeRows, seenKey, type Step } from "./view";
+import { depositNext, depositSteps, mergeRows, type Step } from "./view";
 import { useCloseWhenFree } from "./Picker";
 import { usePendingWrite } from "./write";
 
@@ -91,7 +91,9 @@ function CashForm({ options }: { options: DepositOptions }) {
   const [reviewing, setReviewing] = useState(false);
   const [picking, setPicking] = useState(false);
   const write = usePendingWrite<CashDraft, Deposit>({ storageKey: draftKey(owner, "cash"), valid: validCash,
-    call: (draft) => investApi.cashDeposit(draft.id, draft.amount, draft.area, draft.name, draft.phone, draft.note || null) });
+    call: (draft) => investApi.cashDeposit(draft.id, draft.amount, draft.area, draft.name, draft.phone, draft.note || null),
+    // The request carries its own id: reading it answers whether it arrived.
+    check: (draft) => investApi.deposit(draft.id) });
   const amount = parseAmount(raw);
   const form = { amount, area, name, phone, note };
   const problems = cashProblems(form, cash, currency);
@@ -102,21 +104,23 @@ function CashForm({ options }: { options: DepositOptions }) {
     if (reviewing) { setReviewing(false); write.setError(""); return true; }
     return false;
   });
-  async function send(retry: boolean) {
+  // `retry`: the pending request is sent again (her explicit choice). `check`: only the read-only check by its id.
+  async function send(retry: boolean, check = false) {
     Keyboard.dismiss();
-    const result = await write.send(retry ? null : { amount: amount!, area, name: name.trim().replace(/\s+/g, " "), phone: localPhone(phone), note: note.trim() });
+    const result = check ? await write.resolve() : await write.send(retry ? null : { amount: amount!, area, name: name.trim().replace(/\s+/g, " "), phone: localPhone(phone), note: note.trim() });
     if (result.ok) {
       notify(true); changed();
-      nav.replace({ k: "deposit", id: remember(result.result).id, fresh: true });
-    } else if (result.outcome !== "cancelled") {
+      nav.replace({ k: "deposit", id: remember(result.result).id, fresh: !check });
+    } else if (result.outcome === "refused" || result.outcome === "moved" || result.outcome === "off") {
+      // A lost reply is not a failure: nothing is known yet, so nothing is signalled.
       notify(false);
-      if (result.outcome === "moved" || result.outcome === "off") { setReviewing(false); changed(); }
+      if (result.outcome !== "refused") { setReviewing(false); changed(); }
     }
   }
   if (write.pending === undefined) return <Page><DetailSkeleton rows={4} /></Page>;
   if (write.pending) return (
     <Page testID="invest-cash-pending">
-      <PendingPanel title="طلب إيداع لم يصلنا تأكيده" busy={write.busy} error={write.error} verifyTitle="التحقق من الطلب السابق" onVerify={() => void send(true)} onDrop={() => void write.drop()}>
+      <PendingPanel title="طلب إيداع لم يصلنا تأكيده" state={write} onCheck={() => void send(true, true)} onRun={() => void send(true)} onDrop={() => void write.drop()}>
         <Line label="المبلغ" value={money(write.pending.amount, currency, hidden)} strong />
         <Line label="القناة" value={channelName("captain_cash")} />
         <Line label="وقت المحاولة" value={when(new Date(write.pending.at).toISOString())} ltr />
@@ -217,22 +221,23 @@ function ShamStart({ options }: { options: DepositOptions }) {
   const currency = options.currency || home.currency;
   const [raw, setRaw] = useState("");
   const [shown, setShown] = useState(false);
-  const write = usePendingWrite<ShamDraft, Deposit>({ storageKey: draftKey(owner, "shamcash"), valid: validSham, call: (draft) => investApi.shamcashStart(draft.id, draft.amount) });
+  const write = usePendingWrite<ShamDraft, Deposit>({ storageKey: draftKey(owner, "shamcash"), valid: validSham, call: (draft) => investApi.shamcashStart(draft.id, draft.amount),
+    check: (draft) => investApi.deposit(draft.id) });
   const amount = parseAmount(raw);
   const problem = amountProblem(amount, options.shamcash, currency);
   useBackGuard(() => write.busy);
-  async function send(retry: boolean) {
+  async function send(retry: boolean, check = false) {
     Keyboard.dismiss();
     setShown(true);
     if (!retry && problem) return;
-    const result = await write.send(retry ? null : { amount: amount! });
-    if (result.ok) { notify(true); changed(); nav.replace({ k: "deposit", id: remember(result.result).id, fresh: true }); }
-    else if (result.outcome !== "cancelled") { notify(false); if (result.outcome === "off" || result.outcome === "moved") changed(); }
+    const result = check ? await write.resolve() : await write.send(retry ? null : { amount: amount! });
+    if (result.ok) { notify(true); changed(); nav.replace({ k: "deposit", id: remember(result.result).id, fresh: !check }); }
+    else if (result.outcome === "refused" || result.outcome === "moved" || result.outcome === "off") { notify(false); if (result.outcome !== "refused") changed(); }
   }
   if (write.pending === undefined) return <Page><DetailSkeleton rows={3} /></Page>;
   if (write.pending) return (
     <Page testID="invest-shamcash-pending">
-      <PendingPanel title="طلب شام كاش لم يصلنا تأكيده" busy={write.busy} error={write.error} verifyTitle="التحقق من الطلب السابق" onVerify={() => void send(true)} onDrop={() => void write.drop()}>
+      <PendingPanel title="طلب شام كاش لم يصلنا تأكيده" state={write} onCheck={() => void send(true, true)} onRun={() => void send(true)} onDrop={() => void write.drop()}>
         <Line label="المبلغ" value={money(write.pending.amount, currency, hidden)} strong />
         <Line label="القناة" value={channelName("shamcash")} />
       </PendingPanel>
@@ -269,7 +274,7 @@ export function DepositsScreen() {
   useEffect(() => { setMore({ rows: [], loading: false, error: "" }); }, [first.data]);
   const rows = useMemo(() => mergeRows(first.data?.rows ?? [], more.rows, first.data?.rows.length ?? 0), [first.data, more.rows]);
   const counts = first.data?.counts;
-  const canDeposit = home.features.cash_deposit || home.features.shamcash;
+  const canDeposit = !limitedHome(home) && (home.features.cash_deposit || home.features.shamcash);
   async function loadMore() {
     setMore((current) => ({ ...current, loading: true, error: "" }));
     try {
@@ -319,6 +324,13 @@ export function DepositsScreen() {
   );
 }
 
+/** The server's reason as a sentence of its own: it ends with a full stop before the app's words follow it. */
+const sentence = (text: string) => { const clean = text.trim(); return /[.!؟?…:]$/.test(clean) ? clean : clean + "."; };
+
+/** Whether a deposit's confirmation is news on this phone (never for a corrected one: what it added was taken back). */
+const newsOf = (owner: string, deposit: Deposit, now: number) =>
+  deposit.status === "confirmed" && !depositCorrected(deposit) && confirmationIsNews(owner, deposit.id, deposit.cash?.confirmed_at ?? deposit.shamcash?.reviewed_at ?? deposit.updated_at, now);
+
 // ---- One request ----------------------------------------------------------------------------------------------------
 export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
   const size = useSize();
@@ -330,39 +342,30 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
   const [failure, setFailure] = useState<{ message: string; connection: boolean } | null>(null);
   const [loading, setLoading] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  // A confirmation is marked once per phone: reopening the request shows its receipt still.
-  const [firstConfirmed, setFirstConfirmed] = useState(false);
+  // A confirmation is marked once per phone and only while it is news (confirmed within the hour): decided when the
+  // answer is taken, never after the receipt is already on screen. An old deposit on a new phone is simply a receipt.
+  const [firstConfirmed, setFirstConfirmed] = useState(() => { const held = justRead.get(id); return !!held && newsOf(owner, held, Date.now()); });
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const read = useCallback((): Promise<Deposit | null> => investApi.deposit(id).then(
     (answer) => {
       const next = remember(answer);
-      if (alive.current) { setDeposit(next); setFailure(null); setLoading(false); }
+      if (alive.current) { if (newsOf(owner, next, Date.now())) setFirstConfirmed(true); setDeposit(next); setFailure(null); setLoading(false); }
       return next;
     },
     (problem: ServerError) => {
       if (alive.current) { setFailure({ message: problem?.message || "تعذّر فتح الطلب.", connection: !!problem?.connection }); setLoading(false); }
       return null;
     },
-  ), [id]);
+  ), [id, owner]);
   const load = (quiet = false) => { if (!quiet) setLoading(true); setFailure(null); return read(); };
   // A request opened from a list is read again quietly; one just created is already the server's answer.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (!fresh || !justRead.has(id)) void read(); }, [id]);
   const status = deposit?.status;
   const corrected = !!deposit && depositCorrected(deposit);
-  useEffect(() => {
-    // A corrected deposit is never celebrated: what it added was taken back.
-    if (status !== "confirmed" || corrected) return;
-    let current = true;
-    const key = seenKey(owner, "deposit:" + id);
-    void vault.get<string>(key).then((seen) => {
-      if (!current || seen === "confirmed") return;
-      setFirstConfirmed(true);
-      void vault.set(key, "confirmed").catch(() => {});
-    }).catch(() => {});
-    return () => { current = false; };
-  }, [status, corrected, owner, id]);
+  // Once shown as confirmed, this phone remembers it: reopening the request shows its receipt still.
+  useEffect(() => { if (status === "confirmed") markConfirmationSeen(owner, id); }, [status, owner, id]);
 
   if (!deposit) return <Page>{failure && !loading ? <LoadProblem connection={failure.connection} message={failure.message} onRetry={() => void load()} /> : <DetailSkeleton rows={6} />}</Page>;
   const currency = deposit.currency || home.currency;
@@ -370,6 +373,8 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
   const next = depositNext(deposit);
   const refresh = async () => { const before = deposit.status; const read = await load(); if (read && read.status !== before) changed(); };
   const onChanged = (updated: Deposit) => { setDeposit(remember(updated)); changed(); };
+  const limited = limitedHome(home);
+  const canDeposit = !limited && (home.features.cash_deposit || home.features.shamcash);
   const events = [...(deposit.events ?? [])].reverse();
   const confirmed = deposit.status === "confirmed";
   return (
@@ -385,7 +390,7 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
           <TermLine text="صحّحت الإدارة هذا الإيداع بعد تأكيده: قيد «تصحيح إيداع» في سجل المحفظة يبيّن ما خُصم ورصيدكِ بعده." />
         </ReceiptPaper>
       ) : confirmed ? (
-        <ReceiptPaper testID="invest-deposit-receipt" fresh={firstConfirmed} title={label} reference={deposit.reference}>
+        <ReceiptPaper testID="invest-deposit-receipt" fresh={firstConfirmed && !corrected} title={label} reference={deposit.reference}>
           <Line label="المبلغ المضاف إلى المحفظة" value={money(deposit.confirmed_amount ?? deposit.amount, currency, hidden)} strong tone="success" />
           {deposit.confirmed_amount != null && deposit.confirmed_amount !== deposit.amount && (
             <Line label="المبلغ المطلوب" value={money(deposit.amount, currency, hidden)} note={deposit.cash?.difference_reason ? `سبب الفرق: ${deposit.cash.difference_reason}` : "اعتُمد المبلغ المستلم فعلاً."} />
@@ -424,7 +429,13 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
         </Panel>
       )}
 
-      {deposit.channel === "shamcash" && deposit.shamcash && (next === "submit" || next === "answer") && (
+      {deposit.channel === "shamcash" && deposit.shamcash && (next === "submit" || next === "answer") && limited && (
+        <Panel tone="gold" testID="invest-deposit-stopped" style={{ gap: space.xs, padding: space.md }}>
+          <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>لا يمكن إرسال بيانات التحويل الآن</Txt>
+          <Txt kind="small" tone="soft">الإيداعات الجديدة متوقفة. يمكنكِ إلغاء هذا الطلب. إن كنتِ حوّلتِ المبلغ فعلاً فلا تلغيه، وتواصلي مع الإدارة.</Txt>
+        </Panel>
+      )}
+      {deposit.channel === "shamcash" && deposit.shamcash && (next === "submit" || next === "answer") && !limited && (
         <ShamSubmit deposit={deposit} answering={next === "answer"} onDone={(updated) => { notify(true); onChanged(updated); }} reload={() => load(true)} />
       )}
 
@@ -443,9 +454,9 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
       {(deposit.status === "rejected" || deposit.status === "declined") && (
         <StatePanel testID="invest-deposit-refused" tone="problem" icon={<TriangleAlert size={28} color={color.danger} strokeWidth={1.8} />}
           title={deposit.status === "rejected" ? "رُفض طلب الإيداع" : "تعذّر استلام المبلغ"}
-          body={[(deposit.status === "rejected" ? deposit.shamcash?.reject_reason : deposit.cash?.decline_reason) || "لم يُذكر سبب.",
+          body={[sentence((deposit.status === "rejected" ? deposit.shamcash?.reject_reason : deposit.cash?.decline_reason) || "لم يُذكر سبب."),
             "لم يُضف أي مبلغ إلى محفظتكِ.", deposit.status === "rejected" ? "هذا الرفض لا يعني استرداداً تلقائياً خارج التطبيق؛ راجعي الإدارة إن كنتِ حوّلتِ المبلغ فعلاً." : ""].filter(Boolean).join(" ")}
-          action={<Button small variant="secondary" title="طلب إيداع جديد" onPress={() => nav.replace({ k: "depositNew" })} />} />
+          action={canDeposit ? <Button small variant="secondary" title="طلب إيداع جديد" onPress={() => nav.replace({ k: "depositNew" })} /> : undefined} />
       )}
       {deposit.status === "cancelled" && (
         <Panel tone="soft" testID="invest-deposit-cancelled" style={{ padding: space.md }}><Txt kind="small" tone="soft">أُلغي هذا الطلب، ولم يتغيّر رصيدكِ.</Txt></Panel>
@@ -524,12 +535,14 @@ function ShamSubmit({ deposit, answering, onDone, reload }: { deposit: Deposit; 
   const amountIssue = amountProblem(amount, {}, currency);
   useBackGuard(() => busy);
 
+  // No clipboard module ships in this build (adding one needs a new APK). On the phone the action is called what it is,
+  // «مشاركة»: it opens the system sheet and never claims a copy. The code itself stays selectable. Only the web build,
+  // which has a real clipboard, copies and says so.
+  const clip = Platform.OS === "web" && typeof navigator !== "undefined" ? navigator.clipboard : undefined;
   async function copy(code: string) {
-    const clip = Platform.OS === "web" && typeof navigator !== "undefined" ? navigator.clipboard : undefined;
     if (clip) { await clip.writeText(code); return true; }
-    // No clipboard module ships in this build: the system share sheet offers «نسخ», and the code stays selectable.
-    const result = await Share.share({ message: code });
-    return result.action !== Share.dismissedAction;
+    await Share.share({ message: code });
+    return true;
   }
   async function upload(bytes: ArrayBuffer, mime: string, uri: string) {
     setProof({ state: "uploading", uri });
@@ -593,7 +606,8 @@ function ShamSubmit({ deposit, answering, onDone, reload }: { deposit: Deposit; 
       {answering && <Banner tone="warning" animate={false} message={`مطلوب توضيح من الإدارة: ${sham.info_request || "راجعي بيانات التحويل وأعيدي إرسالها."}`} />}
       <Panel testID="invest-shamcash-destination" style={{ gap: space.md }}>
         <Txt style={{ fontFamily: "ArabicBold" }}>١. حوّلي المبلغ من تطبيق شام كاش</Txt>
-        <CopyCode testID="invest-shamcash-code" label="رمز حساب الاستلام" code={sham.destination.code} onCopy={copy} hint="انسخيه والصقيه في تطبيق شام كاش، وتحققي من الاسم قبل التحويل." />
+        <CopyCode testID="invest-shamcash-code" label="رمز حساب الاستلام" code={sham.destination.code} onCopy={copy} mode={clip ? "copy" : "share"}
+          hint={clip ? "انسخيه والصقيه في تطبيق شام كاش، وتحققي من الاسم قبل التحويل." : "اضغطي مطوّلاً على الرمز لتحديده ونسخه، أو شاركيه. تحققي من الاسم قبل التحويل."} />
         {!!sham.destination.name && <Line label="اسم الحساب" value={sham.destination.name} />}
         <Line label="المبلغ" value={money(deposit.amount, currency, hidden)} strong />
         {!!sham.destination.instructions && <Txt kind="small" tone="soft" selectable>{sham.destination.instructions}</Txt>}
@@ -623,8 +637,8 @@ function ShamSubmit({ deposit, answering, onDone, reload }: { deposit: Deposit; 
           {proof.state === "ready" && (
             <View testID="invest-proof-ready" style={[styles.proof, rtl]}>
               {proof.uri ? <Image source={{ uri: proof.uri }} style={styles.proofThumb} contentFit="cover" /> : <FileCheck2 size={22} color={color.success} strokeWidth={1.8} aria-hidden />}
-              <View style={{ flex: 1 }}><Txt kind="small" tone="success" style={{ fontFamily: "ArabicBold" }}>رُفعت الصورة</Txt><Txt kind="caption" tone="faint">خاصة بكِ وبالإدارة فقط. تُرفق بالطلب عند الإرسال.</Txt></View>
-              <Pressable accessibilityRole="button" accessibilityLabel="عدم إرفاق هذه الصورة" accessibilityHint="لا تُرسل مع الطلب؛ يمكنكِ اختيار صورة أخرى" hitSlop={8} onPress={() => setProof({ state: "none" })} style={{ width: touch, height: touch, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ flex: 1 }}><Txt kind="small" tone="success" style={{ fontFamily: "ArabicBold" }}>رُفعت الصورة</Txt><Txt kind="caption" tone="faint">خاصة بكِ وبالإدارة فقط. تُرفق بالطلب عند الإرسال. إزالتها هنا تلغي إرفاقها ولا تحذف الملف المرفوع.</Txt></View>
+              <Pressable accessibilityRole="button" accessibilityLabel="عدم إرفاق هذه الصورة" accessibilityHint="لا تُرفق بالطلب، ويبقى الملف المرفوع في ملفاتكِ الخاصة؛ يمكنكِ اختيار صورة أخرى" hitSlop={8} onPress={() => setProof({ state: "none" })} style={{ width: touch, height: touch, alignItems: "center", justifyContent: "center" }}>
                 <Trash2 size={20} color={color.inkSoft} strokeWidth={1.8} />
               </Pressable>
             </View>
@@ -666,7 +680,8 @@ function CancelSheet({ deposit, onClose, onDone, reload }: { deposit: Deposit; o
         // No answer: read the request instead of repeating the cancel.
         const current = await reload();
         if (current && current.status === "cancelled") { onDone(current); close(); return; }
-        setError("لم يصلنا ردّ الخادم، والطلب ما زال كما هو. أعيدي المحاولة.");
+        // The re-read itself may have failed: then nothing is known about the request, and it is not said to be unchanged.
+        setError(current ? "لم يصلنا ردّ الخادم، والطلب ما زال كما هو. أعيدي المحاولة." : "لم نتمكن من التأكد من حالة الطلب، أعيدي المحاولة.");
       } else { setError(outcome === "moved" ? "تغيّر الطلب منذ عرضه؛ حدّثناه." : known.message || "تعذّر إلغاء الطلب."); if (outcome === "moved") void reload(); }
     } finally { setBusy(false); }
   }

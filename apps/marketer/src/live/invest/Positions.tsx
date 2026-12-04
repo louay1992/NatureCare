@@ -135,7 +135,9 @@ export function PositionScreen({ id, fresh }: { id: string; fresh: boolean }) {
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const cancel = usePendingWrite<CancelDraft, Position>({ storageKey: draftKey(owner, "collectiveCancel"), valid: validCancel,
-    call: (draft) => investApi.collectiveCancel(draft.position, draft.id, draft.reason) });
+    call: (draft) => investApi.collectiveCancel(draft.position, draft.id, draft.reason),
+    // Reading the participation answers whether the cancellation arrived: it is `cancelled`, or it is not.
+    check: (draft) => investApi.position(draft.position).then((answer) => (answer.status === "cancelled" ? answer : null)) });
   const read = useCallback((): Promise<Position | null> => investApi.position(id).then(
     (answer) => {
       const next = rememberPosition(answer);
@@ -181,16 +183,18 @@ export function PositionScreen({ id, fresh }: { id: string; fresh: boolean }) {
   const cancelled = position.status === "cancelled";
   const amount = (n: number) => money(n, currency, hidden);
   const refresh = async () => { const before = countsKey + position.status; const read = await load(); if (read && [read.progress?.waiting ?? 0, read.progress?.reserved ?? 0, read.progress?.awaiting_settlement ?? 0, read.progress?.settled ?? 0].join(",") + read.status !== before) changed(); };
-  async function sendCancel(reason: string | null) {
-    const result = await cancel.send(reason == null ? null : { position: position!.id, reason });
+  // `reason` null: the pending cancellation is sent again (her explicit choice). `check`: only the read-only check.
+  async function sendCancel(reason: string | null, check = false) {
+    const result = check ? await cancel.resolve() : await cancel.send(reason == null ? null : { position: position!.id, reason });
     if (result.ok) { notify(true); setPosition(rememberPosition(result.result)); changed(); return true; }
-    if (result.outcome !== "cancelled") { notify(false); if (result.outcome === "moved" || result.outcome === "off") { void load(true); changed(); } }
+    // A lost reply is not a failure: nothing is known yet, so nothing is signalled.
+    if (result.outcome === "refused" || result.outcome === "moved" || result.outcome === "off") { notify(false); if (result.outcome !== "refused") { void load(true); changed(); } }
     return false;
   }
 
   if (cancel.pending && cancel.pending.position === id && !cancelling) return (
     <Page testID="invest-position-cancel-pending">
-      <PendingPanel title="إلغاء اكتتاب لم يصلنا تأكيده" busy={cancel.busy} error={cancel.error} verifyTitle="التحقق من الإلغاء وإكماله" onVerify={() => void sendCancel(null)} onDrop={() => void cancel.drop()}>
+      <PendingPanel title="إلغاء اكتتاب لم يصلنا تأكيده" state={cancel} onCheck={() => void sendCancel(null, true)} onRun={() => void sendCancel(null)} onDrop={() => void cancel.drop()}>
         <Line label="المشاركة" value={position.reference} ltr />
         <Line label="المنتج" value={position.product.name} />
       </PendingPanel>
@@ -290,18 +294,19 @@ export function PositionScreen({ id, fresh }: { id: string; fresh: boolean }) {
                 <Txt kind="caption" tone="soft">{collective ? `${day.pieces} وحدة` : piecesCount(day.pieces)}</Txt>
               </View>
               <Line label="أصل مسترد" value={amount(day.principal)} />
-              <Line label="ربح محقق" value={amount(day.profit)} tone="success" />
+              <Line label="ربح محقق" value={amount(day.profit)} tone="gold" />
               <Txt kind="caption" tone="faint" style={{ writingDirection: "ltr", textAlign: "right" }}>{day.rows.map((row) => row.reference).filter((ref, i, all) => all.indexOf(ref) === i).join(" · ")}</Txt>
             </View>
           ))}
         </Panel>
       )}
 
-      {(position.team_policy != null || position.model !== "collective") && !cancelled && (
+      {/* The exclusion of her own orders belongs to «المختار» and baskets only: a collective formula has no such filter. */}
+      {!collective && !cancelled && (
         <Panel tone="soft" testID="invest-position-terms" style={{ gap: space.sm, padding: space.md }}>
           <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>شروط هذه المشاركة كما اعتُمدت</Txt>
           <TermLine text={selfExclusionLine} />
-          {position.team_policy != null && <TermLine text={teamLine(position.team_policy, home.role === "supervisor")} />}
+          {position.team_policy != null && !!teamLine(position.team_policy, home.role === "supervisor") && <TermLine text={teamLine(position.team_policy, home.role === "supervisor")} />}
         </Panel>
       )}
 

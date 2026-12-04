@@ -48,7 +48,28 @@ export function writeOutcome(problem: WriteProblem): WriteOutcome {
 }
 export const keepsDraft = (outcome: WriteOutcome) => outcome === "lost";
 
-export const lostReplyNote = "لم يصلنا ردّ الخادم. لم نعرض أي نتيجة لأنها غير مؤكدة. التحقق يسأل عن العملية نفسها برقمها، ولا يكرّرها.";
+/** Said while nothing is known. The check that follows only READS by the operation's own number; it sends nothing. */
+export const lostReplyNote = "لم يصلنا ردّ الخادم، فلا نعرف بعد هل نُفِّذت العملية. التحقق يسأل الخادم عنها برقمها فقط، ولا ينفّذ شيئاً.";
+/** The check answered: the server has no such operation. Only her explicit choice sends it now. */
+export const absentNote = "سألنا الخادم: هذه العملية لم تُنفَّذ. لن تُرسل إلا إذا اخترتِ تنفيذها الآن.";
+/** No read exists for this operation: the only way to know is to send it again under its own number. */
+export const uncheckableNote = "لم يصلنا ردّ الخادم، فلا نعرف بعد هل نُفِّذت العملية. إرسالها من جديد يستعمل رقمها نفسه: إن كانت نُفِّذت يعيد الخادم نتيجتها دون تكرار.";
+export const oldDraftNote = "مضى على هذه المحاولة أكثر من يوم. لن تُنفَّذ إلا إذا طلبتِ ذلك الآن.";
+export const checkFailedNote = "تعذّر التحقق الآن. تحققي من الإنترنت وأعيدي المحاولة.";
+export const localSaveNote = "تعذّر حفظ العملية على الهاتف، لم يُرسل شيء.";
+
+/** A draft older than a day is never sent again on its own: it is only offered. */
+export const DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export const draftIsOld = (draft: { at: number }, now: number) => !Number.isFinite(draft.at) || now - draft.at > DRAFT_MAX_AGE_MS;
+/**
+ * What the pending screen offers. `checkable`: a read by the operation's own number exists. `absent`: that read
+ * answered that the server has no such operation.
+ * - "check": only the read-only check is offered (nothing is sent).
+ * - "ask": she is asked plainly «نفّذيها الآن / لا أريدها»; sending is her explicit choice.
+ */
+export const pendingStep = (checkable: boolean, absent: boolean): "check" | "ask" => (checkable && !absent ? "check" : "ask");
+/** What a failed read-only check means: the server answered that it has no such operation, or nothing is known. */
+export const checkOutcome = (problem: WriteProblem): "absent" | "unknown" => (problem.definitive && !problem.connection ? "absent" : "unknown");
 export const movedNote = "تغيّرت البيانات منذ عرضها. حدّثنا الصفحة بآخر ما لدى الخادم؛ راجعيها ثم قرّري من جديد.";
 export const offNote = "هذه الخدمة غير متاحة الآن.";
 
@@ -119,9 +140,10 @@ export function referenceProblem(text: string): string {
 // ---- Proof files (private bucket invest-deposit-proofs) ------------------------------------------------------
 export const PROOF_BUCKET = "invest-deposit-proofs";
 export const PROOF_MAX_BYTES = 5 * 1024 * 1024;
-const proofTypes: Record<string, string> = { "image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "application/pdf": "pdf" };
+// Exactly what the bucket accepts (HEIC is not among them).
+const proofTypes: Record<string, string> = { "image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
 export function proofProblem(file: { size?: number | null; mime?: string | null }): string {
-  if (!file.mime || !(file.mime.toLowerCase() in proofTypes)) return "اختاري صورة (JPG أو PNG) لإشعار التحويل.";
+  if (!file.mime || !(file.mime.toLowerCase() in proofTypes)) return "اختاري صورة JPG أو PNG أو WebP لإشعار التحويل.";
   if (file.size != null && file.size > PROOF_MAX_BYTES) return "حجم الملف أكبر من 5 ميغابايت. اختاري صورة أصغر.";
   if (file.size === 0) return "الملف فارغ. اختاري صورة أخرى.";
   return "";

@@ -4,6 +4,8 @@
 //   fixture.fail.<rpc> = ["lost"]     the write is applied, the reply never arrives
 //   fixture.fail.<rpc> = ["offline"]  nothing is applied, the request fails
 //   fixture.fail.<rpc> = ["nc409"]    SQLSTATE NC409 (terms or record moved)
+//   fixture.mode = "stopped"         the section is off and she has money in it: invest_home answers `stopped: true` with
+//                                    the wallet; reads, cancelling and to_wallet transfers work, new money answers NC403
 //   fixture.fail.<rpc> = ["nc403"]    SQLSTATE NC403 (section or channel off)
 //   fixture.fail.<rpc> = ["500"]      a server fault: the app cannot know whether the write happened
 //   fixture.fail.<rpc> = ["refuse"]   a definite refusal with an Arabic message
@@ -125,11 +127,17 @@ function createInvestFixture(earnings) {
     { id: "bsk-2", title: "سلة الطين والأرغان", note: null, revision: 1, reference: "NC-BSK-2", items: [["prod-argan", 1], ["prod-mask", 2]] },
   );
 
+  const halted = () => state.mode === "off" || state.mode === "stopped";
+  const MONEY_IN = new Set(["invest_cash_deposit_submit", "invest_shamcash_start", "invest_shamcash_submit", "invest_selected_confirm", "invest_collective_subscribe", "invest_basket_confirm"]);
   // ---- shapes ------------------------------------------------------------------------------------------------
   const pendingDeposits = () => state.deposits.filter((d) => ["pending", "awaiting_transfer", "pending_review", "needs_info"].includes(d.status));
   const wallet = () => ({ ...state.wallet, withdrawable: state.wallet.available, pending_deposits: pendingDeposits().reduce((n, d) => n + d.amount, 0), pending_deposit_count: pendingDeposits().length });
   const home = () => {
     if (state.mode === "off") return { enabled: false, eligible: true, reason: null, role: state.role, currency: CURRENCY };
+    // Switched off while she has money here: the wallet comes too, with everything false except `transfers`.
+    if (state.mode === "stopped") return { enabled: false, stopped: true, eligible: true, reason: null, role: state.role, currency: CURRENCY,
+      features: { selected: false, collective: false, baskets: false, transfers: state.features.transfers, cash_deposit: false, shamcash: false },
+      wallet: wallet(), financial: { available: earnings.balance }, as_of: new Date().toISOString() };
     const eligible = state.mode === "open";
     const active = state.positions.filter((p) => p.status === "active" || p.status === "held");
     const sum = (key) => active.reduce((n, p) => n + p.progress[key], 0);
@@ -165,6 +173,7 @@ function createInvestFixture(earnings) {
     const from = toInvest ? earnings.balance : state.wallet.available, to = toInvest ? state.wallet.available : earnings.balance;
     let reason = null;
     if (!state.features.transfers) reason = "التحويل الداخلي متوقف حالياً.";
+    else if (toInvest && (state.mode === "stopped" || state.mode === "off")) reason = "قسم الاستثمار موقوف مؤقتاً.";
     else if (toInvest && state.mode !== "open") reason = "التحويل إلى محفظة الاستثمار متاح للحسابات المفعّلة فقط.";
     else if (!(amount > 0)) reason = "أدخلي مبلغاً أكبر من صفر.";
     else if (amount > from) reason = toInvest ? "المبلغ أكبر من المتاح في الرصيد المالي." : "المبلغ أكبر من المتاح في محفظة استثماراتكِ.";
@@ -262,9 +271,9 @@ function createInvestFixture(earnings) {
     })?.data,
     invest_transfer_receipt: ({ p_id }, j) => state.transfers.get(p_id) ?? refuse(j, "التحويل غير موجود."),
     invest_deposit_options: () => ({ currency: CURRENCY,
-      cash: { enabled: state.features.cash_deposit, min: 10000, max: 2000000, areas: [{ id: "area-mazzeh", name: "المزة", province: "دمشق" }, { id: "area-malki", name: "المالكي", province: "دمشق" },
+      cash: { enabled: state.features.cash_deposit && !halted(), min: 10000, max: 2000000, areas: [{ id: "area-mazzeh", name: "المزة", province: "دمشق" }, { id: "area-malki", name: "المالكي", province: "دمشق" },
         { id: "area-jamiliyeh", name: "الجميلية", province: "حلب" }], contact: { name: "ليلى حسن", phone: "0912345678" }, last_area_id: "area-mazzeh" },
-      shamcash: { enabled: state.features.shamcash, min: 5000, max: null },   // no upper limit set
+      shamcash: { enabled: state.features.shamcash && !halted(), min: 5000, max: null },   // no upper limit set
       open: { cash: state.deposits.filter((d) => d.channel === "captain_cash" && d.status === "pending").length, shamcash: state.deposits.filter((d) => d.channel === "shamcash" && pendingDeposits().includes(d)).length } }),
     invest_cash_deposit_submit: ({ p_id, p_amount, p_area, p_name, p_phone, p_note }, j) => once(j, p_id, [p_amount, p_area, p_name, p_phone, p_note], () => {
       if (state.deposits.some((d) => d.channel === "captain_cash" && d.status === "pending")) return refuse(j, "لديكِ طلب إيداع نقدي مفتوح."), null;
@@ -418,7 +427,9 @@ function createInvestFixture(earnings) {
       if (state.delay) setTimeout(() => void j(home()).catch(() => {}), state.delay); else j(home());
       return true;
     }
-    if (state.mode === "off" || state.mode === "error") return refuse(j, "القسم متوقف حالياً.", "NC403", 403);
+    if (state.mode === "error") return refuse(j, "القسم متوقف حالياً.", "NC403", 403);
+    // The master switch stops new money only: reads, cancelling and transfers back to the financial balance still work.
+    if (halted() && (MONEY_IN.has(name) || (name === "invest_transfer" && input.p_direction === "to_invest"))) return refuse(j, "قسم الاستثمار موقوف مؤقتاً.", "NC403", 403);
     const handler = calls[name];
     if (!handler) return false;
     let answered = false;

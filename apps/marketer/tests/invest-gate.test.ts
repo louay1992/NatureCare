@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { failedGate, gateView, investGateKey, leaderEntry, limitedHome, missingFunction, readGate } from "../src/live/invest/gate.ts";
+import { failedGate, gateView, investGateKey, leaderEntry, limitedHome, missingFunction, readGate, stoppedHome } from "../src/live/invest/gate.ts";
 
 const wallet = { available: 0, held: 0, active_principal: 0, recovered_principal: 0, realized_profit: 0, withdrawable: 0, pending_deposits: 0, pending_deposit_count: 0 };
 const features = { selected: true, collective: true, baskets: false, transfers: true, cash_deposit: true, shamcash: false };
@@ -40,8 +40,27 @@ test("an account that is no longer eligible but still holds a wallet keeps a lim
   assert.equal(readGate({ ...open, eligible: false, reason, wallet: { ...wallet, pending_deposits: 5000 } }).k, "open");
   assert.equal(readGate({ ...open, eligible: false, reason, wallet: { ...wallet, realized_profit: 900 } }).k, "ineligible", "history alone opens nothing");
   assert.equal(limitedHome(open), false);
-  // Switched off wins over everything: nothing of the section shows, whatever the wallet holds.
+  // Switched off without the server's «stopped» answer: nothing of the section shows, whatever else the answer carries.
   assert.deepEqual(readGate({ ...open, enabled: false, eligible: false, wallet: { ...wallet, available: 25000 } }), { k: "off" });
+});
+
+test("a stopped section still opens, limited, for a person the server says has money in it", () => {
+  const features = { selected: false, collective: false, baskets: false, transfers: true, cash_deposit: false, shamcash: false };
+  const answer = { enabled: false, stopped: true, eligible: true, reason: null, role: "marketer", currency: "ل.س", features,
+    wallet: { ...wallet, available: 0, active_principal: 40000 }, financial: { available: 1000 }, as_of: "2026-12-04T09:00:00Z" };
+  const gate = readGate(answer);
+  assert.equal(gate.k, "open", "her figures, statement, participations and the transfer back stay reachable");
+  assert.equal(gate.k === "open" && stoppedHome(gate.home), true);
+  assert.equal(gate.k === "open" && limitedHome(gate.home), true, "nothing that brings new money in is offered");
+  assert.equal(leaderEntry(gate, false), true, "a supervisor keeps her entry");
+  assert.equal(gateView(gate, false, false), "hub");
+  // The server decides who gets it: an open deposit request alone is enough, and the app does not second-guess the wallet.
+  assert.equal(readGate({ ...answer, wallet: { ...wallet } }).k, "open");
+  // The bare answer (nobody's money here) and an answer without the wallet stay off, as before.
+  assert.deepEqual(readGate({ enabled: false, eligible: true, reason: null, role: "marketer", currency: "ل.س" }), { k: "off" });
+  assert.deepEqual(readGate({ ...answer, wallet: undefined }), { k: "off" });
+  assert.deepEqual(readGate({ ...answer, stopped: false }), { k: "off" });
+  assert.equal(stoppedHome(open), false);
 });
 
 test("while the first answer is on its way the tab shows what this account last saw, never a guess", () => {

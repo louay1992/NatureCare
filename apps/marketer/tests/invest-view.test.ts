@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   byDay, dayTitle, depositNext, depositSteps, entrySign, filtered, mergeRows, NO_FILTER, percent, positionUnits, progressModel, settledGrew,
-  settlementDays, statementFilter, subscription,
+  settlementDays, statementFilter, subscription, recentConfirmation,
 } from "../src/live/invest/view.ts";
 import {
   accountName, actorName, allocationLine, campaignLabel, channelName, depositLabel, depositMeaning, depositOpen, entryStatus, entryTitle,
@@ -161,4 +161,15 @@ test("the section's route stack: forward, back, a result replacing its form, and
   assert.equal(pushRoute(startStack({ k: "deposits" }), { k: "deposit", id: "d1", fresh: true }).move, "rise");
   assert.equal(pushRoute(startStack({ k: "deposits" }), { k: "deposit", id: "d1" }).move, "forward");
   assert.equal(routeTitle({ k: "statement" }), "سجل المحفظة");
+});
+
+test("a confirmation is celebrated only while it is news", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  assert.equal(recentConfirmation("2026-12-04T11:40:00Z", now), true);
+  assert.equal(recentConfirmation("2026-12-04T10:59:00Z", now), false, "older than an hour: a plain receipt (a new phone, an old deposit)");
+  assert.equal(recentConfirmation("2026-11-01T09:00:00Z", now), false);
+  assert.equal(recentConfirmation(null, now), false);
+  assert.equal(recentConfirmation("not a date", now), false);
+  assert.equal(recentConfirmation("2026-12-04T12:02:00Z", now), true, "a small clock difference with the server is tolerated");
+  assert.equal(recentConfirmation("2026-12-04T13:00:00Z", now), false);
 });

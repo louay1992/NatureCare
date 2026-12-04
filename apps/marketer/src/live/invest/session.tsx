@@ -9,29 +9,51 @@ import { readHome } from "./api";
 import { gateView, investGateKey, investHideKey, type Gate, type GateView } from "./gate";
 import type { InvestRoute } from "./routes";
 import type { OpenHome } from "./types";
+import { recentConfirmation } from "./view";
 
 const homes = new Map<string, OpenHome>();
 const seenOpen = new Map<string, boolean>();
 const hides = new Map<string, boolean>();
+// Deposits whose confirmation this phone has already marked, per account: known before any screen paints, so a
+// receipt decides at its first frame whether it is news (the drawn check) or simply a receipt.
+const confirmedSeen = new Map<string, Set<string>>();
+const confirmedKey = (owner: string) => "invest.seen.deposits." + owner;
 const watchers = new Set<() => void>();
 const announce = () => watchers.forEach((watch) => watch());
 
 /** Logout: nothing of this account's wallet stays in memory for the next one. */
 export function forgetInvest(owner: string) {
-  homes.delete(owner); seenOpen.delete(owner); hides.delete(owner);
+  homes.delete(owner); seenOpen.delete(owner); hides.delete(owner); confirmedSeen.delete(owner);
   announce();
 }
 /** Reads, once per account, what this phone remembers (was the section open, are amounts hidden). Called at sign-in,
  * long before she reaches the tab, so the tab knows at its first frame whether to draw the introduction or the hub. */
 export async function primeInvest(owner: string) {
   if (seenOpen.has(owner)) return;
-  const [seen, hide] = await Promise.all([
+  const [seen, hide, marked] = await Promise.all([
     vault.get<boolean>(investGateKey(owner)).catch(() => null),
     vault.get<boolean>(investHideKey(owner)).catch(() => null),
+    vault.get<unknown>(confirmedKey(owner)).catch(() => null),
   ]);
+  if (!confirmedSeen.has(owner)) confirmedSeen.set(owner, new Set(Array.isArray(marked) ? marked.filter((id): id is string => typeof id === "string") : []));
   if (!seenOpen.has(owner)) seenOpen.set(owner, seen === true);
   if (!hides.has(owner)) hides.set(owner, hide === true);
   announce();
+}
+
+/** Whether this deposit's confirmation is news on this phone: confirmed within the last hour (the server's own time)
+ * and not marked here before. Unknown (the phone's memory is not read yet) counts as not news: nothing is celebrated
+ * on a guess, and nothing twice. */
+export function confirmationIsNews(owner: string, id: string, confirmedAt: string | null | undefined, now: number): boolean {
+  const seen = confirmedSeen.get(owner);
+  return !!seen && !seen.has(id) && recentConfirmation(confirmedAt, now);
+}
+export function markConfirmationSeen(owner: string, id: string) {
+  const seen = confirmedSeen.get(owner) ?? new Set<string>();
+  if (seen.has(id)) return;
+  seen.add(id);
+  confirmedSeen.set(owner, seen);
+  void vault.set(confirmedKey(owner), [...seen].slice(-100)).catch(() => {});
 }
 
 function useWatch() {
@@ -133,6 +155,9 @@ export type InvestSession = {
   /** A write was confirmed: refresh the home and tell the lists. */
   changed: () => void;
   refreshHome: () => Promise<void>;
+  /** The section is switched off and she has nothing in it: only a transfer receipt opened from her financial
+   * statement is shown (the server keeps receipts readable). No figure of the wallet exists in this session. */
+  receiptOnly?: boolean;
   /** The title of the `nav.exit` action on a receipt («العودة إلى استثماري», or to the financial wallet). */
   homeTitle: string;
   nav: InvestNav;

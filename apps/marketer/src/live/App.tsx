@@ -421,6 +421,19 @@ function LeaderShop({ owner, walletLock, requireVerification, logout }: { owner:
   // the screen with its own header and Back, and the shop (and the sign-out button) return when she leaves it.
   const [investing, setInvesting] = useState(false);
   const leaveInvest = useCallback(() => setInvesting(false), []);
+  // The same rules as a marketer's shell: her «hide amounts» setting applies here too, the wallet lock hides the
+  // figure on the entry, and under that lock the section closes when the app goes to the background.
+  const [hideAmounts, setHideAmounts] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void vault.get<{ hideAmounts?: boolean }>("prefs." + owner).then((prefs) => { if (current) setHideAmounts(!!prefs?.hideAmounts); }).catch(() => {});
+    return () => { current = false; };
+  }, [owner]);
+  useEffect(() => {
+    if (!walletLock) return;
+    const listener = AppState.addEventListener("change", (state) => { if (state === "background") setInvesting(false); });
+    return () => listener.remove();
+  }, [walletLock]);
   const openInvest = () => {
     void (walletLock ? confirmOnDevice("فتح محفظة استثماراتي") : Promise.resolve(true)).then((ok) => { if (ok) setInvesting(true); }).catch(() => {});
   };
@@ -430,12 +443,12 @@ function LeaderShop({ owner, walletLock, requireVerification, logout }: { owner:
       .catch((problem: Error) => { if (current) setAccess({ open: false, error: problem.message }); });
     return () => { current = false; };
   }, [owner, attempt]);
-  if (investing) return <InvestRoot owner={owner} initial={{ k: "hub" }} hidden={false} requireVerification={requireVerification} onExit={leaveInvest} />;
+  if (investing) return <InvestRoot owner={owner} initial={{ k: "hub" }} hidden={hideAmounts} requireVerification={requireVerification} onExit={leaveInvest} />;
   return (
     <>
       {access.open === undefined ? <BrandLoading /> : (
         <>
-          <LeaderInvestEntry owner={owner} onOpen={openInvest} />
+          <LeaderInvestEntry owner={owner} hidden={hideAmounts || walletLock} onOpen={openInvest} />
           {access.open ? <View style={{ flex: 1 }}><PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} /></View> : (
             <View style={{ flex: 1, justifyContent: "center", padding: space.lg, gap: space.sm }}>
               <Banner tone="info" message={access.error || personalUnavailable} />

@@ -44,7 +44,8 @@ export function PickHead({ image, name, caption, count, countLabel }: { image: s
         </View>
       </Animated.View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Txt style={{ fontFamily: "ArabicBold" }} numberOfLines={2}>{name}</Txt>
+        {/* Three lines: a long product name is not cut at a larger text size. */}
+        <Txt style={{ fontFamily: "ArabicBold" }} numberOfLines={3}>{name}</Txt>
         {!!caption && <Txt kind="caption" tone="soft">{caption}</Txt>}
         <Txt kind="caption" tone="brand" accessibilityLiveRegion="polite">{countLabel}</Txt>
       </View>

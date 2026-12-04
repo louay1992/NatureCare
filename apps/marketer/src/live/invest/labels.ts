@@ -85,19 +85,24 @@ export const PROGRESS: readonly { key: keyof Progress; label: string; hint: stri
   { key: "settled", label: "مسوّاة", hint: "صُرف أصلها وربحها" },
 ];
 
-const campaignMeanings: Record<string, Meaning> = { open: "attention", active: "info", closed: "done", cancelled: "problem" };
+const campaignMeanings: Record<string, Meaning> = { open: "info", active: "info", closed: "done", cancelled: "problem" };
 export const campaignMeaning = (status: string): Meaning => campaignMeanings[status] ?? "info";
 const campaignLabels: Record<string, string> = { open: "الاكتتاب مفتوح", active: "نشطة", closed: "مقفلة", cancelled: "ملغاة" };
 export const campaignLabel = (status: string, label?: string | null) => (label && label.trim()) || campaignLabels[status] || "قيد المتابعة";
 
 // ---- Terms she reads before confirming -------------------------------------------------------------------------
-/** Her own purchases and sales to herself never count: said before every confirmation. */
-export const selfExclusionLine = "مبيعاتكِ لنفسكِ وشراؤكِ الشخصي لا تُحتسب ضمن مبيعات هذه المشاركة.";
-/** The team rule as it applies to this participation. `applies`: she is a supervisor, so the rule concerns her team. */
+/** Every order attributed to the investor herself is excluded (not only her personal purchases): said before every
+ * confirmation of «المختار» and of a basket, and in the participation's details. It does not belong on the collective
+ * screens: the filter does not apply to their formula. */
+export const selfExclusionLine = "الطلبات المنسوبة إليكِ أنتِ لا تُحتسب لهذه المشاركة؛ تُحتسب مبيعات بقية الشبكة فقط. عمولتكِ على مبيعاتكِ لا تتأثر.";
+/** The team rule as it applies to this participation, or "" when it does not concern her (a marketer has no team).
+ * `applies`: she is a supervisor, so the rule concerns her team. */
 export function teamLine(policy: string | null | undefined, applies: boolean): string {
-  if (policy === "count") return applies ? "مبيعات فريقكِ تُحتسب ضمن مبيعات هذه المشاركة." : "مبيعات فريق المشرفة المستثمرة تُحتسب بحسب شروط هذه المشاركة.";
-  return applies ? "مبيعات فريقكِ لا تُحتسب ضمن مبيعات هذه المشاركة." : "مبيعات فريق المشرفة المستثمرة لا تُحتسب لمشاركتها.";
+  if (!applies) return "";
+  return policy === "count" ? "مبيعات فريقكِ تُحتسب ضمن مبيعات هذه المشاركة." : "مبيعات فريقكِ لا تُحتسب ضمن مبيعات هذه المشاركة.";
 }
+/** «المختار» and basket participations have no cancellation: the server offers none (`can.cancel` is false). */
+export const noCancelLine = "بعد التأكيد لا يمكنكِ إلغاء المشاركة، ويبقى أصلها ملتزماً حتى تُباع قطعها وتُسوّى أو تُقفلها الإدارة.";
 export function allocationLine(allocation: string | null | undefined): string {
   return allocation === "oldest_eligible"
     ? "كل قطعة مباعة مؤهلة تُحسب لأقدم مشاركة مؤهلة أولاً؛ ترتيبكِ بحسب تاريخ مشاركتكِ."

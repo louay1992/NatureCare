@@ -19,6 +19,7 @@ import { space } from "../../design/tokens";
 import { IconButton, rtlRow } from "../storefront/controls";
 import { Hub, HubSkeleton } from "./Hub";
 import { LoadProblem, Page } from "./parts";
+import type { OpenHome } from "./types";
 import { popRoute, pushRoute, replaceRoute, returnTo, routeKey, routeTitle, startStack, topRoute, type InvestRoute, type Stack } from "./routes";
 import { FocusProvider, GuardProvider, InvestProvider, useFocused, useForeground, useInvest, useInvestGate, useInvestHide, type BackGuard, type InvestNav, type InvestSession } from "./session";
 import { StatementScreen } from "./Statement";
@@ -43,6 +44,14 @@ export type InvestRootProps = {
   registerBack?: (handler: (() => boolean) | null) => void;
   /** What «back to the start» is called on a receipt when the section was opened from elsewhere (the financial wallet). */
   homeTitle?: string;
+};
+
+/** A home with nothing in it, for the receipt-only session: no feature is on and no figure is ever drawn from it. */
+const RECEIPT_ONLY_HOME: OpenHome = {
+  enabled: false, eligible: false, reason: null, role: "marketer", currency: "ل.س",
+  features: { selected: false, collective: false, baskets: false, transfers: false, cash_deposit: false, shamcash: false },
+  wallet: { available: 0, held: 0, active_principal: 0, recovered_principal: 0, realized_profit: 0, withdrawable: 0, pending_deposits: 0, pending_deposit_count: 0 },
+  financial: { available: 0 },
 };
 
 export function InvestRoot({ owner, initial, hidden, requireVerification, onExit, registerBack, homeTitle = "العودة إلى استثماري" }: InvestRootProps) {
@@ -89,13 +98,16 @@ export function InvestRoot({ owner, initial, hidden, requireVerification, onExit
     return () => listener.remove();
   }, [registerBack, back]);
 
-  const home = reading.home;
+  // Switched off with nothing of hers in it: the section stays shut, except for the receipt of a transfer she opens
+  // from her financial statement, which the server keeps readable. That session carries no wallet figures at all.
+  const receiptOnly = !reading.home && reading.gate?.k === "off" && initial.k === "transferReceipt";
+  const home = reading.home ?? (receiptOnly ? RECEIPT_ONLY_HOME : undefined);
   const session = useMemo<InvestSession | null>(() => home ? {
-    owner, home, stale: reading.stale, hidden: hide.hidden, requireVerification, stamp, homeTitle,
+    owner, home, stale: reading.stale, hidden: hide.hidden, requireVerification, stamp, homeTitle, receiptOnly,
     changed: () => { setStamp((n) => n + 1); void refresh(); },
     refreshHome: async () => { await refresh(); },
     nav,
-  } : null, [owner, home, reading.stale, hide.hidden, requireVerification, stamp, homeTitle, refresh, nav]);
+  } : null, [owner, home, reading.stale, hide.hidden, requireVerification, stamp, homeTitle, receiptOnly, refresh, nav]);
 
   const top = topRoute(stack);
   const header = (

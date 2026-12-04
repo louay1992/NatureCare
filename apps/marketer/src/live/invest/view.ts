@@ -126,3 +126,11 @@ export const percent = (share: number) => `${String(Math.round(share * 10000) / 
 export const seenKey = (owner: string, record: string) => `invest.seen.${owner}.${record}`;
 /** Whether the settled count grew since it was last shown here (a confirmed change to draw once, never on a re-read). */
 export const settledGrew = (previous: number | null | undefined, now: number) => previous != null && now > previous;
+
+/** A confirmation is marked (the drawn check, the success signal) only while it is news: within an hour of the
+ * server's own confirmation time. An old deposit opened on a new phone is simply a receipt. */
+export const CONFIRMATION_NEWS_MS = 60 * 60 * 1000;
+export function recentConfirmation(at: string | null | undefined, now: number): boolean {
+  const time = at ? Date.parse(at) : Number.NaN;
+  return Number.isFinite(time) && now - time >= -5 * 60 * 1000 && now - time <= CONFIRMATION_NEWS_MS;
+}

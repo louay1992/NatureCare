@@ -8,7 +8,7 @@
 import React, { useState } from "react";
 import { View } from "react-native";
 import { Boxes } from "lucide-react-native";
-import { BalanceShift, SlideToConfirm, StatePanel } from "@naturecare/ui";
+import { SlideToConfirm, StatePanel } from "@naturecare/ui";
 import { Banner, Button, Txt } from "../../design/kit";
 import { useKitHaptics, useNotify } from "../../design/Feedback";
 import { usePalette } from "../../design/Theme";
@@ -16,8 +16,8 @@ import { space } from "../../design/tokens";
 import { StateBadge } from "../parts";
 import { investApi } from "./api";
 import { limitedHome } from "./gate";
-import { piecesCount, positionLabel, positionMeaning, productsCount, selfExclusionLine, settlementLine, teamLine, WALLET_NAME } from "./labels";
-import { DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, StaleNote, tabular, TermLine, Thumb } from "./parts";
+import { noCancelLine, piecesCount, positionLabel, positionMeaning, productsCount, selfExclusionLine, settlementLine, teamLine, WALLET_NAME } from "./labels";
+import { DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, Shift, StaleNote, tabular, TermLine, Thumb, useSlideLabel } from "./parts";
 import { Shortfall } from "./Picker";
 import { rememberPosition } from "./Positions";
 import { draftKey } from "./rules";
@@ -80,6 +80,7 @@ export function BasketsScreen() {
 export function BasketScreen({ id }: { id: string }) {
   const { owner, home, hidden, requireVerification, changed, nav } = useInvest();
   const haptic = useKitHaptics();
+  const slideLabel = useSlideLabel("اسحبي لتأكيد السلة");
   const notify = useNotify();
   const read = useLoaded(() => investApi.basketPreview(id), [id]);
   const [result, setResult] = useState<BasketResult | null>(null);
@@ -95,7 +96,7 @@ export function BasketScreen({ id }: { id: string }) {
     confirmed.positions.forEach(rememberPosition);
     setDone(true);
     // The slide shows its done state for a beat, then the receipt takes the screen's place.
-    setTimeout(() => setResult(confirmed), 650);
+    setTimeout(() => setResult(confirmed), 400);
   };
   async function send(retry: boolean) {
     const preview = read.data;
@@ -103,7 +104,8 @@ export function BasketScreen({ id }: { id: string }) {
     setNotice("");
     const sent = await write.send(retry ? null : { basket: id, title: preview!.basket.title, revision: preview!.basket.revision, terms: preview!.basket.items.map((item) => item.terms_id), principal: preview!.basket.principal });
     if (sent.ok) { finish(sent.result); return; }
-    if (sent.outcome === "cancelled" || sent.outcome === "lost") { if (sent.outcome === "lost") notify(false); return; }
+    // A lost reply is not a failure: nothing is known yet, so nothing is signalled.
+    if (sent.outcome !== "refused" && sent.outcome !== "moved" && sent.outcome !== "off") return;
     notify(false);
     // Refused, moved or switched off: nothing was confirmed. A fresh preview replaces the one on screen.
     if (sent.outcome === "moved") setNotice(sent.message);
@@ -137,7 +139,8 @@ export function BasketScreen({ id }: { id: string }) {
   if (write.pending === undefined || read.loading) return <Page><DetailSkeleton rows={6} /></Page>;
   if (write.pending) return (
     <Page testID="invest-basket-pending">
-      <PendingPanel title="سلة لم يصلنا تأكيدها" busy={write.busy} error={write.error} verifyTitle="التحقق من السلة وإكمالها" onVerify={() => void send(true)} onDrop={() => void write.drop()}>
+      {/* The contract has no read of a basket confirmation by its request id, so no check is offered: she is asked plainly. */}
+      <PendingPanel title="سلة لم يصلنا تأكيدها" state={write} onCheck={() => {}} onRun={() => void send(true)} onDrop={() => void write.drop()}>
         <Line label="السلة" value={write.pending.title} />
         <Line label="المكوّنات" value={String(write.pending.terms.length)} />
         <Line label="أصل السلة" value={amount(write.pending.principal)} strong />
@@ -153,7 +156,7 @@ export function BasketScreen({ id }: { id: string }) {
   const policies = Array.from(new Set(basket.items.map((item) => item.team_policy)));
   return (
     <Page testID="invest-basket" refreshing={read.refreshing} onRefresh={() => void read.reload()} footer={!limited ? (
-      <SlideToConfirm testID="invest-basket-slide" thumbTestID="invest-basket-thumb" label="اسحبي لتأكيد السلة" busyLabel="جارٍ تأكيد السلة…" doneLabel="تأكدت السلة"
+      <SlideToConfirm testID="invest-basket-slide" thumbTestID="invest-basket-thumb" label={slideLabel} busyLabel="جارٍ تأكيد السلة…" doneLabel="تأكدت السلة"
         failedLabel="لم تُنفَّذ، اسحبي مرة أخرى" accessibilityLabel={`تأكيد سلة ${basket.title} بمبلغ ${money(basket.principal, currency)}، كل مكوّناتها أو لا شيء`}
         accessibilityHint="اسحبي الزر إلى اليسار أو انقري مرتين للتأكيد" busy={write.busy} done={done} disabled={!allowed && !write.busy && !done} onConfirm={() => send(false)} onHaptic={haptic} />
     ) : undefined}>
@@ -183,27 +186,28 @@ export function BasketScreen({ id }: { id: string }) {
             <Line label="تكلفة القطعة" value={amount(item.unit_cost)} />
             <Line label="ربح القطعة الثابت" value={amount(item.unit_profit)} tone="gold" />
             <Line label="إصدار الشروط" value={String(item.terms_version)} />
-            {policies.length > 1 && <TermLine text={teamLine(item.team_policy, home.role === "supervisor")} />}
+            {policies.length > 1 && !!teamLine(item.team_policy, home.role === "supervisor") && <TermLine text={teamLine(item.team_policy, home.role === "supervisor")} />}
             {!item.allowed && <Txt kind="caption" tone="warning">{item.reason || "هذا المكوّن غير متاح الآن، فلا تُؤكَّد السلة."}</Txt>}
           </Panel>
         ))}
       </View>
 
-      <Panel testID="invest-basket-totals" style={{ gap: space.sm }}>
-        <Line testID="invest-basket-principal" label="أصل السلة" value={amount(basket.principal)} strong />
-        <BalanceShift testID="invest-basket-wallet" label={WALLET_NAME} before={amount(preview.wallet.before)} after={amount(preview.wallet.after)} tone="down" />
-        <Divider dashed />
-        <Txt kind="caption" tone="soft">عند اكتمال بيع قطع السلة كلها وتسويتها</Txt>
-        <Line label="الربح عند الاكتمال" value={amount(basket.profit_at_completion)} tone="gold" note="ليس رصيداً الآن: يتحقق قطعةً قطعةً مع كل تسوية." />
-      </Panel>
-
       <Panel tone="soft" testID="invest-basket-terms" style={{ gap: space.sm, padding: space.md }}>
         <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>شروط تقرئينها قبل التأكيد</Txt>
         <TermLine tone="gold" text="تُؤكَّد مكوّنات السلة كلها معاً أو لا يُؤكَّد شيء: لا استبدال لمنتج ولا قبول جزئي." />
+        <TermLine testID="invest-basket-no-cancel" text={noCancelLine} />
         <TermLine text={selfExclusionLine} />
-        {policies.length === 1 && <TermLine text={teamLine(policies[0], home.role === "supervisor")} />}
+        {policies.length === 1 && !!teamLine(policies[0], home.role === "supervisor") && <TermLine text={teamLine(policies[0], home.role === "supervisor")} />}
         <TermLine text={settlementLine} />
         <TermLine text="كل مكوّن يُسجَّل مشاركةً مستقلة بشروطه المعروضة هنا." />
+      </Panel>
+
+      <Panel testID="invest-basket-totals" style={{ gap: space.sm }}>
+        <Line testID="invest-basket-principal" label="أصل السلة" value={amount(basket.principal)} strong />
+        <Shift testID="invest-basket-wallet" label={WALLET_NAME} before={preview.wallet.before} after={preview.wallet.after} currency={currency} hidden={hidden} tone="down" />
+        <Divider dashed />
+        <Txt kind="caption" tone="soft">عند اكتمال بيع قطع السلة كلها وتسويتها</Txt>
+        <Line label="الربح عند الاكتمال" value={amount(basket.profit_at_completion)} tone="gold" note="ليس رصيداً الآن: يتحقق قطعةً قطعةً مع كل تسوية." />
       </Panel>
     </Page>
   );

@@ -3,11 +3,11 @@
 // receipt sheet for one entry that leads on to its transfer, deposit or participation.
 import React, { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { ArrowDownLeft, ArrowUpRight, ListFilter, ReceiptText } from "lucide-react-native";
-import { BalanceShift, DayHeader, StatePanel } from "@naturecare/ui";
+import { ArrowDownLeft, ArrowUpRight, ListFilter, ReceiptText, RotateCcw, TrendingUp } from "lucide-react-native";
+import { DayHeader, StatePanel } from "@naturecare/ui";
 import { Banner, Button, Chip, Txt } from "../../design/kit";
 import { formatAmount } from "../../design/format";
-import { usePalette } from "../../design/Theme";
+import { usePalette, useTextScale } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { ServerError } from "../api";
 import { StateBadge } from "../parts";
@@ -15,13 +15,21 @@ import { FilterRail } from "../storefront/ClubParts";
 import { Sheet, useSheetClose } from "../storefront/controls";
 import { investApi } from "./api";
 import { DIRECTIONS, directionWord, entryStatus, entryTitle, GROUPS, isProfitKind } from "./labels";
-import { Divider, Line, LoadProblem, money, Page, PressCard, RowsSkeleton, rtl, StaleNote, tabular, Waiting, when, useSize } from "./parts";
+import { Divider, Line, LoadProblem, money, Page, PressCard, RowsSkeleton, rtl, Shift, StaleNote, tabular, Waiting, when, useSize } from "./parts";
+import { limitedHome } from "./gate";
 import { useInvest, useLoaded } from "./session";
 import type { Entry, EntryDetail } from "./types";
 import { byDay, dayTitle, filtered, MASK, mergeRows, NO_FILTER, PERIODS, statementFilter, type StatementChoice } from "./view";
 
 const PAGE = 30;
 const PRINCIPAL_KINDS = ["principal_return", "close_return", "collective_refund"];
+/** What an entry is, for its mark and ink. Realised profit is the only gold one; principal coming back is neutral ink
+ * with the recovery mark (it is her own money returning, never drawn like profit); other incoming money is green. */
+type EntryLook = "profit" | "principal" | "in" | "out";
+const lookOf = (entry: Pick<Entry, "kind" | "direction">): EntryLook =>
+  isProfitKind(entry.kind) ? "profit" : PRINCIPAL_KINDS.includes(entry.kind) ? "principal" : entry.direction === "in" ? "in" : "out";
+const lookTone = { profit: "gold", principal: "ink", in: "success", out: "ink" } as const;
+const lookIcon = { profit: TrendingUp, principal: RotateCcw, in: ArrowDownLeft, out: ArrowUpRight } as const;
 /** «+50,000 ل.س» / «−50,000 ل.س», the signed figure kept left to right inside the Arabic line. */
 const signed = (entry: Pick<Entry, "amount" | "direction">, currency: string, hidden: boolean) =>
   hidden ? MASK : `⁦${entry.direction === "in" ? "+" : "−"}${formatAmount(entry.amount)}⁩ ${currency}`;
@@ -70,7 +78,7 @@ export function StatementScreen() {
           ? <StatePanel testID="invest-statement-empty" icon={<ListFilter size={28} color={color.brand} strokeWidth={1.8} />} title="لا حركات بهذه التصفية" body="جرّبي فترة أوسع أو نوعاً آخر."
             action={<Button small variant="secondary" title="مسح التصفية" onPress={() => setChoice(NO_FILTER)} />} />
           : <StatePanel testID="invest-statement-empty" icon={<ReceiptText size={28} color={color.brand} strokeWidth={1.8} />} title="لا حركات في المحفظة بعد"
-            body="أول تحويل أو إيداع مؤكد يظهر هنا برقمه ورصيدكِ قبله وبعده." action={<Button small variant="secondary" title="تحويل إلى المحفظة" onPress={() => nav.push({ k: "transfer", direction: "to_invest" })} />} />
+            body="أول تحويل أو إيداع مؤكد يظهر هنا برقمه ورصيدكِ قبله وبعده." action={home.features.transfers && !limitedHome(home) ? <Button small variant="secondary" title="تحويل إلى المحفظة" onPress={() => nav.push({ k: "transfer", direction: "to_invest" })} /> : undefined} />
       )}
       {groups.map((group) => (
         <View key={group.day} style={{ gap: space.sm }}>
@@ -106,27 +114,34 @@ export function StatementScreen() {
 function EntryCard({ entry, currency, hidden, onPress }: { entry: Entry; currency: string; hidden: boolean; onPress: () => void }) {
   const size = useSize();
   const color = usePalette();
-  const incoming = entry.direction === "in";
-  const Icon = incoming ? ArrowDownLeft : ArrowUpRight;
+  // Larger text: the amount takes its own line under the title instead of squeezing both into one row.
+  const stacked = useTextScale() > 1.05;
+  const look = lookOf(entry);
+  const Icon = lookIcon[look];
+  const ink = look === "profit" ? color.goldInk : look === "in" ? color.success : color.inkSoft;
+  const wash = look === "profit" ? color.goldSoft : look === "in" ? color.successSoft : color.surfaceAlt;
   const title = entryTitle(entry.kind, entry.title);
   const time = when(entry.at).split(" · ")[1] ?? "";
+  const figure = (
+    <Txt tone={lookTone[look]} style={[{ fontFamily: "ArabicBold", fontSize: size(15), lineHeight: size(23) }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+      {signed(entry, currency, hidden)}
+    </Txt>
+  );
+  const after = <Txt kind="caption" tone="faint" numberOfLines={1} style={tabular}>بعدها {money(entry.after, currency, hidden)}</Txt>;
   return (
     <PressCard testID={`invest-entry-${entry.seq}`} onPress={onPress} style={{ padding: space.md }}
       label={`${title}، ${directionWord(entry.direction)}، ${hidden ? "المبلغ مخفي" : money(entry.amount, currency)}${entry.reference ? "، المرجع " + entry.reference : ""}`} hint="يفتح تفاصيل الحركة">
-      <View style={[rtl, { gap: space.md }]}>
-        <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: incoming ? color.successSoft : color.surfaceAlt }}>
-          <Icon size={20} color={incoming ? color.success : color.inkSoft} strokeWidth={2} aria-hidden />
+      <View style={[rtl, { gap: space.md, alignItems: stacked ? "flex-start" : "center" }]}>
+        <View testID={`invest-entry-mark-${look}`} style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: wash }}>
+          <Icon size={20} color={ink} strokeWidth={2} aria-hidden />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Txt style={{ fontFamily: "ArabicBold", fontSize: size(15), lineHeight: size(23) }} numberOfLines={2}>{title}</Txt>
-          <Txt kind="caption" tone="soft" numberOfLines={1} style={{ writingDirection: "rtl" }}>{[entry.reference, time].filter(Boolean).join(" · ")}</Txt>
+          {stacked && <View style={[rtl, { flexWrap: "wrap", columnGap: space.sm, alignItems: "baseline" }]}>{figure}{after}</View>}
+          {/* The reference comes first and the line may wrap: neither is cut at a large text size. */}
+          <Txt kind="caption" tone="soft" numberOfLines={2} style={{ writingDirection: "rtl" }}>{[entry.reference, time].filter(Boolean).join(" · ")}</Txt>
         </View>
-        <View style={{ alignItems: "flex-start", maxWidth: "46%" }}>
-          <Txt tone={incoming ? "success" : "ink"} style={[{ fontFamily: "ArabicBold", fontSize: size(15), lineHeight: size(23) }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-            {signed(entry, currency, hidden)}
-          </Txt>
-          <Txt kind="caption" tone="faint" numberOfLines={1} style={tabular}>بعدها {money(entry.after, currency, hidden)}</Txt>
-        </View>
+        {!stacked && <View style={{ alignItems: "flex-start", maxWidth: "46%" }}>{figure}{after}</View>}
       </View>
     </PressCard>
   );
@@ -160,16 +175,17 @@ function EntrySheet({ entry, currency, onClose }: { entry: Entry; currency: stri
       <View testID="invest-entry-sheet" style={{ gap: space.md }}>
         <View style={{ alignItems: "center", gap: space.xs }}>
           <Txt kind="heading" style={{ textAlign: "center" }}>{title}</Txt>
-          <Txt kind="title" tone={shown.direction === "in" ? "success" : "ink"} style={[{ textAlign: "center" }, tabular]}>{signed(shown, currency, hidden)}</Txt>
-          <StateBadge label={entryStatus(shown.status)} meaning={shown.status === "posted" ? "done" : "info"} align="auto" />
+          <Txt kind="title" tone={lookTone[lookOf(shown)]} style={[{ textAlign: "center" }, tabular]}>{signed(shown, currency, hidden)}</Txt>
+          <View style={{ alignSelf: "center" }}><StateBadge label={entryStatus(shown.status)} meaning={shown.status === "posted" ? "done" : "info"} align="auto" /></View>
+          {(isProfitKind(shown.kind) || PRINCIPAL_KINDS.includes(shown.kind)) && (
+            <Txt kind="caption" tone="soft" style={{ textAlign: "center" }}>{isProfitKind(shown.kind) ? "ربح محقق من تسوية" : "أصل عائد إلى المتاح، وليس ربحاً"}</Txt>
+          )}
         </View>
         <Divider dashed />
-        <Line label="النوع" value={title} note={isProfitKind(shown.kind) ? "ربح محقق من تسوية" : PRINCIPAL_KINDS.includes(shown.kind) ? "أصل عائد إلى المتاح، وليس ربحاً" : undefined} />
         <Line label="الاتجاه" value={directionWord(shown.direction)} />
-        <Line label="العملة" value={currency} />
         {!!shown.reference && <Line label="المرجع" value={shown.reference} ltr />}
         <Line label="التاريخ" value={when(shown.at)} ltr />
-        <BalanceShift label="رصيد المحفظة" before={money(shown.before, currency, hidden)} after={money(shown.after, currency, hidden)} tone={shown.direction === "in" ? "up" : "down"} />
+        <Shift label="رصيد المحفظة" before={shown.before} after={shown.after} currency={currency} hidden={hidden} tone={shown.direction === "in" ? "up" : "down"} />
         {!!shown.note && <Line label="ملاحظة" value={shown.note} />}
         {!detail && !failure && <Waiting label="جارٍ جلب تفاصيل الحركة…" />}
         {!!failure && <Banner tone="warning" message={failure.connection ? "تعذّر الاتصال. المعروض هو ما في السجل." : failure.message} action={{ title: "إعادة المحاولة", onPress: () => setTurn((n) => n + 1) }} />}

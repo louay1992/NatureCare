@@ -208,11 +208,19 @@ test('Sham Cash review: snapshot, private proof and duplicate warning, then conf
  await sheet.getByRole('link',{name:'فتح المرفق الآن'}).waitFor();
  assert.deepEqual(await page.evaluate(()=>window.invSigned.at(-1)),{bucket:'invest-deposit-proofs',file:'u-31/d-1/proof.jpg',seconds:60},'a private link for one minute');
  await shot('03-shamcash-review');
- await sheet.getByRole('tab',{name:'اعتماد'}).click();
+ await sheet.getByRole('button',{name:'اعتماد',exact:true}).click();
  assert.ok(await sheet.getByText('الصورة وحدها ليست دليلاً على وصول المبلغ').isVisible());
  assert.equal(await form.locator('[name=amount]').inputValue(),'','the verified amount is typed by the reviewer, never prefilled');
  await form.locator('[name=amount]').fill('200000');await form.locator('[name=reference]').fill('TX-90031');
- await form.getByRole('button',{name:'اعتماد الإيداع'}).click();
+ await form.getByRole('button',{name:'اعتماد الإيداع',exact:true}).click();
+ // The second step restates what will be written, and a duplicated reference must be acknowledged first.
+ const step=form.locator('.inv-confirm'),go=step.getByRole('button',{name:'نعم، اعتمد الإيداع'});
+ assert.ok(await arrived(step),'the approval asks for a confirmation that restates it');
+ assert.equal((await decide()).length,0,'nothing is sent before the confirmation');
+ assert.ok(await step.getByText('200,000').isVisible()&&await step.getByText('TX-90031').isVisible()&&await step.getByText('0933000031').isVisible(),'amount, reference and person are restated');
+ assert.ok(await step.getByText('NC-DEP-12').isVisible()&&await go.isDisabled(),'a duplicated reference locks the final button');
+ await step.locator('[data-inv-ack]').check();
+ await go.click();
  assert.ok(await arrived(sheet.locator('.inv-receipt')),'a receipt appears after the server confirmed');
  const confirmed=(await decide()).at(-1);
  assert.match(confirmed.p_request,/^[0-9a-f-]{36}$/);

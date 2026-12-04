@@ -9,7 +9,10 @@ export type InvestWallet = {
 };
 export type InvestFeatures = { selected: boolean; collective: boolean; baskets: boolean; transfers: boolean; cash_deposit: boolean; shamcash: boolean };
 export type InvestHome = {
-  enabled: boolean; eligible: boolean; reason: string | null; role: "marketer" | "supervisor" | string; currency: string;
+  enabled: boolean;
+  /** With `enabled: false`: she still has money, a participation or an open request here, so the wallet comes too. */
+  stopped?: boolean;
+  eligible: boolean; reason: string | null; role: "marketer" | "supervisor" | string; currency: string;
   features?: InvestFeatures;
   wallet?: InvestWallet;
   financial?: { available: number };
@@ -17,7 +20,8 @@ export type InvestHome = {
   rules?: { team_policy: "exclude" | "count"; allocation: string; settlement: string; timezone: string; pending_decisions: boolean };
   as_of?: string;
 };
-/** A home the hub can draw: enabled and eligible, so every optional part is present. */
+/** A home the hub can draw (open, or stopped for a person who has money here): the wallet, the features and the
+ * financial balance are present. */
 export type OpenHome = InvestHome & { features: InvestFeatures; wallet: InvestWallet; financial: { available: number } };
 
 export type EntryGroup = "transfer" | "deposit" | "funding" | "settlement" | "adjust";

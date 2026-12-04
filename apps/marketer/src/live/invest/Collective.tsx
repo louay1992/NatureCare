@@ -9,7 +9,7 @@
 import React, { useState } from "react";
 import { View } from "react-native";
 import { UsersRound } from "lucide-react-native";
-import { BalanceShift, CountStepper, ShareBar, SlideToConfirm, StatePanel } from "@naturecare/ui";
+import { CountStepper, ShareBar, SlideToConfirm, StatePanel } from "@naturecare/ui";
 import { Banner, Button, Txt } from "../../design/kit";
 import { useKitHaptics, useNotify } from "../../design/Feedback";
 import { usePalette } from "../../design/Theme";
@@ -19,7 +19,7 @@ import { Sheet } from "../storefront/controls";
 import { investApi } from "./api";
 import { limitedHome } from "./gate";
 import { campaignLabel, campaignMeaning, positionLabel, positionMeaning, settlementLine, sharesCount, WALLET_NAME } from "./labels";
-import { DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, RowsSkeleton, rtl, StaleNote, tabular, TermLine, Thumb, when } from "./parts";
+import { DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, RowsSkeleton, rtl, Shift, StaleNote, tabular, TermLine, Thumb, when, useSlideLabel } from "./parts";
 import { PickHead, PreviewSkeleton, Shortfall, useCloseWhenFree } from "./Picker";
 import { rememberPosition } from "./Positions";
 import { usePreview } from "./preview";
@@ -97,20 +97,23 @@ export function CampaignScreen({ id }: { id: string }) {
   const [picking, setPicking] = useState(false);
   const [notice, setNotice] = useState("");
   const write = usePendingWrite<SubscribeDraft, Position>({ storageKey: draftKey(owner, "collective"), valid: validSubscribe,
-    call: (draft) => investApi.collectiveSubscribe(draft.id, draft.campaign, draft.shares, draft.revision), verify: requireVerification ? "تأكيد الاكتتاب" : null });
+    call: (draft) => investApi.collectiveSubscribe(draft.id, draft.campaign, draft.shares, draft.revision), verify: requireVerification ? "تأكيد الاكتتاب" : null,
+    // The subscription carries the request's own id: reading it answers whether it arrived.
+    check: (draft) => investApi.position(draft.id) });
   useBackGuard(() => write.busy);
   const campaign = read.data;
   const finish = (position: Position) => { notify(true); changed(); nav.push({ k: "position", id: rememberPosition(position).id, fresh: true }); };
-  async function retry() {
-    const result = await write.send(null);
+  // A lost reply: first a read by the same id; sending again only on her explicit «نفّذيها الآن».
+  async function settle(run: boolean) {
+    const result = run ? await write.send(null) : await write.resolve();
     if (result.ok) finish(result.result);
-    else if (result.outcome !== "cancelled") { notify(false); if (result.outcome === "moved" || result.outcome === "off") { changed(); void read.reload(); } }
+    else if (result.outcome === "refused" || result.outcome === "moved" || result.outcome === "off") { notify(false); if (result.outcome !== "refused") { changed(); void read.reload(); } }
   }
 
   if (write.pending === undefined || read.loading) return <Page><DetailSkeleton rows={6} /></Page>;
   if (write.pending && !picking) return (
     <Page testID="invest-collective-pending">
-      <PendingPanel title="اكتتاب لم يصلنا تأكيده" busy={write.busy} error={write.error} verifyTitle="التحقق من الاكتتاب وإكماله" onVerify={() => void retry()} onDrop={() => void write.drop()}>
+      <PendingPanel title="اكتتاب لم يصلنا تأكيده" state={write} onCheck={() => void settle(false)} onRun={() => void settle(true)} onDrop={() => void write.drop()}>
         <Line label="الفرصة" value={write.pending.title} />
         <Line label="الحصص" value={sharesCount(write.pending.shares)} />
         <Line label="مبلغ الاكتتاب" value={money(write.pending.amount, home.currency, hidden)} strong />
@@ -151,7 +154,7 @@ export function CampaignScreen({ id }: { id: string }) {
 
       <Panel testID="invest-campaign-subscription" style={{ gap: space.md }}>
         <Txt style={{ fontFamily: "ArabicBold" }}>الاكتتاب</Txt>
-        <ShareBar testID="invest-campaign-bar" share={texts.sub.share} mineShare={texts.sub.mineShare} leading={texts.leading} trailing={texts.trailing} label={texts.label} />
+        <ShareBar animated testID="invest-campaign-bar" share={texts.sub.share} mineShare={texts.sub.mineShare} leading={texts.leading} trailing={texts.trailing} label={texts.label} />
         <Line label="سعر الحصة" value={amount(campaign.share_price)} strong />
         <Line label="حدود الاكتتاب" value={`من ${campaign.min_shares} إلى ${campaign.max_shares} حصة`} />
         {campaign.my_shares > 0 && <Line label="حصصكِ" value={`${sharesCount(campaign.my_shares)} (${percent(campaign.shares_total ? campaign.my_shares / campaign.shares_total : 0)} من الدفعة)`} tone="gold" />}
@@ -218,6 +221,7 @@ function SharesSheet({ campaign: opened, write, onClose, onDone, onMoved, go }: 
 }) {
   const { hidden } = useInvest();
   const haptic = useKitHaptics();
+  const slideLabel = useSlideLabel("اسحبي لتأكيد الاكتتاب");
   const [shares, setShares] = useState<number | null>(() => shareBounds(opened).min);
   const [touched, setTouched] = useState(false);
   const [step, setStep] = useState<"pick" | "review">("pick");
@@ -245,7 +249,7 @@ function SharesSheet({ campaign: opened, write, onClose, onDone, onMoved, go }: 
     const result = await write.send({ campaign: opened.id, title: opened.title, shares: current.shares, revision: current.campaign.revision, amount: current.amount });
     if (result.ok) {
       setDone(true); setLeaving(true);
-      setTimeout(() => { close(); onDone(result.result); }, 650);
+      setTimeout(() => { close(); onDone(result.result); }, 400);
       return;
     }
     if (result.outcome === "lost") { setLeaving(true); close(); return; }
@@ -259,7 +263,7 @@ function SharesSheet({ campaign: opened, write, onClose, onDone, onMoved, go }: 
       holdClose={() => { if (step === "review" && !leaving) { setStep("pick"); write.setError(""); return true; } return false; }}
       footer={reviewing ? (
         <>
-          <SlideToConfirm testID="invest-collective-slide" thumbTestID="invest-collective-thumb" label="اسحبي لتأكيد الاكتتاب" busyLabel="جارٍ تسجيل الاكتتاب…" doneLabel="سُجِّل الاكتتاب"
+          <SlideToConfirm testID="invest-collective-slide" thumbTestID="invest-collective-thumb" label={slideLabel} busyLabel="جارٍ تسجيل الاكتتاب…" doneLabel="سُجِّل الاكتتاب"
             failedLabel="لم يُنفَّذ، اسحبي مرة أخرى" accessibilityLabel={`تأكيد الاكتتاب بـ ${sharesCount(current.shares)} في ${opened.title} بمبلغ ${money(current.amount, currency)}`}
             accessibilityHint="اسحبي الزر إلى اليسار أو انقري مرتين للتأكيد" busy={write.busy} done={done} disabled={!allowed && !write.busy && !done} onConfirm={confirm} onHaptic={haptic} />
           <Button variant="ghost" title="تعديل الحصص" disabled={write.busy || done} onPress={() => { setStep("pick"); write.setError(""); }} />
@@ -282,7 +286,7 @@ function SharesSheet({ campaign: opened, write, onClose, onDone, onMoved, go }: 
               <View style={{ gap: space.sm, opacity: current ? 1 : 0.45 }} accessibilityState={{ busy: !current }}>
                 <Line testID="invest-collective-amount" label="مبلغ الاكتتاب" value={amount(latest.amount)} strong />
                 <Line label="نصيبكِ من الدفعة" value={percent(latest.share_of_batch)} />
-                <BalanceShift testID="invest-collective-wallet" label={WALLET_NAME} before={amount(latest.wallet.before)} after={amount(latest.wallet.after)} tone="down" />
+                <Shift testID="invest-collective-wallet" label={WALLET_NAME} before={latest.wallet.before} after={latest.wallet.after} currency={currency} hidden={hidden} tone="down" />
               </View>
             ) : preview.error ? null : <PreviewSkeleton />}
             {!!preview.error && (preview.connection
@@ -298,20 +302,21 @@ function SharesSheet({ campaign: opened, write, onClose, onDone, onMoved, go }: 
       ) : (
         <View testID="invest-collective-review" style={{ gap: space.md }}>
           <PickHead image={opened.product.image} name={opened.title} caption={opened.product.name} count={current.shares} countLabel={sharesCount(current.shares)} />
-          <Panel style={{ gap: space.sm, padding: space.md }}>
-            <Line label="مبلغ الاكتتاب" value={amount(current.amount)} strong note={`${sharesCount(current.shares)} × ${amount(current.campaign.share_price)}`} />
-            <Line label="نصيبكِ من الدفعة" value={percent(current.share_of_batch)} />
-            <BalanceShift label={WALLET_NAME} before={amount(current.wallet.before)} after={amount(current.wallet.after)} tone="down" />
-            <Divider dashed />
-            <Txt kind="caption" tone="soft">عند اكتمال بيع الدفعة كلها وتسويتها</Txt>
-            <Line label="نصيبكِ من الربح عند الاكتمال" value={amount(current.profit_at_completion)} tone="gold" note="ليس رصيداً الآن: يتحقق مع كل تسوية بنسبة حصصكِ." />
-          </Panel>
+          {/* The terms come first: she reads them before the totals and before the slide is within reach. */}
           <Panel tone="soft" testID="invest-collective-terms" style={{ gap: space.sm, padding: space.md }}>
             <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>شروط تقرئينها قبل التأكيد</Txt>
             <TermLine text="يُحجز مبلغ الاكتتاب من المتاح في محفظتكِ حتى تُفعَّل الفرصة، ولا يُحتسب ضمن المتاح." />
-            <TermLine text="يمكنكِ إلغاء الاكتتاب واسترداد المبلغ إلى محفظتكِ ما دام الاكتتاب مفتوحاً فقط." />
+            <TermLine text="يمكنكِ إلغاء الاكتتاب واسترداد المبلغ إلى محفظتكِ ما دام الاكتتاب مفتوحاً فقط. بعد تفعيل الفرصة لا إلغاء." />
             <TermLine text="نصيبكِ من أصل كل وحدة وربحها بنسبة حصصكِ من حصص الدفعة." />
             <TermLine text={settlementLine} />
+          </Panel>
+          <Panel style={{ gap: space.sm, padding: space.md }}>
+            <Line label="مبلغ الاكتتاب" value={amount(current.amount)} strong note={`${sharesCount(current.shares)} × ${amount(current.campaign.share_price)}`} />
+            <Line label="نصيبكِ من الدفعة" value={percent(current.share_of_batch)} />
+            <Shift label={WALLET_NAME} before={current.wallet.before} after={current.wallet.after} currency={currency} hidden={hidden} tone="down" />
+            <Divider dashed />
+            <Txt kind="caption" tone="soft">عند اكتمال بيع الدفعة كلها وتسويتها</Txt>
+            <Line label="نصيبكِ من الربح عند الاكتمال" value={amount(current.profit_at_completion)} tone="gold" note="ليس رصيداً الآن: يتحقق مع كل تسوية بنسبة حصصكِ." />
           </Panel>
           {!!write.error && <Banner tone="danger" message={write.error} />}
         </View>

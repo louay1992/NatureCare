@@ -82,7 +82,7 @@ export function TransferRoute({ accounts, reversed, onSwap, swapLabel = "عكس 
       transform: [{ translateY: busy && !reduced ? Animated.add(y, (index - 1) * 9) : (index - 1) * 11 }] }} />;
   };
   return (
-    <View testID={testID} accessible={!onSwap} accessibilityLabel={`التحويل من ${source.title} إلى ${destination.title}`} style={{ gap: 0 }}>
+    <View testID={testID} accessible={!onSwap} accessibilityLabel={`التحويل من ${source.title}، ${source.value}، إلى ${destination.title}، ${destination.value}`} style={{ gap: 0 }}>
       <View style={[rtlRow, { gap: 8, marginBottom: 4 }]}><T size={12} bold color={theme.inkSoft}>من</T></View>
       <Animated.View onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
         style={{ zIndex: reversed ? 0 : 1, transform: [{ translateY: place.interpolate({ inputRange: [0, 1], outputRange: [0, offset] }) }] }}>
