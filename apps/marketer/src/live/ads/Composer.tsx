@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Image, Keyboard, Linking, ScrollView, StyleSheet, View } from "react-native";
 import { ImagePlus, Link2, Megaphone, MessageCircle, MousePointerClick, Video } from "lucide-react-native";
 import { ChoiceCards, Segmented } from "@naturecare/ui";
@@ -24,6 +24,7 @@ const normalize = (value: string) => value.replace(/[٠-٩]/g, (digit) => String
   .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x6f0)).replace(/[٬,]/g, "").replace(/٫/g, ".").trim();
 
 type DraftForm = Omit<AdDraft, "budget" | "duration_days" | "start_at"> & { budget: string; duration_days: string; start_at: string };
+export type AdsComposerSnapshot = { initial: DraftForm; form: DraftForm; step: number; checked: boolean };
 function seed(campaign: AdCampaign | undefined, pages: AdPage[]): DraftForm {
   const d = campaign;
   return { page_id: d?.page_id ?? (pages.length === 1 ? pages[0].id : ""), title: d?.title ?? "", product_id: d?.product_id ?? null,
@@ -80,23 +81,26 @@ function CreativeVideo({ uri }: { uri: string }) {
   return <VideoView style={[styles.preview, previewStyles.media]} player={player} nativeControls accessibilityLabel="معاينة فيديو الإعلان" />;
 }
 
-export function AdsComposer({ owner, verifiedPages, campaign, catalog, settings, busy, operation, onSave, onPages, onClose, registerBack }: {
+export function AdsComposer({ owner, verifiedPages, campaign, catalog, settings, busy, operation, onSave, onPages, canConnect, linkedPageId, restore, registerSnapshot, onClose, registerBack }: {
   owner: string; verifiedPages: AdPage[]; campaign?: AdCampaign; catalog: Catalog; settings?: AdsWorkspace["settings"];
   busy: boolean; operation?: AdAction; onSave: (draft: AdDraft, submit: boolean) => Promise<boolean>; onPages: () => void; onClose: () => void;
+  canConnect: boolean; linkedPageId?: string;
+  restore?: AdsComposerSnapshot; registerSnapshot: (capture: (() => AdsComposerSnapshot) | null) => void;
   registerBack: (handler: (() => boolean) | null) => void;
 }) {
-  const [initial] = useState(() => seed(campaign, verifiedPages));
-  const [form, setForm] = useState(initial);
-  const [step, setStep] = useState(0);
+  const [initial] = useState(() => restore?.initial ?? seed(campaign, verifiedPages));
+  const [form, setForm] = useState(() => restore?.form ?? initial);
+  const [step, setStep] = useState(restore?.step ?? 0);
   const [direction, setDirection] = useState<AdDirection>("peer");
   const [exitReview, setExitReview] = useState(false);
   const [sending, setSending] = useState<"submit" | "draft">();
   const [now, setNow] = useState(Date.now);
-  const [checked, setChecked] = useState(false);
+  const [checked, setChecked] = useState(restore?.checked ?? false);
   const [uploading, setUploading] = useState(false);
   const [mediaError, setMediaError] = useState("");
   const [search, setSearch] = useState<string | null>(null);
   const alive = useRef(true);
+  const appliedLink = useRef<string | undefined>(undefined);
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const colors = usePalette();
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
@@ -130,6 +134,19 @@ export function AdsComposer({ owner, verifiedPages, campaign, catalog, settings,
     setForm((draft) => ({ ...draft, [key]: value }));
   }
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useLayoutEffect(() => {
+    registerSnapshot(() => ({ initial, form, step, checked }));
+    return () => registerSnapshot(null);
+  }, [registerSnapshot, initial, form, step, checked]);
+  const linkedPage = linkedPageId ? verifiedPages.find((candidate) => candidate.id === linkedPageId) : undefined;
+  useEffect(() => {
+    if (!linkedPageId) { appliedLink.current = undefined; return; }
+    if (!linkedPage || appliedLink.current === linkedPageId) return;
+    appliedLink.current = linkedPageId;
+    // Keep the entire open draft. Only placements that the new platform cannot use have to be cleared.
+    setForm((draft) => ({ ...draft, page_id: linkedPage.id,
+      placements: draft.placements.filter((placement) => placement.startsWith(linkedPage.platform + "_")) }));
+  }, [linkedPage, linkedPageId]);
   const reviewExit = () => {
     if (!dirty) { onClose(); return; }
     Keyboard.dismiss();
@@ -209,8 +226,10 @@ export function AdsComposer({ owner, verifiedPages, campaign, catalog, settings,
           {verifiedPages.length ? <ChoiceCards label="صفحة الإعلان" value={form.page_id || null}
             onChange={(id) => { const selected = verifiedPages.find((candidate) => candidate.id === id); if (selected) switchPage(selected); }}
             options={verifiedPages.map((candidate) => ({ key: candidate.id, title: candidate.label, detail: platformName[candidate.platform],
-              testID: "ads-identity-" + candidate.id, disabled: busy || uploading }))} /> :
-            <Button title="تفويض صفحة إعلانية" variant="secondary" onPress={onPages} />}
+              testID: "ads-identity-" + candidate.id, disabled: busy || uploading }))} /> : null}
+          {(canConnect || !verifiedPages.length) && <AdButton title={canConnect ? "اربطي فيسبوك" : "تفويض صفحة إعلانية"}
+            testID={canConnect ? "ads-meta-open-composer" : "ads-open-manual-composer"} mark="identity" variant="secondary"
+            disabled={busy || uploading} onPress={onPages} />}
           {checked && fields.page && <Txt kind="small" tone="danger">{fields.page}</Txt>}
         </Card>
         <Card style={styles.group}>

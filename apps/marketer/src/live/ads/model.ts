@@ -11,6 +11,7 @@ export type AdPage = {
   label: string;
   owner_id: string;
   meta_page_id: string | null;
+  meta_discovered_id?: string | null;
   status: PageStatus;
   note?: string | null;
   approval_url?: string | null;

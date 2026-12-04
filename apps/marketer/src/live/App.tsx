@@ -25,6 +25,7 @@ import { ChevronRight } from "lucide-react-native";
 import { IconButton } from "./storefront/controls";
 import { AdsEntry } from "./ads/Presentation";
 import { AdsRoot } from "./ads/AdsRoot";
+import { adsMetaHandoff } from "./ads/metaHandoff";
 import { vault } from "./vault";
 import { color, space } from "../design/tokens";
 import { defaultAppearance, readAppearance, type AppearanceOptions } from "../design/appearance";
@@ -141,6 +142,7 @@ function Home() {
       if (!active) return;
       const id = next?.user.id || "";
       if (owner.current !== id) {
+        adsMetaHandoff.clear(owner.current);
         if (owner.current) tracking.clear();
         version.current++;
         owner.current = id;
@@ -178,7 +180,10 @@ function Home() {
         if (owner.current) void reload().catch(() => {});
       } else {
         client.auth.stopAutoRefresh();
-        if (st === "background" && lockRef.current.app) setLocked(true);
+        if (st === "background" && lockRef.current.app) {
+          adsMetaHandoff.suspend(owner.current);
+          setLocked(true);
+        }
       }
     });
     return () => {
@@ -345,7 +350,8 @@ function Home() {
     }} />;
   if (session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
     return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={snapshot.profile.role === "supervisor"} catalog={snapshot.catalog}
-      onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout} logout={leaveGate} /></View></ThemeProvider>;
+      onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
+      preserveMetaOnBackground={locks.app || locks.wallet} logout={leaveGate} /></View></ThemeProvider>;
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locks)
     return (
       <View style={{ flex: 1 }}>
@@ -425,9 +431,9 @@ export default function App() {
  *  them, or while a held purchase still needs follow-up. A supervisor for whom the administration opened team
  *  challenges gets a home around it (goals/LeaderHome): «تحدّي الفريق — أهدافي — مشترياتي». Everyone else sees the
  *  shop, or its notice. «استثماري» sits above either, once the server opens the section for her. */
-function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, requireVerification, logout }: {
+function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, requireVerification, preserveMetaOnBackground, logout }: {
   owner: string; canRequestAds: boolean; catalog: Catalog; onAdsChanged: () => void;
-  walletLock: boolean; requireVerification: boolean; logout: () => void;
+  walletLock: boolean; requireVerification: boolean; preserveMetaOnBackground: boolean; logout: () => void;
 }) {
   const [access, setAccess] = useState<{ open?: boolean; error?: string }>({});
   const [attempt, setAttempt] = useState(0);
@@ -455,9 +461,14 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
   }, [owner]);
   useEffect(() => {
     if (!walletLock) return;
-    const listener = AppState.addEventListener("change", (state) => { if (state === "background") { setInvesting(false); setAdvertising(false); } });
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state !== "background") return;
+      adsMetaHandoff.suspend(owner);
+      setInvesting(false);
+      setAdvertising(false);
+    });
     return () => listener.remove();
-  }, [walletLock]);
+  }, [owner, walletLock]);
   const openAds = () => {
     void (walletLock ? confirmOnDevice("فتح التمويل الإعلاني") : Promise.resolve(true)).then((ok) => { if (ok) setAdvertising(true); }).catch(() => {});
   };
@@ -476,6 +487,7 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
       <Txt kind="title" accessibilityRole="header" testID="ads-section-title">إعلاناتي</Txt>
     </View>
     <AdsRoot owner={owner} catalog={catalog} hidden={hideAmounts} requireVerification={requireVerification}
+      preserveMetaOnBackground={preserveMetaOnBackground}
       registerBack={registerAdsBack} onChanged={onAdsChanged} />
   </View>;
   if (investing) return <InvestRoot owner={owner} initial={{ k: "hub" }} hidden={hideAmounts} requireVerification={requireVerification} onExit={leaveInvest} />;

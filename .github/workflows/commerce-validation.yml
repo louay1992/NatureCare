@@ -38,6 +38,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run check && npm test && npm run build
+      - run: node --test supabase/functions/ads-meta-connect/handler.test.ts
       - name: Verify the club centre, the admin rewards workspace and the goal wizard with synthetic records
         run: |
           npx playwright install --with-deps chromium
@@ -54,6 +55,7 @@ jobs:
           npm ci
           npm run export:web
           REVIEW_ADS=1 node tests/e2e/web-journey.cjs dist out/shots/ad-funding
+          REVIEW_ADS=1 REVIEW_ADS_META_CONNECT=1 node tests/e2e/web-journey.cjs dist out/shots/ad-meta-connect
           REVIEW_ADS_SUPERVISOR=1 REDUCED_MOTION=1 node tests/e2e/web-journey.cjs dist out/shots/ad-supervisor
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
@@ -61,6 +63,7 @@ jobs:
           name: ad-funding-browser
           path: |
             apps/marketer/out/shots/ad-funding
+            apps/marketer/out/shots/ad-meta-connect
             apps/marketer/out/shots/ad-supervisor
           if-no-files-found: ignore
       - name: Exercise real concurrent transactions in an empty test database
