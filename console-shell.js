@@ -33,10 +33,11 @@ export function setMenuExpanded(open){for(const b of document.querySelectorAll('
 
 // History: each section is a step, and so is each record level. Back returns to the previous step and its list position.
 // A programmatic rewind (closing a record with its own button) is asynchronous, so pushes wait for it to land.
-export function createNavigator(){
- const scrolls=new Map();let pending=null,ignore=0,waiters=null;
+// resume(hash) replays a hash navigation that a rewind carried back (see popped).
+export function createNavigator({resume}={}){
+ const scrolls=new Map();let pending=null,ignore=0,waiters=null,overtook=null;
  const run=fn=>waiters?waiters.push(fn):fn();
- const flush=()=>{const w=waiters;waiters=null;w?.forEach(f=>f());};
+ const flush=()=>{const w=waiters,h=overtook;waiters=null;overtook=null;w?.forEach(f=>f());if(h)resume?.(h);};
  return {
   leave(route){if(route)scrolls.set(route,window.scrollY);},
   commit(route,{fromHistory=false,replace=false}={}){
@@ -66,8 +67,14 @@ export function createNavigator(){
   // A hash typed or linked while a rewind is landing waits for it, or the rewind would carry the page back.
   rewinding(){return ignore>0;},
   settled(fn){run(fn);},
-  // True when the popstate is our own rewind landing.
-  popped(){if(ignore>0){ignore--;flush();return true;}return false;}
+  // True when the popstate belongs to our rewind. The rewind always lands on a section's entry, which carries route
+  // state. A popstate without it while the rewind is in flight is a hash navigation the browser committed first (a
+  // typed or linked address); the rewind then carries the address back, so it is held and replayed once it lands.
+  popped(state){
+   if(ignore<=0)return false;
+   if(state?.nc!=='route'){overtook=location.hash;return true;}
+   ignore--;flush();return true;
+  }
  };
 }
 

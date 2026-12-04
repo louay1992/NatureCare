@@ -156,6 +156,9 @@ const fixture=`
    await page.waitForFunction(()=>/#619/.test(document.querySelector('#sheet-title')?.textContent||'')&&document.querySelector('#sheet .sheet-body')&&!/متابعة الطلب/.test(document.querySelector('#sheet-title').textContent));
    await page.waitForTimeout(350);
    await shot('05-order');
+   // The order's own actions rest on the bottom edge, within thumb reach, instead of scrolling away at the top.
+   const edit=sheet.locator('.sheet-footer').getByRole('button',{name:'تعديل الطلب'}),manage=(await edit.count())?await edit.boundingBox():null;
+   assert.ok(manage&&manage.y+manage.height>=viewport.height-90&&manage.height>=48,'the order actions rest on the bottom edge');
    await page.goBack();
    await page.waitForFunction(()=>/متابعة الطلب/.test(document.querySelector('#sheet-title')?.textContent||''));
    assert.equal(await sheet.evaluate(d=>d.open),true,'back from the order returns to its postponed record');
@@ -167,6 +170,15 @@ const fixture=`
    assert.ok(Math.abs(restoredY-listY)<=4,`back keeps the list position (${restoredY} vs ${listY})`);
    assert.equal(await page.evaluate(()=>document.activeElement?.closest('.record-card')?.dataset.opsFollowup),'f19','focus returns to the same record');
    assert.equal(await page.locator('[data-action="ops-tab"][data-value="overdue"]').getAttribute('aria-selected'),'true','back keeps the filter');
+   // Closing a record with its own control (here Escape) drops its history step, which lands later. A hash navigation
+   // the browser commits before that step lands is carried back by it, and must still take effect.
+   await card.click();
+   await page.waitForFunction(()=>document.querySelector('#sheet')?.open&&history.state?.ncSheet===1);
+   await page.evaluate(()=>{const go=history.go;history.go=function(d){go.call(history,d);history.go=go;location.hash='#settings';};});
+   await page.keyboard.press('Escape');
+   assert.ok(await page.waitForFunction(()=>location.hash==='#settings'&&document.querySelector('main')?.dataset.route==='settings'&&history.state?.nc==='route',null,{timeout:3000}).then(()=>true,()=>false),'a hash navigation overtaken by the back step still takes effect');
+   await page.goBack();
+   await page.waitForFunction(()=>location.hash==='#followups');
    await page.goBack();
    await page.waitForFunction(()=>location.hash==='#home');
    assert.ok(await page.locator('.tab-item[data-tab="home"][aria-current="page"]').count(),'back from a section returns to the previous section');
