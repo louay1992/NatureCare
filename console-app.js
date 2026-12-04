@@ -41,7 +41,7 @@ function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{re
 let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
 // Records (an order, a follow-up) open full screen on phones and beside their list on desktop; each record level is a
 // history step so the phone's back returns to the previous level, then to the list at the same place (console-shell.js).
-const nav=createNavigator();let sheetDepth=0,sheetStack=[],clickInSheet=false,returnKey=null,listScroll=0,currentRecord=null;
+const nav=createNavigator({resume:hash=>{const route=routeFromHash(hash);if(route!==state.route)navigate(route);}});let sheetDepth=0,sheetStack=[],clickInSheet=false,returnKey=null,listScroll=0,currentRecord=null;
 // Captain operations (follow-ups, decisions, rounds): screens in console-captain-ops.js, wired to the console's session.
 const captainWork=captainOps({state,backend,sheet,render:()=>render(),notify:m=>notify(m),navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
@@ -1517,13 +1517,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Tab'&&document.querySelector
 // The event's own address, not the current one: a record's back step can land between the navigation and its event.
 window.addEventListener('hashchange',e=>{if(!state.user)return;const hash=new URL(e.newURL).hash,route=routeFromHash(hash);
  if(nav.rewinding()){nav.settled(()=>{if(route!==state.route)navigate(route);});return;}
- // Overtaken by the back step, which carried the address back: put the navigation forward again.
- if(nav.overtaken(hash)){if(route!==state.route)navigate(route);return;}
  const now=routeFromHash();if(now!==state.route)navigate(now,{},{fromHistory:true});});
 // Back and forward. A step out of a record level returns to the previous level or closes the record; a step between
 // sections returns to that section at its list position; a fresh hash link (no state) is a new section from the top.
 window.addEventListener('popstate',async e=>{
- if(nav.popped()||!state.user)return;
+ if(nav.popped(e.state)||!state.user)return;
  const st=e.state,target=st&&typeof st.ncSheet==='number'?st.ncSheet:0;
  if(sheet.open&&sheetDepth>0&&st&&target<sheetDepth){
   if(target>0&&sheetStack.length){

@@ -170,14 +170,13 @@ const fixture=`
    assert.ok(Math.abs(restoredY-listY)<=4,`back keeps the list position (${restoredY} vs ${listY})`);
    assert.equal(await page.evaluate(()=>document.activeElement?.closest('.record-card')?.dataset.opsFollowup),'f19','focus returns to the same record');
    assert.equal(await page.locator('[data-action="ops-tab"][data-value="overdue"]').getAttribute('aria-selected'),'true','back keeps the filter');
-   // Closing a record with its own control (here Escape) drops its history step. A hash navigation that step overtook
-   // arrives after the step landed, the address already carried back.
+   // Closing a record with its own control (here Escape) drops its history step, which lands later. A hash navigation
+   // the browser commits before that step lands is carried back by it, and must still take effect.
    await card.click();
    await page.waitForFunction(()=>document.querySelector('#sheet')?.open&&history.state?.ncSheet===1);
+   await page.evaluate(()=>{const go=history.go;history.go=function(d){go.call(history,d);history.go=go;location.hash='#settings';};});
    await page.keyboard.press('Escape');
-   await page.waitForFunction(()=>!document.querySelector('#sheet').open&&history.state?.nc==='route');
-   await page.evaluate(()=>window.dispatchEvent(new HashChangeEvent('hashchange',{oldURL:location.href,newURL:location.origin+'/console#settings'})));
-   assert.ok(await page.waitForFunction(()=>location.hash==='#settings',null,{timeout:3000}).then(()=>true,()=>false),'a hash navigation overtaken by the back step still takes effect');
+   assert.ok(await page.waitForFunction(()=>location.hash==='#settings'&&document.querySelector('main')?.dataset.route==='settings'&&history.state?.nc==='route',null,{timeout:3000}).then(()=>true,()=>false),'a hash navigation overtaken by the back step still takes effect');
    await page.goBack();
    await page.waitForFunction(()=>location.hash==='#followups');
    await page.goBack();
