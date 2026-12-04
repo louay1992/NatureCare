@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { adsMetaConnectHandler } from "./handler.ts";
+import { PREVIEW_BACKEND, PREVIEW_ORIGIN, runtimeSettings } from "../_shared/runtime-settings.ts";
+import { adsMetaConnectHandler, adsMetaOriginAllowed } from "./handler.ts";
 import { createCompanyMetaProvider, createMetaProvider, metaCompanySettings, metaSettings } from "./provider.ts";
 
 const base = "https://example.supabase.co/functions/v1/ads-meta-connect";
@@ -115,6 +116,45 @@ test("the preview parent can handle cancelled callback and blocked origins get n
   assert.equal(callback.status, 200);
   assert.equal(callback.headers.get("content-type"), "text/plain; charset=utf-8");
   assert.equal(outcome, "cancelled");
+});
+
+test("the dedicated console can reach Meta verification only on the preview project", async () => {
+  const previewConsole = "https://naturecare-preview-console.netlify.app";
+  const productionConsole = "https://dashboard.nature-care.net";
+  const handlerFor = (backend: string) => {
+    const runtime = runtimeSettings({ get: key => key === "SUPABASE_URL" ? backend : undefined });
+    return adsMetaConnectHandler({
+      allowedOrigin: origin => adsMetaOriginAllowed(origin, runtime),
+      authenticate: async () => null,
+      rpc: async () => { throw Error("unauthenticated requests must not access the database"); },
+      nativeRedirect: "naturecare-marketer-preview://ads-meta-callback",
+      provider: null,
+    });
+  };
+  const preview = handlerFor(PREVIEW_BACKEND);
+  const production = handlerFor("https://example.supabase.co");
+  const preflight = (origin: string) => new Request(base, { method: "OPTIONS", headers: {
+    origin, "access-control-request-method": "POST", "access-control-request-headers": "authorization,apikey,content-type",
+  } });
+
+  for (const [handler, origin] of [[preview, previewConsole], [preview, PREVIEW_ORIGIN], [production, productionConsole]] as const) {
+    const response = await handler(preflight(origin));
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get("access-control-allow-origin"), origin);
+  }
+  for (const [handler, origin] of [[production, previewConsole], [preview, productionConsole], [preview, `${previewConsole}.example.com`]] as const) {
+    const response = await handler(preflight(origin));
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get("access-control-allow-origin"), null);
+  }
+
+  const response = await preview(new Request(base, {
+    method: "POST",
+    headers: { origin: previewConsole },
+    body: JSON.stringify({ action: "verify_account", account_id: "123456" }),
+  }));
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get("access-control-allow-origin"), previewConsole);
 });
 
 const testEnv: Record<string, string> = {

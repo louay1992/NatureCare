@@ -1,8 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
-import { businessRequestOrigin } from "../_shared/app-origins.ts";
 import { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
-import { adsMetaConnectHandler } from "./handler.ts";
+import { adsMetaConnectHandler, adsMetaOriginAllowed } from "./handler.ts";
 import { createCompanyMetaProvider, createMetaProvider, metaCompanySettings, metaSettings } from "./provider.ts";
 
 const url = Deno.env.get("SUPABASE_URL")!;
@@ -37,7 +36,7 @@ serveWithDiagnostics("ads-meta-connect", adsMetaConnectHandler({
     if (error || (data !== null && typeof data !== "string")) throw Error("ADS_META_ACCOUNT");
     return data;
   },
-  allowedOrigin: origin => businessRequestOrigin(origin, runtime.appOrigin) === origin,
+  allowedOrigin: origin => adsMetaOriginAllowed(origin, runtime),
   nativeRedirect: runtime.preview ? "naturecare-marketer-preview://ads-meta-callback" : "naturecare-marketer://ads-meta-callback",
   accountProvider: companySettings ? createCompanyMetaProvider(companySettings) : null,
   provider: settings ? createMetaProvider(settings) : null,

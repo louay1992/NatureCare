@@ -1,3 +1,5 @@
+import { businessRequestOrigin } from "../_shared/app-origins.ts";
+import type { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { isMetaId, metaPictureUrl, normalizeAdAccountId, type MetaAdAccount, type MetaAsset, type MetaIdentity } from "./provider.ts";
 
 type Data = Record<string, unknown>;
@@ -84,6 +86,11 @@ function isCancel(query: URLSearchParams) {
 
 function callbackText(message: string, status = 200) {
   return new Response(message, { status, headers: { ...securityHeaders, "content-type": "text/plain; charset=utf-8" } });
+}
+
+export function adsMetaOriginAllowed(origin: string, runtime: ReturnType<typeof runtimeSettings>): boolean {
+  return (runtime.preview && origin === "https://naturecare-preview-console.netlify.app")
+    || businessRequestOrigin(origin, runtime.appOrigin) === origin;
 }
 
 export function adsMetaConnectHandler(deps: Dependencies) {
