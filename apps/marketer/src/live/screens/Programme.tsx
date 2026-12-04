@@ -76,6 +76,7 @@ import type { InvestRoute } from "../invest/routes";
 import { useInvestOpen } from "../invest/session";
 import { ClaimSheet, RewardSheet } from "../plus/Sheets";
 import { PLUS_MOTION } from "../plus/motion";
+import { VEIL } from "../plus/portal/PortalFlight";
 import { useAdsAvailability } from "../ads/Presentation";
 
 type Claim = Programme["claims"][number];
@@ -83,9 +84,10 @@ type Claim = Programme["claims"][number];
  * on every platform). */
 const softIn = (ms: number) => ({ animationName: { from: { opacity: 0.4 }, to: { opacity: 1 } }, animationDuration: ms, animationTimingFunction: "ease-out" }) as const;
 /** Plus arriving from the floating portal: the membership card, the tabs and the content rise into place one after the
- * other (50 ms apart, 200 ms each, 10 dp) as the portal's surface melts away over them. */
+ * other (50 ms apart, 200 ms each, 10 dp) as the portal's surface melts away over them. They mount under the surface,
+ * so they wait a moment of its melt (40 ms): they rise in sight, not under it. */
 const portalArrival = (step: number) =>
-  FadeInUp.delay(step * PORTAL_MOTION.stagger).duration(200).easing(EASE_OUT).withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] });
+  FadeInUp.delay(VEIL.rise + step * PORTAL_MOTION.stagger).duration(200).easing(EASE_OUT).withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] });
 /** «مكافآتي»'s section, keyed by section: it fades in only once she changed section inside this tab (the tab's own fade
  * already carries the first one). */
 function SectionFade({ section, reduced, children }: { section: string; reduced: boolean; children: React.ReactNode }) {

@@ -234,3 +234,86 @@ export const FLOWER_BACKING =
   "C476 925 473 927 471 929C468 931 465 934 463 935C462 936 459 938 457 940C454 943 442 951 437 953" +
   "C435 954 430 957 427 959C416 965 381 979 369 982C368 982 364 983 361 984C357 985 353 986 351 986" +
   "C349 987 344 987 340 988C336 989 331 990 328 990C326 991 322 991 321 991C317 992 300 992 298 992Z";
+
+/**
+ * The logo's 24 pieces, each its own closed outline: eight outer leaves, eight inner leaves and eight small pieces at the
+ * heart. The white lines of the logo are the gaps between them. Drawn one by one so each piece carries its own volume.
+ */
+export const FLOWER_PIECES: readonly string[] = FLOWER_PETALS.split(/(?=M)/);
+
+/**
+ * The relief of the mark in the logo's own green (owner, 4 December 2026: «تجسيم ثلاثي الأبعاد محسن»): each piece is lit
+ * at its crest and deepens to its edge (a dome, the same at any angle, so a turning flower keeps it), and the leaves'
+ * thickness shows as `side` just below them, on the screen's side away from the light.
+ */
+export const FLOWER_RELIEF = { crest: "#B4DC8E", body: FLOWER_GREEN, edge: "#5E9A3C", side: "#3D6D25" } as const;
+
+/** Each piece's centre (the middle of its bounds), where it draws in from at small sizes. */
+export const FLOWER_PIECE_CENTRES: readonly (readonly [number, number])[] = FLOWER_PIECES.map((piece) => {
+  const n = (piece.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+  const xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2 === 1);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] as const;
+});
+
+/**
+ * How much detail the relief carries at a size in dp. The logo's lines are about 15 of the 1000 grid units, under a dp at
+ * the phone's sizes, so the rim (in grid units) thins and goes and each piece draws in towards its centre (`inset`, a
+ * scale) to keep about a dp of real gap: full detail from 100 dp, the floating mark's 56 dp, the header's 40 dp.
+ */
+export function flowerDetail(size: number): { rim: number; inset: number } {
+  if (size >= 100) return { rim: 5, inset: 1 };
+  if (size >= 50) return { rim: 3, inset: 0.985 };
+  return { rim: 0, inset: 0.975 };
+}
+
+// The floating mark in the chosen appearance (owner, 4 December 2026: «نخلي لون اللوغو مطابق للون المظهر المختار»). The
+// flower and «PLUS» are one material: in a coloured theme they take the theme's hue at the logo's own lightness (so the
+// flower reads as the same relief, only in that colour), and the word is the same material a step deeper, so it keeps its
+// contrast on a light page. The green themes pass no colour and keep the company's own greens.
+
+export type Relief = { crest: string; body: string; edge: string; side: string };
+export type MarkRelief = { flower: Relief; word: Relief & { rim: string } };
+
+function toHsl(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  if (max === min) return { h: 0, s: 0, l };
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? ((g - b) / d + (g < b ? 6 : 0)) * 60 : max === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+  return { h, s, l };
+}
+
+function fromHsl(h: number, s: number, l: number) {
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return `#${[0, 8, 4].map((n) => Math.round(f(n) * 255).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+}
+
+/** The same hue and saturation, `by` lighter (positive) or deeper (negative) in lightness. */
+function shift(hex: string, by: number) {
+  const { h, s, l } = toHsl(hex);
+  return fromHsl(h, s, Math.max(0.04, Math.min(0.94, l + by)));
+}
+
+/** The mark's colours for a theme colour (`null`: the company's greens). On a dark surface (`dark`) the word is the
+ * flower's own light material, so it keeps its contrast there. */
+export function markRelief(brand: string | null, dark = false): MarkRelief {
+  let flower: Relief = { ...FLOWER_RELIEF };
+  if (brand) {
+    const { h, s } = toHsl(brand);
+    const at = (like: string) => {
+      const ref = toHsl(like);
+      // The logo's lightness, and its saturation unless the theme is quieter (a grey-blue stays grey-blue).
+      return fromHsl(h, Math.min(ref.s, Math.max(s, 0.25)), ref.l);
+    };
+    flower = { crest: at(FLOWER_RELIEF.crest), body: at(FLOWER_RELIEF.body), edge: at(FLOWER_RELIEF.edge), side: at(FLOWER_RELIEF.side) };
+  }
+  if (dark) {
+    const deep = shift(flower.edge, -0.22);
+    return { flower, word: { crest: shift(flower.crest, 0.06), body: flower.body, edge: flower.edge, side: deep, rim: deep } };
+  }
+  const side = shift(flower.edge, -0.2);
+  return { flower, word: { crest: flower.edge, body: shift(flower.edge, -0.08), edge: shift(flower.edge, -0.14), side, rim: side } };
+}

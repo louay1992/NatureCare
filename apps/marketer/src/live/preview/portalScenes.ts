@@ -16,6 +16,7 @@ export const sceneLabels: Record<SceneId, string> = {
   "tour.steps": "جولة بخطوات",
   "greet.bow": "انحناءة",
   "greet.nod": "إيماءة",
+  "fetch.walk": "إعادة الكلمة",
 };
 
 export const galleryScenes: readonly SceneId[] = SCENES;

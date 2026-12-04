@@ -66,7 +66,7 @@ export function AdsMark({ size = 27, inverse = false }: { size?: number; inverse
   const reduced = useReducedMotionSetting();
   const ink = inverse ? c.onHero : c.brand;
   return <Animated.View entering={reduced ? undefined : brandArrival} style={styles.mark} aria-hidden pointerEvents="none">
-    <PlusWord cap={size < 24 ? 6 : 8} color={ink} edge={null} />
+    <PlusWord cap={size < 24 ? 6 : 8} halo={null} relief={{ crest: ink, body: ink, edge: ink, side: ink, rim: ink }} />
     <NatureCareFlower size={size} color={ink} backing={null} />
   </Animated.View>;
 }

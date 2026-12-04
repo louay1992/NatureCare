@@ -14,32 +14,34 @@
 //   pushed by the logo from below and kept on a short leash.
 // Functions marked 'worklet' also run on the UI thread (Reanimated) during a drag.
 
-export type SceneFamily = "hop" | "flip" | "spin" | "dance" | "tour" | "greet";
+export type SceneFamily = "hop" | "flip" | "spin" | "dance" | "tour" | "greet" | "fetch";
 export type SceneId =
   | "hop.single" | "hop.double"
   | "flip.somersault" | "flip.roll"
   | "spin.turn"
   | "dance.sway" | "dance.bounce"
   | "tour.arc" | "tour.steps"
-  | "greet.bow" | "greet.nod";
+  | "greet.bow" | "greet.nod"
+  | "fetch.walk";
 export type Personality = "lively" | "calm" | "still";
 /** Curves the component maps to Reanimated easings: `out` arrivals, `inOut` on-screen moves, `rise` a decelerating jump,
  * `fall` gravity on the way down, `settle` a small overshoot, `linear` steady turns. */
 export type SceneEase = "out" | "inOut" | "rise" | "fall" | "settle" | "linear";
 export type Segment = { to: number; ms: number; ease: SceneEase };
-export type TrackName = "x" | "y" | "rotate" | "scaleX" | "scaleY" | "wr" | "gy";
+export type TrackName = "x" | "y" | "rotate" | "scaleX" | "scaleY" | "wr" | "gy" | "wx" | "wy" | "arm";
 export type Scene = { id: SceneId; family: SceneFamily; total: number; tracks: Partial<Record<TrackName, Segment[]>> };
 /** What a scene may use: a lane for a tour (`dx`, `dy` from the resting place), lateral room toward the open side for a
  * roll, the height above the logo centre (`up`, dp) and the open side itself (`dir`: 1 right, -1 left). */
 export type SceneRoom = { tour: { dx: number; dy: number } | null; roll: number; up: number; dir: 1 | -1 };
 
-export const SCENE_FAMILIES: readonly SceneFamily[] = ["hop", "flip", "spin", "dance", "tour", "greet"];
+export const SCENE_FAMILIES: readonly SceneFamily[] = ["hop", "flip", "spin", "dance", "tour", "greet", "fetch"];
 export const SCENES: readonly SceneId[] = ["hop.single", "hop.double", "flip.somersault", "flip.roll", "spin.turn", "dance.sway", "dance.bounce",
-  "tour.arc", "tour.steps", "greet.bow", "greet.nod"];
+  "tour.arc", "tour.steps", "greet.bow", "greet.nod", "fetch.walk"];
 export const familyOf = (id: SceneId) => id.split(".")[0] as SceneFamily;
-/** `gy` is the ground under the flower (dp from its kept place): a tour carries it along the lane, so the ground shadow
+/** `wx`/`wy` move «PLUS» off its seat (dp) and `arm` reaches the flower's leaf out to it (0 tucked in, 1 holding the
+ * word): only the fetch uses them. `gy` is the ground under the flower (dp from its kept place): a tour carries it along the lane, so the ground shadow
  * stays under the flower when it lands on a step higher or lower. Every other scene keeps its own ground. */
-export const REST: Record<TrackName, number> = { x: 0, y: 0, rotate: 0, scaleX: 1, scaleY: 1, wr: 0, gy: 0 };
+export const REST: Record<TrackName, number> = { x: 0, y: 0, rotate: 0, scaleX: 1, scaleY: 1, wr: 0, gy: 0, wx: 0, wy: 0, arm: 0 };
 
 /** Timing of the portal (ms) and its limits (dp, degrees). Design starting points from the brief, tuned in the preview. */
 export const PORTAL_MOTION = {
@@ -93,7 +95,7 @@ export const SCENE_REACH: Record<SceneId, { up: number; side: number }> = {
   "hop.single": { up: 44, side: 14 }, "hop.double": { up: 34, side: 12 }, "flip.somersault": { up: 64, side: 0 },
   "flip.roll": { up: 26, side: 20 }, "spin.turn": { up: 8, side: 0 }, "dance.sway": { up: 10, side: 10 },
   "dance.bounce": { up: 18, side: 0 }, "tour.arc": { up: 22, side: 32 }, "tour.steps": { up: 14, side: 32 },
-  "greet.bow": { up: 2, side: 0 }, "greet.nod": { up: 0, side: 0 },
+  "greet.bow": { up: 2, side: 0 }, "greet.nod": { up: 0, side: 0 }, "fetch.walk": { up: 18, side: 20 },
 };
 
 /** The scene, shaped for the room it has. `room.dir` is the open side (1 right, -1 left): a scene that moves sideways
@@ -212,6 +214,26 @@ export function buildScene(id: SceneId, room: SceneRoom = { tour: null, roll: 0,
         scaleY: [[1.03, 140], [0.92, 260, "inOut"], [null, 200], [1.03, 200], [1, 260, "settle"]],
         wr: [[0, 200], [-d * 6, 260], [null, 140], [d * 3, 200], [0, 260, "settle"]],
       });
+    case "fetch.walk":
+      // «PLUS» steps off the flower's head and wanders away to the open side in three hops, swaying as it goes. The
+      // flower watches, winds back, leans after it and reaches a leaf out (`arm`), catches it (the word is yanked and
+      // leans back), pulls it home while still holding it, and tucks the leaf back in with a small squash and a settle.
+      // (Owner, 4 December 2026: «كلمة بلس بتتحرك من فوق راسه وبتمشي بعيد، بيقوم بمد ايده وبيسحبها بيرجع بيحطها مكانها».)
+      // The word moves on a spring (followStep), so each hop is big and slow enough to survive it: 14 dp up over 150 ms,
+      // a landing, a beat of rest, three times, 38 dp in all. Caught, the word is yanked back against the pull (wr) and
+      // the flower strains (a squash) as it draws it home.
+      return scene(id, {
+        wy: [[-6, 200], [-18, 150, "rise"], [-4, 150, "fall"], [null, 90], [-18, 150, "rise"], [-4, 150, "fall"], [null, 90],
+          [-18, 150, "rise"], [-4, 150, "fall"], [null, 90], [null, 340], [0, 400, "inOut"], [0, 260]],
+        wx: [[0, 200], [d * 13, 300, "linear"], [null, 90], [d * 26, 300, "linear"], [null, 90], [d * 38, 300, "out"], [null, 90],
+          [null, 340], [0, 400, "inOut"], [0, 260]],
+        wr: [[0, 200], [d * 6, 150], [-d * 3, 150], [0, 90], [d * 6, 150], [-d * 3, 150], [0, 90], [d * 6, 150], [-d * 3, 150], [0, 90],
+          [0, 240], [-d * 6, 100], [-d * 4, 400, "inOut"], [0, 260, "settle"]],
+        arm: [[0, 1370], [1, 240, "out"], [null, 100], [null, 400], [0, 200, "inOut"], [0, 60]],
+        rotate: [[0, 1000], [-d * 4, 200, "inOut"], [d * 10, 410], [null, 100], [-d * 6, 400, "inOut"], [0, 260, "settle"]],
+        scaleY: [[1, 1710], [0.95, 200, "inOut"], [1.02, 200], [1, 260, "settle"]],
+        scaleX: [[1, 1710], [1.04, 200, "inOut"], [0.99, 200], [1, 260, "settle"]],
+      });
     case "greet.nod":
       // Two quick nods, lighter than a bow, between the bigger scenes.
       return scene(id, {
@@ -229,8 +251,8 @@ export function scenesFor(personality: Personality): readonly SceneId[] {
   return SCENES;
 }
 
-const FAMILY_WEIGHT: Record<SceneFamily, number> = { greet: 3, dance: 2.5, hop: 2.5, spin: 1.5, flip: 1, tour: 1 };
-const BIG: readonly SceneFamily[] = ["flip", "tour"];
+const FAMILY_WEIGHT: Record<SceneFamily, number> = { greet: 3, dance: 2.5, hop: 2.5, spin: 1.5, flip: 1, tour: 1, fetch: 1 };
+const BIG: readonly SceneFamily[] = ["flip", "tour", "fetch"];
 const LIGHT: readonly SceneFamily[] = ["greet", "hop", "dance"];
 
 /** The next scene, or null when none may play. Rules: never the family just played; a flip or a tour never within three
@@ -284,7 +306,19 @@ export type Size = { width: number; height: number };
 export type Rect = { x: number; y: number; width: number; height: number };
 /** The mark's parts around the logo centre: the logo, the word above it and the gap between them. */
 export type PortalFrame = { logo: number; word: number; gap: number; wordWidth: number; margin: number };
-export const PORTAL_FRAME: PortalFrame = { logo: 56, word: 15, gap: 3, wordWidth: 48, margin: 16 };
+/** The floating mark: a 44 dp flower (owner, 4 December 2026; its touch target stays 56 dp), «PLUS» on its 12 dp line 4 dp
+ * above it (capitals 8.5 dp, 42 dp wide straight), and the 16 dp margin. */
+export const PORTAL_FRAME: PortalFrame = { logo: 44, word: 12, gap: 6, wordWidth: 42, margin: 16 };
+
+/** Where «PLUS» sits round the flower's head, in degrees from straight up toward the right (owner, 4 December 2026: on the
+ * arc over the head, or over its right at 35° or 50°, a new one at random after each scene). */
+export const PLUS_SEATS = [0, 35, 50] as const;
+export type PlusSeat = (typeof PLUS_SEATS)[number];
+/** A seat other than `current`, at random. */
+export function nextSeat(current: number, random: () => number): PlusSeat {
+  const others = PLUS_SEATS.filter((seat) => seat !== current);
+  return others[Math.min(others.length - 1, Math.floor(random() * others.length))];
+}
 /** Where the logo centre may be. */
 export type Bounds = { minX: number; maxX: number; minY: number; maxY: number };
 /** A kept position: physical fractions of the bounds, 0 on the left and the top. Never mirrored for RTL. */
@@ -501,11 +535,15 @@ export function followStep(f: Follower, target: Point, logo: { x: number; y: num
       const out = (f.vx * ox + f.vy * oy) / off;
       if (out > 0) { f.vx -= (out * ox) / off; f.vy -= (out * oy) / off; }
     }
-    // The logo's head pushes the word up, last, so nothing ever draws one through the other (a gap of 1 dp at the
-    // closest; 3 at rest).
-    if (Math.abs(f.x - logo.x) < fr.wordWidth / 2 + fr.logo / 4 && f.y > logo.y - minGap) {
-      f.y = logo.y - minGap;
-      if (f.vy > logo.vy) f.vy = logo.vy;
+    // The logo pushes the word out from its centre, last, whichever seat it has, so nothing ever draws one through the
+    // other (a gap of 1 dp at the closest; 4 at rest); its speed toward the logo is dropped there.
+    const px = f.x - logo.x, py = f.y - logo.y;
+    const near = Math.hypot(px, py);
+    if (near < minGap) {
+      const nx = near > 1e-6 ? px / near : 0, ny = near > 1e-6 ? py / near : -1;
+      f.x = logo.x + nx * minGap; f.y = logo.y + ny * minGap;
+      const inward = f.vx * nx + (f.vy - logo.vy) * ny;
+      if (inward < 0) { f.vx -= inward * nx; f.vy -= inward * ny; }
     }
   }
   // At rest it sits exactly in its place.

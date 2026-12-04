@@ -3,9 +3,10 @@
 // «PLUS», two parts that move on their own and belong together. The engine (packages/naturecare-ui/src/portal.ts)
 // decides; this component plays.
 //
-// - The look: the flower at 56 dp with a soft shadow of its own outline (no circle, no tile, no frame), and «PLUS» as a
-//   drawing of Playfair Display capitals 11 dp high, in the brand colour with a thin outline in the surface colour, so it
-//   reads over a card, a photo or the dark hero band. The shadow turns with the flower's outline but always falls below
+// - The look: the flower at 44 dp (in a 56 dp touch box) with a soft shadow of its own outline (no circle, no tile, no
+//   frame), and «PLUS» in Cinzel capitals in relief on an arc round it, both in the chosen appearance's colour (the green
+//   themes keep the logo's greens), with a thin outline in the surface colour, so it reads over a card, a photo or the dark
+//   hero band. After each scene «PLUS» moves to another seat round the head: over it, or over its right at 35° or 50°. The shadow turns with the flower's outline but always falls below
 //   it, and on a tour the ground shadow follows the step it lands on.
 // - Its life: between varied gaps the flower plays a scene on its own (an elastic hop, a somersault, a spin, a dance, a
 //   short tour, a greeting), each with its own path and rhythm. «PLUS» is never scripted with it: it rides a spring toward
@@ -35,20 +36,25 @@ import Animated, {
 import { Gift, X } from "lucide-react-native";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import {
-  FLOWER_SHADE_DROP, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, boundsOf, buildScene, clampPoint, followStep, isLight, nearestFree, pickScene, pointOf, portalStep,
-  sceneGap, sceneRoom, settleMs, spotOf, tiltOf, wordAnchor, FlowerShade, NatureCareFlower, PlusWord, type Bounds, type Personality, type PortalEffect,
+  FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, boundsOf, buildScene, clampPoint, followStep, isLight, nearestFree, nextSeat, pickScene, pointOf, portalStep,
+  sceneGap, sceneRoom, settleMs, spotOf, tiltOf, wordAnchor, FlowerShade, FlowerSide, NatureCareFlower, PlusWord, type Bounds, type Personality, type PortalEffect,
   type PortalEvent, type PortalPhase, type PortalSpot, type PortalVisibility, type Rect, type SceneEase, type SceneId, type Size, type TrackName,
 } from "@naturecare/ui";
 import { Txt } from "../../../design/kit";
 import { usePalette } from "../../../design/Theme";
 import { EASE_IN_OUT, EASE_OUT } from "../../../design/motion";
 import { font, radius, space } from "../../../design/tokens";
+// «PLUS»'s capitals and the arc they ride round the flower (the flight flies the same word).
+import { WORD_ARC, WORD_CAP } from "./PortalFlight";
+import { usePlusRelief } from "./usePlusRelief";
+import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 
 const LOGO = PORTAL_FRAME.logo;
+/** The mark's touch box: the flower is drawn smaller than a comfortable target, so the box keeps 56 dp round it. */
+const TOUCH = 56;
+const INSET = (TOUCH - LOGO) / 2;
 const WORD_H = PORTAL_FRAME.word;
 const WORD_W = PORTAL_FRAME.wordWidth;
-/** The capitals' height of «PLUS» (its drawing is WORD_W × WORD_H with the outline). */
-const WORD_CAP = 11;
 const NEVER = ReduceMotion.Never;
 const EASES: Record<SceneEase, Parameters<typeof withTiming>[1] extends infer C ? C extends { easing?: infer E } ? NonNullable<E> : never : never> = {
   out: EASE_OUT, inOut: EASE_IN_OUT, linear: Easing.linear,
@@ -61,7 +67,15 @@ const SWING = 26;
 const HINT_W = 150;
 const SHADOW_W = LOGO * 0.8;
 const SHADOW_INK = "#0b1a10";
-const TRACKS: readonly TrackName[] = ["x", "y", "rotate", "scaleX", "scaleY", "wr", "gy"];
+const TRACKS: readonly TrackName[] = ["x", "y", "rotate", "scaleX", "scaleY", "wr", "gy", "wx", "wy", "arm"];
+/** The leaf the flower reaches out to fetch «PLUS» (the fetch scene): drawn ARM_W × ARM_H and stretched to the word. */
+const ARM_W = 14;
+const ARM_H = 100;
+// A leaf, not a spike: wide in its middle, tapering to a point at the tip, a little fuller on one side, with its midrib.
+const ARM_LEAF = "M7 0C13.6 22 13 64 7 100C1.6 70 0.4 28 7 0Z";
+const ARM_RIB = "M7 6Q8.6 50 7 94";
+/** How the word moves to a new seat round the head after a scene (ms). */
+const SEAT_MS = 520;
 /** Frames of complete stillness before the word's frame callback goes to sleep. */
 const SLEEP_AFTER = 12;
 /** How far her finger moves (dp) while a flower caught outside its area (at a jump's peak) eases back inside. */
@@ -128,8 +142,16 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const ssy = useSharedValue(1);
   const swr = useSharedValue(0);
   const sgy = useSharedValue(0);
+  const swx = useSharedValue(0);
+  const swy = useSharedValue(0);
+  const sarm = useSharedValue(0);
   // One object for the life of the mark: the worklets below capture it, so a render never rebuilds their mappers.
-  const v = useMemo(() => ({ x: sx, y: sy, rotate: sr, scaleX: ssx, scaleY: ssy, wr: swr, gy: sgy }) satisfies Values, [sx, sy, sr, ssx, ssy, swr, sgy]);
+  const v = useMemo(() => ({ x: sx, y: sy, rotate: sr, scaleX: ssx, scaleY: ssy, wr: swr, gy: sgy, wx: swx, wy: swy, arm: sarm }) satisfies Values,
+    [sx, sy, sr, ssx, ssy, swr, sgy, swx, swy, sarm]);
+  /** Where «PLUS» sits round the head (degrees toward the right; PLUS_SEATS): a new seat after each scene. */
+  const seat = useSharedValue(0);
+  const seatNow = useRef(0);
+  const relief = usePlusRelief();
   // The word's spring (its centre, velocity and lean) and the logo's last height, for the push.
   const wx = useSharedValue(0);
   const wy = useSharedValue(0);
@@ -172,7 +194,9 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const cx = bx.get() + v.x.get();
     const cy = by.get() + v.y.get() - lift.get() * 3;
     const swing = Math.sin((v.rotate.get() * Math.PI) / 180) * SWING;
-    const target = wordAnchor(cx, cy - lift.get() * 4, swing);
+    const anchor = wordAnchor(cx, cy - lift.get() * 4, swing + seat.get());
+    // The fetch walks the word off its seat (wx, wy); every other scene leaves them at 0.
+    const target = { x: anchor.x + v.wx.get(), y: anchor.y + v.wy.get() };
     const dt = frame.timeSincePreviousFrame == null ? 1 / 60 : frame.timeSincePreviousFrame / 1000;
     const logoVy = dt > 0 ? (cy - lastY.get()) / dt : 0;
     const moved = cy !== lastY.get();
@@ -217,7 +241,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   }
   // Any movement of the logo (a scene, a drag, a lift, a placement) wakes the word: one call when it was asleep.
   useAnimatedReaction(
-    () => bx.get() + by.get() * 3 + v.x.get() * 5 + v.y.get() * 7 + v.rotate.get() * 11 + v.scaleY.get() * 13 + lift.get() * 17 + reset.get() * 19,
+    () => bx.get() + by.get() * 3 + v.x.get() * 5 + v.y.get() * 7 + v.rotate.get() * 11 + v.scaleY.get() * 13 + lift.get() * 17 + reset.get() * 19
+      + seat.get() * 23 + v.wx.get() * 29 + v.wy.get() * 31,
     (now, before) => {
       if (before === null || now === before || awake.get() || shown.get() === 0) return;
       awake.set(1);
@@ -308,6 +333,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         "worklet";
         if (finished && next >= 360) turn.set(next - 360);
       }));
+    }
+    // «PLUS» moves to another seat round the head (over it, or over its right at 35° or 50°), sliding round the rim.
+    if (!live.current.reduced && live.current.personality !== "still") {
+      seatNow.current = nextSeat(seatNow.current, Math.random);
+      seat.set(withTiming(seatNow.current, { duration: SEAT_MS, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System }));
     }
     schedule(false);
   }, [dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -493,7 +523,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   }
 
   function wordNow(): PortalWord {
-    return { x: wx.get() - WORD_W / 2, y: wy.get() - WORD_H / 2, width: WORD_W, height: WORD_H, tilt: tilt.get() + v.wr.get() };
+    return { x: wx.get() - WORD_W / 2, y: wy.get() - WORD_H / 2, width: WORD_W, height: WORD_H, tilt: tilt.get() + v.wr.get() + seat.get() };
   }
 
   function commitDrop() {
@@ -588,8 +618,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     return {
       opacity: shown.get(),
       transform: [
-        { translateX: bx.get() + v.x.get() - LOGO / 2 },
-        { translateY: by.get() + v.y.get() - LOGO / 2 + squash - lift.get() * 3 },
+        { translateX: bx.get() + v.x.get() - TOUCH / 2 },
+        { translateY: by.get() + v.y.get() - TOUCH / 2 + squash - lift.get() * 3 },
         { scaleX: v.scaleX.get() * s },
         { scaleY: v.scaleY.get() * s },
       ],
@@ -597,6 +627,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   });
   const turnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get()}deg` }] }));
   const shadeTurnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get()}deg` }] }));
+  // The leaves' thickness turns with the flower but stays dropped below it on the screen, like the shadow.
+  const sideTurnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get()}deg` }] }));
 
   // The ground shadow exists only while the flower is in play (lifted by her finger, or in a scene): it stays on the
   // ground under the flower (the step a tour lands on included), shrinks and fades as it rises and is darkest as it
@@ -619,10 +651,32 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     transform: [
       { translateX: wx.get() - WORD_W / 2 },
       { translateY: wy.get() - WORD_H / 2 },
-      { rotate: `${tilt.get() + v.wr.get()}deg` },
+      { rotate: `${tilt.get() + v.wr.get() + seat.get()}deg` },
       { scale: 0.94 + 0.06 * shown.get() },
     ],
   }));
+
+  // The fetch's leaf: rooted at the flower's heart (hidden behind it), it reaches toward the word where it is now and
+  // holds it while the flower draws it home. Only `arm` (0 at rest, so every other scene never shows it) grows it.
+  const armTurnStyle = useAnimatedStyle(() => {
+    const dx = wx.get() - (bx.get() + v.x.get());
+    const dy = wy.get() - (by.get() + v.y.get());
+    return {
+      opacity: shown.get() * Math.min(1, v.arm.get() * 5),
+      transform: [
+        { translateX: bx.get() + v.x.get() },
+        { translateY: by.get() + v.y.get() },
+        { rotate: `${(Math.atan2(dx, -dy) * 180) / Math.PI}deg` },
+      ],
+    };
+  });
+  const armReachStyle = useAnimatedStyle(() => {
+    const dx = wx.get() - (bx.get() + v.x.get());
+    const dy = wy.get() - (by.get() + v.y.get());
+    const reach = v.arm.get() * Math.max(0, Math.hypot(dx, dy) - 4);
+    // Grown from its root (the bottom of the drawing), never from its middle.
+    return { transform: [{ translateY: ARM_H / 2 }, { scaleY: Math.max(0.01, reach / ARM_H) }, { translateY: -ARM_H / 2 }] };
+  });
 
   // The drag hint rides above the word (or the flower, whichever is higher) where they are now, kept on screen.
   const areaWidth = area?.width ?? 0;
@@ -650,10 +704,26 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         <View style={[styles.shadowOuter, { backgroundColor: SHADOW_INK }]} />
         <View style={[styles.shadowCore, { backgroundColor: SHADOW_INK }]} />
       </Animated.View>
+      {/* The leaf the flower reaches out with in the fetch scene, behind the word it holds and the flower it grows from. */}
+      <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.armRoot, armTurnStyle]}>
+        <Animated.View style={[styles.arm, armReachStyle]}>
+          <Svg width={ARM_W} height={ARM_H} viewBox={`0 0 ${ARM_W} ${ARM_H}`}>
+            <Defs>
+              <LinearGradient id="portalArm" x1="0" y1="0" x2="1" y2="0">
+                <Stop offset="0" stopColor={relief.flower.crest} />
+                <Stop offset="0.55" stopColor={relief.flower.body} />
+                <Stop offset="1" stopColor={relief.flower.edge} />
+              </LinearGradient>
+            </Defs>
+            <Path d={ARM_LEAF} fill="url(#portalArm)" stroke={relief.flower.side} strokeOpacity={0.5} strokeWidth={0.6} />
+            <Path d={ARM_RIB} fill="none" stroke={relief.flower.side} strokeOpacity={0.35} strokeWidth={0.8} />
+          </Svg>
+        </Animated.View>
+      </Animated.View>
       {/* «PLUS» is part of the button's name, so TalkBack never stops on it alone. */}
       <Animated.View pointerEvents="none" testID="portal-word" accessibilityLabel="PLUS" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
         style={[styles.word, wordStyle]}>
-        <PlusWord cap={WORD_CAP} color={c.brand} edge={c.surface} />
+        <PlusWord cap={WORD_CAP} bend={1} radius={WORD_ARC} halo={c.surface} relief={relief.word} />
       </Animated.View>
       <Animated.View testID="portal-logo" collapsable={false} pointerEvents={hidden ? "none" : "auto"}
         importantForAccessibility={hidden ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={hidden}
@@ -667,14 +737,14 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
           if (name === "moveRight") props.onMoveBy("right");
           if (name === "reset") props.onMoveBy("reset");
         }}
-        hitSlop={6}
         onStartShouldSetResponder={() => !hidden}
         onResponderGrant={onGrant} onResponderMove={onMove} onResponderRelease={onRelease}
         onResponderTerminationRequest={() => phase.current === "pressed" || phase.current === "rest"}
         onResponderTerminate={onTerminate}
         style={[styles.logo, logoStyle]}>
         <Animated.View style={[styles.shade, shadeTurnStyle]}><FlowerShade size={LOGO} strength={dark ? 1.4 : 1} /></Animated.View>
-        <Animated.View style={turnStyle}><NatureCareFlower size={LOGO} backing={c.surface} /></Animated.View>
+        <Animated.View style={[styles.side, sideTurnStyle]}><FlowerSide size={LOGO} color={relief.flower.side} /></Animated.View>
+        <Animated.View style={turnStyle}><NatureCareFlower size={LOGO} side={false} relief={relief.flower} /></Animated.View>
       </Animated.View>
       {/* The drag hint rides above the mark (it never takes touches). The capsule and the introduction are laid out in the
           area itself, beside the kept place (they only show while the mark rests there), so Android delivers their taps. */}
@@ -719,15 +789,18 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
 });
 
 const styles = StyleSheet.create({
-  logo: { position: "absolute", left: 0, top: 0, width: LOGO, height: LOGO, alignItems: "center", justifyContent: "center" },
+  logo: { position: "absolute", left: 0, top: 0, width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
   shadow: { position: "absolute", left: 0, top: 0, width: SHADOW_W, height: 10, alignItems: "center", justifyContent: "center" },
   shadowOuter: { position: "absolute", width: SHADOW_W, height: 10, borderRadius: 5, opacity: 0.08 },
   shadowCore: { position: "absolute", width: SHADOW_W * 0.62, height: 5, borderRadius: 2.5, opacity: 0.16 },
   word: { position: "absolute", left: 0, top: 0, width: WORD_W, height: WORD_H, alignItems: "center", justifyContent: "center", overflow: "visible" },
   beside: { position: "absolute", left: 0, top: 0, width: 0, height: 0 },
+  armRoot: { position: "absolute", left: 0, top: 0, width: 0, height: 0, overflow: "visible" },
+  arm: { position: "absolute", left: -ARM_W / 2, top: -ARM_H, width: ARM_W, height: ARM_H },
   besideBox: { position: "absolute" },
   hint: { position: "absolute", left: 0, bottom: 0, width: HINT_W, alignItems: "center", paddingVertical: 4, paddingHorizontal: space.sm, borderRadius: radius.pill },
-  shade: { position: "absolute", left: 0, top: (FLOWER_SHADE_DROP * LOGO) / 56, width: LOGO, height: LOGO },
+  shade: { position: "absolute", left: INSET, top: INSET + (FLOWER_SHADE_DROP * LOGO) / 56, width: LOGO, height: LOGO },
+  side: { position: "absolute", left: INSET, top: INSET + (FLOWER_SIDE_DROP * LOGO) / 56, width: LOGO, height: LOGO },
   capsule: {
     minHeight: 34, maxWidth: "100%", flexDirection: "row-reverse", alignItems: "center", gap: 6, paddingHorizontal: space.md, paddingVertical: 4,
     borderRadius: radius.pill, borderWidth: 1, shadowColor: "#0b1a10", shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4,
