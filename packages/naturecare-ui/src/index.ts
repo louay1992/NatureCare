@@ -55,3 +55,9 @@ export type { PlaceArea, PlaceProvince, PlaceSuggestion, PlaceSearch, AreaMatch 
 export { isLight } from "./color";
 export { GoalBar, HatchSwatch, goalBarTiming } from "./GoalBar";
 export type { GoalBarProps } from "./GoalBar";
+export { PeopleRow } from "./PeopleRow";
+export type { Person } from "./PeopleRow";
+export { Timeline } from "./Timeline";
+export type { TimelineStep } from "./Timeline";
+export { PartsBar } from "./PartsBar";
+export type { AmountPart } from "./PartsBar";

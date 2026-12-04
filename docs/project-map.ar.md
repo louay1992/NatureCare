@@ -4,6 +4,14 @@
 
 معاينة APK كابتن مستقلة: [الحزمة والقناة والقبول](captain-quick-preview.ar.md)؛ الحزمة `net.naturecare.delivery.captain.preview` وقناة `captain-preview` ومشروع Expo مستقل. Firebase مؤجل بطلب المالك.
 
+## «أهدافي» وتحدّي الفريق — مرشّح على فرع، غير مدموج وغير منشور
+
+الفرع `claude/new-session-pamfwo`. ترحيلان غير مطبقين على الإنتاج: `20261203200000_my_goals.sql` و`20261203210000_team_challenges.sql`. المفاتيح الثلاثة مطفأة افتراضياً.
+- الخادم: جداول خاصة في `naturecare_private` ودوال `goals_home` / `goal_*` و`team_challenges` / `team_challenge_*` و`admin_goal_settings*` و`admin_team_challenge*` و`team_challenges_tick` (للجدولة فقط).
+- المسوّقة والمشرفة: `apps/marketer/src/live/goals/`. اللوحة: `console-goals-admin.js` و`console-goals-admin-views.js` على `/console#my-goals`.
+- الاختبارات: `tests/my-goals.test.cjs`، `tests/team-challenges.test.cjs`، `tests/goals-concurrency.cjs` (خدمة PostgreSQL ثانية في `commerce-validation.yml`)، `tests/goals-admin-browser.cjs`، ورحلتا `REVIEW_GOALS` و`REVIEW_CHALLENGES` في `marketer-check.yml`.
+- القرارات والمراجعة والمفتوح: [goals-audit-adr.ar.md](goals-audit-adr.ar.md).
+
 ## عمليات بين الكباتن — مرشّح، غير مفعّل على الإنتاج
 
 - **الترحيلات:** `20261201174459` إلى `20261201174505` ثم `20261201180000_peer_review_fixes.sql`. تضيف الحجز المشترك والمناقلات وتحويل عهدة النقد والقيود المتقابلة والإشعارات والمطابقة.
