@@ -112,3 +112,10 @@ The existing administrator application retains its previous signing identity.
 - Feed commit `a0774d9` on `android-releases` announces 36000. The raw GitHub feed and `/downloads/latest.json` both serve it, and `/downloads/delivery-captain.apk` and the version-and-hash-pinned site URL return the same size and SHA-256.
 - The app's own `checkReleaseFeeds`, run against the production feeds, offers 3.6.0 to installed 35004 and 35005, and nothing to 36000.
 - Peer features (`stock_enabled`, `cash_enabled`) stay off until the owner enables them.
+
+## Verified 3.6.1 build (published)
+
+- [Captain 3.6.1](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.6.1) is tagged on production main `b6ddbfa79b65811714c8b52258d5a0f3e95b5daf`. [Build 47358124866](https://github.com/louay1992/NatureCare/actions/runs/47358124866) checked out `b2157c878b7497dd059955681308474b47fdb62e` with the same full source tree, `06898350322521b3d1d9fca0f18b5c78f76454a8`.
+- The APK uses package `net.naturecare.delivery.captain`, version code 36001, minSdk 24 and ARM 32/64. APK Signature Schemes v2 and v3 verify against the approved certificate `a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62`. All signed ZIP payload entries match the tested build.
+- Public asset `832731162` contains 66,391,328 bytes. The re-downloaded file matches SHA-256 `91004a3be40b4cede3b2e33167a564382324733fb4da46d3025c03365d05a6ac`. The Android release feed `3c3240b99d921084900c2d50cc9f8cb3cc85bcef` announces 36001.
+- [Android 15 transfer acceptance](https://github.com/louay1992/NatureCare/actions/runs/47358125179) passed. The static comparison with 3.6.0 confirms package and certificate continuity, a higher version code and the runtime camera permission for barcode scanning. The signed upgrade on a physical ARM device remains unverified.
