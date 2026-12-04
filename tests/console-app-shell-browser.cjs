@@ -185,6 +185,12 @@ const fixture=`
    await page.waitForTimeout(400);
    const pb=await panel.boundingBox();
    assert.ok(Math.abs(pb.y+pb.height-viewport.height)<=2&&pb.width>=viewport.width-1,'filters open in a bottom sheet');
+   // Its one way out sits on the bottom edge, under the thumb, and says how many orders the filters leave.
+   const done=panel.locator('.popover-done');
+   assert.match(await done.innerText(),/^عرض 40 طلب$/);
+   const db=await done.boundingBox();
+   assert.ok(db.y+db.height>=viewport.height-90&&db.height>=48,'the sheet action rests on the bottom edge');
+   assert.equal(await panel.locator('.popover-sheet-head [data-action="popover-close"]').isVisible(),false,'one way out of the filters sheet');
    await shot('07-filters');
    // The on-screen keyboard keeps the field and the sheet action visible.
    const field=panel.locator('[data-order-filter="marketer"]');
@@ -193,10 +199,10 @@ const fixture=`
    await page.waitForTimeout(300);
    assert.equal(await bar.isVisible(),false,'the bottom bar steps aside while typing');
    await inView(field,page,'the focused field');
-   await inView(panel.locator('[data-action="popover-close"]'),page,'the sheet action');
+   await inView(done,page,'the sheet action');
    await shot('08-keyboard');
    await page.setViewportSize(viewport);
-   await panel.locator('[data-action="popover-close"]').click();
+   await done.click();
    await page.waitForFunction(()=>!document.querySelector('details[data-popover="filters"]').open);
 
    // The overdue indicator for orders opens the orders list with the stale filter.

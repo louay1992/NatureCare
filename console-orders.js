@@ -186,7 +186,7 @@ export function ordersPage(s){
   ${select('payment_method','طريقة الدفع',OPTIONS.payment_method,f.payment_method)}${select('payment_status','حالة الدفع',OPTIONS.payment_status,f.payment_status)}${select('delivery_mode','طريقة التوصيل',OPTIONS.delivery_mode,f.delivery_mode)}
   ${input('from','أُنشئ من',f.date==='custom'?f.from:'','date')}${input('to','أُنشئ حتى',f.date==='custom'?f.to:'','date')}
   ${input('delivered_from','سُلّم من',f.delivered_from,'date')}${input('delivered_to','سُلّم حتى',f.delivered_to,'date')}
-  <div class="popover-foot">${active.length?button('مسح كل الفلاتر','order-filters-reset','','text'):'<span class="popover-hint">تُطبَّق الفلاتر فور اختيارها.</span>'}</div>`;
+  <div class="popover-foot">${active.length?button('مسح كل الفلاتر','order-filters-reset','','text'):'<span class="popover-hint">تُطبَّق الفلاتر فور اختيارها.</span>'}<button type="button" class="button primary popover-done" data-action="popover-close">${res?`عرض ${N(res.total)} طلب`:'عرض الطلبات'}</button></div>`;
  const viewsPanel=QUICK_VIEWS.map(([k,l])=>`<button type="button" class="menu-item" data-action="order-view" data-value="${k}">${E(l)}</button>`).join('');
  const morePanel=`<button type="button" class="menu-item" data-action="orders-export">${icon('download-simple')}<span>تصدير Excel بالفلاتر الحالية</span></button><button type="button" class="menu-item" data-action="orders-import">${icon('arrow-up-right')}<span>استيراد Excel</span></button>`;
  const bar=`<div class="orders-bar"><h1 class="orders-title" title="${E(res?N(res.total)+' طلب':'')}">الطلبات</h1>

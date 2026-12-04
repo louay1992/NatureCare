@@ -89,7 +89,7 @@ html{overflow-x:clip}.order-cards{display:none}
 .popover-panel{position:absolute;top:calc(100% + 6px);inset-inline-start:0;z-index:40;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 44px #183c3226;padding:10px;min-width:230px}
 .popover.end .popover-panel{inset-inline-start:auto;inset-inline-end:0}
 .filters-panel{width:min(780px,calc(100vw - 32px));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;padding:14px}
-.popover-foot{grid-column:1/-1;display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:8px}
+.popover-foot{grid-column:1/-1;display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:8px}.popover-done{display:none}
 .popover-hint{margin:6px 4px 0;font-size:10px;color:var(--muted)}
 .attn{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#fff1d6;color:#9a5b00;font:700 10px Arial,NCArabic,sans-serif}.attn.stale{background:#fdeedf;color:#b45309}
 .status-panel .order-facets{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;overflow:visible}
@@ -2150,7 +2150,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 
 /* Phones: an app. */
 @media(max-width:760px){
- .tabbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset-inline:0;inset-block-end:0;z-index:22;height:calc(var(--tabbar-h) + var(--safe-b));padding:6px 4px calc(6px + var(--safe-b));background:#fcfcf9f5;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);transition:transform .2s var(--ease-in),visibility 0s}
+ .tabbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset-inline:0;inset-block-end:0;z-index:22;height:calc(var(--tabbar-h) + var(--safe-b));padding:6px 4px calc(6px + var(--safe-b));background:#fcfcf9;border-top:1px solid var(--line);transition:transform .2s var(--ease-in),visibility 0s}
  .kb-open .tabbar{transform:translateY(110%);visibility:hidden;transition:transform .16s var(--ease-in),visibility 0s .16s}
  .tab-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:52px;border:0;background:none;color:#5b675f;font-size:12px;font-weight:600;line-height:1.4;border-radius:12px;padding:0;text-decoration:none}
  .tab-icon{position:relative;display:grid;place-items:center;width:56px;height:30px;border-radius:999px;transition:transform .12s var(--ease-out)}
@@ -2253,6 +2253,13 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
  .popover-panel .field.compact :is(input,select){min-height:48px}
  .popover-panel .facet-row,.popover-panel .menu-item{min-height:48px;font-size:15px}
  .popover-panel .popover-foot{position:sticky;bottom:calc(-16px - var(--safe-b));background:var(--surface);padding-block:12px}
+ /* The filters sheet: its action bar rests on the bottom edge under the thumb, with the live count; the header «تم» steps
+    aside so there is one way out (a filter reference: the sticky "show N results" action). */
+ .filters-panel .popover-foot{justify-content:stretch;gap:8px;padding-bottom:calc(12px + var(--safe-b))}
+ .filters-panel .popover-foot .popover-hint{display:none}
+ .filters-panel .popover-foot .popover-done{display:inline-flex;flex:1;min-height:48px;justify-content:center;border-radius:12px}
+ .filters-panel .popover-foot>.button.text{flex:none;min-height:48px}
+ .filters-panel .popover-sheet-head [data-action=popover-close]{display:none}
 
  /* Home: each indicator's action sits under its text, full width. */
  .attention-row{flex-wrap:wrap;row-gap:12px}
