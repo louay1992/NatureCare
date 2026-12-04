@@ -153,7 +153,7 @@ export function BasketScreen({ id }: { id: string }) {
   const policies = Array.from(new Set(basket.items.map((item) => item.team_policy)));
   return (
     <Page testID="invest-basket" refreshing={read.refreshing} onRefresh={() => void read.reload()} footer={!limited ? (
-      <SlideToConfirm testID="invest-basket-slide" thumbTestID="invest-basket-thumb" label="اسحبي لتأكيد السلة كلها" busyLabel="جارٍ تأكيد السلة…" doneLabel="تأكدت السلة"
+      <SlideToConfirm testID="invest-basket-slide" thumbTestID="invest-basket-thumb" label="اسحبي لتأكيد السلة" busyLabel="جارٍ تأكيد السلة…" doneLabel="تأكدت السلة"
         failedLabel="لم تُنفَّذ، اسحبي مرة أخرى" accessibilityLabel={`تأكيد سلة ${basket.title} بمبلغ ${money(basket.principal, currency)}، كل مكوّناتها أو لا شيء`}
         accessibilityHint="اسحبي الزر إلى اليسار أو انقري مرتين للتأكيد" busy={write.busy} done={done} disabled={!allowed && !write.busy && !done} onConfirm={() => send(false)} onHaptic={haptic} />
     ) : undefined}>

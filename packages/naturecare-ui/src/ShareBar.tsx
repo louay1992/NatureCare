@@ -5,7 +5,7 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, View } from "react-native";
 import { T, rtlRow } from "./internal";
-import { ease } from "./motion";
+import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
 export function ShareBar({ share, mineShare = 0, leading, trailing, label, testID }: {
@@ -29,7 +29,7 @@ export function ShareBar({ share, mineShare = 0, leading, trailing, label, testI
   useEffect(() => {
     if (reduced) { t.setValue(1); return; }
     t.setValue(0);
-    const run = Animated.timing(t, { toValue: 1, duration: 400, easing: ease.out, useNativeDriver: false });
+    const run = Animated.timing(t, { toValue: 1, duration: duration.screen, easing: ease.out, useNativeDriver: native });
     run.start();
     return () => run.stop();
   }, [taken, mine, reduced, t]);
@@ -37,10 +37,11 @@ export function ShareBar({ share, mineShare = 0, leading, trailing, label, testI
   return (
     <View testID={testID} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.round(taken * 100) }} style={{ gap: 6 }}>
       <View style={{ height: 12, borderRadius: 6, backgroundColor: theme.surfaceAlt, overflow: "hidden" }}>
+        {/* The fills have their final width and grow from the right edge by transform only (no layout work per frame). */}
         <Animated.View style={{ position: "absolute", right: 0, top: 0, bottom: 0, borderRadius: 6, backgroundColor: theme.brand,
-          width: t.interpolate({ inputRange: [0, 1], outputRange: ["0%", pct(taken)] }) }} />
+          width: pct(taken), transformOrigin: "right center", transform: [{ scaleX: t }] }} />
         {mine > 0 && <Animated.View style={{ position: "absolute", right: 0, top: 0, bottom: 0, borderRadius: 6, backgroundColor: theme.gold,
-          width: t.interpolate({ inputRange: [0, 1], outputRange: ["0%", pct(mine)] }) }} />}
+          width: pct(mine), transformOrigin: "right center", transform: [{ scaleX: t }] }} />}
       </View>
       <View style={[rtlRow, { justifyContent: "space-between", gap: 12, flexWrap: "wrap" }]}>
         <T size={12} color={theme.inkSoft}>{leading}</T>

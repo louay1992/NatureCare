@@ -22,7 +22,7 @@ import { space, touch } from "../../design/tokens";
 import { Sheet } from "../storefront/controls";
 import { investApi } from "./api";
 import { allocationLine, piecesCount, selfExclusionLine, settlementLine, teamLine, WALLET_NAME } from "./labels";
-import { Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, RowsSkeleton, rtl, StaleNote, tabular, TermLine, Thumb } from "./parts";
+import { Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, RowsSkeleton, rtl, StaleNote, tabular, TermLine, Thumb, useSize } from "./parts";
 import { PickHead, PreviewSkeleton, Shortfall, useCloseWhenFree } from "./Picker";
 import { rememberPosition } from "./Positions";
 import { usePreview } from "./preview";
@@ -110,6 +110,7 @@ function GallerySkeleton() {
 function ProductCard({ product, currency, hidden, open, onToggle, onPick, index }: {
   product: InvestProduct; currency: string; hidden: boolean; open: boolean; onToggle: () => void; onPick: () => void; index: number;
 }) {
+  const size = useSize();
   const color = usePalette();
   const styles = useStyles();
   const feedback = useFeedback();
@@ -136,12 +137,12 @@ function ProductCard({ product, currency, hidden, open, onToggle, onPick, index 
       <View style={styles.figures}>
         <View accessible accessibilityLabel={`تكلفة القطعة ${hidden ? "مخفية" : money(product.unit_cost, currency)}`} style={styles.figure}>
           <Txt kind="caption" tone="soft">تكلفة القطعة</Txt>
-          <Txt style={[styles.figureValue, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{money(product.unit_cost, currency, hidden)}</Txt>
+          <Txt style={[styles.figureValue, { fontSize: size(17), lineHeight: size(26) }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{money(product.unit_cost, currency, hidden)}</Txt>
         </View>
         <View style={styles.figureRule} />
         <View accessible accessibilityLabel={`ربح القطعة الثابت ${hidden ? "مخفي" : money(product.unit_profit, currency)}، يُصرف بعد بيعها وتسويتها`} style={styles.figure}>
           <Txt kind="caption" tone="soft">ربح القطعة الثابت</Txt>
-          <Txt tone="gold" style={[styles.figureValue, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{money(product.unit_profit, currency, hidden)}</Txt>
+          <Txt tone="gold" style={[styles.figureValue, { fontSize: size(17), lineHeight: size(26) }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{money(product.unit_profit, currency, hidden)}</Txt>
         </View>
       </View>
       {open && (
@@ -224,7 +225,7 @@ function PieceSheet({ product, currency, write, onClose, onDone, onMoved, go }: 
       holdClose={() => { if (step === "review" && !leaving) { setStep("pick"); write.setError(""); return true; } return false; }}
       footer={reviewing ? (
         <>
-          <SlideToConfirm testID="invest-selected-slide" thumbTestID="invest-selected-thumb" label="اسحبي لتأكيد المشاركة" busyLabel="جارٍ تأكيد المشاركة…" doneLabel="تأكدت المشاركة"
+          <SlideToConfirm testID="invest-selected-slide" thumbTestID="invest-selected-thumb" label="اسحبي للتأكيد" busyLabel="جارٍ تأكيد المشاركة…" doneLabel="تأكدت المشاركة"
             failedLabel="لم تُنفَّذ، اسحبي مرة أخرى" accessibilityLabel={`تأكيد تمويل ${piecesCount(current.pieces)} من ${product.name} بمبلغ ${money(current.principal, currency)}`}
             accessibilityHint="اسحبي الزر إلى اليسار أو انقري مرتين للتأكيد" busy={write.busy} done={done} disabled={!allowed && !write.busy && !done} onConfirm={confirm} onHaptic={haptic} />
           <Button variant="ghost" title="تعديل العدد" disabled={write.busy || done} onPress={() => { setStep("pick"); write.setError(""); }} />

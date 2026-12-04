@@ -84,7 +84,10 @@ async function journey({ page, shot, fixture }) {
   const type = async (testId, value) => {
     const holder = await seen(testId);
     const own = await holder.evaluate((e) => e.tagName === "INPUT" || e.tagName === "TEXTAREA");
-    await (own ? holder : holder.locator("input, textarea").first()).fill(String(value));
+    const box = own ? holder : holder.locator("input, textarea").first();
+    // Emptied first: an amount field reads «90000» over «90,000» as a separator deleted with Backspace.
+    await box.fill("");
+    await box.fill(String(value));
   };
   const field = (name) => page.getByRole("textbox", { name, exact: true });
   const back = () => button("رجوع").first().click();
@@ -390,6 +393,8 @@ async function journey({ page, shot, fixture }) {
   await look("deposit-shamcash-form");
   await button("إرسال للتحقق").click();
   await has("invest-deposit-review", "77451290");
+  await has("invest-deposit-review", "90,000");
+  assert.equal(fixture.last("invest_shamcash_submit").p_amount, 90000);
   assert.equal(fixture.last("invest_shamcash_submit").p_proof, fixture.uploads[0]);
   assert.equal(wallet().available, availableBeforeDeposits, "a transfer waiting for review adds nothing");
   await look("deposit-shamcash-waiting");
@@ -652,7 +657,7 @@ async function journey({ page, shot, fixture }) {
   if (!supervisor) {
     // ---- The financial statement shows the transfers, and opens the same receipt.
     await leavePlus();
-    await button("الرصيد المالي").first().click().catch(async () => { await page.getByText("الرصيد المالي", { exact: false }).first().click(); });
+    await button("الرصيد وكشف الحركات").click();
     await seen("wallet-screen");
     await page.getByRole("button", { name: /^تحويل إلى محفظة استثماراتي/ }).first().click();
     await button("عرض إيصال التحويل").click();
@@ -661,7 +666,7 @@ async function journey({ page, shot, fixture }) {
     await look("receipt-from-financial-statement");
     await button("العودة إلى الرصيد المالي").click();
     await seen("wallet-screen");
-    assert.equal(await id("invest-root").count(), 0, "leaving the receipt returns to the financial statement");
+    await gone("invest-root");
     await back();
 
     // ---- An account that stopped being eligible but still holds money: a limited hub, out only.

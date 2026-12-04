@@ -15,7 +15,7 @@ import { FilterRail } from "../storefront/ClubParts";
 import { Sheet, useSheetClose } from "../storefront/controls";
 import { investApi } from "./api";
 import { DIRECTIONS, directionWord, entryStatus, entryTitle, GROUPS, isProfitKind } from "./labels";
-import { Divider, Line, LoadProblem, money, Page, PressCard, RowsSkeleton, rtl, StaleNote, tabular, Waiting, when } from "./parts";
+import { Divider, Line, LoadProblem, money, Page, PressCard, RowsSkeleton, rtl, StaleNote, tabular, Waiting, when, useSize } from "./parts";
 import { useInvest, useLoaded } from "./session";
 import type { Entry, EntryDetail } from "./types";
 import { byDay, dayTitle, filtered, MASK, mergeRows, NO_FILTER, PERIODS, statementFilter, type StatementChoice } from "./view";
@@ -104,6 +104,7 @@ export function StatementScreen() {
 }
 
 function EntryCard({ entry, currency, hidden, onPress }: { entry: Entry; currency: string; hidden: boolean; onPress: () => void }) {
+  const size = useSize();
   const color = usePalette();
   const incoming = entry.direction === "in";
   const Icon = incoming ? ArrowDownLeft : ArrowUpRight;
@@ -117,11 +118,11 @@ function EntryCard({ entry, currency, hidden, onPress }: { entry: Entry; currenc
           <Icon size={20} color={incoming ? color.success : color.inkSoft} strokeWidth={2} aria-hidden />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Txt style={{ fontFamily: "ArabicBold", fontSize: 15, lineHeight: 23 }} numberOfLines={2}>{title}</Txt>
+          <Txt style={{ fontFamily: "ArabicBold", fontSize: size(15), lineHeight: size(23) }} numberOfLines={2}>{title}</Txt>
           <Txt kind="caption" tone="soft" numberOfLines={1} style={{ writingDirection: "rtl" }}>{[entry.reference, time].filter(Boolean).join(" · ")}</Txt>
         </View>
         <View style={{ alignItems: "flex-start", maxWidth: "46%" }}>
-          <Txt tone={incoming ? "success" : "ink"} style={[{ fontFamily: "ArabicBold", fontSize: 15, lineHeight: 23 }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          <Txt tone={incoming ? "success" : "ink"} style={[{ fontFamily: "ArabicBold", fontSize: size(15), lineHeight: size(23) }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             {signed(entry, currency, hidden)}
           </Txt>
           <Txt kind="caption" tone="faint" numberOfLines={1} style={tabular}>بعدها {money(entry.after, currency, hidden)}</Txt>

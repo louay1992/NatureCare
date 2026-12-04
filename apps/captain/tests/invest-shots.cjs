@@ -409,6 +409,8 @@ const variants = {
         await inv.getByTestId("invest-load-retry").click();
         await inv.getByTestId("invest-done-31").waitFor();
         await inv.getByTestId("invest-back").click();
+        // Let the account's own re-read (asked for by the screen) finish before the server "loses" the section.
+        await page.waitForTimeout(1200);
         s.missing = true;
         await page.getByTestId("quick-invest-deposits").click();
         await inv.getByTestId("invest-unavailable").waitFor();

@@ -30,6 +30,12 @@ export const spokenMoney = (amount: number | null | undefined, currency: string,
 export const when = (iso: string | null | undefined) => (iso ? formatDate(iso) : "—");
 export { keepUnit };
 
+/** A fixed type size, following the app's text-size setting like every `Txt` role does. */
+export function useSize() {
+  const scale = useTextScale();
+  return (points: number) => Math.round(points * scale);
+}
+
 // ---- Page -------------------------------------------------------------------------------------------------------
 /** A screen of the section: its scrolling content, an optional action bar at the foot, pull to refresh. */
 export function Page({ children, footer, refreshing = false, onRefresh, testID, scrollRef, contentStyle }: {
@@ -109,6 +115,7 @@ export function EntryRow({ icon: Icon, title, body, trailing, onPress, testID, d
 export function FigureTile({ icon: Icon, label, value, note, tone = "plain", testID, spoken }: {
   icon: LucideIcon; label: string; value: string; note: string; tone?: "plain" | "gold" | "success"; testID?: string; spoken?: string;
 }) {
+  const size = useSize();
   const color = usePalette();
   const styles = useStyles();
   const ink = tone === "gold" ? color.goldInk : tone === "success" ? color.success : color.brand;
@@ -121,7 +128,7 @@ export function FigureTile({ icon: Icon, label, value, note, tone = "plain", tes
         </View>
         <Txt kind="small" tone="soft" style={{ flex: 1 }} numberOfLines={2}>{label}</Txt>
       </View>
-      <Txt style={[{ fontFamily: "ArabicBold", fontSize: 17, lineHeight: 26 }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{value}</Txt>
+      <Txt style={[{ fontFamily: "ArabicBold", fontSize: size(17), lineHeight: size(26) }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{value}</Txt>
       <Txt kind="caption" tone="faint">{note}</Txt>
     </View>
   );
@@ -131,11 +138,12 @@ export function FigureTile({ icon: Icon, label, value, note, tone = "plain", tes
 export function Line({ label, value, strong = false, tone = "ink", ltr = false, testID, note }: {
   label: string; value: string; strong?: boolean; tone?: "ink" | "success" | "danger" | "gold" | "soft"; ltr?: boolean; testID?: string; note?: string;
 }) {
+  const size = useSize();
   return (
     <View testID={testID} accessible accessibilityLabel={`${label}: ${value}${note ? "، " + note : ""}`} style={{ gap: 1 }}>
       <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: space.md, rowGap: 0 }}>
         <Txt kind="small" tone="soft" style={{ flexShrink: 1 }}>{label}</Txt>
-        <Txt selectable={ltr} tone={tone === "ink" ? "ink" : tone} style={[strong && { fontFamily: "ArabicBold", fontSize: 18 }, tabular, { textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: 1 }]}>{value}</Txt>
+        <Txt selectable={ltr} tone={tone === "ink" ? "ink" : tone} style={[strong && { fontFamily: "ArabicBold", fontSize: size(18) }, tabular, { textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: 1 }]}>{value}</Txt>
       </View>
       {!!note && <Txt kind="caption" tone="faint">{note}</Txt>}
     </View>
@@ -265,13 +273,14 @@ export function AmountInput({ raw, onRaw, label, currency, error, hint, editable
 export function ReceiptPaper({ fresh, title, reference, status, children, testID, mark = "done" }: {
   fresh: boolean; title: string; reference: string; status?: React.ReactNode; children: React.ReactNode; testID?: string; mark?: "done" | "attention" | "info";
 }) {
+  const size = useSize();
   const styles = useStyles();
   const body = (
     <>
       <View style={{ alignItems: "center", gap: space.xs }}>
         {fresh && mark === "done" ? <SuccessCheck size={44} /> : <StateGlyph meaning={mark} size={44} play={false} />}
         <Txt kind="heading" accessibilityRole="header" style={{ textAlign: "center" }}>{title}</Txt>
-        <Txt selectable tone="brand" style={{ fontFamily: "ArabicBold", fontSize: 18, writingDirection: "ltr", textAlign: "center", letterSpacing: 0.4 }} accessibilityLabel={`المرجع ${reference}`}>{reference}</Txt>
+        <Txt selectable tone="brand" style={{ fontFamily: "ArabicBold", fontSize: size(18), writingDirection: "ltr", textAlign: "center", letterSpacing: 0.4 }} accessibilityLabel={`المرجع ${reference}`}>{reference}</Txt>
         {status}
       </View>
       <View style={styles.perforation} />

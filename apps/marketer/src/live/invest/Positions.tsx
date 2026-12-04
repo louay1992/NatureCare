@@ -207,8 +207,8 @@ export function PositionScreen({ id, fresh }: { id: string; fresh: boolean }) {
         note={collective ? "نصيبكِ منه بنسبة حصصكِ من الدفعة، بعد بيع الوحدة وتسليمها وتحصيل ثمنها." : "يُصرف عن كل قطعة بعد بيعها وتسليمها وتحصيل ثمنها."} />
       <Line label="تاريخ التأكيد" value={when(position.confirmed_at)} ltr />
       {position.terms_version != null && <Line label="إصدار الشروط" value={String(position.terms_version)} />}
-      {!!position.campaign && <Line label="الفرصة" value={`${position.campaign.title} · ${position.campaign.reference}`} />}
-      {!!position.basket && <Line label="السلة" value={`${position.basket.title} · ${position.basket.reference}`} />}
+      {!!position.campaign && <Line label="الفرصة" value={position.campaign.title} note={position.campaign.reference} />}
+      {!!position.basket && <Line label="السلة" value={position.basket.title} note={position.basket.reference} />}
     </>
   );
   return (

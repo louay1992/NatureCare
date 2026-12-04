@@ -99,7 +99,7 @@ export function campaignPreview(v, currency) {
 }
 export function campaignForm(c, {products = [], warehouses = [], currency} = {}) {
   const v = c || {}, when = x => x ? damascusInput(x) : '';
-  return `${sheetHead(c ? 'تحرير مسودة ' + (c.reference || '') : 'فرصة جماعية جديدة', 'تُحفظ مسودة لا تراها المستثمِرات حتى تفتح الاكتتاب.')}<form id="inv-campaign-form" class="inv-form-sheet" novalidate><div class="sheet-body inv-sheet">
+  return `${v.status === 'open' ? sheetHead('تعديل فرصة مفتوحة ' + (c.reference || ''), 'الاكتتاب مفتوح: يُعدَّل العنوان والملاحظة وموعد الإغلاق فقط. الأرقام ثابتة.') : sheetHead(c ? 'تحرير مسودة ' + (c.reference || '') : 'فرصة جماعية جديدة', 'تُحفظ مسودة لا تراها المستثمِرات حتى تفتح الاكتتاب.')}<form id="inv-campaign-form" class="inv-form-sheet" novalidate><div class="sheet-body inv-sheet">
    <div class="form-grid"><label class="field wide"><span>عنوان الفرصة</span><input name="title" maxlength="120" value="${E(v.title ?? '')}" required autocomplete="off"></label>
     <label class="field wide"><span>المنتج</span><select name="product_id" required><option value="">اختر المنتج…</option>${products.map(p => option(p.id, p.name, v.product?.id)).join('')}</select></label>
     ${numberField('batch_qty', 'قطع الدفعة', v.batch_qty, 'كمية واحدة تُشترى وتُباع كاملة.')}${numberField('shares_total', 'عدد الحصص', v.shares_total, 'يثبت عند التفعيل.')}
@@ -133,7 +133,7 @@ export function campaignSheet(c, {notice = '', settings} = {}) {
   const buttons = offered.map(k => `<button type="button" class="button ${CAMPAIGN_ACTIONS[k][2] === 'danger' ? 'danger' : 'secondary'}" aria-pressed="false" data-action="inv-campaign-action" data-value="${k}"${can[k] ? '' : ' disabled'}><span>${CAMPAIGN_ACTIONS[k][0]}</span></button>`).join('');
   const blocked = offered.filter(k => !can[k]).map(k => `<p class="inv-quiet inv-why">${icon('shield-check')}<span>${E(why[k])}</span></p>`).join('');
   return `${sheetHead(c.title || 'فرصة جماعية', (c.reference || '') + (c.product?.name ? ' · ' + c.product.name : ''))}<div class="sheet-body inv-sheet">${stale(notice)}
-   <div class="inv-sheet-state">${pill(CAMPAIGN_STATES, c.status, c.status_label)}${c.status === 'draft' ? button('تحرير المسودة', 'inv-campaign-edit', '', 'text', 'pencil-simple') : ''}</div>
+   <div class="inv-sheet-state">${pill(CAMPAIGN_STATES, c.status, c.status_label)}${c.status === 'draft' ? button('تحرير المسودة', 'inv-campaign-edit', '', 'text', 'pencil-simple') : c.status === 'open' ? button('تعديل العنوان والموعد', 'inv-campaign-edit', '', 'text', 'pencil-simple') : ''}</div>
    ${facts([['سعر الحصة', amount(c.share_price, cur)], ['الحصص', `<bdi>${N(c.shares_total)}</bdi> حصة`], ['قطع الدفعة', `<bdi>${N(c.batch_qty)}</bdi> قطعة`], ['كلفة القطعة', amount(c.unit_cost, cur)], ['ربح ثابت للقطعة', amount(c.unit_profit, cur)],
      ['حدود المكتتبة', `من <bdi>${N(c.min_shares)}</bdi> إلى <bdi>${N(c.max_shares)}</bdi> حصة`], ['يفتح الاكتتاب', date(c.opens_at)], ['يغلق الاكتتاب', date(c.closes_at)], c.activated_at ? ['فُعّلت', date(c.activated_at)] : null, c.closed_at ? ['أُقفلت', date(c.closed_at)] : null,
      ['قطع مباعة من الدفعة', count(c.sold_units)], ['قطع مسوّاة', count(c.settled_units)], ['المستودعات', c.warehouses?.length ? E(c.warehouses.join('، ')) : 'كل المستودعات']])}

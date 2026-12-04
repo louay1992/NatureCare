@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { ArrowLeftRight, ArrowDownToLine } from "lucide-react-native";
-import { SkeletonBlock } from "@naturecare/ui";
+import { duration, SkeletonBlock } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
 import { EASE_OUT, ReduceMotion } from "../../design/motion";
 import { usePalette } from "../../design/Theme";
@@ -18,7 +18,7 @@ import { useInvest } from "./session";
 
 /**
  * The product being chosen from, with the chosen count on its thumbnail. Each change of the count makes the thumbnail
- * and its badge answer once (a 5% swell that settles in 230 ms): transform only, on a fixed-size box, so nothing around
+ * and its badge answer once (a 5% swell: duration.press up, duration.feedback back): transform only, on a fixed-size box, so nothing around
  * it moves and the count itself is never animated. Reduced motion: the badge just shows the new count.
  */
 export function PickHead({ image, name, caption, count, countLabel }: { image: string | null | undefined; name: string; caption?: string; count: number | null; countLabel: string }) {
@@ -29,8 +29,8 @@ export function PickHead({ image, name, caption, count, countLabel }: { image: s
     if (first.current) { first.current = false; return; }
     if (count == null) return;
     scale.set(withSequence(
-      withTiming(1.05, { duration: 90, easing: EASE_OUT, reduceMotion: ReduceMotion.System }),
-      withTiming(1, { duration: 140, easing: EASE_OUT, reduceMotion: ReduceMotion.System }),
+      withTiming(1.05, { duration: duration.press, easing: EASE_OUT, reduceMotion: ReduceMotion.System }),
+      withTiming(1, { duration: duration.feedback, easing: EASE_OUT, reduceMotion: ReduceMotion.System }),
     ));
   }, [count, scale]);
   const swell = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));

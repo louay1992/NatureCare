@@ -1000,7 +1000,7 @@ function DepositSheet({
   // He confirms again only after reading what changed: «راجعت التعديل» puts the notice away and brings the confirm back.
   else if (refusal?.kind === "stale") slot = <Button testID="invest-reviewed" label="راجعت التعديل" icon="check" outline onPress={onReviewed} />;
   else if (waiting)
-    slot = <HoldToConfirm testID="invest-confirm" prefs={prefs} pending={busy} disabled={readonly || !check.ok} icon="walletin" action="تأكيد استلام الإيداع"
+    slot = <HoldToConfirm testID="invest-confirm" prefs={prefs} pending={busy} disabled={readonly || !check.ok} icon="walletin" action="تأكيد استلام الإيداع" label="اضغط مطوّلًا لاستلام الإيداع"
       pendingLabel="جارٍ تسجيل الاستلام…" onConfirm={() => { if (check.ok && check.received != null) onConfirm(check.received, check.reason); }} />;
   const acting = waiting && !!slot && !closedOut;
   const hint = readonly ? "التأكيد يحتاج اتصالاً بالإنترنت."

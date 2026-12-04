@@ -7,7 +7,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { Animated, View } from "react-native";
 import { T, rtlRow } from "./internal";
-import { ease } from "./motion";
+import { duration, ease } from "./motion";
 import { useReduceMotion, useUITheme, type UITheme } from "./theme";
 
 export type StageTone = "idle" | "info" | "gold" | "done";
@@ -55,7 +55,7 @@ export function StageTrack({ parts, from, unit = "", compact = false, current, t
   useEffect(() => {
     if (!moves) { t.setValue(1); return; }
     t.setValue(0);
-    const run = Animated.timing(t, { toValue: 1, duration: 400, delay: 180, easing: ease.inOut, useNativeDriver: false });
+    const run = Animated.timing(t, { toValue: 1, duration: duration.screen, delay: duration.feedback, easing: ease.inOut, useNativeDriver: false });
     run.start();
     return () => run.stop();
   }, [moves, key, t]);

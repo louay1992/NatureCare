@@ -22,7 +22,7 @@ import { Sheet, useSheetClose } from "../storefront/controls";
 import { vault } from "../vault";
 import { investApi, signedProofUrl, uploadProof } from "./api";
 import { actorName, channelName, depositCorrected, depositOpen, depositShownLabel, depositShownMeaning, eventMeaning, requestsCount } from "./labels";
-import { AmountInput, BusyBar, DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, StaleNote, tabular, TermLine, when } from "./parts";
+import { AmountInput, BusyBar, DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, StaleNote, tabular, TermLine, when, useSize } from "./parts";
 import { amountProblem, cashProblems, cleanReference, draftKey, parseAmount, proofPath, proofProblem, referenceProblem, writeOutcome } from "./rules";
 import { useBackGuard, useInvest, useLoaded } from "./session";
 import type { Deposit, DepositArea, DepositOptions } from "./types";
@@ -260,6 +260,7 @@ function ShamStart({ options }: { options: DepositOptions }) {
 
 // ---- The list of requests -------------------------------------------------------------------------------------------
 export function DepositsScreen() {
+  const size = useSize();
   const { home, hidden, nav } = useInvest();
   const color = usePalette();
   const [state, setState] = useState<"open" | "done">("open");
@@ -303,7 +304,7 @@ export function DepositsScreen() {
               <Txt kind="caption" tone="soft">{channelName(deposit.channel)}</Txt>
               <Txt kind="caption" tone="faint">{when(deposit.created_at)}</Txt>
             </View>
-            <Txt style={[{ fontFamily: "ArabicBold", fontSize: 17 }, tabular]}>{money(deposit.confirmed_amount ?? deposit.amount, deposit.currency, hidden)}</Txt>
+            <Txt style={[{ fontFamily: "ArabicBold", fontSize: size(17) }, tabular]}>{money(deposit.confirmed_amount ?? deposit.amount, deposit.currency, hidden)}</Txt>
           </View>
         </PressCard>
       ))}
@@ -320,6 +321,7 @@ export function DepositsScreen() {
 
 // ---- One request ----------------------------------------------------------------------------------------------------
 export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
+  const size = useSize();
   const { owner, home, hidden, homeTitle, changed, nav } = useInvest();
   const color = usePalette();
   const toast = useToast();
@@ -397,7 +399,7 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
           <View style={[rtl, { justifyContent: "space-between", gap: space.sm }]}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Txt kind="caption" tone="soft">{channelName(deposit.channel)}</Txt>
-              <Txt selectable testID="invest-deposit-reference" style={{ fontFamily: "ArabicBold", fontSize: 19, writingDirection: "ltr", textAlign: "right" }} accessibilityLabel={`رقم الطلب ${deposit.reference}`}>{deposit.reference}</Txt>
+              <Txt selectable testID="invest-deposit-reference" style={{ fontFamily: "ArabicBold", fontSize: size(19), writingDirection: "ltr", textAlign: "right" }} accessibilityLabel={`رقم الطلب ${deposit.reference}`}>{deposit.reference}</Txt>
             </View>
             <StateBadge label={label} meaning={depositShownMeaning(deposit)} align="auto" />
           </View>

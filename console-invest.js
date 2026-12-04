@@ -314,7 +314,10 @@ export function investController(ctx) {
   const lookups = () => ({products: state.data.products || [], warehouses: state.data.warehouses || [], currency: s().settings?.currency || s().overview?.currency});
   const drawCampaign = (c, notice = '') => { open = {kind: 'campaign', row: c}; ctx.openSheet(sheets.campaignSheet(c, {notice, settings: s().settings})); };
   const openCampaign = (id, notice = '') => show('فرصة جماعية', () => call('invest_admin_campaign', {p_id: id}), c => drawCampaign(c, notice));
-  function editCampaign(c) { open = {kind: 'campaign-edit', row: c, id: c?.id || crypto.randomUUID()}; ctx.openSheet(sheets.campaignForm(c, lookups())); }
+  function editCampaign(c) { open = {kind: 'campaign-edit', row: c, id: c?.id || crypto.randomUUID()}; ctx.openSheet(sheets.campaignForm(c, lookups()));
+    // An open campaign keeps its numbers: only the title, the note and the closing time can change.
+    if (c?.status === 'open') for (const el of document.querySelectorAll('#inv-campaign-form :is(input,select,textarea)')) if (!['title', 'note', 'closes_at'].includes(el.name)) el.disabled = true;
+  }
   const whole = v => Number.isInteger(v) && v > 0;
   function campaignValues(form) {
     const f = form.elements, n = k => f[k].value === '' ? null : Number(f[k].value), picked = [...form.querySelectorAll('[name=warehouse]:checked')].map(i => i.value);
@@ -334,7 +337,7 @@ export function investController(ctx) {
     const id = open.id, r = await run(form, () => call('invest_admin_campaign_save', {p_id: id, p_revision: c?.revision ?? 0, p_data: data}));
     if (!r) return;
     if (r.error) return r.error.stale ? openCampaign(id, STALE) : showError(form, r.error.message);
-    s().changed = id; ctx.setDirty(false); ctx.notify('حُفظت المسودة على الخادم.'); void loadList('campaigns');
+    s().changed = id; ctx.setDirty(false); ctx.notify(c?.status === 'open' ? 'حُفظ تعديل الفرصة على الخادم.' : 'حُفظت المسودة على الخادم.'); void loadList('campaigns');
     drawCampaign(r.out);
   }
   async function actOnCampaign(form) {

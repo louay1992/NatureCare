@@ -140,8 +140,9 @@ export function CampaignScreen({ id }: { id: string }) {
             <Txt kind="heading" accessibilityRole="header" numberOfLines={3}>{campaign.title}</Txt>
             <Txt kind="caption" tone="soft">{campaign.product.name}</Txt>
             <Txt selectable kind="caption" tone="faint" style={{ writingDirection: "ltr", textAlign: "right" }} accessibilityLabel={`المرجع ${campaign.reference}`}>{campaign.reference}</Txt>
+            {/* Under the title, not beside it: a long title keeps the whole width of the card. */}
+            <StateBadge label={label} meaning={campaignMeaning(campaign.status)} align="end" />
           </View>
-          <StateBadge label={label} meaning={campaignMeaning(campaign.status)} align="auto" />
         </View>
         {!!campaign.note && <Txt kind="small" tone="soft">{campaign.note}</Txt>}
       </Panel>
