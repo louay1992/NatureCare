@@ -101,6 +101,8 @@ function withLevels(stock: Stock[], levels?: Levels) {
     return l ? { ...s, reserved: Math.max(0, Number(l.reserved) || 0), image: l.image, category: l.category ?? null, barcode: l.barcode ?? null } : { ...s, reserved: 0 };
   });
 }
+/** The last deposits page the snapshot read, kept per captain (see `investDeposits` in the snapshot). */
+let lastInvestDeposits: { captain: string; page: InvestDepositPage } | null = null;
 function optional<T>(result: { data: T | null; error: any }): T | undefined {
   if (result.error && (["PGRST202", "42883", "404"].includes(String(result.error.code)) || /could not find the function/i.test(result.error.message || "")))
     return undefined;
@@ -508,9 +510,19 @@ const methods = {
       peerAvailable: optional<PeerPage>(extras[4]) !== undefined,
       // Orders waiting for stock; absent on a server without stock holds.
       holds: (() => { try { const h = optional<StockHold[]>(extras[6]); return Array.isArray(h) ? h : undefined; } catch { return undefined; } })(),
-      // Investment wallet deposits waiting for him; absent on a server without the section, when it is off, or when
-      // this optional read fails: nothing else in the snapshot depends on it.
-      investDeposits: (() => { try { return validDepositPage(optional<InvestDepositPage>(extras[7])); } catch { return undefined; } })(),
+      // Investment wallet deposits waiting for him; absent on a server without the section or when it is off. When
+      // only this optional read fails, the last page read for the same captain stays: a cash task he was shown must
+      // not vanish from the app because one request was lost.
+      investDeposits: (() => {
+        try {
+          const page = validDepositPage(optional<InvestDepositPage>(extras[7]));
+          lastInvestDeposits = page ? { captain: captain.id, page } : null;
+          return page;
+        } catch (e) {
+          if (e instanceof RefusalError && e.code === "NC403") { lastInvestDeposits = null; return undefined; }
+          return lastInvestDeposits?.captain === captain.id ? lastInvestDeposits.page : undefined;
+        }
+      })(),
       savedAt: Date.now(),
       tokenUntil: Number(session.expires_at || 0) * 1000,
     };

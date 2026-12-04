@@ -411,6 +411,7 @@ const variants = {
         await inv.getByTestId("invest-back").click();
         // Let the account's own re-read (asked for by the screen) finish before the server "loses" the section.
         await page.waitForTimeout(1200);
+        await page.getByTestId("quick-invest-deposits").waitFor({ timeout: 8000 }).catch(() => { throw new Error("the quick action is gone before the section went missing"); });
         s.missing = true;
         await page.getByTestId("quick-invest-deposits").click();
         await inv.getByTestId("invest-unavailable").waitFor();

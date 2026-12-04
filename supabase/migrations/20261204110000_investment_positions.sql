@@ -177,6 +177,8 @@ create table naturecare_private.invest_sale_items(
   team_id uuid,
   membership_id uuid,
   warehouse_id uuid,
+  -- Why a void sale is void: order_cancelled, or written_off (a shipped order the carrier's money was given up on).
+  void_reason text,
   first_seen_at timestamptz not null default clock_timestamp(),
   updated_at timestamptz not null default clock_timestamp(),
   check (free_qty <= qty),
@@ -184,6 +186,7 @@ create table naturecare_private.invest_sale_items(
 );
 create index invest_sale_items_order on naturecare_private.invest_sale_items(order_id);
 create index invest_sale_items_open on naturecare_private.invest_sale_items(item_id) where state = 'open';
+create index invest_sale_items_written_off on naturecare_private.invest_sale_items(item_id) where void_reason = 'written_off';
 create index invest_sale_items_review on naturecare_private.invest_sale_items(item_id) where attribution = 'review' and state <> 'void';
 revoke all on naturecare_private.invest_sale_items from public, anon, authenticated;
 
@@ -199,6 +202,8 @@ create table naturecare_private.invest_sale_attributions(
   membership_id uuid,
   source text not null check (source in ('order','admin')),
   note text check (note is null or length(note) <= 600),
+  -- The order recorded no team for this seller, so the team and supervisor are hers at the time of the correction.
+  team_at_correction boolean not null default false,
   actor uuid,
   at timestamptz not null default clock_timestamp(),
   primary key (item_id, version)
@@ -334,7 +339,7 @@ language sql immutable set search_path = '' as $$
       when 'confirmed' then 'مشاركة ضمن السلة' end
     when 'terms' then case p_action when 'saved' then 'نسخة شروط جديدة للمنتج' end
     when 'sale' then case p_action when 'attributed' then 'صحّحت الإدارة إسناد البيع' when 'reattributed' then 'تغيّرت صاحبة البيع في الطلب'
-      when 'disputed' then 'مرتجع بعد صرف التسوية' end
+      when 'disputed' then 'مرتجع بعد صرف التسوية' when 'written_off' then 'شُطب تحصيل الطلب: تحرّرت قطعه' end
     when 'settlement' then case p_action when 'run' then 'نُفّذت تسوية' when 'failed' then 'تعذّر صرف تسوية' end
     when 'settings' then case p_action when 'saved' then 'حُفظت إعدادات الاستثمار' end
     when 'transfer' then case p_action when 'completed' then 'تحويل داخلي' end
@@ -443,10 +448,11 @@ begin
   why := case
     when t.paused then 'المشاركة في هذا المنتج متوقفة مؤقتاً'
     when t.currency <> naturecare_private.currency_label() then 'شروط هذا المنتج بعملة غير عملة النظام الحالية'
+    when p_pieces > 1000000 then 'عدد القطع غير صالح'
     when t.max_pieces - mine < t.min_pieces then 'بلغت قطعك المفتوحة في هذا المنتج الحد الأعلى (' || t.max_pieces || ')'
     when p_pieces is null or p_pieces < 1 then 'عدد القطع غير صالح'
     when p_pieces < t.min_pieces then 'الحد الأدنى للمشاركة ' || t.min_pieces || ' قطعة'
-    when mine + p_pieces > t.max_pieces then 'المتاح لك ضمن الحد الأعلى ' || (t.max_pieces - mine) || ' قطعة'
+    when p_pieces > t.max_pieces - mine then 'المتاح لك ضمن الحد الأعلى ' || (t.max_pieces - mine) || ' قطعة'
     when room < t.min_pieces then 'لا توجد كمية متاحة للتمويل الآن'
     when p_pieces > room then 'الكمية المتاحة للتمويل الآن ' || room || ' قطعة'
   end;
@@ -647,7 +653,7 @@ begin
       'warehouses', naturecare_private.invest_warehouse_names(t.warehouse_ids), 'effective_at', t.effective_at),
     'pieces', n, 'principal', cost, 'profit_at_completion', n * t.unit_profit, 'total_at_completion', cost + n * t.unit_profit,
     'currency', t.currency, 'wallet', jsonb_build_object('before', bal, 'after', bal - cost),
-    'cap', jsonb_build_object('max', t.max_pieces, 'my_open', (chk ->> 'my_open')::integer, 'after', (chk ->> 'my_open')::integer + n),
+    'cap', jsonb_build_object('max', t.max_pieces, 'my_open', (chk ->> 'my_open')::integer, 'after', (chk ->> 'my_open')::bigint + n),
     'fundable', (chk ->> 'fundable')::integer,
     'exclusions', jsonb_build_object('self', true, 'team', policy = 'exclude', 'applies_team', a.role = 'supervisor'),
     'allocation', (select allocation_policy from naturecare_private.invest_settings where id),
@@ -787,7 +793,7 @@ language sql stable security definer set search_path = '' as $$
     when c.closes_at <= clock_timestamp() then 'انتهى موعد الاكتتاب في هذه الفرصة'
     when c.currency <> naturecare_private.currency_label() then 'هذه الفرصة بعملة غير عملة النظام الحالية'
     when s.mine > 0 then 'لديك اكتتاب في هذه الفرصة. ألغِه أولاً لتغيير عدد الحصص.'
-    when p_shares is null or p_shares < 1 then 'عدد الحصص غير صالح'
+    when p_shares is null or p_shares < 1 or p_shares > 1000000000 then 'عدد الحصص غير صالح'
     when p_shares < c.min_shares then 'الحد الأدنى للاكتتاب ' || c.min_shares || ' حصة'
     when p_shares > c.max_shares then 'الحد الأعلى للاكتتاب ' || c.max_shares || ' حصة'
     when s.taken >= c.shares_total then 'اكتمل الاكتتاب في هذه الفرصة'
@@ -974,6 +980,8 @@ grant execute on function public.invest_basket_confirm(uuid, uuid, integer, uuid
 -- ---------------------------------------------------------------------------------------------------------------
 -- When the money of an order is in: the events that credit sales earnings today (delivery; for an order sent with
 -- a shipping company, the company's payment). Null while it is not.
+-- A shipped order whose money was written off will never be collected. Whether such a sale should pay is not
+-- decided, so it is treated like a cancelled one: its pieces go back to waiting and nothing is paid.
 create function naturecare_private.invest_order_collected_at(o public.orders) returns timestamptz
 language sql stable security definer set search_path = '' as $$
   select case when o.status is distinct from 'delivered' then null
@@ -989,15 +997,16 @@ revoke all on function naturecare_private.invest_order_collected_at(public.order
 --   supervisor the order recorded;  anything else -> review, with the order's marketer as a hint for the reviewer.
 create function naturecare_private.invest_item_view(p_item uuid)
   returns table(order_id uuid, order_no bigint, product_id uuid, qty integer, source text, order_created_at timestamptz, alive boolean,
-    eligible_at timestamptz, warehouse_id uuid, attribution text, seller_id uuid, supervisor_id uuid, team_id uuid, membership_id uuid)
+    eligible_at timestamptz, warehouse_id uuid, attribution text, seller_id uuid, supervisor_id uuid, team_id uuid, membership_id uuid,
+    void_reason text)
 language sql stable security definer set search_path = '' as $$
-  select o.id, o.order_no, i.product_id, i.qty, o.order_source, o.created_at, o.status not in ('cancelled','returned'),
+  select o.id, o.order_no, i.product_id, i.qty, o.order_source, o.created_at, g.why is null,
     naturecare_private.invest_order_collected_at(o), coalesce(o.fulfillment_warehouse_id, o.ship_warehouse, c.warehouse_id), k.attribution,
     case k.attribution when 'seller' then sm.auth_user_id when 'personal' then po.buyer_id
       when 'review' then coalesce(sm.auth_user_id, om.auth_user_id) end,
     case when k.attribution = 'seller' then s.supervisor_auth_id end,
     case k.attribution when 'seller' then s.team_id when 'personal' then po.team_id end,
-    case when k.attribution = 'seller' then s.membership_id end
+    case when k.attribution = 'seller' then s.membership_id end, g.why
   from public.order_items i join public.orders o on o.id = i.order_id
     left join public.captains c on c.id = o.captain_id
     left join public.order_price_snapshots s on s.item_id = i.id
@@ -1006,6 +1015,8 @@ language sql stable security definer set search_path = '' as $$
     left join naturecare_private.personal_orders po on po.order_id = o.id
     cross join lateral (select case when o.order_source = 'personal_wallet' then 'personal' when o.order_source = 'captain_sale' then 'company'
       when o.order_source = 'marketer_app' and sm.auth_user_id is not null then 'seller' else 'review' end attribution) k
+    cross join lateral (select case when o.status in ('cancelled','returned') then 'order_cancelled'
+      when o.status = 'delivered' and o.fulfillment_type = 'shipping' and o.cod_state = 'written_off' then 'written_off' end why) g
   where i.id = p_item
 $$;
 revoke all on function naturecare_private.invest_item_view(uuid) from public, anon, authenticated;
@@ -1037,7 +1048,7 @@ revoke all on function naturecare_private.invest_skip(uuid, integer, uuid, uuid,
 
 -- A new attribution version. Earlier versions stay; pieces that were left as a free sale are offered again.
 create function naturecare_private.invest_set_attribution(p_item uuid, p_attribution text, p_seller uuid, p_supervisor uuid, p_team uuid,
-  p_membership uuid, p_source text, p_note text) returns void
+  p_membership uuid, p_source text, p_note text, p_team_now boolean default false) returns void
 language sql security definer set search_path = '' as $$
   with s as (update naturecare_private.invest_sale_items set attribution = p_attribution, attribution_version = attribution_version + 1,
       attribution_source = p_source, seller_id = p_seller,
@@ -1045,11 +1056,11 @@ language sql security definer set search_path = '' as $$
       team_id = p_team, membership_id = p_membership, free_qty = 0, updated_at = clock_timestamp()
     where item_id = p_item returning *)
   insert into naturecare_private.invest_sale_attributions(item_id, version, attribution, seller_id, seller_role, supervisor_id, team_id,
-    membership_id, source, note, actor)
+    membership_id, source, note, team_at_correction, actor)
   select item_id, attribution_version, attribution, seller_id, seller_role, supervisor_id, team_id, membership_id, p_source,
-    nullif(btrim(coalesce(p_note, '')), ''), public.current_business_auth_id() from s
+    nullif(btrim(coalesce(p_note, '')), ''), coalesce(p_team_now, false), public.current_business_auth_id() from s
 $$;
-revoke all on function naturecare_private.invest_set_attribution(uuid, text, uuid, uuid, uuid, uuid, text, text) from public, anon, authenticated;
+revoke all on function naturecare_private.invest_set_attribution(uuid, text, uuid, uuid, uuid, uuid, text, text, boolean) from public, anon, authenticated;
 
 -- Gives the unlinked pieces of one sale to the oldest path that may take them (allocation_policy = oldest_eligible).
 -- A piece offered to every path and taken by none is a free company sale and is not offered again; a sale waiting
@@ -1119,7 +1130,7 @@ revoke all on function naturecare_private.invest_allocate(uuid) from public, ano
 -- on the order. The caller holds the engine lock and the product lock.
 create function naturecare_private.invest_sync_item(p_item uuid) returns void
 language plpgsql security definer set search_path = '' as $$
-declare s naturecare_private.invest_sale_items; v record; l naturecare_private.invest_links; alive boolean;
+declare s naturecare_private.invest_sale_items; v record; l naturecare_private.invest_links; alive boolean; gone text; moved boolean;
 begin
   select * into s from naturecare_private.invest_sale_items where item_id = p_item for update;
   select * into v from naturecare_private.invest_item_view(p_item);
@@ -1136,17 +1147,25 @@ begin
       membership_id, source)
     values (p_item, 1, s.attribution, s.seller_id, s.seller_role, s.supervisor_id, s.team_id, s.membership_id, 'order');
   elsif not alive then
+    gone := coalesce(v.void_reason, 'order_cancelled');
     if s.state <> 'void' then
       -- Before settlement the pieces simply go back to waiting. After it nothing is taken back and no debt is
       -- made: the link is marked for the owner's decision.
-      update naturecare_private.invest_links set status = 'released', closed_at = clock_timestamp(), reason = 'order_cancelled'
+      update naturecare_private.invest_links set status = 'released', closed_at = clock_timestamp(), reason = gone
       where item_id = p_item and status in ('reserved','eligible');
       for l in update naturecare_private.invest_links set status = 'disputed', closed_at = clock_timestamp(),
-          reason = 'returned_after_settlement' where item_id = p_item and status = 'settled' returning * loop
+          reason = case gone when 'written_off' then 'written_off_after_settlement' else 'returned_after_settlement' end
+          where item_id = p_item and status = 'settled' returning * loop
         perform naturecare_private.invest_log('system', 'sale', p_item, 'disputed', null, jsonb_build_object('link_id', l.id,
           'position_id', l.position_id, 'campaign_id', l.campaign_id, 'qty', l.qty, 'run_id', l.run_id, 'order_no', s.order_no));
       end loop;
-      update naturecare_private.invest_sale_items set state = 'void', free_qty = 0, updated_at = clock_timestamp() where item_id = p_item;
+      update naturecare_private.invest_sale_items set state = 'void', void_reason = gone, free_qty = 0, updated_at = clock_timestamp()
+      where item_id = p_item;
+      if gone = 'written_off' then
+        perform naturecare_private.invest_log('system', 'sale', p_item, 'written_off', null, jsonb_build_object('order_no', s.order_no));
+      end if;
+    elsif s.void_reason is distinct from gone then
+      update naturecare_private.invest_sale_items set void_reason = gone, updated_at = clock_timestamp() where item_id = p_item;
     end if;
     return;
   end if;
@@ -1159,7 +1178,14 @@ begin
     perform naturecare_private.invest_log('system', 'sale', p_item, 'reattributed', null,
       jsonb_build_object('order_no', s.order_no, 'attribution', v.attribution, 'seller_id', v.seller_id));
   end if;
-  update naturecare_private.invest_sale_items set order_no = v.order_no, qty = v.qty, warehouse_id = v.warehouse_id,
+  -- The warehouse of an open sale became known or changed: a link made before that may belong to another path
+  -- now, so the waiting links are released and the sale is offered again, oldest path first.
+  moved := s.state = 'open' and s.warehouse_id is distinct from v.warehouse_id;
+  if moved then
+    update naturecare_private.invest_links set status = 'released', closed_at = clock_timestamp(), reason = 'warehouse'
+    where item_id = p_item and status = 'reserved';
+  end if;
+  update naturecare_private.invest_sale_items set order_no = v.order_no, qty = v.qty, warehouse_id = v.warehouse_id, void_reason = null,
     -- Restored, edited or served from another warehouse: what was left free is offered again.
     free_qty = case when state = 'void' or qty <> v.qty or warehouse_id is distinct from v.warehouse_id then 0 else free_qty end,
     state = case when v.eligible_at is null then 'open' else 'eligible' end,
@@ -1180,7 +1206,7 @@ revoke all on function naturecare_private.invest_sync_item(uuid) from public, an
 --   open lines whose order moved;  lines of an order cancelled or returned lately;
 --   lines awaiting settlement whose order is no longer collected.
 -- The oldest sale is handled first, so it takes the oldest path. Returns the number of lines handled.
-create function naturecare_private.invest_engine() returns integer
+create function naturecare_private.invest_engine(p_also uuid[] default null) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare t0 timestamptz := clock_timestamp(); last_pass timestamptz; first_start timestamptz; products uuid[]; since timestamptz;
   todo uuid[]; touched uuid[]; it uuid;
@@ -1200,6 +1226,13 @@ begin
         and (o.created_at >= since or o.status in ('new','assigned','in_delivery','no_answer','closed','other')
           or (o.status = 'delivered' and o.delivered_at >= since))
         and o.status not in ('cancelled','returned') and (s.item_id is null or s.state = 'void')
+        and not (o.status = 'delivered' and o.fulfillment_type is not distinct from 'shipping' and o.cod_state is not distinct from 'written_off')
+      union all
+      -- a written-off order that is collectable again
+      select s.item_id, s.product_id, s.order_created_at, s.order_no
+      from naturecare_private.invest_sale_items s join public.orders o on o.id = s.order_id
+      where s.void_reason = 'written_off' and s.state = 'void' and o.status not in ('cancelled','returned')
+        and not (o.status = 'delivered' and o.fulfillment_type is not distinct from 'shipping' and o.cod_state is not distinct from 'written_off')
       union all
       select s.item_id, s.product_id, s.order_created_at, s.order_no
       from naturecare_private.invest_sale_items s left join lateral naturecare_private.invest_item_view(s.item_id) v on true
@@ -1217,8 +1250,11 @@ begin
         left join public.orders o on o.id = s.order_id
       where l.status = 'eligible' and naturecare_private.invest_order_collected_at(o) is null) u
     order by u.item_id) q;
+  -- p_also: products the caller works on next, locked here so that all product locks are taken in one fixed order.
+  if todo is not null or p_also is not null then
+    perform naturecare_private.invest_lock_products(coalesce(touched, '{}'::uuid[]) || coalesce(p_also, '{}'::uuid[]));
+  end if;
   if todo is not null then
-    perform naturecare_private.invest_lock_products(touched);
     foreach it in array todo loop
       perform naturecare_private.invest_sync_item(it);
     end loop;
@@ -1226,7 +1262,7 @@ begin
   update naturecare_private.invest_engine_state set ingested_until = t0 where id;
   return coalesce(cardinality(todo), 0);
 end $$;
-revoke all on function naturecare_private.invest_engine() from public, anon, authenticated;
+revoke all on function naturecare_private.invest_engine(uuid[]) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Settlement
@@ -1329,8 +1365,12 @@ begin
         end if;
       end loop;
     exception when others then
-      perform naturecare_private.invest_log('system', 'settlement', run.id, 'failed', left(sqlerrm, 600),
-        jsonb_build_object('path', d.path, 'collective', d.collective));
+      -- The same path failing again is logged once a Damascus day, not on every pass of the job.
+      if not exists (select 1 from naturecare_private.invest_events e where e.entity = 'settlement' and e.action = 'failed'
+          and e.data ->> 'path' = d.path::text and e.at >= naturecare_private.day_start(naturecare_private.today())) then
+        perform naturecare_private.invest_log('system', 'settlement', run.id, 'failed', left(sqlerrm, 600),
+          jsonb_build_object('path', d.path, 'collective', d.collective));
+      end if;
     end;
   end loop;
   update naturecare_private.invest_runs set
@@ -1338,6 +1378,11 @@ begin
     (positions, principal, profit) = (select count(*), coalesce(sum(principal), 0), coalesce(sum(profit), 0)
       from naturecare_private.invest_payouts where run_id = run.id)
   where id = run.id returning * into run;
+  -- A scheduled run that paid nothing (every due path failed) leaves no run behind; the failure is in the log.
+  if p_by is null and run.links = 0 then
+    delete from naturecare_private.invest_runs where id = run.id;
+    return null;
+  end if;
   perform naturecare_private.invest_log(case when p_by is null then 'system' else 'admin' end, 'settlement', run.id, 'run', null,
     jsonb_build_object('mode', p_mode, 'links', run.links, 'pieces', run.pieces, 'principal', run.principal, 'profit', run.profit));
   -- One notice per investor per run, then one per participation that this run completed.
@@ -1625,7 +1670,8 @@ begin
   perform pg_advisory_xact_lock(61382, 0);
   select * into p from naturecare_private.invest_positions where id = p_id;
   if not found then raise exception 'المشاركة غير موجودة'; end if;
-  perform naturecare_private.invest_lock_products(array[p.product_id]);
+  -- Orders made since the last pass are read first, so a piece sold a moment ago is seen as linked below.
+  perform naturecare_private.invest_engine(array[p.product_id]);
   select * into p from naturecare_private.invest_positions where id = p_id for update;
   if p.revision is distinct from p_revision then
     raise exception using errcode = 'NC409', message = 'تغيّرت المشاركة منذ فتحها. راجعها ثم أعد المحاولة.';
@@ -1806,10 +1852,17 @@ begin
   seen := naturecare_private.invest_request_seen(p_request, 'campaign:' || p_action, jsonb_build_array(p_id, p_revision, coalesce(p_payload, '{}'::jsonb))::text);
   if seen is not null then return seen; end if;
   if length(coalesce(why, '')) > 300 then raise exception 'السبب أطول من المسموح'; end if;
-  if p_action = 'close' then perform pg_advisory_xact_lock(61382, 0); end if;
+  -- Close and cancel write to several wallets, like a settlement run: the engine lock first keeps one order of
+  -- locks (engine, product, person) everywhere.
+  if p_action in ('close','cancel') then perform pg_advisory_xact_lock(61382, 0); end if;
   select * into c from naturecare_private.invest_campaigns where id = p_id;
   if not found then raise exception 'الفرصة غير موجودة'; end if;
-  perform naturecare_private.invest_lock_products(array[c.product_id]);
+  if p_action = 'close' then
+    -- Orders made since the last pass are read first, so a unit sold a moment ago is seen as linked below.
+    perform naturecare_private.invest_engine(array[c.product_id]);
+  else
+    perform naturecare_private.invest_lock_products(array[c.product_id]);
+  end if;
   select * into c from naturecare_private.invest_campaigns where id = p_id for update;
   if c.revision is distinct from p_revision then
     raise exception using errcode = 'NC409', message = 'تغيّرت الفرصة منذ فتحها. راجعها ثم أعد المحاولة.';
@@ -1892,6 +1945,9 @@ begin
       due_cost := r.final_cost - r.recovered_principal; due_gain := r.final_gain - r.realized_profit;
       back := r.principal - r.final_cost;
       if due_cost < 0 or due_gain < 0 or back < 0 then raise exception 'صُرف لمشاركة أكثر من استحقاقها'; end if;
+      if (due_cost > 0 or due_gain > 0) and not (select settlement_enabled from naturecare_private.invest_settings where id) then
+        raise exception using errcode = 'NC403', message = 'في الدفعة مبالغ تسوية لم تُصرف، وصرف التسويات متوقف. تُقفل بعد تفعيله.';
+      end if;
       if due_cost > 0 and naturecare_private.invest_add(r.user_id, 'principal_return', due_cost, 'position', r.id,
           'أصل مسترد عند إقفال الفرصة ' || tag, 'invest:close:' || r.id || ':principal') is null then
         raise exception 'أُقفلت هذه الفرصة من قبل';
@@ -1951,8 +2007,8 @@ begin
   select array_agg((naturecare_private.invest_json_uuids(o.item -> 'product_id'))[1] order by o.seq),
     array_agg(naturecare_private.invest_json_number(o.item, 'pieces', 0)::integer order by o.seq) into goods, counts
   from jsonb_array_elements(items) with ordinality o(item, seq);
-  if array_position(goods, null) is not null or exists (select 1 from unnest(counts) n where n is null or n < 1) then
-    raise exception 'كل مكوّن يحتاج منتجاً وعدد قطع صحيحاً أكبر من صفر';
+  if array_position(goods, null) is not null or exists (select 1 from unnest(counts) n where n is null or n < 1 or n > 1000000) then
+    raise exception 'كل مكوّن يحتاج منتجاً وعدد قطع صحيحاً أكبر من صفر (حتى مليون)';
   end if;
   if (select count(distinct g) from unnest(goods) g) <> cardinality(goods) then raise exception 'كل مكوّن يجب أن يكون منتجاً مختلفاً'; end if;
   if (select count(*) from public.products where id = any (goods)) <> cardinality(goods) then raise exception 'منتج غير موجود'; end if;
@@ -1998,6 +2054,9 @@ language sql stable security definer set search_path = '' as $$
     'seller_name', case when s.seller_id is not null then naturecare_private.person_name(s.seller_id) end, 'seller_role', s.seller_role,
     'supervisor_name', case when s.supervisor_id is not null then naturecare_private.person_name(s.supervisor_id) end,
     'attribution', s.attribution, 'attribution_version', s.attribution_version, 'state', s.state,
+    'void_reason', s.void_reason,
+    'team_at_correction', coalesce((select a.team_at_correction from naturecare_private.invest_sale_attributions a
+      where a.item_id = s.item_id and a.version = s.attribution_version), false),
     'order_created_at', s.order_created_at, 'eligible_at', s.eligible_at, 'linked', k.linked, 'unlinked', greatest(s.qty - k.linked, 0),
     'links', k.rows,
     'skipped', coalesce((select jsonb_agg(jsonb_build_object('reference', coalesce('NC-INV-' || p.position_no, 'NC-CMP-' || c.campaign_no),
@@ -2010,7 +2069,7 @@ language sql stable security definer set search_path = '' as $$
     cross join lateral (select coalesce(sum(l.qty) filter (where l.status in ('reserved','eligible','settled')), 0) linked,
         coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'model', coalesce(p.model, 'collective'),
           'reference', coalesce('NC-INV-' || p.position_no, 'NC-CMP-' || c.campaign_no),
-          'user_name', case when p.id is not null then naturecare_private.person_name(p.user_id) end, 'qty', l.qty, 'status', l.status)
+          'user_name', case when p.id is not null then naturecare_private.person_name(p.user_id) end, 'qty', l.qty, 'status', l.status, 'reason', l.reason)
           order by l.created_at, l.id) filter (where l.id is not null), '[]'::jsonb) rows
       from naturecare_private.invest_links l left join naturecare_private.invest_positions p on p.id = l.position_id
         left join naturecare_private.invest_campaigns c on c.id = l.campaign_id where l.item_id = s.item_id) k
@@ -2046,7 +2105,7 @@ create function public.invest_admin_sale_attribution(p_item uuid, p_request uuid
   returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare s naturecare_private.invest_sale_items; seen jsonb; memo text := nullif(btrim(coalesce(p_note, '')), '');
-  seller uuid; boss uuid; team uuid; member uuid;
+  seller uuid; boss uuid; team uuid; member uuid; team_now boolean := false;
 begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
   if p_attribution is null or p_attribution not in ('seller','company','personal','review') then raise exception 'نسبة البيع غير صالحة'; end if;
@@ -2071,6 +2130,7 @@ begin
     from public.order_price_snapshots x join public.marketer_memberships m on m.id = x.membership_id
     where x.item_id = p_item and m.auth_user_id = seller;
     if not found then
+      team_now := true;
       select t.supervisor_auth_id, m.team_id, m.id into boss, team, member
       from public.marketer_memberships m left join public.sales_teams t on t.id = m.team_id where m.auth_user_id = seller;
     end if;
@@ -2078,9 +2138,10 @@ begin
     seller := coalesce(p_seller, s.seller_id);
   end if;
   if (s.attribution, s.seller_id) is not distinct from (p_attribution, seller) then raise exception 'النسبة لم تتغير'; end if;
-  perform naturecare_private.invest_set_attribution(p_item, p_attribution, seller, boss, team, member, 'admin', memo);
+  perform naturecare_private.invest_set_attribution(p_item, p_attribution, seller, boss, team, member, 'admin', memo, team_now);
   perform naturecare_private.invest_log('admin', 'sale', p_item, 'attributed', memo,
-    jsonb_build_object('order_no', s.order_no, 'from', s.attribution, 'to', p_attribution, 'seller_id', seller));
+    jsonb_build_object('order_no', s.order_no, 'from', s.attribution, 'to', p_attribution, 'seller_id', seller,
+      'team_at_correction', team_now, 'team_id', team, 'supervisor_id', boss));
   perform naturecare_private.invest_sync_item(p_item);
   return naturecare_private.invest_request_done(p_request, naturecare_private.invest_sale_json(p_item));
 end $$;

@@ -110,7 +110,7 @@ export function campaignForm(c, {products = [], warehouses = [], currency} = {})
     <label class="field"><span>يفتح الاكتتاب (توقيت دمشق)</span><input name="opens_at" type="datetime-local" value="${when(v.opens_at)}"><small>اتركه فارغاً ليبدأ عند فتحك للاكتتاب.</small></label>
     <label class="field"><span>يغلق الاكتتاب (توقيت دمشق)</span><input name="closes_at" type="datetime-local" value="${when(v.closes_at)}" required></label>
     ${warehousePicker(warehouses, v.warehouse_ids, 'بلا اختيار: كل المستودعات. البيع من خارج النطاق لا يُحسب للدفعة.')}
-    <label class="field wide"><span>ملاحظة تظهر للمستثمِرات (اختيارية)</span><textarea name="note" rows="2" maxlength="300">${E(v.note ?? '')}</textarea></label></div>${formError}</div>${footer('حفظ المسودة')}</form>`;
+    <label class="field wide"><span>ملاحظة تظهر للمستثمِرات (اختيارية)</span><textarea name="note" rows="2" maxlength="300">${E(v.note ?? '')}</textarea></label></div>${formError}</div>${footer(v.status === 'open' ? 'حفظ التعديل' : 'حفظ المسودة')}</form>`;
 }
 const CAMPAIGN_ACTIONS = {
   open: ['فتح الاكتتاب', 'تأكيد فتح الاكتتاب', 'primary', 'يُعرض الاكتتاب للمستثمِرات فور التأكيد. بعد الفتح لا تُعدَّل أرقام الفرصة.'],
