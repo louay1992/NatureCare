@@ -31,6 +31,13 @@ URL-encoded. The owner only attaches the APK and presses Publish.
 **Merging (owner's standing rule):** merge without asking, once every check is green and there is no conflict with
 `main`. Verify both carefully before each merge.
 
+**Waiting on checks (owner's standing rule, 4 December 2026):** while a pull request waits for its checks, keep watching
+`main`. As soon as another pull request merges into it, merge `origin/main` into your branch and push at once; do not
+wait for GitHub to report a conflict, because a conflicting pull request runs no checks at all. Android device journeys
+skip a push that changes only documentation since they last passed (`scripts/ci/android-gate.cjs`), and Android builds
+in CI use the Gradle cache and the Maven Central mirror (`scripts/ci-maven-mirror.gradle`). Keep both in any new Android
+workflow.
+
 For any work that changes how something looks, moves or is interacted with (marketer app, captain app, console):
 
 0. **The owner's quality bar is binding:** `docs/design-quality-standard.ar.md`. Design the whole journey, never ship

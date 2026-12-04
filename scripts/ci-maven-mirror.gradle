@@ -1,0 +1,34 @@
+// CI only (every Android build in .github/workflows passes it with --init-script; tests/ci-android-gate.test.cjs).
+// Maven Central throttles shared GitHub runners with HTTP 429 (PRs #148 and #155 on 4 December 2026, Robolectric jars
+// before that), so every Maven Central declaration is pointed at Google's official mirror of Maven Central and the
+// runners never call repo.maven.apache.org. Prepending the mirror was not enough: a library that lists mavenCentral()
+// before google() still asked Maven Central for whatever the mirror skipped (#155: the Android Gradle plugin). The
+// other repositories (Google's Maven repository, JitPack, the Gradle Plugin Portal) are left as the builds declare them.
+def centralMirror = java.net.URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
+
+def useCentralMirror = { RepositoryHandler repositories ->
+  repositories.withType(MavenArtifactRepository).configureEach { repository ->
+    def host = repository.url?.host
+    if (host == 'repo.maven.apache.org' || host == 'repo1.maven.org') repository.url = centralMirror
+  }
+}
+
+// Included builds (the React Native and Expo Gradle plugins) resolve their own plugins before the app's
+// repositories are read, so their plugin repositories get the mirror, followed by the portal.
+beforeSettings { settings ->
+  settings.pluginManagement.repositories.maven {
+    name = 'MavenCentralMirror'
+    url = centralMirror
+  }
+  settings.pluginManagement.repositories.gradlePluginPortal()
+  useCentralMirror(settings.pluginManagement.repositories)
+  useCentralMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+allprojects { project ->
+  useCentralMirror(project.buildscript.repositories)
+  useCentralMirror(project.repositories)
+  project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+    systemProperty 'robolectric.dependency.repo.url', centralMirror.toString()
+  }
+}
