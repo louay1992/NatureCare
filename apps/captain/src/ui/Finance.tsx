@@ -29,7 +29,7 @@ import { api } from "../services/api";
 import { base64, statementHtml, statementName, statementXlsx } from "../services/exporters";
 import { money } from "../domain/model";
 import {
-  balanced, clock, damascusDay, ledgerIcon, ledgerKinds, shiftDay, statementKinds, when,
+  balanced, clock, custodySteps, damascusDay, investSummary, ledgerIcon, ledgerKindChoices, shiftDay, statementKinds, when,
   type AccountOverview, type CustodyLog, type CustodyRow, type Round, type StatementDoc,
 } from "../domain/operations34";
 import type { PeerTransfer } from "../domain/peer-transfers";
@@ -60,14 +60,16 @@ function dayTitle(day: string, today: string) {
   const name = day === today ? "اليوم" : day === shiftDay(today, -1) ? "أمس" : "";
   return (name ? name + " · " : "") + weekday(day) + " " + dayDate(day);
 }
-function refOf(r: Pick<CustodyRow, "peer_reference" | "order_no" | "request_no">) {
-  return r.peer_reference ? iso(r.peer_reference) : r.order_no ? "طلب " + iso("#" + r.order_no) : r.request_no ? "قبض " + iso("#" + r.request_no) : "";
+function refOf(r: Pick<CustodyRow, "peer_reference" | "order_no" | "request_no" | "deposit_no">) {
+  return r.peer_reference ? iso(r.peer_reference) : r.order_no ? "طلب " + iso("#" + r.order_no) : r.request_no ? "قبض " + iso("#" + r.request_no)
+    : r.deposit_no ? "إيداع " + iso("#" + r.deposit_no) : "";
 }
 /** The colour of an entry follows its kind, never its direction: settling with the administration is good news. */
 function kindTone(kind: string, colors: ReturnType<typeof useTheme>["colors"]) {
-  if (kind === "collection") return { ink: colors.info, fill: colors.infoFill };
+  // Cash received for a wallet is money collected, like an order's; its correction is a correction.
+  if (kind === "collection" || kind === "invest_deposit") return { ink: colors.info, fill: colors.infoFill };
   if (kind === "admin_payment") return { ink: colors.green, fill: colors.successFill };
-  if (kind === "adjustment") return { ink: colors.warning, fill: colors.warningFill };
+  if (kind === "adjustment" || kind === "invest_deposit_reversal") return { ink: colors.warning, fill: colors.warningFill };
   return { ink: colors.primary, fill: colors.soft };
 }
 /** «+100,000 ل.س»: a left-to-right mark first, so a signed amount reads in the same order as the balance above it
@@ -215,6 +217,7 @@ function EntryReceipt({ seq, currency, m, onClose, onOrder, onPeer }: { seq: num
             </View>
             {!!e.order_no && row("الطلب", "#" + e.order_no)}
             {!!e.request_no && row("طلب القبض", "#" + e.request_no)}
+            {!!e.deposit_no && row("إيداع المحفظة", "NC-DEP-" + e.deposit_no)}
             {!!e.peer_reference && row("التحويل بين الكباتن", e.peer_reference)}
             {!!e.party && row("الطرف", e.party)}
             {e.net != null && row("الصافي للمسوّقة", m(Number(e.net)))}
@@ -230,9 +233,11 @@ function EntryReceipt({ seq, currency, m, onClose, onOrder, onPeer }: { seq: num
 }
 
 // ───────── Day ledger ─────────
-export function LedgerScreen({ currency, hidden, start, onBack, onOrder, onPeer }: {
+export function LedgerScreen({ currency, hidden, start, investDeposits = false, onBack, onOrder, onPeer }: {
   currency: string; hidden: boolean; start?: { from?: string; to?: string; kind?: string | null }; onBack: () => void; onOrder?: (id: string) => void;
   onPeer?: (id: string) => void;
+  /** The captain has wallet deposits (investment section): the kind filter offers them. */
+  investDeposits?: boolean;
 }) {
   const { colors, s } = useTheme();
   const [today] = useState(() => damascusDay());
@@ -328,7 +333,7 @@ export function LedgerScreen({ currency, hidden, start, onBack, onOrder, onPeer 
                 style={{ flex: 1, textAlign: "right", minHeight: 44, color: colors.text }} />
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, flexDirection: "row-reverse" }}>
-              {[[null, "كل الأنواع"], ...ledgerKinds].map(([k, label]) => (
+              {[[null, "كل الأنواع"], ...ledgerKindChoices(investDeposits || kind === "invest_deposit")].map(([k, label]) => (
                 <Pressable key={String(k)} accessibilityRole="radio" accessibilityState={{ checked: kind === k }} onPress={() => setKind(k as string | null)}
                   style={[s.chip, { backgroundColor: kind === k ? colors.navy : colors.card, borderWidth: 1, borderColor: colors.border }]}>
                   <Text style={{ color: kind === k ? "#fff" : colors.text, fontSize: 13, fontWeight: "700" }}>{label}</Text>
@@ -706,12 +711,21 @@ function RangeSheet({ today, initial, onApply, onClose }: { today: string; initi
   );
 }
 
-type FeedKind = "all" | "collection" | "pickup_payout" | "admin_payment" | "peer";
+/** The fixed lines of «كيف تكوّن هذا المبلغ؟», by step. */
+const waterfallLabels: Record<string, string> = {
+  opening: "رصيدك في بداية الفترة", orders: "+ تحصيل الطلبات المسلّمة", pickups: "− صرف طلبات القبض (الصافي + الأجرة)", payments: "− ما سلّمته للإدارة",
+  fees: "− أجور طلبات مدفوعة من الرصيد", adjust: "± تسويات ومرتجعات",
+};
+type FeedKind = "all" | "collection" | "pickup_payout" | "admin_payment" | "peer" | "invest";
 const feedKinds: [FeedKind, string][] = [["all", "الكل"], ["collection", "تحصيل"], ["pickup_payout", "صرف قبض"], ["admin_payment", "تسديد"], ["peer", "تحويلات"]];
+/** Offered only to a captain who has wallet deposits (investment section): the entries and their corrections. */
+const investFeedKind: [FeedKind, string] = ["invest", "إيداعات"];
 const FEED_LIMIT = 30;
 
-export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer }: {
+export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits }: {
   captain: string; currency: string; hidden: boolean; refresh?: Refresh; pickupsOpen?: number;
+  /** «إيداعات المحفظة»: present only when the captain has that task; `investOpen` is how many wait for him. */
+  onInvestDeposits?: () => void; investOpen?: number;
   /** From a receipt: the order or the peer transfer the entry belongs to. */
   onOrder?: (id: string) => void; onPeerTransfer?: (id: string) => void;
   onToggleHidden: () => void; onHub: () => void; onLedger: (q: { from?: string; to?: string; kind?: string | null }) => void;
@@ -757,7 +771,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   const syncLabel = !o ? "جارٍ التحميل" : syncState === "refreshing" ? "جارٍ التحديث" : syncState === "stale" ? "آخر قيم محفوظة · " + clock(o.as_of) : "محدّث " + clock(o.as_of);
   // The ledger, grouped by Damascus day; a day's net only when all its entries are on screen.
   const groups = useMemo(() => {
-    const rows = (log?.rows || []).filter((x) => kind === "all" || (kind === "peer" ? x.kind.startsWith("peer_") : x.kind === kind));
+    const rows = (log?.rows || []).filter((x) => kind === "all" || (kind === "peer" ? x.kind.startsWith("peer_") : kind === "invest" ? x.kind.startsWith("invest_deposit") : x.kind === kind));
     const out: { day: string; rows: CustodyRow[] }[] = [];
     for (const x of rows) {
       const d = damascusDay(x.at);
@@ -773,9 +787,12 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
     ...(onPeer ? [{ key: "peer", testID: "finance-peer-transfer", label: "تحويل لكابتن", icon: (c: string) => <Icon name="swap" size={22} color={c} />, onPress: onPeer,
       disabled: !!o && Number(o.peer_available ?? o.balance) <= 0, hint: "لا مبلغ متاح للتحويل الآن" }] : []),
     { key: "pickups", testID: "quick-pickups", label: "طلبات القبض", badge: pickupsOpen, icon: (c) => <Icon name="cash" size={22} color={c} />, onPress: onPickups },
+    // Cash coming in for a wallet: beside the pickups (cash going out), with its own mark.
+    ...(onInvestDeposits ? [{ key: "invest", testID: "quick-invest-deposits", label: "الإيداعات", badge: investOpen, icon: (c: string) => <Icon name="walletin" size={22} color={c} />, onPress: onInvestDeposits }] : []),
     { key: "statement", testID: "shortcut-كشف حساب", label: "كشف حساب", icon: (c) => <Icon name="receipt" size={22} color={c} />, onPress: () => onStatement("all") },
   ];
   const wages = o ? Number(o.wages.delivery) + Number(o.wages.pickup) : 0;
+  const invest = o ? investSummary(o.invest_deposits) : null;
   // The balance stays on one line on a 320 phone: the size follows the room for its digits, never wrapping «ل.س».
   const { width } = useWindowDimensions();
   const digitsLong = o ? money(o.balance, currency).length : 10;
@@ -879,6 +896,10 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                   <MoneyLine testID="summary-orders" icon="box" title="الطلبات المسلّمة" value={m(o.orders.collected)}
                     detail={`${o.orders.count} طلب${Number(o.orders.collected) !== Number(o.orders.value) ? " · قيمتها " + m(o.orders.value) : ""}`}
                     onPress={() => onLedger({ from: r.from, to: r.to, kind: "collection" })} />
+                  {/* Wallet deposits: the server's net for the period. A period with only a correction says so and opens
+                      every entry (the correction is not under the deposits filter on the server). */}
+                  {!!invest && <MoneyLine testID="summary-invest" icon="walletin" title={invest.title} value={invest.sign ? signedText(invest.sign, m(invest.amount)) : m(invest.amount)}
+                    detail={invest.detail} onPress={() => onLedger({ from: r.from, to: r.to, kind: invest.sign ? null : "invest_deposit" })} />}
                   <MoneyLine testID="summary-pickups" icon="cash" title="طلبات القبض" value={m(o.pickups.deducted)}
                     detail={`${o.pickups.count} مسلّم · للمسوّقات ${m(o.pickups.net)} · أجرتك ${m(o.pickups.fees)}`} onPress={onPickups} />
                   <MoneyLine testID="summary-payments" icon="wallet" title="المسلّم للإدارة" value={m(o.payments.total)}
@@ -922,7 +943,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
               </Pressable>
             </View>
             <RtlStrip fade={colors.bg} contentContainerStyle={[s.row, { gap: 8 }]}>
-              {feedKinds.map(([k, label]) => {
+              {(onInvestDeposits || invest ? [...feedKinds, investFeedKind] : feedKinds).map(([k, label]) => {
                 const on = kind === k;
                 return (
                   <Pressable key={k} testID={"feed-kind-" + k} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={() => setKind(k)}
@@ -1019,15 +1040,16 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
           <Button outline label="عرض الحركات التي كوّنته" icon="receipt" onPress={() => { setHow(false); onLedger({ from: r.from, to: r.to }); }} />
         }>
           <Text style={s.muted}>{periodLabel[period]}: {rangeText}</Text>
-          <Waterfall testID="how-waterfall" steps={[
-            { key: "opening", label: "رصيدك في بداية الفترة", value: Number(o.opening), text: m(o.opening), kind: "start" },
-            { key: "orders", label: "+ تحصيل الطلبات المسلّمة", value: Number(o.orders.collected), text: signedText("+", m(o.orders.collected)), kind: "plus" },
-            { key: "pickups", label: "− صرف طلبات القبض (الصافي + الأجرة)", value: Number(o.pickups.deducted), text: signedText("−", m(o.pickups.deducted)), kind: "minus" },
-            { key: "payments", label: "− ما سلّمته للإدارة", value: Number(o.payments.total), text: signedText("−", m(o.payments.total)), kind: "minus" },
-            ...(Number(o.wallet_fees ?? 0) ? [{ key: "fees", label: "− أجور طلبات مدفوعة من الرصيد", value: Number(o.wallet_fees), text: signedText("−", m(Number(o.wallet_fees))), kind: "minus" as const }] : []),
-            ...(Number(o.adjustments.total) ? [{ key: "adjust", label: "± تسويات ومرتجعات", value: Number(o.adjustments.total), text: m(o.adjustments.total), kind: "plus" as const }] : []),
-            { key: "closing", label: "= " + (r.to === today ? "المتبقي الآن" : "رصيد نهاية الفترة"), value: Number(o.closing), text: m(o.closing), kind: "total" },
-          ]} />
+          {/* The steps come from one rule (custodySteps): a period with wallet deposits gets their line, any other period
+              reads exactly as before. */}
+          <Waterfall testID="how-waterfall" steps={custodySteps(o).map((step) => ({
+            key: step.key,
+            value: step.value,
+            kind: step.kind === "signed" ? "plus" as const : step.kind,
+            label: step.key === "closing" ? "= " + (r.to === today ? "المتبقي الآن" : "رصيد نهاية الفترة")
+              : step.key === "invest" ? (step.kind === "plus" ? "+ استلام إيداعات المحفظة" : "− تصحيح إيداعات المحفظة") : waterfallLabels[step.key],
+            text: step.kind === "plus" ? signedText("+", m(step.value)) : step.kind === "minus" ? signedText("−", m(step.value)) : m(step.value),
+          }))} />
           {balanced({ opening: o.opening, closing: o.closing, day: o.flow }) ? (
             <View testID="how-balanced" style={[s.row, s.notice, { gap: 8, backgroundColor: colors.successFill }]}>
               <StateGlyph meaning="done" size={22} />
@@ -1039,7 +1061,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
               <Text style={{ flex: 1, fontSize: 13 }}>الحركات لم تكتمل بعد لهذه الفترة. افتحها لترى كل قيد.</Text>
             </View>
           )}
-          <Text style={[s.muted, { fontSize: 12 }]}>طلب القبض يخصم قيمته كاملة مرة واحدة. أجورك ليست جزءاً من العهدة.</Text>
+          <Text style={[s.muted, { fontSize: 12 }]}>طلب القبض يخصم قيمته كاملة مرة واحدة.{Number(o.invest_deposits?.total) ? " إيداع المحفظة يزيد عهدتك بما استلمته مرة واحدة، دون أجرة." : ""} أجورك ليست جزءاً من العهدة.</Text>
         </Sheet>
       )}
       {picking && (

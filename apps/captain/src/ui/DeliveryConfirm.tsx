@@ -92,6 +92,7 @@ export function HoldToConfirm({
   label,
   disabled = false,
   testID,
+  icon = "checkc",
 }: {
   prefs: Preferences;
   pending: boolean;
@@ -102,11 +103,14 @@ export function HoldToConfirm({
   label?: string;
   disabled?: boolean;
   testID?: string;
+  /** The button's mark: the check for a hand-over; another meaning (cash coming in) names its own. */
+  icon?: string;
 }) {
   const { colors, s } = useTheme();
   const progress = useAnimatedValue(0);
   const holding = useRef(false);
   const ready = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const motion = useMotion();
   const holdSeconds =
     prefs.deliveryHold === "tap" ? 0 : Number(prefs.deliveryHold);
@@ -125,16 +129,20 @@ export function HoldToConfirm({
       if (state !== "active") {
         holding.current = false;
         ready.current = false;
+        if (timer.current) { clearTimeout(timer.current); timer.current = null; }
         progress.stopAnimation();
         progress.setValue(0);
       }
     });
     return () => {
       subscription.remove();
+      if (timer.current) clearTimeout(timer.current);
       progress.stopAnimation();
     };
   }, [progress]);
   const off = pending || disabled;
+  const dim = off && !pending && colors.dark;
+  const ink = dim ? colors.muted : "#fff";
   const commit = () => {
     if (off) return;
     holding.current = false;
@@ -170,7 +178,7 @@ export function HoldToConfirm({
     return (
       <Button
         label={pending ? pendingLabel : action}
-        icon="checkc"
+        icon={icon}
         onPress={commit}
         disabled={off}
         testID={testID}
@@ -188,11 +196,11 @@ export function HoldToConfirm({
         if (event.nativeEvent.actionName === "activate") commit();
       }}
       disabled={off}
-      delayLongPress={holdSeconds * 1000}
       pressRetentionOffset={0}
       onPressIn={() => {
         holding.current = true;
         ready.current = false;
+        progress.stopAnimation();
         progress.setValue(0);
         Animated.timing(progress, {
           toValue: 1,
@@ -201,34 +209,44 @@ export function HoldToConfirm({
           useNativeDriver: Platform.OS !== "web",
           isInteraction: false,
         }).start();
-      }}
-      onLongPress={() => {
-        // The hold is complete: signal it and confirm on release. Confirming while the finger is still down closes
-        // this sheet under the finger, and on Android the release then lands in the next window and can leave its
-        // touches stuck, so the next tap is ignored.
-        if (!holding.current || AppState.currentState !== "active") return;
-        ready.current = true;
-        if (prefs.haptics && Platform.OS !== "web")
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+        // Its own clock, not the long-press recogniser: that one gives up silently when the thumb drifts a little
+        // while the fill still completes. The hold is complete when this fires: signal it and confirm on release.
+        // Confirming while the finger is still down closes this sheet under the finger, and on Android the release
+        // then lands in the next window and can leave its touches stuck, so the next tap is ignored.
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => {
+          timer.current = null;
+          if (!holding.current || AppState.currentState !== "active") return;
+          ready.current = true;
+          if (prefs.haptics && Platform.OS !== "web")
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+        }, holdSeconds * 1000);
       }}
       onPress={(event) => {
         if (Platform.OS === "web" && "key" in event.nativeEvent) commit();
       }}
       onPressOut={() => {
+        if (timer.current) { clearTimeout(timer.current); timer.current = null; }
         if (ready.current) {
           ready.current = false;
+          holding.current = false;
           if (AppState.currentState === "active") commit();
           return;
         }
         if (!holding.current) return;
         holding.current = false;
+        // Let go early: the fill drains quickly instead of vanishing, so the release reads as «not confirmed».
         progress.stopAnimation();
-        progress.setValue(0);
+        if (motion) Animated.timing(progress, { toValue: 0, duration: 180, easing: ease.out, useNativeDriver: Platform.OS !== "web" }).start();
+        else progress.setValue(0);
       }}
       style={[
         s.button,
         {
-          backgroundColor: off && !pending ? colors.muted : colors.action,
+          // Disabled on a dark theme: a dim surface with muted words, never the lightest thing on the screen.
+          backgroundColor: off && !pending ? (colors.dark ? colors.soft : colors.muted) : colors.action,
+          borderWidth: dim ? 1 : 0,
+          borderColor: colors.border,
           minHeight: 58,
           overflow: "hidden",
         },
@@ -247,12 +265,12 @@ export function HoldToConfirm({
           transform: [{ scaleX: progress }],
         }}
       />
-      <Icon name="checkc" color="#fff" size={20} />
+      <Icon name={icon} color={ink} size={20} />
       <View style={{ flexShrink: 1, alignItems: "center" }}>
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[s.buttonText, { color: "#fff", fontSize: 16 }]}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[s.buttonText, { color: ink, fontSize: 16 }]}>
           {pending ? pendingLabel : label ?? "اضغط مطوّلًا ل" + action}
         </Text>
-        <Text numberOfLines={1} style={{ color: "rgba(255,255,255,.84)", fontSize: 12, lineHeight: 20, textAlign: "center" }}>{holdCaption}</Text>
+        <Text numberOfLines={1} style={{ color: dim ? colors.muted : "rgba(255,255,255,.84)", fontSize: 12, lineHeight: 20, textAlign: "center" }}>{holdCaption}</Text>
       </View>
     </Pressable>
   );

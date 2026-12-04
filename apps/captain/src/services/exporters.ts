@@ -1,7 +1,7 @@
 // Statements as files: an Arabic RTL HTML page printed to PDF (repeated table headers, page numbers), and a real
 // .xlsx workbook written without a library (stored ZIP, inline strings, right-to-left sheet). Both carry the same rows
 // and totals as the screen.
-import type { StatementDoc } from "../domain/operations34";
+import { ledgerRef, type StatementDoc } from "../domain/operations34.ts";
 
 const kindNames: Record<StatementDoc["kind"], string> = { all: "كشف حساب شامل", pickups: "كشف طلبات القبض", payments: "كشف التسديدات للإدارة", wages: "كشف الأجور" };
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -20,7 +20,7 @@ export function statementHtml(doc: StatementDoc, fontCss = "") {
     ? "<tr><th>#</th><th>الوقت</th><th>النوع</th><th>المرجع</th><th>الطرف</th><th>المبلغ</th></tr>"
     : "<tr><th>#</th><th>الوقت</th><th>النوع</th><th>المرجع</th><th>الطرف</th><th>المبلغ</th><th>قبل</th><th>بعد</th></tr>";
   const rows = doc.rows.map((r, i) => {
-    const ref = r.peer_reference || (r.order_no ? "طلب #" + r.order_no : r.request_no ? "قبض #" + r.request_no : r.seq ? "حركة #" + r.seq : "");
+    const ref = ledgerRef(r) || (r.seq ? "حركة #" + r.seq : "");
     const amount = `<td class="n ${Number(r.amount) < 0 ? "out" : "in"}">${Number(r.amount) > 0 && !wages ? "+" : ""}${num(r.amount)}</td>`;
     return `<tr><td class="n">${i + 1}</td><td class="n">${esc(stamp(r.at))}</td><td>${esc(r.title)}</td><td>${esc(ref)}</td><td>${esc(r.party || "")}</td>${amount}${wages ? "" : `<td class="n">${num(r.before)}</td><td class="n">${num(r.after)}</td>`}</tr>`;
   }).join("");
@@ -99,7 +99,7 @@ export function statementXlsx(doc: StatementDoc): Uint8Array {
     [],
     wages ? ["#", "الوقت", "النوع", "المرجع", "الطرف", "المبلغ"] : ["#", "الوقت", "النوع", "المرجع", "الطرف", "المبلغ", "الرصيد قبل", "الرصيد بعد"],
     ...doc.rows.map((r, i) => {
-      const ref = r.peer_reference || (r.order_no ? "طلب #" + r.order_no : r.request_no ? "قبض #" + r.request_no : r.seq ? "حركة #" + r.seq : "");
+      const ref = ledgerRef(r) || (r.seq ? "حركة #" + r.seq : "");
       const base = [i + 1, stamp(r.at), r.title, ref, r.party || "", Number(r.amount)];
       return wages ? base : [...base, Number(r.before), Number(r.after)];
     }),

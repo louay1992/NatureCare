@@ -51,3 +51,22 @@ test("peer custody remains identifiable in PDF and Excel without changing the ex
   const sheet = execFileSync("unzip", ["-p", file, "xl/worksheets/sheet1.xml"], { encoding: "utf8" });
   assert.ok(sheet.includes("NC-CASH-81") && sheet.includes("<v>-500.25</v>") && sheet.includes("<v>999499.75</v>"));
 });
+
+test("a wallet deposit and its correction carry the deposit's number in both exports", () => {
+  const invest = { ...doc, rows: [
+    { seq: 4, at: "2026-12-02T08:00:00Z", kind: "invest_deposit", title: "استلام إيداع محفظة", amount: 200000, before: 350000, after: 550000, deposit_no: 31, party: "ريم العلي" },
+    { seq: 5, at: "2026-12-02T09:00:00Z", kind: "invest_deposit_reversal", title: "تصحيح إيداع محفظة", amount: -200000, before: 550000, after: 350000, deposit_no: 31, party: "ريم العلي" },
+    { seq: 6, at: "2026-12-02T10:00:00Z", kind: "collection_adjust", title: "تسوية", amount: -1000, before: 350000, after: 349000 },
+  ] };
+  const html = statementHtml(invest);
+  assert.equal((html.match(/<td>إيداع #31<\/td>/g) || []).length, 2);
+  assert.ok(html.includes("استلام إيداع محفظة") && html.includes("تصحيح إيداع محفظة"));
+  assert.ok(html.includes('<td class="n in">+200,000</td>') && html.includes('<td class="n out">-200,000</td>'), "in adds, the correction subtracts");
+  assert.ok(html.includes("<td>حركة #6</td>"), "a row without a reference keeps its entry number");
+  const dir = mkdtempSync(join(tmpdir(), "xlsx-"));
+  writeFileSync(join(dir, "s.xlsx"), statementXlsx(invest));
+  execFileSync("unzip", ["-o", "-q", join(dir, "s.xlsx"), "-d", join(dir, "x")]);
+  const sheet = readFileSync(join(dir, "x/xl/worksheets/sheet1.xml"), "utf8");
+  assert.equal((sheet.match(/إيداع #31/g) || []).length, 2);
+  assert.ok(sheet.includes("<v>200000</v>") && sheet.includes("<v>-200000</v>"));
+});

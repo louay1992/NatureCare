@@ -28,6 +28,9 @@ import { BrandLoading } from "../design/BrandLoading";
 import { Shell } from "./Shell";
 import { plusPlaceKey } from "./plus/place";
 import { forgetPlusPlace } from "./screens/Programme";
+import { LeaderInvestEntry } from "./invest/Hub";
+import { InvestRoot } from "./invest/InvestRoot";
+import { forgetInvest } from "./invest/session";
 import { forgetGoals, useResource } from "./goals/useResource";
 import { loadChallengesPage } from "./goals/ChallengeParts";
 import { LeaderHome } from "./goals/LeaderHome";
@@ -271,6 +274,8 @@ function Home() {
       if (current) await vault.remove(cacheKey(current)).catch(() => {});
       // NatureCare Plus remembers the last place per account; it leaves with the account.
       if (current) { forgetPlusPlace(current); forgetGoals(current); await vault.remove(plusPlaceKey(current)).catch(() => {}); }
+      // Nothing of this account's investment wallet stays in memory for the next account on this phone.
+      if (current) forgetInvest(current);
     } catch (e) {
       throw Error(loginError((e as Error).message));
     }
@@ -334,7 +339,7 @@ function Home() {
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
   if (session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
-    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} walletLock={locks.wallet} requireVerification={locks.payout} /><Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate}/></View></ThemeProvider>;
+    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} walletLock={locks.wallet} requireVerification={locks.payout} logout={leaveGate} /></View></ThemeProvider>;
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locks)
     return (
       <View style={{ flex: 1 }}>
@@ -412,18 +417,39 @@ export default function App() {
 
 /** Leaders use this app for personal purchases from the balance (#91): offered while the administration enables
  *  them, or while a held purchase still needs follow-up. A supervisor for whom the administration opened team
- *  challenges gets a home around it (goals/LeaderHome): «تحدّي الفريق — أهدافي — مشترياتي». Everyone else sees exactly
- *  what they saw before: the shop, or its notice. */
-function LeaderShop({ owner, walletLock, requireVerification }: { owner: string; walletLock: boolean; requireVerification: boolean }) {
+ *  challenges gets a home around it (goals/LeaderHome): «تحدّي الفريق — أهدافي — مشترياتي». Everyone else sees the
+ *  shop, or its notice. «استثماري» sits above either, once the server opens the section for her. */
+function LeaderShop({ owner, walletLock, requireVerification, logout }: { owner: string; walletLock: boolean; requireVerification: boolean; logout: () => void }) {
   const [access, setAccess] = useState<{ open?: boolean; error?: string }>({});
   const [attempt, setAttempt] = useState(0);
   const challenges = useResource("challenges", owner, loadChallengesPage);
+  // «استثماري» for a supervisor: its entry shows only once the server opens the section for her; the section then takes
+  // the screen with its own header and Back, and the shop (and the sign-out button) return when she leaves it.
+  const [investing, setInvesting] = useState(false);
+  const leaveInvest = useCallback(() => setInvesting(false), []);
+  // The same rules as a marketer's shell: her «hide amounts» setting applies here too, the wallet lock hides the
+  // figure on the entry, and under that lock the section closes when the app goes to the background.
+  const [hideAmounts, setHideAmounts] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void vault.get<{ hideAmounts?: boolean }>("prefs." + owner).then((prefs) => { if (current) setHideAmounts(!!prefs?.hideAmounts); }).catch(() => {});
+    return () => { current = false; };
+  }, [owner]);
+  useEffect(() => {
+    if (!walletLock) return;
+    const listener = AppState.addEventListener("change", (state) => { if (state === "background") setInvesting(false); });
+    return () => listener.remove();
+  }, [walletLock]);
+  const openInvest = () => {
+    void (walletLock ? confirmOnDevice("فتح محفظة استثماراتي") : Promise.resolve(true)).then((ok) => { if (ok) setInvesting(true); }).catch(() => {});
+  };
   useEffect(() => {
     let current = true;
     void personalOrders.context().then((context) => { if (current) setAccess({ open: personalShopOpen(context) }); })
       .catch((problem: Error) => { if (current) setAccess({ open: false, error: problem.message }); });
     return () => { current = false; };
   }, [owner, attempt]);
+  if (investing) return <InvestRoot owner={owner} initial={{ k: "hub" }} hidden={hideAmounts} requireVerification={requireVerification} onExit={leaveInvest} />;
   const shop = access.open === undefined ? <BrandLoading />
     : access.open ? <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />
       : (
@@ -434,7 +460,14 @@ function LeaderShop({ owner, walletLock, requireVerification }: { owner: string;
       );
   // The first answer about challenges decides which of the two she sees; a read that failed leaves her where she was.
   if (challenges.data === undefined && challenges.loading) return <BrandLoading />;
-  if (challenges.data?.enabled && challenges.data.role === "sponsor")
-    return <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop} />;
-  return shop;
+  const sponsor = challenges.data?.enabled && challenges.data.role === "sponsor";
+  return (
+    <>
+      {(sponsor || access.open !== undefined) && <LeaderInvestEntry owner={owner} hidden={hideAmounts || walletLock} onOpen={openInvest} />}
+      <View style={{ flex: 1 }}>
+        {sponsor ? <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop} /> : shop}
+      </View>
+      <Button title="تسجيل الخروج" variant="ghost" onPress={logout} />
+    </>
+  );
 }
