@@ -560,7 +560,9 @@ Sale item row (`invest_admin_sales`):
   "attribution_version": 1, "state": "open",   // "open" | "eligible" | "void"
   "order_created_at": "…", "eligible_at": null,
   "linked": 2, "unlinked": 1,
-  "links": [ { "id","model","reference","user_name","qty","status" } ],
+  "void_reason": null,            // "written_off" when the carrier's collection was written off, else null
+  "team_at_correction": false,    // true when a corrected attribution used the team as it is now, not at order time
+  "links": [ { "id","model","reference","user_name","qty","status","reason" } ],   // reason: why a link was released
   "skipped": [ { "reference": "NC-INV-45", "user_name": "…", "reason": "self" } ] }
 ```
 
@@ -573,3 +575,17 @@ Link statuses: `reserved` → `eligible` → `settled`; `released` (order cancel
 
 Settlement run JSON: `{ "id","run_no","reference","mode","cutoff","at","by","links": n,"pieces": n,
 "principal": x,"profit": y,"positions": n }`. A link is paid once whatever the number of runs.
+
+
+### 5.6 Notes for the clients (added after the UI teams' reports)
+
+- A deposit request that was reassigned to another captain, cancelled out of his list or never his answers the plain
+  error «طلب الإيداع غير موجود» (SQLSTATE `P0001`), not `NC409`: a captain must not learn anything about a request that
+  is not his. The client re-reads the list on either.
+- Captain notices about a correction use level `warning`. Captain notices carry no deposit id; they open the list.
+- `captain_custody_log` filters by one kind; `invest_deposit` and `invest_deposit_reversal` are two kinds.
+- Page sizes: the investor's deposits 20; the captain's deposits and the investor's positions 30; every admin list
+  50. Pass `p_offset` for the next page.
+- `invest_admin_campaign_save` on a campaign that is already open takes the full `p_data`; the product,
+  quantities, prices, share limits and warehouses must be sent unchanged, since they are fixed once it opens.
+- A basket is confirmed in the one system currency; every product's terms carry the same `currency`.
