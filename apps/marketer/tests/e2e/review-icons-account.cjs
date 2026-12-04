@@ -20,6 +20,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { restingGold } = require("./resting-gold.cjs");
 
 function createAccountIconsFixture() {
   const now = () => new Date().toISOString();
@@ -497,6 +498,10 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   const settled = await strip(name("02-switch-settled"), await union([row("مظهر التطبيق"), row("تخصيص بطاقات الرئيسية")], 6), reduced ? 2 : 6, 80, { since: switched });
   assert.ok(await moving(settled) < 0.01, "switching the style does not replay the rows' entrances");
   mark("switching the style: the rows come up settled, nothing replays at once");
+  // Gold marks a state only: the eye of «إخفاء المبالغ» rests in its own ink, its pupil in the family's tint.
+  report.restingGoldEye = await restingGold(page, '[data-testid="brand-icon-amounts"]');
+  assert.ok(report.restingGoldEye !== null && report.restingGoldEye <= 0.01, `no gold at rest on the amounts eye (${report.restingGoldEye})`);
+  mark("gold marks a state only: none at rest on the amounts eye");
   await toastGone();
 
   // 2b) Classic → animated → classic with nothing else changed: every account row identical to the first classic
@@ -790,7 +795,19 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   await tab("الرئيسية").click();
   assert.ok(!money.test(await page.locator("body").innerText()), "home shows no amount");
   await tab("حسابي").click();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(reduced ? 300 : 700);
+  // Hiding is a state she chose, not a disabled row: the shut eye rests in full ink under its line (one ink, like the
+  // muted bell beside it), never faded.
+  report.hiddenEyeInk = await page.evaluate(() => {
+    const root = document.querySelector('[data-testid="brand-icon-amounts"]');
+    const body = root && root.querySelector("path");
+    if (!body) return null;
+    let o = 1;
+    for (let n = body; n && n !== root.parentElement; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+    return Math.round(o * 1000) / 1000;
+  });
+  assert.ok(report.hiddenEyeInk !== null && report.hiddenEyeInk >= 0.99, `the shut eye rests in full ink (${report.hiddenEyeInk})`);
+  mark("hide amounts: the shut eye rests in full ink under its line, not faded like a disabled row");
   const eyeBox = await iconBox(iconOf("amounts"), 8);
   const showAt = Date.now();
   await hide.click();

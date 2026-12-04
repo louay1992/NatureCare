@@ -38,8 +38,9 @@ export function trackSpans(x: number) {
   return { left, right };
 }
 
-/** Grid ↔ list: the same four rounded rectangles. Grid: four cards. List: two rows, a thumbnail on the reading-start
- *  side (right in Arabic) and a line of text beside it. The first card (top right) is the gold one. */
+/** Grid ↔ list: the same four rounded rectangles, in one ink. Grid: four cards. List: two rows, a thumbnail on the
+ *  reading-start side (right in Arabic) and a line of text beside it. A line of text is a hairline rectangle (0.2 high), so
+ *  with its outline it reads at the family's stroke (≈ 2.1), not as a slab twice as heavy as its neighbours. */
 export type Box4 = { x: number; y: number; width: number; height: number; rx: number };
 export const viewRects: { grid: Box4[]; list: Box4[] } = {
   grid: [
@@ -50,20 +51,21 @@ export const viewRects: { grid: Box4[]; list: Box4[] } = {
   ],
   list: [
     { x: 14.2, y: 4.4, width: 6.2, height: 6.2, rx: 1.7 },
-    { x: 3.6, y: 6.6, width: 7.6, height: 1.8, rx: 0.9 },
+    { x: 3.6, y: 7.4, width: 7.6, height: 0.2, rx: 0.1 },
     { x: 14.2, y: 13.4, width: 6.2, height: 6.2, rx: 1.7 },
-    { x: 3.6, y: 15.6, width: 7.6, height: 1.8, rx: 0.9 },
+    { x: 3.6, y: 16.4, width: 7.6, height: 0.2, rx: 0.1 },
   ],
 };
 
-/** The categories' layouts (grid, cards side by side, list), four parts each, right first (the reading start). */
+/** The categories' layouts (grid, cards side by side, list), four parts each, right first (the reading start). The
+ *  cards' captions are hairlines like the list's text lines. */
 export const layoutRects: { grid: Box4[]; rail: Box4[]; list: Box4[] } = {
   grid: viewRects.grid,
   rail: [
     { x: 12.6, y: 4, width: 7.8, height: 11.4, rx: 1.9 },
     { x: 3.6, y: 4, width: 7.8, height: 11.4, rx: 1.9 },
-    { x: 12.6, y: 17.8, width: 7.8, height: 1.8, rx: 0.9 },
-    { x: 3.6, y: 17.8, width: 7.8, height: 1.8, rx: 0.9 },
+    { x: 12.6, y: 18.6, width: 7.8, height: 0.2, rx: 0.1 },
+    { x: 3.6, y: 18.6, width: 7.8, height: 0.2, rx: 0.1 },
   ],
   list: viewRects.list,
 };
@@ -97,7 +99,8 @@ export const productBox = {
   lift: 2.6,
 } as const;
 
-/** Quick add: a smaller box and a gold badge with a plus (not in the cart) or a check (in the cart, after a real add). */
+/** Quick add: a smaller box and a badge: the box's tint with a plus (not in the cart), gold with a check (in the cart,
+ *  after a real add). */
 export const addBox = {
   lid: { x: 2.4, y: 4.4, width: 13.6, height: 3.4, rx: 0.9 },
   body: "M3.6 7.8h11.2v7.4a1.6 1.6 0 0 1-1.6 1.6H5.2a1.6 1.6 0 0 1-1.6-1.6V7.8Z",

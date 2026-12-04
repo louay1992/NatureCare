@@ -1,10 +1,9 @@
 // The eye of «إخفاء المبالغ» (brief §8), drawn in phase 1 for the style preview; phase 2 wires it to the real setting.
-// The lid closes (the open eye folds to a line), the hiding stroke is drawn over the faint eye; opening reverses it. The screen hides
+// The lid closes (the open eye folds to a line), the hiding stroke is drawn over the shut eye; opening reverses it. The screen hides
 // amounts the moment the setting changes, before and independently of this motion.
 import React, { useEffect, useRef } from "react";
 import { Circle, Path } from "react-native-svg";
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { usePalette } from "../Theme";
 import { dash, eye, familyStroke, tintOpacity } from "./glyphs";
 import { iconTiming } from "./tokens";
 import { IconFrame, Part, ease, glide, halt, later } from "./parts";
@@ -18,10 +17,10 @@ export function EyeGlyph({ closed, size = 20, color, halo, delay = 0, testID, pr
    *  nearly shut lid it opens, or closes and draws its line when the amounts are hidden). */
   pressed?: boolean; entrance?: { seq: number; delay: number }; pre?: boolean;
 }) {
-  const palette = usePalette();
   const { reduced, active } = useIconMotion();
   // 0 = open, 1 = hidden. The lid closes in the first 40 % (the almond folds to a line and the pupil goes), the hiding
-  // stroke is drawn from 30 %, and the almond comes back faint behind it: an eye that is shut away, not crossed out twice.
+  // stroke is drawn from 30 %, and the almond comes back behind it in full ink (the halo keeps the line apart): hiding is
+  // a state she chose, so the shut eye is one ink like the muted bell beside it, never faded like a disabled row.
   const lid = useSharedValue(closed ? 1 : 0);
   const first = useRef(true);
   useEffect(() => {
@@ -51,7 +50,7 @@ export function EyeGlyph({ closed, size = 20, color, halo, delay = 0, testID, pr
   const almond = useAnimatedStyle(() => {
     const t = lid.get();
     const fold = t < 0.4 ? 1 - (t / 0.4) * 0.88 : 0.12 + ((t - 0.4) / 0.6) * 0.88;
-    return { opacity: t < 0.4 ? 1 : 1 - ((t - 0.4) / 0.6) * 0.55, transform: [{ scaleY: fold }] };
+    return { transform: [{ scaleY: fold }] };
   });
   const pupil = useAnimatedStyle(() => {
     const t = Math.min(1, lid.get() / 0.3);
@@ -65,7 +64,7 @@ export function EyeGlyph({ closed, size = 20, color, halo, delay = 0, testID, pr
         <Path d={eye.outline} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} />
       </Part>
       <Part size={size} origin="50% 50%" style={pupil}>
-        <Circle cx={eye.pupil.cx} cy={eye.pupil.cy} r={eye.pupil.r} stroke={color} strokeWidth={familyStroke - 0.2} fill={palette.gold} />
+        <Circle cx={eye.pupil.cx} cy={eye.pupil.cy} r={eye.pupil.r} stroke={color} strokeWidth={familyStroke - 0.2} fill={color} fillOpacity={tintOpacity} />
       </Part>
       <Part size={size}>
         <Slash d={eye.slash} stroke={halo} strokeWidth={4.2} strokeLinecap="round" strokeDasharray={slashDash.array}

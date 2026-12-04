@@ -173,7 +173,7 @@ export function SparklesGlyph({ size = 19, color, glow = 0, selected = false, pr
         <Path d={sparkles.main} stroke={color} strokeWidth={familyStroke} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} />
       </Part>
       <Part size={size} origin={sparkles.smallOrigin} style={smallStyle}>
-        <Path d={sparkles.small} stroke={color} strokeWidth={1.3} strokeLinejoin="round" fill={gold} />
+        <Path d={sparkles.small} stroke={color} strokeWidth={1.3} strokeLinejoin="round" fill={color} fillOpacity={tintOpacity} />
       </Part>
     </IconFrame>
   );
