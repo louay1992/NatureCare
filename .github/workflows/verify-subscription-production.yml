@@ -2,7 +2,7 @@ name: Verify production subscription enforcement
 on:
   push:
     branches: [main]
-    paths: ['supabase/migrations/**', 'scripts/verify-subscription-production.cjs', '.github/workflows/verify-subscription-production.yml']
+    paths: ['supabase/migrations/**', 'scripts/verify-subscription-production.cjs', 'scripts/production-*.cjs', '.github/workflows/verify-subscription-production.yml']
   workflow_dispatch:
 permissions:
   contents: read
