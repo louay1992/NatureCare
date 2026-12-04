@@ -1,7 +1,7 @@
 import {peerAnalyticsBody,peerRequestRows,peerRequestDetails,peerRequestStates,peerPdfHtml,printPeerReport} from './console-peer-reports.js';
 // The two ends of one peer operation. All balances, permissions and final effects come from the server.
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
-import {icon,button,empty} from './console-views.js';
+import {icon,button,empty,attentionRow} from './console-views.js';
 import {excelLibrary} from './console-inventory.js';
 
 export const PEER_ROUTES=['peer-stock','peer-cash'];
@@ -33,17 +33,20 @@ const options=(items,current)=>items.map(([v,l])=>`<option value="${E(v)}"${v===
 const filter=(label,key,content)=>`<label class="peer-filter"><span>${E(label)}</span>${content(key)}</label>`;
 
 // A count-only optional home read; a failed or unavailable server never becomes a false zero.
-export function peerHomePanel(summary){
- if(!summary||summary.status==='idle')return '';
- if(summary.status==='error')return `<section class="panel peer-home-panel" aria-label="تنبيهات عمليات الكباتن"><div class="panel-head"><div><h2>تنبيهات عمليات الكباتن</h2><p role="status">تعذّر التحقق من التنبيهات الآن. راجع المركز أو أعد المحاولة.</p></div><div class="peer-tools">${button('إعادة التحقق','peer-summary-retry','','secondary','arrows-clockwise')}${button('فتح المركز','peer-home-open','open','text','arrow-left')}</div></div></section>`;
- if(summary.status==='loading'&&!summary.counts)return `<section class="panel peer-home-panel" aria-label="تنبيهات عمليات الكباتن"><p class="padded" role="status">جارٍ التحقق من عمليات الكباتن المعلّقة…</p></section>`;
- const counts=summary.counts;if(!counts||![counts.pending,counts.disputed,counts.overdue].some(n=>n>0))return '';
- const items=[
-  counts.disputed>0&&{status:'disputed',count:counts.disputed,title:'عملية بحاجة للمطابقة',text:'اختلاف موثّق بين الطرفين يحتاج المتابعة.',action:'مراجعة الخلافات',icon:'warning-circle',tone:'red'},
-  counts.overdue>0&&{status:'overdue',count:counts.overdue,title:'عملية متأخرة',text:'تجاوزت مهلة المتابعة المحددة في القواعد.',action:'عرض المتأخرة',icon:'calendar-blank',tone:'amber'},
-  counts.pending>0&&{status:'pending',count:counts.pending,title:'عملية بانتظار الاستلام',text:'الحجز قائم حتى الاستلام أو حسم العملية.',action:'عرض المعلّقة',icon:'clock-counter-clockwise',tone:'blue'}
+// The captain transfers' part of «يحتاج تدخلك» on the home page: counts only, as rows of the page's one action list.
+// Loading shows nothing new and a failed read is named once at the top of the page; neither reads as zero.
+export function peerHomeItems(summary){
+ const counts=summary?.status==='error'?null:summary?.counts;
+ if(!counts)return [];
+ return [
+  counts.disputed>0&&{tone:'red',icon:'warning-circle',title:N(counts.disputed)+' عملية بحاجة للمطابقة',text:'اختلاف موثّق بين الطرفين يحتاج المتابعة.',meta:'المسؤول: التشغيل',label:'مراجعة الخلافات',action:'peer-home-open',value:'disputed'},
+  counts.overdue>0&&{tone:'amber',icon:'calendar-blank',title:N(counts.overdue)+' عملية متأخرة',text:'تجاوزت مهلة المتابعة المحددة في القواعد.',meta:'المسؤول: التشغيل',label:'عرض المتأخرة',action:'peer-home-open',value:'overdue'},
+  counts.pending>0&&{tone:'blue',icon:'clock-counter-clockwise',title:N(counts.pending)+' عملية بانتظار الاستلام',text:'الحجز قائم حتى الاستلام أو حسم العملية.',meta:'المسؤول: التشغيل',label:'عرض المعلّقة',action:'peer-home-open',value:'pending'}
  ].filter(Boolean);
- return `<section class="panel peer-home-panel" aria-label="تنبيهات عمليات الكباتن" aria-busy="${summary.status==='loading'}"><div class="panel-head"><div><h2>عمليات الكباتن تحتاج المتابعة</h2><p>المناقلات وتحويلات العهدة؛ التأخر لا يعتمد العملية أو يفك الحجز.</p></div>${button('فتح المركز','peer-home-open','open','text','arrow-left')}</div><div class="peer-home-alerts">${items.map(x=>`<article class="peer-home-alert"><span class="round-icon ${x.tone}">${icon(x.icon)}</span><div><h3>${N(x.count)} ${E(x.title)}</h3><p>${E(x.text)}</p></div>${button(x.action,'peer-home-open',x.status,'secondary','arrow-left')}</article>`).join('')}</div></section>`;
+}
+export function peerHomePanel(summary){
+ if(summary?.status==='loading'&&!summary.counts)return '<p class="attention-pending" role="status">جارٍ التحقق من عمليات الكباتن المعلّقة…</p>';
+ return peerHomeItems(summary).map(attentionRow).join('');
 }
 
 const modeTabs=mode=>`<div class="peer-modes" role="tablist" aria-label="أقسام التعاون">${[['operations','العمليات','arrows-clockwise'],['requests','طلبات التعاون','package'],['analytics','تقارير التعاون','chart-line-up']].map(([key,label,i])=>`<button type="button" role="tab" aria-selected="${mode===key}" class="button ${mode===key?'selected':'text'}" data-action="peer-mode" data-value="${key}">${icon(i)}<span>${label}</span></button>`).join('')}</div>`;
@@ -178,6 +181,7 @@ export function peerTransfersController(ctx){
   const active=document.activeElement,hadFocus=slot.contains(active),action=hadFocus?active?.dataset?.action:null,value=hadFocus?active?.dataset?.value:null;
   slot.innerHTML=peerHomePanel(state.peerTransfers.summary);
   if(hadFocus)((action?slot.querySelector(`[data-action="${CSS.escape(action)}"][data-value="${CSS.escape(value||'')}"]`):null)||slot.querySelector('button')||document.getElementById('main'))?.focus({preventScroll:true});
+  ctx.homeChanged?.();
  }
  async function loadSummary({quiet=false}={}){
   if(!state.user||state.route!=='home'||summaryInFlight||state.peerTransfers.available===false||(quiet&&state.peerTransfers.summary.status==='error'))return;

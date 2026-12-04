@@ -56,15 +56,18 @@ fixture=fixture.replace("window.calls.push([name,args]);", `window.calls.push([n
   await main.getByRole('tab',{name:'تحويلات العهدة',exact:true}).click();await main.locator('[data-peer-row="cash-81"]').waitFor();
   assert.equal(await main.getByRole('tab',{name:'تحويلات العهدة',exact:true}).getAttribute('aria-selected'),'true');
 
-  // An optional-read failure leaves the rest of home usable and shows unknown, not zero.
+  // An optional-read failure leaves the rest of home usable and shows unknown, not zero: one note at the top of the
+  // page names what could not be read, and its retry reads it again.
   await page.goto(origin+'/console?summary=error#home');
-  await panel.getByText('تعذّر التحقق من التنبيهات الآن. راجع المركز أو أعد المحاولة.',{exact:true}).waitFor();
+  const faults=page.locator('[data-home-faults]');
+  await faults.getByText('تنبيهات الكباتن').waitFor({timeout:8000});
   assert.equal(await page.locator('.error-panel').count(),0);
   assert.equal(await page.locator('#login-form').count(),0);
   assert.doesNotMatch(await panel.textContent(),/0 عملية|لا عمليات/);
   await main.getByRole('heading',{name:'يحتاج تدخلك',exact:true}).waitFor();
   await page.evaluate(()=>window.peerSummaryMode='ok');
-  await panel.getByRole('button',{name:'إعادة التحقق',exact:true}).click();await panel.getByText('1 عملية بحاجة للمطابقة',{exact:true}).waitFor();
+  await faults.getByRole('button',{name:'إعادة المحاولة',exact:true}).click();await panel.getByText('1 عملية بحاجة للمطابقة',{exact:true}).waitFor();
+  await page.waitForFunction(()=>!document.querySelector('[data-home-faults]').textContent.includes('تنبيهات الكباتن'));
   // A server without the peer migrations hides the feature: no panel, no raw PostgREST text, no peer routes.
   await page.goto(origin+'/console?summary=missing#home');
   await page.waitForFunction(()=>window.calls.some(c=>c[0]==='peer_transfer_attention'));

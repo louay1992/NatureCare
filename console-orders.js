@@ -9,7 +9,7 @@ import {holdFlag,heldOrders} from './console-supply.js';
 
 export const ORDER_PAGE=50;
 export const STATUS_META={waiting:['بانتظار الإسناد','waiting'],new:['جديد','new'],assigned:['مسند','assigned'],in_delivery:['قيد التوصيل','delivery'],
- no_answer:['لم يرد','noanswer'],closed:['مغلق','closed'],other:['ملاحظة أخرى','other'],postponed:['مؤجل','noanswer'],delivered:['تم التسليم','delivered'],
+ no_answer:['لم يرد','noanswer'],closed:['مغلق','closed'],other:['ملاحظة أخرى','other'],postponed:['مؤجل','noanswer'],moving:['جارية','delivery'],ended:['أُغلق دون تسليم','cancelled'],delivered:['تم التسليم','delivered'],
  cancelled:['ملغى','cancelled'],returned:['مرتجع','returned'],rejected:['مرفوض','cancelled']};
 export const statusKey=o=>o.status==='new'&&!o.captain_id?'waiting':o.status;
 export const statusPill=o=>{let [label,tone]=STATUS_META[statusKey(o)]||[o.status||'غير محدد','closed'];if(o.status==='cancelled'&&o.cancelled_by==='admin')label='ألغته الإدارة';return `<span class="status-pill s-${tone}"><i></i>${E(label)}</span>`;};
@@ -54,6 +54,8 @@ export function serverFilters(f){
 export const QUICK_VIEWS=[['waiting','بانتظار الإسناد',{statuses:['waiting']}],['today','طلبات اليوم',{date:'today'}],['stale','متأخرة',{stale:true}],
  ['pricing','تعديل سعر',{statuses:['pricing']}],['admin_cancel','ألغتها الإدارة',{statuses:['cancelled'],cancelled_by:'admin'}],['delivered_month','مسلّمة هذا الشهر',{statuses:['delivered'],date:'month'}]];
 const FACETS=[['waiting','بانتظار الإسناد'],['new','جديد'],['assigned','مسند'],['in_delivery','قيد التوصيل'],['followup','متابعة'],['delivered','تم التسليم'],['cancelled','ملغى'],['returned','مرتجع'],['pricing','تعديل سعر']];
+// The home page also opens the list on parts the facets do not list (moving, postponed, ended); they keep their names.
+const facetLabel=k=>(FACETS.find(x=>x[0]===k)||[,STATUS_META[k]?.[0]||k])[1];
 const OPTIONS={
  source:[['','كل المصادر'],['marketer_app','تطبيق المسوّقة'],['direct','مباشر من الإدارة'],['personal_wallet','طلب شخصي من الرصيد']],
  note:[['','كل الطلبات'],['any','فيها ملاحظة'],['admin','ملاحظة الطلب'],['captain','ملاحظة الكابتن'],['none','بلا ملاحظات']],
@@ -166,7 +168,7 @@ const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover 
 export function ordersPage(s){
  const d=s.data,st=s.orders||blankOrders(),f=st.filters,res=st.result,facets=res?.facets||{},leaders=st.leaders;
  const chosen=new Set(f.statuses||[]),active=activeFilters(f),held=heldOrders(s);
- const names=[...chosen].map(k=>(FACETS.find(x=>x[0]===k)||[,k])[1]);
+ const names=[...chosen].map(facetLabel);
  const statusLabel=names.length?names.slice(0,2).join('، ')+(names.length>2?' +'+(names.length-2):''):'كل الحالات';
  const attention=!chosen.size&&Number(facets.waiting)>0?`<b class="attn" title="بانتظار الإسناد">${N(facets.waiting)}</b>`:'';
  const facetsPanel=`<div class="order-facets" role="group" aria-label="حالة الطلب">
@@ -285,7 +287,7 @@ export async function buildOrdersFile(Excel,data,filters,d,leaders){
  const about=styled(book,'الفلاتر',[['البند',24],['القيمة',60]]);
  about.addRow(['وقت التصدير',stamp(new Date())]);about.addRow(['عدد الطلبات المطابقة',Number(data.total)]);about.addRow(['عدد الطلبات في الملف',data.orders.length]);
  if(data.truncated)about.addRow(['ملاحظة','الملف يحوي أحدث '+data.orders.length+' طلب فقط؛ ضيّق الفلاتر لتصدير الباقي.']);
- if(filters.statuses?.length)about.addRow(['الحالات',filters.statuses.map(k=>(FACETS.find(f=>f[0]===k)||[,k])[1]).join('، ')]);
+ if(filters.statuses?.length)about.addRow(['الحالات',filters.statuses.map(facetLabel).join('، ')]);
  for(const k of activeFilters(filters))about.addRow([LABELS[k],valueLabel(k,k==='date'?(filters.date==='custom'?[filters.from,filters.to].filter(Boolean).join(' – '):filters.date):filters[k],d,leaders)]);
  return book.xlsx.writeBuffer();
 }
