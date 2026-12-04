@@ -2,9 +2,12 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {connectProduction}=require('./production-postgres.cjs');
 const {
- migrationDirectory,sourceMigrationFiles,productionMigrationPlan,assertProductionJournal,productionAdsState,
+ migrationDirectory,sourceMigrationFiles,ownerAccessFiles,productionMigrationPlan,assertProductionJournal,
  reviewedAdsSources,assertAdsMigrationText,assertProductionAdsArtifacts,
 }=require('./production-ads-plan.cjs');
+const {
+ productionReleaseState,reviewedOwnerAccessSources,ownerAccessFunctionSnapshot,assertOwnerAccessProtections,
+}=require('./production-owner-access-plan.cjs');
 const {bootstrap}=require('../tests/database-fixture.cjs');
 const names=['subscription_is_current','subscription_access','enforce_subscription_request','get_subscription','is_admin','has_perm','my_captain_id','native_push_targets','web_push_targets','owner_project_resources','owner_backup_console','owner_request_backup','owner_runtime_available','owner_admin_invites','owner_update_admin_profile','owner_begin_admin_email_change','owner_prepare_admin_delete','owner_admin_delete_target','owner_finish_admin_delete','complete_admin_setup','protect_owner_auth_delete','owner_storage_file_available'];
 const metadata=`select n.nspname as schema,p.proname as name,pg_get_function_identity_arguments(p.oid) as args,md5(p.prosrc) as body_md5,p.prosecdef as security_definer,p.proconfig as config from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','owner_private') and p.proname=any($1::text[]) order by n.nspname,p.proname,pg_get_function_identity_arguments(p.oid)`;
@@ -16,6 +19,7 @@ const adsMetadata=`select n.nspname as schema,p.proname as name,pg_get_function_
 async function main(){
  const plan=productionMigrationPlan(sourceMigrationFiles);
  const reviewed=reviewedAdsSources();
+ const reviewedOwners=reviewedOwnerAccessSources();
  const baseline=plan.productionFiles.filter(file=>file>='20261127173253');
  const {PGlite}=await import('@electric-sql/pglite'),expected=new PGlite();
  let client;
@@ -32,8 +36,9 @@ async function main(){
   // The journal and schema must agree within one snapshot during a release.
   await client.query('begin isolation level repeatable read read only');
   journal=(await client.query("select version,name,md5(array_to_string(statements,'')) as statements_md5 from supabase_migrations.schema_migrations order by version")).rows;
-  const adsState=productionAdsState(journal,plan);
-  const expectedFiles=adsState==='applied'?sourceMigrationFiles:plan.productionFiles;
+  const {adsState,ownerAccessState}=productionReleaseState(journal,plan);
+  const expectedFiles=adsState==='pre-ads'?plan.productionFiles
+   :sourceMigrationFiles.filter(file=>ownerAccessState==='applied'||!ownerAccessFiles.includes(file));
   const releaseSources=new Map();
   for(const file of sourceMigrationFiles.filter(file=>file>='20261127173253')){
    const source=fs.readFileSync(path.join(migrationDirectory,file),'utf8');
@@ -43,6 +48,7 @@ async function main(){
   await bootstrap(expected,{migrationFiles:expectedFiles});
   const records=(await client.query('select version,name,statements from supabase_migrations.schema_migrations where version=any($1::text[]) order by version',[[...releaseSources.keys()]])).rows;
   if(adsState==='applied')assertAdsMigrationText(records,reviewed);
+  if(ownerAccessState==='applied')assertAdsMigrationText(records,reviewedOwners,'owner-access');
   const canonical=text=>text.replace(/--[^\n]*/g,'').replace(/[\s;]/g,'');
   const verifiedMigrations=records.map(record=>{
    const source=releaseSources.get(record.version);
@@ -54,6 +60,9 @@ async function main(){
   assert.deepEqual(liveFunctions,expectedFunctions,'Deployed function bodies/security settings differ from source');
   const liveAdsFunctions=(await client.query(adsMetadata)).rows,expectedAdsFunctions=(await expected.query(adsMetadata)).rows;
   assert.deepEqual(liveAdsFunctions,expectedAdsFunctions,'Deployed Ads and wallet function bodies/security settings differ from source');
+  const liveOwnerAccessFunctions=await ownerAccessFunctionSnapshot(client);
+  assert.deepEqual(liveOwnerAccessFunctions,await ownerAccessFunctionSnapshot(expected),'Deployed owner-access routines differ from source');
+  await assertOwnerAccessProtections(client,ownerAccessState);
   const missing=(await client.query("select n.nspname,c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and c.relrowsecurity and ((n.nspname='public' and c.relname not in ('subscription_owners','project_subscription','subscription_changes','subscription_admin_invites')) or (n.nspname='storage' and c.relname='objects')) and not exists(select 1 from pg_policy p where p.polrelid=c.oid and p.polname='subscription_required' and not p.polpermissive)")).rows;
   assert.deepEqual(missing,[],'Some business tables lack the restrictive expiry policy');
   const missingRuntime=(await client.query("select n.nspname,c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and c.relrowsecurity and ((n.nspname='public' and c.relname not in ('subscription_owners','project_subscription','subscription_changes','subscription_admin_invites')) or(n.nspname='storage' and c.relname='objects')) and not exists(select 1 from pg_policy p where p.polrelid=c.oid and p.polname='owner_runtime_required' and not p.polpermissive)")).rows;assert.deepEqual(missingRuntime,[]);
@@ -73,7 +82,7 @@ async function main(){
   }
   const accountReadiness=(await client.query(`select (select count(*)::int from public.admins where auth_user_id is null) as unbound_admins, (select count(*)::int from public.captains where active and auth_user_id is null) as unbound_active_captains, (select count(*)::int from public.subscription_owners where active) as active_owners`)).rows[0];
   await client.query('commit');
-  const report={sourceCommit:process.env.GITHUB_SHA,adsState,verifiedMigrations,previewOnlyMigrations:adsState==='pre-ads'?plan.previewOnlyFiles:[],migrationStatementsMatch:verifiedMigrations.every(record=>record.statementsRecorded)?true:null,resourceSnapshot,accountReadiness,ownerPrivateSchemaProtected:true,ownerResourceAndBackupRPCsVerified:resourceSnapshot!==null,functions:liveFunctions,adsFunctionsCompared:liveAdsFunctions.length,missingRestrictivePolicies:missing,preRequestHookMatches:true,migrationJournal:journal};
+  const report={sourceCommit:process.env.GITHUB_SHA,adsState,ownerAccessState,ownerAccessFunctionsCompared:liveOwnerAccessFunctions.length,verifiedMigrations,previewOnlyMigrations:adsState==='pre-ads'?plan.previewOnlyFiles:[],migrationStatementsMatch:verifiedMigrations.every(record=>record.statementsRecorded)?true:null,resourceSnapshot,accountReadiness,ownerPrivateSchemaProtected:true,ownerResourceAndBackupRPCsVerified:resourceSnapshot!==null,functions:liveFunctions,adsFunctionsCompared:liveAdsFunctions.length,missingRestrictivePolicies:missing,preRequestHookMatches:true,migrationJournal:journal};
   fs.mkdirSync('artifacts/verification',{recursive:true});fs.writeFileSync('artifacts/verification/subscription-production.json',JSON.stringify(report,null,2)+'\n');
   console.log('Verified production migration identifiers, available migration text, owner/expiry function bodies and security settings, restrictive policies and the API request hook.');
  }finally{if(client)await client.end();await expected.close();}

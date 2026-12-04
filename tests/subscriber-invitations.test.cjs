@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {bootstrap,id,claims,seedSession}=require('./database-fixture.cjs');
+const {bootstrap,id,claims,seedSession,seedAccount}=require('./database-fixture.cjs');
 test('subscriber invitation roles require a recorded send, authoritative email confirmation, a password and active owner approval',async()=>{
  const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
  const root=()=>db.exec('reset role');
@@ -32,15 +32,124 @@ test('subscriber invitation roles require a recorded send, authoritative email c
  }finally{await db.close();}
 });
 
+test('scoped console invitations keep the approved scope through recovery, resend and email replacement', async () => {
+ const { PGlite } = await import('@electric-sql/pglite');
+ const db = new PGlite();
+ const owner = id(951);
+ const operator = id(952);
+ const replacement = id(953);
+ const combinedUser = id(954);
+ const operatorEmail = 'operator@example.test';
+ const newEmail = 'operator-new@example.test';
+ const combinedEmail = 'ads-combined@example.test';
+ const scalar = async (sql, args) => Object.values((await db.query(sql, args)).rows[0])[0];
+ const as = async (role, email, user, method = 'password') => {
+  await db.exec('reset role');
+  await db.query("select set_config('request.jwt.claims', $1, false)", [claims(email, user, { method, role })]);
+  await db.exec('set role ' + role);
+ };
+ const reserve = (email, permissions) => scalar(
+  'select reserve_scoped_subscription_admin_invite($1,$2,$3,$4)',
+  [owner, email, 'Ads operator', permissions]
+ );
+ const finish = (invitation, user) => scalar('select finish_subscription_admin_invite($1,$2,true,$3)', [
+  invitation.email, invitation.send_token, user
+ ]);
+ const activeInvitation = async email => (await scalar('select owner_admin_invites()')).find(item => item.email === email);
+ try {
+  await bootstrap(db);
+  await seedAccount(db, 'owner@example.test', owner);
+  await seedAccount(db, operatorEmail, operator);
+  await seedAccount(db, newEmail, replacement);
+  await seedAccount(db, combinedEmail, combinedUser);
+  await db.query('insert into subscription_owners(user_id) values($1)', [owner]);
+
+  await as('authenticated', 'owner@example.test', owner);
+  await assert.rejects(reserve(operatorEmail, ['ads_operations']), /permission denied/);
+  await as('service_role', 'owner@example.test', owner);
+  for (const invalid of [null, [], [null], ['view_orders'], ['ads_operations', 'ads_operations']]) {
+   await assert.rejects(reserve(operatorEmail, invalid), error => error.code === 'PT400');
+  }
+  const firstInvite = await reserve(operatorEmail, ['ads_operations']);
+  assert.deepEqual(firstInvite.permissions, ['ads_operations']);
+  await assert.rejects(reserve(operatorEmail, ['ads_finance']), error => error.code === 'PT409');
+  await assert.rejects(reserve(operatorEmail, ['ads_operations']), /انتظر دقيقة/);
+  await as('authenticated', 'owner@example.test', owner);
+  assert.deepEqual((await activeInvitation(operatorEmail)).permissions, ['ads_operations']);
+
+  await db.exec("reset role; update subscription_admin_invites set send_requested_at=now()-interval '2 minutes'");
+  await as('service_role', 'owner@example.test', owner);
+  const resent = await scalar('select reserve_subscription_admin_invite($1,$2,$3)', [owner, operatorEmail, null]);
+  assert.equal(await finish(firstInvite, operator), false);
+  assert.equal(await finish(resent, operator), true);
+  await as('authenticated', operatorEmail, operator, 'recovery');
+  assert.equal((await scalar('select admin_setup_access()')).allowed, true);
+  await assert.rejects(scalar('select complete_admin_setup()'), /الدعوة/);
+  await db.exec('reset role');
+  await db.query("update auth.users set encrypted_password='scoped-fixture-password' where id=$1", [operator]);
+  await as('authenticated', operatorEmail, operator, 'recovery');
+  assert.equal((await scalar('select complete_admin_setup()')).active, true);
+  assert.deepEqual(await scalar('select my_access()'), { role: 'staff', perms: ['ads_operations'] });
+  assert.equal(await scalar('select is_admin()'), false);
+  const workspace = await scalar('select ads_admin_workspace()');
+  assert.equal(workspace.can_operate, true);
+  assert.equal(workspace.can_finance, false);
+  assert.equal(workspace.can_settings, false);
+  await assert.rejects(scalar('select owner_admin_invites()'), /غير مسموح/);
+  await as('service_role', 'owner@example.test', owner);
+  await assert.rejects(reserve(operatorEmail, ['ads_finance']), error => error.code === 'PT409');
+
+  await as('authenticated', 'owner@example.test', owner);
+  await db.query("select owner_begin_admin_email_change($1,$2,'Ads operator')", [operatorEmail, newEmail]);
+  assert.deepEqual((await activeInvitation(newEmail)).permissions, ['ads_operations']);
+  await as('service_role', 'owner@example.test', owner);
+  await assert.rejects(reserve(newEmail, ['ads_finance']), error => error.code === 'PT409');
+  const transferred = await scalar('select reserve_subscription_admin_invite($1,$2,$3)', [owner, newEmail, null]);
+  assert.equal(await finish(transferred, replacement), true);
+  await as('authenticated', newEmail, replacement, 'recovery');
+  assert.equal((await scalar('select admin_setup_access()')).allowed, true);
+  await db.exec('reset role');
+  await db.query("update auth.users set encrypted_password='replacement-scoped-fixture-password' where id=$1", [replacement]);
+  await as('authenticated', newEmail, replacement, 'recovery');
+  assert.equal((await scalar('select complete_admin_setup()')).active, true);
+  assert.deepEqual(await scalar('select my_access()'), { role: 'staff', perms: ['ads_operations'] });
+  await as('authenticated', operatorEmail, operator);
+  assert.deepEqual(await scalar('select my_access()'), { role: 'none', perms: [] });
+
+  await as('service_role', 'owner@example.test', owner);
+  const combined = await reserve(combinedEmail, ['ads_finance', 'ads_operations']);
+  assert.deepEqual(combined.permissions, ['ads_operations', 'ads_finance']);
+  assert.equal(await finish(combined, combinedUser), true);
+  await as('authenticated', combinedEmail, combinedUser, 'recovery');
+  assert.equal((await scalar('select admin_setup_access()')).allowed, true);
+  await db.exec("reset role; insert into project_subscription(starts_on,valid_until,renewal_amount,currency) values (current_date-2,current_date-1,0,'SYP')");
+  await db.query("update auth.users set encrypted_password='combined-scoped-fixture-password' where id=$1", [combinedUser]);
+  await as('authenticated', combinedEmail, combinedUser, 'recovery');
+  await assert.rejects(scalar('select complete_admin_setup()'), /الاشتراك غير متاح/);
+  await as('service_role', 'owner@example.test', owner);
+  await assert.rejects(reserve('expired@example.test', ['ads_finance']), error => error.code === 'PT403');
+  await db.exec("reset role; update project_subscription set valid_until=current_date+7");
+  await as('authenticated', combinedEmail, combinedUser, 'recovery');
+  assert.equal((await scalar('select complete_admin_setup()')).active, true);
+  assert.deepEqual(await scalar('select my_access()'), { role: 'staff', perms: ['ads_operations', 'ads_finance'] });
+ } finally {
+  await db.close();
+ }
+});
+
 test('owner invitation endpoint validates identity and owner role, pins redirect, and records email failures without granting a role',async()=>{
  const {createOwnerInviteHandler}=await import('../supabase/functions/_shared/owner-invite-admin.ts');
  async function run(options={}){
   const calls=[];const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:options.denied?null:{active:true},error:options.ownerError?{}:null})};
-  const service={from:()=>q,auth:{getUser:async()=>({data:{user:{id:'owner-fixture'}},error:options.badToken?{}:null}),admin:{inviteUserByEmail:async(email,opt)=>{calls.push({method:'invite',email,opt});return {data:{user:{id:'new-user'}},error:options.sendError?{code:'smtp_failed'}:null}}}},rpc:async(name,args)=>{calls.push({method:name,args});return name==='reserve_subscription_admin_invite'?{data:{email:args.p_email,send_token:'reservation',existing_user:options.existing,auth_user_id:options.existing?'existing-user':null},error:options.limited?{message:'انتظر دقيقة'}:null}:{data:!options.recordError,error:options.recordError?{}:null}}};
+  const service={from:()=>q,auth:{getUser:async()=>({data:{user:{id:'owner-fixture'}},error:options.badToken?{}:null}),admin:{inviteUserByEmail:async(email,opt)=>{calls.push({method:'invite',email,opt});return {data:{user:{id:'new-user'}},error:options.sendError?{code:'smtp_failed'}:null}}}},rpc:async(name,args)=>{
+   calls.push({method:name,args});
+   if(name==='finish_subscription_admin_invite')return {data:!options.recordError,error:options.recordError?{}:null};
+   return {data:{email:args.p_email,send_token:'reservation',existing_user:options.existing,auth_user_id:options.existing?'existing-user':null,permissions:options.withoutScopeAck?undefined:args.p_permissions},error:options.limited?{message:'انتظر دقيقة'}:null};
+  }};
   const publicAuth={resetPasswordForEmail:async(email,opt)=>{calls.push({method:'recovery',email,opt});return {error:options.sendError?{}:null}}};
   const userClient=()=>({rpc:async name=>({data:name==='owner_has_strong_session'&&!options.weakSession,error:null})});
   const handler=createOwnerInviteHandler({allowedOrigin:options.allowedOrigin||'https://app.example.test',service,publicAuth,userClient});
-  const response=await handler(new Request('https://function.example.test',{method:'POST',headers:{authorization:'Bearer fixture-session',origin:options.origin||(options.foreign?'https://foreign.example.test':'https://app.example.test')},body:JSON.stringify({email:options.invalid?'bad':' NEW@example.test ',name:'Name'})}));
+  const response=await handler(new Request('https://function.example.test',{method:'POST',headers:{authorization:'Bearer fixture-session',origin:options.origin||(options.foreign?'https://foreign.example.test':'https://app.example.test')},body:JSON.stringify(options.payload||{email:options.invalid?'bad':' NEW@example.test ',name:'Name'})}));
   return {calls,status:response.status,body:await response.json(),allowOrigin:response.headers.get('access-control-allow-origin')};
  }
  for(const options of [{denied:true},{badToken:true},{ownerError:true},{foreign:true},{invalid:true}]){const r=await run(options);assert.ok(r.status>=400);assert.equal(r.calls.some(c=>c.method==='invite'||c.method==='recovery'),false);}
@@ -50,6 +159,13 @@ test('owner invitation endpoint validates identity and owner role, pins redirect
  r=await run({sendError:true});assert.equal(r.status,502);assert.equal(r.calls.find(c=>c.method==='finish_subscription_admin_invite').args.p_success,false);
  r=await run({recordError:true});assert.equal(r.status,503);assert.doesNotMatch(JSON.stringify(r.body),/fixture-session/);
  r=await run({limited:true});assert.equal(r.status,429);assert.equal(r.calls.some(c=>c.method==='invite'),false);
+ const scopedPayload={scoped_email:' NEW@example.test ',name:'Name',permissions:['ads_finance']};
+ r=await run({payload:scopedPayload});assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,email:'new@example.test',permissions:['ads_finance']});assert.equal(r.calls[0].method,'reserve_scoped_subscription_admin_invite');assert.deepEqual(r.calls[0].args.p_permissions,['ads_finance']);
+ r=await run({payload:scopedPayload,weakSession:true});assert.equal(r.status,403);assert.equal(r.body.code,'OWNER_MFA_REQUIRED');assert.equal(r.calls.length,0);
+ r=await run({payload:scopedPayload,withoutScopeAck:true});assert.equal(r.status,503);assert.equal(r.calls.some(c=>c.method==='invite'||c.method==='recovery'),false);
+ for(const payload of [{...scopedPayload,permissions:null},{...scopedPayload,permissions:[]},{...scopedPayload,permissions:['full']},{email:'new@example.test',permissions:['ads_finance']},{...scopedPayload,email:'new@example.test'}]){
+  r=await run({payload});assert.equal(r.status,400);assert.equal(r.calls.length,0);
+ }
  for(const origin of ['https://naturecare-operations.netlify.app','https://control.nature-care.net']){
   r=await run({allowedOrigin:'https://naturecare-operations.netlify.app',origin});assert.equal(r.status,200);assert.equal(r.allowOrigin,origin);assert.equal(r.calls.find(c=>c.method==='invite').opt.redirectTo,'https://dashboard.nature-care.net/account-setup.html','email callback remains pinned to the administrative domain');
  }

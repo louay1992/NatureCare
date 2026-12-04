@@ -8,11 +8,35 @@ const captain={id:'e0000000-0000-4000-8000-123456789012',name:'كابتن الا
 const dual={id:'d0000000-0000-4000-8000-123456789012',auth_user_id:'a0000000-0000-4000-8000-123456789012',phone:'0912345678',name:'كابتن مسجّل'};
 const payments=[];
 const ledger=()=>({captain_id:captain.id,name:captain.name,delivered_total:100,paid_total:payments.length?40:0,balance:payments.length?60:100});
+const scenario='${role}';
+const adsPermission={operations:'ads_operations',finance:'ads_finance'}[scenario];
+const adminAccounts=[{email:'full@example.test',name:'مدير الشركة',status:'active',role:'full',permissions:null}];
+window.qaOwner=scenario==='owner';
+window.qaConsoleCalls=[];window.qaInvites=[];
+let strong=false;
 window.supabase={createClient:()=>({
- auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
+ auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{},mfa:{
+   listFactors:async()=>({data:{totp:[{id:'owner-factor',status:'verified'}]}}),
+   challengeAndVerify:async({code})=>code==='123456'?(strong=true,{error:null}):{error:Error('Invalid code')}
+  }},
  from:table=>{const q={then:(ok,err)=>Promise.resolve({data:({captain_balances:[ledger()],captain_payments:payments,captains:[captain,dual]})[table]||[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq','in','or','gte','lte','lt','gt','abortSignal','maybeSingle','neq','is','not'])q[k]=()=>q;return q;},
  storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:path=>({data:{publicUrl:'https://assets.example/'+path}})})},
+ functions:{invoke:async(name,{body})=>{
+  if(name!=='owner-invite-admin'||!strong||!window.qaOwner)throw Error('Unexpected invite');
+  window.qaInvites.push(body);
+  if(window.qaUnconfirmedInvite)return {data:{ok:true,email:body.scoped_email},error:null};
+  adminAccounts.push({email:body.scoped_email,name:body.name,permissions:body.permissions,role:'staff',status:'pending'});
+  return {data:{ok:true,email:body.scoped_email,permissions:body.permissions},error:null};
+ }},
  rpc:(name,args)=>{
+  window.qaConsoleCalls.push(name);
+  if(name==='my_access')return Promise.resolve({data:{role:['full','owner'].includes(scenario)?'full':scenario==='legacy-owner'?'none':'staff',perms:adsPermission?[adsPermission]:['view_orders'],is_owner:window.qaOwner}});
+  if(name==='owner_admin_invites')return Promise.resolve(window.qaOwner?{data:adminAccounts}:{error:{message:'غير مسموح'}});
+  if(name==='owner_has_strong_session')return Promise.resolve({data:strong,error:null});
+  if(name==='ads_admin_workspace')return Promise.resolve({data:{
+   enabled:false,can_settings:window.qaOwner||scenario==='legacy-owner',can_operate:window.qaOwner||scenario==='operations',can_finance:window.qaOwner||scenario==='finance',
+   pages:[],campaigns:[],settings:{min_budget:1,max_budget:10000},
+  }});
   if(name==='staff_directory'){
     const query={order:()=>query,range:async()=>({data:[{id:dual.auth_user_id,name:dual.name,phone:dual.phone,role:'captain'}]})};
     return query;
@@ -30,7 +54,7 @@ window.supabase={createClient:()=>({
    return Promise.resolve({data:args.p_id,error:null});
   }
   if(name==='commerce_save_product'||name==='commerce_save'){window.lastWrite={name,args};return Promise.resolve({data:args.p_id});}
-  return Promise.resolve({data:name==='team_directory'?{accounts:[],teams:[]}:name==='my_access'?{role:'${role}',perms:['view_orders']}:name==='subscription_access'?{schema:1,allowed:true,configured:false}:name==='commerce_admin_data'?{categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]}:name==='commerce_operations_summary'?{waiting:[],waiting_count:0,reservations:[]}:[],error:null});},
+  return Promise.resolve({data:name==='team_directory'?{accounts:[],teams:[]}:name==='subscription_access'?{schema:1,allowed:true,configured:false}:name==='commerce_admin_data'?{categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]}:name==='commerce_operations_summary'?{waiting:[],waiting_count:0,reservations:[]}:[],error:null});},
  channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
 })};`;
 (async()=>{
@@ -44,11 +68,12 @@ window.supabase={createClient:()=>({
  try{
   browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true});
   const origin='http://127.0.0.1:'+server.address().port;
-  for(const role of ['full','staff']){
+  for(const role of ['full','owner','operations','finance','legacy-owner','staff']){
    const context=await browser.newContext({serviceWorkers:'block',viewport:{width:role==='full'?1280:390,height:840}});
    const errors=[];await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture(role)}):r.request().url().startsWith(origin)?r.continue():r.abort());
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-   await page.goto(origin+'/console');
+   const route=['owner','legacy-owner'].includes(role)?'#ad-funding':['operations','finance'].includes(role)?'#staff':'';
+   await page.goto(origin+'/console'+route);
    if(role==='full'){
      const accounts=['supervisor','manager','deputy','captain'].map((role,i)=>({id:'00000000-0000-4000-8000-00000000000'+i,name:role,role}));
      const teams=[],created=[];let directoryOffline=false;
@@ -165,6 +190,67 @@ window.supabase={createClient:()=>({
        await page.locator('.nav-item[aria-current="page"][href="'+url+'"]').waitFor();
        await page.locator('#page h1').waitFor();
      }
+     await page.locator('.sidebar a[href="/console#staff"]').click();
+     await page.getByRole('tab',{name:/كباتن التوصيل/}).waitFor();
+     assert.equal(await page.getByRole('tab',{name:/حسابات اللوحة/}).count(),0,'a company administrator does not see owner invitations');
+   }else if(role==='owner'){
+     await page.getByRole('button',{name:'القائمة',exact:true}).click();
+     assert.ok(await page.locator('.sidebar nav .nav-item').count()>20);
+     for(const id of ['home','orders','staff','ad-funding'])await page.locator('.sidebar nav a[href="/console#'+id+'"]').waitFor();
+     await page.locator('.sidebar a[href="/console#staff"]').click();
+     await page.getByRole('tab',{name:/حسابات اللوحة/,selected:true}).waitFor();
+     await page.getByText('full@example.test').waitFor();
+     await page.getByRole('button',{name:'دعوة مستخدم'}).click();
+     const form=page.locator('#admin-invite-form');
+     await form.getByLabel('البريد الإلكتروني').fill('Scoped@example.test');
+     await form.getByLabel('الاسم (اختياري)').fill('مسؤولة الإعلانات');
+     const submit=form.getByRole('button',{name:'إرسال الدعوة'});
+     await submit.click();
+     await form.getByRole('alert').filter({hasText:'اختر صلاحية واحدة'}).waitFor();
+     await form.getByRole('checkbox',{name:/تشغيل الإعلانات/}).check();
+     await form.getByRole('checkbox',{name:/مالية الإعلانات/}).check();
+     await page.setViewportSize({width:390,height:432});
+     assert.ok((await submit.boundingBox()).y+48<=432,'invitation actions fit the reduced viewport');
+     await submit.click();
+     const mfa=page.getByRole('dialog',{name:'تأكيد هوية المالك'});
+     await mfa.waitFor();
+     await mfa.getByRole('button',{name:'إلغاء'}).click();
+     await mfa.waitFor({state:'hidden'});
+     assert.equal(await form.getByLabel('البريد الإلكتروني').inputValue(),'Scoped@example.test');
+     assert.equal(await page.evaluate(()=>window.qaInvites.length),0);
+     await submit.click();
+     await mfa.getByLabel('رمز المصادقة').fill('111111');
+     const confirm=mfa.getByRole('button',{name:'تحقق ومتابعة'});
+     assert.ok((await confirm.boundingBox()).y+48<=432,'MFA submission fits the reduced viewport');
+     await confirm.click();
+     await mfa.getByRole('status').filter({hasText:'تعذّر تأكيد الرمز'}).waitFor();
+     await page.evaluate(()=>{window.qaUnconfirmedInvite=true;});
+     await mfa.getByLabel('رمز المصادقة').fill('١٢٣٤٥٦');
+     await confirm.click();
+     await form.getByRole('alert').filter({hasText:'تعذّر تأكيد إرسال الدعوة'}).waitFor();
+     await page.evaluate(()=>{window.qaUnconfirmedInvite=false;});
+     await page.setViewportSize({width:390,height:840});
+     await submit.click();
+     await form.waitFor({state:'hidden'});
+     await page.locator('#toast').filter({hasText:'أُرسلت الدعوة إلى scoped@example.test'}).waitFor();
+     const result=page.locator('.admin-account-row').filter({hasText:'scoped@example.test'});
+     await result.getByText('بانتظار التفعيل').waitFor();
+     await result.getByText('تشغيل الإعلانات · مالية الإعلانات').waitFor();
+     const sent={scoped_email:'scoped@example.test',name:'مسؤولة الإعلانات',permissions:['ads_operations','ads_finance']};
+     assert.deepEqual(await page.evaluate(()=>window.qaInvites),[sent,sent]);
+     await page.getByRole('tab',{name:/كباتن التوصيل/}).click();
+     await page.getByRole('button',{name:'إنشاء حساب',exact:true}).click();
+     await page.locator('#editor [name=role]').waitFor();
+     await page.locator('#sheet').getByRole('button',{name:'إغلاق',exact:true}).click();
+     await page.evaluate(()=>{window.qaOwner=false;window.dispatchEvent(new Event('focus'));});
+     await page.getByRole('alert').filter({hasText:'تغيّرت صلاحيات الحساب'}).waitFor();
+   }else if(['operations','finance','legacy-owner'].includes(role)){
+     await page.locator('.sidebar a[href="/console#ad-funding"][aria-current="page"]').waitFor();
+     assert.equal(await page.locator('.sidebar nav .nav-item').count(),1);
+     assert.equal(await page.getByRole('button',{name:'دعوة مستخدم'}).count(),0);
+     assert.equal(await page.evaluate(()=>location.hash),'#ad-funding');
+     const calls=await page.evaluate(()=>window.qaConsoleCalls);
+     assert.ok(!calls.includes('commerce_admin_data')&&!calls.includes('owner_admin_invites'));
    }else{
      await page.getByRole('alert').filter({hasText:'غير مخوّل'}).waitFor();
      assert.equal(await page.locator('.sidebar').count(),0);
