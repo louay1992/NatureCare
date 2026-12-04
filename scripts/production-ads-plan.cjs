@@ -12,6 +12,10 @@ const reviewedMigrations = [
   ['20261204120500_ads_ad_accounts.sql', 'dafdea389c9296e4f0f042adc7495d18694be7708ca716fd0bc6703133188f2a'],
 ];
 const adsFiles = reviewedMigrations.map(([file]) => file);
+const ownerAccessFiles = [
+  '20261204120600_owner_business_access.sql',
+  '20261204120700_owner_scoped_console_invites.sql',
+];
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
@@ -25,12 +29,13 @@ const journalIdentity = journal => journal.map(({ version, name }) => ({ version
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
   for (const file of adsFiles) assert.ok(files.includes(file), `Missing reviewed Ads migration: ${file}`);
-  const productionFiles = files.filter(file => !adsFiles.includes(file)).sort();
+  const throughAds = files.filter(file => !ownerAccessFiles.includes(file)).sort();
+  const productionFiles = throughAds.filter(file => !adsFiles.includes(file));
   return {
     productionFiles,
     previewOnlyFiles: [...adsFiles],
     sourceJournal: productionFiles.map(journalEntry),
-    fullJournal: [...files].sort().map(journalEntry),
+    fullJournal: throughAds.map(journalEntry),
   };
 }
 
@@ -59,12 +64,12 @@ function reviewedAdsSources(directory = migrationDirectory) {
   });
 }
 
-function assertAdsMigrationText(records, sources) {
+function assertAdsMigrationText(records, sources, label = 'Ads') {
   const byVersion = new Map(records.map(row => [row.version, row]));
   for (const migration of sources) {
     const record = byVersion.get(migration.version);
     assert.ok(record?.name === migration.name && record.statements?.length === 1
-      && record.statements[0] === migration.source, `Live Ads migration text differs from reviewed source: ${migration.version}`);
+      && record.statements[0] === migration.source, `Live ${label} migration text differs from reviewed source: ${migration.version}`);
   }
 }
 
@@ -117,6 +122,6 @@ async function assertProductionAdsArtifacts(client, state) {
 }
 
 module.exports = {
-  migrationDirectory, sourceMigrationFiles, productionMigrationPlan, assertProductionJournal, productionAdsState,
+  migrationDirectory, sourceMigrationFiles, ownerAccessFiles, journalEntry, productionMigrationPlan, assertProductionJournal, productionAdsState,
   reviewedAdsSources, assertAdsMigrationText, assertProductionAdsArtifacts,
 };

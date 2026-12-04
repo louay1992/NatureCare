@@ -30,6 +30,24 @@ export class ConsoleBackend {
   }
   // User management at scale: one page of one kind of user at a time, searched on the server.
   users(role,search,offset,limit=50){return this.rpc('admin_user_directory',{p_role:role,p_search:search?.trim()||null,p_limit:limit,p_offset:offset});}
+  async adminInvites(){
+    const records=await this.rpc('owner_admin_invites');
+    if(!Array.isArray(records))throw Error('تعذّر قراءة حسابات اللوحة.');
+    return records;
+  }
+  async inviteAdmin(email,name,permissions){
+    // Omit the full-admin email field so an outdated Edge deployment refuses a scoped invitation.
+    const result=await this.client.functions.invoke('owner-invite-admin',{body:{scoped_email:email,name,permissions}});
+    if(result.error){
+      const detail=await result.error.context?.json?.().catch(()=>null);
+      throw Error(detail?.error||'تعذّر تأكيد إرسال الدعوة. حدّث القائمة قبل إعادة المحاولة.');
+    }
+    const sent=result.data;
+    if(sent?.ok!==true||sent.email!==email||!Array.isArray(sent.permissions)||
+       sent.permissions.length!==permissions.length||permissions.some(permission=>!sent.permissions.includes(permission))){
+      throw Error('تعذّر تأكيد إرسال الدعوة. حدّث القائمة قبل إعادة المحاولة.');
+    }
+  }
   catalogue(){return this.rpc('admin_catalogue');}
   attention(){return this.rpc('admin_attention');}
   // Stock holds and supply requests; null on a server without them.

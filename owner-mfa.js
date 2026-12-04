@@ -3,7 +3,9 @@
  const $=id=>document.getElementById(id),dialog=$('owner-mfa-dialog');
  const form=$('owner-mfa-form'),code=$('owner-mfa-code'),enroll=$('owner-mfa-enroll'),verify=$('owner-mfa-verify'),cancel=$('owner-mfa-cancel');
  const message=text=>{$('owner-mfa-message').textContent=text;};
+ const defaultFailure=text=>{const node=$('owner-message');node.className='owner-message error';node.textContent=text;};
  let client,current=()=>false,serial=0,pending=null,finish=null,factor=null,provisional=false,busy=false;
+ let reportFailure=defaultFailure;
  function setBusy(value){busy=value;enroll.disabled=value;verify.disabled=value;cancel.disabled=value;}
  function clear(){form.reset();$('owner-mfa-enrollment').hidden=true;$('owner-mfa-qr').removeAttribute('src');$('owner-mfa-secret').textContent='';enroll.hidden=true;$('owner-mfa-code-field').hidden=true;verify.hidden=true;message('');setBusy(false);}
  function choose(id){factor=id;$('owner-mfa-code-field').hidden=false;verify.hidden=false;code.focus();}
@@ -31,7 +33,7 @@
     if(factors.length){choose(factors[0].id);message('أدخل الرمز الحالي من تطبيق المصادقة.');}
     else{enroll.hidden=false;enroll.focus();message('اربط حساب المالك بتطبيق مصادقة لتأكيد العمليات الحساسة.');}
    });
-  }catch(_){if(gen===serial&&current()){const node=$('owner-message');node.className='owner-message error';node.textContent='تعذّر التحقق من المصادقة الإضافية. حدّث اللوحة وحاول مجددًا.';}return false;}
+  }catch(_){if(gen===serial&&current())reportFailure('تعذّر التحقق من المصادقة الإضافية. حدّث اللوحة وحاول مجددًا.');return false;}
  }
  enroll.onclick=async()=>{
   if(!finish||busy||!current())return;
@@ -71,8 +73,8 @@
  cancel.onclick=()=>{if(!busy)complete(false);};
  dialog.addEventListener('cancel',event=>{event.preventDefault();if(!busy)complete(false);});
  global.OwnerMfa={
-  activate(nextClient,valid){client=nextClient;current=valid;},
+  activate(nextClient,valid,onFailure=defaultFailure){client=nextClient;current=valid;reportFailure=onFailure;},
   ensure(){if(!pending){const request=needVerification();pending=request;void request.finally(()=>{if(pending===request)pending=null;});}return pending;},
-  reset(){complete(false);pending=null;current=()=>false;client=null;},
+  reset(){complete(false);pending=null;current=()=>false;client=null;reportFailure=defaultFailure;},
  };
 })(globalThis);

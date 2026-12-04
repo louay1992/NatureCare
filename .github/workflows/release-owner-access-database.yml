@@ -1,0 +1,42 @@
+name: Release reviewed owner access database changes
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Roll back a production rehearsal or apply the two approved owner-access migrations
+        required: true
+        type: choice
+        options: [dry-run, apply]
+        default: dry-run
+      source_sha:
+        description: Exact commit SHA selected on main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: naturecare-production-backup
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'louay1992/NatureCare' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - run: npm ci --ignore-scripts
+      - name: Validate and run the production migration transaction
+        env:
+          RELEASE_OPERATION: ${{ inputs.operation }}
+          RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
+          SUPABASE_DB_URL: ${{ secrets.BACKUP_SUPABASE_DB_URL }}
+        run: node scripts/release-owner-access-database.cjs

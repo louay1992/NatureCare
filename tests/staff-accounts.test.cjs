@@ -6,11 +6,12 @@ test('managed staff identities, coverage, team selection and pricing',async()=>{
  const {PGlite}=await import('@electric-sql/pglite'), db=new PGlite();
  const one=async(sql,args)=>Object.values((await db.query(sql,args)).rows[0])[0];
  const admin=userId('admin@test');
+ const owner=userId('owner@test');
  const as=async(uid,email='staff@test')=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claims',$1,false)",[claims(email,uid)]);};
  const prepare=(i,role,opts={})=>one('select staff_prepare($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',
   [id(i),role,'Staff '+i,'0900000'+String(i).padStart(3,'0'),opts.province||null,opts.team||null,opts.warehouse||null,opts.areas||[],opts.margin??null,opts.name||null,opts.code||null,opts.previous||null,opts.manager||null,opts.deputy||null]);
  const activate=async(i,role,email)=>{
-   await db.exec('reset role');
+   await db.exec("reset role; select set_config('request.jwt.claims','{}',false)");
    await db.query('insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),$3)',[id(i+100),email,{nc_staff_request:id(i),sales_role:role}]);
    await seedSession(db,id(i+100));
  };
@@ -51,6 +52,33 @@ test('managed staff identities, coverage, team selection and pricing',async()=>{
   assert.equal(dir.accounts.find(a=>a.id===id(111)).role,'deputy');
   assert.equal(dir.teams[0].manager_id,id(110));
   assert.equal(dir.teams[0].default_margin,8);
+
+  await db.exec('reset role');
+  await seedAccount(db,'owner@test');
+  await db.query('insert into subscription_owners(user_id) values($1)',[owner]);
+  const order=id(201);
+  await db.query("insert into orders(id,customer_name,customer_phone,captain_id,status) values($1,'Customer','555123',$2,'assigned')",[order,firstCaptain]);
+  await as(owner,'owner@test');
+  const newAccount=await prepare(19,'deputy');
+  await activate(19,'deputy',newAccount.email);
+  assert.equal(await one('select created_by from naturecare_private.staff_accounts where user_id=$1',[id(119)]),owner);
+  await as(owner,'owner@test');
+  assert.deepEqual(await prepare(19,'deputy'),{created:true});
+  await one('select set_order_note($1,$2)',[order,'Owner update']);
+  await one("select set_order_status($1,'in_delivery')",[order]);
+  await db.exec('reset role');
+  assert.deepEqual((await db.query('select audience,kind from notifications where order_id=$1 order by kind',[order])).rows,[
+   {audience:'captain',kind:'admin_note'},
+   {audience:'captain',kind:'status'},
+  ]);
+  await as(owner,'owner@test');
+  const delayed=await prepare(20,'deputy');
+  await db.exec('reset role; update owner_private.runtime_state set maintenance=true where id');
+  await assert.rejects(activate(20,'deputy',delayed.email),/مطابقة/);
+  await db.exec('update owner_private.runtime_state set maintenance=false where id');
+  await db.query('update subscription_owners set active=false where user_id=$1',[owner]);
+  await assert.rejects(activate(20,'deputy',delayed.email),/مطابقة/);
+  assert.equal(await one('select count(*)::int from auth.users where id=$1',[id(120)]),0);
  }finally{await db.close();}
 });
 test('Syrian phones and per-role editor fields',async()=>{
