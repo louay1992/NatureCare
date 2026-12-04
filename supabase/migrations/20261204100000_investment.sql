@@ -205,7 +205,7 @@ revoke all on function naturecare_private.invest_notify(uuid, text, text, text) 
 create function public.invest_home() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare me uuid := public.current_business_auth_id(); s naturecare_private.invest_settings; a naturecare_private.staff_accounts;
-  r text; base jsonb;
+  r text; base jsonb; w jsonb;
 begin
   select * into a from naturecare_private.staff_accounts where user_id = me;
   if a.user_id is null or a.role not in ('marketer','supervisor','manager','deputy') then
@@ -217,7 +217,18 @@ begin
     'reason', case when r is not null then null when a.role = 'marketer' then 'يتاح الاستثمار بعد تفعيل عضويتك في الفريق.'
       else 'الاستثمار متاح للمسوّقات والمشرفات المفعّلات فقط.' end,
     'role', a.role, 'currency', naturecare_private.currency_label());
-  if not s.enabled then return base; end if;
+  if not s.enabled then
+    -- New money is stopped, but whoever still has money or open requests here keeps reading it and moving it back.
+    w := naturecare_private.invest_wallet_json(me);
+    if coalesce((w ->> 'available')::numeric, 0) = 0 and coalesce((w ->> 'held')::numeric, 0) = 0
+      and coalesce((w ->> 'active_principal')::numeric, 0) = 0 and coalesce((w ->> 'pending_deposit_count')::int, 0) = 0 then
+      return base;
+    end if;
+    return base || jsonb_build_object('stopped', true,
+      'features', jsonb_build_object('selected', false, 'collective', false, 'baskets', false, 'transfers', s.transfers_enabled,
+        'cash_deposit', false, 'shamcash', false),
+      'wallet', w, 'financial', jsonb_build_object('available', naturecare_private.ledger_balance(me)), 'as_of', now());
+  end if;
   return base || jsonb_build_object(
     'features', jsonb_build_object('selected', s.selected_enabled, 'collective', s.collective_enabled, 'baskets', s.baskets_enabled,
       'transfers', s.transfers_enabled, 'cash_deposit', s.cash_deposit_enabled,

@@ -296,7 +296,12 @@ const variants = {
       await sheet.getByTestId("invest-difference-reason").fill("دفعت 170 ألفاً وتكمل الباقي لاحقاً");
       await sheet.getByTestId("invest-difference").scrollIntoViewIfNeeded();
       await shot("14-difference-with-reason"); await fits("difference");
-      if (v.full) { await sheet.getByTestId("invest-received-input").fill("0"); await shot("15-amount-error"); await sheet.getByTestId("invest-received-input").fill("170000"); }
+      if (v.full) { await sheet.getByTestId("invest-received-input").fill("0"); await shot("15-amount-error");
+        // Above the request: stopped in the field, before anything is sent. Settled (the field left) before the shot.
+        await sheet.getByTestId("invest-received-input").fill("250000"); await sheet.getByTestId("invest-received-input").blur();
+        await sheet.getByTestId("invest-reset-more").waitFor(); await sheet.getByTestId("invest-amount-error").scrollIntoViewIfNeeded(); await page.waitForTimeout(350);
+        await shot("15b-above-request");
+        await sheet.getByTestId("invest-received-input").fill("170000"); }
       await hold();
       await sheet.getByTestId("invest-receipt").waitFor();
       await shot("16-receipt-difference", 900);
@@ -346,7 +351,7 @@ const variants = {
       await inv.getByTestId("invest-done-20").click();
       await sheet.getByTestId("invest-receipt-reversed").waitFor();
       await shot("25-receipt-reversed");
-      await sheet.getByRole("button", { name: "رجوع إلى الإيداعات", exact: true }).click();
+      await sheet.getByRole("button", { name: "رجوع", exact: true }).click();
       await sheet.waitFor({ state: "detached" });
       if (v.full) {
         await inv.getByTestId("invest-done-18").click();

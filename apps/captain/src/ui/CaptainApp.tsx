@@ -520,6 +520,7 @@ function AppContent() {
   // The preferences hold a draft: leaving them with changes not applied asks first (see Preferences.tsx). Every way
   // to another screen goes through it, the header bell's notifications included.
   const prefsGuard = useRef<((proceed: () => void) => boolean) | null>(null);
+  const investBusy = useRef(false);
   const openPeer = (kind?: "cash" | "stock", id?: string, requestId?: string) => {
     // The bell's panel closes first, so the question shows on the preferences.
     setOverlay(null);
@@ -549,6 +550,8 @@ function AppContent() {
     setScreen(to);
   };
   const navigate = (to: Screen) => {
+    // A deposit confirmation is on its way to the server: he stays on its screen until the answer (its receipt) shows.
+    if (investBusy.current && screen === "invest-deposits" && to !== "invest-deposits") { show("انتظر لحظة: يُسجَّل الإيداع الآن وسيظهر وصله هنا."); return; }
     if (screen === "preferences" && to !== "preferences" && prefsGuard.current?.(() => go(to))) return;
     go(to);
   };
@@ -1753,6 +1756,8 @@ function AppContent() {
           onBack={() => navigate(investBack)}
           onOpenAccount={() => navigate("account")}
           onChanged={() => void model.refresh().catch(() => {})}
+          onBusy={(busy) => { investBusy.current = busy; }}
+          onNotice={(text, error) => show(text, error)}
         />
       );
     } else if (screen === "profits") {

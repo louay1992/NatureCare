@@ -21,6 +21,11 @@ const ATTENTION = {
   sales_review: ['sales', {attribution: 'review'}], uncovered_products: ['coverage', null], disputed_links: ['sales', {link_status: 'disputed'}],
 };
 const STALE = 'تغيّر هذا السجل على الخادم منذ فتحته. هذه حالته الآن: راجعها ثم قرّر من جديد.';
+// No answer reached the console (network, gateway): for a read it is a plain failure; for a write the outcome is unknown.
+const OFFLINE = 'تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.';
+const UNKNOWN_SAME = 'لم يصل جواب الخادم، فلا يُعرف إن نُفّذ الإجراء. أعد المحاولة: يُرسل الطلب نفسه برقمه نفسه، فلا يُنفَّذ مرتين.';
+const UNKNOWN_REVISION = 'لم يصل جواب الخادم، فلا يُعرف إن حُفظ التعديل. أعد المحاولة: إن كان قد حُفظ فسيجيب الخادم بأن السجل تغيّر وتُعرض حالته.';
+const HELD = 'طلب سابق من هذه النافذة لم يُعرف مصيره بعد. أعد إرساله كما هو أولاً، أو أغلق النافذة وافتح السجل من جديد لترى حالته.';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced';
 
 export function investController(ctx) {
@@ -33,9 +38,11 @@ export function investController(ctx) {
   async function call(name, args = {}) {
     const r = await backend.client.rpc(name, args);
     if (!r.error) return r.data;
-    const code = String(r.error.code || ''), missing = ['PGRST202', '42883'].includes(code) || /could not find the function/i.test(r.error.message || '');
-    const e = Error(missing ? 'قسم الاستثمار غير مثبّت على هذا الخادم بعد.' : r.error.message || 'تعذّر تنفيذ العملية.');
-    e.code = code; e.missing = missing; e.stale = code === 'NC409';
+    const code = String(r.error.code || ''), raw = r.error.message || '', missing = ['PGRST202', '42883'].includes(code) || /could not find the function/i.test(raw);
+    // A refusal by the server always carries an SQLSTATE; an error without one never reached a decision.
+    const unknown = !missing && (!code || /failed to fetch|networkerror|load failed|timed? ?out|abort/i.test(raw));
+    const e = Error(missing ? 'قسم الاستثمار غير مثبّت على هذا الخادم بعد.' : unknown ? OFFLINE : raw || 'تعذّر تنفيذ العملية.');
+    e.code = code; e.missing = missing; e.stale = code === 'NC409'; e.unknown = unknown;
     throw e;
   }
 
@@ -44,9 +51,24 @@ export function investController(ctx) {
     if (state.route !== 'investments') return;
     const active = document.activeElement, key = active?.dataset?.invFilter, start = key && active.type === 'search' ? active.selectionStart : null;
     const setting = !key && active?.name && active.closest?.('#inv-settings-form') ? active.name : null;
+    // A tab, a filter segment, a pager or a row button that was focused is focused again after the repaint.
+    const again = !key && !setting && active?.closest?.('.inv') ? active.id ? '#' + CSS.escape(active.id)
+      : active.dataset?.action ? `.inv [data-action="${CSS.escape(active.dataset.action)}"][data-value="${CSS.escape(active.dataset.value || '')}"]` : '' : '';
     ctx.render();
+    if (again) document.querySelector(again)?.focus({preventScroll: true});
     if (key) { const el = document.querySelector(`[data-inv-filter="${key}"]`); el?.focus({preventScroll: true}); if (start != null) el?.setSelectionRange?.(start, start); }
     else if (setting) document.querySelector(`#inv-settings-form [name="${setting}"]:not([type=radio]),#inv-settings-form [name="${setting}"]:checked`)?.focus({preventScroll: true});
+  }
+  // The strip of destinations: which edges hide tabs (for the fades and the two arrows), and where it was scrolled.
+  let stripAt = 0;
+  function edges(track) {
+    const nav = track.closest('.inv-nav'), max = track.scrollWidth - track.clientWidth, at = Math.abs(track.scrollLeft);
+    nav.classList.toggle('more-start', max > 1 && at > 2); nav.classList.toggle('more-end', max > 1 && at < max - 2);
+  }
+  function strip(way) {
+    const track = document.querySelector('.inv-nav-track'); if (!track) return;
+    // In an RTL strip «next» is towards the left: a negative scroll offset.
+    track.scrollBy({left: (way === 'next' ? -1 : 1) * Math.max(160, track.clientWidth * .6), behavior: reduced() ? 'auto' : 'smooth'});
   }
   // Called by the console after each repaint of this route: one-shot motion flags, and totals that changed roll from
   // the figure that was on screen to the server's new figure, ending exactly on it.
@@ -55,7 +77,17 @@ export function investController(ctx) {
     for (const key of Object.keys(LISTS)) st[key].arrive = false;
     // The chosen destination sits mid-strip, so its neighbours show on both sides and nothing hides under the edge fade.
     const track = root.querySelector('.inv-nav-track'), chosen = track?.querySelector('[aria-selected="true"]');
-    if (chosen && track.scrollWidth > track.clientWidth) { const t = track.getBoundingClientRect(), c = chosen.getBoundingClientRect(); track.scrollLeft += c.left + c.width / 2 - (t.left + t.width / 2); }
+    if (track) {
+      if (track.scrollWidth > track.clientWidth + 1) {
+        track.scrollLeft = stripAt;
+        const t = track.getBoundingClientRect(), c = chosen?.getBoundingClientRect();
+        // The strip moves only when the chosen tab is cut by an edge, and then just enough to show it with a neighbour.
+        if (c && c.left < t.left + 40) track.scrollLeft += c.left - t.left - 56; else if (c && c.right > t.right - 40) track.scrollLeft += c.right - t.right + 56;
+        stripAt = track.scrollLeft;
+      } else stripAt = 0;
+      edges(track);
+      if (!track.dataset.invStrip) { track.dataset.invStrip = '1'; track.addEventListener('scroll', () => { stripAt = track.scrollLeft; edges(track); }, {passive: true}); }
+    }
     for (const el of root.querySelectorAll('[data-inv-roll]')) {
       const key = el.dataset.invRoll, to = Number(el.dataset.invValue), from = shown.get(key);
       shown.set(key, to);
@@ -195,25 +227,65 @@ export function investController(ctx) {
   }
 
   // ---- writing -------------------------------------------------------------------------------------------------
-  const showError = (form, message) => { const p = form.querySelector('[data-inv-error]'); if (p) { p.textContent = message; p.focus({preventScroll: true}); } else ctx.notify(message); };
-  // The UUID of one intent: made when the form was drawn, repeated as it is after a lost reply, and replaced only
-  // when the administrator changed what is being sent (a different intent).
-  function intent(form, payload) {
-    const sent = JSON.stringify(payload);
-    if (!form.dataset.request || (form.dataset.sent && form.dataset.sent !== sent)) form.dataset.request = crypto.randomUUID();
-    form.dataset.sent = sent;
-    return form.dataset.request;
+  // The message is brought into view: in a long form it sits far below the field that was just edited.
+  const showError = (form, message) => {
+    const p = form.querySelector('[data-inv-error]');
+    if (!p) return void (message && ctx.notify(message));
+    p.textContent = message;
+    if (message) { p.scrollIntoView({block: 'center'}); p.focus({preventScroll: true}); }
+  };
+  // The UUID of one intent lives here, not on the form: redrawing a form or reopening a sheet never makes a second
+  // UUID for the same intent. It is repeated unchanged after a lost reply, replaced only when what is being sent
+  // changed (a different intent), and forgotten only when the server answered (accepted or refused).
+  const intents = new Map();
+  function intent(key, payload) {
+    const sent = JSON.stringify(payload), had = intents.get(key);
+    if (had?.sent === sent) return had.id;
+    const made = {id: crypto.randomUUID(), sent, payload};
+    intents.set(key, made);
+    return made.id;
   }
-  async function run(form, job) {
+  const answered = (key, r) => { if (r && !r.error?.unknown) intents.delete(key); return r; };
+  // One send at a time. The form is locked before anything is awaited (the access check is two calls), so a second
+  // Enter or click finds it busy. `same`: the call carries a request UUID, so repeating it is safe.
+  async function run(form, job, same = true) {
     if (ctx.isBusy()) return null;
-    const submit = form.querySelector('[type=submit]'), label = submit?.innerHTML, controls = [...form.querySelectorAll('input,select,textarea,button')].filter(c => !c.disabled);
+    const submit = [...form.querySelectorAll('[type=submit]')].find(b => !b.closest('[hidden]')), label = submit?.innerHTML, controls = [...form.querySelectorAll('input,select,textarea,button')].filter(c => !c.disabled);
+    ctx.setBusy(true); form.setAttribute('aria-busy', 'true'); form.dataset.held = '1'; controls.forEach(c => { c.disabled = true; });
     showError(form, '');
-    if (!await ctx.verifyAccess()) return null;
-    ctx.setBusy(true); form.setAttribute('aria-busy', 'true'); controls.forEach(c => { c.disabled = true; });
     if (submit) submit.innerHTML = '<svg class="icon inv-wait" aria-hidden="true"><use href="/console-assets/icons.svg#leaf"></use></svg><span>جارٍ التنفيذ…</span>';
-    const restore = () => { if (!form.isConnected) return; form.removeAttribute('aria-busy'); controls.forEach(c => { c.disabled = false; }); if (submit) submit.innerHTML = label; };
+    const restore = () => { ctx.setBusy(false); if (!form.isConnected) return; form.removeAttribute('aria-busy'); controls.forEach(c => { c.disabled = false; }); if (submit) submit.innerHTML = label; };
+    try { if (!await ctx.verifyAccess()) { restore(); delete form.dataset.held; return null; } }
+    catch (e) { restore(); delete form.dataset.held; showError(form, e.message || 'تعذّر التحقق من صلاحية الدخول. أعد المحاولة.'); return null; }
     try { const out = await job(); ctx.setBusy(false); return {out}; }
-    catch (e) { ctx.setBusy(false); restore(); return {error: e}; }
+    catch (e) {
+      restore();
+      // A lost reply keeps the form as it is (never redrawn): the same request can only be sent again.
+      if (e.unknown) e.message = same ? UNKNOWN_SAME : UNKNOWN_REVISION; else delete form.dataset.held;
+      return {error: e};
+    }
+  }
+  // Money-moving and irreversible actions take a second step inside their form: the fields are locked and what will
+  // be written is restated from the server's row. Returns true when the administrator is confirming that same content.
+  function confirmed(form, payload, step) {
+    const sent = JSON.stringify(payload);
+    if (form.dataset.confirm === sent && form.querySelector('.inv-confirm')) return true;
+    form.querySelector('.inv-confirm')?.remove();
+    const foot = form.querySelector('.inv-form-foot');
+    for (const c of form.querySelectorAll('input,select,textarea')) if (!c.disabled) { c.disabled = true; c.dataset.invLocked = '1'; }
+    foot.hidden = true; foot.insertAdjacentHTML('beforebegin', sheets.confirmBox(step));
+    form.dataset.confirm = sent;
+    const box = form.querySelector('.inv-confirm');
+    box.scrollIntoView({block: 'center'});
+    (box.querySelector('[data-inv-ack]') || box.querySelector('[type=submit]')).focus({preventScroll: true});
+    return false;
+  }
+  function unconfirm(form) {
+    if (!form || form.dataset.held) return;
+    form.querySelector('.inv-confirm')?.remove(); delete form.dataset.confirm;
+    for (const c of form.querySelectorAll('[data-inv-locked]')) { c.disabled = false; delete c.dataset.invLocked; }
+    const foot = form.querySelector('.inv-form-foot'); if (foot) foot.hidden = false;
+    form.querySelector('input:not([type=radio]),textarea,select')?.focus({preventScroll: true});
   }
   const receipt = (title, lines, text) => ctx.openSheet(sheets.receiptSheet(title, lines, text));
   async function finish(done, key, changed) {

@@ -95,7 +95,8 @@ function usePress() {
   const motion = useMotion();
   const scale = useAnimatedValue(1);
   const to = (value: number, ms: number) => Animated.timing(scale, { toValue: value, duration: ms, easing: ease.out, useNativeDriver: native }).start();
-  return { scale, onPressIn: () => { if (motion) to(0.98, duration.press); }, onPressOut: () => to(1, duration.feedback) };
+  // With reduced motion nothing scales: the pressed card dims instead, so a touch is still answered.
+  return { scale, dim: (pressed: boolean) => (!motion && pressed ? 0.7 : 1), onPressIn: () => { if (motion) to(0.98, duration.press); }, onPressOut: () => to(1, duration.feedback) };
 }
 
 /** True while the app is in front: a waiting loop never runs behind a locked screen or another app. */
@@ -452,11 +453,13 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
   const counts = meta?.counts ?? null;
   const custody = shown ?? meta?.custody ?? 0;
   const status = counts
-    ? (total != null && counts.open > 0 ? `المطلوب استلامه ${money(total, currency)}\n` : "") + `${counts.done}${NBSP}منتهية`
+    // One fact per line: the finished count lives on its tab, so nothing here is cut on a narrow phone.
+    ? (total != null && counts.open > 0 ? `المطلوب استلامه\n${money(total, currency)}` : counts.open > 0 ? "اسحب للأسفل أو اضغط «تحديث»" : "لا نقد بانتظار استلامك")
     : "جارٍ جلب الإيداعات…";
   return (
     <View ref={root} collapsable={false} style={{ flex: 1 }} testID="invest-deposits-screen">
       {/* Only a pull holds the list down under the refresh indicator; the band's button turns its own arrows instead. */}
+      <View style={{ flex: 1 }} importantForAccessibility={openId ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={!!openId}>
       <PullRefresh refreshing={pulling} onRefresh={() => { setPulling(true); void refresh().finally(() => { if (mounted.current) setPulling(false); }); }}>
         <ScrollView contentContainerStyle={[s.content, { gap: 14, paddingBottom: 104 }]} keyboardShouldPersistTaps="handled">
           <View style={[s.row, { gap: 10, alignItems: "flex-start" }]}>
@@ -473,7 +476,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
 
           {!unavailable && !(first && loadError && !meta) && (
             <Summary counts={counts} status={status} refreshing={refreshing} disabled={busy}
-              failure={loadError && meta ? { network: loadError.network, at: loadedAt } : null} onRefresh={() => void refresh()} />
+              failure={loadError && meta && !first ? { network: loadError.network, at: loadedAt } : null} onRefresh={() => void refresh()} />
           )}
 
           {readonly && !unavailable && (
@@ -531,7 +534,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
                     </FadeIn>
                   )}
                   {spacer != null && tab === "open" && (
-                    <Animated.View pointerEvents="none" style={{ height: room.interpolate({ inputRange: [0, 1], outputRange: [0, spacer] }) }} />
+                    <Animated.View pointerEvents="none" style={{ height: room.interpolate({ inputRange: [0, 1], outputRange: [0, spacer] }), marginTop: room.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] }) }} />
                   )}
                   {!!page && page.rows.length < page.total && (
                     <Button testID="invest-more" label={more ? "جارٍ التحميل…" : "عرض المزيد"} outline disabled={more}
@@ -543,6 +546,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
           )}
         </ScrollView>
       </PullRefresh>
+      </View>
 
       {!!flyer && (
         <Animated.View testID="invest-flyer" pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
@@ -573,6 +577,8 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
           changed={changed}
           receipt={receipt}
           fresh={fresh}
+          entered={entered}
+          sent={draft.current?.action === "confirm" ? draft.current.received : null}
           declined={declined}
           m={m}
           closeRef={closeSheet}
@@ -634,10 +640,10 @@ function Summary({ counts, status, refreshing, disabled, failure, onRefresh }: {
       <View style={{ height: 1, backgroundColor: "rgba(255,255,255,.14)" }} />
       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, height: statusHeight }}>
         {failure ? (
-          <View testID="invest-refresh-error" accessible accessibilityRole="alert" style={{ flex: 1, flexDirection: "row-reverse", alignItems: "flex-start", gap: 6 }}>
+          <View testID="invest-refresh-error" accessible accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ flex: 1, flexDirection: "row-reverse", alignItems: "flex-start", gap: 6 }}>
             <View style={{ paddingTop: 3 }}><Icon name="info" size={16} color={colors.accent} /></View>
             <Text numberOfLines={2} style={{ flex: 1, color: colors.accent, fontSize: 13, lineHeight: 22, fontWeight: "700" }}>
-              {(failure.network ? "تعذّر التحديث دون اتصال" : "تعذّر التحديث") + (failure.at ? `\nآخر تحديث ${clock(failure.at)}` : "")}
+              {(failure.network ? "لا اتصال: لم تُحدَّث" : "تعذّر التحديث") + (failure.at ? `\nآخر تحديث ${clock(failure.at)}` : "")}
             </Text>
           </View>
         ) : (
@@ -702,7 +708,7 @@ function TaskCard({ task, currency, density, contacts, onOpen, amountRef }: {
           onPressIn={press.onPressIn}
           onPressOut={press.onPressOut}
           onPress={onOpen}
-          style={{ gap: dense ? 8 : roomy ? 12 : 10 }}
+          style={({ pressed }) => ({ gap: dense ? 8 : roomy ? 12 : 10, opacity: press.dim(pressed) })}
         >
           <View style={[s.row, { alignItems: "flex-start", gap: 12 }]}>
             <DepositMark size={dense ? 40 : roomy ? 56 : 48} tone={look.tone} />
@@ -778,7 +784,7 @@ function DoneRow({ row, currency, m, onOpen }: { row: InvestDepositRow; currency
   return (
     <Animated.View style={{ transform: [{ scale: press.scale }] }}>
       <Pressable testID={"invest-done-" + row.deposit_no} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={r ? "يفتح وصل الاستلام" : "يفتح تفاصيل الطلب"}
-        onPressIn={press.onPressIn} onPressOut={press.onPressOut} onPress={onOpen} style={[s.card, { padding: 14 }]}>
+        onPressIn={press.onPressIn} onPressOut={press.onPressOut} onPress={onOpen} style={({ pressed }) => [s.card, { padding: 14, opacity: press.dim(pressed) }]}>
         <View style={[s.row, { gap: 12, alignItems: "flex-start" }]}>
           <DepositMark size={40} tone={look.tone} icon={confirmed && !reversed ? "walletin" : look.icon} />
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -789,7 +795,7 @@ function DoneRow({ row, currency, m, onOpen }: { row: InvestDepositRow; currency
                 {confirmed && row.received != null ? (reversed ? money(row.received, currency) : plus(money(row.received, currency))) : money(row.amount, currency)}
               </Text>
             </View>
-            <Text numberOfLines={1} style={[s.muted, { fontSize: 12, lineHeight: 20 }]}>
+            <Text numberOfLines={2} style={[s.muted, { fontSize: 12, lineHeight: 20 }]}>
               {iso(row.reference)} · {look.label}{confirmed && row.confirmed_at ? " · " + date(row.confirmed_at) : ""}
             </Text>
             {r && (
@@ -831,7 +837,7 @@ function LoadFailure({ network, message, busy, onRetry }: { network: boolean; me
 
 /** A refused or unanswered confirmation: what happened and what it means (its one action sits in the footer's action
  *  slot below it). The icon pulses once; names and words never move. */
-function RefusalNote({ refusal, changed }: { refusal: DepositRefusal; changed: string[] }) {
+function RefusalNote({ refusal, changed, focusRef }: { refusal: DepositRefusal; changed: string[]; focusRef?: React.Ref<any> }) {
   const { colors } = useTheme();
   const motion = useMotion();
   const pulse = useAnimatedValue(1);
@@ -853,7 +859,7 @@ function RefusalNote({ refusal, changed }: { refusal: DepositRefusal; changed: s
         <Animated.View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ paddingTop: 4, transform: [{ scale: pulse }] }}>
           <Icon name={warn ? "info" : "xc"} size={20} color={t.ink} />
         </Animated.View>
-        <View accessible accessibilityRole="alert" style={{ flex: 1, gap: 2 }}>
+        <View ref={focusRef} accessible accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontWeight: "700", color: t.ink }}>{refusal.title}</Text>
           {refusal.kind === "stale" && refusal.retry === "review" && (
             <Text testID="invest-changed-fields" style={{ fontWeight: "700", color: colors.text, fontSize: 14, lineHeight: 23 }}>
@@ -884,12 +890,16 @@ function Section({ title, flag, onY, children }: { title: string; flag?: boolean
 const fieldSection: Record<string, "who" | "amount"> = { name: "who", phone: "who", area: "who", note: "who", amount: "amount" };
 
 function DepositSheet({
-  task, currency, prefs, readonly, busy, step, amount, reason, why, refusal, refusalKey, changed, receipt, fresh, declined, m, closeRef,
+  task, currency, prefs, readonly, busy, step, amount, reason, why, refusal, refusalKey, changed, receipt, fresh, entered, sent, declined, m, closeRef,
   onClose, onAmount, onReason, onWhy, onStep, onConfirm, onDecline, onResend, onReviewed, onRecheck,
 }: {
   task: InvestDepositRow; currency: string; prefs: Preferences; readonly: boolean; busy: boolean; step: "review" | "decline";
   amount: string; reason: string; why: string; refusal: DepositRefusal | null; refusalKey: number; changed: string[];
   receipt: InvestDepositReceipt | null; fresh: boolean; declined: InvestDepositRow | null; m: (n: number) => string;
+  /** What he typed, when the receipt the server kept carries another amount. */
+  entered: number | null;
+  /** The amount of the confirmation whose answer was lost (what «إعادة الإرسال» sends again). */
+  sent: number | null;
   closeRef: React.MutableRefObject<(() => void) | null>; onClose: () => void; onAmount: (text: string) => void; onReason: (text: string) => void;
   onWhy: (text: string) => void; onStep: (step: "review" | "decline") => void; onConfirm: (received: number, reason: string | null) => void;
   onDecline: (reason: string) => void; onResend: () => void; onReviewed: () => void; onRecheck: () => void;
@@ -939,6 +949,15 @@ function DepositSheet({
   // The sheet stays and its content changes (the request, the decline step, the receipt): each starts from its top.
   const view = receipt ? "receipt" : declined ? "declined" : step;
   useEffect(() => { scroll.current?.scrollTo?.({ y: 0, animated: false }); }, [view]);
+  // …and the screen reader is taken to its first words (the receipt's title, the notice of a refusal), so a blind
+  // captain is not left on a button that is no longer there.
+  const lead = useRef<any>(null);
+  const shownOnce = useRef(false);
+  useEffect(() => {
+    if (!shownOnce.current) { shownOnce.current = true; return; }
+    const node = lead.current;
+    if (node && native) { try { AccessibilityInfo.sendAccessibilityEvent(node, "focus"); } catch { /* not attached yet */ } }
+  }, [view, refusalKey]);
   const back = (testID?: string) => <Button testID={testID} label="رجوع إلى الإيداعات" outline disabled={busy} onPress={close} />;
 
   // ───── The receipt: recorded just now (fresh) or opened again from «المنتهية» ─────
@@ -948,7 +967,7 @@ function DepositSheet({
         footer={
           <FadeIn key="receipt">
             <View style={{ flexDirection: largeText ? "column" : "row-reverse", gap: 10 }}>
-              <View style={largeText ? undefined : { flex: 1 }}><Button testID="invest-done" label={fresh ? "تم" : "رجوع إلى الإيداعات"} outline={!fresh} onPress={close} /></View>
+              <View style={largeText ? undefined : { flex: 1 }}><Button testID="invest-done" label={fresh ? "تم" : "رجوع"} outline={!fresh} onPress={close} /></View>
               <View style={largeText ? undefined : { flex: 1 }}>
                 <Button testID="invest-share" outline label="مشاركة" icon="share" onPress={() => void Share.share({ message: receiptShareText(receipt) }).catch(() => {})} />
               </View>
@@ -956,7 +975,7 @@ function DepositSheet({
           </FadeIn>
         }>
         <FadeIn key="receipt" testID="invest-received" rise>
-          <ReceiptTicket r={receipt} currency={currency} m={m} stamp={fresh} />
+          <ReceiptTicket r={receipt} currency={currency} m={m} stamp={fresh} entered={entered} headRef={lead} />
         </FadeIn>
       </Sheet>
     );
@@ -969,7 +988,7 @@ function DepositSheet({
         <FadeIn key="declined" testID="invest-declined" rise>
           <View style={{ alignItems: "center", gap: 10, paddingVertical: 12 }}>
             <DepositMark size={64} tone="warning" icon="xc" />
-            <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 20, lineHeight: 32, textAlign: "center" }}>سُجّل تعذّر الاستلام</Text>
+            <View ref={lead} collapsable={false} accessible accessibilityRole="header"><Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 32, textAlign: "center" }}>سُجّل تعذّر الاستلام</Text></View>
             <Text style={{ textAlign: "center", fontWeight: "700" }}>{declined.name} · {money(declined.amount, currency)}</Text>
             {!!declined.decline_reason && <Text style={{ textAlign: "center" }}>السبب: «{declined.decline_reason}»</Text>}
             <Text style={[s.muted, { textAlign: "center" }]}>لم يُستلم أي مبلغ: لم تتغيّر عهدتك ولا محفظتها. يظهر السبب لصاحبة الطلب وللإدارة.</Text>
@@ -984,7 +1003,7 @@ function DepositSheet({
       <Sheet testID="invest-sheet" title="تعذّر الاستلام" onClose={onClose} closeRef={closeRef} closeDisabled={busy} holdHeight steady scrollRef={scroll}
         footer={
           <View style={{ gap: 10 }}>
-            {!!refusal && <FadeIn key={refusalKey}><RefusalNote refusal={refusal} changed={changed} /></FadeIn>}
+            {!!refusal && <FadeIn key={refusalKey}><RefusalNote refusal={refusal} changed={changed} focusRef={lead} /></FadeIn>}
             {!refusal && (
               <View style={{ minHeight: hintHeight / 2, justifyContent: "center" }}>
                 <Text testID="invest-decline-hint" numberOfLines={1} style={[s.muted, { textAlign: "center" }]}>
@@ -1006,7 +1025,7 @@ function DepositSheet({
             <View style={[s.row, { alignItems: "flex-start", gap: 12 }]}>
               <DepositMark size={48} tone="warning" icon="xc" />
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Text style={{ fontWeight: "700", fontSize: 17, lineHeight: 29 }}>{task.name}</Text>
+                <View ref={refusal ? undefined : lead} collapsable={false} accessible><Text style={{ fontWeight: "700", fontSize: 17, lineHeight: 29 }}>{task.name}</Text></View>
                 <Text style={[s.muted, { fontSize: 12, lineHeight: 20 }]}>{iso(task.reference)} · {money(task.amount, currency)}</Text>
               </View>
             </View>
@@ -1018,8 +1037,10 @@ function DepositSheet({
                   return (
                     <Pressable key={text} accessibilityRole="radio" accessibilityLabel={text} aria-checked={on} accessibilityState={{ checked: on, disabled: busy || locked }}
                       disabled={busy || locked} onPress={() => onWhy(text)}
-                      style={({ pressed }) => [s.chip, { backgroundColor: on ? colors.navy : colors.card, borderColor: on ? colors.navy : colors.border, opacity: pressed ? 0.75 : 1 }]}>
-                      <Text style={{ fontSize: 14, lineHeight: 24, fontWeight: "700", color: on ? "#fff" : colors.text }}>{text}</Text>
+                      style={({ pressed }) => [s.chip, { minHeight: 48, flexDirection: "row-reverse", alignItems: "center", gap: 6, borderWidth: on ? 2 : 1,
+                        backgroundColor: on ? colors.soft : colors.card, borderColor: on ? colors.primary : colors.border, opacity: pressed ? 0.75 : 1 }]}>
+                      {on && <Icon name="check" size={16} color={colors.primary} />}
+                      <Text style={{ fontSize: 14, lineHeight: 24, fontWeight: "700", color: on ? colors.primary : colors.text }}>{text}</Text>
                     </Pressable>
                   );
                 })}
@@ -1033,26 +1054,28 @@ function DepositSheet({
     );
 
   // ───── The request: who, how much, what he received, and the confirmation ─────
+  // Cash entering his custody is never confirmed by a plain tap, whatever his delivery preference says.
+  const holdPrefs = prefs.deliveryHold === "tap" ? { ...prefs, deliveryHold: "3" as const } : prefs;
   let slot: React.ReactNode = null;
   if (locked)
-    slot = <WaitButton testID="invest-retry" label="إعادة المحاولة" waitLabel="جارٍ إعادة الإرسال…" icon="refresh" busy={busy} disabled={readonly} onPress={onResend} />;
+    slot = <WaitButton testID="invest-retry" label={sent != null ? `إعادة إرسال ${money(sent, currency)}` : "إعادة المحاولة"} waitLabel="جارٍ إعادة الإرسال…" icon="refresh" busy={busy} disabled={readonly} onPress={onResend} />;
   else if (closedOut) slot = back("invest-refusal-back");
   else if (refusal?.kind === "stale" && refusal.retry === "refresh")
     slot = <Button testID="invest-recheck" label={busy ? "جارٍ التحديث…" : "تحديث الطلب"} icon="refresh" outline disabled={busy} onPress={onRecheck} />;
   // He confirms again only after reading what changed: «راجعت التعديل» puts the notice away and brings the confirm back.
   else if (refusal?.kind === "stale") slot = <Button testID="invest-reviewed" label="راجعت التعديل" icon="check" outline onPress={onReviewed} />;
   else if (waiting)
-    slot = <HoldToConfirm testID="invest-confirm" prefs={prefs} pending={busy} disabled={readonly || !check.ok} icon="walletin" action="تأكيد استلام الإيداع" label="اضغط مطوّلًا لاستلام الإيداع"
+    slot = <HoldToConfirm testID="invest-confirm" prefs={holdPrefs} pending={busy} disabled={readonly || !check.ok} icon="walletin" action="تأكيد استلام الإيداع" label="اضغط مطوّلًا لاستلام الإيداع"
       pendingLabel="جارٍ تسجيل الاستلام…" onConfirm={() => { if (check.ok && check.received != null) onConfirm(check.received, check.reason); }} />;
   const acting = waiting && !!slot && !closedOut;
   const hint = readonly ? "التأكيد يحتاج اتصالاً بالإنترنت."
     : amountBad ? "صحّح المبلغ المستلم ليُفعَّل التأكيد."
     : !check.ok ? check.message
-    : differs ? `أكّد بعد عدّ ما استلمته: ${money(check.received ?? 0, currency)}.`
-    : `أكّد بعد أن تعدّ المبلغ وتستلمه بيدك من ${task.name}.`;
+    : differs ? `يُسجَّل ما استلمته بعد العدّ: ${money(check.received ?? 0, currency)} (أقل من المطلوب).`
+    : `يُسجَّل استلام ${money(check.received ?? 0, currency)} بعد أن تعدّها بيدك.`;
   const footer = (
     <View style={{ gap: 10 }}>
-      {!!refusal && <FadeIn key={refusalKey}><RefusalNote refusal={refusal} changed={changed} /></FadeIn>}
+      {!!refusal && <FadeIn key={refusalKey}><RefusalNote refusal={refusal} changed={changed} focusRef={lead} /></FadeIn>}
       {waiting && !refusal && (
         <View style={{ minHeight: hintHeight, justifyContent: "center" }}>
           <Text testID="invest-hint" numberOfLines={2} accessibilityLiveRegion="polite"
@@ -1074,17 +1097,30 @@ function DepositSheet({
   return (
     <Sheet testID="invest-sheet" title={`إيداع ${iso(task.reference)}`} onClose={onClose} closeRef={closeRef} closeDisabled={busy} holdHeight steady scrollRef={scroll} footer={footer}>
       <View style={[s.row, { alignItems: "flex-start", gap: 14 }]} onLayout={(e) => { ys.current.who = e.nativeEvent.layout.y; }}>
-        <DepositMark size={56} tone={look.tone} icon={task.status === "confirmed" || waiting ? "walletin" : look.icon} />
-        <View style={{ flex: 1, minWidth: 0, gap: 4, alignItems: "flex-end" }}>
+        {/* Large text: the head gives its room to the amounts under it (no mark; the contacts become two icon buttons). */}
+        {!largeText && <DepositMark size={56} tone={look.tone} icon={task.status === "declined" ? look.icon : "walletin"} />}
+        <View style={{ flex: 1, minWidth: 0, gap: largeText ? 0 : 4, alignItems: "flex-end" }}>
           <StatusBadge label={look.label} tone={look.tone} icon={look.icon} />
-          <Text style={[s.heading, { alignSelf: "stretch", fontSize: 19, lineHeight: 31 }]}>{task.name}</Text>
+          <View ref={refusal ? undefined : lead} collapsable={false} accessible style={{ alignSelf: "stretch" }}><Text style={[s.heading, { fontSize: 19, lineHeight: 31 }]}>{task.name}</Text></View>
           <Text style={[s.muted, { alignSelf: "stretch", fontSize: 12, lineHeight: 20 }]}>
             {task.area ? task.area + " · " : ""}طُلب {date(task.created_at)}
           </Text>
           {(flag("name") || flag("phone") || flag("area") || flag("note")) && <StatusBadge label="عُدّل" tone="warning" />}
         </View>
+        {largeText && !!task.phone && waiting && (
+          <View style={[s.row, { gap: 8 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`اتصال بـ${task.name}`} onPress={() => dial(String(task.phone))}
+              style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.soft, opacity: pressed ? 0.65 : 1 })}>
+              <Icon name="phone" size={20} color={colors.primary} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`واتساب ${task.name}`} onPress={() => chat(String(task.phone))}
+              style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.soft, opacity: pressed ? 0.65 : 1 })}>
+              <Icon name="wa" size={20} color={colors.primary} />
+            </Pressable>
+          </View>
+        )}
       </View>
-      {!!task.phone && (
+      {!largeText && !!task.phone && (
         <View style={s.row}>
           <Button style={{ flex: 1 }} label="اتصال" icon="phone" outline disabled={!waiting} onPress={() => dial(String(task.phone))} />
           <Button style={{ flex: 1 }} label="واتساب" icon="wa" outline disabled={!waiting} onPress={() => chat(String(task.phone))} />
@@ -1105,14 +1141,20 @@ function DepositSheet({
               <TextInput testID="invest-received-input" accessibilityLabel="المبلغ المستلم نقداً" accessibilityHint={check.ok ? undefined : check.message}
                 value={amount} editable={!busy && !frozen} keyboardType="decimal-pad" inputMode="decimal" returnKeyType="done" maxLength={15} selectTextOnFocus
                 onFocus={() => setFocused(true)}
-                onBlur={() => { setFocused(false); const n = parseAmount(amount); if (n != null) onAmount(grouped(n)); }}
+                onBlur={() => {
+                  setFocused(false);
+                  const n = parseAmount(amount);
+                  if (n != null) onAmount(grouped(n));
+                  // The difference is said once, when he leaves the field, not on every digit.
+                  if (differs) AccessibilityInfo.announceForAccessibility?.(differenceWords(check.difference, currency));
+                }}
                 onChangeText={onAmount}
                 style={[s.input, { flex: 1, minWidth: 0, fontSize: 20, fontWeight: "700", fontVariant: ["tabular-nums"], outlineStyle: "none", opacity: frozen ? 0.6 : 1 } as object,
                   { borderWidth: focused || differs || amountBad ? 2 : 1, borderColor: amountBad ? colors.red : differs ? colors.warning : focused ? colors.primary : colors.field }]} />
               <Text style={[s.muted, { fontSize: 15 }]}>{currency}</Text>
             </View>
             {amountBad ? (
-              <View testID="invest-amount-error" accessible accessibilityRole="alert" style={[s.row, { gap: 6, alignItems: "flex-start" }]}>
+              <View testID="invest-amount-error" accessible accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[s.row, { gap: 6, alignItems: "flex-start" }]}>
                 <View style={{ paddingTop: 3 }}><Icon name="info" size={16} color={colors.red} /></View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={{ fontSize: 14, lineHeight: 23, color: colors.red }}>{check.message}</Text>
@@ -1136,7 +1178,7 @@ function DepositSheet({
                 <View style={{ backgroundColor: colors.warningFill, borderRadius: 16, padding: 12, gap: 8 }}>
                   <View style={[s.row, { gap: 8, alignItems: "flex-start" }]}>
                     <View style={{ paddingTop: 3 }}><Icon name="info" size={18} color={colors.warning} /></View>
-                    <View style={{ flex: 1, gap: 2 }} accessible accessibilityLiveRegion="polite">
+                    <View style={{ flex: 1, gap: 2 }} accessible>
                       <Text testID="invest-difference-words" style={{ fontWeight: "700", color: colors.warning }}>{differenceWords(check.difference, currency)}</Text>
                       <Text style={{ fontSize: 14, lineHeight: 23 }}>يُضاف إلى محفظتها ما استلمته فعلاً: {money(check.received ?? 0, currency)}.</Text>
                     </View>
@@ -1190,7 +1232,7 @@ function DepositSheet({
         </View>
       ) : (
         <View testID="invest-cancelled-note" style={[s.row, { alignItems: "flex-start", backgroundColor: colors.soft, borderRadius: 14, padding: 12, gap: 8 }]}>
-          <View style={{ paddingTop: 3 }}><Icon name="x" size={18} color={colors.muted} /></View>
+          <View style={{ paddingTop: 3 }}><Icon name="info" size={18} color={colors.muted} /></View>
           <Text style={{ flex: 1, fontSize: 14, lineHeight: 23 }}>{task.status === "cancelled" ? "أُلغي هذا الطلب قبل الاستلام: لا تستلم المبلغ، ولم تتغيّر عهدتك." : look.label}</Text>
         </View>
       )}
@@ -1201,7 +1243,9 @@ function DepositSheet({
 /** «وصل استلام إيداع»: a ticket in the app's receipt language (head, tear line, body). Requested, received, the
  *  difference in words with its reason, custody before and after exactly as the server sent them, the date and the
  *  reference. A receipt recorded just now gets its «تم الاستلام» stamp landing once. */
-function ReceiptTicket({ r, currency, m, stamp }: { r: InvestDepositReceipt; currency: string; m: (n: number) => string; stamp: boolean }) {
+function ReceiptTicket({ r, currency, m, stamp, entered = null, headRef }: {
+  r: InvestDepositReceipt; currency: string; m: (n: number) => string; stamp: boolean; entered?: number | null; headRef?: React.Ref<any>;
+}) {
   const { colors, s } = useTheme();
   const motion = useMotion();
   const play = stamp && motion;
@@ -1231,12 +1275,12 @@ function ReceiptTicket({ r, currency, m, stamp }: { r: InvestDepositReceipt; cur
     <View testID="invest-receipt" style={{ gap: 0 }}>
       <View style={[s.card, { alignItems: "center", gap: 6, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingVertical: 18 }]}>
         <DepositMark size={48} tone={reversed ? "warning" : "success"} icon={reversed ? "undo" : "walletin"} />
-        <Text accessibilityRole="header" style={{ fontWeight: "700", textAlign: "center" }}>{reversed ? "استُلم ثم صحّحته الإدارة" : "تم استلام الإيداع"}</Text>
+        <View ref={headRef} collapsable={false} accessible accessibilityRole="header"><Text style={{ fontWeight: "700", textAlign: "center" }}>{reversed ? "استُلم ثم صحّحته الإدارة" : "تم استلام الإيداع"}</Text></View>
         <Text testID="invest-receipt-received" style={{ fontWeight: "700", fontSize: 30, lineHeight: 46, fontVariant: ["tabular-nums"], textAlign: "center",
           color: reversed ? colors.muted : colors.text, textDecorationLine: reversed ? "line-through" : "none" }}>{reversed ? money(r.received, currency) : plus(money(r.received, currency))}</Text>
         <Text style={[s.muted, { fontSize: 13, textAlign: "center" }]}>{r.name} · {date(r.confirmed_at)}</Text>
         {/* The stamp lands once, from a little larger, 180 ms after the ticket: the one accent of the receipt. */}
-        <Animated.View testID="invest-stamp" accessible accessibilityLabel={reversed ? "مُصحَّح" : "تم الاستلام"}
+        <Animated.View testID="invest-stamp" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
           style={{ position: "absolute", top: 14, left: 14, opacity: land, transform: [{ rotate: "-8deg" }, { scale: land.interpolate({ inputRange: [0, 1], outputRange: [1.35, 1] }) }] }}>
           <View style={{ borderWidth: 2, borderColor: ink, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 1 }}>
             <Text style={{ color: ink, fontWeight: "700", fontSize: 12, lineHeight: 21 }}>{reversed ? "مُصحَّح" : "تم الاستلام"}</Text>
@@ -1251,11 +1295,20 @@ function ReceiptTicket({ r, currency, m, stamp }: { r: InvestDepositReceipt; cur
       </View>
       <View style={[s.card, { gap: 8, borderTopLeftRadius: 0, borderTopRightRadius: 0, borderTopWidth: 0 }]}>
         {reversed && (
-          <View testID="invest-receipt-reversed" accessible accessibilityRole="alert" style={[s.row, { alignItems: "flex-start", gap: 8, backgroundColor: colors.warningFill, borderRadius: 12, padding: 10 }]}>
+          <View testID="invest-receipt-reversed" accessible accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[s.row, { alignItems: "flex-start", gap: 8, backgroundColor: colors.warningFill, borderRadius: 12, padding: 10 }]}>
             <View style={{ paddingTop: 3 }}><Icon name="undo" size={18} color={colors.warning} /></View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontSize: 14, lineHeight: 24, fontWeight: "700", color: colors.warning }}>صحّحت الإدارة هذا الإيداع بعد تسجيله</Text>
               <Text style={{ fontSize: 14, lineHeight: 24 }}>خرج مبلغه من عهدتك ومن محفظتها بقيد تصحيح. تجد «تصحيح إيداع محفظة» في سجل حركاتك.</Text>
+            </View>
+          </View>
+        )}
+        {entered != null && (
+          <View testID="invest-receipt-kept" accessible accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[s.row, { alignItems: "flex-start", gap: 8, backgroundColor: colors.warningFill, borderRadius: 12, padding: 10 }]}>
+            <View style={{ paddingTop: 3 }}><Icon name="info" size={18} color={colors.warning} /></View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ fontSize: 14, lineHeight: 24, fontWeight: "700", color: colors.warning }}>هذا الإيداع مسجَّل من قبل بمبلغ آخر</Text>
+              <Text style={{ fontSize: 14, lineHeight: 24 }}>المسجَّل لدى الخادم {money(r.received, currency)}، لا ما أدخلته الآن ({money(entered, currency)}). لم يُسجَّل شيء جديد؛ راجع الإدارة إن كان المبلغ في يدك مختلفاً.</Text>
             </View>
           </View>
         )}

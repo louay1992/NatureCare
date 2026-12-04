@@ -546,6 +546,7 @@ const http = require("node:http");
       if (!invest) return route.fulfill({ status: 404, contentType: "application/json", headers: cors, body: JSON.stringify({ code: "PGRST202", message: "Could not find the function" }) });
       const v = invest, name = p.split("/").pop();
       if (v.down) return route.abort("failed");
+      if (v.slow && name !== "captain_invest_deposits") await new Promise((r) => setTimeout(r, v.slow));
       const labels = { pending: "بانتظار الاستلام", confirmed: "تم الاستلام", declined: "تعذّر الاستلام", cancelled: "أُلغي الطلب" };
       const rowOf = (d) => ({ id: d.id, deposit_no: d.deposit_no, reference: "NC-DEP-" + d.deposit_no, status: d.status, status_label: labels[d.status], amount: d.amount, currency: "ل.س",
         revision: d.revision, created_at: d.created_at, name: d.name, phone: d.phone, area: d.area, note: d.note ?? null, received: d.received ?? null,
@@ -2389,7 +2390,7 @@ const http = require("node:http");
     await inv.getByRole("button", { name: "رجوع إلى اليوم", exact: true }).waitFor();
     await inv.getByTestId("invest-task-31").waitFor();
     assert.equal(await invText(inv, "invest-open-count"), "7", "the server's count");
-    assert.equal(await invText(inv, "invest-status"), "المطلوب استلامه 725,000 ل.س · 1 منتهية");
+    assert.equal(await invText(inv, "invest-status"), "المطلوب استلامه · 725,000 ل.س");
     assert.deepEqual(await inv.locator('[data-testid^="invest-task-"]').evaluateAll((els) => els.map((e) => e.dataset.testid)),
       [37, 36, 35, 34, 33, 32, 31].map((n) => "invest-task-" + n), "the newest request first");
     assert.equal(await invFab(), "عهدتك الآن 350,000 ل.س، افتح حسابي");
@@ -2406,7 +2407,7 @@ const http = require("node:http");
     assert.equal(await invSheet.getByTestId("invest-received-input").inputValue(), "200,000");
     await invSheet.getByTestId("invest-match").getByText("مطابق للمبلغ المطلوب", { exact: true }).waitFor();
     assert.match(await invText(invSheet, "invest-effect-note"), /عند التأكيد يُضاف 200,000 ل\.س إلى محفظتها، وتزيد عهدتك للشركة بالمبلغ نفسه\.[\s\S]*يُسجَّل المبلغ كاملاً: لا أجرة لك ولا خصم منها\./);
-    assert.equal(await invText(invSheet, "invest-hint"), "أكّد بعد أن تعدّ المبلغ وتستلمه بيدك من ريم العلي.");
+    assert.equal(await invText(invSheet, "invest-hint"), "يُسجَّل استلام 200,000 ل.س بعد أن تعدّها بيدك.");
     await invSheet.getByText("«بعد الخامسة مساءً»", { exact: true }).waitFor();
     // The control names its own action («استلام الإيداع»), never the pickup's «تسليم».
     const invHold = invSheet.getByTestId("invest-confirm");
@@ -2443,7 +2444,7 @@ const http = require("node:http");
     assert.equal(await inv.getByTestId("invest-task-31").count(), 0, "the received deposit leaves the waiting list");
     assert.equal(await page.getByTestId("invest-flyer").count(), 0, "with reduced motion nothing flies");
     assert.equal(await invText(inv, "invest-open-count"), "6");
-    assert.equal(await invText(inv, "invest-status"), "المطلوب استلامه 525,000 ل.س · 2 منتهية");
+    assert.equal(await invText(inv, "invest-status"), "المطلوب استلامه · 525,000 ل.س");
     await page.screenshot({ path: path.join(out, "invest-custody-up.png") });
     await page.getByTestId("custody-gain").waitFor({ state: "detached" });
     // «المنتهية»: the receipt stays, with what was received and how it moved his custody (before ← after).
@@ -2458,16 +2459,16 @@ const http = require("node:http");
     await page.screenshot({ path: path.join(out, "invest-done-list.png") });
     await inv.getByTestId("invest-done-20").click();
     await invSheet.getByTestId("invest-receipt-reversed").getByText("صحّحت الإدارة هذا الإيداع بعد تسجيله", { exact: true }).waitFor();
-    assert.equal(await invSheet.getByTestId("invest-stamp").getAttribute("aria-label"), "مُصحَّح");
+    assert.equal(await invText(invSheet, "invest-stamp"), "مُصحَّح");
     assert.equal(await invText(invSheet, "invest-receipt-received"), "120,000 ل.س", "a corrected amount carries no «+»");
     await page.screenshot({ path: path.join(out, "invest-receipt-reversed.png") });
-    await invSheet.getByRole("button", { name: "رجوع إلى الإيداعات", exact: true }).click();
+    await invSheet.getByRole("button", { name: "رجوع", exact: true }).click();
     await invSheet.waitFor({ state: "detached" });
     // A receipt opened again plays nothing: the counter does not move a second time.
     await inv.getByTestId("invest-done-31").click();
     await invSheet.getByTestId("invest-receipt").waitFor();
     assert.equal(await invText(invSheet, "invest-receipt-after"), "550,000 ل.س");
-    await invSheet.getByRole("button", { name: "رجوع إلى الإيداعات", exact: true }).click();
+    await invSheet.getByRole("button", { name: "رجوع", exact: true }).click();
     await invSheet.waitFor({ state: "detached" });
     assert.equal(await page.getByTestId("custody-gain").count(), 0);
     assert.equal(await invFab(), "عهدتك الآن 550,000 ل.س، افتح حسابي");
@@ -2514,7 +2515,7 @@ const http = require("node:http");
     assert.equal(await invText(invSheet, "invest-hint"), "اكتب سبب الفرق بين المطلوب والمستلم.");
     assert.equal(await invHold.getAttribute("aria-disabled"), "true", "a difference cannot be confirmed without its reason");
     await invSheet.getByTestId("invest-difference-reason").fill("دفعت 170 ألفاً وتكمل الباقي لاحقاً");
-    assert.equal(await invText(invSheet, "invest-hint"), "أكّد بعد عدّ ما استلمته: 170,000 ل.س.");
+    assert.equal(await invText(invSheet, "invest-hint"), "يُسجَّل ما استلمته بعد العدّ: 170,000 ل.س (أقل من المطلوب).");
     assert.match(await invText(invSheet, "invest-effect-note"), /عند التأكيد يُضاف 170,000 ل\.س إلى محفظتها/);
     await page.screenshot({ path: path.join(out, "invest-difference.png") });
     await invHold.click({ delay: 3200 });
@@ -2583,7 +2584,14 @@ const http = require("node:http");
     assert.equal(await invFab(), "عهدتك الآن 820,000 ل.س، افتح حسابي");
     await page.screenshot({ path: path.join(out, "invest-lost-reply.png") });
     invest.down = false;
+    // The resend names the amount it sends again. While it waits for the server he cannot leave the screen (the bar
+    // stays in reach beside the sheet): the receipt must be seen where he asked for it.
+    assert.match(await invText(invSheet, "invest-retry"), /^إعادة إرسال [\d,]+ ل\.س$/);
+    invest.slow = 1500;
     await invSheet.getByTestId("invest-retry").click();
+    await page.getByTestId("tab-home").click({ timeout: 1000, force: true }).catch(() => {});
+    assert.equal(await inv.count(), 1, "leaving is held while the confirmation is on its way");
+    invest.slow = 0;
     await invReceipt.waitFor();
     assert.equal(invest.confirms, 4, "the retry recorded nothing new");
     const invRepeats = invCalls("captain_confirm_invest_deposit", "dep-37").map((c) => c.body);
@@ -2619,7 +2627,7 @@ const http = require("node:http");
     // Nothing waits any more: an honest empty state; the counter keeps the server's figure.
     await inv.getByTestId("invest-empty").getByText("لا إيداعات بانتظارك الآن", { exact: true }).waitFor();
     assert.equal(await invText(inv, "invest-open-count"), "0");
-    assert.equal(await invText(inv, "invest-status"), "7 منتهية");
+    assert.equal(await invText(inv, "invest-status"), "لا نقد بانتظار استلامك");
     assert.equal(await invFab(), "عهدتك الآن 870,000 ل.س، افتح حسابي");
     await page.screenshot({ path: path.join(out, "invest-empty.png") });
     // A refresh that fails says so in the summary's status line with the last good update; nothing below moves.
@@ -2635,7 +2643,7 @@ const http = require("node:http");
     const invTabsBefore = await invTabsY();
     invest.down = true;
     await inv.getByTestId("invest-refresh").click();
-    await inv.getByTestId("invest-refresh-error").getByText(/^تعذّر التحديث دون اتصال\s+آخر تحديث /).waitFor();
+    await inv.getByTestId("invest-refresh-error").getByText(/^لا اتصال: لم تُحدَّث\s+آخر تحديث /).waitFor();
     assert.equal(await invTabsY(), invTabsBefore, "the failure does not push the list");
     await inv.getByTestId("invest-done-31").waitFor();
     await page.screenshot({ path: path.join(out, "invest-refresh-failed.png") });
