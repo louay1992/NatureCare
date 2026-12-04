@@ -199,6 +199,8 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
     [fresh, setFresh] = useState(false),
     // What he had just entered, when the server answered with a receipt it already kept for another amount.
     [entered, setEntered] = useState<number | null>(null),
+    // The amount of the confirmation in flight (what a resend sends again).
+    [sent, setSent] = useState<number | null>(null),
     [declined, setDeclined] = useState<InvestDepositRow | null>(null);
   // The custody counter: frozen on the receipt's «before» until the amount lands on it, then the server's figure.
   const [shown, setShown] = useState<number | null>(null),
@@ -334,6 +336,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
     if (running.current || readonly) return;
     running.current = true;
     draft.current = job;
+    setSent(job.action === "confirm" ? job.received : null);
     setBusy(true);
     const task = job.task;
     try {
@@ -578,7 +581,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
           receipt={receipt}
           fresh={fresh}
           entered={entered}
-          sent={draft.current?.action === "confirm" ? draft.current.received : null}
+          sent={sent}
           declined={declined}
           m={m}
           closeRef={closeSheet}

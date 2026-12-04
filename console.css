@@ -1247,9 +1247,9 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .inv-gates-end .icon-button{width:44px;min-height:44px}
 /* Destinations: one scrolling track; the shared indicator (console-ui.js) slides under the chosen one. */
 .inv-nav{position:sticky;top:0;z-index:6;background:var(--paper);margin-inline:-4px;padding:4px;border-radius:12px}
-.inv-nav-track{position:relative;display:flex;align-items:center;gap:4px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding:4px;padding-inline-end:28px;background:#fff;border:1px solid var(--line);border-radius:12px}
+.inv-nav-track{position:relative;display:flex;align-items:center;gap:4px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding:4px;background:#fff;border:1px solid var(--line);border-radius:12px}
 /* The strip fades at its far edge, so a cut label reads as "more this way"; the end padding lets the last tab clear it. */
-.inv-nav-track::after{content:"";position:sticky;left:-4px;z-index:2;flex:none;align-self:stretch;width:36px;margin-inline-start:-36px;background:linear-gradient(to right,#fff 20%,#fff0);pointer-events:none}
+
 .inv-nav-track::-webkit-scrollbar,.inv-seg::-webkit-scrollbar{display:none}
 .inv-tab{display:inline-flex;align-items:center;gap:8px;flex:none;min-height:44px;padding:8px 14px;border:0;border-radius:10px;background:transparent;color:#53614f;font-size:13px;font-weight:600;white-space:nowrap;transition:color .2s var(--curve)}
 .inv-tab .icon{width:18px;height:18px;flex:none}
@@ -1294,7 +1294,8 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .inv-error p{font-size:12px;color:#8a5a44;overflow-wrap:anywhere}
 /* Skeletons shaped like the rows that are coming; the sheen travels right to left. */
 .inv-skeleton{display:grid;gap:10px;padding:8px var(--inv-pad,0) 20px}
-.inv-skeleton i,.inv-kpi.is-skeleton i{display:block;height:40px;border-radius:8px;background:linear-gradient(270deg,#eef0ea 25%,#f8f9f5 50%,#eef0ea 75%);background-size:200% 100%}
+.inv-skeleton i,.inv-kpi.is-skeleton i{position:relative;display:block;height:40px;border-radius:8px;background:#eef0ea;overflow:hidden}
+.inv-skeleton i::after,.inv-kpi.is-skeleton i::after{content:"";position:absolute;inset:0;background:linear-gradient(270deg,#f8f9f500,#f8f9f5,#f8f9f500);transform:translateX(100%)}
 .inv-body>.inv-skeleton,.sheet-body>.inv-skeleton,.inv-terms>.inv-skeleton,.inv-preview>.inv-skeleton{padding:0}
 .inv-kpi.is-skeleton{pointer-events:none}
 .inv-kpi.is-skeleton i:nth-child(1){width:45%;height:12px}.inv-kpi.is-skeleton i:nth-child(2){width:70%;height:28px;margin-block:4px}.inv-kpi.is-skeleton i:nth-child(3){width:58%;height:12px}
@@ -1305,8 +1306,8 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .inv-select{min-width:0}
 .inv-select select{max-width:100%;height:44px;padding:8px 12px;border:1px solid #d7ddcd;border-radius:10px;background:#fff;color:var(--ink);font-size:13px;transition:border-color .2s var(--curve)}
 .inv-seg{position:relative;display:inline-flex;gap:2px;max-width:100%;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--paper);overflow-x:auto;scrollbar-width:none}
-.inv-seg button{flex:none;min-height:38px;padding:6px 14px;border:0;border-radius:8px;background:transparent;color:#5a665a;font-size:13px;font-weight:600;white-space:nowrap}
-.inv-seg button[aria-selected=true]{background:#fff;color:var(--forest);box-shadow:0 1px 2px #173f361f,inset 0 0 0 1px #dfe5d8}
+.inv-seg button{flex:none;min-height:40px;padding:6px 14px;border:0;border-radius:8px;background:transparent;color:#5a665a;font-size:13px;font-weight:600;white-space:nowrap}
+.inv-seg button[aria-selected=true],.inv-seg button[aria-pressed=true]{background:#fff;color:var(--forest);box-shadow:0 1px 2px #173f361f,inset 0 0 0 1px #dfe5d8}
 .inv-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px var(--inv-pad,0);border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
 .inv-list,.inv-basket-grid,.inv-preview{transition:opacity .2s var(--curve)}
 .inv-list.is-refreshing,.inv-basket-grid.is-refreshing,.inv-preview.is-refreshing{opacity:.55}
@@ -1315,7 +1316,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .inv-table td small{max-width:none;margin-top:2px;font-size:11px;color:#6f7a6c}
 .inv-table.compact td{padding-block:10px}
 .inv-table tr.is-short{background:#fdf9f3}
-.inv-row-action{min-height:36px;padding:4px 10px;font-size:12px}
+.inv-row-action{min-height:44px;padding:4px 10px;font-size:12px}
 .inv-block .table-scroll,.inv-preview .table-scroll{border:1px solid var(--line);border-radius:10px}
 .inv-progress{display:grid;gap:6px;min-width:200px}
 .inv-progress-bar{display:flex;gap:2px;height:8px;border-radius:6px;overflow:hidden;background:#e6ebe1}
@@ -1536,17 +1537,17 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 }
 @keyframes inv-enter{from{opacity:0;transform:translateY(8px)}}
 @keyframes inv-pop{from{opacity:0;transform:scale(.92)}}
-@keyframes inv-sheen{from{background-position:-100% 0}to{background-position:100% 0}}
+@keyframes inv-sheen{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
 @keyframes inv-wash{0%,25%{background-color:#e2ecde}}
 @keyframes inv-leaf{0%,100%{transform:rotate(-12deg) scale(.92)}50%{transform:rotate(12deg) scale(1.06)}}
 @keyframes inv-draw{from{stroke-dashoffset:var(--inv-length)}}
 @keyframes inv-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:no-preference){
- .inv-body.is-entering,.inv-sheet,.inv-terms-body{animation:inv-enter .2s var(--curve) both}
+ .inv-body.is-entering,.inv-sheet.is-arriving,.inv-terms-body,.inv-confirm{animation:inv-enter .2s var(--curve) both}
  .inv-kpis.is-entering .inv-kpi{animation:inv-enter .28s var(--curve) both}
  .inv-kpis.is-entering .inv-kpi:nth-child(2){animation-delay:.04s}.inv-kpis.is-entering .inv-kpi:nth-child(3){animation-delay:.08s}.inv-kpis.is-entering .inv-kpi:nth-child(4){animation-delay:.12s}
  .inv-kpis.is-entering .inv-kpi:nth-child(5){animation-delay:.16s}.inv-kpis.is-entering .inv-kpi:nth-child(6){animation-delay:.2s}
- .inv-skeleton i,.inv-kpi.is-skeleton i{animation:inv-sheen 1.3s ease-in-out infinite}
+ .inv-skeleton i::after,.inv-kpi.is-skeleton i::after{animation:inv-sheen 1.3s ease-in-out infinite}
  .inv-list.is-arriving,.inv-basket-grid.is-arriving,.inv-error.is-arriving,[data-inv-decision].is-entering,.inv-stale{animation:inv-enter .22s var(--curve) both}
  .is-arriving .empty-icon,.inv-error.is-arriving .inv-error-mark,.inv-missing-mark{animation:inv-pop .28s var(--curve) .06s both}
  .inv-table tr.is-changed td,.inv-basket.is-changed{animation:inv-wash 1.6s ease-out both}
@@ -1618,3 +1619,38 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 /* Fields the server keeps fixed (an open campaign's numbers) read as locked, not as editable. */
 .inv-form-sheet :is(input,select,textarea):disabled{background:var(--surface-2,#f4f3ee);color:var(--muted);cursor:not-allowed;opacity:.75}
 .inv-form-sheet .check-chip:has(:disabled){opacity:.6;cursor:not-allowed}
+/* Review fixes: the strip of destinations, table headers and actions, the confirmation step. */
+.inv-nav{display:flex;align-items:stretch;container-type:inline-size}
+.inv-nav-track{flex:1 1 auto;min-width:0}
+/* Eleven destinations fit a desktop strip without their icons; a narrower strip scrolls, with fades and arrows that
+   appear only on the side that still hides tabs. */
+@container (min-width:1040px) and (max-width:1499px){.inv-tab{padding-inline:10px;gap:6px}.inv-tab>.icon{display:none}}
+.inv-nav-arrow{position:absolute;inset-block:5px;z-index:3;display:none;align-items:center;width:52px;padding:0;border:0;background:none;color:var(--forest)}
+.inv-nav-arrow .icon{width:16px;height:16px;flex:none}
+.inv-nav-arrow.start{inset-inline-start:5px;justify-content:flex-start;padding-inline-start:10px;border-start-start-radius:11px;border-end-start-radius:11px;background:linear-gradient(to left,#fff 55%,#fff0)}
+.inv-nav-arrow.end{inset-inline-end:5px;justify-content:flex-end;padding-inline-end:10px;border-start-end-radius:11px;border-end-end-radius:11px;background:linear-gradient(to right,#fff 55%,#fff0)}
+.inv-nav.more-start .inv-nav-arrow.start,.inv-nav.more-end .inv-nav-arrow.end{display:flex}
+@media(max-width:760px){.inv-nav-arrow{inset-block:7px}.inv-nav-arrow.start{inset-inline-start:1px}.inv-nav-arrow.end{inset-inline-end:1px}.inv-tools>.inv-seg{flex-wrap:wrap}}
+.inv-table th{color:#5a665a}
+.inv-table td small{color:#667163}
+.inv-panel-head p{text-wrap:pretty}
+@media(min-width:901px){
+ /* The action of a row stays in reach when a wide table scrolls sideways. */
+ .inv-table .inv-act{position:sticky;inset-inline-end:0;z-index:1;background:#fff}
+ .inv-table th.inv-act{background:#f8f9f5}
+ .inv-table tr.is-short .inv-act{background:#fdf9f3}
+ .inv-facts.six{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+@media(min-width:561px) and (max-width:1180px){.inv-facts.six{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.inv-facts.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.inv-confirm{display:grid;gap:12px;padding:14px 16px;border:1px solid #cfdccb;border-radius:12px;background:#fff}
+.inv-confirm.danger{border-color:#ecc9c3}
+.inv-confirm h4{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--forest)}
+.inv-confirm.danger h4{color:#8f2f22}
+.inv-confirm h4 .icon{width:18px;height:18px;flex:none}
+.inv-confirm>p{margin:0;font-size:12px;line-height:1.7;color:var(--muted)}
+.inv-ack{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid #ecd9b2;border-radius:10px;background:var(--inv-amber-soft);color:#6e4f17;font-size:13px;line-height:1.7;cursor:pointer}
+.inv-ack input{flex:none;width:18px;height:18px;margin-top:3px;accent-color:var(--brand)}
+.inv-confirm-foot{display:flex;gap:8px;flex-wrap:wrap}
+.inv-form :disabled[data-inv-locked]{background:#f5f6f1;color:var(--ink);opacity:1}
+:root[data-motion=reduced] :is(.inv-skeleton,.inv-confirm) :is(*,*::before,*::after),:root[data-motion=reduced] .inv-confirm{animation:none!important;transition:none!important}

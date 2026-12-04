@@ -23,6 +23,10 @@ export const BASKET_STATES = {preview: ['معاينة فقط', 'blue'], enabled:
 export const ATTRIBUTIONS = {seller: ['بيع مسوّقة', 'green'], company: ['بيع الشركة', 'gray'], review: ['يحتاج مراجعة', 'amber'], personal: ['شراء شخصي', 'blue']};
 export const SALE_STATES = {open: ['الطلب في الطريق', 'blue'], eligible: ['مؤهل للتسوية', 'green'], void: ['ملغى أو مرتجع', 'gray']};
 export const LINK_STATES = {reserved: ['محجوز لطلب في الطريق', 'blue'], eligible: ['بانتظار التسوية', 'amber'], settled: ['مسوّى', 'green'], released: ['أُفرج عنه', 'gray'], disputed: ['مرتجع بعد التسوية: بانتظار قرار', 'red']};
+// Why a link was released or suspended (invest_links.reason), and why a sale became void (invest_sale_items.void_reason).
+export const LINK_REASONS = {order_cancelled: 'أُلغي الطلب أو أُرجع قبل التسوية.', written_off: 'شُطب تحصيل شركة الشحن قبل التسوية.', quantity: 'نقصت كمية البند في الطلب.',
+  warehouse: 'خرج البيع من مستودع خارج نطاق المشاركة.', returned_after_settlement: 'أُرجع الطلب بعد صرف التسوية.', written_off_after_settlement: 'شُطب تحصيل شركة الشحن بعد صرف التسوية.'};
+export const VOID_REASONS = {written_off: 'شُطب تحصيل شركة الشحن', order_cancelled: 'أُلغي الطلب أو أُرجع'};
 export const SKIP_REASONS = {
   self: 'البيع من المستثمِرة نفسها، ومبيعاتها مستبعدة دائماً.', team: 'البيع من فريقها، وسياسة مشاركتها تستبعد مبيعات الفريق.',
   earlier_order: 'الطلب أُنشئ قبل تأكيد المشاركة.', warehouse: 'البيع خرج من مستودع خارج نطاق شروط المشاركة.',
@@ -62,15 +66,15 @@ export const code = v => v ? `<bdi class="inv-code">${E(v)}</bdi>` : '<span clas
 export const person = r => `<b>${E(r.user_name || '—')}</b>${r.user_phone ? `<small><bdi>${E(r.user_phone)}</bdi></small>` : ''}`;
 export const option = (value, label, selected) => `<option value="${E(value)}"${String(value) === String(selected ?? '') ? ' selected' : ''}>${E(label)}</option>`;
 // The inner wrapper keeps a cell's lines together when the row becomes a labelled card on a phone.
-export const cell = (label, html, cls = '') => `<td data-label="${E(label)}"${cls ? ` class="${cls}"` : ''}><div class="inv-cell">${html}</div></td>`;
-export const table = (heads, rows, cls = '') => `<div class="table-scroll"><table class="inv-table${cls ? ' ' + cls : ''}"><thead><tr>${heads.map(h => `<th>${E(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+export const cell = (label, html, cls = label ? '' : 'inv-act') => `<td data-label="${E(label)}"${cls ? ` class="${cls}"` : ''}><div class="inv-cell">${html}</div></td>`;
+export const table = (heads, rows, cls = '') => `<div class="table-scroll"><table class="inv-table${cls ? ' ' + cls : ''}"><thead><tr>${heads.map(h => h ? `<th scope="col">${E(h)}</th>` : '<th scope="col" class="inv-act"><span class="sr-only">إجراء</span></th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 export const skeleton = (rows = 5) => `<div class="inv-skeleton" role="status" aria-label="جارٍ التحميل">${'<i></i>'.repeat(rows)}</div>`;
 export const note = (text, tone = '', i = 'warning-circle') => `<p class="inv-note${tone ? ' ' + tone : ''}">${icon(i)}<span>${E(text)}</span></p>`;
 export const errorBlock = (message, action = 'inv-retry', arrive = false) => `<div class="inv-error${arrive ? ' is-arriving' : ''}" role="alert"><span class="inv-error-mark">${icon('warning-circle')}</span><div><h3>تعذّر تحميل البيانات</h3><p>${E(message)}</p></div>${button('إعادة المحاولة', action, '', 'secondary', 'arrows-clockwise')}</div>`;
 const act = (label, action, value, style = 'text') => `<button type="button" class="button ${style} inv-row-action" data-action="${action}" data-value="${E(value)}"><span>${E(label)}</span></button>`;
 const search = (key, value, placeholder) => `<label class="inv-search"><span class="sr-only">${E(placeholder)}</span>${icon('magnifying-glass')}<input type="search" data-inv-filter="${key}:q" value="${E(value)}" placeholder="${E(placeholder)}" autocomplete="off"></label>`;
 const select = (key, name, label, options, value) => `<label class="inv-select"><span class="sr-only">${E(label)}</span><select data-inv-filter="${key}:${name}" aria-label="${E(label)}">${options.map(([v, l]) => option(v, l, value)).join('')}</select></label>`;
-const segment = (label, items, value, action, prefix) => `<div class="inv-seg" role="tablist" aria-label="${E(label)}">${items.map(([v, l]) => `<button type="button" role="tab" aria-selected="${String(v) === String(value)}" data-action="${action}" data-value="${E(prefix + v)}">${E(l)}</button>`).join('')}</div>`;
+const segment = (label, items, value, action, prefix) => `<div class="inv-seg" role="group" aria-label="${E(label)}">${items.map(([v, l]) => `<button type="button" aria-pressed="${String(v) === String(value)}" data-action="${action}" data-value="${E(prefix + v)}">${E(l)}</button>`).join('')}</div>`;
 const states = map => Object.entries(map).map(([k, v]) => [k, v[0]]);
 
 function pager(key, l) {
@@ -184,10 +188,10 @@ function wallets(st) {
 export function progress(p = {}, brief = false) {
   const parts = [['waiting', 'بانتظار البيع'], ['reserved', 'محجوز لطلب'], ['awaiting_settlement', 'بانتظار التسوية'], ['settled', 'مسوّى']];
   const total = parts.reduce((sum, [k]) => sum + (Number(p[k]) || 0), 0);
-  if (brief) return `<div class="inv-progress brief" role="img" aria-label="${E(parts.map(([k, l]) => l + ' ' + N(p[k])).join('، '))}"><div class="inv-progress-bar">${total ? parts.map(([k]) => Number(p[k]) ? `<i class="${k}" style="flex-grow:${Number(p[k])}"></i>` : '').join('') : ''}</div>
-   <small>مسوّى <bdi>${N(p.settled)}</bdi> من <bdi>${N(total)}</bdi></small></div>`;
-  return `<div class="inv-progress" role="img" aria-label="${E(parts.map(([k, l]) => l + ' ' + N(p[k])).join('، '))}"><div class="inv-progress-bar">${total ? parts.map(([k]) => Number(p[k]) ? `<i class="${k}" style="flex-grow:${Number(p[k])}"></i>` : '').join('') : ''}</div>
-   <small>${parts.map(([k, l]) => `<span class="${k}">${E(l)} <bdi>${N(p[k])}</bdi></span>`).join('')}</small></div>`;
+  if (brief) return `<div class="inv-progress brief" role="img" aria-label="${E(parts.map(([k, l]) => l + ' ' + (p[k] == null ? '—' : N(p[k]))).join('، '))}"><div class="inv-progress-bar">${total ? parts.map(([k]) => Number(p[k]) ? `<i class="${k}" style="flex-grow:${Number(p[k])}"></i>` : '').join('') : ''}</div>
+   <small>مسوّى ${count(p.settled)} من <bdi>${N(total)}</bdi></small></div>`;
+  return `<div class="inv-progress" role="img" aria-label="${E(parts.map(([k, l]) => l + ' ' + (p[k] == null ? '—' : N(p[k]))).join('، '))}"><div class="inv-progress-bar">${total ? parts.map(([k]) => Number(p[k]) ? `<i class="${k}" style="flex-grow:${Number(p[k])}"></i>` : '').join('') : ''}</div>
+   <small>${parts.map(([k, l]) => `<span class="${k}">${E(l)} ${count(p[k])}</span>`).join('')}</small></div>`;
 }
 function positions(st) {
   const l = st.positions, f = l.filters;
@@ -231,7 +235,7 @@ function sales(st) {
     + select('sales', 'link_status', 'حالة الربط', [['', 'كل الروابط'], ...states(LINK_STATES)], f.link_status) + search('sales', f.q, 'ابحث برقم الطلب أو المنتج أو البائعة…');
   const row = s => `<tr${st.changed === s.order_item_id ? ' class="is-changed"' : ''}>${cell('الطلب', `<bdi class="inv-code">#${E(s.order_no)}</bdi><small>${date(s.order_created_at)}</small>`)}${cell('المنتج', `<b>${E(s.product?.name || '—')}</b><small><bdi>${N(s.qty)}</bdi> قطعة</small>`)}
     ${cell('البائعة', s.seller_name ? `<b>${E(s.seller_name)}</b><small>${E(ROLES[s.seller_role] || '')}${s.supervisor_name ? ' · مشرفتها ' + E(s.supervisor_name) : ''}</small>` : '<span class="inv-none">بلا بائعة</span>')}
-    ${cell('النسبة', pill(ATTRIBUTIONS, s.attribution))}${cell('الحالة', pill(SALE_STATES, s.state))}${cell('الربط', `مربوط <bdi>${N(s.linked)}</bdi> · غير مربوط <bdi>${N(s.unlinked)}</bdi>${(s.skipped || []).length ? `<small>تجاوز ${N(s.skipped.length)} مشاركة</small>` : ''}`)}
+    ${cell('النسبة', pill(ATTRIBUTIONS, s.attribution) + (s.team_at_correction ? '<small>بفريق اليوم لا وقت الطلب</small>' : ''))}${cell('الحالة', pill(SALE_STATES, s.state) + (s.void_reason ? `<small>${E(VOID_REASONS[s.void_reason] || s.void_reason)}</small>` : ''))}${cell('الربط', `مربوط <bdi>${N(s.linked)}</bdi> · غير مربوط <bdi>${N(s.unlinked)}</bdi>${(s.skipped || []).length ? `<small>تجاوز ${N(s.skipped.length)} مشاركة</small>` : ''}`)}
     ${cell('', act(s.attribution === 'review' ? 'مراجعة النسبة' : 'التفاصيل', 'inv-sale', s.order_item_id, s.attribution === 'review' ? 'secondary' : 'text'))}</tr>`;
   return panel('المبيعات كما يراها محرك الاستثمار', 'لكل بند: لمن نُسب، وبأي مشاركة رُبط، ولماذا تجاوز غيرها.', tools,
     frame('sales', l, ['الطلب', 'المنتج', 'البائعة', 'النسبة', 'الحالة', 'الربط', ''], row, ['لا مبيعات مطابقة', 'تظهر هنا بنود الطلبات لمنتجات عليها مشاركات.', 'package']));
@@ -252,7 +256,7 @@ export function previewBlock(p, loading, error) {
   if (!p) return `<div class="inv-preview">${loading ? skeleton(2) : ''}</div>`;
   const cur = p.currency, rows = p.rows || [];
   return `<div class="inv-preview${loading ? ' is-refreshing' : ''}" aria-busy="${Boolean(loading)}">
-   <dl class="inv-facts"><div><dt>حتى</dt><dd>${date(p.cutoff)}</dd></div><div><dt>روابط تُسوّى</dt><dd>${count(p.links)}</dd></div><div><dt>قطع</dt><dd>${count(p.pieces)}</dd></div><div><dt>مشاركات</dt><dd>${count(p.positions)}</dd></div>
+   <dl class="inv-facts six"><div><dt>حتى</dt><dd>${date(p.cutoff)}</dd></div><div><dt>روابط تُسوّى</dt><dd>${count(p.links)}</dd></div><div><dt>قطع</dt><dd>${count(p.pieces)}</dd></div><div><dt>مشاركات</dt><dd>${count(p.positions)}</dd></div>
     <div><dt>أصل يُسترد</dt><dd>${amount(p.principal, cur)}</dd></div><div><dt>ربح يتحقق</dt><dd>${amount(p.profit, cur)}</dd></div></dl>
    ${rows.length ? table(['المشاركة', 'المستثمِرة', 'قطع', 'أصل يُسترد', 'ربح يتحقق'], rows.map(r => `<tr>${cell('المشاركة', `${code(r.reference)}<small>${E(MODELS[r.model] || '')}</small>`)}${cell('المستثمِرة', `<b>${E(r.user_name || '—')}</b>`)}${cell('قطع', count(r.pieces), 'inv-end')}${cell('أصل يُسترد', amount(r.principal, cur), 'inv-end')}${cell('ربح يتحقق', amount(r.profit, cur), 'inv-end')}</tr>`), 'compact') : '<p class="inv-quiet">لا شيء يُسوّى بهذا النطاق الآن.</p>'}</div>`;
 }
@@ -340,6 +344,8 @@ export function investPage(state) {
   return `<div class="inv" data-inv-tab="${tab}">
    <header class="inv-gates" aria-label="حالة التشغيل">${set ? gate(set.enabled, 'القسم مفتوح للمستثمِرات', 'القسم مغلق أمام المستثمِرات') + gate(set.settlement_enabled, 'صرف التسويات مفعّل', 'صرف التسويات موقوف') : '<span class="inv-gate off is-skeleton"><i></i>جارٍ قراءة حالة التشغيل…</span>'}
     <span class="inv-gates-end">${st.overview?.as_of ? `<small>حتى ${date(st.overview.as_of)}</small>` : ''}<button type="button" class="button icon-button${st.loading ? ' is-reading' : ''}" data-action="inv-retry" aria-label="تحديث بيانات الاستثمار" title="تحديث">${icon('arrows-clockwise')}</button></span></header>
-   <nav class="inv-nav" aria-label="أقسام مركز الاستثمار"><div class="inv-nav-track" role="tablist">${INVEST_TABS.map(([id, label, i]) => `<button type="button" role="tab" class="inv-tab" id="inv-tab-${id}" aria-selected="${id === tab}" data-action="inv-tab" data-value="${id}">${icon(i)}<span>${label}</span>${marks[id] ? `<b class="inv-tab-mark" aria-label="${N(marks[id])} بانتظار إجراء">${N(marks[id])}</b>` : ''}</button>`).join('')}</div></nav>
-   <div class="inv-body${st.enter === 'tab' ? ' is-entering' : ''}" role="tabpanel" aria-labelledby="inv-tab-${tab}">${VIEWS[tab](st)}</div></div>`;
+   <nav class="inv-nav" aria-label="أقسام مركز الاستثمار"><button type="button" class="inv-nav-arrow start" data-action="inv-strip" data-value="prev" tabindex="-1" aria-hidden="true">${icon('arrow-right')}</button>
+    <div class="inv-nav-track" role="tablist" aria-orientation="horizontal">${INVEST_TABS.map(([id, label, i]) => `<button type="button" role="tab" class="inv-tab" id="inv-tab-${id}" aria-selected="${id === tab}" aria-controls="inv-panel" tabindex="${id === tab ? 0 : -1}" data-action="inv-tab" data-value="${id}">${icon(i)}<span>${label}</span>${marks[id] ? `<b class="inv-tab-mark" aria-label="${N(marks[id])} بانتظار إجراء">${N(marks[id])}</b>` : ''}</button>`).join('')}</div>
+    <button type="button" class="inv-nav-arrow end" data-action="inv-strip" data-value="next" tabindex="-1" aria-hidden="true">${icon('arrow-left')}</button></nav>
+   <div class="inv-body${st.enter === 'tab' ? ' is-entering' : ''}" id="inv-panel" role="tabpanel" aria-labelledby="inv-tab-${tab}">${VIEWS[tab](st)}</div></div>`;
 }

@@ -79,6 +79,9 @@ const fromTerms = t => t ? {enabled: Boolean(t.enabled), paused: Boolean(t.pause
 // The controller of the tab. `ctx.call` is the investment centre's own caller (errors carry .missing and .stale).
 export function investTermsController(ctx) {
   let m = null, carry = null, reads = 0;
+  // A save whose answer was lost keeps its request UUID per product, also across closing and reopening the product.
+  const lost = new Map();
+  const UNKNOWN = 'لم يصل جواب الخادم، فلا يُعرف إن حُفظ الإصدار. أعد الحفظ كما هو: يُرسل الطلب نفسه برقمه نفسه، فلا يُنشأ إصداران.';
   const root = () => ctx.sheet.querySelector('[data-inv-terms-root]');
   const draw = () => { const el = root(); if (el && m) el.innerHTML = termsPanel(m); };
   function read() {
@@ -123,29 +126,35 @@ export function investTermsController(ctx) {
   }
   function payload() {
     const v = m.values, data = {...v, effective_at: damascusTime(v.effective_at)}, body = {p_product: m.product, p_data: data}, sent = JSON.stringify(body);
-    if (m.sent && m.sent !== sent) m.request = crypto.randomUUID();
+    const had = lost.get(m.product);
+    if (had?.sent === sent) m.request = had.request; else if (m.sent && m.sent !== sent) m.request = crypto.randomUUID();
     m.sent = sent;
     return {...body, p_request: m.request};
   }
   const problem = () => { if (!m?.dirty) return ''; if (root()) m.values = read(); try { damascusTime(m.values.effective_at); } catch (e) { return e.message; } return termsProblem(m.values); };
-  const fail = text => { const p = root()?.querySelector('[data-inv-error]'); if (p) { p.textContent = text; p.focus({preventScroll: true}); } };
+  const fail = text => { const p = root()?.querySelector('[data-inv-error]'); if (p) { p.textContent = text; if (text) p.scrollIntoView({block: 'center'}); p.focus({preventScroll: true}); } };
   async function save(button) {
     if (!m?.data || ctx.isBusy()) return;
     m.values = read(); m.dirty = true;
     const wrong = problem(); if (wrong) return fail(wrong);
-    if (!await ctx.verifyAccess()) return;
+    // Locked before anything is awaited (the access check is two calls), so a second click finds it busy.
     const el = root(), controls = [...el.querySelectorAll('input,select,button')].filter(c => !c.disabled), label = button.innerHTML;
+    const free = () => { ctx.setBusy(false); if (el.isConnected) { el.removeAttribute('aria-busy'); controls.forEach(c => { c.disabled = false; }); button.innerHTML = label; } };
     ctx.setBusy(true); el.setAttribute('aria-busy', 'true'); controls.forEach(c => { c.disabled = true; });
     button.innerHTML = '<svg class="icon inv-wait" aria-hidden="true"><use href="/console-assets/icons.svg#leaf"></use></svg><span>جارٍ الحفظ…</span>';
+    try { if (!await ctx.verifyAccess()) return free(); }
+    catch (e) { free(); return fail(e.message || 'تعذّر التحقق من صلاحية الدخول. أعد المحاولة.'); }
     const product = m.product;
     try {
       const out = await ctx.call('invest_admin_save_product_terms', payload());
-      ctx.setBusy(false);
+      ctx.setBusy(false); lost.delete(product);
       await load(product, false, m?.name);
       if (m?.product === product) { m.notice = `حُفظ الإصدار ${N(out?.version)} على الخادم${out?.effective_at && Date.parse(out.effective_at) > Date.now() ? '، ويسري ' + date(out.effective_at) : ''}. المشاركات القائمة لم تتغير.`; draw(); }
       ctx.saved();
     } catch (e) {
       ctx.setBusy(false);
+      if (e.unknown) { lost.set(product, {request: m.request, sent: m.sent}); free(); return fail(UNKNOWN); }
+      lost.delete(product);
       if (e.stale) { await load(product, false, m?.name); if (m?.product === product) { m.notice = 'تغيّرت شروط هذا المنتج على الخادم منذ فتحتها. هذه شروطه الآن: راجعها ثم احفظ من جديد.'; draw(); } return; }
       if (el.isConnected) { el.removeAttribute('aria-busy'); controls.forEach(c => { c.disabled = false; }); button.innerHTML = label; }
       fail(e.message);
@@ -158,10 +167,11 @@ export function investTermsController(ctx) {
     const kept = {product, values: m.values};
     try {
       const out = await ctx.call('invest_admin_save_product_terms', payload());
-      m = null; ctx.saved();
+      lost.delete(product); m = null; ctx.saved();
       return `حُفظ المنتج وشروط الاستثمار: الإصدار ${N(out?.version)}.`;
     } catch (e) {
-      carry = {...kept, request: m.request, sent: m.sent, error: e.message}; m = null;
+      if (e.unknown) lost.set(product, {request: m.request, sent: m.sent}); else lost.delete(product);
+      carry = {...kept, request: m.request, sent: m.sent, error: e.unknown ? UNKNOWN : e.message}; m = null;
       return 'حُفظ المنتج، لكن شروط الاستثمار لم تُحفظ: ' + e.message + ' افتح المنتج على تبويب «الاستثمار» وأعد الحفظ؛ ما كتبته محفوظ هناك.';
     }
   }

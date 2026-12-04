@@ -5,7 +5,7 @@ import {button, icon} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {damascusInput} from './console-sales-programme.js';
 import {amount, code, count, pill, note, skeleton, errorBlock, table, cell, option, progress, share, person,
-  CHANNELS, DEPOSIT_STATES, ROLES, MODELS, POSITION_STATES, CAMPAIGN_STATES, BASKET_STATES, ATTRIBUTIONS, SALE_STATES, LINK_STATES, SKIP_REASONS, RUN_MODES, TEAM_POLICIES} from './console-invest-views.js';
+  CHANNELS, DEPOSIT_STATES, ROLES, MODELS, POSITION_STATES, CAMPAIGN_STATES, BASKET_STATES, ATTRIBUTIONS, SALE_STATES, LINK_STATES, LINK_REASONS, VOID_REASONS, SKIP_REASONS, RUN_MODES, TEAM_POLICIES} from './console-invest-views.js';
 
 // Receipt values: escaped text, a code, or a server amount.
 export const text = v => E(v ?? '—');
@@ -22,7 +22,53 @@ const stale = text => text ? `<p class="inv-note warn inv-stale" role="status">$
 const textarea = (name, label, hint, max = 300) => `<label class="field wide"><span>${E(label)}</span><textarea name="${name}" rows="3" maxlength="${max}" required></textarea>${hint ? `<small>${E(hint)}</small>` : ''}</label>`;
 const timeline = events => `<ol class="inv-timeline">${(events || []).map(e => `<li><i aria-hidden="true"></i><div><b>${E(e.label || e.kind || '—')}</b><small>${date(e.at)}${e.actor ? ' · ' + E(EVENT_ACTORS[e.actor] || e.actor) : ''}</small>${e.note ? `<p>${E(e.note)}</p>` : ''}</div></li>`).join('') || '<li class="inv-quiet">لا أحداث مسجّلة.</li>'}</ol>`;
 const EVENT_ACTORS = {you: 'صاحبة الطلب', captain: 'الكابتن', admin: 'الإدارة', system: 'النظام'};
-const choices = (label, items, action) => `<div class="inv-seg inv-choices" role="tablist" aria-label="${E(label)}">${items.map(([v, l]) => `<button type="button" role="tab" aria-selected="false" data-action="${action}" data-value="${v}">${E(l)}</button>`).join('')}</div>`;
+const choices = (label, items, action) => items.length === 1 ? `<div class="inv-actions">${items.map(([v, l]) => `<button type="button" class="button secondary" aria-pressed="false" data-action="${action}" data-value="${v}">${icon('note-pencil')}<span>${E(l)}</span></button>`).join('')}</div>`
+  : `<div class="inv-seg inv-choices" role="group" aria-label="${E(label)}">${items.map(([v, l]) => `<button type="button" aria-pressed="false" data-action="${action}" data-value="${v}">${E(l)}</button>`).join('')}</div>`;
+
+// ---- the confirmation step ---------------------------------------------------------------------------------------
+// The second step of a money-moving or irreversible form: what will be written, restated from the server's row and
+// the locked fields. `ack` (HTML) is a statement the administrator must tick before the final button is enabled.
+export const confirmBox = ({title, lines, text = '', label, style = 'primary', ack = ''}) => `<section class="inv-confirm${style === 'danger' ? ' danger' : ''}" role="group" aria-label="${E(title)}">
+  <h4>${icon(style === 'danger' ? 'warning-circle' : 'shield-check')}<span>${E(title)}</span></h4>${facts(lines, 'compact')}${text ? `<p>${E(text)}</p>` : ''}
+  ${ack ? `<label class="inv-ack"><input type="checkbox" data-inv-ack><span>${ack}</span></label>` : ''}
+  <div class="inv-confirm-foot"><button type="submit" class="button ${style}"${ack ? ' disabled' : ''}><span>${E(label)}</span></button><button type="button" class="button secondary" data-action="inv-confirm-back"><span>رجوع للتعديل</span></button></div></section>`;
+const owner = (name, phone) => `<b>${E(name || '—')}</b>${phone ? ` <bdi>${E(phone)}</bdi>` : ''}`;
+export function shamcashConfirm(d, value, reference) {
+  const cur = d.currency, declared = d.shamcash?.declared_amount ?? d.amount, dups = d.duplicate_rows || [];
+  return {title: 'راجع ثم أكّد الاعتماد', label: 'نعم، اعتمد الإيداع',
+    lines: [['الطلب', code(d.reference)], ['صاحبة الطلب', owner(d.user_name, d.user_phone)], ['يُضاف إلى محفظتها', amount(value, cur)],
+      Number(declared) !== Number(value) ? ['المبلغ المصرَّح به', amount(declared, cur)] : null, ['مرجع التحويل المعتمد', code(reference)],
+      d.shamcash?.reference && d.shamcash.reference !== reference ? ['المرجع المصرَّح به', code(d.shamcash.reference)] : null],
+    text: 'يكتب الخادم قيداً واحداً في المحفظة ويُشعر صاحبة الطلب. لا يُلغى الاعتماد إلا بقيد تصحيح.',
+    ack: dups.length ? `المرجع نفسه موجود في ${dups.map(r => code(r.reference)).join('، ')}. تحققتُ من كشف الحساب: هذا التحويل يخص هذا الطلب.` : ''};
+}
+export function reverseConfirm(d, reason) {
+  const sham = d.channel === 'shamcash', cur = d.currency;
+  return {title: sham ? 'راجع ثم أكّد التصحيح' : 'راجع ثم أكّد العكس', label: sham ? 'نعم، صحّح الإيداع' : 'نعم، اعكس الإيداع', style: 'danger',
+    lines: [['الطلب', code(d.reference)], ['صاحبة المحفظة', owner(d.user_name, d.user_phone)], ['يخرج من محفظتها', amount(d.confirmed_amount, cur)],
+      sham ? (d.verified_reference ? ['مرجع يتحرر', code(d.verified_reference)] : null) : ['يخرج من عهدة الكابتن', `${amount(d.confirmed_amount, cur)}${d.cash?.captain_name ? ` <small>${E(d.cash.captain_name)}</small>` : ''}`], ['السبب', E(reason)]],
+    text: 'يُرفض إذا كان المتاح في المحفظة أقل من المبلغ. لا يردّ مالاً خارج التطبيق، ولا يُكرَّر.'};
+}
+export function adjustConfirm(st, value, debit, reason) {
+  const cur = st?.currency, u = st?.user || {};
+  return {title: 'راجع ثم أكّد القيد', label: debit ? 'نعم، اخصم المبلغ' : 'نعم، أضف المبلغ', style: debit ? 'danger' : 'primary',
+    lines: [['صاحبة المحفظة', owner(u.name, u.phone)], ['القيد', debit ? 'خصم من المحفظة' : 'إضافة إلى المحفظة'],
+      ['المبلغ', `<span class="inv-signed ${debit ? 'out' : 'in'}"><bdi>${debit ? '−' : '+'}${N(value)}</bdi></span> <small>${E(cur || 'ل.س')}</small>`], ['المتاح الآن', amount(st?.wallet?.available, cur)], ['السبب', E(reason)]],
+    text: 'قيد التصحيح لا يُحذف ولا يُعدَّل بعد تسجيله، ويظهر لصاحبة المحفظة في كشفها.'};
+}
+export function closeConfirm(p, reason) {
+  return {title: 'راجع ثم أكّد الإقفال', label: 'نعم، أقفل المشاركة', style: 'danger',
+    lines: [['المشاركة', code(p.reference)], ['المستثمِرة', owner(p.user_name, p.user_phone)], ['أصل يُرد إلى محفظتها', amount(p.remaining_principal, p.currency)], ['ربح عن القطع غير المسوّاة', 'لا شيء'], ['السبب', E(reason)]],
+    text: 'المبلغ المعروض هو الأصل الباقي كما قرأه الخادم. يحسبه الخادم من جديد لحظة الإقفال، وما يكتبه هو المرجع. لا رجوع عن الإقفال.'};
+}
+export function campaignCancelConfirm(c, reason) {
+  // Only subscriptions still held are refunded; their amounts are the server's, listed in the sheet above.
+  const held = (c.subscribers || []).filter(r => !r.status || r.status === 'held'), total = held.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  return {title: 'راجع ثم أكّد الإلغاء', label: 'نعم، ألغِ الفرصة', style: 'danger',
+    lines: [['الفرصة', `${E(c.title || '—')} ${code(c.reference)}`], ['اكتتابات تُرد', `<bdi>${N(held.length)}</bdi> اكتتاب`], ['حصص مكتتبة', count(c.subscribed_shares)],
+      ['يُرد إلى المحافظ', held.length ? amount(total, c.currency) : 'لا شيء'], ['السبب', E(reason)]],
+    text: 'المجموع من مبالغ المكتتبات المعروضة أعلاه. يردّ الخادم كل اكتتاب إلى محفظة صاحبته مرة واحدة، وتُغلق الفرصة نهائياً.'};
+}
 
 // ---- deposits --------------------------------------------------------------------------------------------------
 // The decision form of a Sham Cash request. Nothing is prefilled: the reviewer types what she saw in the receiving account.
@@ -72,7 +118,7 @@ export function depositSheet(d, {notice = ''} = {}) {
   const cash = c ? block('الاستلام النقدي', facts([['المنطقة', E([c.area, c.province].filter(Boolean).join(' · ') || '—')], ['الكابتن', c.captain_name ? `<b>${E(c.captain_name)}</b>${c.captain_phone ? ` <bdi>${E(c.captain_phone)}</bdi>` : ''}` : '<span class="inv-none">غير مسند</span>'],
       ['جهة التواصل', `${E(c.contact_name || '—')}${c.contact_phone ? ` <bdi>${E(c.contact_phone)}</bdi>` : ''}`], c.note ? ['ملاحظة صاحبة الطلب', E(c.note)] : null, c.confirmed_at ? ['أكّده الكابتن', date(c.confirmed_at)] : null,
       c.difference_reason ? ['سبب اختلاف المبلغ', E(c.difference_reason)] : null, c.decline_reason ? ['سبب تعذّر الاستلام', E(c.decline_reason)] : null,
-      d.custody_before != null || d.custody_after != null ? ['عهدة الكابتن', `<span class="inv-move"><bdi>${N(d.custody_before)}</bdi>${icon('arrow-left')}<bdi>${N(d.custody_after)}</bdi></span> <small>${E(cur || '')}</small>`] : null], 'compact')) : '';
+      d.custody_before != null || d.custody_after != null ? ['عهدة الكابتن', `<span class="inv-move">${count(d.custody_before)}${icon('arrow-left')}${count(d.custody_after)}</span> <small>${E(cur || '')}</small>`] : null], 'compact')) : '';
   const decide = sc && ['pending_review', 'needs_info'].includes(d.status) ? block('القرار', `${choices('قرار المراجعة', [['confirm', 'اعتماد'], ['need_info', 'طلب توضيح'], ['reject', 'رفض']], 'inv-decision')}<div data-inv-decision><p class="inv-quiet">اختر القرار لتظهر حقوله. لا يتغير شيء قبل أن يؤكده الخادم.</p></div>`, 'inv-decide') : '';
   const cashActions = c && d.status === 'pending' ? [['assign', 'إسناد إلى كابتن آخر'], ['cancel', 'إلغاء الطلب']] : d.status === 'confirmed' && !d.reversed ? [['reverse', sc ? 'تصحيح الإيداع' : 'عكس الإيداع']] : [];
   const manage = cashActions.length ? block('إجراء إداري', `${choices('إجراء على الطلب', cashActions, 'inv-cash-action')}<div data-inv-decision><p class="inv-quiet">${d.status !== 'confirmed' ? 'الإلغاء متاح قبل تسليم النقد فقط.' : sc ? 'يُستعمل حين يُعتمد التحويل على طلب خطأ. يبقى متاحاً حتى والقسم مغلق.' : 'العكس يكتب قيد تصحيح في المحفظة وقيداً مقابلاً في عهدة الكابتن.'}</p></div>`, 'inv-decide') : '';
@@ -93,7 +139,7 @@ export function campaignMath(v) {
 }
 export function campaignPreview(v, currency) {
   const m = campaignMath(v), cur = currency || 'ل.س', money = x => x == null ? '<span class="inv-none">—</span>' : `<bdi>${N(x)}</bdi> <small>${E(cur)}</small>`;
-  return `<dl class="inv-facts compact"><div><dt>سعر الحصة</dt><dd>${m ? `<bdi data-inv-share-price>${N(m.price)}</bdi> <small>${E(cur)}</small>` : '<span class="inv-none" data-inv-share-price>—</span>'}</dd></div>
+  return `<dl class="inv-facts compact two"><div><dt>سعر الحصة</dt><dd>${m ? `<bdi data-inv-share-price>${N(m.price)}</bdi> <small>${E(cur)}</small>` : '<span class="inv-none" data-inv-share-price>—</span>'}</dd></div>
     <div><dt>أصل الدفعة كاملة</dt><dd>${money(m?.principal)}</dd></div><div><dt>الربح الثابت عند اكتمال بيع الدفعة</dt><dd>${money(m?.profit)}</dd></div><div><dt>ربح الحصة عند اكتمال بيع الدفعة</dt><dd>${money(m?.shareProfit)}</dd></div></dl>
     ${m && !m.exact ? note('سعر الحصة لا يخرج بكسر من منزلتين: غيّر عدد الحصص أو كلفة القطعة.', 'warn') : ''}<p class="inv-quiet">معاينة من الأرقام المكتوبة. الخادم يحسبها من جديد عند الحفظ، وحسابه هو المرجع.</p>`;
 }
@@ -219,8 +265,10 @@ export function saleSheet(x, {staff = []} = {}) {
    <div class="inv-sheet-state">${pill(ATTRIBUTIONS, x.attribution)}${pill(SALE_STATES, x.state)}</div>
    ${facts([['المنتج', E(x.product?.name || '—')], ['الكمية', `<bdi>${N(x.qty)}</bdi> قطعة`], ['مصدر الطلب', E(SOURCES[x.source] || x.source || '—')], ['البائعة', x.seller_name ? `<b>${E(x.seller_name)}</b>${x.seller_role ? ` <small>${E(ROLES[x.seller_role] || x.seller_role)}</small>` : ''}` : '<span class="inv-none">بلا بائعة</span>'],
      x.supervisor_name ? ['مشرفتها', E(x.supervisor_name)] : null, ['إصدار النسبة', count(x.attribution_version)], ['أُنشئ الطلب', date(x.order_created_at)], ['صار مؤهلاً', x.eligible_at ? date(x.eligible_at) : '<span class="inv-none">ليس بعد</span>'],
-     ['مربوط / غير مربوط', `<bdi>${N(x.linked)}</bdi> / <bdi>${N(x.unlinked)}</bdi> قطعة`]])}
-   ${block('رُبط بهذه المشاركات', links.length ? table(['المشاركة', 'المستثمِرة', 'قطع', 'الحالة'], links.map(l => `<tr>${cell('المشاركة', `${code(l.reference)}<small>${E(MODELS[l.model] || '')}</small>`)}${cell('المستثمِرة', `<b>${E(l.user_name || '—')}</b>`)}${cell('قطع', count(l.qty), 'inv-end')}${cell('الحالة', pill(LINK_STATES, l.status))}</tr>`), 'compact') : '<p class="inv-quiet">لم يُربط هذا البيع بأي مشاركة.</p>')}
+     ['مربوط / غير مربوط', `<bdi>${N(x.linked)}</bdi> / <bdi>${N(x.unlinked)}</bdi> قطعة`],
+     x.void_reason ? ['سبب الإلغاء', E(VOID_REASONS[x.void_reason] || x.void_reason)] : null])}
+   ${x.team_at_correction ? note('النسبة المصحّحة اعتمدت الفريق كما هو الآن لا وقت الطلب.', 'calm', 'users-three') : ''}
+   ${block('رُبط بهذه المشاركات', links.length ? table(['المشاركة', 'المستثمِرة', 'قطع', 'الحالة'], links.map(l => `<tr>${cell('المشاركة', `${code(l.reference)}<small>${E(MODELS[l.model] || '')}</small>`)}${cell('المستثمِرة', `<b>${E(l.user_name || '—')}</b>`)}${cell('قطع', count(l.qty), 'inv-end')}${cell('الحالة', pill(LINK_STATES, l.status) + (l.reason ? `<small class="inv-wrap" data-inv-link-reason>${E(LINK_REASONS[l.reason] || l.reason)}</small>` : ''))}</tr>`), 'compact') : '<p class="inv-quiet">لم يُربط هذا البيع بأي مشاركة.</p>')}
    ${block('تجاوز هذه المشاركات', skipped.length ? `<ul class="inv-skips">${skipped.map(k => `<li>${code(k.reference)}<b>${E(k.user_name || '—')}</b><p>${E(SKIP_REASONS[k.reason] || k.reason || '—')}</p></li>`).join('')}</ul>` : '<p class="inv-quiet">لم يتجاوز هذا البيع أي مشاركة.</p>')}
    ${block('تصحيح النسبة', fix, 'inv-decide')}</div><footer class="sheet-footer">${button('إغلاق', 'close', '', 'secondary')}</footer>`;
 }
@@ -228,9 +276,9 @@ export function saleSheet(x, {staff = []} = {}) {
 // ---- settlements -----------------------------------------------------------------------------------------------
 export const runLines = (r, currency) => [['التشغيل', code(r.reference)], ['النطاق', E(RUN_MODES[r.mode] || r.mode || '—')], ['حتى', date(r.cutoff)], ['روابط سُوّيت', count(r.links)], ['قطع', count(r.pieces)], ['مشاركات', count(r.positions)],
   ['أصل مسترد', amount(r.principal, currency)], ['ربح محقق', amount(r.profit, currency)]];
-export function settleSheet(p, mode) {
+export function settleSheet(p, mode, notice = '') {
   const cur = p?.currency;
-  return `${sheetHead('تشغيل التسوية الآن', RUN_MODES[mode] || '')}<form id="inv-settle-form" class="inv-form-sheet" data-mode="${E(mode)}" novalidate><div class="sheet-body inv-sheet">
+  return `${sheetHead('تشغيل التسوية الآن', RUN_MODES[mode] || '')}<form id="inv-settle-form" class="inv-form-sheet" data-mode="${E(mode)}" novalidate><div class="sheet-body inv-sheet">${stale(notice)}
    ${note('التشغيل يكتب قيود الأصل المسترد والربح المحقق في محافظ المستثمِرات. لا يُتراجع عنه من هنا.', 'warn')}
    ${facts([['النطاق', E(RUN_MODES[mode] || mode)], ['حتى', date(p?.cutoff)], ['روابط تُسوّى', count(p?.links)], ['قطع', count(p?.pieces)], ['مشاركات', count(p?.positions)], ['أصل يُسترد', amount(p?.principal, cur)], ['ربح يتحقق', amount(p?.profit, cur)]])}
    <p class="inv-quiet">هذه أرقام المعاينة. الخادم يحسب من جديد لحظة التشغيل، وما يكتبه هو المرجع. كل ربط يُدفع مرة واحدة مهما تكرر التشغيل.</p>${formError}</div>${footer('تأكيد التشغيل')}</form>`;

@@ -159,7 +159,8 @@ export function investController(ctx) {
     const st = s();
     if (!INVEST_TABS.some(t => t[0] === tab)) return;
     if (filters && st[key]?.filters) { for (const k of Object.keys(st[key].filters)) st[key].filters[k] = ''; Object.assign(st[key].filters, filters); st[key].offset = 0; }
-    st.tab = tab; st.enter = 'tab'; st.settingsNotice = '';
+    // The content enters only when a pointer chose the tab: a keyboard choice gets no motion.
+    st.tab = tab; st.enter = document.activeElement?.matches?.('.inv-tab:focus-visible') ? '' : 'tab'; st.settingsNotice = '';
     paint();
     document.querySelector('.inv-nav')?.scrollIntoView({block: 'nearest'});
     return loadTab();
@@ -301,7 +302,7 @@ export function investController(ctx) {
     for (const [min, max, title] of [['cash_deposit_min', 'cash_deposit_max', 'الإيداع النقدي'], ['shamcash_min', 'shamcash_max', 'شام كاش']])
       if (!Number.isFinite(Number(v[min] ?? 0)) || (v[max] != null && !Number.isFinite(Number(v[max])))) return showError(form, `حدود ${title}: اكتب أرقاماً صحيحة.`);
       else if (v[max] != null && !(Number(v[max]) > 0 && Number(v[max]) >= Number(v[min] || 0))) return showError(form, `حدود ${title}: الحد الأقصى يجب أن يكون أكبر من صفر ولا يقل عن الحد الأدنى.`);
-    const r = await run(form, () => call('invest_admin_settings', {p_settings: {...patch, revision: saved.revision}}));
+    const r = await run(form, () => call('invest_admin_settings', {p_settings: {...patch, revision: saved.revision}}), false);
     if (!r) return;
     if (r.error) {
       if (!r.error.stale) return showError(form, r.error.message);
@@ -318,12 +319,16 @@ export function investController(ctx) {
   async function show(title, read, draw) {
     const mine = ++sheetRead;
     ctx.openSheet(sheets.loadingSheet(title));
-    try { const row = await read(); if (mine === sheetRead && sheet.open) draw(row); }
+    // Only this swap, skeleton to details, animates the content in; a redraw of an open sheet stays still.
+    try { const row = await read(); if (mine === sheetRead && sheet.open) { draw(row); sheet.querySelector('.inv-sheet')?.classList.add('is-arriving'); } }
     catch (e) { if (mine === sheetRead && sheet.open) ctx.openSheet(sheets.failedSheet(title, failed(e))); }
   }
   const openDeposit = (id, notice = '') => show('طلب إيداع', () => call('invest_admin_deposit', {p_id: id}), d => { open = {kind: 'deposit', row: d}; ctx.openSheet(sheets.depositSheet(d, {notice})); });
   function choose(target, html) {
     const box = sheet.querySelector('[data-inv-decision]'); if (!box) return;
+    const now = box.querySelector('form');
+    if (now?.dataset.held) return showError(now, now.getAttribute('aria-busy') ? '' : HELD);
+    if (now && [target.getAttribute('aria-selected'), target.getAttribute('aria-pressed')].includes('true')) return void now.querySelector('input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[type=submit]')?.focus({preventScroll: true});
     target.parentElement.querySelectorAll('[role=tab]').forEach(t => t.setAttribute('aria-selected', String(t === target)));
     target.parentElement.querySelectorAll('[aria-pressed]').forEach(t => t.setAttribute('aria-pressed', String(t === target)));
     box.innerHTML = html; box.classList.remove('is-entering'); void box.offsetWidth; box.classList.add('is-entering');
@@ -354,7 +359,8 @@ export function investController(ctx) {
     if (kind === 'confirm' && !/^[A-Za-z0-9._:\/#-]+$/.test(reference)) return showError(form, 'مرجع التحويل أحرف لاتينية وأرقام فقط، مع . _ : / # - وبلا مسافات.');
     if (kind !== 'confirm' && !text) return showError(form, kind === 'reject' ? 'اكتب سبب الرفض.' : 'اكتب السؤال الموجَّه إلى صاحبة الطلب.');
     const payload = {p_id: d.id, p_revision: d.revision, p_action: kind, p_amount: kind === 'confirm' ? value : null, p_reference: kind === 'confirm' ? reference : null, p_note: kind === 'confirm' ? null : text};
-    const r = await run(form, () => call('invest_admin_shamcash_decide', {...payload, p_request: intent(form, payload)}));
+    if (kind === 'confirm' && !confirmed(form, payload, sheets.shamcashConfirm(d, value, reference))) return;
+    const key = 'shamcash:' + d.id, r = answered(key, await run(form, () => call('invest_admin_shamcash_decide', {...payload, p_request: intent(key, payload)})));
     if (!r) return;
     if (r.error) return r.error.stale ? openDeposit(d.id, STALE) : showError(form, r.error.message);
     const out = r.out || {};
@@ -370,7 +376,8 @@ export function investController(ctx) {
     if (kind === 'assign' && !captain) return showError(form, 'اختر الكابتن الذي سيستلم المبلغ.');
     if (kind !== 'assign' && !reason) return showError(form, kind === 'cancel' ? 'اكتب سبب الإلغاء.' : 'اكتب سبب التصحيح.');
     const payload = {p_id: d.id, p_revision: d.revision, p_action: kind, p_payload: kind === 'assign' ? {captain_id: captain} : {reason}};
-    const r = await run(form, () => call('invest_admin_cash_deposit', {...payload, p_request: intent(form, payload)}));
+    if (kind === 'reverse' && !confirmed(form, payload, sheets.reverseConfirm(d, reason))) return;
+    const key = 'cash:' + d.id, r = answered(key, await run(form, () => call('invest_admin_cash_deposit', {...payload, p_request: intent(key, payload)})));
     if (!r) return;
     if (r.error) return r.error.stale ? openDeposit(d.id, STALE) : showError(form, r.error.message);
     const out = r.out || {};
@@ -406,7 +413,7 @@ export function investController(ctx) {
     let data;
     try { data = {...v, opens_at: damascusTime(v.opens_at), closes_at: damascusTime(v.closes_at)}; } catch (e) { return showError(form, e.message); }
     if (data.opens_at && data.closes_at <= data.opens_at) return showError(form, 'موعد الإغلاق يجب أن يكون بعد موعد الفتح.');
-    const id = open.id, r = await run(form, () => call('invest_admin_campaign_save', {p_id: id, p_revision: c?.revision ?? 0, p_data: data}));
+    const id = open.id, r = await run(form, () => call('invest_admin_campaign_save', {p_id: id, p_revision: c?.revision ?? 0, p_data: data}), false);
     if (!r) return;
     if (r.error) return r.error.stale ? openCampaign(id, STALE) : showError(form, r.error.message);
     s().changed = id; ctx.setDirty(false); ctx.notify(c?.status === 'open' ? 'حُفظ تعديل الفرصة على الخادم.' : 'حُفظت المسودة على الخادم.'); void loadList('campaigns');
@@ -416,7 +423,8 @@ export function investController(ctx) {
     const c = open?.row, kind = form.dataset.kind, reason = form.elements.reason?.value.trim(); if (!c) return;
     if (form.elements.reason && !reason) return showError(form, 'اكتب السبب.');
     const payload = {p_id: c.id, p_revision: c.revision, p_action: kind, p_payload: reason ? {reason} : {}};
-    const r = await run(form, () => call('invest_admin_campaign_action', {...payload, p_request: intent(form, payload)}));
+    if (kind === 'cancel' && !confirmed(form, payload, sheets.campaignCancelConfirm(c, reason))) return;
+    const key = 'campaign:' + c.id, r = answered(key, await run(form, () => call('invest_admin_campaign_action', {...payload, p_request: intent(key, payload)})));
     if (!r) return;
     if (r.error) return r.error.stale ? openCampaign(c.id, STALE) : showError(form, r.error.message);
     s().changed = c.id; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('campaigns');
@@ -427,14 +435,37 @@ export function investController(ctx) {
   // ---- wallets -------------------------------------------------------------------------------------------------
   const openStatement = (user, offset = 0, notice = '') => show('كشف محفظة الاستثمار', () => call('invest_admin_statement', {p_user: user, p_offset: offset}),
     st => { open = {kind: 'statement', user, offset, row: st}; ctx.openSheet(sheets.statementSheet(st, {notice, offset})); });
+  // Is the correction entry of this request already in the statement? (Its entry points back at the request UUID.)
+  async function adjustWritten(user, id) {
+    const st = await call('invest_admin_statement', {p_user: user, p_offset: 0});
+    return (st.rows || []).some(e => e.ref_id === id || e.id === id);
+  }
   async function adjust(form) {
     const user = open?.user, f = form.elements, value = Number(f.amount.value), reason = f.reason.value.trim(); if (!user) return;
     if (!(value > 0)) return showError(form, 'اكتب مبلغاً أكبر من صفر.');
     if (!reason) return showError(form, 'اكتب سبب التصحيح.');
-    const payload = {p_user: user, p_amount: f.direction.value === 'debit' ? -value : value, p_reason: reason};
-    const r = await run(form, () => call('invest_admin_adjust', {...payload, p_id: intent(form, payload)}));
+    const debit = f.direction.value === 'debit', payload = {p_user: user, p_amount: debit ? -value : value, p_reason: reason}, key = 'adjust:' + user, sent = JSON.stringify(payload), before = intents.get(key);
+    if (!confirmed(form, payload, sheets.adjustConfirm(open.row, value, debit, reason))) return;
+    // This call has no revision: its UUID is the only guard. A request whose answer was lost is looked up in the
+    // statement before a different entry may be sent in its place.
+    if (before && before.sent !== sent) {
+      if (ctx.isBusy()) return;
+      ctx.setBusy(true);
+      const there = await adjustWritten(user, before.id).catch(() => null);
+      ctx.setBusy(false);
+      if (there === null) return showError(form, 'طلب قيد سابق لم يُعرف مصيره، وتعذّر الآن قراءة الكشف للتحقق منه. لم يُرسل شيء. أعد المحاولة بعد عودة الاتصال.');
+      intents.delete(key);
+      if (there) { ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('wallets'); return openStatement(user, 0, 'القيد السابق الذي لم يصل جوابه مسجَّل على الخادم ويظهر في هذا الكشف. لم يُرسل القيد الجديد: راجع الكشف ثم سجّله إن كان ما زال لازماً.'); }
+    }
+    const id = intent(key, payload), r = answered(key, await run(form, () => call('invest_admin_adjust', {...payload, p_id: id})));
     if (!r) return;
-    if (r.error) return showError(form, r.error.message);
+    if (r.error?.unknown) {
+      // Tell the administrator what the server holds, without redrawing the form.
+      const there = await adjustWritten(user, id).catch(() => null);
+      if (there) { intents.delete(key); s().changed = user; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('wallets'); return openStatement(user, 0, 'لم يصل جواب الخادم، لكن القيد مسجَّل عليه ويظهر في هذا الكشف. لا تسجّله مرة ثانية.'); }
+      return showError(form, there === false ? 'لم يصل جواب الخادم، والقيد لا يظهر في الكشف حتى الآن. أعد المحاولة كما هو: يُرسل الطلب نفسه برقمه نفسه، فلا يُسجَّل مرتين.' : r.error.message);
+    }
+    if (r.error) return r.error.stale ? openStatement(user, 0, STALE) : showError(form, r.error.message);
     s().changed = user; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('wallets');
     return openStatement(user, 0, 'سُجّل قيد التصحيح على الخادم. هذا الكشف بعده.');
   }
@@ -445,7 +476,8 @@ export function investController(ctx) {
     const p = open?.row, reason = form.elements.reason.value.trim(); if (!p) return;
     if (!reason) return showError(form, 'اكتب سبب الإقفال.');
     const payload = {p_id: p.id, p_revision: p.revision, p_reason: reason};
-    const r = await run(form, () => call('invest_admin_close_position', {...payload, p_request: intent(form, payload)}));
+    if (!confirmed(form, payload, sheets.closeConfirm(p, reason))) return;
+    const key = 'close:' + p.id, r = answered(key, await run(form, () => call('invest_admin_close_position', {...payload, p_request: intent(key, payload)})));
     if (!r) return;
     if (r.error) return r.error.stale ? openPosition(p.id, STALE) : showError(form, r.error.message);
     const out = r.out || {};
@@ -468,7 +500,7 @@ export function investController(ctx) {
     if (items.length < 2) return showError(form, 'السلة تحتاج منتجين على الأقل، وثلاثة على الأكثر.');
     if (new Set(items.map(i => i.product_id)).size !== items.length) return showError(form, 'كل مكوّن يجب أن يكون منتجاً مختلفاً.');
     const data = {title: f.title.value.trim(), note: f.note.value.trim() || null, status: f.status.value, items};
-    const r = await run(form, () => call('invest_admin_basket_save', {p_id: open.id, p_revision: b?.revision ?? 0, p_data: data}));
+    const r = await run(form, () => call('invest_admin_basket_save', {p_id: open.id, p_revision: b?.revision ?? 0, p_data: data}), false);
     if (!r) return;
     if (r.error) { if (r.error.stale) { ctx.setDirty(false); await ctx.closeSheet(); ctx.notify('تغيّرت السلة على الخادم منذ فتحتها. حُدّثت القائمة: افتحها من جديد.'); return loadList('baskets'); } return showError(form, r.error.message); }
     return finish('حُفظت السلة على الخادم.', 'baskets', open.id);
@@ -482,8 +514,10 @@ export function investController(ctx) {
     if (attribution === 'seller' && !f.seller.value && !x.seller_name) return showError(form, 'اختر صاحبة البيع.');
     if (!text) return showError(form, 'اكتب سبب التصحيح.');
     const payload = {p_item: x.order_item_id, p_attribution: attribution, p_seller: attribution === 'seller' ? f.seller.value || null : null, p_note: text};
-    const r = await run(form, () => call('invest_admin_sale_attribution', {...payload, p_request: intent(form, payload)}));
+    const key = 'attribution:' + x.order_item_id, r = answered(key, await run(form, () => call('invest_admin_sale_attribution', {...payload, p_request: intent(key, payload)})));
     if (!r) return;
+    // The row came from the list: when the server says it moved on, the list is read again and the sheet closes on it.
+    if (r.error?.stale) { ctx.setDirty(false); await ctx.closeSheet(); ctx.notify('تغيّر هذا البند على الخادم منذ فتحته. حُدّثت القائمة: افتحه من جديد ثم قرّر.'); return loadList('sales'); }
     if (r.error) return showError(form, r.error.message);
     return finish('حُفظ إصدار جديد لنسبة البيع.', 'sales', x.order_item_id);
   }
@@ -496,8 +530,14 @@ export function investController(ctx) {
   }
   async function runSettle(form) {
     const payload = {p_mode: form.dataset.mode === 'now' ? 'now' : 'closed_days'};
-    const r = await run(form, () => call('invest_admin_run_settlement', {...payload, p_request: intent(form, payload)}));
+    const key = 'settle:' + payload.p_mode, r = answered(key, await run(form, () => call('invest_admin_run_settlement', {...payload, p_request: intent(key, payload)})));
     if (!r) return;
+    if (r.error?.stale) {
+      // What would be paid changed since the preview: read it again and show the new figures before any second try.
+      await loadPreview(); const l = s().settlements;
+      if (open?.kind === 'settle' && sheet.open && l.preview) ctx.openSheet(sheets.settleSheet(l.preview, l.mode, STALE));
+      return;
+    }
     if (r.error) return showError(form, r.error.message);
     const out = r.out || {};
     s().changed = out.id || ''; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('settlements'); void loadPreview();
@@ -509,6 +549,8 @@ export function investController(ctx) {
     const st = s();
     switch (action) {
       case 'inv-tab': return openTab(value);
+      case 'inv-strip': return strip(value);
+      case 'inv-confirm-back': return unconfirm(target.closest('form'));
       case 'inv-retry': st.missing = false; return load();
       case 'inv-open': {
         if (value.startsWith('att:')) { const [tab, filters] = ATTENTION[value.slice(4)] || []; return tab && openTab(tab, filters); }
@@ -566,11 +608,24 @@ export function investController(ctx) {
   }
   function sheetInput(target) {
     const form = target.closest('form'); if (!form) return;
+    // The acknowledgement of a duplicated reference unlocks the final button of the confirmation step.
+    if (target.matches('[data-inv-ack]')) { const go = form.querySelector('.inv-confirm [type=submit]'); if (go) go.disabled = !target.checked; return; }
     if (form.id === 'inv-campaign-form') { const out = form.querySelector('[data-inv-campaign-preview]'); if (out) out.innerHTML = sheets.campaignPreview(campaignValues(form), lookups().currency); }
     if (form.id === 'inv-attribution-form' && target.name === 'attribution') { const box = form.querySelector('[data-inv-seller]'); if (box) box.hidden = target.value !== 'seller'; }
     if (form.id === 'inv-decide-form' && target.name === 'amount') { const hint = form.querySelector('[data-inv-differs]'), declared = Number(target.dataset.declared); if (hint) hint.textContent = target.value !== '' && Number.isFinite(declared) && Number(target.value) !== declared ? `يختلف عن المبلغ المصرَّح به (${N(declared)}). يُعتمد ما تكتبه أنت.` : ''; }
   }
-  function reset() { clearTimeout(timer); for (const k of Object.keys(seq)) seq[k]++; sheetRead++; open = null; shown.clear(); }
+  function reset() { clearTimeout(timer); for (const k of Object.keys(seq)) seq[k]++; sheetRead++; open = null; shown.clear(); intents.clear(); stripAt = 0; }
+  // The eleven destinations are one tab list: the arrows move between them (right is the previous one in Arabic),
+  // Home and End reach the ends, and only the chosen tab is in the Tab order.
+  document.addEventListener('keydown', e => {
+    const tab = e.target.closest?.('.inv-nav-track [role=tab]'); if (!tab || e.altKey || e.ctrlKey || e.metaKey) return;
+    const tabs = [...tab.parentElement.querySelectorAll('[role=tab]')], at = tabs.indexOf(tab);
+    const to = {ArrowLeft: at + 1, ArrowRight: at - 1, Home: 0, End: tabs.length - 1}[e.key];
+    if (to == null) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    next.focus(); if (next !== tab) void openTab(next.dataset.value);
+  });
   // «الاستثمار بهذا المنتج» inside the product studio (console-invest-product.js) shares this caller and its errors.
   const terms = investTermsController({sheet, call, verifyAccess: ctx.verifyAccess, isBusy: ctx.isBusy, setBusy: ctx.setBusy,
     settings: () => s().settings || s().overview?.settings || null, warehouses: () => (state.data.warehouses || []).map(w => ({id: w.id, name: w.name})),
