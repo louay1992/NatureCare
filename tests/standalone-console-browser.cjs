@@ -194,7 +194,8 @@ window.supabase={createClient:()=>({
      await page.getByRole('tab',{name:/كباتن التوصيل/}).waitFor();
      assert.equal(await page.getByRole('tab',{name:/حسابات اللوحة/}).count(),0,'a company administrator does not see owner invitations');
    }else if(role==='owner'){
-     await page.getByRole('button',{name:'القائمة',exact:true}).click();
+     // Phones with the bottom bar reach every other section through «المزيد».
+     await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();
      assert.ok(await page.locator('.sidebar nav .nav-item').count()>20);
      for(const id of ['home','orders','staff','ad-funding'])await page.locator('.sidebar nav a[href="/console#'+id+'"]').waitFor();
      await page.locator('.sidebar a[href="/console#staff"]').click();

@@ -273,6 +273,22 @@ const fixture=`
    await context.close();
   }
 
+  // ---------- Phone in landscape and tablet ----------
+  // Between the phone and the desktop the console keeps its sidebar and opens records as a dialog; both must fit.
+  for(const viewport of [{width:844,height:390},{width:768,height:1024}]){
+   const {context,page,errors,shot}=await open(viewport,{isMobile:true,hasTouch:true});
+   await page.goto(origin+'/console#followups');
+   const opener=page.locator('#page [data-ops-followup] [data-action="ops-followup"]').first();await opener.waitFor();
+   await noSideScroll(page,viewport.width+' follow-ups');await shot('12-list');
+   await opener.click();const sheet=page.locator('#sheet[open]');await sheet.waitFor();
+   await sheet.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));const box=await sheet.boundingBox();
+   assert.ok(box.y>=0&&box.y+box.height<=viewport.height+1&&box.x>=0&&box.x+box.width<=viewport.width+1,viewport.width+': the record fits the screen');
+   await inView(sheet.locator('.sheet-footer .button').last(),page,viewport.width+': the record action');await shot('13-record');
+   await page.goBack();await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+   assert.ok(page.url().endsWith('#followups'),viewport.width+': back closes the record and stays in the section');
+   assert.deepEqual(errors,[]);await context.close();
+  }
+
   // ---------- Home-screen app and resilience ----------
   {
    const {context,page,errors}=await open({width:1280,height:800});
@@ -300,6 +316,6 @@ const fixture=`
    assert.ok(errors.length<=1);
    await context.close();
   }
-  console.log('console app shell: phone (390, 320), reduced motion and slow network, desktop (1440, 1920), manifest and resilience passed');
+  console.log('console app shell: phone (390, 320), reduced motion and slow network, desktop (1440, 1920), phone landscape and tablet (844, 768), manifest and resilience passed');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -2163,10 +2163,10 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
  .tab-item:focus-visible{outline:3px solid #91b79d;outline-offset:-3px}
  .tab-badge{position:absolute;inset-block-start:-3px;inset-inline-end:4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#b3412f;color:#fff;font:700 11px/18px NCArabic,Arial,sans-serif;text-align:center;box-shadow:0 0 0 2px #fcfcf9}
  .tab-badge.pulse{animation:badge-pop .32s var(--ease-pop)}
- .breadcrumbs>.button[data-action=menu]{display:none}
+ .workspace:has(.tabbar) .breadcrumbs>.button[data-action=menu]{display:none}
  .breadcrumbs>b{font-size:16px}
  .topbar{height:calc(64px + var(--safe-t));padding-top:calc(12px + var(--safe-t))}
- #main{padding-bottom:calc(var(--tabbar-h) + var(--safe-b) + 24px)}
+ .workspace:has(.tabbar) #main{padding-bottom:calc(var(--tabbar-h) + var(--safe-b) + 24px)}
  .workspace-footer{display:none}
  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}
 
@@ -2351,3 +2351,18 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
   .admin-invite-form[aria-busy="true"] .button.primary .icon { animation: ads-breathe .85s ease-in-out infinite alternate; }
 }
 @media (prefers-reduced-motion: reduce) { .admin-invite-option { transition: none; } }
+@media(min-width:761px) and (max-height:520px){
+ /* Short screens (a phone on its side): the whole sidebar scrolls, so every section stays reachable. */
+ .sidebar{overflow-y:auto;padding-block:16px}
+ .sidebar nav{flex:none;overflow:visible}
+}
+/* Every record, at every size: the footer rests on the bottom edge even when the record is short. */
+#sheet.record[open],#sheet.record[open]>form{display:flex;flex-direction:column}
+#sheet.record[open]>form{flex:1 0 auto}
+#sheet.record .sheet-footer{margin-top:auto}
+@media(max-height:520px){
+ /* Short screens: a compact record header leaves the height to the record itself. */
+ #sheet .sheet-head{padding-block:10px}
+ #sheet .sheet-head .eyebrow{display:none}
+ #sheet .sheet-head p{margin-top:0}
+}
