@@ -7,6 +7,10 @@ on:
   workflow_dispatch:
   pull_request:
     paths: ['apps/marketer/**', 'supabase/**', 'tests/acceptance/**', '.github/workflows/marketer-acceptance.yml', '!**/*.md', 'packages/naturecare-ui/**']
+  # Nightly on main: keeps this journey's Gradle cache warm for every pull request (GitHub drops a cache unused
+  # for 7 days) and checks main itself. Not after each merge: a running check holds back the OTA publish (HTTP 409).
+  schedule:
+    - cron: '23 1 * * *'
 permissions:
   contents: read
 # A long device run is not cancelled by a newer push; the newest push waits and runs next.
