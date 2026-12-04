@@ -2093,3 +2093,11 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
   inset-block-end: auto;
   max-block-size: calc(var(--ads-visible-height, 100dvh) - 16px);
 }
+.ads-accounts { min-inline-size: 0; }
+.ads-accounts .ads-settings-content { display: grid; justify-items: start; gap: 8px; }
+.ads-account-history { margin-inline: 16px; }
+.ads-account-row p.ads-account-error { color: var(--ink); }
+.ads-command-grid [data-ads-account-picker] select { inline-size: 100%; min-block-size: 44px; }
+.ads-command-grid [data-ads-account-picker] .muted { margin: 0; }
+.ads-account-picker-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ads-account-picker-error p { min-inline-size: 0; overflow-wrap: anywhere; }

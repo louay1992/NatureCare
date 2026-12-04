@@ -8,17 +8,18 @@ const previewOnlyFiles = [
   '20261204120200_ads_wallet_statement.sql',
   '20261204120300_ads_order_attribution.sql',
   '20261204120400_ads_meta_connect.sql',
+  '20261204120500_ads_ad_accounts.sql',
 ];
 const productionFiles = [
   '20261125120000_subscription_setup.sql',
   '20261204110000_investment_positions.sql',
-  '20261204120500_ads_funding_followup.sql',
+  '20261204120600_ads_funding_followup.sql',
   '20261205120000_remove_expired_requests.sql',
 ];
 const sourceJournal = [
   { version: '20261125120000', name: 'subscription_setup' },
   { version: '20261204110000', name: 'investment_positions' },
-  { version: '20261204120500', name: 'ads_funding_followup' },
+  { version: '20261204120600', name: 'ads_funding_followup' },
   { version: '20261205120000', name: 'remove_expired_requests' },
 ];
 const migrationFiles = [...productionFiles, ...previewOnlyFiles].reverse();

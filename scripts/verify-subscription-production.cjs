@@ -14,6 +14,7 @@ function productionMigrationPlan(files){
   '20261204120200_ads_wallet_statement.sql',
   '20261204120300_ads_order_attribution.sql',
   '20261204120400_ads_meta_connect.sql',
+  '20261204120500_ads_ad_accounts.sql',
  ];
  for(const file of previewOnlyFiles)assert.ok(files.includes(file),`Missing reviewed preview migration: ${file}`);
  const productionFiles=files.filter(file=>!previewOnlyFiles.includes(file)).sort();

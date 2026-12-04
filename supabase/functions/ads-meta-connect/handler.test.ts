@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { adsMetaConnectHandler } from "./handler.ts";
-import { createMetaProvider, metaSettings } from "./provider.ts";
+import { createCompanyMetaProvider, createMetaProvider, metaCompanySettings, metaSettings } from "./provider.ts";
 
 const base = "https://example.supabase.co/functions/v1/ads-meta-connect";
 const browserOrigin = "https://preview.example.com";
@@ -231,4 +231,129 @@ test("company proof requires the expected current executor, exact account and a 
   actor = "666666";
   assert.equal(await provider.companyMayAdvertise(facebookAsset), false);
   assert.equal(calls.some(path => path.includes("promote_pages")), false);
+});
+
+test("company accounts are read using company credentials without requiring member OAuth configuration", async () => {
+  const companyConfig = metaCompanySettings({
+    get: key => key === "META_ADS_COMPANY_AD_ACCOUNT_ID" ? undefined : testEnv[key],
+  });
+  assert.ok(companyConfig);
+  assert.equal(companyConfig.company.adAccountId, undefined);
+  const newAccount = { account_id: "666666", name: "NatureCare Second", currency: "EUR", timezone_name: "Europe/Paris" };
+  let business = "333333";
+  let campaignAccount = "666666";
+  let instagramAccount = "444444";
+  const provider = createCompanyMetaProvider(companyConfig, async (input, options) => {
+    const url = target(input);
+    assert.equal(url.host, "graph.facebook.com");
+    assert.equal((options?.headers as Record<string, string>).authorization, "Bearer company-test-token-unused");
+    assert.equal(url.searchParams.has("access_token"), false);
+    switch (url.pathname.slice("/v27.0/".length)) {
+      case "me": return Response.json({ id: "555555" });
+      case "333333/owned_ad_accounts": return Response.json({ data: [
+        { ...newAccount, id: "act_666666", access_token: "must-not-be-returned" },
+        { ...newAccount, id: "act_123456" },
+      ] });
+      case "act_666666": return Response.json({ ...newAccount, id: "act_666666", account_status: 1, business: { id: business } });
+      case "act_666666/assigned_users": return Response.json({ data: [{ id: "555555", tasks: ["ADVERTISE"] }] });
+      case "555555/assigned_pages": return Response.json({ data: [{ id: facebookAsset.metaId, tasks: ["ADVERTISE"] }] });
+      case "777777/authorized_adaccounts": return Response.json({ data: [{ account_id: instagramAccount }] });
+      case "987654": return Response.json({ id: "987654", account_id: campaignAccount });
+      default: throw Error(url.pathname);
+    }
+  });
+  assert.deepEqual(await provider.listAccounts(), [newAccount]);
+  assert.deepEqual(await provider.verifyAccount("666666"), { account: newAccount });
+  assert.equal(await provider.verifyLaunch(facebookAsset, "666666", "987654"), true);
+  assert.equal(await provider.verifyLaunch({ platform: "instagram", metaId: "777777" }, "666666", "987654"), false);
+  instagramAccount = "666666";
+  assert.equal(await provider.verifyLaunch({ platform: "instagram", metaId: "777777" }, "666666", "987654"), true);
+  campaignAccount = "444444";
+  assert.equal(await provider.verifyLaunch(facebookAsset, "666666", "987654"), false);
+  business = "888888";
+  assert.match((await provider.verifyAccount("666666") as { message: string }).message, /حافظة الشركة/);
+});
+
+test("account and launch actions use caller authorization and only record the server's pinned target", async () => {
+  const account = { account_id: "666666", name: "NatureCare Second", currency: "EUR", timezone_name: "Europe/Paris" };
+  const writes: [string, Record<string, unknown>][] = [];
+  let callerRole: "owner" | "operator" | "member" = "member";
+  let pinned: string | null = "666666";
+  let storeSuccessful = true;
+  let verificationAvailable = true;
+  const handler = adsMetaConnectHandler({
+    nativeRedirect: "naturecare-marketer-preview://ads-meta-callback",
+    authenticate: async () => owner,
+    allowedOrigin: origin => origin === browserOrigin,
+    provider: null,
+    accountProvider: {
+      listAccounts: async () => [account],
+      verifyAccount: async () => verificationAvailable ? { account } : { message: "فشل التحقق." },
+      async verifyLaunch(asset, accountId, campaignId) {
+        assert.deepEqual(asset, { platform: "facebook", metaId: "123456" });
+        assert.equal(accountId, "666666");
+        assert.equal(campaignId, "987654");
+        return true;
+      },
+    },
+    async callerRpc(bearer, name, args) {
+      assert.equal(bearer, validJwt);
+      if (name === "ads_admin_accounts") return callerRole === "owner" ? { accounts: [account] } : null;
+      assert.equal(name, "ads_account_campaign_target");
+      assert.deepEqual(args, { p_campaign: pageId });
+      return callerRole === "operator" ? { quote_id: attemptId, account_id: pinned, platform: "facebook",
+        identity_id: "123456", meta_campaign_id: "987654" } : null;
+    },
+    async rpc(name, args) { writes.push([name, args]); return storeSuccessful; },
+  });
+  assert.equal((await handler(post({ action: "list_accounts" }))).status, 403);
+  assert.equal((await handler(post({ action: "verify_account", account_id: "666666" }))).status, 403);
+  assert.equal((await handler(post({ action: "verify_launch", campaign_id: pageId }))).status, 403);
+  assert.deepEqual(writes, []);
+  callerRole = "owner";
+  assert.deepEqual(await (await handler(post({ action: "list_accounts" }))).json(), { accounts: [account] });
+  assert.equal((await handler(post({ action: "verify_account", account_id: "444444" }))).status, 409);
+  assert.deepEqual(await (await handler(post({ action: "verify_account", account_id: "act_666666" }))).json(), { verified: true });
+  assert.deepEqual(writes[0], ["ads_store_account_verification", { p_account_id: "666666", p_name: account.name,
+    p_currency: "EUR", p_timezone_name: "Europe/Paris", p_error: null }]);
+  verificationAvailable = false;
+  assert.deepEqual(await (await handler(post({ action: "verify_account", account_id: "666666" }))).json(),
+    { verified: false, message: "فشل التحقق." });
+  assert.equal(writes[1][1].p_error, "فشل التحقق.");
+  callerRole = "operator";
+  assert.equal((await (await handler(post({ action: "verify_launch", campaign_id: pageId, meta_campaign_id: "111111" }))).json()).verified, false);
+  assert.deepEqual(await (await handler(post({ action: "verify_launch", campaign_id: pageId, account_id: "444444" }))).json(), { verified: true });
+  assert.deepEqual(writes[2], ["ads_store_launch_verification", { p_quote: attemptId, p_meta_campaign_id: "987654" }]);
+  storeSuccessful = false;
+  assert.equal((await (await handler(post({ action: "verify_launch", campaign_id: pageId }))).json()).verified, false);
+  pinned = null;
+  assert.deepEqual(await (await handler(post({ action: "verify_launch", campaign_id: pageId }))).json(), { verified: true, legacy: true });
+  assert.equal(writes.length, 4);
+});
+
+test("a primary account switch during Page verification never attaches a stale readiness result", async () => {
+  let primary = "444444";
+  const handler = adsMetaConnectHandler({
+    nativeRedirect: "naturecare-marketer-preview://ads-meta-callback",
+    authenticate: async () => owner,
+    allowedOrigin: origin => origin === browserOrigin,
+    primaryAccount: async () => primary,
+    provider: {
+      authorizationUrl: () => "",
+      discover: async () => [],
+      async companyMayAdvertise(_asset, accountId) {
+        assert.equal(accountId, "444444");
+        primary = "666666";
+        return true;
+      },
+    },
+    async rpc(name, params) {
+      if (name === "ads_meta_candidate") return facebookAsset;
+      assert.equal(name, "ads_meta_attach");
+      assert.equal(params.p_company_verified, false);
+      return { pageId, status: "pending" };
+    },
+  });
+  assert.deepEqual(await (await handler(post({ action: "connect", attemptId, key: facebookAsset.key }))).json(),
+    { pageId, status: "pending" });
 });

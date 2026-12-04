@@ -46,6 +46,8 @@ jobs:
           node tests/club-centre-browser.cjs
           node tests/goal-wizard-browser.cjs
           node tests/goals-admin-browser.cjs
+      - name: Verify ad account settings and campaign binding in the console
+        run: node tests/console-ad-accounts-browser.cjs apps/marketer/out/shots/ad-accounts-console
       - name: Ad funding from Plus through console and isolated wallet settlement
         working-directory: apps/marketer
         env:
@@ -65,6 +67,7 @@ jobs:
             apps/marketer/out/shots/ad-funding
             apps/marketer/out/shots/ad-meta-connect
             apps/marketer/out/shots/ad-supervisor
+            apps/marketer/out/shots/ad-accounts-console
           if-no-files-found: ignore
       - name: Exercise real concurrent transactions in an empty test database
         env:

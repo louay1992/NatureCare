@@ -22,6 +22,9 @@ const PAGE_STATES = {
   verification: ['قيد التحقق', 'blue'], verified: ['جاهزة للإعلان', 'green'],
   rejected: ['مرفوضة', 'red'], revoked: ['سُحب التفويض', 'red'],
 };
+const ACCOUNT_STATES = {
+  pending: ['بانتظار التحقق', 'amber'], verified: ['تم التحقق', 'green'], failed: ['تعذّر التحقق', 'red'],
+};
 const EVENTS = {
   draft: 'حُفظت المسودة', submitted: 'أُرسل الطلب', request_changes: 'طُلب تعديل', changes_needed: 'طُلب تعديل',
   reject: 'رُفض الطلب', rejected: 'رُفض الطلب', quote: 'أُرسل عرض سعر', quoted: 'أُرسل عرض سعر',
@@ -39,6 +42,7 @@ const ACTION_ICONS = {
   request_changes: 'note-pencil', reject: 'x', quote: 'file-text', meta_review: 'target', activate: 'check-circle',
   pause_confirm: 'clock-counter-clockwise', stop_confirm: 'check-circle', report: 'chart-line-up', settle: 'wallet', settle_overrun: 'wallet',
   link_order: 'package', support_reply: 'note-pencil', update_settings: 'sliders-horizontal',
+  'add-account': 'plus', 'primary-account': 'check-circle',
 };
 const CONFIRMATIONS = {
   page_awaiting_meta: 'تم تسجيل طلب التفويض.', page_verify: 'أصبحت الصفحة جاهزة للإعلان.',
@@ -179,10 +183,52 @@ function queue(data, tab, query, currentFilter) {
       : empty(filtering ? 'ما في نتائج لهالتصفية' : emptyLabel, filtering ? 'بدّل البحث أو اعرض كل الحالات.' : cue)}</div>
     </section>`;
 }
-function settingsPanel(data) {
+function accountCard(account, primary, verifying) {
+  const { account_id: id, name, currency, timezone_name: zone, status, error, verified_at: verifiedAt } = account;
+  const isPrimary = id === primary;
+  const ready = status === 'verified';
+  const label = name || 'حساب Meta';
+  const action = ready && !isPrimary ? 'primary-account' : 'verify-account';
+  const actionLabel = action === 'primary-account' ? 'تعيين كرئيسي' : status === 'pending' ? 'تحقّق' : 'إعادة التحقق';
+  return `<article class="ads-row ads-account-row" data-ads-account-id="${E(id)}">
+    <span class="round-icon ads-row-symbol" aria-hidden="true">${icon('target')}</span>
+    <div class="ads-row-copy"><h3>${E(label)}</h3>
+      <p><bdi>${E(id)}</bdi>${currency ? ` <span aria-hidden="true">·</span> <bdi>${E(currency)}</bdi>` : ''}
+        ${zone ? ` <span aria-hidden="true">·</span> <bdi>${E(zone)}</bdi>` : ''}</p>
+      ${verifiedAt ? `<small>آخر تحقّق ${E(dateOrNone(verifiedAt))}</small>` : ''}
+      ${error ? `<p class="ads-account-error">${E(error)}</p>` : ''}
+    </div>
+    <div class="ads-row-status">${isPrimary ? badge('الحساب الرئيسي', 'blue') : ''}
+      ${verifying ? badge('جارٍ التحقق', 'blue') : stage(status, ACCOUNT_STATES)}</div>
+    ${act(verifying ? 'جارٍ التحقق…' : actionLabel, action, { id, symbol: action === 'primary-account' ? 'check-circle' : 'shield-check',
+      attrs: `aria-label="${E(`${actionLabel} ${label} ${id}`)}"${verifying ? ' disabled aria-busy="true"' : ''}` })}
+  </article>`;
+}
+function accountHistory(registered) {
+  const accountName = (id) => registered.accounts.find((account) => account.account_id === id)?.name || id;
+  return registered.history.length ? `<details class="ads-fold ads-account-history"><summary>سجل تبديل الحساب</summary>
+    <ol class="ads-events">${registered.history.map((item) => `<li><strong><bdi>${E(accountName(item.account_id))}</bdi></strong>
+      <time>${E(dateOrNone(item.created_at))}</time><p>${E(item.actor_name || 'الإدارة')}${item.previous_account_id ?
+        ` <span aria-hidden="true">·</span> الحساب السابق <bdi>${E(accountName(item.previous_account_id))}</bdi>` : ''}</p></li>`).join('')}</ol></details>` : '';
+}
+function accountsPanel({ registered, failure, waiting, verifying }) {
+  const ready = registered && !waiting;
+  return `<section class="panel ads-accounts" aria-labelledby="ads-accounts-title">
+    <div class="panel-head ads-queue-head"><div><h2 id="ads-accounts-title">الحسابات الإعلانية</h2>
+      <p>الحساب الرئيسي يُستخدم لعروض الأسعار الجديدة.</p></div>
+      ${ready ? act('إضافة حساب', 'add-account', { style: 'primary', symbol: 'plus' }) : ''}</div>
+    ${failure ? `<div class="ads-settings-content"><p class="ads-inline-error" role="alert">${E(failure.message)}</p>
+      ${act('إعادة المحاولة', 'reload-accounts', { symbol: 'arrows-clockwise' })}</div>` : ''}
+    ${waiting && !registered ? '<div class="ads-settings-content muted" role="status" aria-busy="true">جارٍ تحميل الحسابات الإعلانية…</div>' : ''}
+    ${registered?.accounts.length ? `<div class="ads-rows">${registered.accounts.map((account) =>
+      accountCard(account, registered.primary_account_id, account.account_id === verifying)).join('')}</div>` :
+      ready && !failure ? empty('ما في حسابات مضافة', 'أضيفي حساب Meta متاحاً لـ NatureCare حتى تتحققي من جاهزيته.', 'target') : ''}
+    ${registered ? accountHistory(registered) : ''}</section>`;
+}
+function settingsPanel(data, accounts) {
   const s = data.settings;
   const canEdit = data.can_settings === true || data.can_configure === true;
-  return `<section class="panel ads-settings"><div class="panel-head"><div><h2>سياسة التمويل الإعلاني</h2>
+  return `${canEdit ? accountsPanel(accounts) : ''}<section class="panel ads-settings"><div class="panel-head"><div><h2>سياسة التمويل الإعلاني</h2>
       <p>الحدود المعتمدة للطلبات الجديدة بالدفع من الرصيد المالي.</p></div></div>
     <div class="ads-settings-content"><dl class="detail-grid">
       ${textField('استقبال الطلبات', data.enabled ? 'مفعّل' : 'متوقف')}
@@ -278,6 +324,7 @@ function campaignDetail(c, data, view) {
     longField('العنوان الإعلاني', c.headline), longField('نص الإعلان', c.body),
   ]);
   const quote = q ? detailBlock(`عرض السعر · نسخة ${N(q.version)}`, details([
+    ...(q.meta_ad_account_id ? [textField('حساب Meta المرتبط بالعرض', q.meta_ad_account_id)] : []),
     textField('الإنفاق الإعلاني الأقصى', amount(q.media_budget)), textField('رسوم الخدمة', amount(q.fee)), textField('الضريبة', amount(q.tax)),
     textField('سقف الحجز', amount(q.total)), textField('عملة Meta', q.currency), textField('سعر التحويل المتفق عليه', q.fx_rate),
     textField('صالح حتى', dateOrNone(q.expires_at)), longField('ملاحظة العرض', q.note),
@@ -334,14 +381,16 @@ const COMMANDS = {
   support_reply: ['الرد على الاستفسار', 'يصل الرد إلى صاحبة الحملة في تطبيق Plus.', 'إرسال الرد'],
   link_order: ['ربط طلب مسلَّم', 'يتحقق الخادم من تسليم الطلب ومن مطابقته لصاحبة الحملة ورمز التتبع.', 'ربط الطلب'],
   update_settings: ['ضبط سياسة التمويل', 'يحدّد التفعيل استقبال الطلبات الجديدة. تستمر تسوية الطلبات القائمة عند إيقافه.', 'اعتماد السياسة'],
+  'add-account': ['إضافة حساب إعلاني', 'اختاري حساباً متاحاً لـ NatureCare أو أدخلي معرّفه من Meta.', 'إضافة وتحقّق'],
+  'primary-account': ['تعيين الحساب الرئيسي', 'يُستخدم الحساب الجديد لعروض الأسعار الجديدة. تظل العروض السابقة والحملات محفوظة في حساباتها.', 'تأكيد التعيين'],
 };
 
 function input(label, name, value = '', opts = {}) {
   const { type = 'text', required = true, min = null, max = null, step = null, pattern = null, size = 300,
-    hint = '', direction = type === 'text' ? 'auto' : 'ltr' } = opts;
+    hint = '', readonly = false, direction = type === 'text' ? 'auto' : 'ltr' } = opts;
   return `<label class="field"><span>${E(label)}${required ? '' : ' (اختياري)'}</span>
     <input name="${E(name)}" type="${E(type)}" dir="${direction}" value="${E(value)}"
-      ${required ? 'required' : ''}${min == null ? '' : ` min="${E(min)}"`}${max == null ? '' : ` max="${E(max)}"`}
+      ${required ? 'required' : ''}${readonly ? ' readonly' : ''}${min == null ? '' : ` min="${E(min)}"`}${max == null ? '' : ` max="${E(max)}"`}
       ${step == null ? '' : ` step="${E(step)}"`}${pattern ? ` pattern="${E(pattern)}"` : ''}
       maxlength="${E(size)}" autocomplete="off">${hint ? `<small class="muted">${E(hint)}</small>` : ''}</label>`;
 }
@@ -358,7 +407,8 @@ function commandBody(action, subject, data) {
   const q = subject?.quote || {};
   const r = subject?.report || {};
   const title = subject?.title || subject?.label || '';
-  const adCurrency = q.currency || s.meta_currency || '';
+  const account = s.meta_ad_account;
+  const adCurrency = (action === 'quote' ? account?.currency : null) || q.currency || s.meta_currency || '';
   const evidence = input('رابط الإثبات لدى Meta', 'evidence_url', '', { type: 'url', required: false, size: 1024 });
   const held = q.total == null ? '' : `<p class="ads-balance-note">المحجوز لهذه الحملة <strong>${E(M(q.total, currency(data, subject)))}</strong></p>`;
   const proof = note('مرجع التقرير أو الفاتورة');
@@ -374,11 +424,16 @@ function commandBody(action, subject, data) {
       note('ملاحظة لصاحبة الصفحة'),
     page_verify: () => input('معرّف الصفحة في Meta', 'meta_page_id', subject.meta_page_id || '', { pattern: '[0-9]+', size: 32, direction: 'ltr' }) +
       input('اسم الصفحة الظاهر في المعاينة', 'label', subject.label || '', { size: 160 }) + note('مرجع التحقق من Meta'),
-    quote: () => cash('ميزانية الإعلان (بالرصيد المالي)', 'media_budget', q.media_budget ?? subject.budget ?? '',
+    quote: () => (account ? `<input type="hidden" name="expected_meta_ad_account_id" value="${E(account.account_id)}">
+      <p class="ads-wide-input ads-balance-note">حساب Meta <strong><bdi>${E(account.name || account.account_id)}</bdi></strong></p>`
+      : '<input type="hidden" name="expected_meta_ad_account_id" value="">') +
+      cash('ميزانية الإعلان (بالرصيد المالي)', 'media_budget', q.media_budget ?? subject.budget ?? '',
       { min: s.min_budget ?? 1, max: s.max_budget }) +
       cash('الرسوم (بالرصيد المالي)', 'fee', q.fee ?? '0') + cash('الضريبة (بالرصيد المالي)', 'tax', q.tax ?? '0') +
-      input('عملة حساب Meta', 'currency', adCurrency, { pattern: '[A-Za-z]{3}', size: 3, direction: 'ltr', hint: 'أدخلي رمز العملة من الفوترة في Meta.' }) +
-      input('وحدات الرصيد لكل وحدة من عملة Meta', 'fx_rate', q.fx_rate ?? '1', { type: 'number', min: '0.000001', step: 'any' }) +
+      input('عملة حساب Meta', 'currency', adCurrency, { pattern: '[A-Za-z]{3}', size: 3, direction: 'ltr',
+        readonly: Boolean(account), hint: account ? '' : 'أدخلي رمز العملة من الفوترة في Meta.' }) +
+      input('وحدات الرصيد لكل وحدة من عملة Meta', 'fx_rate', account && adCurrency !== q.currency ? '' : q.fx_rate ?? '1',
+        { type: 'number', min: '0.000001', step: 'any' }) +
       input('انتهاء العرض', 'expires_at', localDate(Date.now() + 24 * 60 * 60 * 1000), { type: 'datetime-local', hint: 'يُقرأ هذا الموعد بالتوقيت المحلي لجهازك.' }) +
       '<div class="ads-wide-input ads-balance-note" aria-live="polite">سقف الحجز <strong data-ads-total></strong></div>' + note('ملاحظة لصاحبة الحملة'),
     meta_review: () => input('معرّف حملة Meta', 'meta_campaign_id', subject.meta_campaign_id || '',
@@ -414,16 +469,24 @@ function commandBody(action, subject, data) {
       quantity('المدة القصوى بالأيام', 'max_duration_days', s.max_duration_days ?? '', { min: 1, max: 90 }),
   };
   return `${title ? `<div class="ads-wide-input ads-subject">${E(title)}</div>` : ''}
+    ${['meta_review', 'activate'].includes(action) && q.meta_ad_account_id ?
+      `<p class="ads-wide-input ads-balance-note">اربطِي الحملة بحساب Meta المثبّت على العرض <strong><bdi>${E(q.meta_ad_account_id)}</bdi></strong>.</p>` : ''}
     ${action === 'meta_review' ? `<div class="ads-wide-input ads-balance-note">${link('افتحي مدير إعلانات Meta', 'https://adsmanager.facebook.com/')}</div>` : ''}
     ${(common[action] || (() => note()))()}`;
 }
 
 const NUMBER_FIELDS = new Set(['provider_spent', 'media_budget', 'fee', 'tax', 'fx_rate', 'spent', 'impressions', 'clicks', 'messages',
   'min_budget', 'max_budget', 'max_duration_days']);
+const accountId = (value) => String(value || '').trim().replace(/^act_/i, '').replace(/[٠-٩۰-۹]/g, (digit) =>
+  String(digit.charCodeAt(0) - (digit <= '٩' ? 0x660 : 0x6f0)));
 function formPayload(form, action) {
   const values = new FormData(form), out = {};
   for (const [key, raw] of values) {
     const value = String(raw).trim();
+    if (key === 'expected_meta_ad_account_id') {
+      out[key] = value || null;
+      continue;
+    }
     if (!value) {
       if (form.elements.namedItem(key)?.required) throw new Error('أكملي الحقول المطلوبة قبل الحفظ.');
       continue;
@@ -453,6 +516,20 @@ function checkedWorkspace(value) {
   if (!value || typeof value.enabled !== 'boolean' || !value.settings ||
     !Array.isArray(value.pages) || !Array.isArray(value.campaigns)) throw new Error('تعذّر قراءة بيانات التمويل الإعلاني.');
   return value;
+}
+function checkedAccounts(value) {
+  if (!value || !Array.isArray(value.accounts) || !Array.isArray(value.history)) {
+    throw new Error('تعذّر قراءة الحسابات الإعلانية.');
+  }
+  return value;
+}
+async function metaAdsRequest(backend, body) {
+  const { data, error } = await backend.client.functions.invoke('ads-meta-connect', { body });
+  if (error) {
+    const detail = await error.context?.json?.().catch(() => null);
+    throw new Error(detail?.message || 'تعذّر الاتصال بخدمة Meta. أعيدي المحاولة.');
+  }
+  return data;
 }
 const showError = (element, error) => {
   element.textContent = error?.message || 'تعذر إكمال العملية. حاولي مجدداً.';
@@ -484,6 +561,8 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
   viewport?.addEventListener('scroll', fitDialogViewport);
   let alive = true, data = null, error = null, loading = null, working = false, focusBack = null;
   let tab = 'campaigns', query = '', filterValue = '', selected = null, command = null;
+  const accounts = { registered: null, failure: null, waiting: false, verifying: null };
+  let accountLoading = null;
   function setStatus(message = '', tone) {
     status.classList.toggle('sr-only', !tone);
     if (tone) status.innerHTML = announcement(message, tone);
@@ -530,8 +609,28 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
       <nav class="segmented ads-tabs" aria-label="أقسام التمويل الإعلاني">${TABS.map(([id, label, symbol]) =>
         act(label, 'tab', { id, style: id === tab ? 'selected' : 'plain', symbol,
           attrs: `data-ads-tab="${id}" aria-pressed="${id === tab}"` })).join('')}</nav>
-      ${tab === 'settings' ? settingsPanel(data) : queue(data, tab, query, filterValue)}`;
+      ${tab === 'settings' ? settingsPanel(data, accounts) : queue(data, tab, query, filterValue)}`;
     restoreFocus();
+  }
+  function rememberAccounts(response) {
+    accounts.registered = checkedAccounts(response);
+    const primary = accounts.registered.accounts.find((account) => account.account_id === accounts.registered.primary_account_id);
+    if (data) data.settings = { ...data.settings, meta_ad_account: primary ?? null };
+  }
+  function loadAccounts() {
+    if (accountLoading) return accountLoading;
+    accounts.waiting = true;
+    accounts.failure = null;
+    paint({ keepFocus: true });
+    accountLoading = Promise.resolve().then(() => backend.rpc('ads_admin_accounts'))
+      .then(rememberAccounts)
+      .catch((failure) => { accounts.failure = failure; })
+      .finally(() => {
+        accountLoading = null;
+        accounts.waiting = false;
+        paint({ keepFocus: true });
+      });
+    return accountLoading;
   }
   function reload() {
     if (!alive || working) return Promise.resolve();
@@ -548,6 +647,7 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
       data = checkedWorkspace(value);
       setStatus('عُرضت آخر بيانات الحملات.');
       paint({ keepFocus: true });
+      if (tab === 'settings' && (data.can_settings === true || data.can_configure === true)) void loadAccounts();
     }).catch((failure) => {
       if (!alive) return;
       error = failure;
@@ -592,19 +692,56 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
     if (!selected) return dialog.close();
     renderDetails({ focusAction: command?.action });
   }
-  function openCommand(action, opener) {
+  function accountCommandBody(action, targetAccount) {
+    if (action === 'add-account') {
+      return `<div class="ads-wide-input" data-ads-account-picker></div>
+        ${input('معرّف حساب Meta', 'account_id', '', { size: 34, direction: 'ltr', hint: 'الصقي معرّف الحساب من إعدادات Meta.' })}`;
+    }
+    const primary = accounts.registered?.accounts.find((account) => account.account_id === accounts.registered.primary_account_id);
+    return `<div class="ads-wide-input">${details([
+      textField('الحساب الحالي', primary ? `${primary.name || 'حساب Meta'} · ${primary.account_id}` : 'غير معيّن'),
+      textField('الحساب الجديد', `${targetAccount.name || 'حساب Meta'} · ${targetAccount.account_id}`),
+      textField('عملة الحساب الجديد', targetAccount.currency),
+    ])}</div>`;
+  }
+  async function loadAvailableAccounts() {
+    const host = dialog.querySelector('[data-ads-account-picker]');
+    if (!host) return;
+    host.innerHTML = '<p class="muted" role="status" aria-busy="true">جارٍ جلب الحسابات المتاحة من Meta…</p>';
+    try {
+      const result = await metaAdsRequest(backend, { action: 'list_accounts' });
+      if (!host.isConnected) return;
+      if (!Array.isArray(result?.accounts)) throw new Error(result?.message || 'تعذّر جلب قائمة Meta.');
+      host.innerHTML = result.accounts.length ? `<label class="field"><span>حساب متاح لدى Meta</span>
+        <select name="available_account"${working ? ' disabled' : ''}><option value="">اختاري من القائمة</option>
+        ${result.accounts.map((account) => `<option value="${E(account.account_id)}">${E([
+          account.name || 'حساب Meta', account.account_id, account.currency,
+        ].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>` :
+        '<p class="muted" role="status">لإضافة حساب، أدخلي معرّفه في الحقل أدناه.</p>';
+    } catch (failure) {
+      if (!host.isConnected) return;
+      host.innerHTML = `<div class="ads-account-picker-error">
+        <p class="muted" role="status">${E(failure.message)} يمكنكِ إدخال المعرّف.</p>
+        ${act('إعادة جلب الحسابات', 'reload-available-accounts', { symbol: 'arrows-clockwise' })}</div>`;
+      if (working) host.querySelector('button').disabled = true;
+    }
+  }
+  function openCommand(action, opener, targetAccount = null) {
     const dialogWasOpen = dialog.open;
     if (!dialogWasOpen) focusBack = opener;
     const subject = activeSubject();
     const [title, description, confirm, tone = 'primary'] = COMMANDS[action];
-    command = { action, requestId: null, fingerprint: null };
+    const accountAction = action === 'add-account' || action === 'primary-account';
+    command = { action, requestId: null, fingerprint: null, targetAccount, expectedPrimary: accounts.registered?.primary_account_id ?? null };
     showDialog(title, `<p class="ads-command-note">${E(description)}</p>
-      <form data-ads-command="${E(action)}" class="ads-command-form"><div class="ads-command-grid">${commandBody(action, subject, data)}</div>
+      <form data-ads-command="${E(action)}" class="ads-command-form"><div class="ads-command-grid">${accountAction ?
+        accountCommandBody(action, targetAccount) : commandBody(action, subject, data)}</div>
       <p class="ads-inline-error" data-ads-form-error role="alert" tabindex="-1" hidden></p>
       <footer class="ads-detail-actions ads-command-actions">${act('رجوع', 'command-back', { symbol: 'arrow-right' })}
         <button type="submit" class="button ${E(tone)}">${icon(ACTION_ICONS[action] || 'check-circle')}
           <span data-ads-submit-label>${E(confirm)}</span></button></footer></form>`);
     paintCost(dialog.querySelector('form'));
+    if (action === 'add-account') void loadAvailableAccounts();
   }
   function paintCost(form) {
     if (!form) return;
@@ -652,6 +789,66 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
       }
     }
   }
+  async function verifyAccount(id) {
+    const result = await metaAdsRequest(backend, { action: 'verify_account', account_id: id });
+    if (!result?.verified) throw new Error(result?.message || 'تعذّر التحقق من حساب Meta.');
+  }
+  async function verifyAccountFromList(id) {
+    working = true;
+    accounts.verifying = id;
+    setBusy(true);
+    setStatus('جارٍ التحقق من الحساب في Meta.');
+    paint({ keepFocus: true });
+    try {
+      if (accountLoading) await accountLoading;
+      if (!alive) return;
+      await verifyAccount(id);
+      if (alive) setStatus('تم التحقق من الحساب.', 'success');
+    } catch (failure) {
+      if (alive) setStatus(failure.message, 'warning');
+    } finally {
+      if (alive) {
+        await loadAccounts();
+        accounts.verifying = null;
+        paint({ keepFocus: true });
+        root.querySelector(`[data-ads-account-id="${CSS.escape(id)}"] button`)?.focus({ preventScroll: true });
+        setBusy(false);
+      }
+      working = false;
+    }
+  }
+  async function saveAccountCommand(action, body) {
+    if (accountLoading) await accountLoading;
+    if (!alive) return;
+    if (action === 'add-account') {
+      const id = accountId(body.account_id);
+      if (!/^[0-9]{5,30}$/.test(id)) throw new Error('أدخلي معرّف حساب Meta بالأرقام.');
+      rememberAccounts(await backend.rpc('ads_admin_account_action', { p_action: 'add', p_account_id: id }));
+      try {
+        await verifyAccount(id);
+        if (alive) setStatus('أُضيف الحساب وتم التحقق منه. يمكنكِ تعيينه رئيسياً.', 'success');
+      } catch (failure) {
+        if (alive) setStatus(`أُضيف الحساب. ${failure.message}`, 'warning');
+      }
+    } else {
+      const id = command.targetAccount.account_id;
+      try {
+        await verifyAccount(id);
+        if (!alive) return;
+        rememberAccounts(await backend.rpc('ads_admin_account_action', {
+          p_action: 'set_primary', p_account_id: id, p_expected_primary_id: command.expectedPrimary,
+        }));
+        if (!alive) return;
+        setStatus('تعيّن الحساب الرئيسي لعروض الأسعار الجديدة.', 'success');
+      } catch (failure) {
+        if (alive) await loadAccounts();
+        throw failure;
+      }
+    }
+    if (!alive) return;
+    await loadAccounts();
+    if (alive) dialog.close();
+  }
   function onClick(event) {
     const target = event.target.closest('[data-ads-action]');
     if (!target || working) return;
@@ -661,11 +858,21 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
     if (action === 'close') return dialog.close();
     if (action === 'command-back') return returnToDetails();
     if (!data) return;
+    if (action === 'reload-accounts') return void loadAccounts();
+    if (action === 'reload-available-accounts') return void loadAvailableAccounts();
+    if (action === 'verify-account') return void verifyAccountFromList(id);
+    if (action === 'add-account' || action === 'primary-account') {
+      const account = accounts.registered?.accounts.find((value) => value.account_id === id);
+      if (action === 'primary-account' && !account) return;
+      selected = null;
+      return openCommand(action, target, account);
+    }
     if (action === 'tab') {
       tab = id;
       query = ''; filterValue = '';
       paint();
       root.querySelector(`[data-ads-tab="${CSS.escape(tab)}"]`)?.focus({ preventScroll: true });
+      if (tab === 'settings' && (data.can_settings === true || data.can_configure === true)) void loadAccounts();
     } else if (['page', 'campaign'].includes(action)) {
       selected = { type: action, id }; focusBack = target;
       renderDetails();
@@ -690,6 +897,9 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
   dialog.addEventListener('input', (event) => {
     const form = event.target.closest('[data-ads-command]');
     if (form) paintCost(form);
+  });
+  dialog.addEventListener('change', ({ target }) => {
+    if (target.name === 'available_account' && target.value) target.form.elements.account_id.value = target.value;
   });
   dialog.addEventListener('submit', async (event) => {
     const form = event.target.closest('[data-ads-command]');
@@ -719,7 +929,22 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
     const action = command.action;
     const buttons = [...dialog.querySelectorAll('button[data-ads-action]')];
     buttons.forEach((button) => { button.disabled = true; });
+    const addingAccount = action === 'add-account';
+    if (addingAccount) form.querySelectorAll('input, select').forEach((field) => { field.disabled = true; });
     try {
+      if (addingAccount || action === 'primary-account') {
+        submitLabel.textContent = 'جارٍ التحقق…';
+        return await saveAccountCommand(action, body);
+      }
+      const subject = activeSubject();
+      if ((action === 'meta_review' || action === 'activate') && subject?.quote?.meta_ad_account_id) {
+        submitLabel.textContent = 'جارٍ التحقق في Meta…';
+        const verification = await metaAdsRequest(backend, { action: 'verify_launch', campaign_id: subject.id,
+          meta_campaign_id: body.meta_campaign_id || subject.meta_campaign_id });
+        if (!verification?.verified) throw new Error(verification?.message || 'تعذّر التحقق من الحملة في Meta.');
+        if (!alive) return;
+        submitLabel.textContent = 'جارٍ الحفظ…';
+      }
       let result;
       if (command.action === 'link_order') {
         result = await backend.rpc('ads_link_delivered_order', { p_campaign: selected.id, p_order_no: body.order_no });
@@ -740,6 +965,14 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
         dialog.close();
       }
     } catch (failure) {
+      if (action === 'quote' && failure?.message?.startsWith('تغيّر الحساب الإعلاني الرئيسي')) {
+        try {
+          const latest = checkedWorkspace(await backend.rpc('ads_admin_workspace'));
+          if (alive) { data = latest; paint(); }
+        } catch {
+          // Keep the submitted fields and the original conflict message for retry.
+        }
+      }
       if (alive) {
         showError(errorBox, failure);
         errorBox.focus();
@@ -750,7 +983,8 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
       if (submit.isConnected) {
         submit.disabled = false; submit.removeAttribute('aria-busy'); form.removeAttribute('aria-busy');
         submitLabel.textContent = originalLabel;
-        buttons.forEach((button) => { button.disabled = false; });
+        dialog.querySelectorAll('button[data-ads-action]').forEach((button) => { button.disabled = false; });
+        if (addingAccount) form.querySelectorAll('input, select').forEach((field) => { field.disabled = false; });
       }
     }
   });
@@ -769,7 +1003,8 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
     if (!alive) return;
     const original = prior?.isConnected ? prior : prior?.dataset.adsAction && root.querySelector(
       `[data-ads-action="${CSS.escape(prior.dataset.adsAction)}"][data-ads-id="${CSS.escape(prior.dataset.adsId || '')}"]`);
-    (original || root.querySelector(`[data-ads-tab="${CSS.escape(tab)}"]`) || root.querySelector('button'))?.focus({ preventScroll: true });
+    const accountAction = prior?.dataset.adsId && root.querySelector(`[data-ads-account-id="${CSS.escape(prior.dataset.adsId)}"] button`);
+    (original || accountAction || root.querySelector(`[data-ads-tab="${CSS.escape(tab)}"]`) || root.querySelector('button'))?.focus({ preventScroll: true });
   });
   return {
     mount(slot) {

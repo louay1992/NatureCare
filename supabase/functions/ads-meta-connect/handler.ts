@@ -1,4 +1,4 @@
-import { isMetaId, metaPictureUrl, type MetaAsset, type MetaIdentity } from "./provider.ts";
+import { isMetaId, metaPictureUrl, normalizeAdAccountId, type MetaAdAccount, type MetaAsset, type MetaIdentity } from "./provider.ts";
 
 type Data = Record<string, unknown>;
 type Surface = "native" | "web";
@@ -8,12 +8,19 @@ type PageStatus = "pending" | "awaiting_meta" | "verification" | "verified";
 type Dependencies = {
   authenticate(bearer: string): Promise<string | null>;
   rpc(name: string, params: Data): Promise<unknown>;
+  callerRpc?(bearer: string, name: string, params: Data): Promise<unknown>;
+  primaryAccount?(): Promise<string | null>;
   allowedOrigin(origin: string): boolean;
   nativeRedirect: "naturecare-marketer://ads-meta-callback" | "naturecare-marketer-preview://ads-meta-callback";
+  accountProvider?: null | {
+    listAccounts(): Promise<MetaAdAccount[]>;
+    verifyAccount(accountId: string): Promise<{ account: MetaAdAccount } | { message: string }>;
+    verifyLaunch(asset: MetaIdentity, accountId: string, campaignId: string): Promise<boolean>;
+  };
   provider: null | {
     authorizationUrl(state: string): string;
     discover(code: string): Promise<MetaAsset[]>;
-    companyMayAdvertise(asset: MetaIdentity): Promise<boolean>;
+    companyMayAdvertise(asset: MetaIdentity, accountId?: string): Promise<boolean>;
   };
 };
 
@@ -24,6 +31,9 @@ const pageStatuses = new Set(["pending", "awaiting_meta", "verification", "verif
 const attemptStatuses = new Set(["pending", "ready", "cancelled", "failed", "expired"]);
 const startError = "تعذّر فتح ربط فيسبوك الآن. أعيدي المحاولة أو أضيفي الصفحة بالرابط.";
 const requestError = "تعذّر إكمال ربط الصفحة. أعيدي المحاولة.";
+const companyError = "إعدادات اتصال حساب تشغيل NatureCare مع Meta غير مكتملة.";
+const accountCheckError = "تعذّر التحقق من حساب الإعلان في Meta. راجعي الصلاحيات وحاولي مجدداً.";
+type Reply = (body: Data, status?: number) => Response;
 
 const securityHeaders = {
   "cache-control": "no-store",
@@ -77,6 +87,74 @@ function callbackText(message: string, status = 200) {
 }
 
 export function adsMetaConnectHandler(deps: Dependencies) {
+  async function companyMayAdvertise(asset: MetaIdentity) {
+    if (!deps.provider) return false;
+    try {
+      const account = await deps.primaryAccount?.();
+      if (account != null && !isMetaId(account)) return false;
+      const allowed = await deps.provider.companyMayAdvertise(asset, account ?? undefined);
+      return allowed && account === await deps.primaryAccount?.();
+    } catch {
+      return false;
+    }
+  }
+
+  async function accountAction(bearer: string, payload: Data, reply: Reply) {
+    if (!deps.callerRpc) return reply({ message: "تعذّر التحقق من صلاحية الإدارة." }, 403);
+    if (payload.action === "verify_launch") {
+      if (!isUuid(payload.campaign_id)) return reply({ message: "طلب الحملة غير صالح." }, 400);
+      const target = valueAsData(await deps.callerRpc(bearer, "ads_account_campaign_target", { p_campaign: payload.campaign_id }));
+      if (!isUuid(target.quote_id)) return reply({ message: "تعذّر الوصول إلى عرض الحملة المعتمد." }, 403);
+      if (target.account_id === null) return reply({ verified: true, legacy: true });
+      const accountId = target.account_id;
+      const externalId = payload.meta_campaign_id ?? target.meta_campaign_id;
+      const asset = identity({ platform: target.platform, metaId: target.identity_id });
+      if (!isMetaId(accountId) || !isMetaId(externalId) || !asset
+        || (target.meta_campaign_id != null && target.meta_campaign_id !== externalId)) {
+        return reply({ verified: false, message: "معرّف الحملة أو هوية الإعلان يختلف عن الطلب المعتمد." });
+      }
+      if (!deps.accountProvider) return reply({ verified: false, message: companyError });
+      const verified = await deps.accountProvider.verifyLaunch(asset, accountId, externalId);
+      if (!verified) {
+        return reply({ verified: false, message: "تعذّر مطابقة الحملة وصلاحية الإعلان على الحساب المثبّت في العرض." });
+      }
+      const saved = await deps.rpc("ads_store_launch_verification", { p_quote: target.quote_id, p_meta_campaign_id: externalId });
+      return saved === true ? reply({ verified: true })
+        : reply({ verified: false, message: "تغيّرت حالة الحملة أثناء التحقق. حدّثي الصفحة وأعيدي المحاولة." });
+    }
+
+    const settings = valueAsData(await deps.callerRpc(bearer, "ads_admin_accounts", {}));
+    if (!Array.isArray(settings.accounts)) return reply({ message: "إعدادات الحسابات الإعلانية لمالك النظام فقط." }, 403);
+    if (payload.action === "list_accounts") {
+      if (!deps.accountProvider) return reply({ message: companyError });
+      try {
+        return reply({ accounts: await deps.accountProvider.listAccounts() });
+      } catch {
+        return reply({ message: "تعذّر تحميل حسابات Meta. يمكنك إدخال معرّف الحساب للتحقق منه." });
+      }
+    }
+
+    const accountId = normalizeAdAccountId(payload.account_id);
+    if (!accountId) return reply({ verified: false, message: "أدخلي معرّف حساب إعلاني صالحاً." }, 400);
+    if (!settings.accounts.some(entry => valueAsData(entry).account_id === accountId)) {
+      return reply({ verified: false, message: "أضيفي الحساب أولاً للتحقق منه." }, 409);
+    }
+    const result = deps.accountProvider
+      ? await deps.accountProvider.verifyAccount(accountId).catch(() => ({ message: accountCheckError }))
+      : { message: companyError };
+    const account = "account" in result ? result.account : null;
+    const message = "message" in result ? result.message : null;
+    const saved = await deps.rpc("ads_store_account_verification", {
+      p_account_id: accountId,
+      p_name: account?.name ?? null,
+      p_currency: account?.currency ?? null,
+      p_timezone_name: account?.timezone_name ?? null,
+      p_error: message,
+    });
+    if (saved !== true) return reply({ verified: false, message: "تعذّر حفظ نتيجة التحقق. حدّثي القائمة وأعيدي المحاولة." });
+    return reply(account ? { verified: true } : { verified: false, message });
+  }
+
   async function callback(url: URL) {
     if (!deps.provider) return callbackText(startError, 503);
     const state = url.searchParams.get("state");
@@ -135,7 +213,7 @@ export function adsMetaConnectHandler(deps: Dependencies) {
       const asset = identity(target);
       const current = pageResult({ pageId: page, status: target.status });
       if (!asset || !current) return reply({ error: "جدّدي ربط الصفحة قبل التحقق." }, 404);
-      if (!await deps.provider.companyMayAdvertise(asset)) return reply(current);
+      if (!await companyMayAdvertise(asset)) return reply(current);
       const verified = pageResult(await deps.rpc("ads_meta_apply_verification", args));
       return verified ? reply(verified) : reply({ error: requestError }, 409);
     }
@@ -156,7 +234,7 @@ export function adsMetaConnectHandler(deps: Dependencies) {
       const candidate = valueAsData(await deps.rpc("ads_meta_candidate", selection));
       const asset = candidate.key === key ? identity(candidate) : null;
       if (!asset || key !== `${asset.platform}:${asset.metaId}`) return reply({ error: "انتهت صلاحية الاختيار. أعيدي الربط." }, 409);
-      const companyVerified = await deps.provider.companyMayAdvertise(asset);
+      const companyVerified = await companyMayAdvertise(asset);
       const saved = pageResult(await deps.rpc("ads_meta_attach", { ...selection, p_company_verified: companyVerified }));
       return saved ? reply(saved) : reply({ error: requestError }, 409);
     }
@@ -193,6 +271,13 @@ export function adsMetaConnectHandler(deps: Dependencies) {
       let payload: Data;
       try { payload = valueAsData(JSON.parse(body)); }
       catch { return reply({ error: requestError }, 400); }
+      if (payload.action === "list_accounts" || payload.action === "verify_account" || payload.action === "verify_launch") {
+        try {
+          return await accountAction(bearer, payload, reply);
+        } catch {
+          return reply({ verified: false, message: accountCheckError }, 503);
+        }
+      }
       return await callerAction(owner, payload, reply);
     } catch {
       return reply({ error: requestError }, 503);

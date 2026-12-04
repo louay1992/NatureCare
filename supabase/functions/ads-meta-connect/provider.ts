@@ -9,13 +9,19 @@ export type MetaAsset = MetaIdentity & {
   pictureUrl?: string;
 };
 
-type Company = { businessId: string; adAccountId: string; systemUserId: string; accessToken: string };
+type Company = { businessId: string; adAccountId?: string; systemUserId: string; accessToken: string };
+type GraphSettings = { appSecret: string; graphVersion: string };
 
-type Settings = {
+export type MetaAdAccount = {
+  account_id: string;
+  name: string;
+  currency: string;
+  timezone_name: string;
+};
+
+type Settings = GraphSettings & {
   appId: string;
-  appSecret: string;
   loginConfigId: string;
-  graphVersion: string;
   callbackUrl: string;
   company?: Company;
 };
@@ -46,6 +52,23 @@ function isToken(value: unknown): value is string {
   return typeof value === "string" && value.length >= 16 && value.length <= 2048 && !/\s/.test(value);
 }
 
+export function normalizeAdAccountId(value: unknown): string | null {
+  const normalized = typeof value === "string" ? value.trim().replace(/^act_/i, "") : null;
+  return isMetaId(normalized) ? normalized : null;
+}
+
+export function metaCompanySettings(env: Environment): (GraphSettings & { company: Company }) | null {
+  const appSecret = env.get("META_ADS_APP_SECRET");
+  const graphVersion = env.get("META_ADS_GRAPH_VERSION") || "v27.0";
+  const businessId = env.get("META_ADS_COMPANY_BUSINESS_ID");
+  const adAccountId = normalizeAdAccountId(env.get("META_ADS_COMPANY_AD_ACCOUNT_ID")) ?? undefined;
+  const systemUserId = env.get("META_ADS_COMPANY_SYSTEM_USER_ID");
+  const accessToken = env.get("META_ADS_COMPANY_ACCESS_TOKEN");
+  if (!isToken(appSecret) || !/^v\d{1,2}\.0$/.test(graphVersion)
+    || !isMetaId(businessId) || !isMetaId(systemUserId) || !isToken(accessToken)) return null;
+  return { appSecret, graphVersion, company: { businessId, adAccountId, systemUserId, accessToken } };
+}
+
 export function metaSettings(env: Environment): Settings | null {
   if (env.get("META_ADS_CONNECT_ENABLED") !== "true") return null;
   const appId = env.get("META_ADS_APP_ID");
@@ -61,14 +84,7 @@ export function metaSettings(env: Environment): Settings | null {
   } catch {
     return null;
   }
-  const businessId = env.get("META_ADS_COMPANY_BUSINESS_ID");
-  const adAccountId = env.get("META_ADS_COMPANY_AD_ACCOUNT_ID")?.replace(/^act_/, "");
-  const systemUserId = env.get("META_ADS_COMPANY_SYSTEM_USER_ID");
-  const accessToken = env.get("META_ADS_COMPANY_ACCESS_TOKEN");
-  const company = isMetaId(businessId) && isMetaId(adAccountId) && isMetaId(systemUserId) && isToken(accessToken)
-    ? { businessId, adAccountId, systemUserId, accessToken }
-    : undefined;
-  return { appId, appSecret, loginConfigId, graphVersion, callbackUrl, company };
+  return { appId, appSecret, loginConfigId, graphVersion, callbackUrl, company: metaCompanySettings(env)?.company };
 }
 
 export function metaPictureUrl(value: unknown): string | undefined {
@@ -134,7 +150,7 @@ class GraphResponseError extends Error {
   }
 }
 
-export function createMetaProvider(settings: Settings, request: typeof fetch = fetch) {
+function createGraphClient(settings: GraphSettings, request: typeof fetch) {
   const graphOrigin = `https://graph.facebook.com/${settings.graphVersion}/`;
   const encoder = new TextEncoder();
   const proofKey = crypto.subtle.importKey("raw", encoder.encode(settings.appSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -176,10 +192,118 @@ export function createMetaProvider(settings: Settings, request: typeof fetch = f
     throw Error("META_PAGINATION");
   }
 
-  async function matches(path: string, fields: string, company: Company, signal: AbortSignal, check: (row: Data) => boolean, extra?: Record<string, string>) {
-    for await (const row of list(path, fields, company.accessToken, signal, extra)) if (check(row)) return true;
+  async function matches(path: string, fields: string, token: string, signal: AbortSignal, check: (row: Data) => boolean, extra?: Record<string, string>) {
+    for await (const row of list(path, fields, token, signal, extra)) if (check(row)) return true;
     return false;
   }
+
+  return { graph, list, matches };
+}
+
+const accountFields = "id,account_id,name,currency,timezone_name,account_status";
+
+function belongsToAccount(row: Data, accountId: string) {
+  const prefixed = `act_${accountId}`;
+  return (row.id === prefixed || row.id === accountId || row.account_id === accountId)
+    && (row.id === undefined || row.id === prefixed || row.id === accountId)
+    && (row.account_id === undefined || row.account_id === accountId);
+}
+
+function accountDisplay(row: Data, accountId: string): MetaAdAccount | null {
+  const { name, currency, timezone_name } = row;
+  if (typeof name !== "string" || !name.trim() || typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)
+    || typeof timezone_name !== "string" || !timezone_name.trim() || timezone_name.length > 100) return null;
+  return { account_id: accountId, name: Array.from(name.trim()).slice(0, 120).join(""), currency, timezone_name };
+}
+
+function companyOperations(company: Company, { graph, list, matches }: ReturnType<typeof createGraphClient>) {
+  const token = company.accessToken;
+
+  async function checkAccount(accountId: string, signal: AbortSignal, fields: string): Promise<{ account: Data } | { message: string }> {
+    const path = `act_${accountId}`;
+    const [actor, account] = await Promise.all([
+      graph("me", { fields: "id" }, signal, token),
+      graph(path, { fields: `${fields},business{id}` }, signal, token),
+    ]);
+    if (actor.id !== company.systemUserId) return { message: "تعذّر تأكيد هوية حساب تشغيل NatureCare." };
+    if (!belongsToAccount(account, accountId) || valueAsData(account.business).id !== company.businessId) {
+      return { message: "حساب الإعلان غير تابع لحافظة الشركة المتصلة." };
+    }
+    if (account.account_status !== 1) return { message: "حساب الإعلان غير نشط في Meta." };
+    const assigned = await matches(`${path}/assigned_users`, "id,tasks", token, signal,
+      row => row.id === company.systemUserId && Array.isArray(row.tasks) && row.tasks.includes("ADVERTISE"),
+      { business: company.businessId });
+    return assigned ? { account } : { message: "حساب التشغيل بحاجة إلى صلاحية الإعلان على هذا الحساب." };
+  }
+
+  async function checkIdentity(asset: MetaIdentity, accountId: string, signal: AbortSignal) {
+    // The executor must have current permission for the selected Facebook Page or the specific Instagram ad account.
+    return asset.platform === "facebook"
+      ? await matches(`${company.systemUserId}/assigned_pages`, "id,tasks", token, signal,
+        row => row.id === asset.metaId && pageAdvertisingTask(row.tasks))
+      : await matches(`${asset.metaId}/authorized_adaccounts`, "id,account_id", token, signal,
+        row => belongsToAccount(row, accountId));
+  }
+
+  return {
+    async listAccounts(): Promise<MetaAdAccount[]> {
+      const signal = AbortSignal.timeout(12000);
+      const actor = await graph("me", { fields: "id" }, signal, token);
+      if (actor.id !== company.systemUserId) throw Error("META_COMPANY_ACTOR");
+      const accounts = new Map<string, MetaAdAccount>();
+      for await (const row of list(`${company.businessId}/owned_ad_accounts`, accountFields, token, signal)) {
+        const id = normalizeAdAccountId(row.account_id ?? row.id);
+        const display = id && belongsToAccount(row, id) ? accountDisplay(row, id) : null;
+        if (display) accounts.set(display.account_id, display);
+        if (accounts.size === 100) break;
+      }
+      return Array.from(accounts.values());
+    },
+
+    async verifyAccount(accountId: string): Promise<{ account: MetaAdAccount } | { message: string }> {
+      if (!isMetaId(accountId)) return { message: "أدخلي معرّف حساب إعلاني صالحاً." };
+      const result = await checkAccount(accountId, AbortSignal.timeout(12000), accountFields);
+      if ("message" in result) return result;
+      const account = accountDisplay(result.account, accountId);
+      return account ? { account } : { message: "تعذّر قراءة اسم الحساب وعملته ومنطقته الزمنية من Meta." };
+    },
+
+    async companyMayAdvertise(asset: MetaIdentity, accountId = company.adAccountId): Promise<boolean> {
+      if (!isMetaId(accountId) || !isMetaId(asset.metaId)) return false;
+      const signal = AbortSignal.timeout(10000);
+      try {
+        const result = await checkAccount(accountId, signal, "id,account_id,account_status");
+        return "account" in result && await checkIdentity(asset, accountId, signal);
+      } catch {
+        return false;
+      }
+    },
+
+    async verifyLaunch(asset: MetaIdentity, accountId: string, campaignId: string): Promise<boolean> {
+      if (!isMetaId(accountId) || !isMetaId(asset.metaId) || !isMetaId(campaignId)) return false;
+      const signal = AbortSignal.timeout(12000);
+      try {
+        const [result, campaign] = await Promise.all([
+          checkAccount(accountId, signal, "id,account_id,account_status"),
+          graph(campaignId, { fields: "id,account_id" }, signal, token),
+        ]);
+        return "account" in result && campaign.id === campaignId && campaign.account_id === accountId
+          && await checkIdentity(asset, accountId, signal);
+      } catch {
+        return false;
+      }
+    },
+  };
+}
+
+export function createCompanyMetaProvider(settings: GraphSettings & { company: Company }, request: typeof fetch = fetch) {
+  return companyOperations(settings.company, createGraphClient(settings, request));
+}
+
+export function createMetaProvider(settings: Settings, request: typeof fetch = fetch) {
+  const graphClient = createGraphClient(settings, request);
+  const { graph, list } = graphClient;
+  const company = settings.company ? companyOperations(settings.company, graphClient) : null;
 
   async function collectAssets(fields: string, token: string, signal: AbortSignal): Promise<MetaAsset[]> {
     const assets = new Map<string, MetaAsset>();
@@ -231,33 +355,8 @@ export function createMetaProvider(settings: Settings, request: typeof fetch = f
       return await collectAssets(fields.join(","), token, signal);
     },
 
-    async companyMayAdvertise(asset: MetaIdentity): Promise<boolean> {
-      const { company } = settings;
-      if (!company || !isMetaId(asset.metaId)) return false;
-      const signal = AbortSignal.timeout(10000);
-      const adAccount = `act_${company.adAccountId}`;
-      const belongsToAccount = (row: Data) => (row.id === adAccount || row.account_id === company.adAccountId)
-        && (row.id === undefined || row.id === adAccount || row.id === company.adAccountId)
-        && (row.account_id === undefined || row.account_id === company.adAccountId);
-      try {
-        const [actor, account] = await Promise.all([
-          graph("me", { fields: "id" }, signal, company.accessToken),
-          graph(adAccount, { fields: "id,account_id,account_status,business{id}" }, signal, company.accessToken),
-        ]);
-        if (actor.id !== company.systemUserId || !belongsToAccount(account) || account.account_status !== 1
-          || valueAsData(account.business).id !== company.businessId) return false;
-        const business = { business: company.businessId };
-        const assigned = await matches(`${adAccount}/assigned_users`, "id,tasks", company, signal,
-          row => row.id === company.systemUserId && Array.isArray(row.tasks) && row.tasks.includes("ADVERTISE"), business);
-        if (!assigned) return false;
-        // Verify current grants for the configured executor, never past promotions or the connecting marketer's grants.
-        return asset.platform === "facebook"
-          ? await matches(`${company.systemUserId}/assigned_pages`, "id,tasks", company, signal,
-            row => row.id === asset.metaId && pageAdvertisingTask(row.tasks))
-          : await matches(`${asset.metaId}/authorized_adaccounts`, "id,account_id", company, signal, belongsToAccount);
-      } catch {
-        return false;
-      }
+    async companyMayAdvertise(asset: MetaIdentity, accountId?: string): Promise<boolean> {
+      return company ? await company.companyMayAdvertise(asset, accountId) : false;
     },
   };
 }
