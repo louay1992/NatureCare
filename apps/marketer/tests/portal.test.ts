@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_SPOT, PORTAL_FRAME, PORTAL_MOTION, REST, SCENES, SCENE_FAMILIES, boundsOf, buildScene, familyOf, followStep, markRect, nearestFree,
+  DEFAULT_SPOT, PLUS_SEATS, PORTAL_FRAME, nextSeat, PORTAL_MOTION, REST, SCENES, SCENE_FAMILIES, boundsOf, buildScene, familyOf, followStep, markRect, nearestFree,
   pickScene, pointOf, portalStep, portalVisibility, readSpot, sceneGap, sceneRoom, scenesFor, settleMs, spotOf, spotOnSide, tiltOf, wordAnchor, FOLLOW, SCENE_REACH,
   type Follower, type PortalEvent, type PortalPhase, type SceneId, type SceneRoom, type TrackName,
 } from "../../../packages/naturecare-ui/src/portal.ts";
@@ -28,7 +28,8 @@ const extreme = (id: SceneId, name: TrackName) => Math.max(0, ...(buildScene(id,
 test("every scene is a short, whole performance that ends exactly at rest", () => {
   for (const id of SCENES) {
     const scene = buildScene(id, ROOM);
-    assert.ok(scene.total >= 800 && scene.total <= 1800, `${id} lasts ${scene.total} ms`);
+    // The fetch is a little story (the word wanders off and is brought back), so it may run a little longer.
+    assert.ok(scene.total >= 800 && scene.total <= (familyOf(id) === "fetch" ? 2600 : 1800), `${id} lasts ${scene.total} ms`);
     for (const [name, segments] of Object.entries(scene.tracks) as [TrackName, { to: number; ms: number }[]][]) {
       assert.equal(segments.reduce((sum, s) => sum + s.ms, 0), scene.total, `${id}.${name} ends with the scene`);
       assert.ok(segments.every((s) => s.ms > 0), `${id}.${name} has no empty step`);
@@ -39,7 +40,7 @@ test("every scene is a short, whole performance that ends exactly at rest", () =
   }
 });
 
-test("six families, each with its own path, rhythm and «Plus» reaction (not names for one scale pulse)", () => {
+test("seven families, each with its own path, rhythm and «Plus» reaction (not names for one scale pulse)", () => {
   assert.deepEqual([...new Set(SCENES.map(familyOf))].sort(), [...SCENE_FAMILIES].sort());
   // Airborne: hop and flip leave the ground (the hop only leans); the flip turns a full circle in the air; the spin turns
   // on the spot with a small lift.
@@ -58,7 +59,11 @@ test("six families, each with its own path, rhythm and «Plus» reaction (not na
   }
   // The word is never scripted along with the logo (it follows by its spring); a scene only adds its own small lean.
   // (`gy` is the ground under the flower in a tour, for its shadow, not the word.)
-  for (const id of SCENES) assert.deepEqual(Object.keys(buildScene(id, ROOM).tracks).filter((k) => !["x", "y", "rotate", "scaleX", "scaleY", "wr", "gy"].includes(k)), []);
+  // Only the fetch scripts the word itself (it walks off, wx/wy) and the flower's reaching leaf (arm).
+  for (const id of SCENES) {
+    const own = familyOf(id) === "fetch" ? ["wx", "wy", "arm"] : [];
+    assert.deepEqual(Object.keys(buildScene(id, ROOM).tracks).filter((k) => !["x", "y", "rotate", "scaleX", "scaleY", "wr", "gy", ...own].includes(k)), []);
+  }
   assert.ok(buildScene("dance.sway", ROOM).tracks.wr && buildScene("greet.bow", ROOM).tracks.wr, "the word sways in a dance and answers a bow");
 });
 
@@ -381,4 +386,56 @@ test("the mark shows on the four main tabs only, hides for keyboards, sheets and
   assert.equal(portalVisibility({ ...base, surface: "home", overlay: true }), "hidden");
   assert.equal(portalVisibility({ ...base, surface: "home", locked: true }), "hidden");
   assert.equal(portalVisibility({ ...base, surface: "orders", interacting: true }), "quiet");
+});
+
+test("the fetch: «PLUS» wanders off the flower's head, the flower reaches out a leaf, pulls it home and tucks the leaf back", () => {
+  // Owner, 4 December 2026: «كلمة بلس بتتحرك من فوق راسه وبتمشي بعيد، بيقوم بمد ايده وبيسحبها بيرجع بيحطها مكانها».
+  for (const dir of [1, -1] as const) {
+    const scene = buildScene("fetch.walk", { ...ROOM, dir });
+    const at = (name: TrackName) => {
+      let t = 0;
+      return (scene.tracks[name] ?? []).map((s) => { t += s.ms; return { t, to: s.to }; });
+    };
+    const wx = at("wx"), wy = at("wy"), arm = at("arm"), rotate = at("rotate");
+    const far = wx.reduce((best, k) => (Math.abs(k.to) > Math.abs(best.to) ? k : best));
+    assert.ok(Math.sign(far.to) === dir && Math.abs(far.to) >= 30, `it walks at least 30 dp to the open side (${far.to})`);
+    assert.ok(wy[0].to < 0, "it first lifts off the head");
+    const hops = wy.filter((k, i) => i > 0 && k.to < wy[i - 1].to - 2).length;
+    assert.ok(hops >= 3, `it walks in steps (${hops} hops)`);
+    const reached = arm.find((k) => k.to === 1)!;
+    assert.ok(reached && reached.t >= far.t, "the leaf reaches out once the word is away");
+    const home = wx.find((k) => k.t > reached.t && k.to === 0)!;
+    const letGo = arm.find((k) => k.t > reached.t && k.to < 1)!;
+    assert.ok(home && letGo && home.t <= letGo.t, "the word is pulled home while the leaf still holds it");
+    assert.equal(arm.at(-1)!.to, 0, "the leaf is tucked back");
+    assert.ok(rotate.some((k) => Math.sign(k.to) === dir && Math.abs(k.to) >= 6), "the flower leans toward it as it reaches");
+  }
+});
+
+test("«PLUS» takes one of three seats round the head, a new one at random after each scene", () => {
+  assert.deepEqual([...PLUS_SEATS], [0, 35, 50]);
+  const random = seeded(3);
+  let seat = 0;
+  const seen = new Set<number>();
+  for (let i = 0; i < 200; i++) {
+    const next = nextSeat(seat, random);
+    assert.ok(PLUS_SEATS.includes(next) && next !== seat, `draw ${i}: a different seat`);
+    seen.add(next);
+    seat = next;
+  }
+  assert.equal(seen.size, 3);
+});
+
+test("seated over the right of the head, the word rests in place: the logo pushes it only when it would touch", () => {
+  for (const seat of PLUS_SEATS) {
+    const f: Follower = { x: 0, y: 0, vx: 0, vy: 0 };
+    const target = wordAnchor(100, 300, seat);
+    Object.assign(f, target);
+    for (let i = 0; i < 120; i++) followStep(f, target, { x: 100, y: 300, vy: 0 }, 1 / 60);
+    assert.ok(Math.abs(f.x - target.x) < 1e-9 && Math.abs(f.y - target.y) < 1e-9, `seat ${seat}° stays put`);
+  }
+  // Pressed into the flower from any side, it is moved out to the closest it may come.
+  const f: Follower = { x: 110, y: 295, vx: 0, vy: 0 };
+  followStep(f, { x: 110, y: 295 }, { x: 100, y: 300, vy: 0 }, 1 / 60);
+  assert.ok(Math.hypot(f.x - 100, f.y - 300) >= PORTAL_FRAME.logo / 2 + PORTAL_FRAME.word / 2 + 1 - 1e-9);
 });

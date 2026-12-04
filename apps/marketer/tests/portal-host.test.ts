@@ -82,7 +82,8 @@ test("the lists leave room for the mark resting in the bottom or the top band, a
   const bottom = portalInset(pointOf({ fx: 0, fy: 1 }, bounds), size);
   assert.equal(bottom.top, 0);
   // From the mark's top (its word) to the area's bottom, plus a breath: the last row scrolls above it.
-  assert.ok(bottom.bottom >= 16 + 52 / 2 + 4 + 52 / 2 + 3 + 16, `bottom ${bottom.bottom}`);
+  // (the 16 dp margin, the 44 dp flower, the 4 dp gap, the word's 12 dp line and an 8 dp breath).
+  assert.ok(bottom.bottom >= 16 + 44 + 6 + 12 + 8, `bottom ${bottom.bottom}`);
   assert.ok(bottom.bottom <= 110, `bottom ${bottom.bottom}`);
   const top = portalInset(pointOf({ fx: 1, fy: 0 }, bounds), size);
   assert.equal(top.bottom, 0);

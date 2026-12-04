@@ -57,8 +57,9 @@ import { PlusMark } from "./plus/PlusMark";
 import type { PlusTarget } from "./plus/place";
 import { PortalHost, PortalInset, usePortalMemory, type PortalHostHandle } from "./plus/portal/PortalHost";
 import type { PortalWord } from "./plus/portal/PlusPortal";
+import { markEstimate } from "./plus/portal/flight";
 import { PortalFlight, type FlightHandle, type FlightPlan } from "./plus/portal/PortalFlight";
-import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, pointOf, portalInset, type PortalSurface, type Rect } from "@naturecare/ui";
+import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, pointOf, portalInset, type PortalSurface, type Rect } from "@naturecare/ui";
 import { EASE_OUT, useReducedMotionSetting } from "../design/motion";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
@@ -178,7 +179,6 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const portalPrefsAccess = useMemo(() => ({ memory: portal.memory, update: portal.update }), [portal.memory, portal.update]);
   const portalHost = useRef<PortalHostHandle>(null);
   const [portalArea, setPortalArea] = useState<{ width: number; height: number; y: number } | null>(null);
-  const [headerBottom, setHeaderBottom] = useState(64);
   const [plusFlight, setPlusFlightState] = useState<FlightPlan>();
   const plusFlightRef = useRef<FlightHandle>(null);
   const plusFlightNow = useRef<{ plan: FlightPlan; covered: boolean; focus?: ClubFocus } | null>(null);
@@ -255,10 +255,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const mark = plusMarkPlace?.width === viewportWidth ? plusMarkPlace : plusMarkEstimate(viewportWidth);
     const flying = plusFlightNow.current?.plan.dir === "open" ? plusFlightRef.current?.current() : undefined;
     const logoTo = { ...rest, y: rest.y + portalArea.y };
-    const veil = { x: 0, y: headerBottom, width: portalArea.width, height: portalArea.y + portalArea.height - headerBottom };
+    const veil = { x: 0, y: 0, width: portalArea.width, height: portalArea.y + portalArea.height };
     setPlusFlight({ id: Date.now(), dir: "close", logoFrom: flying ?? mark.logo, logoTo, wordFrom: mark.word, wordTo: wordAbove(logoTo), veilFrom: veil, veilTo: logoTo });
     return true;
-  }, [layers, motionReduced, portalArea, viewportWidth, headerBottom, setPlusFlight]);
+  }, [layers, motionReduced, portalArea, viewportWidth, setPlusFlight]);
   const pop = useCallback(() => {
     if (walletBack.current && layers[layers.length - 1]?.k === "wallet") { walletBack.current(); return; }
     if (layers[layers.length - 1]?.k === "invest" && investBack.current?.()) return;
@@ -571,7 +571,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const rest = portalHost.current?.restRect();
     const logoHome = rest ? shift(rest) : logoFrom;
     const mark = plusMarkPlace?.width === viewportWidth ? plusMarkPlace : plusMarkEstimate(viewportWidth);
-    const veil = { x: 0, y: headerBottom, width: portalArea.width, height: portalArea.y + portalArea.height - headerBottom };
+    const veil = { x: 0, y: 0, width: portalArea.width, height: portalArea.y + portalArea.height };
     setPlusFlight({
       id: Date.now(), dir: "open", logoFrom, logoTo: mark.logo, wordFrom: word ? shift(word) : wordAbove(logoFrom), wordTo: mark.word, veilFrom: logoFrom, veilTo: veil,
       wordTilt: word?.tilt ?? 0, logoHome, wordHome: wordAbove(logoHome),
@@ -596,6 +596,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     requestAnimationFrame(() => requestAnimationFrame(() => { if (plusFlightNow.current?.plan.id === id) setPlusFlight(undefined); }));
   }, [setPlusFlight]);
   const plusFlying = !!plusFlight && plusLanding !== plusFlight.id;
+  /** Closing into the portal: the surface covers Plus before it goes, so Plus has no fade of its own (a fading copy would
+   * show over the page as the surface shrinks). */
+  const plusClosing = plusFlight?.dir === "close";
   /** The Plus header reports where its logo and word sit: the flight on its way lands there, and the next one starts
    * from the right place. */
   const placePlusMark = useCallback((logo: Rect, word: Rect) => {
@@ -724,7 +727,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   return (
     <FeedbackProvider enabled={prefs.storefront.haptics}><View ref={rootView} collapsable={false} style={{ flex: 1, backgroundColor: color.ivory }}>
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
-      <View style={[styles.header, top?.k === "invest" && { display: "none" }]} onLayout={(e) => setHeaderBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
+      <View style={[styles.header, top?.k === "invest" && { display: "none" }]}>
         <View style={styles.headerTitle}>
           {top && <IconButton icon={ChevronRight} label="رجوع" onPress={pop} />}
           {!top && tab === "home" ? (
@@ -737,7 +740,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             </>
           ) : top?.k === "programme" ? (
             // NatureCare Plus: its mark (Plus above the original logo) is the screen's title.
-            <View style={styles.flex}><PlusMark compact={viewportWidth < 380} veiled={plusFlying && plusFlight?.dir === "open"} onPlaced={placePlusMark} /></View>
+            <View style={styles.flex}><PlusMark compact={viewportWidth < 380} veiled={plusFlying} onPlaced={placePlusMark} /></View>
           ) : <Txt kind="title" numberOfLines={1} style={styles.flex} accessibilityRole="header">{top?.k === "product" ? "تفاصيل المنتج" : title}</Txt>}
         </View>
         {/* The settings entry includes the separate home-card customisation screen. */}
@@ -809,7 +812,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           // new screen, so it is never mounted again underneath (its state, scroll and any celebration stay as they are).
           <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)}
             entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : screenTransition(prefs.storefront.transition)}
-            exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
+            exiting={plusClosing ? undefined : FadeOut.duration(120).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
               memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
               priceDisplay={prefs.storefront.priceDisplay}
@@ -939,13 +942,10 @@ const PORTAL_FADE = FadeIn.duration(160).easing(EASE_OUT).reduceMotion(ReduceMot
 const NO_INSET = { top: 0, bottom: 0 } as const;
 /** Where the Plus header's logo and word last were (the root's coordinates), for this window width. */
 let plusMarkPlace: { width: number; logo: Rect; word: Rect } | null = null;
-/** Before the Plus header has been laid out once: its logo and word from the header's own layout (16 dp padding, the
- * 48 dp back button, an 8 dp gap, the 40 dp logo, or 36 dp below 380 dp, centred in the 64 dp bar). The first flight is
- * retargeted to the measured place as soon as the header reports it. */
+/** Before the Plus header has been laid out once: where it will draw its flower and «PLUS» (flight.ts). */
 function plusMarkEstimate(width: number) {
-  const size = width < 380 ? 36 : 40;
-  const logo = { x: width - space.lg - 48 - space.sm - size, y: 32 - size / 2, width: size, height: size };
-  return { width, logo, word: { x: logo.x - space.sm - 34, y: 32 - 20, width: 34, height: 15 } };
+  const cap = width < 380 ? 13 : 14;
+  return markEstimate(width, { width: plusWordWidth(cap), height: plusWordHeight(cap) });
 }
 /** The portal's word «Plus» above a logo rectangle. */
 const wordAbove = (logo: Rect): Rect => ({

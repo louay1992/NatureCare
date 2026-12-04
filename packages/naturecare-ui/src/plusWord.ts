@@ -1,39 +1,53 @@
-// «PLUS» of NatureCare Plus as a drawing (owner's decision, 3 December 2026: "لوغو الشركة + PLUS"). The four capitals
-// are the outlines of Playfair Display Bold (SIL Open Font License 1.1, apps/marketer/assets/fonts/LICENSE-PlayfairDisplay.txt),
-// the typeface of the NatureCare wordmark, set with 0.16 em between letters. As a path it draws the same on every phone,
-// takes a thin outline in the surface colour (so it reads over a card, a photo or the dark hero band without a box) and
-// never reflows with the phone's text size. Units: font units (1000 per em), y down, baseline at 0.
-export const PLUS_WORD_PATH =
-  "M34 -708Q59 -707 101.5 -706.0Q144 -705 186 -705Q234 -705 279.0 -706.0Q324 -707 343 -707Q482 -707 551.0 -652.0Q62" +
-  "0 -597 620 -510Q620 -474 606.0 -434.5Q592 -395 558.5 -361.5Q525 -328 467.0 -307.0Q409 -286 321 -286H219V-306H311" +
-  "Q370 -306 400.5 -333.0Q431 -360 442.5 -404.0Q454 -448 454 -499Q454 -594 426.0 -641.0Q398 -688 330 -688Q291 -688 " +
-  "279.5 -671.0Q268 -654 268 -602V-112Q268 -73 276.0 -54.0Q284 -35 307.0 -29.0Q330 -23 375 -22V0Q344 -1 295.0 -2.0Q" +
-  "246 -3 192 -3Q149 -3 108.0 -2.0Q67 -1 34 0V-20Q66 -22 82.0 -28.0Q98 -34 103.5 -52.0Q109 -70 109 -106V-602Q109 -6" +
-  "39 103.5 -656.5Q98 -674 81.5 -680.5Q65 -687 34 -688ZM1150.0 -708V-688Q1116.0 -687 1098.5 -680.5Q1081.0 -674 1075" +
-  ".0 -656.5Q1069.0 -639 1069.0 -602V-94Q1069.0 -63 1073.5 -48.0Q1078.0 -33 1091.5 -28.0Q1105.0 -23 1132.0 -23H1181" +
-  ".0Q1215.0 -23 1245.0 -39.0Q1275.0 -55 1299.0 -84.5Q1323.0 -114 1339.0 -155.0Q1355.0 -196 1363.0 -246H1386.0Q1383" +
-  ".0 -212 1383.0 -158Q1383.0 -135 1384.0 -91.0Q1385.0 -47 1390.0 0Q1339.0 -2 1275.0 -2.5Q1211.0 -3 1161.0 -3Q1136." +
-  "0 -3 1097.0 -3.0Q1058.0 -3 1013.0 -2.5Q968.0 -2 922.0 -1.5Q876.0 -1 835.0 0V-20Q867.0 -22 883.0 -28.0Q899.0 -34 " +
-  "904.5 -52.0Q910.0 -70 910.0 -106V-602Q910.0 -639 904.5 -656.5Q899.0 -674 882.5 -680.5Q866.0 -687 835.0 -688V-708" +
-  "Q860.0 -707 902.5 -706.0Q945.0 -705 993.0 -705Q1037.0 -705 1079.5 -706.0Q1122.0 -707 1150.0 -708ZM2243.0 -708V-6" +
-  "88Q2211.0 -684 2194.5 -671.5Q2178.0 -659 2173.0 -632.0Q2168.0 -605 2168.0 -556V-291Q2168.0 -226 2159.0 -172.0Q21" +
-  "50.0 -118 2127.0 -79Q2101.0 -36 2051.0 -11.0Q2001.0 14 1924.0 14Q1878.0 14 1830.0 3.5Q1782.0 -7 1744.0 -36Q1712." +
-  "0 -63 1695.0 -97.0Q1678.0 -131 1672.0 -177.5Q1666.0 -224 1666.0 -288V-602Q1666.0 -639 1660.5 -656.5Q1655.0 -674 " +
-  "1639.0 -680.5Q1623.0 -687 1591.0 -688V-708Q1616.0 -707 1658.5 -706.0Q1701.0 -705 1747.0 -705Q1793.0 -705 1835.5 " +
-  "-706.0Q1878.0 -707 1906.0 -708V-688Q1872.0 -687 1854.5 -680.5Q1837.0 -674 1831.0 -656.5Q1825.0 -639 1825.0 -602V" +
-  "-225Q1825.0 -175 1831.5 -136.5Q1838.0 -98 1853.5 -72.5Q1869.0 -47 1896.0 -34.0Q1923.0 -21 1963.0 -21Q2033.0 -21 " +
-  "2072.5 -54.0Q2112.0 -87 2128.5 -145.5Q2145.0 -204 2145.0 -280V-544Q2145.0 -599 2138.0 -628.5Q2131.0 -658 2110.5 " +
-  "-671.0Q2090.0 -684 2048.0 -688V-708Q2067.0 -707 2098.0 -706.0Q2129.0 -705 2156.0 -705Q2180.0 -705 2203.5 -706.0Q" +
-  "2227.0 -707 2243.0 -708ZM2705.0 -721Q2764.0 -721 2796.0 -708.5Q2828.0 -696 2851.0 -682Q2863.0 -675 2870.5 -671.5" +
-  "Q2878.0 -668 2885.0 -668Q2895.0 -668 2899.5 -679.0Q2904.0 -690 2907.0 -712H2930.0Q2929.0 -693 2927.5 -666.5Q2926" +
-  ".0 -640 2925.5 -597.0Q2925.0 -554 2925.0 -484H2902.0Q2898.0 -536 2878.0 -585.0Q2858.0 -634 2821.5 -665.5Q2785.0 " +
-  "-697 2732.0 -697Q2684.0 -697 2653.0 -670.0Q2622.0 -643 2622.0 -595Q2622.0 -555 2642.0 -526.5Q2662.0 -498 2700.5 " +
-  "-471.0Q2739.0 -444 2794.0 -406Q2842.0 -375 2880.0 -344.0Q2918.0 -313 2941.0 -274.0Q2964.0 -235 2964.0 -181Q2964." +
-  "0 -115 2929.5 -72.0Q2895.0 -29 2839.0 -7.5Q2783.0 14 2716.0 14Q2654.0 14 2617.0 2.0Q2580.0 -10 2555.0 -23Q2533.0" +
-  " -37 2521.0 -37Q2511.0 -37 2506.5 -26.0Q2502.0 -15 2499.0 7H2476.0Q2478.0 -17 2478.5 -49.0Q2479.0 -81 2479.5 -13" +
-  "2.5Q2480.0 -184 2480.0 -263H2503.0Q2507.0 -197 2525.5 -139.5Q2544.0 -82 2582.5 -47.0Q2621.0 -12 2685.0 -12Q2720." +
-  "0 -12 2747.5 -24.5Q2775.0 -37 2792.0 -62.0Q2809.0 -87 2809.0 -124Q2809.0 -166 2789.5 -197.0Q2770.0 -228 2736.5 -" +
-  "255.0Q2703.0 -282 2659.0 -310Q2612.0 -341 2571.0 -372.0Q2530.0 -403 2505.5 -443.0Q2481.0 -483 2481.0 -538Q2481.0" +
-  " -601 2512.5 -641.5Q2544.0 -682 2595.5 -701.5Q2647.0 -721 2705.0 -721Z";
-/** The drawing's box: x, y, width, height (the capitals' height is 721; S and U dip 14 below the baseline). */
-export const PLUS_WORD_BOX = [34, -721, 2930.0, 735] as const;
+// «PLUS» of NatureCare Plus as drawings, one per letter (owner, 4 December 2026: the word on an arc over the floating
+// flower, «تحسين كلمة plus واختيار خط مناسب لموضعها وجعلها ثلاثية الابعاد ومتناغمة مع اللوغو»). The capitals are the
+// outlines of Cinzel Black (SIL Open Font License 1.1, apps/marketer/assets/fonts/LICENSE-Cinzel.txt): Roman inscription
+// capitals, cut to be carved, so they take relief, curve round a mark like the lettering of a seal and keep the serifs of
+// the NatureCare wordmark (Playfair Display). Set with 0.12 em between letters. As drawings they look the same on every
+// phone and never reflow with the phone's text size.
+//
+// Units: font units (1000 per em), y down. Each letter is drawn centred: the middle of its ink at x 0, the middle of the
+// capitals at y 0 (baseline at +PLUS_CAP_UNITS / 2), so it can be placed and turned about its own centre.
+
+/** The capitals' height in font units. */
+export const PLUS_CAP_UNITS = 700;
+/** The word's ink, first letter's left edge to the last one's right, and its height with the S's overshoot. */
+export const PLUS_INK = { width: 3134.7, height: 728 } as const;
+
+/** The four letters in reading order: each one's drawing, the centre of its ink along the word (from the word's left
+ * edge) and its ink width. */
+export const PLUS_LETTERS: ReadonlyArray<{ char: string; x: number; width: number; d: string }> = [
+  { char: "P", x: 328.7, width: 657.4,
+    d: "M-251.7 277L-251.7-277Q-251.7-303-270.7-321.5Q-289.7-340-315.7-340L-327.7-340L-328.7-350L52.3-350Q152.3-350 211.3-323.5Q270.3-297 297.8-254Q325.3-211 328.3-159Q331.3-104 311.8-59Q292.3-14 256.8 16Q221.3 46 176.3 58.5Q131.3 71 82.3 62.5Q33.3 54-12.7 21L-12.7 11L-2.7 9Q6.3 8 21.3 2Q36.3-4 52.8-16Q69.3-28 84.3-50.5Q99.3-73 107.3-107Q111.3-122 112.8-138Q114.3-154 113.3-167Q111.3-228 78.8-264Q46.3-300-11.7-300L-46.7-300L-46.7 277Q-45.7 303-27.2 321.5Q-8.7 340 17.3 340L30.3 340L30.3 350L-328.7 350L-328.7 340L-315.7 340Q-289.7 340-271.2 321.5Q-252.7 303-251.7 277" },
+  { char: "L", x: 1133.5, width: 623,
+    d: "M301.5 118L311.5 118L273.5 350L-311.5 350L-311.5 340L-298.5 340Q-272.5 340-254 321.5Q-235.5 303-234.5 277L-234.5-277Q-235.5-303-254-321.5Q-272.5-340-298.5-340L-311.5-340L-311.5-350L47.5-350L47.5-340L34.5-340Q8.5-340-10-321.5Q-28.5-303-29.5-277L-29.5 299L93.5 299Q141.5 299 183 277.5Q224.5 256 255.5 215.5Q286.5 175 301.5 118" },
+  { char: "U", x: 1991.5, width: 795,
+    d: "M-397.5-350L-54.5-350L-54.5-340L-70.5-340Q-92.5-340-108-326Q-123.5-312-123.5-290L-123.5 90Q-123.5 160-101.5 210Q-79.5 260-39 286.5Q1.5 313 58.5 313Q116.5 313 157 288Q197.5 263 219.5 216Q241.5 169 241.5 103L241.5-290Q241.5-312 226-326Q210.5-340 188.5-340L172.5-340L172.5-350L397.5-350L397.5-340L381.5-340Q359.5-340 344-326Q328.5-312 328.5-290L328.5 93Q328.5 177 293.5 238Q258.5 299 191.5 331.5Q124.5 364 28.5 364Q-93.5 364-173 331.5Q-252.5 299-290.5 238.5Q-328.5 178-328.5 94L-328.5-290Q-328.5-312-344-326Q-359.5-340-381.5-340L-397.5-340" },
+  { char: "S", x: 2854.2, width: 561,
+    d: "M-31.2-364Q-9.2-364 27.8-362Q64.8-360 104.8-357Q118.8-355 131.8-354L215.8-354L212.8-333L193.8-191L183.8-191Q183.8-246 141.3-280Q98.8-314 24.8-314Q-36.2-314-72.2-290.5Q-108.2-267-111.2-230Q-114.2-194-86.7-174Q-59.2-154-22.2-137L164.8-50Q220.8-25 252.8 23Q284.8 71 279.8 144Q272.8 251 190.3 307.5Q107.8 364-34.2 364Q-92.2 364-139.2 355Q-186.2 346-219.7 331.5Q-253.2 317-271.2 299Q-282.2 274-280.2 238Q-278.2 202-266.7 166.5Q-255.2 131-239.2 110L-230.2 110Q-233.2 162-208.2 209Q-183.2 256-133.2 285Q-83.2 314-13.2 314Q58.8 314 93.3 284Q127.8 254 127.8 216Q127.8 184 103.3 158Q78.8 132 21.8 106L-141.2 30Q-210.2-2-241.7-58Q-273.2-114-264.2-185Q-257.2-243-227.2-283Q-197.2-323-147.7-343.5Q-98.2-364-31.2-364" },
+];
+
+/** The letters' centres along the word, as plain numbers for worklets (they need not carry the drawings). */
+const CENTRES = [328.7, 1133.5, 1991.5, 2854.2];
+const MIDDLE = PLUS_INK.width / 2;
+
+export type LetterPose = { x: number; y: number; rotate: number };
+
+/**
+ * Where each letter sits, in dp from the word's middle (x right, y down; `rotate` in degrees, clockwise), for capitals
+ * `cap` dp high. `bend` 0 lays the word on a straight line (the Plus header); 1 lays it on an arc of `radius` dp whose
+ * centre is `radius` below the word's middle (the floating flower's centre), each letter upright to the circle and as far
+ * from its neighbours along it as on the line. In between the poses blend, so a flight can straighten the word.
+ */
+export function plusLayout(cap: number, bend: number, radius: number): LetterPose[] {
+  "worklet";
+  const s = cap / PLUS_CAP_UNITS;
+  const out: LetterPose[] = [];
+  for (let i = 0; i < CENTRES.length; i++) {
+    const along = (CENTRES[i] - MIDDLE) * s;
+    const a = radius > 0 ? along / radius : 0;
+    const ax = radius > 0 ? radius * Math.sin(a) : along;
+    const ay = radius > 0 ? radius * (1 - Math.cos(a)) : 0;
+    out.push({ x: along + (ax - along) * bend, y: ay * bend, rotate: ((a * 180) / Math.PI) * bend });
+  }
+  return out;
+}

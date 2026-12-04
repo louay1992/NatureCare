@@ -16,10 +16,10 @@ import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { FadeIn, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { NatureCareFlower, PlusWord, type Rect } from "@naturecare/ui";
-import { usePalette } from "../../design/Theme";
 import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { space } from "../../design/tokens";
 import { PLUS_MOTION } from "./motion";
+import { usePlusRelief } from "./portal/usePlusRelief";
 
 /** The entrance has played in this app session (the process): it is never stored, so a new launch greets her again. */
 let playedThisSession = false;
@@ -32,7 +32,6 @@ export function PlusMark({ compact = false, veiled = false, onPlaced }: {
   /** Where the flower and the word «PLUS» sit in the window, once laid out (and again after any layout change). */
   onPlaced?: (logo: Rect, word: Rect) => void;
 }) {
-  const c = usePalette();
   const reduced = useReducedMotionSetting();
   // Decided once for this mount: a re-render never replays it (and a flight is the entrance when it arrives veiled).
   const [play] = useState(() => !reduced && !playedThisSession && !veiled);
@@ -48,17 +47,18 @@ export function PlusMark({ compact = false, veiled = false, onPlaced }: {
       wordRef.current?.measureInWindow((wx, wy, ww, wh) => onPlaced({ x, y, width, height }, { x: wx, y: wy, width: ww, height: wh }));
     });
   };
-  // The same drawing of «PLUS» the floating mark carries (Playfair Display capitals), at the header's size; it never
+  // The same «PLUS» the floating mark carries (Cinzel capitals in relief), straight here and at the header's size; it never
   // scales with the text size, like the flower beside it.
   const cap = compact ? 13 : 14;
+  const relief = usePlusRelief();
   return (
     <View accessible accessibilityRole="header" accessibilityLabel="NatureCare Plus" testID="plus-mark"
       style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, flexShrink: 1, minWidth: 0 }}>
       <View ref={logoRef} collapsable={false} onLayout={measure} style={{ opacity: veiled ? 0 : 1 }}>
-        <NatureCareFlower size={compact ? 36 : 40} backing={null} />
+        <NatureCareFlower size={compact ? 36 : 40} backing={null} relief={relief.flower} />
       </View>
       <Animated.View ref={wordRef} collapsable={false} entering={play ? wordEntrance : undefined} testID="plus-word" style={[{ flexShrink: 1, minWidth: 0 }, wordStyle]}>
-        <PlusWord cap={cap} color={c.brand} edge={null} />
+        <PlusWord cap={cap} halo={null} relief={relief.word} />
       </Animated.View>
     </View>
   );

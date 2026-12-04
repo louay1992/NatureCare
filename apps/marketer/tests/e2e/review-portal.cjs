@@ -8,9 +8,34 @@
 //  6. It hides under the notification centre and shows again after it.
 // REVIEW_PORTAL=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 // Optional: VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1.
+// PORTAL_TOUR=1: no assertions after the theme; records the way into Plus and back out frame by frame (the browser's
+// screencast, each frame named by its milliseconds since the tap) into <evidence directory>/tour, for the motion review.
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 
-async function runPortalReview({ page, shot }) {
+/** Records every frame the browser paints until `stop()`, named by the milliseconds since `mark()`. */
+async function screencast(page, dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const cdp = await page.context().newCDPSession(page);
+  let zero = null, label = "x";
+  const frames = [];
+  cdp.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
+    cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+    if (zero === null) return;
+    const ms = Math.round(metadata.timestamp * 1000 - zero);
+    frames.push(ms);
+    fs.writeFileSync(path.join(dir, `${label}-${String(ms).padStart(5, "0")}.jpg`), Buffer.from(data, "base64"));
+  });
+  const vp = page.viewportSize();
+  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 80, maxWidth: vp.width, maxHeight: vp.height, everyNthFrame: 1 });
+  return {
+    mark: async (name) => { label = name; zero = await page.evaluate(() => performance.timeOrigin + performance.now()); },
+    stop: async () => { await cdp.send("Page.stopScreencast"); return frames; },
+  };
+}
+
+async function runPortalReview({ page, shot, out }) {
   const w = page.viewportSize().width, h = page.viewportSize().height;
   const tag = [w, process.env.DESIGN_THEME === "night" ? "night" : "", process.env.DESIGN_TEXT_SIZE === "larger" ? "large" : "", process.env.REDUCED_MOTION === "1" ? "reduced" : ""].filter(Boolean).join("-");
   const reduced = process.env.REDUCED_MOTION === "1";
@@ -47,13 +72,20 @@ async function runPortalReview({ page, shot }) {
   const start = await settled();
   assert.ok(start.x < w / 2, "the flower starts on the left");
   assert.ok(start.b.width >= 48 && start.b.height >= 48, `a 48 dp target at least (${Math.round(start.b.width)}×${Math.round(start.b.height)})`);
-  // «PLUS» is a drawing (no box around it), centred above the flower at a small gap.
+  // «PLUS» is a drawing (no box around it) on an arc round the 44 dp flower, a small gap above its leaves, seated over
+  // the head or over its right at 35° or 50° (it changes seat after each scene).
   const word = page.getByTestId("portal-word");
   assert.ok((await word.locator("svg path").count()) >= 1, "«PLUS» is drawn");
   const wb = await word.boundingBox();
-  assert.ok(Math.abs(wb.x + wb.width / 2 - start.x) <= 2, `«PLUS» is centred over the flower (${Math.round(wb.x + wb.width / 2)} vs ${Math.round(start.x)})`);
-  assert.ok(wb.y + wb.height <= start.b.y + 1 && start.b.y - (wb.y + wb.height) <= 6, `«PLUS» sits just above it (gap ${Math.round(start.b.y - wb.y - wb.height)})`);
-  assert.ok(wb.height >= 12 && wb.height <= 20, `readable at phone size (${Math.round(wb.height)} px high)`);
+  const flowerTop = start.y - 22;
+  const dx = wb.x + wb.width / 2 - start.x, dy = wb.y + wb.height / 2 - start.y;
+  const seatAngle = (Math.atan2(dx, -dy) * 180) / Math.PI;
+  assert.ok([0, 35, 50].some((a) => Math.abs(seatAngle - a) <= 4), `«PLUS» rests on one of its seats (${Math.round(seatAngle)}°)`);
+  // Its box turns with its seat, so the gap is measured from its middle (the word is 12 dp high).
+  const gap = Math.hypot(dx, dy) - 22 - 6;
+  assert.ok(gap >= 2 && gap <= 7, `«PLUS» sits just off the leaves (gap ${Math.round(gap)})`);
+  assert.ok(seatAngle > 10 || wb.y + wb.height <= flowerTop + 1, "over the head it stays above the flower");
+  if (seatAngle < 10) assert.ok(wb.height >= 11 && wb.height <= 24, `readable at phone size (${Math.round(wb.height)} px high)`);
   const bubble = await intro.getByRole("button", { name: /^هذه مساحتكِ للمكافآت والنمو/ }).boundingBox();
   assert.ok(bubble.height <= 64, `the introduction is one short line beside the flower (${Math.round(bubble.height)} px high)`);
   assert.ok(bubble.x > start.b.x + start.b.width - 1, "beside the flower, on the side with room");
@@ -72,6 +104,21 @@ async function runPortalReview({ page, shot }) {
     await heading("مظهر التطبيق").waitFor({ state: "hidden" });
     await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
     await tab("الرئيسية").click();
+  }
+  if (process.env.PORTAL_TOUR === "1") {
+    if (await intro.count()) { await heading("أهلاً ليلى").click(); await intro.waitFor({ state: "detached" }); }
+    await settled();
+    const rec = await screencast(page, path.join(out, "tour"));
+    await rec.mark("open");
+    await logo.click();
+    await page.getByTestId("plus-mark").waitFor();
+    await page.waitForTimeout(1200);
+    await rec.mark("close");
+    await button("رجوع").click();
+    await page.getByTestId("plus-mark").waitFor({ state: "detached" });
+    await page.waitForTimeout(1000);
+    console.log("tour frames:", (await rec.stop()).length);
+    return;
   }
 
   // 2. Alive on its own: within a few seconds of quiet a scene moves it, and it comes back to its place. With reduced
