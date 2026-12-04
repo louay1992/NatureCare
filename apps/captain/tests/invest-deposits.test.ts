@@ -276,11 +276,21 @@ test("wallet deposits: what the server's record says now decides the refusal, wh
   const cancelled = depositRefusal({ code: "P0001", message: "x" }, row(31, { status: "cancelled", status_label: "أُلغي الطلب" }));
   assert.deepEqual([cancelled.kind, cancelled.title], ["gone", "أُلغي طلب الإيداع"]);
   assert.equal(depositRefusal({ message: "x" }, row(31, { status: "declined" }), "decline").kind, "gone");
-  // Not re-read (unknown), or still waiting: the server's own words stay, and he may try again.
-  const unknown = depositRefusal({ code: "P0001", message: "طلب الإيداع غير موجود" }, undefined);
-  assert.deepEqual([unknown.kind, unknown.detail, unknown.retry], ["other", "طلب الإيداع غير موجود", "review"]);
+  // Not re-read (unknown) and another refusal: the server's own words stay, and he may try again.
+  const unknown = depositRefusal({ code: "P0001", message: "اكتب سبب اختلاف المبلغ المستلم عن المطلوب" }, undefined);
+  assert.deepEqual([unknown.kind, unknown.retry], ["other", "review"]);
   assert.equal(depositRefusal({ code: "P0001", message: "اكتب سبب اختلاف المبلغ المستلم عن المطلوب" }, row(31)).kind, "other");
   // A switched-off section is told as such while the request still waits; a lost reply is never read as «gone».
   assert.equal(depositRefusal({ code: "NC403", message: "قسم الاستثمار غير مفعّل حالياً" }, row(31)).kind, "off");
   assert.equal(depositRefusal({ message: "تعذّر الاتصال بالخادم", network: true }, null).kind, "network");
+});
+
+test("«طلب الإيداع غير موجود» means the request is no longer his, even when his long finished list could not place it", () => {
+  // More than a page of finished deposits: the re-read cannot say where the request went (undefined), the message does.
+  const gone = depositRefusal({ code: "P0001", message: "طلب الإيداع غير موجود" }, undefined);
+  assert.deepEqual([gone.kind, gone.title, gone.retry], ["gone", "لم يعد هذا الطلب معك", "refresh"]);
+  assert.match(gone.detail, /لا تستلم المبلغ/);
+  assert.equal(depositRefusal({ code: "P0001", message: "طلب الإيداع غير موجود" }, undefined, "decline").kind, "gone");
+  // A lost reply is still a lost reply, whatever text rides with it.
+  assert.equal(depositRefusal({ message: "طلب الإيداع غير موجود", network: true }, undefined).kind, "network");
 });

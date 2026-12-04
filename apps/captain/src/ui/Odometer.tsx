@@ -61,11 +61,13 @@ export function Odometer({ value, ink }: { value: number; ink: string }) {
 const GAIN_STILL = 2400;
 /** The floating custody counter. `drop` (a number) makes «−amount» rise from it once; `gain` settles «+amount» above
  *  it once (cash that entered his custody), then lets it go. */
-export function CustodyFab({ value, currency, hidden, drop, gain = null, onPress, onLayoutWindow }: {
+export function CustodyFab({ value, currency, hidden, drop, gain = null, onPress, onLayoutWindow, nodeRef }: {
   value: number; currency: string; hidden: boolean; drop: { id: number; amount: number } | null;
   /** `landed`: the amount flew here and is already in place, so it only rests and leaves (no entrance of its own). */
   gain?: { id: number; amount: number; landed?: boolean } | null;
   onPress: () => void; onLayoutWindow?: (r: { x: number; y: number; width: number; height: number }) => void;
+  /** The counter's own node, for a caller that measures where it is at the moment something flies to it. */
+  nodeRef?: React.MutableRefObject<{ measureInWindow: (done: (x: number, y: number, width: number, height: number) => void) => void } | null>;
 }) {
   const { colors } = useTheme();
   const motion = useMotion();
@@ -97,7 +99,8 @@ export function CustodyFab({ value, currency, hidden, drop, gain = null, onPress
         Animated.timing(pop, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }),
       ]),
     ]);
-    a.start(({ finished }) => { if (finished) setGone(id); });
+    // Gone: the fade is rewound while nothing is drawn, so the next gain is whole in its first frame.
+    a.start(({ finished }) => { if (finished) { setGone(id); gainOut.setValue(0); } });
     return () => { a.stop(); pop.setValue(1); };
   }, [gain, motion, gainIn, gainOut, pop, currency]);
   useEffect(() => {
@@ -123,8 +126,11 @@ export function CustodyFab({ value, currency, hidden, drop, gain = null, onPress
       )}
       {gain && gain.id !== gone && (
         <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
-          style={{ position: "absolute", left: 6, bottom: 56, opacity: Animated.multiply(gainIn, gainOut.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })),
-            transform: [{ translateY: gainIn.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }, { scale: gainIn.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }}>
+          // An amount that flew here is in place from its first frame (no entrance of its own): it takes over from
+          // the flying chip without a gap. Otherwise it rises in.
+          style={{ position: "absolute", left: 6, bottom: 56,
+            opacity: gain.landed || !motion ? gainOut.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : Animated.multiply(gainIn, gainOut.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })),
+            transform: gain.landed || !motion ? [] : [{ translateY: gainIn.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }, { scale: gainIn.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }}>
           <View style={{ minHeight: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: "center", backgroundColor: colors.successFill, borderWidth: 1, borderColor: colors.green }}>
             <Text testID="custody-gain" numberOfLines={1} style={{ color: colors.green, fontWeight: "700", fontSize: 16, lineHeight: 28, fontVariant: ["tabular-nums"] }}>{"\u200e+" + money(gain.amount, currency)}</Text>
           </View>
@@ -132,14 +138,14 @@ export function CustodyFab({ value, currency, hidden, drop, gain = null, onPress
       )}
       <Animated.View style={{ transform: [{ scale: pop }] }}>
         <Pressable
-          ref={ref}
+          ref={(node) => { (ref as React.MutableRefObject<unknown>).current = node; if (nodeRef) nodeRef.current = node as never; }}
           testID="custody-fab"
           accessibilityRole="button"
           accessibilityLabel={hidden ? "عهدتك مخفية، افتح حسابي" : `عهدتك الآن ${money(value, currency)}، افتح حسابي`}
           onPress={onPress}
           onLayout={() => ref.current?.measureInWindow((x: number, y: number, width: number, height: number) => onLayoutWindow?.({ x, y, width, height }))}
           style={({ pressed }) => ({ flexDirection: "row-reverse", alignItems: "center", gap: 8, minHeight: 48, paddingHorizontal: 14, borderRadius: 24,
-            backgroundColor: colors.navy, opacity: pressed ? 0.9 : 1, shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 8 })}
+            backgroundColor: colors.navy, borderWidth: colors.dark ? 1 : 0, borderColor: colors.border, opacity: pressed ? 0.9 : 1, shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 8 })}
         >
           <Text style={{ color: "#fff", fontSize: 12, opacity: 0.8 }}>عهدتك</Text>
           {hidden ? <Text style={{ color: "#fff", fontWeight: "700", fontSize: 19 }}>••••</Text> : <Odometer value={value} ink="#fff" />}

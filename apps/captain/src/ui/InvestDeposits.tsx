@@ -58,7 +58,6 @@ type Meta = { custody: number; counts: { open: number; done: number } };
 type Draft =
   | { action: "confirm"; task: InvestDepositRow; received: number; reason: string | null }
   | { action: "decline"; task: InvestDepositRow; reason: string };
-type Box = { x: number; y: number; width: number; height: number };
 type Measurable = { measureInWindow: (done: (x: number, y: number, width: number, height: number) => void) => void };
 
 /** Content that appears inside a steady frame: opacity only, the kit's exit beat (200 ms), ease-out. Remount (key) to
@@ -154,7 +153,7 @@ function DepositMark({ size, tone = "info", icon = "walletin" }: { size: number;
   );
 }
 
-export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBalance, backLabel = "رجوع إلى حسابي", onBack, onOpenAccount, onChanged }: {
+export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBalance, backLabel = "رجوع إلى حسابي", onBack, onOpenAccount, onChanged, onBusy, onNotice }: {
   /** The waiting requests from the app's last snapshot: shown at once while the screen reads the list itself. */
   book?: InvestDepositPage;
   currency: string;
@@ -167,6 +166,11 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
   /** The server's counts or custody changed (a receipt, a decline, a request cancelled or moved): the rest of the app
    *  (home card, badges, account) reads again. */
   onChanged?: () => void;
+  /** True while a confirmation or a decline waits for the server: the app keeps him on this screen until it answers. */
+  onBusy?: (busy: boolean) => void;
+  /** The server answered after this screen was left (it should not happen; the app holds him here): the outcome is
+   *  still told, in the app's general notice. */
+  onNotice?: (text: string, error?: boolean) => void;
 }) {
   const { colors, s } = useTheme();
   const motion = useMotion();
@@ -192,13 +196,22 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
     [changed, setChanged] = useState<string[]>([]),
     [receipt, setReceipt] = useState<InvestDepositReceipt | null>(null),
     [fresh, setFresh] = useState(false),
+    // What he had just entered, when the server answered with a receipt it already kept for another amount.
+    [entered, setEntered] = useState<number | null>(null),
     [declined, setDeclined] = useState<InvestDepositRow | null>(null);
   // The custody counter: frozen on the receipt's «before» until the amount lands on it, then the server's figure.
   const [shown, setShown] = useState<number | null>(null),
     [gain, setGain] = useState<{ id: number; amount: number; landed?: boolean } | null>(null),
     [flyer, setFlyer] = useState<{ amount: number; from: { x: number; y: number }; to: { x: number; y: number } } | null>(null),
-    [fab, setFab] = useState<Box | null>(null);
-  const fly = useAnimatedValue(0);
+    // The last card left the list while its amount flies: its room is kept until the flight ends, then closes.
+    [spacer, setSpacer] = useState<number | null>(null);
+  const fly = useAnimatedValue(0), room = useAnimatedValue(1);
+  const fabNode = useRef<Measurable | null>(null);
+  const [heights] = useState(() => new Map<string, number>());
+  const late = useRef({ onChanged, onNotice, onBusy });
+  useEffect(() => { late.current = { onChanged, onNotice, onBusy }; });
+  useEffect(() => { late.current.onBusy?.(busy); }, [busy]);
+  useEffect(() => () => { late.current.onBusy?.(false); }, []);
   const mounted = useRef(true), running = useRef(false), reads = useRef({ open: 0, done: 0 });
   const draft = useRef<Draft | null>(null);
   const closeSheet = useRef<(() => void) | null>(null);
@@ -282,7 +295,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
     setStep("review"); setAmount(grouped(Number(amountText(task.amount)))); setReason(""); setWhy("");
     setRefusal(null); setChanged([]); setDeclined(null);
     const done = depositWaiting(task) ? null : receiptOf(task);
-    setReceipt(done); setFresh(false);
+    setReceipt(done); setFresh(false); setEntered(null);
   };
 
   /** The server's outcome, put in the lists at once (its own figures), so nothing looks as if it did not happen even if
@@ -296,8 +309,9 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
     });
     setMeta((old) => old && { custody: custody ?? old.custody, counts: { open: Math.max(0, old.counts.open - 1), done: old.counts.done + 1 } });
   };
-  const received = (r: InvestDepositReceipt, task: InvestDepositRow, reread: boolean) => {
+  const received = (r: InvestDepositReceipt, task: InvestDepositRow, reread: boolean, sent: number) => {
     setRefusal(null); setChanged([]); setReceipt(r); setFresh(true); setShown(r.custody_before);
+    setEntered(Math.abs(r.received - sent) > 0.004 ? sent : null);
     settle({ ...task, status: "confirmed", status_label: "تم الاستلام", reversed: false, received: r.received, difference_reason: r.difference_reason,
       custody_before: r.custody_before, custody_after: r.custody_after, confirmed_at: r.confirmed_at }, r.custody_after);
     signal("success", `تم استلام الإيداع ${r.reference}، ${money(r.received, currency)}`);
@@ -312,6 +326,9 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
 
   /** Sends a confirmation or a decline. A failure of any kind re-reads both lists first: the server's record decides
    *  what is shown (a receipt that was recorded although its reply was lost is a receipt). */
+  const unsure = (task: InvestDepositRow) => `لم يتأكد تسجيل الإيداع ${task.reference}. افتح «إيداعات المحفظة» وتحقق منه قبل أي شيء آخر.`;
+  /** The answer came after the screen was left: the rest of the app reads again and says what the server recorded. */
+  const tellLate = (text: string, error = false) => { late.current.onChanged?.(); late.current.onNotice?.(text, error); };
   async function send(job: Draft) {
     if (running.current || readonly) return;
     running.current = true;
@@ -323,11 +340,11 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
       try {
         if (job.action === "confirm") {
           const r = confirmOutcome(await api.confirmInvestDeposit(task.id, task.revision, job.received, job.reason));
-          if (!mounted.current) return;
-          if (r) { received(r, task, true); return; }
+          if (!mounted.current) { if (r) tellLate(`تم استلام الإيداع ${r.reference}: ${money(r.received, currency)}. زادت عهدتك بالمبلغ نفسه.`); else tellLate(unsure(task), true); return; }
+          if (r) { received(r, task, true, job.received); return; }
         } else {
           const row = declineOutcome(await api.declineInvestDeposit(task.id, task.revision, job.reason));
-          if (!mounted.current) return;
+          if (!mounted.current) { if (row) tellLate(`سُجّل تعذّر استلام الإيداع ${row.reference}. لم تتغيّر عهدتك.`); else tellLate(unsure(task), true); return; }
           if (row) { notReceived(row, true); return; }
         }
         // An answer that is not the contract's: nothing is assumed; the server's record is read instead.
@@ -336,10 +353,15 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
       } catch (e) {
         const failure = { code: e instanceof RefusalError ? e.code : undefined, message: (e as Error).message, network: unreadable || e instanceof NetworkError, access: e instanceof AccessError };
         const [openNow, doneNow] = await Promise.all([load("open"), load("done")]);
-        if (!mounted.current) return;
         const now = locateDeposit(task.id, openNow, doneNow);
         const kept = job.action === "confirm" && now?.status === "confirmed" ? receiptOf(now) : null;
-        if (kept) { received(kept, task, false); return; }
+        if (!mounted.current) {
+          if (kept) tellLate(`تم استلام الإيداع ${kept.reference}: ${money(kept.received, currency)}. زادت عهدتك بالمبلغ نفسه.`);
+          else if (job.action === "decline" && now?.status === "declined") tellLate(`سُجّل تعذّر استلام الإيداع ${now.reference}. لم تتغيّر عهدتك.`);
+          else tellLate(failure.network ? unsure(task) : `لم يُسجَّل الإيداع ${task.reference}: ${depositRefusal(failure, now, job.action).title}. افتح «إيداعات المحفظة».`, true);
+          return;
+        }
+        if (kept) { received(kept, task, false, job.action === "confirm" ? job.received : kept.received); return; }
         if (job.action === "decline" && now?.status === "declined") { notReceived(now, false); return; }
         const next = depositRefusal(failure, now, job.action);
         let fields: string[] = [];
@@ -366,7 +388,13 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
       const [openNow, doneNow] = await Promise.all([load("open"), load("done")]);
       if (!mounted.current) return;
       const now = locateDeposit(task.id, openNow, doneNow);
-      if (now === undefined) return;
+      if (now === undefined) {
+        // Still not readable: say so, in the same notice, instead of leaving the button looking as if it did nothing.
+        if (refusal) refuse({ ...refusal, detail: openNow === undefined || doneNow === undefined
+          ? "تعذّر تحديث الطلب الآن. تحقق من الاتصال ثم اضغط «تحديث الطلب» مرة أخرى؛ لا تستلم المبلغ قبل أن تراه محدَّثاً."
+          : "لم نجد الطلب في أول صفحة من قوائمك. أغلق هذه النافذة وابحث عنه في «المنتهية»؛ لا تستلم المبلغ قبل أن تراه." }, changed);
+        return;
+      }
       const fields = now && depositWaiting(now) ? depositChanges(task, now) : [];
       if (now && depositWaiting(now)) {
         setSnapshot(now);
@@ -394,18 +422,28 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
       if (!mounted.current) return;
       setFlyer(null); setShown(null);
       if (delta > 0) setGain({ id: Date.now(), amount: delta, landed });
+      // The room the last card left closes only now, so the list never jumps under the flying amount.
+      if (!motion) { setSpacer(null); return; }
+      Animated.timing(room, { toValue: 0, duration: duration.exit, easing: ease.inOut, useNativeDriver: false }).start(() => { if (mounted.current) setSpacer(null); });
     };
-    const from = amounts.get(id), frame = root.current as unknown as Measurable | null;
-    if (!motion || !from || !frame || !fab || delta <= 0) { setHeld(null); land(false); return; }
-    frame.measureInWindow((rx, ry) => {
-      from.measureInWindow((x, y, width) => {
-        if (!mounted.current) return;
-        setHeld(null);
-        if (!width) { land(false); return; }
-        // From the card's amount to where «+amount» rests above the counter (the counter draws it 40 points above itself).
-        setFlyer({ amount: delta, from: { x: x - rx, y: y - ry }, to: { x: fab.x - rx + 6, y: fab.y - ry - 40 } });
-        fly.setValue(0);
-        Animated.timing(fly, { toValue: 1, duration: FLIGHT, easing: ease.inOut, useNativeDriver: native }).start(({ finished }) => land(finished));
+    const from = amounts.get(id), frame = root.current as unknown as Measurable | null, counter = fabNode.current;
+    if (!motion || !from || !frame || !counter || delta <= 0) { setHeld(null); land(false); return; }
+    // Everything is measured now, at the moment of the flight (the counter's place read during the screen's entrance
+    // would be off by that entrance's travel).
+    frame.measureInWindow((rx, ry, _rw, rh) => {
+      counter.measureInWindow((fx, fy) => {
+        from.measureInWindow((x, y, width, height) => {
+          if (!mounted.current) return;
+          const last = rows.length > 0 && rows[rows.length - 1].id === id;
+          if (last && heights.has(id)) { room.setValue(1); setSpacer(heights.get(id) ?? 0); }
+          setHeld(null);
+          if (!width) { land(false); return; }
+          // From the card's amount to where «+amount» rests above the counter: both are placed by their bottom edge
+          // (the counter draws its chip 8 points above itself, 6 in from its left), whatever the text size.
+          setFlyer({ amount: delta, from: { x: x - rx, y: y + height - ry - rh }, to: { x: fx - rx + 6, y: fy - 8 - ry - rh } });
+          fly.setValue(0);
+          Animated.timing(fly, { toValue: 1, duration: FLIGHT, easing: ease.inOut, useNativeDriver: native }).start(({ finished }) => land(finished));
+        });
       });
     });
   };
@@ -468,7 +506,8 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
                 <SwapFade key={tab} play={motion}>
                   {rows.length ? (
                     rows.map((row, i) => (
-                      <Reanimated.View key={row.id} exiting={motion ? leave : undefined} layout={motion ? glide : undefined}>
+                      <Reanimated.View key={row.id} exiting={motion ? leave : undefined} layout={motion ? glide : undefined}
+                        onLayout={(e) => { heights.set(row.id, e.nativeEvent.layout.height); }}>
                         <Stagger index={i} group={"invest-deposits-" + tab}>
                           {tab === "open" ? (
                             <TaskCard task={row} currency={currency} density={prefs.cardDensity} contacts={prefs.cardContacts} onOpen={() => open(row, i)}
@@ -491,6 +530,9 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
                       <Empty testID="invest-empty" icon="checkc" title="لا إيداعات منتهية بعد" detail="بعد تأكيد الاستلام يبقى كل إيداع هنا مع وصله وأثره في عهدتك." />
                     </FadeIn>
                   )}
+                  {spacer != null && tab === "open" && (
+                    <Animated.View pointerEvents="none" style={{ height: room.interpolate({ inputRange: [0, 1], outputRange: [0, spacer] }) }} />
+                  )}
                   {!!page && page.rows.length < page.total && (
                     <Button testID="invest-more" label={more ? "جارٍ التحميل…" : "عرض المزيد"} outline disabled={more}
                       onPress={() => { setMore(true); void load(tab, page.rows.length).finally(() => { if (mounted.current) setMore(false); }); }} />
@@ -504,7 +546,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
 
       {!!flyer && (
         <Animated.View testID="invest-flyer" pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
-          style={{ position: "absolute", left: 0, top: 0, zIndex: 9, opacity: fly.interpolate({ inputRange: [0, 0.12, 1], outputRange: [0, 1, 1] }), transform: [
+          style={{ position: "absolute", left: 0, bottom: 0, zIndex: 9, opacity: fly.interpolate({ inputRange: [0, 0.12, 1], outputRange: [0, 1, 1] }), transform: [
             { translateX: fly.interpolate({ inputRange: [0, 1], outputRange: [flyer.from.x, flyer.to.x] }) },
             { translateY: fly.interpolate({ inputRange: [0, 0.4, 1], outputRange: [flyer.from.y, flyer.from.y - 22, flyer.to.y] }) },
             { scale: fly.interpolate({ inputRange: [0, 0.4, 1], outputRange: [1, 1.06, 1] }) }] }}>
@@ -512,7 +554,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
         </Animated.View>
       )}
       {!!meta && !unavailable && (
-        <CustodyFab value={custody} currency={currency} hidden={hideBalance} drop={null} gain={gain} onPress={() => onOpenAccount?.()} onLayoutWindow={setFab} />
+        <CustodyFab value={custody} currency={currency} hidden={hideBalance} drop={null} gain={gain} onPress={() => onOpenAccount?.()} nodeRef={fabNode} />
       )}
 
       {!!openId && !!current && (

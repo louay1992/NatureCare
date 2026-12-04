@@ -289,7 +289,9 @@ export function depositRefusal(error: Failure, now?: InvestDepositRow | null, ac
       detail: "سُجّل استلامه لدى الخادم ولن يُسجَّل مرتين. تجده في «المنتهية» مع وصله." };
   if (now?.status === "declined")
     return { kind: "gone", title: "سُجّل تعذّر استلام هذا الطلب من قبل", retry: "refresh", detail: "لم يتغيّر شيء الآن. تجده في «المنتهية» مع سببه." };
-  if (now === null)
+  // The contract's answer for a request that is no longer his (section 5.6) is this plain message; it decides even
+  // when his finished list is longer than what was re-read, so the record itself could not be looked up.
+  if (now === null || (now === undefined && /طلب الإيداع غير موجود/.test(m)))
     return { kind: "gone", title: "لم يعد هذا الطلب معك", retry: "refresh",
       detail: `أُسند إلى كابتن آخر أو أُغلق لدى الإدارة، و${nothing} باسمك. لا تستلم المبلغ؛ وإن كنت استلمته فراجع الإدارة.` };
   if (code === "NC403")
