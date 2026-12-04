@@ -3,6 +3,8 @@
 // the personal goals to come (Intros.tsx), one row to her vouchers (they are used in «مكافآتي» › «قسائمي», the one place
 // to act on them), and the challenges with their vouchers and prize claims. Rendered straight inside the screen's tab
 // section, so the level card's position is measured against that section (the celebration scrolls it into view).
+// Her personal goals (goals/MyGoals) and her team's challenges (goals/TeamChallenges) take the introduction's place:
+// each reads its own part of the server and shows the introduction, or nothing, while its section is switched off.
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { ChevronLeft, Settings2, Sprout, Target, TicketPercent, Trophy } from "lucide-react-native";
@@ -21,7 +23,8 @@ import { clubLevel, goalClaimAction, maskMoney } from "../storefront/club";
 import type { GardenTier } from "../storefront/garden";
 import { goalProgress, programmeDay } from "../storefront/pointsHistory";
 import { expiryPhrase, goalVoucher, readyVouchersLine, sortedVouchers, usableStatus, voucherStatus, voucherValue } from "../storefront/vouchers";
-import { GoalsIntro } from "./Intros";
+import { MyGoals } from "../goals/MyGoals";
+import { TeamChallenges } from "../goals/TeamChallenges";
 import { Progress } from "./Progress";
 
 export type GoalsTabProps = {
@@ -40,6 +43,11 @@ export type GoalsTabProps = {
   onClaimGoal: (goal: Goal) => void;
   onTrack: () => void;
   onStore: () => void;
+  /** «أهدافي» and «تحديات فريقي» read the server again when this changes (the screen was refreshed). */
+  refreshKey: number;
+  /** A tier celebration or the notification centre owns the screen: goal scenes wait for it. */
+  quiet: boolean;
+  onOpenOrder?: (orderId: string) => void;
 };
 
 export function GoalsTab(p: GoalsTabProps) {
@@ -95,7 +103,8 @@ export function GoalsTab(p: GoalsTabProps) {
           </Card>
         </View>
       )}
-      <GoalsIntro />
+      <MyGoals owner={p.owner} hidden={p.hidden} now={now} refreshKey={p.refreshKey} quiet={p.quiet} onNewOrder={p.onNewOrder} onOpenOrder={p.onOpenOrder} />
+      <TeamChallenges owner={p.owner} hidden={p.hidden} now={now} refreshKey={p.refreshKey} quiet={p.quiet} />
       <VouchersRow data={data} now={now} fresh={p.fresh} onOpen={p.onVouchers} />
       <Txt kind="heading" accessibilityRole="header">تحديات تصنع فرقاً</Txt>
       {!data.goals.length && (
