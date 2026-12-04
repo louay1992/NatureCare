@@ -2431,7 +2431,7 @@ const http = require("node:http");
     assert.equal(await invText(invReceipt, "invest-receipt-before"), "350,000 ل.س");
     assert.equal(await invText(invReceipt, "invest-receipt-after"), "550,000 ل.س");
     await invReceipt.getByText("زادت عهدتك 200,000 ل.س", { exact: true }).waitFor();
-    assert.equal(await invReceipt.getByTestId("invest-stamp").getAttribute("aria-label"), "تم الاستلام");
+    assert.equal(await invText(invReceipt, "invest-stamp"), "تم الاستلام");
     assert.equal(await invReceipt.getByTestId("invest-receipt-reason").count(), 0);
     await invSheet.getByTestId("invest-share").waitFor();
     await page.screenshot({ path: path.join(out, "invest-receipt.png") });
