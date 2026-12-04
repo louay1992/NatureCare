@@ -16,13 +16,16 @@ export const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 export function tabbar(route,routes){
  const allowed=new Set(routes.map(r=>r[0])),items=TAB_ROUTES.filter(([id])=>allowed.has(id));
  if(items.length<2)return '';
- return `<nav class="tabbar" aria-label="التنقل السريع">${items.map(([id,label,i])=>`<a href="/console#${id}" class="tab-item" data-tab="${id}"${id===route?' aria-current="page"':''}><span class="tab-icon">${icon(i)}<b class="tab-badge" hidden></b></span><span class="tab-label">${E(label)}</span></a>`).join('')}<button type="button" class="tab-item tab-more" data-action="menu" aria-controls="sidebar" aria-expanded="false"><span class="tab-icon">${icon('dots-three')}</span><span class="tab-label">المزيد</span></button></nav>`;
+ return `<nav class="tabbar" aria-label="التنقل السريع">${items.map(([id,label,i])=>`<a href="/console#${id}" class="tab-item" data-tab="${id}"${id===route?' aria-current="page"':''}><span class="tab-icon">${icon(i)}<b class="tab-badge" aria-hidden="true" hidden></b></span><span class="tab-label">${E(label)}</span><span class="sr-only tab-badge-text"></span></a>`).join('')}<button type="button" class="tab-item tab-more" data-action="menu" aria-controls="sidebar" aria-expanded="false"><span class="tab-icon">${icon('dots-three')}</span><span class="tab-label">المزيد</span></button></nav>`;
 }
+// What a badge counts, read after the label (the visible number alone says nothing to a screen reader).
+const BADGE_TEXT={home:n=>`${N(n)} بند يحتاج تدخلك`,followups:n=>`${N(n)} متأخرة`};
 export function paintTabbar(route,badges={}){
  for(const a of document.querySelectorAll('.tab-item[data-tab]')){
   const here=a.dataset.tab===route,n=Number(badges[a.dataset.tab]||0),b=a.querySelector('.tab-badge');
   here?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
   if(b){const text=n>99?'99+':N(n);if(b.textContent!==text&&n)b.classList.remove('pulse'),void b.offsetWidth,b.classList.add('pulse');b.hidden=!n;b.textContent=n?text:'';}
+  const said=a.querySelector('.tab-badge-text');if(said)said.textContent=n?'، '+(BADGE_TEXT[a.dataset.tab]||(x=>N(x)))(n):'';
  }
  document.querySelector('.tab-more')?.classList.toggle('current',!TAB_ROUTES.some(t=>t[0]===route));
 }

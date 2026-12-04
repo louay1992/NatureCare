@@ -99,6 +99,10 @@ const fixture=`
    assert.equal(await page.locator('.tab-item[data-tab="home"]').getAttribute('aria-current'),'page');
    assert.equal(await page.locator('.breadcrumbs [data-action="menu"]').isVisible(),false,'the bottom bar replaces the header menu button');
    for(const tab of await bar.locator('.tab-item').all()){const b=await tab.boundingBox();assert.ok(b.height>=48&&b.width>=48,'each bar item is a thumb-sized target');}
+   // A badge is read with what it counts, after the label; and focus is drawn at 3:1 or more against the page.
+   await bar.getByRole('link',{name:/^المؤجلة ?، 28 متأخرة$/}).waitFor();
+   const ring=await bar.locator('.tab-item').first().evaluate(e=>{e.focus();const c=getComputedStyle(e).outlineColor.match(/\d+/g).map(Number);const l=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;};const L=.2126*l(c[0])+.7152*l(c[1])+.0722*l(c[2]);return 1.05/(L+.05);});
+   assert.ok(ring>=3,`the focus ring stands out from the page (${ring.toFixed(2)}:1)`);
    const barBox=await bar.boundingBox();assert.ok(Math.abs(barBox.y+barBox.height-viewport.height)<=1,'the bar sits on the bottom edge');
    await noSideScroll(page,'home');await shot('01-home');
 
