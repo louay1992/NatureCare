@@ -40,6 +40,7 @@ import {
   canChangePayment,
   collectLabel,
   doorLine,
+  fulfillmentNote,
 } from "../domain/model";
 import { changeSummary, isDue, relative, unseen, when as at, windowLabel, type Decision, type Followup, type RevisionAlert } from "../domain/operations34";
 import { destination as savedDestination, fullAddress } from "../domain/location";
@@ -298,7 +299,7 @@ export function OrderCard({
     showNote = prefs.cardNote,
     showContacts = prefs.cardContacts,
     showItems = prefs.cardItems,
-    note = o.note?.trim();
+    note = fulfillmentNote(o)?.trim();
   const created = new Date(o.created_at);
   // Today's orders show the time only; older ones the short date and time.
   const when = Number.isFinite(created.getTime()) && created.toDateString() === new Date().toDateString()

@@ -31,7 +31,7 @@ import type { PickupPreference } from "../storefront/fulfilment";
 import { WithdrawalForm, type PendingPickup } from "./WithdrawalForm";
 import { vault } from "../vault";
 import { rtlRow, Sheet } from "../storefront/controls";
-import { pickupRecords, walletFilters, walletRecords, type WalletFilter, type WalletRecord, type WalletStatement, type Withdrawal } from "../storefront/walletRecords";
+import { pickupRecords, walletFilterKeys, walletFilters, walletRecords, type WalletFilter, type WalletRecord, type WalletStatement, type Withdrawal } from "../storefront/walletRecords";
 
 const pickupEventLabels: Record<string, string> = {
   created: "إرسال طلب القبض", edited: "تعديل طلب القبض", assigned: "تغيير الإسناد", waiting: "العودة للانتظار",
@@ -43,7 +43,6 @@ type PickupFilter = keyof typeof pickupFilters;
 const pickupFilterKeys = Object.keys(pickupFilters) as PickupFilter[];
 // How many times the «اسحبي لطلب قبض جديد» hint has appeared since the app started.
 const pullHints = { shown: 0 };
-const filterKeys = Object.keys(walletFilters) as WalletFilter[];
 
 export function WalletScreen({ owner, hidden, catalog, preference, onChange, receiptId, requirePayout, pickups, openPickups, openStatement, composing, registerBack, openInvestReceipt }: {
   composing?: (open: boolean) => void; registerBack?: (close: (() => void) | null) => void; pickups: boolean; openPickups: () => void; openStatement: () => void;
@@ -211,7 +210,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         {!forPickups && statement && <>
           <Txt kind="title" accessibilityRole="header">كشف الحركات</Txt>
           <RtlRail contentContainerStyle={styles.filters}>
-            {filterKeys.map((category) => (
+            {walletFilterKeys(statement).map((category) => (
               <Pressable key={category} accessibilityRole="button" accessibilityLabel={walletFilters[category]}
                 accessibilityState={{ selected: category === filter }} onPress={() => setFilter(category)}
                 style={[styles.filter, filter === category && styles.filterSelected]}>

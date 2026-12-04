@@ -17,6 +17,7 @@ import {
   mapLink,
   orderActionAllowed,
   statusNoteRequired,
+  fulfillmentNote,
 } from "../src/domain/model.ts";
 import {
   pickingRows,
@@ -51,6 +52,16 @@ const order = (patch: Partial<Order> = {}): Order => ({
     },
   ],
   ...patch,
+});
+test("fulfillment notes hide ad tracking codes and preserve delivery instructions", () => {
+  const marker = "ADS-12345678-4321-4321-4321-123456789ABC";
+  const note = "يرجى الاتصال قبل الوصول";
+  const tagged = order({ order_source: "marketer_app", note: `${note}\n${marker}` });
+  assert.equal(fulfillmentNote(tagged), note);
+  assert.equal(fulfillmentNote({ ...tagged, note: marker.toLowerCase() }), "");
+  assert.equal(fulfillmentNote({ ...tagged, note: "ADS-رقم المرجع" }), "ADS-رقم المرجع");
+  assert.equal(fulfillmentNote({ ...tagged, order_source: "captain_sale" }), tagged.note);
+  assert.ok(!decodeURIComponent(whatsapp(tagged, "محمد", "NatureCare", "ل.س", "963")).includes(marker));
 });
 test("existing phone login accepts Syrian formats and Arabic/Persian digits", () => {
   for (const s of [
