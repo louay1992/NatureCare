@@ -2373,3 +2373,10 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
  #sheet .sheet-head .eyebrow{display:none}
  #sheet .sheet-head p{margin-top:0}
 }
+/* Large text (Appearance → text size) reaches the phone's cards, record rows and bottom bar, not only the tables. */
+:root[data-type=large] :is(.record-card-title,.record-card-foot .amount){font-size:18px}
+:root[data-type=large] :is(.record-card-meta,.record-card-foot,.record-card-top .order-number){font-size:15px}
+:root[data-type=large] .record-card-foot small{font-size:14px}
+:root[data-type=large] #sheet.record :is(.detail-block dl,dl.transfer-facts) dt{font-size:15px}
+:root[data-type=large] #sheet.record :is(.detail-block dl,dl.transfer-facts)>div:not(.wide)>dd{font-size:17px}
+:root[data-type=large] .tab-item{font-size:13px}

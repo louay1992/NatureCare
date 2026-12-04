@@ -218,6 +218,7 @@ const fixture=`
    // Large text still fits.
    await page.evaluate(()=>{document.documentElement.dataset.type='large';});
    for(const route of ['home','followups','orders']){await page.evaluate(r=>{location.hash=r;},route);await page.waitForTimeout(500);await noSideScroll(page,'large text '+route);}
+   assert.ok(await page.evaluate(()=>parseFloat(getComputedStyle(document.querySelector('#page .record-card-title')).fontSize))>=18,'large text enlarges the phone cards');
    await shot('09-large-text');
    assert.deepEqual(errors,[]);
    await context.close();
