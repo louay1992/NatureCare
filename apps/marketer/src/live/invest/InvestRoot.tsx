@@ -20,7 +20,7 @@ import { IconButton, rtlRow } from "../storefront/controls";
 import { Hub, HubSkeleton } from "./Hub";
 import { LoadProblem, Page } from "./parts";
 import { popRoute, pushRoute, replaceRoute, returnTo, routeKey, routeTitle, startStack, topRoute, type InvestRoute, type Stack } from "./routes";
-import { FocusProvider, GuardProvider, InvestProvider, useForeground, useInvest, useInvestGate, useInvestHide, type BackGuard, type InvestNav, type InvestSession } from "./session";
+import { FocusProvider, GuardProvider, InvestProvider, useFocused, useForeground, useInvest, useInvestGate, useInvestHide, type BackGuard, type InvestNav, type InvestSession } from "./session";
 import { StatementScreen } from "./Statement";
 import { TransferReceiptScreen, TransferScreen } from "./Transfer";
 import { DepositNewScreen, DepositScreen, DepositsScreen } from "./Deposit";
@@ -168,6 +168,15 @@ function HubScreen() {
   const foreground = useForeground();
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => { setRefreshing(true); await session.refreshHome(); setRefreshing(false); };
+  // Coming back to the hub from another screen reads the wallet again: a deposit may have been confirmed or corrected
+  // by someone else while she was looking at it. The figures on screen stay until the answer arrives.
+  const focused = useFocused();
+  const covered = useRef(false);
+  const { refreshHome } = session;
+  useEffect(() => {
+    if (!focused) { covered.current = true; return; }
+    if (covered.current) { covered.current = false; void refreshHome(); }
+  }, [focused, refreshHome]);
   return (
     <Page testID="invest-hub-screen" refreshing={refreshing && foreground} onRefresh={() => void refresh()}>
       <Hub home={session.home} hidden={session.hidden} hideForced={session.hidden && !hide.own} onToggleHide={hide.toggle} stale={session.stale}
