@@ -10,7 +10,7 @@ import { Buffer } from "buffer";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { Banknote, CircleX, FileCheck2, Hourglass, ImagePlus, MapPin, PhoneCall, RefreshCw, Search, ShieldCheck, Smartphone, Trash2, TriangleAlert } from "lucide-react-native";
-import { ChoiceCards, CopyCode, Segmented, StateGlyph, StatePanel, Timeline, useToast } from "@naturecare/ui";
+import { ChoiceCards, CopyCode, Segmented, StateGlyph, StatePanel, EventTimeline, useToast } from "@naturecare/ui";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -471,7 +471,7 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
       {!!events.length && (
         <Panel testID="invest-deposit-events" style={{ gap: space.md }}>
           <Txt kind="small" tone="soft">سجل الطلب</Txt>
-          <Timeline items={events.map((event, index) => ({ key: `${event.at}-${index}`, title: event.label, meta: `${actorName(event.actor)} · ${when(event.at)}`, note: event.note, meaning: eventMeaning(event.kind) }))} />
+          <EventTimeline items={events.map((event, index) => ({ key: `${event.at}-${index}`, title: event.label, meta: `${actorName(event.actor)} · ${when(event.at)}`, note: event.note, meaning: eventMeaning(event.kind) }))} />
         </Panel>
       )}
       {deposit.can?.cancel && <Button variant="ghost" title="إلغاء الطلب" onPress={() => setCancelling(true)} />}

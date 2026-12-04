@@ -708,7 +708,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
-              focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} />}
+              onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} />}
             {top.k === "invest" && <InvestRoot owner={owner} initial={top.route} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout}
               onExit={exitInvest} registerBack={registerInvestBack} homeTitle={top.from === "wallet" ? "العودة إلى الرصيد المالي" : undefined} />}
 

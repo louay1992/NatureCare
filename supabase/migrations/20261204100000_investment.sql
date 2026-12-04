@@ -404,7 +404,8 @@ revoke all on function naturecare_private.invest_request_done(uuid, jsonb) from 
 alter table naturecare_private.ledger_entries drop constraint ledger_entries_kind_check;
 alter table naturecare_private.ledger_entries add constraint ledger_entries_kind_check check (kind in (
   'order_profit','order_return','admin_deduction','admin_reward','team_reward_out','team_reward_in','withdrawal','withdrawal_release',
-  'personal_order_hold','personal_order_release','personal_order_refund','invest_transfer_out','invest_transfer_in'));
+  'personal_order_hold','personal_order_release','personal_order_refund','challenge_hold','challenge_release','challenge_share',
+  'invest_transfer_out','invest_transfer_in'));
 
 create table naturecare_private.invest_transfers(
   id uuid primary key,

@@ -1654,3 +1654,235 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .inv-confirm-foot{display:flex;gap:8px;flex-wrap:wrap}
 .inv-form :disabled[data-inv-locked]{background:#f5f6f1;color:var(--ink);opacity:1}
 :root[data-motion=reduced] :is(.inv-skeleton,.inv-confirm) :is(*,*::before,*::after),:root[data-motion=reduced] .inv-confirm{animation:none!important;transition:none!important}
+/* «أهدافي وتحدّي الفريق» (console-goals-admin.js). It stands next to NatureCare Plus and shares its surfaces, tokens
+   and motion (.club): paper and white carry the page (60), forest and mint the structure and actions (30), gold is the
+   one accent and means money still held (10). Motion: tabs and the body's side entrance follow the pointer only;
+   the save bar rises when something changed; a decided row glows once; exits are shorter than entries; everything is
+   instant under prefers-reduced-motion (.club rules above, and the end of this block). */
+.goals-admin .panel{margin:0}.goals-admin .field,.ga-overlays .field{margin:0}
+.ga-hero{align-items:center;gap:16px}
+.ga-hero h1{font-size:26px}
+.ga-mark{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:var(--forest);color:#f3e6c3;flex:none}
+.ga-mark .icon{width:26px;height:26px}
+.ga-mark.is-entering{animation:ga-mark-in .24s var(--club-in) both}
+.ga-mark.is-entering .icon{animation:ga-mark-aim .34s var(--club-in) .08s both}
+@keyframes ga-mark-in{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+@keyframes ga-mark-aim{from{opacity:0;transform:scale(.8) rotate(-24deg)}to{opacity:1;transform:none}}
+.ga-flags{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.ga-flags li{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:#56635a;font-size:11.5px;white-space:nowrap;transition:background-color .2s var(--club-in),border-color .2s var(--club-in),color .2s var(--club-in)}
+.ga-flags li::before{content:"";width:7px;height:7px;border-radius:50%;background:#b9c1b5;flex:none}
+.ga-flags li b{font-weight:700}
+.ga-flags li[data-on=true]{background:var(--club-green-soft);border-color:#cfdccb;color:var(--club-green)}
+.ga-flags li[data-on=true]::before{background:var(--club-green)}
+/* Two tabs that always fit: the console's shared indicator (console-ui.js) slides between them. */
+.ga-tabs{display:flex;gap:4px;width:max-content;max-width:100%;padding:4px;background:#fff;border:1px solid var(--line);border-radius:12px}
+.ga-tab{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;border:1px solid transparent;border-radius:10px;background:transparent;color:#53614f;font-weight:600;white-space:nowrap;transition:color .2s var(--club-in)}
+.ga-tab .icon{width:18px;height:18px}
+.ga-tab:hover{color:var(--forest)}
+.ga-tab[aria-selected=true]{background:var(--mint);border-color:#d4dfd1;color:var(--forest)}
+.ga-tab-count{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--club-amber-soft);color:var(--club-amber);font-size:11px;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}
+.ga-tab-dot{width:7px;height:7px;border-radius:50%;background:var(--club-gold);flex:none}
+.ga-money-note{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:8px 12px;border-radius:10px;background:var(--club-gold-soft);color:#6a531c;font-size:12px;font-weight:600;text-align:start}
+.ga-money-note .icon{width:18px;height:18px;flex:none}
+.ga-first .club-empty p.ga-money-note{max-width:100%;margin-bottom:4px;color:#6a531c}
+/* Switches and policies: the switches and limits beside the three decisions, so the funding switch's reasons tick
+   while the decisions are taken. One column below 1100px. */
+.ga-settings{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:20px;align-items:start}
+.ga-settings>.ga-settings-note,.ga-settings>.ga-saved-at,.ga-settings>.ga-savebar{grid-column:1/-1}
+.ga-settings-col{display:grid;gap:20px;min-width:0}
+.ga-settings-note{justify-self:start;padding:10px 14px;font-size:13px}
+.ga-settings-note.is-on{background:var(--club-green-soft);color:var(--club-green)}
+.ga-switch-row{display:flex;align-items:flex-start;gap:12px;padding:16px 24px;border-top:1px solid var(--line)}
+.ga-switch-row h3{font-size:15px;line-height:1.6}
+.ga-switch-row .grow>p{margin-top:2px;color:var(--muted);font-size:12.5px;line-height:1.8;max-width:62ch}
+.ga-switch-state{min-width:44px;margin-top:11px;color:#6f7a70;font-size:12px;font-weight:700;text-align:end;white-space:nowrap;transition:color .2s var(--club-in)}
+.ga-switch-state[data-on=true]{color:var(--club-green)}
+.ga-switch-row .club-switch input:disabled{cursor:not-allowed}
+.ga-switch-row .club-switch input:disabled~i{opacity:.55}
+.ga-usage{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;margin:12px 0 0;border:1px solid var(--line);border-radius:10px;background:var(--line);overflow:hidden}
+.ga-usage>div{display:grid;gap:2px;padding:10px 12px;background:#fbfcf9}
+.ga-usage dd{margin:0;color:var(--forest);font-size:18px;font-weight:600;line-height:1.3}
+.ga-usage dt{color:#5d6b5a;font-size:11.5px}
+.ga-privacy,.ga-terms-note{display:flex;align-items:flex-start;gap:8px;margin-top:10px;color:#5d6b5a;font-size:12px;line-height:1.8}
+.ga-privacy .icon,.ga-terms-note .icon{width:16px;height:16px;margin-top:3px;color:#7d8a7e}
+.ga-why{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--club-amber-soft);color:#6e5320;font-size:12.5px;transition:background-color .24s var(--club-in),color .24s var(--club-in)}
+.ga-why[data-ready=true]{background:var(--club-green-soft);color:var(--club-green)}
+.ga-why>p{font-weight:700}
+.ga-why-off{margin-top:8px;font-weight:400!important;line-height:1.8}
+.ga-reasons{display:grid;gap:4px;margin:8px 0 0;padding:0;list-style:none}
+.ga-reasons li{display:flex;align-items:center;gap:8px;min-height:24px;color:#6e5320;transition:color .24s var(--club-in)}
+.ga-reasons li[data-done=true]{color:var(--club-green)}
+/* The mark is an empty ring until its condition is met; then the check is drawn inside it. */
+.ga-check{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ga-check path{stroke-width:1.8;stroke-dasharray:9;stroke-dashoffset:9;transition:stroke-dashoffset .26s var(--club-in)}
+[data-done=true]>.ga-check circle{fill:#39654820}
+[data-done=true]>.ga-check path{stroke-dashoffset:0}
+.ga-decision{display:grid;gap:10px;padding:18px 24px;border-top:1px solid var(--line);min-width:0}
+.ga-decision-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ga-decision-head h3{font-size:15px}
+.ga-decision-state{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--club-amber-soft);box-shadow:inset 0 0 0 1px #ead39f;color:#7a5418;font-size:11.5px;font-weight:700;white-space:nowrap;transition:background-color .2s var(--club-in),color .2s var(--club-in),box-shadow .2s var(--club-in)}
+.ga-decision-state::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.ga-decision-state[data-decided=true]{background:var(--club-green-soft);box-shadow:inset 0 0 0 1px #cfdccb;color:var(--club-green)}
+.ga-decision-state[data-unsaved=true]{background:#fff;box-shadow:inset 0 0 0 1px #d9c48a;color:#6a531c}
+.ga-decision-state[data-unsaved=true]::before{background:var(--club-gold)}
+.ga-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ga-option{position:relative;display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:14px;border:1px solid #dfe4d6;border-radius:12px;background:#fff;cursor:pointer;transition:border-color .18s var(--club-in),background-color .18s var(--club-in),box-shadow .18s var(--club-in)}
+.ga-option input{flex:none;width:18px;height:18px;margin:3px 0 0;accent-color:var(--forest);cursor:pointer}
+.ga-option b{display:block;color:var(--ink);font-size:13.5px;line-height:1.7}
+.ga-option small{display:block;margin-top:2px;color:var(--muted);font-size:12px;line-height:1.8}
+.ga-option:has(input:checked){border-color:var(--brand);background:#f7faf5;box-shadow:inset 0 0 0 1px var(--brand)}
+.ga-option:has(input:focus-visible){outline:3px solid #5f8f6e;outline-offset:2px}
+.ga-option input:focus-visible{outline:none}
+.ga-undecide{justify-self:start;min-height:44px;color:#6a5a2c}
+.ga-undecide .icon{width:14px;height:14px}
+.ga-undecide[hidden]{display:none}
+.ga-number{max-width:320px}
+.ga-number input{font-variant-numeric:tabular-nums;text-align:start}
+.ga-preview{min-height:1.6em;color:var(--forest);font-size:12px;font-weight:600}
+.ga-terms-note{margin:0;padding:14px 24px 18px;border-top:1px solid var(--line)}
+.ga-limit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:4px 24px 20px}
+.ga-saved-at{margin-top:-8px}
+/* Save bar: rises when something changed and leaves faster than it came. */
+.ga-savebar{position:sticky;bottom:12px;z-index:5;display:grid;gap:8px;padding:10px 12px;border:1px solid #d4dfd1;border-radius:14px;background:#fff;box-shadow:0 14px 34px #173f3622;transition:transform .24s var(--club-in),opacity .2s var(--club-in),visibility 0s}
+.ga-savebar[data-dirty=false]{visibility:hidden;opacity:0;transform:translateY(12px);pointer-events:none;transition:transform .15s var(--club-out),opacity .15s var(--club-out),visibility 0s .15s}
+.ga-savebar-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ga-savebar-note{display:inline-flex;align-items:center;gap:8px;margin-inline-end:auto;color:#6a531c;font-size:13px;font-weight:700}
+.ga-savebar-note i{width:8px;height:8px;border-radius:50%;background:var(--club-gold)}
+.ga-savebar .button{min-height:44px}
+/* Following: one strip that says where the prizes are, then every announced challenge. Gold is money still held,
+   green is paid to marketers, grey went back to the supervisor: the same three everywhere on the page. */
+.ga-where{border:1px solid var(--line);border-radius:16px;background:#fff;overflow:hidden}
+.ga-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.ga-kpis.is-skeleton{gap:16px}
+.ga-kpi{display:grid;gap:6px;align-content:start;padding:18px 20px;border-inline-start:1px solid var(--line);min-width:0}
+.ga-kpi:first-child{border-inline-start:0}
+.ga-kpi-top{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#56635a;font-size:12.5px}
+.ga-kpi-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:var(--paper);color:#6d7d6f;flex:none}
+.ga-kpi-icon .icon{width:16px;height:16px}
+.ga-kpi strong{font-size:30px;font-weight:600;line-height:1.2;letter-spacing:-.6px;color:#3f4b43}
+.ga-kpi small{color:#5d6b5a;font-size:12px}
+.ga-kpi.is-held strong{color:#7a5f22}
+.ga-kpi.is-held .ga-kpi-icon{background:var(--club-gold-soft);color:var(--club-gold)}
+.ga-kpi.is-waiting{background:var(--club-amber-soft)}
+.ga-kpi.is-waiting strong{color:#6e4f17}
+.ga-kpi.is-waiting small{color:#7d5a1d}
+.ga-kpi.is-waiting .ga-kpi-icon{background:#fff;color:var(--club-amber)}
+.ga-total{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;padding:12px 20px;border-top:1px solid var(--line);background:#fbfcf9;color:#56635a;font-size:12.5px}
+.ga-total-label b{margin-inline:4px 2px;color:var(--forest);font-size:15px}
+.ga-total .ga-split{flex:1 1 200px;height:8px}
+.ga-total-off{display:flex;align-items:center;gap:6px;flex-basis:100%;color:#7a5418;font-weight:600}
+.ga-total-off .icon{width:16px;height:16px;flex:none}
+.ga-split{display:flex;gap:2px;height:6px;min-width:60px;border-radius:6px;background:#e6ebe1;overflow:hidden}
+.ga-split i{display:block;flex:0 0 0;min-width:3px;background:#b9c1b5;transition:flex-grow .5s var(--club-in)}
+.ga-split i[data-part=held]{background:var(--club-gold)}
+.ga-split i[data-part=paid]{background:var(--club-green)}
+.ga-legend{display:flex;gap:14px;margin:0;padding:0;list-style:none;font-size:11.5px}
+.ga-legend li{display:inline-flex;align-items:center;gap:6px}
+.ga-legend li::before{content:"";width:8px;height:8px;border-radius:3px;background:#b9c1b5}
+.ga-legend li[data-part=held]::before{background:var(--club-gold)}
+.ga-legend li[data-part=paid]::before{background:var(--club-green)}
+.ga-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:0 24px 14px}
+.ga-list{display:grid;grid-template-columns:minmax(0,1fr)}
+.ga-ch{border-top:1px solid var(--line);min-width:0;transition:background-color .2s var(--club-in)}
+.ga-ch[data-open=true]{background:#fbfcf9}
+.ga-ch-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,.9fr) auto;align-items:center;gap:12px 24px;padding:16px 24px}
+.ga-ch-main{min-width:0}
+.ga-ch-main h3{font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+.ga-ch-meta{color:var(--muted);font-size:12.5px}
+.ga-ch-flags{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:6px}
+.ga-note-count{display:inline-flex;align-items:center;gap:6px;color:#5f6b60;font-size:11.5px}
+.ga-note-count::before{content:"";width:6px;height:6px;border-radius:50%;background:#c2a868}
+.ga-ch-progress{display:grid;gap:6px;min-width:0}
+.ga-ch-progress-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#4b584e;font-size:12.5px}
+.ga-ch-progress-top b{color:var(--forest);font-size:13px}
+.ga-ch-progress small,.ga-ch-prize>small{color:var(--muted);font-size:11.5px}
+.ga-ch-progress .club-bar.is-off i{background:#b9c1b5}
+.ga-ch-prize{display:grid;gap:4px;min-width:0}
+.ga-ch-prize-top{color:#5f6c5f;font-size:11.5px}
+.ga-ch-prize strong{color:var(--forest);font-size:18px;font-weight:600;line-height:1.3}
+.ga-ch-prize strong small{color:var(--muted);font-size:11px;font-weight:400}
+.ga-ch-toggle{min-height:44px}
+.ga-ch-toggle .icon{width:14px;height:14px;transition:transform .2s var(--club-in)}
+.ga-ch-toggle[aria-expanded=true] .icon{transform:rotate(180deg)}
+/* One challenge, opened: its shares and log, beside where its prize is, the notes and the terms it was announced with. */
+.ga-detail{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:start;padding:0 24px 24px}
+.ga-detail.is-opening{animation:ga-detail-in .2s var(--club-in) both}
+@keyframes ga-detail-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.ga-d-main,.ga-d-side{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
+.ga-d-block{display:grid;gap:10px;padding:16px;border:1px solid var(--line);border-radius:12px;background:#fff;min-width:0}
+.ga-d-block h4{margin:0;color:var(--ink);font-size:13.5px}
+.ga-d-reason{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:10px;background:var(--club-red-soft);color:#7c3a2e;font-size:12.5px;line-height:1.8;overflow-wrap:anywhere}
+.ga-d-reason .icon{width:16px;height:16px;margin-top:3px;flex:none}
+.ga-hold{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0}
+.ga-hold>div{display:grid;align-content:space-between;min-width:0}.ga-hold dd{white-space:nowrap}
+.ga-hold dt{color:#5d6b5a;font-size:11.5px}
+.ga-hold dd{margin:2px 0 0;color:#3f4b43;font-size:17px;font-weight:600;line-height:1.3}
+.ga-hold dd small{color:var(--muted);font-size:10.5px;font-weight:400}
+.ga-hold [data-hold=held]:not([data-value="0"]) dd{color:#7a5f22}
+.ga-d-hold .ga-split{height:8px}
+.ga-conservation{display:flex;align-items:center;gap:8px;color:var(--club-green);font-size:12.5px}
+.ga-conservation[data-balanced=false]{color:#7a5418;font-weight:600}
+.ga-conservation .ga-check path{stroke-dashoffset:0}.ga-conservation .ga-check circle{fill:#39654820}
+.ga-conservation .icon{width:16px;height:16px;flex:none}
+.ga-notes{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.ga-notes li{display:flex;align-items:baseline;gap:8px;padding:8px 10px;border-radius:8px;background:var(--club-amber-soft);color:#5f4a1c;font-size:12.5px;line-height:1.7}
+.ga-notes li::before{content:"";width:6px;height:6px;border-radius:50%;background:#c2a868;flex:none;transform:translateY(-2px)}
+.ga-terms{display:grid;gap:0;margin:0}
+.ga-terms>div{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
+.ga-terms>div:first-child{border-top:0;padding-top:0}
+.ga-terms dt{color:var(--muted);flex:none}.ga-terms dd{margin:0;color:var(--ink);text-align:end;overflow-wrap:anywhere}
+.ga-d-stop .button{justify-self:start;min-height:44px}
+.ga-events{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.ga-events li{position:relative;display:flex;gap:12px;padding-bottom:14px}
+.ga-events li:last-child{padding-bottom:0}
+.ga-event-dot{position:relative;flex:none;width:9px;height:9px;margin-top:7px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 2px #9fb09d}
+.ga-events li:not(:last-child) .ga-event-dot::after{content:"";position:absolute;top:13px;inset-inline-start:4px;width:1px;height:calc(100% + 100vh);max-height:400px;background:var(--line)}
+.ga-events li{overflow:hidden}
+.ga-events b{color:var(--ink);font-size:13px}
+.ga-events .club-num{color:#4b584e;font-size:12.5px}
+.ga-events q{display:block;margin-top:2px;color:#4b584e;font-size:12.5px;line-height:1.8;overflow-wrap:anywhere}
+.ga-events small{display:block;margin-top:2px;color:var(--muted);font-size:11.5px}
+.ga-events li[data-event=cancelled] .ga-event-dot{box-shadow:inset 0 0 0 2px var(--club-red)}
+.ga-events li[data-event=share_pay] .ga-event-dot,.ga-events li[data-event=settled] .ga-event-dot{box-shadow:inset 0 0 0 2px var(--club-green)}
+.ga-shares-wrap{border:1px solid var(--line);border-radius:10px;overflow-x:auto}
+.ga-shares th{color:#5d6b5a;font-size:11.5px;background:#fbfcf9;border-bottom:1px solid var(--line)}
+.ga-shares td{padding:10px 16px;border-top:1px solid var(--line);font-size:12.5px}
+.ga-shares tbody tr:first-child td{border-top:0}
+.ga-shares td b{font-size:13px}
+.ga-shares td:first-child,.ga-shares th:first-child{padding-inline-start:16px}
+.ga-estimate{display:inline-block;margin-inline-start:4px;padding:1px 7px;border-radius:999px;background:#f0f2ea;color:#5f6b60;font-size:10.5px}
+.ga-share-actions{display:inline-flex;gap:6px;justify-content:flex-end}
+.ga-share-actions .button{min-height:40px;padding-inline:12px;font-size:12.5px}
+.ga-d-empty{padding:4px 0}
+/* Dialog parts */
+.ga-dialog-body .field textarea{min-height:88px}
+.ga-reason-hint{display:flex;justify-content:space-between;gap:12px}
+.ga-facts{display:grid;gap:1px;margin:0;border:1px solid var(--line);border-radius:10px;background:var(--line);overflow:hidden}
+.ga-facts>div{display:flex;justify-content:space-between;gap:16px;padding:8px 12px;background:#fbfcf9;font-size:12.5px}
+.ga-facts dt{color:var(--muted)}.ga-facts dd{margin:0;color:var(--ink);font-weight:600;text-align:end}
+@media(max-width:1100px){.ga-settings{grid-template-columns:minmax(0,1fr)}
+ .ga-ch-row{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto}.ga-ch-main{grid-column:1/-1}
+ .ga-detail{grid-template-columns:minmax(0,1fr)}.ga-d-main,.ga-d-side{display:contents}
+ .ga-d-hold{order:-3}.ga-d-reason{order:-4}.ga-d-notes{order:-1}.ga-d-stop{order:9}
+}
+@media(max-width:760px){
+ .ga-hero h1{font-size:22px}.ga-mark{width:42px;height:42px;border-radius:12px}
+ .ga-tabs{width:100%}.ga-tab{flex:1;min-width:0;padding-inline:8px}
+ .ga-hero .club-hero-actions{width:100%}.ga-flags{flex:1}
+ .ga-switch-row,.ga-decision{padding-inline:16px}.ga-limit-grid{grid-template-columns:minmax(0,1fr);padding-inline:16px}.ga-terms-note{padding-inline:16px}
+ .ga-options{grid-template-columns:minmax(0,1fr)}.ga-number{max-width:none}
+ .goals-admin .club-panel-head{padding-inline:16px}
+ .ga-savebar-row .button{flex:1}.ga-savebar-note{flex-basis:100%}
+ .ga-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ga-kpi{padding:14px 16px}.ga-kpi strong{font-size:22px;letter-spacing:-.3px}
+ .ga-kpi:nth-child(odd){border-inline-start:0}.ga-kpi:nth-child(n+3){border-top:1px solid var(--line)}
+ .ga-kpi-top{align-items:flex-start;min-height:40px}.ga-hold dd{font-size:15px}
+ .ga-total{padding-inline:16px}.ga-total .ga-split{flex-basis:100%;order:3}.ga-legend{margin-inline-start:auto}
+ .ga-toolbar{padding-inline:16px}
+ .ga-ch-row{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px 16px;gap:12px 16px;align-items:start}.ga-ch-toggle{grid-column:1/-1}
+ .ga-detail{padding:0 16px 16px}.ga-d-block{padding:14px}
+ .ga-shares-wrap{overflow:visible}.ga-shares tr{padding:12px 14px}.ga-shares td{padding:0;border:0;font-size:12.5px}.ga-shares td:empty{display:none}
+ .ga-share-actions{display:flex}.ga-share-actions .button{flex:1;min-height:44px}
+}
+@media(max-width:380px){.ga-tab .icon{display:none}.ga-flags li{padding-inline:8px;font-size:11px}}
+@media(prefers-reduced-motion:reduce){.ga-mark,.ga-mark .icon,.ga-detail{animation:none!important}}
+:root[data-motion=reduced] .ga-mark,:root[data-motion=reduced] .ga-mark .icon,:root[data-motion=reduced] .ga-detail{animation:none!important}

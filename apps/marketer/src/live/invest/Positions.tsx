@@ -11,7 +11,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { CalendarCheck, Layers, RotateCcw, TrendingUp } from "lucide-react-native";
-import { Segmented, StageTrack, StatePanel, Timeline, type StageTone } from "@naturecare/ui";
+import { Segmented, StageTrack, StatePanel, EventTimeline, type StageTone } from "@naturecare/ui";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
 import { usePalette } from "../../design/Theme";
@@ -313,7 +313,7 @@ export function PositionScreen({ id, fresh }: { id: string; fresh: boolean }) {
       {!!events.length && (
         <Panel testID="invest-position-events" style={{ gap: space.md }}>
           <Txt kind="small" tone="soft">سجل المشاركة</Txt>
-          <Timeline items={events.map((event, index) => ({ key: `${event.at}-${index}`, title: event.label, meta: when(event.at), note: event.note,
+          <EventTimeline items={events.map((event, index) => ({ key: `${event.at}-${index}`, title: event.label, meta: when(event.at), note: event.note,
             meaning: event.kind === "cancelled" ? "info" : event.kind === "settled" || event.kind === "completed" ? "done" : "info" }))} />
         </Panel>
       )}

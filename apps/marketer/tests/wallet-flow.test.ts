@@ -52,3 +52,12 @@ test("transfers with the investment wallet are named in the financial statement 
   assert.equal(walletRecords(statement,"sales").length,1);
   assert.deepEqual(Object.keys(walletFilters),["all","sales","rewards","deductions","returns","purchases","withdrawals","deposits"]);
 });
+
+test("the team challenge's three ledger kinds are named in the statement, under rewards", () => {
+  const statement: WalletStatement = { balance: 0, held: 0, settings: { enabled: false, min: 0, note: "" }, withdrawals: [], entries: [
+    { id: 1, kind: "challenge_hold", amount: -500000, at: "2026-12-08T10:00:00Z" },
+    { id: 2, kind: "challenge_release", amount: 500000, at: "2026-12-09T10:00:00Z" },
+    { id: 3, kind: "challenge_share", amount: 200000, at: "2026-12-10T10:00:00Z" }] };
+  const rows = walletRecords(statement, "rewards");
+  assert.deepEqual(rows.map((r) => r.label), ["حصتكِ من جائزة تحدّي الفريق", "عودة جائزة تحدّي الفريق", "حجز جائزة تحدّي الفريق"]);
+});

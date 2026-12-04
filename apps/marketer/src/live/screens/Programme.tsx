@@ -65,7 +65,9 @@ import { PlusHeader } from "../plus/PlusHeader";
 import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import { RewardsTab } from "../plus/RewardsTab";
 import { GoalsTab } from "../plus/GoalsTab";
-import { GoalsIntro, InvestIntro } from "../plus/Intros";
+import { InvestIntro } from "../plus/Intros";
+import { MyGoals } from "../goals/MyGoals";
+import { TeamChallenges } from "../goals/TeamChallenges";
 import { InvestTab } from "../invest/Hub";
 import type { InvestRoute } from "../invest/routes";
 import { useInvestOpen } from "../invest/session";
@@ -122,6 +124,7 @@ export function ProgrammeScreen({
   name = "",
   onChange,
   onNewOrder,
+  onOpenOrder,
   focus,
   covered = false,
   cached,
@@ -133,6 +136,8 @@ export function ProgrammeScreen({
   onChange?: () => void;
   /** Starts a new order (the garden's growing plant offers it). */
   onNewOrder?: () => void;
+  /** Opens one of her orders («خطوتكِ الأقرب» in «أهدافي»). */
+  onOpenOrder?: (orderId: string) => void;
   /** Where to open (a notification, the tier push, «رتبتي», a shortcut). A new `at` re-applies it while Plus is open. */
   focus?: ClubFocus;
   /** The notifications panel is over Plus: a celebration waits until it closes, and the rank plays nothing. */
@@ -277,11 +282,14 @@ export function ProgrammeScreen({
     }
   }
   /** A failed read: the message; the copy from earlier in this session (if any) stays shown, marked as not current. */
+  // «أهدافي» and «تحديات فريقي» read their own part of the server; a refresh of the screen refreshes them too.
+  const [goalsTick, setGoalsTick] = useState(0);
   function fallBack(message: string) {
     setError(message);
   }
   async function refresh() {
     if (running.current) return;
+    setGoalsTick((n) => n + 1);
     const request = ++generation.current;
     setLoading(true);
     setError("");
@@ -633,13 +641,15 @@ export function ProgrammeScreen({
           </SectionFade>)}
           {tab === "goals" && (waiting || firstFailed || !data ? <>
             {waiting ? <SkeletonBlock height={220} radius={corners.lg} /> : firstFailed ? failedPanel : offPanel}
-            {/* The introduction needs no data: it stays whatever happens to the programme (after the state, never above it). */}
-            <GoalsIntro />
+            {/* Her goals need no programme data: they stay whatever happens to it (after the state, never above it). */}
+            <MyGoals owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={covered} onNewOrder={onNewOrder} onOpenOrder={onOpenOrder} />
+            <TeamChallenges owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={covered} />
           </> : (
             <GoalsTab data={data} hasClub={hasClub} rank={rank} owner={owner} now={now} hidden={hidden} busy={busy} pending={!!pending}
               gardenProgress={gardenProgress} personalTarget={!!target?.available_now} fresh={fresh} owed={owed}
               onCelebrate={onCelebrate} onCardLayout={onCardLayout} onSettings={() => setSettings(true)} onNewOrder={onNewOrder}
-              onVouchers={() => choose("rewards", "vouchers")} onClaimGoal={claimGoal} onTrack={() => go("rewards", "claims")} onStore={() => choose("rewards", "store")} />
+              onVouchers={() => choose("rewards", "vouchers")} onClaimGoal={claimGoal} onTrack={() => go("rewards", "claims")} onStore={() => choose("rewards", "store")}
+              refreshKey={goalsTick} quiet={covered || !!owed || !!party || !!ahead} onOpenOrder={onOpenOrder} />
           ))}
         </Animated.View>
       )}

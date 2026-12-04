@@ -48,6 +48,9 @@ const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-cha
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
 const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture() : null;
 const investReview = process.env.REVIEW_INVEST === "1" ? require("./invest-fixture.cjs").createInvestFixture(statement) : null;
+// «أهدافي» (personal goals) and «تحدّي الفريق»: review-goals.cjs and review-challenges.cjs.
+const goalsReview = process.env.REVIEW_GOALS === "1" ? require("./review-goals.cjs").createGoalsFixture() : null;
+const challengesReview = process.env.REVIEW_CHALLENGES === "1" ? require("./review-challenges.cjs").createChallengesFixture() : null;
 const celebrationReview = process.env.REVIEW_CELEBRATION === "1" ? require("./review-celebration.cjs").createCelebrationFixture() : null;
 const draftsReview = process.env.REVIEW_DRAFTS === "1" ? require("./review-drafts.cjs").createDraftsFixture() : null;
 const shippingReview = process.env.REVIEW_SHIPPING === "1" ? require("./review-shipping.cjs").createShippingFixture(orders) : null;
@@ -116,6 +119,8 @@ const server = http.createServer((q, r) => {
     if (clubReview?.route(r, u, j)) return;
     if (plusReview?.route(r, u, j)) return;
     if (investReview?.route(r, u, j)) return;
+    if (goalsReview?.route(r, u, j)) return;
+    if (challengesReview?.route(r, u, j)) return;
     if (celebrationReview?.route(r, u, j)) return;
     if (shippingReview?.route(r, u, j)) return;
     if (stockReview?.route(r, u, j)) return;
@@ -305,6 +310,8 @@ const server = http.createServer((q, r) => {
       // Lose both the initial response and the immediate retry before reconnecting.
       return submissionIds.length <= 2 ? r.abort("failed") : j("o2");
     }
+    // Both sections are switched off on this server unless their own review turns them on.
+    if (u.pathname.endsWith("/goals_home") || u.pathname.endsWith("/team_challenges")) return j({ enabled: false });
     return j({ message: "unexpected " + u.pathname }, 404);
   });
   const shot = async (n) => {
@@ -359,6 +366,16 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_INVEST === "1") {
     await require("./review-invest.cjs").runInvestReview({ page, shot, fixture: investReview, out });
     assert.deepEqual(errors, [], "investment section review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_GOALS === "1") {
+    await require("./review-goals.cjs").runGoalsReview({ page, shot, fixture: goalsReview, out });
+    assert.deepEqual(errors, [], "the goals review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_CHALLENGES === "1") {
+    await require("./review-challenges.cjs").runChallengesReview({ page, shot, fixture: challengesReview, out });
+    assert.deepEqual(errors, [], "the team challenges review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_CELEBRATION === "1") {

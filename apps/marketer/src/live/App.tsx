@@ -31,6 +31,9 @@ import { forgetPlusPlace } from "./screens/Programme";
 import { LeaderInvestEntry } from "./invest/Hub";
 import { InvestRoot } from "./invest/InvestRoot";
 import { forgetInvest } from "./invest/session";
+import { forgetGoals, useResource } from "./goals/useResource";
+import { loadChallengesPage } from "./goals/ChallengeParts";
+import { LeaderHome } from "./goals/LeaderHome";
 import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { tracking } from "./tracking";
 import { push } from "./push";
@@ -270,7 +273,7 @@ function Home() {
       await vault.remove("biometric-appearance").catch(()=>{});
       if (current) await vault.remove(cacheKey(current)).catch(() => {});
       // NatureCare Plus remembers the last place per account; it leaves with the account.
-      if (current) { forgetPlusPlace(current); await vault.remove(plusPlaceKey(current)).catch(() => {}); }
+      if (current) { forgetPlusPlace(current); forgetGoals(current); await vault.remove(plusPlaceKey(current)).catch(() => {}); }
       // Nothing of this account's investment wallet stays in memory for the next account on this phone.
       if (current) forgetInvest(current);
     } catch (e) {
@@ -412,11 +415,14 @@ export default function App() {
   );
 }
 
-/** Leaders use this app only for personal purchases from the balance (#91): offered while the administration enables
- *  them, or while a held purchase still needs follow-up. */
+/** Leaders use this app for personal purchases from the balance (#91): offered while the administration enables
+ *  them, or while a held purchase still needs follow-up. A supervisor for whom the administration opened team
+ *  challenges gets a home around it (goals/LeaderHome): «تحدّي الفريق — أهدافي — مشترياتي». Everyone else sees the
+ *  shop, or its notice. «استثماري» sits above either, once the server opens the section for her. */
 function LeaderShop({ owner, walletLock, requireVerification, logout }: { owner: string; walletLock: boolean; requireVerification: boolean; logout: () => void }) {
   const [access, setAccess] = useState<{ open?: boolean; error?: string }>({});
   const [attempt, setAttempt] = useState(0);
+  const challenges = useResource("challenges", owner, loadChallengesPage);
   // «استثماري» for a supervisor: its entry shows only once the server opens the section for her; the section then takes
   // the screen with its own header and Back, and the shop (and the sign-out button) return when she leaves it.
   const [investing, setInvesting] = useState(false);
@@ -444,19 +450,23 @@ function LeaderShop({ owner, walletLock, requireVerification, logout }: { owner:
     return () => { current = false; };
   }, [owner, attempt]);
   if (investing) return <InvestRoot owner={owner} initial={{ k: "hub" }} hidden={hideAmounts} requireVerification={requireVerification} onExit={leaveInvest} />;
+  const shop = access.open === undefined ? <BrandLoading />
+    : access.open ? <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />
+      : (
+        <View style={{ flex: 1, justifyContent: "center", padding: space.lg, gap: space.sm }}>
+          <Banner tone="info" message={access.error || personalUnavailable} />
+          <Button title="إعادة المحاولة" variant="ghost" onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />
+        </View>
+      );
+  // The first answer about challenges decides which of the two she sees; a read that failed leaves her where she was.
+  if (challenges.data === undefined && challenges.loading) return <BrandLoading />;
+  const sponsor = challenges.data?.enabled && challenges.data.role === "sponsor";
   return (
     <>
-      {access.open === undefined ? <BrandLoading /> : (
-        <>
-          <LeaderInvestEntry owner={owner} hidden={hideAmounts || walletLock} onOpen={openInvest} />
-          {access.open ? <View style={{ flex: 1 }}><PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} /></View> : (
-            <View style={{ flex: 1, justifyContent: "center", padding: space.lg, gap: space.sm }}>
-              <Banner tone="info" message={access.error || personalUnavailable} />
-              <Button title="إعادة المحاولة" variant="ghost" onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />
-            </View>
-          )}
-        </>
-      )}
+      {(sponsor || access.open !== undefined) && <LeaderInvestEntry owner={owner} hidden={hideAmounts || walletLock} onOpen={openInvest} />}
+      <View style={{ flex: 1 }}>
+        {sponsor ? <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop} /> : shop}
+      </View>
       <Button title="تسجيل الخروج" variant="ghost" onPress={logout} />
     </>
   );

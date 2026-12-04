@@ -25,6 +25,11 @@ const entries: Record<string, [LedgerKind, string]> = {
   // They sit under «الكل» only: no new filter appears in the statement while the section is off.
   invest_transfer_out: ["other", "تحويل إلى محفظة استثماراتي"],
   invest_transfer_in: ["other", "تحويل من محفظة استثماراتي"],
+  // «تحدّي الفريق»: the supervisor's prize is held when she announces, comes back if the challenge ends without a
+  // payout, and reaches each marketer as her share.
+  challenge_hold: ["rewards", "حجز جائزة تحدّي الفريق"],
+  challenge_release: ["rewards", "عودة جائزة تحدّي الفريق"],
+  challenge_share: ["rewards", "حصتكِ من جائزة تحدّي الفريق"],
 };
 const paymentStates: Record<string, string> = { pending: "قيد المراجعة", paid: "تم الصرف", rejected: "مرفوض" };
 
