@@ -16,7 +16,7 @@ async function seedAccount(db,email,uid=userId(email)){
  await db.query("insert into auth.users(id,email,email_confirmed_at,encrypted_password) values($1,$2,now(),'fixture-password')",[uid,email]);
  await seedSession(db,uid);
 }
-async function bootstrap(db,{beforeMigration}={}){
+async function bootstrap(db,{beforeMigration,migrationFiles}={}){
  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create role supabase_auth_admin;
  create schema auth;create schema extensions;create schema net;
  create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,encrypted_password text,phone text,phone_confirmed_at timestamptz,banned_until timestamptz,raw_user_meta_data jsonb,raw_app_meta_data jsonb);
@@ -27,7 +27,7 @@ async function bootstrap(db,{beforeMigration}={}){
  create table net.calls(id bigint generated always as identity,payload jsonb);
  create function net.http_post(url text,body jsonb,headers jsonb) returns bigint language plpgsql as $$begin insert into net.calls(payload) values(body);return 1::bigint;end$$;
  create publication supabase_realtime;`);
- for(const file of fs.readdirSync(path.join(root,'supabase/migrations')).sort()){
+ for(const file of migrationFiles??fs.readdirSync(path.join(root,'supabase/migrations')).sort()){
   await beforeMigration?.(file);
   await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8').replace(/create extension if not exists pg_net with schema extensions;/i,''));
  }
