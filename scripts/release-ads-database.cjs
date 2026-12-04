@@ -46,31 +46,37 @@ async function assertAdsDisabledAndEmpty(client) {
     && status.accounts_empty && status.ads_ledger_empty, 'Ads settings or records differ from the disabled release state');
 }
 
+async function lockProductionRelease(client) {
+  await client.query("set local lock_timeout='3s'; set local statement_timeout='30s'; set local idle_in_transaction_session_timeout='45s'");
+  const { rows: [available] } = await client.query(`select
+    pg_try_advisory_xact_lock(hashtextextended('owner-backup-worker',0)) backup_idle,
+    not exists(select 1 from owner_private.runtime_state where maintenance) runtime_available`);
+  assert.ok(available.backup_idle && available.runtime_available, 'Production maintenance or owner backup is in progress');
+  await client.query('lock table supabase_migrations.schema_migrations in share row exclusive mode');
+}
+
+async function recordReviewedMigration(client, migration) {
+  await client.query(migrationBody(migration.source));
+  await client.query(
+    'insert into supabase_migrations.schema_migrations(version,name,statements) values($1,$2,$3::text[])',
+    [migration.version, migration.name, [migration.source]],
+  );
+}
+
 async function installReviewedAds(client, operation) {
   assert.ok(operation === 'dry-run' || operation === 'apply', 'Unexpected release operation');
   const plan = productionMigrationPlan(sourceMigrationFiles);
   const sources = reviewedAdsSources();
   await client.query('begin isolation level repeatable read');
   try {
-    await client.query("set local lock_timeout='3s'; set local statement_timeout='30s'; set local idle_in_transaction_session_timeout='45s'");
-    const { rows: [available] } = await client.query(`select
-      pg_try_advisory_xact_lock(hashtextextended('owner-backup-worker',0)) backup_idle,
-      not exists(select 1 from owner_private.runtime_state where maintenance) runtime_available`);
-    assert.ok(available.backup_idle && available.runtime_available, 'Production maintenance or owner backup is in progress');
-    await client.query('lock table supabase_migrations.schema_migrations in share row exclusive mode');
+    await lockProductionRelease(client);
 
     const { rows: journal } = await client.query('select version,name from supabase_migrations.schema_migrations order by version');
     const beforeState = productionAdsState(journal, plan);
     await assertProductionAdsArtifacts(client, beforeState);
     const before = await protectedData(client);
     if (beforeState === 'pre-ads') {
-      for (const migration of sources) {
-        await client.query(migrationBody(migration.source));
-        await client.query(
-          'insert into supabase_migrations.schema_migrations(version,name,statements) values($1,$2,$3::text[])',
-          [migration.version, migration.name, [migration.source]],
-        );
-      }
+      for (const migration of sources) await recordReviewedMigration(client, migration);
     }
     const { rows: updated } = await client.query('select version,name,statements from supabase_migrations.schema_migrations order by version');
     assert.equal(productionAdsState(updated, plan), 'applied');
@@ -107,4 +113,4 @@ if (require.main === module) main().catch(error => {
   process.exitCode = 1;
 });
 
-module.exports = { migrationBody, assertReleaseInputs, installReviewedAds };
+module.exports = { migrationBody, assertReleaseInputs, lockProductionRelease, recordReviewedMigration, protectedData, installReviewedAds };

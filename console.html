@@ -9,7 +9,7 @@
   <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="NatureCare"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="stylesheet" href="/console.css">
   <link rel="preload" href="/console-assets/arabic-regular.ttf" as="font" type="font/ttf" crossorigin>
   <script src="/app-config.js" defer></script><script src="/vendor/supabase.js" defer></script><script src="/diagnostics-bootstrap.js" defer></script>
-  <script src="/auth-session.js" defer></script><script type="module" src="/console-app.js"></script>
+  <script src="/auth-session.js" defer></script><script src="/owner-mfa.js" defer></script><script type="module" src="/console-app.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">انتقل إلى المحتوى</a>
@@ -17,6 +17,24 @@
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
   <dialog id="command" aria-labelledby="command-title"></dialog>
   <dialog id="confirm" aria-labelledby="confirm-title"></dialog>
+  <dialog id="owner-mfa-dialog" class="console-owner-mfa" aria-labelledby="owner-mfa-title">
+    <form id="owner-mfa-form">
+      <div class="sheet-body">
+        <h2 id="owner-mfa-title">تأكيد هوية المالك</h2>
+        <p id="owner-mfa-message" role="status" aria-live="polite"></p>
+        <div id="owner-mfa-enrollment" hidden>
+          <img id="owner-mfa-qr" width="176" height="176" alt="رمز ربط تطبيق المصادقة">
+          <p>مفتاح الربط اليدوي <code id="owner-mfa-secret" dir="ltr"></code></p>
+        </div>
+        <label id="owner-mfa-code-field" class="field" hidden><span>رمز المصادقة</span><input id="owner-mfa-code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" dir="ltr"></label>
+      </div>
+      <div class="sheet-footer">
+        <button class="button secondary" id="owner-mfa-cancel" type="button">إلغاء</button>
+        <button class="button primary" id="owner-mfa-enroll" type="button" hidden>ربط تطبيق المصادقة</button>
+        <button class="button primary" id="owner-mfa-verify" type="submit" hidden>تحقق ومتابعة</button>
+      </div>
+    </form>
+  </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

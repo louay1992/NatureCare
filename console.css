@@ -2281,3 +2281,73 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
  .page-heading{margin-bottom:16px}
  .page-heading p{font-size:14px;line-height:1.7}
 }
+
+/* Scoped dashboard invitations use the same users panel and sheet as app accounts. */
+.admin-account-list { padding-inline: 24px; }
+.admin-account-row { gap: 8px 16px; }
+.admin-account-row > div { min-inline-size: 0; }
+.admin-account-row bdi { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.admin-account-row .badge { flex: 0 0 auto; }
+#sheet[open]:has(.admin-invite-form) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-block-size: calc(var(--invite-visible-height, 100dvh) - 16px);
+  overflow: hidden;
+}
+.admin-invite-form, .console-owner-mfa form {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-block-size: 0;
+}
+.admin-invite-form .sheet-body, .console-owner-mfa .sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.admin-invite-form .sheet-footer, .console-owner-mfa .sheet-footer {
+  padding-block-end: max(12px, env(safe-area-inset-bottom));
+}
+.admin-invite-form .sheet-footer .button, .console-owner-mfa .sheet-footer .button { min-block-size: 48px; }
+.admin-invite-scopes { min-inline-size: 0; margin: 20px 0 0; padding: 0; border: 0; }
+.admin-invite-scopes legend { padding: 0; font-weight: 700; }
+.admin-invite-scopes > p { margin-block: 4px 12px; color: var(--muted); font-size: 13px; }
+.admin-invite-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-block-size: 56px;
+  padding: 10px 12px;
+  margin-block-end: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background .18s var(--curve), border-color .18s var(--curve);
+}
+.admin-invite-option:has(input:checked) { background: var(--mint); border-color: var(--brand); }
+.admin-invite-option:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 3px; }
+.admin-invite-option:has(input:disabled) { cursor: default; }
+.admin-invite-option input { inline-size: 20px; block-size: 20px; margin: 2px 0 0; accent-color: var(--brand); flex: none; }
+.admin-invite-option small { display: block; color: var(--muted); }
+.admin-invite-error { overflow-wrap: anywhere; }
+.admin-invite-error:empty { display: none; }
+.console-owner-mfa[open] {
+  display: grid;
+  inline-size: min(440px, calc(100vw - 24px));
+  max-block-size: calc(var(--invite-visible-height, 100dvh) - 16px);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.console-owner-mfa h2 { font-size: 20px; }
+.console-owner-mfa p { margin-block: 8px 12px; overflow-wrap: anywhere; }
+.console-owner-mfa img { display: block; margin-inline: auto; max-inline-size: 100%; }
+.console-owner-mfa [hidden] { display: none; }
+[data-invite-keyboard] .console-owner-mfa[open] { inset-block-start: var(--invite-visible-top); inset-block-end: auto; margin-block: 0; }
+@media (max-width: 760px) {
+  .admin-account-list { padding-inline: 16px; }
+  #sheet[open]:has(.admin-invite-form) { inset-block-end: var(--invite-visible-bottom, 0px); }
+  .admin-invite-form .form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .console-owner-mfa[open] { animation: dialog-arrive .25s var(--curve); }
+  .admin-invite-form[aria-busy="true"] .button.primary .icon { animation: ads-breathe .85s ease-in-out infinite alternate; }
+}
+@media (prefers-reduced-motion: reduce) { .admin-invite-option { transition: none; } }

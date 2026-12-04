@@ -19,7 +19,7 @@ import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.j
 import {trendsPanel,paintTrends} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,stepRecord,focusKey,findByKey} from './console-shell.js';
 import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine} from './console-forms.js';
-import {userSheet,blankUsers,PAGE_SIZE} from './console-users.js';
+import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,ADMIN_SCOPES,adminInviteForm} from './console-users.js';
 import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
 import {attentionItems,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
 import {supplyHomeCount} from './console-supply.js';
@@ -77,7 +77,7 @@ function toggleRail(){
 function notify(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').classList.remove('visible'),4500);}
 function routeFromHash(){if(state.adsOnly)return 'ad-funding';const id=location.hash.slice(1);return ROUTES.some(r=>r[0]===id)?id:'home';}
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
-function clean(){club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.routes=undefined;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();++generation;state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
+function clean(){club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.routes=undefined;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();++generation;OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
@@ -86,6 +86,7 @@ async function verifyAccess(){
  const [subscription,access]=await Promise.all([backend.rpc('subscription_access'),backend.rpc('my_access')]);
  if(snapshot!==generation||authGate.blocked)return false;
  if(subscription?.schema!==1||subscription.allowed!==true)throw Error(subscription?.reason==='maintenance'?'النظام متوقف مؤقتاً للصيانة.':'الاشتراك غير متاح. راجع مالك النظام ثم أعد تسجيل الدخول.');
+ const isOwner=access?.role==='full'&&access.is_owner===true;
  let adsOnly=access?.role==='staff'&&Array.isArray(access.perms)&&access.perms.some(p=>p==='ads_operations'||p==='ads_finance');
  if(access?.role!=='full'&&!adsOnly&&(location.hash==='#ad-funding'||state.adsOnly)){
   // The subscription owner can manage policy through this route even when they aren't a company administrator.
@@ -94,8 +95,8 @@ async function verifyAccess(){
   adsOnly=ads?.can_settings===true;
  }
  if(access?.role!=='full'&&!adsOnly)throw Error('هذا الحساب غير مخوّل بالدخول إلى لوحة الإدارة.');
- if(state.user&&Boolean(state.adsOnly)!==adsOnly)throw Error('تغيّرت صلاحيات الحساب. سجّل الدخول مجدداً لتظهر صلاحياتك الحالية.');
- state.adsOnly=adsOnly;state.routes=adsOnly?ROUTES.filter(([id])=>id==='ad-funding'):undefined;
+ if(state.user&&(Boolean(state.adsOnly)!==adsOnly||Boolean(state.isOwner)!==isOwner))throw Error('تغيّرت صلاحيات الحساب. سجّل الدخول مجدداً لتظهر صلاحياتك الحالية.');
+ state.adsOnly=adsOnly;state.isOwner=isOwner;state.routes=adsOnly?ROUTES.filter(([id])=>id==='ad-funding'):undefined;
  clearTimeout(accessTimer);
  if(subscription.configured){const until=Date.parse(subscription.expires_at),checked=Date.parse(subscription.checked_at);if(!Number.isFinite(until)||!Number.isFinite(checked)||until<=checked)throw Error('انتهى اشتراك الشركة.');const remaining=until-checked;accessTimer=setTimeout(()=>{clean();loginView('انتهت مدة الوصول. اتصل بالإنترنت وسجّل الدخول بعد التجديد.');},Math.min(remaining,2147483647));}
  return true;
@@ -109,6 +110,11 @@ async function boot(){
    if(!data.session)return loginView();
    if(!await verifyAccess()||snapshot!==generation)return;
    state.user=data.session.user;state.name=data.session.user.email?.split('@')[0]||'إدارة NatureCare';preferenceKey='naturecare-console-appearance:'+state.user.id;
+   if(state.isOwner){
+    state.users.role='admin';
+    OwnerMfa.activate(client,()=>snapshot===generation&&state.isOwner&&!authGate.blocked,
+      message=>showInviteError($('admin-invite-form'),message));
+   }
    try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
    state.route=routeFromHash();if(state.adsOnly&&location.hash!=='#ad-funding')history.replaceState(null,'','#ad-funding');root.innerHTML=shell(state);nav.stamp(state.route);await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
  }catch(e){if(snapshot===generation){clean();loginView(e.message||'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.');}}
@@ -432,17 +438,75 @@ function showMarketers(search){const u=state.users;u.role='marketer';u.query=sea
 let usersRead=0,usersTimer;
 function paintUsers(){
  if(state.route!=='staff')return;
- const active=document.activeElement,focused=active?.matches?.('[data-users-search]'),start=focused?active.selectionStart:0;
+ const selector=state.users.role==='admin'?'[data-admin-users-search]':'[data-users-search]';
+ const active=document.activeElement,focused=active?.matches?.(selector),start=focused?active.selectionStart:0;
  render();
- if(focused){const next=document.querySelector('[data-users-search]');next?.focus({preventScroll:true});try{next?.setSelectionRange(start,start);}catch{}}
+ if(focused){const next=document.querySelector(selector);next?.focus({preventScroll:true});try{next?.setSelectionRange(start,start);}catch{}}
 }
 async function loadUsers(){
- const u=state.users,read=++usersRead,snapshot=generation;
+ const u=state.users,read=++usersRead,snapshot=generation,role=u.role;
  if(u.role==='training')return loadTraining();
+ if(role==='admin'&&!state.isOwner)return;
  u.loading=true;u.error='';paintUsers();
- try{const result=await backend.users(u.role,u.query,u.offset,PAGE_SIZE);if(read===usersRead&&snapshot===generation)u.result=result;}
+ try{
+  const result=await (role==='admin'?backend.adminInvites():backend.users(role,u.query,u.offset,PAGE_SIZE));
+  if(read===usersRead&&snapshot===generation){if(role==='admin')u.admins=result;else u.result=result;}
+ }
  catch(e){if(read===usersRead&&snapshot===generation)u.error=e.message||'تعذر تحميل المستخدمين. أعد المحاولة.';}
  finally{if(read===usersRead&&snapshot===generation){u.loading=false;paintUsers();}}
+}
+function openAdminInvite(){
+ if(!state.isOwner||state.route!=='staff'||state.users.role!=='admin'||busy)return;
+ editor=null;dirty=false;
+ openSheet(sheetHead('دعوة مستخدم للوحة','يستلم المستخدم رابطاً لتأكيد بريده وتعيين كلمة مروره.')+adminInviteForm());
+ $('admin-invite-form').elements.email.focus({preventScroll:true});
+ syncInviteViewport();
+}
+function showInviteError(form,message){
+ const error=form?.querySelector('.admin-invite-error');
+ if(error){error.textContent=message;if(message)error.focus();}
+}
+async function submitAdminInvite(form){
+ if(!state.isOwner||busy)return;
+ const fields=new FormData(form);
+ const permissions=ADMIN_SCOPES.map(([id])=>id).filter(id=>fields.getAll('permissions').includes(id));
+ if(!permissions.length){showInviteError(form,'اختر صلاحية واحدة لإرسال الدعوة.');return;}
+ const email=String(fields.get('email')).trim().toLowerCase(),name=String(fields.get('name')).trim();
+ const snapshot=generation,modal=modalGeneration;
+ const current=()=>snapshot===generation&&modal===modalGeneration&&sheet.open&&state.isOwner;
+ const submit=form.querySelector('button[type="submit"]'),label=submit.querySelector('span');
+ const controls=[...form.querySelectorAll('input,button')];
+ busy=true;showInviteError(form,'');form.setAttribute('aria-busy','true');
+ controls.forEach(control=>{control.disabled=true;});label.textContent='جارٍ التحقق…';
+ try{
+  if(!await verifyAccess()||!current()||!await OwnerMfa.ensure()||!current())return;
+  label.textContent='جارٍ إرسال الدعوة…';
+  await backend.inviteAdmin(email,name,permissions);
+  if(!current())return;
+  dirty=false;sheet.close();
+  notify('أُرسلت الدعوة إلى '+email+'.');
+  if(state.route==='staff'&&state.users.role==='admin'){
+   await loadUsers();
+   if(snapshot===generation&&state.route==='staff')document.querySelector('[data-action="users-invite-admin"]')?.focus();
+  }
+ }catch(error){if(current())showInviteError(form,error.message||'تعذّر إرسال الدعوة.');}
+ finally{
+  if(snapshot===generation)busy=false;
+  if(current()){
+   form.removeAttribute('aria-busy');label.textContent='إرسال الدعوة';
+   controls.forEach(control=>{control.disabled=false;});
+   if(!form.contains(document.activeElement))submit.focus();
+  }
+ }
+}
+function syncInviteViewport(){
+ const viewport=window.visualViewport;
+ if(!viewport||!sheet.querySelector('.admin-invite-form'))return;
+ const style=document.documentElement.style,keyboard=innerHeight-viewport.height>80;
+ style.setProperty('--invite-visible-height',`${Math.round(viewport.height)}px`);
+ style.setProperty('--invite-visible-top',`${Math.round(viewport.offsetTop)+8}px`);
+ style.setProperty('--invite-visible-bottom',`${Math.max(0,Math.round(innerHeight-viewport.height-viewport.offsetTop))}px`);
+ document.documentElement.toggleAttribute('data-invite-keyboard',keyboard);
 }
 async function loadTraining(){
  const u=state.users,snapshot=generation;u.trainingError='';
@@ -1228,6 +1292,15 @@ document.addEventListener('click',async e=>{
  const link=e.target.closest('.nav-item,a.tab-item');if(link){if(!link.hash)return;e.preventDefault();navigate(link.hash.slice(1));return;}
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
+ if(a==='users-invite-admin'){openAdminInvite();return;}
+ if(a==='users-role'){
+  const u=state.users;
+  if(v!==u.role&&((v==='admin'&&state.isOwner)||USER_KINDS.some(([id])=>id===v))){
+   clearTimeout(usersTimer);u.role=v;u.offset=0;u.details=null;await loadUsers();
+   document.querySelector('[data-action="users-role"][aria-selected="true"]')?.focus();
+  }
+  return;
+ }
  if(a.startsWith('inventory-')||a.startsWith('invoice-')||a.startsWith('transfer-'))return inventoryClick(a,v);
  if(a.startsWith('ops-'))return captainWork.click(a,v);
  if(a.startsWith('peer-'))return peerWork.click(a,v);
@@ -1312,7 +1385,7 @@ document.addEventListener('click',async e=>{
  if(a==='orders-import-run')await runImport();
  if(a==='oe-line-add'){dirty=true;$('oe-lines').insertAdjacentHTML('beforeend',orderEditLine(state.data,null));$('oe-lines').lastElementChild.querySelector('select')?.focus();}
  if(a==='oe-line-remove'){dirty=true;b.closest('.oe-line')?.remove();}
- if(a==='team-details')await showTeam(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details')await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-role'&&v!==state.users.role){state.users.role=v;state.users.offset=0;state.users.details=null;await loadUsers();}if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
+ if(a==='team-details')await showTeam(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details')await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.route==='pickups'?{status:'pending'}:x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
  if(a==='stage')navigate('orders',{status:v});
@@ -1327,6 +1400,9 @@ document.addEventListener('click',async e=>{
  if(a==='search-result'){command.close();const [type,id]=v.split(':');if(type==='route')navigate(id);if(type==='order')await showOrder(id);if(type==='product')await edit('product:'+id);if(type==='team')edit('team:'+id);if(type==='team-row'){state.teams.filters={...state.teams.filters,search:id};state.teams.offset=0;navigate('teams');}if(type==='person'){const [role,pid]=id.split('~'),u=state.users,row=(searchServer?.people||[]).find(p=>p.id===pid);u.role=role;u.query=row?.phone||row?.name||'';u.offset=0;navigate('staff');}}
 });
 document.addEventListener('input',e=>{
+ const invite=e.target.closest('#admin-invite-form');
+ if(invite){dirty=true;showInviteError(invite,'');return;}
+ if(e.target.matches('[data-admin-users-search]')){state.users.adminQuery=e.target.value;paintUsers();return;}
  // Investment terms inside the product studio are saved on their own call: they never mark the product form as edited.
  if(e.target.matches('[data-inv-terms]')){investWork.terms.input();return;}
  if(e.target.closest('#editor,#practice-account'))dirty=true;
@@ -1386,6 +1462,7 @@ document.addEventListener('change',e=>{
  if(e.target.closest('#peer-operation-form,#peer-settings-form,#peer-captain-policy-form'))dirty=true;
 });
 document.addEventListener('submit',async e=>{
+ if(e.target.id==='admin-invite-form'){e.preventDefault();await submitAdminInvite(e.target);return;}
  if(e.target.id==='peer-operation-form'||e.target.id==='peer-settings-form'||e.target.id==='peer-captain-policy-form'){e.preventDefault();await peerWork.submit(e.target);return;}
  if(e.target.id==='peer-filters'){e.preventDefault();return;}
  if(['ship-company-form','ship-areas-form','ship-settle-form','ship-order-form','ship-fees-form'].includes(e.target.id)){e.preventDefault();await shippingWork.submit(e.target);return;}
@@ -1422,6 +1499,8 @@ document.addEventListener('keydown',e=>{
  if(sheet.open&&sheet.classList.contains('docked')){clickInSheet=false;next.click();setTimeout(()=>next.isConnected&&next.focus({preventScroll:true}),0);}
 });
 
+window.visualViewport?.addEventListener('resize',syncInviteViewport);
+window.visualViewport?.addEventListener('scroll',syncInviteViewport);
 sheet.addEventListener('input',e=>{if(e.target.form?.id!=='order-create')return;dirty=true;orderSync();orderInvalidate();});
 sheet.addEventListener('change',e=>{
   if(e.target.form?.id!=='order-create')return;

@@ -5,9 +5,14 @@ import {icon,button,badge,empty,panelHead} from './console-views.js';
 
 export const USER_KINDS=[['captain','كباتن التوصيل'],['marketer','المسوّقات'],['supervisor','المشرفات'],['manager','مديرات المبيعات'],['deputy','نائبات مديرة المبيعات'],['training','حسابات التدريب']];
 export const PAGE_SIZE=50;
+export const ADMIN_SCOPES=[
+ ['ads_operations','تشغيل الإعلانات','مراجعة تفويض الصفحات والحملات والردّ على طلبات الدعم.'],
+ ['ads_finance','مالية الإعلانات','مراجعة المصروف وتسوية حجوزات الحملات.'],
+];
+const ADMIN_STATUSES={active:['مفعّل','green'],pending:['بانتظار التفعيل','amber'],sending:['جارٍ تجهيز الدعوة','gray'],failed:['تعذّر الإرسال','red'],deleting:['الوصول ملغى','gray']};
 const STATES={...MEMBER_STATES,no_team:'بلا فريق'};
 const ROLE_ONE={captain:'كابتن توصيل',marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة مديرة المبيعات'};
-export const blankUsers=()=>({role:'captain',offset:0,query:'',result:null,loading:false,error:'',training:null,trainingError:''});
+export const blankUsers=()=>({role:'captain',offset:0,query:'',result:null,loading:false,error:'',training:null,trainingError:'',admins:null,adminQuery:''});
 const phone=v=>v?`<bdi>${E(v)}</bdi>`:'—';
 const signed=v=>`<span class="amount" dir="ltr">${M(v||0)}</span>`;
 const who=r=>`<button type="button" class="record-link" data-action="user-details" data-value="${E(r.id)}"><b>${E(r.name)}</b><small>${phone(r.phone)}</small></button>`;
@@ -40,15 +45,49 @@ function trainingList(u){
  return `<div class="table-scroll"><table><thead><tr><th>الاسم</th><th>الدور</th><th>الحالة</th><th></th></tr></thead><tbody>${rows.map(a=>`<tr class="training-row"><td><b>${E(a.name)}</b><small>${phone(a.phone)}</small></td><td>${E(ROLE_ONE[a.role]||a.role)}</td><td>${a.role==='marketer'?badge(a.approved?'عضوية فعالة':'بانتظار المشرفة',a.approved?'green':'amber'):badge('فعال','green')}</td><td class="row-actions"><a class="button text" target="_blank" rel="noopener" href="/console/practice">دخول الحساب</a></td></tr>`).join('')}</tbody></table></div>`;
 }
 
+function adminAccounts(u){
+ if(u.error)return `<p class="padded form-error" role="alert">${E(u.error)} ${button('إعادة المحاولة','users-reload','','text')}</p>`;
+ if(!u.admins)return '<p class="padded" role="status">جارٍ تحميل حسابات اللوحة…</p>';
+ const query=u.adminQuery.trim().toLowerCase();
+ const rows=u.admins.filter(a=>`${a.name||''} ${a.email||''}`.toLowerCase().includes(query));
+ if(!rows.length)return empty(query?'لا توجد حسابات مطابقة':'لا توجد حسابات للوحة',query?'جرّب اسماً أو بريداً آخر.':'أرسل دعوة لإضافة أول مستخدم.', '', '', 'shield-check');
+ return `<div class="admin-account-list">${rows.map(a=>{
+  const permissions=ADMIN_SCOPES.filter(([id])=>a.permissions?.includes(id)).map(([,label])=>label);
+  const status=ADMIN_STATUSES[a.status]||ADMIN_STATUSES.pending;
+  return `<article class="list-row admin-account-row"><div><h3>${E(a.name||'حساب إداري')}</h3><bdi>${E(a.email)}</bdi><p>${E(a.role==='full'?'إدارة كاملة':permissions.join(' · ')||'صلاحيات مخصّصة')}</p></div>${badge(...status)}</article>`;
+ }).join('')}</div>`;
+}
+
+export function adminInviteForm(){
+ return `<form id="admin-invite-form" class="admin-invite-form">
+  <div class="sheet-body">
+   <div class="form-grid">
+    <label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" maxlength="254" dir="ltr" inputmode="email" autocomplete="off" required></label>
+    <label class="field"><span>الاسم (اختياري)</span><input name="name" maxlength="100" autocomplete="off"></label>
+   </div>
+   <fieldset class="admin-invite-scopes" aria-describedby="admin-invite-scope-help">
+    <legend>الصلاحيات</legend><p id="admin-invite-scope-help">اختر صلاحية واحدة على الأقل.</p>
+    ${ADMIN_SCOPES.map(([id,label,description])=>`<label class="admin-invite-option"><input type="checkbox" name="permissions" value="${id}"><span><strong>${E(label)}</strong><small>${E(description)}</small></span></label>`).join('')}
+   </fieldset>
+   <p class="form-error admin-invite-error" role="alert" tabindex="-1"></p>
+  </div>
+  <div class="sheet-footer">${button('إلغاء','close','','secondary')}<button class="button primary" type="submit">${icon('plus')}<span>إرسال الدعوة</span></button></div>
+ </form>`;
+}
+
 export function usersPage(s){
  const u=s.users||blankUsers(),res=u.result&&u.result.role===u.role?u.result:null,counts=u.result?.counts||{};
- const tabs=`<div class="segmented" role="tablist" aria-label="نوع المستخدم">${USER_KINDS.map(([k,l])=>{
-  const n=k==='training'?(u.training?u.training.length:null):counts[k];
+ const administrative=s.isOwner&&u.role==='admin';
+ const kinds=s.isOwner?[['admin','حسابات اللوحة'],...USER_KINDS]:USER_KINDS;
+ const tabs=`<div class="segmented" role="tablist" aria-label="نوع المستخدم">${kinds.map(([k,l])=>{
+  const n=k==='admin'?u.admins?.length:k==='training'?u.training?.length:counts[k];
   return `<button type="button" role="tab" aria-selected="${k===u.role}" class="button secondary ${k===u.role?'selected':''}" data-action="users-role" data-value="${k}"><span>${E(l)}</span>${n==null?'':` <b class="count-label">${N(n)}</b>`}</button>`;
  }).join('')}</div>`;
- const searchBox=`<label class="page-search">${icon('magnifying-glass')}<input type="search" data-page-search data-users-search aria-label="ابحث بالاسم أو الموبايل أو رمز الفريق" placeholder="ابحث بالاسم أو الموبايل أو رمز الفريق…" value="${E(u.query)}"></label>`;
+ const searchLabel=administrative?'ابحث بالاسم أو البريد الإلكتروني':'ابحث بالاسم أو الموبايل أو رمز الفريق';
+ const searchBox=`<label class="page-search">${icon('magnifying-glass')}<input type="search" ${administrative?'data-admin-users-search':'data-page-search data-users-search'} aria-label="${searchLabel}" placeholder="${searchLabel}…" value="${E(administrative?u.adminQuery:u.query)}"></label>`;
  let body;
- if(u.role==='training')body=trainingList(u);
+ if(administrative)body=adminAccounts(u);
+ else if(u.role==='training')body=trainingList(u);
  else if(u.error&&!res)body=`<p class="form-error" role="alert">${E(u.error)} ${button('إعادة المحاولة','users-reload','','text')}</p>`;
  else if(!res)body='<p class="padded" role="status">جارٍ تحميل المستخدمين…</p>';
  else if(!res.rows.length)body=empty('لا يوجد مستخدمون مطابقون',u.query?'جرّب اسماً أو رقماً آخر.':'أنشئ حساباً من زر إنشاء حساب.','','','users-three');
@@ -59,7 +98,9 @@ export function usersPage(s){
    <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','users-page','prev','secondary'):''}${to<total?button('التالي','users-page','next','secondary'):''}</span></div>`;
  }
  const status=u.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':'';
- return `<section class="panel">${panelHead('المستخدمون','كل نوع في قائمة مستقلة تُحمَّل صفحة صفحة من الخادم.',button('إنشاء حساب','edit','staff','primary','plus'))}<div class="toolbar">${tabs}</div><div class="toolbar">${searchBox}${status}</div>${body}</section>`;
+ const action=administrative?button('دعوة مستخدم','users-invite-admin','','primary','plus'):button('إنشاء حساب','edit','staff','primary','plus');
+ const caption=administrative?'ادعُ مستخدماً وحدّد وصوله إلى لوحة الإدارة.':'كل نوع في قائمة مستقلة تُحمَّل صفحة صفحة من الخادم.';
+ return `<section class="panel">${panelHead('المستخدمون',caption,action)}<div class="toolbar">${tabs}</div><div class="toolbar">${searchBox}${status}</div>${body}</section>`;
 }
 
 const line=(label,value)=>`<div class="detail-line"><dt>${E(label)}</dt><dd>${value}</dd></div>`;

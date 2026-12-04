@@ -1,0 +1,73 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { bootstrap } = require('./database-fixture.cjs');
+const { installPeerStorageFixture } = require('./captain-peer-storage-fixture.cjs');
+const {
+  sourceMigrationFiles, productionMigrationPlan, reviewedAdsSources,
+} = require('../scripts/production-ads-plan.cjs');
+const {
+  productionReleaseState, reviewedOwnerAccessSources, assertOwnerAccessProtections,
+} = require('../scripts/production-owner-access-plan.cjs');
+const {
+  installReviewedOwnerAccess, ownerAccessExpectedFunctions,
+} = require('../scripts/release-owner-access-database.cjs');
+
+test('production accepts only the exact reviewed owner-access releases in order', () => {
+  const plan = productionMigrationPlan(sourceMigrationFiles);
+  const sources = reviewedOwnerAccessSources();
+  assert.deepEqual(productionReleaseState(plan.sourceJournal, plan), { adsState: 'pre-ads', ownerAccessState: 'pending' });
+  assert.deepEqual(productionReleaseState(plan.fullJournal, plan), { adsState: 'applied', ownerAccessState: 'pending' });
+  const applied = [...plan.fullJournal, ...sources];
+  assert.deepEqual(productionReleaseState(applied, plan), { adsState: 'applied', ownerAccessState: 'applied' });
+  assert.throws(() => productionReleaseState(applied.slice(0, -1), plan), /journal is incomplete/);
+  assert.throws(() => productionReleaseState(applied.slice(1), plan), /versions or names differ/);
+  assert.throws(() => productionReleaseState([...plan.sourceJournal, ...sources], plan), /versions or names differ/);
+  const wrongName = [...plan.fullJournal, sources[0], { ...sources[1], name: 'unreviewed' }];
+  assert.throws(() => productionReleaseState(wrongName, plan), /versions or names differ/);
+});
+
+test('owner-access release rehearse and apply with live Ads, preserving the baseline and exact journal', async () => {
+  const plan = productionMigrationPlan(sourceMigrationFiles);
+  const sources = reviewedOwnerAccessSources();
+  const expected = await ownerAccessExpectedFunctions(plan, sources);
+  const { PGlite } = await import('@electric-sql/pglite');
+  const db = new PGlite();
+  const client = { query: async (sql, params) => params ? db.query(sql, params) : (await db.exec(sql)).at(-1) };
+  try {
+    await db.exec('create role authenticator');
+    await bootstrap(db, {
+      migrationFiles: plan.fullJournal.map(({ version, name }) => `${version}_${name}.sql`),
+      beforeMigration: async file => {
+        if (file.endsWith('_peer_delivery_proofs.sql')) await installPeerStorageFixture(db);
+      },
+    });
+    await db.exec(`create schema supabase_migrations;
+      create table supabase_migrations.schema_migrations (version text primary key, name text, statements text[]);
+      update naturecare_private.ads_settings set enabled=true where id`);
+    const adsText = new Map(reviewedAdsSources().map(({ version, source }) => [version, [source]]));
+    for (const { version, name } of plan.fullJournal) {
+      await db.query('insert into supabase_migrations.schema_migrations values($1,$2,$3)', [version, name, adsText.get(version) ?? null]);
+    }
+    const current = async () => (await db.query('select version,name,statements from supabase_migrations.schema_migrations order by version')).rows;
+    const rehearsal = await installReviewedOwnerAccess(client, 'dry-run', expected);
+    assert.equal(rehearsal.beforeState, 'pending');
+    assert.equal(rehearsal.migrations.length, 2);
+    assert.ok(rehearsal.protectedDataMatches);
+    assert.equal(productionReleaseState(await current(), plan).ownerAccessState, 'pending');
+    await assertOwnerAccessProtections(client, 'pending');
+
+    assert.deepEqual(await installReviewedOwnerAccess(client, 'apply', expected), rehearsal);
+    const rows = await current();
+    assert.equal(productionReleaseState(rows, plan).ownerAccessState, 'applied');
+    assert.deepEqual(rows.slice(-2).map(row => row.statements), sources.map(migration => [migration.source]));
+    assert.equal((await db.query('select enabled from naturecare_private.ads_settings')).rows[0].enabled, true);
+    assert.equal((await installReviewedOwnerAccess(client, 'dry-run', expected)).beforeState, 'applied');
+    assert.equal((await installReviewedOwnerAccess(client, 'apply', expected)).beforeState, 'applied');
+
+    await db.query('delete from supabase_migrations.schema_migrations where version=$1', [sources[1].version]);
+    await assert.rejects(installReviewedOwnerAccess(client, 'apply', expected), /journal is incomplete/);
+    assert.equal((await current()).length, rows.length - 1);
+  } finally {
+    await db.close();
+  }
+});
