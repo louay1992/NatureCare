@@ -314,13 +314,14 @@ def shot(name):
         f.write(adb("exec-out", "cat /sdcard/ui.xml", check=False))
 
 
-def save_js_log():
+def save_js_log(name="js-logcat"):
     # The app's JavaScript and React errors (a blank screen leaves nothing else to read), redacted like the diagnostics'
     # logcat: credentials, contacts and exception messages go; error types, React component stacks and frames stay.
-    raw = adb("logcat", "-d", "-v", "threadtime", "ReactNativeJS:V", "ReactNative:V", "AndroidRuntime:E", "*:S", check=False)
+    # Saved at every failed step: a later step can fail for a different reason than the first.
+    raw = adb("logcat", "-d", "-v", "threadtime", "ReactNativeJS:V", "ReactNative:V", "Worklets:V", "Reanimated:V", "AndroidRuntime:E", "*:S", check=False)
     redacted = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "android_diagnostics.py"), "--redact-logcat"],
                               input=raw, capture_output=True, text=True, timeout=60).stdout
-    with open(os.path.join(OUT, "js-logcat.txt"), "w") as f:
+    with open(os.path.join(OUT, name + ".txt"), "w") as f:
         f.write(redacted)
 
 
@@ -351,6 +352,7 @@ def step(name):
             save_native_state("FAILED-" + re.sub(r"\W+", "-", name)[:40])
             if all(r[0] for r in results):
                 save_js_log()
+            save_js_log("FAILED-" + re.sub(r"\W+", "-", name)[:40] + "-js")
             results.append((False, name, {"error": repr(e)[:300], "traceback": traceback.format_exc()}, round(time.time() - start, 1)))
             print("✗", name, repr(e), traceback.format_exc(), flush=True)
         return fn
