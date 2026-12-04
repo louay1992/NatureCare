@@ -127,7 +127,7 @@ export function followupSheet(f){
   ${f.note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>ملاحظة الكابتن الداخلية:</b> ${E(f.note)}</span></p>`:''}
   ${f.shared_note?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>ملاحظة تراها المسوّقة:</b> ${E(f.shared_note)}</span></p>`:''}
   <section class="detail-block ops-events"><h3>سجل المتابعة</h3>${events.length?`<ol class="ops-timeline">${events.map(v=>`<li><b>${E(EVENTS[v.kind]||v.kind)}</b><span>${E(ACTORS[v.actor_kind]||'')} · ${E(date(v.at))}</span>${eventText(v)?`<small>${E(eventText(v))}</small>`:''}</li>`).join('')}</ol>`:'<p class="muted">لا أحداث مسجّلة بعد.</p>'}</section>
- </div><footer class="sheet-footer">${button('عرض الطلب','order',f.order_id,'secondary','package')}${button('تم','close','','primary')}</footer>`;
+ </div><footer class="sheet-footer">${button('عرض الطلب','order',f.order_id,'primary','package')}${button('إغلاق','close','','secondary')}</footer>`;
 }
 
 // ---- Decision requests ----
@@ -157,7 +157,7 @@ export function decisionSheet(d){
    <p class="info-note">${icon('shield-check')} يصل الرد إلى الكابتن إشعاراً ويظهر في الطلب لديه. «إرسال وإغلاق» يغلق الطلب فلا ينتظر رداً آخر.</p>`:''}
   <div id="ops-form-error" class="form-error" role="alert"></div></div>`;
  const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">طلب قرار · الطلب <bdi dir="ltr">#${E(d.order_no)}</bdi></h2><p>${E(DECISION_REASONS[d.reason]||'')} · ${E(d.captain||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
- if(!open)return head+body+`<footer class="sheet-footer">${button('عرض الطلب','order',d.order_id,'secondary','package')}${button('تم','close','','primary')}</footer>`;
+ if(!open)return head+body+`<footer class="sheet-footer">${button('عرض الطلب','order',d.order_id,'primary','package')}${button('إغلاق','close','','secondary')}</footer>`;
  return head+`<form id="ops-decision-form" data-id="${E(d.id)}" novalidate>${body}<footer class="sheet-footer">${button('عرض الطلب','order',d.order_id,'text','package')}
   <button type="submit" class="button secondary" value="send">${icon('check')}<span>إرسال الرد</span></button>
   <button type="submit" class="button primary" value="close">${icon('check-circle')}<span>إرسال وإغلاق</span></button></footer></form>`;

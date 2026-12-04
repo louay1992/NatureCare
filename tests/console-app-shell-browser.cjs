@@ -147,6 +147,8 @@ const fixture=`
    const back=sheet.locator('.record-back');
    await back.waitFor();assert.equal(await back.getAttribute('aria-label'),'رجوع');
    assert.match(await sheet.locator('#sheet-title').textContent(),/#619/);
+   // The filled action within thumb reach moves the task on: it opens the order.
+   assert.deepEqual(await sheet.locator('.sheet-footer .button.primary').allTextContents(),['عرض الطلب'],'the primary action of a postponed record opens its order');
    await shot('04-followup-record');
 
    // The order in full, one step deeper; back returns step by step.
