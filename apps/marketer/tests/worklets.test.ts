@@ -13,6 +13,10 @@ import ts from "typescript";
 // check and the Android journey catch it. A worklet resolves optional arguments in its body instead (`frame ?? PORTAL_FRAME`);
 // a literal default (`peak = 0.9`) needs no closure and is safe.
 
+// A worklet that calls a plain function fails the same way, and only on a device: the plugin hands the UI runtime a stub
+// for anything not marked as a worklet, so the call throws there (PR #148: the flight into Plus measured «PLUS» with a
+// plain helper inside its animated style).
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const sources = ["packages/naturecare-ui/src", "apps/marketer/src", "apps/captain/src"];
 
@@ -71,5 +75,65 @@ test("no worklet takes a default parameter value that names an outer value, whic
     }
   }
   assert.ok(worklets > 10, `expected to find the worklets, found ${worklets}`);
+  assert.deepEqual(offenders, []);
+});
+
+/** The callbacks Reanimated's plugin turns into worklets without a directive. */
+const WORKLET_HOOKS = new Set(["useAnimatedStyle", "useAnimatedProps", "useDerivedValue", "useAnimatedReaction", "useFrameCallback", "useAnimatedScrollHandler", "scheduleOnUI", "runOnUI"]);
+const WORKLET_CALLBACKS = new Set(["withTiming", "withSpring", "withDecay"]);
+
+function isAutoWorklet(node: ts.Node): boolean {
+  if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node)) return false;
+  const call = node.parent;
+  if (!call || !ts.isCallExpression(call) || !ts.isIdentifier(call.expression)) return false;
+  return WORKLET_HOOKS.has(call.expression.text) || (WORKLET_CALLBACKS.has(call.expression.text) && call.arguments[call.arguments.length - 1] === node);
+}
+
+/** The function a declaration names, looking through useCallback(fn, deps). */
+function functionOf(declaration: ts.Declaration): ts.FunctionLikeDeclaration | null {
+  if (ts.isFunctionDeclaration(declaration)) return declaration;
+  if (!ts.isVariableDeclaration(declaration) || !declaration.initializer) return null;
+  let init: ts.Expression = declaration.initializer;
+  if (ts.isCallExpression(init) && ts.isIdentifier(init.expression) && init.expression.text === "useCallback" && init.arguments[0]) init = init.arguments[0];
+  return ts.isArrowFunction(init) || ts.isFunctionExpression(init) ? init : null;
+}
+
+test("a worklet calls only worklets (a plain function throws on the UI runtime)", () => {
+  // The marketer app and the shared kit, resolved together so an imported helper is checked where it is declared.
+  const names = [...files(join(root, "packages/naturecare-ui/src")), ...files(join(root, "apps/marketer/src"))];
+  const program = ts.createProgram(names, {
+    noEmit: true, jsx: ts.JsxEmit.Preserve, allowImportingTsExtensions: true, skipLibCheck: true, allowJs: false, target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, types: [],
+    baseUrl: join(root, "apps/marketer"), paths: { "@naturecare/ui": ["../../packages/naturecare-ui/src/index.ts"] },
+  });
+  const checker = program.getTypeChecker();
+  const offenders: string[] = [];
+  let calls = 0;
+  for (const name of names) {
+    const file = program.getSourceFile(name);
+    if (!file || !file.text.includes("react-native-reanimated") && !file.text.includes("worklet")) continue;
+    const walk = (node: ts.Node, outer: ts.Node | null) => {
+      const worklet = !outer && (isWorklet(node) || isAutoWorklet(node)) ? node : outer;
+      if (worklet && ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+        let symbol = checker.getSymbolAtLocation(node.expression);
+        if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+        const declaration = symbol?.declarations?.[0];
+        // Declared inside the worklet itself (a helper of its own), or in a library: not ours to check.
+        const ours = declaration && !declaration.getSourceFile().fileName.includes("node_modules")
+          && !(declaration.getStart() >= worklet.getStart() && declaration.getEnd() <= worklet.getEnd());
+        const fn = ours ? functionOf(declaration) : null;
+        if (fn) {
+          calls++;
+          if (!isWorklet(fn)) {
+            const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+            offenders.push(`${relative(root, name)}:${line} calls ${node.expression.text}`);
+          }
+        }
+      }
+      ts.forEachChild(node, (child) => walk(child, worklet));
+    };
+    walk(file, null);
+  }
+  assert.ok(calls > 10, `expected worklets calling helpers, found ${calls}`);
   assert.deepEqual(offenders, []);
 });

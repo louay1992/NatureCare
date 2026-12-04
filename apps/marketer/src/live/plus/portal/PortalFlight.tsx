@@ -52,6 +52,8 @@ const WORD_W = PORTAL_FRAME.wordWidth;
 const WORD_H = PORTAL_FRAME.word;
 /** The floating word's capitals (PlusPortal draws it at the same size). */
 const WORD_CAP = 11;
+/** The flying word's drawn height: measured here, once, since a plain helper cannot run inside the animated style. */
+const WORD_DRAWN = plusWordHeight(WORD_CAP);
 /** The circle's motion (ms): growing over the content on the way in, melting away over Plus, fading in over Plus on the
  * way out. Its shrink takes the rest of the close. */
 export const VEIL = { grow: 260, melt: 160, cover: 100 } as const;
@@ -206,7 +208,7 @@ export const PortalFlight = React.forwardRef<FlightHandle, {
   // frame), so it never dips. It grows (or shrinks back) to the header word's size, measured by the drawing's height.
   const word = useAnimatedStyle(() => {
     const header = open ? to.get().word : plan.wordFrom;
-    const size = Math.max(0.6, Math.min(2.4, header.height / plusWordHeight(WORD_CAP)));
+    const size = Math.max(0.6, Math.min(2.4, header.height / WORD_DRAWN));
     if (back.get()) {
       const r = ret.get();
       const at = between(from.get().word, plan.wordHome ?? plan.wordFrom, r, 14);
