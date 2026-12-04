@@ -4,9 +4,9 @@
 
 معاينة APK كابتن مستقلة: [الحزمة والقناة والقبول](captain-quick-preview.ar.md)؛ الحزمة `net.naturecare.delivery.captain.preview` وقناة `captain-preview` ومشروع Expo مستقل. Firebase مؤجل بطلب المالك.
 
-## «أهدافي» وتحدّي الفريق — مرشّح على فرع، غير مدموج وغير منشور
+## «أهدافي» وتحدّي الفريق — مدموج (#150)، والترحيلان مطبقان، والمفاتيح مطفأة
 
-الفرع `claude/new-session-pamfwo`. ترحيلان غير مطبقين على الإنتاج: `20261203200000_my_goals.sql` و`20261203210000_team_challenges.sql`. المفاتيح الثلاثة مطفأة افتراضياً.
+الترحيلان `20261203200000_my_goals.sql` و`20261203210000_team_challenges.sql` مطبقان على الإنتاج. المفاتيح الثلاثة مطفأة حتى تفعّلها الإدارة من اللوحة. التطبيقان المنشوران لا يحملان الشاشات بعد: تصل مع أول بناء يطلبه المالك.
 - الخادم: جداول خاصة في `naturecare_private` ودوال `goals_home` / `goal_*` و`team_challenges` / `team_challenge_*` و`admin_goal_settings*` و`admin_team_challenge*` و`team_challenges_tick` (للجدولة فقط).
 - المسوّقة والمشرفة: `apps/marketer/src/live/goals/`. اللوحة: `console-goals-admin.js` و`console-goals-admin-views.js` على `/console#my-goals`.
 - الاختبارات: `tests/my-goals.test.cjs`، `tests/team-challenges.test.cjs`، `tests/goals-concurrency.cjs` (خدمة PostgreSQL ثانية في `commerce-validation.yml`)، `tests/goals-admin-browser.cjs`، ورحلتا `REVIEW_GOALS` و`REVIEW_CHALLENGES` في `marketer-check.yml`.
