@@ -74,6 +74,34 @@ test('console insights: pickup filters, home trends and low-stock transfer draft
    await as(stranger);await assert.rejects(one('select admin_home_trends()'),/غير مسموح/);
   });
 
+  await t.test('home trends split the period by where each order stands, each part matching the orders list it opens',async()=>{
+   await db.exec('reset role');
+   const o=n=>id(700+n);
+   await db.exec(`insert into orders(id,customer_name,customer_phone,status,created_at,delivered_at) values
+    ('${o(1)}','د','0933000004','assigned',now(),null),('${o(2)}','ه','0933000005','in_delivery',now()-interval '1 hour',null),
+    ('${o(3)}','و','0933000006','other',now()-interval '3 days',null),('${o(4)}','ز','0933000007','no_answer',now()-interval '4 days',null),
+    ('${o(5)}','ح','0933000008','cancelled',now()-interval '5 days',null),('${o(6)}','ط','0933000009','returned',now()-interval '6 days',null),
+    ('${o(7)}','ي','0933000010','new',now()-interval '1 day 1 minute',null),('${o(8)}','ك','0933000011','new',now()-interval '23 hours',null),
+    ('${o(9)}','ل','0933000012','delivered',now()-interval '3 days',now()-interval '1 day 1 minute'),
+    ('${o(10)}','م','0933000013','delivered',now()-interval '3 days',now()-interval '23 hours'),('${o(11)}','ن','0933000014','closed',now()-interval '2 days',null);
+    insert into naturecare_private.order_followups(order_id,captain_id,kind,status,due_at,deliver_from,deliver_to) values
+     ('${o(2)}','${id(2)}','postpone','open',now(),now()+interval '1 day',now()+interval '2 days'),
+     ('${o(4)}','${id(2)}','postpone','open',now(),now()+interval '1 day',now()+interval '2 days'),
+     ('${o(1)}','${id(2)}','postpone','done',now(),now()+interval '1 day',now()+interval '2 days'),
+     ('${o(5)}','${id(2)}','postpone','open',now(),now()+interval '1 day',now()+interval '2 days'),
+     ('${o(7)}','${id(2)}','call','open',now(),null,null);
+    insert into captain_payments(captain_id,amount,kind,created_at) values('${id(2)}',15000,'payment',now()-interval '1 day 1 minute'),('${id(2)}',7000,'payment',now()-interval '23 hours');`);
+   await as(admin);
+   const trend=await one('select admin_home_trends(14)');
+   assert.deepEqual(trend.split,{delivered:3,moving:5,postponed:2,ended:3},'orders created in the period, by where each stands now; a closed follow-up or a call is not a postponement');
+   assert.equal(trend.split.delivered+trend.split.moving+trend.split.postponed+trend.split.ended,Number(trend.totals.created));
+   for(const part of ['delivered','moving','postponed','ended']){
+    const list=await one('select admin_order_directory($1::jsonb,50,0)',[JSON.stringify({statuses:[part],from:trend.from})]);
+    assert.equal(Number(list.total),trend.split[part],part+': the bar and the orders list it opens agree');
+   }
+   assert.deepEqual(trend.yesterday,{created:1,delivered:2,collected:15000},'yesterday up to this hour, not the whole day');
+  });
+
   await t.test('low-stock draft lists the warehouse products at or under the threshold with a restoring quantity',async()=>{
    await db.exec('reset role');
    await db.exec(`insert into products(id,name,price,active) values('${id(21)}','زيت',1,true),('${id(22)}','صابون',1,true),('${id(23)}','كريم',1,true),('${id(24)}','قديم',1,false);
