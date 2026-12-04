@@ -75,7 +75,7 @@ function toggleRail(){
  try{localStorage.setItem(RAIL_KEY,state.rail?'rail':'full');}catch{/* private window: the choice lasts for this page only */}
 }
 function notify(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').classList.remove('visible'),4500);}
-function routeFromHash(){if(state.adsOnly)return 'ad-funding';const id=location.hash.slice(1);return ROUTES.some(r=>r[0]===id)?id:'home';}
+function routeFromHash(hash=location.hash){if(state.adsOnly)return 'ad-funding';const id=hash.slice(1);return ROUTES.some(r=>r[0]===id)?id:'home';}
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
 function clean(){club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.routes=undefined;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();++generation;OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
 function loginView(message=''){
@@ -1514,7 +1514,12 @@ sheet.addEventListener('change',e=>{
   if(before)orderInvalidate();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Tab'&&document.querySelector('.workspace.menu-open')&&!sheet.open&&!command.open){const items=[...document.querySelectorAll('.sidebar a[href],.sidebar button')].filter(el=>el.getClientRects().length);if(items.length&&((e.shiftKey&&document.activeElement===items[0])||(!e.shiftKey&&document.activeElement===items.at(-1)))){e.preventDefault();(e.shiftKey?items.at(-1):items[0]).focus();}}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!sheet.open&&!command.open)openSearch();}if(e.key==='Escape'&&document.querySelector('.workspace.menu-open')){document.querySelector('.workspace').classList.remove('menu-open');setMenuExpanded(false);[...document.querySelectorAll('[data-action="menu"][aria-controls]')].find(x=>x.getClientRects().length)?.focus();}if(command.open&&e.target.id==='global-search'&&e.key==='ArrowDown'){e.preventDefault();$('search-results').querySelector('button')?.focus();}});
-window.addEventListener('hashchange',()=>{if(!state.user)return;const route=routeFromHash();if(nav.rewinding()){nav.settled(()=>{if(route!==state.route)navigate(route);});return;}if(route!==state.route)navigate(route,{},{fromHistory:true});});
+// The event's own address, not the current one: a record's back step can land between the navigation and its event.
+window.addEventListener('hashchange',e=>{if(!state.user)return;const hash=new URL(e.newURL).hash,route=routeFromHash(hash);
+ if(nav.rewinding()){nav.settled(()=>{if(route!==state.route)navigate(route);});return;}
+ // Overtaken by the back step, which carried the address back: put the navigation forward again.
+ if(nav.overtaken(hash)){if(route!==state.route)navigate(route);return;}
+ const now=routeFromHash();if(now!==state.route)navigate(now,{},{fromHistory:true});});
 // Back and forward. A step out of a record level returns to the previous level or closes the record; a step between
 // sections returns to that section at its list position; a fresh hash link (no state) is a new section from the top.
 window.addEventListener('popstate',async e=>{

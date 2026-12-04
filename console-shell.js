@@ -34,13 +34,14 @@ export function setMenuExpanded(open){for(const b of document.querySelectorAll('
 // History: each section is a step, and so is each record level. Back returns to the previous step and its list position.
 // A programmatic rewind (closing a record with its own button) is asynchronous, so pushes wait for it to land.
 export function createNavigator(){
- const scrolls=new Map();let pending=null,ignore=0,waiters=null;
+ const scrolls=new Map();let pending=null,ignore=0,waiters=null,landed=null;
  const run=fn=>waiters?waiters.push(fn):fn();
  const flush=()=>{const w=waiters;waiters=null;w?.forEach(f=>f());};
  return {
   leave(route){if(route)scrolls.set(route,window.scrollY);},
   commit(route,{fromHistory=false,replace=false}={}){
    if(fromHistory)return;
+   landed=null;
    const st={nc:'route',route},url='#'+route;
    run(()=>replace||(history.state?.nc==='route'&&history.state.route===route)?history.replaceState(st,'',url):history.pushState(st,'',url));
   },
@@ -66,8 +67,11 @@ export function createNavigator(){
   // A hash typed or linked while a rewind is landing waits for it, or the rewind would carry the page back.
   rewinding(){return ignore>0;},
   settled(fn){run(fn);},
+  // A hash navigation that our rewind overtook (the browser took it first, then the rewind carried the address back)
+  // reports its hashchange after the rewind has landed: the address then still shows where the rewind landed.
+  overtaken(hash){return landed!==null&&location.hash===landed&&hash!==landed;},
   // True when the popstate is our own rewind landing.
-  popped(){if(ignore>0){ignore--;flush();return true;}return false;}
+  popped(){if(ignore>0){ignore--;landed=location.hash;flush();return true;}landed=null;return false;}
  };
 }
 

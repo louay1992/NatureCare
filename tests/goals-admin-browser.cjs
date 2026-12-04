@@ -313,7 +313,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   assert.deepEqual(await hold('c-settled'),{held:0,paid:460000,released:40000});
   assert.equal(await detail('c-settled').locator('[data-conservation]').getAttribute('data-balanced'),'true');
   assert.equal(await detail('c-settled').getByRole('list',{name:'سجل التحدّي'}).getByRole('listitem').count(),5);
-  await page.waitForFunction(()=>Number(document.querySelector('[data-kpi="held"] strong').textContent.replace(/\D/g,''))===500000);
+  // Each amount counts up in its own animation frame, so wait until every one has reached its value, not only the first.
+  await page.waitForFunction(()=>Number(document.querySelector('[data-kpi="held"] strong').textContent.replace(/\D/g,''))===500000&&[...document.querySelectorAll('[data-kpi] strong')].every(el=>Number(el.textContent.replace(/\D/g,''))===Number(el.dataset.value)));
   assert.deepEqual([await kpi('paid'),await kpi('released'),await kpi('decisions')],[460000,190000,0]);
   // Stopping a challenge, by keyboard: Enter opens, Escape closes and focus goes back to the button.
   const cancelCalls=()=>calls(page,'admin_team_challenge_cancel');
