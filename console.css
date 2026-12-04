@@ -2380,3 +2380,13 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 :root[data-type=large] #sheet.record :is(.detail-block dl,dl.transfer-facts) dt{font-size:15px}
 :root[data-type=large] #sheet.record :is(.detail-block dl,dl.transfer-facts)>div:not(.wide)>dd{font-size:17px}
 :root[data-type=large] .tab-item{font-size:13px}
+/* The order's own actions live in the record's footer; on a phone they are a toolbar, an icon over a short label. */
+.sheet-footer.order-manage{margin:0}
+@media(max-width:760px){
+ #sheet .sheet-footer.order-manage{gap:8px}
+ #sheet .sheet-footer.order-manage>.button{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:2px;min-height:56px;padding:6px 4px;font-size:12px;line-height:1.35;border-radius:12px}
+ #sheet .sheet-footer.order-manage>.button .icon{width:20px;height:20px;flex:none}
+ #sheet .sheet-footer.order-manage>.button>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #sheet .sheet-footer.order-manage .label-rest{display:none}
+ :root[data-type=large] #sheet .sheet-footer.order-manage>.button{font-size:13px}
+}
