@@ -1,0 +1,122 @@
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const reviewedMigrations = [
+  ['20261204120000_ads_funding.sql', 'eb6d0cd6fa86f10b6e69cac097f6b2cdff4e2e2a541bb90a949d6b7e132986c4'],
+  ['20261204120100_ads_creative_storage.sql', 'ae8d694c69f026abd661d06444a06f00d1411aac67122a46590bad8fc4188336'],
+  ['20261204120200_ads_wallet_statement.sql', 'c0d34f834870727fae8fb6ef650a7f30d249639f111c433e7b3720e7ba6c0a0a'],
+  ['20261204120300_ads_order_attribution.sql', '0c400d3cec15ab3a5ed877fd5ffe547b2264ff8e94c2b49e9fb10518ff4f83f7'],
+  ['20261204120400_ads_meta_connect.sql', '84c0df50970a81b738b11fa7e1c9c254515b3f4f71debf2a7b514626f3cc5ad4'],
+  ['20261204120500_ads_ad_accounts.sql', 'dafdea389c9296e4f0f042adc7495d18694be7708ca716fd0bc6703133188f2a'],
+];
+const adsFiles = reviewedMigrations.map(([file]) => file);
+const migrationDirectory = path.join(__dirname, '../supabase/migrations');
+const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
+const adsTables = [
+  'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
+  'ads_receipts', 'ads_action_requests', 'ads_page_events', 'ads_order_attribution', 'ads_meta_attempts',
+  'ads_ad_accounts', 'ads_ad_account_history', 'ads_launch_verifications',
+];
+const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
+const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
+
+function productionMigrationPlan(files) {
+  assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
+  for (const file of adsFiles) assert.ok(files.includes(file), `Missing reviewed Ads migration: ${file}`);
+  const productionFiles = files.filter(file => !adsFiles.includes(file)).sort();
+  return {
+    productionFiles,
+    previewOnlyFiles: [...adsFiles],
+    sourceJournal: productionFiles.map(journalEntry),
+    fullJournal: [...files].sort().map(journalEntry),
+  };
+}
+
+function assertProductionJournal(journal, expectedSources) {
+  assert.deepEqual(journalIdentity(journal), expectedSources, 'Production migration versions or names differ from GitHub');
+}
+
+function productionAdsState(journal, plan) {
+  const versionSet = new Set(journal.map(row => row.version));
+  const recordedAds = adsFiles.filter(file => versionSet.has(file.slice(0, 14))).length;
+  if (recordedAds === 0) {
+    assertProductionJournal(journal, plan.sourceJournal);
+    return 'pre-ads';
+  }
+  assert.equal(recordedAds, adsFiles.length, 'Production Ads migration journal is incomplete');
+  assertProductionJournal(journal, plan.fullJournal);
+  return 'applied';
+}
+
+function reviewedAdsSources(directory = migrationDirectory) {
+  return reviewedMigrations.map(([file, expectedSha]) => {
+    const source = fs.readFileSync(path.join(directory, file), 'utf8');
+    const sha = createHash('sha256').update(source).digest('hex');
+    assert.ok(sha === expectedSha, `Reviewed Ads migration changed: ${file}`);
+    return { ...journalEntry(file), file, source, sha };
+  });
+}
+
+function assertAdsMigrationText(records, sources) {
+  const byVersion = new Map(records.map(row => [row.version, row]));
+  for (const migration of sources) {
+    const record = byVersion.get(migration.version);
+    assert.ok(record?.name === migration.name && record.statements?.length === 1
+      && record.statements[0] === migration.source, `Live Ads migration text differs from reviewed source: ${migration.version}`);
+  }
+}
+
+async function assertProductionAdsArtifacts(client, state) {
+  const { rows: [overview] } = await client.query(`select
+    (select count(*)::int from pg_class c join pg_namespace n on n.oid=c.relnamespace
+      where n.nspname='naturecare_private' and c.relkind in ('r','p') and left(c.relname,4)='ads_') tables,
+    (select count(*)::int from pg_class c join pg_namespace n on n.oid=c.relnamespace
+      where n.nspname='naturecare_private' and c.relkind in ('r','p') and c.relname=any($1::text[])) required_tables,
+    exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname in ('public','naturecare_private') and left(p.proname,4)='ads_') functions_present,
+    to_regprocedure('naturecare_private.statement_json_before_ads(uuid)') is not null statement_wrapped,
+    exists(select 1 from pg_constraint where conrelid='naturecare_private.ledger_entries'::regclass
+      and conname='ledger_entries_kind_check' and position('ad_campaign_' in pg_get_constraintdef(oid))>0) ledger_updated,
+    exists(select 1 from storage.buckets where id='ads-creatives') bucket_present,
+    exists(select 1 from pg_policy where polrelid='storage.objects'::regclass and left(polname,7)='nc_ads_') policies_present`, [adsTables]);
+  if (state === 'pre-ads') {
+    assert.ok(overview.tables === 0 && !overview.functions_present && !overview.statement_wrapped
+      && !overview.ledger_updated && !overview.bucket_present && !overview.policies_present,
+    'Production contains unrecorded Ads artifacts');
+    return;
+  }
+
+  assert.ok(overview.required_tables === adsTables.length && overview.functions_present && overview.statement_wrapped
+    && overview.ledger_updated && overview.bucket_present && overview.policies_present,
+  'Approved Ads schema is incomplete');
+  const { rows: [protection] } = await client.query(`select
+    (select count(*)::int from pg_class c join pg_namespace n on n.oid=c.relnamespace
+      where n.nspname='naturecare_private' and c.relkind in ('r','p') and left(c.relname,4)='ads_'
+      and (not c.relrowsecurity or has_table_privilege('anon',c.oid,'select,insert,update,delete')
+        or has_table_privilege('authenticated',c.oid,'select,insert,update,delete'))) unprotected_tables,
+    (select count(*)::int from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname in ('public','naturecare_private') and left(p.proname,4)='ads_'
+      and has_function_privilege('anon',p.oid,'execute')) anonymous_rpcs,
+    (select count(*)::int from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='public' and (left(p.proname,9)='ads_meta_' or p.proname in
+        ('ads_primary_account','ads_store_account_verification','ads_store_launch_verification'))
+        and (has_function_privilege('authenticated',p.oid,'execute')
+          or not has_function_privilege('service_role',p.oid,'execute'))) incorrect_service_rpcs,
+    (select count(*)::int from pg_policy where polrelid='storage.objects'::regclass
+      and left(polname,7)='nc_ads_' and not polpermissive) restrictive_storage,
+    (select not public from storage.buckets where id='ads-creatives') private_bucket,
+    to_regprocedure('public.ads_member_workspace()') is not null member_workspace,
+    to_regprocedure('public.ads_admin_workspace()') is not null admin_workspace,
+    to_regprocedure('public.ads_admin_accounts()') is not null admin_accounts`);
+  assert.ok(protection.unprotected_tables === 0 && protection.anonymous_rpcs === 0
+    && protection.incorrect_service_rpcs === 0 && protection.restrictive_storage === 5
+    && protection.private_bucket && protection.member_workspace && protection.admin_workspace && protection.admin_accounts,
+  'Production Ads authorization or storage policy verification failed');
+}
+
+module.exports = {
+  migrationDirectory, sourceMigrationFiles, productionMigrationPlan, assertProductionJournal, productionAdsState,
+  reviewedAdsSources, assertAdsMigrationText, assertProductionAdsArtifacts,
+};
