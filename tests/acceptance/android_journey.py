@@ -324,6 +324,21 @@ def save_js_log():
         f.write(redacted)
 
 
+def save_native_state(name):
+    # What the UI dump leaves out: every native view of the app's window with its bounds and visibility (a view hidden from
+    # accessibility can still take touches), the focused window and the input method's state. Redacted like the logcat.
+    parts = [
+        ("focused window", adb("shell", "dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp|mInputMethodTarget'", check=False)),
+        ("input method", adb("shell", "dumpsys input_method | grep -E 'mServedView|mInputShown|mCurFocusedWindow|isInputViewShown'", check=False)),
+        ("app view hierarchy", adb("shell", "dumpsys activity top", check=False)),
+    ]
+    raw = "".join("== %s ==\n%s\n" % part for part in parts)
+    redacted = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "android_diagnostics.py"), "--redact-logcat"],
+                              input=raw, capture_output=True, text=True, timeout=60).stdout
+    with open(os.path.join(OUT, name + "-native.txt"), "w") as f:
+        f.write(redacted)
+
+
 def step(name):
     def wrap(fn):
         start = time.time()
@@ -333,6 +348,7 @@ def step(name):
             print("✓", name, facts, flush=True)
         except Exception as e:  # keep going so one failure does not hide the rest of the report
             shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
+            save_native_state("FAILED-" + re.sub(r"\W+", "-", name)[:40])
             if all(r[0] for r in results):
                 save_js_log()
             results.append((False, name, {"error": repr(e)[:300], "traceback": traceback.format_exc()}, round(time.time() - start, 1)))
