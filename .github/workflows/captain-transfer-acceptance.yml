@@ -9,7 +9,25 @@ concurrency:
   group: captain-transfer-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # A push that changes only documentation since this journey last passed on the pull request does not run it again
+  # (owner's decision, 4 December 2026; scripts/ci/android-gate.cjs). The skipped job counts as passed.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/android-gate.cjs .github/workflows/captain-transfer-acceptance.yml
   android:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
@@ -82,7 +100,7 @@ jobs:
           tree.getroot().find('application').set('{' + namespace + '}usesCleartextTraffic', 'true')
           tree.write(manifest, encoding='utf-8', xml_declaration=True)
           PY
-          (cd android && ./gradlew --init-script ../../../scripts/captain-ci-repositories.gradle :app:assembleRelease --no-daemon --build-cache --max-workers=2 -PreactNativeArchitectures=x86_64)
+          (cd android && ./gradlew --init-script ../../../scripts/ci-maven-mirror.gradle :app:assembleRelease --no-daemon --build-cache --max-workers=2 -PreactNativeArchitectures=x86_64)
           mkdir -p ../../captain-android-report
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk"
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk" > ../../captain-android-report/badging.txt

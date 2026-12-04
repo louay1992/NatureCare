@@ -34,4 +34,6 @@ Always, for every change you merge or publish (not only when asked):
 - Put the same content in the pull request description.
 - Tell the owner your suggestions in your reply. Implement them only when the owner decides.
 - Merge `origin/main` into your branch before merging and run the tests again.
+- While a pull request waits for checks, merge `origin/main` into it as soon as another pull request lands, without
+  waiting for GitHub to report a conflict (a conflicting pull request runs no checks).
 - Never reuse a version or build number. Reserve each new one in the log first.

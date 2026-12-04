@@ -14,7 +14,25 @@ concurrency:
   group: marketer-acceptance-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  # A push that changes only documentation since this journey last passed on the pull request does not run it again
+  # (owner's decision, 4 December 2026; scripts/ci/android-gate.cjs). The skipped job counts as passed.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/android-gate.cjs .github/workflows/marketer-acceptance.yml
   acceptance:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     env:
@@ -67,6 +85,8 @@ jobs:
           packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;27.1.12297006 cmake;3.22.1'
           log-accepted-android-sdk-licenses: 'false'
       - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+        with:
+          cache-read-only: false
       - name: Build the acceptance APK (talks to the runner's server through the emulator host)
         working-directory: apps/marketer
         env:
@@ -78,7 +98,10 @@ jobs:
           export EXPO_PUBLIC_SUPABASE_KEY="$PUBLISHABLE_KEY"
           npm ci
           npx --no-install expo prebuild --platform android --no-install
-          (cd android && ./gradlew :app:assembleRelease --refresh-dependencies --stacktrace --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64)
+          # Dependencies come from the Gradle cache and the Maven Central mirror. Only a failed build is retried with
+          # --refresh-dependencies, for a stale "not found" kept in the cache (the Foojay case in
+          # docs/preview-delivery-recovery.ar.md); refreshing on every run is what Maven Central throttled (HTTP 429).
+          (cd android && { ./gradlew --init-script ../../../scripts/ci-maven-mirror.gradle :app:assembleRelease --stacktrace --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64 || ./gradlew --init-script ../../../scripts/ci-maven-mirror.gradle :app:assembleRelease --refresh-dependencies --stacktrace --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64; })
           mkdir -p ../../acceptance-report
           cp android/app/build/outputs/apk/release/app-release.apk ../../acceptance-report/NatureCare-Marketer-acceptance.apk
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging ../../acceptance-report/NatureCare-Marketer-acceptance.apk | head -3
