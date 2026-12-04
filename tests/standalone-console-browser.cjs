@@ -245,6 +245,7 @@ window.supabase={createClient:()=>({
      await page.evaluate(()=>{window.qaOwner=false;window.dispatchEvent(new Event('focus'));});
      await page.getByRole('alert').filter({hasText:'تغيّرت صلاحيات الحساب'}).waitFor();
    }else if(['operations','finance','legacy-owner'].includes(role)){
+     await page.getByRole('button',{name:'القائمة',exact:true}).click();
      await page.locator('.sidebar a[href="/console#ad-funding"][aria-current="page"]').waitFor();
      assert.equal(await page.locator('.sidebar nav .nav-item').count(),1);
      assert.equal(await page.getByRole('button',{name:'دعوة مستخدم'}).count(),0);
