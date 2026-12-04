@@ -124,12 +124,14 @@ export function CampaignScreen({ id }: { id: string }) {
   const texts = progressTexts(campaign);
   const label = campaignLabel(campaign.status, campaign.status_label);
   const mine = campaign.my_position ?? null;
+  // One subscription per opportunity (the server refuses a second): changing the shares means cancelling it first.
+  const subscribed = !!mine && mine.status !== "cancelled";
   const bounds = shareBounds(campaign);
-  const canSubscribe = campaign.status === "open" && bounds.possible && home.features.collective && !limitedHome(home);
+  const canSubscribe = campaign.status === "open" && bounds.possible && home.features.collective && !limitedHome(home) && !subscribed;
   const started = campaign.status === "active" || campaign.status === "closed";
   return (
     <Page testID="invest-campaign" refreshing={read.refreshing} onRefresh={() => void read.reload()}
-      footer={canSubscribe ? <Button title={mine ? "اكتتاب بحصص إضافية" : "اكتتاب بحصص"} onPress={() => { setNotice(""); write.setError(""); setPicking(true); }} /> : undefined}>
+      footer={canSubscribe ? <Button title="اكتتاب بحصص" onPress={() => { setNotice(""); write.setError(""); setPicking(true); }} /> : undefined}>
       {!!read.error && <StaleNote message={read.error} onRetry={() => void read.reload()} />}
       {!!notice && <Banner tone="warning" message={notice} />}
       {!!write.error && !picking && <Banner tone="danger" message={write.error} />}
@@ -197,7 +199,7 @@ export function CampaignScreen({ id }: { id: string }) {
               <Line label="الربح المحقق" value={amount(mine.realized_profit)} tone="success" />
             </>
           )}
-          {mine.can?.cancel && <Txt kind="caption" tone="soft">يمكن إلغاء الاكتتاب من صفحة المشاركة ما دام الاكتتاب مفتوحاً.</Txt>}
+          {mine.can?.cancel && <Txt kind="caption" tone="soft">لكِ اكتتاب واحد في كل فرصة. لتغيير عدد الحصص ألغي هذا الاكتتاب من صفحة المشاركة ما دام الاكتتاب مفتوحاً، ثم اكتتبي من جديد.</Txt>}
           <Button small variant="secondary" title="فتح مشاركتي" onPress={() => { rememberPosition(mine); nav.push({ k: "position", id: mine.id }); }} />
         </Panel>
       )}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   amountProblem, cashProblems, clampCount, cleanReference, countProblem, draftKey, flip, keepsDraft, parseAmount, parseCount, pieceBounds,
-  proofPath, proofProblem, PROOF_MAX_BYTES, readDraft, referenceProblem, shareBounds, writeOutcome,
+  proofPath, proofProblem, PROOF_MAX_BYTES, readDraft, referenceProblem, rangeHint, shareBounds, writeOutcome,
 } from "../src/live/invest/rules.ts";
 
 test("an amount is read as a plain figure with at most two decimals, and refused early only as a courtesy", () => {
@@ -88,4 +88,11 @@ test("a proof file is an image or a PDF up to 5 MB, stored only under her own fo
   assert.match(proofProblem({ mime: "image/png", size: 0 }), /فارغ/);
   assert.equal(proofPath("user-1", "dep-9", "image/png", 1700000000000), "user-1/dep-9/proof-1700000000000.png");
   assert.equal(proofPath("user-1", "dep-9", "IMAGE/JPEG", 5), "user-1/dep-9/proof-5.jpg");
+});
+
+test("a deposit range hint: both limits, only a minimum when the server sets no maximum, nothing when neither", () => {
+  assert.equal(rangeHint({ min: 5000, max: 5000000 }, "ل.س"), "من 5,000 ل.س إلى 5,000,000 ل.س");
+  assert.equal(rangeHint({ min: 5000, max: null }, "ل.س"), "أقل مبلغ 5,000 ل.س");
+  assert.equal(rangeHint({ min: 0, max: null }, "ل.س"), "");
+  assert.equal(amountProblem(9000000, { min: 5000, max: null }, "ل.س"), "");
 });

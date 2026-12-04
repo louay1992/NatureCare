@@ -601,6 +601,7 @@ async function journey({ page, shot, fixture }) {
   await back();
   await seen("invest-campaign-mine");
   await has("invest-campaign-mine", "75,000");
+  assert.equal(await button("اكتتاب بحصص").count(), 0, "one subscription per opportunity: no second subscription is offered");
   await id("invest-campaign-mine").scrollIntoViewIfNeeded();
   await look("campaign-mine");
   await button("فتح مشاركتي").click();
@@ -616,6 +617,7 @@ async function journey({ page, shot, fixture }) {
   await look("collective-cancelled");
   await back();
   await seen("invest-campaign");
+  await button("اكتتاب بحصص").waitFor();
   await back();
   await seen("invest-campaigns");
   await back();

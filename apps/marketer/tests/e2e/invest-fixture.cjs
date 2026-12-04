@@ -199,6 +199,7 @@ function createInvestFixture(earnings) {
     const amount = shares * c.share_price, mine = campaignJson(c).my_shares;
     let reason = null;
     if (c.status !== "open") reason = "الاكتتاب في هذه الفرصة مغلق.";
+    else if (mine > 0) reason = "لديك اكتتاب في هذه الفرصة. ألغِه أولاً لتغيير عدد الحصص.";
     else if (shares < c.min_shares) reason = `الحد الأدنى ${c.min_shares} حصة.`;
     else if (mine + shares > c.max_shares) reason = "تجاوزتِ الحد الأقصى للحصص في هذه الفرصة.";
     else if (shares > c.remaining_shares) reason = "الحصص المتبقية أقل من العدد المطلوب.";
@@ -263,7 +264,7 @@ function createInvestFixture(earnings) {
     invest_deposit_options: () => ({ currency: CURRENCY,
       cash: { enabled: state.features.cash_deposit, min: 10000, max: 2000000, areas: [{ id: "area-mazzeh", name: "المزة", province: "دمشق" }, { id: "area-malki", name: "المالكي", province: "دمشق" },
         { id: "area-jamiliyeh", name: "الجميلية", province: "حلب" }], contact: { name: "ليلى حسن", phone: "0912345678" }, last_area_id: "area-mazzeh" },
-      shamcash: { enabled: state.features.shamcash, min: 5000, max: 5000000 },
+      shamcash: { enabled: state.features.shamcash, min: 5000, max: null },   // no upper limit set
       open: { cash: state.deposits.filter((d) => d.channel === "captain_cash" && d.status === "pending").length, shamcash: state.deposits.filter((d) => d.channel === "shamcash" && pendingDeposits().includes(d)).length } }),
     invest_cash_deposit_submit: ({ p_id, p_amount, p_area, p_name, p_phone, p_note }, j) => once(j, p_id, [p_amount, p_area, p_name, p_phone, p_note], () => {
       if (state.deposits.some((d) => d.channel === "captain_cash" && d.status === "pending")) return refuse(j, "لديكِ طلب إيداع نقدي مفتوح."), null;

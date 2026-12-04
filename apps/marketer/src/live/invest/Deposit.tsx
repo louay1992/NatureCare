@@ -23,7 +23,7 @@ import { vault } from "../vault";
 import { investApi, signedProofUrl, uploadProof } from "./api";
 import { actorName, channelName, depositCorrected, depositOpen, depositShownLabel, depositShownMeaning, eventMeaning, requestsCount } from "./labels";
 import { AmountInput, BusyBar, DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, StaleNote, tabular, TermLine, when, useSize } from "./parts";
-import { amountProblem, cashProblems, cleanReference, draftKey, parseAmount, proofPath, proofProblem, referenceProblem, writeOutcome } from "./rules";
+import { amountProblem, cashProblems, cleanReference, draftKey, parseAmount, proofPath, proofProblem, rangeHint, referenceProblem, writeOutcome } from "./rules";
 import { useBackGuard, useInvest, useLoaded } from "./session";
 import type { Deposit, DepositArea, DepositOptions } from "./types";
 import { depositNext, depositSteps, mergeRows, seenKey, type Step } from "./view";
@@ -138,7 +138,7 @@ function CashForm({ options }: { options: DepositOptions }) {
         <>
           <View style={[rtl, { gap: space.sm }]}><Banknote size={20} color={color.brand} strokeWidth={1.8} aria-hidden /><Txt kind="heading" accessibilityRole="header" style={{ flex: 1 }}>إيداع نقدي عبر الكابتن</Txt></View>
           <AmountInput testID="invest-cash-amount" label="مبلغ الإيداع" currency={currency} raw={raw} onRaw={setRaw} error={shown || raw ? problems.amount : undefined}
-            hint={`من ${money(cash.min, currency)} إلى ${money(cash.max, currency)}`} />
+            hint={rangeHint(cash, currency) || undefined} />
           <View style={{ gap: space.xs }}>
             <Txt kind="small" tone="soft">منطقة التسليم</Txt>
             <PressCard testID="invest-cash-area" onPress={() => setPicking(true)} label={place ? `منطقة التسليم: ${place.name}، ${place.province}` : "اختيار منطقة التسليم"} hint="يفتح قائمة المناطق" style={{ padding: space.md }}>
@@ -242,7 +242,7 @@ function ShamStart({ options }: { options: DepositOptions }) {
     <Page testID="invest-shamcash-start" footer={<Button send title="إنشاء رقم الطلب" loading={write.busy} onPress={() => void send(false)} />}>
       <View style={[rtl, { gap: space.sm }]}><Smartphone size={20} color={color.brand} strokeWidth={1.8} aria-hidden /><Txt kind="heading" accessibilityRole="header" style={{ flex: 1 }}>إيداع عبر شام كاش</Txt></View>
       <AmountInput testID="invest-shamcash-amount" label="المبلغ الذي ستحوّلينه" currency={currency} raw={raw} onRaw={setRaw} error={shown || raw ? problem || undefined : undefined}
-        hint={`من ${money(options.shamcash.min, currency)} إلى ${money(options.shamcash.max, currency)}`} onSubmit={() => void send(false)} />
+        hint={rangeHint(options.shamcash, currency) || undefined} onSubmit={() => void send(false)} />
       <Panel style={{ gap: space.sm }}>
         <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>الخطوات</Txt>
         <TermLine text="ننشئ لطلبكِ رقماً ونعرض حساب الاستلام المعتمد لهذه اللحظة." />

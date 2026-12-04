@@ -65,8 +65,9 @@ export type Deposit = {
 export type DepositArea = { id: string; name: string; province: string };
 export type DepositOptions = {
   currency: string;
-  cash: { enabled: boolean; min: number; max: number; areas: DepositArea[]; contact: { name: string; phone: string }; last_area_id: string | null };
-  shamcash: { enabled: boolean; min: number; max: number };
+  cash: { enabled: boolean; min: number; max: number | null; areas: DepositArea[]; contact: { name: string; phone: string }; last_area_id: string | null };
+  /** `max` is null when the administration set no upper limit. */
+  shamcash: { enabled: boolean; min: number; max: number | null };
   open: { cash: number; shamcash: number };
 };
 export type DepositList = { counts: { open: number; done: number }; total: number; offset: number; rows: Deposit[] };

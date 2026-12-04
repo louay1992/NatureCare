@@ -14,13 +14,19 @@ export function parseAmount(raw: string): number | null {
 const money = (n: number) => String(Math.round(n * 100) / 100).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /** Why this amount cannot be previewed yet, or "" (the server still decides). `touched`: she has typed something. */
-export function amountProblem(amount: number | null, limits: { min?: number; max?: number; available?: number; availableName?: string }, currency: string, touched = true): string {
+export function amountProblem(amount: number | null, limits: { min?: number | null; max?: number | null; available?: number; availableName?: string }, currency: string, touched = true): string {
   if (amount == null) return touched ? "اكتبي المبلغ بالأرقام." : "";
   if (amount <= 0) return "اكتبي مبلغاً أكبر من صفر.";
   if (limits.min != null && amount < limits.min) return `أقل مبلغ ${money(limits.min)} ${currency}.`;
   if (limits.max != null && amount > limits.max) return `أعلى مبلغ ${money(limits.max)} ${currency}.`;
   if (limits.available != null && amount > limits.available) return `المبلغ أكبر من المتاح في ${limits.availableName ?? "الحساب"} (${money(limits.available)} ${currency}).`;
   return "";
+}
+
+/** The allowed range of a deposit as a hint; the server may set no upper limit (`max: null`). */
+export function rangeHint(limits: { min?: number | null; max?: number | null }, currency: string): string {
+  const min = limits.min != null && limits.min > 0 ? `${money(limits.min)} ${currency}` : "", max = limits.max != null ? `${money(limits.max)} ${currency}` : "";
+  return min && max ? `من ${min} إلى ${max}` : min ? `أقل مبلغ ${min}` : max ? `أعلى مبلغ ${max}` : "";
 }
 
 /** The other direction of a transfer. */
@@ -89,7 +95,7 @@ export function countProblem(value: number | null, bounds: Bounds, unit: "pieces
 
 // ---- Deposit forms -------------------------------------------------------------------------------------------
 export type CashForm = { amount: number | null; area: string; name: string; phone: string; note: string };
-export function cashProblems(form: CashForm, limits: { min: number; max: number }, currency: string): Partial<Record<"amount" | "area" | "name" | "phone" | "note", string>> {
+export function cashProblems(form: CashForm, limits: { min: number; max: number | null }, currency: string): Partial<Record<"amount" | "area" | "name" | "phone" | "note", string>> {
   const out: Partial<Record<"amount" | "area" | "name" | "phone" | "note", string>> = {};
   const amount = amountProblem(form.amount, limits, currency);
   if (amount) out.amount = amount;
