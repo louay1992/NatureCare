@@ -6,6 +6,7 @@ import {shippingPage} from './console-shipping.js';
 import {investPage} from './console-invest-views.js';
 import {practiceIntro} from './console-practice.js';
 import {followupsPage,decisionsPage,roundsPage,versionsPage} from './console-captain-ops.js';
+import {tabbar} from './console-shell.js';
 import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date,matches,lookup,areaReady,orderState,attention} from './console-model.js';
 export const icon = name => `<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#${E(name)}"></use></svg>`;
 export const button = (label,action,value='',style='secondary',i='') => {if(action.includes(':')){const parts=action.split(':');action=parts[0];value=value||parts.slice(1).join(':');}return `<button type="button" class="button ${style}" data-action="${action}" data-value="${E(value)}" ${action==='menu'?'aria-controls="sidebar" aria-expanded="false"':''}>${i?icon(i):''}<span>${E(label)}</span></button>`;};
@@ -26,7 +27,7 @@ export function shell(s){
     <div class="sidebar-foot"><div class="version-pill">مركز إدارة NatureCare</div>${sidebarToggle(s.rail)}<button type="button" class="profile" data-action="profile" data-tip="${E(s.name||'إدارة NatureCare')} · إدارة الشركة"><span class="avatar">${E((s.name||'إ')[0])}</span><span>${E(s.name||'إدارة NatureCare')}<small>إدارة الشركة</small></span>${icon('gear-six')}</button></div></aside>
     <button class="mobile-shade" type="button" data-action="menu" aria-label="إغلاق القائمة"></button>
     <div class="workspace-body"><header class="topbar"><div class="breadcrumbs">${button('القائمة','menu','','icon-button','list')}<span>مساحة الشركة</span>${icon('caret-left')}<b>${active[1]}</b></div><div class="topbar-actions">${s.adsOnly?'':`<button type="button" class="command-trigger" data-action="search" aria-label="البحث السريع">${icon('magnifying-glass')}<span>ابحث عن أي شيء…</span><kbd>Ctrl K</kbd></button>`}${button('تحديث البيانات','refresh','','icon-button','arrows-clockwise')}${s.adsOnly?'':button('الإشعارات','notifications','','icon-button','bell')}<span class="avatar small">${E((s.name||'إ')[0])}</span></div></header>
-    <main id="main" tabindex="-1"><div id="page"></div></main><footer class="workspace-footer"><span dir="ltr">NatureCare · Made for your everyday.</span><span id="sync-label">${s.synced?'آخر تحديث '+date(s.synced):'التحقق من البيانات'}</span></footer></div></div>`;
+    <main id="main" tabindex="-1"><div id="page"></div></main>${s.adsOnly?'':tabbar(s.route,s.routes||ROUTES)}<footer class="workspace-footer"><span dir="ltr">NatureCare · Made for your everyday.</span><span id="sync-label">${s.synced?'آخر تحديث '+date(s.synced):'التحقق من البيانات'}</span></footer></div></div>`;
 }
 import {usersPage} from './console-users.js';
 import {teamsPage} from './console-teams.js';
@@ -73,6 +74,28 @@ function paymentStatsPanel(p){
   <tfoot><tr><td><b>المجموع</b></td><td>${N(r.totals.orders)}</td><td>${M(r.totals.company)}</td><td>${M(r.totals.wages)}</td><td>${M(r.totals.received)}</td></tr></tfoot></table></div>
   ${captains?`<details class="payment-captains"><summary>حسب الكابتن (${N(r.captains.length)})</summary><div class="table-scroll"><table><thead><tr><th>الكابتن</th><th>الطلبات</th><th>نقداً</th><th>شام كاش</th><th>أجوره</th><th>الدفع المسبق</th></tr></thead><tbody>${captains}</tbody></table></div></details>`:''}</section>`;
 }
+// Phones show the captains' balances as cards; console-app redraws when the width crosses the breakpoint.
+const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
+function financeCards(rows,name){
+ return `<div class="record-cards">${rows.map(b=>{const balance=numeric(b.balance);return `<button type="button" class="record-card" data-action="finance-captain" data-value="${E(b.captain_id)}" data-finance-row="${E(b.captain_id)}">
+  <span class="record-card-top"><span class="record-card-title">${E(name(b))}</span>${balance>0?badge('عليه مبلغ','amber'):balance<0?badge('له رصيد','blue'):badge('مسدَّد','green')}</span>
+  <span class="record-card-foot"><b class="amount">${balance<0?M(-balance)+' لصالح الكابتن':M(balance)}</b><small>مستلم ${M(b.paid_total)}</small></span>
+ </button>`;}).join('')}</div>`;
+}
+// One captain's account: what the balance is made of, the payments received, and receiving the next one.
+export function captainAccountSheet(s,id){
+ const {balances,payments,captains}=s.data,b=balances.find(x=>x.captain_id===id);
+ const name=b?.name||lookup(captains,id),head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">${E(name)}</h2><p>كشف حساب الكابتن</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+ if(!b)return `${head}<div class="sheet-body">${empty('لا يوجد حساب لهذا الكابتن','حدّث كشف أرصدة الكباتن ثم أعد فتحه.','','','wallet')}</div>`;
+ const balance=numeric(b.balance),mine=payments.filter(p=>p.captain_id===id);
+ const fact=(label,value)=>`<div><dt>${E(label)}</dt><dd>${value}</dd></div>`;
+ const extra=[numeric(b.wallet_fees_total)&&fact('أجور طلبات مدفوعة من الرصيد',M(b.wallet_fees_total)),numeric(b.peer_net)&&fact('صافي تحويلات العهدة بين الكباتن',(numeric(b.peer_net)>0?'+':'−')+M(Math.abs(numeric(b.peer_net)))),numeric(b.invest_deposits_total)&&fact('منها إيداعات محافظ الاستثمار',M(b.invest_deposits_total))].filter(Boolean).join('');
+ return `${head}<div class="sheet-body">
+  <div class="account-balance${balance>0?' due':''}"><span>${balance<0?'رصيد لصالح الكابتن':'المبلغ المطلوب منه'}</span><strong class="amount">${M(Math.abs(balance))}</strong></div>
+  <dl class="transfer-facts">${fact('المستحق عن الطلبات المسلّمة',M(b.delivered_total))}${fact('الدفعات المستلمة',M(b.paid_total))}${extra}</dl>
+  <section class="detail-block"><h3>دفعاته بين آخر 100 دفعة</h3><div class="list">${mine.map(p=>`<article class="list-row"><span class="round-icon ${p.kind==='wallet_fee'?'blue':'green'}">${icon(p.kind==='wallet_fee'?'truck':'credit-card')}</span><div class="grow"><h3>${p.kind==='wallet_fee'?'أجرة طلب مدفوع من الرصيد':E(p.note||'دفعة مستلمة')}</h3><p>${date(p.created_at)}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا دفعات له بين آخر 100 دفعة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>
+ </div><footer class="sheet-footer">${balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}${button('تم','close','',balance>0?'secondary':'primary')}</footer>`;
+}
 export function finance(s){
  const {balances,payments,captains}=s.data;
  const due=balances.reduce((sum,b)=>sum+Math.max(0,numeric(b.balance)),0);
@@ -89,11 +112,11 @@ export function finance(s){
   // Investment wallet deposits this captain received in cash (net of corrections): already inside the balance, and
   // shown as its own figure only when there are any (docs/investment/server-contract.md, 5.0).
   const invest=numeric(b.invest_deposits_total)?`<small class="inv-custody-note">منها إيداعات محافظ الاستثمار ${M(b.invest_deposits_total)}</small>`:'';
-  return `<tr><td><b>${E(name(b))}</b></td><td><strong class="amount">${amount}</strong>${peer}${invest}</td><td>${M(b.delivered_total)}</td><td>${M(b.paid_total)}${fees}</td><td>${action}</td></tr>`;
+  return `<tr data-finance-row="${E(b.captain_id)}"><td><button type="button" class="button text" data-action="finance-captain" data-value="${E(b.captain_id)}" aria-label="كشف حساب ${E(name(b))}"><b>${E(name(b))}</b></button></td><td><strong class="amount">${amount}</strong>${peer}${invest}</td><td>${M(b.delivered_total)}</td><td>${M(b.paid_total)}${fees}</td><td>${action}</td></tr>`;
  }).join('');
  return `${paymentStatsPanel(s.paymentStats)}<section class="metrics three">${metric('إجمالي المطلوب من الكباتن',M(due),'مجموع المبالغ المتبقية على الكباتن','wallet')}${metric('إجمالي الدفعات المستلمة',M(paid),'من كامل كشف الحسابات','credit-card')}${metric('عدد الكباتن',N(balances.length),'بما فيهم أصحاب الأرصدة الصفرية','truck')}</section>
  <section class="panel">${panelHead('كشف أرصدة الكباتن')}<div class="toolbar">${search(s.query,'ابحث باسم الكابتن…')}</div>
- ${rows.length?`<div class="table-scroll"><table><thead><tr><th>الكابتن</th><th>المبلغ المطلوب منه</th><th>المستحق عن الطلبات المسلّمة</th><th>الدفعات المستلمة</th><th>التسديد</th></tr></thead><tbody>${statement}</tbody></table></div>`:empty('لا توجد أرصدة مطابقة',s.query?'جرّب اسماً آخر.':'يظهر هنا حساب كل كابتن توصيل.','','','wallet')}</section>
+ ${rows.length?(compact()?financeCards(rows,name):`<div class="table-scroll"><table class="finance-table"><thead><tr><th>الكابتن</th><th>المبلغ المطلوب منه</th><th>المستحق عن الطلبات المسلّمة</th><th>الدفعات المستلمة</th><th>التسديد</th></tr></thead><tbody>${statement}</tbody></table></div>`):empty('لا توجد أرصدة مطابقة',s.query?'جرّب اسماً آخر.':'يظهر هنا حساب كل كابتن توصيل.','','','wallet')}</section>
  <section class="panel">${panelHead('آخر الدفعات المستلمة','آخر 100 دفعة بحسب تاريخ الاستلام.')}<div class="list">${payments.map(p=>p.kind==='wallet_fee'?`<article class="list-row"><span class="round-icon blue">${icon('truck')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))} · أجرة طلب مدفوع من الرصيد</h3><p>${date(p.created_at)} · خُصمت من المستحق على الكابتن؛ ليست دفعة نقدية</p></div><b class="amount">${M(p.amount)}</b></article>`:`<article class="list-row"><span class="round-icon green">${icon('credit-card')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))}</h3><p>${date(p.created_at)} · ${E(p.note||'دفعة مستلمة')}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا توجد دفعات مستلمة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>`;
 }
 const PICKUP_STATUS = {

@@ -184,7 +184,23 @@ window.supabase={createClient:()=>({
   await stats.locator('summary').click();
   await stats.locator('.payment-captains tbody tr').first().waitFor();
   await shot('console-finance-payment-stats');
+
+  // 6) A captain's account opens beside the balances on wide screens, with receiving the next payment at hand.
+  const balanceRow=page.locator('#main tr[data-finance-row]').first();
+  await balanceRow.getByRole('button',{name:'كشف حساب سامي'}).click();
+  await page.locator('#sheet.docked[open]').waitFor();
+  assert.match(await sheet.locator('.account-balance').textContent(),/المبلغ المطلوب منه[\s\S]*150,000/);
+  assert.match(await sheet.locator('.transfer-facts').textContent(),/400,000[\s\S]*250,000/);
+  assert.equal(await balanceRow.getAttribute('aria-current'),'true','the open account is marked in the list');
+  await sheet.getByRole('button',{name:'استلام دفعة'}).waitFor();
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.workspace.has-record'));
+  // Phones: balances are cards, and the account opens full screen.
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('#main .record-card[data-finance-row]').first().click();
+  await page.locator('#sheet.record[open]').waitFor();
+  const box=await sheet.boundingBox();assert.ok(box.width>=389&&box.x<=1,'the account fills the phone screen');
+  await sheet.getByRole('button',{name:'رجوع'}).click();await page.waitForFunction(()=>!document.querySelector('#sheet[open]'));
   assert.deepEqual(errors,[]);
-  console.log('console payments browser: settings, Sham Cash code, flags, filters, order block and finance breakdown passed');
+  console.log('console payments browser: settings, Sham Cash code, flags, filters, order block, finance breakdown and captain accounts passed');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

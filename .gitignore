@@ -50,3 +50,6 @@ __pycache__/
 # Merge and patch leftovers
 *.orig
 *.rej
+
+# Personal Claude Code settings (for example the Impeccable detector hooks) stay on the machine.
+.claude/settings.local.json

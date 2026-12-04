@@ -71,6 +71,7 @@ jobs:
       - run: node tests/console-order-create-browser.cjs
       - run: node tests/console-price-requests-browser.cjs
       - run: node tests/console-captain-ops-browser.cjs
+      - run: node tests/console-app-shell-browser.cjs
       - run: node tests/staff-flow-e2e-browser.cjs
       - run: node tests/notifications-browser.cjs
       - run: node tests/mobile-browser.cjs

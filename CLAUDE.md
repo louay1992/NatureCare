@@ -38,6 +38,26 @@ skip a push that changes only documentation since they last passed (`scripts/ci/
 in CI use the Gradle cache and the Maven Central mirror (`scripts/ci-maven-mirror.gradle`). Keep both in any new Android
 workflow.
 
+**Console, mobile-first (owner's decision, 4 December 2026):** the console is designed phone-first and must feel like an
+app; the desktop view is designed in parallel. The owner's brief, verbatim:
+
+> أعد تصميم لوحة NatureCare بمنهج Mobile-first وفق أحدث مرجع للمشروع. صمّم تجربة الهاتف كواجهة تطبيق بإجراءات واضحة،
+> وتفاصيل بملء الشاشة، وحركة قصيرة عند فتح الشاشة والرجوع منها. راعِ المساحات الآمنة ولوحة المفاتيح، وحافظ على الفلاتر
+> وموضع القائمة. صمّم عرض الكمبيوتر بالتوازي، مع جداول كاملة وفلاتر ظاهرة وعرض القائمة والتفاصيل جنبًا إلى جنب.
+> نفّذ أولًا رحلة النظرة العامة ← الطلبات المؤجلة ← تفاصيل الطلب ← الرجوع على الهاتف والكمبيوتر. اختبرها من عرض 320 بكسل
+> حتى شاشة كمبيوتر واسعة، ومع النص العربي الطويل، وتكبير الخط، والاتصال البطيء، وتقليل الحركة. تأكد أن المؤشر يفتح
+> القائمة بالفلتر المطابق، وأن فتح لوحة المفاتيح يبقي الحقل والإجراء ظاهرين. سلّم معاينة ولقطات ونتائج اختبار لكل واجهة.
+> إذا شمل المطلوب فتح اللوحة من أيقونة على الشاشة الرئيسية، أضف دعم PWA واختبر تشغيلها من الأيقونة على iPhone وAndroid.
+> صمّم تجربة المتصفح على الهاتف بالجودة نفسها من أول زيارة.
+
+- Phone: a bottom bar for the main destinations and «المزيد» for the other sections; orders as compact cards; details
+  full screen; filters in a bottom sheet; the primary action within thumb reach; back returns to the same record, filters
+  and list position.
+- Desktop: a collapsible right sidebar, tables with the important columns, visible filters, keyboard navigation, and
+  list and record details side by side in orders, transfers and collection.
+- Order of tools: Frontend Design for both experiences, then Impeccable `adapt` and `harden` (narrow screens, RTL,
+  keyboard), then Playwright across sizes. Report honestly what could not be tried on a real iPhone or Android.
+
 For any work that changes how something looks, moves or is interacted with (marketer app, captain app, console):
 
 0. **The owner's quality bar is binding:** `docs/design-quality-standard.ar.md`. Design the whole journey, never ship

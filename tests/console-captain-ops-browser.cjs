@@ -262,9 +262,10 @@ const fixture=`
 
   // A phone-width check: no horizontal page overflow on the follow-ups screen.
   await page.setViewportSize({width:375,height:800});
-  await page.getByRole('button',{name:'القائمة',exact:true}).click();
+  // Phones reach the other sections through «المزيد» in the bottom bar, and follow-ups are cards there.
+  await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();
   await page.locator('.sidebar .nav-item[href="/console#followups"]').click();
-  await main.locator('tr[data-ops-followup]').first().waitFor();
+  await main.locator('.record-card[data-ops-followup]').first().waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal page scroll at 375px');
   assert.deepEqual(errors,[]);
   console.log('Captain operations browser: follow-up tabs and history, order edit log, decision answers, round review, app versions.');

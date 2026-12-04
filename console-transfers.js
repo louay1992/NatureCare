@@ -33,7 +33,7 @@ export function transferWorkspace(s,inside=false) {
     !t.page ? '<p class="padded" role="status">جارٍ تحميل المناقلات…</p>' : !t.page.rows.length ?
       empty('لا توجد مناقلات مطابقة','يمكنك إنشاء مناقلة أو تغيير الفلاتر.') : `<div class="table-scroll stock-data"><table>
         <thead><tr><th>المناقلة</th><th>المصدر والوجهة</th><th>الكابتن المسند</th><th>الحالة</th><th>في الطريق</th><th>الفروقات المفتوحة</th><th>أرسَل / استلم</th></tr></thead>
-        <tbody>${t.page.rows.map(r=>`<tr><td>${button('مناقلة '+N(r.transfer_no),'transfer-view',r.id,'text')}
+        <tbody>${t.page.rows.map(r=>`<tr data-transfer-row="${E(r.id)}"><td>${button('مناقلة '+N(r.transfer_no),'transfer-view',r.id,'text')}
           <small class="inventory-code"><bdi>${E(r.shipping_reference||'')}</bdi></small></td>
           <td><strong>${E(r.source_name)}</strong><small class="inventory-note">إلى ${E(r.destination_name)}</small></td>
           <td>${E(r.captain_name)}</td><td>${status(r.status)}</td><td>${N(r.remaining)}</td><td>${N(r.differences)}</td>

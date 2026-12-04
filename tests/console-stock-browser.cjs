@@ -264,8 +264,19 @@ const fixture=`
   assert.equal(draft.p_action,'create');
   assert.deepEqual(draft.p_payload,{source_id:'main',captain_id:'captain',note:'تعبئة المخزون المنخفض في مستودع المزة',items:[{product_id:'p1',qty:6}]});
   await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
+  // Wide screens: the transfers section opens a transfer beside its list (owner's mobile-first brief, 4 December 2026).
+  await page.setViewportSize({width:1440,height:900});
+  await page.locator('.sidebar .nav-item[href="/console#transfers"]').click();
+  await main.getByLabel('الحالة',{exact:true}).selectOption('all');
+  const row=main.locator('tr[data-transfer-row]').first();await row.waitFor();
+  await row.locator('[data-action="transfer-view"]').click();
+  await page.locator('#sheet.docked[open]').waitFor();await page.locator('.workspace.has-record').waitFor();
+  assert.equal(await row.getAttribute('aria-current'),'true','the open transfer is marked in its list');
+  const [list,detail]=await Promise.all([main.locator('.stock-data').boundingBox(),sheet.boundingBox()]);
+  assert.ok(detail.x+detail.width<=list.x+2,'the transfer sits beside the list, not over it');
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.workspace.has-record'));
   assert.deepEqual(errors,[]);
-  console.log('Warehouse browser: paginated inventory, Excel, dashboard approval queue, invoices, dispatch, partial receipt and difference settlement.');
+  console.log('Warehouse browser: paginated inventory, Excel, dashboard approval queue, invoices, dispatch, partial receipt and difference settlement; transfers beside the list.');
  }finally{
   await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
  }
