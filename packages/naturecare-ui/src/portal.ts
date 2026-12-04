@@ -456,9 +456,11 @@ export const FOLLOW = { stiffness: 320, damping: 22, maxLag: 24, band: 500, stre
 
 /** Where the word rests for a logo centred at (x, y), turned `angle` degrees about the logo: straight above at 0. The
  * component swings it a little with a spin or a flip (never fully round), so the word moves with the turn and reads. */
-export function wordAnchor(x: number, y: number, angle: number, frame: PortalFrame = PORTAL_FRAME) {
+export function wordAnchor(x: number, y: number, angle: number, frame?: PortalFrame) {
   "worklet";
-  const r = frame.logo / 2 + frame.gap + frame.word / 2;
+  // Resolved here, not as a default parameter: on the UI runtime a default cannot see the worklet's closure.
+  const fr = frame ?? PORTAL_FRAME;
+  const r = fr.logo / 2 + fr.gap + fr.word / 2;
   const a = (angle * Math.PI) / 180;
   return { x: x + r * Math.sin(a), y: y - r * Math.cos(a) };
 }
@@ -468,20 +470,23 @@ export function wordAnchor(x: number, y: number, angle: number, frame: PortalFra
  * and moving at `vy` dp/s, pushes the word when they would overlap, so a jump sends it up and it floats down
  * after; past `maxLag` a stiff band holds it and it never strays more than `maxLag + stretch`. Mutates and returns `f`. */
 export function followStep(f: Follower, target: Point, logo: { x: number; y: number; vy: number }, dt: number,
-  frame: PortalFrame = PORTAL_FRAME, spring: { stiffness: number; damping: number; maxLag: number; band: number; stretch: number } = FOLLOW): Follower {
+  frame?: PortalFrame, spring?: { stiffness: number; damping: number; maxLag: number; band: number; stretch: number }): Follower {
   "worklet";
+  // Resolved here, not as default parameters: on the UI runtime a default cannot see the worklet's closure.
+  const fr = frame ?? PORTAL_FRAME;
+  const sp = spring ?? FOLLOW;
   const total = Math.min(Math.max(dt, 0), 0.05);
   const steps = Math.max(1, Math.ceil(total / 0.004));
   const h = total / steps;
-  const minGap = frame.logo / 2 + frame.word / 2 + 1;
+  const minGap = fr.logo / 2 + fr.word / 2 + 1;
   for (let i = 0; i < steps; i++) {
-    let ax = spring.stiffness * (target.x - f.x) - spring.damping * f.vx;
-    let ay = spring.stiffness * (target.y - f.y) - spring.damping * f.vy;
+    let ax = sp.stiffness * (target.x - f.x) - sp.damping * f.vx;
+    let ay = sp.stiffness * (target.y - f.y) - sp.damping * f.vy;
     // A soft leash: past maxLag a stiffer band pulls it back too, so a faster hand still pulls it a little further.
     const bx = f.x - target.x, by = f.y - target.y;
     const reach = Math.hypot(bx, by);
-    if (reach > spring.maxLag) {
-      const pull = (spring.band * (reach - spring.maxLag)) / reach;
+    if (reach > sp.maxLag) {
+      const pull = (sp.band * (reach - sp.maxLag)) / reach;
       ax -= pull * bx; ay -= pull * by;
     }
     f.vx += ax * h; f.vy += ay * h;
@@ -489,7 +494,7 @@ export function followStep(f: Follower, target: Point, logo: { x: number; y: num
     // And a hard end to it, the outward speed dropped there (a stall or a flick never throws it off).
     const ox = f.x - target.x, oy = f.y - target.y;
     const off = Math.hypot(ox, oy);
-    const most = spring.maxLag + spring.stretch;
+    const most = sp.maxLag + sp.stretch;
     if (off > most) {
       const k = most / off;
       f.x = target.x + ox * k; f.y = target.y + oy * k;
@@ -498,7 +503,7 @@ export function followStep(f: Follower, target: Point, logo: { x: number; y: num
     }
     // The logo's head pushes the word up, last, so nothing ever draws one through the other (a gap of 1 dp at the
     // closest; 3 at rest).
-    if (Math.abs(f.x - logo.x) < frame.wordWidth / 2 + frame.logo / 4 && f.y > logo.y - minGap) {
+    if (Math.abs(f.x - logo.x) < fr.wordWidth / 2 + fr.logo / 4 && f.y > logo.y - minGap) {
       f.y = logo.y - minGap;
       if (f.vy > logo.vy) f.vy = logo.vy;
     }
