@@ -49,6 +49,7 @@ import { personalShopOpen } from "./personalAccess";
 import { WalletScreen } from "./screens/Wallet";
 import { InvestRoot } from "./invest/InvestRoot";
 import { AdsRoot } from "./ads/AdsRoot";
+import { adsMetaHandoff } from "./ads/metaHandoff";
 import type { InvestRoute } from "./invest/routes";
 import { primeInvest } from "./invest/session";
 import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
@@ -367,13 +368,14 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     if (!protection.locks.wallet) return;
     const listener = AppState.addEventListener("change", (state) => {
       if (state !== "background") return;
+      adsMetaHandoff.suspend(owner);
       setLayers((current) => {
         const index = current.findIndex((layer) => layer.k === "wallet" || layer.k === "invest" || layer.k === "ads");
         return index < 0 ? current : current.slice(0, index);
       });
     });
     return () => listener.remove();
-  }, [protection.locks.wallet]);
+  }, [owner, protection.locks.wallet]);
 
   async function openNotice(notice: Notice) {
     if (notice.pickup_id && !await openWallet("pickups", notice.pickup_id)) return false;
@@ -856,6 +858,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               onExit={exitInvest} registerBack={registerInvestBack} homeTitle={top.from === "wallet" ? "العودة إلى الرصيد المالي" : undefined} />}
 
             {top.k === "ads" && <AdsRoot owner={owner} catalog={catalog} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout}
+              preserveMetaOnBackground={protection.locks.app || protection.locks.wallet}
               registerBack={registerAdsBack} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "wallet" && <WalletScreen composing={setWalletComposing} registerBack={registerWalletBack} pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}

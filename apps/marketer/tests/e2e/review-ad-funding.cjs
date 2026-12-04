@@ -1,12 +1,13 @@
-// The exported app and the console controller share a fresh database. Meta is a
-// manual handoff in this release, so only its approval, identity and receipts
-// are represented by synthetic inputs. No external service receives a call.
+// The exported app and the console controller share a fresh database. Meta
+// approvals, identities and receipts are synthetic. Optional Meta Connect
+// coverage intercepts the Edge requests and authorization popup locally.
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
 const { randomUUID } = require("node:crypto");
 const { company, id } = require("../../../../tests/goals-fixture.cjs");
 const { createPlusFixture } = require("./review-plus.cjs");
+const { createMetaConnectFixture, runMetaConnectReview } = require("./review-ads-meta-connect.cjs");
 
 const repo = path.resolve(__dirname, "../../../..");
 const approvedLabel = "متجر ليلى للعناية";
@@ -50,10 +51,12 @@ async function createAdReview() {
 
   const plus = createPlusFixture();
   plus.mode = "ok";
+  const metaConnect = createMetaConnectFixture(rpc, process.env.REVIEW_ADS_META_CONNECT === "1");
   let missQuoteResponseOnce = false;
   const quoteAttempts = [];
   return {
     rpc,
+    metaConnect,
     quoteAttempts,
     loseNextQuoteResponse() { missQuoteResponseOnce = true; },
     async verifyDeliveredAttributedOrder(code, campaignId) {
@@ -66,6 +69,7 @@ async function createAdReview() {
     },
     async close() { await tail; await db.close(); },
     async route(r, u, respond) {
+      if (await metaConnect.route(r, u, respond)) return true;
       const match = u.pathname.match(/\/rpc\/(ads_member_workspace|ads_member_action)$/);
       if (!match) return plus.route(r, u, respond);
       try {
@@ -200,7 +204,12 @@ async function runAdReview({ page, shot, fixture, out }) {
     await ui(key).waitFor();
   }
   await shot("01-ads-home");
+  if (fixture.metaConnect.available) {
+    await runMetaConnectReview({ page, shot, fixture: fixture.metaConnect, getWorkspace });
+    return;
+  }
   await ui("tab-pages").click();
+  assert.equal(await ui("meta-open-pages").count(), 0, "unconfigured Meta Connect leaves the manual page route available");
   await ui("add-page").click();
   await ui("platform-facebook").click();
   await shot("02-ads-page-sheet");

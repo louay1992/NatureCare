@@ -1,0 +1,286 @@
+import { isMetaId, metaPictureUrl, normalizeAdAccountId, type MetaAdAccount, type MetaAsset, type MetaIdentity } from "./provider.ts";
+
+type Data = Record<string, unknown>;
+type Surface = "native" | "web";
+type Outcome = "ready" | "failed" | "cancelled";
+type PageStatus = "pending" | "awaiting_meta" | "verification" | "verified";
+
+type Dependencies = {
+  authenticate(bearer: string): Promise<string | null>;
+  rpc(name: string, params: Data): Promise<unknown>;
+  callerRpc?(bearer: string, name: string, params: Data): Promise<unknown>;
+  primaryAccount?(): Promise<string | null>;
+  allowedOrigin(origin: string): boolean;
+  nativeRedirect: "naturecare-marketer://ads-meta-callback" | "naturecare-marketer-preview://ads-meta-callback";
+  accountProvider?: null | {
+    listAccounts(): Promise<MetaAdAccount[]>;
+    verifyAccount(accountId: string): Promise<{ account: MetaAdAccount } | { message: string }>;
+    verifyLaunch(asset: MetaIdentity, accountId: string, campaignId: string): Promise<boolean>;
+  };
+  provider: null | {
+    authorizationUrl(state: string): string;
+    discover(code: string): Promise<MetaAsset[]>;
+    companyMayAdvertise(asset: MetaIdentity, accountId?: string): Promise<boolean>;
+  };
+};
+
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const assetKey = /^(facebook|instagram):[0-9]{5,30}$/;
+const statePattern = /^[0-9a-f]{64}$/;
+const pageStatuses = new Set(["pending", "awaiting_meta", "verification", "verified"]);
+const attemptStatuses = new Set(["pending", "ready", "cancelled", "failed", "expired"]);
+const startError = "تعذّر فتح ربط فيسبوك الآن. أعيدي المحاولة أو أضيفي الصفحة بالرابط.";
+const requestError = "تعذّر إكمال ربط الصفحة. أعيدي المحاولة.";
+const companyError = "إعدادات اتصال حساب تشغيل NatureCare مع Meta غير مكتملة.";
+const accountCheckError = "تعذّر التحقق من حساب الإعلان في Meta. راجعي الصلاحيات وحاولي مجدداً.";
+type Reply = (body: Data, status?: number) => Response;
+
+const securityHeaders = {
+  "cache-control": "no-store",
+  "referrer-policy": "no-referrer",
+  "x-content-type-options": "nosniff",
+};
+
+function valueAsData(value: unknown): Data {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Data : {};
+}
+
+function bytesAsHex(bytes: Uint8Array) {
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function hashState(state: string) {
+  return bytesAsHex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state))));
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" && uuid.test(value);
+}
+
+function identity(row: Data): MetaIdentity | null {
+  const { platform, metaId } = row;
+  return (platform === "facebook" || platform === "instagram") && isMetaId(metaId) ? { platform, metaId } : null;
+}
+
+function pageResult(value: unknown): { pageId: string; status: PageStatus } | null {
+  const { pageId, status } = valueAsData(value);
+  return isUuid(pageId) && typeof status === "string" && pageStatuses.has(status) ? { pageId, status: status as PageStatus } : null;
+}
+
+function assetDisplay(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 100).flatMap(entry => {
+    const { key, platform, name, pictureUrl } = valueAsData(entry);
+    if ((platform !== "facebook" && platform !== "instagram") || typeof key !== "string" || !assetKey.test(key)
+      || !key.startsWith(`${platform}:`) || typeof name !== "string") return [];
+    const length = Array.from(name).length;
+    return length < 2 || length > 120 ? [] : [{ key, platform, name, pictureUrl: metaPictureUrl(pictureUrl) }];
+  });
+}
+
+function isCancel(query: URLSearchParams) {
+  return query.get("error") === "access_denied" || query.get("error_reason") === "user_denied";
+}
+
+function callbackText(message: string, status = 200) {
+  return new Response(message, { status, headers: { ...securityHeaders, "content-type": "text/plain; charset=utf-8" } });
+}
+
+export function adsMetaConnectHandler(deps: Dependencies) {
+  async function companyMayAdvertise(asset: MetaIdentity) {
+    if (!deps.provider) return false;
+    try {
+      const account = await deps.primaryAccount?.();
+      if (account != null && !isMetaId(account)) return false;
+      const allowed = await deps.provider.companyMayAdvertise(asset, account ?? undefined);
+      return allowed && account === await deps.primaryAccount?.();
+    } catch {
+      return false;
+    }
+  }
+
+  async function accountAction(bearer: string, payload: Data, reply: Reply) {
+    if (!deps.callerRpc) return reply({ message: "تعذّر التحقق من صلاحية الإدارة." }, 403);
+    if (payload.action === "verify_launch") {
+      if (!isUuid(payload.campaign_id)) return reply({ message: "طلب الحملة غير صالح." }, 400);
+      const target = valueAsData(await deps.callerRpc(bearer, "ads_account_campaign_target", { p_campaign: payload.campaign_id }));
+      if (!isUuid(target.quote_id)) return reply({ message: "تعذّر الوصول إلى عرض الحملة المعتمد." }, 403);
+      if (target.account_id === null) return reply({ verified: true, legacy: true });
+      const accountId = target.account_id;
+      const externalId = payload.meta_campaign_id ?? target.meta_campaign_id;
+      const asset = identity({ platform: target.platform, metaId: target.identity_id });
+      if (!isMetaId(accountId) || !isMetaId(externalId) || !asset
+        || (target.meta_campaign_id != null && target.meta_campaign_id !== externalId)) {
+        return reply({ verified: false, message: "معرّف الحملة أو هوية الإعلان يختلف عن الطلب المعتمد." });
+      }
+      if (!deps.accountProvider) return reply({ verified: false, message: companyError });
+      const verified = await deps.accountProvider.verifyLaunch(asset, accountId, externalId);
+      if (!verified) {
+        return reply({ verified: false, message: "تعذّر مطابقة الحملة وصلاحية الإعلان على الحساب المثبّت في العرض." });
+      }
+      const saved = await deps.rpc("ads_store_launch_verification", { p_quote: target.quote_id, p_meta_campaign_id: externalId });
+      return saved === true ? reply({ verified: true })
+        : reply({ verified: false, message: "تغيّرت حالة الحملة أثناء التحقق. حدّثي الصفحة وأعيدي المحاولة." });
+    }
+
+    const settings = valueAsData(await deps.callerRpc(bearer, "ads_admin_accounts", {}));
+    if (!Array.isArray(settings.accounts)) return reply({ message: "إعدادات الحسابات الإعلانية لمالك النظام فقط." }, 403);
+    if (payload.action === "list_accounts") {
+      if (!deps.accountProvider) return reply({ message: companyError });
+      try {
+        return reply({ accounts: await deps.accountProvider.listAccounts() });
+      } catch {
+        return reply({ message: "تعذّر تحميل حسابات Meta. يمكنك إدخال معرّف الحساب للتحقق منه." });
+      }
+    }
+
+    const accountId = normalizeAdAccountId(payload.account_id);
+    if (!accountId) return reply({ verified: false, message: "أدخلي معرّف حساب إعلاني صالحاً." }, 400);
+    if (!settings.accounts.some(entry => valueAsData(entry).account_id === accountId)) {
+      return reply({ verified: false, message: "أضيفي الحساب أولاً للتحقق منه." }, 409);
+    }
+    const result = deps.accountProvider
+      ? await deps.accountProvider.verifyAccount(accountId).catch(() => ({ message: accountCheckError }))
+      : { message: companyError };
+    const account = "account" in result ? result.account : null;
+    const message = "message" in result ? result.message : null;
+    const saved = await deps.rpc("ads_store_account_verification", {
+      p_account_id: accountId,
+      p_name: account?.name ?? null,
+      p_currency: account?.currency ?? null,
+      p_timezone_name: account?.timezone_name ?? null,
+      p_error: message,
+    });
+    if (saved !== true) return reply({ verified: false, message: "تعذّر حفظ نتيجة التحقق. حدّثي القائمة وأعيدي المحاولة." });
+    return reply(account ? { verified: true } : { verified: false, message });
+  }
+
+  async function callback(url: URL) {
+    if (!deps.provider) return callbackText(startError, 503);
+    const state = url.searchParams.get("state");
+    if (url.searchParams.getAll("state").length !== 1 || !state || !statePattern.test(state)) {
+      return callbackText("انتهت صلاحية طلب الربط. عودي إلى التطبيق وحاولي مجدداً.", 400);
+    }
+    const claim = valueAsData(await deps.rpc("ads_meta_claim", { p_state_hash: await hashState(state) }));
+    const { attemptId, surface } = claim;
+    if (!isUuid(attemptId) || (surface !== "native" && surface !== "web")) {
+      return callbackText("انتهت صلاحية طلب الربط. عودي إلى التطبيق وحاولي مجدداً.", 400);
+    }
+
+    let outcome: Outcome = "failed";
+    let assets: MetaAsset[] = [];
+    const code = url.searchParams.get("code");
+    if (isCancel(url.searchParams)) {
+      outcome = "cancelled";
+    } else if (!url.searchParams.has("error") && url.searchParams.getAll("code").length === 1 && code && code.length <= 4096) {
+      try {
+        assets = await deps.provider.discover(code);
+        outcome = "ready";
+      } catch {
+        // Never expose or log provider errors, OAuth codes, or tokens in the callback.
+      }
+    }
+    await deps.rpc("ads_meta_finish", { p_attempt: attemptId, p_outcome: outcome, p_assets: assets });
+    if (surface === "native") {
+      const location = new URL(deps.nativeRedirect);
+      location.searchParams.set("attemptId", attemptId);
+      return new Response(null, { status: 303, headers: { ...securityHeaders, location: location.toString() } });
+    }
+    return callbackText(outcome === "ready" ? "تمت الموافقة. عودي إلى NatureCare لاختيار صفحتكِ." : "عودي إلى NatureCare لمتابعة الربط.");
+  }
+
+  async function callerAction(owner: string, payload: Data, reply: (body: Data, status?: number) => Response) {
+    const action = payload.action;
+    if (action === "availability") {
+      return reply({ available: !!deps.provider && await deps.rpc("ads_meta_eligible", { p_owner: owner }) === true });
+    }
+    if (!deps.provider) return reply({ error: startError }, 503);
+    if (action === "start") {
+      const surface: unknown = payload.surface;
+      if (surface !== "native" && surface !== "web") return reply({ error: requestError }, 400);
+      if (await deps.rpc("ads_meta_eligible", { p_owner: owner }) !== true) return reply({ error: startError }, 403);
+      const state = bytesAsHex(crypto.getRandomValues(new Uint8Array(32)));
+      const attempt = valueAsData(await deps.rpc("ads_meta_begin", { p_owner: owner, p_state_hash: await hashState(state), p_surface: surface }));
+      if (!isUuid(attempt.attemptId)) return reply({ error: startError }, 503);
+      return reply({ attemptId: attempt.attemptId, authorizationUrl: deps.provider.authorizationUrl(state) });
+    }
+
+    if (action === "recheck") {
+      const page = payload.pageId;
+      if (!isUuid(page)) return reply({ error: requestError }, 400);
+      const args = { p_owner: owner, p_page: page };
+      const target = valueAsData(await deps.rpc("ads_meta_recheck_target", args));
+      const asset = identity(target);
+      const current = pageResult({ pageId: page, status: target.status });
+      if (!asset || !current) return reply({ error: "جدّدي ربط الصفحة قبل التحقق." }, 404);
+      if (!await companyMayAdvertise(asset)) return reply(current);
+      const verified = pageResult(await deps.rpc("ads_meta_apply_verification", args));
+      return verified ? reply(verified) : reply({ error: requestError }, 409);
+    }
+
+    const attempt = payload.attemptId;
+    if (!isUuid(attempt)) return reply({ error: requestError }, 400);
+    const args = { p_owner: owner, p_attempt: attempt };
+    if (action === "cancel") return reply({ cancelled: await deps.rpc("ads_meta_cancel", args) === true });
+    if (action === "status") {
+      const result = valueAsData(await deps.rpc("ads_meta_status", args));
+      const status = typeof result.status === "string" && attemptStatuses.has(result.status) ? result.status : "expired";
+      return reply({ status, assets: status === "ready" ? assetDisplay(result.assets) : [] });
+    }
+    if (action === "connect") {
+      const key = payload.key;
+      if (typeof key !== "string" || !assetKey.test(key)) return reply({ error: "اختاري صفحة من القائمة." }, 400);
+      const selection = { ...args, p_asset_key: key };
+      const candidate = valueAsData(await deps.rpc("ads_meta_candidate", selection));
+      const asset = candidate.key === key ? identity(candidate) : null;
+      if (!asset || key !== `${asset.platform}:${asset.metaId}`) return reply({ error: "انتهت صلاحية الاختيار. أعيدي الربط." }, 409);
+      const companyVerified = await companyMayAdvertise(asset);
+      const saved = pageResult(await deps.rpc("ads_meta_attach", { ...selection, p_company_verified: companyVerified }));
+      return saved ? reply(saved) : reply({ error: requestError }, 409);
+    }
+    return reply({ error: requestError }, 400);
+  }
+
+  return async (request: Request): Promise<Response> => {
+    if (request.method === "GET") {
+      try { return await callback(new URL(request.url)); }
+      catch { return callbackText(requestError, 503); }
+    }
+
+    const origin = request.headers.get("origin");
+    const headers: Record<string, string> = { ...securityHeaders, vary: "Origin" };
+    const reply = (body: Data, status = 200) => Response.json(body, { status, headers });
+    if (origin && !deps.allowedOrigin(origin)) return reply({ error: "غير مسموح." }, 403);
+    if (origin) {
+      headers["access-control-allow-origin"] = origin;
+      headers["access-control-allow-methods"] = "POST, OPTIONS";
+      headers["access-control-allow-headers"] = "authorization, apikey, x-client-info, content-type";
+    }
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (request.method !== "POST") return reply({ error: requestError }, 405);
+    const bearer = request.headers.get("authorization") || "";
+    if (!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(bearer) || bearer.length > 8192) {
+      return reply({ error: "سجّلي الدخول مجدداً." }, 401);
+    }
+    try {
+      const owner = await deps.authenticate(bearer);
+      if (!isUuid(owner)) return reply({ error: "سجّلي الدخول مجدداً." }, 401);
+      if (Number(request.headers.get("content-length")) > 4096) return reply({ error: requestError }, 413);
+      const body = await request.text();
+      if (body.length > 4096) return reply({ error: requestError }, 413);
+      let payload: Data;
+      try { payload = valueAsData(JSON.parse(body)); }
+      catch { return reply({ error: requestError }, 400); }
+      if (payload.action === "list_accounts" || payload.action === "verify_account" || payload.action === "verify_launch") {
+        try {
+          return await accountAction(bearer, payload, reply);
+        } catch {
+          return reply({ verified: false, message: accountCheckError }, 503);
+        }
+      }
+      return await callerAction(owner, payload, reply);
+    } catch {
+      return reply({ error: requestError }, 503);
+    }
+  };
+}

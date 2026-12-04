@@ -18,20 +18,16 @@ const platforms = [
   { key: "instagram", label: platformName.instagram, testID: "ads-platform-instagram" },
 ] satisfies { key: AdPlatform; label: string; testID: string }[];
 
-export function AdsPages({ pages, enabled, busy, operation, error, onRequest, onConfirm, onDisconnect }: {
-  pages: AdPage[]; enabled: boolean; busy: boolean; operation?: AdAction; error?: string;
-  onRequest: (payload: { platform: AdPlatform; url: string; label: string }) => Promise<boolean>;
-  onConfirm: (id: string) => Promise<boolean>; onDisconnect: (id: string) => Promise<boolean>;
+type PageRequest = { platform: AdPlatform; url: string; label: string };
+
+export function AdsPageRequestSheet({ busy, operation, error, onRequest, onClose }: {
+  busy: boolean; operation?: AdAction; error?: string;
+  onRequest: (payload: PageRequest) => Promise<boolean>; onClose: () => void;
 }) {
-  const [form, setForm] = useState(false);
   const [platform, setPlatform] = useState<AdPlatform>("facebook");
   const [label, setLabel] = useState("");
   const [url, setUrl] = useState("");
   const [checked, setChecked] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [closing, setClosing] = useState<AdPage>();
-  const [disconnectAttempted, setDisconnectAttempted] = useState(false);
-  const color = usePalette();
   const normalized = metaLink(url, platform);
   const pageError = checked && !normalized ? `أضيفي رابطاً صالحاً على ${platformName[platform]}.` : undefined;
   const labelError = checked && label.trim().length < 2 ? "أضيفي اسم الصفحة الظاهر للعملاء." : undefined;
@@ -39,31 +35,48 @@ export function AdsPages({ pages, enabled, busy, operation, error, onRequest, on
     Keyboard.dismiss();
     setChecked(true);
     if (!normalized || label.trim().length < 2) return;
-    if (await onRequest({ platform, url: normalized, label: label.trim() })) {
-      setLabel(""); setUrl(""); setChecked(false); setForm(false);
-    }
+    if (await onRequest({ platform, url: normalized, label: label.trim() })) onClose();
   }
+  return <Sheet title="إضافة صفحة بالرابط" busy={busy} onClose={onClose} footer={
+    <AdButton title="اطلبي التفويض" mark="identity" testID="ads-page-request" loading={operation === "request_page"} disabled={busy && operation !== "request_page"} onPress={() => void submit()} />
+  }>
+    <Segmented label="المنصة" options={platforms} value={platform} onChange={setPlatform} disabled={busy} />
+    <Field label="اسم الصفحة" testID="ads-page-label" value={label} error={labelError} onChangeText={setLabel} maxLength={120} />
+    <Field label="رابط الصفحة" testID="ads-page-url" ltr value={url} error={pageError} keyboardType="url" autoCapitalize="none" maxLength={2048} onChangeText={setUrl}
+      placeholder={platform === "facebook" ? "https://facebook.com/..." : "https://instagram.com/..."} />
+    {checked && !pageError && !labelError && !!error && <AdOutcome meaning="problem" label={error} />}
+  </Sheet>;
+}
 
-  const addPage = enabled && !form && <AdButton title="أضيفي صفحة" testID="ads-add-page" mark="identity" disabled={busy} onPress={() => setForm(true)} />;
+export function AdsPages({ pages, enabled, busy, operation, error, onAddPage, onConnect, onConfirm, onDisconnect, checkingMetaPage, onCheckMeta }: {
+  pages: AdPage[]; enabled: boolean; busy: boolean; operation?: AdAction; error?: string;
+  onAddPage: () => void; onConnect?: () => void;
+  onConfirm: (id: string) => Promise<boolean>; onDisconnect: (id: string) => Promise<boolean>;
+  checkingMetaPage?: string; onCheckMeta?: (id: string) => Promise<void>;
+}) {
+  const [notice, setNotice] = useState("");
+  const [closing, setClosing] = useState<AdPage>();
+  const [disconnectAttempted, setDisconnectAttempted] = useState(false);
+  const color = usePalette();
+  const addPage = enabled && <View style={styles.group}>
+    {onConnect && <AdButton title="اربطي فيسبوك" testID="ads-meta-open-pages" mark="identity" disabled={busy} onPress={onConnect} />}
+    <AdButton title={onConnect ? "إضافة بالرابط" : "أضيفي صفحة"} testID="ads-add-page" mark="identity" disabled={busy}
+      variant={onConnect ? "secondary" : undefined} onPress={onAddPage} />
+  </View>;
 
   return <View style={styles.group}>
     <SectionTitle title="صفحاتي الإعلانية" note="أضيفي الصفحة التي سيظهر الإعلان باسمها. تتم الموافقة على صلاحية الإعلانات داخل Meta." />
     {notice && <AdOutcome meaning="attention" label={notice} />}
-    {pages.length ? addPage : <StatePanel title="صفحتكِ أول خطوة" body="أضيفي صفحة فيسبوك أو حساب إنستغرام مهني لطلب التفويض."
+    {pages.length ? addPage : <StatePanel title="صفحتكِ أول خطوة" body={onConnect
+      ? "اختاري من صفحاتكِ في فيسبوك أو أضيفي رابط صفحة أو حساب مهني."
+      : "أضيفي صفحة فيسبوك أو حساب إنستغرام مهني لطلب التفويض."}
       icon={<Link2 size={26} color={color.brand} strokeWidth={1.8} aria-hidden />}
       action={addPage ? <View style={styles.full}>{addPage}</View> : undefined} />}
-    {enabled && form && <Sheet title="أضيفي صفحة" busy={busy} onClose={() => { setForm(false); setChecked(false); }} footer={
-      <AdButton title="اطلبي التفويض" mark="identity" testID="ads-page-request" loading={operation === "request_page"} disabled={busy && operation !== "request_page"} onPress={() => void submit()} />
-    }>
-      <Segmented label="المنصة" options={platforms} value={platform} onChange={setPlatform} disabled={busy} />
-      <Field label="اسم الصفحة" testID="ads-page-label" value={label} error={labelError} onChangeText={setLabel} maxLength={120} />
-      <Field label="رابط الصفحة" testID="ads-page-url" ltr value={url} error={pageError} keyboardType="url" autoCapitalize="none" maxLength={2048} onChangeText={setUrl}
-        placeholder={platform === "facebook" ? "https://facebook.com/..." : "https://instagram.com/..."} />
-      {checked && !pageError && !labelError && !!error && <AdOutcome meaning="problem" label={error} />}
-    </Sheet>}
     {pages.map((page) => {
       const approveUrl = page.approval_url ? metaLink(page.approval_url, "facebook") ?? metaLink(page.approval_url, "instagram") : null;
       const canDisconnect = page.status !== "revoked" && page.status !== "rejected";
+      const autoLinked = !!page.meta_discovered_id;
+      const requiresCheck = page.status === "verification" || page.status === "pending";
       return <Card key={page.id} style={styles.group}>
         <View style={styles.options}>
           <View style={styles.flex}>
@@ -80,13 +93,20 @@ export function AdsPages({ pages, enabled, busy, operation, error, onRequest, on
             setNotice("");
             void Linking.openURL(approveUrl ?? "https://business.facebook.com/settings/requests/").catch(() => setNotice("تعذّر فتح Meta. افتحي طلبات محفظة الأعمال من المتصفح."));
           }} />
-          <AdButton title="وافقتُ في Meta" mark="send" variant="ghost" testID={"ads-page-confirm-" + page.id} loading={operation === "page_confirm"} disabled={busy && operation !== "page_confirm"} onPress={() => void onConfirm(page.id)} />
+          <AdButton title="وافقتُ في Meta" mark="send" variant="ghost" testID={"ads-page-confirm-" + page.id}
+            loading={operation === "page_confirm"} disabled={busy && operation !== "page_confirm"} onPress={() => void onConfirm(page.id)} />
         </>}
+        {autoLinked && page.status === "pending" && <Txt kind="small" tone="soft">يتحقق فريق NatureCare من صلاحية الإعلان ويرسل طلب تفويض إذا لزم الأمر.</Txt>}
         {page.status === "verification" && <AdOutcome meaning="info" label="جارٍ التحقق من الهوية"
-          detail="يتحقق الفريق من ظهور اسم صفحتكِ في معاينة Meta قبل إتاحتها." />}
+          detail={autoLinked ? "يتحقق NatureCare من صلاحية استخدام صفحتكِ للإعلان قبل إتاحتها." : "يتحقق الفريق من ظهور اسم صفحتكِ في معاينة Meta قبل إتاحتها."} />}
+        {autoLinked && requiresCheck && onCheckMeta && <AdButton title="تحققي من التفويض" mark="identity" variant="secondary"
+          testID={`ads-meta-check-${page.id}`} loading={checkingMetaPage === page.id} disabled={busy && checkingMetaPage !== page.id}
+          onPress={() => void onCheckMeta(page.id)} />}
         {page.status === "verified" && <AdOutcome meaning="done" label="يمكن استخدام هذه الصفحة الآن"
           detail="بيظهر اسمها في معاينة الحملة قبل ما تؤكدي الحجز." />}
         {page.status === "revoked" && <AdOutcome meaning="attention" label="أضيفي طلب تفويض جديد لاستخدام الصفحة" />}
+        {page.status === "revoked" && autoLinked && onConnect && <AdButton title="أعيدي الربط" mark="identity" variant="secondary"
+          testID={`ads-meta-reconnect-${page.id}`} disabled={busy} onPress={onConnect} />}
         {canDisconnect && <AdButton title="إزالة الصفحة من إعلاناتي" mark="cancel" small variant="ghost" disabled={busy} onPress={() => { setDisconnectAttempted(false); setClosing(page); }} />}
       </Card>;
     })}

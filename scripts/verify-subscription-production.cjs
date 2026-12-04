@@ -13,6 +13,8 @@ function productionMigrationPlan(files){
   '20261204120100_ads_creative_storage.sql',
   '20261204120200_ads_wallet_statement.sql',
   '20261204120300_ads_order_attribution.sql',
+  '20261204120400_ads_meta_connect.sql',
+  '20261204120500_ads_ad_accounts.sql',
  ];
  for(const file of previewOnlyFiles)assert.ok(files.includes(file),`Missing reviewed preview migration: ${file}`);
  const productionFiles=files.filter(file=>!previewOnlyFiles.includes(file)).sort();
@@ -79,6 +81,7 @@ async function main(){
    to_regclass('naturecare_private.ads_settings') is not null as ads_settings,
    to_regprocedure('naturecare_private.statement_json_before_ads(uuid)') is not null as ads_statement,
    to_regclass('naturecare_private.ads_order_attribution') is not null as ads_attribution,
+   to_regclass('naturecare_private.ads_meta_attempts') is not null as ads_meta_connect,
    exists(select 1 from pg_constraint where conrelid='naturecare_private.ledger_entries'::regclass
      and conname='ledger_entries_kind_check' and position('ad_campaign_' in pg_get_constraintdef(oid))>0) as ads_ledger,
    exists(select 1 from storage.buckets where id='ads-creatives') as ads_storage`)).rows[0];
