@@ -32,7 +32,7 @@ export function trendsPanel(model){
  if(!created&&!Number(totals.delivered)&&!Number(totals.collected))return frame(`<div class="trends-status"><p><b>لا طلبات ولا تحصيل في آخر ${N(t.days)} يوماً.</b> تظهر الرسوم عند إنشاء أول طلب أو تسجيل أول دفعة.</p></div>`);
  const rows=(t.series||[]).map(r=>`<tr><th scope="row">${E(dayLabel(r.day,'long'))}</th><td>${N(r.created)}</td><td>${N(r.delivered)}</td><td>${M(r.collected,t.currency||'ل.س')}</td></tr>`).join('');
  return frame(`<div class="trends-grid${model.loading?' refreshing':''}">
-  <article class="chart-card" data-chart="orders"><header><div><h2>الطلبات خلال ${N(t.days)} يوماً</h2><p>${N(created)} طلب أُنشئ · ${N(totals.delivered)} تسليم</p></div>
+  <article class="chart-card" data-chart="orders"><header><div><h2>الطلبات خلال ${N(t.days)} يوماً</h2><p>${N(created)} طلب أُنشئ · ${N(totals.delivered)} تسليم في الفترة</p></div>
    <ul class="chart-legend"><li><i style="background:${CREATED}"></i>أُنشئ</li><li><i style="background:${DELIVERED}"></i>سُلّم</li></ul></header>
    <div class="chart-plot" data-chart-plot="orders"></div></article>
   <article class="chart-card" data-chart="cash"><header><div><h2>التحصيل من الكباتن</h2><p>${M(totals.collected,t.currency||'ل.س')} في ${N(totals.payments)} دفعة</p></div></header>
@@ -45,11 +45,12 @@ export function trendsPanel(model){
 // ---- Today, beside the action list ----
 // A delta only when yesterday's base is big enough to mean something; a tiny base reads as a quiet number.
 const SPLIT=[['delivered','مسلَّم','#2f8a5f'],['moving','جارية','#8fb3a0'],['postponed','مؤجل','#c5a768'],['ended','أُغلق دون تسليم','#a8604f']];
+// Deltas stay in muted ink: a day is uneven by the hour. Only a real drop on a real base turns warm.
 function delta(value,base,money){
  if(base==null)return {text:'',label:'',tone:'quiet'};
  if(money?base<=0:base<5)return {text:'',label:'',tone:'quiet'};
- const p=Math.round((value-base)/base*100);
- return {text:(p>0?'+':p<0?'\u2212':'')+N(Math.abs(p))+'٪',label:p>0?`، أعلى بـ ${N(p)}٪`:p<0?`، أقل بـ ${N(-p)}٪`:'، بلا تغيير',tone:p>0?'up':p<0?'down':'flat'};
+ const p=Math.round((value-base)/base*100),drop=p<=-25&&(money||base>=20);
+ return {text:(p>0?'+':p<0?'\u2212':'')+N(Math.abs(p))+'٪',label:p>0?`، أعلى بـ ${N(p)}٪`:p<0?`، أقل بـ ${N(-p)}٪`:'، بلا تغيير',tone:drop?'down':'flat'};
 }
 export function todayPanels(model,{open=null,waiting=null}={}){
  const t=model?.result,failed=model?.error&&!t,series=t?.series||[],last=series.at(-1),today=last&&last.day===t.to?last:null;
@@ -85,7 +86,7 @@ function splitPanel(t){
  if(!total)return '';
  const share=n=>n&&n/total<.01?'<1٪':N(Math.round(n/total*100))+'٪';
  const aria=`طلبات آخر ${N(t.days)} يومًا (${N(total)}): `+parts.map(([,l,,n])=>`${l} ${N(n)}`).join('، ');
- return `<section class="panel split-panel" aria-labelledby="split-title"><div class="panel-head"><h2 id="split-title">طلبات آخر ${N(t.days)} يومًا</h2><b class="split-total">${N(total)}</b></div>
+ return `<section class="panel split-panel" aria-labelledby="split-title"><div class="panel-head"><h2 id="split-title">أين طلبات آخر ${N(t.days)} يومًا الآن</h2><b class="split-total">${N(total)}</b></div>
   <div class="split-bar" role="img" aria-label="${E(aria)}">${parts.filter(p=>p[3]).map(([k,,c,n])=>`<i class="split-seg" data-part="${k}" style="flex-grow:${n};background:${c}"></i>`).join('')}</div>
   <ul class="split-legend">${parts.map(([k,l,c,n])=>`<li><button type="button" data-action="home-split" data-value="${k}" aria-label="${E(`${l}: ${N(n)} من ${N(total)}، افتح الطلبات`)}"><i style="background:${c}"></i><span>${E(l)}</span><b>${N(n)}</b><small>${share(n)}</small></button></li>`).join('')}</ul></section>`;
 }
