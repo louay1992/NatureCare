@@ -139,7 +139,8 @@ language sql stable security definer set search_path = '' as $$
     select o.membership_id member_id, o.id order_id, o.delivered_at,
       (case c.metric
         when 'orders' then 1
-        when 'sales_value' then (select sum(i.qty * case when c.terms->>'value_basis' = 'customer_invoice' then s.marketer_price else s.admin_price end)
+        when 'sales_value' then (select sum(i.qty * case c.terms->>'value_basis' when 'customer_invoice' then s.marketer_price + s.marketer_profit
+            when 'marketer_price' then s.marketer_price else s.admin_price end)
           from public.order_items i join public.order_price_snapshots s on s.item_id = i.id where i.order_id = o.id)
         when 'product_orders' then case when (select coalesce(sum(i.qty), 0) from public.order_items i
           where i.order_id = o.id and i.product_id = c.product_id) >= c.min_qty then 1 else 0 end

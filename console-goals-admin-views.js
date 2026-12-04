@@ -171,7 +171,7 @@ const chips = (challenges, filter) => FILTERS.map(([id, label, test]) =>
 // ----- One challenge -----
 const SHARE = { paid: ["مصروفة", "green"], held: ["محجوزة", "amber"], released: ["أُعيدت", "gray"], none: ["لا حصة", "gray"] };
 const CLOSE = { at_target: "إغلاق عند بلوغ الهدف", at_end: "احتساب حتى نهاية المدة" };
-const BASIS = { company_price: "سعر الشركة", customer_invoice: "فاتورة العميل" };
+const BASIS = { company_price: "سعر الشركة", marketer_price: "سعر المسوّقة", customer_invoice: "فاتورة العميل" };
 function shares(c) {
   const rows = rowsOf(c), live = ["open", "reached"].includes(c.state);
   if (!rows.length) return `<p class="club-hint ga-d-empty">لم تنضم أي مسوّقة.</p>`;
@@ -265,7 +265,8 @@ export const POLICIES = [
   ] },
   { key: "challenge_value_basis", legend: "كيف تُحسب قيمة المبيعات؟", hint: "يخص التحدّيات التي معيارها قيمة المبيعات. أجرة التوصيل لا تدخل في الحالتين.", options: [
     ["company_price", "سعر الشركة", "قيمة المنتجات في الطلب بسعر الشركة المعتمد لكل منتج."],
-    ["customer_invoice", "فاتورة العميل", "قيمة المنتجات في الطلب بسعر البيع في فاتورة العميل."],
+    ["marketer_price", "سعر المسوّقة", "قيمة المنتجات بسعر المسوّقة، دون الربح الذي تضيفه هي."],
+    ["customer_invoice", "فاتورة العميل", "ما يدفعه العميل ثمناً للمنتجات: سعر المسوّقة مع ربحها. رفع المسوّقة لربحها يرفع مساهمتها."],
   ] },
 ];
 export const policyLabel = (key, value) => POLICIES.find((p) => p.key === key)?.options.find((o) => o[0] === value)?.[1] ?? "لم تُحسم بعد";

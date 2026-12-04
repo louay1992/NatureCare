@@ -88,6 +88,7 @@ test("how it ended is said without blame, and the terms are in words before she 
   assert.ok(terms.some((l) => /بعد 24 ساعة/.test(l)));
   assert.ok(termsLines(challenge({ terms: { close_policy: "at_target", settle_hours: 0 } })).some((l) => /يُغلق الاحتساب عند بلوغ الهدف/.test(l)));
   assert.ok(termsLines(challenge({ metric: "sales_value", terms: { value_basis: "customer_invoice" } })).some((l) => /فاتورة العميل/.test(l)));
+  assert.ok(termsLines(challenge({ metric: "sales_value", terms: { value_basis: "marketer_price" } })).some((l) => /بسعر المسوّقة قبل ربحها/.test(l)));
 });
 
 test("the supervisor: where the prize is always adds up, stock is a check and never a promise, and a draft says its first problem", () => {

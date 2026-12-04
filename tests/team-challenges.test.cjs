@@ -454,5 +454,21 @@ test('Team challenges',async t=>{
    assert.deepEqual((await ledger(id(921),'challenge_share')).map(x=>Number(x.amount)),[50,50]);
    await raw('update sales_teams set supervisor_auth_id=$1 where id=$2',[c.who('supB').uid,c.teams.B]);
   });
+  await t.test('the value of sales is counted on the basis the administration chose: the company’s price, the marketer’s price, or what the customer is invoiced',async()=>{
+   await reward(id(840),'sup',100);
+   for(const basis of ['company_price','marketer_price','customer_invoice'])await settings({challenge_value_basis:basis});
+   await assert.rejects(settings({challenge_value_basis:'anything'}),/أساس قيمة المبيعات غير معروف/);
+   await start(id(930),{title:'قيمة المبيعات',metric:'sales_value',target:1000000,prize:100,team_id:c.teams.A,join_closes_at:at(60),starts_at:at(60),ends_at:at(60*24*5)},['Mira']);
+   const order=await c.sell('Mira',id(1301),3);
+   const unit=(await raw('select s.admin_price,s.marketer_price,s.marketer_profit from order_items i join order_price_snapshots s on s.item_id=i.id where i.order_id=$1',[order]))[0];
+   const [company,marketer,profit]=[Number(unit.admin_price),Number(unit.marketer_price),Number(unit.marketer_profit)];
+   assert.ok(company<marketer&&profit>0,'the three bases differ in this order');
+   const total=async basis=>{
+    await raw("update naturecare_private.team_challenges set terms=terms||jsonb_build_object('value_basis',$2::text) where id=$1",[id(930),basis]);
+    return Number((await found('sup',id(930))).total);
+   };
+   assert.deepEqual([await total('company_price'),await total('marketer_price'),await total('customer_invoice')],[3*company,3*marketer,3*(marketer+profit)]);
+   await call('admin','select admin_team_challenge_cancel($1,$2)',[id(930),'انتهى الاختبار']);
+  });
  }finally{await c.db.close();}
 });

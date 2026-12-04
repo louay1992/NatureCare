@@ -19,7 +19,7 @@ create table naturecare_private.goal_settings (
   team_challenges_enabled boolean not null default false,
   challenge_funding_enabled boolean not null default false,
   challenge_close_policy text check (challenge_close_policy in ('at_target', 'at_end')),
-  challenge_value_basis text check (challenge_value_basis in ('company_price', 'customer_invoice')),
+  challenge_value_basis text check (challenge_value_basis in ('company_price', 'marketer_price', 'customer_invoice')),
   challenge_settle_hours integer check (challenge_settle_hours between 0 and 720),
   challenge_max_days integer not null default 31 check (challenge_max_days between 1 and 92),
   challenge_max_prize numeric(12, 0) check (challenge_max_prize > 0),
@@ -166,7 +166,7 @@ begin
   if p_data ? 'challenge_max_days' then s.challenge_max_days := coalesce((nullif(p_data->>'challenge_max_days', ''))::integer, 31); end if;
   if p_data ? 'challenge_max_prize' then s.challenge_max_prize := (nullif(p_data->>'challenge_max_prize', ''))::numeric; end if;
   if s.challenge_close_policy is not null and s.challenge_close_policy not in ('at_target', 'at_end') then raise exception 'سياسة إغلاق التحدّي غير معروفة'; end if;
-  if s.challenge_value_basis is not null and s.challenge_value_basis not in ('company_price', 'customer_invoice') then raise exception 'أساس قيمة المبيعات غير معروف'; end if;
+  if s.challenge_value_basis is not null and s.challenge_value_basis not in ('company_price', 'marketer_price', 'customer_invoice') then raise exception 'أساس قيمة المبيعات غير معروف'; end if;
   if s.challenge_settle_hours is not null and s.challenge_settle_hours not between 0 and 720 then raise exception 'مهلة التسوية بين 0 و720 ساعة'; end if;
   if s.challenge_max_days not between 1 and 92 then raise exception 'أقصى مدة للتحدّي بين يوم و92 يوماً'; end if;
   if s.challenge_max_prize is not null and (s.challenge_max_prize <= 0 or s.challenge_max_prize <> trunc(s.challenge_max_prize)) then raise exception 'سقف الجائزة رقم صحيح أكبر من صفر'; end if;

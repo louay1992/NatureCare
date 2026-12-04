@@ -24,13 +24,13 @@ export type Challenge = {
   product: { id: string; name: string } | null; prize: number; join_closes_at: string; starts_at: string; ends_at: string;
   state: ChallengeState; phase: ChallengePhase; close_reason: string | null; published_at: string | null; reached_at: string | null;
   settle_due_at: string | null; closed_at: string | null;
-  terms: { close_policy: "at_target" | "at_end" | null; value_basis: "company_price" | "customer_invoice" | null; settle_hours: number | null };
+  terms: { close_policy: "at_target" | "at_end" | null; value_basis: "company_price" | "marketer_price" | "customer_invoice" | null; settle_hours: number | null };
   joined: boolean; can_join: boolean; can_leave: boolean; members: { name: string; me: boolean }[];
   total: number; percent: number; my: ChallengePart | null;
   /** The supervisor who opened it only. */
   hold: { held: number; released: number; paid: number } | null; rows: ChallengeRow[] | null;
 };
-export type ChallengePolicies = { close_policy: "at_target" | "at_end" | null; value_basis: "company_price" | "customer_invoice" | null; settle_hours: number | null; max_days: number; max_prize: number | null };
+export type ChallengePolicies = { close_policy: "at_target" | "at_end" | null; value_basis: "company_price" | "marketer_price" | "customer_invoice" | null; settle_hours: number | null; max_days: number; max_prize: number | null };
 export type ChallengesPage = {
   enabled: boolean; fundingEnabled: boolean; now: string; role: "sponsor" | "member" | "none";
   teams: { id: string; name: string; marketers: number }[]; policies: ChallengePolicies; challenges: Challenge[];
@@ -56,7 +56,7 @@ const STATES = ["draft", "open", "reached", "settled", "failed", "cancelled"] as
 const PHASES = ["draft", "joining", "waiting", "running", "closing", "settling", "done"] as const;
 const SHARES = ["none", "paid", "held", "released"] as const;
 const CLOSE = ["at_target", "at_end"] as const;
-const BASIS = ["company_price", "customer_invoice"] as const;
+const BASIS = ["company_price", "marketer_price", "customer_invoice"] as const;
 
 const readPart = (v: unknown): ChallengePart => { const p = obj(v); return { contribution: num(p.contribution), estimated_share: maybe(p.estimated_share), share: maybe(p.share), share_state: pickOrNull(p.share_state, SHARES) }; };
 
@@ -247,7 +247,8 @@ export function termsLines(c: Challenge) {
     c.terms.settle_hours ? `تُعتمد النتائج بعد ${c.terms.settle_hours === 1 ? "ساعة" : c.terms.settle_hours === 2 ? "ساعتين" : `${c.terms.settle_hours} ساعة`} من بلوغ الهدف، ثم تُصرف الحصص.` : "تُصرف الحصص عند اعتماد النتيجة.",
     "إن لم يبلغ الفريق الهدف في المدة لا تُصرف جائزة، وتعود كاملة إلى المشرفة.",
   ];
-  if (c.metric === "sales_value") lines.splice(2, 0, c.terms.value_basis === "customer_invoice" ? "قيمة المبيعات بسعر فاتورة العميل، دون أجرة التوصيل." : "قيمة المبيعات بسعر الشركة، دون أجرة التوصيل.");
+  if (c.metric === "sales_value") lines.splice(2, 0, c.terms.value_basis === "customer_invoice" ? "قيمة المبيعات بسعر فاتورة العميل، دون أجرة التوصيل."
+    : c.terms.value_basis === "marketer_price" ? "قيمة المبيعات بسعر المسوّقة قبل ربحها، دون أجرة التوصيل." : "قيمة المبيعات بسعر الشركة، دون أجرة التوصيل.");
   return lines;
 }
 

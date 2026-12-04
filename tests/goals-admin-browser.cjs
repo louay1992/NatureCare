@@ -65,7 +65,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
      if(name==='admin_goal_settings_save'){
       const s={...settings,...args.p_data};
       if(s.challenge_close_policy!==null&&!['at_target','at_end'].includes(s.challenge_close_policy))throw Error('سياسة إغلاق التحدّي غير معروفة');
-      if(s.challenge_value_basis!==null&&!['company_price','customer_invoice'].includes(s.challenge_value_basis))throw Error('أساس قيمة المبيعات غير معروف');
+      if(s.challenge_value_basis!==null&&!['company_price','marketer_price','customer_invoice'].includes(s.challenge_value_basis))throw Error('أساس قيمة المبيعات غير معروف');
       if(s.challenge_settle_hours!==null&&!(s.challenge_settle_hours>=0&&s.challenge_settle_hours<=720))throw Error('مهلة التسوية بين 0 و720 ساعة');
       if(!(s.challenge_max_days>=1&&s.challenge_max_days<=92))throw Error('أقصى مدة للتحدّي بين يوم و92 يوماً');
       if(s.challenge_max_prize!==null&&!(s.challenge_max_prize>0&&Number.isInteger(s.challenge_max_prize)))throw Error('سقف الجائزة رقم صحيح أكبر من صفر');
