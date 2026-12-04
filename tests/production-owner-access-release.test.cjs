@@ -12,17 +12,20 @@ const {
   installReviewedOwnerAccess, ownerAccessExpectedFunctions,
 } = require('../scripts/release-owner-access-database.cjs');
 
+const byVersion = journal => [...journal].sort((a, b) => a.version.localeCompare(b.version));
+
 test('production accepts only the exact reviewed owner-access releases in order', () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);
   const sources = reviewedOwnerAccessSources();
   assert.deepEqual(productionReleaseState(plan.sourceJournal, plan), { adsState: 'pre-ads', ownerAccessState: 'pending' });
   assert.deepEqual(productionReleaseState(plan.fullJournal, plan), { adsState: 'applied', ownerAccessState: 'pending' });
-  const applied = [...plan.fullJournal, ...sources];
+  // The journal is read in version order, and later migrations follow the owner-access pair.
+  const applied = byVersion([...plan.fullJournal, ...sources]);
   assert.deepEqual(productionReleaseState(applied, plan), { adsState: 'applied', ownerAccessState: 'applied' });
-  assert.throws(() => productionReleaseState(applied.slice(0, -1), plan), /journal is incomplete/);
+  assert.throws(() => productionReleaseState(applied.filter(row => row.version !== sources[1].version), plan), /journal is incomplete/);
   assert.throws(() => productionReleaseState(applied.slice(1), plan), /versions or names differ/);
   assert.throws(() => productionReleaseState([...plan.sourceJournal, ...sources], plan), /versions or names differ/);
-  const wrongName = [...plan.fullJournal, sources[0], { ...sources[1], name: 'unreviewed' }];
+  const wrongName = applied.map(row => row.version === sources[1].version ? { ...row, name: 'unreviewed' } : row);
   assert.throws(() => productionReleaseState(wrongName, plan), /versions or names differ/);
 });
 
@@ -59,7 +62,8 @@ test('owner-access release rehearse and apply with live Ads, preserving the base
     assert.deepEqual(await installReviewedOwnerAccess(client, 'apply', expected), rehearsal);
     const rows = await current();
     assert.equal(productionReleaseState(rows, plan).ownerAccessState, 'applied');
-    assert.deepEqual(rows.slice(-2).map(row => row.statements), sources.map(migration => [migration.source]));
+    assert.deepEqual(rows.filter(row => sources.some(migration => migration.version === row.version)).map(row => row.statements),
+      sources.map(migration => [migration.source]));
     assert.equal((await db.query('select enabled from naturecare_private.ads_settings')).rows[0].enabled, true);
     assert.equal((await installReviewedOwnerAccess(client, 'dry-run', expected)).beforeState, 'applied');
     assert.equal((await installReviewedOwnerAccess(client, 'apply', expected)).beforeState, 'applied');
