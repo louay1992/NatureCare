@@ -30,6 +30,10 @@ export type { SplitPart, QuickActionItem, WaterfallStep } from "./Money";
 export { ChoiceCards } from "./Choice";
 export type { ChoiceOption } from "./Choice";
 export { StoreButton } from "./Brand";
+export { FLOWER_SHADE_DROP, FlowerShade, NatureCareFlower } from "./Flower";
+export { PlusWord, plusWordHeight, plusWordWidth } from "./PlusWord";
+export { PLUS_WORD_BOX, PLUS_WORD_PATH } from "./plusWord";
+export { FLOWER_BACKING, FLOWER_GREEN, FLOWER_PETALS, FLOWER_VIEWBOX } from "./flower";
 export { changesCount, draftChanges, draftErrorMessage, draftProblem, undoChange, fieldChanged, sameSet, sameValue } from "./draft";
 export type { Change, DraftField } from "./draft";
 export { useDraft } from "./useDraft";
@@ -53,6 +57,10 @@ export type { PlacePickerProps, PlaceLabels, PlacePickerHandle } from "./PlacePi
 export { searchPlaces, sortPlaces, groupByLetter, placeSuggestions, areaCountLabel, provinceCountLabel, resultsLabel, foldArabic, comparePlaceNames } from "./place";
 export type { PlaceArea, PlaceProvince, PlaceSuggestion, PlaceSearch, AreaMatch } from "./place";
 export { isLight } from "./color";
+export { PORTAL_FRAME, PORTAL_MOTION, DEFAULT_SPOT, REST as PORTAL_REST, SCENES, SCENE_FAMILIES, buildScene, familyOf, pickScene, sceneGap, scenesFor, boundsOf, extentsOf,
+  pointOf, spotOf, readSpot, clampPoint, markRect, nearestFree, spotOnSide, sceneRoom, portalInset, portalStep, followStep, wordAnchor, tiltOf, FOLLOW, SCENE_REACH, settleMs, portalVisibility } from "./portal";
+export type { SceneFamily, SceneId, Personality, SceneEase, Segment, TrackName, Scene, SceneRoom, Point, Size, Rect, PortalFrame, Bounds, PortalSpot,
+  PortalPhase, PortalEvent, PortalEffect, PortalSurface, PortalVisibility, Follower } from "./portal";
 // Investment section (3 December 2026): transfers between her own accounts, the states of a funded quantity, a
 // request's events, a code to copy, a balance before and after, a count she chooses, and a subscription bar.
 export { TransferRoute } from "./TransferRoute";

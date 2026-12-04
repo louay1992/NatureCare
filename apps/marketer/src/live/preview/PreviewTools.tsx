@@ -2,7 +2,7 @@ import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, Platform, StyleSheet, View } from "react-native";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
-import { ArrowDownToLine, CircleCheck, RefreshCw, Sparkles } from "lucide-react-native";
+import { ArrowDownToLine, CircleCheck, Flower2, RefreshCw, Sparkles } from "lucide-react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
 import { Button, Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
@@ -13,6 +13,7 @@ import { Sheet } from "../storefront/controls";
 import { PreviewController, type PreviewDriver } from "./controller";
 import previewLabels from "./labels.json";
 import { RankGallery } from "../rank/RankGallery";
+import { PortalScenes } from "./PortalScenes";
 import { BrandIcon, useIconStyle, useVisit } from "../../design/icons";
 
 /** Web reviews only (the browser has no OTA updates): `window.__naturecarePreviewDriver = { check, fetch, reload }` stands
@@ -24,6 +25,7 @@ function Tools() {
   const color = usePalette();
   const [confirming, setConfirming] = useState(false);
   const [gallery, setGallery] = useState(false);
+  const [scenes, setScenes] = useState(false);
   const [controller] = useState(() => {
     const simulated = simulatedDriver();
     return new PreviewController(simulated ? { enabled: () => true, ...simulated } : {
@@ -54,7 +56,11 @@ function Tools() {
       <Button small icon={Sparkles} variant="ghost" title="معرض اللقب الحي" style={{ maxWidth: "100%" }}
         brandIcon={animated ? ({ ink, pressed }) => <BrandIcon name="sparkles" pressed={pressed} visit={visit ? `preview-tools:${visit}` : undefined} delay={120} size={19} color={ink} classic={{ lucide: Sparkles }} /> : undefined}
         onPress={() => setGallery(true)} />
+      {/* The Plus portal's scenes, played on the flower itself (the bar stays open so one can follow another). */}
+      <Button small icon={Flower2} variant={scenes ? "secondary" : "ghost"} title="حركات شعار Plus" style={{ maxWidth: "100%" }}
+        hint={scenes ? "يخفي قائمة الحركات" : "يعرض قائمة الحركات لتشغيلها على الشعار"} onPress={() => setScenes((open) => !open)} />
     </View>
+    {scenes && <PortalScenes />}
     {gallery && <RankGallery onClose={() => setGallery(false)} />}
     {state.phase !== "idle" && <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, paddingBottom: space.xs }}>
       {state.phase === "current" && <MotionIcon icon={CircleCheck} size={16} color={color.success} selected />}

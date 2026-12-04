@@ -1,15 +1,15 @@
 // «أزهر مستوى جديد»: the level celebration of 2 December 2026, against synthetic server answers only.
 //  1. A first visit remembers the tier she holds (no popup for the starting point).
 //  2. A real tier up (480 → 520 points, a server crossing in `tier_up`): entering the club on «المتجر» switches to
-//     «أهدافي», the garden blooms in place, then the popup: the tier, its benefits, the next tier, «شاركي إنجازك» and
+//     «مستواي», the garden blooms in place, then the popup: the tier, its benefits, the next tier, «شاركي إنجازك» and
 //     «متابعة». The plant replays inside it (its stage reaches the open flower, holds, then starts again from the seed):
 //     it enters hidden on the seed, never on the open flower, and never leaves the hero between replays.
 //  3. «شاركي إنجازك» hands the browser's share a PNG card (saved as evidence); the popup stays. No replay starts while
 //     the share is open; back from it, the replay cut short starts again from the seed.
-//  4. Never again for that tier: a revisit, «أهدافي» itself and a reload.
-//  5. A tier push's link for a tier already celebrated lands on «أهدافي» with no popup, and the address is cleaned.
-//  6. A push's link for a new tier opens the club on «أهدافي» and celebrates it (closed with Escape, the web's Back).
-//  7. A push arriving while the club is open (the link's popstate): «أهدافي», the newest programme, the top tier.
+//  4. Never again for that tier: a revisit, «مستواي» itself and a reload.
+//  5. A tier push's link for a tier already celebrated lands on «مستواي» with no popup, and the address is cleaned.
+//  6. A push's link for a new tier opens the club on «مستواي» and celebrates it (closed with Escape, the web's Back).
+//  7. A push arriving while the club is open (the link's popstate): «مستواي», the newest programme, the top tier.
 // REVIEW_CELEBRATION=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 // Optional: VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1.
 const assert = require("node:assert/strict");
@@ -166,7 +166,7 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
   const opened = Date.now();
   await recordPlant();
   await openClub();
-  await page.waitForFunction(() => document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute("aria-label") === "أهدافي", null, { timeout: 5000 });
+  await page.waitForFunction(() => [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].some((e) => e.getAttribute("aria-label") === "مستواي"), null, { timeout: 5000 });
   await page.getByLabel("التقدم للمستوى التالي", { exact: true }).first().waitFor();
   await snap("01-goals-blooming");
   await expectPopup(TIERS[1], "القادم: محترفة · عند 1,500 نقطة");
@@ -286,35 +286,35 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
   assert.equal(await celebration.getByText("تعذّر تجهيز صورة إنجازك. أعيدي المحاولة بعد لحظة.", { exact: true }).count(), 0, "a cancel is not an error");
   await celebration.getByRole("button", { name: "متابعة", exact: true }).click();
   await closed();
-  assert.ok(await selected("أهدافي"), "she stays on «أهدافي»");
+  assert.ok(await selected("مستواي"), "she stays on «مستواي»");
 
-  // 4. Never again for «متألقة»: a revisit, «أهدافي», a reload.
+  // 4. Never again for «متألقة»: a revisit, «مستواي», a reload.
   await back();
   await openClub();
   await noPopupFor(1500, "a revisit does not celebrate again");
   assert.ok(await selected("المتجر"), "nothing owed: the club opens on «المتجر»");
-  await tab("أهدافي").click();
-  await noPopupFor(5000, "nor does «أهدافي» (the garden shows the tier as reached)");
+  await tab("مستواي").click();
+  await noPopupFor(5000, "nor does «مستواي» (the garden shows the tier as reached)");
   await page.reload();
   await arrive(heading("أهلاً ليلى"));
   await openClub();
-  await tab("أهدافي").click();
+  await tab("مستواي").click();
   await noPopupFor(5000, "nor a reload");
   await back();
 
-  // 5. The tier push for «متألقة», opened after it was celebrated: «أهدافي», no popup, a clean address.
+  // 5. The tier push for «متألقة», opened after it was celebrated: «مستواي», no popup, a clean address.
   await page.goto(base + "/?club=goals&celebrate=2&notification=1");
-  await arrive(tab("أهدافي"));
-  await page.waitForFunction(() => document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute("aria-label") === "أهدافي", null, { timeout: 10000 });
+  await arrive(tab("مستواي"));
+  await page.waitForFunction(() => [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].some((e) => e.getAttribute("aria-label") === "مستواي"), null, { timeout: 10000 });
   assert.equal(await page.evaluate(() => location.search), "", "the push link is cleaned from the address");
   await noPopupFor(5000, "a tier already celebrated is not celebrated again");
   await back();
 
-  // 6. The push for a new tier (1600, «محترفة») opens the club on «أهدافي» and celebrates it.
+  // 6. The push for a new tier (1600, «محترفة») opens the club on «مستواي» and celebrates it.
   fixture.points = 1600;
   fixture.tierUp = { id: 42, tier_id: 3, at: new Date().toISOString() };
   await page.goto(base + "/?club=goals&celebrate=3&notification=1");
-  await arrive(tab("أهدافي"));
+  await arrive(tab("مستواي"));
   await expectPopup(TIERS[2], "القادم: سفيرة NatureCare · عند 3,000 نقطة");
   await snap("04-popup-from-push");
   await page.keyboard.press("Escape");
@@ -324,9 +324,9 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
   await openClub();
   await noPopupFor(4000, "the celebrated push tier is remembered across a reload");
 
-  // 7. A push opened while the club is open (store tab): «أهدافي», the newest programme, the top tier. (Plus remembers
-  //    «أهدافي», tapped in step 4, so the store is chosen again first.)
-  await tab("مكافآتي").click();
+  // 7. A push opened while the club is open (store section): «مستواي», the newest programme, the top tier. (Plus remembers
+  //    «مستواي», tapped in step 4, so the store is chosen again first.)
+  await tab("المتجر").click();
   assert.ok(await selected("المتجر"));
   fixture.points = 3100;
   fixture.tierUp = { id: 43, tier_id: 4, at: new Date().toISOString() };
@@ -335,7 +335,7 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
     history.pushState(history.state, "", "/?club=goals&celebrate=4&notification=1");
     dispatchEvent(new PopStateEvent("popstate"));
   });
-  await page.waitForFunction(() => document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute("aria-label") === "أهدافي", null, { timeout: 5000 });
+  await page.waitForFunction(() => [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].some((e) => e.getAttribute("aria-label") === "مستواي"), null, { timeout: 5000 });
   await expectPopup(TIERS[3], "وصلتِ إلى أعلى مستوى تقدير");
   assert.ok(fixture.reads > reads, "the open club fetched the newest programme");
   await snap("05-popup-top-tier");

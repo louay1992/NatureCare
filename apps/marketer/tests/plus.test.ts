@@ -30,6 +30,7 @@ test("a remembered place is read defensively: an unknown tab is nothing, an unkn
   assert.equal(readPlace({ tab: "club" }), null);
   assert.deepEqual(readPlace({ tab: "invest" }), { tab: "invest", section: "store" });
   assert.deepEqual(readPlace({ tab: "rewards", section: "garden" }), { tab: "rewards", section: "store" });
+  assert.deepEqual(readPlace({ tab: "rewards", section: "level" }), { tab: "rewards", section: "level" });
   assert.deepEqual(readPlace({ tab: "rewards", section: "history" }), { tab: "rewards", section: "history" });
 });
 
@@ -38,7 +39,9 @@ test("an explicit destination wins over the remembered place", () => {
   // No destination: where she last was.
   assert.deepEqual(openingPlace(undefined, saved), saved);
   // The tier push (with or without a tier to celebrate) and «رتبتي»: «أهدافي», keeping her section for «مكافآتي» later.
-  assert.deepEqual(openingPlace({ tab: "goals", celebrate: 2 }, saved), { tab: "goals", section: "history" });
+  assert.deepEqual(openingPlace({ tab: "rewards", section: "level", celebrate: 2 }, saved), { tab: "rewards", section: "level" });
+  assert.deepEqual(openingPlace({ tab: "goals" }, saved), { tab: "goals", section: "history" });
+  assert.deepEqual(openingPlace({ tab: "invest" }, saved), { tab: "invest", section: "history" });
   assert.deepEqual(openingPlace({ tab: "goals" }, null), { tab: "goals", section: "store" });
   // A reward request, a voucher: that section of «مكافآتي».
   assert.deepEqual(openingPlace({ tab: "rewards", section: "claims", claimNo: 41 }, saved), { tab: "rewards", section: "claims" });
@@ -50,7 +53,8 @@ test("an explicit destination wins over the remembered place", () => {
 });
 
 test("in-app points notices open the right place of Plus, from the titles the server writes", () => {
-  assert.deepEqual(noticePlace({ kind: "points", title: "أزهر مستوى جديد" }), { tab: "goals" });
+  // A new level opens «مكافآتي» › «مستواي», where the level card and the garden live now.
+  assert.deepEqual(noticePlace({ kind: "points", title: "أزهر مستوى جديد" }), { tab: "rewards", section: "level" });
   assert.deepEqual(noticePlace({ kind: "points", title: "تحديث جائزتك #41" }), { tab: "rewards", section: "claims", claimNo: 41 });
   assert.deepEqual(noticePlace({ kind: "points", title: "استبدال النقاط" }), { tab: "rewards", section: "claims" });
   assert.deepEqual(noticePlace({ kind: "points", title: "تحديث طلب الجائزة" }), { tab: "rewards", section: "claims" });

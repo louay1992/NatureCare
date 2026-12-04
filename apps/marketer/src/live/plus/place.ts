@@ -1,7 +1,8 @@
 // NatureCare Plus: where the screen opens, and what it remembers. Pure, no React (tests/plus.test.ts).
 //
-// - Three destinations only: «مكافآتي» (rewards), «أهدافي» (goals) and «استثماري» (invest). «مكافآتي» holds four
-//   secondary sections: the store, «قسائمي», «استبدالاتي» and the points history.
+// - Three destinations only: «مكافآتي» (rewards), «أهدافي» (goals) and «استثماري» (invest). «مكافآتي» holds everything
+//   that works today in five secondary sections: the store, «مستواي» (the level, the garden and the challenges),
+//   «قسائمي», «استبدالاتي» and the points history. «أهدافي» and «استثماري» are introduction pages (owner's brief 1.2).
 // - The last place she chose herself (a tab or a section tapped) is kept per account on this phone (the vault key holds
 //   the account, so another account never reads it, and logout removes it). A place a link chose for her (a
 //   notification, «رتبتي», a celebration, a redeem landing on «استبدالاتي») is shown, never remembered.
@@ -9,15 +10,16 @@
 import { CLUB_TIER_NOTICE } from "../storefront/notificationDestination.ts";
 
 export type PlusTab = "rewards" | "goals" | "invest";
-export type RewardsSection = "store" | "vouchers" | "claims" | "history";
+export type RewardsSection = "store" | "level" | "vouchers" | "claims" | "history";
 export const PLUS_TABS: readonly PlusTab[] = ["rewards", "goals", "invest"];
-export const REWARD_SECTIONS: readonly RewardsSection[] = ["store", "vouchers", "claims", "history"];
+export const REWARD_SECTIONS: readonly RewardsSection[] = ["store", "level", "vouchers", "claims", "history"];
 export type PlusPlace = { tab: PlusTab; section: RewardsSection };
 export const DEFAULT_PLACE: PlusPlace = { tab: "rewards", section: "store" };
 
-/** Where a link sends her inside Plus. `celebrate`: the tier a push asks to celebrate (still owed or not, the phone's
- * memory decides). `claimNo`: the reward request a notice is about, whose journey opens once it is in her list. */
-export type PlusTarget = { tab: "goals"; celebrate?: number } | { tab: "rewards"; section?: RewardsSection; claimNo?: number };
+/** Where a link sends her inside Plus. `celebrate`: the tier a push asks to celebrate on «مستواي» (still owed or not,
+ * the phone's memory decides). `claimNo`: the reward request a notice is about, whose journey opens once it is in her
+ * list. */
+export type PlusTarget = { tab: "goals" } | { tab: "invest" } | { tab: "rewards"; section?: RewardsSection; claimNo?: number; celebrate?: number };
 /** A destination opened at `at`: a new `at` re-applies it while Plus is already open. */
 export type PlusFocus = PlusTarget & { at: number };
 
@@ -38,7 +40,7 @@ export function readPlace(raw: unknown): PlusPlace | null {
 /** The place a destination opens, keeping the section she last used where the destination names none. */
 export function focusPlace(focus: PlusTarget, current: PlusPlace | null = null): PlusPlace {
   const section = current?.section ?? DEFAULT_PLACE.section;
-  if (focus.tab === "goals") return { tab: "goals", section };
+  if (focus.tab !== "rewards") return { tab: focus.tab, section };
   return { tab: "rewards", section: focus.section ?? "store" };
 }
 
@@ -53,13 +55,13 @@ const voucherNotices = ["حصلتِ على قسيمة", "استُخدمت قسي
 const storeNotices = ["استفيدي من نقاطك", "عادت جائزتك المفضلة"];
 
 /** Where an in-app points notice opens Plus, from the titles the server writes (club migrations): the new level on
- * «أهدافي», a reward request on «استبدالاتي» (its journey when the notice names its number), vouchers on «قسائمي», an
+ * «مستواي», a reward request on «استبدالاتي» (its journey when the notice names its number), vouchers on «قسائمي», an
  * admin adjustment on the history and expiring points or a favourite back in stock on the store. Anything else opens
  * where she last was (no destination). */
 export function noticePlace(notice: { kind: string; title: string }): PlusTarget | null {
   if (notice.kind !== "points") return null;
   const title = notice.title.trim();
-  if (title === CLUB_TIER_NOTICE) return { tab: "goals" };
+  if (title === CLUB_TIER_NOTICE) return { tab: "rewards", section: "level" };
   const claim = /^تحديث جائزتك #([1-9][0-9]{0,8})$/.exec(title);
   if (claim) return { tab: "rewards", section: "claims", claimNo: Number(claim[1]) };
   if (claimNotices.includes(title)) return { tab: "rewards", section: "claims" };

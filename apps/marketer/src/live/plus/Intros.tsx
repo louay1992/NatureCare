@@ -1,25 +1,26 @@
 // The two introduction pages of NatureCare Plus (owner's decision, 3 December 2026: the outer shell only for now).
 //
-// - GoalsIntro: one compact row in «أهدافي», after the level card and the garden, saying honestly that the personal goals
-//   are coming; what they will offer opens on demand.
-// - InvestIntro: the whole «استثماري» tab. There is no investment contract on the server yet, so it shows no balance,
-//   no number and no button that moves money: only what the section will hold and that nothing is asked of her now.
+// Both are whole tabs, built the same way (owner's brief 1.2 §7: «ستتوفر هذه المساحة لاحقاً», no numbers, no tables, no
+// server call, no subscription):
+// - GoalsIntro: «أهدافي». Her level, garden and challenges moved to «مكافآتي» › «مستواي»; this page only says what the
+//   personal goals will be. «خطوتكِ الأقرب» is live in «مكافآتي», so it is not promised here.
+// - InvestIntro: «استثماري». There is no investment contract on the server yet, so it shows no balance, no number and no
+//   button that moves money: only what the section will hold and that nothing is asked of her now.
 // The artwork is drawn from NatureCare's own forms (a sprout, the gold of the bag) and never moves.
-import React, { useState } from "react";
-import { Pressable, View } from "react-native";
+import React from "react";
+import { View } from "react-native";
 import Svg, { Circle, Ellipse, Path, Rect } from "react-native-svg";
-import { BookOpenText, Footprints, Layers, PackageSearch, ReceiptText, Target, Wallet, type LucideIcon } from "lucide-react-native";
+import { BellRing, BookOpenText, Layers, PackageSearch, ReceiptText, Target, Wallet, type LucideIcon } from "lucide-react-native";
 import { OfferTag } from "@naturecare/ui";
 import { Card, Txt } from "../../design/kit";
 import { useCorners, usePalette } from "../../design/Theme";
-import { space, touch } from "../../design/tokens";
-import { AnimatedChevron, Collapsible } from "../storefront/ClubParts";
+import { space } from "../../design/tokens";
 
 type Feature = { icon: LucideIcon; title: string; body: string };
 
 const goalFeatures: Feature[] = [
   { icon: Target, title: "هدف شخصي تختارينه", body: "باسمكِ ومقياسه وفترته، مع فصل ما تحقق عمّا ينتظر وما تبقّى." },
-  { icon: Footprints, title: "خطوتكِ الأقرب", body: "خطوة واحدة من بياناتكِ الفعلية، ومعها سبب اختيارها." },
+  { icon: BellRing, title: "تذكير تختارين وقته", body: "تنبيه هادئ في الوقت الذي تحددينه، وتوقفينه متى شئتِ." },
   { icon: BookOpenText, title: "قصة إنجازي", body: "ما تحقق والمحطة التالية، ومشاركة اختيارية تحمي خصوصيتكِ." },
 ];
 
@@ -89,62 +90,52 @@ function InvestArt({ size }: { size: number }) {
   );
 }
 
-/** In «أهدافي», after the working content: one compact row saying the personal goals are coming; what they will be
- * opens on demand. No action, nothing claimed about the rest of the page. */
-export function GoalsIntro() {
-  const c = usePalette();
-  const corners = useCorners();
-  const [open, setOpen] = useState(false);
-  return (
-    <Card style={{ gap: space.sm, paddingVertical: space.sm }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
-        accessibilityLabel="أهدافكِ الشخصية، قريباً" accessibilityHint="يعرض ما ستقدّمه أهدافي" onPress={() => setOpen((value) => !value)}
-        style={({ pressed }) => ({ flexDirection: "row-reverse", alignItems: "center", gap: space.md, minHeight: touch + 8, opacity: pressed ? 0.75 : 1 })}>
-        <View style={{ width: 48, height: 48, borderRadius: corners.md, borderCurve: "continuous", backgroundColor: c.surfaceAlt, alignItems: "center", justifyContent: "center" }}>
-          <GoalsArt size={44} />
-        </View>
-        <Txt kind="small" style={{ flex: 1, minWidth: 0, fontFamily: "ArabicBold" }}>أهدافكِ الشخصية</Txt>
-        <View style={{ alignSelf: "center" }}>{soon}</View>
-        <AnimatedChevron open={open} color={c.brand} />
-      </Pressable>
-      <Collapsible open={open} gap={space.md}>
-        <Txt kind="small" tone="soft">قريباً تختارين هدفكِ بنفسكِ وتتابعين أقرب خطوة إليه.</Txt>
-        {goalFeatures.map((feature) => <FeatureRow key={feature.title} feature={feature} />)}
-        <Txt kind="caption" tone="soft">لا يُنشأ لكِ هدف أو عدّاد تلقائياً؛ حين يصبح القسم متاحاً تختارين بنفسكِ.</Txt>
-        <View style={{ height: space.xs }} />
-      </Collapsible>
-    </Card>
-  );
-}
+type IntroProps = { testID: string; title: string; lead: string; art: React.ReactNode; features: readonly Feature[]; note: string };
 
-/** «استثماري»: the introduction page, honest that nothing is live yet. No figures, no money action. */
-export function InvestIntro() {
+/** One introduction page: what the section will be, what it will hold, and plainly that it is not open yet. No figures,
+ * no button, nothing to fill in. */
+function IntroPage({ testID, title, lead, art, features, note }: IntroProps) {
   const c = usePalette();
   const corners = useCorners();
+  const message = `ستتوفر هذه المساحة لاحقاً. ${note}`;
   return (
-    <View style={{ gap: space.md }} testID="invest-intro">
+    <View style={{ gap: space.md }} testID={testID}>
       <Card style={{ alignItems: "center", gap: space.sm, paddingVertical: space.xl }}>
-        <View style={{ width: 132, height: 132, borderRadius: 66, backgroundColor: c.surfaceAlt, alignItems: "center", justifyContent: "center" }}>
-          <InvestArt size={120} />
-        </View>
+        <View style={{ width: 132, height: 132, borderRadius: 66, backgroundColor: c.surfaceAlt, alignItems: "center", justifyContent: "center" }}>{art}</View>
         <View style={{ alignSelf: "center" }}>{soon}</View>
-        <Txt kind="title" accessibilityRole="header" style={{ textAlign: "center" }}>استثماري</Txt>
-        <Txt kind="body" tone="soft" style={{ textAlign: "center", maxWidth: 420 }}>
-          مساحة لمشاركتكِ في منتجات NatureCare، بشروط واضحة لكل قطعة.
-        </Txt>
+        <Txt kind="title" accessibilityRole="header" style={{ textAlign: "center" }}>{title}</Txt>
+        <Txt kind="body" tone="soft" style={{ textAlign: "center", maxWidth: 420 }}>{lead}</Txt>
       </Card>
       <View style={{ gap: space.xs, paddingHorizontal: space.xs }}>
         <Txt kind="small" tone="soft" accessibilityRole="header" style={{ fontFamily: "ArabicBold" }}>ما الذي سيضمّه القسم</Txt>
       </View>
       <Card style={{ gap: space.lg }}>
-        {investFeatures.map((feature) => <FeatureRow key={feature.title} feature={feature} />)}
+        {features.map((feature) => <FeatureRow key={feature.title} feature={feature} />)}
       </Card>
       <View style={{ flexDirection: "row-reverse", gap: space.sm, alignItems: "flex-start", padding: space.md, borderRadius: corners.md, borderCurve: "continuous",
-        backgroundColor: c.infoSoft }} accessible accessibilityLabel="القسم قيد الإعداد. لا توجد الآن مشاركات أو أرصدة استثمار في التطبيق، ولا يُطلب منكِ أي دفع أو تسجيل. حين تعتمد الإدارة شروطه وتفعّله يظهر هنا.">
+        backgroundColor: c.infoSoft }} accessible accessibilityLabel={message}>
         <Txt kind="small" tone="info" style={{ flex: 1 }}>
-          القسم قيد الإعداد. لا توجد الآن مشاركات أو أرصدة استثمار في التطبيق، ولا يُطلب منكِ أي دفع أو تسجيل. حين تعتمد الإدارة شروطه وتفعّله يظهر هنا.
+          <Txt kind="small" tone="info" style={{ fontFamily: "ArabicBold" }}>ستتوفر هذه المساحة لاحقاً. </Txt>{note}
         </Txt>
       </View>
     </View>
+  );
+}
+
+/** «أهدافي»: the introduction page (the level and its challenges now live in «مكافآتي» › «مستواي»). */
+export function GoalsIntro() {
+  return (
+    <IntroPage testID="goals-intro" title="أهدافي" art={<GoalsArt size={110} />} features={goalFeatures}
+      lead="مساحة لأهدافكِ الشخصية: تختارين الهدف بنفسكِ وتتابعين طريقكِ إليه."
+      note="لا يُنشأ لكِ هدف أو عدّاد تلقائياً، ولا يُطلب منكِ شيء الآن؛ حين يصبح القسم متاحاً تختارين بنفسكِ." />
+  );
+}
+
+/** «استثماري»: the introduction page, honest that nothing is live yet. No figures, no money action. */
+export function InvestIntro() {
+  return (
+    <IntroPage testID="invest-intro" title="استثماري" art={<InvestArt size={120} />} features={investFeatures}
+      lead="مساحة لمشاركتكِ في منتجات NatureCare، بشروط واضحة لكل قطعة."
+      note="لا توجد الآن مشاركات أو أرصدة استثمار في التطبيق، ولا يُطلب منكِ أي دفع أو تسجيل. حين تعتمد الإدارة شروطه وتفعّله يظهر هنا." />
   );
 }

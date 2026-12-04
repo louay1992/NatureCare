@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { usePortalInset } from "../plus/portal/PortalHost";
 import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import {Card, Banner, Button, Chip, Txt } from "../../design/kit";
@@ -92,7 +93,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   owner?: string;
   /** «حسابي» is on screen (a real visit when it turns true); the tab stays mounted while hidden. */
   active?: boolean;
-  /** «أهدافي» in NatureCare Plus, from «رتبتي». */
+  /** «مستواي» in NatureCare Plus (in «مكافآتي»), from «رتبتي». */
   openGoals?: () => void;
   /** «مكافآتي» › the store in NatureCare Plus: the points on her card and her next reward. */
   openRewards?: () => void;
@@ -110,6 +111,8 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   /** Her sign-out as the confirmation sheet runs it (the animated door only completes after a confirmed success). */
   leaving?: LogoutState;
 }) {
+  // Room for the floating NatureCare Plus mark at rest, so it never covers the first or last row (plus/portal).
+  const inset = usePortalInset();
   const color = usePalette();
   const styles = useStyles();
   // «متحرّك وتفاعلي»: the rows enter once per real visit when first seen, in one wave (rows.tsx). Classic: nothing.
@@ -166,7 +169,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   return (
     <RankStage account={owner} place="account" active={active} rank={rank} trusted={trusted} loading={rankView.loading} failed={rankView.failed} retry={onRefresh} onGoals={openGoals ?? openProgramme}>
     <RowStageProvider value={stageValue}>
-    <RankScrollView ref={scrollRef} contentContainerStyle={styles.page} scrollEventThrottle={animatedIcons ? 100 : undefined}
+    <RankScrollView ref={scrollRef} contentContainerStyle={[styles.page, { paddingTop: space.md + inset.top, paddingBottom: space.xl + inset.bottom }]} scrollEventThrottle={animatedIcons ? 100 : undefined}
       onScroll={animatedIcons ? stage.tick : undefined} onLayout={animatedIcons ? stage.tick : undefined} onContentSizeChange={animatedIcons ? stage.tick : undefined}>
       {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}</SettingsGroup></>}
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}

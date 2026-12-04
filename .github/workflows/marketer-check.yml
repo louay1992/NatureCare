@@ -11,7 +11,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    # 50: the NatureCare Plus journeys (two runs with frame probes) brought the job past 30 minutes.
+    # 70: the NatureCare Plus, Plus portal and icon style journeys together run close to 50 minutes.
     timeout-minutes: 70
     defaults:
       run:
@@ -88,6 +88,10 @@ jobs:
         run: |
           REVIEW_PLUS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-plus
           REVIEW_PLUS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-plus-night
+      - name: Plus portal (one-line intro, a scene and back to its place, long-press drag kept per account, tap opens Plus, its preferences, hidden under overlays)
+        run: |
+          REVIEW_PORTAL=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-portal
+          REVIEW_PORTAL=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-portal-night
       - name: My goals (off by default, first goal, confirmed apart from expected, next step, details, arrival once, stale copy, failure)
         run: |
           REVIEW_GOALS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-goals

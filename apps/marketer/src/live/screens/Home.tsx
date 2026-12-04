@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { usePortalInset } from "../plus/portal/PortalHost";
 import { NightDim } from "../../design/NightDim";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
@@ -67,6 +68,8 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
   homeLayout: HomeLayout;
   openWallet: () => void;
 }) {
+  // Room for the floating NatureCare Plus mark at rest, so it never covers the first or last row (plus/portal).
+  const inset = usePortalInset();
   const color = usePalette();
   const styles = useStyles();
   const { width, fontScale } = useWindowDimensions();
@@ -107,7 +110,7 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
     setSelectedTask(taskKey(taskCards[next], next));
   }
   return (
-    <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+    <ScrollView contentContainerStyle={[styles.page, { paddingTop: inset.top, paddingBottom: space.xl + inset.bottom }]} showsVerticalScrollIndicator={false}>
       {offersEntry}
       {taskCount > 0 && <View style={styles.actionSection}>
         <View style={styles.titleLine}>

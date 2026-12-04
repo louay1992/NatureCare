@@ -1,4 +1,5 @@
 import React, { useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { usePortalInset } from "../plus/portal/PortalHost";
 import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
 import { Grid2X2, List, Search, SlidersHorizontal, Sparkles } from "lucide-react-native";
@@ -82,6 +83,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   profits: Record<string, number>;
   onRetry: () => void;
 }) {
+  // Room for the floating NatureCare Plus mark at rest, so it never covers the first or last row (plus/portal).
+  const inset = usePortalInset();
   const color = usePalette();
   const styles = useStyles();
   const { width, height, fontScale } = useWindowDimensions();
@@ -194,7 +197,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
       <FlashList ref={listRef} key={columns} data={rows} keyExtractor={(row) => row[0].id}
         initialScrollIndex={place.startRow(columns, rows.length)}
         viewabilityConfig={viewability} onViewableItemsChanged={onViewable} onScroll={animated ? () => settle(() => { measureArea(); catalogueSight.tick(); }) : undefined}
-        keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}
+        keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...styles.list, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom }}
         ListHeaderComponent={scrollToolbar ? toolbar : undefined}
         ListEmptyComponent={
           <Empty title={hasFilters ? "لا توجد منتجات مطابقة" : "الكتالوج فارغ حالياً"}

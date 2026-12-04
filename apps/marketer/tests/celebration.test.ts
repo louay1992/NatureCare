@@ -133,13 +133,13 @@ test("a push for a new level opens «أهدافي» with that tier; anything els
   assert.deepEqual(notificationDestination("/marketer?order=00112233-4455-4677-8899-aabbccddeeff&notification=1"), { kind: "order", id: "00112233-4455-4677-8899-aabbccddeeff" });
 });
 
-test("the new-level notice in her notification centre opens «أهدافي», like its push; other points notices open the club", async () => {
+test("the new-level notice in her notification centre opens «مستواي», like its push; other points notices open the club", async () => {
   const { clubNoticeFocus, CLUB_TIER_NOTICE } = await import("../src/live/storefront/notificationDestination.ts");
   const { readFileSync } = await import("node:fs");
   // The title the server writes for a crossing (club_tier_push migration) is the one the app recognises.
   const migration = readFileSync(new URL("../../../supabase/migrations/20261203020000_club_tier_push.sql", import.meta.url), "utf8");
   assert.ok(migration.includes(`'points','${CLUB_TIER_NOTICE}'`), "the migration writes the notice the app recognises");
-  assert.equal(clubNoticeFocus({ kind: "points", title: CLUB_TIER_NOTICE }), "goals");
+  assert.equal(clubNoticeFocus({ kind: "points", title: CLUB_TIER_NOTICE }), "level");
   assert.equal(clubNoticeFocus({ kind: "points", title: "عادت جائزتك المفضلة" }), null);
   assert.equal(clubNoticeFocus({ kind: "order", title: CLUB_TIER_NOTICE }), null);
 });

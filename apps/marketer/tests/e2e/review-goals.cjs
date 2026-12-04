@@ -226,12 +226,12 @@ async function runGoalsReview({ page, shot, fixture }) {
     await toastGone("اعتُمدت التغييرات");
   }
 
-  // 1. The section is off: the tab shows the introduction it showed before, and nothing of the new section.
+  // 1. The section is off: the tab shows the introduction page it showed before (#148), and nothing of the new section.
   await openGoals();
-  await button("أهدافكِ الشخصية، قريباً").waitFor();
+  await id("goals-intro").waitFor();
   assert.equal(await goals.count(), 0, "no goals section while it is switched off");
   assert.equal(await id("goals-problem").count(), 0, "being off is not an error");
-  await button("أهدافكِ الشخصية، قريباً").scrollIntoViewIfNeeded();
+  await id("goals-intro").scrollIntoViewIfNeeded();
   await snap("01-off-intro");
   pass("section off: the introduction is unchanged");
 
@@ -239,7 +239,7 @@ async function runGoalsReview({ page, shot, fixture }) {
   fixture.enabled = true;
   await revisit();
   await id("goals-first").waitFor();
-  assert.equal(await button("أهدافكِ الشخصية، قريباً").count(), 0, "the introduction is gone once the section works");
+  assert.equal(await id("goals-intro").count(), 0, "the introduction is gone once the section works");
   await heading("ابدئي هدفكِ الأول").scrollIntoViewIfNeeded();
   await snap("02-no-goal");
   await id("goal-path-growth").scrollIntoViewIfNeeded();

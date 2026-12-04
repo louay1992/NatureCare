@@ -1,14 +1,12 @@
-// «أهدافي» in NatureCare Plus. Working content leads: the level card with the living rank, how the level is computed
-// and the achievement garden (where a tier up blooms before its celebration, #140), then the compact introduction of
-// the personal goals to come (Intros.tsx), one row to her vouchers (they are used in «مكافآتي» › «قسائمي», the one place
-// to act on them), and the challenges with their vouchers and prize claims. Rendered straight inside the screen's tab
-// section, so the level card's position is measured against that section (the celebration scrolls it into view).
-// Her personal goals (goals/MyGoals) and her team's challenges (goals/TeamChallenges) take the introduction's place:
-// each reads its own part of the server and shows the introduction, or nothing, while its section is switched off.
+// «مكافآتي» › «مستواي» in NatureCare Plus (owner's brief 1.2: everything that works lives in «مكافآتي»; «أهدافي» is an
+// introduction page). The level card with the living rank, how the level is computed and the achievement garden (where
+// a tier up blooms before its celebration, #140), then the challenges with their vouchers (used in «قسائمي», beside this
+// section) and prize claims. Rendered straight inside «مكافآتي»'s section (after the points card and the sections row),
+// so the level card's position is measured against that section (the celebration scrolls it into view).
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import { ChevronLeft, Settings2, Sprout, Target, TicketPercent, Trophy } from "lucide-react-native";
-import { OfferTag, StatePanel } from "@naturecare/ui";
+import { ChevronLeft, Settings2, Target, TicketPercent, Trophy } from "lucide-react-native";
+import { StatePanel } from "@naturecare/ui";
 import { Button, Card, Txt } from "../../design/kit";
 import { formatQty, pointsUnit } from "../../design/format";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -22,16 +20,12 @@ import { AnimatedChevron, Collapsible, tabular } from "../storefront/ClubParts";
 import { clubLevel, goalClaimAction, maskMoney } from "../storefront/club";
 import type { GardenTier } from "../storefront/garden";
 import { goalProgress, programmeDay } from "../storefront/pointsHistory";
-import { expiryPhrase, goalVoucher, readyVouchersLine, sortedVouchers, usableStatus, voucherStatus, voucherValue } from "../storefront/vouchers";
-import { MyGoals } from "../goals/MyGoals";
-import { TeamChallenges } from "../goals/TeamChallenges";
+import { goalVoucher, voucherValue } from "../storefront/vouchers";
 import { Progress } from "./Progress";
 
-export type GoalsTabProps = {
+export type LevelSectionProps = {
   data: Programme; hasClub: boolean; rank: Rank | null; owner: string; now: number; hidden: boolean; busy: boolean; pending: boolean;
   gardenProgress: number; personalTarget: boolean;
-  /** Usable vouchers she has not seen yet: the vouchers row says «جديدة». */
-  fresh: ReadonlySet<string>;
   /** The tier owed a celebration: its plant blooms in the garden first. */
   owed: GardenTier | null;
   onCelebrate: (tier: GardenTier) => void;
@@ -43,14 +37,9 @@ export type GoalsTabProps = {
   onClaimGoal: (goal: Goal) => void;
   onTrack: () => void;
   onStore: () => void;
-  /** «أهدافي» and «تحديات فريقي» read the server again when this changes (the screen was refreshed). */
-  refreshKey: number;
-  /** A tier celebration or the notification centre owns the screen: goal scenes wait for it. */
-  quiet: boolean;
-  onOpenOrder?: (orderId: string) => void;
 };
 
-export function GoalsTab(p: GoalsTabProps) {
+export function LevelSection(p: LevelSectionProps) {
   const { data, hasClub, rank, now, busy } = p;
   const c = usePalette();
   const s = useStyles();
@@ -103,9 +92,6 @@ export function GoalsTab(p: GoalsTabProps) {
           </Card>
         </View>
       )}
-      <MyGoals owner={p.owner} hidden={p.hidden} now={now} refreshKey={p.refreshKey} quiet={p.quiet} onNewOrder={p.onNewOrder} onOpenOrder={p.onOpenOrder} />
-      <TeamChallenges owner={p.owner} hidden={p.hidden} now={now} refreshKey={p.refreshKey} quiet={p.quiet} />
-      <VouchersRow data={data} now={now} fresh={p.fresh} onOpen={p.onVouchers} />
       <Txt kind="heading" accessibilityRole="header">تحديات تصنع فرقاً</Txt>
       {!data.goals.length && (
         <StatePanel icon={<Target size={28} color={c.brand} strokeWidth={1.6} />} title="بانتظار تحديك القادم"
@@ -156,37 +142,7 @@ export function GoalsTab(p: GoalsTabProps) {
   );
 }
 
-/** One row to her vouchers: how many are ready and the nearest expiry, «جديدة» when one arrived since her last look.
- * The vouchers themselves (with their use) live in «مكافآتي» › «قسائمي». */
-function VouchersRow({ data, now, fresh, onOpen }: { data: Programme; now: number; fresh: ReadonlySet<string>; onOpen: () => void }) {
-  const c = usePalette();
-  const s = useStyles();
-  if (data.voucher_schema !== 1 || !(data.vouchers ?? []).length) return null;
-  const ready = sortedVouchers(data, now).filter((v) => usableStatus(voucherStatus(v, now)));
-  const newOnes = ready.filter((v) => fresh.has(v.id)).length;
-  const line = ready.length ? `${readyVouchersLine(ready.length, "")} · الأقرب ${expiryPhrase(ready[0], now)}` : "لا قسيمة جاهزة الآن · القسائم السابقة في قسائمي";
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`قسائمي: ${line}${newOnes ? "، فيها قسيمة جديدة" : ""}`} accessibilityHint="يفتح قسائمي في مكافآتي"
-      onPress={onOpen} testID="goals-vouchers-row">
-      {({ pressed }) => (
-        <View style={[s.vouchersRow, { backgroundColor: pressed ? c.surfaceAlt : c.surface }]}>
-          <View style={s.vouchersTile}><TicketPercent size={20} color={c.goldInk} strokeWidth={1.7} aria-hidden /></View>
-          <View style={s.flex}>
-            <Txt kind="small" style={{ fontFamily: "ArabicBold" }}>قسائمي</Txt>
-            <Txt kind="caption" tone="soft">{line}</Txt>
-          </View>
-          {newOnes > 0 && <OfferTag label="جديدة" tone="brand" icon={<Sprout size={12} color={c.brand} strokeWidth={2} aria-hidden />} />}
-          <ChevronLeft size={18} color={c.inkSoft} aria-hidden />
-        </View>
-      )}
-    </Pressable>
-  );
-}
-
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
-  vouchersRow: { ...rtlRow, gap: space.md, paddingHorizontal: space.md, paddingVertical: space.sm + 2, minHeight: touch + 16, borderRadius: corners.lg,
-    borderCurve: "continuous", borderWidth: 1, borderColor: c.line },
-  vouchersTile: { width: 40, height: 40, borderRadius: corners.md, borderCurve: "continuous", backgroundColor: c.goldSoft, alignItems: "center", justifyContent: "center" },
   row: { ...rtlRow, gap: space.sm, flexWrap: "wrap" },
   flex: { flex: 1, minWidth: 0 },
   iconButton: { width: touch, height: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.pill },

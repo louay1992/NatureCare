@@ -256,6 +256,27 @@ async function runIconsProductsReview({ page, shot, out }) {
   await button("تسجيل الدخول").click();
   await heading("أهلاً ليلى").waitFor();
   await patchStorage();
+  // The floating NatureCare Plus mark rests over the catalogue and lives on its own (a first-time introduction beside
+  // it, scenes between gaps). The classic proof compares pixels across the round trip, so the mark is set still through
+  // her own preference first (in «تفضيلات NatureCare Plus»), which also answers the introduction for good.
+  await tab("حسابي").click();
+  const later = page.getByTestId("portal-intro").getByRole("button", { name: "لاحقاً", exact: true });
+  if (await later.isVisible().catch(() => false)) await later.click();
+  await button("NatureCare Plus").click();
+  await tab("مستواي").click();
+  await button("تفضيلات NatureCare Plus").click();
+  await page.getByRole("radio", { name: "ثابتة", exact: true }).click();
+  await button("مراجعة التغييرات").click();
+  await button("اعتماد التفضيلات").click();
+  await heading("تفضيلات NatureCare Plus").waitFor({ state: "hidden" });
+  await button("رجوع").click();
+  await page.getByTestId("plus-mark").waitFor({ state: "detached" });
+  await page.getByTestId("portal-intro").waitFor({ state: "detached" });
+  // Then a fresh launch, as before the round trip's captures below: Plus opening and closing over the tab bar leaves its
+  // layers composited differently, which moves the edge pixels of the order button by a shade.
+  await page.reload();
+  await heading("أهلاً ليلى").waitFor();
+  await patchStorage();
   if (night) {
     await openAppearance();
     await page.getByRole("radio", { name: "ليلي", exact: true }).click();

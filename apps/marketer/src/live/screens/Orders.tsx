@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { usePortalInset } from "../plus/portal/PortalHost";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, UsersRound, XCircle } from "lucide-react-native";
@@ -125,6 +126,8 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   offline?: boolean;
   syncedAt?: number;
 }) {
+  // Room for the floating NatureCare Plus mark at rest, so it never covers the first or last row (plus/portal).
+  const inset = usePortalInset();
   const color = usePalette();
   const orderStyles = useOrderStyles();
   const [group, setGroup] = useState("all");
@@ -190,7 +193,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
       <Animated.View key={group} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={orderStyles.flex}>
         <FlashList data={list} extraData={holds} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brand} />}
-          contentContainerStyle={orderStyles.records}
+          contentContainerStyle={{ ...orderStyles.records, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom }}
           ListHeaderComponent={<>
             {outbox}
             {!!shownAt && <Txt kind="caption" tone={offline ? "warning" : "faint"} style={orderStyles.updated}>
