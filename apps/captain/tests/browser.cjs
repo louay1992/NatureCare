@@ -89,6 +89,9 @@ const http = require("node:http");
   let ops34 = null;
   // Door delivery and Sham Cash (20261202150000): off (not found) until its part of the journey.
   let payments = null;
+  // Investment wallet deposits the captain collects in cash (20261204100000, contract section 4): off (not found)
+  // until their part of the journey, so everything before and after runs as on a server without the section.
+  let invest = null;
   const ops34Names = /\/rpc\/(captain_operations|captain_pickups|captain_account_overview|captain_custody_log|captain_custody_entry|captain_issue_statement|captain_set_call_reminder|captain_cancel_followup|captain_snooze_followup|captain_postpone_order|captain_resume_order|captain_followup_outcome|captain_order_revisions|captain_ack_revision|captain_deliver_order|captain_request_decision|captain_seen_decision|captain_round_preview|captain_close_round|captain_rounds|captain_save_settings)$/;
   const now = () => new Date().toISOString(),
     id = "00000000-0000-0000-0000-000000000001";
@@ -385,6 +388,9 @@ const http = require("node:http");
           created_at: now(),
           read_by: readNotifications,
         },
+        // The server tells the captain about a wallet deposit request with the kind `invest_deposit` (no record id).
+        ...(invest ? [{ id: "n-invest", kind: "invest_deposit", level: "info", title: "طلب إيداع محفظة NC-DEP-31",
+          body: "استلام 200,000 ل.س من ريم العلي. لا يُضاف الرصيد قبل تأكيدك للاستلام.", created_at: now(), read_by: readNotifications }] : []),
       ];
     else if (p.endsWith("/captain_statement"))
       result = {
@@ -531,6 +537,64 @@ const http = require("node:http");
         result = { order_id: o.id, order_no: o.order_no, method: o.payment_method, status: o.payment_status, paid_at: o.paid_at || null, changed: name !== "captain_confirm_payment" };
       }
     }
+    else if (/\/rpc\/captain_(invest_deposits|confirm_invest_deposit|decline_invest_deposit)$/.test(p)) {
+      // The server's own rules (captain_invest_deposits, captain_confirm_invest_deposit, captain_decline_invest_deposit):
+      // his own cash requests only, at the revision he read; the wallet and his custody move by what he received, once;
+      // a repeated confirmation answers with the same receipt.
+      const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+      const refuse = (message, code = "P0001") => route.fulfill({ status: 400, contentType: "application/json", headers: cors, body: JSON.stringify({ code, message, details: null, hint: null }) });
+      if (!invest) return route.fulfill({ status: 404, contentType: "application/json", headers: cors, body: JSON.stringify({ code: "PGRST202", message: "Could not find the function" }) });
+      const v = invest, name = p.split("/").pop();
+      if (v.down) return route.abort("failed");
+      if (v.slow && name !== "captain_invest_deposits") await new Promise((r) => setTimeout(r, v.slow));
+      const labels = { pending: "بانتظار الاستلام", confirmed: "تم الاستلام", declined: "تعذّر الاستلام", cancelled: "أُلغي الطلب" };
+      const rowOf = (d) => ({ id: d.id, deposit_no: d.deposit_no, reference: "NC-DEP-" + d.deposit_no, status: d.status, status_label: labels[d.status], amount: d.amount, currency: "ل.س",
+        revision: d.revision, created_at: d.created_at, name: d.name, phone: d.phone, area: d.area, note: d.note ?? null, received: d.received ?? null,
+        difference_reason: d.difference_reason ?? null, custody_before: d.custody_before ?? null, custody_after: d.custody_after ?? null, confirmed_at: d.confirmed_at ?? null,
+        decline_reason: d.decline_reason ?? null, reversed: !!d.reversed });
+      const receiptOf = (d) => ({ id: d.id, deposit_no: d.deposit_no, reference: "NC-DEP-" + d.deposit_no, name: d.name, requested: d.amount, received: d.received, difference: d.received - d.amount,
+        difference_reason: d.difference_reason ?? null, currency: "ل.س", custody_before: d.custody_before, custody_after: d.custody_after, confirmed_at: d.confirmed_at });
+      const mine = v.rows.filter((d) => !d.moved);
+      if (name === "captain_invest_deposits") {
+        const open = (body.p_state ?? "open") === "open", off = body.p_offset || 0;
+        const shown = mine.filter((d) => (d.status === "pending") === open).sort((x, y) => (open ? y.deposit_no - x.deposit_no : (y.touched || 0) - (x.touched || 0)));
+        result = { custody: v.custody, currency: "ل.س", counts: { open: mine.filter((d) => d.status === "pending").length, done: mine.filter((d) => d.status !== "pending").length },
+          total: shown.length, offset: off, rows: shown.slice(off, off + 30).map(rowOf) };
+      } else {
+        const d = mine.find((x) => x.id === body.p_id);
+        if (!d) return refuse("طلب الإيداع غير موجود");
+        if (name === "captain_confirm_invest_deposit") {
+          if (d.status !== "confirmed") {
+            // What the console does meanwhile, once each: edits the request, cancels it, or moves it to another captain.
+            if (d.meanwhile === "edit") { d.meanwhile = null; d.revision++; d.amount = 180000; }
+            if (d.meanwhile === "cancel") { d.meanwhile = null; d.revision++; d.status = "cancelled"; d.touched = Date.now(); }
+            if (d.meanwhile === "move") { d.meanwhile = null; d.moved = true; return refuse("طلب الإيداع غير موجود"); }
+            if (d.status !== "pending" || d.revision !== body.p_revision) return refuse("تغيّر طلب الإيداع. حدّث القائمة.", "NC409");
+            // Cash in hand is recordable even while the section is switched off; more than requested never is.
+            const got = Number(body.p_received), why = String(body.p_reason ?? "").trim() || null;
+            if (!(got > 0)) return refuse("المبلغ غير صالح");
+            if (got > d.amount) return refuse("المبلغ المستلم أكبر من المطلوب في الطلب. الزيادة تحتاج طلب إيداع جديداً.");
+            if (got !== d.amount && !why) return refuse("اكتب سبب اختلاف المبلغ المستلم عن المطلوب");
+            Object.assign(d, { status: "confirmed", received: got, difference_reason: got !== d.amount ? why : null, custody_before: v.custody, custody_after: v.custody + got,
+              confirmed_at: now(), revision: d.revision + 1, touched: Date.now() });
+            v.custody += got; v.confirms++;
+            v.posted?.(d);
+            // The reply is lost after the server recorded the receipt; «offline» also loses the connection for the reads after it.
+            if (d.lose) { if (d.lose === "offline") v.down = true; d.lose = false; return route.abort("failed"); }
+          }
+          result = receiptOf(d);
+        } else {
+          if (d.status !== "declined") {
+            if (d.status !== "pending" || d.revision !== body.p_revision) return refuse("تغيّر طلب الإيداع. حدّث القائمة.", "NC409");
+            const why = String(body.p_reason ?? "").trim();
+            if (!why || why.length > 300) return refuse("اكتب سبب تعذّر الاستلام");
+            Object.assign(d, { status: "declined", decline_reason: why, revision: d.revision + 1, touched: Date.now() });
+            v.declines++;
+          }
+          result = rowOf(d);
+        }
+      }
+    }
     else if (ops34Names.test(p)) {
       const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
       if (!ops34) return route.fulfill({ status: 404, contentType: "application/json", headers: cors, body: JSON.stringify({ code: "PGRST202", message: "Could not find the function" }) });
@@ -566,8 +630,8 @@ const http = require("node:http");
       else if (name === "captain_custody_log") {
         const all = o.ledger, f = all.filter((r) => (!body.p_kind || r.kind === body.p_kind) && (!body.p_direction || (body.p_direction === "in" ? r.amount > 0 : r.amount < 0)));
         const tot = (list) => ({ count: list.length, in: list.filter((r) => r.amount > 0).reduce((n, r) => n + r.amount, 0), out: -list.filter((r) => r.amount < 0).reduce((n, r) => n + r.amount, 0), net: list.reduce((n, r) => n + r.amount, 0) });
-        result = { currency: "ل.س", from: body.p_from, to: body.p_to, as_of: now(), current: true, opening: 500000, closing: 350000, day: tot(all), filtered: tot(f), rows: body.p_desc ? f.slice().reverse() : f };
-      } else if (name === "captain_custody_entry") result = { ...o.ledger.find((r) => r.seq === body.p_seq), why: "انخفضت عهدتك 50,000 ل.س بعد تسليم طلب القبض رقم 4: صافي 48,000 للمسوّقة وأجرة 2,000 لك.", reference: "NC-C-" + body.p_seq, backfilled: false };
+        result = { currency: "ل.س", from: body.p_from, to: body.p_to, as_of: now(), current: true, opening: o.overview.opening, closing: o.overview.closing, day: tot(all), filtered: tot(f), rows: body.p_desc ? f.slice().reverse() : f };
+      } else if (name === "captain_custody_entry") { const e = o.ledger.find((r) => r.seq === body.p_seq); result = { ...e, why: e.why || "انخفضت عهدتك 50,000 ل.س بعد تسليم طلب القبض رقم 4: صافي 48,000 للمسوّقة وأجرة 2,000 لك.", reference: "NC-C-" + body.p_seq, backfilled: false }; }
       else if (name === "captain_issue_statement") result = { reference: "NC-ST-12", statement_no: 12, kind: body.p_kind, captain: "محمد التجريبي", captain_code: "captain1", from: body.p_from, to: body.p_to, currency: "ل.س", issued_at: now(), opening: 500000, closing: 350000, total_in: 100000, total_out: 250000, rows: o.ledger };
       else if (name === "captain_round_preview") result = o.round;
       else if (name === "captain_rounds") result = o.rounds || [];
@@ -2257,6 +2321,410 @@ const http = require("node:http");
     await page.getByTestId("pickup-filter-cancelled").click();
     await page.getByTestId("pickup-done-8").getByText("السبب: «المسوّقة طلبت الإلغاء هاتفياً»", { exact: true }).waitFor();
     await page.getByTestId("pickup-filter-all").click();
+    // ───── «إيداعات المحفظة» (investment section): cash the captain collects for an investor's wallet ─────
+    // The opposite of a pickup: cash ENTERS his custody, in full and once, when the server records what he received.
+    // A server without the section (every step so far): no way in anywhere, and nothing else changes.
+    await page.getByTestId("tab-home").click();
+    await page.getByTestId("dashboard-screen").waitFor();
+    assert.equal(await page.getByTestId("home-invest-deposits").count(), 0);
+    await page.getByTestId("tab-account").click();
+    await page.getByTestId("custody-card").waitFor();
+    assert.equal(await page.getByTestId("quick-invest-deposits").count(), 0);
+    assert.equal(await page.getByTestId("summary-invest").count(), 0);
+    assert.equal(await page.getByTestId("feed-kind-invest").count(), 0);
+    await page.getByTestId("open-hub").click();
+    await page.getByTestId("hub-screen").waitFor();
+    assert.equal(await page.getByTestId("hub-invest-deposits").count(), 0);
+    // The section is switched on. One deposit of two days ago was corrected by the administration this morning (its
+    // correction is the day's first ledger entry); seven requests wait: one taken as asked, one the console edits while
+    // he confirms and of which he then takes less, one whose answer is lost, one whose answer is lost with the
+    // connection, one he could not collect, one cancelled meanwhile and one moved to another captain.
+    const opsBeforeInvest = { ledger: ops34.ledger, overview: ops34.overview, round: ops34.round };
+    const depositRow = (no, name, amount, extra = {}) => ({ id: "dep-" + no, deposit_no: no, status: "pending", amount, revision: 1, created_at: daysAgo(0.01 * (40 - no)), name, phone: "09330000" + no, area: "المزة", ...extra });
+    ops34.ledger = [{ seq: 10, at: now(), kind: "invest_deposit_reversal", title: "تصحيح إيداع محفظة", amount: -120000, currency: "ل.س", direction: "out", before: 620000, after: 500000, source: "live", status: "posted",
+      invest_deposit_id: "dep-20", deposit_no: 20, party: "دانا الخطيب", why: "تغيّرت عهدتك -120,000 ل.س: تصحيح إيداع محفظة NC-DEP-20." }, ...ops34.ledger];
+    ops34.overview = { ...ops34.overview, opening: 620000, flow: { count: 4, in: 100000, out: 370000, net: -270000 }, invest_deposits: { count: 0, total: -120000 }, recent: ops34.ledger.slice().reverse() };
+    ops34.round = { ...ops34.round, money: { ...ops34.round.money, opening: 620000, invest_deposits: -120000 } };
+    invest = {
+      custody: 350000, confirms: 0, declines: 0, down: false,
+      rows: [
+        depositRow(31, "ريم العلي", 200000, { phone: "0933123456", note: "بعد الخامسة مساءً" }),
+        depositRow(32, "هبة عمر", 150000, { revision: 2, area: "كفرسوسة", meanwhile: "edit" }),
+        depositRow(33, "سلمى خليل", 100000, { lose: true }),
+        depositRow(34, "رنا يوسف", 75000, { area: "الميدان" }),
+        depositRow(35, "ميس حداد", 60000, { meanwhile: "cancel" }),
+        depositRow(36, "لينا سعيد", 90000, { meanwhile: "move" }),
+        depositRow(37, "نور الشامي", 50000, { lose: "offline" }),
+        { ...depositRow(20, "دانا الخطيب", 120000), status: "confirmed", revision: 3, received: 120000, custody_before: 100000, custody_after: 220000, confirmed_at: daysAgo(2), reversed: true, touched: 1 },
+      ],
+      // A confirmed deposit is posted to his custody ledger, the period's overview and the open round.
+      posted(d) {
+        const seq = ops34.ledger.reduce((n, r) => Math.max(n, r.seq), 0) + 1, o = ops34.overview;
+        ops34.ledger = [...ops34.ledger, { seq, at: now(), kind: "invest_deposit", title: "استلام إيداع محفظة", amount: d.received, currency: "ل.س", direction: "in", before: d.custody_before, after: d.custody_after,
+          source: "live", status: "posted", invest_deposit_id: d.id, deposit_no: d.deposit_no, party: d.name,
+          why: "تغيّرت عهدتك +" + d.received.toLocaleString("en-US") + " ل.س: إيداع محفظة NC-DEP-" + d.deposit_no + " · " + d.name + "." }];
+        ops34.overview = { ...o, balance: d.custody_after, closing: d.custody_after, peer_available: o.peer_available + d.received,
+          flow: { count: o.flow.count + 1, in: o.flow.in + d.received, out: o.flow.out, net: o.flow.net + d.received },
+          invest_deposits: { count: o.invest_deposits.count + 1, total: o.invest_deposits.total + d.received }, recent: ops34.ledger.slice().reverse() };
+        ops34.round = { ...ops34.round, last_seq: seq, money: { ...ops34.round.money, invest_deposits: ops34.round.money.invest_deposits + d.received, closing: d.custody_after } };
+      },
+    };
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    // References and signed amounts are wrapped in direction isolates on screen; the comparisons read the plain text.
+    const inorm = (v) => norm(v).replace(/[\u2066-\u2069\u202a-\u202e]/g, "");
+    const invCalls = (fn, dep) => calls.filter((c) => c.path.endsWith("/" + fn) && (!dep || c.body.p_id === dep));
+    // The ways in: «متجرك», «اليوم» while something waits, the financial centre, and its notification.
+    await page.getByTestId("hub-invest-deposits").waitFor();
+    assert.match(inorm(await page.getByTestId("hub-invest-deposits").innerText()), /إيداعات المحفظة/);
+    await page.getByTestId("tab-home").click();
+    const homeInvest = page.getByTestId("home-invest-deposits");
+    await homeInvest.waitFor();
+    assert.equal(await homeInvest.getAttribute("aria-label"), "إيداعات محفظة بانتظار استلامك (7)");
+    await homeInvest.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, "invest-home-card.png") });
+    await homeInvest.click();
+    const inv = page.getByTestId("invest-deposits-screen"), invSheet = page.getByTestId("invest-sheet");
+    const invFab = async () => inorm(await page.getByTestId("custody-fab").getAttribute("aria-label"));
+    const invText = async (scope, id) => inorm(await scope.getByTestId(id).innerText()).replace(/\n/g, " · ");
+    await inv.getByRole("heading", { name: "إيداعات المحفظة", exact: true }).waitFor();
+    await inv.getByRole("button", { name: "رجوع إلى اليوم", exact: true }).waitFor();
+    await inv.getByTestId("invest-task-31").waitFor();
+    assert.equal(await invText(inv, "invest-open-count"), "7", "the server's count");
+    assert.equal(await invText(inv, "invest-status"), "المطلوب استلامه · 725,000 ل.س");
+    assert.deepEqual(await inv.locator('[data-testid^="invest-task-"]').evaluateAll((els) => els.map((e) => e.dataset.testid)),
+      [37, 36, 35, 34, 33, 32, 31].map((n) => "invest-task-" + n), "the newest request first");
+    assert.equal(await invFab(), "عهدتك الآن 350,000 ل.س، افتح حسابي");
+    // The card says who, where and how much, and its action is «استلام» (a pickup's is «تسليم»): no fee, no «−».
+    const invCard = inorm(await inv.getByTestId("invest-task-31").innerText());
+    assert.match(invCard, /بانتظار الاستلام[\s\S]*ريم العلي[\s\S]*NC-DEP-31 · المزة[\s\S]*المطلوب استلامه[\s\S]*200,000 ل\.س[\s\S]*استلام الإيداع/);
+    assert.doesNotMatch(invCard, /تسليم|أجرة|صافي|−/);
+    await inv.getByRole("button", { name: "اتصال بـريم العلي", exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "invest-list.png") });
+    // Equal amount: the requested amount is already the received one; the note says what the confirmation does.
+    await inv.getByTestId("invest-collect-31").click();
+    await invSheet.getByText(/NC-DEP-31/).first().waitFor();
+    assert.equal(await invText(invSheet, "invest-requested"), "200,000 ل.س");
+    assert.equal(await invSheet.getByTestId("invest-received-input").inputValue(), "200,000");
+    await invSheet.getByTestId("invest-match").getByText("مطابق للمبلغ المطلوب", { exact: true }).waitFor();
+    assert.match(await invText(invSheet, "invest-effect-note"), /عند التأكيد يُضاف 200,000 ل\.س إلى محفظتها، وتزيد عهدتك للشركة بالمبلغ نفسه\.[\s\S]*يُسجَّل المبلغ كاملاً: لا أجرة لك ولا خصم منها\./);
+    assert.equal(await invText(invSheet, "invest-hint"), "يُسجَّل استلام 200,000 ل.س بعد أن تعدّها بيدك.");
+    await invSheet.getByText("«بعد الخامسة مساءً»", { exact: true }).waitFor();
+    // The control names its own action («استلام الإيداع»), never the pickup's «تسليم».
+    const invHold = invSheet.getByTestId("invest-confirm");
+    await invHold.getByText("اضغط مطوّلًا لاستلام الإيداع", { exact: true }).waitFor();
+    assert.equal(await invHold.getAttribute("aria-label"), "تأكيد استلام الإيداع بالضغط المطوّل");
+    assert.doesNotMatch(inorm(await invSheet.innerText()), /تسليم/, "nothing in the deposit's sheet reads as a pickup delivery");
+    await page.screenshot({ path: path.join(out, "invest-review.png") });
+    await invHold.click({ delay: 300 });
+    assert.equal(invest.confirms, 0, "a short press records nothing");
+    assert.equal(invCalls("captain_confirm_invest_deposit").length, 0);
+    await invHold.click({ delay: 3200 });
+    // Success only after the server's receipt: requested, received, no difference, custody before and after.
+    const invReceipt = invSheet.getByTestId("invest-receipt");
+    await invReceipt.waitFor();
+    await invSheet.getByText("وصل استلام إيداع", { exact: true }).waitFor();
+    assert.equal(invest.confirms, 1);
+    assert.deepEqual(invCalls("captain_confirm_invest_deposit").at(-1).body, { p_id: "dep-31", p_revision: 1, p_received: 200000, p_reason: null });
+    assert.equal(await invText(invReceipt, "invest-receipt-received"), "+200,000 ل.س");
+    assert.equal(await invText(invReceipt, "invest-receipt-requested"), "200,000 ل.س");
+    assert.equal(await invText(invReceipt, "invest-receipt-difference"), "مطابق للمبلغ المطلوب");
+    assert.equal(await invText(invReceipt, "invest-receipt-before"), "350,000 ل.س");
+    assert.equal(await invText(invReceipt, "invest-receipt-after"), "550,000 ل.س");
+    await invReceipt.getByText("زادت عهدتك 200,000 ل.س", { exact: true }).waitFor();
+    assert.equal(await invText(invReceipt, "invest-stamp"), "تم الاستلام");
+    assert.equal(await invReceipt.getByTestId("invest-receipt-reason").count(), 0);
+    await invSheet.getByTestId("invest-share").waitFor();
+    await page.screenshot({ path: path.join(out, "invest-receipt.png") });
+    await invSheet.getByTestId("invest-done").click();
+    await invSheet.waitFor({ state: "detached" });
+    // Back on the list: the card left, the custody counter is the server's «after» under a green «+», counts follow.
+    await page.getByTestId("custody-gain").waitFor();
+    assert.equal(await invText(page, "custody-gain"), "+200,000 ل.س");
+    assert.equal(await invFab(), "عهدتك الآن 550,000 ل.س، افتح حسابي");
+    assert.equal(await inv.getByTestId("invest-task-31").count(), 0, "the received deposit leaves the waiting list");
+    assert.equal(await page.getByTestId("invest-flyer").count(), 0, "with reduced motion nothing flies");
+    assert.equal(await invText(inv, "invest-open-count"), "6");
+    assert.equal(await invText(inv, "invest-status"), "المطلوب استلامه · 525,000 ل.س");
+    await page.screenshot({ path: path.join(out, "invest-custody-up.png") });
+    await page.getByTestId("custody-gain").waitFor({ state: "detached" });
+    // «المنتهية»: the receipt stays, with what was received and how it moved his custody (before ← after).
+    await inv.getByRole("tab", { name: /^المنتهية/ }).click();
+    await inv.getByTestId("invest-done-31").waitFor();
+    assert.match(inorm(await inv.getByTestId("invest-done-31").innerText()), /ريم العلي[\s\S]*\+200,000 ل\.س[\s\S]*NC-DEP-31 · تم الاستلام/);
+    assert.equal(await invText(inv, "invest-done-custody-31"), "العهدة 350,000 ل.س ← 550,000 ل.س");
+    // A deposit the administration corrected later stays in the list and says so, on the row and on its receipt.
+    assert.match(inorm(await inv.getByTestId("invest-done-20").innerText()), /دانا الخطيب[\s\S]*صحّحته الإدارة/);
+    assert.equal(await invText(inv, "invest-done-reversed-20"), "صحّحته الإدارة بعد التسجيل: خرج المبلغ من عهدتك بقيد «تصحيح إيداع محفظة».");
+    assert.equal(await invText(inv, "invest-done-custody-20"), "عند الاستلام: العهدة 100,000 ل.س ← 220,000 ل.س");
+    await page.screenshot({ path: path.join(out, "invest-done-list.png") });
+    await inv.getByTestId("invest-done-20").click();
+    await invSheet.getByTestId("invest-receipt-reversed").getByText("صحّحت الإدارة هذا الإيداع بعد تسجيله", { exact: true }).waitFor();
+    assert.equal(await invText(invSheet, "invest-stamp"), "مُصحَّح");
+    assert.equal(await invText(invSheet, "invest-receipt-received"), "120,000 ل.س", "a corrected amount carries no «+»");
+    await page.screenshot({ path: path.join(out, "invest-receipt-reversed.png") });
+    await invSheet.getByRole("button", { name: "رجوع", exact: true }).click();
+    await invSheet.waitFor({ state: "detached" });
+    // A receipt opened again plays nothing: the counter does not move a second time.
+    await inv.getByTestId("invest-done-31").click();
+    await invSheet.getByTestId("invest-receipt").waitFor();
+    assert.equal(await invText(invSheet, "invest-receipt-after"), "550,000 ل.س");
+    await invSheet.getByRole("button", { name: "رجوع", exact: true }).click();
+    await invSheet.waitFor({ state: "detached" });
+    assert.equal(await page.getByTestId("custody-gain").count(), 0);
+    assert.equal(await invFab(), "عهدتك الآن 550,000 ل.س، افتح حسابي");
+    await inv.getByRole("tab", { name: /^بانتظار الاستلام/ }).click();
+    // The console edits the request while he confirms: refused (NC409), nothing recorded, the new amount shown and
+    // marked, and the confirm comes back only after «راجعت التعديل».
+    await inv.getByTestId("invest-collect-32").click();
+    assert.equal(await invText(invSheet, "invest-requested"), "150,000 ل.س");
+    await invHold.click({ delay: 3200 });
+    await invSheet.getByTestId("invest-refusal").getByText("تغيّر طلب الإيداع", { exact: true }).waitFor();
+    assert.equal(await invText(invSheet, "invest-changed-fields"), "تغيّر: المبلغ المطلوب");
+    assert.equal(await invText(invSheet, "invest-requested"), "180,000 ل.س");
+    assert.equal(await invSheet.getByTestId("invest-received-input").inputValue(), "180,000", "the received amount follows the new request");
+    await invSheet.getByText("عُدّل", { exact: true }).waitFor();
+    assert.equal(invest.confirms, 1, "a stale confirmation records nothing");
+    assert.equal(await invSheet.getByTestId("invest-receipt").count(), 0);
+    assert.equal(await invHold.count(), 0, "confirming again waits until he has reviewed the change");
+    assert.equal(await invFab(), "عهدتك الآن 550,000 ل.س، افتح حسابي");
+    await page.screenshot({ path: path.join(out, "invest-stale.png") });
+    await invSheet.getByTestId("invest-reviewed").click();
+    await invSheet.getByTestId("invest-refusal").waitFor({ state: "detached" });
+    await invHold.waitFor();
+    // The amount he actually received: checked as he types, and a difference is named in words and needs its reason.
+    const invInput = invSheet.getByTestId("invest-received-input");
+    await invInput.fill("0");
+    assert.match(await invText(invSheet, "invest-amount-error"), /لا يُسجَّل إيداع بمبلغ صفر/);
+    assert.equal(await invHold.getAttribute("aria-disabled"), "true");
+    await invInput.fill("12x");
+    assert.match(await invText(invSheet, "invest-amount-error"), /اكتب المبلغ بالأرقام/);
+    // More than was asked is refused before it is sent (the server refuses it too): the field says why and what to do.
+    await invInput.fill("190000");
+    assert.match(await invText(invSheet, "invest-amount-error"), /^المبلغ أكبر من المطلوب في الطلب\. استلم المطلوب فقط؛ الزيادة تحتاج طلب إيداع جديداً من صاحبتها\./);
+    assert.equal(await invHold.getAttribute("aria-disabled"), "true");
+    assert.equal(await invText(invSheet, "invest-hint"), "صحّح المبلغ المستلم ليُفعَّل التأكيد.");
+    await invSheet.getByTestId("invest-reset-more").click();
+    assert.equal(await invInput.inputValue(), "180,000");
+    await invInput.fill("175000");
+    await invSheet.getByTestId("invest-reset-amount").click();
+    assert.equal(await invInput.inputValue(), "180,000");
+    await invSheet.getByTestId("invest-match").waitFor();
+    await invInput.fill("١٧٠٠٠٠");
+    assert.equal(await invText(invSheet, "invest-difference-words"), "أقل من المطلوب بـ 10,000 ل.س", "Arabic digits are read as money");
+    await invSheet.getByTestId("invest-difference").getByText("يُضاف إلى محفظتها ما استلمته فعلاً: 170,000 ل.س.", { exact: false }).waitFor();
+    assert.equal(await invText(invSheet, "invest-hint"), "اكتب سبب الفرق بين المطلوب والمستلم.");
+    assert.equal(await invHold.getAttribute("aria-disabled"), "true", "a difference cannot be confirmed without its reason");
+    await invSheet.getByTestId("invest-difference-reason").fill("دفعت 170 ألفاً وتكمل الباقي لاحقاً");
+    assert.equal(await invText(invSheet, "invest-hint"), "يُسجَّل ما استلمته بعد العدّ: 170,000 ل.س (أقل من المطلوب).");
+    assert.match(await invText(invSheet, "invest-effect-note"), /عند التأكيد يُضاف 170,000 ل\.س إلى محفظتها/);
+    await page.screenshot({ path: path.join(out, "invest-difference.png") });
+    await invHold.click({ delay: 3200 });
+    await invReceipt.waitFor();
+    assert.equal(invest.confirms, 2);
+    assert.deepEqual(invCalls("captain_confirm_invest_deposit").at(-1).body, { p_id: "dep-32", p_revision: 3, p_received: 170000, p_reason: "دفعت 170 ألفاً وتكمل الباقي لاحقاً" },
+      "confirmed at the revision he reviewed, with what he received and why it differs");
+    assert.equal(await invText(invReceipt, "invest-receipt-requested"), "180,000 ل.س");
+    assert.equal(await invText(invReceipt, "invest-receipt-received"), "+170,000 ل.س");
+    assert.equal(await invText(invReceipt, "invest-receipt-difference"), "أقل من المطلوب بـ 10,000 ل.س");
+    assert.equal(await invText(invReceipt, "invest-receipt-reason"), "«دفعت 170 ألفاً وتكمل الباقي لاحقاً»");
+    assert.equal(await invText(invReceipt, "invest-receipt-before"), "550,000 ل.س");
+    assert.equal(await invText(invReceipt, "invest-receipt-after"), "720,000 ل.س");
+    await page.screenshot({ path: path.join(out, "invest-receipt-difference.png") });
+    await invSheet.getByTestId("invest-done").click();
+    await invSheet.waitFor({ state: "detached" });
+    assert.equal(await invText(page, "custody-gain"), "+170,000 ل.س", "custody rises by what was received, not by what was asked");
+    assert.equal(await invFab(), "عهدتك الآن 720,000 ل.س، افتح حسابي");
+    await page.getByTestId("custody-gain").waitFor({ state: "detached" });
+    // «تعذّر الاستلام»: a reason is required; it moves no money and the request leaves with its reason.
+    await inv.getByTestId("invest-collect-34").click();
+    await invSheet.getByTestId("invest-decline").click();
+    await invSheet.getByTestId("invest-decline-step").waitFor();
+    assert.equal(await invText(invSheet, "invest-decline-hint"), "اكتب سبب تعذّر الاستلام.");
+    assert.equal(await invSheet.getByTestId("invest-decline-confirm").getAttribute("aria-disabled"), "true");
+    await invSheet.getByTestId("invest-decline-back").click();
+    await invHold.waitFor();
+    await invSheet.getByTestId("invest-decline").click();
+    await invSheet.getByRole("radio", { name: "لم تردّ على الاتصال", exact: true }).click();
+    assert.equal(await invText(invSheet, "invest-decline-hint"), "لن يتغيّر أي رصيد.");
+    await page.screenshot({ path: path.join(out, "invest-decline.png") });
+    await invSheet.getByTestId("invest-decline-confirm").click();
+    await invSheet.getByTestId("invest-declined").getByText("سُجّل تعذّر الاستلام", { exact: true }).waitFor();
+    await invSheet.getByTestId("invest-declined").getByText("السبب: «لم تردّ على الاتصال»", { exact: true }).waitFor();
+    await invSheet.getByTestId("invest-declined").getByText(/لم يُستلم أي مبلغ: لم تتغيّر عهدتك ولا محفظتها\./).waitFor();
+    assert.equal(invest.declines, 1);
+    assert.deepEqual(invCalls("captain_decline_invest_deposit").at(-1).body, { p_id: "dep-34", p_revision: 1, p_reason: "لم تردّ على الاتصال" });
+    await page.screenshot({ path: path.join(out, "invest-declined.png") });
+    await invSheet.getByTestId("invest-done").click();
+    await invSheet.waitFor({ state: "detached" });
+    assert.equal(await inv.getByTestId("invest-task-34").count(), 0);
+    assert.equal(await page.getByTestId("custody-gain").count(), 0, "a decline moves no money");
+    assert.equal(await invFab(), "عهدتك الآن 720,000 ل.س، افتح حسابي");
+    assert.equal(invest.confirms, 2);
+    // The answer is lost after the server recorded the receipt: the app reads the server again and shows its receipt.
+    await inv.getByTestId("invest-collect-33").click();
+    await invHold.click({ delay: 3200 });
+    await invReceipt.waitFor();
+    assert.equal(invest.confirms, 3);
+    assert.equal(invCalls("captain_confirm_invest_deposit", "dep-33").length, 1, "recorded once");
+    assert.equal(await invText(invReceipt, "invest-receipt-before"), "720,000 ل.س");
+    assert.equal(await invText(invReceipt, "invest-receipt-after"), "820,000 ل.س");
+    await invSheet.getByTestId("invest-done").click();
+    await invSheet.waitFor({ state: "detached" });
+    assert.equal(await invFab(), "عهدتك الآن 820,000 ل.س، افتح حسابي");
+    // The answer is lost and so is the connection: no success is shown, the form is locked on what was sent, and
+    // «إعادة المحاولة» repeats the same call; the server answers with the one receipt it kept.
+    await inv.getByTestId("invest-collect-37").click();
+    await invHold.click({ delay: 3200 });
+    await invSheet.getByTestId("invest-refusal").getByText("لم يصل ردّ الخادم", { exact: true }).waitFor();
+    await invSheet.getByTestId("invest-refusal").getByText(/لن يُسجَّل الإيداع مرتين ولن تزيد عهدتك مرتين/).waitFor();
+    assert.equal(await invSheet.getByTestId("invest-receipt").count(), 0, "no success without the server's answer");
+    assert.equal(await invInput.isEditable(), false, "what was sent stays as it was sent");
+    assert.equal(await invHold.count(), 0);
+    assert.equal(await invSheet.getByTestId("invest-decline").count(), 0, "an unknown outcome is not declined");
+    assert.equal(await invFab(), "عهدتك الآن 820,000 ل.س، افتح حسابي");
+    await page.screenshot({ path: path.join(out, "invest-lost-reply.png") });
+    invest.down = false;
+    // The resend names the amount it sends again. While it waits for the server he cannot leave the screen (the bar
+    // stays in reach beside the sheet): the receipt must be seen where he asked for it.
+    assert.match(await invText(invSheet, "invest-retry"), /^إعادة إرسال [\d,]+ ل\.س$/);
+    invest.slow = 1500;
+    await invSheet.getByTestId("invest-retry").click();
+    await page.getByTestId("tab-home").click({ timeout: 1000, force: true }).catch(() => {});
+    assert.equal(await inv.count(), 1, "leaving is held while the confirmation is on its way");
+    invest.slow = 0;
+    await invReceipt.waitFor();
+    assert.equal(invest.confirms, 4, "the retry recorded nothing new");
+    const invRepeats = invCalls("captain_confirm_invest_deposit", "dep-37").map((c) => c.body);
+    assert.equal(invRepeats.length, 2);
+    assert.deepEqual(invRepeats[1], invRepeats[0], "the same call is repeated");
+    assert.equal(await invText(invReceipt, "invest-receipt-before"), "820,000 ل.س");
+    assert.equal(await invText(invReceipt, "invest-receipt-after"), "870,000 ل.س");
+    await invSheet.getByTestId("invest-done").click();
+    await invSheet.waitFor({ state: "detached" });
+    assert.equal(await invFab(), "عهدتك الآن 870,000 ل.س، افتح حسابي");
+    // Cancelled before his confirmation arrived: refused, nothing recorded, and he is told not to take the cash.
+    await inv.getByTestId("invest-collect-35").click();
+    await invHold.click({ delay: 3200 });
+    await invSheet.getByTestId("invest-refusal").getByText("أُلغي طلب الإيداع", { exact: true }).waitFor();
+    await invSheet.getByTestId("invest-refusal").getByText(/لا تستلم المبلغ/).waitFor();
+    await invSheet.getByTestId("invest-cancelled-note").waitFor();
+    assert.equal(await invHold.count(), 0, "no confirmation for a cancelled request");
+    assert.equal(await invSheet.getByTestId("invest-received-input").count(), 0);
+    assert.equal(invest.confirms, 4);
+    await page.screenshot({ path: path.join(out, "invest-cancelled.png") });
+    await invSheet.getByTestId("invest-refusal-back").click();
+    await invSheet.waitFor({ state: "detached" });
+    assert.equal(await inv.getByTestId("invest-task-35").count(), 0);
+    // Moved to another captain (the server answers «طلب الإيداع غير موجود»): the lists decide; it is no longer his.
+    await inv.getByTestId("invest-collect-36").click();
+    await invHold.click({ delay: 3200 });
+    await invSheet.getByTestId("invest-refusal").getByText("لم يعد هذا الطلب معك", { exact: true }).waitFor();
+    assert.equal(await invHold.count(), 0);
+    assert.equal(await invInput.isEditable(), false);
+    assert.equal(invest.confirms, 4);
+    await invSheet.getByTestId("invest-refusal-back").click();
+    await invSheet.waitFor({ state: "detached" });
+    // Nothing waits any more: an honest empty state; the counter keeps the server's figure.
+    await inv.getByTestId("invest-empty").getByText("لا إيداعات بانتظارك الآن", { exact: true }).waitFor();
+    assert.equal(await invText(inv, "invest-open-count"), "0");
+    assert.equal(await invText(inv, "invest-status"), "لا نقد بانتظار استلامك");
+    assert.equal(await invFab(), "عهدتك الآن 870,000 ل.س، افتح حسابي");
+    await page.screenshot({ path: path.join(out, "invest-empty.png") });
+    // A refresh that fails says so in the summary's status line with the last good update; nothing below moves.
+    await inv.getByRole("tab", { name: /^المنتهية/ }).click();
+    await inv.getByTestId("invest-done-35").waitFor();
+    assert.deepEqual(await inv.locator('[data-testid^="invest-done-"]').evaluateAll((els) => els.map((e) => e.dataset.testid).filter((t) => /^invest-done-\d+$/.test(t))),
+      [35, 37, 33, 34, 32, 31, 20].map((n) => "invest-done-" + n), "the last finished first");
+    assert.match(inorm(await inv.getByTestId("invest-done-32").innerText()), /أقل من المطلوب بـ 10,000 ل\.س · «دفعت 170 ألفاً وتكمل الباقي لاحقاً»/);
+    assert.equal(await invText(inv, "invest-done-custody-32"), "العهدة 550,000 ل.س ← 720,000 ل.س");
+    assert.match(inorm(await inv.getByTestId("invest-done-34").innerText()), /تعذّر الاستلام[\s\S]*السبب: «لم تردّ على الاتصال»[\s\S]*لم يُستلم مبلغ ولم تتغيّر عهدتك\./);
+    assert.match(inorm(await inv.getByTestId("invest-done-35").innerText()), /أُلغي الطلب[\s\S]*لم يُستلم مبلغ ولم تتغيّر عهدتك\./);
+    const invTabsY = async () => (await inv.getByRole("tablist").boundingBox()).y;
+    const invTabsBefore = await invTabsY();
+    invest.down = true;
+    await inv.getByTestId("invest-refresh").click();
+    await inv.getByTestId("invest-refresh-error").getByText(/^لا اتصال: لم تُحدَّث\s+آخر تحديث /).waitFor();
+    assert.equal(await invTabsY(), invTabsBefore, "the failure does not push the list");
+    await inv.getByTestId("invest-done-31").waitFor();
+    await page.screenshot({ path: path.join(out, "invest-refresh-failed.png") });
+    invest.down = false;
+    await inv.getByRole("button", { name: "إعادة محاولة التحديث", exact: true }).click();
+    await inv.getByTestId("invest-refresh-error").waitFor({ state: "detached" });
+    // The counter leads to «حسابي»: the deposits are in the period's summary, the waterfall and the ledger.
+    await page.getByTestId("custody-fab").click();
+    await page.getByTestId("custody-card").getByLabel(/870,000/).first().waitFor();
+    await page.getByTestId("quick-invest-deposits").waitFor();
+    assert.equal(inorm(await page.getByTestId("summary-invest").getAttribute("aria-label")), "إيداعات المحفظة المستلمة: 400,000 ل.س. 4 إيداع · صافي ما دخل عهدتك منها");
+    await page.getByTestId("how-formed").click();
+    assert.match(inorm(await page.getByTestId("how-waterfall").innerText()), /\+ استلام إيداعات المحفظة[\s\S]*400,000 ل\.س/);
+    await page.getByTestId("how-balanced").waitFor();
+    await page.screenshot({ path: path.join(out, "invest-finance-how.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByTestId("how-waterfall").waitFor({ state: "detached" });
+    await page.getByTestId("feed-kind-invest").click();
+    await page.getByTestId("feed-row-14").waitFor();
+    await page.getByTestId("feed-row-10").waitFor();
+    assert.equal(await page.getByTestId("feed-row-12").count(), 0, "«إيداعات» lists the deposits and their corrections only");
+    await page.getByTestId("feed-kind-invest").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, "invest-finance-feed.png") });
+    await page.getByTestId("feed-kind-all").click();
+    // The summary line opens the ledger on the deposits: each row with the custody before and after, and its receipt.
+    await page.getByTestId("summary-invest").click();
+    await page.getByTestId("ledger-row-14").waitFor();
+    assert.equal(invCalls("captain_custody_log").at(-1).body.p_kind, "invest_deposit");
+    const invLedgerRow = inorm(await page.getByTestId("ledger-row-14").innerText());
+    assert.match(invLedgerRow, /استلام إيداع محفظة · ريم العلي[\s\S]*إيداع #31[\s\S]*زيادة العهدة[\s\S]*\+200,000 ل\.س[\s\S]*قبل 350,000 ل\.س[\s\S]*بعد 550,000 ل\.س/);
+    assert.equal(await page.getByTestId("ledger-row-12").count(), 0);
+    await page.getByTestId("ledger-row-17").waitFor();
+    await page.screenshot({ path: path.join(out, "invest-ledger.png") });
+    await page.getByTestId("ledger-row-14").click();
+    await page.getByTestId("entry-receipt").getByText("NC-DEP-31", { exact: true }).waitFor();
+    await page.getByTestId("entry-receipt").getByText(/إيداع محفظة NC-DEP-31 · ريم العلي/).waitFor();
+    await page.screenshot({ path: path.join(out, "invest-ledger-receipt.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByTestId("entry-receipt").waitFor({ state: "detached" });
+    // «كل الأنواع» also shows the administration's correction as an entry that took the amount out again.
+    await page.getByTestId("ledger-screen").getByRole("radio", { name: "كل الأنواع", exact: true }).click();
+    await page.getByTestId("ledger-row-10").waitFor();
+    assert.match(inorm(await page.getByTestId("ledger-row-10").innerText()), /تصحيح إيداع محفظة · دانا الخطيب[\s\S]*إيداع #20[\s\S]*نقص العهدة[\s\S]*−120,000 ل\.س/);
+    await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+    // The round's money lists the deposits (net of the correction) and still adds up to what he owes.
+    await page.getByTestId("close-round").click();
+    await page.getByTestId("round-closing").waitFor();
+    assert.match(inorm(await page.getByTestId("round-money").innerText()), /\+ إيداعات المحفظة المستلمة\s*400,000 ل\.س/);
+    assert.equal(await invText(page, "round-closing"), "870,000 ل.س");
+    await page.getByTestId("round-money").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, "invest-round.png") });
+    await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+    // Its notification has its own category and leads to the screen; «رجوع» then names where he came from.
+    await page.getByTestId("notifications-button").click();
+    const invPanel = page.getByTestId("sheet-panel");
+    await invPanel.getByRole("button", { name: "إيداعات", exact: true }).click();
+    await invPanel.getByRole("button", { name: "طلب إيداع محفظة NC-DEP-31", exact: true }).click();
+    await page.screenshot({ path: path.join(out, "invest-notification.png") });
+    await invPanel.getByRole("button", { name: "عرض إيداعات المحفظة", exact: true }).click();
+    await inv.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+    await page.getByTestId("custody-card").waitFor();
+    await page.getByTestId("quick-invest-deposits").click();
+    await inv.getByTestId("invest-empty").waitFor();
+    await inv.getByTestId("invest-back").click();
+    await page.getByTestId("custody-card").waitFor();
+    // Nothing waits now: the «اليوم» card is gone, the other ways in stay (the finished deposits and receipts remain).
+    await page.getByTestId("tab-home").click();
+    await page.getByTestId("dashboard-screen").waitFor();
+    assert.equal(await page.getByTestId("home-invest-deposits").count(), 0);
+    // An older server again (or the section switched off for good): every way in disappears, nothing else changes.
+    invest = null;
+    Object.assign(ops34, opsBeforeInvest);
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await page.getByTestId("tab-account").click();
+    await page.getByTestId("custody-card").getByLabel(/350,000/).first().waitFor();
+    assert.equal(await page.getByTestId("quick-invest-deposits").count(), 0);
+    assert.equal(await page.getByTestId("summary-invest").count(), 0);
+    await page.getByTestId("open-hub").click();
+    await page.getByTestId("hub-screen").waitFor();
+    assert.equal(await page.getByTestId("hub-invest-deposits").count(), 0);
+    assert.equal(errors.length, 0, errors.join("\n"));
     // 3.5.5 (#91): a purchase paid from the buyer's balance arrives in delivery.
     const personal = { ...base, id: "00000000-0000-0000-0000-0000000000a1", order_no: 1401, status: "in_delivery", order_source: "personal_wallet",
       customer_name: "مستلمة الرصيد", note: null, total: 67000, items_total: 60000, delivery_fee: 7000, fulfillment_warehouse_id: "w1",
@@ -2549,7 +3017,7 @@ const http = require("node:http");
     assert.equal(appReports[0].p_platform, "web");
     assert.ok(appReports[0].p_code > 0 && typeof appReports[0].p_version === "string");
     console.log(
-      "PASS Captain integration: server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; stock holds (tag on the card, confirm with transfer on its way and link to receive it, supply report with urgent rows, recorded request, hold cleared); 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; «جوائز NatureCare Plus»: Plus mark, ready-first order, preparing task without confirmation, empty delivered, short-hold prevention, stale refusal naming and marking the changed address, confirm held until reviewed, re-confirmation at the new revision, lost answer recovered from the server, reassigned refusal, failed refresh in the summary line without moving the list, and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and sectioned preferences with one draft (change count, section dots, leave guard: keep editing or leave without saving) and live theme preview, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver and swipe to confirm (short swipe and tap refused), immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
+      "PASS Captain integration: «إيداعات المحفظة»: no entry on an older server, entries from home, hub, quick action and notice, confirm at the requested amount with a matching receipt and custody up once, done list and reversed receipt, stale edit reviewed, amount validation (zero, invalid, above the request, less with a reason), decline with a reason, lost reply recovered and retried with the same call, cancelled and reassigned refusals, empty and failed refresh, finance summary, waterfall, feed, ledger entry and round money, entries gone when the section is off; server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; stock holds (tag on the card, confirm with transfer on its way and link to receive it, supply report with urgent rows, recorded request, hold cleared); 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; «جوائز NatureCare Plus»: Plus mark, ready-first order, preparing task without confirmation, empty delivered, short-hold prevention, stale refusal naming and marking the changed address, confirm held until reviewed, re-confirmation at the new revision, lost answer recovered from the server, reassigned refusal, failed refresh in the summary line without moving the list, and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and sectioned preferences with one draft (change count, section dots, leave guard: keep editing or leave without saving) and live theme preview, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver and swipe to confirm (short swipe and tap refused), immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
     console.error("ERRORS", errors);

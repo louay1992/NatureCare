@@ -71,6 +71,9 @@ import { nearestStep, plusVisitKey, readVisit, sinceVisit, type NearestStep, typ
 import { InvestIntro } from "../plus/Intros";
 import { MyGoals } from "../goals/MyGoals";
 import { TeamChallenges } from "../goals/TeamChallenges";
+import { InvestTab } from "../invest/Hub";
+import type { InvestRoute } from "../invest/routes";
+import { useInvestOpen } from "../invest/session";
 import { ClaimSheet, RewardSheet } from "../plus/Sheets";
 import { PLUS_MOTION } from "../plus/motion";
 
@@ -119,6 +122,8 @@ const TABS: readonly TabItem<PlusTab>[] = [
   { key: "goals", label: "أهدافي", icon: Target },
   { key: "invest", label: "استثماري", icon: TrendingUp, hint: "قسم قيد الإعداد" },
 ];
+/** Once the server has opened the section for this account, the tab is no longer announced as under preparation. */
+const OPEN_TABS: readonly TabItem<PlusTab>[] = TABS.map((item) => (item.key === "invest" ? { ...item, hint: "محفظة استثماراتي ومشاركاتكِ" } : item));
 
 export function ProgrammeScreen({
   owner,
@@ -132,6 +137,7 @@ export function ProgrammeScreen({
   cached,
   arrival,
   portal,
+  onInvest,
 }: {
   owner: string;
   hidden: boolean;
@@ -152,6 +158,8 @@ export function ProgrammeScreen({
   arrival?: "portal";
   /** The floating logo's memory on this phone, for its two choices in «تفضيلات NatureCare Plus». */
   portal?: ComponentProps<typeof ClubSettings>["portal"];
+  /** Opens a screen of the investment section from the «استثماري» tab. Without it the tab stays the introduction. */
+  onInvest?: (route: InvestRoute) => void;
 }) {
   const c = usePalette(),
     s = useStyles(),
@@ -632,6 +640,9 @@ export function ProgrammeScreen({
     const reward = data?.target?.id === next.action.reward ? data.target : data?.rewards.find((r) => r.id === (next.action as { reward: string }).reward);
     if (reward) review(reward);
   }
+  // Pulling the page down asks the investment tab for its figures again too.
+  const [investTurn, setInvestTurn] = useState(0);
+  const investOpen = useInvestOpen(owner);
   const firstLoad = data === undefined;
   const firstFailed = firstLoad && !loading && !!error;
   const waiting = (firstLoad && loading) || !placeReady;
@@ -658,7 +669,7 @@ export function ProgrammeScreen({
       scrollEventThrottle={64}
       onScroll={(e) => { layout.current.y = e.nativeEvent.contentOffset.y; }}
       onLayout={(e) => { layout.current.view = e.nativeEvent.layout.height; revealGarden(); }}
-      refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => void refresh()} tintColor={c.brand} />}
+      refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => { setInvestTurn((n) => n + 1); void refresh(); }} tintColor={c.brand} />}
     >
       <Animated.View entering={enter(0)}>
         <PlusHeader name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
@@ -666,7 +677,7 @@ export function ProgrammeScreen({
       </Animated.View>
       {placeReady && (
         <Animated.View entering={enter(1)} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
-          <PlusTabs label="أقسام NatureCare Plus" items={TABS} value={tab} onChange={(next) => choose(next)} />
+          <PlusTabs label="أقسام NatureCare Plus" items={investOpen && onInvest ? OPEN_TABS : TABS} value={tab} onChange={(next) => choose(next)} />
         </Animated.View>
       )}
       {/* What concerns every tab: a copy that is not current, a failed refresh, the redeem waiting for its answer. */}
@@ -685,7 +696,9 @@ export function ProgrammeScreen({
         <Animated.View key={tab} entering={byPortal && !tabChanged ? enter(2) : undefined}
           style={[s.section, !reduced && (!byPortal || tabChanged) && softIn(PLUS_MOTION.content)]} testID={`plus-tab-${tab}`}
           onLayout={(e) => { layout.current.section = e.nativeEvent.layout.y; revealGarden(); }}>
-          {tab === "invest" && <InvestIntro />}
+          {/* «استثماري»: the introduction exactly as before while the server has no section or keeps it off; the wallet
+              and its entries once the server opens it for this account. */}
+          {tab === "invest" && (onInvest ? <InvestTab owner={owner} hidden={hidden} turn={investTurn} onOpen={onInvest} /> : <InvestIntro />)}
           {/* One entrance per container: a new tab fades in once with its section inside it, and a section's own fade
               plays only when the section changes inside «مكافآتي». */}
           {tab === "rewards" && (waiting ? <ClubSkeleton /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>

@@ -45,8 +45,10 @@ const pickupFilterKeys = Object.keys(pickupFilters) as PickupFilter[];
 const pullHints = { shown: 0 };
 const filterKeys = Object.keys(walletFilters) as WalletFilter[];
 
-export function WalletScreen({ owner, hidden, catalog, preference, onChange, receiptId, requirePayout, pickups, openPickups, openStatement, composing, registerBack }: {
+export function WalletScreen({ owner, hidden, catalog, preference, onChange, receiptId, requirePayout, pickups, openPickups, openStatement, composing, registerBack, openInvestReceipt }: {
   composing?: (open: boolean) => void; registerBack?: (close: (() => void) | null) => void; pickups: boolean; openPickups: () => void; openStatement: () => void;
+  /** Opens the receipt of an internal transfer with the investment wallet (rows of kinds invest_transfer_out / _in). */
+  openInvestReceipt?: (transfer: string) => void;
   owner: string; hidden: boolean; catalog: Catalog; preference: PickupPreference; onChange: () => void; receiptId?: string; requirePayout: boolean;
 }) {
   const color = usePalette();
@@ -299,6 +301,9 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
           <Button title="عرض كشف الحركات" variant="ghost" onPress={() => { closeDetails(); if (pickups) openStatement(); }} />
         </> : <>
         {!!selected.detail && <Row label="السبب أو الملاحظة" value={selected.detail} />}
+        {!!selected.investTransfer && !!openInvestReceipt && (
+          <Button title="عرض إيصال التحويل" variant="secondary" onPress={() => { const transfer = selected.investTransfer!; closeDetails(); openInvestReceipt(transfer); }} />
+        )}
         {!!selected.withdrawal?.stage_note && <Row label="ملاحظة الكابتن" value={selected.withdrawal.stage_note} />}
         {!!selected.withdrawal?.stage_at && <Row label="وقت المتابعة" value={formatDate(selected.withdrawal.stage_at)} />}
         {!!selected.withdrawal?.events?.length && <View style={{ gap: space.sm }}>

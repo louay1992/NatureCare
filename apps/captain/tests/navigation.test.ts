@@ -60,6 +60,7 @@ test("the phone's back button follows each screen's header", async () => {
   assert.equal(backTarget("settings"), "hub", "settings open from «متجرك» and return there");
   assert.equal(backTarget("diagnostics"), "settings");
   assert.equal(backTarget("club-rewards"), "hub");
+  assert.equal(backTarget("invest-deposits"), "account", "«إيداعات المحفظة» is a money task: it falls back to «حسابي»");
   for (const s of ["hub", "finance-log", "statement", "round", "profits", "ledger"]) assert.equal(backTarget(s), "account", s);
   assert.equal(backTarget("stock-transfers"), "stock");
   assert.equal(backTarget("stock-invoices"), "stock");

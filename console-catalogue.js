@@ -4,6 +4,7 @@
 import {escapeHTML as E,number as N,money as M,date,lookup} from './console-model.js';
 import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty} from './console-views.js';
+import {investStudioPanel} from './console-invest-product.js';
 
 export const PRODUCT_STATUS={published:['منشور','delivered'],published_issues:['منشور مع نواقص','noanswer'],draft:['مسودة','closed'],stopped:['موقوف البيع','cancelled'],archived:['مؤرشف','returned']};
 export const COLLECTION_STATUS={draft:['مسودة','closed'],scheduled:['مجدولة','assigned'],active:['نشطة','delivered'],ended:['منتهية','cancelled']};
@@ -116,7 +117,7 @@ export function studioMediaRow(m={}){
   <label class="field"><span>نص بديل للصورة</span><input name="media_alt" value="${E(m.alt||'')}" maxlength="200"></label>
   <div class="media-row-actions">${button('تقديم','media-up','','icon-button','arrow-up-right')}${button('تأخير','media-down','','icon-button','arrow-left')}${button('إزالة الوسيط','media-remove','','text','x')}</div></fieldset>`;
 }
-export const STUDIO_TABS=[['basics','الأساسيات'],['content','المحتوى'],['media','الوسائط'],['pricing','التسعير والحدود'],['publish','العرض والنشر'],['relations','العلاقات'],['history','السجل']];
+export const STUDIO_TABS=[['basics','الأساسيات'],['content','المحتوى'],['media','الوسائط'],['pricing','التسعير والحدود'],['publish','العرض والنشر'],['relations','العلاقات'],['invest','الاستثمار'],['history','السجل']];
 export function productStudio(kind,id,d,c){
  const p=(c?.products||[]).find(x=>x.id===id)||d.products.find(x=>x.id===id)||{};
  const media=p.media||d.media.filter(m=>m.product_id===id);
@@ -152,6 +153,8 @@ export function productStudio(kind,id,d,c){
    +check('archived','أرشفة المنتج',!!p.archived_at,'يبقى المنتج في سجل الطلبات ولا يُنشر. الأرشفة تلغي النشر.')
    +(id?`<p class="wide">الحالة الحالية: ${pill(PRODUCT_STATUS,p.status||'draft')} ${p.active===false?'· موقوف البيع':''}</p><div class="button-row wrap">${p.active===false?button('استئناف البيع','cat-one','resume:'+id,'secondary'):button('إيقاف البيع مؤقتاً','cat-one','stop:'+id,'secondary')}</div>`:''),
   relations:multi('complement_ids','منتجات مكملة (تُقترح مع هذا المنتج)',p.complements)+multi('alternative_ids','منتجات بديلة (عند عدم توفره)',p.alternatives),
+  // «الاستثمار بهذا المنتج»: read and saved on its own calls (console-invest-product.js); none of its fields has a name.
+  invest:investStudioPanel(id),
   history:`<div class="wide" id="product-history">${id?'<p class="muted">افتح هذا التبويب لعرض سجل التغييرات.</p>':'<p class="muted">يظهر السجل بعد أول حفظ.</p>'}</div>`
  };
  const title=id?'ملف المنتج · '+(p.name||''):'منتج جديد';

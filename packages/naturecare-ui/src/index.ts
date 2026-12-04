@@ -61,6 +61,22 @@ export { PORTAL_FRAME, PORTAL_MOTION, DEFAULT_SPOT, REST as PORTAL_REST, SCENES,
   pointOf, spotOf, readSpot, clampPoint, markRect, nearestFree, spotOnSide, sceneRoom, portalInset, portalStep, followStep, wordAnchor, tiltOf, FOLLOW, SCENE_REACH, settleMs, portalVisibility } from "./portal";
 export type { SceneFamily, SceneId, Personality, SceneEase, Segment, TrackName, Scene, SceneRoom, Point, Size, Rect, PortalFrame, Bounds, PortalSpot,
   PortalPhase, PortalEvent, PortalEffect, PortalSurface, PortalVisibility, Follower } from "./portal";
+// Investment section (3 December 2026): transfers between her own accounts, the states of a funded quantity, a
+// request's events, a code to copy, a balance before and after, a count she chooses, and a subscription bar.
+export { TransferRoute } from "./TransferRoute";
+export type { TransferRouteProps, TransferAccount } from "./TransferRoute";
+export { StageTrack } from "./StageTrack";
+export type { StageTrackProps, StagePart, StageTone } from "./StageTrack";
+export { EventTimeline } from "./EventTimeline";
+export type { TimelineItem } from "./EventTimeline";
+export { CopyCode, readableCode } from "./CopyCode";
+export { BalanceShift } from "./BalanceShift";
+export type { BalanceShiftTone } from "./BalanceShift";
+export { CountStepper } from "./CountStepper";
+export type { CountStepperProps } from "./CountStepper";
+export { ShareBar } from "./ShareBar";
+export { WalletEntry } from "./WalletEntry";
+export type { WalletEntryProps } from "./WalletEntry";
 export { GoalBar, HatchSwatch, goalBarTiming } from "./GoalBar";
 export type { GoalBarProps } from "./GoalBar";
 export { PeopleRow } from "./PeopleRow";
