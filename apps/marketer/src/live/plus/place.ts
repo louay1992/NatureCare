@@ -1,8 +1,7 @@
 // NatureCare Plus: where the screen opens, and what it remembers. Pure, no React (tests/plus.test.ts).
 //
-// - Three destinations only: «مكافآتي» (rewards), «أهدافي» (goals) and «استثماري» (invest). «مكافآتي» holds everything
-//   that works today in five secondary sections: the store, «مستواي» (the level, the garden and the challenges),
-//   «قسائمي», «استبدالاتي» and the points history. «أهدافي» and «استثماري» are introduction pages (owner's brief 1.2).
+// - Plus remembers «مكافآتي», «أهدافي» and «استثماري». «إعلاناتي» opens its own screen and leaves this place intact.
+//   Five secondary sections sit under «مكافآتي»: the store, level, vouchers, claims and points history.
 // - The last place she chose herself (a tab or a section tapped) is kept per account on this phone (the vault key holds
 //   the account, so another account never reads it, and logout removes it). A place a link chose for her (a
 //   notification, «رتبتي», a celebration, a redeem landing on «استبدالاتي») is shown, never remembered.
@@ -32,7 +31,9 @@ const isSection = (value: unknown): value is RewardsSection => typeof value === 
 /** The remembered place as stored, or null when nothing usable is there (an older or damaged value). */
 export function readPlace(raw: unknown): PlusPlace | null {
   if (!raw || typeof raw !== "object") return null;
-  const { tab, section } = raw as Record<string, unknown>;
+  const { tab: savedTab, section } = raw as Record<string, unknown>;
+  // The earlier Ads landing could be remembered. Return to the saved rewards section after upgrading.
+  const tab = savedTab === "ads" ? DEFAULT_PLACE.tab : savedTab;
   if (!isTab(tab)) return null;
   return { tab, section: isSection(section) ? section : DEFAULT_PLACE.section };
 }

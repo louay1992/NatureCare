@@ -22,6 +22,7 @@ import {
   prepaidPaid,
   orderShareText,
   statusNoteRequired,
+  fulfillmentNote,
 } from "../domain/model";
 import { WalletPaidNote } from "./WalletNote";
 import { PaymentPills } from "./PaymentSheets";
@@ -310,6 +311,7 @@ export function OrderDetails({
     [historyLimit, setHistoryLimit] = useState(50),
     [show, setShow] = useState(false),
     [error, setError] = useState("");
+  const note = fulfillmentNote(o);
   const currency = snapshot.settings.currency || "",
     pending = snapshot.prices.find(
       (p) => p.order_id === o.id && p.status === "pending",
@@ -412,7 +414,7 @@ export function OrderDetails({
           {onPayment && !readonly && canChangePayment(o) && <Button outline label="تغيير طريقة الدفع" icon="wallet" onPress={() => onPayment("method")} />}
         </Card>
       )}
-      {o.note && (
+      {note && (
         <View
           style={[
             s.notice,
@@ -420,7 +422,7 @@ export function OrderDetails({
           ]}
         >
           <Text style={{ fontWeight: "700" }}>من الإداري</Text>
-          <Text>{o.note}</Text>
+          <Text>{note}</Text>
           <Text style={s.muted}>
             {date(
               snapshot.notifications.find(

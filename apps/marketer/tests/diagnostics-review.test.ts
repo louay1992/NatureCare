@@ -70,7 +70,7 @@ test("every current Shell layer and bottom-navigation tab has a safe diagnostic 
 });
 
 test("named settings and account panels stay useful without admitting arbitrary route suffixes", () => {
-  for (const name of ["appearance", "notifications", "withdrawal", "settings-account"]) {
+  for (const name of ["appearance", "notifications", "withdrawal", "settings-account", "ads"]) {
     assert.equal(policy.diagnosticRouteTemplate(name), name);
     assert.equal(policy.diagnosticRouteTemplate("screen_" + name), name);
     assert.equal(policy.diagnosticRouteTemplate(name + "/private-customer-id"), "unknown");

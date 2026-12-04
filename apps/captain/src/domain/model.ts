@@ -125,6 +125,13 @@ export function cashPaid(balance: Pick<Balance, "paid_total" | "wallet_fees_tota
   if (balance?.wallet_fees_total != null) return paid;
   return paid - payments.filter(walletFee).reduce((n, p) => n + (Number(p.amount) || 0), 0);
 }
+/** Keep the internal campaign reference out of the captain's delivery instructions. */
+export function fulfillmentNote(order: Pick<Order, "note" | "order_source">) {
+  return order.order_source === "marketer_app"
+    ? order.note?.replace(/\bADS-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "").trim()
+    : order.note;
+}
+
 /** Text of «مشاركة ملخص الطلب»: the amount to collect, never the wallet total. */
 export function orderShareText(order: Pick<Order, "order_no" | "customer_name" | "order_items" | "order_source" | "total"> & Partial<Pick<Order, "payment_method" | "payment_status">>, currency: string) {
   return `طلب #${order.order_no}\n${order.customer_name}\n${order.order_items.map((i) => i.products.name + " × " + i.qty).join("\n")}\nالمطلوب: ${money(cashDue(order), currency)}`

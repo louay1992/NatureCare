@@ -92,6 +92,8 @@ const server = http.createServer((q, r) => {
   const t = { ".js": "text/javascript", ".html": "text/html", ".png": "image/png", ".ttf": "font/ttf" }[path.extname(f)] || "application/octet-stream";
   r.writeHead(200, { "content-type": t }); fs.createReadStream(f).pipe(r);
 }).listen(0, async () => {
+  const adReview = process.env.REVIEW_ADS === "1" ? await require("./review-ad-funding.cjs").createAdReview() : null;
+  const supervisorAdsReview = process.env.REVIEW_ADS_SUPERVISOR === "1" ? await require("./review-ad-funding-supervisor.cjs").createSupervisorAdsReview() : null;
   // RECORD_SCALE=2 (with the headless shell as BROWSER_BINARY) records the video at the device pixel ratio: the screencast
   // of an emulated viewport keeps CSS pixels, so the window itself is drawn at that scale instead.
   const width = Number(process.env.VIEWPORT_WIDTH || 390), height = Number(process.env.VIEWPORT_HEIGHT || 800);
@@ -115,6 +117,8 @@ const server = http.createServer((q, r) => {
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    if (adReview && await adReview.route(r, u, j)) return;
+    if (supervisorAdsReview && await supervisorAdsReview.route(r, u, j)) return;
     if (changesReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
     if (plusReview?.route(r, u, j)) return;
@@ -323,6 +327,24 @@ const server = http.createServer((q, r) => {
   try {
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
+  if (adReview) {
+    try {
+      await require("./review-ad-funding.cjs").runAdReview({ page, shot, out, fixture: adReview });
+      assert.deepEqual(errors, [], "the ad funding journey has no browser runtime errors");
+    } finally {
+      await adReview.close();
+    }
+    return;
+  }
+  if (supervisorAdsReview) {
+    try {
+      await require("./review-ad-funding-supervisor.cjs").runSupervisorAdsReview({ page, shot, fixture: supervisorAdsReview });
+      assert.deepEqual(errors, [], "the supervisor ads journey has no browser runtime errors");
+    } finally {
+      await supervisorAdsReview.close();
+    }
+    return;
+  }
   if (process.env.REVIEW_ORDERS === "1") {
     await require("./review-orders.cjs").runOrderReview({ page, shot, out, fixture: orderReview });
     assert.deepEqual(errors, [], "December order contracts have no browser runtime errors");

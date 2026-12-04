@@ -45,6 +45,24 @@ jobs:
           node tests/club-centre-browser.cjs
           node tests/goal-wizard-browser.cjs
           node tests/goals-admin-browser.cjs
+      - name: Ad funding from Plus through console and isolated wallet settlement
+        working-directory: apps/marketer
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          npm ci
+          npm run export:web
+          REVIEW_ADS=1 node tests/e2e/web-journey.cjs dist out/shots/ad-funding
+          REVIEW_ADS_SUPERVISOR=1 REDUCED_MOTION=1 node tests/e2e/web-journey.cjs dist out/shots/ad-supervisor
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ad-funding-browser
+          path: |
+            apps/marketer/out/shots/ad-funding
+            apps/marketer/out/shots/ad-supervisor
+          if-no-files-found: ignore
       - name: Exercise real concurrent transactions in an empty test database
         env:
           PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/commerce_concurrency

@@ -48,6 +48,7 @@ import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
 import { WalletScreen } from "./screens/Wallet";
 import { InvestRoot } from "./invest/InvestRoot";
+import { AdsRoot } from "./ads/AdsRoot";
 import type { InvestRoute } from "./invest/routes";
 import { primeInvest } from "./invest/session";
 import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
@@ -85,7 +86,7 @@ type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | 
   { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus; via?: "portal" }
   // The investment section: its own header and stack of screens, started at the screen she opened. `from` names where
   // «back to …» leads when it was opened from the financial wallet (a transfer receipt).
-  | { k: "invest"; route: InvestRoute; from?: "wallet" };
+  | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "ads" };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void };
 
@@ -208,6 +209,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // its root and the layer itself closes.
   const investBack = useRef<(() => boolean) | null>(null);
   const registerInvestBack = useCallback((handler: (() => boolean) | null) => { investBack.current = handler; }, []);
+  const adsBack = useRef<(() => boolean) | null>(null);
+  const registerAdsBack = useCallback((handler: (() => boolean) | null) => { adsBack.current = handler; }, []);
   const exitInvest = useCallback(() => setLayers((current) => (current[current.length - 1]?.k === "invest" ? current.slice(0, -1) : current)), []);
   // What this phone remembers of the section for this account (was it open, are its amounts hidden) is read at sign-in,
   // so the «استثماري» tab knows at its first frame whether to draw the introduction or the hub.
@@ -262,6 +265,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const pop = useCallback(() => {
     if (walletBack.current && layers[layers.length - 1]?.k === "wallet") { walletBack.current(); return; }
     if (layers[layers.length - 1]?.k === "invest" && investBack.current?.()) return;
+    if (layers[layers.length - 1]?.k === "ads" && adsBack.current?.()) return;
     // Closing into the portal: Plus stays until the surface covers it (plusCovered removes it).
     const closing = closeIntoPortal();
     if (layers[layers.length - 1]?.k === "wallet") setUpdatedAt(Date.now());
@@ -344,13 +348,27 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return true;
   }, [protection.locks.wallet, push]);
   const openInvestRoute = useCallback((route: InvestRoute) => { void openInvest(route).catch(() => {}); }, [openInvest]);
+  const openingAds = useRef(false);
+  const openAds = useCallback(async () => {
+    const source = layersNow.current[layersNow.current.length - 1];
+    if (openingAds.current || source?.k !== "programme") return;
+    openingAds.current = true;
+    try {
+      if (protection.locks.wallet && !await confirmOnDevice("فتح التمويل الإعلاني")) return;
+      if (!mounted.current || (protection.locks.wallet && AppState.currentState === "background")) return;
+      setLayers((current) => current[current.length - 1] === source ? [...current, { k: "ads" }] : current);
+    } finally {
+      openingAds.current = false;
+    }
+  }, [protection.locks.wallet]);
+  const openAdsRoute = useCallback(() => { void openAds().catch(() => undefined); }, [openAds]);
   const openInvestReceipt = useCallback((id: string) => push({ k: "invest", route: { k: "transferReceipt", id }, from: "wallet" }), [push]);
   useEffect(() => {
     if (!protection.locks.wallet) return;
     const listener = AppState.addEventListener("change", (state) => {
       if (state !== "background") return;
       setLayers((current) => {
-        const index = current.findIndex((layer) => layer.k === "wallet" || layer.k === "invest");
+        const index = current.findIndex((layer) => layer.k === "wallet" || layer.k === "invest" || layer.k === "ads");
         return index < 0 ? current : current.slice(0, index);
       });
     });
@@ -623,7 +641,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const entry = orders.find((item) => item.id === task.order_id);
     return entry ? <FollowupCard key={task.id} task={task} order={entry} confirm={resolveFollowup} /> : null;
   });
-  const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
+  const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
   const cartCount = sales.cart.reduce((total, item) => total + item.qty, 0);
   // Real visits for the animated icons' entrances: a launch, a return from the background, or coming back after a while.
   const homeVisit = useVisit("home", !top && tab === "home");
@@ -738,7 +756,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           ) : top?.k === "programme" ? (
             // NatureCare Plus: its mark (Plus above the original logo) is the screen's title.
             <View style={styles.flex}><PlusMark compact={viewportWidth < 380} veiled={plusFlying && plusFlight?.dir === "open"} onPlaced={placePlusMark} /></View>
-          ) : <Txt kind="title" numberOfLines={1} style={styles.flex} accessibilityRole="header">{top?.k === "product" ? "تفاصيل المنتج" : title}</Txt>}
+          ) : <Txt kind="title" numberOfLines={top?.k === "ads" ? undefined : 1} style={styles.flex} accessibilityRole="header">
+            {top?.k === "product" ? "تفاصيل المنتج" : title}
+          </Txt>}
         </View>
         {/* The settings entry includes the separate home-card customisation screen. */}
         {!top && tab === "home" && <IconButton icon={Settings} label="الإعدادات" onPress={() => go("account")}
@@ -749,7 +769,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           accessibilityLabel={`السلة، ${cartCount} قطعة`} style={[styles.cartState, { backgroundColor: color.brandSoft }]}>
           <CartStateMark icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length} visit={cartVisit ? `cart:${cartVisit}` : undefined} /><Txt kind="small" tone="brand">{cartCount}</Txt>
         </View>}
-        {top?.k !== "cart" && top?.k !== "checkout" && <View ref={cartTarget} collapsable={false}><CartButton compact={!top && tab === "home"} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
+        {top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={!top && tab === "home"} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           visit={!top && tab === "home" ? homeKey : undefined} delay={headerDelay("bag")} onPress={() => push({ k: "cart" })} /></View>}
       </View>
       {!top && tab === "home" && <UpdateNotice />}
@@ -825,11 +845,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
-              onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute}
+              onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} onAds={openAdsRoute}
               arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess} />}
             {top.k === "invest" && <InvestRoot owner={owner} initial={top.route} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout}
               onExit={exitInvest} registerBack={registerInvestBack} homeTitle={top.from === "wallet" ? "العودة إلى الرصيد المالي" : undefined} />}
 
+            {top.k === "ads" && <AdsRoot owner={owner} catalog={catalog} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout}
+              registerBack={registerAdsBack} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "wallet" && <WalletScreen composing={setWalletComposing} registerBack={registerWalletBack} pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
               receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())}
@@ -873,7 +895,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
         </Animated.View>
       )}
-      {top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && !(top?.k === "wallet" && walletComposing) && (
+      {top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
         <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}

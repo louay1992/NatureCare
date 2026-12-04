@@ -2,7 +2,7 @@ import type { Place } from "../model.ts";
 
 export const walletFilters = {
   all: "الكل", sales: "أرباح المبيعات", rewards: "المكافآت", deductions: "الخصومات",
-  returns: "المرتجعات", purchases: "مشترياتي الشخصية", withdrawals: "طلبات القبض", deposits: "الإيداعات",
+  returns: "المرتجعات", purchases: "مشترياتي الشخصية", withdrawals: "طلبات القبض", deposits: "الإيداعات", ads: "الإعلانات",
 } as const;
 export type WalletFilter = keyof typeof walletFilters;
 type LedgerKind = Exclude<WalletFilter, "all"> | "other";
@@ -12,6 +12,9 @@ const entries: Record<string, [LedgerKind, string]> = {
   personal_order_hold: ["purchases", "حجز شراء منتجات وتوصيل"],
   personal_order_release: ["purchases", "فك حجز طلب شخصي"],
   personal_order_refund: ["purchases", "استرداد ثمن منتجات"],
+  ad_campaign_hold: ["ads", "حجز ميزانية إعلان"],
+  ad_campaign_capture: ["ads", "مصروف إعلان"],
+  ad_campaign_release: ["ads", "فك حجز إعلان"],
   order_profit: ["sales", "ربح طلب مسلّم"],
   order_return: ["returns", "عكس ربح طلب مرتجع"],
   admin_reward: ["rewards", "مكافأة من الإدارة"],
@@ -55,14 +58,20 @@ function pickupState(request: Withdrawal) {
 export type WalletStatement = {
   balance: number;
   held: number;
+  ads_held?: number;
   settings: { enabled: boolean; min: number; note: string; fee?: number; pickup_version?: number };
   recipient?: { name: string; phone: string };
   last_area?: Place | null;
   entries: { id: number; kind: string; amount: number; order_no?: number | null; reason?: string | null; at: string;
     /** On `invest_transfer_out` / `invest_transfer_in`: the transfer whose receipt `invest_transfer_receipt` returns. */
-    invest_transfer_id?: string | null }[];
+    invest_transfer_id?: string | null; ad_campaign_id?: string | null }[];
   withdrawals: Withdrawal[];
 };
+export function walletFilterKeys(statement: WalletStatement): WalletFilter[] {
+  return (Object.keys(walletFilters) as WalletFilter[]).filter((key) =>
+    key !== "ads" || statement.entries.some((entry) => entries[entry.kind]?.[0] === "ads"));
+}
+
 export type WalletRecord = { id: string; family: LedgerKind; kind?: string; label: string; reference?: string; amount: number; at: string; detail?: string | null; state?: string; status?: string; requested?: string; withdrawal?: Withdrawal;
   /** The internal transfer behind this row, when it is one: its receipt opens from the row's sheet. */
   investTransfer?: string };
@@ -85,7 +94,7 @@ export function walletRecords(statement: WalletStatement, filter: WalletFilter):
   const ledger = statement.entries.filter((e) => e.kind !== "withdrawal").map((e): WalletRecord => {
     const [family, label] = entries[e.kind] ?? ["other", "حركة رصيد"];
     // The order number is its own line: inside the title it wrapped mid-reference on narrow phones.
-    return { id: String(e.id), family, kind: e.kind, label, reference: e.order_no ? `طلب ${e.order_no}` : undefined,
+    return { id: String(e.id), family, kind: e.kind, label, reference: e.order_no ? `طلب ${e.order_no}` : e.ad_campaign_id ? `حملة ${e.ad_campaign_id.slice(0, 8).toUpperCase()}` : undefined,
       amount: e.amount, at: e.at, detail: e.reason, ...(e.invest_transfer_id ? { investTransfer: e.invest_transfer_id } : {}) };
   });
   return [...ledger, ...pickupRecords(statement.withdrawals)].filter((row) => filter === "all" || row.family === filter)

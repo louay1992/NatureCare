@@ -192,6 +192,7 @@ export type Statement = { balance: number; held: number; entries: LedgerEntry[];
 export const entryKinds: Record<string, string> = {
   order_profit: "ربح طلب مسلَّم", order_return: "عكس ربح طلب مرتجع", admin_deduction: "حسم من الإدارة", admin_reward: "مكافأة من الإدارة",
   team_reward_in: "مكافأة من المشرفة", team_reward_out: "مكافأة لمسوّقة", withdrawal: "طلب سحب", withdrawal_release: "إعادة مبلغ سحب مرفوض",
+  ad_campaign_hold: "حجز ميزانية إعلان", ad_campaign_capture: "مصروف إعلان", ad_campaign_release: "فك حجز إعلان",
   challenge_hold: "حجز جائزة تحدّي الفريق", challenge_release: "عودة جائزة تحدّي الفريق", challenge_share: "حصتكِ من جائزة تحدّي الفريق",
 };
 export const withdrawalStates: Record<string, string> = { pending: "قيد المراجعة", paid: "تم الصرف", rejected: "مرفوض" };
