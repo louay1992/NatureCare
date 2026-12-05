@@ -45,7 +45,7 @@ import type {
   Round, RoundSummary, StatementDoc, CaptainSettings, Change,
 } from "../domain/operations34";
 import { validDepositPage, type InvestDepositPage, type InvestDepositReceipt, type InvestDepositRow, type InvestDepositState } from "../domain/invest-deposits";
-import { validCarrierOrders, validCarrierOverview, validCarrierPayments, type CarrierPayment, type CarrierTab } from "../domain/carrier-accounts";
+import { validCarrierOrders, validCarrierOverview, validCarrierPayments, type CarrierOrder, type CarrierPayment, type CarrierTab, type FlagKind } from "../domain/carrier-accounts";
 
 export type PaymentResult = { order_id: string; order_no: number; method: PaymentMethod; status: "due" | "awaiting" | "paid"; changed?: boolean; paid_at?: string | null;
   fulfillment?: "shipping"; collection_fee?: number | null };
@@ -238,6 +238,13 @@ const methods = {
   },
   async voidCarrierPayment(id: string, reason: string) {
     return unwrap<CarrierPayment>(await client.rpc("captain_void_carrier_payment", { p_id: id, p_reason: reason }));
+  },
+  /** Marks a parcel lost or disputed with its company (or changes the mark); the order as the lists show it. */
+  async flagCarrierOrder(order: string, kind: FlagKind, note: string) {
+    return unwrap<CarrierOrder>(await client.rpc("captain_flag_carrier_order", { p_order: order, p_kind: kind, p_note: note }));
+  },
+  async clearCarrierFlag(order: string, note: string) {
+    return unwrap<CarrierOrder>(await client.rpc("captain_clear_carrier_flag", { p_order: order, p_note: note || null }));
   },
   async custodyLog(q: { from?: string; to?: string; kind?: string | null; direction?: "in" | "out" | null; search?: string; desc?: boolean; offset?: number; limit?: number }) {
     return unwrap<CustodyLog>(await client.rpc("captain_custody_log", {

@@ -1784,6 +1784,7 @@ function AppContent() {
       page = (
         <ShippingSettlementScreen
           currency={currency}
+          captain={data.captain.name}
           hidden={prefs.hideBalance}
           readonly={model.readonly}
           backLabel={backLabelTo(shipBack)}
