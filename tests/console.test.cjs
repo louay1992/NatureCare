@@ -57,22 +57,31 @@ test('standalone menu has one internal destination per section', async () => {
   }
 });
 
-test('area creation has three fields and captain settings show ownership',async()=>{
+test('the coverage editor has explicit execution types and captain settings only list local delivery',async()=>{
  const {editForm}=await import('../console-forms.js');
+ const {coverageEditor}=await import('../console-coverage.js');
  const {blankData}=await import('../console-model.js');
- const data={...blankData(),provinces:[{id:'p',name:'دمشق'}],captains:[{id:'c',name:'كابتن'}],
-  areas:[{id:'a',name:'مزة',province_id:'p',captain_id:'c'},{id:'b',name:'ميدان',province_id:'p',captain_id:'other'}]};
- assert.deepEqual(Array.from(editForm('area',null,data).matchAll(/name="([^"]+)"/g),m=>m[1]),['name','province_id','delivery_fee']);
+ const data={...blankData(),provinces:[{id:'p',name:'دمشق',active:true}],captains:[{id:'c',name:'كابتن',active:true,warehouse_id:'w'}],
+  warehouses:[{id:'w',name:'South'}],areas:[{id:'a',name:'مزة',province_id:'p',captain_id:'c'},
+   {id:'b',name:'ميدان',province_id:'p',captain_id:'other'},{id:'s',name:'شحن',province_id:'p',captain_id:'c',fulfillment_mode:'shipping'}]};
+ const creation=coverageEditor({options:{companies:[]},area:null,bulk:false,province:'p'},data);
+ assert.match(creation,/name="fulfillment_mode" value="delivery"/);
+ assert.match(creation,/name="fulfillment_mode" value="shipping"/);
+ for(const field of ['captain_id','province_id','delivery_fee','shipping_company_id','officer_fee','shipping_fee']){
+  assert.ok(creation.includes('name="'+field+'"'),field);
+ }
  const editor=editForm('captain-areas','c',data);
  assert.match(editor,/value="a" checked/);
  assert.match(editor,/value="b" +disabled/);
+ assert.doesNotMatch(editor,/value="s"/);
 });
 test('place names stay short enough to read whole in the apps: governorates up to 40 characters, areas up to 60',async()=>{
  const {editForm}=await import('../console-forms.js');
+ const {coverageEditor}=await import('../console-coverage.js');
  const {blankData}=await import('../console-model.js');
  const data={...blankData(),provinces:[{id:'p',name:'دمشق',active:true}],areas:[]};
  assert.match(editForm('province',null,data),/name="name"[^>]*maxlength="40"/);
- assert.match(editForm('area',null,data),/name="name"[^>]*maxlength="60"/);
+ assert.match(coverageEditor({options:{companies:[]},area:null,bulk:false},data),/name="name"[^>]*maxlength="60"/);
 });
 test('order actions follow the server transition rules and keep blocked settlement paths visible',async()=>{
  const {orderActions}=await import('../console-model.js');

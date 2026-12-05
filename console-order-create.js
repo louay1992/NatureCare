@@ -69,23 +69,30 @@ function lineRow(line,index,d,mode){
 
 export function quoteView(quote,d,areaId){
   if(!quote)return '';
-  const area=d.areas.find(a=>a.id===areaId),ready=!!area&&areaReady(area,d);
+  const area=d.areas.find(a=>a.id===areaId);
+  const shipping=(quote.fulfillment ?? area?.fulfillment_mode)==='shipping';
+  const ready='captain_id' in quote ? Boolean(quote.captain_id) : Boolean(area && areaReady(area,d));
+  const captain=quote.captain_name ? ' إلى '+E(quote.captain_name) : shipping ? ' إلى الكابتن المسؤول عن الشحن' : ' إلى كابتن المنطقة';
   return `<div class="quote-box"><h3>ملخص الطلب من الخادم</h3>${quote.items.map(i=>`<div class="line-item"><div><b>${E(i.name)}</b><small>${N(i.qty)} × ${M(i.unit_price)}</small></div><strong>${M(Number(i.qty)*Number(i.unit_price))}</strong></div>`).join('')}`
-    +`<div class="line-item"><span>أجرة التوصيل</span><b>${M(quote.delivery_fee)}</b></div><div class="line-item total"><b>المبلغ الإجمالي</b><strong>${M(quote.total)}</strong></div>`
-    +`<p class="info-note">${icon(ready?'check-circle':'warning-circle')} ${ready?'يُسند الطلب فور إنشائه إلى كابتن المنطقة.':'لا يوجد كابتن فعال ومستودع للمنطقة؛ سيبقى الطلب بانتظار الإسناد.'}</p></div>`;
+    +`${shipping && quote.shipping_company ? `<div class="line-item"><span>شركة الشحن</span><b>${E(quote.shipping_company)}</b></div>` : ''}
+      ${shipping && quote.payment_method === 'shamcash_prepaid' ? '<div class="line-item"><span>طريقة الدفع</span><b>شام كاش مسبقاً</b></div>' : ''}
+      <div class="line-item"><span>${shipping ? 'أجرة الشحن' : 'أجرة التوصيل'}</span><b>${M(quote.delivery_fee)}</b></div>
+      ${shipping ? `<div class="line-item"><span>رسوم التحصيل</span><b>${quote.collection_fee==null ? 'بحاجة إلى شرائح' : M(quote.collection_fee)}</b></div>` : ''}
+      <div class="line-item total"><b>المبلغ الإجمالي</b><strong>${M(quote.total)}</strong></div>`
+    +`<p class="info-note">${icon(ready?'check-circle':'warning-circle')} ${ready?'يُسند الطلب فور إنشائه'+captain+'.':'سيبقى الطلب بانتظار الإسناد حتى ربط كابتن فعّال ومستودع للمنطقة.'}</p></div>`;
 }
 
 export function orderCreateSheet(d,draft){
   const members=d.memberships.filter(m=>m.status==='approved').map(m=>({id:m.id,label:m.name+(m.team_id?' · '+(d.teams.find(t=>t.id===m.team_id)?.name||''):'')}));
   const provinces=d.provinces.filter(p=>p.active).map(p=>({id:p.id,label:p.name}));
-  const areas=d.areas.filter(a=>a.active&&a.province_id===draft.province).map(a=>({id:a.id,label:a.name+' · '+M(a.delivery_fee)}));
+  const areas=d.areas.filter(a=>a.active&&a.province_id===draft.province).map(a=>({id:a.id,label:a.name+' · '+(a.fulfillment_mode==='shipping'?'شحن':'توصيل')+' · '+M(a.delivery_fee)}));
   const memberMode=draft.mode==='member';
   const mode=(value,label,disabled)=>`<label class="check-field"><input type="radio" name="mode" value="${value}" ${draft.mode===value?'checked':''} ${disabled?'disabled':''}><span>${E(label)}</span></label>`;
-  return sheetHead('طلب جديد','يحسب الخادم الأسعار وأجرة التوصيل والكابتن حسب المنطقة. راجع الملخص قبل الإنشاء.')
+  return sheetHead('طلب جديد','يحدد الخادم الإسناد ويحسب الأسعار والأجور حسب المنطقة. راجع الملخص قبل الإنشاء.')
     +`<form id="order-create" novalidate><div class="sheet-body"><section class="detail-block"><h3>نوع الطلب</h3><div class="button-row wrap">${mode('direct','طلب مباشر بسعر الإدارة')}${mode('member','باسم مسوّقة معتمدة',!members.length)}</div>`
     +(memberMode?`<label class="field"><span>المسوّقة</span><select name="member">${options(members,draft.member,'اختر المسوّقة')}</select></label><p class="info-note">${icon('shield-check')} يُسعَّر الطلب بهامش فريقها وربحها المدخل لكل بند، ويُحتسب باسمها.</p>`
       :`<p class="info-note">${icon('shield-check')} بسعر الإدارة فقط، بلا هامش مشرفة ولا ربح مسوّقة.${members.length?'':' لا توجد مسوّقة معتمدة بعد.'}</p>`)
-    +`</section><section class="detail-block"><h3>الزبون والتوصيل</h3><div class="form-grid"><label class="field"><span>المحافظة</span><select name="province">${options(provinces,draft.province,'اختر المحافظة')}</select></label>`
+    +`</section><section class="detail-block"><h3>الزبون والمنطقة</h3><div class="form-grid"><label class="field"><span>المحافظة</span><select name="province">${options(provinces,draft.province,'اختر المحافظة')}</select></label>`
     +`<label class="field"><span>المنطقة</span><select name="area" ${draft.province?'':'disabled'}>${options(areas,draft.area,draft.province?'اختر المنطقة':'اختر المحافظة أولاً')}</select></label>`
     +`<label class="field"><span>اسم الزبون</span><input name="name" maxlength="120" autocomplete="off" value="${E(draft.name)}"></label>`
     +`<label class="field"><span>الهاتف</span><input name="phone" dir="ltr" inputmode="tel" maxlength="24" autocomplete="off" value="${E(draft.phone)}"></label>`

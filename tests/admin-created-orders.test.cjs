@@ -115,5 +115,102 @@ test('administrators create area orders for an approved marketer or directly, wi
    const row=(await db.query('select status,captain_id,assignment_reason,delivery_fee from orders where id=$1',[order])).rows[0];
    assert.equal(row.status,'new');assert.equal(row.captain_id,null);assert.match(row.assignment_reason,/بانتظار ربط كابتن/);assert.equal(Number(row.delivery_fee),12);
   });
+
+  await t.test('the map saves both execution types and applies their effective terms from the first order',async()=>{
+   await as('admin');
+   const company=await one("select admin_save_shipping_company(null,$1::jsonb)",[JSON.stringify({name:'Carrier A',remit_days:5})]);
+   const saveCoverage=rows=>one('select admin_save_area_coverage($1::jsonb)',[JSON.stringify(rows)]);
+   const coverage=()=>one('select admin_area_coverage_options()');
+   const areas=async()=>Object.fromEntries((await coverage()).areas.map(a=>[a.id,a]));
+   const zeroBands=[{from:0,to:null,fee:0}], collectionBands=[{from:0,to:null,fee:3}];
+   const shippingArea=id(210), deliveryArea=id(209);
+   const request={name:'North quarter',province_id:province,active:true,delivery_fee:16,captain_id:id(2),revision:null};
+   const shipping={...request,id:shippingArea,fulfillment_mode:'shipping',shipping_company_id:company,officer_fee:2,
+    tiers:collectionBands,previous_tiers:[]};
+   const delivery={...request,id:deliveryArea,name:'City centre',fulfillment_mode:'delivery',delivery_fee:0};
+
+   await as('captain');
+   await assert.rejects(coverage(),/غير مسموح/);
+   await assert.rejects(saveCoverage([shipping]),/غير مسموح/);
+   await db.exec('reset role;set role anon');
+   await assert.rejects(saveCoverage([shipping]),/permission denied/);
+   await as('admin');
+   await assert.rejects(saveCoverage([{...shipping,tiers:[]}]),/شرائح تحصيل/);
+   await assert.rejects(saveCoverage([delivery,{...shipping,shipping_company_id:null}]),/شركة شحن/);
+   assert.equal((await areas())[deliveryArea],undefined,'an invalid batch never saves the first area');
+   assert.equal(await saveCoverage([shipping,delivery]),2);
+   assert.equal(await saveCoverage([shipping,delivery]),2,'an exact save retry is acknowledged');
+   const config=await coverage();
+   assert.deepEqual(config.schedules.find(row=>row.area_id===shippingArea).tiers,collectionBands);
+   assert.equal(config.areas.find(a=>a.id===shippingArea).shipping_company_id,company);
+   assert.equal(config.areas.find(a=>a.id===deliveryArea).delivery_fee,0);
+   await assert.rejects(one('select save_captain_areas($1,$2,$3)',[id(2),[],[shippingArea]]),/خريطة التوصيل/);
+
+   const linesToShip=direct(1);
+   const q=await directQuote(shippingArea,linesToShip);
+   assert.equal(q.fulfillment,'shipping');
+   assert.equal(q.captain_id,id(2));
+   assert.equal(q.shipping_company,'Carrier A');
+   assert.equal(q.collection_fee,3);
+   assert.equal(q.total,119);
+   const directId=await directSubmit(id(220),q.revision,{...customer,note:'direct shipping'},linesToShip,shippingArea);
+   const mq=await quoteFor(member,shippingArea,lines(1));
+   assert.equal(mq.collection_fee,3);
+   const namedId=await submitFor(id(221),mq.revision,member,{...customer,note:'marketer admin shipping'},lines(1),shippingArea);
+
+   await one('select admin_save_payment_settings($1,$2,$3,$4)',[['cash'],['cash','shamcash_prepaid'],'700011','Preview payee']);
+   const payment=(method)=>({payment_method:method,delivery_mode:'street'});
+   await as('marketer');
+   const appQuote=(method)=>one('select commerce_quote_order_v2($1,$2,$3::jsonb,$4::jsonb)',[province,shippingArea,JSON.stringify(lines(1)),JSON.stringify(payment(method))]);
+   assert.equal((await appQuote('cash')).collection_fee,3);
+   const prepaidQuote=await appQuote('shamcash_prepaid');
+   assert.equal(prepaidQuote.collection_fee,0);
+   const appId=await one('select commerce_submit_order_v2($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)',
+    [id(224),prepaidQuote.revision,province,shippingArea,JSON.stringify(customer),JSON.stringify(lines(1)),JSON.stringify(payment('shamcash_prepaid'))]);
+   await as('admin');
+
+   const savedShipping=(await areas())[shippingArea];
+   const convert={...delivery,id:shippingArea,name:savedShipping.name,delivery_fee:16,revision:savedShipping.revision};
+   await saveCoverage([convert]);
+   const nowLocal=await directQuote(shippingArea,linesToShip);
+   assert.equal(nowLocal.fulfillment,'delivery');
+   assert.equal(nowLocal.total,116);
+   await assert.rejects(directSubmit(id(222),q.revision,customer,linesToShip,shippingArea),/تغيّر السعر أو إعداد المنطقة/);
+   const localId=await directSubmit(id(223),nowLocal.revision,{...customer,note:'after switching zone'},linesToShip,shippingArea);
+   const stored=async(order)=> (await db.query('select fulfillment_type,shipping_company_id,captain_id,status,total,collection_fee from orders where id=$1',[order])).rows[0];
+   assert.deepEqual(await stored(directId),{fulfillment_type:'shipping',shipping_company_id:company,captain_id:id(2),status:'assigned',total:'119.00',collection_fee:'3.00'});
+   assert.equal(Number((await stored(namedId)).total),mq.total);
+   assert.equal(Number((await stored(appId)).collection_fee),0);
+   assert.equal((await stored(appId)).shipping_company_id,company);
+   assert.equal((await stored(localId)).fulfillment_type,'delivery');
+   // The existing shipment uses its saved type even after the map now routes this area to local delivery.
+   await as('captain');
+   const adjustment=await one('select captain_payment_method_quote($1,$2)',[directId,'shamcash_prepaid']);
+   assert.equal(adjustment.collection_after,0);
+   assert.equal(adjustment.total_after,116);
+   await one('select captain_change_payment_method($1,$2,$3,$4)',[directId,'shamcash_prepaid',null,id(227)]);
+   await as('admin');
+   assert.equal(Number((await stored(directId)).collection_fee),0);
+   assert.equal(Number((await stored(directId)).total),116);
+   await assert.rejects(saveCoverage([{...convert,delivery_fee:18}]),/تغيّرت المنطقة/);
+
+   const legacy=id(225);
+   await save('area',legacy,{name:'Legacy shipping',province_id:province,delivery_fee:15});
+   await one('select admin_set_fulfillment($1,$2,$3,$4,$5,$6,$7)',[province,[legacy],'shipping',company,id(2),15,4]);
+   const legacyQuote=await directQuote(legacy,linesToShip);
+   const legacyOrder=await directSubmit(id(226),legacyQuote.revision,{...customer,note:'legacy shipping'},linesToShip,legacy);
+   assert.equal((await stored(legacyOrder)).collection_fee,null);
+   await saveCoverage([{...(await areas())[legacy],tiers:zeroBands,previous_tiers:[]}]);
+   const oldRule=await one('select carrier_fee_rule from orders where id=$1',[legacyOrder]);
+   assert.deepEqual(oldRule.tiers,[],'the legacy order retains its former no-band terms');
+   assert.equal(Number((await stored(legacyOrder)).total),legacyQuote.total);
+   assert.equal((await directQuote(legacy,linesToShip)).collection_fee,0,'zero is an explicit valid collection schedule');
+   await one('select admin_save_payment_settings($1,$2,$3,$4)',[['cash'],['shamcash_prepaid'],'700011','Preview payee']);
+   const prepaidAdmin=await directQuote(legacy,linesToShip);
+   assert.equal(prepaidAdmin.payment_method,'shamcash_prepaid');
+   const paidOrder=await directSubmit(id(228),prepaidAdmin.revision,{...customer,note:'prepaid-only area'},linesToShip,legacy);
+   assert.equal(await one('select payment_status from orders where id=$1',[paidOrder]),'awaiting');
+
+  });
  }finally{await db.close();}
 });
