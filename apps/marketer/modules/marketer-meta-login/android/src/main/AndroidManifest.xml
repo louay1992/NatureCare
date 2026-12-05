@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <queries>
+    <package android:name="com.facebook.katana" />
+  </queries>
+  <application>
+    <!-- Puts the Meta app id back when Android recreates the app to deliver the Facebook app's answer (see the class). -->
+    <provider
+      android:name="net.naturecare.marketer.metalogin.MetaLoginRestoreProvider"
+      android:authorities="${applicationId}.metaloginrestore"
+      android:exported="false" />
+  </application>
+</manifest>

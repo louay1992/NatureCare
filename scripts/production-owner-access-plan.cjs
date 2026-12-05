@@ -3,7 +3,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  migrationDirectory, ownerAccessFiles, journalEntry, assertProductionJournal, productionAdsState,
+  migrationDirectory, ownerAccessFiles, journalEntry, assertProductionJournal, productionAdsState, completeAdsJournal,
 } = require('./production-ads-plan.cjs');
 
 const reviewedDigests = [
@@ -22,7 +22,7 @@ function productionReleaseState(journal, adsPlan) {
     return { adsState: productionAdsState(journal, adsPlan), ownerAccessState: 'pending' };
   }
   assert.equal(ownerRecords.length, ownerAccessEntries.length, 'Production owner-access migration journal is incomplete');
-  const fullJournal = [...adsPlan.fullJournal, ...ownerAccessEntries].sort((a, b) => a.version.localeCompare(b.version));
+  const fullJournal = [...completeAdsJournal(journal, adsPlan), ...ownerAccessEntries].sort((a, b) => a.version.localeCompare(b.version));
   assertProductionJournal(journal, fullJournal);
   return { adsState: 'applied', ownerAccessState: 'applied' };
 }

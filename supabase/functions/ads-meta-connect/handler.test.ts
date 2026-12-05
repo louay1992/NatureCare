@@ -167,7 +167,7 @@ test("Meta discovery checks the grant, paginates only on Graph, and returns elig
   });
   assert.deepEqual(await provider.discover("oauth-code"), [facebookAsset, {
     key: "instagram:777777", platform: "instagram", metaId: "777777", name: "@naturecare.ig",
-    url: "https://www.instagram.com/naturecare.ig/", pictureUrl: undefined,
+    url: "https://www.instagram.com/naturecare.ig/", pictureUrl: undefined, pageKey: "facebook:123456",
   }, {
     key: "facebook:678901", platform: "facebook", metaId: "678901", name: "Full Control Page",
     url: "https://www.facebook.com/678901", pictureUrl: undefined,
