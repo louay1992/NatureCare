@@ -40,3 +40,7 @@ verify_jwt = false
 # The invited agency representative has no account yet: the handler accepts only the invite's secret token.
 [functions.ads-partner-invite]
 verify_jwt = false
+
+# Validate the end-user token against Auth and keep the database client scoped to the caller.
+[functions.admin-ai]
+verify_jwt = false

@@ -180,7 +180,8 @@ function draftFields(data,t,warehouse,prefill=null) {
   const destinations=data.captains.filter(c=>c.active&&data.warehouses.some(w=>w.id===c.warehouse_id&&!w.is_main));
   const suggested=destinations.filter(c=>c.warehouse_id===warehouse);
   const chosen=t?.captain_id||(suggested.length===1?suggested[0].id:'');
-  const intro=prefill?`<div class="draft-intro" role="note"><b>مسودة مقترحة من المخزون المنخفض · ${N(prefill.items.length)} منتج</b>
+  const intro=prefill?.orderNumber?`<div class="draft-intro" role="note"><b>مناقلة مقترحة لنقص الطلب <bdi dir="ltr">#${E(prefill.orderNumber)}</bdi></b>
+    <p>راجع المنتجات والكميات قبل حفظ المسودة. تُفحص الكمية المتاحة عند تجهيز المناقلة.</p></div>`:prefill?`<div class="draft-intro" role="note"><b>مسودة مقترحة من المخزون المنخفض · ${N(prefill.items.length)} منتج</b>
     <p>الكمية المقترحة لكل منتج ترفع المتاح في مستودع الوجهة فوق حد المنخفض (${N(prefill.threshold)} قطع). عدّل الكميات أو أزل ما لا تريد شحنه، ثم احفظ المسودة؛ لا يُحجز شيء قبل التجهيز.</p>
     ${prefill.total>prefill.items.length?`<p>أُدرج أكثر ${N(prefill.items.length)} منتجاً نقصاً من ${N(prefill.total)}؛ المناقلة تتسع لـ150 منتجاً.</p>`:''}</div>`:'';
   return `${intro}<div class="form-grid"><label class="field"><span>المستودع المصدر</span><select name="source_id" required>

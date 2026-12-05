@@ -68,6 +68,7 @@ jobs:
       - run: node tests/console-catalogue-browser.cjs
       - run: node tests/console-invest-browser.cjs
       - run: node tests/console-insight-browser.cjs
+      - run: node tests/console-admin-ai-browser.cjs
       - run: node tests/console-order-create-browser.cjs
       - run: node tests/console-price-requests-browser.cjs
       - run: node tests/console-captain-ops-browser.cjs

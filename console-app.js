@@ -26,7 +26,8 @@ import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES} from './console-catalogue.js';
 import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importRequestId,importSheet} from './console-orders.js';
-import {blankCaptainOps,captainOps,OPS_ROUTES} from './console-captain-ops.js';
+import {createAdminAi} from './console-admin-ai.js';
+import {blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES} from './console-captain-ops.js';
 import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView} from './console-order-create.js';
 import {personalReturnDialog} from './console-personal-returns.js';
 
@@ -37,6 +38,12 @@ const consoleSessionKey=DELIVERY_CONFIG.sessionNamespace?DELIVERY_CONFIG.session
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:consoleSessionKey}});
 const authGate=new DeliverySession(consoleSessionKey);
 const backend=new ConsoleBackend(client);
+const adminAi=createAdminAi({
+ dialog:$('admin-ai'),
+ request:(body,signal)=>backend.adminAi(body,signal),
+ allowed:()=>Boolean(state.user&&state.adminAi&&!authGate.blocked),
+ openSource:openAdminAiSource,
+});
 const state={rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},paymentStats:{result:null,loading:false,error:''},data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest()};
 function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{return false;}}
 let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
@@ -78,7 +85,7 @@ function toggleRail(){
 function notify(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').classList.remove('visible'),4500);}
 function routeFromHash(hash=location.hash){if(state.adsOnly)return 'ad-funding';const id=hash.slice(1);return ROUTES.some(r=>r[0]===id)?id:'home';}
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
-function clean(){partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.routes=undefined;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();++generation;OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
+function clean(){adminAi.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.routes=undefined;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();++generation;OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
@@ -108,7 +115,7 @@ async function verifyAccess(){
  }
  if(access?.role!=='full'&&!adsOnly)throw Error('هذا الحساب غير مخوّل بالدخول إلى لوحة الإدارة.');
  if(state.user&&(Boolean(state.adsOnly)!==adsOnly||Boolean(state.isOwner)!==isOwner))throw Error('تغيّرت صلاحيات الحساب. سجّل الدخول مجدداً لتظهر صلاحياتك الحالية.');
- state.adsOnly=adsOnly;state.isOwner=isOwner;state.routes=adsOnly?ROUTES.filter(([id])=>id==='ad-funding'):undefined;
+ state.adsOnly=adsOnly;state.isOwner=isOwner;state.adminAi=access?.role==='full'&&DELIVERY_CONFIG.adminAi===true;state.routes=adsOnly?ROUTES.filter(([id])=>id==='ad-funding'):undefined;
  clearTimeout(accessTimer);
  if(subscription.configured){const until=Date.parse(subscription.expires_at),checked=Date.parse(subscription.checked_at);if(!Number.isFinite(until)||!Number.isFinite(checked)||until<=checked)throw Error('انتهى اشتراك الشركة.');const remaining=until-checked;accessTimer=setTimeout(()=>{clean();loginView('انتهت مدة الوصول. اتصل بالإنترنت وسجّل الدخول بعد التجديد.');},Math.min(remaining,2147483647));}
  return true;
@@ -880,14 +887,21 @@ async function edit(value){
  }else openSheet(html);
 }
 async function showOrder(id){
- let o=findOrder(id);if(!o){try{const full=await backend.orderFull(id);if(full&&full.id){o=full;state.orders.details=full;}}catch{}}if(!o)return;const snapshot=generation;editor=null;dirty=false;state.orders.details=null;openSheet(orderSheet(o,state.data),{record:{kind:'order',id}});const modalSnapshot=modalGeneration;
+ const snapshot=generation, opening=modalGeneration;
+ let o=findOrder(id);
+ if(!o){try{o=await backend.orderFull(id);}catch{ return false; }}
+ if(!o?.id||snapshot!==generation||opening!==modalGeneration)return false;
+ editor=null;dirty=false;state.orders.details=null;
+ openSheet(orderSheet(o,state.data,null,state.adminAi),{record:{kind:'order',id}});
+ const modalSnapshot=modalGeneration;
  try{
   let [detail,trace,revisions]=await Promise.all([backend.orderFull(id).catch(()=>null),backend.orderTrace(id).catch(()=>null),backend.orderRevisions(id).catch(()=>null)]);
   const edits=Array.isArray(revisions?.revisions)&&revisions.revisions.length?{revisions:revisions.revisions}:{};
   if(!detail||Array.isArray(detail)||!detail.breakdown)detail={...await backend.orderDetails(id),...edits};
   else{detail={...detail,...edits};if(trace&&!Array.isArray(trace))detail={...detail,trace};state.orders.details=detail;}
-  if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration&&!editor)sheet.innerHTML=orderSheet(o,state.data,detail);
+  if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration&&!editor)sheet.innerHTML=orderSheet(o,state.data,detail,state.adminAi);
  }catch(e){if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration){sheet.querySelector('.sheet-body')?.insertAdjacentHTML('beforeend',`<div class="form-error" role="alert">${E(e.message)}</div>`);}}
+ return true;
 }
 async function saveEditor(form){
  if(busy||!editor||!form.reportValidity()||!state.user)return;
@@ -1239,6 +1253,88 @@ async function lowStockTransfer(warehouse='') {
  }
 }
 
+// The agent hands off to the same records the administrator can open from the console.
+async function openAdminAiSource(link,response,view){
+ if(busy||!view.current())return;
+ const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+ const latest=async()=>{
+  if(!await verifyAccess()||!view.current())throw Error('تعذّر التحقق من الحساب');
+ };
+ const leave=async(closeRecord=false)=>{
+  if(sheet.open&&(closeRecord||dirty||investWork.terms.dirty())){
+   await closeSheet();
+   if(sheet.open)return false;
+  }
+  return view.leave();
+ };
+ switch(link.kind){
+  case 'orders-waiting':
+  case 'orders-stale':
+  case 'orders-pricing': {
+   const filters={'orders-waiting':{statuses:['waiting']},'orders-stale':{stale:true},'orders-pricing':{statuses:['pricing']}};
+   if(await leave(true))openOrders(filters[link.kind]);
+   return;
+  }
+  case 'stock-holds':
+  case 'stock-requests': {
+   const stock=await backend.stockAttention();
+   if(!stock)throw Error('تعذّر تحديث التوريد');
+   if(view.current()&&await leave(true)){
+    state.data.stockAttention=stock;
+    state.stock.supplyTab=link.kind==='stock-holds'?'holds':'requests';
+    state.stock.warehouse='';
+    navigate('stock');
+    requestAnimationFrame(()=>$('supply-panel')?.scrollIntoView({block:'start'}));
+   }
+   return;
+  }
+  case 'open-order':
+   if(!uuid(link.id))throw Error('مرجع الطلب غير صالح');
+   if(currentRecord?.kind==='order'&&currentRecord.id===link.id&&sheet.open){view.leave();return;}
+   await latest();
+   if(await leave()&&!await showOrder(link.id))notify('تعذّر فتح الطلب الآن.');
+   return;
+  case 'open-decision':
+  case 'review-reply': {
+   if(!uuid(link.id))throw Error('مرجع طلب القرار غير صالح');
+   const decision=await backend.rpc('admin_decision_detail',{p_id:link.id});
+   if(!view.current())return;
+   if(link.kind==='review-reply'&&(!decision?.can_draft||decision.order_id!==response.order?.id)){
+    const refreshed=await backend.adminAi({action:'reply',reference:response.order.id});
+    view.update(refreshed);return;
+   }
+   if(!decision||decision.id!==link.id)throw Error('طلب القرار غير موجود');
+   if(await leave(true)){
+    editor=null;dirty=false;
+    openSheet(decisionSheet(decision));
+   }
+   return;
+  }
+  case 'transfer-picker':
+   if(await leave(true))await lowStockTransfer();
+   return;
+  case 'review-transfer': {
+   if(!uuid(link.order))throw Error('مرجع الطلب غير صالح');
+   const fresh=await backend.adminAi({action:'transfer',reference:link.order});
+   if(!view.current())return;
+   if(JSON.stringify(fresh.draft)!==JSON.stringify(response.draft)){view.update(fresh);return;}
+   const d=fresh.draft;
+   if(!d||d.kind!=='transfer'||!uuid(d.from)||!uuid(d.to)||!d.items?.length)throw Error('مسودة غير متاحة');
+   if(!state.data.warehouses.some(w=>w.id===d.from)||!state.data.warehouses.some(w=>w.id===d.to)){
+    const warehouses=await backend.read('warehouses');
+    if(!view.current())return;
+    state.data.warehouses=warehouses;
+   }
+   if(await leave(true)){
+    editor=null;dirty=false;
+    transferModal(null,d.to,{source_id:d.from,orderNumber:fresh.order.number,note:'توريد للنقص المسجّل على الطلب #'+fresh.order.number,
+     items:d.items.map(i=>({...i,available:null}))});
+   }
+   return;
+  }
+ }
+}
+
 async function showStockTransfer(id) {
  const session=generation;
  editor=null;dirty=false;
@@ -1378,6 +1474,7 @@ document.addEventListener('click',async e=>{
  const link=e.target.closest('.nav-item,a.tab-item');if(link){if(!link.hash)return;e.preventDefault();navigate(link.hash.slice(1));return;}
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
+ if(a==='admin-ai-open'){if(!busy&&!command.open)adminAi.open(v||null,b);return;}
  if(a==='users-invite-admin'){openAdminInvite();return;}
  if(a==='users-role'){
   const u=state.users;
@@ -1624,6 +1721,7 @@ window.addEventListener('hashchange',e=>{if(!state.user||state.partnerOnly)retur
 // sections returns to that section at its list position; a fresh hash link (no state) is a new section from the top.
 window.addEventListener('popstate',async e=>{
  if(nav.popped(e.state)||!state.user)return;
+ if(adminAi.isOpen())adminAi.close(false);
  const st=e.state,target=st&&typeof st.ncSheet==='number'?st.ncSheet:0;
  if(sheet.open&&sheetDepth>0&&st&&target<sheetDepth){
   if(target>0&&sheetStack.length){
@@ -1644,7 +1742,10 @@ window.addEventListener('focus',async()=>{if(!state.user||checking)return;checki
 watchTabs();watchRailTips();watchDropZones();watchViewport();
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 matchMedia('(max-width:760px)').addEventListener('change',()=>render());
-client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'&&state.user){clean();loginView();}});
+client.auth.onAuthStateChange((event,session)=>{
+ if(event==='SIGNED_OUT'&&state.user){clean();loginView();}
+ else if(event==='SIGNED_IN'&&state.user&&session?.user?.id&&session.user.id!==state.user.id){clean();queueMicrotask(()=>void boot());}
+});
 if(sessionStorage.getItem('naturecare-console-account-ready')==='1'){
  sessionStorage.removeItem('naturecare-console-account-ready');loginView('حُفظت كلمة المرور. سجّل دخولك بالكلمة الجديدة.');
 }else void boot();
