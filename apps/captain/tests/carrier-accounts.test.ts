@@ -1,5 +1,5 @@
 // «الشحن والتسوية»: the captain's own accounts with the shipping companies (server section 6 of
-// 20261205140000_shipping_captain_accounts). These rules read what the server sends and check what he types.
+// 20261205150000_shipping_captain_accounts). These rules read what the server sends and check what he types.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

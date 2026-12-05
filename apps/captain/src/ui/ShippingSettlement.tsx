@@ -1,4 +1,4 @@
-// «الشحن والتسوية»: the captain's own accounts with the shipping companies (server: 20261205140000, section 6).
+// «الشحن والتسوية»: the captain's own accounts with the shipping companies (server: 20261205150000, section 6).
 // The owner's rule (5 December 2026): the price of a shipping order falls on him, owed to NatureCare, when the company
 // delivers it, like a delivery order; that is his «رصيد الشحن» in «حسابي». What a company owes him is between them, and
 // the administration does not step in. Here he sees, per company, what was delivered and not paid yet, what has not

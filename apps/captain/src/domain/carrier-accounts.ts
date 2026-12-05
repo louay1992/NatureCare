@@ -1,4 +1,4 @@
-// «الشحن والتسوية» on the captain's side (server: 20261205140000_shipping_captain_accounts, section 6).
+// «الشحن والتسوية» on the captain's side (server: 20261205150000_shipping_captain_accounts, section 6).
 // The owner's rule (5 December 2026): when the shipping company delivers a parcel, its price falls on the delivery
 // captain who runs the shipping areas, as owed to NatureCare, like a delivery order. What the company owes him is
 // between them: he records each payment he receives from a company and the orders it pays (with the fee it kept),

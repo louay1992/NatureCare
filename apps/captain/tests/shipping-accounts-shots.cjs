@@ -1,5 +1,5 @@
 /* Evidence screenshots of the two balances in «حسابي» and of «الشحن والتسوية», on the web export, local fixtures only:
- * never a real account. Every answer has the shape of 20261205140000_shipping_captain_accounts (sections 5 and 6).
+ * never a real account. Every answer has the shape of 20261205150000_shipping_captain_accounts (sections 5 and 6).
  * Usage: npm run export:web && node tests/shipping-accounts-shots.cjs [out-dir] [variant ...]
  * Variants (all when none is named): 390-cedar 320-cedar 390-night 360-large 390-reduced. Not part of CI. */
 const { chromium } = require("playwright");

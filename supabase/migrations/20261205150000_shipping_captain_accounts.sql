@@ -140,13 +140,16 @@ begin
 end $$;
 
 -- 4) Orders the company delivered and had not paid yet move onto their captain ------------------------------------
--- The entry is dated now (past days' balances stay as they were) and recorded as a collection.
+-- The entry is dated now (past days' balances stay as they were) and recorded as a collection. Pieces already
+-- returned (a partial return lowered only what the company owed) are not owed: the captain owes the kept pieces.
 create temporary table shipping_moved on commit drop as
   select o.id from public.orders o
   where o.fulfillment_type = 'shipping' and o.status = 'delivered' and o.cod_state = 'due_from_carrier';
 update public.orders o set owed_amount = case
-    when coalesce((select value from public.settings where key = 'price_mode'), 'actual') = 'list' then o.list_total
-    else o.items_total end,
+    when coalesce((select value from public.settings where key = 'price_mode'), 'actual') = 'list' then
+      round(o.list_total * coalesce((select sum((i.qty - i.wallet_returned_qty) * i.list_price) / nullif(sum(i.qty * i.list_price), 0)
+        from public.order_items i where i.order_id = o.id), 1), 2)
+    else o.items_total - o.wallet_refunded_total end,
   cod_state = 'settled'
 where o.id in (select id from shipping_moved);
 -- The custody trigger saw a delivered order change its amount and wrote a correction; for these it is the collection.
@@ -491,6 +494,73 @@ begin
   if n = d then raise exception 'admin_shipping_orders: column list not found'; end if;
   execute n;
 end $$;
+
+
+-- 8) Partial returns (20261205140000_order_partial_returns) on a shipping order follow the captain -----------------
+-- That change was written when the company owed NatureCare. Now the price of a delivered shipping order sits on the
+-- shipping captain's balance, so a return lowers what he owes by the pieces' share, like a delivery order (the custody
+-- trigger writes the correction on his shipping balance). While the company has not paid him for the order, it
+-- collects less too: it refunds the customer and pays him less (cod_reduction). Once it has paid him, he refunds the
+-- customer and settles that with the company himself. A prepaid order, or one the administration settled before this
+-- change, owes nothing: NatureCare refunds. Only these three rules differ from the function it replaces.
+create or replace function naturecare_private.order_return_compute(o public.orders,p_items jsonb) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+declare packet jsonb; entry record; gross numeric; picked numeric; all_back boolean; refund numeric; prev_owed numeric;
+ original numeric; list_basis boolean; basis_gross numeric; basis_picked numeric; owed_red numeric:=0; cod_red numeric:=0;
+ posted boolean; shares jsonb; pts bigint; wh uuid;
+begin
+ if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) not between 1 and 100 then raise exception 'اختر منتجات المرتجع وكمياتها'; end if;
+ select jsonb_agg(value order by value->>'item_id') into packet from jsonb_array_elements(p_items);
+ if (select count(distinct value->>'item_id') from jsonb_array_elements(packet))<>jsonb_array_length(packet) then raise exception 'لا تكرر بند المرتجع'; end if;
+ for entry in select * from jsonb_to_recordset(packet) as x(item_id text,qty numeric) loop
+  if entry.qty is null or entry.qty<>trunc(entry.qty) or entry.qty<1 or entry.qty>10000 then raise exception 'كمية المرتجع يجب أن تكون عدداً صحيحاً موجباً'; end if;
+  if entry.item_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' or not exists(select 1 from public.order_items i
+   where i.id=entry.item_id::uuid and i.order_id=o.id and entry.qty<=i.qty-i.wallet_returned_qty) then
+   raise exception 'كمية المرتجع تتجاوز المتبقي أو البند لا يتبع الطلب'; end if;
+ end loop;
+ select sum(i.qty*i.unit_price),sum(coalesce(k.qty,0)*i.unit_price),bool_and(i.wallet_returned_qty+coalesce(k.qty,0)=i.qty),
+  sum(i.qty*i.list_price),sum(coalesce(k.qty,0)*i.list_price)
+ into gross,picked,all_back,basis_gross,basis_picked
+ from public.order_items i left join naturecare_private.order_return_pick(packet) k on k.item_id=i.id where i.order_id=o.id;
+ refund:=case when all_back then o.items_total-o.wallet_refunded_total when gross>0 then round(picked*o.items_total/gross,2) else 0 end;
+ refund:=greatest(0,least(refund,o.items_total-o.wallet_refunded_total));
+ if coalesce(o.owed_amount,0)>0 then
+  select coalesce(sum(r.owed_reduction),0) into prev_owed from naturecare_private.order_returns r where r.order_id=o.id;
+  original:=o.owed_amount+prev_owed;
+  list_basis:=o.order_source='captain_sale' or (original=o.list_total and o.list_total<>o.items_total);
+  if not list_basis then basis_gross:=gross;basis_picked:=picked; end if;
+  owed_red:=case when all_back then o.owed_amount when basis_gross>0 then round(basis_picked*original/basis_gross,2) else 0 end;
+  owed_red:=greatest(0,least(owed_red,o.owed_amount));
+ end if;
+ if o.fulfillment_type='shipping' and (o.cod_state='due_from_carrier' or naturecare_private.carrier_order_state(o)='due') then
+  cod_red:=greatest(0,least(refund,coalesce(o.cod_amount,0))); end if;
+ posted:=exists(select 1 from naturecare_private.ledger_entries e where e.order_id=o.id and e.kind='order_profit');
+ select coalesce(jsonb_agg(jsonb_build_object('user_id',z.user_id,'role',z.role,'name',naturecare_private.person_name(z.user_id),'amount',z.amount)
+  order by z.role,z.user_id),'[]'::jsonb) into shares from (
+  select y.user_id,y.role,case when all_back and posted then coalesce((select sum(e.amount) from naturecare_private.ledger_entries e
+    where e.order_id=o.id and e.user_id=y.user_id and e.role=y.role and e.kind in ('order_profit','order_return')),0)
+   else round(sum(y.amount),2) end amount
+  from (
+   select m.auth_user_id user_id,'marketer' role,k.qty*s.marketer_profit amount from naturecare_private.order_return_pick(packet) k
+    join public.order_price_snapshots s on s.item_id=k.item_id join public.marketer_memberships m on m.id=s.membership_id
+   union all select s.supervisor_auth_id,'supervisor',k.qty*(s.marketer_price-s.admin_price) from naturecare_private.order_return_pick(packet) k join public.order_price_snapshots s on s.item_id=k.item_id
+   union all select s.manager_auth_id,'manager',k.qty*s.manager_share from naturecare_private.order_return_pick(packet) k join public.order_price_snapshots s on s.item_id=k.item_id
+   union all select s.deputy_auth_id,'deputy',k.qty*s.deputy_share from naturecare_private.order_return_pick(packet) k join public.order_price_snapshots s on s.item_id=k.item_id
+  ) y where y.user_id is not null group by y.user_id,y.role) z where round(z.amount,2)<>0;
+ select coalesce(sum(k.qty::bigint*c.marketer_points),0) into pts from naturecare_private.order_return_pick(packet) k join public.order_item_capital c on c.item_id=k.item_id;
+ if not exists(select 1 from naturecare_private.marketer_point_lots l where l.order_id=o.id and l.reversed_at is null) then pts:=0; end if;
+ wh:=coalesce((select m.warehouse_id from public.stock_movements m where m.order_id=o.id and m.kind='sale' and m.qty<0 order by m.created_at,m.id limit 1),
+  o.fulfillment_warehouse_id,(select c.warehouse_id from public.captains c where c.id=o.captain_id));
+ return jsonb_build_object('items',(select jsonb_agg(jsonb_build_object('item_id',i.id,'name',coalesce(s.product_name,p.name),'qty',k.qty,'unit_price',i.unit_price) order by i.id)
+   from naturecare_private.order_return_pick(packet) k join public.order_items i on i.id=k.item_id join public.products p on p.id=i.product_id
+   left join public.order_price_snapshots s on s.item_id=i.id),
+  'refund',refund,'owed_reduction',owed_red,'cod_reduction',cod_red,'customer_refund_by',case
+   when o.fulfillment_type='shipping' and cod_red>0 then 'carrier' when owed_red>0 then 'captain' else 'naturecare' end,
+  'shares',shares,'shares_posted',posted,'points',pts,'warehouse_id',wh,
+  'warehouse',(select w.name from public.warehouses w where w.id=wh),'all_returned',all_back,
+  'delivery_fee_kept',o.delivery_fee);
+end $$;
+revoke all on function naturecare_private.order_return_compute(public.orders, jsonb) from public, anon, authenticated;
 
 notify pgrst, 'reload schema';
 commit;

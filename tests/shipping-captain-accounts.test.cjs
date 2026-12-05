@@ -10,7 +10,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {bootstrap,id,claims,seedAccount,seedSession,userId}=require('./database-fixture.cjs');
 
-const CHANGE='20261205140000_shipping_captain_accounts.sql';
+const CHANGE='20261205150000_shipping_captain_accounts.sql';
 const dir=path.join(__dirname,'..','supabase/migrations');
 
 test('shipping: the captain owes the order price, two balances, his own settlement with the companies',async t=>{

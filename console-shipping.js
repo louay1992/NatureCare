@@ -4,7 +4,7 @@
 // reads and calls the functions in 20261202050000_shipping_orders_foundation.sql and 20261202060000_shipping_settlements.sql,
 // the collection-fee bands of 20261202110000_shipping_collection_fees.sql, and the payments of 20261202210000_shipping_payments.sql
 // (cash to the company with the collection fee inside the total, or Sham Cash in advance confirmed here by the administration).
-// Since 20261205140000_shipping_captain_accounts (owner, 5 December 2026) the administration deals only with the delivery
+// Since 20261205150000_shipping_captain_accounts (owner, 5 December 2026) the administration deals only with the delivery
 // captain who runs the shipping areas: a delivered order's price falls on him like a delivery order (his «رصيد الشحن»,
 // received from «المالية»), and what a shipping company owes him is between them. The console records no company
 // settlement and writes nothing off; the earlier statements stay readable as history.

@@ -35,7 +35,7 @@ OPTIONAL_RESTORE = {'order_submissions','delivery_provinces','delivery_areas','p
 
 # Shipping companies, area setup and company settlements (20261202050000, 20261202060000) rewind with the orders they pay.
 OPTIONAL_RESTORE |= {'shipping_companies','carrier_settlements','carrier_settlement_items'}
-# The captains' own payments from shipping companies (20261205140000) rewind with the orders they pay.
+# The captains' own payments from shipping companies (20261205150000) rewind with the orders they pay.
 OPTIONAL_RESTORE |= {'captain_carrier_payments','captain_carrier_payment_items'}
 
 # In-app logos managed from the console (supabase/migrations/20261130000600_app_branding.sql).

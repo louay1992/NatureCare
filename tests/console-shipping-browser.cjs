@@ -1,6 +1,6 @@
 // Drive the real administrator Shipping route with isolated responses and recorded calls: orders and filters, a
 // stage action, a company, the area setup, and the captains' shipping balances with a payment received against the
-// shipping balance (20261205140000: the administration no longer settles with companies). Rules stay server-side.
+// shipping balance (20261205150000: the administration no longer settles with companies). Rules stay server-side.
 const fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http');
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const fixture=`
