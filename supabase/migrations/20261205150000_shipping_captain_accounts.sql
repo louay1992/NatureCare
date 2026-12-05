@@ -553,6 +553,17 @@ begin
   execute n;
 end $$;
 
+-- The assistant reads who owes a delivered shipping order's price from what the order carries: owed by its captain,
+-- prepaid (nothing to collect), or settled with the company before this change.
+do $$
+declare d text; n text;
+begin
+  d := pg_get_functiondef('public.admin_ai_order_snapshot(text,boolean)'::regprocedure);
+  n := replace(d, '''amount'', o.cod_amount, ''currency''', '''amount'', o.cod_amount, ''owed'', o.owed_amount, ''currency''');
+  if n = d then raise exception 'admin_ai_order_snapshot: shipping payment not found'; end if;
+  execute n;
+end $$;
+
 
 -- 8) Partial returns (20261205140000_order_partial_returns) on a shipping order follow the captain -----------------
 -- That change was written when the company owed NatureCare. Now the price of a delivered shipping order sits on the

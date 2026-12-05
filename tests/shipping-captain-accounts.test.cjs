@@ -310,5 +310,11 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    const at=src.indexOf('naturecare_private.shipping_restore_repair()');
    assert.ok(at>src.indexOf("session_replication_role='origin'")&&at<src.indexOf("select naturecare_private.rebuild_custody()"),'the restore repairs them before it rebuilds the custody ledger');
   });
+
+  await t.test('the assistant\'s order snapshot carries what the captain owes for a shipping order',async()=>{
+   await as('admin');
+   const x=await one('select admin_ai_order_snapshot($1,false)',[z1]);
+   assert.deepEqual([x.payment.method,x.payment.status,Number(x.payment.owed)],['carrier','settled',Number((await order(z1)).owed_amount)]);
+  });
  }finally{await db.close();}
 });
