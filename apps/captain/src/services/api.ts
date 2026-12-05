@@ -45,7 +45,7 @@ import type {
   Round, RoundSummary, StatementDoc, CaptainSettings, Change,
 } from "../domain/operations34";
 import { validDepositPage, type InvestDepositPage, type InvestDepositReceipt, type InvestDepositRow, type InvestDepositState } from "../domain/invest-deposits";
-import { validCarrierOrders, validCarrierOverview, type CarrierPayment, type CarrierTab } from "../domain/carrier-accounts";
+import { validCarrierOrders, validCarrierOverview, validCarrierPayments, type CarrierPayment, type CarrierTab } from "../domain/carrier-accounts";
 
 export type PaymentResult = { order_id: string; order_no: number; method: PaymentMethod; status: "due" | "awaiting" | "paid"; changed?: boolean; paid_at?: string | null;
   fulfillment?: "shipping"; collection_fee?: number | null };
@@ -227,9 +227,11 @@ const methods = {
       p_request: p.request, p_company: p.company, p_received_on: p.receivedOn, p_received: p.received, p_items: p.items, p_note: p.note || null,
     }));
   },
+  /** A page of 50 payments from `offset`, newest first, with their count when the server sends one. */
   async carrierPayments(company?: string | null, offset = 0) {
-    const r = unwrap<{ rows: CarrierPayment[] }>(await client.rpc("captain_carrier_payments", { p_company: company || null, p_offset: offset }));
-    return Array.isArray(r?.rows) ? r.rows : [];
+    const page = validCarrierPayments(unwrap<unknown>(await client.rpc("captain_carrier_payments", { p_company: company || null, p_offset: offset })));
+    if (!page) throw Error("تعذّر قراءة دفعات الشحن من الخادم");
+    return page;
   },
   async carrierPayment(id: string) {
     return unwrap<CarrierPayment>(await client.rpc("captain_carrier_payment", { p_id: id }));

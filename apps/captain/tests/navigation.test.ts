@@ -68,3 +68,12 @@ test("the phone's back button follows each screen's header", async () => {
   assert.equal(backTarget("orders"), "home");
   assert.equal(backTarget("home"), null, "home leaves the app");
 });
+
+test("«إيداعات المحفظة» and «الشحن والتسوية» go back to where they were opened from", async () => {
+  const { openedFrom } = await import("../src/domain/navigation.ts");
+  assert.equal(openedFrom("hub"), "hub", "opened from «متجرك», back to «متجرك»");
+  assert.equal(openedFrom("account"), "account");
+  assert.equal(openedFrom("home"), "home");
+  assert.equal(openedFrom("orders"), "orders");
+  for (const s of ["settings", "statement", "shipping-accounts", "invest-deposits", "sale", ""]) assert.equal(openedFrom(s), "account", s || "(none)");
+});

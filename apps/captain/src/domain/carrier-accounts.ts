@@ -8,10 +8,13 @@
 import { ascii, money } from "./model.ts";
 import { parseAmount } from "./invest-deposits.ts";
 
-export type CarrierState = "due" | "in_flight" | "received" | "prepaid" | "written_off" | "settled_by_admin" | "closed" | "awaiting";
+export type CarrierState = "due" | "in_flight" | "returning" | "received" | "prepaid" | "written_off" | "settled_by_admin" | "closed" | "awaiting";
 export type CarrierTab = "due" | "in_flight" | "received" | "payments";
 
 export interface CarrierCount { count: number; total: number }
+/** What the companies paid: `count` is the paid orders and `total` the amounts received; `payments` is how many
+ *  payments carried them (a server from before that field sends none). */
+export interface CarrierReceived extends CarrierCount { payments?: number }
 export interface CarrierDue extends CarrierCount { fees: number; net: number; overdue: number; oldest?: string | null }
 export interface CarrierCompany {
   id: string;
@@ -21,14 +24,14 @@ export interface CarrierCompany {
   remit_days: number;
   due: CarrierDue;
   in_flight: CarrierCount;
-  received: CarrierCount & { last_on?: string | null };
+  received: CarrierReceived & { last_on?: string | null };
 }
 export interface CarrierOverview {
   currency: string;
   as_of: string;
   /** His shipping balance: the price of the delivered shipping orders, owed to NatureCare. */
   owed_to_company: number;
-  totals: { due: CarrierDue; in_flight: CarrierCount; received: CarrierCount };
+  totals: { due: CarrierDue; in_flight: CarrierCount; received: CarrierReceived };
   companies: CarrierCompany[];
 }
 export interface CarrierOrder {
@@ -82,6 +85,8 @@ export interface CarrierPayment {
 }
 
 export const carrierPageSize = 30;
+/** captain_carrier_payments answers 50 payments a page. */
+export const carrierPaymentPageSize = 50;
 export const carrierTabs: { key: CarrierTab; label: string }[] = [
   { key: "due", label: "لم تُقبض" },
   { key: "in_flight", label: "لم تصل" },
@@ -94,6 +99,8 @@ const looks: Record<CarrierState, { label: string; tone: Tone; icon: string }> =
   due: { label: "غير مقبوض", tone: "warning", icon: "hourglass" },
   received: { label: "مقبوض", tone: "success", icon: "checkc" },
   in_flight: { label: "لم يصل بعد", tone: "info", icon: "truck" },
+  // On its way back from the company (a return started): not counted with the parcels on their way to the customer.
+  returning: { label: "في طريق الرجوع", tone: "neutral", icon: "undo" },
   awaiting: { label: "لم يُسلَّم للشركة", tone: "neutral", icon: "box" },
   prepaid: { label: "مدفوع مسبقاً", tone: "success", icon: "wallet" },
   settled_by_admin: { label: "سوّته الإدارة سابقاً", tone: "neutral", icon: "checkc" },
@@ -118,6 +125,22 @@ export function validCarrierOverview(x: any): CarrierOverview | undefined {
 export function validCarrierOrders(x: any): CarrierOrderPage | undefined {
   return x && typeof x === "object" && num(x.total) && Array.isArray(x.rows) ? (x as CarrierOrderPage) : undefined;
 }
+/** A page of payments: `total` when the server counts them, otherwise unknown (never taken as the rows' length). */
+export interface CarrierPaymentPage { total: number | null; rows: CarrierPayment[] }
+export function validCarrierPayments(x: any): CarrierPaymentPage | undefined {
+  if (!x || typeof x !== "object" || Array.isArray(x) || !Array.isArray(x.rows)) return undefined;
+  return { total: num(x.total) ? x.total : null, rows: x.rows };
+}
+/** Whether «عرض المزيد» stays under the payments: by the server's count when it sends one, else while the last page
+ *  came full (a full page may have more after it). */
+export function morePayments(shown: number, last: CarrierPaymentPage) {
+  return last.total != null ? shown < last.total : last.rows.length >= carrierPaymentPageSize;
+}
+/** The next page added under the list; a row already shown (the list moved between pages) is not shown twice. */
+export function appendById<T extends { id: string }>(shown: T[], page: T[]) {
+  const seen = new Set(shown.map((r) => r.id));
+  return [...shown, ...page.filter((r) => !seen.has(r.id))];
+}
 
 /** The two balances of «حسابي». Shown to a captain who runs shipping areas, or who still holds shipping money after
  *  his areas moved; everyone else keeps the single balance. */
@@ -128,16 +151,38 @@ export function balanceSplit(o: { balance: number; scopes?: { delivery: number; 
   return { delivery: sc.delivery, shipping: sc.shipping, officer: !!sc.shipping_officer };
 }
 
-/** The search as the server reads it: digits in ASCII, the order's # kept, spaces trimmed. */
+/** The search as the server reads it: digits in ASCII, the order's # kept, spaces trimmed. The server matches a phone
+ *  on its stored digits, so a phone typed or pasted in groups («0933 123 456», «+963-933-123-456») loses its spaces and
+ *  dashes; anything with a letter or a # (a waybill «ZJ-0031», a name, «#123») keeps them. */
 export function carrierSearch(text: string) {
-  return ascii(String(text ?? "")).replace(/\s+/g, " ").trim().slice(0, 60);
+  const t = ascii(String(text ?? "")).replace(/\s+/g, " ").trim();
+  return (/^[\d +-]+$/.test(t) && /\d/.test(t) ? t.replace(/[\s-]/g, "") : t).slice(0, 60);
 }
 
-/** Received minus expected, in words. */
-export function differenceWords(diff: number, currency = "ل.س") {
+/** Received minus expected, in words; the amount goes through the screen's formatter, so a hidden balance stays hidden. */
+export function differenceWords(diff: number, amount: (n: number) => string) {
   const d = Math.round(diff * 100) / 100;
   if (d === 0) return "مطابق لصافي الطلبات";
-  return d < 0 ? `أقل من الصافي بـ ${money(-d, currency)}` : `أكثر من الصافي بـ ${money(d, currency)}`;
+  return d < 0 ? `أقل من الصافي بـ ${amount(-d)}` : `أكثر من الصافي بـ ${amount(d)}`;
+}
+/** Every amount of «الشحن والتسوية» goes through this: masked while the captain hides his balance. */
+export function carrierAmount(hidden: boolean, currency: string) {
+  return (n: number) => (hidden ? "••••" : money(n, currency));
+}
+/** An older server refuses a second void of the same payment with this message; a newer one returns the payment.
+ *  Either way the payment is voided (a retry after a reply that never arrived). Read without the short vowels. */
+export function alreadyVoided(message: string) {
+  return String(message ?? "").replace(/[\u064B-\u0652]/g, "").replace(/[أإآ]/g, "ا").includes("الغيت من قبل");
+}
+
+/** A real calendar day written YYYY-MM-DD (Arabic digits read): 2026-02-30 and 2026-1-5 are not. The day, or null. */
+export function calendarDay(text: string) {
+  const t = ascii(String(text ?? "")).trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (!m) return null;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const at = new Date(Date.UTC(y, mo - 1, d));
+  return at.getUTCFullYear() === y && at.getUTCMonth() === mo - 1 && at.getUTCDate() === d ? t : null;
 }
 
 export interface DraftLine { order: CarrierOrder; feeText: string }
@@ -149,6 +194,8 @@ export interface DraftCheck {
   net: number;
   received: number | null;
   difference: number | null;
+  /** The day of receipt as it is sent (digits in ASCII), or null when it is not a real day. */
+  receivedOn: string | null;
   errors: Partial<Record<DraftError, string>>;
   /** The fee error, by order id. */
   feeErrors: Record<string, string>;
@@ -178,12 +225,14 @@ export function checkDraft(d: { company: string | null; receivedText: string; re
   const received = String(d.receivedText ?? "").trim() ? parseAmount(d.receivedText) : null;
   if (received === null) errors.amount = String(d.receivedText ?? "").trim() ? "اكتب المبلغ بالأرقام" : "اكتب المبلغ الذي قبضته";
   const today = d.today ?? new Date().toISOString().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.receivedOn) || d.receivedOn > today) errors.date = "تاريخ القبض لا يكون بعد اليوم";
+  const receivedOn = calendarDay(d.receivedOn);
+  if (!receivedOn) errors.date = "اكتب تاريخاً صحيحاً";
+  else if (receivedOn > today) errors.date = "تاريخ القبض لا يكون بعد اليوم";
   if (String(d.note ?? "").trim().length > 500) errors.note = "الملاحظة حتى 500 حرف";
   gross = round2(gross); fees = round2(fees);
   const net = round2(gross - fees);
   return {
-    ok: !Object.keys(errors).length, gross, fees, net, received,
+    ok: !Object.keys(errors).length, gross, fees, net, received, receivedOn,
     difference: received === null ? null : round2(received - net), errors, feeErrors,
   };
 }
@@ -206,4 +255,8 @@ export function defaultCompany(o: CarrierOverview | undefined | null) {
 /** A count of orders in Arabic. */
 export function ordersWord(n: number) {
   return n === 0 ? "لا طلبات" : n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : n <= 10 ? `${n} طلبات` : `${n} طلباً`;
+}
+/** A count of payments in Arabic. */
+export function paymentsWord(n: number) {
+  return n === 0 ? "لا دفعات" : n === 1 ? "دفعة واحدة" : n === 2 ? "دفعتان" : n <= 10 ? `${n} دفعات` : `${n} دفعة`;
 }

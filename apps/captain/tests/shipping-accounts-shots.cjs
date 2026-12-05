@@ -59,12 +59,17 @@ const variants = {
         order(1205, "c1", "in_flight", { customer_name: "هبة عمر" }),
         order(1206, "c2", "in_flight", { customer_name: "سلمى خليل", total: 99000 }),
         order(1190, "c1", "received", { customer_name: "دانا الخطيب", payment: { id: "p1", payment_no: 3, received_on: ago(1).slice(0, 10), fee: 4000 } }),
+        // On its way back from the company: neither due nor in flight, found by a search.
+        order(1207, "c2", "returning", { customer_name: "لمى سعيد", status: "in_delivery", stage: "return_started", delivered_at: null, owed_amount: 0 }),
       ],
       payments: [
         { id: "p1", payment_no: 3, company_id: "c1", company_name: companies[0].name, received_on: ago(1).slice(0, 10), received_amount: 80000, gross_amount: 85000, fees_total: 4000,
           expected_net: 81000, difference: -1000, note: "حوالة عبر المكتب", created_at: ago(1), voided_at: null, void_reason: null },
         { id: "p0", payment_no: 2, company_id: "c2", company_name: companies[1].name, received_on: ago(9).slice(0, 10), received_amount: 50000, gross_amount: 0, fees_total: 0,
           expected_net: 0, difference: 0, note: null, created_at: ago(9), voided_at: ago(8), void_reason: "سُجّلت مرتين" },
+        // Older voided payments, so the list runs past the server's page of 50.
+        ...Array.from({ length: 52 }, (_, i) => ({ id: "pv" + i, payment_no: 200 - i, company_id: "c2", company_name: companies[1].name, received_on: ago(20 + i).slice(0, 10),
+          received_amount: 10000, gross_amount: 0, fees_total: 0, expected_net: 0, difference: 0, note: null, created_at: ago(20 + i), voided_at: ago(19 + i), void_reason: "تجربة" })),
       ],
       shippingBalance: 1544000,
     };
@@ -75,13 +80,15 @@ const variants = {
         const paid = s.payments.filter((p) => p.company_id === c.id && !p.voided_at);
         return { ...c, due: { count: due.length, total: due.reduce((n, o) => n + o.cod_amount, 0), fees: due.length * 4000, net: due.reduce((n, o) => n + o.cod_amount, 0) - due.length * 4000,
           overdue: due.filter((o) => o.overdue).length, oldest: due[0]?.delivered_at || null }, in_flight: { count: fl.length, total: fl.reduce((n, o) => n + o.cod_amount, 0) },
-          received: { count: paid.length, total: paid.reduce((n, p) => n + p.received_amount, 0), last_on: paid[0]?.received_on || null } };
+          // received.count is the paid orders (the orders of its payments not voided), payments how many payments carried them.
+          received: { count: mine.filter((o) => o.state === "received" && paid.some((p) => p.id === o.payment?.id)).length,
+            total: paid.reduce((n, p) => n + p.received_amount, 0), payments: paid.length, last_on: paid[0]?.received_on || null } };
       };
       const list = companies.map(per);
       const sum = (k, f) => list.reduce((n, c) => n + c[k][f], 0);
       return { currency: "ل.س", as_of: now(), owed_to_company: s.shippingBalance, companies: list,
         totals: { due: { count: sum("due", "count"), total: sum("due", "total"), fees: sum("due", "fees"), net: sum("due", "net"), overdue: sum("due", "overdue") },
-          in_flight: { count: sum("in_flight", "count"), total: sum("in_flight", "total") }, received: { count: sum("received", "count"), total: sum("received", "total") } } };
+          in_flight: { count: sum("in_flight", "count"), total: sum("in_flight", "total") }, received: { count: sum("received", "count"), total: sum("received", "total"), payments: sum("received", "payments") } } };
     };
     const ledger = [
       { seq: 21, at: now(), kind: "collection", title: "تحصيل طلب الشحن #1190", amount: 75000, currency: "ل.س", direction: "in", before: 400000, after: 475000, source: "live", status: "posted", order_no: 1190, party: "دانا الخطيب", scope: "shipping" },
@@ -130,11 +137,17 @@ const variants = {
         const list = s.orders.filter((o) => (f.state === "all" || !f.state || o.state === f.state) && (!f.company || o.company_id === f.company)
           && (!q || String(o.order_no) === q || o.waybill_no.toLowerCase().includes(q) || o.customer_name.includes(q) || o.customer_phone.includes(q)));
         result = { total: list.length, offset: f.offset || 0, rows: list.slice(f.offset || 0, (f.offset || 0) + 30) };
-      } else if (fn === "captain_carrier_payments") result = { rows: s.payments.filter((p) => !body.p_company || p.company_id === body.p_company).map((p) => ({ ...p, orders: p.voided_at ? 1 : 1 })) };
+      } else if (fn === "captain_carrier_payments") {
+        // 50 a page from p_offset, newest first, without a count (the contract: { rows }).
+        const off = body.p_offset || 0;
+        result = { rows: s.payments.filter((p) => !body.p_company || p.company_id === body.p_company).slice(off, off + 50).map((p) => ({ ...p, orders: 1 })) };
+      } else if (fn === "captain_shipping_settings") result = { defaults: { pickup_days: 3, return_days: 14 }, areas: [{ area_id: "a1", name: "المزة", province: "دمشق", pickup_days: 3, return_days: 14 }] };
       else if (fn === "captain_carrier_payment") {
         const pay = s.payments.find((x) => x.id === body.p_id);
         result = { ...pay, items: s.orders.filter((o) => o.payment?.id === pay.id).map((o) => ({ order_id: o.id, order_no: o.order_no, customer_name: o.customer_name, waybill_no: o.waybill_no, cod_amount: o.cod_amount, fee: o.payment.fee, net: o.cod_amount - o.payment.fee })) };
       } else if (fn === "captain_record_carrier_payment") {
+        // The first answer is lost on the way: the app keeps the form frozen and sends the same request again.
+        if (!s.dropped) { s.dropped = true; return route.abort("internetdisconnected"); }
         const items = body.p_items.map((i) => ({ o: s.orders.find((x) => x.id === i.order_id), fee: i.fee ?? 4000 }));
         const gross = items.reduce((n, i) => n + i.o.cod_amount, 0), fees = items.reduce((n, i) => n + i.fee, 0);
         const pay = { id: "p" + (s.payments.length + 1), payment_no: 4, company_id: body.p_company, company_name: companies.find((c) => c.id === body.p_company).name, received_on: body.p_received_on,
@@ -196,7 +209,14 @@ const variants = {
         // The search finds an order wherever it stands.
         await screen.getByTestId("shipping-search").fill("1205");
         await screen.getByTestId("shipping-search-note").waitFor(); await screen.getByTestId("carrier-order-1205").waitFor(); await shot("09-search");
-        await screen.getByTestId("shipping-search-clear").click();
+        await screen.getByTestId("shipping-search-clear").click(); await screen.getByTestId("shipping-search-note").waitFor({ state: "detached" });
+        // A phone typed in groups is searched on its digits; a parcel on its way back reads as such.
+        await screen.getByTestId("shipping-search").fill("0933 0000 1205");
+        await screen.getByTestId("shipping-search-note").waitFor(); await screen.getByTestId("carrier-order-1205").waitFor(); await shot("09b-search-phone");
+        await screen.getByTestId("shipping-search-clear").click(); await screen.getByTestId("shipping-search-note").waitFor({ state: "detached" });
+        await screen.getByTestId("shipping-search").fill("لمى");
+        await screen.getByTestId("carrier-order-1207").waitFor(); await shot("09c-search-returning");
+        await screen.getByTestId("shipping-search-clear").click(); await screen.getByTestId("shipping-search-note").waitFor({ state: "detached" });
         await screen.getByTestId("shipping-company-c1").click(); await screen.getByTestId("shipping-tile-due").click();
         await screen.getByTestId("carrier-order-1202").waitFor(); await shot("10-company-filter");
         // Recording a payment.
@@ -209,9 +229,39 @@ const variants = {
         await rec.getByTestId("carrier-record-amount").fill("135000");
         await shot("13-record-filled"); await fits("record");
         await rec.getByTestId("carrier-record-save").click();
+        // The reply never arrived: everything stays as it was sent, only «تسجيل الدفعة» and closing remain.
+        await rec.getByTestId("carrier-record-resend").waitFor(); await shot("13b-record-resend");
+        if (await rec.getByTestId("carrier-record-amount").isEditable()) failures.push(`${name}: the amount stays editable while a resend is pending`);
+        await rec.getByTestId("carrier-record-save").click();
         await rec.getByTestId("carrier-receipt").waitFor(); await shot("14-receipt");
         await rec.getByTestId("carrier-record-done").click(); await rec.waitFor({ state: "detached" });
         await shot("15-after-record", 900);
+        // The payments: 50 a page, the next page added under the first where he is.
+        await screen.getByTestId("shipping-company-all").click();
+        await screen.getByRole("tab", { name: "الدفعات", exact: true }).click();
+        const more = screen.getByTestId("shipping-payments-more");
+        await more.waitFor(); await more.scrollIntoViewIfNeeded(); await shot("16-payments-more");
+        await more.click(); await screen.getByTestId("carrier-payment-149").waitFor(); await more.waitFor({ state: "detached" });
+        await shot("17-payments-page-2");
+        // Back goes to where the screen was opened from: «حسابي» here, «متجرك» from the hub.
+        await page.mouse.wheel(0, -20000);
+        await screen.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+        await page.getByTestId("custody-scopes").waitFor(); await shot("18-back-to-account");
+        await page.getByTestId("open-hub").click();
+        await page.getByTestId("hub-shipping-accounts").click();
+        await screen.getByRole("button", { name: "رجوع إلى متجرك", exact: true }).click();
+        await page.getByTestId("hub-shipping-accounts").waitFor(); await shot("19-back-to-hub");
+        // A hidden balance hides every amount, in the lists and in the payment being recorded.
+        await page.getByTestId("tab-account").click(); await page.getByTestId("toggle-amounts").click();
+        await page.getByTestId("custody-scope-shipping").click(); await screen.getByTestId("carrier-order-1202").waitFor();
+        await screen.getByRole("tab", { name: "الدفعات", exact: true }).click(); await screen.getByTestId("carrier-payment-3").waitFor(); await shot("20-hidden-payments");
+        await page.getByTestId("shipping-record").click();
+        await rec.getByTestId("carrier-record-company-c1").click(); await rec.getByTestId("carrier-record-order-1202").click();
+        await rec.getByTestId("carrier-record-amount").fill("1"); await rec.getByTestId("carrier-record-date").fill("2026-02-30");
+        await rec.getByTestId("carrier-record-save").click(); await shot("21-hidden-record-bad-date", 300);
+        const leaked = await rec.evaluate((n) => /\d{1,3}(?:,\d{3})+/.test(n.innerText));
+        if (leaked) failures.push(`${name}: an amount shows in the record sheet while the balance is hidden`);
+        await rec.getByRole("button", { name: "إغلاق", exact: true }).first().click(); await rec.waitFor({ state: "detached" });
       }
       if (errors.length) failures.push(`${name}: page errors: ${errors.join(" | ")}`);
     } catch (e) {

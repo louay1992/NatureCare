@@ -54,7 +54,7 @@ import {
   type Anchor,
 } from "./primitives";
 import { Login } from "./Login";
-import { activeTab, backTarget, barTabs, hiddenDestinations, parseTabs, tabCatalog } from "../domain/navigation";
+import { activeTab, backTarget, barTabs, hiddenDestinations, openedFrom, parseTabs, tabCatalog } from "../domain/navigation";
 import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from "./Finance";
 import { RoundCloseScreen } from "./RoundClose";
 import { FollowupPreferences } from "./FollowupPrefs";
@@ -505,6 +505,8 @@ function AppContent() {
   // and the screen returns to where it was opened from (the day, «حسابي» or «متجرك»).
   const invest = depositEntry(data?.investDeposits);
   const [investBack, setInvestBack] = useState<Screen>("account");
+  // «الشحن والتسوية» returns the same way: to «حسابي» or «متجرك», wherever it was opened from.
+  const [shipBack, setShipBack] = useState<Screen>("account");
   const [transferTarget, setTransferTarget] = useState<string | undefined>();
   const openSupply = (from: Screen) => { setOverlay(null); setSupplyBack(from); navigate("supply"); };
   const openTransfer = (id?: string) => { setOverlay(null); setTransferTarget(id); navigate("stock-transfers"); };
@@ -524,6 +526,10 @@ function AppContent() {
   // to another screen goes through it, the header bell's notifications included.
   const prefsGuard = useRef<((proceed: () => void) => boolean) | null>(null);
   const investBusy = useRef(false);
+  // A carrier payment or its void is on its way: he stays on «الشحن والتسوية» until the answer shows there. While one of
+  // its sheets is open, the phone's Back is the sheet's (it closes itself), never a way out of the screen.
+  const shipBusy = useRef(false);
+  const shipSheet = useRef(false);
   const openPeer = (kind?: "cash" | "stock", id?: string, requestId?: string) => {
     // The bell's panel closes first, so the question shows on the preferences.
     setOverlay(null);
@@ -548,13 +554,16 @@ function AppContent() {
       dismissUpdate();
     }
     if (to === "invest-deposits" && screen !== "invest-deposits")
-      setInvestBack((["home", "account", "hub", "orders"] as Screen[]).includes(screen) ? screen : "account");
+      setInvestBack(openedFrom(screen));
+    if (to === "shipping-accounts" && screen !== "shipping-accounts")
+      setShipBack(openedFrom(screen));
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
     setScreen(to);
   };
   const navigate = (to: Screen) => {
     // A deposit confirmation is on its way to the server: he stays on its screen until the answer (its receipt) shows.
     if (investBusy.current && screen === "invest-deposits" && to !== "invest-deposits") { show("انتظر لحظة: يُسجَّل الإيداع الآن وسيظهر وصله هنا."); return; }
+    if (shipBusy.current && screen === "shipping-accounts" && to !== "shipping-accounts") { show("انتظر لحظة حتى يصل رد الخادم على الدفعة."); return; }
     if (screen === "preferences" && to !== "preferences" && prefsGuard.current?.(() => go(to))) return;
     go(to);
   };
@@ -656,6 +665,12 @@ function AppContent() {
         setScreen(investBack);
         return true;
       }
+      // Its open sheet answers Back first (closing itself). Should this listener come first, an open sheet or a payment
+      // on its way still keeps him on the screen.
+      if (screen === "shipping-accounts") {
+        if (!shipBusy.current && !shipSheet.current) setScreen(shipBack);
+        return true;
+      }
       const parent = backTarget(screen);
       if (!parent) return false;
       setScreen(parent as Screen);
@@ -672,6 +687,7 @@ function AppContent() {
     saleBack,
     supplyBack,
     investBack,
+    shipBack,
     updatePrompt,
     dismissUpdate,
   ]);
@@ -1769,9 +1785,12 @@ function AppContent() {
           currency={currency}
           hidden={prefs.hideBalance}
           readonly={model.readonly}
-          onBack={() => navigate("account")}
+          backLabel={backLabelTo(shipBack)}
+          onBack={() => navigate(shipBack)}
           onOrder={(id) => void openOrder(id)}
           onNotice={(text, error) => show(text, error)}
+          onBusy={(busy) => { shipBusy.current = busy; }}
+          onSheet={(open) => { shipSheet.current = open; }}
         />
       );
     } else if (screen === "profits") {
@@ -2879,7 +2898,8 @@ function AppContent() {
               position: "absolute",
               // On «طلبات القبض» the custody counter and its falling amount sit at the bottom: the notice goes to the top there,
               // so the captain sees the old amount, the drop and the new custody (owner, 2 December 2026).
-              ...(overlay || screen === "withdrawals" || screen === "invest-deposits"
+              // «الشحن والتسوية» too: its sheets keep their main button at the bottom.
+              ...(overlay || screen === "withdrawals" || screen === "invest-deposits" || screen === "shipping-accounts"
                 ? { top: insets.top + 10 }
                 : { bottom: insets.bottom + 90 }),
               left: 20,

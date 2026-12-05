@@ -3,10 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  balanceSplit, carrierSearch, carrierStateLook, carrierTabs, checkDraft, defaultCompany, differenceWords, draftItems, lineFee,
-  ordersWord, payable, validCarrierOrders, validCarrierOverview,
-  type CarrierOrder, type CarrierOverview,
+  alreadyVoided, appendById, balanceSplit, calendarDay, carrierAmount, carrierPaymentPageSize, carrierSearch, carrierStateLook, carrierTabs, checkDraft,
+  defaultCompany, differenceWords, draftItems, lineFee, morePayments, ordersWord, payable, paymentsWord, validCarrierOrders, validCarrierOverview,
+  validCarrierPayments, type CarrierOrder, type CarrierOverview, type CarrierPayment,
 } from "../src/domain/carrier-accounts.ts";
+import { money } from "../src/domain/model.ts";
 
 const order = (no: number, extra: Partial<CarrierOrder> = {}): CarrierOrder => ({
   id: "o" + no, order_no: no, customer_name: "زبون " + no, status: "delivered", stage: "delivered_by_carrier", state: "due",
@@ -25,6 +26,9 @@ const overview = (companies = [company("c1", 2)]): CarrierOverview => ({
 
 test("carrier accounts: the overview is taken only in the contract's shape", () => {
   assert.ok(validCarrierOverview(overview()));
+  const paid = overview();
+  paid.totals.received = { count: 5, total: 47500, payments: 2 };
+  assert.equal(validCarrierOverview(paid)?.totals.received.payments, 2, "received: the paid orders, and the payments that carried them");
   assert.equal(validCarrierOverview(null), undefined);
   assert.equal(validCarrierOverview([]), undefined);
   assert.equal(validCarrierOverview({ ...overview(), owed_to_company: "1" }), undefined);
@@ -41,6 +45,7 @@ test("carrier accounts: tabs and states read in the captain's words", () => {
   assert.equal(carrierStateLook("received").tone, "success");
   assert.equal(carrierStateLook("in_flight").label, "لم يصل بعد");
   assert.equal(carrierStateLook("prepaid").label, "مدفوع مسبقاً");
+  assert.deepEqual(carrierStateLook("returning"), { label: "في طريق الرجوع", tone: "neutral", icon: "undo" }, "a parcel on its way back is neither due nor in flight");
   assert.equal(carrierStateLook("later_state").label, "later_state", "an unknown state is never shown as a known one");
 });
 
@@ -59,9 +64,10 @@ test("carrier accounts: a payment draft adds up the orders, the company's fees a
   assert.equal(c.ok, true);
   assert.deepEqual([c.gross, c.fees, c.net, c.received, c.difference], [30000, 1250, 28750, 28000, -750]);
   assert.deepEqual(draftItems(lines), [{ order_id: "o1" }, { order_id: "o2", fee: 750 }], "an empty fee is left to the server's tariff");
-  assert.equal(differenceWords(-750), "أقل من الصافي بـ 750 ل.س");
-  assert.equal(differenceWords(0), "مطابق لصافي الطلبات");
-  assert.equal(differenceWords(20.5), "أكثر من الصافي بـ 20.5 ل.س");
+  const ls = carrierAmount(false, "ل.س");
+  assert.equal(differenceWords(-750, ls), "أقل من الصافي بـ 750 ل.س");
+  assert.equal(differenceWords(0, ls), "مطابق لصافي الطلبات");
+  assert.equal(differenceWords(20.5, ls), "أكثر من الصافي بـ 20.5 ل.س");
 });
 
 test("carrier accounts: a payment draft names every problem before it is sent", () => {
@@ -80,6 +86,59 @@ test("carrier accounts: a payment draft names every problem before it is sent", 
   assert.equal(checkDraft({ company: "c1", receivedText: "1", receivedOn: "2026-12-05", lines: [{ order: order(1), feeText: "" }], note: "x".repeat(501), today: "2026-12-05" }).errors.note, "الملاحظة حتى 500 حرف");
 });
 
+test("carrier accounts: a hidden balance hides every amount, the difference in words included", () => {
+  const hidden = carrierAmount(true, "ل.س");
+  assert.equal(hidden(18000), "••••");
+  assert.equal(differenceWords(-750, hidden), "أقل من الصافي بـ ••••");
+  assert.equal(differenceWords(20.5, hidden), "أكثر من الصافي بـ ••••");
+  assert.equal(differenceWords(0, hidden), "مطابق لصافي الطلبات");
+  assert.equal(carrierAmount(false, "ل.س")(1250000), money(1250000, "ل.س"));
+  assert.equal(carrierAmount(false, "")(750), "750", "no currency: the number alone");
+});
+
+test("carrier accounts: the day of receipt is a real calendar day, and never after today", () => {
+  const draft = (receivedOn: string) => checkDraft({ company: "c1", receivedText: "9500", receivedOn, lines: [{ order: order(1), feeText: "" }], note: "", today: "2026-12-05" });
+  assert.equal(draft("2026-12-05").ok, true);
+  assert.equal(draft("2026-12-05").receivedOn, "2026-12-05");
+  assert.equal(draft("2024-02-29").ok, true, "a leap day");
+  assert.equal(draft("٢٠٢٦-١٢-٠٤").receivedOn, "2026-12-04", "Arabic digits are read and sent in ASCII");
+  for (const bad of ["2026-02-30", "2025-02-29", "2026-13-01", "2026-00-10", "2026-04-31", "2026-1-5", "2026/12/05", "05-12-2026", "", "اليوم"]) {
+    const c = draft(bad);
+    assert.equal(c.errors.date, "اكتب تاريخاً صحيحاً", bad || "(empty)");
+    assert.equal(c.receivedOn, null, bad || "(empty)");
+    assert.equal(c.ok, false);
+  }
+  assert.equal(draft("2026-12-06").errors.date, "تاريخ القبض لا يكون بعد اليوم", "a real day after today");
+  assert.equal(calendarDay(" 2026-12-05 "), "2026-12-05");
+  assert.equal(calendarDay("2026-02-28"), "2026-02-28");
+  assert.equal(calendarDay("2026-02-29"), null);
+});
+
+test("carrier accounts: the payments come 50 a page, with «عرض المزيد» while more may follow", () => {
+  const pay = (no: number) => ({ id: "p" + no, payment_no: no }) as CarrierPayment;
+  const full = Array.from({ length: carrierPaymentPageSize }, (_, i) => pay(i + 1));
+  assert.equal(carrierPaymentPageSize, 50, "the server's page (limit 50)");
+  assert.deepEqual(validCarrierPayments({ rows: [] }), { total: null, rows: [] }, "a server without a count: unknown, never zero");
+  assert.deepEqual(validCarrierPayments({ total: 7, rows: [pay(1)] }), { total: 7, rows: [pay(1)] });
+  assert.equal(validCarrierPayments(null), undefined);
+  assert.equal(validCarrierPayments([]), undefined);
+  assert.equal(validCarrierPayments({ total: 3 }), undefined);
+  assert.equal(morePayments(50, { total: null, rows: full }), true, "a full page may have more after it");
+  assert.equal(morePayments(62, { total: null, rows: full.slice(0, 12) }), false, "a short page is the last");
+  assert.equal(morePayments(50, { total: 120, rows: full }), true, "by the server's count");
+  assert.equal(morePayments(120, { total: 120, rows: full.slice(0, 20) }), false);
+  assert.equal(morePayments(50, { total: 50, rows: full }), false, "a full last page when the server counts");
+  assert.deepEqual(appendById([pay(1), pay(2)], [pay(2), pay(3)]).map((p) => p.payment_no), [1, 2, 3], "a row shown before is not shown twice");
+});
+
+test("carrier accounts: a second void of the same payment is the payment voided", () => {
+  assert.equal(alreadyVoided("الدفعة أُلغيت من قبل"), true, "an older server's refusal after a lost reply");
+  assert.equal(alreadyVoided("الدفعة ألغيت من قبل"), true, "written without the short vowel");
+  assert.equal(alreadyVoided("اكتب سبب إلغاء الدفعة"), false);
+  assert.equal(alreadyVoided("الدفعة غير موجودة"), false);
+  assert.equal(alreadyVoided(""), false);
+});
+
 test("carrier accounts: only unpaid delivered orders of the chosen company go into a payment", () => {
   const rows = [order(1), order(2, { state: "received" }), order(3, { company_id: "c2" }), order(4, { state: "in_flight" })];
   assert.deepEqual(payable(rows, "c1").map((r) => r.order_no), [1]);
@@ -93,6 +152,21 @@ test("carrier accounts: only unpaid delivered orders of the chosen company go in
 test("carrier accounts: search and counts", () => {
   assert.equal(carrierSearch("  #١٢٣  "), "#123");
   assert.equal(carrierSearch("محمد   علي"), "محمد علي");
+  // A phone typed or pasted in groups is searched on its digits, as the server stores them.
+  assert.equal(carrierSearch("0933 123 456"), "0933123456");
+  assert.equal(carrierSearch(" ٠٩٣٣ ١٢٣ ٤٥٦ "), "0933123456");
+  assert.equal(carrierSearch("+963 933-123-456"), "+963933123456");
+  assert.equal(carrierSearch("0933-123-456"), "0933123456");
+  assert.equal(carrierSearch("1205"), "1205");
+  assert.equal(carrierSearch("# 123"), "# 123", "a # is not a phone");
+  assert.equal(carrierSearch("ZJ-0031"), "ZJ-0031", "a waybill keeps its dash");
+  assert.equal(carrierSearch("WB 5001"), "WB 5001", "a waybill with a letter keeps its space");
+  assert.equal(carrierSearch("-"), "-", "no digit, not a phone");
+  assert.equal(paymentsWord(0), "لا دفعات");
+  assert.equal(paymentsWord(1), "دفعة واحدة");
+  assert.equal(paymentsWord(2), "دفعتان");
+  assert.equal(paymentsWord(3), "3 دفعات");
+  assert.equal(paymentsWord(11), "11 دفعة");
   assert.equal(ordersWord(0), "لا طلبات");
   assert.equal(ordersWord(1), "طلب واحد");
   assert.equal(ordersWord(2), "طلبان");

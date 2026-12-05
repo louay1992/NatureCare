@@ -10,26 +10,31 @@
 // search, four tabs (لم تُقبض / لم تصل / مقبوضة / الدفعات), a card per order or payment, its details in a sheet, and
 // the primary action «تسجيل دفعة مقبوضة» at the bottom, in thumb reach. Recording is one sheet: company, orders with
 // their fees, date, amount received, a live total with the difference in words, then a receipt. A reply that never
-// arrived is sent again with the same request id; the server keeps one payment per request.
+// arrived is sent again with the same request id; the server keeps one payment per request, so the form stays frozen
+// as it was sent until the answer comes, and changing it starts a new draft only when he asks for one.
+//
+// The sheets sit inside the screen: the phone's Back closes the open one, and while a payment or a void is on its way
+// nothing leaves (the sheet, Back and the bottom bar all wait, as in «إيداعات المحفظة»). Every amount follows the
+// hidden balance. The way back leads to where the screen was opened from («حسابي» or «متجرك»).
 //
 // Motion: sections rise in on entry (50 ms apart), cards stagger in once per list, the list cross-fades when the tab
 // or the company changes, and the receipt rises in. Everything lands at once with reduced motion.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Linking, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Animated, BackHandler, Linking, Pressable, ScrollView, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { randomUUID } from "expo-crypto";
 import { duration, ease } from "@naturecare/ui";
-import { BackBar, Button, Empty, Icon, SegmentTabs, Sheet, StatusBadge, Text, toneColors, useMotion, useTheme } from "./primitives";
+import { BackBar, Button, Empty, Icon, RtlStrip, SegmentTabs, Sheet, StatusBadge, Text, toneColors, useMotion, useTheme } from "./primitives";
 import { Stagger } from "./motion";
 import { ListLoading } from "./Loading";
 import { useAnimatedValue } from "./animation";
-import { api, NetworkError } from "../services/api";
-import { money } from "../domain/model";
+import { AccessError, api, NetworkError } from "../services/api";
 import { damascusDay, shiftDay } from "../domain/operations34";
 import {
-  carrierPageSize, carrierSearch, carrierStateLook, carrierTabs, checkDraft, differenceWords, draftItems, ordersWord, validCarrierOrders,
-  type CarrierOrder, type CarrierOverview, type CarrierPayment, type CarrierTab, type DraftLine,
+  alreadyVoided, appendById, carrierAmount, carrierPageSize, carrierSearch, carrierStateLook, carrierTabs, checkDraft, differenceWords, draftItems,
+  morePayments, ordersWord, paymentsWord, validCarrierOrders,
+  type CarrierOrder, type CarrierOverview, type CarrierPayment, type CarrierPaymentPage, type CarrierTab, type DraftLine,
 } from "../domain/carrier-accounts";
 
 // References keep their own direction inside an Arabic line («#1024», «WB-88»).
@@ -51,47 +56,85 @@ function Rise({ order = 0, children }: { order?: number; children: React.ReactNo
   return <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
 }
 
-export function ShippingSettlementScreen({ currency, hidden, readonly, onBack, onOrder, onNotice }: {
+/** The phone's Back goes one step back inside the open sheet (`step`, when it has one), else closes it the way it
+ *  opened, never the screen behind it; it does nothing while a payment or a void is on its way (the other money sheets
+ *  do the same: InvestDeposits, ClubRewards). */
+function useSheetBack(closeRef: React.MutableRefObject<(() => void) | null>, busy: boolean, onClose: () => void, step?: () => void) {
+  const late = useRef({ onClose, step });
+  useEffect(() => { late.current = { onClose, step }; });
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (busy) return true;
+      if (late.current.step) late.current.step();
+      else (closeRef.current ?? late.current.onClose)();
+      return true;
+    });
+    return () => sub.remove();
+  }, [busy, closeRef]);
+}
+
+export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel = "رجوع إلى حسابي", onBack, onOrder, onNotice, onBusy, onSheet }: {
   currency: string;
   hidden: boolean;
   readonly?: boolean;
+  /** The header's way back, to where the screen was opened from. */
+  backLabel?: string;
   onBack: () => void;
   onOrder?: (id: string) => void;
   onNotice: (text: string, error?: boolean) => void;
+  /** True while a payment or a void is on its way: the app keeps him here until the answer shows (CaptainApp). */
+  onBusy?: (busy: boolean) => void;
+  /** True while one of its sheets is open: the phone's Back belongs to the sheet, never to the screen behind it. */
+  onSheet?: (open: boolean) => void;
 }) {
   const { colors, s } = useTheme();
-  const m = useCallback((n: number) => (hidden ? "••••" : money(n, currency)), [hidden, currency]);
+  const m = useMemo(() => carrierAmount(hidden, currency), [hidden, currency]);
+  const bare = useMemo(() => carrierAmount(hidden, ""), [hidden]);
   const [o, setO] = useState<CarrierOverview | null>(null), [error, setError] = useState("");
   const [tab, setTab] = useState<CarrierTab>("due");
   const [company, setCompany] = useState<string | null>(null);
   const [typed, setTyped] = useState(""), [search, setSearch] = useState("");
   const [rows, setRows] = useState<CarrierOrder[] | null>(null), [total, setTotal] = useState(0), [listError, setListError] = useState("");
-  const [payments, setPayments] = useState<CarrierPayment[] | null>(null);
-  const [more, setMore] = useState(false);
+  // The payments shown so far and the last page read (whether more may follow).
+  const [payments, setPayments] = useState<CarrierPayment[] | null>(null), [payPage, setPayPage] = useState<CarrierPaymentPage | null>(null);
+  const [more, setMore] = useState(false), [moreError, setMoreError] = useState("");
   const [recording, setRecording] = useState(false);
   const [order, setOrder] = useState<CarrierOrder | null>(null), [payment, setPayment] = useState<string | null>(null);
   const read = useRef(0);
+  // A payment or a void on its way, and whether a sheet is open, told to the app: it keeps him on this screen until the
+  // answer, and leaves the phone's Back to the open sheet.
+  const [busy, setBusy] = useState(false);
+  const sheetOpen = (recording && !!o) || !!order || !!payment;
+  const late = useRef({ onBusy, onSheet });
+  useEffect(() => { late.current = { onBusy, onSheet }; });
+  useEffect(() => { late.current.onBusy?.(busy); }, [busy]);
+  useEffect(() => { late.current.onSheet?.(sheetOpen); }, [sheetOpen]);
+  useEffect(() => () => { late.current.onBusy?.(false); late.current.onSheet?.(false); }, []);
 
   const loadOverview = useCallback(async () => {
     try { setO(await api.carrierOverview()); setError(""); } catch (e) { setError(message(e)); }
   }, []);
   const loadList = useCallback(async (offset = 0) => {
     const ticket = ++read.current;
-    setListError("");
-    if (offset === 0) { setRows(null); setPayments(null); } else setMore(true);
+    setListError(""); setMoreError("");
+    if (offset === 0) { setRows(null); setPayments(null); setPayPage(null); } else setMore(true);
     try {
       if (tab === "payments" && !search) {
-        const list = await api.carrierPayments(company, 0);
-        if (ticket === read.current) setPayments(list);
+        // 50 a page; «عرض المزيد» adds the next page under the ones shown, where he is.
+        const page = await api.carrierPayments(company, offset);
+        if (ticket !== read.current) return;
+        setPayPage(page);
+        setPayments((prev) => (offset && prev ? appendById(prev, page.rows) : page.rows));
       } else {
         // A search covers every state, so an order is found wherever it stands.
         const page = await api.carrierOrders({ state: search ? "all" : tab, company, search, offset });
         if (ticket !== read.current) return;
         setTotal(page.total);
-        setRows((prev) => (offset && prev ? [...prev, ...page.rows] : page.rows));
+        setRows((prev) => (offset && prev ? appendById(prev, page.rows) : page.rows));
       }
     } catch (e) {
-      if (ticket === read.current) setListError(message(e));
+      // A next page that failed keeps the pages shown; the button stays to try again.
+      if (ticket === read.current) (offset ? setMoreError : setListError)(message(e));
     } finally {
       if (ticket === read.current) setMore(false);
     }
@@ -114,11 +157,12 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, onBack, o
   }, [o, company]);
   const tabs = carrierTabs.map((t) => ({ ...t, badge: t.key === "due" ? scoped?.due.count || 0 : t.key === "in_flight" ? scoped?.in_flight.count || 0 : 0 }));
   const canRecord = !readonly && !!o && o.totals.due.count > 0;
+  const paidIn = (v: { total: number; payments?: number }) => (typeof v.payments === "number" ? "، الدفعات: " + paymentsWord(v.payments) : "");
 
   return (
     <View style={{ flex: 1 }} testID="shipping-accounts-screen">
       <ScrollView contentContainerStyle={[s.content, { paddingBottom: 120 }]} keyboardShouldPersistTaps="handled">
-        <Rise><BackBar label="رجوع إلى حسابي" onPress={onBack} title="الشحن والتسوية" /></Rise>
+        <Rise><BackBar label={backLabel} onPress={onBack} title="الشحن والتسوية" /></Rise>
 
         {/* The summary: his shipping balance (owed to the administration), then what the companies hold for him. */}
         <Rise order={1}>
@@ -145,13 +189,13 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, onBack, o
                 ["received", "مقبوضة", scoped?.received],
               ] as const).map(([key, label, v]) => (
                 <Pressable key={key} testID={`shipping-tile-${key}`} accessibilityRole="button" accessibilityState={{ selected: tab === key }}
-                  accessibilityLabel={`${label}: ${v ? ordersWord(v.count) + "، " + m(v.total) : "جارٍ التحميل"}`}
+                  accessibilityLabel={`${label}: ${v ? ordersWord(v.count) + "، " + m(v.total) + paidIn(v) : "جارٍ التحميل"}`}
                   onPress={() => { setTyped(""); setSearch(""); setTab(key); }}
                   style={({ pressed }) => [{ flexGrow: 1, flexBasis: 96, minHeight: 64, padding: 10, borderRadius: 16, gap: 2,
                     backgroundColor: pressed || tab === key ? "rgba(255,255,255,.24)" : "rgba(255,255,255,.1)", borderWidth: 1,
                     borderColor: tab === key ? "rgba(255,255,255,.5)" : "rgba(255,255,255,.14)" }]}>
                   <Text numberOfLines={1} style={{ color: "rgba(255,255,255,.86)", fontSize: 12, fontWeight: "700" }}>{label}</Text>
-                  <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: "#fff", fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{v ? (hidden ? "••••" : money(v.total, "")) : "—"}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: "#fff", fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{v ? bare(v.total) : "—"}</Text>
                   <Text numberOfLines={1} style={{ color: "rgba(255,255,255,.7)", fontSize: 11 }}>{v ? ordersWord(v.count) : " "}</Text>
                 </Pressable>
               ))}
@@ -172,7 +216,8 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, onBack, o
         {/* The companies he works with: all, or one. */}
         {!!o && o.companies.length > 1 && (
           <Rise order={2}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }} testID="shipping-companies">
+            {/* Read from the right like every chip row of the app: the strip starts at its right edge and fades where more hide. */}
+            <RtlStrip testID="shipping-companies" fade={colors.bg} contentContainerStyle={{ flexDirection: "row-reverse", gap: 8, paddingVertical: 2 }}>
               {[{ id: null as string | null, name: "كل الشركات", due: o.totals.due.count }, ...o.companies.map((c) => ({ id: c.id as string | null, name: c.name, due: c.due.count }))].map((c) => {
                 const on = company === c.id;
                 return (
@@ -187,7 +232,7 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, onBack, o
                   </Pressable>
                 );
               })}
-            </ScrollView>
+            </RtlStrip>
           </Rise>
         )}
 
@@ -227,6 +272,11 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, onBack, o
                 {payments.map((p, i) => (
                   <Stagger key={p.id} index={i} group={`carrier-payments:${company}`}><PaymentRow p={p} m={m} onPress={() => setPayment(p.id)} /></Stagger>
                 ))}
+                {!!payPage && morePayments(payments.length, payPage) && (
+                  <Button testID="shipping-payments-more" outline label={more ? "جارٍ التحميل…" : payPage.total != null ? `عرض المزيد (${payPage.total - payments.length})` : "عرض المزيد"}
+                    disabled={more} onPress={() => void loadList(payments.length)} />
+                )}
+                {!!moreError && <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13, textAlign: "center" }}>{moreError}</Text>}
               </View>
             )
           ) : rows === null ? <ListLoading label="جارٍ تحميل طلبات الشحن" /> : rows.length === 0 ? (
@@ -242,6 +292,7 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, onBack, o
               {rows.length < total && (
                 <Button testID="shipping-more" outline label={more ? "جارٍ التحميل…" : `عرض المزيد (${total - rows.length})`} disabled={more} onPress={() => void loadList(rows.length)} />
               )}
+              {!!moreError && <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13, textAlign: "center" }}>{moreError}</Text>}
             </View>
           )}
         </ListFade>
@@ -254,7 +305,9 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, onBack, o
       </View>
 
       {recording && o && (
-        <RecordSheet overview={o} start={company} currency={currency} onClose={() => setRecording(false)}
+        <RecordSheet overview={o} start={company} m={m} hidden={hidden} onBusy={setBusy}
+          // Closed with an answer still unknown: the payment may be recorded, so the screen reads again.
+          onClose={(unsure) => { setRecording(false); if (unsure) reload(); }}
           onSaved={(p) => {
             onNotice(`سُجّلت الدفعة رقم ${p.payment_no}`);
             reload();
@@ -262,7 +315,7 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, onBack, o
       )}
       {order && <OrderSheet r={order} m={m} onClose={() => setOrder(null)} onOpenOrder={onOrder ? (id) => { setOrder(null); onOrder(id); } : undefined}
         onOpenPayment={(id) => { setOrder(null); setPayment(id); }} />}
-      {payment && <PaymentSheet id={payment} m={m} readonly={readonly} onClose={() => setPayment(null)}
+      {payment && <PaymentSheet id={payment} m={m} readonly={readonly} onBusy={setBusy} onClose={() => setPayment(null)}
         onVoided={(p) => { onNotice(`أُلغيت الدفعة رقم ${p.payment_no}`); reload(); }} />}
     </View>
   );
@@ -332,7 +385,7 @@ function PaymentRow({ p, m, onPress }: { p: CarrierPayment; m: (n: number) => st
         <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"], textDecorationLine: voided ? "line-through" : "none" }}>{m(p.received_amount)}</Text>
       </View>
       {voided ? <StatusBadge label="ملغاة" tone="neutral" icon="xc" />
-        : Number(p.difference) !== 0 && <Text style={{ fontSize: 12, color: Number(p.difference) < 0 ? colors.warning : colors.info }}>{differenceWords(Number(p.difference), "").replace(/ $/, "")}</Text>}
+        : Number(p.difference) !== 0 && <Text style={{ fontSize: 12, color: Number(p.difference) < 0 ? colors.warning : colors.info }}>{differenceWords(Number(p.difference), m)}</Text>}
     </Pressable>
   );
 }
@@ -349,8 +402,10 @@ function Line({ label, value, strong, testID }: { label: string; value: string; 
 
 function OrderSheet({ r, m, onClose, onOpenOrder, onOpenPayment }: { r: CarrierOrder; m: (n: number) => string; onClose: () => void; onOpenOrder?: (id: string) => void; onOpenPayment: (id: string) => void }) {
   const { s } = useTheme();
+  const closeRef = useRef<(() => void) | null>(null);
+  useSheetBack(closeRef, false, onClose);
   return (
-    <Sheet testID="carrier-order-sheet" title={`طلب ${iso("#" + r.order_no)}`} onClose={onClose}
+    <Sheet testID="carrier-order-sheet" title={`طلب ${iso("#" + r.order_no)}`} onClose={onClose} closeRef={closeRef}
       footer={onOpenOrder ? <Button outline icon="box" label="فتح الطلب" onPress={() => onOpenOrder(r.id)} /> : undefined}>
       <View style={{ gap: 4 }}>
         <View style={[s.row, { gap: 8, flexWrap: "wrap", marginBottom: 6 }]}>
@@ -383,18 +438,34 @@ function OrderSheet({ r, m, onClose, onOpenOrder, onOpenPayment }: { r: CarrierO
   );
 }
 
-function PaymentSheet({ id, m, readonly, onClose, onVoided }: { id: string; m: (n: number) => string; readonly?: boolean; onClose: () => void; onVoided: (p: CarrierPayment) => void }) {
+function PaymentSheet({ id, m, readonly, onBusy, onClose, onVoided }: {
+  id: string; m: (n: number) => string; readonly?: boolean; onBusy: (busy: boolean) => void; onClose: () => void; onVoided: (p: CarrierPayment) => void;
+}) {
   const { colors, s } = useTheme();
   const [p, setP] = useState<CarrierPayment | null>(null), [error, setError] = useState("");
   const [voiding, setVoiding] = useState(false), [reason, setReason] = useState(""), [busy, setBusy] = useState(false);
+  const closeRef = useRef<(() => void) | null>(null);
+  // Back from the reason goes back to the payment; from the payment, it closes the sheet.
+  useSheetBack(closeRef, busy, onClose, voiding ? () => setVoiding(false) : undefined);
   useEffect(() => { api.carrierPayment(id).then(setP, (e) => setError(message(e))); }, [id]);
+  const working = (on: boolean) => { setBusy(on); onBusy(on); };
+  const voided = (done: CarrierPayment) => {
+    setP(done); setVoiding(false); onVoided(done);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  };
   const doVoid = async () => {
-    setBusy(true); setError("");
+    working(true); setError("");
     try {
-      const done = await api.voidCarrierPayment(id, reason.trim());
-      setP(done); setVoiding(false); onVoided(done);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    } catch (e) { setError(message(e)); } finally { setBusy(false); }
+      // A newer server answers a void sent again with the voided payment: the same success.
+      voided(await api.voidCarrierPayment(id, reason.trim()));
+    } catch (e) {
+      if (e instanceof NetworkError) setError("لم يصل الرد. اضغط «إلغاء الدفعة» مرة أخرى؛ لن تُلغى مرتين.");
+      else if (alreadyVoided(message(e))) {
+        // An older server: the first void went through and its reply was lost. Show the payment as it is now.
+        const now = await api.carrierPayment(id).catch(() => null);
+        voided(now?.voided_at ? now : { ...(now ?? p!), voided_at: new Date().toISOString(), void_reason: reason.trim() });
+      } else setError(message(e));
+    } finally { working(false); }
   };
   const footer = p && !p.voided_at && !readonly ? (
     voiding ? (
@@ -405,7 +476,7 @@ function PaymentSheet({ id, m, readonly, onClose, onVoided }: { id: string; m: (
     ) : <Button testID="carrier-void" outline icon="undo" label="إلغاء دفعة سُجّلت بالخطأ" onPress={() => setVoiding(true)} />
   ) : undefined;
   return (
-    <Sheet testID="carrier-payment-sheet" title={p ? `دفعة ${iso("#" + p.payment_no)}` : "دفعة"} onClose={onClose} closeDisabled={busy} footer={footer}>
+    <Sheet testID="carrier-payment-sheet" title={p ? `دفعة ${iso("#" + p.payment_no)}` : "دفعة"} onClose={onClose} closeRef={closeRef} closeDisabled={busy} footer={footer}>
       {!p ? (error ? <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text> : <ListLoading label="جارٍ تحميل الدفعة" count={2} />) : (
         <View style={{ gap: 4 }}>
           {!!p.voided_at && <View style={[s.notice, { backgroundColor: colors.soft, marginBottom: 6 }]}><Text>أُلغيت في {day(p.voided_at)}: {p.void_reason}</Text></View>}
@@ -415,7 +486,7 @@ function PaymentSheet({ id, m, readonly, onClose, onVoided }: { id: string; m: (
           <Line label="رسوم الشركة" value={m(p.fees_total)} />
           <Line label="الصافي المتوقع" value={m(p.expected_net)} />
           <Line label="المبلغ المقبوض" value={m(p.received_amount)} strong testID="carrier-payment-received" />
-          {Number(p.difference) !== 0 && <Text style={{ color: Number(p.difference) < 0 ? colors.warning : colors.info, fontSize: 13 }}>{differenceWords(Number(p.difference), "").replace(/ $/, "")}</Text>}
+          {Number(p.difference) !== 0 && <Text style={{ color: Number(p.difference) < 0 ? colors.warning : colors.info, fontSize: 13 }}>{differenceWords(Number(p.difference), m)}</Text>}
           {!!p.note && <Text style={[s.muted, { marginTop: 4 }]}>ملاحظة: {p.note}</Text>}
           <Text style={[s.heading, { marginTop: 10 }]}>{p.voided_at ? "الطلبات التي كانت فيها" : "الطلبات"} ({(p.items || []).length})</Text>
           {(p.items || []).map((i) => (
@@ -430,7 +501,7 @@ function PaymentSheet({ id, m, readonly, onClose, onVoided }: { id: string; m: (
           {voiding && (
             <View style={{ gap: 6, marginTop: 10 }}>
               <Text style={{ fontWeight: "700" }}>سبب الإلغاء</Text>
-              <TextInput testID="carrier-void-reason" accessibilityLabel="سبب إلغاء الدفعة" value={reason} onChangeText={setReason} maxLength={300} multiline autoFocus
+              <TextInput testID="carrier-void-reason" accessibilityLabel="سبب إلغاء الدفعة" value={reason} onChangeText={setReason} editable={!busy} maxLength={300} multiline autoFocus
                 placeholder="مثلاً: سُجّلت مرتين" placeholderTextColor={colors.muted} style={[s.input, { minHeight: 64, textAlignVertical: "top" }]} />
               <Text style={[s.muted, { fontSize: 12 }]}>تعود طلباتها غير مقبوضة، وتبقى الدفعة في السجل ملغاة.</Text>
             </View>
@@ -443,8 +514,14 @@ function PaymentSheet({ id, m, readonly, onClose, onVoided }: { id: string; m: (
 }
 
 /** Recording a payment received from a company: company, orders and fees, date, amount, then the receipt. */
-function RecordSheet({ overview, start, currency, onClose, onSaved }: {
-  overview: CarrierOverview; start: string | null; currency: string; onClose: () => void; onSaved: (p: CarrierPayment) => void;
+function RecordSheet({ overview, start, m, hidden, onBusy, onClose, onSaved }: {
+  overview: CarrierOverview; start: string | null;
+  /** The screen's formatter: every amount is masked while he hides his balance. */
+  m: (n: number) => string; hidden: boolean;
+  onBusy: (busy: boolean) => void;
+  /** `unsure`: closed while the answer to a payment he sent is still unknown (the server may have recorded it). */
+  onClose: (unsure: boolean) => void;
+  onSaved: (p: CarrierPayment) => void;
 }) {
   const { colors, s } = useTheme();
   const owed = overview.companies.filter((c) => c.due.count > 0);
@@ -455,13 +532,23 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
   const [on, setOn] = useState(today), [received, setReceived] = useState(""), [note, setNote] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [shown, setShown] = useState(false);
   const [done, setDone] = useState<CarrierPayment | null>(null);
+  // The reply to this draft never arrived. The server may already hold the payment, and it answers the same request id
+  // with that first payment whatever is sent again: the form stays frozen as it was sent, «تسجيل الدفعة» sends it again,
+  // and changing it is a new draft (a new request id) only when he asks for one.
+  const [resend, setResend] = useState(false);
+  // A new draft reads the company's unpaid orders again (the first payment may have taken some of them).
+  const [draft, setDraft] = useState(0);
+  const unsure = useRef(false);
   const request = useRef(randomUUID());
   const closeRef = useRef<(() => void) | null>(null);
-  const m = (n: number) => money(n, currency);
+  const close = () => onClose(unsure.current);
+  useSheetBack(closeRef, busy, close);
+  const working = (v: boolean) => { setBusy(v); onBusy(v); };
+  const frozen = busy || resend;
 
   // Choosing another company starts a new draft: no orders, nothing picked, a new request id.
   const chooseCompany = (id: string) => {
-    if (id === company) return;
+    if (id === company || frozen) return;
     setOrders(null); setPicked({}); setLoadError(""); request.current = randomUUID(); setCompany(id);
   };
   useEffect(() => {
@@ -479,7 +566,7 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
       if (alive) setOrders(all);
     })().catch((e) => { if (alive) setLoadError(message(e)); });
     return () => { alive = false; };
-  }, [company]);
+  }, [company, draft]);
 
   const lines: DraftLine[] = useMemo(() => (orders || []).filter((r) => r.id in picked).map((r) => ({ order: r, feeText: picked[r.id] })), [orders, picked]);
   const check = checkDraft({ company, receivedText: received, receivedOn: on, lines, note, today });
@@ -487,21 +574,35 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
 
   const save = async () => {
     setShown(true);
-    if (!check.ok || !company || check.received === null) return;
-    setBusy(true); setError("");
+    if (!check.ok || !company || check.received === null || !check.receivedOn) return;
+    working(true); setError("");
     try {
-      const p = await api.recordCarrierPayment({ request: request.current, company, receivedOn: on, received: check.received, items: draftItems(lines), note: note.trim() });
-      setDone(p); onSaved(p);
+      const p = await api.recordCarrierPayment({ request: request.current, company, receivedOn: check.receivedOn, received: check.received, items: draftItems(lines), note: note.trim() });
+      unsure.current = false; setResend(false); setDone(p); onSaved(p);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (e) {
-      // A reply that never arrived: the same request is sent again and the server answers with the same payment.
-      setError(e instanceof NetworkError ? "لم يصل الرد. اضغط «تسجيل الدفعة» مرة أخرى؛ لن تُسجَّل مرتين." : message(e));
-    } finally { setBusy(false); }
+      if (e instanceof NetworkError) {
+        // No reply: the same request goes again as it is, and the server answers with the same payment.
+        unsure.current = true; setResend(true);
+      } else {
+        // The server read the request and refused it, so nothing is kept under this id and the form opens again. A
+        // refused access says nothing about the first send: a pending resend stays pending.
+        if (!(e instanceof AccessError)) setResend(false);
+        setError(message(e));
+      }
+    } finally { working(false); }
+  };
+  // He chose to change the payment: a new request id, the form open again, and the company's unpaid orders read again
+  // (if the first payment was recorded after all, its orders are gone from the list, and the server refuses them anyway).
+  const newDraft = () => {
+    if (busy) return;
+    request.current = randomUUID(); setResend(false); setError(""); setShown(false); setOrders(null); setLoadError(""); setDraft((n) => n + 1);
   };
 
   if (done) {
     return (
-      <Sheet testID="carrier-record-sheet" title="سُجّلت الدفعة" onClose={onClose} closeRef={closeRef} footer={<Button testID="carrier-record-done" label="تم" onPress={() => closeRef.current?.() ?? onClose()} />}>
+      <Sheet testID="carrier-record-sheet" title="سُجّلت الدفعة" onClose={close} closeRef={closeRef}
+        footer={<Button testID="carrier-record-done" label="تم" onPress={() => (closeRef.current ? closeRef.current() : close())} />}>
         <Rise>
           <View testID="carrier-receipt" style={{ alignItems: "center", gap: 8, paddingVertical: 8 }}>
             <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", backgroundColor: colors.successFill }}>
@@ -513,7 +614,7 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
           <Line label="الصافي المتوقع" value={m(done.expected_net)} />
           <Line label="المبلغ المقبوض" value={m(done.received_amount)} strong />
           <Text style={{ color: Number(done.difference) < 0 ? colors.warning : Number(done.difference) > 0 ? colors.info : colors.green, fontSize: 13, marginTop: 4 }}>
-            {differenceWords(Number(done.difference), currency)}
+            {differenceWords(Number(done.difference), m)}
           </Text>
           <Text style={[s.muted, { fontSize: 12, marginTop: 8 }]}>صارت طلبات الدفعة «مقبوضة». رصيد الشحن للإدارة لا يتغير بها؛ تسدده للإدارة كالمعتاد.</Text>
         </Rise>
@@ -523,7 +624,7 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
 
   const err = (k: keyof typeof check.errors) => (shown ? check.errors[k] : undefined);
   return (
-    <Sheet testID="carrier-record-sheet" title="تسجيل دفعة مقبوضة" onClose={onClose} closeRef={closeRef} closeDisabled={busy} holdHeight
+    <Sheet testID="carrier-record-sheet" title="تسجيل دفعة مقبوضة" onClose={close} closeRef={closeRef} closeDisabled={busy} holdHeight
       footer={
         <View style={{ gap: 8 }}>
           {!!company && lines.length > 0 && (
@@ -533,23 +634,44 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
                 <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{m(check.net)}</Text>
               </View>
               {check.difference !== null && (
-                <Text style={{ fontSize: 12, color: check.difference < 0 ? colors.warning : check.difference > 0 ? colors.info : colors.green }}>{differenceWords(check.difference, currency)}</Text>
+                <Text style={{ fontSize: 12, color: check.difference < 0 ? colors.warning : check.difference > 0 ? colors.info : colors.green }}>{differenceWords(check.difference, m)}</Text>
               )}
             </View>
           )}
+          {resend && (
+            <Rise key="resend">
+              <View testID="carrier-record-resend" accessibilityRole="alert" style={[s.notice, { gap: 4, backgroundColor: colors.warningFill }]}>
+                <View style={[s.row, { gap: 8 }]}>
+                  <Icon name="lock" size={18} color={colors.warning} />
+                  <Text style={{ flex: 1, fontWeight: "700", color: colors.text }}>لم يصل ردّ الخادم</Text>
+                </View>
+                <Text style={{ fontSize: 13, lineHeight: 22, color: colors.text }}>
+                  ربما سُجّلت الدفعة. أرسلها كما هي بـ«تسجيل الدفعة»، ولن تُسجَّل مرتين. الحقول مقفلة حتى يصل الرد.
+                </Text>
+              </View>
+            </Rise>
+          )}
           {!!error && <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>{error}</Text>}
           {shown && !check.ok && <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>{Object.values(check.errors)[0]}</Text>}
-          <Button testID="carrier-record-save" icon="walletin" label={busy ? "جارٍ التسجيل…" : "تسجيل الدفعة"} disabled={busy} onPress={() => void save()} />
+          <Button testID="carrier-record-save" icon={resend ? "refresh" : "walletin"} label={busy ? "جارٍ التسجيل…" : "تسجيل الدفعة"} disabled={busy} onPress={() => void save()} />
+          {resend && (
+            <Pressable testID="carrier-record-new-draft" accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={newDraft}
+              accessibilityHint="يفتح الحقول للتعديل ويسجّلها دفعةً جديدة؛ إن كانت الأولى سُجّلت فلن تُقبل طلباتها مرة ثانية"
+              style={({ pressed }) => ({ minHeight: 44, alignItems: "center", justifyContent: "center", opacity: busy ? 0.45 : pressed ? 0.65 : 1 })}>
+              <Text style={{ color: colors.primary, fontWeight: "700" }}>تعديل الدفعة وتسجيلها من جديد</Text>
+            </Pressable>
+          )}
         </View>
       }>
-      <View style={{ gap: 14 }}>
+      {/* Frozen while a resend is pending: what he reads is exactly what goes again. */}
+      <View style={{ gap: 14, opacity: resend ? 0.72 : 1 }}>
         <View style={{ gap: 6 }}>
           <Text style={{ fontWeight: "700" }}>الشركة</Text>
           <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
             {owed.map((c) => {
               const sel = company === c.id;
               return (
-                <Pressable key={c.id} testID={`carrier-record-company-${c.id}`} accessibilityRole="radio" accessibilityState={{ checked: sel }} disabled={busy}
+                <Pressable key={c.id} testID={`carrier-record-company-${c.id}`} accessibilityRole="radio" accessibilityState={{ checked: sel, disabled: frozen }} disabled={frozen}
                   accessibilityLabel={`${c.name}، ${ordersWord(c.due.count)} لم تُقبض`} onPress={() => chooseCompany(c.id)}
                   style={[s.chip, { minHeight: 44, paddingHorizontal: 14, justifyContent: "center", backgroundColor: sel ? colors.action : colors.soft, borderColor: sel ? colors.action : colors.border }]}>
                   <Text style={{ color: sel ? "#fff" : colors.text, fontWeight: "700", fontSize: 13 }}>{c.name} · {c.due.count}</Text>
@@ -565,7 +687,7 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
             <View style={[s.row, { gap: 8 }]}>
               <Text style={{ fontWeight: "700", flex: 1 }}>الطلبات التي تشملها الدفعة</Text>
               {!!orders?.length && (
-                <Pressable testID="carrier-record-all" accessibilityRole="button" disabled={busy} hitSlop={6}
+                <Pressable testID="carrier-record-all" accessibilityRole="button" accessibilityState={{ disabled: frozen }} disabled={frozen} hitSlop={6}
                   onPress={() => setPicked(allPicked ? {} : Object.fromEntries(orders.map((r) => [r.id, picked[r.id] ?? ""])))}
                   style={{ minHeight: 40, justifyContent: "center", paddingHorizontal: 4 }}>
                   <Text style={{ color: colors.primary, fontWeight: "700" }}>{allPicked ? "إلغاء التحديد" : "تحديد الكل"}</Text>
@@ -580,7 +702,7 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
                 const fe = check.feeErrors[r.id];
                 return (
                   <View key={r.id} style={[s.row, { gap: 10, minHeight: 56, paddingVertical: 6, borderBottomWidth: 1, borderColor: colors.border }]}>
-                    <Pressable testID={`carrier-record-order-${r.order_no}`} accessibilityRole="checkbox" accessibilityState={{ checked: sel }} disabled={busy}
+                    <Pressable testID={`carrier-record-order-${r.order_no}`} accessibilityRole="checkbox" accessibilityState={{ checked: sel, disabled: frozen }} disabled={frozen}
                       accessibilityLabel={`طلب ${r.order_no}، ${r.customer_name}، ${m(r.cod_amount)}`}
                       onPress={() => setPicked((p) => { const n = { ...p }; if (sel) delete n[r.id]; else n[r.id] = ""; return n; })}
                       style={[s.row, { gap: 10, flex: 1, minHeight: 44 }]}>
@@ -593,9 +715,9 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
                       </View>
                     </Pressable>
                     {sel && (
-                      <TextInput testID={`carrier-record-fee-${r.order_no}`} accessibilityLabel={`رسوم الشركة للطلب ${r.order_no}`} value={picked[r.id]} editable={!busy}
+                      <TextInput testID={`carrier-record-fee-${r.order_no}`} accessibilityLabel={`رسوم الشركة للطلب ${r.order_no}`} value={picked[r.id]} editable={!frozen}
                         onChangeText={(t) => setPicked((p) => ({ ...p, [r.id]: t }))} keyboardType="decimal-pad" inputMode="decimal" maxLength={12}
-                        placeholder={r.expected_fee != null ? String(r.expected_fee) : "الرسوم"} placeholderTextColor={colors.muted}
+                        placeholder={r.expected_fee != null && !hidden ? String(r.expected_fee) : "الرسوم"} placeholderTextColor={colors.muted}
                         style={[s.input, { width: 96, minHeight: 44, textAlign: "center", borderColor: shown && fe ? colors.red : colors.field }]} />
                     )}
                   </View>
@@ -616,11 +738,12 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
         <View style={{ gap: 6 }}>
           <Text style={{ fontWeight: "700" }}>المبلغ الذي قبضته</Text>
           <View style={[s.row, { gap: 8 }]}>
-            <TextInput testID="carrier-record-amount" accessibilityLabel="المبلغ المقبوض من الشركة" value={received} onChangeText={setReceived} editable={!busy}
+            <TextInput testID="carrier-record-amount" accessibilityLabel="المبلغ المقبوض من الشركة" value={received} onChangeText={setReceived} editable={!frozen}
               keyboardType="decimal-pad" inputMode="decimal" maxLength={15} placeholder="0" placeholderTextColor={colors.muted}
               style={[s.input, { flex: 1, minWidth: 0, fontSize: 18, fontVariant: ["tabular-nums"], borderColor: err("amount") ? colors.red : colors.field }]} />
             {lines.length > 0 && !check.errors.fee && (
-              <Pressable testID="carrier-record-match" accessibilityRole="button" disabled={busy} onPress={() => setReceived(String(check.net))}
+              <Pressable testID="carrier-record-match" accessibilityRole="button" accessibilityLabel="المبلغ يساوي الصافي المتوقع" accessibilityState={{ disabled: frozen }} disabled={frozen}
+                onPress={() => setReceived(String(check.net))}
                 style={[s.chip, { minHeight: 44, flexShrink: 0, paddingHorizontal: 12, justifyContent: "center" }]}>
                 <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>= الصافي</Text>
               </Pressable>
@@ -633,13 +756,13 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
           <Text style={{ fontWeight: "700" }}>تاريخ القبض</Text>
           <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
             {[["اليوم", today], ["أمس", shiftDay(today, -1)], ["قبل يومين", shiftDay(today, -2)]].map(([label, d]) => (
-              <Pressable key={d} testID={`carrier-record-day-${d}`} accessibilityRole="radio" accessibilityState={{ checked: on === d }} disabled={busy} onPress={() => setOn(d)}
+              <Pressable key={d} testID={`carrier-record-day-${d}`} accessibilityRole="radio" accessibilityState={{ checked: on === d, disabled: frozen }} disabled={frozen} onPress={() => setOn(d)}
                 style={[s.chip, { minHeight: 44, paddingHorizontal: 14, justifyContent: "center", backgroundColor: on === d ? colors.action : colors.soft, borderColor: on === d ? colors.action : colors.border }]}>
                 <Text style={{ color: on === d ? "#fff" : colors.text, fontWeight: "700", fontSize: 13 }}>{label}</Text>
               </Pressable>
             ))}
           </View>
-          <TextInput testID="carrier-record-date" accessibilityLabel="تاريخ القبض بصيغة سنة-شهر-يوم" value={on} onChangeText={setOn} editable={!busy} maxLength={10}
+          <TextInput testID="carrier-record-date" accessibilityLabel="تاريخ القبض بصيغة سنة-شهر-يوم" value={on} onChangeText={setOn} editable={!frozen} maxLength={10}
             keyboardType="numbers-and-punctuation" placeholder="2026-12-05" placeholderTextColor={colors.muted}
             style={[s.input, { textAlign: "left", writingDirection: "ltr", borderColor: err("date") ? colors.red : colors.field }]} />
           {!!err("date") && <Text style={{ color: colors.red, fontSize: 12 }}>{err("date")}</Text>}
@@ -647,7 +770,7 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
 
         <View style={{ gap: 6 }}>
           <Text style={{ fontWeight: "700" }}>ملاحظة (اختياري)</Text>
-          <TextInput testID="carrier-record-note" accessibilityLabel="ملاحظة على الدفعة" value={note} onChangeText={setNote} editable={!busy} maxLength={500} multiline
+          <TextInput testID="carrier-record-note" accessibilityLabel="ملاحظة على الدفعة" value={note} onChangeText={setNote} editable={!frozen} maxLength={500} multiline
             placeholder="مثلاً: حوالة عبر المكتب" placeholderTextColor={colors.muted} style={[s.input, { minHeight: 64, textAlignVertical: "top" }]} />
         </View>
       </View>
