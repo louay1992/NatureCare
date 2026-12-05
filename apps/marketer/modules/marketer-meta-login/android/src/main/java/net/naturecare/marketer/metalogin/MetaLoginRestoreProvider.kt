@@ -15,7 +15,8 @@ import com.facebook.FacebookSdk
  * app without an app id. This puts the app id and Client Token back (in memory only). The answer itself finds no
  * waiting screen in the new process, so the token is dropped; the app then asks the server what became of the attempt.
  * Once Facebook's screen finishes, the kept identifiers are cleared; that does not depend on React Native, which may
- * not be ready to deliver the answer to the module yet. Without an open consent it does nothing: the SDK stays off.
+ * not be ready to deliver the answer to the module yet. A new consent ends this watch before keeping its own
+ * identifiers. Without an open consent it does nothing: the SDK stays off.
  */
 class MetaLoginRestoreProvider : ContentProvider() {
   override fun onCreate(): Boolean {
@@ -25,7 +26,9 @@ class MetaLoginRestoreProvider : ContentProvider() {
         FacebookSdk.setApplicationId(pending.appId)
         FacebookSdk.setClientToken(pending.clientToken)
         (appContext.applicationContext as? Application)?.let { app ->
-          app.registerActivityLifecycleCallbacks(ForgetWhenConsentEnds(app))
+          val watch = ForgetWhenConsentEnds(app)
+          app.registerActivityLifecycleCallbacks(watch)
+          RestoredConsentWatch.started { app.unregisterActivityLifecycleCallbacks(watch) }
         }
       }
     }
@@ -45,11 +48,15 @@ class MetaLoginRestoreProvider : ContentProvider() {
   override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
 }
 
-/** Clears the kept identifiers when Facebook's screen finishes in a recreated process, then stops listening. */
+/**
+ * Clears the kept identifiers when Facebook's screen finishes in a recreated process, then stops listening. A new
+ * consent stops it first (RestoredConsentWatch), so it never clears the identifiers of a consent it did not restore.
+ */
 private class ForgetWhenConsentEnds(private val app: Application) : Application.ActivityLifecycleCallbacks {
   override fun onActivityDestroyed(activity: Activity) {
     if (!PendingConsent.consentEnded(activity.javaClass.name, activity.isFinishing)) return
     runCatching { PendingConsentStore.forget(app) }
+    RestoredConsentWatch.end()
     app.unregisterActivityLifecycleCallbacks(this)
   }
 
