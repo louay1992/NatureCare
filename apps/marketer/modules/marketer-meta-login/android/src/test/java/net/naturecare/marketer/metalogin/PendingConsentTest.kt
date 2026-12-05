@@ -29,7 +29,7 @@ class PendingConsentTest {
   @Test
   fun theConsentEndsOnlyWhenTheFacebookScreenClosesForGood() {
     // In a recreated process the answer may never reach the module, so the store is cleared when Facebook's own
-    // screen finishes, whatever React Native is doing.
+    // screen is destroyed after finishing, whatever React Native is doing.
     assertTrue(PendingConsent.consentEnded("com.facebook.FacebookActivity", finishing = true))
     // A rotation does not destroy it (its manifest handles orientation and size). Any other recreation, or Android
     // reclaiming it while the Facebook app is in front, destroys it without finishing: the consent is still open.

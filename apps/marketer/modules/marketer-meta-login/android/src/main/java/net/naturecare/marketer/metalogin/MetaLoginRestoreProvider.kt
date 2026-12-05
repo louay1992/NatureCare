@@ -14,9 +14,9 @@ import com.facebook.FacebookSdk
  * Android ended the process, FacebookActivity is about to be recreated to receive Facebook's answer, and it stops the
  * app without an app id. This puts the app id and Client Token back (in memory only). The answer itself finds no
  * waiting screen in the new process, so the token is dropped; the app then asks the server what became of the attempt.
- * Once Facebook's screen finishes, the kept identifiers are cleared; that does not depend on React Native, which may
- * not be ready to deliver the answer to the module yet. A new consent ends this watch before keeping its own
- * identifiers. Without an open consent it does nothing: the SDK stays off.
+ * Once Facebook's screen is destroyed after finishing, the kept identifiers are cleared; that does not depend on React
+ * Native, which may not be ready to deliver the answer to the module yet. A new consent ends this watch before keeping
+ * its own identifiers. Without an open consent it does nothing: the SDK stays off.
  */
 class MetaLoginRestoreProvider : ContentProvider() {
   override fun onCreate(): Boolean {
@@ -49,7 +49,8 @@ class MetaLoginRestoreProvider : ContentProvider() {
 }
 
 /**
- * Clears the kept identifiers when Facebook's screen finishes in a recreated process, then stops listening. A new
+ * Clears the kept identifiers when Facebook's screen is destroyed after finishing in a recreated process, then stops
+ * listening. A new
  * consent stops it first (RestoredConsentWatch), so it never clears the identifiers of a consent it did not restore.
  */
 private class ForgetWhenConsentEnds(private val app: Application) : Application.ActivityLifecycleCallbacks {

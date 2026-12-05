@@ -10,13 +10,13 @@ import java.util.concurrent.atomic.AtomicReference
  * needs the app id before anything else runs. That can happen long after the server's attempt ended (from the recent
  * apps), so the two values have no age limit. They are cleared:
  * - in the same process, when the answer reaches the module;
- * - in a recreated process, when Facebook's screen finishes there ([consentEnded]), whether or not React Native was
- *   ready to receive the answer;
+ * - in a recreated process, when Facebook's screen is destroyed there after finishing ([consentEnded]), whether or not
+ *   React Native was ready to receive the answer;
  * - by the next consent, which replaces them.
- * If no Facebook screen finishes in a recreated process, they stay until the next consent and are put back in memory
- * at each start. That happens when the app is reopened from its icon, a notification or a link (MainActivity is
- * singleTask, so Android closes the screens above it without recreating them), when the task is dropped, or when the
- * process ends after the screen finishes but before it is destroyed. Only these two
+ * If no finishing Facebook screen is destroyed in a recreated process, they stay until the next consent and are put
+ * back in memory at each start. That happens when the app is reopened from its icon, a notification or a link
+ * (MainActivity is singleTask, so Android removes the screens above it without recreating them), when the task is
+ * dropped, or when the process ends after the screen finishes but before it is destroyed. Only these two
  * public app identifiers are kept, never the user token. Keeping them starts nothing: the SDK's own start-up provider,
  * automatic events and advertiser id are off (plugins/meta-login.js).
  */
@@ -24,7 +24,10 @@ data class PendingConsent(val appId: String, val clientToken: String) {
   companion object {
     private const val FACEBOOK_SCREEN = "com.facebook.FacebookActivity"
 
-    /** The consent is over once Facebook's own screen closes for good: a rotation or a trip away does not finish it. */
+    /**
+     * The consent is over when Facebook's own screen is destroyed after finishing. Any other destruction (a recreation,
+     * Android reclaiming it while the Facebook app is in front) leaves it open.
+     */
     fun consentEnded(activityClass: String, finishing: Boolean): Boolean = finishing && activityClass == FACEBOOK_SCREEN
 
     fun restore(appId: String?, clientToken: String?): PendingConsent? {
@@ -37,7 +40,7 @@ data class PendingConsent(val appId: String, val clientToken: String) {
 
 /**
  * The watch a restored consent left in this process (MetaLoginRestoreProvider): it clears the kept identifiers when
- * Facebook's screen finishes. A new consent ends it before keeping its own identifiers, so a late close of an older
+ * Facebook's screen is destroyed after finishing. A new consent ends it before keeping its own identifiers, so a late close of an older
  * Facebook screen can never clear them; the old consent is over once a new one can start.
  */
 internal object RestoredConsentWatch {
