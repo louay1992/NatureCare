@@ -10,7 +10,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # About 12 minutes on main and up to 15.5 with the Facebook app consent journeys and migration number checks
+    # (#176), which hit the old 15-minute limit on a slower runner. Every step still runs.
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17
