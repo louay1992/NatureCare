@@ -13,7 +13,7 @@ import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
-import { deliveredPoints, latestOrderMoment, profitRate, defaultOrderFilters, filteredOrders, matchesOrder, orderDate, orderQuantity, orderSortLabels, type OrderFilters, type OrderSort } from "../storefront/orderHistory";
+import { deliveredPoints, deliveredProfit, latestOrderMoment, orderReturns, profitRate, defaultOrderFilters, filteredOrders, matchesOrder, orderDate, orderQuantity, orderSortLabels, type OrderFilters, type OrderSort } from "../storefront/orderHistory";
 
 import { DateField } from "../storefront/DateField";
 import { SearchSelect } from "../storefront/SearchSelect";
@@ -27,6 +27,7 @@ import { OrderHoldCard, OrderHoldTag } from "../storefront/StockNotice";
 import { useHeldOrders, useOrderHolds, waitingTag, type OrderHold } from "../storefront/stockAvailability";
 import { PaymentRows, PaymentTags, PrepaidCodeCard } from "../storefront/CheckoutChoices";
 import { totalLabel } from "../storefront/checkoutOptions";
+import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
 
 const groups = [
   { key: "all", title: "الكل", matches: () => true },
@@ -60,7 +61,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   const followup = useOrderFollowup(order, refreshRevision, loadFollowup);
   const followupLabel = followup.value ? `، مؤجل، ${deliveryWindow(followup.value)}، ${followupConfirmation(followup.value)}${followup.value.shared_note ? `، ${followup.value.shared_note}` : ""}` : "";
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status)}${hold ? "، " + waitingTag : ""}${followupLabel}`} onPress={open}
+    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status)}${returnTagLabel(order) ? "، " + returnTagLabel(order) : ""}${hold ? "، " + waitingTag : ""}${followupLabel}`} onPress={open}
       style={({ pressed }) => [orderStyles.record, pressed && orderStyles.pressed]}>
       <View style={orderStyles.row}>
         <View style={orderStyles.flex}>
@@ -84,6 +85,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
       </View>
       {shipping && <ShippingLine shipping={shipping} />}
       {hold && <OrderHoldTag hold={hold} />}
+      <OrderReturnTag order={order} />
       <PaymentTags payment={order.payment} closed={closed} />
       {followup.value && <OrderFollowupView followup={followup.value} compact />}
       {followup.failed && <Txt kind="caption" tone="soft">افتحي الطلب لإعادة تحميل موعد التوصيل.</Txt>}
@@ -95,7 +97,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
         <View style={orderStyles.flex}>
           <Txt kind="caption" tone="soft">{ended ? "الربح المستحق" : closed ? "ربح التسليم" : "الربح المتوقع"}</Txt>
           <Txt kind="small" style={orderStyles.bold} tone={ended ? "danger" : "success"}>
-            {hideAmounts ? "••••" : formatMoney(ended ? 0 : orderProfit(order).profit)}
+            {hideAmounts ? "••••" : formatMoney(ended ? 0 : deliveredProfit(order))}
           </Txt>
         </View>
         {points != null && <View style={orderStyles.points}>
@@ -258,7 +260,7 @@ function Timeline({ order, shipping }: { order: Order; shipping?: ShippingOrder 
   const [retry, setRetry] = useState(0);
   const [expanded, setExpanded] = useState(false);
   // Reloaded whenever the order's status or contents change (after a refresh, a notification or her own edit).
-  const content = `${order.status}:${order.total}:${order.customer_name}:${order.customer_phone}:${order.customer_address}:${order.customer_note ?? ""}:${order.payment?.method ?? ""}:${order.payment?.status ?? ""}`;
+  const content = `${order.status}:${order.total}:${order.customer_name}:${order.customer_phone}:${order.customer_address}:${order.customer_note ?? ""}:${order.payment?.method ?? ""}:${order.payment?.status ?? ""}:${order.returns?.length ?? 0}`;
   useEffect(() => {
     let active = true;
     service.orderEvents(order.id).then((e) => active && (setEvents(e), setFailed(false))).catch(() => active && setFailed(true));
@@ -278,8 +280,9 @@ function Timeline({ order, shipping }: { order: Order; shipping?: ShippingOrder 
           entering={n === (events?.length ?? 0) - 1 ? FadeIn.duration(240).reduceMotion(ReduceMotion.System) : undefined}
           style={{ flexDirection: "row-reverse", gap: space.md, alignItems: "flex-start" }}>
           <View style={{ alignItems: "center", width: 14, paddingTop: 8 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: e.status === "delivered" ? color.success :
-              e.status === "cancelled" || (e.status === "returned" && !shipping?.returned_unclaimed) ? color.danger : n === (events?.length ?? 0) - 1 ? color.brand : color.lineStrong }} />
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: e.kind === "partial_return" ? color.warning : e.status === "delivered" ? color.success :
+              e.status === "cancelled" || (e.status === "returned" && !shipping?.returned_unclaimed) ? color.danger
+              : n === (events?.length ?? 0) - 1 ? color.brand : color.lineStrong }} />
             {n < (events?.length ?? 0) - 1 && <View style={{ width: 2, height: 30, backgroundColor: color.line }} />}
           </View>
           <View style={{ flex: 1 }}>
@@ -287,6 +290,7 @@ function Timeline({ order, shipping }: { order: Order; shipping?: ShippingOrder 
               {e.kind === "created" ? "أُرسل الطلب" : e.kind === "price" ? "تعديل سعر معتمد" : e.kind === "admin_cancel" ? "ألغته الإدارة"
                 : e.kind === "edit" ? "عدّلتِ الطلب" : e.kind === "marketer_cancel" ? "ألغيتِ الطلب"
                 : e.kind === "payment" ? "تم الدفع بشام كاش" : e.kind === "payment_method" ? "تغيّرت طريقة الدفع"
+                : e.kind === "partial_return" ? "مرتجع جزئي · بقي الطلب مسلّماً"
                 : (shipping && shippingEventLabel(e.status, shipping)) || orderStatusLabel(e.status)}
             </Txt>
             {e.kind === "payment_method" && !!e.note && <Txt kind="small" tone="soft">{e.note}</Txt>}
@@ -309,6 +313,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
 }) {
   const orderStyles = useOrderStyles();
   const pr = orderProfit(o);
+  const back = orderReturns(o);
   const moment = latestOrderMoment(o);
   const points = deliveredPoints(o);
   const rate = profitRate(o);
@@ -342,6 +347,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
       </Card>
       {shipping && <ShippingBlock order={o} shipping={shipping} offline={offline} />}
       {hold && ["new", "assigned"].includes(o.status) && <OrderHoldCard hold={hold} />}
+      <OrderReturnsCard order={o} hideAmounts={hideAmounts} />
       {o.payment?.method === "shamcash_prepaid" && <PrepaidCodeCard orderId={o.id} hideAmounts={hideAmounts} refreshKey={`${o.status}:${o.payment.status}`} />}
       {manage}
       <Timeline order={o} shipping={shipping} />
@@ -353,10 +359,13 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
             <Row label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} strong />
             <Row label="سعر القطعة للزبون" value={hide(i.unit_price)} tone="soft" />
             <Row label="ربح القطعة المسجّل" value={hide(i.profit)} tone="soft" />
-            {o.status === "delivered" && i.points_per_unit != null && <Row label="نقاط هذا البند" value={String(i.points_per_unit * i.qty)} tone="success" />}
+            {Number(i.returned_qty ?? 0) > 0 && <Row label="عاد منه" value={`${i.returned_qty} من ${i.qty} · ${hide(i.unit_price * Number(i.returned_qty))}`} tone="danger" />}
+            {o.status === "delivered" && i.points_per_unit != null && <Row label="نقاط هذا البند" value={String(i.points_per_unit * (i.qty - Number(i.returned_qty ?? 0)))} tone="success" />}
           </View>
         ))}
         {o.items_total != null && <Row label="قيمة المنتجات" value={hide(o.items_total)} /> }
+        {!!back?.value && <Row label="قيمة القطع المعادة للزبون" value={hideAmounts ? "••••" : minus(formatMoney(back.value))} tone="danger" />}
+        {!!back?.value && o.items_total != null && <Row label="صافي المنتجات بعد المرتجع" value={hide(o.items_total - back.value)} />}
         {/* A shipping order: the company carries it; with cash it collects the total, its collection fee included. */}
         <Row label={shipping ? "أجرة الشحن" : "أجرة التوصيل"} value={hide(o.delivery_fee)} tone="soft" />
         <PaymentRows payment={o.payment} hide={hide} />
@@ -365,10 +374,12 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
       {outcome ? <Card><Txt kind="heading">نتيجة الطلب</Txt><Txt tone="soft">{shippingOutcomeText(shipping)}</Txt></Card> : <Card>
         <Txt kind="heading">ربحك من الطلب</Txt>
         <Row label={reversed ? "الربح المستحق" : o.status === "delivered" ? "ربح التسليم" : "الربح المتوقع"}
-          value={hide(reversed ? 0 : pr.profit)} tone={reversed ? "danger" : "success"} strong />
+          value={hide(reversed ? 0 : deliveredProfit(o))} tone={reversed ? "danger" : "success"} strong />
+        {!reversed && <ReturnedProfit order={o} hideAmounts={hideAmounts} />}
         {rate != null && !reversed && <Row label="نسبة الربح من قيمة المنتجات" value={hideAmounts ? "••••" : `${rate}%`} tone="soft" />}
         {points != null && <Row label="النقاط المحصّلة بعد التسليم" value={String(points)} tone="success" /> }
         {o.status === "returned" && o.delivered_at && <Txt kind="caption" tone="soft">عُكست نقاط التسليم عند الإرجاع.</Txt>}
+        {o.status === "delivered" && !!back?.points && <Txt kind="caption" tone="soft">عُكست {pointWord(back.points)} للقطع المرتجعة، وبقيت نقاط ما احتفظ به الزبون.</Txt>}
         {o.status !== "delivered" && !reversed && <Txt kind="caption" tone="soft">تُحتسب النقاط عند التسليم.</Txt>}
         {(o.adjustments ?? []).map((a, n) => <Banner key={n} tone="gold" message={`خُصم ${hide(a.amount)} من ربحك. السبب ${a.reason}`} />)}
         {!!o.adjustments?.length && <Row label="الربح قبل الخصم" value={hide(pr.before)} tone="soft" />}

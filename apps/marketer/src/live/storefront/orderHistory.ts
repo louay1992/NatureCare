@@ -1,4 +1,4 @@
-import { digits, localPhone, orderProfit, type Order } from "../model.ts";
+import { cents, digits, localPhone, orderProfit, type Order } from "../model.ts";
 import { fold } from "./catalogue.ts";
 
 export function orderMoment(order: Order) {
@@ -27,14 +27,35 @@ export function recentOrders(orders: Order[]) {
     b.order_no - a.order_no);
 }
 
+// What came back from a delivered order by partial returns: pieces, the customer's money, her reversed profit and
+// points, the pieces she kept, and the receipts oldest first. Undefined when nothing came back (or on an older server).
+export function orderReturns(order: Order) {
+  const pieces = order.items.reduce((total, item) => total + Number(item.returned_qty ?? 0), 0);
+  const receipts = order.returns ?? [];
+  if (!pieces && !receipts.length) return undefined;
+  return {
+    pieces,
+    value: cents(Number(order.refunded_total ?? 0)),
+    profit: cents(receipts.reduce((total, r) => total + Number(r.profit), 0)),
+    points: receipts.reduce((total, r) => total + Number(r.points), 0),
+    kept: order.items.reduce((total, item) => total + item.qty - Number(item.returned_qty ?? 0), 0),
+    receipts,
+  };
+}
+
+// Her profit from the order after its partial returns (the recorded profit, already net of approved discounts).
+export function deliveredProfit(order: Order) {
+  return cents(orderProfit(order).profit - (orderReturns(order)?.profit ?? 0));
+}
+
 export function deliveredPoints(order: Order) {
   if (order.status !== "delivered" || order.items.some((item) => item.points_per_unit == null)) return undefined;
-  return order.items.reduce((total, item) => total + (item.points_per_unit ?? 0) * item.qty, 0);
+  return order.items.reduce((total, item) => total + (item.points_per_unit ?? 0) * (item.qty - Number(item.returned_qty ?? 0)), 0);
 }
 
 export function profitRate(order: Order) {
-  const goods = order.items_total ?? order.total - order.delivery_fee;
-  return goods > 0 ? Math.round(orderProfit(order).profit / goods * 10_000) / 100 : undefined;
+  const goods = (order.items_total ?? order.total - order.delivery_fee) - Number(order.refunded_total ?? 0);
+  return goods > 0 ? Math.round(deliveredProfit(order) / goods * 10_000) / 100 : undefined;
 }
 
 export function deliveredCustomers(orders: Order[]) {

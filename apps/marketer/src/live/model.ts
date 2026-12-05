@@ -59,12 +59,19 @@ export type Order = {
   area_id?: string | null;
   area?: string | null;
   province?: string | null;
-  items: { product_id?: string; name: string; qty: number; unit_price: number; profit: number; points_per_unit?: number | null }[];
+  // returned_qty: pieces of a delivered order taken back by a partial return; qty stays as invoiced
+  // (absent on a server before 20261205194500).
+  items: { product_id?: string; name: string; qty: number; returned_qty?: number; unit_price: number; profit: number; points_per_unit?: number | null }[];
+  // The customer's money for the returned pieces, and each return receipt with her own reversed share (20261205194500).
+  refunded_total?: number;
+  returns?: OrderReturn[];
   // Discounts approved by the administration, taken from this order's profit (absent on an older server).
   adjustments?: { amount: number; reason: string; decided_at: string }[];
   // Door delivery and the payment method (absent on a server before 20261202150000).
   payment?: OrderPayment;
 };
+// One return receipt: when, the pieces by product, and her own profit and points that went with them.
+export type OrderReturn = { id: string; at: string; pieces: number; items: { name: string; qty: number }[]; profit: number; points: number };
 export type Profile = {
   name: string;
   role: string;
@@ -183,7 +190,7 @@ export function registerProblems(f: RegisterForm): Partial<Record<keyof Register
   return out;
 }
 
-export type OrderEvent = { status: string; at: string; kind: "created" | "status" | "price" | "admin_cancel" | "edit" | "marketer_cancel" | "payment" | "payment_method"; note?: string };
+export type OrderEvent = { status: string; at: string; kind: "created" | "status" | "price" | "admin_cancel" | "edit" | "marketer_cancel" | "payment" | "payment_method" | "partial_return"; note?: string };
 
 // The person's earnings ledger as the server keeps it (balance already excludes withdrawals in progress).
 export type LedgerEntry = { id: number; kind: string; role: string | null; amount: number; order_no: number | null; reason: string | null; at: string };
