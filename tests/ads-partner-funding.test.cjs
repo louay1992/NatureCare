@@ -318,3 +318,124 @@ test('two agencies stay apart: neither sees nor uses the other\'s accounts or at
     assert.deepEqual(mine.map(x => [x.partner_id, x.account_id]), [[b.partner_id, '990000000002']]);
   } finally { await p.db.close(); }
 });
+
+test('the owner approves a linked account only after a fresh check, and a rejection carries a reason the agency can follow', async () => {
+  const p = await partners('preview');
+  try {
+    const rep = await representative(p, 'preview');
+    const attempt = await connected(p, rep);
+    const account = (await pick(p, rep, attempt, '990000000001')).accounts[0];
+    const listed = (await p.ownerWorkspace()).accounts.find(a => a.id === account.id);
+    assert.deepEqual([listed.partner_name, listed.status, listed.updated_by_email], ['وكالة الضياء', 'pending_review', 'rep@preview.example']);
+    await p.raw("update naturecare_private.ads_partner_accounts set checked_at = now() - interval '16 minutes' where id = $1", [account.id]);
+    await assert.rejects(p.owner('account_approve', { account: account.id }), /أعد التحقق من الحساب أولًا/);
+    await p.raw('update naturecare_private.ads_partner_accounts set checked_at = now() where id = $1', [account.id]);
+    const approved = (await p.owner('account_approve', { account: account.id })).accounts.find(a => a.id === account.id);
+    assert.deepEqual([approved.status, approved.updated_by_email], ['approved', p.who('admin').email]);
+    await assert.rejects(p.owner('account_reject', { account: account.id, reason: '' }), /اكتب سبب الرفض/);
+    const rejected = (await p.owner('account_reject', { account: account.id, reason: 'الحساب لا يطابق عقد الجهة' })).accounts[0];
+    assert.deepEqual([rejected.status, rejected.status_reason], ['rejected', 'الحساب لا يطابق عقد الجهة']);
+    assert.equal((await p.by(rep, 'select ads_partner_workspace()')).accounts[0].status_reason, 'الحساب لا يطابق عقد الجهة');
+  } finally { await p.db.close(); }
+});
+
+const facts = (extra = {}) => ({ account_status: 1, disable_reason: 0, access: 'advertise', billing: 'ready', currency: 'USD',
+  business_id: '880000000001', name: 'Diaa Main', timezone_name: 'Asia/Damascus', ...extra });
+
+test('a fresh Meta check keeps an approved account usable, and lost access, a changed identity or a withdrawn grant asks for re-verification', async () => {
+  const p = await partners('pcheck');
+  try {
+    const rep = await representative(p, 'pcheck');
+    const account = (await pick(p, rep, await connected(p, rep), '990000000001')).accounts[0];
+    await p.owner('account_approve', { account: account.id });
+    const state = async () => (await p.by(rep, 'select ads_partner_workspace()')).accounts[0];
+    assert.equal(await p.service('select ads_partner_store_check($1,$2::jsonb)', [account.id, JSON.stringify(facts())]), true);
+    assert.deepEqual([(await state()).status, (await state()).check_ok], ['approved', true]);
+    await p.service('select ads_partner_store_check($1,$2::jsonb)', [account.id, JSON.stringify(facts({ access: 'read_only' }))]);
+    assert.deepEqual([(await state()).status, (await state()).check_ok], ['needs_reverify', false]);
+    assert.match((await state()).status_reason, /للقراءة فقط/);
+    await p.service('select ads_partner_store_check($1,$2::jsonb)', [account.id, JSON.stringify(facts({ currency: 'EUR' }))]);
+    assert.match((await state()).status_reason, /تغيّرت حافظة الحساب أو عملته/);
+    assert.equal(await p.service('select ads_partner_account_secret($1)', [account.id]), grant.token);
+    await assert.rejects(p.by(rep, 'select ads_partner_account_secret($1)', [account.id]), /permission denied/);
+    await p.service('select ads_partner_store_check($1,$2::jsonb)', [account.id, JSON.stringify({ error: 'grant_invalid' })]);
+    assert.match((await state()).status_reason, /انتهى تفويض Meta أو سُحب/);
+    assert.equal(await p.service('select ads_partner_account_secret($1)', [account.id]), null);
+  } finally { await p.db.close(); }
+});
+
+async function approvedAccount(p, prefix, partner, email, state, account_id = '990000000001') {
+  const rep = await representative(p, prefix, partner, email);
+  const account = (await pick(p, rep, await connected(p, rep, state), account_id)).accounts.find(a => a.account_id === account_id);
+  await p.owner('account_approve', { account: account.id });
+  return { rep, account };
+}
+
+test('the owner switches the execution account in one step after a fresh check, a stale version loses, and every switch is recorded', async () => {
+  const p = await partners('pexec');
+  try {
+    const { account } = await approvedAccount(p, 'pexec');
+    const before = (await p.ownerWorkspace()).execution;
+    assert.deepEqual([before.partner_account, before.version], [null, 1]);
+    await p.raw("update naturecare_private.ads_partner_accounts set checked_at = now() - interval '16 minutes' where id = $1", [account.id]);
+    await assert.rejects(p.owner('set_execution', { account: account.id, expected_version: 1 }), /تحققًا حديثًا/);
+    await p.raw('update naturecare_private.ads_partner_accounts set checked_at = now() where id = $1', [account.id]);
+    const switched = (await p.owner('set_execution', { account: account.id, expected_version: 1 })).execution;
+    assert.deepEqual([switched.partner_account, switched.account_id, switched.partner_name, switched.version],
+      [account.id, '990000000001', 'وكالة الضياء', 2]);
+    await assert.rejects(p.owner('set_execution', { account: null, expected_version: 1 }), /غيّرت جلسة أخرى حساب التنفيذ/);
+    const back = await p.owner('set_execution', { account: null, expected_version: 2 });
+    assert.deepEqual([back.execution.partner_account, back.execution.version], [null, 3]);
+    assert.deepEqual(back.execution_history.map(h => [h.previous_account_id, h.account_id, h.actor_email]),
+      [['990000000001', null, p.who('admin').email], [null, '990000000001', p.who('admin').email]]);
+  } finally { await p.db.close(); }
+});
+
+const pricing = { enabled: true, fee_rate: '0.2', tax_rate: '0', fx_rate: '10000', provider_currency: 'USD',
+  min_daily_budget: '1', quote_minutes: 30, simulation: true, objectives: ['messages', 'traffic', 'reach', 'engagement'] };
+const daily = { budget_type: 'daily', provider_budget: '5', duration_days: 7 };
+
+async function marketing(p) {
+  await p.marketer('Mira', id(20), id(120), 'Mira', '0900000401', p.teams.A, 'sup');
+  await p.raw('update public.commerce_settings set withdrawals_enabled = true where id');
+  await p.call('admin', 'select ads_admin_action($1,$2,$3::jsonb,$4)', ['update_settings', null, JSON.stringify(pricing), p.key()]);
+  await p.call('admin', "select earnings_admin_adjust($1,$2,'reward',$3,'رصيد للاختبار')", [p.key(), p.who('Mira').uid, 2000000]);
+  const member = (action, entity, data = {}) =>
+    p.call('Mira', 'select ads_member_action($1,$2,$3::jsonb,$4)', [action, entity, JSON.stringify(data), p.key()]);
+  const ready = await member('simulate_connect', null, { platform: 'facebook', scenario: 'ready' });
+  const page = ready.pages.find(x => x.status === 'verified').id;
+  const post = (await p.call('Mira', 'select ads_member_posts($1,0,3)', [page])).posts[0].meta_post_id;
+  const price = () => p.call('Mira', 'select ads_member_price($1::jsonb)', [JSON.stringify(daily)]);
+  const send = async campaign => {
+    await member('save_draft', null, { page_id: page, title: 'ترويج عبوة الورد', creative_type: 'post', creative_url: '',
+      post: { meta_post_id: post }, objective: 'reach', destination: '', region: 'سوريا', mode: 'quick', placements: [], ...daily });
+    const drafts = (await p.call('Mira', 'select ads_member_workspace()')).campaigns.filter(x => x.status === 'draft');
+    const quote = await price();
+    const sent = await member('submit', drafts[0].id, { approved_total: quote.total, pricing_version: quote.pricing_version });
+    return sent.campaigns.find(x => x.id === drafts[0].id);
+  };
+  return { member, price, send };
+}
+
+test('quotes pin the funding agency, its business, ad account, Meta currency and rate when issued, and keep them after a switch', async () => {
+  const p = await partners('ppin');
+  try {
+    const m = await marketing(p);
+    const internal = await m.send();
+    assert.deepEqual([internal.status, internal.quote.funding_partner_id, internal.quote.meta_ad_account_id], ['funded', null, null]);
+    const { account } = await approvedAccount(p, 'ppin');
+    const stale = await m.price();
+    await p.owner('set_execution', { account: account.id, expected_version: 1 });
+    const fresh = await m.price();
+    assert.notEqual(fresh.pricing_version, stale.pricing_version);
+    assert.equal(fresh.account_id, '990000000001');
+    const funded = await m.send();
+    assert.deepEqual([funded.quote.funding_partner_id, funded.quote.funding_partner_account, funded.quote.funding_business_id,
+      funded.quote.meta_ad_account_id, funded.quote.currency, Number(funded.quote.fx_rate)],
+      [account.partner_id, account.id, '880000000001', '990000000001', 'USD', 10000]);
+    await p.owner('set_execution', { account: null, expected_version: 2 });
+    const later = (await p.call('Mira', 'select ads_member_workspace()')).campaigns;
+    assert.equal(later.find(x => x.id === funded.id).quote.meta_ad_account_id, '990000000001');
+    assert.equal(later.find(x => x.id === internal.id).quote.funding_partner_id, null);
+  } finally { await p.db.close(); }
+});

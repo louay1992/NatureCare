@@ -139,6 +139,42 @@ alter table naturecare_private.ads_partner_accounts enable row level security;
 revoke all on naturecare_private.ads_partner_connections, naturecare_private.ads_partner_accounts
   from public, anon, authenticated, service_role;
 
+-- The execution account for new quotes: null keeps NatureCare's own primary ad account. The version makes a switch a
+-- compare-and-set, so two owner sessions can never race; the history keeps who switched, when, and from what to what.
+alter table naturecare_private.ads_settings
+  add column execution_partner_account uuid references naturecare_private.ads_partner_accounts(id),
+  add column execution_version bigint not null default 1;
+
+create table naturecare_private.ads_execution_history (
+  id uuid primary key default gen_random_uuid(),
+  version bigint not null unique,
+  previous_partner_account uuid references naturecare_private.ads_partner_accounts(id),
+  previous_account_id text,
+  partner_account uuid references naturecare_private.ads_partner_accounts(id),
+  account_id text,
+  actor_id uuid not null references auth.users(id),
+  created_at timestamptz not null default now()
+);
+alter table naturecare_private.ads_execution_history enable row level security;
+revoke all on naturecare_private.ads_execution_history from public, anon, authenticated, service_role;
+
+-- A quote pins, at the moment it is issued, who funds and runs it: the agency, its Meta grant, business and ad account,
+-- with the Meta currency, the offer (wallet) currency and the rate already on the quote. Campaigns, receipts, reports
+-- and settlements read these pinned values whatever the execution account becomes later. Older quotes keep nulls,
+-- which mean NatureCare's own account.
+alter table naturecare_private.ads_quotes
+  add column funding_partner_id uuid references naturecare_private.ads_partners(id),
+  add column funding_partner_account uuid references naturecare_private.ads_partner_accounts(id),
+  add column funding_business_id text,
+  add column funding_connection_id uuid references naturecare_private.ads_partner_connections(id),
+  add column execution_version bigint;
+-- The pinned ad account is now either NatureCare's own (ads_ad_accounts) or an agency's (ads_partner_accounts); the pin
+-- trigger is the only writer and checks it against whichever source the execution setting names.
+alter table naturecare_private.ads_quotes drop constraint ads_quotes_meta_ad_account_id_fkey;
+alter table naturecare_private.ads_quotes add constraint ads_quotes_partner_pin check (
+  funding_partner_account is null or (funding_partner_id is not null and funding_business_id is not null
+    and meta_ad_account_id is not null));
+
 -- The setup session snapshots the password hash, so completing setup proves the representative set a new password
 -- in the session that proved the mailbox, after the latest verification email.
 create table naturecare_private.ads_partner_setup_sessions (
@@ -211,13 +247,34 @@ begin
       from naturecare_private.ads_partner_invites i), '[]'),
     'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'partner_id', m.partner_id,
       'email', m.email, 'status', m.status, 'created_at', m.created_at, 'updated_at', m.updated_at) order by m.created_at)
-      from naturecare_private.ads_partner_members m), '[]'));
+      from naturecare_private.ads_partner_members m), '[]'),
+    'execution', (select jsonb_build_object('version', st.execution_version, 'partner_account', st.execution_partner_account,
+        'account_id', coalesce(a.account_id, st.primary_ad_account_id), 'partner_id', a.partner_id, 'partner_name', p.name,
+        'currency', coalesce(a.currency, (select x.currency from naturecare_private.ads_ad_accounts x where x.account_id = st.primary_ad_account_id)),
+        'business_id', a.business_id, 'business_name', a.business_name, 'internal_account_id', st.primary_ad_account_id,
+        'provider_currency', st.provider_currency)
+      from naturecare_private.ads_settings st
+      left join naturecare_private.ads_partner_accounts a on a.id = st.execution_partner_account
+      left join naturecare_private.ads_partners p on p.id = a.partner_id where st.id),
+    'execution_history', coalesce((select jsonb_agg(jsonb_build_object('version', h.version,
+        'previous_partner_account', h.previous_partner_account, 'previous_account_id', h.previous_account_id,
+        'partner_account', h.partner_account, 'account_id', h.account_id, 'created_at', h.created_at,
+        'actor_email', (select lower(u.email) from auth.users u where u.id = h.actor_id)) order by h.version desc)
+      from naturecare_private.ads_execution_history h), '[]'),
+    'accounts', coalesce((select jsonb_agg(naturecare_private.ads_partner_account_json(a) || jsonb_build_object(
+        'partner_name', p.name, 'updated_by_email', (select lower(u.email) from auth.users u where u.id = a.updated_by),
+        'events', coalesce((select jsonb_agg(jsonb_build_object('kind', e.kind, 'note', e.note, 'created_at', e.created_at,
+          'actor_email', (select lower(u.email) from auth.users u where u.id = e.actor_id)) order by e.created_at desc)
+          from naturecare_private.ads_partner_account_events e where e.account_ref = a.id), '[]'))
+      order by a.updated_at desc)
+      from naturecare_private.ads_partner_accounts a join naturecare_private.ads_partners p on p.id = a.partner_id), '[]'));
 end $$;
 
 create function public.ads_partner_owner(p_action text, p_payload jsonb default '{}', p_request_id uuid default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare actor uuid := naturecare_private.ads_partner_require_owner(); partner naturecare_private.ads_partners;
-  invite naturecare_private.ads_partner_invites; token text; mail text;
+  invite naturecare_private.ads_partner_invites; token text; mail text; account naturecare_private.ads_partner_accounts;
+  reason text; config naturecare_private.ads_settings;
 begin
   -- Every owner partner action changes who may reach NatureCare or which account spends: it needs the strong session.
   if not public.owner_has_strong_session() then
@@ -282,6 +339,61 @@ begin
         updated_by = actor, updated_at = now()
       where m.user_id = nullif(p_payload->>'user_id', '')::uuid and m.status <> 'revoked';
     if not found then raise exception 'الممثل غير موجود أو أُلغيت عضويته'; end if;
+    return public.ads_partner_owner_workspace();
+  end if;
+  if p_action in ('account_approve', 'account_reject', 'account_suspend', 'account_release') then
+    select * into account from naturecare_private.ads_partner_accounts
+      where id = nullif(p_payload->>'account', '')::uuid for update;
+    if account.id is null then raise exception 'الحساب غير موجود'; end if;
+    reason := nullif(btrim(coalesce(p_payload->>'reason', '')), '');
+    if p_action = 'account_approve' then
+      if account.status not in ('pending_review', 'approved') then raise exception 'لا يمكن اعتماد هذا الحساب بحالته الحالية'; end if;
+      if not account.check_ok or account.checked_at is null or account.checked_at < now() - interval '15 minutes' then
+        raise exception 'أعد التحقق من الحساب أولًا: الاعتماد يحتاج تحققًا تشغيليًا حديثًا من Meta';
+      end if;
+    elsif p_action in ('account_reject', 'account_suspend') and (reason is null or char_length(reason) not between 3 and 300) then
+      raise exception '%', case when p_action = 'account_reject' then 'اكتب سبب الرفض ليتابعه الوسيط' else 'اكتب سبب التعليق' end;
+    end if;
+    update naturecare_private.ads_partner_accounts set
+      status = case p_action when 'account_approve' then 'approved' when 'account_reject' then 'rejected'
+        when 'account_suspend' then 'suspended' else 'revoked' end,
+      status_reason = case when p_action = 'account_approve' then null
+        when p_action = 'account_release' then 'حرّر المالك الحساب من هذه الجهة' else reason end,
+      updated_by = actor, updated_at = now()
+      where id = account.id;
+    insert into naturecare_private.ads_partner_account_events(account_ref, partner_id, kind, note, actor_id)
+      values (account.id, account.partner_id, replace(p_action, 'account_', ''), reason, actor);
+    return public.ads_partner_owner_workspace();
+  end if;
+  if p_action = 'set_execution' then
+    select * into config from naturecare_private.ads_settings where id for update;
+    if nullif(p_payload->>'expected_version', '') is null or (p_payload->>'expected_version')::bigint <> config.execution_version then
+      raise exception 'غيّرت جلسة أخرى حساب التنفيذ. حدّث الصفحة وراجع الحساب الحالي قبل التبديل';
+    end if;
+    if nullif(p_payload->>'account', '') is not null then
+      select * into account from naturecare_private.ads_partner_accounts where id = (p_payload->>'account')::uuid for share;
+      if account.id is null or account.status <> 'approved' then raise exception 'اعتمد جاهزية الحساب قبل تعيينه للتنفيذ'; end if;
+      if not account.check_ok or account.checked_at < now() - interval '15 minutes' or account.access <> 'advertise'
+        or account.meta_status is distinct from 1 then
+        raise exception 'التبديل يحتاج تحققًا حديثًا ناجحًا من Meta. أعد التحقق من الحساب ثم بدّل';
+      end if;
+      if not exists (select 1 from naturecare_private.ads_partners x where x.id = account.partner_id and x.status = 'active')
+        or not exists (select 1 from naturecare_private.ads_partner_connections c where c.id = account.connection_id
+          and c.status = 'active' and (c.expires_at is null or c.expires_at > now())) then
+        raise exception 'تفويض الجهة غير ساري. لا يمكن التنفيذ على حسابها الآن';
+      end if;
+      if account.currency <> config.provider_currency then
+        raise exception 'عملة حساب الوسيط % لا تطابق عملة التسعير %. عدّل عملة التسعير أولًا', account.currency, config.provider_currency;
+      end if;
+    end if;
+    insert into naturecare_private.ads_execution_history(version, previous_partner_account, previous_account_id,
+        partner_account, account_id, actor_id)
+      values (config.execution_version + 1, config.execution_partner_account,
+        coalesce((select a.account_id from naturecare_private.ads_partner_accounts a where a.id = config.execution_partner_account),
+          config.primary_ad_account_id),
+        account.id, coalesce(account.account_id, case when account.id is null then config.primary_ad_account_id end), actor);
+    update naturecare_private.ads_settings set execution_partner_account = account.id,
+      execution_version = config.execution_version + 1 where id;
     return public.ads_partner_owner_workspace();
   end if;
   if p_action in ('suspend_partner', 'restore_partner') then
@@ -641,6 +753,70 @@ begin
   raise exception 'إجراء غير معروف';
 end $$;
 
+-- The edge function stores each operational re-check here. An approved account that stays usable keeps its approval
+-- with a fresh check time; lost access, a changed business or currency, or a withdrawn grant stops its use until the
+-- agency fixes it and a new check passes. A failed check never changes which account executes; quotes stop on their own.
+create function public.ads_partner_store_check(p_account uuid, p_facts jsonb) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare account naturecare_private.ads_partner_accounts; state record; reason text; failed text := p_facts->>'error';
+  usable boolean;
+begin
+  select * into account from naturecare_private.ads_partner_accounts where id = p_account for update;
+  if account.id is null or account.status in ('rejected', 'revoked') then return false; end if;
+  if failed is not null then
+    reason := case failed
+      when 'grant_invalid' then 'انتهى تفويض Meta أو سُحب. يحتاج ممثل الجهة إعادة الربط من مساحته'
+      when 'not_found' then 'تعذّر الوصول إلى الحساب في Meta بهذا التفويض. أعد الربط واختر الحساب من جديد'
+      else 'تعذّر التحقق من Meta الآن. أعد المحاولة بعد قليل' end;
+    if failed = 'grant_invalid' then
+      update naturecare_private.ads_partner_connections set status = 'expired', revoked_at = now()
+        where id = account.connection_id and status = 'active';
+    end if;
+    usable := false;
+  elsif p_facts->>'business_id' is distinct from account.business_id or p_facts->>'currency' is distinct from account.currency then
+    reason := 'تغيّرت حافظة الحساب أو عملته في Meta منذ الربط. يلزم ربط جديد ومراجعة NatureCare';
+    usable := false;
+  else
+    state := naturecare_private.ads_partner_account_state(p_facts->>'access', (p_facts->>'account_status')::int, p_facts->>'billing');
+    reason := state.reason; usable := state.ok;
+  end if;
+  update naturecare_private.ads_partner_accounts set
+    name = case when failed is null and p_facts->>'name' is not null then left(btrim(p_facts->>'name'), 120) else name end,
+    timezone_name = case when failed is null and p_facts->>'timezone_name' is not null then left(p_facts->>'timezone_name', 100) else timezone_name end,
+    meta_status = case when failed is null then (p_facts->>'account_status')::int else meta_status end,
+    disable_reason = case when failed is null then coalesce((p_facts->>'disable_reason')::int, 0) else disable_reason end,
+    access = case when failed is null and p_facts->>'access' in ('advertise', 'read_only', 'none') then p_facts->>'access' else access end,
+    billing = case when failed is null and p_facts->>'billing' in ('ready', 'missing', 'unknown') then p_facts->>'billing' else billing end,
+    status = case
+      when account.status = 'suspended' then 'suspended'
+      when failed = 'unavailable' then account.status
+      when account.status in ('approved', 'needs_reverify') then case when usable then 'approved' else 'needs_reverify' end
+      else case when usable then 'pending_review' else 'pending_action' end end,
+    status_reason = case when account.status = 'suspended' then account.status_reason else reason end,
+    checked_at = now(), check_ok = usable, updated_at = now()
+    where id = account.id;
+  insert into naturecare_private.ads_partner_account_events(account_ref, partner_id, kind, note)
+    values (account.id, account.partner_id, 'checked', coalesce(reason, 'جاهز للتشغيل'));
+  return true;
+end $$;
+
+-- Only the edge function reads an agency's operational token, to call Meta on its behalf.
+create function public.ads_partner_account_secret(p_account uuid) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare secret text;
+begin
+  select d.decrypted_secret into secret
+    from naturecare_private.ads_partner_accounts a
+    join naturecare_private.ads_partner_connections c on c.id = a.connection_id and c.status = 'active'
+      and (c.expires_at is null or c.expires_at > now())
+    join vault.decrypted_secrets d on d.id = c.secret_id
+    where a.id = p_account;
+  return secret;
+end $$;
+
+revoke all on function public.ads_partner_store_check(uuid, jsonb), public.ads_partner_account_secret(uuid)
+  from public, anon, authenticated;
+grant execute on function public.ads_partner_store_check(uuid, jsonb), public.ads_partner_account_secret(uuid) to service_role;
 revoke all on function naturecare_private.ads_partner_account_state(text, integer, text) from public, anon, authenticated, service_role;
 revoke all on function public.ads_partner_action(text, jsonb, uuid) from public, anon, service_role;
 grant execute on function public.ads_partner_action(text, jsonb, uuid) to authenticated;
@@ -672,6 +848,123 @@ revoke all on function public.ads_partner_owner_workspace(), public.ads_partner_
   from public, anon, authenticated, service_role;
 grant execute on function public.ads_partner_owner_workspace(), public.ads_partner_owner(text, jsonb, uuid)
   to authenticated;
+
+
+create or replace function naturecare_private.ads_pricing_json() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'available', s.fx_rate is not null and case
+      when s.execution_partner_account is not null then pa.status = 'approved' and pp.status = 'active'
+        and pa.currency = s.provider_currency
+      else a.account_id is null or (a.status = 'verified' and a.currency = s.provider_currency) end,
+    'reason', case when s.fx_rate is null then 'لم تحدد الإدارة سعر الصرف بعد'
+      when s.execution_partner_account is not null and (pa.status <> 'approved' or pp.status <> 'active')
+        then 'حساب الوسيط المعتمد للتنفيذ بحاجة إلى مراجعة قبل عروض جديدة'
+      when s.execution_partner_account is not null and pa.currency <> s.provider_currency
+        then 'عملة التسعير لا تطابق حساب الوسيط المعتمد للتنفيذ'
+      when s.execution_partner_account is null and a.account_id is not null and a.status <> 'verified'
+        then 'الحساب الإعلاني الرئيسي بحاجة إلى إعادة التحقق'
+      when s.execution_partner_account is null and a.account_id is not null and a.currency is distinct from s.provider_currency
+        then 'عملة التسعير لا تطابق الحساب الإعلاني الرئيسي' end,
+    'fee_rate', s.fee_rate, 'tax_rate', s.tax_rate, 'fx_rate', s.fx_rate, 'provider_currency', s.provider_currency,
+    'wallet_currency', naturecare_private.currency_label(), 'min_daily_budget', s.min_daily_budget,
+    'quote_minutes', s.quote_minutes,
+    'account_id', case when s.execution_partner_account is not null then pa.account_id else s.primary_ad_account_id end,
+    'funding_partner_id', pa.partner_id, 'funding_partner_name', pp.name,
+    -- concat_ws skips nulls: with NatureCare's own account the version is the one approvals already carry.
+    'version', md5(concat_ws('|', s.fee_rate, s.tax_rate, s.fx_rate, s.provider_currency,
+      coalesce(s.primary_ad_account_id, ''), naturecare_private.currency_label(), s.execution_partner_account::text)))
+  from naturecare_private.ads_settings s
+  left join naturecare_private.ads_ad_accounts a on a.account_id = s.primary_ad_account_id
+  left join naturecare_private.ads_partner_accounts pa on pa.id = s.execution_partner_account
+  left join naturecare_private.ads_partners pp on pp.id = pa.partner_id
+  where s.id
+$$;
+
+create or replace function naturecare_private.ads_price(p_owner uuid, p_budget_type text, p_provider_budget numeric, p_days int)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare s naturecare_private.ads_settings; p jsonb := naturecare_private.ads_pricing_json();
+  provider_total numeric; media numeric; fee numeric; tax numeric; total numeric; balance numeric;
+begin
+  select * into strict s from naturecare_private.ads_settings where id;
+  if not (p->>'available')::boolean then raise exception 'التسعير غير متاح حاليًا: %', p->>'reason'; end if;
+  if p_budget_type is null or p_budget_type not in ('daily','lifetime') then raise exception 'اختاري ميزانية يومية أو إجمالية'; end if;
+  if p_days is null or p_days not between 1 and s.max_duration_days then
+    raise exception 'اختاري مدة من يوم إلى % يومًا', s.max_duration_days;
+  end if;
+  if p_provider_budget is null or p_provider_budget <= 0 or round(p_provider_budget, 2) <> p_provider_budget then
+    raise exception 'أدخلي ميزانية صحيحة';
+  end if;
+  provider_total := case when p_budget_type = 'daily' then p_provider_budget * p_days else p_provider_budget end;
+  if provider_total < s.min_daily_budget * p_days then
+    raise exception 'الحد الأدنى % % يوميًا', s.min_daily_budget, s.provider_currency;
+  end if;
+  media := ceil(provider_total * s.fx_rate * 100) / 100;
+  if media not between s.min_budget and s.max_budget then
+    raise exception 'الميزانية خارج الحدود المتاحة لحسابكِ';
+  end if;
+  fee := round(media * s.fee_rate, 2);
+  tax := round((media + fee) * s.tax_rate, 2);
+  total := media + fee + tax;
+  balance := naturecare_private.ledger_balance(p_owner);
+  return jsonb_build_object('available', true, 'budget_type', p_budget_type, 'daily_budget',
+      case when p_budget_type = 'daily' then p_provider_budget end, 'duration_days', p_days,
+    'provider_budget', provider_total, 'provider_currency', s.provider_currency, 'fx_rate', s.fx_rate,
+    'media_budget', media, 'fee_rate', s.fee_rate, 'fee', fee, 'tax_rate', s.tax_rate, 'tax', tax, 'total', total,
+    'wallet_currency', p->>'wallet_currency', 'balance', balance, 'after_hold', balance - total,
+    'shortfall', greatest(total - balance, 0), 'pricing_version', p->>'version',
+    'account_id', p->>'account_id', 'funding_partner_id', p->'funding_partner_id', 'expires_at', now() + make_interval(mins => s.quote_minutes),
+    'rounding', 'media_up_fee_tax_half_up');
+end $$;
+
+create or replace function naturecare_private.ads_pin_quote_account() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare config naturecare_private.ads_settings; account naturecare_private.ads_partner_accounts;
+  selected_id text; selected_currency text; selected_status text;
+  expected_id text := nullif(current_setting('naturecare.ads_quote_expected_account', true), '');
+begin
+  select * into config from naturecare_private.ads_settings s where s.id for share;
+  new.execution_version := config.execution_version;
+  if config.execution_partner_account is not null then
+    select * into account from naturecare_private.ads_partner_accounts a where a.id = config.execution_partner_account for share;
+    if account.status is distinct from 'approved' or not exists (select 1 from naturecare_private.ads_partners x
+        where x.id = account.partner_id and x.status = 'active') then
+      raise exception 'حساب الوسيط المعتمد للتنفيذ بحاجة إلى مراجعة قبل عروض جديدة';
+    end if;
+    if expected_id is not null and nullif(expected_id, 'none') is distinct from account.account_id then
+      raise exception 'تغيّر الحساب الإعلاني الرئيسي. أعيدي فتح عرض السعر';
+    end if;
+    if new.currency is distinct from account.currency then
+      raise exception 'عملة العرض يجب أن تطابق عملة حساب الوسيط المعتمد للتنفيذ';
+    end if;
+    new.meta_ad_account_id := account.account_id;
+    new.funding_partner_id := account.partner_id;
+    new.funding_partner_account := account.id;
+    new.funding_business_id := account.business_id;
+    new.funding_connection_id := account.connection_id;
+    return new;
+  end if;
+  new.funding_partner_id := null; new.funding_partner_account := null; new.funding_business_id := null;
+  new.funding_connection_id := null;
+  selected_id := config.primary_ad_account_id;
+  if expected_id is not null and nullif(expected_id, 'none') is distinct from selected_id then
+    raise exception 'تغيّر الحساب الإعلاني الرئيسي. أعيدي فتح عرض السعر';
+  end if;
+  new.meta_ad_account_id := selected_id;
+  if selected_id is null then return new; end if;
+  select a.currency, a.status into selected_currency, selected_status
+    from naturecare_private.ads_ad_accounts a where a.account_id = selected_id for share;
+  if selected_status is distinct from 'verified' then
+    raise exception 'الحساب الإعلاني الرئيسي بحاجة إلى إعادة التحقق';
+  end if;
+  if new.currency is distinct from selected_currency then
+    raise exception 'عملة العرض يجب أن تطابق عملة الحساب الإعلاني الرئيسي';
+  end if;
+  return new;
+end $$;
+
+revoke all on function naturecare_private.ads_pricing_json(), naturecare_private.ads_pin_quote_account(),
+  naturecare_private.ads_price(uuid, text, numeric, integer) from public, anon, authenticated, service_role;
 
 notify pgrst, 'reload schema';
 commit;
