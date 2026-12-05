@@ -118,7 +118,8 @@ function answerPayment(payment, status) {
   if (!payment || typeof payment.status !== 'string') return '';
   const labels = {
     carrier: {
-      // Since 5 December 2026 a delivered shipping order's price is on the shipping captain's balance, not on the company.
+      // Since 5 December 2026 a delivered shipping order's price is on the shipping captain's balance, not on the company
+      // («settled» is read below from what the order carries: owed by the captain, prepaid, or settled before).
       not_due: 'لم تسلّم شركة الشحن الطلب بعد', due_from_carrier: 'التحصيل مستحق من شركة الشحن (سجل سابق)',
       settled: 'سلّمته شركة الشحن، وثمنه على رصيد الشحن لدى الكابتن', written_off: 'شُطب تحصيل شركة الشحن (سجل سابق)',
     },
@@ -131,6 +132,8 @@ function answerPayment(payment, status) {
     cash: { paid: 'الدفع النقدي مؤكد في سجل الطلب' },
   };
   if (payment.method === 'cash' && payment.status === 'due' && !terminal.has(status)) return 'طريقة الدفع نقداً عند الاستلام.';
+  if (payment.method === 'carrier' && payment.status === 'settled' && !(Number(payment.owed) > 0))
+    return Number(payment.amount) > 0 ? 'سلّمته شركة الشحن، وسوّته الإدارة مع شركة الشحن سابقاً.' : 'سلّمته شركة الشحن، والطلب مدفوع مسبقاً.';
   const label = labels[payment.method]?.[payment.status];
   if (!label) return '';
   const value = payment.status === 'due_from_carrier' && amount(payment.amount) && payment.currency === 'ل.س' ?

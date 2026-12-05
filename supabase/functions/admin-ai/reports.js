@@ -103,18 +103,23 @@ const definition = {
         shipping: areas.filter(row => row.active === true && row.mode === 'shipping').length,
       }, [['provinces', 'المحافظات المسجلة'], ['delivery', 'مناطق توصيل مفعّلة'], ['shipping', 'مناطق شحن مفعّلة']]) };
     } },
-  shipping: { title: 'الشحن والتحصيل من الشركات', route: 'shipping',
-    guidance: 'carriers, in-flight shipments, outstanding and late collection from shipping companies',
+  // Since 20261205150000 the administration does not settle with the shipping companies: a delivered parcel's price
+  // sits on the shipping balance of the delivery captain who runs the shipping areas. Totals only, never names.
+  shipping: { title: 'الشحن وأرصدة كباتن الشحن', route: 'shipping',
+    guidance: 'carriers, in-flight shipments, the shipping balances the shipping captains owe the administration (it does not settle with the companies)',
     async read(rpc) {
       const value = await rpc('admin_shipping_overview');
       const companies = rows(value?.companies);
       if (!companies) return null;
       const totals = { companies: companies.filter(row => row.active === true).length };
-      for (const key of ['in_flight', 'due_count', 'overdue_count', 'due_total']) {
-        if (companies.every(row => number(row?.[key]) !== null)) totals[key] = companies.reduce((sum, row) => sum + row[key], 0);
+      if (companies.every(row => number(row?.in_flight) !== null)) totals.in_flight = companies.reduce((sum, row) => sum + row.in_flight, 0);
+      const officers = rows(value?.officers);
+      if (officers && officers.every(row => number(row?.shipping_balance) !== null)) {
+        totals.officers = officers.length;
+        totals.shipping_balance = officers.reduce((sum, row) => sum + row.shipping_balance, 0);
       }
       return { metrics: measures(totals, [['companies', 'شركات شحن فعالة'], ['in_flight', 'شحنات قيد التوصيل'],
-        ['due_count', 'شحنات بتحصيل مستحق'], ['overdue_count', 'شحنات بتحصيل متأخر'], ['due_total', 'إجمالي تحصيل الشحن المستحق', syp]]) };
+        ['officers', 'كباتن الشحن'], ['shipping_balance', 'أرصدة الشحن المستحقة على الكباتن', syp]]) };
     } },
   finance: { title: 'أرصدة المسوّقات وطلبات السحب', route: 'rewards', guidance: 'earnings ledger totals, withdrawal amounts, aggregate balances',
     async read(rpc) {
