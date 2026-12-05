@@ -1,7 +1,9 @@
 package net.naturecare.marketer.metalogin
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PendingConsentTest {
@@ -20,6 +22,18 @@ class PendingConsentTest {
     val restored = PendingConsent.restore(appId, token)
     assertEquals(appId, restored?.appId)
     assertEquals(token, restored?.clientToken)
+  }
+
+  @Test
+  fun theConsentEndsOnlyWhenTheFacebookScreenClosesForGood() {
+    // In a recreated process the answer may never reach the module, so the store is cleared when Facebook's own
+    // screen finishes, whatever React Native is doing.
+    assertTrue(PendingConsent.consentEnded("com.facebook.FacebookActivity", finishing = true))
+    // A rotation or a trip to another app destroys it without finishing: the consent is still open.
+    assertFalse(PendingConsent.consentEnded("com.facebook.FacebookActivity", finishing = false))
+    // Other screens closing (the app's own, an image picker) say nothing about the consent.
+    assertFalse(PendingConsent.consentEnded("net.naturecare.marketer.MainActivity", finishing = true))
+    assertFalse(PendingConsent.consentEnded("com.facebook.CustomTabMainActivity", finishing = true))
   }
 
   @Test
