@@ -220,6 +220,36 @@ test('the partner space answers only an active representative of an active agenc
   } finally { await p.db.close(); }
 });
 
+test('a revoked representative invited again completes setup and becomes active again; a suspended one stays refused', async () => {
+  const p = await partners('prejoin');
+  try {
+    const rep = await representative(p, 'prejoin');
+    const other = await representative(p, 'prejoin2', { partner_id: rep.partner_id }, 'rep2@prejoin.example');
+    await p.owner('revoke_member', { user_id: rep.uid });
+    await p.owner('suspend_member', { user_id: other.uid });
+    // The owner invites the same address again; the existing auth account proves the mailbox again and sets a new password.
+    const again = async who => {
+      const { invite } = await p.owner('invite', { partner_id: rep.partner_id, email: who.email });
+      await p.service('select ads_partner_invite_send($1)', [hash(invite.token)]);
+      await p.service('select ads_partner_invite_sent($1,true,$2)', [invite.id, who.uid]);
+      const mailbox = { method: 'invite', timestamp: Math.floor(Date.now() / 1000) + 1 };
+      assert.equal((await p.by(who, 'select ads_partner_setup_access()', [], mailbox)).allowed, true);
+      await p.raw("update auth.users set encrypted_password = 'reset-' || gen_random_uuid()::text where id = $1", [who.uid]);
+      return { invite, run: () => p.by(who, 'select ads_partner_complete_setup()', [], mailbox) };
+    };
+    const back = await again(rep);
+    const done = await back.run();
+    assert.deepEqual([done.active, done.partner.id], [true, rep.partner_id]);
+    assert.equal((await p.service('select ads_partner_invite_open($1)', [hash(back.invite.token)])).status, 'accepted');
+    assert.equal((await p.by(rep, 'select ads_partner_workspace()')).partner.id, rep.partner_id);
+    const member = (await p.ownerWorkspace()).members.find(m => m.user_id === rep.uid);
+    assert.equal(member.status, 'active');
+    const held = await again(other);
+    await assert.rejects(held.run(), /مرتبط بجهة أو حساب آخر/);
+    assert.equal((await p.ownerWorkspace()).members.find(m => m.user_id === other.uid).status, 'suspended');
+  } finally { await p.db.close(); }
+});
+
 const origin = 'https://dashboard.nature-care.net';
 
 test('a Meta connect attempt is bound to the representative, the agency, the environment and the return address, and is claimed once', async () => {
