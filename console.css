@@ -2830,3 +2830,44 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion: reduce) {
   :is(.ap-enter, .ap-total-amount, .ap-sheet, .ap-sheet .ads-dialog-body > *, .ap-success-mark, .ap-skeleton i, .ap-card.is-new) { animation: none !important; transition: none !important; }
 }
+
+/* Coverage settings use the existing NatureCare fields, controls and shipping bands. */
+.coverage-toolbar { flex-wrap: wrap; }
+.coverage-badges, .coverage-company-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.coverage-company-filter { padding: 8px 16px; }
+.coverage-layout .area-row h3, .coverage-layout .area-row p { overflow-wrap: anywhere; }
+.coverage-editor .sheet-body { display: grid; gap: 16px; padding-block-end: 20px; }
+.coverage-editor fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.coverage-editor fieldset[hidden], .coverage-summary[hidden] { display: none; }
+.coverage-mode-picker, .coverage-fields, .coverage-mode-fields { display: grid; gap: 12px; }
+.coverage-mode-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.coverage-mode-picker legend, .coverage-targets legend { font-weight: 700; margin-block-end: 8px; }
+.coverage-mode { display: flex; align-items: center; gap: 8px; min-block-size: 52px; padding: 9px 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; transition: background-color .18s, border-color .18s; }
+.coverage-mode:has(input:checked) { background: var(--mint); border-color: var(--brand); font-weight: 700; }
+.coverage-mode:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 3px; }
+.coverage-mode input { margin: 0; flex: 0 0 auto; accent-color: var(--brand); }
+.coverage-mode .icon { flex: 0 0 auto; }
+.coverage-mode-fields:not([hidden]) { animation: coverage-fields-in .2s var(--curve) both; }
+@keyframes coverage-fields-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+.coverage-bands, .coverage-targets, .coverage-summary { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.coverage-editor .coverage-targets { display: grid; padding: 8px 12px; max-block-size: 230px; overflow: auto; }
+.coverage-bands { display: grid; gap: 7px; background: var(--surface); }
+.coverage-bands h3 { font-size: 14px; }
+.coverage-bands fieldset { display: grid; gap: 8px; }
+.coverage-bands fieldset .button { justify-self: start; }
+.coverage-hint, .coverage-company-details p { color: var(--muted); font-size: 12px; }
+.coverage-summary { background: var(--mint); color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
+.coverage-company-details summary { cursor: pointer; padding: 7px 0; }
+.coverage-company-details p { margin: 0; }
+#sheet:has(.coverage-editor) { inset-block: 0; inset-inline: auto 0; margin: 0; width: min(590px, 100vw);
+  height: 100dvh; max-height: 100dvh; border-radius: 16px 0 0 16px; }
+#sheet:has(.coverage-editor) .sheet-footer { background: var(--surface); }
+@media (max-width: 760px) {
+  #sheet:has(.coverage-editor) { width: 100vw; max-width: 100vw; border: 0; border-radius: 0; }
+  .coverage-editor .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .coverage-layout .area-row { gap: 8px; padding: 12px; }
+  .coverage-layout .area-fee { min-width: 0; }
+  .coverage-mode .icon { display: none; }
+  .coverage-toolbar .page-search { flex-basis: 100%; }
+}

@@ -2,6 +2,7 @@ import {peerTransferPage} from './console-peer-transfers.js';
 import {diagnosticsPanel} from './console-diagnostics.js';
 import {warehouseWorkspace,invoiceWorkspace} from './console-stock.js';
 import {transferWorkspace} from './console-transfers.js';
+import {coverageIssue, coverageMode} from './console-coverage.js';
 import {shippingPage} from './console-shipping.js';
 import {investPage} from './console-invest-views.js';
 import {practiceIntro} from './console-practice.js';
@@ -41,15 +42,55 @@ import {ordersPage} from './console-orders.js';
 import {cataloguePage} from './console-catalogue.js';
 import {homePage,attentionItems,auditPage} from './console-home.js';
 export function pageHeading(s){const r=ROUTES.find(r=>r[0]===s.route),peerAll=['peer-stock','peer-cash'].includes(s.route)&&s.peerTransfers?.view==='operations'&&s.peerTransfers?.[s.route==='peer-cash'?'cash':'stock']?.filters?.kind==='all';const descriptions={shipping:'طلبات تشحنها شركات الشحن وتحصّل ثمنها من الزبون، ومتابعة مستحقاتها وتسوياتها.','peer-stock':'تبادل بضاعة الكباتن ومتابعة حجزها واستلامها ومطابقة الفروقات.','peer-cash':'نقل عهدة الشركة بين الكباتن بعد الاستلام الفعلي، مع كشف الطرفين.',profitability:'إيراد الشركة وتكلفة البضاعة في الطلبات المسلّمة، قبل مصاريف التشغيل.',staff:'كل المستخدمين بأنواعهم: الأرصدة، الفريق، الموبايل، المستودع والمناطق، مع التعديل والتفاصيل.',training:'إنشاء الحسابات وتجربة التحقق وصلاحيات الأدوار.',home:'صورة واضحة للعمل. وخطوتك التالية في مكانها.',orders:'من إرسال الطلب حتى التسليم، مع فصل حالة التحصيل.',catalogue:'ملف واحد لكل منتج. جاهز للكتالوج وللتطبيقات.',teams:'كل فريق ومشرفته وعضوياته، في مساحة واضحة.',coverage:'المناطق وأجور التوصيل حسب المحافظة.',stock:'الموجود، المحجوز، والمتاح. لكل مستودع ومنتج.','invoices':'فواتير الإدخال ومراجعة فواتير الكباتن.',transfers:'الشحن من المستودع الرئيسي ومتابعة الاستلام والفروقات.',pickups:'طلبات القبض من التطبيقات، وإسنادها للكابتن ومتابعة صرفها وإيصالاتها.',followups:'الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن، وما تأخر أو تكرر تأجيله.',decisions:'ما يطلبه الكباتن من قرار الإدارة في طلب قيد التوصيل، والرد عليه.',rounds:'ملخصات الجولات التي أقفلها الكباتن ومراجعتها. المراجعة لا تستلم نقداً ولا بضاعة.',versions:'إصدار تطبيق الكابتن على كل جهاز، ومن يحتاج تحديثاً قبل ميزة تعتمد على إصدار أحدث.',finance:'المبالغ المطلوبة من كباتن التوصيل والدفعات المستلمة منهم.',rewards:'الأرصدة السالبة، طلبات السحب، قواعد السحب وحصص المديرة والنائبة.',goals:'صمّم طريق الإنجاز، وثبّت قواعده قبل إطلاقه.',points:'النقاط المكتسبة والمستبدلة والمنتهية، ضمن برنامج واضح.',investments:'محافظ الاستثمار والإيداعات والمشاركات والتسويات. كل مبلغ هنا قرار الخادم.',activity:'من نفّذ التغيير، ومتى، وعلى أي سجل.',settings:'قواعد مشتركة للوحة وجميع التطبيقات.'};
- const actions={pickups:button('قواعد القبض','edit','earn-settings','secondary','sliders-horizontal'),stock:button('مستودع جديد','edit','warehouse','primary','plus'),catalogue:button('إعلانات التطبيقات','marketer-home-cards','','secondary','image')+button('صنف جديد','edit','category','secondary','plus')+button('منتج جديد','edit','new-product','primary','plus'),teams:button('فريق جديد','edit','team','primary','plus'),coverage:button('محافظة جديدة','edit','province','secondary','plus')+button('منطقة جديدة','edit','area','primary','plus'),settings:button('تخصيص المظهر','appearance','','secondary','sliders-horizontal')};
+ const actions={pickups:button('قواعد القبض','edit','earn-settings','secondary','sliders-horizontal'),stock:button('مستودع جديد','edit','warehouse','primary','plus'),catalogue:button('إعلانات التطبيقات','marketer-home-cards','','secondary','image')+button('صنف جديد','edit','category','secondary','plus')+button('منتج جديد','edit','new-product','primary','plus'),teams:button('فريق جديد','edit','team','primary','plus'),coverage:button('محافظة جديدة','edit','province','secondary','plus')+button('إضافة منطقة','new-area','','primary','plus'),settings:button('تخصيص المظهر','appearance','','secondary','sliders-horizontal')};
  return `<div class="page-heading"><div><div class="eyebrow">NATURECARE / ${s.route==='home'?'WORKSPACE':s.route.toUpperCase()}</div><h1>${s.route==='home'?'مساحة العمل':peerAll?'عمليات بين الكباتن':r[1]}</h1><p>${s.route==='home'?(s.synced?'آخر تحديث '+E(date(s.synced)):'جارٍ تحميل البيانات…'):peerAll?'مناقلات البضاعة وتحويلات العهدة المطابقة لحالة المتابعة.':descriptions[s.route]}</p></div><div class="heading-actions">${actions[s.route]||''}</div></div>`;
 }
 export function catalogue(s){const d=s.data,cat=s.filters.category||'',rows=d.products.filter(p=>matches(s.query,p.name)&&(!cat||p.category_id===cat));
  return `<div class="catalogue-stats"><span>${icon('leaf')} <b>${N(d.products.length)}</b> منتج</span><span><i class="live-dot"></i><b>${N(d.products.filter(p=>p.app_published).length)}</b> منشور للتطبيق</span><span>${icon('image')} صور متعددة · فيديو · 360°</span></div><div class="toolbar catalogue-toolbar">${search(s.query,'ابحث باسم المنتج…')}${control('الصنف','category',[['','كل الأصناف'],...d.categories.map(c=>[c.id,c.name])],cat)}</div><div class="category-chips">${d.categories.map(c=>`<div class="category-chip">${button(c.name+(c.active?'':' · متوقف'),'category-filter',c.id,cat===c.id?'selected':'plain')}${button('تعديل '+c.name,'edit','category:'+c.id,'icon-button','pencil-simple')}</div>`).join('')}</div>
  <section class="product-grid">${rows.map((p,index)=>{const media=d.media.filter(m=>m.product_id===p.id),im=media.find(m=>m.kind==='image');return `<article class="product-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="product" data-value="${p.id}" aria-label="معرض ${E(p.name)}">${im?`<img src="${E(im.url)}" alt="${E(im.alt||p.name)}" loading="lazy" referrerpolicy="no-referrer">`:`<span class="product-placeholder">${icon('leaf')}</span>`}${badge(p.app_published?'منشور':'مسودة',p.app_published?'green':'gray')}<span class="media-pill">${icon('stack')}${N(media.length)}</span></button><div class="product-content"><small>${E(lookup(d.categories,p.category_id,'دون صنف'))}</small><h2>${E(p.name)}</h2><div class="product-pricing"><strong>${M(p.price)}</strong><small>سعر الإدارة</small></div><div class="product-meta"><span>سقف إضافة المسوّقة</span><b>${p.marketer_profit_cap==null?'غير محدد':N(p.marketer_profit_cap)+'%'}</b></div><div class="product-actions">${button('ملف المنتج','edit','product:'+p.id,'secondary','pencil-simple')}</div></div></article>`;}).join('')||empty('كتالوج ينتظر منتجاتك','أضف الأصناف وملفات المنتجات، ثم راجع جاهزيتها للنشر.','new-product','إضافة منتج','leaf')}</section>`;
 }
-export function coverage(s){const d=s.data,province=s.filters.province||'',rows=d.areas.filter(a=>(!province||a.province_id===province)&&(!s.filters.gaps||!areaReady(a,d))&&matches(s.query,a.name,lookup(d.provinces,a.province_id)));
- return `<section class="coverage-intro"><span class="round-icon green">${icon('map-pin')}</span><div><h2>خريطة واضحة. إسناد تلقائي.</h2><p>كابتن واحد لكل منطقة. ويمكن للكابتن تغطية عدة مناطق من مستودعه.</p></div>${badge(N(d.areas.filter(a=>areaReady(a,d)).length)+' منطقة جاهزة','green')}</section><div class="coverage-layout"><aside class="panel province-list">${panelHead('المحافظات',N(d.provinces.length)+' محافظة')}${button('كل المحافظات','province-filter','','plain')} ${d.provinces.map(p=>`<div class="province-row">${button(p.name,'province-filter',p.id,province===p.id?'selected':'plain')}${button('تعديل '+p.name,'edit','province:'+p.id,'icon-button','pencil-simple')}</div>`).join('')}${!d.provinces.length?empty('أضف أول محافظة','ابدأ بتغطية الشركة.','edit','إضافة محافظة','map-pin'):''}</aside><section class="panel"><div class="toolbar">${search(s.query,'ابحث عن منطقة…')}${button(s.filters.gaps?'كل المناطق':'تحتاج ربطاً','gaps-toggle','','secondary')}</div><div class="area-list">${rows.map(a=>{const c=d.captains.find(c=>c.id===a.captain_id),ready=areaReady(a,d);return `<article class="area-row"><span class="round-icon ${ready?'green':'amber'}">${icon('map-pin')}</span><div class="grow"><h3>${E(a.name)} <small>${E(lookup(d.provinces,a.province_id))}</small></h3><p>${E(c?.name||'لم يُربط كابتن')} · ${E(lookup(d.warehouses,c?.warehouse_id,'بلا مستودع'))}</p>${badge(!a.active?'موقوفة':ready?'جاهزة للإسناد':'تحتاج ربطاً',!a.active?'gray':ready?'green':'amber')}</div><div class="area-fee"><b>${M(a.delivery_fee)}</b><small>أجرة التوصيل</small></div>${button('تعديل المنطقة','edit','area:'+a.id,'icon-button','pencil-simple')}</article>`;}).join('')||empty('لا توجد مناطق مطابقة','حدّد اسم المنطقة ومحافظتها وأجرة التوصيل.','new-area','إضافة منطقة','map-pin')}</div></section></div><div class="info-note">${icon('shield-check')} تعديل التغطية يخص الطلبات الجديدة؛ الطلبات السابقة تحتفظ بإسنادها وأسعارها.</div>`;
+export function coverage(s) {
+  const d = s.data, config = s.coverageOptions;
+  const {province='', coverageType='', company='', gaps=false} = s.filters;
+  const areas = config?.areas ?? d.areas;
+  const listed = areas.map(area => ({area, type: coverageMode(area), issue: coverageIssue(area, d, config)}));
+  const rows = listed.filter(({area, type, issue}) =>
+    (!province || area.province_id === province) && (!coverageType || coverageType === type) &&
+    (!company || area.shipping_company_id === company) && (!gaps || (area.active && issue)) &&
+    matches(s.query, area.name, lookup(d.provinces, area.province_id), lookup(config?.companies ?? [], area.shipping_company_id)));
+  const provinces = d.provinces.map(p => `<div class="province-row">${button(p.name, 'province-filter', p.id, province === p.id ? 'selected' : 'plain')}
+    ${button('تعديل ' + p.name, 'edit', 'province:' + p.id, 'icon-button', 'pencil-simple')}</div>`).join('');
+  const cards = rows.map(({area, type, issue}) => {
+    const ship = type === 'shipping', captain = d.captains.find(c => c.id === area.captain_id);
+    const companyName = lookup(config?.companies ?? [], area.shipping_company_id, '—');
+    const status = !area.active ? badge('موقوفة') : issue ? badge(issue, 'amber') : badge('جاهزة', 'green');
+    return `<article class="area-row" data-coverage-type="${type}">
+      <span class="round-icon ${ship ? 'blue' : 'green'}">${icon(ship ? 'truck' : 'map-pin')}</span>
+      <div class="grow"><h3>${E(area.name)} <small>${E(lookup(d.provinces, area.province_id))}</small></h3>
+        <p>${E(captain?.name || 'لم يُربط كابتن')}${ship && companyName !== '—' ? ' · ' + E(companyName) : ''}</p>
+        <div class="coverage-badges">${badge(ship ? 'شحن' : 'توصيل', ship ? 'blue' : 'green')}${status}</div>
+      </div>
+      <div class="area-fee"><b>${M(area.delivery_fee)}</b><small>${ship ? 'أجرة الشحن' : 'أجرة التوصيل'}</small></div>
+      ${button('تعديل المنطقة', 'edit', 'area:' + area.id, 'icon-button', 'pencil-simple')}
+    </article>`;
+  }).join('');
+  return `<section class="coverage-intro"><span class="round-icon green">${icon('map-pin')}</span>
+    <div><h2>تغطية المناطق</h2><p>اضبط الإسناد والأجور لكل منطقة.</p></div>
+    ${badge(N(listed.filter(x => x.area.active && !x.issue).length) + ' منطقة جاهزة', 'green')}
+    </section>
+    ${s.coverageError ? `<p class="form-error" role="alert">${E(s.coverageError)} أعد تحديث الخريطة.</p>` : ''}
+    <div class="coverage-layout"><aside class="panel province-list">
+      ${panelHead('المحافظات', N(d.provinces.length) + ' محافظة')}${button('كل المحافظات','province-filter','','plain')}${provinces}
+      ${!d.provinces.length ? empty('أضف أول محافظة', 'ابدأ بتغطية الشركة.', 'edit', 'إضافة محافظة', 'map-pin') : ''}
+    </aside><section class="panel">
+      <div class="toolbar coverage-toolbar">${search(s.query,'ابحث عن منطقة…')}
+        ${control('نوع التنفيذ', 'coverageType', [['','كل الأنواع'],['delivery','توصيل'],['shipping','شحن']],coverageType)}
+        ${button(gaps ? 'إظهار كل الحالات' : 'تحتاج إعداداً', 'gaps-toggle', '', gaps ? 'selected' : 'secondary')}
+        ${areas.length ? button('تعديل مجموعة مناطق', 'coverage-bulk', '', 'secondary', 'sliders-horizontal') : ''}
+      </div>
+      ${company ? `<div class="coverage-company-filter">${badge(lookup(config?.companies ?? [], company, 'مناطق الشركة'), 'blue')}${button('إزالة فلتر الشركة','coverage-company','','text','x')}</div>` : ''}
+      <div class="area-list">${cards || empty('لا توجد مناطق مطابقة','تظهر المناطق حسب الفلاتر المختارة.','new-area','إضافة منطقة','map-pin')}</div>
+    </section></div>`;
 }
 function profitability(s){
  const rows=(s.data.salesResults?.margins||[]).filter(p=>matches(s.query,p.name));

@@ -15,14 +15,14 @@ const STAGES = {
   return_started:['قيد الرجوع','amber'], return_received:['رجع إلينا','gray'], reassigned:['حُوّلت لطلب آخر','gray']
 };
 const COD = {not_due:['لا مستحق','gray'], due_from_carrier:['مستحق على الشركة','amber'], settled:['استُلم المال','green'], written_off:['مشطوب','red']};
-const TABS = [['orders','الطلبات','package'], ['settlements','التسويات والمستحقات','wallet'], ['setup','الشركات والمناطق','map-pin']];
+const TABS = [['orders','الطلبات','package'], ['settlements','التسويات والمستحقات','wallet'], ['setup','شركات الشحن','map-pin']];
 const BEARERS = {naturecare:'الشركة (NatureCare)', captain:'الكابتن'};
 const pill = (map, key) => badge(...(map[key] || ['—', 'gray']));
 const option = (value, label, selected) => `<option value="${E(value)}"${String(value) === String(selected) ? ' selected' : ''}>${E(label)}</option>`;
 const money = v => `${N(v)} ل.س`;
 const field = (label, input, hint = '') => `<label class="field"><span>${E(label)}</span>${input}${hint ? `<small>${E(hint)}</small>` : ''}</label>`;
 
-export const blankShipping = () => ({tab:'orders', overview:null, coverage:null, fees:null, loading:false, error:'',
+export const blankShipping = () => ({tab:'orders', overview:null, fees:null, loading:false, error:'',
   orders:{filters:{company:'', stage:'', cod:'', search:''}, offset:0, result:null},
   settlements:{company:'', rows:null}});
 
@@ -83,7 +83,7 @@ function settlementsTab(s) {
   const ov = s.overview, h = s.settlements.rows;
   const fees = ov?.officer_fees || [], losses = ov?.return_losses || [], back = ov?.reimbursements || [];
   return `<section class="panel">${panelHead('مستحقات الشركات', 'المبالغ التي حصّلتها الشركة من الزبائن ولم تصلنا بعد.', button('تسجيل تحويل من شركة', 'ship-settle', '', 'primary', 'plus'))}
-    ${!ov ? skeleton(3) : !ov.companies.length ? empty('لا توجد شركات شحن', 'أضف شركة من تبويب «الشركات والمناطق».', '', '', 'truck')
+    ${!ov ? skeleton(3) : !ov.companies.length ? empty('لا توجد شركات شحن', 'أضف شركة من تبويب «شركات الشحن».', '', '', 'truck')
       : table(['الشركة', 'المستحق', 'عدد الطلبات', 'أقدم استحقاق', 'المتأخر', ''], ov.companies.map(c => [`<strong>${E(c.name)}</strong>`, money(c.due_total), N(c.due_count),
           c.oldest_due ? date(c.oldest_due) : '—', c.overdue_count ? badge(N(c.overdue_count) + ' طلب', 'red') : '—', c.due_count ? button('تسجيل تحويل', 'ship-settle', c.id, 'text') : '']))}</section>
   <section class="panel">${panelHead('كشوف التسوية', 'كل تحويل سُجّل من شركة، بالرسوم والفرق عن المتوقع.')}
@@ -100,7 +100,7 @@ function settlementsTab(s) {
 // ───────────── collection fees: fixed fee by order amount band, per company and officer, with area exceptions ─────────────
 const amount = v => { const t = String(v ?? '').replace(/[\s,٬،]/g, '').replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632); return /^\d{1,12}(\.\d{1,2})?$/.test(t) ? Number(t) : NaN; };
 const bandText = t => `${t.to == null ? `من ${N(t.from)} وما فوق` : `من ${N(t.from)} إلى ${N(t.to)}`}: <b>${money(t.fee)}</b>`;
-const bandList = tiers => tiers?.length ? `<ul class="ship-bands">${tiers.map(t => `<li>${bandText(t)}</li>`).join('')}</ul>` : badge('لم تُحدَّد بعد', 'amber');
+export const bandList = tiers => tiers?.length ? `<ul class="ship-bands">${tiers.map(t => `<li>${bandText(t)}</li>`).join('')}</ul>` : badge('لم تُحدَّد بعد', 'amber');
 const changedBy = x => x.updated_at ? `${x.updated_by_admin ? 'لوحة التحكم' : 'مسؤول الشحن'}<small class="inventory-note">${E(date(x.updated_at))}</small>` : '—';
 
 function feesPanel(s) {
@@ -116,11 +116,60 @@ function feesPanel(s) {
   return `<section class="panel">${panelHead('رسوم التحصيل', 'مبلغ ثابت تقتطعه شركة الشحن حسب قيمة الطلب. يحدده مسؤول الشحن من تطبيقه، وتراه وتعدّله هنا. التعديل يسري على الطلبات الجديدة فقط؛ كل طلب يحتفظ بشرائح وقت إنشائه.')}${body}</section>`;
 }
 
-const bandRow = (t, i) => `<div class="ship-band" data-band>
+export const bandRow = (t, i, removeAction = 'ship-band-remove') => `<div class="ship-band" data-band>
     <span class="ship-band-head"><i>${N(i + 1)}</i>من <b data-from>${N(t.from ?? 0)}</b> ل.س</span>
     ${field('إلى (ل.س)', `<input name="to" inputmode="numeric" autocomplete="off" placeholder="وما فوق" value="${t.to == null ? '' : E(N(t.to))}">`)}
     ${field('رسوم التحصيل (ل.س)', `<input name="fee" inputmode="numeric" autocomplete="off" placeholder="مثلاً 1,500" value="${t.fee == null ? '' : E(N(t.fee))}">`)}
-    <button type="button" class="button text" data-action="ship-band-remove" data-value="${i}" aria-label="حذف الشريحة ${N(i + 1)}">${icon('x')}</button></div>`;
+    <button type="button" class="button text" data-action="${removeAction}" data-value="${i}" aria-label="حذف الشريحة ${N(i + 1)}">${icon('x')}</button></div>`;
+
+
+export function readShippingBands(container) {
+  let from = 0;
+  const bands = [...container.querySelectorAll('[data-band]')];
+  return bands.map((band, i) => {
+    const end = band.querySelector('[name=to]').value.trim();
+    const to = end === '' ? null : amount(end);
+    const fee = amount(band.querySelector('[name=fee]').value);
+    if (to === null && i < bands.length - 1) throw Error(`اكتب نهاية الشريحة ${N(i + 1)}. الأخيرة وحدها تمتد «وما فوق».`);
+    if (to !== null && (!Number.isInteger(to) || to < from)) throw Error(`نهاية الشريحة ${N(i + 1)} يجب أن تكون مبلغاً صحيحاً لا يقل عن ${N(from)} ل.س.`);
+    if (!Number.isFinite(fee)) throw Error(`اكتب رسوم تحصيل الشريحة ${N(i + 1)}.`);
+    const tier = {from, to, fee};
+    if (to !== null) from = to + 1;
+    return tier;
+  });
+}
+
+export function paintShippingBandStarts(container) {
+  let from = 0;
+  for (const band of container.querySelectorAll('[data-band]')) {
+    band.querySelector('[data-from]').textContent = Number.isFinite(from) ? N(from) : '…';
+    const end = band.querySelector('[name=to]').value.trim();
+    from = end === '' ? NaN : amount(end) + 1;
+  }
+}
+
+export function changeShippingBands(container, add, index, removeAction = 'ship-band-remove') {
+  if (!container) return;
+  const bands = [...container.querySelectorAll('[data-band]')].map(band => ({
+    to: band.querySelector('[name=to]').value, fee: band.querySelector('[name=fee]').value
+  }));
+  if (add) {
+    if (bands.length >= 20) return 'عشرون شريحة على الأكثر.';
+    bands.push({to: '', fee: ''});
+  } else {
+    if (bands.length === 1 || index < 0 || index >= bands.length || !Number.isInteger(index)) return;
+    const [removed] = bands.splice(index, 1);
+    if (index === bands.length) bands.at(-1).to = removed.to;
+  }
+  container.innerHTML = bands.map((_, i) => bandRow({from: 0, to: null, fee: null}, i, removeAction)).join('');
+  const rows = [...container.querySelectorAll('[data-band]')];
+  rows.forEach((row, i) => {
+    row.querySelector('[name=to]').value = bands[i].to;
+    row.querySelector('[name=fee]').value = bands[i].fee;
+  });
+  paintShippingBandStarts(container);
+  rows[Math.min(add ? bands.length - 2 : index, bands.length - 1)]?.querySelector(add ? '[name=to]' : 'button')?.focus();
+}
 
 function feesSheet(x, area) {
   const exc = area && area !== 'new' ? x.exceptions.find(e => e.area_id === area) : null;
@@ -130,28 +179,20 @@ function feesSheet(x, area) {
   return `${sheetHead(title, `${x.company} · ${x.captain_name}`)}<form id="ship-fees-form" data-captain="${E(x.captain_id)}" data-company="${E(x.company_id)}" data-area="${E(exc ? exc.area_id : '')}" novalidate><div class="sheet-body">
     ${area === 'new' ? field('المنطقة', `<select name="area" required>${option('', 'اختر المنطقة', '')}${free.map(a => option(a.area_id, a.province ? `${a.name} · ${a.province}` : a.name, '')).join('')}</select>`, 'منطقة تتقاضى فيها الشركة رسوماً مختلفة عن شرائحها العامة. بدأنا من شرائح الشركة.') : ''}
     <p class="ship-note">الشريحة الأولى تبدأ من 0، وكل شريحة تبدأ بعد نهاية السابقة مباشرة. اترك «إلى» فارغاً في الأخيرة لتعني «وما فوق».</p>
-    <div class="ship-bands-edit" data-ship-bands>${tiers.map(bandRow).join('')}</div>
+    <div class="ship-bands-edit" data-ship-bands>${tiers.map((tier, i) => bandRow(tier, i)).join('')}</div>
     ${button('إضافة شريحة', 'ship-band-add', '', 'secondary', 'plus')}
   ${formError}</div>${footer('حفظ الشرائح', exc ? button('إزالة الاستثناء', 'ship-fees-clear', '', 'danger', 'x') : '')}</form>`;
 }
 
 function setupTab(s) {
-  const ov = s.overview, cov = s.coverage;
-  const companies = !ov ? skeleton(2) : !ov.companies.length ? empty('لا توجد شركات شحن', 'أضف أول شركة ثم حوّل محافظاتك إلى «شحن».', '', '', 'truck')
+  const ov = s.overview;
+  const companies = !ov ? skeleton(2) : !ov.companies.length ? empty('لا توجد شركات شحن', 'أضف شركة لاختيارها عند إعداد منطقة شحن.', '', '', 'truck')
     : table(['الشركة', 'رابط التتبع', 'مهلة التحويل', 'رسوم التحصيل', 'خسارة المرتجع الافتراضية', 'المناطق', ''], ov.companies.map(c => [
         `<strong>${E(c.name)}</strong>${c.active ? '' : ' ' + badge('موقوفة', 'gray')}`, c.tracking_url ? '<bdi>' + E(c.tracking_url) + '</bdi>' : '—', `${N(c.remit_days)} يوماً`,
-        feeState(s, c), E(BEARERS[c.return_loss_bearer]), N(c.areas), button('تعديل', 'ship-company', c.id, 'text', 'pencil-simple')]));
-  const provinces = !cov ? skeleton(3) : cov.provinces.map(p => {
-    const shipping = p.areas.filter(a => a.mode === 'shipping').length;
-    return `<details class="panel-section"><summary><strong>${E(p.name)}</strong> ${shipping ? badge(`${N(shipping)} من ${N(p.areas.length)} شحن`, 'blue') : badge('توصيل', 'gray')}
-      ${button('تعيين نوع التنفيذ', 'ship-areas', p.id, 'text', 'sliders-horizontal')}</summary>
-      ${p.areas.length ? table(['المنطقة', 'النوع', 'الشركة', 'الكابتن / مسؤول الشحن', 'أجرة الزبون', 'أجر المسؤول'], p.areas.map(a => [
-        `${E(a.name)}${a.active ? '' : ' ' + badge('موقوفة', 'gray')}`, a.mode === 'shipping' ? badge('شحن', 'blue') : badge('توصيل', 'gray'),
-        E(ov?.companies.find(c => c.id === a.company_id)?.name || '—'), E(a.captain_name || 'غير مربوط'), money(a.delivery_fee), a.mode === 'shipping' ? money(a.officer_fee) : '—'])) : '<p class="padded">لا مناطق في هذه المحافظة.</p>'}</details>`;
-  }).join('');
-  return `<section class="panel">${panelHead('شركات الشحن', 'كل شركة تتعامل معها، بشروطها.', button('شركة جديدة', 'ship-company', '', 'primary', 'plus'))}${companies}</section>
-    ${feesPanel(s)}
-    <section class="panel">${panelHead('نوع التنفيذ حسب المحافظة والمنطقة', 'الطلب الجديد يأخذ نوع منطقته وقت إنشائه ولا يتغير بعده. طبّق على المحافظة كلها أو على مناطق منها.')}${provinces}</section>`;
+        feeState(s, c), E(BEARERS[c.return_loss_bearer]), button('مناطق الشركة (' + N(c.areas) + ')','coverage-company',c.id,'text','map-pin'),
+        button('تعديل', 'ship-company', c.id, 'text', 'pencil-simple')]));
+  return `<section class="panel">${panelHead('شركات الشحن', 'شركات النقل وشروطها.', button('شركة جديدة', 'ship-company', '', 'primary', 'plus'))}${companies}</section>
+    ${feesPanel(s)}`;
 }
 
 // Whether every officer of a company has its bands; the bands themselves are in the «رسوم التحصيل» panel.
@@ -181,23 +222,6 @@ function companySheet(c = {}) {
     ${field('ملاحظات', `<textarea name="notes" rows="2" maxlength="1000">${E(c.notes || '')}</textarea>`)}
     <label class="peer-setting-toggle"><span><b>شركة فعالة</b></span><input type="checkbox" name="active"${c.active === false ? '' : ' checked'}></label>
   </div>${formError}</div>${footer('حفظ الشركة')}</form>`;
-}
-
-function areasSheet(province, s) {
-  const ov = s.overview, cap = s.coverage.captains;
-  return `${sheetHead('نوع التنفيذ: ' + province.name, 'الطلبات الجديدة فقط تتأثر؛ ما أُنشئ قبلاً يبقى كما هو.')}<form id="ship-areas-form" data-province="${E(province.id)}" novalidate><div class="sheet-body"><div class="form-grid">
-    ${field('النوع', `<select name="mode" data-ship-mode>${option('shipping', 'شحن عبر شركة', 'shipping')}${option('delivery', 'توصيل بكابتن', 'shipping')}</select>`)}
-    <div data-ship-only class="form-grid wide">
-      ${field('شركة الشحن', `<select name="company">${option('', 'اختر الشركة', '')}${ov.companies.filter(c => c.active).map(c => option(c.id, c.name, '')).join('')}</select>`)}
-      ${field('أجر مسؤول الشحن لكل طلب (ل.س)', '<input name="officer_fee" type="number" min="0" step="0.01" value="0">', 'يُدفع من الشركة عن كل طلب يُسلَّم للزبون.')}
-    </div>
-    ${field('مسؤول الشحن / الكابتن', `<select name="officer">${option('', 'اختر الكابتن', '')}${cap.map(c => option(c.id, c.name, '')).join('')}</select>`, 'يخرج الطلب من مستودعه، وهو من يتابع الشحنة.')}
-    ${field('أجرة الزبون لكل طلب في هذه المناطق (ل.س)', '<input name="delivery_fee" type="number" min="0" step="0.01" placeholder="اتركها فارغة لإبقاء أجرة كل منطقة">', 'تُحصَّل من الزبون وتُدفع لشركة الشحن ضمن مبلغ الطلب.')}
-  </div>
-  <fieldset class="field wide"><legend>المناطق</legend>
-    <label><input type="checkbox" data-ship-all checked> كل مناطق المحافظة (${N(province.areas.length)})</label>
-    <div class="check-grid">${province.areas.map(a => `<label><input type="checkbox" name="areas" value="${E(a.id)}" checked> ${E(a.name)} ${a.mode === 'shipping' ? '(شحن)' : ''}</label>`).join('')}</div>
-  </fieldset>${formError}</div>${footer('تطبيق')}</form>`;
 }
 
 function journey(x) {
@@ -299,8 +323,7 @@ export function shippingController(ctx) {
     try {
       const jobs = [call('admin_shipping_overview', {}).then(v => { if (read === reads && session === ctx.session()) st.overview = v; })];
       if (st.tab === 'orders') jobs.push(loadOrders(read, session));
-      if (st.tab === 'setup') jobs.push(call('admin_shipping_coverage', {}).then(v => { if (read === reads && session === ctx.session()) st.coverage = v; }),
-        call('admin_shipping_fees', {}).then(v => { if (read === reads && session === ctx.session()) st.fees = v; }));
+      if (st.tab === 'setup') jobs.push(call('admin_shipping_fees', {}).then(v => { if (read === reads && session === ctx.session()) st.fees = v; }));
       if (st.tab === 'settlements') jobs.push(call('admin_shipping_settlements', {p_company: st.settlements.company || null, p_offset: 0}).then(v => { if (read === reads && session === ctx.session()) st.settlements.rows = v.rows; }));
       await Promise.all(jobs);
     } catch (e) { if (read === reads && session === ctx.session()) st.error = e.message; }
@@ -339,25 +362,14 @@ export function shippingController(ctx) {
         const c = st.overview?.companies.find(c => c.id === value);
         return ctx.openSheet(companySheet(c));
       }
-      case 'ship-areas': {
-        const p = st.coverage?.provinces.find(p => p.id === value); if (!p) return;
-        if (!st.overview?.companies.some(c => c.active)) return ctx.notify('أضف شركة شحن فعالة أولاً.');
-        return ctx.openSheet(areasSheet(p, st));
-      }
       case 'ship-fees': {
         const [i, area] = value.split('|'), x = st.fees?.[Number(i)]; if (!x) return;
         return ctx.openSheet(feesSheet(x, area));
       }
       case 'ship-band-add': case 'ship-band-remove': {
-        const box = sheet.querySelector('[data-ship-bands]'); if (!box) return;
-        const bands = [...box.querySelectorAll('[data-band]')].map(b => ({to: b.querySelector('[name=to]').value, fee: b.querySelector('[name=fee]').value}));
-        if (action === 'ship-band-add') { if (bands.length >= 20) return ctx.notify('عشرون شريحة على الأكثر.'); bands.push({to: '', fee: ''}); }
-        else { if (bands.length === 1) return; const at = Number(value); const removed = bands.splice(at, 1)[0]; if (at === bands.length && bands.length) bands[bands.length - 1].to = removed.to; }
-        // Re-render the rows (numbers and remove buttons follow the new order), then put back what was typed.
-        box.innerHTML = bands.map((_, i) => bandRow({from: 0, to: null, fee: null}, i)).join('');
-        box.querySelectorAll('[data-band]').forEach((row, i) => { row.querySelector('[name=to]').value = bands[i].to; row.querySelector('[name=fee]').value = bands[i].fee; });
-        ctx.setDirty?.(true); bandStarts();
-        if (action === 'ship-band-add') box.querySelectorAll('[data-band]')[bands.length - 2]?.querySelector('[name=to]')?.focus();
+        const warning = changeShippingBands(sheet.querySelector('[data-ship-bands]'), action === 'ship-band-add', Number(value));
+        if (warning) return ctx.notify(warning);
+        ctx.setDirty?.(true);
         return;
       }
       case 'ship-fees-clear': {
@@ -399,16 +411,6 @@ export function shippingController(ctx) {
       args = {p_id: form.dataset.id || null, p_data: {name: el.name.value.trim(), tracking_url: el.tracking_url.value.trim(), remit_days: Number(el.remit_days.value),
         return_loss_bearer: el.return_loss_bearer.value, notes: el.notes.value, active: el.active.checked}};
       done = 'حُفظت الشركة.';
-    } else if (form.id === 'ship-areas-form') {
-      const areas = [...form.querySelectorAll('input[name=areas]:checked')].map(i => i.value), shipping = el.mode.value === 'shipping';
-      if (!areas.length) return fail('اختر منطقة واحدة على الأقل.');
-      if (shipping && !el.company.value) return fail('اختر شركة الشحن.');
-      if (!el.officer.value) return fail('اختر الكابتن أو مسؤول الشحن.');
-      const fee = el.delivery_fee.value, wage = el.officer_fee?.value;
-      name = 'admin_set_fulfillment';
-      args = {p_province: form.dataset.province, p_areas: areas, p_mode: el.mode.value, p_company: shipping ? el.company.value : null, p_officer: el.officer.value,
-        p_delivery_fee: fee === '' ? null : Number(fee), p_officer_fee: shipping && wage !== '' ? Number(wage) : null};
-      done = 'طُبّق نوع التنفيذ على المناطق المختارة.';
     } else if (form.id === 'ship-settle-form') {
       const boxes = [...form.querySelectorAll('input[name=pick]:checked')], blank = boxes.find(i => el['fee-' + i.value].value.trim() === '');
       if (!el.company.value || !boxes.length) return fail('اختر الشركة وطلباً واحداً على الأقل.');
@@ -419,18 +421,11 @@ export function shippingController(ctx) {
       args = {p_request: form.dataset.request, p_company: el.company.value, p_received_on: el.received_on.value, p_received: Number(el.received.value), p_items: picked, p_note: el.note.value.trim() || null};
       done = 'سُجّل التحويل وقُيّدت أرباح الطلبات.';
     } else if (form.id === 'ship-fees-form') {
-      const clear = form.dataset.clear === '1', tiers = []; let from = 0;
-      if (!clear) {
-        const bands = [...form.querySelectorAll('[data-band]')];
-        for (const [i, b] of bands.entries()) {
-          const toText = b.querySelector('[name=to]').value.trim(), feeText = b.querySelector('[name=fee]').value.trim();
-          const to = toText === '' ? null : amount(toText), fee = amount(feeText);
-          if (to === null && i < bands.length - 1) return fail(`اكتب نهاية الشريحة ${N(i + 1)}؛ الأخيرة وحدها تبقى «وما فوق».`);
-          if (to !== null && (!Number.isInteger(to) || to < from)) return fail(`نهاية الشريحة ${N(i + 1)} يجب أن تكون مبلغاً صحيحاً لا يقل عن ${N(from)} ل.س.`);
-          if (feeText === '' || Number.isNaN(fee)) return fail(`اكتب رسوم تحصيل الشريحة ${N(i + 1)}.`);
-          tiers.push({from, to, fee}); if (to !== null) from = to + 1;
-        }
-      }
+      const clear = form.dataset.clear === '1';
+      delete form.dataset.clear;
+      let tiers;
+      try { tiers = clear ? [] : readShippingBands(form); }
+      catch (e) { return fail(e.message); }
       if (el.area && !el.area.value) return fail('اختر المنطقة.');
       name = 'admin_save_shipping_fees';
       args = {p_captain: form.dataset.captain, p_company: form.dataset.company, p_area: form.dataset.area || el.area?.value || null, p_tiers: tiers};
@@ -455,22 +450,11 @@ export function shippingController(ctx) {
     } catch (e) { if (session === ctx.session() && form.isConnected) fail(e.message || 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.'); }
     finally { ctx.setBusy(false); if (form.isConnected) { form.removeAttribute('aria-busy'); buttons.forEach(b => b.disabled = false); submitBtn.innerHTML = old; } }
   }
-  // Each band starts right after the previous end: shown live while the ends are typed.
-  function bandStarts() {
-    let from = 0;
-    sheet.querySelectorAll('#ship-fees-form [data-band]').forEach(b => {
-      b.querySelector('[data-from]').textContent = Number.isFinite(from) ? N(from) : '…';
-      const to = b.querySelector('[name=to]').value.trim(); from = to === '' ? NaN : amount(to) + 1;
-    });
-  }
   // Sheet-level interactions that need no server round trip.
   function sheetInput(target) {
-    if (target.closest('#ship-fees-form') && target.name === 'to') return bandStarts();
+    if (target.closest('#ship-fees-form') && target.name === 'to') return paintShippingBandStarts(target.form);
     if (target.matches('[data-ship-calc]')) return totals();
-    if (target.matches('[data-ship-mode]')) { const only = sheet.querySelector('[data-ship-only]'); if (only) only.hidden = target.value !== 'shipping'; return; }
     if (target.matches('[data-ship-pickall]')) { sheet.querySelectorAll('input[name=pick]').forEach(i => { i.checked = target.checked; }); return totals(); }
-    if (target.matches('[data-ship-all]')) { sheet.querySelectorAll('input[name=areas]').forEach(i => { i.checked = target.checked; }); return; }
-    if (target.matches('input[name=areas]')) { const all = sheet.querySelector('[data-ship-all]'); if (all) all.checked = [...sheet.querySelectorAll('input[name=areas]')].every(i => i.checked); return; }
     if (target.matches('[data-ship-settle-company]')) { void openSettle(target.value); }
   }
   function reset() { reads++; sheetRead++; settle = null; current = null; ordersById = new Map(); }
