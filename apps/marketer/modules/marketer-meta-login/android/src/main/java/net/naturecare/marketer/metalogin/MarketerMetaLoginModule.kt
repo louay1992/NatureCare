@@ -81,7 +81,7 @@ class MarketerMetaLoginModule : Module() {
   private val callback = object : FacebookCallback<LoginResult> {
     override fun onSuccess(result: LoginResult) {
       val token = result.accessToken
-      finish(MetaLoginOutcome.Success(token.token, token.userId, token.permissions.toList(), token.declinedPermissions.toList()))
+      finish(MetaLoginOutcome.Success(token.token, token.userId, token.permissions.filterNotNull(), token.declinedPermissions.filterNotNull()))
     }
 
     override fun onCancel() = finish(MetaLoginOutcome.Cancelled)
