@@ -2296,6 +2296,27 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .admin-account-row > div { min-inline-size: 0; }
 .admin-account-row bdi { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .admin-account-row .badge { flex: 0 0 auto; }
+.admin-account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.permissions-editor, .permissions-group { min-inline-size: 0; border: 0; padding: 0; margin: 0; }
+.permissions-editor { margin-block-start: 20px; }
+.permissions-editor > legend { font-weight: 750; margin-block-end: 8px; }
+.permissions-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-block: 12px; }
+.permissions-toolbar > .field { flex: 1 1 180px; }
+.permissions-groups { display: grid; gap: 16px; }
+.permissions-group { padding: 4px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.permissions-group > legend { padding-inline: 5px; font-size: .9rem; font-weight: 700; color: var(--muted); }
+.permission-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 10rem); gap: 10px; align-items: center; padding-block: 7px; }
+.permission-row + .permission-row { border-block-start: 1px solid var(--line); }
+.permission-row select, .permissions-toolbar .button { min-block-size: 44px; }
+.permission-row select { width: 100%; }
+.permission-row:has(select:focus-visible) { background: var(--mint); }
+.permissions-summary { margin-block: 12px 0; color: var(--muted); font-weight: 650; }
+.permissions-editor [hidden], .console-permission-hidden { display: none !important; }
+.console-read-note { margin-block-end: 12px; }
+@media (max-width: 440px) {
+  .permission-row { grid-template-columns: minmax(0, 1fr) minmax(0, 8.5rem); }
+  .permissions-toolbar > .field { flex-basis: 100%; }
+}
 #sheet[open]:has(.admin-invite-form) {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);

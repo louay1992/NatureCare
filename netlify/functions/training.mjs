@@ -2,7 +2,7 @@ import {getDatabase} from '@netlify/database';
 import {handlePractice} from '../training/accounts.mjs';
 import '../../app-config.js';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'no-store'}});
-async function fullAdmin(req) {
+async function trainingAccess(req,action) {
  const bearer=req.headers.get('authorization')||'';
  if(!bearer.startsWith('Bearer '))return false;
  const config=globalThis.DELIVERY_CONFIG;
@@ -11,7 +11,14 @@ async function fullAdmin(req) {
   return response.ok?response.json():null;
  };
  const [access,subscription]=await Promise.all([call('my_access'),call('subscription_access')]);
- return access?.role==='full'&&subscription?.allowed===true;
+ if(subscription?.allowed!==true)return false;
+ if(access?.role==='full')return true;
+ const permissions=access?.perms||[];
+ const write=permissions.includes('console:training:write');
+ if(action==='users')return write||permissions.includes('console:training:read');
+ if(action==='team-directory')return write||permissions.includes('console:training:read')||
+  permissions.includes('console:teams:write')||permissions.includes('console:staff:write');
+ return write;
 }
 async function handle(req){
  if(req.method!=='POST')return reply({error:'استخدم نموذج التجربة.'},405);
@@ -20,8 +27,8 @@ async function handle(req){
  try{
   const raw=await req.text();if(raw.length>4096)return reply({error:'طلب كبير.'},413);
   const input=JSON.parse(raw);if(!input||typeof input.action!=='string')return reply({error:'طلب غير صالح.'},400);
-  const managed=['create','users','toggle','team-directory','save-team'].includes(input.action),admin=managed&&await fullAdmin(req);
-  if(managed&&!admin)return reply({error:'يلزم حساب الإدارة الكامل.'},403);
+  const managed=['create','users','toggle','team-directory','save-team'].includes(input.action),admin=managed&&await trainingAccess(req,input.action);
+  if(managed&&!admin)return reply({error:'يلزم الوصول إلى حسابات التدريب بالمستوى المناسب.'},403);
   db=await getDatabase().pool.connect();await db.query('begin');
   const result=await handlePractice(db,input,{admin});await db.query('commit');
   return reply(result,result.status||200);
