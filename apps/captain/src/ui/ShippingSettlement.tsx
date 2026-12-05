@@ -28,7 +28,7 @@ import { api, NetworkError } from "../services/api";
 import { money } from "../domain/model";
 import { damascusDay, shiftDay } from "../domain/operations34";
 import {
-  carrierPageSize, carrierSearch, carrierStateLook, carrierTabs, checkDraft, differenceWords, draftItems, lineFee, ordersWord, validCarrierOrders,
+  carrierPageSize, carrierSearch, carrierStateLook, carrierTabs, checkDraft, differenceWords, draftItems, ordersWord, validCarrierOrders,
   type CarrierOrder, type CarrierOverview, type CarrierPayment, type CarrierTab, type DraftLine,
 } from "../domain/carrier-accounts";
 
@@ -97,8 +97,9 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, onBack, o
     }
   }, [tab, company, search]);
 
-  useEffect(() => { void loadOverview(); }, [loadOverview]);
-  useEffect(() => { void loadList(0); }, [loadList]);
+  // Loads start after the render that asked for them (the project's pattern: no state set inside the effect itself).
+  useEffect(() => { let mounted = true; queueMicrotask(() => { if (mounted) void loadOverview(); }); return () => { mounted = false; }; }, [loadOverview]);
+  useEffect(() => { let mounted = true; queueMicrotask(() => { if (mounted) void loadList(0); }); return () => { mounted = false; }; }, [loadList]);
   // The search waits for a short pause in typing, so each key does not call the server.
   useEffect(() => {
     const t = setTimeout(() => setSearch(carrierSearch(typed)), 350);
@@ -458,11 +459,14 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
   const closeRef = useRef<(() => void) | null>(null);
   const m = (n: number) => money(n, currency);
 
+  // Choosing another company starts a new draft: no orders, nothing picked, a new request id.
+  const chooseCompany = (id: string) => {
+    if (id === company) return;
+    setOrders(null); setPicked({}); setLoadError(""); request.current = randomUUID(); setCompany(id);
+  };
   useEffect(() => {
-    if (!company) { setOrders(null); return; }
+    if (!company) return;
     let alive = true;
-    setOrders(null); setPicked({}); setLoadError("");
-    request.current = randomUUID();
     (async () => {
       // Every unpaid order of the company (up to 500, the most one payment takes).
       const all: CarrierOrder[] = [];
@@ -546,7 +550,7 @@ function RecordSheet({ overview, start, currency, onClose, onSaved }: {
               const sel = company === c.id;
               return (
                 <Pressable key={c.id} testID={`carrier-record-company-${c.id}`} accessibilityRole="radio" accessibilityState={{ checked: sel }} disabled={busy}
-                  accessibilityLabel={`${c.name}، ${ordersWord(c.due.count)} لم تُقبض`} onPress={() => setCompany(c.id)}
+                  accessibilityLabel={`${c.name}، ${ordersWord(c.due.count)} لم تُقبض`} onPress={() => chooseCompany(c.id)}
                   style={[s.chip, { minHeight: 44, paddingHorizontal: 14, justifyContent: "center", backgroundColor: sel ? colors.action : colors.soft, borderColor: sel ? colors.action : colors.border }]}>
                   <Text style={{ color: sel ? "#fff" : colors.text, fontWeight: "700", fontSize: 13 }}>{c.name} · {c.due.count}</Text>
                 </Pressable>
