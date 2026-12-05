@@ -133,10 +133,14 @@ const fixture=require('./console-peer-browser-fixture.cjs');
 
   // Narrow Arabic, large text, all approved accents, reduced motion and keyboard-visible forms.
   await page.setViewportSize({width:375,height:812});await page.emulateMedia({reducedMotion:'reduce'});
+  // Crossing 760px re-renders the list (console-app.js), replacing its rows; a row read across that swap is detached
+  // and has no computed style. Wait for the narrow render, then read the row and its style in one step.
+  await page.waitForFunction(()=>matchMedia('(max-width:760px)').matches);
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   for(const accent of ['forest','olive','slate']){
    await page.evaluate(accent=>{document.documentElement.dataset.accent=accent;document.documentElement.dataset.type='large';},accent);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'no horizontal overflow '+accent);
-   assert.equal(await main.locator('.peer-row').first().evaluate(e=>getComputedStyle(e).animationName),'none');
+   assert.equal(await page.evaluate(()=>{const row=document.querySelector('#main .peer-row');return row?getComputedStyle(row).animationName:'missing';}),'none');
   }
   await capture('console-peer-375');
   await main.getByRole('button',{name:'الإعدادات',exact:true}).click();await sheet.locator('#peer-settings-form').waitFor();
