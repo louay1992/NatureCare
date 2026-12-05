@@ -106,7 +106,11 @@ test('a full return after a partial one reverses only what is left: each order n
  }finally{await c.db.close();}
 });
 
-test('a shipping order delivered by the company: it owes the refund less, and the shares follow the kept pieces when it pays',async()=>{
+// Since 20261205150000_shipping_captain_accounts a shipping order's price falls on the shipping captain's (id 2)
+// shipping balance when the company delivers it, and the shares are credited then. What the company collected is
+// between it and the captain: it pays him later, and he records that payment.
+const shippingBalance=async c=>Number((await c.raw("select naturecare_private.custody_scope_balance($1,'shipping') n",[id(2)]))[0].n);
+test('a shipping order delivered by the company: the captain owes less, the company pays him less, the shares follow the kept pieces',async()=>{
  const {installPeerStorageFixture}=require('./captain-peer-storage-fixture.cjs');
  const db=new (await import('@electric-sql/pglite')).PGlite();let ready=false;
  const c=await company('prship',db,{beforeMigration:async()=>{if(!ready){ready=true;await installPeerStorageFixture(db);}}});
@@ -124,18 +128,55 @@ test('a shipping order delivered by the company: it owes the refund less, and th
    values($1,$2,$3,$4,$5,'notice.jpg','image/jpeg',1000,'handoff',now())`,[rid,o,c.who('cap1').uid,crypto.randomUUID(),o+'/'+rid]);
   await c.call('cap1','select shipping_handoff($1,$2,$3,null)',[o,'ZJ-7001',rid]);
   await c.call('cap1','select shipping_deliver($1,null)',[o]);
-  const cod=Number((await order(c,o)).cod_amount),[rose]=await unitShares(c,o),roses=await stockOf(c,id(1));
+  const before=await order(c,o),[rose]=await unitShares(c,o),roses=await stockOf(c,id(1)),shipping=await shippingBalance(c);
+  assert.equal(await net(c,o,'marketer'),rose.marketer*3,'the shares were credited at delivery');
   const ctx=await c.call('admin','select order_return_context($1)',[o]);
   assert.equal(ctx.kind,'shipping');
   const p=await c.call('admin','select order_return_preview($1,$2::jsonb)',[o,JSON.stringify([{item_id:rose.item_id,qty:1}])]);
-  assert.deepEqual([Number(p.cod_reduction),Number(p.owed_reduction),p.shares_posted],[rose.price,0,false]);
+  assert.deepEqual([Number(p.owed_reduction),Number(p.cod_reduction),p.shares_posted,p.customer_refund_by],[rose.price,rose.price,true,'carrier'],
+   'the company has not paid the captain yet: it refunds the customer and pays him less, and his due drops');
   await submit(c,id(42),o,ctx.revision,[{item_id:rose.item_id,qty:1}],'رفض الزبون قطعة');
   const after=await order(c,o);
-  assert.equal(Number(after.cod_amount),cod-rose.price);
+  assert.equal(Number(after.owed_amount),Number(before.owed_amount)-rose.price);
+  assert.equal(Number(after.cod_amount),Number(before.cod_amount)-rose.price);
+  assert.equal(await shippingBalance(c),shipping-rose.price,'the captain\'s shipping balance follows the lower due');
   assert.equal(await stockOf(c,id(1)),roses+1,'the piece goes back to the officer\'s warehouse');
-  await c.call('admin','select admin_record_carrier_settlement($1,$2,current_date,$3,$4::jsonb,null)',[id(43),carrier,Number(after.cod_amount)-10,JSON.stringify([{order_id:o,fee:10}])]);
-  assert.equal(await net(c,o,'marketer'),rose.marketer*2,'the marketer earns on the two kept pieces only');
+  assert.equal(await net(c,o,'marketer'),rose.marketer*2,'the marketer keeps the share of the two kept pieces only');
   assert.equal(await net(c,o,'supervisor'),rose.supervisor*2);
+  const ov=await c.call('cap1','select captain_carrier_overview()');
+  assert.equal(Number(ov.totals.due.total),Number(after.cod_amount),'his account with the company waits for the lower amount');
+  await c.call('cap1','select captain_record_carrier_payment($1,$2,current_date,$3,$4::jsonb,null)',[id(43),carrier,Number(after.cod_amount)-10,JSON.stringify([{order_id:o,fee:10}])]);
+  assert.equal(await net(c,o,'marketer'),rose.marketer*2,'the company\'s payment credits nothing again');
+ }finally{await c.db.close();}
+});
+
+test('after the company paid the captain for a shipping order, a return lowers only what he owes',async()=>{
+ const {installPeerStorageFixture}=require('./captain-peer-storage-fixture.cjs');
+ const db=new (await import('@electric-sql/pglite')).PGlite();let ready=false;
+ const c=await company('prship2',db,{beforeMigration:async()=>{if(!ready){ready=true;await installPeerStorageFixture(db);}}});
+ try{
+  await c.marketer('Mira',id(20),id(120),'Mira','0900000401',c.teams.A,'sup');
+  const zone=await c.call('admin','select commerce_save($1,null,$2::jsonb)',['area',JSON.stringify({name:'Qudsaya',province_id:c.province,delivery_fee:15})]);
+  const carrier=await c.call('admin','select admin_save_shipping_company(null,$1::jsonb)',[JSON.stringify({name:'Zajil',tracking_url:'https://zajil.example/t/{waybill}',remit_days:5,cod_fee_percent:2,return_loss_bearer:'captain'})]);
+  await c.call('admin','select admin_set_fulfillment($1,$2,$3,$4,$5,$6,$7)',[null,[zone],'shipping',carrier,id(2),15,3]);
+  await c.as('Mira');const list=JSON.stringify([{product_id:id(1),qty:3,profit:2}]);
+  const q=await c.one('select commerce_quote_order($1,$2,$3::jsonb)',[c.province,zone,list]);
+  const o=await c.one('select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(37),q.revision,c.province,zone,JSON.stringify({name:'Adel',phone:'0933111111',address:'Qudsaya 1'}),list]);
+  await c.call('cap1','select shipping_contact($1,$2,null,true,true)',[o,'confirmed']);
+  const rid=crypto.randomUUID();
+  await c.raw(`insert into naturecare_private.shipping_receipts(id,order_id,actor_id,request_id,object_name,file_name,mime_type,size_bytes,kind,confirmed_at)
+   values($1,$2,$3,$4,$5,'notice.jpg','image/jpeg',1000,'handoff',now())`,[rid,o,c.who('cap1').uid,crypto.randomUUID(),o+'/'+rid]);
+  await c.call('cap1','select shipping_handoff($1,$2,$3,null)',[o,'ZJ-7002',rid]);
+  await c.call('cap1','select shipping_deliver($1,null)',[o]);
+  const before=await order(c,o),[rose]=await unitShares(c,o),shipping=await shippingBalance(c);
+  await c.call('cap1','select captain_record_carrier_payment($1,$2,current_date,$3,$4::jsonb,null)',[id(47),carrier,Number(before.cod_amount)-10,JSON.stringify([{order_id:o,fee:10}])]);
+  const ctx=await c.call('admin','select order_return_context($1)',[o]);
+  const p=await c.call('admin','select order_return_preview($1,$2::jsonb)',[o,JSON.stringify([{item_id:rose.item_id,qty:1}])]);
+  assert.deepEqual([Number(p.owed_reduction),Number(p.cod_reduction),p.customer_refund_by],[rose.price,0,'captain'],
+   'the company already paid him: he refunds the customer, and his due drops');
+  await submit(c,id(48),o,ctx.revision,[{item_id:rose.item_id,qty:1}],'أعاد الزبون قطعة بعد أيام');
+  assert.equal(Number((await order(c,o)).cod_amount),Number(before.cod_amount),'what the company collected and paid stays as it was');
+  assert.equal(await shippingBalance(c),shipping-rose.price);
  }finally{await c.db.close();}
 });
 

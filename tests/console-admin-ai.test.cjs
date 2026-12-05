@@ -215,6 +215,39 @@ test('owner analysis reads approved reports only and projects figures without cu
  assert.ok(!account.calls.some(([name])=>name==='admin_delete_collection'));
 });
 
+test('the shipping report reads the shipping captains\' balances, not company dues the administration no longer settles',async()=>{
+ const {readReports}=await import('../supabase/functions/admin-ai/reports.js');
+ const {reports}=await readReports(async name=>{
+  if(name==='admin_shipping_overview')return {companies:[{active:true,in_flight:2},{active:false,in_flight:1}],
+   officers:[{captain_id:'c1',name:'private-captain',shipping_balance:300},{captain_id:'c2',name:'other-captain',shipping_balance:200}]};
+  throw Error('unapproved RPC');
+ },['shipping'],7,'كم أرصدة الشحن على الكباتن؟');
+ assert.deepEqual(reports[0].metrics.map(m=>[m.label,m.value]),
+  [['شركات شحن فعالة',1],['شحنات قيد التوصيل',3],['كباتن الشحن',2],['أرصدة الشحن المستحقة على الكباتن',500]]);
+ assert.doesNotMatch(JSON.stringify(reports),/private-captain|other-captain/);
+});
+
+test('a delivered shipping order: the assistant says who owes its price from what the order carries',async()=>{
+ const {explainOrder}=await import('../supabase/functions/admin-ai/logic.js');
+ const at='2026-12-05T07:15:00Z';
+ const said=payment=>explainOrder({id:'o1',number:'1700',status:'delivered',status_at:at,at,type:'shipping',shipping_stage:'delivered_by_carrier',
+  holds:[],payment:{method:'carrier',currency:'ل.س',...payment}}).evidence.find(e=>e.title==='حالة الدفع والتحصيل')?.detail;
+ assert.match(said({status:'settled',amount:140,owed:100}),/رصيد الشحن لدى الكابتن/);
+ assert.match(said({status:'settled',amount:0,owed:0}),/مدفوع مسبقاً/);
+ assert.match(said({status:'settled',amount:140,owed:0}),/سوّته الإدارة مع شركة الشحن سابقاً/);
+});
+
+test('a shipping order the customer sent back after delivery: the assistant says nothing is owed for it',async()=>{
+ const {explainOrder}=await import('../supabase/functions/admin-ai/logic.js');
+ const at='2026-12-05T07:15:00Z';
+ const said=payment=>explainOrder({id:'o2',number:'1701',status:'returned',status_at:at,at,type:'shipping',shipping_stage:'return_received',
+  holds:[],payment:{method:'carrier',currency:'ل.س',status:'settled',owed:0,...payment}}).evidence.find(e=>e.title==='حالة الدفع والتحصيل')?.detail;
+ for(const amount of [15,0,140]){
+  assert.match(said({amount}),/رجع الطلب/);
+  assert.doesNotMatch(said({amount}),/سوّته الإدارة|مدفوع مسبقاً/);
+ }
+});
+
 test('web research uses a capped public tool, meters search actions and shows safe citation links',async()=>{
  const {createOpenAiConsultant}=await import('../supabase/functions/admin-ai/openai.js');
  const provider=createOpenAiConsultant('fixture-key',async(_url,request)=>{
