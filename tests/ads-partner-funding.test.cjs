@@ -600,3 +600,56 @@ test('tax already inside the spend is not added twice, the agreed minimum lifts 
     await assert.rejects(calculate(p, { ...example, commission_base: 'gross' }), /أساس العمولة/);
   } finally { await p.db.close(); }
 });
+
+const settle = (p, action, payload, request = p.key(), user) => user
+  ? p.by(user, 'select ads_partner_settlement($1,$2::jsonb,$3)', [action, JSON.stringify(payload), request])
+  : p.call('admin', 'select ads_partner_settlement($1,$2::jsonb,$3)', [action, JSON.stringify(payload), request]);
+
+test('a saved estimate keeps its terms and breakdown for an agency or a named scenario, and never becomes a debt', async () => {
+  const p = await partners('pest');
+  try {
+    const { invite } = await p.owner('invite', { partner_name: 'وكالة الضياء', email: 'rep@diaa.example' });
+    const saved = await settle(p, 'save_estimate', { partner_id: invite.partner_id, terms: example });
+    const estimate = saved.statements.find(x => x.kind === 'estimate');
+    assert.deepEqual([estimate.partner_name, Number(estimate.due), estimate.currency, estimate.status], ['وكالة الضياء', 106, 'USD', 'estimate']);
+    const scenario = (await settle(p, 'save_estimate', { scenario: 'حملة رمضان التجريبية', terms: example })).statements
+      .find(x => x.scenario === 'حملة رمضان التجريبية');
+    assert.equal(scenario.partner_id, null);
+    assert.equal(await p.count('select count(*) n from naturecare_private.ads_partner_ledger'), 0);
+    assert.deepEqual((await p.call('admin', "select ads_partner_settlement_workspace('{}'::jsonb)")).balances, []);
+  } finally { await p.db.close(); }
+});
+
+async function agencyCampaign(p, prefix) {
+  const m = await marketing(p);
+  const { account, rep } = await approvedAccount(p, prefix);
+  await p.owner('set_execution', { account: account.id, expected_version: 1 });
+  const funded = await m.send();
+  await p.raw("update naturecare_private.ads_campaigns set status = 'stopped' where id = $1", [funded.id]);
+  return { m, account, rep, campaign: funded };
+}
+const { meta_currency, ...actualTerms } = example;
+const statementOf = (doc, id) => doc.statements.find(x => x.id === id);
+
+test('an actual statement from a stopped agency campaign is approved into an invoice, and payments and refunds move the remainder', async () => {
+  const p = await partners('pactual');
+  try {
+    const { account, campaign } = await agencyCampaign(p, 'pactual');
+    const drafted = await settle(p, 'save_actual', { campaign_id: campaign.id, terms: actualTerms,
+      meta_invoice_ref: 'META-INV-1001', partner_invoice_ref: 'DIAA-2026-77' });
+    const draft = drafted.statements.find(x => x.kind === 'actual');
+    assert.deepEqual([draft.status, draft.partner_id, draft.account_id, draft.result.meta_currency, Number(draft.due)],
+      ['draft', account.partner_id, '990000000001', 'USD', 106]);
+    assert.equal(await p.count('select count(*) n from naturecare_private.ads_partner_ledger'), 0);
+    const approved = statementOf(await settle(p, 'approve', { statement_id: draft.id }), draft.id);
+    assert.deepEqual([approved.status, Number(approved.remaining), approved.balance_state], ['approved', 106, 'due_to_partner']);
+    const paid = statementOf(await settle(p, 'payment', { statement_id: draft.id, amount: '40', reference: 'TRF-1' }), draft.id);
+    assert.equal(Number(paid.remaining), 66);
+    const refunded = statementOf(await settle(p, 'refund', { statement_id: draft.id, amount: '5', reference: 'RFD-1' }), draft.id);
+    assert.deepEqual([Number(refunded.net_paid), Number(refunded.remaining)], [35, 71]);
+    assert.equal(statementOf(await settle(p, 'payment', { statement_id: draft.id, amount: '71', reference: 'TRF-2' }), draft.id).balance_state, 'settled');
+    const over = await settle(p, 'payment', { statement_id: draft.id, amount: '10', reference: 'TRF-3' });
+    assert.deepEqual([Number(statementOf(over, draft.id).remaining), statementOf(over, draft.id).balance_state], [-10, 'credit_to_naturecare']);
+    assert.deepEqual(over.balances.map(b => [b.partner_name, b.currency, Number(b.remaining)]), [['وكالة الضياء', 'USD', -10]]);
+  } finally { await p.db.close(); }
+});

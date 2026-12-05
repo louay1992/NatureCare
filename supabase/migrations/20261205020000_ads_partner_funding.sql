@@ -1189,5 +1189,329 @@ revoke all on function naturecare_private.ads_partner_compute(jsonb), naturecare
 revoke all on function public.ads_partner_calculate(jsonb) from public, anon, service_role;
 grant execute on function public.ads_partner_calculate(jsonb) to authenticated;
 
+
+-- Settlement statements with agencies. An estimate never creates a debt. An actual statement is drafted from a campaign's
+-- pinned agency, account and Meta currency, and only its approval writes the invoice to the agency ledger. Corrections
+-- after approval are reversals, so the approved statement stays auditable.
+create table naturecare_private.ads_partner_statements (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null check (kind in ('estimate', 'actual')),
+  status text not null check (status in ('estimate', 'draft', 'approved', 'reversed')),
+  partner_id uuid references naturecare_private.ads_partners(id),
+  scenario text check (scenario is null or char_length(scenario) between 2 and 120),
+  campaign_id uuid references naturecare_private.ads_campaigns(id),
+  quote_id uuid references naturecare_private.ads_quotes(id),
+  partner_account uuid references naturecare_private.ads_partner_accounts(id),
+  account_id text,
+  terms jsonb not null,
+  result jsonb not null,
+  currency text not null check (currency ~ '^[A-Z]{3}$'),
+  due numeric(20, 6) not null,
+  meta_invoice_ref text check (meta_invoice_ref is null or char_length(meta_invoice_ref) between 1 and 120),
+  partner_invoice_ref text check (partner_invoice_ref is null or char_length(partner_invoice_ref) between 1 and 120),
+  evidence text check (evidence is null or char_length(evidence) <= 500),
+  report_spend numeric(20, 6),
+  discrepancy_reason text,
+  created_by uuid not null references auth.users(id),
+  created_at timestamptz not null default now(),
+  approved_by uuid references auth.users(id),
+  approved_at timestamptz,
+  reversed_by uuid references auth.users(id),
+  reversed_at timestamptz,
+  reverse_reason text,
+  check ((kind = 'estimate') = (status = 'estimate')),
+  check (kind = 'estimate' or (partner_id is not null and campaign_id is not null)),
+  check (partner_id is not null or scenario is not null)
+);
+
+create table naturecare_private.ads_partner_ledger (
+  id uuid primary key default gen_random_uuid(),
+  partner_id uuid not null references naturecare_private.ads_partners(id),
+  statement_id uuid not null references naturecare_private.ads_partner_statements(id),
+  kind text not null check (kind in ('invoice', 'payment', 'refund', 'reversal')),
+  -- An invoice and its reversal carry the statement's due, which an agency credit may make negative; money moved is positive.
+  amount numeric(20, 6) not null check (case when kind in ('invoice', 'reversal') then amount <> 0 else amount > 0 end),
+  currency text not null check (currency ~ '^[A-Z]{3}$'),
+  reference text not null check (char_length(reference) between 1 and 120),
+  evidence text check (evidence is null or char_length(evidence) <= 500),
+  note text check (note is null or char_length(note) <= 300),
+  actor_id uuid not null references auth.users(id),
+  created_at timestamptz not null default now()
+);
+
+-- One open actual statement per campaign, and one payment or refund per agency reference, so a resent or concurrent
+-- request can never record the same invoice or transfer twice.
+create unique index ads_partner_statements_one_actual on naturecare_private.ads_partner_statements(campaign_id)
+  where kind = 'actual' and status in ('draft', 'approved');
+create index ads_partner_statements_partner on naturecare_private.ads_partner_statements(partner_id, created_at desc);
+create unique index ads_partner_ledger_reference on naturecare_private.ads_partner_ledger(partner_id, kind, lower(reference))
+  where kind in ('payment', 'refund');
+create index ads_partner_ledger_statement on naturecare_private.ads_partner_ledger(statement_id, created_at);
+
+alter table naturecare_private.ads_partner_statements enable row level security;
+alter table naturecare_private.ads_partner_ledger enable row level security;
+revoke all on naturecare_private.ads_partner_statements, naturecare_private.ads_partner_ledger
+  from public, anon, authenticated, service_role;
+
+create function naturecare_private.ads_partner_uuid(p_value text) returns uuid
+language sql immutable set search_path = '' as $$
+  select case when p_value ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then p_value::uuid end
+$$;
+
+-- What the report says the campaign spent in its Meta currency: the final receipt when there is one, else the latest report.
+create function naturecare_private.ads_partner_report_spend(p_campaign uuid, p_currency text) returns numeric
+language sql stable security definer set search_path = '' as $$
+  select coalesce(
+    (select r.provider_spent from naturecare_private.ads_receipts r
+      where r.campaign_id = p_campaign and r.provider_currency = p_currency),
+    (select r.provider_spent from naturecare_private.ads_reports r
+      where r.campaign_id = p_campaign and r.provider_currency = p_currency order by r.id desc limit 1))
+$$;
+
+-- Another open statement of the same agency carries this agency invoice for a different campaign: the invoice covers several
+-- campaigns, and until allocations by documented lines are supported it needs handling instead of being counted per campaign.
+create function naturecare_private.ads_partner_shared_invoice(t naturecare_private.ads_partner_statements) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select t.kind = 'actual' and t.status in ('draft', 'approved') and exists (
+    select 1 from naturecare_private.ads_partner_statements o
+    where o.id <> t.id and o.partner_id = t.partner_id and o.kind = 'actual' and o.status in ('draft', 'approved')
+      and o.campaign_id is distinct from t.campaign_id and lower(o.partner_invoice_ref) = lower(t.partner_invoice_ref))
+$$;
+
+create function naturecare_private.ads_partner_statement_json(t naturecare_private.ads_partner_statements) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select to_jsonb(t) - 'created_by' - 'approved_by' - 'reversed_by' || jsonb_build_object(
+    'partner_name', (select p.name from naturecare_private.ads_partners p where p.id = t.partner_id),
+    'campaign_title', (select c.title from naturecare_private.ads_campaigns c where c.id = t.campaign_id),
+    'created_by_email', (select lower(u.email) from auth.users u where u.id = t.created_by),
+    'approved_by_email', (select lower(u.email) from auth.users u where u.id = t.approved_by),
+    'reversed_by_email', (select lower(u.email) from auth.users u where u.id = t.reversed_by),
+    'invoiced', l.invoiced, 'paid', l.paid, 'refunded', l.refunded, 'net_paid', l.paid - l.refunded,
+    'remaining', case when t.status in ('approved', 'reversed') then l.invoiced - (l.paid - l.refunded) end,
+    'balance_state', case when t.status not in ('approved', 'reversed') then null
+      when l.invoiced - (l.paid - l.refunded) > 0 then 'due_to_partner'
+      when l.invoiced - (l.paid - l.refunded) < 0 then 'credit_to_naturecare' else 'settled' end,
+    'discrepancy', case when t.report_spend is not null then (t.result->>'spend_before_tax')::numeric - t.report_spend end,
+    'needs_handling', naturecare_private.ads_partner_shared_invoice(t),
+    'entries', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'kind', e.kind, 'amount', e.amount,
+        'currency', e.currency, 'reference', e.reference, 'evidence', e.evidence, 'note', e.note, 'created_at', e.created_at,
+        'actor_email', (select lower(u.email) from auth.users u where u.id = e.actor_id)) order by e.created_at, e.id)
+      from naturecare_private.ads_partner_ledger e where e.statement_id = t.id), '[]'))
+  from (select
+      coalesce(sum(e.amount) filter (where e.kind = 'invoice'), 0) - coalesce(sum(e.amount) filter (where e.kind = 'reversal'), 0)
+        as invoiced,
+      coalesce(sum(e.amount) filter (where e.kind = 'payment'), 0) as paid,
+      coalesce(sum(e.amount) filter (where e.kind = 'refund'), 0) as refunded
+    from naturecare_private.ads_partner_ledger e where e.statement_id = t.id) l
+$$;
+
+-- The finance view: estimates and actual statements filtered by agency, account, campaign, period, kind and status, the
+-- stopped agency campaigns still waiting for their statement, and each agency's balance per currency from its own ledger.
+create function public.ads_partner_settlement_workspace(p_filters jsonb default '{}') returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare f jsonb := coalesce(p_filters, '{}');
+  f_partner uuid := naturecare_private.ads_partner_uuid(f->>'partner_id');
+  f_campaign uuid := naturecare_private.ads_partner_uuid(f->>'campaign_id');
+  f_account text := nullif(btrim(coalesce(f->>'account_id', '')), '');
+  f_kind text := nullif(f->>'kind', ''); f_status text := nullif(f->>'status', '');
+  f_from date; f_to date; f_q text := lower(nullif(btrim(coalesce(f->>'q', '')), ''));
+begin
+  perform naturecare_private.ads_partner_require_finance();
+  begin
+    f_from := nullif(f->>'from', '')::date; f_to := nullif(f->>'to', '')::date;
+  exception when others then raise exception 'الفترة: اكتب التاريخ بالصيغة 2026-12-31';
+  end;
+  return jsonb_build_object(
+    'partners', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'status', p.status) order by p.name)
+      from naturecare_private.ads_partners p), '[]'),
+    'statements', coalesce((select jsonb_agg(naturecare_private.ads_partner_statement_json(t) order by t.created_at desc, t.id)
+      from (select * from naturecare_private.ads_partner_statements t
+        where (f_partner is null or t.partner_id = f_partner) and (f_campaign is null or t.campaign_id = f_campaign)
+          and (f_account is null or t.account_id = f_account) and (f_kind is null or t.kind = f_kind)
+          and (f_status is null or t.status = f_status)
+          and (f_from is null or (t.created_at at time zone 'Asia/Damascus')::date >= f_from)
+          and (f_to is null or (t.created_at at time zone 'Asia/Damascus')::date <= f_to)
+          and (f_q is null or strpos(lower(concat_ws(' ', t.scenario, t.meta_invoice_ref, t.partner_invoice_ref, t.account_id,
+            (select c.title from naturecare_private.ads_campaigns c where c.id = t.campaign_id))), f_q) > 0)
+        order by t.created_at desc, t.id limit 300) t), '[]'),
+    'eligible', coalesce((select jsonb_agg(jsonb_build_object('campaign_id', c.id, 'title', c.title, 'status', c.status,
+        'partner_id', q.funding_partner_id, 'partner_name', p.name, 'partner_account', q.funding_partner_account,
+        'account_id', q.meta_ad_account_id, 'meta_currency', q.currency,
+        'report_spend', naturecare_private.ads_partner_report_spend(c.id, q.currency), 'updated_at', c.updated_at)
+        order by c.updated_at desc, c.id)
+      from naturecare_private.ads_campaigns c
+      join naturecare_private.ads_quotes q on q.id = c.accepted_quote_id and q.campaign_id = c.id
+      join naturecare_private.ads_partners p on p.id = q.funding_partner_id
+      where c.status in ('stopped', 'settled') and (f_partner is null or q.funding_partner_id = f_partner)
+        and not exists (select 1 from naturecare_private.ads_partner_statements t
+          where t.campaign_id = c.id and t.kind = 'actual' and t.status in ('draft', 'approved'))), '[]'),
+    'balances', coalesce((select jsonb_agg(jsonb_build_object('partner_id', b.partner_id, 'partner_name', p.name,
+        'currency', b.currency, 'invoiced', b.invoiced, 'net_paid', b.net_paid, 'remaining', b.invoiced - b.net_paid,
+        'balance_state', case when b.invoiced - b.net_paid > 0 then 'due_to_partner'
+          when b.invoiced - b.net_paid < 0 then 'credit_to_naturecare' else 'settled' end) order by p.name, b.currency)
+      from (select e.partner_id, e.currency,
+          sum(case e.kind when 'invoice' then e.amount when 'reversal' then -e.amount else 0 end) as invoiced,
+          sum(case e.kind when 'payment' then e.amount when 'refund' then -e.amount else 0 end) as net_paid
+        from naturecare_private.ads_partner_ledger e where f_partner is null or e.partner_id = f_partner
+        group by e.partner_id, e.currency) b
+      join naturecare_private.ads_partners p on p.id = b.partner_id), '[]'));
+end $$;
+
+create function public.ads_partner_settlement(p_action text, p_payload jsonb default '{}', p_request_id uuid default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare actor uuid := naturecare_private.ads_partner_require_finance(); payload jsonb := coalesce(p_payload, '{}');
+  v_result jsonb; v_terms jsonb; c naturecare_private.ads_campaigns; q naturecare_private.ads_quotes;
+  t naturecare_private.ads_partner_statements; target uuid; v_meta_ref text; v_partner_ref text; v_evidence text; v_reason text;
+  v_amount numeric; v_digits integer; v_net_paid numeric; v_reference text; v_report numeric; v_difference numeric;
+begin
+  if p_request_id is null then raise exception 'معرّف العملية مطلوب'; end if;
+  if p_action not in ('save_estimate', 'save_actual', 'approve', 'payment', 'refund', 'reverse', 'discard') then
+    raise exception 'إجراء غير معروف';
+  end if;
+  target := naturecare_private.ads_partner_uuid(coalesce(payload->>'statement_id', payload->>'campaign_id'));
+  if not naturecare_private.ads_request_once(actor, p_request_id, 'partner_settlement_' || p_action, target, payload) then
+    return public.ads_partner_settlement_workspace();
+  end if;
+  v_evidence := nullif(btrim(coalesce(payload->>'evidence', '')), '');
+  if char_length(v_evidence) > 500 then raise exception 'الدليل: 500 حرف على الأكثر'; end if;
+
+  if p_action = 'save_estimate' then
+    v_result := naturecare_private.ads_partner_compute(payload->'terms');
+    insert into naturecare_private.ads_partner_statements(kind, status, partner_id, scenario, terms, result, currency, due, created_by)
+      values ('estimate', 'estimate', naturecare_private.ads_partner_uuid(payload->>'partner_id'),
+        nullif(btrim(payload->>'scenario'), ''), payload->'terms', v_result, v_result->>'currency', (v_result->>'due')::numeric, actor);
+    return public.ads_partner_settlement_workspace();
+  end if;
+
+  if p_action = 'save_actual' then
+    select * into c from naturecare_private.ads_campaigns where id = naturecare_private.ads_partner_uuid(payload->>'campaign_id')
+      for update;
+    if not found then raise exception 'الحملة غير موجودة'; end if;
+    select * into q from naturecare_private.ads_quotes where id = c.accepted_quote_id and campaign_id = c.id;
+    if q.funding_partner_id is null then raise exception 'هذه الحملة لم تُنفَّذ عبر حساب وسيط تمويل'; end if;
+    if c.status not in ('stopped', 'settled') then raise exception 'تُطابق الحملة مع فاتورتها بعد توقفها أو انتهائها فقط'; end if;
+    -- The agency, its account and the Meta currency come from the campaign's pinned quote, never from the form.
+    if nullif(payload->'terms'->>'meta_currency', '') is not null and payload->'terms'->>'meta_currency' <> q.currency then
+      raise exception 'عملة Meta لهذه الحملة هي % كما ثُبّتت في عرضها', q.currency;
+    end if;
+    v_terms := coalesce(payload->'terms', '{}') || jsonb_build_object('meta_currency', q.currency);
+    v_result := naturecare_private.ads_partner_compute(v_terms);
+    v_meta_ref := nullif(btrim(coalesce(payload->>'meta_invoice_ref', '')), '');
+    v_partner_ref := nullif(btrim(coalesce(payload->>'partner_invoice_ref', '')), '');
+    if v_meta_ref is null and v_evidence is null then raise exception 'أدخل مرجع فاتورة Meta أو دليلها'; end if;
+    if v_partner_ref is null then raise exception 'أدخل مرجع فاتورة الوسيط'; end if;
+    if char_length(v_meta_ref) > 120 or char_length(v_partner_ref) > 120 then raise exception 'المرجع: 120 حرفًا على الأكثر'; end if;
+    v_reason := nullif(btrim(coalesce(payload->>'discrepancy_reason', '')), '');
+    v_report := naturecare_private.ads_partner_report_spend(c.id, q.currency);
+    select * into t from naturecare_private.ads_partner_statements
+      where campaign_id = c.id and kind = 'actual' and status in ('draft', 'approved') for update;
+    if found and t.status = 'approved' then
+      raise exception 'لهذه الحملة كشف معتمد. اعكسه بسبب موثّق ثم أنشئ الكشف المصحّح';
+    end if;
+    if found then
+      update naturecare_private.ads_partner_statements set terms = v_terms, result = v_result, currency = v_result->>'currency',
+        due = (v_result->>'due')::numeric, meta_invoice_ref = v_meta_ref, partner_invoice_ref = v_partner_ref,
+        evidence = v_evidence, report_spend = v_report, discrepancy_reason = v_reason, created_by = actor,
+        created_at = now()
+      where id = t.id;
+    else
+      insert into naturecare_private.ads_partner_statements(kind, status, partner_id, campaign_id, quote_id, partner_account,
+        account_id, terms, result, currency, due, meta_invoice_ref, partner_invoice_ref, evidence, report_spend,
+        discrepancy_reason, created_by)
+      values ('actual', 'draft', q.funding_partner_id, c.id, q.id, q.funding_partner_account, q.meta_ad_account_id, v_terms,
+        v_result, v_result->>'currency', (v_result->>'due')::numeric, v_meta_ref, v_partner_ref, v_evidence, v_report, v_reason, actor);
+    end if;
+    return public.ads_partner_settlement_workspace();
+  end if;
+
+  select * into t from naturecare_private.ads_partner_statements where id = target for update;
+  if not found then raise exception 'الكشف غير موجود'; end if;
+
+  if p_action = 'discard' then
+    if t.status not in ('estimate', 'draft') then raise exception 'يُحذف التقدير أو المسودة فقط؛ الكشف المعتمد يُعكس بسبب موثّق'; end if;
+    delete from naturecare_private.ads_partner_statements where id = t.id;
+    return public.ads_partner_settlement_workspace();
+  end if;
+  if t.kind = 'estimate' then raise exception 'التقدير لا يُعتمد ولا يُنشئ دينًا ولا دفعات'; end if;
+  v_digits := naturecare_private.ads_currency_digits(t.currency);
+
+  if p_action = 'approve' then
+    if t.status <> 'draft' then raise exception 'يُعتمد الكشف وهو مسودة فقط'; end if;
+    if naturecare_private.ads_partner_shared_invoice(t) then
+      raise exception 'فاتورة الوسيط % مسجّلة لحملة أخرى. تحتاج توزيعًا موثّقًا على الحملات قبل الاعتماد', t.partner_invoice_ref;
+    end if;
+    v_reason := coalesce(nullif(btrim(coalesce(payload->>'discrepancy_reason', '')), ''), t.discrepancy_reason);
+    v_difference := (t.result->>'spend_before_tax')::numeric - t.report_spend;
+    if v_difference is not null
+      and round(abs(v_difference), naturecare_private.ads_currency_digits(t.result->>'meta_currency')) > 0
+      and char_length(coalesce(v_reason, '')) < 3 then
+      raise exception 'مصروف التقرير % يختلف عن الفاتورة %: اكتب سبب الاختلاف قبل الاعتماد',
+        t.report_spend, t.result->>'spend_before_tax';
+    end if;
+    if char_length(v_reason) > 300 then raise exception 'سبب الاختلاف: 300 حرف على الأكثر'; end if;
+    update naturecare_private.ads_partner_statements set status = 'approved', approved_by = actor, approved_at = now(),
+      discrepancy_reason = v_reason where id = t.id;
+    if t.due <> 0 then
+      insert into naturecare_private.ads_partner_ledger(partner_id, statement_id, kind, amount, currency, reference, evidence, actor_id)
+        values (t.partner_id, t.id, 'invoice', t.due, t.currency, t.partner_invoice_ref, coalesce(v_evidence, t.evidence), actor);
+    end if;
+    return public.ads_partner_settlement_workspace();
+  end if;
+
+  if p_action = 'reverse' then
+    if t.status <> 'approved' then raise exception 'يُعكس الكشف المعتمد فقط'; end if;
+    v_reason := nullif(btrim(coalesce(payload->>'reason', '')), '');
+    if char_length(coalesce(v_reason, '')) < 3 or char_length(v_reason) > 300 then raise exception 'اكتب سبب العكس'; end if;
+    update naturecare_private.ads_partner_statements set status = 'reversed', reversed_by = actor, reversed_at = now(),
+      reverse_reason = v_reason where id = t.id;
+    if t.due <> 0 then
+      insert into naturecare_private.ads_partner_ledger(partner_id, statement_id, kind, amount, currency, reference, evidence, note, actor_id)
+        values (t.partner_id, t.id, 'reversal', t.due, t.currency, t.partner_invoice_ref, v_evidence, v_reason, actor);
+    end if;
+    return public.ads_partner_settlement_workspace();
+  end if;
+
+  -- Payments and refunds: amounts in the statement's settlement currency, each with its own agency reference.
+  if p_action = 'payment' and t.status <> 'approved' then raise exception 'تُسجَّل الدفعات على كشف معتمد فقط'; end if;
+  if p_action = 'refund' and t.status not in ('approved', 'reversed') then
+    raise exception 'تُسجَّل المبالغ المردودة على كشف معتمد أو معكوس فقط';
+  end if;
+  v_amount := naturecare_private.ads_partner_number(payload, 'amount', 'المبلغ', true);
+  if v_amount <= 0 then raise exception 'المبلغ: أدخل مبلغًا أكبر من صفر'; end if;
+  if v_amount <> round(v_amount, v_digits) then
+    raise exception 'المبلغ: % منازل عشرية على الأكثر لعملة %', v_digits, t.currency;
+  end if;
+  v_reference := nullif(btrim(coalesce(payload->>'reference', '')), '');
+  if v_reference is null then
+    raise exception '%', case p_action when 'payment' then 'أدخل مرجع الدفعة' else 'أدخل مرجع المبلغ المردود' end;
+  end if;
+  if char_length(v_reference) > 120 then raise exception 'المرجع: 120 حرفًا على الأكثر'; end if;
+  if char_length(payload->>'note') > 300 then raise exception 'الملاحظة: 300 حرف على الأكثر'; end if;
+  if p_action = 'refund' then
+    select coalesce(sum(case kind when 'payment' then e.amount else -e.amount end), 0) into v_net_paid
+      from naturecare_private.ads_partner_ledger e where e.statement_id = t.id and e.kind in ('payment', 'refund');
+    if v_amount > v_net_paid then
+      raise exception 'المبلغ المردود أكبر من صافي ما دُفع على هذا الكشف (% %)', v_net_paid, t.currency;
+    end if;
+  end if;
+  begin
+    insert into naturecare_private.ads_partner_ledger(partner_id, statement_id, kind, amount, currency, reference, evidence, note, actor_id)
+      values (t.partner_id, t.id, p_action, v_amount, t.currency, v_reference, v_evidence,
+        nullif(btrim(coalesce(payload->>'note', '')), ''), actor);
+  exception when unique_violation then
+    raise exception 'المرجع % مسجّل لهذه الجهة من قبل؛ لم تُسجَّل الحركة مرة ثانية', v_reference;
+  end;
+  return public.ads_partner_settlement_workspace();
+end $$;
+
+revoke all on function naturecare_private.ads_partner_uuid(text), naturecare_private.ads_partner_report_spend(uuid, text),
+  naturecare_private.ads_partner_shared_invoice(naturecare_private.ads_partner_statements),
+  naturecare_private.ads_partner_statement_json(naturecare_private.ads_partner_statements)
+  from public, anon, authenticated, service_role;
+revoke all on function public.ads_partner_settlement_workspace(jsonb), public.ads_partner_settlement(text, jsonb, uuid)
+  from public, anon, service_role;
+grant execute on function public.ads_partner_settlement_workspace(jsonb), public.ads_partner_settlement(text, jsonb, uuid)
+  to authenticated;
+
 notify pgrst, 'reload schema';
 commit;
