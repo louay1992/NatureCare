@@ -284,5 +284,17 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    await assert.rejects(db.query("update captain_payments set scope='delivery' where id=$1",[id(200)]),/الرصيد/);
    assert.equal((await raw('select scope from captain_payments where id=$1',[id(200)]))[0].scope,'shipping');
   });
+
+  await t.test('a delivery receipt and a shipping receipt of the same amount are not a duplicate',async()=>{
+   await shipped(37,zajilArea,'ZJ-0037');
+   const d=await place(id(38),[{product_id:id(4),qty:2,profit:4}],area);
+   await as('cap1');await one('select set_order_status($1,$2,null)',[d,'in_delivery']);await one('select deliver_order($1,null)',[d]);
+   await as('admin');
+   await one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(211),id(2),13,null,'delivery']);
+   // The duplicate guard (same captain, amount and note within 15 seconds) must tell the two balances apart.
+   await assert.doesNotReject(one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(212),id(2),13,null,'shipping']),
+    'a shipping receipt right after a delivery receipt of the same amount is its own receipt, not a repeat');
+   assert.equal((await raw('select count(*)::int n from captain_payments where id in ($1,$2)',[id(211),id(212)]))[0].n,2);
+  });
  }finally{await db.close();}
 });

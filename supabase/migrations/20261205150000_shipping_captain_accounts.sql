@@ -130,6 +130,22 @@ end $$;
 revoke all on function public.receive_captain_payment(uuid, uuid, numeric, text, text) from public, anon;
 grant execute on function public.receive_captain_payment(uuid, uuid, numeric, text, text) to authenticated;
 
+-- One handover split into a delivery receipt and a shipping receipt of the same amount is two receipts: the duplicate
+-- guard (20261130001100) now tells the balances apart. Everything else in it is as it was.
+create or replace function public.trg_dup_guard() returns trigger language plpgsql security definer set search_path='' as $$begin
+ if tg_table_name='captain_payments' then
+  perform public.guard_once('cp|'||new.captain_id||'|'||new.amount||'|'||coalesce(new.note,'')||'|'||new.scope,15);
+ elsif tg_table_name='marketer_payments' then
+  perform public.guard_once('mp|'||new.marketer_id||'|'||new.amount||'|'||coalesce(new.note,''),15);
+ elsif tg_table_name='orders' then
+  if new.order_source in ('marketer_app','captain_sale') then return new; end if;
+  if not exists(select 1 from public.order_submissions where actor_id=auth.uid() and request_id::text=current_setting('app.order_submission',true) and order_id is null) then
+   perform public.guard_once('o|'||coalesce(auth.uid()::text,'')||'|'||new.customer_name||'|'||coalesce(new.customer_phone,'')||'|'||coalesce(new.captain_id::text,'')||'|'||coalesce(new.note,''),15);
+  end if;
+ end if;
+ return new;
+end $$;
+
 -- 3) Delivery by the company: the price falls on the captain; NatureCare's money is settled -----------------------
 create or replace function public.shipping_deliver(p_order uuid, p_note text default null) returns void
 language plpgsql security definer set search_path = '' as $$
