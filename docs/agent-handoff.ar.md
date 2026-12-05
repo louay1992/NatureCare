@@ -34,6 +34,7 @@
   - يقرأ الكشف كل الصفحات، حتى 3000 طلب و2000 دفعة. القواعد في `domain/carrier-accounts.ts` و`services/exporters.ts`، واختبارها في `apps/captain/tests/carrier-flags-statement.test.ts`.
 - **النسخة:** الكابتن **3.7.0/37000** (المعاينة 3.7.91/37091) فوق المنشور 3.6.1/36001. حُدّث فحص المرشّح في `captain-native.yml`. تحمل النسخة كل ما تراكم بعد 3.6.1: الرصيدان في «حسابي»، و«الشحن والتسوية»، والعلامات، والكشوف، وأجرة الشحن على الزبون.
 - **واجهة على 320 بكسل:** التبويبات الخمسة تُخفي العدّاد حين يضيق مكانها، فيبقى الاسم كاملاً (`SegmentTabs`). وزرّا «تعديل العلامة» و«إزالة العلامة» يصيران واحداً فوق الآخر.
+- **النسخ الاحتياطي:** `captain_carrier_flags` في جداول الاستعادة (`scripts/backup/operations.py`)، فيعود مع الطلبات. فحص `owner-recovery` رفض المخطط من دونه.
 - **منتصف الليل:** شغّلتُ `account-access-hardening` و`subscription-expiry` و`captain-operations-34` 88 مرة. في كل مرة بدأت ساعة الاختبار قبل منتصف ليل دمشق بفارق ربع ثانية زيادة عن سابقتها، حتى غطّت مدة الاختبار كلها (11 ثانية و6 و5). نجحت كلها، فلم يلزمها تغيير.
 - **التحقق:**
   - `shipping-captain-accounts` (32)، `shipping-orders` (21)، `admin-created-orders` (8)، `shipping-journey` (10)، `order-partial-returns` (12)، `console.test` (14)، و`tests/console-shipping-browser.cjs`.
