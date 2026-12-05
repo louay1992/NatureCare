@@ -56,6 +56,53 @@ begin
   return jsonb_build_object('claimed', true, 'status', 'pending');
 end $$;
 
+-- Same validation as before; an Instagram account now keeps the key of the Page it is linked to when that Page is in
+-- the same result, so one confirmation can save both.
+create or replace function public.ads_meta_finish(p_attempt uuid, p_outcome text, p_assets jsonb) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare attempt naturecare_private.ads_meta_attempts; clean_assets jsonb := '[]'::jsonb;
+begin
+  if p_outcome is null or p_outcome not in ('ready','cancelled','failed') then
+    raise exception 'نتيجة الربط غير صالحة';
+  end if;
+  select * into attempt from naturecare_private.ads_meta_attempts
+    where id = p_attempt and status = 'exchanging' and expires_at > now() for update;
+  if not found or not public.ads_meta_eligible(attempt.owner_id) then return false; end if;
+  if p_outcome = 'ready' then
+    if jsonb_typeof(p_assets) is distinct from 'array' or octet_length(p_assets::text) > 400000 then
+      raise exception 'قائمة الصفحات غير صالحة';
+    end if;
+    if jsonb_array_length(p_assets) > 100 then raise exception 'قائمة الصفحات طويلة جداً'; end if;
+    select coalesce(jsonb_agg(clean order by position), '[]'::jsonb) into clean_assets
+    from (
+      select distinct on (asset->>'key') position, jsonb_strip_nulls(jsonb_build_object(
+        'key', asset->>'key', 'platform', asset->>'platform', 'name', btrim(asset->>'name'),
+        'metaId', asset->>'metaId', 'url', asset->>'url',
+        'pictureUrl', case when length(asset->>'pictureUrl') <= 1024
+          and naturecare_private.ads_https(asset->>'pictureUrl')
+          and asset->>'pictureUrl' ~ '^https://([A-Za-z0-9-]+[.])*(fbcdn[.]net|cdninstagram[.]com|fbsbx[.]com)/'
+          and asset->>'pictureUrl' !~* '[?&](access_token|appsecret_proof|code|client_secret)='
+          then asset->>'pictureUrl' end,
+        'pageKey', case when asset->>'platform' = 'instagram' and asset->>'pageKey' ~ '^facebook:[0-9]{5,30}$'
+          and exists (select 1 from jsonb_array_elements(p_assets) as other(item)
+            where jsonb_typeof(item) = 'object' and item->>'platform' = 'facebook' and item->>'key' = asset->>'pageKey')
+          then asset->>'pageKey' end
+      )) as clean
+      from jsonb_array_elements(p_assets) with ordinality as entry(asset, position)
+      where jsonb_typeof(asset) = 'object'
+        and asset->>'platform' in ('facebook','instagram')
+        and asset->>'metaId' ~ '^[0-9]{5,30}$'
+        and asset->>'key' = (asset->>'platform') || ':' || (asset->>'metaId')
+        and length(btrim(asset->>'name')) between 2 and 120 and asset->>'name' !~ '[[:cntrl:]]'
+        and naturecare_private.ads_platform_url(asset->>'url', asset->>'platform')
+        and asset->>'url' !~* '[?&](access_token|appsecret_proof|code|client_secret)='
+      order by asset->>'key', position
+    ) valid;
+  end if;
+  update naturecare_private.ads_meta_attempts set status = p_outcome, assets = clean_assets where id = p_attempt;
+  return true;
+end $$;
+
 revoke all on function public.ads_meta_app_begin(uuid,text,uuid), public.ads_meta_app_claim(uuid,uuid)
   from public, anon, authenticated;
 grant execute on function public.ads_meta_app_begin(uuid,text,uuid), public.ads_meta_app_claim(uuid,uuid) to service_role;
