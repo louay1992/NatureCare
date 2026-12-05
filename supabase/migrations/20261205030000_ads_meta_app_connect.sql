@@ -2,7 +2,7 @@ begin;
 
 -- Connecting a Facebook Page and its linked Instagram professional account through the official Facebook app (app
 -- switch). The Edge Function opens the attempt for the member, bound to her own draft when she started from the campaign
--- wizard. The app returns a user token that only the Edge Function verifies with Meta; the database never sees it.
+-- wizard (a draft, or a campaign returned to her for changes, the two states the wizard edits). The app returns a user token that only the Edge Function verifies with Meta; the database never sees it.
 alter table naturecare_private.ads_meta_attempts drop constraint ads_meta_attempts_surface_check;
 alter table naturecare_private.ads_meta_attempts
   add constraint ads_meta_attempts_surface_check check (surface in ('native','web','meta_app')),
@@ -18,7 +18,7 @@ begin
   perform 1 from naturecare_private.ads_settings where id for share;
   if not public.ads_meta_eligible(p_owner) then raise exception 'ربط الصفحات غير متاح'; end if;
   if p_draft is not null and not exists (
-    select 1 from naturecare_private.ads_campaigns where id = p_draft and owner_id = p_owner and status = 'draft'
+    select 1 from naturecare_private.ads_campaigns where id = p_draft and owner_id = p_owner and status in ('draft','changes_needed')
   ) then raise exception 'المسودة غير متاحة'; end if;
   delete from naturecare_private.ads_meta_attempts where owner_id = p_owner;
   perform naturecare_private.ads_meta_purge();

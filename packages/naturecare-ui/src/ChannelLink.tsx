@@ -39,16 +39,20 @@ export function ChannelMark({ channel, size = 22, color }: { channel: Channel; s
 function Avatar({ channel, picture, size = 40 }: { channel: Channel; picture?: string; size?: number }) {
   const theme = useUITheme();
   const radius = channel === "facebook" ? size / 2 : theme.radius.sm;
-  return <View style={{ width: size, height: size, borderRadius: radius, overflow: "hidden", backgroundColor: theme.brandSoft,
-    alignItems: "center", justifyContent: "center" }}>
-    {picture ? <Image source={{ uri: picture }} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />
-      : <ChannelMark channel={channel} size={size * 0.55} />}
-    {picture && <View style={{ position: "absolute", left: -2, bottom: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: theme.surface,
-      alignItems: "center", justifyContent: "center" }}><ChannelMark channel={channel} size={13} /></View>}
+  // Only the picture is clipped to the round (Page) or rounded (Instagram) shape; the channel badge sits outside the clip.
+  return <View style={{ width: size, height: size }}>
+    <View style={{ width: size, height: size, borderRadius: radius, overflow: "hidden", backgroundColor: theme.brandSoft,
+      alignItems: "center", justifyContent: "center" }}>
+      {picture ? <Image source={{ uri: picture }} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />
+        : <ChannelMark channel={channel} size={size * 0.55} />}
+    </View>
+    {picture && <View style={{ position: "absolute", left: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: theme.surface,
+      alignItems: "center", justifyContent: "center" }}><ChannelMark channel={channel} size={14} /></View>}
   </View>;
 }
 
 const stateLabel: Record<ChannelState, string> = { connected: "متصل", ready: "جاهزة للإعلان", waiting: "بانتظار صلاحية الإعلان" };
+const stateText = (state: ChannelState) => state === "connected" ? stateLabel.connected : `${stateLabel.connected} · ${stateLabel[state]}`;
 
 function StateLine({ state }: { state: ChannelState }) {
   const theme = useUITheme();
@@ -56,7 +60,7 @@ function StateLine({ state }: { state: ChannelState }) {
   const ink = state === "ready" ? theme.success : state === "connected" ? theme.info : theme.warning;
   return <View style={[rtlRow, { gap: 6 }]} accessibilityLiveRegion="polite">
     <StateGlyph meaning={meaning} size={18} />
-    <T size={12} bold color={ink}>{state === "ready" ? `${stateLabel.connected} · ${stateLabel.ready}` : state === "waiting" ? `${stateLabel.connected} · ${stateLabel.waiting}` : stateLabel.connected}</T>
+    <T size={12} bold color={ink}>{stateText(state)}</T>
   </View>;
 }
 
@@ -132,10 +136,11 @@ export function ChannelPairCard({ page, instagram, selected, onPress, disabled, 
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
-  const draw = useRef(new Animated.Value(selected || reduced ? 1 : 0)).current;
+  const draw = useRef(new Animated.Value(selected ? 1 : 0)).current;
   const press = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    if (reduced) { draw.setValue(1); return; }
+    // Reduced motion: the joining line follows the choice at once, without drawing in.
+    if (reduced) { draw.setValue(selected ? 1 : 0); return; }
     const run = Animated.timing(draw, { toValue: selected ? 1 : 0, duration: selected ? duration.enter : duration.exit,
       easing: selected ? ease.out : ease.in, useNativeDriver: native });
     run.start();
@@ -144,41 +149,48 @@ export function ChannelPairCard({ page, instagram, selected, onPress, disabled, 
   const { flow, moving } = useTravel(saving && !!instagram);
   const edge = selected ? theme.brand : theme.line;
   const label = [page.title, "صفحة فيسبوك", instagram ? `مع إنستغرام ${instagram.title}` : instagramNote].filter(Boolean).join("، ");
+  // After saving, the card is a summary, not a choice: each channel is read with its own state.
+  const resultLabel = result && [
+    [page.title, "صفحة فيسبوك", result.facebook && stateText(result.facebook)].filter(Boolean).join("، "),
+    instagram && [instagram.title, "حساب إنستغرام", result.instagram && stateText(result.instagram)].filter(Boolean).join("، "),
+  ].filter(Boolean).join(". ");
+  const card = <Animated.View style={{ borderRadius: theme.radius.md, borderWidth: selected ? 2 : 1, borderColor: edge, backgroundColor: theme.surface,
+    padding: selected ? 13 : 14, gap: 0, minHeight: touch, opacity: disabled && !selected ? 0.6 : 1, transform: [{ scale: press }] }}>
+    <View style={[rtlRow, { gap: 12 }]}>
+      <Avatar channel="facebook" picture={page.picture} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <T size={15} bold numberOfLines={2}>{page.title}</T>
+        {result?.facebook ? <StateLine state={result.facebook} /> : <T size={12} color={theme.inkSoft}>صفحة فيسبوك</T>}
+      </View>
+      {!result && <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: selected ? theme.brand : theme.fieldLine ?? theme.inkSoft,
+        alignItems: "center", justifyContent: "center" }}>
+        {selected && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: theme.brand }} />}
+      </View>}
+    </View>
+    {instagram ? <>
+      <View style={{ height: 22, width: 40, alignItems: "center", justifyContent: "center", alignSelf: "flex-end" }}>
+        <Animated.View style={{ position: "absolute", width: 2, height: 22, borderRadius: 1, backgroundColor: theme.line }} />
+        <Animated.View style={{ position: "absolute", width: 2, height: 22, borderRadius: 1, backgroundColor: theme.brand,
+          transform: [{ scaleY: draw }] }} />
+        {saving && <Dots flow={flow} moving={moving} length={16} toward={1} axis="y" color={theme.gold} />}
+      </View>
+      <View style={[rtlRow, { gap: 12 }]}>
+        <Avatar channel="instagram" picture={instagram.picture} />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <T size={15} bold numberOfLines={1}>{instagram.title}</T>
+          {result?.instagram ? <StateLine state={result.instagram} /> : <T size={12} color={theme.inkSoft}>حساب إنستغرام مهني مرتبط بالصفحة</T>}
+        </View>
+      </View>
+    </> : instagramNote ? <View style={[rtlRow, { gap: 8, marginTop: 10 }]}>
+      <ChannelMark channel="instagram" size={16} color={theme.inkSoft} />
+      <T size={12} color={theme.inkSoft} style={{ flex: 1 }}>{instagramNote}</T>
+    </View> : null}
+  </Animated.View>;
+  if (result) return <View testID={testID} accessible accessibilityLabel={resultLabel || label}>{card}</View>;
   return <Pressable testID={testID} onPress={onPress} disabled={disabled || !onPress} accessibilityRole="radio"
     accessibilityState={{ checked: selected, disabled: !!disabled }} aria-checked={selected} accessibilityLabel={label}
     onPressIn={() => { if (!reduced) Animated.timing(press, { toValue: 0.98, duration: duration.press, useNativeDriver: native }).start(); }}
     onPressOut={() => { Animated.timing(press, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}>
-    <Animated.View style={{ borderRadius: theme.radius.md, borderWidth: selected ? 2 : 1, borderColor: edge, backgroundColor: theme.surface,
-      padding: selected ? 13 : 14, gap: 0, minHeight: touch, opacity: disabled && !selected ? 0.6 : 1, transform: [{ scale: press }] }}>
-      <View style={[rtlRow, { gap: 12 }]}>
-        <Avatar channel="facebook" picture={page.picture} />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <T size={15} bold numberOfLines={2}>{page.title}</T>
-          {result?.facebook ? <StateLine state={result.facebook} /> : <T size={12} color={theme.inkSoft}>صفحة فيسبوك</T>}
-        </View>
-        {!result && <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: selected ? theme.brand : theme.fieldLine ?? theme.inkSoft,
-          alignItems: "center", justifyContent: "center" }}>
-          {selected && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: theme.brand }} />}
-        </View>}
-      </View>
-      {instagram ? <>
-        <View style={{ height: 22, width: 40, alignItems: "center", justifyContent: "center", alignSelf: "flex-end" }}>
-          <Animated.View style={{ position: "absolute", width: 2, height: 22, borderRadius: 1, backgroundColor: theme.line }} />
-          <Animated.View style={{ position: "absolute", width: 2, height: 22, borderRadius: 1, backgroundColor: theme.brand,
-            transform: [{ scaleY: draw }] }} />
-          {saving && <Dots flow={flow} moving={moving} length={16} toward={1} axis="y" color={theme.gold} />}
-        </View>
-        <View style={[rtlRow, { gap: 12 }]}>
-          <Avatar channel="instagram" picture={instagram.picture} />
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <T size={15} bold numberOfLines={1}>{instagram.title}</T>
-            {result?.instagram ? <StateLine state={result.instagram} /> : <T size={12} color={theme.inkSoft}>حساب إنستغرام مهني مرتبط بالصفحة</T>}
-          </View>
-        </View>
-      </> : instagramNote ? <View style={[rtlRow, { gap: 8, marginTop: 10 }]}>
-        <ChannelMark channel="instagram" size={16} color={theme.inkSoft} />
-        <T size={12} color={theme.inkSoft} style={{ flex: 1 }}>{instagramNote}</T>
-      </View> : null}
-    </Animated.View>
+    {card}
   </Pressable>;
 }

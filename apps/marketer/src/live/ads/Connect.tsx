@@ -56,16 +56,19 @@ export function connectReadiness(availability: MetaAvailability | undefined, bui
   return installed ? "ready" : "facebook_missing";
 }
 
-export function ConnectSheet({ platform, readiness, view, returnsToDraft, focusKey, simulation, busy, operation, error,
+export function ConnectSheet({ platform, readiness, view, returnsToDraft, draftSaved, focusKey, simulation, busy, operation, error,
   onBegin, onStop, onSave, onLinkInstagram, onSimulate, onManual, onFinish }: {
   platform: ConnectPlatform; readiness: ConnectReadiness; view: ConnectView | null;
   /** She started from the campaign wizard: the last button returns her to her draft. */
   returnsToDraft: boolean;
+  /** That draft is saved on the server, so the sheet may say it is kept. */
+  draftSaved: boolean;
   /** «تحقّقي من الربط» came back for this Page: it is chosen again. */
   focusKey?: string;
   simulation: boolean; busy: boolean; operation?: AdAction; error: string;
   onBegin: () => void; onStop: () => void;
-  onSave: (keys: string[]) => Promise<SavedChannel[] | null>;
+  /** The saved channels; a problem when the Page was saved and its Instagram account was not. */
+  onSave: (keys: string[]) => Promise<{ saved: SavedChannel[]; problem?: string } | null>;
   onLinkInstagram: (pageKey: string) => void;
   onSimulate: (scenario: SimulationScenario) => Promise<boolean>;
   onManual: () => void;
@@ -77,13 +80,17 @@ export function ConnectSheet({ platform, readiness, view, returnsToDraft, focusK
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saved, setSaved] = useState<SavedChannel[]>();
+  // Everything saved while the sheet is open, kept across «تحقّقي من الربط»: every ending returns it to the wizard.
+  const [kept, setKept] = useState<SavedChannel[]>([]);
+  const finished = kept.length ? kept : undefined;
   const phase = view?.phase;
   const assets = view?.phase === "ready" ? view.result.assets : undefined;
   const { groups, loose } = useMemo(() => groupChannels(assets ?? []), [assets]);
   const attempt = view && "record" in view ? view.record?.attemptId : undefined;
-  // A new result starts a new choice: the Page she came back for, else the only one offered.
+  // A new result starts a new choice: the Page she came back for, else the only one offered. A result she returns to
+  // after the app was closed counts as new too, so the first render chooses as well.
   const resultKey = `${attempt ?? ""}|${phase ?? ""}|${focusKey ?? ""}`;
-  const [seen, setSeen] = useState(resultKey);
+  const [seen, setSeen] = useState<string>();
   if (seen !== resultKey) {
     setSeen(resultKey);
     setSaved(undefined); setSaveError("");
@@ -101,7 +108,10 @@ export function ConnectSheet({ platform, readiness, view, returnsToDraft, focusK
     setSaving(true); setSaveError("");
     const result = await onSave(keys).catch((problem: Error) => { setSaveError(problem.message); return null; });
     setSaving(false);
-    if (result) setSaved(result);
+    if (!result) return;
+    setSaved(result.saved);
+    setKept((before) => [...before.filter((entry) => !result.saved.some((next) => next.key === entry.key)), ...result.saved]);
+    if (result.problem) setSaveError(result.problem);
   }
   async function openStore() {
     if (Platform.OS === "web") return;
@@ -113,20 +123,20 @@ export function ConnectSheet({ platform, readiness, view, returnsToDraft, focusK
   const bridge: { phase: ConsentPhase; label: string; detail?: string } | null =
     phase === "starting" ? { phase: "waiting", label: "عم نفتح موافقة Meta في تطبيق فيسبوك…" }
       : phase === "consent" ? { phase: "waiting", label: "وافقي من تطبيق فيسبوك",
-        detail: "إذا طلب فيسبوك تسجيل الدخول أولاً، سجّلي وكمّلي الطلب نفسه." + (returnsToDraft ? " مسودتكِ محفوظة بالخطوة نفسها." : "") }
+        detail: "إذا طلب فيسبوك تسجيل الدخول أولاً، سجّلي وكمّلي الطلب نفسه." + (draftSaved ? " مسودتكِ محفوظة بالخطوة نفسها." : "") }
         : phase === "verifying" ? { phase: "verifying", label: "عم نتأكد من موافقتكِ مع Meta…", detail: "الخادم بيتحقق من الرد قبل ما يعرض صفحاتكِ." }
-          : phase === "cancelled" ? { phase: "stopped", label: "ألغيتِ الموافقة", detail: returnsToDraft ? "ما تغيّر شي. مسودتكِ وقنواتكِ متل ما هي." : "ما تغيّر شي. قنواتكِ متل ما هي." }
+          : phase === "cancelled" ? { phase: "stopped", label: "ألغيتِ الموافقة", detail: draftSaved ? "ما تغيّر شي. مسودتكِ وقنواتكِ متل ما هي." : "ما تغيّر شي. قنواتكِ متل ما هي." }
             : !view && readiness === "ready" ? { phase: "ready", label: "موافقة وحدة لفيسبوك وإنستغرام",
               detail: "بنفتح تطبيق فيسبوك على شاشة Meta اللي بتعرض اسم NatureCare والصلاحيات المطلوبة." } : null;
 
   const finishTitle = returnsToDraft ? "ارجعي للمسودة" : "تمّ";
   const footer = <View style={styles.group}>
     {waiting ? <AdButton title="إلغاء الانتظار" mark="cancel" variant="ghost" testID="ads-connect-stop" onPress={onStop} />
-      : saved ? <AdButton title={finishTitle} mark={returnsToDraft ? "back" : "forward"} testID="ads-connect-finish" onPress={() => onFinish(saved)} />
+      : saved ? <AdButton title={finishTitle} mark={returnsToDraft ? "back" : "forward"} testID="ads-connect-finish" onPress={() => onFinish(finished)} />
         : phase === "ready" && (groups.length || loose.length) ? <>
           <AdButton title={chosenGroup?.instagram ? "احفظي الصفحة وإنستغرام" : chosenLoose ? "احفظي حساب إنستغرام" : "احفظي الصفحة"}
             mark="save" testID="ads-connect-save" loading={saving} disabled={!selected || saving} onPress={() => void save()} />
-          <AdButton title="رجوع بدون حفظ" mark="back" variant="ghost" disabled={saving} onPress={() => onFinish()} />
+          <AdButton title="رجوع بدون حفظ" mark="back" variant="ghost" disabled={saving} onPress={() => onFinish(finished)} />
         </>
           : phase === "cancelled" || phase === "failed" || phase === "expired" || phase === "ready" ? <>
             {readiness === "ready" && <AdButton title="جرّبي مرة ثانية" mark="retry" testID="ads-connect-retry" onPress={onBegin} />}
@@ -143,7 +153,7 @@ export function ConnectSheet({ platform, readiness, view, returnsToDraft, focusK
   </View>;
 
   return <Sheet title={platform === "facebook" ? "اربطي فيسبوك" : "اربطي إنستغرام"} busy={busy || saving} expanded={phase === "ready"}
-    onClose={() => onFinish(saved)} footer={footer}>
+    onClose={() => onFinish(finished)} footer={footer}>
     <View style={styles.group} testID={"ads-connect-sheet-" + platform}>
       {(readiness === "ready" || view) && <Stepper steps={steps} current={stepIndex} />}
       <AdScene key={(saved ? "saved" : phase ?? "intro") + (attempt ?? "")} direction={phase === "cancelled" ? "back" : "forward"} style={styles.group}>
@@ -162,8 +172,8 @@ export function ConnectSheet({ platform, readiness, view, returnsToDraft, focusK
         {saved && <Saved saved={saved} groups={groups} loose={loose} returnsToDraft={returnsToDraft} onLinkInstagram={onLinkInstagram} />}
 
         {view?.phase === "unavailable" && <Unavailable reason={view.reason} onStore={() => void openStore()} />}
-        {view?.phase === "failed" && <AdOutcome meaning="problem" label={view.error} detail={(returnsToDraft ? "مسودتكِ محفوظة. " : "") + "جرّبي مرة ثانية أو أضيفي الصفحة بالرابط."} />}
-        {view?.phase === "expired" && <AdOutcome meaning="problem" label="انتهت مهلة الربط" detail={"مرّ وقت طويل على الموافقة. أعيدي الربط" + (returnsToDraft ? "، ومسودتكِ محفوظة." : ".")} />}
+        {view?.phase === "failed" && <AdOutcome meaning="problem" label={view.error} detail={(draftSaved ? "مسودتكِ محفوظة. " : "") + "جرّبي مرة ثانية أو أضيفي الصفحة بالرابط."} />}
+        {view?.phase === "expired" && <AdOutcome meaning="problem" label="انتهت مهلة الربط" detail={"مرّ وقت طويل على الموافقة. أعيدي الربط" + (draftSaved ? "، ومسودتكِ محفوظة." : ".")} />}
         {saveError ? <AdOutcome meaning="problem" label={saveError} /> : null}
         {error && !view ? <AdOutcome meaning="problem" label={error} /> : null}
       </AdScene>

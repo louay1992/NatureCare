@@ -17,7 +17,7 @@ import { ConnectSheet, connectReadiness, simulationOutcome, type SavedChannel, t
 import { chosenIdentity, type ConnectOrigin } from "./connectFlow";
 import { linkMetaAssets, metaAvailability, recheckMetaPage, type MetaAvailability } from "./meta";
 import { facebookAppInstalled, metaAppBuilt } from "./metaApp";
-import { beginConnect, cancelConnect, clearConnect, connectRunning, resumeConnect, subscribeConnect, type ConnectView } from "./metaConnect";
+import { beginConnect, cancelConnect, clearConnect, closeConnect, connectRunning, resumeConnect, subscribeConnect, type ConnectView } from "./metaConnect";
 import { AdsDetails, AdMetrics, money, resultsCsv, shareText } from "./Details";
 import { AdsPageRequestSheet, AdsPages } from "./Pages";
 import { AdsWizard, type WizardApproval, type WizardIntent } from "./Wizard";
@@ -71,7 +71,8 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   const [connectResult, setConnectResult] = useState<SimulationScenario>();
   const [connectView, setConnectView] = useState<ConnectView | null>(null);
   const [availability, setAvailability] = useState<MetaAvailability>();
-  const [selectIdentity, setSelectIdentity] = useState<string>();
+  // The identity she connected from a wizard, for that wizard only (its route key).
+  const [selectIdentity, setSelectIdentity] = useState<{ key: string; pageId: string }>();
   const [checkingMetaPage, setCheckingMetaPage] = useState<string>();
   const busy = operation !== undefined;
   const [filter, setFilter] = useState<Filter>("all");
@@ -227,6 +228,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     if (guard.current) return;
     setError("");
     setConnectResult(undefined);
+    setSelectIdentity(undefined);
     setDirection(movement);
     move({ tab: next });
   }
@@ -240,6 +242,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     if (guard.current) return;
     setError("");
     setConnectResult(undefined);
+    setSelectIdentity(undefined);
     setDirection("forward");
     move({ compose: id, key: id ?? randomUUID() });
   }
@@ -270,21 +273,26 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     setPageSheet({ ...pageSheet, focusKey });
     void beginConnect({ owner, platform, origin, draftId: origin.kind === "compose" ? origin.draftId : null, focusKey });
   }
-  async function saveChannels(keys: string[]): Promise<SavedChannel[] | null> {
+  async function saveChannels(keys: string[]): Promise<{ saved: SavedChannel[]; problem?: string } | null> {
     const attemptId = connectView?.phase === "ready" ? connectView.record.attemptId : undefined;
     if (!attemptId) return null;
-    const saved = await linkMetaAssets(attemptId, keys);
-    void clearConnect(owner);
-    await refresh();
-    return saved;
+    try {
+      // A Page saved before its Instagram account failed comes back with the reason, and stays saved.
+      const { pages: saved, problem } = await linkMetaAssets(attemptId, keys);
+      void clearConnect(owner);
+      return { saved, problem };
+    } finally {
+      await refresh();
+    }
   }
   /** Every ending returns her where she started; from the wizard, the identity she just connected is chosen for her. */
   function closeSheet(saved?: SavedChannel[]) {
     if (pageSheet?.kind === "connect") {
-      if (connectRunning(owner)) void cancelConnect(owner);
-      void clearConnect(owner);
+      void closeConnect(owner);
       setConnectView(null);
-      if (saved?.length && pageSheet.origin.kind === "compose") setSelectIdentity(chosenIdentity(pageSheet.platform, saved));
+      const { origin } = pageSheet;
+      const pageId = saved?.length && origin.kind === "compose" ? chosenIdentity(pageSheet.platform, saved) : undefined;
+      if (pageId && origin.kind === "compose") setSelectIdentity({ key: origin.key, pageId });
     }
     setPageSheet(undefined);
     setError("");
@@ -354,7 +362,8 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   </View>;
   const pageOverlay = pageSheet?.kind === "connect" ? <ConnectSheet platform={pageSheet.platform}
     readiness={connectReadiness(availability, metaAppBuilt, metaAppBuilt && facebookAppInstalled())} view={connectView}
-    returnsToDraft={pageSheet.origin.kind === "compose"} focusKey={pageSheet.focusKey}
+    returnsToDraft={pageSheet.origin.kind === "compose"} draftSaved={pageSheet.origin.kind === "compose" && !!pageSheet.origin.draftId}
+    focusKey={pageSheet.focusKey}
     simulation={simulation} busy={busy} operation={operation} error={error}
     onBegin={() => beginFacebook()} onStop={() => void cancelConnect(owner)} onSave={saveChannels}
     onLinkInstagram={(pageKey) => beginFacebook(pageKey)}
@@ -371,7 +380,8 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
       {resultBanner}
       <AdsWizard owner={owner} campaign={draft} pages={pages} catalog={catalog} settings={workspace.settings} wallet={workspace.wallet}
         busy={busy} operation={operation} error={error} hidden={hidden} onSave={saveWizard} onDelete={deleteDraft}
-        onConnect={openConnect} select={selectIdentity} onClose={() => go(draft ? "campaigns" : "home", "back")} registerBack={registerWizardBack} />
+        onConnect={openConnect} select={selectIdentity && "key" in route && selectIdentity.key === route.key ? selectIdentity.pageId : undefined}
+        onSelected={() => setSelectIdentity(undefined)} onClose={() => go(draft ? "campaigns" : "home", "back")} registerBack={registerWizardBack} />
     </AdScene>
     {pageOverlay}
   </>;

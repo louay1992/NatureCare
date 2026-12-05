@@ -18,7 +18,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
  * no browser, no WebView and no fallback to either. The marketer sees NatureCare's name and the requested permissions
  * in the Facebook app; if Facebook asks her to sign in first, the app continues the same request after she signs in.
  * The user token comes back to JavaScript once and goes to the NatureCare server, which verifies it with Meta. The SDK's
- * own cache is cleared at once, so nothing stays on the phone.
+ * own cache is cleared at once, so nothing stays on the phone. While Facebook is open, the app id and Client Token are
+ * kept in private storage so a process Android ends meanwhile can be recreated (MetaLoginRestoreProvider).
  */
 class MarketerMetaLoginModule : Module() {
   private val callbackManager: CallbackManager = CallbackManager.Factory.create()
@@ -66,9 +67,11 @@ class MarketerMetaLoginModule : Module() {
         manager.setLoginBehavior(LoginBehavior.KATANA_ONLY)
         manager.logOut()
         pending = promise
+        PendingConsentStore.keep(context, request, System.currentTimeMillis())
         manager.logIn(activity, request.permissions)
       } catch (error: Exception) {
         pending = null
+        runCatching { PendingConsentStore.forget(context) }
         promise.resolve(MetaLoginOutcome.Failed(error.message ?: "Meta login failed").toMap())
       }
     }.runOnQueue(Queues.MAIN)
@@ -94,8 +97,9 @@ class MarketerMetaLoginModule : Module() {
   }
 
   private fun finish(outcome: MetaLoginOutcome) {
-    // The token is handed over once; the SDK's cached copy and profile are cleared now.
+    // The token is handed over once; the SDK's cached copy and profile are cleared now, and so is the open consent.
     runCatching { LoginManager.getInstance().logOut() }
+    runCatching { PendingConsentStore.forget(context) }
     val promise = pending ?: return
     pending = null
     promise.resolve(outcome.toMap())

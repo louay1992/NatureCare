@@ -78,7 +78,7 @@ function seed(campaign: AdCampaign | undefined, pages: AdPage[], objectives: AdO
 
 /** The wizard's inputs that change what Meta would run; a change after approval needs a new approval. */
 export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, busy, operation, error, hidden, onSave, onDelete,
-  onConnect, select, onClose, registerBack }: {
+  onConnect, select, onSelected, onClose, registerBack }: {
   owner: string; campaign?: AdCampaign; pages: AdPage[]; catalog: Catalog; settings?: AdsWorkspace["settings"];
   wallet?: AdsWorkspace["wallet"]; busy: boolean; operation?: AdAction; error: string; hidden: boolean;
   /** Saves the draft (auto: quietly). Returns the saved draft's id, or null when it failed. */
@@ -88,6 +88,8 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   onConnect: (platform: AdPlatform, context: { draftId: string | null; step: number }) => void;
   /** An identity she has just connected from here: chosen for her once it appears. */
   select?: string;
+  /** The connected identity was chosen; the parent forgets it, so no other draft receives it. */
+  onSelected?: () => void;
   onClose: () => void;
   registerBack: (handler: (() => boolean) | null) => void;
 }) {
@@ -117,6 +119,9 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   const alive = useRef(true);
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const saving = useRef<Promise<string | null> | null>(null);
+  // The draft's id as soon as a save returns it: a save queued behind one in flight must update that draft, not add one.
+  const draftRef = useRef<string | null>(campaign?.id ?? null);
+  const connecting = useRef(false);
   const tick = useFeedback();
   const steps = form.mode === "quick" ? quickSteps : advancedSteps;
   const last = steps.length - 1;
@@ -204,11 +209,12 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   async function persist(intent: WizardIntent, approval?: WizardApproval) {
     if (saving.current) await saving.current.catch(() => null);
     const snapshot = form;
-    const run = onSave(toPayload(snapshot), draftId, intent, approval);
+    const run = onSave(toPayload(snapshot), draftRef.current, intent, approval);
     saving.current = run;
     if (intent === "auto") setAutoState({ kind: "saving" });
     try {
       const id = await run;
+      if (id) draftRef.current = id;
       if (!alive.current) return id;
       if (id) {
         setDraftId(id);
@@ -369,8 +375,13 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
 
   // Connecting from here ----------------------------------------------------------------------------------------
   async function connect(target: AdPlatform) {
-    const id = dirty && savable ? (await persist("auto")) ?? draftId : draftId;
-    if (alive.current) onConnect(target, { draftId: id, step });
+    // A second tap while the draft is being saved waits for the first instead of saving it twice.
+    if (connecting.current) return;
+    connecting.current = true;
+    try {
+      const id = dirty && savable ? (await persist("auto")) ?? draftRef.current : draftRef.current;
+      if (alive.current) onConnect(target, { draftId: id, step });
+    } finally { connecting.current = false; }
   }
   // The identity she just connected is chosen once it appears in her list (adjusting state while rendering, not in an effect).
   const [appliedSelect, setAppliedSelect] = useState<string>();
@@ -381,6 +392,8 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
       if (form.page_id !== select) { setPlatform(connected.platform); choosePage(connected); }
     }
   }
+  const chosen = useEffectEvent(() => onSelected?.());
+  useEffect(() => { if (appliedSelect) chosen(); }, [appliedSelect]);
 
   // Sections -----------------------------------------------------------------------------------------------------
   const disabled = busy || uploading || !!sending;

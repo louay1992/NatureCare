@@ -30,6 +30,9 @@ for (const name of ["com.google.android.gms.permission.AD_ID", "android.permissi
 for (const flag of ["com.facebook.sdk.AutoInitEnabled", "com.facebook.sdk.AutoLogAppEventsEnabled", "com.facebook.sdk.AdvertiserIDCollectionEnabled"]) {
   if (!new RegExp(`android:name="${flag.replace(/\./g, "\\.")}"\\s+android:value="false"`).test(xml)) problems.push(flag + " is not false");
 }
+const restore = xml.match(/<provider\b[^>]*android:name="net\.naturecare\.marketer\.metalogin\.MetaLoginRestoreProvider"[^>]*>/);
+if (!restore) problems.push("MetaLoginRestoreProvider, which lets a recreated app receive the Facebook app's answer, is missing");
+else if (!/android:exported="false"/.test(restore[0])) problems.push("MetaLoginRestoreProvider must not be exported");
 if (has(/android:name="com\.facebook\.sdk\.(ApplicationId|ClientToken)"/)) problems.push("the Meta app id or client token is baked into the manifest; the server sends them per attempt");
 
 if (problems.length) {

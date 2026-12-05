@@ -160,6 +160,24 @@ test("one confirmation saves a Page and its linked Instagram account, each verif
   assert.deepEqual(attached, [`${page.key}:true`, `${instagram.key}:false`]);
 });
 
+test("when the Instagram account cannot be saved after its Page, the Page stays saved and the reply names the account", async () => {
+  const handler = appHandler(async (name, args) => {
+    if (name === "ads_meta_candidate") return [page, instagram].find(asset => asset.key === args.p_asset_key) ?? null;
+    if (name === "ads_meta_attach") {
+      // For example the account is already verified for another member, or its grant was withdrawn meanwhile.
+      if (args.p_asset_key === instagram.key) throw Error("ADS_META_STATE");
+      return { pageId: "10000000-0000-4000-8000-000000000005", status: "pending" };
+    }
+    throw Error(name);
+  });
+  const reply = await handler(post({ action: "connect", attemptId, keys: [page.key, instagram.key] }));
+  assert.equal(reply.status, 409);
+  const body = await reply.json();
+  assert.deepEqual(body.pages, [{ key: page.key, pageId: "10000000-0000-4000-8000-000000000005", status: "pending" }]);
+  assert.match(body.error, /حُفظت الصفحة/);
+  assert.match(body.error, /@naturecare/);
+});
+
 test("an Instagram account is saved with a Page only when Meta linked it to that Page", async () => {
   const attached: string[] = [];
   const handler = appHandler(async (name, args) => {

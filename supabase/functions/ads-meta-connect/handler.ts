@@ -53,6 +53,8 @@ const accountCheckError = "تعذّر التحقق من حساب الإعلان 
 const draftError = "المسودة ما عادت متاحة. ارجعي لحملاتكِ وافتحيها من جديد.";
 const tokenError = "ما قدرنا نتأكد من موافقة فيسبوك. أعيدي الربط من تطبيق فيسبوك.";
 const pairError = "حساب إنستغرام هذا غير مرتبط بالصفحة المختارة في Meta.";
+const pairPartError = (name: string) =>
+  `حُفظت الصفحة، وتعذّر حفظ حساب إنستغرام${name ? ` «${name}»` : ""}. قد يكون مرتبطاً بحساب آخر أو سُحبت صلاحيته في Meta.`;
 type Reply = (body: Data, status?: number) => Response;
 
 const securityHeaders = {
@@ -395,9 +397,17 @@ export function adsMetaConnectHandler(deps: Dependencies) {
       const pages: Data[] = [];
       for (const candidate of candidates) {
         const asset = identity(candidate)!;
-        const saved = pageResult(await deps.rpc("ads_meta_attach", {
-          ...args, p_asset_key: candidate.key, p_company_verified: await companyMayAdvertise(asset),
-        }));
+        let saved: ReturnType<typeof pageResult>;
+        try {
+          saved = pageResult(await deps.rpc("ads_meta_attach", {
+            ...args, p_asset_key: candidate.key, p_company_verified: await companyMayAdvertise(asset),
+          }));
+        } catch (problem) {
+          // The Page is saved in its own step. When its Instagram account then fails (already verified for another
+          // member, or the grant was withdrawn meanwhile), the Page stays saved and the reply names the account.
+          if (!pages.length) throw problem;
+          return reply({ error: pairPartError(typeof candidate.name === "string" ? candidate.name.slice(0, 80) : ""), pages }, 409);
+        }
         if (!saved) return reply({ error: requestError, pages }, 409);
         pages.push({ key: candidate.key, ...saved });
       }

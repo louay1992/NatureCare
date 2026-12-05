@@ -18,15 +18,23 @@ export type MetaAppStart = { attemptId: string; appId: string; clientToken: stri
 const endpoint = "ads-meta-connect";
 export const metaUnavailable = "تعذّر الربط مع Meta. جرّبي مرة ثانية أو أضيفي الصفحة بالرابط.";
 
+/** A refused call, with the function's Arabic message and the rest of its answer (what it still did). */
+export class MetaRefusal extends Error {
+  answer: Record<string, unknown>;
+  constructor(message: string, answer: Record<string, unknown>) {
+    super(message);
+    this.answer = answer;
+  }
+}
+
 async function request<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   const { data, error } = await client.functions.invoke<T>(endpoint, { body, signal, timeout: 20_000 });
   if (error || !data) {
     // The function answers with an Arabic message the marketer can act on (for example a draft that is gone).
     const context = (error as { context?: Response } | null)?.context;
-    const message = context && typeof context.json === "function"
-      ? await context.clone().json().then((value: { error?: unknown }) => typeof value?.error === "string" ? value.error : "").catch(() => "")
-      : "";
-    throw new Error(message || metaUnavailable);
+    const answer: unknown = context && typeof context.json === "function" ? await context.clone().json().catch(() => null) : null;
+    const value = answer && typeof answer === "object" && !Array.isArray(answer) ? answer as Record<string, unknown> : {};
+    throw new MetaRefusal(typeof value.error === "string" && value.error ? value.error : metaUnavailable, value);
   }
   return data;
 }
@@ -58,10 +66,20 @@ export async function metaStatus(attemptId: string): Promise<MetaStatus> {
 }
 
 /** Saves a Page alone, or a Page with the Instagram account linked to it, from one confirmation. */
-export async function linkMetaAssets(attemptId: string, keys: string[]): Promise<(MetaLink & { key: string })[]> {
-  const reply = await request<{ pages?: (MetaLink & { key: string })[] }>({ action: "connect", attemptId, keys });
-  if (!Array.isArray(reply.pages) || reply.pages.length !== keys.length) throw new Error(metaUnavailable);
-  return reply.pages;
+export async function linkMetaAssets(attemptId: string, keys: string[]): Promise<{ pages: (MetaLink & { key: string })[]; problem?: string }> {
+  const saved = (pages: unknown): pages is (MetaLink & { key: string })[] => Array.isArray(pages) && pages.every((page) =>
+    page && typeof page === "object" && keys.includes(page.key) && typeof page.pageId === "string" && typeof page.status === "string");
+  let reply: { pages?: unknown };
+  try {
+    reply = await request<{ pages?: unknown }>({ action: "connect", attemptId, keys });
+  } catch (problem) {
+    // The Page was saved and its Instagram account was not: the Page stays, with the reason for the account.
+    const pages = problem instanceof MetaRefusal ? problem.answer.pages : undefined;
+    if (saved(pages) && pages.length > 0 && pages.length < keys.length) return { pages, problem: (problem as Error).message };
+    throw problem;
+  }
+  if (!saved(reply.pages) || reply.pages.length !== keys.length) throw new Error(metaUnavailable);
+  return { pages: reply.pages };
 }
 
 export function recheckMetaPage(pageId: string): Promise<MetaLink & { companyVerified?: boolean }> {

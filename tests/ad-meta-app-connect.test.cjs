@@ -40,6 +40,21 @@ test('an app-switch attempt is bound to the member and to her own draft only', a
   }
 });
 
+test('a campaign returned for changes can bind an app-switch attempt; a sent one cannot', async () => {
+  const c = await setup('adsmetaapp9');
+  try {
+    const returned = await c.draft(c.mira);
+    await c.raw("update naturecare_private.ads_campaigns set status = 'changes_needed' where id = $1", [returned]);
+    const { draftId } = await c.service('select ads_meta_app_begin($1,$2,$3)', [c.mira, state('returned'), returned]);
+    assert.equal(draftId, returned);
+    const sent = await c.draft(c.rana);
+    await c.raw("update naturecare_private.ads_campaigns set status = 'submitted' where id = $1", [sent]);
+    await assert.rejects(c.service('select ads_meta_app_begin($1,$2,$3)', [c.rana, state('sent'), sent]), /المسودة غير متاحة/);
+  } finally {
+    await c.db.close();
+  }
+});
+
 test('only the member who opened an app-switch attempt can claim it, and only once', async () => {
   const c = await setup('adsmetaapp2');
   try {
