@@ -85,3 +85,6 @@ export { Timeline } from "./Timeline";
 export type { TimelineStep } from "./Timeline";
 export { PartsBar } from "./PartsBar";
 export type { AmountPart } from "./PartsBar";
+// Ads funding (5 December 2026): a daily budget chosen on a track, paired with the app's own amount field.
+export { RangeSlider } from "./RangeSlider";
+export type { RangeSliderProps } from "./RangeSlider";

@@ -49,7 +49,7 @@ test('ad funding protects delegated identity and shares the established financia
       assert.equal(await count('select count(*) n from naturecare_private.ads_pages'), 1);
       await assert.rejects(member('request_page', null, { ...pageInput, label: 'اسم جديد' }, pageId), /معرّف العملية/);
       await assert.rejects(member('page_confirm', pageId, {}, key(), 'Rana'), /غير موجودة/);
-      await assert.rejects(member('save_draft', null, input, campaignId), /المفوّضة/);
+      await assert.rejects(member('save_draft', null, input, campaignId, 'Rana'), /المفوّضة/);
       assert.equal(page(await admin('page_awaiting_meta', pageId, { note: 'أُرسل التفويض', approval_url: 'https://business.facebook.com/settings/requests' })).status, 'awaiting_meta');
       assert.equal(page(await member('page_confirm', pageId)).status, 'verification');
       assert.equal(page(await admin('page_verify', pageId, { label: 'Mira Ads', meta_page_id: '182837291', note: evidence })).status, 'verified');

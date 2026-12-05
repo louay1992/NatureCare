@@ -1,6 +1,7 @@
 // The exported app and the console controller share a fresh database. Meta
-// approvals, identities and receipts are synthetic. Optional Meta Connect
-// coverage intercepts the Edge requests and authorization popup locally.
+// approvals, identities and receipts are synthetic. REVIEW_ADS_INSTANT=1 runs the
+// instant request journey against the simulated provider: connection outcomes,
+// the post list, the live money card and one submit that holds the cap.
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -37,6 +38,10 @@ async function createAdReview() {
       if (name === "ads_admin_workspace" || name === "ads_member_workspace") {
         return market.call(role, name === "ads_admin_workspace" ? "select public.ads_admin_workspace()" : "select public.ads_member_workspace()");
       }
+      if (name === "ads_member_price") return market.call(role, "select public.ads_member_price($1::jsonb)", [JSON.stringify(args.p_payload ?? {})]);
+      if (name === "ads_member_posts") {
+        return market.call(role, "select public.ads_member_posts($1::uuid,$2,$3)", [args.p_page, args.p_offset ?? 0, args.p_limit ?? 12]);
+      }
       if (name === "ads_admin_action" || name === "ads_member_action") {
         const sql = name === "ads_admin_action"
           ? "select public.ads_admin_action($1,$2::uuid,$3::jsonb,$4::uuid)"
@@ -70,7 +75,7 @@ async function createAdReview() {
     async close() { await tail; await db.close(); },
     async route(r, u, respond) {
       if (await metaConnect.route(r, u, respond)) return true;
-      const match = u.pathname.match(/\/rpc\/(ads_member_workspace|ads_member_action)$/);
+      const match = u.pathname.match(/\/rpc\/(ads_member_workspace|ads_member_action|ads_member_price|ads_member_posts)$/);
       if (!match) return plus.route(r, u, respond);
       try {
         const args = r.request().postDataJSON() ?? {};
@@ -204,6 +209,10 @@ async function runAdReview({ page, shot, fixture, out }) {
     await ui(key).waitFor();
   }
   await shot("01-ads-home");
+  if (process.env.REVIEW_ADS_INSTANT === "1") {
+    await runInstantReview({ page, shot, ui, button, admin, getWorkspace, waitForWorkspace, openPlus, openAds, insideViewport, fixture, out });
+    return;
+  }
   if (fixture.metaConnect.available) {
     await runMetaConnectReview({ page, shot, fixture: fixture.metaConnect, getWorkspace });
     return;
@@ -266,13 +275,15 @@ async function runAdReview({ page, shot, fixture, out }) {
     await ui(`identity-${delegated.id}`).click();
     await shot("02-ads-composer-identity");
     await ui("title").fill("عرض سيروم العناية");
+    await ui("creative-post").click();
     await ui("creative-url").fill("https://www.facebook.com/layla.care.example/posts/95111");
     await ui("next").click();
-    await ui("region").fill("دمشق");
+    await ui("objective-traffic").click();
     await ui("destination").fill("https://m.me/layla.care.example");
     await ui("next").click();
+    await ui("region").fill("دمشق");
     await ui("budget").fill(String(approvedBudget));
-    await ui("duration").fill("3");
+    await ui("days-3").click();
     await insideViewport(ui("submit"), page, "composer submit with a focused field");
     await shot("02-ads-composer-budget");
     await ui("save").click();
@@ -372,6 +383,154 @@ async function runAdReview({ page, shot, fixture, out }) {
   } finally {
     await consolePage.close();
   }
+}
+
+// The instant journey: the simulated provider connects an identity with an explicit outcome, the wizard promotes one of
+// its posts, the server prices the request live, and one submit sends it with the approved cap and holds it once. A
+// second request on an identity still being checked keeps the approval and is held when the identity becomes ready.
+async function runInstantReview({ page, shot, ui, button, admin, getWorkspace, waitForWorkspace, openPlus, openAds, insideViewport, fixture, out }) {
+  await admin("update_settings", { enabled: true, min_budget: 10000, max_budget: 5000000, max_duration_days: 14, fee_rate: "0.2", tax_rate: "0",
+    fx_rate: "10000", provider_currency: "USD", min_daily_budget: "1", simulation: true, objectives: ["messages", "traffic", "reach", "engagement"] });
+  const reopen = async () => {
+    await page.reload();
+    await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
+    await openPlus();
+    await openAds();
+  };
+  await reopen();
+  await ui("tab-pages").click();
+  await ui("connect-facebook").click();
+  await ui("connect-sheet-facebook").waitFor();
+  const windows = page.context().pages().length;
+  await ui("open-official-app").click();
+  await page.getByText("ما قدرنا نفتح تطبيق فيسبوك", { exact: false }).first().waitFor();
+  assert.equal(page.context().pages().length, windows, "the connect button opens no browser window or tab");
+  await ui("simulate-ready").click();
+  await shot("10-ads-connect-sheet");
+  await ui("simulate-run").click();
+  await ui("connect-result").waitFor();
+  const ready = (await waitForWorkspace(w => w.pages?.some(p => p.status === "verified" && p.simulated))).pages.find(p => p.simulated);
+  await shot("11-ads-connected-simulated");
+
+  await ui("tab-home").click();
+  await ui("create").click();
+  await ui("tour-offer").click();
+  await ui("tour").waitFor();
+  await shot("12-ads-tour");
+  for (let i = 0; i < 5; i++) await ui("tour-next").click();
+  await ui("tour").waitFor({ state: "hidden" });
+  assert.equal((await getWorkspace()).wallet.reserved, 0, "the tour stops before any financial action");
+  await button("الخطوة السابقة").click();
+  await button("الخطوة السابقة").click();
+  await ui("posts").waitFor();
+  const posts = await page.locator('[data-testid^="ads-promote-"]').all();
+  assert.ok(posts.length >= 3, "the identity's eligible posts are listed");
+  await posts[0].click();
+  await shot("13-ads-wizard-post");
+  const drafted = await waitForWorkspace(w => w.campaigns?.some(c => c.status === "draft" && c.post));
+  const draftId = drafted.campaigns.find(c => c.status === "draft").id;
+  await ui("next").click();
+  await ui("objective-messages").waitFor();
+  await shot("14-ads-wizard-objective");
+  await ui("next").click();
+  await ui("region-دمشق").click();
+  await ui("budget").fill("5");
+  await ui("days-3").click();
+  await ui("adjust-budget").waitFor();
+  await ui("money").scrollIntoViewIfNeeded();
+  await shot("15-ads-wizard-shortfall");
+  assert.equal(await ui("submit").isDisabled(), true, "a shortfall blocks the submit");
+  await ui("budget").fill("2");
+  await page.getByText("72,000 ل.س", { exact: true }).first().waitFor();
+  await insideViewport(ui("submit"), page, "instant submit");
+  await shot("16-ads-wizard-ready");
+  await ui("submit").click();
+  const funded = await waitForWorkspace(w => w.campaigns?.find(c => c.id === draftId)?.status === "funded");
+  const first = funded.campaigns.find(c => c.id === draftId);
+  assert.equal(first.quote.auto, true);
+  assert.equal(Number(first.quote.approved_total), 72000);
+  assert.equal(Number(funded.wallet.reserved), 72000);
+  assert.equal(Number(funded.wallet.available), 78000);
+  await ui("details").waitFor();
+  await shot("17-ads-submitted-held");
+
+  // A second identity still being checked: the approval is kept and the hold waits for the server's check.
+  await button("رجوع").click();
+  await ui("tab-pages").click();
+  await ui("connect-instagram").click();
+  await ui("simulate-checking").click();
+  await ui("simulate-run").click();
+  const checking = (await waitForWorkspace(w => w.pages?.some(p => p.status === "verification" && p.simulated))).pages
+    .find(p => p.status === "verification" && p.simulated);
+  // This one runs in the advanced mode: objective and identity, audience and placements, budget, then the post.
+  await ui("tab-home").click();
+  await ui("create").click();
+  await ui("mode-advanced").click();
+  await ui("objective-reach").click();
+  await ui("wizard-instagram").click();
+  await ui("identity-" + checking.id).click();
+  await shot("18a-ads-advanced-objective");
+  await ui("next").click();
+  await ui("region-حلب").click();
+  await ui("placement-instagram_feed").click();
+  await ui("next").click();
+  await ui("budget").fill("2");
+  await ui("days-3").click();
+  await ui("money").getByText("72,000", { exact: false }).first().waitFor();
+  await ui("next").click();
+  await page.locator('[data-testid^="ads-promote-"]').first().click();
+  await page.getByText("الحجز بعد اكتمال التفويض", { exact: false }).first().waitFor();
+  await page.getByText("72,000 ل.س", { exact: true }).first().waitFor();
+  await shot("18b-ads-advanced-review");
+  await ui("submit").click();
+  const waiting = await waitForWorkspace(w => w.campaigns?.some(c => c.page_id === checking.id && c.hold_pending));
+  assert.equal(Number(waiting.wallet.reserved), 72000, "nothing is held before the identity is ready");
+  await ui("details").waitFor();
+  await shot("18-ads-awaiting-authorization");
+  // The console shows the kept approval in its own queue and edits the pricing policy.
+  const desktop = await openConsole(page.context(), fixture);
+  try {
+    const desk = desktop.page;
+    await desk.locator("[data-ads-tab=campaigns]").click();
+    await desk.locator("[data-ads-filter] select[name=filter]").selectOption("hold_pending");
+    await desk.locator("[data-ads-filter] button[type=submit]").click();
+    await desk.getByText("بانتظار التفويض · الموافقة محفوظة", { exact: true }).first().waitFor();
+    assert.equal(await desk.locator(".ads-rows .ads-row").count(), 1);
+    await desk.screenshot({ path: path.join(out, "20-ads-console-awaiting-authorization.png"), fullPage: true });
+    await desk.locator(`[data-ads-action=campaign][data-ads-id="${waiting.campaigns.find(c => c.hold_pending).id}"]`).click();
+    await desk.getByText("موافقة محفوظة · الحجز بعد اكتمال التفويض", { exact: true }).waitFor();
+    assert.equal(await desk.locator("dialog[data-ads-dialog][open] [data-ads-action=quote]").count(), 0, "no manual quote over a kept approval");
+    await desk.screenshot({ path: path.join(out, "21-ads-console-approval.png"), fullPage: true });
+    await desk.locator("dialog[data-ads-dialog][open] [data-ads-action=close]").click();
+    await desk.locator("[data-ads-tab=settings]").click();
+    await desk.getByText("1 USD = 10,000 ل.س", { exact: false }).first().waitFor();
+    await desk.locator("[data-ads-action=edit-settings]").click();
+    const form = desk.locator("dialog[data-ads-dialog][open] form[data-ads-command]");
+    await form.locator('[name="fee_percent"]').fill("15");
+    await form.locator('input[name="objective"][value="leads"]').check();
+    await desk.screenshot({ path: path.join(out, "22-ads-console-pricing-settings.png"), fullPage: true });
+    await form.locator('button[type="submit"]').click();
+    await form.waitFor({ state: "hidden" });
+    const policy = (await getWorkspace()).settings;
+    assert.equal(Number(policy.pricing.fee_rate), 0.15);
+    assert.ok(policy.objectives.includes("leads"));
+    assert.equal(Number(policy.pricing.fx_rate), 10000);
+    assert.deepEqual(desktop.errors, []);
+    await admin("update_settings", { fee_rate: "0.2", tax_rate: "0" });
+  } finally {
+    await desktop.page.close();
+  }
+  await page.bringToFront();
+  await admin("page_verify", { meta_page_id: "99" + "123456789012", label: checking.label, note: "محاكاة: اكتمل التحقق من الصلاحية" }, checking.id);
+  const resumed = await getWorkspace();
+  const second = resumed.campaigns.find(c => c.page_id === checking.id);
+  assert.equal(second.status, "funded");
+  assert.equal(Number(resumed.wallet.reserved), 144000, "the kept approval is held once after authorization");
+  assert.ok(ready.id);
+  await reopen();
+  await ui("tab-campaigns").click();
+  await ui("filter-active").click();
+  await shot("19-ads-campaigns-active");
 }
 
 module.exports = { createAdReview, runAdReview };

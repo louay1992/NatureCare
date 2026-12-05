@@ -33,7 +33,11 @@ const EVENTS = {
   pause_confirm: 'تأكد الإيقاف المؤقت', paused: 'تأكد الإيقاف المؤقت', stop_confirm: 'تأكد انتهاء العرض',
   stopped: 'تأكد انتهاء العرض', report: 'أضيف تقرير', settle: 'اعتمدت التسوية', settled: 'اعتمدت التسوية',
   cancelled: 'أُلغي الطلب', support: 'استفسار المسوّقة', support_request: 'استفسار المسوّقة', support_reply: 'رد الإدارة',
+  draft_saved: 'حُفظت المسودة', submitted_funded: 'أُرسل الطلب وحُجز السقف الموافق عليه',
+  submitted_awaiting_authorization: 'أُرسل الطلب والحجز بعد اكتمال التفويض', funded_after_authorization: 'حُجز السقف بعد اكتمال التفويض',
+  approval_returned: 'أُعيد الطلب لتغيّر الشروط أو التفويض',
 };
+const OBJECTIVES = [['messages', 'رسائل'], ['traffic', 'زيارات'], ['reach', 'وصول'], ['engagement', 'تفاعل'], ['leads', 'عملاء محتملون'], ['sales', 'مبيعات']];
 const PAGE_ICONS = { pending: 'clock-counter-clockwise', awaiting_meta: 'clock-counter-clockwise',
   verification: 'eye', verified: 'check-circle', rejected: 'warning-circle', revoked: 'warning-circle' };
 const BADGE_ICONS = { gray: 'file-text', amber: 'clock-counter-clockwise', blue: 'eye', green: 'check-circle', red: 'warning-circle' };
@@ -64,8 +68,11 @@ const SUPPORT_EVENTS = new Set(['support', 'support_request', 'support_reply']);
 const list = (value) => Array.isArray(value) ? value : [];
 const platform = (key) => ({ facebook: 'فيسبوك', instagram: 'إنستغرام' }[key] || '—');
 const objective = (key) => ({ messages: 'استفسارات ورسائل', visits: 'زيارات صفحة العرض', sales: 'طلبات ومبيعات', reach: 'وصول',
-  engagement: 'تفاعل', traffic: 'زيارات صفحة العرض', awareness: 'وعي بالمنتج', conversions: 'تحويلات' }[key] || key || '—');
+  engagement: 'تفاعل', traffic: 'زيارات صفحة العرض', awareness: 'وعي بالمنتج', conversions: 'تحويلات', leads: 'عملاء محتملون' }[key] || key || '—');
 const stage = (value, states) => badge(...(states[value] || ['غير متاح', 'gray']));
+// A request sent with the owner's approval of the cap that waits for its identity: held once when the identity is ready.
+const campaignStage = (c) => c.hold_pending ? badge('بانتظار التفويض · الموافقة محفوظة', 'amber') : stage(c.status, CAMPAIGN_STATES);
+const percentOf = (rate) => rate == null ? null : `${N(Math.round(Number(rate) * 10000) / 100)}٪`;
 const dateOrNone = (value) => value ? date(value) : '—';
 const displayed = (value) => value == null || value === '' ? '—' : value;
 const currency = (data, campaign) => campaign?.quote?.wallet_currency || data.settings.currency || 'ل.س';
@@ -97,7 +104,8 @@ function linkField(label, title, value) {
 }
 
 function summary(data) {
-  const review = data.campaigns.filter((c) => c.status === 'submitted').length +
+  const waiting = data.campaigns.filter((c) => c.hold_pending).length;
+  const review = data.campaigns.filter((c) => c.status === 'submitted' && !c.hold_pending).length +
     data.pages.filter((p) => ['pending', 'verification'].includes(p.status)).length;
   const live = data.campaigns.filter((c) => ['active', 'pause_requested'].includes(c.status)).length;
   const amounts = new Map();
@@ -109,7 +117,7 @@ function summary(data) {
   const held = [...amounts].map(([label, amount]) => M(amount, label)).join(' · ') || M(0, currency(data));
   const closed = data.campaigns.filter((c) => c.status === 'settled').length;
   return [
-    ['بانتظار المراجعة', N(review), 'طلب حملة أو تفويض', 'eye'],
+    ['بانتظار المراجعة', N(review), waiting ? `طلب حملة أو تفويض · ${N(waiting)} بانتظار التفويض` : 'طلب حملة أو تفويض', 'eye'],
     ['نشطة لدى Meta', N(live), 'حملة جارية أو تنتظر تأكيد إيقاف', 'target'],
     ['إجمالي المحجوز', held, 'للحملات قيد المعالجة', 'wallet'],
     ['حملات مسوّاة', N(closed), 'أُغلق حجزها بعد المطابقة', 'check-circle'],
@@ -133,7 +141,7 @@ function campaignRow(c, data) {
     <div class="ads-row-copy"><h3>${E(c.title || 'حملة إعلانية')}</h3>
       <p>${E([c.owner_name, p.label || '', platform(p.platform || c.platform)].filter(Boolean).join(' · '))}</p>
       <small>${E(dateOrNone(c.updated_at || c.created_at))}</small>
-    </div><div class="ads-row-status">${stage(c.status, CAMPAIGN_STATES)}${funding ? `<strong>${E(funding)}</strong>` : ''}</div>
+    </div><div class="ads-row-status">${campaignStage(c)}${funding ? `<strong>${E(funding)}</strong>` : ''}</div>
     ${act('التفاصيل', 'campaign', { id: c.id, attrs: `aria-label="تفاصيل ${E(c.title || 'الحملة')}"` })}</article>`;
 }
 function pageRow(page) {
@@ -156,7 +164,7 @@ function selectedRows(data, tab, query, filterValue) {
     const page = relatedPage(data, c);
     if (tab === 'settlement' && !HELD.has(c.status) && !c.receipt && !c.report) return false;
     if (tab === 'support' && !supportEvents(c).length) return false;
-    return (!filterValue || c.status === filterValue) &&
+    return (!filterValue || (filterValue === 'hold_pending' ? c.hold_pending : c.status === filterValue)) &&
       matches(query, c.title, c.owner_name, c.meta_campaign_id, c.id, page.label, platform(page.platform));
   });
 }
@@ -177,7 +185,7 @@ function queue(data, tab, query, currentFilter) {
       <form class="ads-filter" data-ads-filter><label class="field"><span>بحث</span><input type="search" name="query"
         autocomplete="off" placeholder="الاسم أو رقم المرجع" value="${E(query)}"></label>
       <label class="field"><span>الحالة</span><select name="filter"><option value="">كل الحالات</option>
-      ${Object.entries(states).map(([v, [name]]) => `<option value="${v}"${v === currentFilter ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
+      ${Object.entries(isPages ? states : { ...states, hold_pending: ['بانتظار التفويض'] }).map(([v, [name]]) => `<option value="${v}"${v === currentFilter ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
       <button type="submit" class="button secondary">${icon('magnifying-glass')} تطبيق التصفية</button></form></div>
     <div class="ads-rows">${rows.length ? rows.map((row) => isPages ? pageRow(row) : campaignRow(row, data)).join('')
       : empty(filtering ? 'ما في نتائج لهالتصفية' : emptyLabel, filtering ? 'بدّل البحث أو اعرض كل الحالات.' : cue)}</div>
@@ -235,6 +243,14 @@ function settingsPanel(data, accounts) {
       ${textField('الميزانية الدنيا', moneyOrNone(s.min_budget, currency(data)))}
       ${textField('الميزانية العليا', moneyOrNone(s.max_budget, currency(data)))}
       ${textField('المدة القصوى', s.max_duration_days == null ? null : `${N(s.max_duration_days)} يوم`)}
+      ${textField('التسعير الفوري', s.pricing?.available ? 'مفعّل' : s.pricing?.reason || 'غير مفعّل')}
+      ${textField('رسوم الخدمة', percentOf(s.pricing?.fee_rate))}
+      ${textField('الضريبة', percentOf(s.pricing?.tax_rate))}
+      ${textField('سعر الصرف المثبت', s.pricing?.fx_rate == null ? null : `1 ${s.pricing.provider_currency} = ${N(s.pricing.fx_rate)} ${currency(data)}`)}
+      ${textField('أقل ميزانية يومية', s.pricing?.min_daily_budget == null ? null : `${N(s.pricing.min_daily_budget)} ${s.pricing.provider_currency}`)}
+      ${textField('صلاحية الملخص', s.pricing?.quote_minutes == null ? null : `${N(s.pricing.quote_minutes)} دقيقة`)}
+      ${textField('الأهداف المتاحة', list(s.objectives).map((key) => OBJECTIVES.find(([k]) => k === key)?.[1] || key).join('، '))}
+      ${textField('المزوّد التجريبي', s.simulation ? 'مفعّل (معاينة فقط)' : 'متوقف')}
     </dl>${canEdit ? act('تعديل سياسة التمويل', 'edit-settings', { style: 'primary', symbol: 'sliders-horizontal' })
       : '<p class="muted">تعديل السياسة متاح لمالك النظام.</p>'}</div></section>`;
 }
@@ -265,7 +281,7 @@ function pageDetail(page, data) {
 function campaignActions(c, data) {
   const s = c.status;
   const actions = [];
-  if (data.can_operate && data.enabled && ['submitted', 'quoted'].includes(s)) {
+  if (data.can_operate && data.enabled && ['submitted', 'quoted'].includes(s) && !c.hold_pending) {
     actions.push(['quote', s === 'quoted' ? 'استبدال عرض السعر' : 'إصدار عرض السعر', 'primary']);
   }
   if (data.can_operate && ['submitted', 'quoted'].includes(s)) actions.push(['request_changes', 'طلب تعديل', 'secondary']);
@@ -304,7 +320,7 @@ function campaignDetail(c, data, view) {
   const eventList = history.length ? `<ol class="ads-events">${history.map((event) =>
     `<li><strong>${E(EVENTS[event.kind] || 'تحديث الحملة')}</strong><time>${E(dateOrNone(event.created_at))}</time>
     ${event.note ? `<p>${E(event.note)}</p>` : ''}</li>`).join('')}</ol>` : '';
-  const state = stage(c.status, CAMPAIGN_STATES);
+  const state = campaignStage(c);
   if (view === 'support') {
     return state + detailBlock('مراسلات الحملة', eventList) +
       (data.can_operate ? actionsMarkup([['support_reply', 'ردّ على الاستفسار', 'primary']], c.id) : '');
@@ -322,7 +338,16 @@ function campaignDetail(c, data, view) {
     longField('الجمهور', c.audience), linkField('وجهة الإعلان', 'فتح الوجهة', c.destination),
     creativeField(c), textField('مرجع حملة Meta', c.meta_campaign_id),
     longField('العنوان الإعلاني', c.headline), longField('نص الإعلان', c.body),
+    ...(c.provider_budget != null ? [textField('ميزانية Meta', `${c.budget_type === 'daily' ? 'يومية' : 'إجمالية'} · ${N(c.provider_budget)}`)] : []),
+    ...(c.post ? [longField('المنشور المروّج', `${c.post.caption || ''}${c.post.simulated ? ' (تجريبي)' : ''}`)] : []),
+    ...(c.objective_details?.message_destination ? [textField('وجهة الرسائل', { messenger: 'ماسنجر', whatsapp: 'واتساب', instagram_direct: 'رسائل إنستغرام' }[c.objective_details.message_destination])] : []),
+    ...(c.objective_details?.welcome_message ? [longField('رسالة الترحيب', c.objective_details.welcome_message)] : []),
   ]);
+  const approval = c.approval ? detailBlock(c.hold_pending ? 'موافقة محفوظة · الحجز بعد اكتمال التفويض' : 'موافقة صاحبة الطلب على السقف', details([
+    textField('السقف الموافق عليه', amount(c.approval.approved_total)), textField('وقت الموافقة', dateOrNone(c.approval.approved_at)),
+    textField('نسخة التسعير', c.approval.pricing_version), textField('سعر الصرف', c.approval.fx_rate),
+    textField('عملة Meta', c.approval.provider_currency), textField('بصمة الحقول', c.approval.fields),
+  ])) : '';
   const quote = q ? detailBlock(`عرض السعر · نسخة ${N(q.version)}`, details([
     ...(q.meta_ad_account_id ? [textField('حساب Meta المرتبط بالعرض', q.meta_ad_account_id)] : []),
     textField('الإنفاق الإعلاني الأقصى', amount(q.media_budget)), textField('رسوم الخدمة', amount(q.fee)), textField('الضريبة', amount(q.tax)),
@@ -360,7 +385,7 @@ function campaignDetail(c, data, view) {
     return state + statement + performance + quote + attribution + actions +
       `<details class="ads-fold"><summary>هوية الإعلان والخطة</summary>${identity}</details>` + events;
   }
-  return state + detailBlock('هوية الإعلان والخطة', identity) + quote + actions + performance + attribution + statement + events;
+  return state + detailBlock('هوية الإعلان والخطة', identity) + approval + quote + actions + performance + attribution + statement + events;
 }
 
 const COMMANDS = {
@@ -466,7 +491,18 @@ function commandBody(action, subject, data) {
       <span>السماح بطلبات ترويج جديدة</span></label>` +
       cash('الميزانية الدنيا', 'min_budget', s.min_budget ?? '', { min: '0.01' }) +
       cash('الميزانية العليا', 'max_budget', s.max_budget ?? '', { min: '0.01' }) +
-      quantity('المدة القصوى بالأيام', 'max_duration_days', s.max_duration_days ?? '', { min: 1, max: 90 }),
+      quantity('المدة القصوى بالأيام', 'max_duration_days', s.max_duration_days ?? '', { min: 1, max: 90 }) +
+      `<p class="ads-wide-input ads-balance-note">التسعير الفوري: يحسب الخادم السقف من ميزانية Meta وسعر الصرف المثبت والرسوم والضريبة، وتوافق المسوّقة عليه قبل الإرسال. اتركي سعر الصرف فارغاً لإيقافه والعودة لعروض السعر اليدوية.</p>` +
+      quantity('رسوم الخدمة ٪', 'fee_percent', s.pricing?.fee_rate == null ? '' : Math.round(Number(s.pricing.fee_rate) * 10000) / 100, { min: 0, max: 100, step: '0.01' }) +
+      quantity('الضريبة ٪', 'tax_percent', s.pricing?.tax_rate == null ? '' : Math.round(Number(s.pricing.tax_rate) * 10000) / 100, { min: 0, max: 100, step: '0.01' }) +
+      input('عملة Meta', 'provider_currency', s.pricing?.provider_currency || 'USD', { pattern: '[A-Za-z]{3}', size: 3, direction: 'ltr' }) +
+      cash(`سعر الصرف (${currency(data)} لكل وحدة)`, 'fx_rate', s.pricing?.fx_rate ?? '', { min: '0.000001', step: 'any', required: false }) +
+      cash('أقل ميزانية يومية بعملة Meta', 'min_daily_budget', s.pricing?.min_daily_budget ?? 1, { min: '0.01' }) +
+      quantity('صلاحية الملخص بالدقائق', 'quote_minutes', s.pricing?.quote_minutes ?? 30, { min: 5, max: 1440 }) +
+      `<fieldset class="ads-wide-input ads-objectives"><legend>الأهداف المتاحة للمسوّقات</legend>${OBJECTIVES.map(([key, name]) =>
+        `<label class="ads-toggle"><input type="checkbox" name="objective" value="${key}"${list(s.objectives).includes(key) ? ' checked' : ''}><span>${E(name)}</span></label>`).join('')}</fieldset>` +
+      `<label class="ads-toggle ads-wide-input"><input type="checkbox" name="simulation"${s.simulation ? ' checked' : ''}>
+      <span>المزوّد التجريبي (للمعاينة فقط، لا يصل شيء إلى Meta)</span></label>`,
   };
   return `${title ? `<div class="ads-wide-input ads-subject">${E(title)}</div>` : ''}
     ${['meta_review', 'activate'].includes(action) && q.meta_ad_account_id ?
@@ -476,13 +512,14 @@ function commandBody(action, subject, data) {
 }
 
 const NUMBER_FIELDS = new Set(['provider_spent', 'media_budget', 'fee', 'tax', 'fx_rate', 'spent', 'impressions', 'clicks', 'messages',
-  'min_budget', 'max_budget', 'max_duration_days']);
+  'min_budget', 'max_budget', 'max_duration_days', 'fee_percent', 'tax_percent', 'min_daily_budget', 'quote_minutes']);
 const accountId = (value) => String(value || '').trim().replace(/^act_/i, '').replace(/[٠-٩۰-۹]/g, (digit) =>
   String(digit.charCodeAt(0) - (digit <= '٩' ? 0x660 : 0x6f0)));
 function formPayload(form, action) {
   const values = new FormData(form), out = {};
   for (const [key, raw] of values) {
     const value = String(raw).trim();
+    if (action === 'update_settings' && (key === 'objective' || key === 'simulation')) continue;
     if (key === 'expected_meta_ad_account_id') {
       out[key] = value || null;
       continue;
@@ -506,6 +543,25 @@ function formPayload(form, action) {
   if (action === 'update_settings') {
     out.enabled = Boolean(form.elements.enabled.checked);
     if (out.min_budget > out.max_budget) throw new Error('الميزانية العليا يجب ألا تقل عن الميزانية الدنيا.');
+    if ('fee_percent' in out || 'tax_percent' in out) {
+      const rate = (n) => (Math.round(Number(n ?? 0) * 100) / 10000).toFixed(4);
+      if (!(out.fee_percent >= 0 && out.fee_percent <= 100) || !((out.tax_percent ?? 0) >= 0 && (out.tax_percent ?? 0) <= 100)) {
+        throw new Error('النسب بين 0 و100.');
+      }
+      out.fee_rate = rate(out.fee_percent);
+      out.tax_rate = rate(out.tax_percent);
+      delete out.fee_percent;
+      delete out.tax_percent;
+    }
+    if (form.elements.namedItem('fx_rate')) out.fx_rate = out.fx_rate ? String(out.fx_rate) : null;
+    if (out.min_daily_budget != null) out.min_daily_budget = String(out.min_daily_budget);
+    if (out.provider_currency) out.provider_currency = out.provider_currency.toUpperCase();
+    const objectives = [...form.querySelectorAll('input[name="objective"]:checked')].map((box) => box.value);
+    if (form.querySelector('input[name="objective"]')) {
+      if (!objectives.length) throw new Error('اختاري هدفاً واحداً على الأقل.');
+      out.objectives = objectives;
+    }
+    if (form.elements.namedItem('simulation')) out.simulation = Boolean(form.elements.simulation.checked);
   }
   for (const name of ['approval_url', 'evidence_url']) {
     if (out[name] && !safeURL(out[name])) throw new Error('أدخلي رابطاً آمناً يبدأ بـ HTTPS.');

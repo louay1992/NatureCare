@@ -2,7 +2,7 @@ import { File } from "expo-file-system";
 import { randomUUID } from "expo-crypto";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { client, requestRpc, rpc } from "../api";
-import type { AdsWorkspace } from "./model";
+import type { AdPost, AdPrice, AdsWorkspace, BudgetType } from "./model";
 
 const creativeBucket = "ads-creatives";
 const creativeLimit = 25 * 1024 * 1024;
@@ -18,7 +18,16 @@ export async function readAdsWorkspace(): Promise<AdsWorkspace> {
 }
 
 export type AdAction = "request_page" | "page_confirm" | "disconnect_page" | "save_draft" | "submit" |
-  "accept_quote" | "cancel" | "pause" | "support" | "duplicate" | "archive" | "restore_archive";
+  "accept_quote" | "cancel" | "pause" | "support" | "duplicate" | "archive" | "restore_archive" | "simulate_connect";
+
+/** The server prices the request in the smallest currency unit; the app only shows it. */
+export function readAdPrice(payload: { budget_type: BudgetType; provider_budget: number; duration_days: number }): Promise<AdPrice> {
+  return rpc<AdPrice>("ads_member_price", { p_payload: payload });
+}
+
+export function readAdPosts(pageId: string, offset = 0, limit = 9): Promise<{ posts: AdPost[]; next_offset: number | null; synced_at: string | null }> {
+  return rpc("ads_member_posts", { p_page: pageId, p_offset: offset, p_limit: limit });
+}
 
 export function changeAdsWorkspace(action: AdAction, id: string | null, payload: Record<string, unknown>, requestId: string): Promise<AdsWorkspace> {
   return rpc<AdsWorkspace>("ads_member_action", {

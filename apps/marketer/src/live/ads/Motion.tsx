@@ -27,6 +27,7 @@ const inlineLabels: Record<AdAction, string> = {
   duplicate: "جارٍ إنشاء المسودة الجديدة…",
   archive: "جارٍ أرشفة الحملة…",
   restore_archive: "جارٍ إعادة الحملة للقائمة…",
+  simulate_connect: "جارٍ تشغيل الربط التجريبي…",
 };
 
 export type AdDirection = "forward" | "back" | "peer";

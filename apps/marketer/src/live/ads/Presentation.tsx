@@ -12,7 +12,7 @@ import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { font, motion, scale, space, touch } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";
 import { readAdsWorkspace } from "./api";
-import { campaignState, pageState, type AdCampaign, type AdPage, type AdsWorkspace, type CampaignStatus, type PageStatus } from "./model";
+import { campaignState, campaignTracks, pageState, type AdCampaign, type AdPage, type AdsWorkspace, type CampaignStatus, type PageStatus } from "./model";
 import { AdsMark } from "./Motion";
 
 export function useAdsAvailability(owner: string, active: boolean, turn: number) {
@@ -94,7 +94,7 @@ const pageGlyph: Record<PageStatus, LucideIcon> = {
 
 export function StatusBadge({ campaign, page, animate = false }: { campaign?: AdCampaign; page?: AdPage; animate?: boolean }) {
   const reduced = useReducedMotionSetting();
-  const [title, tone]: [string, ComponentProps<typeof Badge>["tone"]] = campaign ? campaignState[campaign.status] ?? ["بانتظار التحديث", "neutral"]
+  const [title, tone]: [string, ComponentProps<typeof Badge>["tone"]] = campaign ? campaignState[campaign.status] ? campaignTracks(campaign).primary : ["بانتظار التحديث", "neutral"]
     : page?.meta_discovered_id && page.status === "pending" ? ["قيد التحقق", "info"]
     : page ? pageState[page.status] ?? ["بانتظار التحديث", "neutral"] : ["بانتظار التحديث", "neutral"];
   const icon = campaign?.archived_at ? Archive : campaign ? campaignGlyph[campaign.status] : page ? pageGlyph[page.status] : Clock3;
