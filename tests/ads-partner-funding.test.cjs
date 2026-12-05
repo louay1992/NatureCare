@@ -802,3 +802,28 @@ test('two agencies keep separate statements and balances, each campaign keeps it
     assert.equal(await books(), before);
   } finally { await p.db.close(); }
 });
+
+test('the agency space says whether the preview simulates Meta, so the official login is never replaced on production', async () => {
+  const p = await partners('psimflag');
+  try {
+    const rep = await representative(p, 'psimflag');
+    assert.equal((await p.by(rep, 'select ads_partner_workspace()')).simulation, false);
+    await p.raw('update naturecare_private.ads_settings set simulation = true where id');
+    assert.equal((await p.by(rep, 'select ads_partner_workspace()')).simulation, true);
+  } finally { await p.db.close(); }
+});
+
+test('a suspended account returns to use only when the owner approves it again after a fresh check', async () => {
+  const p = await partners('plift');
+  try {
+    const { account } = await approvedAccount(p, 'plift');
+    await p.owner('account_suspend', { account: account.id, reason: 'مراجعة فاتورة متأخرة' });
+    await p.raw("update naturecare_private.ads_partner_accounts set checked_at = now() - interval '1 hour' where id = $1", [account.id]);
+    await assert.rejects(p.owner('account_approve', { account: account.id }), /أعد التحقق من الحساب أولًا/);
+    await p.service('select ads_partner_store_check($1,$2::jsonb)', [account.id, JSON.stringify(facts())]);
+    const lifted = (await p.ownerWorkspace()).accounts.find(a => a.id === account.id);
+    assert.equal(lifted.status, 'suspended');
+    const approved = (await p.owner('account_approve', { account: account.id })).accounts.find(a => a.id === account.id);
+    assert.deepEqual([approved.status, approved.status_reason], ['approved', null]);
+  } finally { await p.db.close(); }
+});

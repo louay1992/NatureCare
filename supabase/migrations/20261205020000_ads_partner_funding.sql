@@ -352,7 +352,8 @@ begin
     if account.id is null then raise exception 'الحساب غير موجود'; end if;
     reason := nullif(btrim(coalesce(p_payload->>'reason', '')), '');
     if p_action = 'account_approve' then
-      if account.status not in ('pending_review', 'approved') then raise exception 'لا يمكن اعتماد هذا الحساب بحالته الحالية'; end if;
+      -- A suspension is lifted the same way an account is first approved: by the owner, after a fresh successful check.
+      if account.status not in ('pending_review', 'approved', 'suspended') then raise exception 'لا يمكن اعتماد هذا الحساب بحالته الحالية'; end if;
       if not account.check_ok or account.checked_at is null or account.checked_at < now() - interval '15 minutes' then
         raise exception 'أعد التحقق من الحساب أولًا: الاعتماد يحتاج تحققًا تشغيليًا حديثًا من Meta';
       end if;
@@ -589,6 +590,7 @@ begin
   select * into partner from naturecare_private.ads_partners where id = m.partner_id;
   return jsonb_build_object('partner', jsonb_build_object('id', partner.id, 'name', partner.name, 'status', partner.status),
     'member', jsonb_build_object('email', m.email, 'status', m.status),
+    'simulation', coalesce((select x.simulation from naturecare_private.ads_settings x where x.id), false),
     'accounts', coalesce((select jsonb_agg(naturecare_private.ads_partner_account_json(a) order by a.created_at)
       from naturecare_private.ads_partner_accounts a where a.partner_id = m.partner_id), '[]'),
     'attempt', (select jsonb_build_object('id', t.id, 'status',
