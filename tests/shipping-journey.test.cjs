@@ -178,7 +178,7 @@ test('shipping journey: confirmation, notice photo, inventory at the company, re
    await as('Mira');notice=await one('select marketer_shipping_notice($1)',[b2]);
    assert.deepEqual([notice.update_pending,notice.receipts.length,notice.receipts[0].kind],[false,1,'updated']);
    await as('cap1');await one('select shipping_deliver($1,null)',[b2]);
-   assert.deepEqual([(await order(b2)).cod_state,Number((await order(b2)).cod_amount)],['due_from_carrier',Number((await order(b2)).items_total)+15]);
+   assert.deepEqual([(await order(b2)).cod_state,Number((await order(b2)).cod_amount)],['settled',Number((await order(b2)).items_total)+15]);
   });
 
   await t.test('time: pickup and return days per area, set by the officer; the state follows the hand-over time',async()=>{

@@ -19,6 +19,16 @@ export class ConsoleBackend {
     const [commerce,operations,products,orders,captains,warehouses,balances,payments,notifications,salesResults,priceRequests,earnings]=results;
     return {...blankData(),...commerce,operations,products,orders,priceRequests:priceRequests.data||[],captains,warehouses,balances,salesResults,payments:payments.data||[],notifications:notifications.data||[],earnings:earnings||blankData().earnings};
   }
+  // The captains' balances and the last 100 payments alone, as load() reads them: a captain's sheet rereads them when it
+  // opens, because sections such as «الشحن» refresh only their own data.
+  async captainAccounts(){
+    const [balances,payments]=await Promise.all([
+      this.read('captain_balances','*','captain_id'),
+      this.client.from('captain_payments').select('*').order('created_at',{ascending:false}).limit(100)
+    ]);
+    if(payments.error)throw Error(payments.error.message||'تعذر تحميل الدفعات');
+    return {balances,payments:payments.data||[]};
+  }
   async inventory(warehouse){
     const rows=[];
     for(let start=0;;start+=1000){

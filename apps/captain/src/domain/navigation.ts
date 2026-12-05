@@ -96,7 +96,14 @@ export function backTarget(screen: string): string | null {
   if (screen === "diagnostics") return "settings";
   // «الإعدادات» and the team destinations open from «متجرك».
   if (screen === "settings" || screen === "club-rewards") return "hub";
-  // «إيداعات المحفظة» returns to where it was opened from (the app remembers it); opened directly, to «حسابي».
-  if (["hub", "finance-log", "statement", "round", "profits", "ledger", "invest-deposits"].includes(screen)) return "account";
+  // «إيداعات المحفظة» and «الشحن والتسوية» return to where they were opened from (the app remembers it, see
+  // `openedFrom`); opened directly, to «حسابي».
+  if (["hub", "finance-log", "statement", "round", "profits", "ledger", "invest-deposits", "shipping-accounts"].includes(screen)) return "account";
   return "home";
+}
+
+/** Where a money screen opened from the day, «حسابي», «متجرك» or the orders goes back to, its header and the phone's
+ *  back button alike («إيداعات المحفظة», «الشحن والتسوية»); opened from anywhere else, «حسابي». */
+export function openedFrom(screen: string): "home" | "account" | "hub" | "orders" {
+  return screen === "home" || screen === "hub" || screen === "orders" ? screen : "account";
 }

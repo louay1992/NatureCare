@@ -21,7 +21,7 @@ import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,capta
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,stepRecord,focusKey,findByKey} from './console-shell.js';
-import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine} from './console-forms.js';
+import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,ADMIN_SCOPES,adminInviteForm} from './console-users.js';
 import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
@@ -197,7 +197,7 @@ async function refresh(){
  void loadPendingCaptainInvoices({force:true});void captainWork.loadSummary();if(state.route==='home'){void peerWork.loadSummary();void loadTrends();}
  try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;state.attentionFailed=false;state.attention=await backend.attention().catch(e=>{state.attentionFailed=!/could not find|PGRST202|schema cache/i.test(e?.message||'');return null;});data.stockAttention=await backend.stockAttention().catch(()=>null);if(snapshot!==generation)return;if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();void checkProgramme();if(inventoryRoute())await loadInventory({overview:true});}
  catch(e){if(snapshot===generation)state.error=e.message||'تعذر الاتصال. حاول مجدداً.';}
- finally{await directory;if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();}}
+ finally{await directory;if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();repaintCaptainAccount();}}
 }
 let coverageRead = 0;
 async function loadCoverageOptions(paint = true) {
@@ -644,6 +644,42 @@ async function showUser(id){
   if(modal!==modalGeneration||snapshot!==generation||!sheet.open)return;
   state.users.details=d;sheet.innerHTML=sheetHead(d.name)+userSheet(d);
  }catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تفاصيل المستخدم')+userSheet(null,{error:e.message||'تعذر تحميل التفاصيل.'});}
+}
+// One captain's account. Balances and payments arrive with the full refresh, which sections such as «الشحن» do not run
+// (they reload their own data), so the sheet rereads them first: its figures and whether «استلام دفعة» shows (and the
+// payment form's caps) follow the server now, not the last full refresh.
+let accountRead=0;
+async function showCaptainAccount(id){
+ editor=null;dirty=false;
+ const record={kind:'captain',id},read=++accountRead,snapshot=generation;
+ openSheet(captainAccountSheet(state,id,{loading:true}),{record});
+ const modal=modalGeneration,data=state.data;
+ const showing=()=>read===accountRead&&snapshot===generation&&modal===modalGeneration&&sameRecord(currentRecord,record)&&showsAccount(id);
+ try{
+  const fresh=await backend.captainAccounts();
+  if(read!==accountRead||snapshot!==generation)return;
+  // A full refresh that landed meanwhile brought its own copy, as fresh as this one.
+  if(state.data===data){
+   const changed=JSON.stringify([data.balances,data.payments])!==JSON.stringify([fresh.balances,fresh.payments]);
+   data.balances=fresh.balances;data.payments=fresh.payments;
+   // The list behind the sheet shows the same figures; its focused row keeps the focus (arrow keys step through it).
+   if(changed&&state.route==='finance'){const key=focusKey(document.activeElement?.closest?.('#page [data-action]'));render();if(key)findByKey(key)?.focus({preventScroll:true});}
+  }
+  if(showing())swapBelowHead(captainAccountSheet(state,id));
+ }catch(e){if(showing())swapBelowHead(captainAccountSheet(state,id,{error:e.message||'تعذر الاتصال. حاول مجدداً.'}));}
+}
+// Whether the open sheet still shows this captain's account: captainAccountSheet marks its body with the captain's id, so
+// a sheet that replaced the account (the profile, «تخصيص المظهر», a person, an editor) is never painted over.
+const showsAccount=id=>sheet.open&&!editor&&sheet.querySelector(':scope>.sheet-body')?.dataset.captainAccount===id;
+// An open captain's sheet follows a full refresh too; one still reading its own copy paints when that arrives.
+function repaintCaptainAccount(){const id=currentRecord?.kind==='captain'&&currentRecord.id;if(id&&showsAccount(id)&&!sheet.querySelector('.sheet-body[aria-busy="true"]'))swapBelowHead(captainAccountSheet(state,id));}
+// Replace what is below the sheet's header: the header, and the focus on its back or close control, stay in place.
+function swapBelowHead(html){
+ const head=sheet.querySelector(':scope>.sheet-head'),next=document.createElement('template');next.innerHTML=html;
+ if(!head){sheet.innerHTML=html;return;}
+ next.content.querySelector('.sheet-head')?.remove();
+ while(head.nextSibling)head.nextSibling.remove();
+ sheet.append(next.content);
 }
 function openSheet(content,{record=null}={}){
  ++modalGeneration;
@@ -1099,9 +1135,12 @@ async function saveEditor(form){
    else if(activeEditor.kind==='stock-hold-settings')await backend.stockHoldSettings(Number(data.lead_days),Number(data.transit_hours));
    else if(activeEditor.kind==='supply-cancel'){if(!(data.reason||'').trim())throw Error('اكتب سبب الإلغاء ليصل للكابتن.');await backend.supplyAction(activeEditor.id,'cancel',data.reason.trim());}
    else if(activeEditor.kind==='earn-assign')await backend.earningsAssign(activeEditor.id,data.captain_id||null);
-   else if(activeEditor.kind==='payment')await backend.rpc('receive_captain_payment',{
-    p_id:activeEditor.createId,p_captain:activeEditor.id,p_amount:data.amount,p_note:data.note.trim()
-   });
+   else if(activeEditor.kind==='payment'){
+    // The balance goes only when the form offered the choice: a server before 20261205150000 has the four-argument function.
+    const receipt={p_id:activeEditor.createId,p_captain:activeEditor.id,p_amount:data.amount,p_note:data.note.trim()};
+    if(data.scope)receipt.p_scope=data.scope;
+    await backend.rpc('receive_captain_payment',receipt);
+   }
    else await backend.save(activeEditor.kind,activeEditor.id,data);
    if(snapshot!==generation)return;
    saved=true;dirty=false;editor=null;sheet.close();notify(investNote?investNote:activeEditor.kind==='payment'?'سُجّل استلام الدفعة من الكابتن.':activeEditor.coverage?(activeEditor.coverage.bulk?'حُفظ إعداد المناطق المحددة.':'حُفظت المنطقة.'):
@@ -1605,7 +1644,7 @@ document.addEventListener('click',async e=>{
   openOrders(v==='created'?{date:'today'}:v==='delivered'?{delivered_from:day,delivered_to:day}:{statuses:['moving','postponed']});return;}
  if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
- if(a==='order')await showOrder(v);if(a==='finance-captain'){editor=null;dirty=false;openSheet(captainAccountSheet(state,v),{record:{kind:'captain',id:v}});}if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
+ if(a==='order')await showOrder(v);if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
   if(x.route==='orders'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...(x.filter||{})};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}
   if(x.route==='catalogue'){if(x.filter?.status){state.catalogue.tab='products';state.catalogue.filters={...state.catalogue.filters,status:x.filter.status};}if(x.filter?.tab)state.catalogue.tab=x.filter.tab;}
@@ -1701,6 +1740,8 @@ document.addEventListener('input',e=>{
  }
 });
 document.addEventListener('change',e=>{
+ // The payment's cap follows the balance it is received against.
+ if(e.target.matches('#editor[data-kind="payment"] [name=scope]'))syncPaymentCap(e.target.form);
  const form=e.target.closest('.coverage-editor');
  if (form && editor?.coverage) updateCoverageEditor(form,editor.coverage,state.data,e.target.name);
  const f=e.target.closest('#editor[data-kind="staff"]');
@@ -1718,6 +1759,7 @@ document.addEventListener('change',e=>{
  }
  if(e.target.matches('#practice-account [name=role]'))sheet.querySelectorAll('[data-team-field]').forEach(el=>{el.hidden=e.target.value!=='marketer';el.querySelector('select').required=!el.hidden;});if(e.target.closest('#editor,#practice-account')&&!e.target.matches('[data-inv-terms]'))dirty=true;if(e.target.matches('[data-filter]')){state.filters[e.target.dataset.filter]=e.target.value;render();if(state.route==='pickups'&&['captain','province','status'].includes(e.target.dataset.filter))void loadPickups();if(e.target.dataset.filter==='warehouse')void loadInventory(e.target.value);}});
 document.addEventListener('input',e=>{
+ if(e.target.matches('#editor[data-kind="payment"] [name=amount]')){syncPaymentCap(e.target.form);return;}
  if(e.target.matches('[data-ship-filter][type=search]')){shippingWork.filter(e.target);return;}
  if(e.target.matches('[data-inv-filter][type=search]')){investWork.filter(e.target);return;}
  if(e.target.matches('[data-inv-setting]')){investWork.setting(e.target);return;}

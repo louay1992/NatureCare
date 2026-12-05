@@ -8,6 +8,9 @@ const ROLE={marketer:'المسوّقة',supervisor:'المشرفة',manager:'م�
 const STEPS=[['select','القطع'],['review','الأثر'],['success','الإيصال']];
 const DAMAGED='تعذّرت قراءة محاولة مرتجع محفوظة لهذا الطلب. الكميات المعروضة تُقرأ من الخادم وتشمل كل إيصال سابق؛ راجعها قبل الإرسال.';
 const REFUND_BY={captain:'يردّه الكابتن للزبون، ويُخصم من المستحق عليه',carrier:'يُخصم من مستحق شركة الشحن قبل تحويله',naturecare:'تردّه الشركة للزبون'};
+// A shipping order's price sits on the shipping captain's balance (20261205150000): the company refunds the customer and
+// pays him less while it has not paid him for the order; after that he refunds the customer himself.
+const SHIP_REFUND_BY={captain:'قبض الكابتن ثمن الطلب من شركة الشحن، فيردّه للزبون ويُخصم من رصيد الشحن عليه',carrier:'تردّه شركة الشحن للزبون وتحوّل للكابتن أقل، ويُخصم من رصيد الشحن عليه',naturecare:'تردّه الشركة للزبون'};
 
 export function orderReturnDialog({backend,order,actor,active=()=>true}){
  const d=document.getElementById('confirm'),key=`naturecare-order-return:${actor}:${order.id}`;
@@ -46,18 +49,18 @@ export function orderReturnDialog({backend,order,actor,active=()=>true}){
   const reviewStep=()=>{
    const p=preview;
    const shares=p.shares.length?p.shares.map(s=>`<li><span>${E(s.name||'—')}<small>${E(ROLE[s.role]||s.role)}</small></span><b class="amount" dir="ltr">−${money(s.amount)}</b></li>`).join(''):'';
-   return `<div class="or-main"><section class="or-refund" aria-label="المبلغ المردود"><span>قيمة القطع المرتجعة</span><strong class="amount">${money(p.refund)}</strong><small>${E(REFUND_BY[p.customer_refund_by]||'')}</small></section>
+   return `<div class="or-main"><section class="or-refund" aria-label="المبلغ المردود"><span>قيمة القطع المرتجعة</span><strong class="amount">${money(p.refund)}</strong><small>${E((shipping()?SHIP_REFUND_BY:REFUND_BY)[p.customer_refund_by]||'')}</small></section>
     <div class="or-review-lines">${p.items.map(x=>`<div><span>${E(x.name)} <b>× ${number(x.qty)}</b></span><span class="amount">${money(Number(x.unit_price)*x.qty)}</span></div>`).join('')}</div>
     <p class="note-pill admin or-reason">${icon('note-pencil')}<span>${E(reason)}</span></p></div>
     <div class="or-side"><div class="or-facts">
-     ${Number(p.owed_reduction)?fact('credit-card','المستحق على الكابتن','−'+money(p.owed_reduction),'تُسجَّل حركة تصحيح في عهدته'):''}
-     ${Number(p.cod_reduction)?fact('truck','مستحق شركة الشحن','−'+money(p.cod_reduction),'المبلغ المنتظر في كشف التحويل'):''}
-     ${shipping()&&!Number(p.cod_reduction)?fact('truck','شركة الشحن','لا تغيير',ctx.summary?.cod_state==='settled'?'حوّلت الشركة المبلغ سابقاً؛ تردّ الشركة القيمة للزبون':'لا مبلغ مستحق عليها'):''}
+     ${Number(p.owed_reduction)?fact('credit-card',shipping()?'رصيد الشحن على الكابتن':'المستحق على الكابتن','−'+money(p.owed_reduction),shipping()?'تُسجَّل حركة تصحيح في رصيد الشحن':'تُسجَّل حركة تصحيح في عهدته'):''}
+     ${Number(p.cod_reduction)?fact('truck','ما تحوّله شركة الشحن للكابتن','−'+money(p.cod_reduction),'ينقص المنتظر في حسابه مع الشركة'):''}
+     ${shipping()&&!Number(p.cod_reduction)?fact('truck','شركة الشحن','لا تغيير',p.customer_refund_by==='captain'?'حوّلت الشركة ثمن الطلب للكابتن سابقاً':'لا مبلغ تحوّله الشركة للكابتن عن هذا الطلب'):''}
      ${fact('warehouse','المخزون',restock?'+'+number(pieces())+' قطعة':'دون إعادة',restock?'تعود إلى '+E(p.warehouse||'مستودع البيع'):'لا يتغيّر الجرد')}
      ${Number(p.points)?fact('star-four','نقاط المسوّقة','−'+number(p.points),'تُخصم من نقاط هذا الطلب'):''}
      ${p.all_returned?fact('warning-circle','هذه آخر قطع الطلب','مرتجع كامل','يُغلق الطلب «مرتجع» وتسقط أجرة التوصيل '+money(p.delivery_fee_kept)+' من مستحقات الكابتن','warn'):fact('truck','أجرة التوصيل','باقية',money(p.delivery_fee_kept)+' للكابتن؛ الطلب يبقى مسلّماً')}
     </div>
-    <section class="or-shares"><h3>${icon('users-three')} الحصص المعكوسة</h3>${shares?`<ul>${shares}</ul><p class="or-muted">${p.shares_posted?'تُخصم الآن من كشف حساب كل واحدة، ولو صار رصيدها سالباً.':'لم تُقيَّد الحصص بعد؛ عند تحويل شركة الشحن تُحتسب على القطع الباقية فقط.'}</p>`:'<p class="or-muted">لا حصص فريق مبيعات على هذا الطلب.</p>'}</section></div>`;
+    <section class="or-shares"><h3>${icon('users-three')} الحصص المعكوسة</h3>${shares?`<ul>${shares}</ul><p class="or-muted">${p.shares_posted?'تُخصم الآن من كشف حساب كل واحدة، ولو صار رصيدها سالباً.':'لم تُقيَّد الحصص بعد؛ تُحتسب عند قيدها على القطع الباقية فقط.'}</p>`:'<p class="or-muted">لا حصص فريق مبيعات على هذا الطلب.</p>'}</section></div>`;
   };
   const successStep=()=>`<section class="or-success" role="status"><span class="or-mark">${icon('check')}</span><strong class="amount">${money(receipt.refund)}</strong><p>${receipt.all_returned?'أُغلق الطلب مرتجعاً كاملاً.':'سُجّل المرتجع الجزئي، وبقي الطلب مسلّماً.'}${Number(receipt.owed_reduction)?' خُفّض المستحق على الكابتن '+money(receipt.owed_reduction)+'.':''}${Number(receipt.cod_reduction)?' خُفّض مستحق شركة الشحن '+money(receipt.cod_reduction)+'.':''}</p><small>أُبلغت المسوّقة والكابتن · إيصال <bdi dir="ltr" title="${E(receipt.id)}">${E(String(receipt.id).slice(0,8))}</bdi></small></section>`;
   const pendingStep=()=>`<div class="info-note">${icon('info')} توجد محاولة إرسال محفوظة لهذا الطلب. تحقّق من نتيجتها قبل إنشاء مرتجع آخر؛ سيُستخدم معرّف الإرسال نفسه فلا يُحتسب مرتين.</div><p>${pending.p_items.map(x=>`${E(items().find(i=>i.item_id===x.item_id)?.name||'منتج')} × ${number(x.qty)}`).join('، ')}</p><p class="note-pill admin or-reason">${E(pending.p_note)}</p>`;
@@ -159,6 +162,6 @@ export function orderReturnHistory(data){
  if(!data||!data.history?.length)return '';
  return `<section class="detail-block return-history or-history"><h3>مرتجعات الطلب</h3><div class="return-total"><span>قيمة القطع المرتجعة</span><b class="amount">${money(data.refunded)}</b></div><div class="line-item"><span>صافي المنتجات الباقية</span><b>${money(data.net_products)}</b></div>${data.cod_amount!=null&&data.cod_state==='due_from_carrier'?`<div class="line-item"><span>المستحق الآن على شركة الشحن</span><b>${money(data.cod_amount)}</b></div>`:''}${data.owed_amount!=null&&Number(data.owed_amount)>0?`<div class="line-item"><span>المستحق الآن على الكابتن</span><b>${money(data.owed_amount)}</b></div>`:''}
   ${data.history.map(r=>`<article class="return-history-receipt"><div><b class="amount">${money(r.refund)}</b><small>${date(r.at)}${r.by?' · '+E(r.by):''}</small></div><p>${(r.items||[]).map(i=>`${E(i.name)} × ${number(i.qty)}`).join('، ')}</p>
-   <p class="or-history-effects">${[Number(r.owed_reduction)?'المستحق على الكابتن −'+money(r.owed_reduction):'',Number(r.cod_reduction)?'مستحق الشحن −'+money(r.cod_reduction):'',(r.shares||[]).length?'حصص معكوسة: '+r.shares.map(s=>`${s.name||ROLE[s.role]} −${money(s.amount)}`).join('، '):'',Number(r.points)?'نقاط −'+number(r.points):''].filter(Boolean).map(E).join(' · ')}</p>
+   <p class="or-history-effects">${[Number(r.owed_reduction)?'المستحق على الكابتن −'+money(r.owed_reduction):'',Number(r.cod_reduction)?'تحويل شركة الشحن −'+money(r.cod_reduction):'',(r.shares||[]).length?'حصص معكوسة: '+r.shares.map(s=>`${s.name||ROLE[s.role]} −${money(s.amount)}`).join('، '):'',Number(r.points)?'نقاط −'+number(r.points):''].filter(Boolean).map(E).join(' · ')}</p>
    <p>${E(r.note)}</p><small>${r.restock?'عادت إلى '+E(r.warehouse||'المستودع'):'دون إعادة إلى الجرد'}${r.all_returned?' · أغلق الطلب مرتجعاً كاملاً':''} · إيصال <bdi dir="ltr" title="${E(r.id)}">${E(String(r.id).slice(0,8))}</bdi></small></article>`).join('')}</section>`;
 }
