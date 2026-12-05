@@ -173,8 +173,12 @@
   flex-wrap: wrap;
   gap: 5px;
 }
-.ai-context-row:has([data-ai="clear"][hidden]):has(.ai-context[hidden]) { display: none; }
+.ai-context-row:has([data-ai="clear"][hidden]):has(.ai-context[hidden]):has(.ai-research[hidden]) { display: none; }
 .ai-context { background: var(--mint); color: var(--forest); border-radius: 20px; padding: 3px 10px; unicode-bidi: plaintext; }
+#admin-ai .ai-research { min-height: 44px; }
+#admin-ai .ai-research[aria-pressed="true"] { color: var(--forest); background: var(--mint); border-color: var(--brand); }
+.ai-answer-text, .ai-evidence p { white-space: pre-wrap; }
+.ai-citation { display: inline-block; margin-inline: 2px; padding-inline: 4px; color: var(--forest); font-weight: 700; text-decoration: underline; }
 #admin-ai [data-ai="clear"] { min-height: 44px; margin-inline-start: auto; }
 #admin-ai [hidden] { display: none; }
 .ai-settings {
