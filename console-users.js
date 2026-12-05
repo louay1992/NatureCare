@@ -58,9 +58,17 @@ function adminAccounts(u){
  }).join('')}</div>`;
 }
 
+// One invite sheet for both kinds the owner sends: a console user, or a representative of an ads funding agency. The
+// agency fields live in their own disabled fieldset until chosen, so the hidden kind never reaches the form's data.
 export function adminInviteForm(){
  return `<form id="admin-invite-form" class="admin-invite-form">
   <div class="sheet-body">
+   <div class="invite-kind" role="radiogroup" aria-label="نوع الدعوة">
+    <label class="invite-kind-option"><input type="radio" name="invite_kind" value="admin" checked><span><strong>مستخدم للوحة</strong><small>صلاحيات إدارية تختارها</small></span></label>
+    <label class="invite-kind-option"><input type="radio" name="invite_kind" value="partner"><span><strong>وسيط تمويل إعلاني</strong><small>مساحة ربط الحسابات الإعلانية لجهته فقط</small></span></label>
+   </div>
+   <fieldset class="invite-partner" data-invite-partner disabled hidden><legend class="sr-only">بيانات وسيط التمويل</legend><div data-invite-partner-fields><p class="muted" aria-busy="true">جارٍ تحميل الجهات…</p></div></fieldset>
+   <fieldset class="invite-admin" data-invite-admin><legend class="sr-only">بيانات المستخدم الإداري</legend>
    <div class="form-grid">
     <label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" maxlength="254" dir="ltr" inputmode="email" autocomplete="off" required></label>
     <label class="field"><span>الاسم (اختياري)</span><input name="name" maxlength="100" autocomplete="off"></label>
@@ -68,6 +76,7 @@ export function adminInviteForm(){
    <fieldset class="admin-invite-scopes" aria-describedby="admin-invite-scope-help">
     <legend>الصلاحيات</legend><p id="admin-invite-scope-help">اختر صلاحية واحدة على الأقل.</p>
     ${ADMIN_SCOPES.map(([id,label,description])=>`<label class="admin-invite-option"><input type="checkbox" name="permissions" value="${id}"><span><strong>${E(label)}</strong><small>${E(description)}</small></span></label>`).join('')}
+   </fieldset>
    </fieldset>
    <p class="form-error admin-invite-error" role="alert" tabindex="-1"></p>
   </div>

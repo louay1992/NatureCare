@@ -13,6 +13,8 @@ import {manageMarketerHomeCards} from './console-home-cards.js';
 import {createClubCentre} from './console-club-centre.js';
 import {createGoalsAdmin} from './console-goals-admin.js';
 import {createAdFunding} from './console-ad-funding.js';
+import {createPartnerSpace} from './console-ad-partner-space.js';
+import {inviteFields,invitePayload,inviteResult,copyLink,choosePartner,request as partnerRequest} from './console-ad-partner-kit.js';
 import {manageAppLogos} from './console-branding.js';
 import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
@@ -59,7 +61,7 @@ const clubCentre=()=>club??=createClubCentre({backend,data:()=>state.data,setDir
 // they never trigger the sheet's «leave the edit?» question; leaving the site asks through goalsAdmin.dirty below.
 let goalsAdmin=null;
 const goalsAdminPage=()=>goalsAdmin??=createGoalsAdmin({backend,setBusy:v=>{busy=v;}});
-let adFunding=null;
+let adFunding=null,partnerSpace=null;
 const adFundingPage=()=>adFunding??=createAdFunding({backend,setBusy:v=>{busy=v;}});
 const diagnosticWork=diagnosticsController({model:state.diagnostics,rpc:(name,args)=>backend.rpc(name,args),render:()=>render(),active:()=>!!state.user&&state.route==='diagnostics'});
 // Desktop sidebar: full width or an icon rail, kept per browser. Labels fade back in when it expands.
@@ -76,14 +78,25 @@ function toggleRail(){
 function notify(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').classList.remove('visible'),4500);}
 function routeFromHash(hash=location.hash){if(state.adsOnly)return 'ad-funding';const id=hash.slice(1);return ROUTES.some(r=>r[0]===id)?id:'home';}
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
-function clean(){club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.routes=undefined;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();++generation;OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
+function clean(){partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.routes=undefined;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();++generation;OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
 async function verifyAccess(){
  const snapshot=generation;
- const [subscription,access]=await Promise.all([backend.rpc('subscription_access'),backend.rpc('my_access')]);
+ const [subscription,access]=await Promise.all([backend.rpc('subscription_access').catch(error=>({failed:error})),backend.rpc('my_access').catch(()=>null)]);
  if(snapshot!==generation||authGate.blocked)return false;
+ if(subscription?.failed||!access||access.role==='none'){
+  // An ads funding agency's representative is not a NatureCare administrator: the server answers its own space only.
+  const partner=await backend.rpc('ads_partner_access').catch(()=>null);
+  if(snapshot!==generation||authGate.blocked)return false;
+  if(partner?.partner){
+   if(state.user&&!state.partnerOnly)throw Error('تغيّرت صلاحيات الحساب. سجّل الدخول مجدداً لتظهر صلاحياتك الحالية.');
+   state.partnerOnly=true;state.adsOnly=false;state.isOwner=false;state.routes=[];return true;
+  }
+  if(subscription?.failed)throw subscription.failed;
+ }
+ if(state.partnerOnly)throw Error('تغيّرت صلاحيات الحساب. سجّل الدخول مجدداً لتظهر صلاحياتك الحالية.');
  if(subscription?.schema!==1||subscription.allowed!==true)throw Error(subscription?.reason==='maintenance'?'النظام متوقف مؤقتاً للصيانة.':'الاشتراك غير متاح. راجع مالك النظام ثم أعد تسجيل الدخول.');
  const isOwner=access?.role==='full'&&access.is_owner===true;
  let adsOnly=access?.role==='staff'&&Array.isArray(access.perms)&&access.perms.some(p=>p==='ads_operations'||p==='ads_finance');
@@ -109,6 +122,13 @@ async function boot(){
    if(!data.session)return loginView();
    if(!await verifyAccess()||snapshot!==generation)return;
    state.user=data.session.user;state.name=data.session.user.email?.split('@')[0]||'إدارة NatureCare';preferenceKey='naturecare-console-appearance:'+state.user.id;
+   if(state.partnerOnly){
+    try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
+    state.route='ad-partner';if(location.hash!=='#ad-partner')history.replaceState(null,'','#ad-partner');
+    document.title='ربط الحسابات الإعلانية · NatureCare';
+    partnerSpace=createPartnerSpace({backend,onLogout:()=>void logout()});root.replaceChildren(partnerSpace.root);await partnerSpace.reload();
+    return;
+   }
    if(state.isOwner){
     state.users.role='admin';
     OwnerMfa.activate(client,()=>snapshot===generation&&state.isOwner&&!authGate.blocked,
@@ -118,7 +138,8 @@ async function boot(){
    state.route=routeFromHash();if(state.adsOnly&&location.hash!=='#ad-funding')history.replaceState(null,'','#ad-funding');root.innerHTML=shell(state);nav.stamp(state.route);await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
  }catch(e){if(snapshot===generation){clean();loginView(e.message||'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.');}}
 }
-function render(){if(!state.user)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{page.innerHTML=renderPage(state);}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.route==='home'){paintTrends(page,state.trends);paintToday(page);syncAttention(state);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);}document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${ROUTES.find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=ROUTES.find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
+function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{page.innerHTML=renderPage(state);}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.route==='home'){paintTrends(page,state.trends);paintToday(page);syncAttention(state);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);}document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${ROUTES.find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=ROUTES.find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
+async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>{},lock:()=>{clean();loginView();},reload:()=>location.reload()});}
 function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
 function homeChanged(){if(state.route==='home'){syncAttention(state);paintHomeFaults(state);}paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});}
@@ -157,6 +178,7 @@ async function loadPendingCaptainInvoices({force=false,offset=state.pendingInvoi
 }
 async function refresh(){
  if(state.loading||!state.user)return;
+ if(state.partnerOnly){await partnerSpace?.reload();return;}
  if(state.adsOnly){render();await adFundingPage().reload();return;}
  const snapshot=generation;state.loading=true;state.error='';render();document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
  const directory=state.route==='ad-funding'?adFundingPage().reload():state.route==='points'&&club?club.reload():state.route==='my-goals'&&goalsAdmin?goalsAdmin.reload():state.route==='shipping'?shippingWork.load():state.route==='investments'?investWork.load():PEER_ROUTES.includes(state.route)?peerWork.load(state.route):state.route==='diagnostics'?diagnosticWork.load():state.route==='staff'?loadUsers():state.route==='teams'?Promise.all([loadTeams(),loadTeamOptions()]):state.route==='orders'?Promise.all([loadOrders(),loadOrderLeaders()]):state.route==='catalogue'?loadCatalogue():state.route==='activity'?loadAudit():state.route==='pickups'?loadPickups():state.route==='finance'?loadPaymentStats():OPS_ROUTES.includes(state.route)?captainWork.load(state.route):null;
@@ -477,9 +499,59 @@ function showInviteError(form,message){
  const error=form?.querySelector('.admin-invite-error');
  if(error){error.textContent=message;if(message)error.focus();}
 }
+// Choosing «وسيط تمويل إعلاني» swaps the fields in place; the agencies are read once, only by the owner.
+async function chooseInviteKind(form,kind){
+ const partner=kind==='partner',box=form.querySelector('[data-invite-partner]'),admin=form.querySelector('[data-invite-admin]');
+ box.hidden=!partner;box.disabled=!partner;admin.hidden=partner;admin.disabled=partner;
+ form.querySelector('button[type="submit"] span').textContent=partner?'إنشاء رابط الدعوة':'إرسال الدعوة';
+ showInviteError(form,'');
+ if(!partner||box.dataset.loaded)return;
+ const slot=box.querySelector('[data-invite-partner-fields]');
+ try{
+  const doc=await backend.rpc('ads_partner_owner_workspace');
+  if(!form.isConnected)return;
+  slot.innerHTML=inviteFields(doc?.partners);box.dataset.loaded='1';
+ }catch(error){
+  if(!form.isConnected)return;
+  slot.innerHTML=inviteFields([]);box.dataset.loaded='1';
+  showInviteError(form,'تعذّر تحميل الجهات الحالية؛ يمكنك دعوة جهة جديدة. '+(error.message||''));
+ }
+ if(form.querySelector('[data-invite-partner] input[name="partner_name"]')&&!box.hidden)form.querySelector('[data-invite-partner] [name="partner_name"]').focus({preventScroll:true});
+}
+async function submitPartnerInvite(form){
+ let payload;
+ try{payload=invitePayload(form);}catch(error){showInviteError(form,error.message);return;}
+ const snapshot=generation,modal=modalGeneration;
+ const current=()=>snapshot===generation&&modal===modalGeneration&&sheet.open&&state.isOwner;
+ const submit=form.querySelector('button[type="submit"]'),label=submit.querySelector('span');
+ const controls=[...form.querySelectorAll('input,select,button')];
+ busy=true;showInviteError(form,'');form.setAttribute('aria-busy','true');
+ controls.forEach(control=>{control.disabled=true;});label.textContent='جارٍ التحقق…';
+ try{
+  if(!await verifyAccess()||!current()||!await OwnerMfa.ensure()||!current())return;
+  label.textContent='جارٍ إنشاء الرابط…';
+  const result=await backend.rpc('ads_partner_owner',{p_action:'invite',p_payload:payload,p_request_id:partnerRequest()});
+  if(!current())return;
+  dirty=false;
+  form.querySelector('.sheet-body').innerHTML=inviteResult(result.invite);
+  form.querySelector('.sheet-footer')?.remove();
+  form.querySelector('[data-ap-focus]')?.focus({preventScroll:true});
+  notify('جُهّز رابط دعوة '+result.invite.partner_name+'. انسخه وأرسله بنفسك.');
+ }catch(error){if(current())showInviteError(form,error.message||'تعذّر إنشاء الدعوة.');}
+ finally{
+  if(snapshot===generation)busy=false;
+  if(current()&&submit.isConnected){
+   form.removeAttribute('aria-busy');label.textContent='إنشاء رابط الدعوة';
+   controls.forEach(control=>{control.disabled=false;});
+   form.querySelector('[data-invite-admin]').disabled=true;
+   if(!form.contains(document.activeElement))submit.focus();
+  }
+ }
+}
 async function submitAdminInvite(form){
- if(!state.isOwner||busy)return;
+ if(!state.isOwner||busy||!form.querySelector('[name="invite_kind"]'))return;
  const fields=new FormData(form);
+ if(fields.get('invite_kind')==='partner'){await submitPartnerInvite(form);return;}
  const permissions=ADMIN_SCOPES.map(([id])=>id).filter(id=>fields.getAll('permissions').includes(id));
  if(!permissions.length){showInviteError(form,'اختر صلاحية واحدة لإرسال الدعوة.');return;}
  const email=String(fields.get('email')).trim().toLowerCase(),name=String(fields.get('name')).trim();
@@ -544,6 +616,9 @@ async function showUser(id){
 function openSheet(content,{record=null}={}){
  ++modalGeneration;
  if(!sheet.open){
+  // Closed and reopened in one turn (a list reopened in place): the dialog's close event comes after this open, so the
+  // closed sheet's history steps are dropped here, and the new step waits for that rewind to land (see the close event).
+  if(sheetDepth>0){nav.rewind(sheetDepth);sheetDepth=0;}
   returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;sheetStack=[];
   const dock=!!record&&desktop()&&SPLIT_ROUTES.has(state.route);
   sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);document.querySelector('.workspace')?.classList.toggle('has-record',dock);
@@ -1410,9 +1485,19 @@ document.addEventListener('click',async e=>{
  if(a==='media-remove'){dirty=true;const row=b.closest('.media-editor-row');row.remove();sheet.querySelector('[data-action="media-add"]')?.focus();}
  if(a==='media-up'||a==='media-down'){dirty=true;const row=b.closest('.media-editor-row');if(a==='media-up'&&row.previousElementSibling)row.parentElement.insertBefore(row,row.previousElementSibling);if(a==='media-down'&&row.nextElementSibling)row.parentElement.insertBefore(row.nextElementSibling,row);b.focus();}
  if(a==='profile'){editor=null;dirty=false;openSheet(sheetHead('حساب الإدارة')+`<div class="sheet-body"><p dir="ltr">${E(state.user?.email)}</p>${button('تخصيص المظهر','appearance','','secondary','sliders-horizontal')}${button('تسجيل الخروج','logout','','secondary','sign-out')}</div>`);}
- if(a==='logout'){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>{},lock:()=>{clean();loginView();},reload:()=>location.reload()});}
+ if(a==='logout'){await logout();}
  if(a==='notifications'){editor=null;dirty=false;openSheet(sheetHead('مركز الإشعارات','آخر 100 إشعار مسموح للحساب.')+`<div class="sheet-body notification-list">${state.data.notifications.map(n=>`<article><span class="round-icon blue">${icon('bell')}</span><div><h3>${E(n.title||'إشعار')}</h3><p>${E(n.body||n.message||'')}</p><small>${date(n.created_at)}</small>${n.kind==='peer_transfer'&&n.peer_transfer_id?button('عرض العملية','peer-notification',n.peer_transfer_id,'text','arrow-left'):''}</div></article>`).join('')||empty('لا توجد إشعارات','تظهر تحديثات العمل هنا بعد وصولها.','','','bell')}</div>`);}
  if(a==='search-result'){command.close();const [type,id]=v.split(':');if(type==='route')navigate(id);if(type==='order')await showOrder(id);if(type==='product')await edit('product:'+id);if(type==='team')edit('team:'+id);if(type==='team-row'){state.teams.filters={...state.teams.filters,search:id};state.teams.offset=0;navigate('teams');}if(type==='person'){const [role,pid]=id.split('~'),u=state.users,row=(searchServer?.people||[]).find(p=>p.id===pid);u.role=role;u.query=row?.phone||row?.name||'';u.offset=0;navigate('staff');}}
+});
+document.addEventListener('change',e=>{
+ const invite=e.target.closest('#admin-invite-form');
+ if(!invite)return;
+ if(e.target.name==='invite_kind'){void chooseInviteKind(invite,e.target.value);return;}
+ if(e.target.matches('[data-ap-partner-choice]'))choosePartner(e.target);
+});
+document.addEventListener('click',e=>{
+ const copy=e.target.closest('#admin-invite-form [data-ap-copy]');if(copy){void copyLink(copy);return;}
+ if(e.target.closest('#admin-invite-form [data-ap-close]')&&!busy)sheet.close();
 });
 document.addEventListener('input',e=>{
  const invite=e.target.closest('#admin-invite-form');
@@ -1493,6 +1578,8 @@ sheet.addEventListener('cancel',e=>{e.preventDefault();void closeSheet();});
 // However the sheet closes (its button, Escape, after saving): drop its history steps, unmark the record, and return
 // focus and the list position to where the record was opened from, even if the list redrew meanwhile.
 sheet.addEventListener('close',()=>{
+ // A close event that arrives after the sheet was opened again belongs to the previous sheet: openSheet settled it.
+ if(sheet.open)return;
  const depth=sheetDepth;sheetDepth=0;sheetStack=[];currentRecord=null;delete sheet.dataset.motion;
  sheet.classList.remove('record','docked','nested');document.querySelector('.workspace')?.classList.remove('has-record');markCurrent(null);
  if(depth>0)nav.rewind(depth);
@@ -1530,7 +1617,7 @@ sheet.addEventListener('change',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Tab'&&document.querySelector('.workspace.menu-open')&&!sheet.open&&!command.open){const items=[...document.querySelectorAll('.sidebar a[href],.sidebar button')].filter(el=>el.getClientRects().length);if(items.length&&((e.shiftKey&&document.activeElement===items[0])||(!e.shiftKey&&document.activeElement===items.at(-1)))){e.preventDefault();(e.shiftKey?items.at(-1):items[0]).focus();}}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!sheet.open&&!command.open)openSearch();}if(e.key==='Escape'&&document.querySelector('.workspace.menu-open')){document.querySelector('.workspace').classList.remove('menu-open');setMenuExpanded(false);[...document.querySelectorAll('[data-action="menu"][aria-controls]')].find(x=>x.getClientRects().length)?.focus();}if(command.open&&e.target.id==='global-search'&&e.key==='ArrowDown'){e.preventDefault();$('search-results').querySelector('button')?.focus();}});
 // The event's own address, not the current one: a record's back step can land between the navigation and its event.
-window.addEventListener('hashchange',e=>{if(!state.user)return;const hash=new URL(e.newURL).hash,route=routeFromHash(hash);
+window.addEventListener('hashchange',e=>{if(!state.user||state.partnerOnly)return;const hash=new URL(e.newURL).hash,route=routeFromHash(hash);
  if(nav.rewinding()){nav.settled(()=>{if(route!==state.route)navigate(route);});return;}
  const now=routeFromHash();if(now!==state.route)navigate(now,{},{fromHistory:true});});
 // Back and forward. A step out of a record level returns to the previous level or closes the record; a step between

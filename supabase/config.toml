@@ -36,3 +36,7 @@ verify_jwt = false
 # Meta redirects here without a Supabase JWT. POST requires a live business session in the handler.
 [functions.ads-meta-connect]
 verify_jwt = false
+
+# The invited agency representative has no account yet: the handler accepts only the invite's secret token.
+[functions.ads-partner-invite]
+verify_jwt = false

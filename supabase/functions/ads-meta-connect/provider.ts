@@ -10,7 +10,7 @@ export type MetaAsset = MetaIdentity & {
 };
 
 type Company = { businessId: string; adAccountId?: string; systemUserId: string; accessToken: string };
-type GraphSettings = { appSecret: string; graphVersion: string };
+export type GraphSettings = { appSecret: string; graphVersion: string };
 
 export type MetaAdAccount = {
   account_id: string;
@@ -48,7 +48,7 @@ function pageAdvertisingTask(tasks: unknown) {
   return Array.isArray(tasks) && (tasks.includes("ADVERTISE") || tasks.includes("PROFILE_PLUS_ADVERTISE"));
 }
 
-function isToken(value: unknown): value is string {
+export function isToken(value: unknown): value is string {
   return typeof value === "string" && value.length >= 16 && value.length <= 2048 && !/\s/.test(value);
 }
 
@@ -141,16 +141,20 @@ function pageAssets(page: Data): MetaAsset[] {
   return assets;
 }
 
-class GraphResponseError extends Error {
+export class GraphResponseError extends Error {
   readonly optionalInstagramError: boolean;
+  readonly code: unknown;
+  readonly subcode: unknown;
 
-  constructor(optionalInstagramError: boolean) {
+  constructor(optionalInstagramError: boolean, code?: unknown, subcode?: unknown) {
     super("META_RESPONSE");
     this.optionalInstagramError = optionalInstagramError;
+    this.code = code;
+    this.subcode = subcode;
   }
 }
 
-function createGraphClient(settings: GraphSettings, request: typeof fetch) {
+export function createGraphClient(settings: GraphSettings, request: typeof fetch) {
   const graphOrigin = `https://graph.facebook.com/${settings.graphVersion}/`;
   const encoder = new TextEncoder();
   const proofKey = crypto.subtle.importKey("raw", encoder.encode(settings.appSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -169,9 +173,10 @@ function createGraphClient(settings: GraphSettings, request: typeof fetch) {
     const response = await request(url, { headers, signal, redirect: "error" });
     const data = valueAsData(await response.json().catch(() => null));
     if (!response.ok || data.error) {
-      const { code, message } = valueAsData(data.error);
+      const { code, message, error_subcode } = valueAsData(data.error);
       throw new GraphResponseError(code === 10 || typeof code === "number" && code >= 200 && code < 300
-        || code === 100 && typeof message === "string" && /instagram_business_account|instagram_basic|profile_picture_url/i.test(message));
+        || code === 100 && typeof message === "string" && /instagram_business_account|instagram_basic|profile_picture_url/i.test(message),
+        code, error_subcode);
     }
     return data;
   }

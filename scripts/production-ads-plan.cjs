@@ -12,7 +12,9 @@ const reviewedMigrations = [
   ['20261204120500_ads_ad_accounts.sql', 'dafdea389c9296e4f0f042adc7495d18694be7708ca716fd0bc6703133188f2a'],
 ];
 const adsFiles = reviewedMigrations.map(([file]) => file);
-const laterAdsMigrations = ['20261204140000_ads_instant_funding.sql', '20261205010000_ads_instant_corrections.sql'];
+const laterAdsMigrations = [
+  '20261204140000_ads_instant_funding.sql', '20261205010000_ads_instant_corrections.sql', '20261205020000_ads_partner_funding.sql',
+];
 const ownerAccessFiles = [
   '20261204120600_owner_business_access.sql',
   '20261204120700_owner_scoped_console_invites.sql',

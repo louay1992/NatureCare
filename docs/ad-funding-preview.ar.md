@@ -79,6 +79,19 @@
 
 للمعاينة، طبّق ترحيل `20261204120500_ads_ad_accounts.sql` بعد الترحيلات السابقة ثم انشر `ads-meta-connect` من المصدر المراجع. تستخدم إدارة الحسابات أسرار الخادم `META_ADS_APP_SECRET` و`META_ADS_COMPANY_BUSINESS_ID` و`META_ADS_COMPANY_SYSTEM_USER_ID` و`META_ADS_COMPANY_ACCESS_TOKEN`. يمكن فحص حسابات الشركة بعد تجهيز هذه الأسرار وقبل تفعيل تسجيل دخول المسوّقات. بعد التعيين من اللوحة، يستخدم الربط الحساب الرئيسي من قاعدة المعاينة. إلى حين تعيينه، يستمر تحقق أهلية ربط الصفحة باستخدام `META_ADS_COMPANY_AD_ACCOUNT_ID` إن كان مهيّأً. [أصول الحسابات الإعلانية في Meta](https://developers.facebook.com/docs/business-management-apis/business-asset-management/guides/ad-accounts/) · [صلاحيات حساب التشغيل](https://developers.facebook.com/docs/business-management-apis/system-users/guides/permissions)
 
+### وسطاء التمويل الإعلاني (`20261205020000`)
+
+يدعو المالك جهة وسيطة من «المستخدمون ← دعوة مستخدم ← وسيط تمويل إعلاني» أو من **تمويل الإعلانات ← الإعدادات ← حسابات الوسطاء**،
+وينسخ الرابط ويرسله بنفسه. يفعّل الممثل حسابه من `account-setup.html`، ويربط حساب جهته الإعلاني عبر Facebook Login for Business من
+مساحته، ثم يراجع المالك الحساب ويعتمده ويعيّنه حساب التنفيذ. يحسب المحاسب ما بين NatureCare والوسيط في **التقارير والتسوية ← حاسبة
+تمويل الوسيط**. التفاصيل والصيغة وحالات القبول في `docs/ads-partner-funding.ar.md`.
+
+للتجهيز: طبّق الترحيل `20261205020000_ads_partner_funding.sql` بعد ما سبقه، وانشر الدالتين `ads-meta-connect` و`ads-partner-invite`
+من المصدر المراجع (الثانية بلا تحقق JWT لأن المدعو لا حساب له بعد، كما في `supabase/config.toml`). للربط الحقيقي أنشئ إعداد Facebook
+Login for Business للوسطاء بالأذونين `ads_management` و`business_management`، وأضف معرّفه في السر `META_ADS_PARTNER_CONFIG_ID`، وعنوان
+`https://<project>.supabase.co/functions/v1/ads-meta-connect` في عناوين إعادة التوجيه. حين تكون المحاكاة مفعّلة في سياسة التمويل يجرّب
+الوسيط الرحلة بردود Meta محاكاة، ولا يُعيَّن حساب محاكى للتنفيذ بعد إطفائها.
+
 ## الحركة والإتاحة
 
 | الموضع | الحركة ووظيفتها | عند تقليل الحركة |

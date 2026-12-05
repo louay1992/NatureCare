@@ -65,6 +65,11 @@ const fixture=require('./console-peer-browser-fixture.cjs');
   await sheet.getByRole('button',{name:'حفظ قواعد الكابتن',exact:true}).click();await sheet.getByText('حُفظت قواعد الكابتن',{exact:true}).waitFor();
   assert.deepEqual((await calls('peer_transfer_captain_policy')).at(-1).p_policy,{revision:2,stock_enabled:null,cash_enabled:null,max_amount:null,daily_limit:null});
   await sheet.getByRole('button',{name:'رجوع للقائمة',exact:true}).click();await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
+  // A sheet reopened in place (settings, then each captain's rules) keeps exactly one history step: Back closes it.
+  await main.getByRole('button',{name:'الإعدادات',exact:true}).click();
+  await sheet.getByRole('button',{name:'قواعد كل كابتن',exact:true}).click();await sheet.locator('[data-action="peer-policy-person"]').first().waitFor();
+  await page.evaluate(()=>history.back());await sheet.waitFor({state:'hidden',timeout:5000});
+  assert.equal(new URL(page.url()).hash,'#peer-cash');
 
   // Province/currency filters are part of both operational reads and atomic exports.
   await main.locator('[data-peer-filter="province_id"]').selectOption('pr1');
