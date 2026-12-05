@@ -56,6 +56,7 @@ const draftsReview = process.env.REVIEW_DRAFTS === "1" ? require("./review-draft
 const shippingReview = process.env.REVIEW_SHIPPING === "1" ? require("./review-shipping.cjs").createShippingFixture(orders) : null;
 const stockReview = process.env.REVIEW_STOCK === "1" ? require("./review-stock.cjs").createStockFixture() : null;
 const paymentReview = process.env.REVIEW_PAYMENT === "1" ? require("./review-payment.cjs").createPaymentFixture() : null;
+const returnsReview = process.env.REVIEW_RETURNS === "1" ? require("./review-returns.cjs").createReturnsFixture() : null;
 const iconsReview = process.env.REVIEW_ICONS === "1" ? require("./review-icons.cjs").createIconsFixture(catalog) : null;
 // The account and preference icons (phase 2 of «متحرّك وتفاعلي»): review-icons-account.cjs.
 const accountIconsReview = process.env.REVIEW_ICONS_ACCOUNT === "1" ? require("./review-icons-account.cjs").createAccountIconsFixture() : null;
@@ -130,6 +131,7 @@ const server = http.createServer((q, r) => {
     if (shippingReview?.route(r, u, j)) return;
     if (stockReview?.route(r, u, j)) return;
     if (paymentReview?.route(r, u, j)) return;
+    if (returnsReview?.route(r, u, j)) return;
     if (placeReview?.route(r, u, j)) return;
     if (rankReview?.route(r, u, j)) return;
     if (iconsProductsReview?.route(r, u, j)) return;
@@ -383,6 +385,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_PAYMENT === "1") {
     await require("./review-payment.cjs").runPaymentReview({ page, shot, out, fixture: paymentReview });
     assert.deepEqual(errors, [], "door delivery and payment journey has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_RETURNS === "1") {
+    await require("./review-returns.cjs").runReturnsReview({ page, shot, out });
+    assert.deepEqual(errors, [], "partial returns journey has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_CLUB === "1") {

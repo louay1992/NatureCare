@@ -10,7 +10,8 @@ import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
-import { orderProfit, type Catalog, type Order, type Product, type Profile } from "../model";
+import { type Catalog, type Order, type Product, type Profile } from "../model";
+import { deliveredProfit } from "../storefront/orderHistory";
 import { coverOf, StatusBadge, needsFollowUp } from "../parts";
 import { ProductPrice } from "../storefront/cards";
 import { IconButton, rtlRow } from "../storefront/controls";
@@ -84,7 +85,7 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
   });
   const todayProfit = todays
     .filter((order) => !["cancelled", "returned"].includes(order.status))
-    .reduce((total, order) => total + orderProfit(order).profit, 0);
+    .reduce((total, order) => total + deliveredProfit(order), 0);
   const [railSize, setRailSize] = useState({ width: 0, content: 0 });
   const [railOffset, setRailOffset] = useState(0);
   const [selectedTask, setSelectedTask] = useState<string>();
