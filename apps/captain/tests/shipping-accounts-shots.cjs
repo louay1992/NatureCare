@@ -136,9 +136,11 @@ const variants = {
       else if (fn === "captain_carrier_orders") {
         const f = body.p_filters || {}, q = String(f.search || "").toLowerCase().replace(/^#/, "");
         // Like the server: a search made of a phone's characters with 4 digits or more also matches the stored phone in
-        // its local form (public.norm_phone: digits, 00963 / 963 turned into 0).
+        // its local form (public.norm_phone: digits, 00963 / 963 turned into 0) when typed in the international form.
         const norm = (v) => { const d = String(v || "").replace(/\D/g, ""); return d.startsWith("00963") ? "0" + d.slice(5) : d.startsWith("963") ? "0" + d.slice(3) : d.length === 9 && d.startsWith("9") ? "0" + d : d; };
-        const qp = /^\+?[0-9 ().-]+$/.test(q) && q.replace(/\D/g, "").length >= 4 ? norm(q) : "";
+        const qd = q.replace(/\D/g, "");
+        const qp = /^\+?[0-9 ().-]+$/.test(q) && qd.length >= 4
+          ? (q.startsWith("+") || qd.startsWith("00") || /^963\d{9}$/.test(qd) ? norm(q) : qd) : "";
         const list = s.orders.filter((o) => (f.state === "all" || !f.state || o.state === f.state) && (!f.company || o.company_id === f.company)
           && (!q || String(o.order_no) === q || o.waybill_no.toLowerCase().includes(q) || o.customer_name.includes(q) || o.customer_phone.includes(q)
             || (qp && norm(o.customer_phone).includes(qp))));

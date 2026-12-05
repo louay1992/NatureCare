@@ -192,6 +192,15 @@ test('shipping: the captain owes the order price, two balances, his own settleme
     assert.equal((await find(typed)).total,all,typed);
    assert.deepEqual((await find('ZJ-0033')).rows.map(r=>r.waybill_no),['ZJ-0033']);
    assert.equal((await find('+963')).total,0,'too few digits to be a phone');
+   // Digits in the middle of a number are matched as typed, even when they start with 963; only a whole number in
+   // the international form (with + or 00, or 963 and nine digits) is read as one.
+   const [o33]=await raw("select id,customer_phone from orders where waybill_no='ZJ-0033'");
+   await raw("update orders set customer_phone='0999 963 456' where id=$1",[o33.id]);
+   for(const typed of ['963 456','963456','99 963 4'])
+    assert.deepEqual((await find(typed)).rows.map(r=>r.waybill_no),['ZJ-0033'],typed);
+   assert.equal((await find('963 9331')).total,0,'not the international form of 0933 1…');
+   assert.equal((await find('+963 9331')).total,all-1,'with + it is');
+   await raw('update orders set customer_phone=$1 where id=$2',[o33.customer_phone,o33.id]);
   });
 
   let pay;
