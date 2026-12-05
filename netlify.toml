@@ -13,6 +13,7 @@ SECRETS_SCAN_OMIT_PATHS = "apps/captain/firebase-client.public.json,apps/markete
 
 [context.production.environment]
 PUBLISH_ANDROID_DOWNLOADS = "1"
+NATURECARE_ADMIN_AI_ENABLED = "1"
 
 # رؤوس أمان لكل المسارات. تُحمّل عناصر script من أصل الموقع فقط. معالجات onclick
 # والأنماط المضمّنة مطلوبة للواجهات الحالية ونافذة الطباعة. تقصر السياسة

@@ -8,7 +8,7 @@ const {loadPreview,PREVIEW_REF}=require('./shared-preview-config.cjs');
 const ORIGIN='https://naturecare-preview-console.netlify.app';
 const root=path.resolve(__dirname,'..');
 const output=path.join(root,'artifacts/preview-console');
-const config={...loadPreview(),appOrigin:ORIGIN};
+const config={...loadPreview(),appOrigin:ORIGIN,adminAi:process.env.NATURECARE_ADMIN_AI_ENABLED==='1'};
 execFileSync(process.execPath,[path.join(__dirname,'build-web.cjs')],{cwd:root,stdio:'inherit'});
 fs.rmSync(output,{recursive:true,force:true});
 fs.mkdirSync(output,{recursive:true});

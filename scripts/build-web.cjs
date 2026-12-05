@@ -6,6 +6,7 @@ const sourceCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:__dirname,encodi
 const sourceBuild=Number(execFileSync('git',['show','-s','--format=%ct','HEAD'],{cwd:__dirname,encoding:'utf8'}).trim());
 const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'dist');
+const productionAdminAi = process.env.CONTEXT === 'production' && process.env.NATURECARE_ADMIN_AI_ENABLED === '1';
 const captainFiles = [
   'diagnostics-core.js', 'diagnostics-bootstrap.js', 'captain.html', 'captain-app.js', 'captain.css', 'manifest-captain.json',
   'app-config.js', 'auth-session.js', 'native-push.js', 'app-updates.js', 'app-updates.css',
@@ -18,7 +19,7 @@ const files = [...captainFiles, 'index.html', '.well-known/assetlinks.json',
   'owner-operations.js', 'owner-invitations.js', 'owner.html', 'owner-app.js', 'owner-dashboard.js',
   'owner.css', 'owner-mfa.js', 'owner-cache.html', 'owner-cache.js', 'subscription-utils.js',
   'admin-subscription.css', 'account-setup.html', 'account-setup.js', 'account-setup.css'];
-files.push('console-shipping.js','console-invest.js','console-invest-views.js','console-invest-sheets.js','console-invest-product.js','console-peer-reports.js','console-peer-transfers.js','console-diagnostics.js','diagnostics.html','diagnostics-page.js','console-inventory.js','console-stock.js','console-invoice-editor.js','console-transfers.js','console-supply.js','console.html', 'console.css', 'console-app.js', 'console-model.js', 'console-data.js',
+files.push('console-shipping.js','console-invest.js','console-invest-views.js','console-invest-sheets.js','console-invest-product.js','console-peer-reports.js','console-peer-transfers.js','console-diagnostics.js','diagnostics.html','diagnostics-page.js','console-inventory.js','console-stock.js','console-invoice-editor.js','console-transfers.js','console-supply.js','console.html', 'console.css', 'console-admin-ai.css', 'console-admin-ai.js', 'console-app.js', 'console-model.js', 'console-data.js',
   'mobile-number.js','staff-fields.js', 'staff-access.html','staff-access.js','console-forms.js', 'console-order-create.js', 'console-views.js', 'console-users.js', 'console-teams.js', 'console-orders.js', 'console-personal-returns.js', 'console-catalogue.js', 'console-home.js', 'console-practice.js', 'console-training.html',
   'console-training.js', 'console-training.css', 'console-home-cards.js', 'console-sales-programme.js', 'console-club-api.js', 'console-club-views.js', 'console-club-centre.js', 'console-goal-wizard.js', 'console-goals-admin.js', 'console-goals-admin-views.js', 'console-ad-funding.js', 'console-ad-creative.js', 'console-ad-partner-kit.js', 'console-ad-partner-space.js', 'console-ad-partner-accounts.js', 'console-ad-partner-calculator.js', 'console-branding.js', 'console-captain-ops.js', 'console-ui.js', 'console-charts.js', 'console-shell.js', 'manifest-console.json');
 for (const name of fs.readdirSync(path.join(root, 'console-assets'))) files.push('console-assets/' + name);
@@ -35,7 +36,12 @@ for (const file of files) {
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   if(/\.(html|js|css|json|txt)$/.test(file))fs.writeFileSync(destination,fs.readFileSync(source,'utf8').replaceAll('\r\n','\n'));
   else fs.copyFileSync(source, destination);
-  if(file.endsWith('.html'))fs.writeFileSync(destination,fs.readFileSync(destination,'utf8').replace('</head>',`<meta name="source-commit" content="${sourceCommit}"><meta name="diagnostics-build" content="${sourceBuild}"></head>`));
+  if(file.endsWith('.html')){
+    const adminAiMeta=file==='console.html'&&productionAdminAi
+      ? '<meta name="naturecare-admin-ai-origin" content="https://dashboard.nature-care.net">' : '';
+    const metadata=`<meta name="source-commit" content="${sourceCommit}"><meta name="diagnostics-build" content="${sourceBuild}">${adminAiMeta}`;
+    fs.writeFileSync(destination,fs.readFileSync(destination,'utf8').replace('</head>',metadata+'</head>'));
+  }
 }
 // Render the same traced logo used in the apps from its shared source.
 fs.writeFileSync(path.join(output, adsFlower), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${FLOWER_VIEWBOX}"><path fill="${FLOWER_GREEN}" fill-rule="evenodd" d="${FLOWER_PETALS}"/></svg>
