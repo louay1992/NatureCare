@@ -41,8 +41,10 @@ const late = (x, ov) => x.cod_state === 'due_from_carrier' && x.delivered_at && 
 const phone = v => `<a href="tel:${E(v)}" dir="ltr"><bdi>${E(v)}</bdi></a>`;
 const waybill = x => x.waybill_no ? (x.tracking_url ? `<a href="${E(x.tracking_url)}" target="_blank" rel="noopener noreferrer"><bdi>${E(x.waybill_no)}</bdi></a>` : `<bdi>${E(x.waybill_no)}</bdi>`) : 'بلا بوليصة';
 // A delivered order: its price on the captain's shipping balance; prepaid orders owe nothing; earlier settlements by the
-// administration (before 5 December 2026) owe nothing either.
+// administration (before 5 December 2026) owe nothing either. An order the customer sent back after delivery owes
+// nothing as well, whatever the company still holds for it.
 const codPill = (x, ov) => late(x, ov) ? badge('متأخر عن مهلة الشركة', 'red')
+  : x.cod_state === 'settled' && x.status === 'returned' ? badge('رجع بعد التسليم · لا مستحق')
   : x.cod_state === 'settled' && paidAhead(x) ? badge('مدفوع مسبقاً', 'green')
   : x.cod_state === 'settled' && x.owed_amount != null && !Number(x.owed_amount) ? badge('مُسوّى', 'green') : pill(COD, x.cod_state);
 // The order's total (the collection fee inside it) and what the company collects: nothing when paid in advance.

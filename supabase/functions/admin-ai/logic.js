@@ -132,6 +132,9 @@ function answerPayment(payment, status) {
     cash: { paid: 'الدفع النقدي مؤكد في سجل الطلب' },
   };
   if (payment.method === 'cash' && payment.status === 'due' && !terminal.has(status)) return 'طريقة الدفع نقداً عند الاستلام.';
+  // A shipping order the customer sent back after delivery: nothing is owed for it (what the company still holds or
+  // already paid the captain is between them).
+  if (payment.method === 'carrier' && payment.status === 'settled' && status === 'returned') return 'رجع الطلب بعد التسليم: لا مبلغ له على رصيد الكابتن.';
   if (payment.method === 'carrier' && payment.status === 'settled' && !(Number(payment.owed) > 0))
     return Number(payment.amount) > 0 ? 'سلّمته شركة الشحن، وسوّته الإدارة مع شركة الشحن سابقاً.' : 'سلّمته شركة الشحن، والطلب مدفوع مسبقاً.';
   const label = labels[payment.method]?.[payment.status];

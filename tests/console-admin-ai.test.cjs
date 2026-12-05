@@ -237,6 +237,17 @@ test('a delivered shipping order: the assistant says who owes its price from wha
  assert.match(said({status:'settled',amount:140,owed:0}),/سوّته الإدارة مع شركة الشحن سابقاً/);
 });
 
+test('a shipping order the customer sent back after delivery: the assistant says nothing is owed for it',async()=>{
+ const {explainOrder}=await import('../supabase/functions/admin-ai/logic.js');
+ const at='2026-12-05T07:15:00Z';
+ const said=payment=>explainOrder({id:'o2',number:'1701',status:'returned',status_at:at,at,type:'shipping',shipping_stage:'return_received',
+  holds:[],payment:{method:'carrier',currency:'ل.س',status:'settled',owed:0,...payment}}).evidence.find(e=>e.title==='حالة الدفع والتحصيل')?.detail;
+ for(const amount of [15,0,140]){
+  assert.match(said({amount}),/رجع الطلب/);
+  assert.doesNotMatch(said({amount}),/سوّته الإدارة|مدفوع مسبقاً/);
+ }
+});
+
 test('web research uses a capped public tool, meters search actions and shows safe citation links',async()=>{
  const {createOpenAiConsultant}=await import('../supabase/functions/admin-ai/openai.js');
  const provider=createOpenAiConsultant('fixture-key',async(_url,request)=>{
