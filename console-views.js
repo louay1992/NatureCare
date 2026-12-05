@@ -125,18 +125,19 @@ function financeCards(rows,name){
 }
 // One captain's account: what the balance is made of, the payments received, and receiving the next one.
 // console-app rereads the balances when the sheet opens: while it reads (loading) the sheet shows no figure and no
-// «استلام دفعة», and a failed read (error) offers a retry instead of old figures.
+// «استلام دفعة», and a failed read (error) offers a retry instead of old figures. Every state marks its body with the
+// captain's id, so console-app repaints the account only while the open sheet still shows it.
 export function captainAccountSheet(s,id,{loading=false,error=''}={}){
- const {balances,payments,captains}=s.data,b=balances.find(x=>x.captain_id===id);
+ const {balances,payments,captains}=s.data,b=balances.find(x=>x.captain_id===id),mark=`data-captain-account="${E(id)}"`;
  const name=b?.name||lookup(captains,id),head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">${E(name)}</h2><p>كشف حساب الكابتن</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const done=`<footer class="sheet-footer">${button('إغلاق','close','','secondary')}</footer>`;
- if(loading)return `${head}<div class="sheet-body" aria-busy="true"><div class="account-loading" role="status"><span>جارٍ تحديث كشف الحساب…</span><i></i></div><div class="skeleton-card account-wait"><span></span><span></span><span></span></div></div>${done}`;
- if(error)return `${head}<div class="sheet-body"><section class="error-panel" role="alert"><h2>تعذّر تحديث كشف الحساب</h2><p>${E(error)}</p>${button('إعادة المحاولة','finance-captain',id,'primary','arrows-clockwise')}</section></div>${done}`;
- if(!b)return `${head}<div class="sheet-body">${empty('لا يوجد حساب لهذا الكابتن','حدّث كشف أرصدة الكباتن ثم أعد فتحه.','','','wallet')}</div>`;
+ if(loading)return `${head}<div class="sheet-body" ${mark} aria-busy="true"><div class="account-loading" role="status"><span>جارٍ تحديث كشف الحساب…</span><i></i></div><div class="skeleton-card account-wait"><span></span><span></span><span></span></div></div>${done}`;
+ if(error)return `${head}<div class="sheet-body" ${mark}><section class="error-panel" role="alert"><h2>تعذّر تحديث كشف الحساب</h2><p>${E(error)}</p>${button('إعادة المحاولة','finance-captain',id,'primary','arrows-clockwise')}</section></div>${done}`;
+ if(!b)return `${head}<div class="sheet-body" ${mark}>${empty('لا يوجد حساب لهذا الكابتن','حدّث كشف أرصدة الكباتن ثم أعد فتحه.','','','wallet')}</div>`;
  const balance=numeric(b.balance),mine=payments.filter(p=>p.captain_id===id);
  const fact=(label,value)=>`<div><dt>${E(label)}</dt><dd>${value}</dd></div>`;
  const extra=[numeric(b.wallet_fees_total)&&fact('أجور طلبات مدفوعة من الرصيد',M(b.wallet_fees_total)),numeric(b.peer_net)&&fact('صافي تحويلات العهدة بين الكباتن',(numeric(b.peer_net)>0?'+':'−')+M(Math.abs(numeric(b.peer_net)))),numeric(b.invest_deposits_total)&&fact('منها إيداعات محافظ الاستثمار',M(b.invest_deposits_total))].filter(Boolean).join('');
- return `${head}<div class="sheet-body">
+ return `${head}<div class="sheet-body" ${mark}>
   <div class="account-balance${balance>0?' due':''}"><span>${balance<0?'رصيد لصالح الكابتن':'المبلغ المطلوب منه'}</span><strong class="amount">${M(Math.abs(balance))}</strong></div>
   <dl class="transfer-facts">${shippingPart(b)?fact('رصيد التوصيل',M(balance-shippingPart(b)))+fact('رصيد الشحن',M(shippingPart(b))):''}${fact('المستحق عن الطلبات المسلّمة',M(b.delivered_total))}${fact('الدفعات المستلمة',M(b.paid_total))}${extra}</dl>
   <section class="detail-block"><h3>دفعاته بين آخر 100 دفعة</h3><div class="list">${mine.map(p=>`<article class="list-row"><span class="round-icon ${p.kind==='wallet_fee'?'blue':'green'}">${icon(p.kind==='wallet_fee'?'truck':'credit-card')}</span><div class="grow"><h3>${p.kind==='wallet_fee'?'أجرة طلب مدفوع من الرصيد':E(p.note||'دفعة مستلمة')}</h3><p>${date(p.created_at)}${scopeTag(p)}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا دفعات له بين آخر 100 دفعة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>

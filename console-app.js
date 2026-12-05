@@ -654,7 +654,7 @@ async function showCaptainAccount(id){
  const record={kind:'captain',id},read=++accountRead,snapshot=generation;
  openSheet(captainAccountSheet(state,id,{loading:true}),{record});
  const modal=modalGeneration,data=state.data;
- const showing=()=>read===accountRead&&snapshot===generation&&modal===modalGeneration&&sheet.open&&!editor&&sameRecord(currentRecord,record);
+ const showing=()=>read===accountRead&&snapshot===generation&&modal===modalGeneration&&sameRecord(currentRecord,record)&&showsAccount(id);
  try{
   const fresh=await backend.captainAccounts();
   if(read!==accountRead||snapshot!==generation)return;
@@ -668,8 +668,11 @@ async function showCaptainAccount(id){
   if(showing())swapBelowHead(captainAccountSheet(state,id));
  }catch(e){if(showing())swapBelowHead(captainAccountSheet(state,id,{error:e.message||'تعذر الاتصال. حاول مجدداً.'}));}
 }
+// Whether the open sheet still shows this captain's account: captainAccountSheet marks its body with the captain's id, so
+// a sheet that replaced the account (the profile, «تخصيص المظهر», a person, an editor) is never painted over.
+const showsAccount=id=>sheet.open&&!editor&&sheet.querySelector(':scope>.sheet-body')?.dataset.captainAccount===id;
 // An open captain's sheet follows a full refresh too; one still reading its own copy paints when that arrives.
-function repaintCaptainAccount(){if(sheet.open&&!editor&&currentRecord?.kind==='captain'&&!sheet.querySelector('.sheet-body[aria-busy="true"]'))swapBelowHead(captainAccountSheet(state,currentRecord.id));}
+function repaintCaptainAccount(){const id=currentRecord?.kind==='captain'&&currentRecord.id;if(id&&showsAccount(id)&&!sheet.querySelector('.sheet-body[aria-busy="true"]'))swapBelowHead(captainAccountSheet(state,id));}
 // Replace what is below the sheet's header: the header, and the focus on its back or close control, stay in place.
 function swapBelowHead(html){
  const head=sheet.querySelector(':scope>.sheet-head'),next=document.createElement('template');next.innerHTML=html;
