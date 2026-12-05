@@ -7,6 +7,8 @@ export type MetaAsset = MetaIdentity & {
   name: string;
   url: string;
   pictureUrl?: string;
+  /** For an Instagram professional account: the Facebook Page it is linked to in Meta. */
+  pageKey?: string;
 };
 
 type Company = { businessId: string; adAccountId?: string; systemUserId: string; accessToken: string };
@@ -23,8 +25,19 @@ type Settings = GraphSettings & {
   appId: string;
   loginConfigId: string;
   callbackUrl: string;
+  appLogin: { appId: string; permissions: string[] };
   company?: Company;
 };
+
+// What the official Facebook app login asks for: the member's Pages, their linked Instagram professional accounts, and
+// Pages a business portfolio owns. Configuration may narrow this set, never widen it.
+const appPermissions = ["pages_show_list", "pages_read_engagement", "instagram_basic", "business_management"];
+
+function appLoginPermissions(value: string | undefined) {
+  if (!value) return appPermissions;
+  const chosen = Array.from(new Set(value.split(",").map(entry => entry.trim()).filter(Boolean)));
+  return chosen.includes("pages_show_list") && chosen.every(entry => appPermissions.includes(entry)) ? chosen : appPermissions;
+}
 
 type Environment = { get(name: string): string | undefined };
 type Data = Record<string, unknown>;
@@ -84,7 +97,10 @@ export function metaSettings(env: Environment): Settings | null {
   } catch {
     return null;
   }
-  return { appId, appSecret, loginConfigId, graphVersion, callbackUrl, company: metaCompanySettings(env)?.company };
+  return {
+    appId, appSecret, loginConfigId, graphVersion, callbackUrl, company: metaCompanySettings(env)?.company,
+    appLogin: { appId, permissions: appLoginPermissions(env.get("META_ADS_APP_PERMISSIONS")) },
+  };
 }
 
 export function metaPictureUrl(value: unknown): string | undefined {
@@ -135,7 +151,7 @@ function pageAssets(page: Data): MetaAsset[] {
     assets.push({
       key: `instagram:${instagram.id}`, platform: "instagram", metaId: instagram.id,
       name: `@${instagram.username}`, url: `https://www.instagram.com/${instagram.username}/`,
-      pictureUrl: metaPictureUrl(instagram.profile_picture_url),
+      pictureUrl: metaPictureUrl(instagram.profile_picture_url), pageKey: `facebook:${page.id}`,
     });
   }
   return assets;
@@ -322,6 +338,8 @@ export function createMetaProvider(settings: Settings, request: typeof fetch = f
   }
 
   return {
+    appLogin: settings.appLogin,
+
     authorizationUrl(state: string) {
       const url = new URL(`https://www.facebook.com/${settings.graphVersion}/dialog/oauth`);
       url.search = new URLSearchParams({
@@ -338,30 +356,41 @@ export function createMetaProvider(settings: Settings, request: typeof fetch = f
       }, signal);
       const token = exchange.access_token;
       if (!isToken(token)) throw Error("META_TOKEN");
-      const debug = valueAsData((await graph("debug_token", { input_token: token }, signal, `${settings.appId}|${settings.appSecret}`, false)).data);
-      const expiresAt = debug.expires_at;
-      const accessExpiresAt = debug.data_access_expires_at;
-      const now = Math.floor(Date.now() / 1000);
-      const scopes = debug.scopes;
-      if (debug.is_valid !== true || debug.app_id !== settings.appId || !isMetaId(debug.user_id)
-        || debug.type !== "USER" || typeof expiresAt !== "number" || (expiresAt !== 0 && expiresAt <= now)
-        || (typeof accessExpiresAt === "number" && accessExpiresAt !== 0 && accessExpiresAt <= now)
-        || !Array.isArray(scopes) || !scopes.includes("pages_show_list")) throw Error("META_TOKEN");
-      const fields = ["id", "name", "tasks", "picture{url}"];
-      if (scopes.includes("pages_read_engagement")) fields.push("link");
-      if (scopes.includes("instagram_basic")) {
-        try {
-          return await collectAssets(`${fields.join(",")},instagram_business_account{id,username,profile_picture_url}`, token, signal);
-        } catch (error) {
-          // A linked Instagram grant can fail for a subset of Pages. Retry without that one optional field only.
-          if (!(error instanceof GraphResponseError && error.optionalInstagramError)) throw error;
-        }
-      }
-      return await collectAssets(fields.join(","), token, signal);
+      return await discoverWith(token, signal);
+    },
+
+    // The user token the official Facebook app returned to the member's app. Only this server reads it, checks that Meta
+    // issued it to NatureCare's app for a user with the Page grant, and never stores it.
+    async discoverToken(token: string): Promise<MetaAsset[]> {
+      if (!isToken(token)) throw Error("META_TOKEN");
+      return await discoverWith(token, AbortSignal.timeout(18000));
     },
 
     async companyMayAdvertise(asset: MetaIdentity, accountId?: string): Promise<boolean> {
       return company ? await company.companyMayAdvertise(asset, accountId) : false;
     },
   };
+
+  async function discoverWith(token: string, signal: AbortSignal): Promise<MetaAsset[]> {
+    const debug = valueAsData((await graph("debug_token", { input_token: token }, signal, `${settings.appId}|${settings.appSecret}`, false)).data);
+    const expiresAt = debug.expires_at;
+    const accessExpiresAt = debug.data_access_expires_at;
+    const now = Math.floor(Date.now() / 1000);
+    const scopes = debug.scopes;
+    if (debug.is_valid !== true || debug.app_id !== settings.appId || !isMetaId(debug.user_id)
+      || debug.type !== "USER" || typeof expiresAt !== "number" || (expiresAt !== 0 && expiresAt <= now)
+      || (typeof accessExpiresAt === "number" && accessExpiresAt !== 0 && accessExpiresAt <= now)
+      || !Array.isArray(scopes) || !scopes.includes("pages_show_list")) throw Error("META_TOKEN");
+    const fields = ["id", "name", "tasks", "picture{url}"];
+    if (scopes.includes("pages_read_engagement")) fields.push("link");
+    if (scopes.includes("instagram_basic")) {
+      try {
+        return await collectAssets(`${fields.join(",")},instagram_business_account{id,username,profile_picture_url}`, token, signal);
+      } catch (error) {
+        // A linked Instagram grant can fail for a subset of Pages. Retry without that one optional field only.
+        if (!(error instanceof GraphResponseError && error.optionalInstagramError)) throw error;
+      }
+    }
+    return await collectAssets(fields.join(","), token, signal);
+  }
 }

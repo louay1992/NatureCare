@@ -21,6 +21,10 @@ type Dependencies = {
   provider: null | {
     authorizationUrl(state: string): string;
     discover(code: string): Promise<MetaAsset[]>;
+    // The official Facebook app login (app switch): the public app ID and the permissions the app asks for, and the
+    // server-side check of the user token the Facebook app returns.
+    appLogin?: { appId: string; permissions: string[] };
+    discoverToken?(token: string): Promise<MetaAsset[]>;
     companyMayAdvertise(asset: MetaIdentity, accountId?: string): Promise<boolean>;
   };
   // An ads funding agency's own Facebook Login for Business configuration, separate from the member Page login.
@@ -46,6 +50,9 @@ const startError = "تعذّر فتح ربط فيسبوك الآن. أعيدي �
 const requestError = "تعذّر إكمال ربط الصفحة. أعيدي المحاولة.";
 const companyError = "إعدادات اتصال حساب تشغيل NatureCare مع Meta غير مكتملة.";
 const accountCheckError = "تعذّر التحقق من حساب الإعلان في Meta. راجعي الصلاحيات وحاولي مجدداً.";
+const draftError = "المسودة ما عادت متاحة. ارجعي لحملاتكِ وافتحيها من جديد.";
+const tokenError = "ما قدرنا نتأكد من موافقة فيسبوك. أعيدي الربط من تطبيق فيسبوك.";
+const pairError = "حساب إنستغرام هذا غير مرتبط بالصفحة المختارة في Meta.";
 type Reply = (body: Data, status?: number) => Response;
 
 const securityHeaders = {
@@ -83,12 +90,18 @@ function pageResult(value: unknown): { pageId: string; status: PageStatus } | nu
 function assetDisplay(value: unknown) {
   if (!Array.isArray(value)) return [];
   return value.slice(0, 100).flatMap(entry => {
-    const { key, platform, name, pictureUrl } = valueAsData(entry);
+    const { key, platform, name, pictureUrl, pageKey } = valueAsData(entry);
     if ((platform !== "facebook" && platform !== "instagram") || typeof key !== "string" || !assetKey.test(key)
       || !key.startsWith(`${platform}:`) || typeof name !== "string") return [];
     const length = Array.from(name).length;
-    return length < 2 || length > 120 ? [] : [{ key, platform, name, pictureUrl: metaPictureUrl(pictureUrl) }];
+    if (length < 2 || length > 120) return [];
+    const linked = platform === "instagram" && typeof pageKey === "string" && /^facebook:[0-9]{5,30}$/.test(pageKey) ? { pageKey } : {};
+    return [{ key, platform, name, pictureUrl: metaPictureUrl(pictureUrl), ...linked }];
   });
+}
+
+function isUserToken(value: unknown): value is string {
+  return typeof value === "string" && value.length >= 16 && value.length <= 2048 && /^[A-Za-z0-9._|-]+$/.test(value);
 }
 
 function isCancel(query: URLSearchParams) {
@@ -283,6 +296,22 @@ export function adsMetaConnectHandler(deps: Dependencies) {
       return reply({ available: !!deps.provider && await deps.rpc("ads_meta_eligible", { p_owner: owner }) === true });
     }
     if (!deps.provider) return reply({ error: startError }, 503);
+    if (action === "start" && payload.surface === "meta_app") {
+      const login = deps.provider.appLogin;
+      if (!login || !deps.provider.discoverToken) return reply({ error: startError }, 503);
+      const draft = payload.draftId ?? null;
+      if (draft !== null && !isUuid(draft)) return reply({ error: requestError }, 400);
+      if (await deps.rpc("ads_meta_eligible", { p_owner: owner }) !== true) return reply({ error: startError }, 403);
+      const state = bytesAsHex(crypto.getRandomValues(new Uint8Array(32)));
+      let attempt: Data;
+      try {
+        attempt = valueAsData(await deps.rpc("ads_meta_app_begin", { p_owner: owner, p_state_hash: await hashState(state), p_draft: draft }));
+      } catch {
+        return reply({ error: draft ? draftError : startError }, draft ? 409 : 503);
+      }
+      if (!isUuid(attempt.attemptId)) return reply({ error: startError }, 503);
+      return reply({ attemptId: attempt.attemptId, appId: login.appId, permissions: login.permissions });
+    }
     if (action === "start") {
       const surface: unknown = payload.surface;
       if (surface !== "native" && surface !== "web") return reply({ error: requestError }, 400);
@@ -310,10 +339,68 @@ export function adsMetaConnectHandler(deps: Dependencies) {
     if (!isUuid(attempt)) return reply({ error: requestError }, 400);
     const args = { p_owner: owner, p_attempt: attempt };
     if (action === "cancel") return reply({ cancelled: await deps.rpc("ads_meta_cancel", args) === true });
-    if (action === "status") {
+    const status = async () => {
       const result = valueAsData(await deps.rpc("ads_meta_status", args));
-      const status = typeof result.status === "string" && attemptStatuses.has(result.status) ? result.status : "expired";
-      return reply({ status, assets: status === "ready" ? assetDisplay(result.assets) : [] });
+      const current = typeof result.status === "string" && attemptStatuses.has(result.status) ? result.status : "expired";
+      return { status: current, assets: current === "ready" ? assetDisplay(result.assets) : [] };
+    };
+    if (action === "status") return reply(await status());
+    if (action === "app_finish") {
+      const result = payload.result;
+      if (result !== "token" && result !== "cancelled") return reply({ error: requestError }, 400);
+      if (result === "token" && !isUserToken(payload.accessToken)) return reply({ error: requestError }, 400);
+      const discoverToken = deps.provider.discoverToken;
+      if (!discoverToken) return reply({ error: startError }, 503);
+      const claim = valueAsData(await deps.rpc("ads_meta_app_claim", args));
+      if (claim.claimed !== true) {
+        // A second delivery of the same result (a retry after a lost reply) reads what the first one stored.
+        if (claim.status === "ready") return reply(await status());
+        const current = typeof claim.status === "string" && attemptStatuses.has(claim.status) ? claim.status : "expired";
+        return reply({ status: current, assets: [] });
+      }
+      if (result === "cancelled") {
+        await deps.rpc("ads_meta_finish", { p_attempt: attempt, p_outcome: "cancelled", p_assets: [] });
+        return reply({ status: "cancelled", assets: [] });
+      }
+      let assets: MetaAsset[];
+      try {
+        assets = await discoverToken(payload.accessToken as string);
+      } catch {
+        // Never expose or log Meta's errors or the token.
+        await deps.rpc("ads_meta_finish", { p_attempt: attempt, p_outcome: "failed", p_assets: [] });
+        return reply({ status: "failed", assets: [], error: tokenError });
+      }
+      if (await deps.rpc("ads_meta_finish", { p_attempt: attempt, p_outcome: "ready", p_assets: assets }) !== true) {
+        return reply({ status: "expired", assets: [] });
+      }
+      return reply(await status());
+    }
+    if (action === "connect" && Array.isArray(payload.keys)) {
+      const keys = payload.keys;
+      if (keys.length < 1 || keys.length > 2 || keys.some(key => typeof key !== "string" || !assetKey.test(key))) {
+        return reply({ error: "اختاري صفحة من القائمة." }, 400);
+      }
+      if (keys.length === 2 && !(keys[0].startsWith("facebook:") && keys[1].startsWith("instagram:"))) {
+        return reply({ error: "اختاري صفحة فيسبوك وحساب إنستغرام المرتبط بها." }, 400);
+      }
+      const candidates: Data[] = [];
+      for (const key of keys as string[]) {
+        const candidate = valueAsData(await deps.rpc("ads_meta_candidate", { ...args, p_asset_key: key }));
+        const asset = candidate.key === key ? identity(candidate) : null;
+        if (!asset || key !== `${asset.platform}:${asset.metaId}`) return reply({ error: "انتهت صلاحية الاختيار. أعيدي الربط." }, 409);
+        candidates.push(candidate);
+      }
+      if (keys.length === 2 && candidates[1].pageKey !== keys[0]) return reply({ error: pairError }, 409);
+      const pages: Data[] = [];
+      for (const candidate of candidates) {
+        const asset = identity(candidate)!;
+        const saved = pageResult(await deps.rpc("ads_meta_attach", {
+          ...args, p_asset_key: candidate.key, p_company_verified: await companyMayAdvertise(asset),
+        }));
+        if (!saved) return reply({ error: requestError, pages }, 409);
+        pages.push({ key: candidate.key, ...saved });
+      }
+      return reply({ pages });
     }
     if (action === "connect") {
       const key = payload.key;
