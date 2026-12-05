@@ -17,7 +17,7 @@ class MetaLoginRestoreProvider : ContentProvider() {
   override fun onCreate(): Boolean {
     val appContext = context ?: return true
     runCatching {
-      PendingConsentStore.read(appContext, System.currentTimeMillis())?.let { pending ->
+      PendingConsentStore.read(appContext)?.let { pending ->
         FacebookSdk.setApplicationId(pending.appId)
         FacebookSdk.setClientToken(pending.clientToken)
       }

@@ -59,6 +59,19 @@ export class ConsoleBackend {
   pendingCaptainInvoices(offset){return this.rpc('admin_pending_inventory_invoices',{p_offset:offset});}
   audit(filters,offset){return this.rpc('admin_audit',{p_filters:filters,p_limit:50,p_offset:offset});}
   search(q){return this.rpc('admin_search',{p_query:q});}
+  async adminAi(body,signal){
+    const { data,error }=await this.client.functions.invoke('admin-ai',{body,signal});
+    if(error){
+      const response=error.context;
+      const detail=await response?.json?.().catch(()=>null);
+      const code=detail?.code||(response?.status===401?'sign_in':response?.status===403?'forbidden':'unavailable');
+      throw Object.assign(new Error('تعذّر استخدام الوكيل'),{code});
+    }
+    if(data?.version!==1||typeof data.title!=='string'||typeof data.lead!=='string'||!Array.isArray(data.evidence)||!Array.isArray(data.actions)){
+      throw new Error('تعذّر التحقق من رد الوكيل');
+    }
+    return data;
+  }
   orderTrace(id){return this.rpc('admin_order_trace',{p_order:id});}
   productHistory(id){return this.rpc('admin_product_history',{p_product:id});}
   productsBulk(ids,action,value){return this.rpc('admin_products_bulk',{p_ids:ids,p_action:action,p_value:value});}

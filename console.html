@@ -7,7 +7,7 @@
   <title>NatureCare · مركز الإدارة</title>
   <link rel="icon" href="/icons/admin-192.png"><link rel="manifest" href="/manifest-console.json" crossorigin="use-credentials"><link rel="apple-touch-icon" href="/icons/admin-apple.png">
   <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="NatureCare"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="stylesheet" href="/console.css">
-  <link rel="preload" href="/console-assets/arabic-regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/console-admin-ai.css"><link rel="preload" href="/console-assets/arabic-regular.ttf" as="font" type="font/ttf" crossorigin>
   <script src="/app-config.js" defer></script><script src="/vendor/supabase.js" defer></script><script src="/diagnostics-bootstrap.js" defer></script>
   <script src="/auth-session.js" defer></script><script src="/owner-mfa.js" defer></script><script type="module" src="/console-app.js"></script>
 </head>
@@ -16,6 +16,7 @@
   <div id="root"><main class="boot"><span class="brand-mark">N</span><h1>NatureCare</h1><p>جارٍ التحقق من الجلسة…</p></main></div>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
   <dialog id="command" aria-labelledby="command-title"></dialog>
+  <dialog id="admin-ai" aria-labelledby="admin-ai-title"></dialog>
   <dialog id="confirm" aria-labelledby="confirm-title"></dialog>
   <dialog id="owner-mfa-dialog" class="console-owner-mfa" aria-labelledby="owner-mfa-title">
     <form id="owner-mfa-form">

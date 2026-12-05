@@ -15,7 +15,7 @@ import { space } from "../../design/tokens";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { AdButton, AdOutcome, AdScene, AdWait } from "./Motion";
 import type { AdAction } from "./api";
-import { channelState, groupChannels, selectionKeys, type ChannelGroup, type ConnectPlatform } from "./connectFlow";
+import { channelState, groupChannels, keepSaved, selectionKeys, type ChannelGroup, type ConnectPlatform } from "./connectFlow";
 import type { MetaAvailability, MetaLink } from "./meta";
 import type { ConnectView } from "./metaConnect";
 import { platformName } from "./model";
@@ -110,7 +110,7 @@ export function ConnectSheet({ platform, readiness, view, returnsToDraft, draftS
     setSaving(false);
     if (!result) return;
     setSaved(result.saved);
-    setKept((before) => [...before.filter((entry) => !result.saved.some((next) => next.key === entry.key)), ...result.saved]);
+    setKept((before) => keepSaved(before, result.saved));
     if (result.problem) setSaveError(result.problem);
   }
   async function openStore() {

@@ -43,12 +43,12 @@ test('the verifier accepts only the complete pre-Ads or complete reviewed produc
 
 test('a pre-Ads production database never receives the Facebook app consent migration, which builds on the Ads tables', () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);
-  assert.ok(!plan.productionFiles.includes('20261205030000_ads_meta_app_connect.sql'));
+  assert.ok(!plan.productionFiles.includes('20261205040000_ads_meta_app_connect.sql'));
 });
 
 test('production with the Ads release may wait for the Facebook app consent migration until the official release', () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);
-  const waiting = plan.fullJournal.filter(entry => entry.version !== '20261205030000');
+  const waiting = plan.fullJournal.filter(entry => entry.version !== '20261205040000');
   assert.equal(productionAdsState(waiting, plan), 'applied');
 });
 

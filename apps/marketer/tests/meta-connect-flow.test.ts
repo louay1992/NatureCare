@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { channelState, chosenIdentity, groupChannels, readRecord, recordLifetime, selectionKeys, serverAnswer, type ConnectRecord } from "../src/live/ads/connectFlow.ts";
+import { channelState, chosenIdentity, groupChannels, keepSaved, readRecord, recordLifetime, selectionKeys, serverAnswer, type ConnectRecord } from "../src/live/ads/connectFlow.ts";
 
 const page = { key: "facebook:223456789", platform: "facebook" as const, name: "NatureCare Official" };
 const other = { key: "facebook:323456789", platform: "facebook" as const, name: "صفحة ثانية" };
@@ -46,4 +46,14 @@ test("«جاهزة للإعلان» only after the server confirmed; the wizard 
   assert.equal(chosenIdentity("instagram", saved), "p2");
   assert.equal(chosenIdentity("facebook", saved), "p1");
   assert.equal(chosenIdentity("instagram", [saved[0]]), "p1", "without Instagram the Page is chosen");
+});
+
+test("after «تحقّقي من الربط» the wizard chooses the Page she saved last, and keeps the earlier saves", () => {
+  const first = [{ key: "facebook:P", pageId: "P" }];
+  const second = [{ key: "facebook:Q", pageId: "Q" }, { key: "instagram:Q2", pageId: "Q" }];
+  const kept = keepSaved(keepSaved([], first), second);
+  assert.deepEqual(kept.map((entry) => entry.key), ["facebook:Q", "instagram:Q2", "facebook:P"]);
+  assert.equal(chosenIdentity("facebook", kept), "Q");
+  // Saving the same channel again moves it to the front once, without a duplicate.
+  assert.deepEqual(keepSaved(kept, first).map((entry) => entry.key), ["facebook:P", "facebook:Q", "instagram:Q2"]);
 });

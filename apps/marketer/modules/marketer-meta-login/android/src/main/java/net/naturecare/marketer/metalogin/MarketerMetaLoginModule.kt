@@ -67,7 +67,7 @@ class MarketerMetaLoginModule : Module() {
         manager.setLoginBehavior(LoginBehavior.KATANA_ONLY)
         manager.logOut()
         pending = promise
-        PendingConsentStore.keep(context, request, System.currentTimeMillis())
+        PendingConsentStore.keep(context, request)
         manager.logIn(activity, request.permissions)
       } catch (error: Exception) {
         pending = null

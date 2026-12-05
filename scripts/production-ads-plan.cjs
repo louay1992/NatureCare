@@ -16,8 +16,14 @@ const laterAdsMigrations = [
   '20261204140000_ads_instant_funding.sql', '20261205010000_ads_instant_corrections.sql', '20261205020000_ads_partner_funding.sql',
 ];
 // Applied to the preview project only; production receives it with the owner's approval of the official release
-// (Facebook app consent, 5 December 2026).
-const heldAdsMigrations = ['20261205030000_ads_meta_app_connect.sql'];
+// (Facebook app consent, 5 December 2026). It took 20261205040000 because the agent's migration owns 20261205030000.
+const heldAdsMigrations = ['20261205040000_ads_meta_app_connect.sql'];
+// Migrations production already recorded under their own number. A number in this list is never given to another
+// migration, and the file keeps its exact text (production's journal holds it).
+const pinnedMigrations = [
+  // The NatureCare agent in the console, phase A (#175).
+  ['20261205030000_admin_ai_preview.sql', '06c5efdb3d092d1b6043f2633024d4d69bc136e3382bd89649da5fb51d94aadb'],
+];
 const ownerAccessFiles = [
   '20261204120600_owner_business_access.sql',
   '20261204120700_owner_scoped_console_invites.sql',
@@ -35,6 +41,7 @@ const journalIdentity = journal => journal.map(({ version, name }) => ({ version
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
   for (const file of adsFiles) assert.ok(files.includes(file), `Missing reviewed Ads migration: ${file}`);
+  for (const [file] of pinnedMigrations) assert.ok(files.includes(file), `Pinned production migration missing or renumbered: ${file}`);
   const throughAds = files.filter(file => !ownerAccessFiles.includes(file)).sort();
   // Later Ads migrations build on the reviewed six, so a pre-Ads database can only receive them after the release.
   const laterAdsFiles = throughAds.filter(file => laterAdsMigrations.includes(file) || heldAdsMigrations.includes(file));
@@ -82,6 +89,15 @@ function reviewedAdsSources(directory = migrationDirectory) {
     const source = fs.readFileSync(path.join(directory, file), 'utf8');
     const sha = createHash('sha256').update(source).digest('hex');
     assert.ok(sha === expectedSha, `Reviewed Ads migration changed: ${file}`);
+    return { ...journalEntry(file), file, source, sha };
+  });
+}
+
+function pinnedMigrationSources(directory = migrationDirectory) {
+  return pinnedMigrations.map(([file, expectedSha]) => {
+    const source = fs.readFileSync(path.join(directory, file), 'utf8');
+    const sha = createHash('sha256').update(source).digest('hex');
+    assert.ok(sha === expectedSha, `Pinned production migration changed: ${file}`);
     return { ...journalEntry(file), file, source, sha };
   });
 }
@@ -146,5 +162,5 @@ async function assertProductionAdsArtifacts(client, state) {
 module.exports = {
   migrationDirectory, sourceMigrationFiles, ownerAccessFiles, journalEntry, productionMigrationPlan, assertProductionJournal, productionAdsState,
   completeAdsJournal,
-  reviewedAdsSources, assertAdsMigrationText, assertProductionAdsArtifacts,
+  reviewedAdsSources, pinnedMigrationSources, assertAdsMigrationText, assertProductionAdsArtifacts,
 };
