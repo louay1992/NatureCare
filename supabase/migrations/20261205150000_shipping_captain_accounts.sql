@@ -180,16 +180,28 @@ end $$;
 -- 4) Orders the company delivered and had not paid yet move onto their captain ------------------------------------
 -- The entry is dated now (past days' balances stay as they were) and recorded as a collection. Pieces already
 -- returned (a partial return lowered only what the company owed) are not owed: the captain owes the kept pieces.
+-- Also run by the backup restore (scripts/backup/operations.py) before it rebuilds the custody ledger, so a snapshot
+-- taken before this change does not bring back parcels owed by no one. Returns how many orders moved.
+create function naturecare_private.shipping_restore_repair() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare n integer;
+begin
+  update public.orders o set owed_amount = case
+      when coalesce((select value from public.settings where key = 'price_mode'), 'actual') = 'list' then
+        round(o.list_total * coalesce((select sum((i.qty - i.wallet_returned_qty) * i.list_price) / nullif(sum(i.qty * i.list_price), 0)
+          from public.order_items i where i.order_id = o.id), 1), 2)
+      else o.items_total - o.wallet_refunded_total end,
+    cod_state = 'settled'
+  where o.fulfillment_type = 'shipping' and o.status = 'delivered' and o.cod_state = 'due_from_carrier';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function naturecare_private.shipping_restore_repair() from public, anon, authenticated;
+
 create temporary table shipping_moved on commit drop as
   select o.id from public.orders o
   where o.fulfillment_type = 'shipping' and o.status = 'delivered' and o.cod_state = 'due_from_carrier';
-update public.orders o set owed_amount = case
-    when coalesce((select value from public.settings where key = 'price_mode'), 'actual') = 'list' then
-      round(o.list_total * coalesce((select sum((i.qty - i.wallet_returned_qty) * i.list_price) / nullif(sum(i.qty * i.list_price), 0)
-        from public.order_items i where i.order_id = o.id), 1), 2)
-    else o.items_total - o.wallet_refunded_total end,
-  cod_state = 'settled'
-where o.id in (select id from shipping_moved);
+select naturecare_private.shipping_restore_repair();
 -- The custody trigger saw a delivered order change its amount and wrote a correction; for these it is the collection.
 update naturecare_private.custody_entries e set kind = 'collection', note = 'تحصيل طلب الشحن #' || o.order_no
 from public.orders o

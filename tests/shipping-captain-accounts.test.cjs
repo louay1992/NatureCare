@@ -296,5 +296,19 @@ test('shipping: the captain owes the order price, two balances, his own settleme
     'a shipping receipt right after a delivery receipt of the same amount is its own receipt, not a repeat');
    assert.equal((await raw('select count(*)::int n from captain_payments where id in ($1,$2)',[id(211),id(212)]))[0].n,2);
   });
+
+  await t.test('a restore from a snapshot taken before the change moves its unpaid parcels onto the captain',async()=>{
+   const s=await shipped(39,zajilArea,'ZJ-0039');
+   // A snapshot from before 5 December brings this parcel back as owed by the company.
+   await raw("set session_replication_role='replica'");
+   await raw("update orders set cod_state='due_from_carrier',owed_amount=0 where id=$1",[s]);
+   await raw("set session_replication_role='origin'");
+   assert.equal(await one('select naturecare_private.shipping_restore_repair()'),1);
+   const o=await order(s);
+   assert.deepEqual([o.cod_state,Number(o.owed_amount)],['settled',Number(o.items_total)]);
+   const src=fs.readFileSync(path.join(__dirname,'..','scripts/backup/operations.py'),'utf8');
+   const at=src.indexOf('naturecare_private.shipping_restore_repair()');
+   assert.ok(at>src.indexOf("session_replication_role='origin'")&&at<src.indexOf("select naturecare_private.rebuild_custody()"),'the restore repairs them before it rebuilds the custody ledger');
+  });
  }finally{await db.close();}
 });

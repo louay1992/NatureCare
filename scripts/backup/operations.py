@@ -375,6 +375,11 @@ def apply_data(production, stage, business, copies):
         if cur.fetchone()[0]:
             cur.execute('select naturecare_private.peer_restore_repair()')
         cur.execute("set local session_replication_role='origin'")
+        # A snapshot taken before 20261205150000 brings back delivered shipping parcels owed by the shipping company;
+        # their money now follows the shipping captain. Move them before the custody ledger is rebuilt from the orders.
+        cur.execute("select to_regprocedure('naturecare_private.shipping_restore_repair()') is not null")
+        if cur.fetchone()[0]:
+            cur.execute('select naturecare_private.shipping_restore_repair()')
         # The captain custody ledger (3.4) follows the restored orders and payments: rebuild it from them.
         cur.execute("select to_regprocedure('naturecare_private.personal_restore_validate()') is not null")
         if cur.fetchone()[0]:
