@@ -7,6 +7,11 @@ window.DELIVERY_CONFIG=window.DELIVERY_CONFIG||{};
 const session={user:{id:'admin-test',email:'admin@example.test'},access_token:'fixture'};
 window.shipCalls=[];
 const company={id:'co-1',name:'زاجل',active:true,tracking_url:'https://zajil.example/t/{waybill}',remit_days:5,cod_fee_percent:2,cod_fee_flat:500,return_loss_bearer:'captain',notes:'',areas:2,in_flight:1,due_count:2,due_total:300000,overdue_count:1,oldest_due:'2026-11-20T08:00:00Z'};
+const province={id:'p-1',name:'حلب',active:true};
+const captain={id:'cap-1',name:'سامي',active:true,warehouse_id:'wh-1'};
+const warehouse={id:'wh-1',name:'مستودع حلب'};
+let areas=[{id:'a-1',name:'الشهباء',active:true,province_id:province.id,fulfillment_mode:'shipping',shipping_company_id:company.id,captain_id:captain.id,delivery_fee:10000,officer_fee:3000,revision:'r1'},
+  {id:'a-2',name:'الفرقان',active:true,province_id:province.id,fulfillment_mode:'delivery',captain_id:captain.id,delivery_fee:7000,officer_fee:0,revision:'r2'}];
 const order=(id,no,stage,cod,extra={})=>({id,order_no:no,created_at:'2026-12-01T08:00:00Z',customer_name:'<b>ريم</b>',customer_phone:'0933000011',status:'in_delivery',stage,waybill_no:stage==='awaiting_handoff'?null:'ZJ-'+no,cod_state:cod,cod_amount:cod==='not_due'?null:150000,items_total:140000,delivery_fee:10000,officer_fee:3000,company_id:'co-1',company_name:'زاجل',officer_name:'سامي',province:'حلب',area:'الشهباء',tracking_url:stage==='awaiting_handoff'?null:'https://zajil.example/t/ZJ-'+no,...extra});
 // 20261202210000: a cash order keeps the collection fee inside its total; a prepaid one waits for the administration.
 const rows=[order('o-1',101,'awaiting_confirmation','not_due',{expected_fee:3500,collection_fee:3500,total:153500,payment_method:'cash',payment_status:'due'}),order('o-2',102,'in_transit','not_due',{expected_fee:3500}),order('o-3',103,'delivered_by_carrier','due_from_carrier',{expected_fee:3500}),order('o-4',104,'delivered_by_carrier','due_from_carrier',{expected_fee:null}),
@@ -16,20 +21,29 @@ const fees=[{captain_id:'cap-1',captain_name:'سامي',company_id:'co-1',compan
  exceptions:[{area_id:'a-1',name:'الشهباء',province:'حلب',tiers:[{from:0,to:null,fee:2000}],updated_at:'2026-12-01T10:00:00Z',updated_by_admin:true}]}];
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
- from:()=>{const q={then:(ok,err)=>Promise.resolve({data:[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq','in','or','gte','lte','lt','gt','abortSignal','maybeSingle','neq','is','not'])q[k]=()=>q;return q;},
+ from:table=>{const values=table==='captains'?[captain]:table==='warehouses'?[warehouse]:[];const q={then:(ok,err)=>Promise.resolve({data:values,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq','in','or','gte','lte','lt','gt','abortSignal','maybeSingle','neq','is','not'])q[k]=()=>q;return q;},
  rpc:async(name,args)=>{
   let data=[];
   if(name==='my_access')data={role:'full'};
   if(name==='subscription_access')data={schema:1,allowed:true,configured:false};
-  if(name==='commerce_admin_data')data={categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]};
+  if(name==='commerce_admin_data')data={categories:[],provinces:[province],areas,audit:[],teams:[],memberships:[],media:[]};
   if(name==='commerce_operations_summary')data={waiting:[],waiting_count:0,reservations:[]};
   if(name==='earnings_admin_overview')data={withdrawals:[],captains:[],settings:{},totals:{},negative:[]};
   if(name==='admin_shipping_overview')data={companies:[company],officer_fees:[{captain_id:'cap-1',name:'سامي',orders:2,total:6000,order_ids:['o-3','o-4']}],reimbursements:[{captain_id:'cap-1',name:'نور',orders:1,total:40000,order_ids:['o-8']}],return_losses:[{captain_id:'cap-1',name:'سامي',orders:1,total:25000,order_ids:['o-9']}],stages:{}};
   if(name==='admin_shipping_orders'){window.shipCalls.push({name,args});const f=args.p_filters;const list=rows.filter(r=>(!f.company||r.company_id===f.company)&&(!f.stage||r.stage===f.stage)&&(!f.cod||r.cod_state===f.cod)&&(!f.search||String(r.order_no)===f.search));data={total:list.length,offset:0,rows:list};}
-  if(name==='admin_shipping_coverage')data={captains:[{id:'cap-1',name:'سامي'}],provinces:[{id:'p-1',name:'حلب',active:true,areas:[{id:'a-1',name:'الشهباء',active:true,mode:'shipping',company_id:'co-1',captain_id:'cap-1',captain_name:'سامي',delivery_fee:10000,officer_fee:3000},{id:'a-2',name:'الفرقان',active:true,mode:'delivery',company_id:null,captain_id:null,captain_name:null,delivery_fee:7000,officer_fee:0}]}]};
+  if(name==='admin_area_coverage_options') data={areas,companies:[company],cash_enabled:true,
+   deadlines:[{area_id:'a-1',captain_id:'cap-1',pickup_days:8,return_days:15}],
+   schedules:[{captain_id:'cap-1',company_id:'co-1',area_id:null,tiers:fees[0].tiers},
+    {captain_id:'cap-1',company_id:'co-1',area_id:'a-1',tiers:fees[0].exceptions[0].tiers}]};
+  if(name==='admin_save_area_coverage') {
+   window.shipCalls.push({name,args});
+   if(window.failCoverageOnce){window.failCoverageOnce=false;return {data:null,error:{message:'تعذر الاتصال'}};}
+   for(const area of args.p_areas) areas=[...areas.filter(x=>x.id!==area.id),{...area,revision:'new'}];
+   data=args.p_areas.length;
+  }
   if(name==='admin_shipping_settlements')data={rows:[{id:'s-1',settlement_no:7,company_name:'زاجل',received_on:'2026-11-28',orders:3,gross_amount:450000,fees_total:10000,expected_net:440000,received_amount:430000,difference:-10000,created_by:'admin@example.test'}]};
   if(name==='admin_shipping_fees')data=fees;
-  if(['admin_save_shipping_company','admin_set_fulfillment','admin_record_carrier_settlement','shipping_deliver','admin_save_shipping_fees','captain_confirm_payment'].includes(name)){window.shipCalls.push({name,args});data=name==='admin_set_fulfillment'?1:name==='admin_save_shipping_fees'?fees:'x';}
+  if(['admin_save_shipping_company','admin_record_carrier_settlement','shipping_deliver','admin_save_shipping_fees','captain_confirm_payment'].includes(name)){window.shipCalls.push({name,args});data=name==='admin_save_shipping_fees'?fees:'x';}
   return {data,error:null};
  },channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
 })};`;
@@ -123,8 +137,8 @@ window.supabase={createClient:()=>({
   assert.deepEqual(settle.p_items.map(i=>i.fee),[3500,4000]);
 
   // setup: a company and an area type
-  await page.getByRole('tab',{name:/الشركات والمناطق/}).click();
-  await page.getByText('نوع التنفيذ حسب المحافظة والمنطقة').waitFor();
+  await page.getByRole('tab',{name:'شركات الشحن'}).click();
+  await page.getByRole('heading',{name:'شركات الشحن',exact:true}).waitFor();
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-setup.png',fullPage:true});
   // collection fees: the officer's bands and exceptions, edited from the console
   await page.getByText('رسوم التحصيل',{exact:true}).first().waitFor();
@@ -151,17 +165,70 @@ window.supabase={createClient:()=>({
   await sheet.getByRole('button',{name:'حفظ الشركة'}).click();
   await page.waitForFunction(()=>window.shipCalls.some(c=>c.name==='admin_save_shipping_company'));
   assert.equal((await calls()).find(c=>c.name==='admin_save_shipping_company').args.p_data.name,'أرامكس');
-  await page.locator('summary',{hasText:'حلب'}).click();
-  await page.getByRole('button',{name:'تعيين نوع التنفيذ'}).click();
-  await sheet.getByRole('button',{name:'تطبيق'}).click();
-  assert.match(await sheet.locator('[data-ship-error]').innerText(),/شركة الشحن/,'company is required for shipping');
-  await sheet.locator('select[name=company]').selectOption('co-1');await sheet.locator('select[name=officer]').selectOption('cap-1');
-  await sheet.locator('input[name=delivery_fee]').fill('12000');
-  await sheet.getByRole('button',{name:'تطبيق'}).click();
-  await page.waitForFunction(()=>window.shipCalls.some(c=>c.name==='admin_set_fulfillment'));
-  const fulfil=(await calls()).find(c=>c.name==='admin_set_fulfillment').args;
-  assert.deepEqual([fulfil.p_province,fulfil.p_mode,fulfil.p_company,fulfil.p_officer,fulfil.p_delivery_fee,fulfil.p_areas],['p-1','shipping','co-1','cap-1',12000,['a-1','a-2']]);
+  // From the company's table, the geographic settings open on the map with the correct filter.
+  await page.getByRole('button',{name:/مناطق الشركة/}).click();
+  await page.getByRole('heading',{name:'خريطة التوصيل'}).waitFor();
+  await page.locator('.area-row').filter({hasText:'الشهباء'}).waitFor();
+  assert.equal(await page.locator('.area-row').count(),1);
+  await page.getByRole('button',{name:'إزالة فلتر الشركة'}).click();
+  await page.locator('.area-row').filter({hasText:'الفرقان'}).waitFor();
+  await page.getByRole('button',{name:'حلب',exact:true}).click();
+  await page.getByRole('button',{name:'إضافة منطقة',exact:true}).click();
+  await sheet.getByRole('radio',{name:'شحن عبر شركة'}).waitFor();
+  assert.equal(await sheet.locator('select[name=province_id]').inputValue(),'p-1','the current province is preselected');
+  assert.equal(await sheet.locator('select[name=shipping_company_id]').isVisible(),false);
+  await sheet.getByLabel('اسم المنطقة',{exact:true}).fill('بستان الزهرة');
+  await sheet.getByRole('radio',{name:'شحن عبر شركة'}).check();
+  await sheet.locator('select[name=shipping_company_id]').selectOption('co-1');
+  await sheet.locator('select[name=captain_id]').selectOption('cap-1');
+  await sheet.locator('[name=shipping_fee]').fill('12000');
+  await sheet.locator('[name=officer_fee]').fill('2500');
+  assert.ok(await sheet.getByText('شرائح الكابتن مع الشركة').isVisible());
+  await sheet.getByRole('checkbox',{name:'استثناء لهذه المنطقة'}).check();
+  await sheet.locator('[data-coverage-bands] [data-band]').first().locator('[name=fee]').fill('2000');
+  await page.evaluate(()=>{window.failCoverageOnce=true;});
+  await sheet.getByRole('button',{name:'حفظ المنطقة'}).click();
+  await sheet.getByRole('alert').getByText('تعذر الاتصال').waitFor();
+  assert.equal(await sheet.locator('[name=shipping_fee]').inputValue(),'12000');
+  assert.equal(await sheet.getByLabel('اسم المنطقة',{exact:true}).inputValue(),'بستان الزهرة');
+  await sheet.getByRole('button',{name:'حفظ المنطقة'}).click();
+  await page.locator('.area-row').filter({hasText:'بستان الزهرة'}).waitFor();
+  const shippingSaves=(await calls()).filter(c=>c.name==='admin_save_area_coverage');
+  assert.deepEqual(shippingSaves[0].args,shippingSaves[1].args,'retry keeps the same id, terms and revision');
+  const [shipped]=shippingSaves[1].args.p_areas;
+  assert.deepEqual([shipped.province_id,shipped.fulfillment_mode,shipped.shipping_company_id,shipped.captain_id,shipped.delivery_fee,shipped.officer_fee],
+    ['p-1','shipping','co-1','cap-1',12000,2500]);
+  assert.deepEqual(shipped.tiers,[{from:0,to:100000,fee:2000},{from:100001,to:null,fee:3500}]);
+
+  await page.setViewportSize({width:375,height:720});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.getByRole('button',{name:'إضافة منطقة',exact:true}).click();
+  await sheet.getByRole('radio',{name:'توصيل بكابتن'}).check();
+  await sheet.getByLabel('اسم المنطقة',{exact:true}).fill('منطقة توصيل جديدة');
+  await sheet.locator('select[name=captain_id]').selectOption('cap-1');
+  await sheet.locator('[name=delivery_fee]').fill('0');
+  assert.equal(await sheet.locator('select[name=shipping_company_id]').isVisible(),false);
+  assert.equal(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth),true,'the editor fits a mobile viewport');
+  assert.equal(await sheet.locator('[data-coverage-delivery]').evaluate(el=>getComputedStyle(el).animationName),'none');
+  await sheet.getByRole('button',{name:'حفظ المنطقة'}).click();
+  await page.locator('.area-row').filter({hasText:'منطقة توصيل جديدة'}).waitFor();
+  const [delivery]=(await calls()).filter(c=>c.name==='admin_save_area_coverage').at(-1).args.p_areas;
+  assert.equal(delivery.fulfillment_mode,'delivery');
+  assert.equal(delivery.delivery_fee,0);
+  assert.equal('shipping_company_id' in delivery,false);
+
+  await page.getByRole('button',{name:'تعديل مجموعة مناطق'}).click();
+  await sheet.getByRole('checkbox',{name:/الفرقان/}).check();
+  await sheet.getByRole('radio',{name:'توصيل بكابتن'}).check();
+  await sheet.locator('select[name=captain_id]').selectOption('cap-1');
+  await sheet.locator('[name=delivery_fee]').fill('8100');
+  await sheet.getByRole('checkbox',{name:/أؤكد تطبيق الإعداد/}).check();
+  await sheet.getByRole('button',{name:'تطبيق على المناطق'}).click();
+  await page.waitForFunction(()=>window.shipCalls.filter(c=>c.name==='admin_save_area_coverage').length===4);
+  const [bulkUpdate]=(await calls()).filter(c=>c.name==='admin_save_area_coverage').at(-1).args.p_areas;
+  assert.equal(bulkUpdate.id,'a-2','only the checked area was included');
+  assert.equal(bulkUpdate.delivery_fee,8100);
   assert.deepEqual(errors,[],'no page errors');
-  console.log('Console shipping route passed orders, filters, hand-off, delivery, settlement totals and fees, company and area setup.');
+  console.log('Console shipping route passed orders, filters, hand-off, delivery, settlement totals and fees, company settings and unified coverage on desktop and mobile.');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
