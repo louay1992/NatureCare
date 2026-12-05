@@ -70,8 +70,9 @@ create trigger nc_payment_scope_kept before update on public.captain_payments
 -- * an order's entry and a receipt go to their own balance;
 -- * other spending uses up the delivery balance first, then the shipping balance, and only what is beyond both stays
 --   on delivery; other money coming in goes to delivery;
--- * a balance below zero is covered by the other one at once (a return after its receipt, a credit), and a credit
---   left over stays on delivery: the shipping balance is never below zero;
+-- * a delivery balance below zero is covered by the shipping balance at once; a shipping credit (a parcel sent back
+--   or reduced after its receipt) waits for his next parcels, and what is left of it at the end goes to delivery: the
+--   shipping balance is never below zero;
 -- * an order and a payment count once, at their amount now, where they were first recorded (the order's delivery, the
 --   payment's recording), as a restore rebuilds them: an order sent back or corrected, a deleted, edited or moved
 --   payment, and cash he sent to another captain that was given back, drop out or change in place. Cash or a deposit
@@ -84,8 +85,13 @@ language plpgsql stable security definer set search_path = '' as $$
 declare r record; a numeric; from_d numeric; from_s numeric; m numeric;
 begin
   delivery := 0; shipping := 0;
+  -- A captain with no shipping movement has everything on delivery.
+  if not exists (select 1 from naturecare_private.custody_entries e where e.captain_id = p_captain and e.scope = 'shipping') then
+    select coalesce(sum(e.amount), 0) into delivery from naturecare_private.custody_entries e where e.captain_id = p_captain;
+    return;
+  end if;
   for r in
-    with e0 as (
+    with e as materialized (
       select e.at, e.seq, e.amount, e.scope, e.kind,
         case when e.order_id is not null and e.kind in ('collection','collection_reversal','collection_adjust') then 'o'
           when e.payment_id is not null then 'p' when e.peer_transfer_id is not null then 't'
@@ -93,23 +99,25 @@ begin
         case when e.order_id is not null and e.kind in ('collection','collection_reversal','collection_adjust') then e.order_id
           else coalesce(e.payment_id, e.peer_transfer_id, e.invest_deposit_id) end src
       from naturecare_private.custody_entries e where e.captain_id = p_captain),
-    e as (select e0.*, first_value(e0.amount) over w first_amount, first_value(e0.at) over w first_at,
-        first_value(e0.seq) over w first_seq, first_value(e0.scope) over w first_scope
-      from e0 window w as (partition by e0.src_kind, e0.src order by e0.at, e0.seq)),
-    -- Money that came in from another captain or a deposit: each movement on its own.
-    single as (select e.at, e.seq, e.amount, e.scope, false own from e
-      where e.src is null or (e.src_kind in ('t','d') and e.first_amount > 0)),
-    grouped as (select e.src_kind, e.src, e.first_at at, e.first_seq seq, sum(e.amount) amount, e.first_scope scope,
-        e.src_kind = 'o' or bool_or(e.kind = 'admin_payment') own
-      from e where e.src is not null and not (e.src_kind in ('t','d') and e.first_amount > 0)
-      group by e.src_kind, e.src, e.first_at, e.first_seq, e.first_scope having sum(e.amount) <> 0)
+    -- Each order, payment, transfer or deposit: its first entry, and the sum of its entries.
+    f as (select distinct on (e.src_kind, e.src) e.src_kind, e.src, e.at, e.seq, e.amount, e.scope from e
+      where e.src is not null order by e.src_kind, e.src, e.at, e.seq),
+    g as (select e.src_kind, e.src, sum(e.amount) amount, bool_or(e.kind = 'admin_payment') pay from e
+      where e.src is not null group by e.src_kind, e.src)
     select x.amount, x.scope, x.own from (
-      select at, seq, amount, scope, own from single
+      select e.at, e.seq, e.amount, e.scope, false own from e where e.src is null
       union all
-      select coalesce(coalesce(o.delivered_at, o.status_at, o.created_at), p.created_at, g.at), g.seq, g.amount, g.scope, g.own
-      from grouped g
-        left join public.orders o on g.src_kind = 'o' and o.id = g.src
-        left join public.captain_payments p on g.src_kind = 'p' and p.id = g.src) x
+      -- Money that came in from another captain or a deposit: each movement on its own.
+      select e.at, e.seq, e.amount, e.scope, false from e join f on f.src_kind = e.src_kind and f.src = e.src
+      where f.src_kind in ('t','d') and f.amount > 0
+      union all
+      select case f.src_kind
+          when 'o' then coalesce((select coalesce(o.delivered_at, o.status_at, o.created_at) from public.orders o where o.id = f.src), f.at)
+          when 'p' then coalesce((select p.created_at from public.captain_payments p where p.id = f.src), f.at)
+          else f.at end,
+        f.seq, g.amount, f.scope, f.src_kind = 'o' or g.pay
+      from f join g on g.src_kind = f.src_kind and g.src = f.src
+      where not (f.src_kind in ('t','d') and f.amount > 0) and g.amount <> 0) x
     order by x.at, x.seq
   loop
     if r.own then
@@ -123,11 +131,11 @@ begin
     else
       delivery := delivery + r.amount;
     end if;
-    if shipping < 0 then delivery := delivery + shipping; shipping := 0; end if;
     if delivery < 0 and shipping > 0 then
       m := least(-delivery, shipping); delivery := delivery + m; shipping := shipping - m;
     end if;
   end loop;
+  if shipping < 0 then delivery := delivery + shipping; shipping := 0; end if;
 end $$;
 revoke all on function naturecare_private.custody_scope_split(uuid) from public, anon, authenticated;
 
@@ -427,14 +435,15 @@ grant execute on function public.captain_carrier_overview() to authenticated;
 -- A search made of a phone's characters with at least 4 digits also matches the stored phone in its local form
 -- (public.norm_phone): «0933 111 111», «0933-111-111», «+963 933 111 111» and «00963…» find the same orders, while a
 -- waybill is still found as typed. Only a search in the international form (with + or 00, or 963 and nine digits) is
--- turned into the local form; other digits are matched as typed, against the stored phone's digits in either form,
--- so «963 456» finds «0999 963 456» and «9639999» finds «+963 999 963 456». Invisible direction marks a pasted number
--- carries are dropped, and «# 33» is the order number.
+-- turned into the local form; other digits are matched as typed, inside the stored phone's local form or from the
+-- start of the number as stored, so «963 456» finds «0999 963 456» and «9639999» finds «+963 999 963 456», but «3999»
+-- does not join the country code to the number. Invisible direction marks a pasted number carries are dropped (the
+-- joiners a name may hold are kept), and «# 33» is the order number.
 create function public.captain_carrier_orders(p_filters jsonb default '{}') returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare me uuid := public.my_captain_id(); f jsonb := coalesce(p_filters, '{}'::jsonb);
   st text := coalesce(nullif(f->>'state', ''), 'all'); co uuid := nullif(f->>'company', '')::uuid;
-  q text := lower(btrim(regexp_replace(coalesce(f->>'search', ''), '[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]', '', 'g'))); qn text; off integer := greatest(coalesce((f->>'offset')::integer, 0), 0);
+  q text := lower(btrim(regexp_replace(coalesce(f->>'search', ''), '[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]', '', 'g'))); qn text; off integer := greatest(coalesce((f->>'offset')::integer, 0), 0);
   qp text; qd text; total bigint; rows jsonb;
 begin
   if me is null then raise exception 'غير مسموح'; end if;
@@ -450,7 +459,8 @@ begin
       and (q = '' or o.order_no::text = qn or strpos(lower(coalesce(o.waybill_no, '')), q) > 0
         or strpos(lower(coalesce(o.customer_name, '')), q) > 0 or strpos(coalesce(o.customer_phone, ''), q) > 0
         or (qp <> '' and strpos(public.norm_phone(o.customer_phone), qp) > 0)
-        or (qp = qd and strpos(regexp_replace(coalesce(o.customer_phone, ''), '\D', '', 'g'), qd) > 0))),
+        or (qp = qd and regexp_replace(translate(coalesce(o.customer_phone, ''), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'),
+          '\D', '', 'g') ~ ('^(00)?' || qd)))),
   picked as (select * from base where st = 'all' or cs = st)
   select (select count(*) from picked),
     coalesce((select jsonb_agg(x.j order by x.k1 desc, x.k2 desc) from (

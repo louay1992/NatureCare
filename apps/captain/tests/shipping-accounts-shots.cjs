@@ -143,7 +143,7 @@ const variants = {
           ? (q.startsWith("+") || qd.startsWith("00") || /^963\d{9}$/.test(qd) ? norm(q) : qd) : "";
         const list = s.orders.filter((o) => (f.state === "all" || !f.state || o.state === f.state) && (!f.company || o.company_id === f.company)
           && (!q || String(o.order_no) === q || o.waybill_no.toLowerCase().includes(q) || o.customer_name.includes(q) || o.customer_phone.includes(q)
-            || (qp && norm(o.customer_phone).includes(qp)) || (qp && qp === qd && o.customer_phone.replace(/\D/g, "").includes(qd))));
+            || (qp && norm(o.customer_phone).includes(qp)) || (qp && qp === qd && new RegExp("^(00)?" + qd).test(o.customer_phone.replace(/\D/g, "")))));
         result = { total: list.length, offset: f.offset || 0, rows: list.slice(f.offset || 0, (f.offset || 0) + 30) };
       } else if (fn === "captain_carrier_payments") {
         // 50 a page from p_offset, newest first, without a count (the contract: { rows }).

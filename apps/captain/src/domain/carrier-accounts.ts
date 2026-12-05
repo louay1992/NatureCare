@@ -155,7 +155,7 @@ export function balanceSplit(o: { balance: number; scopes?: { delivery: number; 
  *  and spaces («ZJ-0031», «100-2345», «123 456 789»): the server finds it inside the stored waybill as it is. The
  *  invisible direction marks a pasted number carries are dropped. */
 export function carrierSearch(text: string) {
-  return ascii(String(text ?? "")).replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+  return ascii(String(text ?? "")).replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
     .replace(/\s+/g, " ").trim().slice(0, 60);
 }
 /** Received minus expected, in words; the amount goes through the screen's formatter, so a hidden balance stays hidden. */

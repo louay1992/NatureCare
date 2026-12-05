@@ -203,7 +203,17 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    // A number stored in the international form is also found by its digits as typed.
    await raw("update orders set customer_phone='+963 999 963 456' where id=$1",[o33.id]);
    assert.deepEqual((await find('9639999')).rows.map(r=>r.waybill_no),['ZJ-0033']);
+   for(const typed of ['3999','6399'])
+    assert.equal((await find(typed)).total,0,typed+': digits that straddle the country code are not part of the number');
+   // The same number stored with Arabic-Indic digits.
+   await raw("update orders set customer_phone='+٩٦٣ ٩٩٩ ٩٦٣ ٤٥٦' where id=$1",[o33.id]);
+   assert.deepEqual((await find('9639999')).rows.map(r=>r.waybill_no),['ZJ-0033']);
    await raw('update orders set customer_phone=$1 where id=$2',[o33.customer_phone,o33.id]);
+   // A name typed with a zero-width non-joiner is found as pasted.
+   const [{customer_name:name33}]=await raw('select customer_name from orders where id=$1',[o33.id]);
+   await raw("update orders set customer_name='عبد‌الله' where id=$1",[o33.id]);
+   assert.deepEqual((await find('عبد‌الله')).rows.map(r=>r.waybill_no),['ZJ-0033']);
+   await raw('update orders set customer_name=$1 where id=$2',[name33,o33.id]);
    // A pasted number keeps no invisible direction marks, and «# 33» is the order number.
    assert.equal((await find('‎0933 111 111‏')).total,all);
    const no=(await order(o33.id)).order_no;
@@ -459,6 +469,24 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    await delivered(54);
    await raw('update captain_payments set captain_id=$1 where id=$2',[id(2),w.id]);
    await same('a payment moved to him');
+  });
+
+  await t.test('a receipt for a parcel that came back after it is credit for the next parcel, not a debt on delivery money',async()=>{
+   await settle(id(224),id(225));
+   // A delivery order, a parcel received in full against shipping, a second parcel, then the first parcel sent back.
+   const r=await delivered(55);
+   const p1=await shipped(56,zajilArea,'ZJ-0056');
+   const q1=Number((await order(p1)).owed_amount);
+   await as('admin');await one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(226),id(2),q1,'تسوية الطرد','shipping']);
+   const p2=await shipped(57,zajilArea,'ZJ-0057');
+   const q2=Number((await order(p2)).owed_amount);
+   assert.deepEqual(await balances(),[r+q2,q2]);
+   await returnAll(p1,id(507));
+   assert.equal(q1,q2);
+   assert.deepEqual(await balances(),[r,0],'the receipt for the parcel that came back pays the second parcel; the delivery order stays delivery money');
+   await raw('select naturecare_private.rebuild_custody()');
+   assert.deepEqual(await balances(),[r,0],'the same after a restore');
+   await settle(id(227),id(228));
   });
  }finally{await db.close();}
 });

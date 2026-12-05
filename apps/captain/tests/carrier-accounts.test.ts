@@ -165,6 +165,7 @@ test("carrier accounts: search and counts", () => {
   // A pasted number loses the invisible direction marks phones and chat apps add around it.
   assert.equal(carrierSearch("\u200e+963 933 123 456\u200f"), "+963 933 123 456");
   assert.equal(carrierSearch("0933\u2066 123\u2069 456"), "0933 123 456");
+  assert.equal(carrierSearch("عبد\u200cالله"), "عبد\u200cالله", "the joiner a name is typed with stays");
   assert.equal(paymentsWord(0), "لا دفعات");
   assert.equal(paymentsWord(1), "دفعة واحدة");
   assert.equal(paymentsWord(2), "دفعتان");
