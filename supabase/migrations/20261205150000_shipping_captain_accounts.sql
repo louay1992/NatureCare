@@ -407,21 +407,26 @@ revoke all on function public.captain_carrier_overview() from public, anon;
 grant execute on function public.captain_carrier_overview() to authenticated;
 
 -- p_filters: state (due | in_flight | returning | received | all), company, search (#number, waybill, customer, phone), offset.
+-- A search made of a phone's characters with at least 4 digits also matches the stored phone in its local form
+-- (public.norm_phone): «0933 111 111», «0933-111-111», «+963 933 111 111» and «00963…» find the same orders, while a
+-- waybill is still found as typed.
 create function public.captain_carrier_orders(p_filters jsonb default '{}') returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare me uuid := public.my_captain_id(); f jsonb := coalesce(p_filters, '{}'::jsonb);
   st text := coalesce(nullif(f->>'state', ''), 'all'); co uuid := nullif(f->>'company', '')::uuid;
   q text := lower(btrim(coalesce(f->>'search', ''))); qn text; off integer := greatest(coalesce((f->>'offset')::integer, 0), 0);
-  total bigint; rows jsonb;
+  qp text; total bigint; rows jsonb;
 begin
   if me is null then raise exception 'غير مسموح'; end if;
   if st not in ('due','in_flight','returning','received','all') then raise exception 'حالة غير صالحة'; end if;
   qn := ltrim(q, '#');
+  if q ~ '^\+?[0-9 ().-]+$' and length(regexp_replace(q, '\D', '', 'g')) >= 4 then qp := public.norm_phone(q); end if;
   with base as (
     select o.*, naturecare_private.carrier_order_state(o) cs from public.orders o
     where o.captain_id = me and o.fulfillment_type = 'shipping' and (co is null or o.shipping_company_id = co)
       and (q = '' or o.order_no::text = qn or strpos(lower(coalesce(o.waybill_no, '')), q) > 0
-        or strpos(lower(coalesce(o.customer_name, '')), q) > 0 or strpos(coalesce(o.customer_phone, ''), q) > 0)),
+        or strpos(lower(coalesce(o.customer_name, '')), q) > 0 or strpos(coalesce(o.customer_phone, ''), q) > 0
+        or (qp <> '' and strpos(public.norm_phone(o.customer_phone), qp) > 0))),
   picked as (select * from base where st = 'all' or cs = st)
   select (select count(*) from picked),
     coalesce((select jsonb_agg(x.j order by x.k1 desc, x.k2 desc) from (

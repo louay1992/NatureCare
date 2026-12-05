@@ -184,6 +184,16 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    assert.equal((await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({search:'ZJ-0033'})])).total,0);
   });
 
+  await t.test('a phone typed in groups or in the international form finds its orders; a waybill is found as typed',async()=>{
+   await as('cap1');
+   const find=search=>one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({search})]);
+   const all=(await find('Haddad')).total;
+   for(const typed of ['0933 111 111','0933-111-111','+963 933 111 111','00963933111111','963933111111'])
+    assert.equal((await find(typed)).total,all,typed);
+   assert.deepEqual((await find('ZJ-0033')).rows.map(r=>r.waybill_no),['ZJ-0033']);
+   assert.equal((await find('+963')).total,0,'too few digits to be a phone');
+  });
+
   let pay;
   const rec=(req,company,amount,items,note=null)=>one('select captain_record_carrier_payment($1,$2,$3,$4,$5::jsonb,$6)',[req,company,'2026-12-05',amount,JSON.stringify(items),note]);
   await t.test('recording a payment from a company: checks, totals, once',async()=>{
