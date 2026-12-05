@@ -14,6 +14,7 @@ const reviewedMigrations = [
 const adsFiles = reviewedMigrations.map(([file]) => file);
 const laterAdsMigrations = [
   '20261204140000_ads_instant_funding.sql', '20261205010000_ads_instant_corrections.sql', '20261205020000_ads_partner_funding.sql',
+  '20261205130000_ads_partner_rejoin.sql',
 ];
 const ownerAccessFiles = [
   '20261204120600_owner_business_access.sql',
