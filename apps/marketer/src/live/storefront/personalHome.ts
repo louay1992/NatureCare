@@ -47,7 +47,7 @@ export function deliveredSales(orders: Order[], now = new Date()) {
     const day = byDate.get(key);
     if (day) {
       day.orders += 1;
-      day.sales += Math.max(0, order.items_total ?? order.total - order.delivery_fee);
+      day.sales += Math.max(0, (order.items_total ?? order.total - order.delivery_fee) - Number(order.refunded_total ?? 0));
     }
   }
   return { days, deliveredThisMonth };
