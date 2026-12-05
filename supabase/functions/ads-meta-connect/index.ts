@@ -3,6 +3,7 @@ import { businessRequestOrigin } from "../_shared/app-origins.ts";
 import { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import { adsMetaConnectHandler } from "./handler.ts";
+import { createPartnerMetaProvider, partnerMetaSettings } from "./partner.ts";
 import { createCompanyMetaProvider, createMetaProvider, metaCompanySettings, metaSettings } from "./provider.ts";
 
 const url = Deno.env.get("SUPABASE_URL")!;
@@ -12,6 +13,7 @@ const service = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, op
 const runtime = runtimeSettings(Deno.env);
 const settings = metaSettings(Deno.env);
 const companySettings = metaCompanySettings(Deno.env);
+const partnerSettings = partnerMetaSettings(Deno.env);
 
 function callerClient(bearer: string) {
   return createClient(url, anon, { ...options, global: { headers: { Authorization: bearer } } });
@@ -41,4 +43,6 @@ serveWithDiagnostics("ads-meta-connect", adsMetaConnectHandler({
   nativeRedirect: runtime.preview ? "naturecare-marketer-preview://ads-meta-callback" : "naturecare-marketer://ads-meta-callback",
   accountProvider: companySettings ? createCompanyMetaProvider(companySettings) : null,
   provider: settings ? createMetaProvider(settings) : null,
+  partnerProvider: partnerSettings ? createPartnerMetaProvider(partnerSettings) : null,
+  environment: runtime.preview ? "preview" : "production",
 }));

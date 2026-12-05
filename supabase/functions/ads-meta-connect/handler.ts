@@ -1,4 +1,5 @@
 import { isMetaId, metaPictureUrl, normalizeAdAccountId, type MetaAdAccount, type MetaAsset, type MetaIdentity } from "./provider.ts";
+import { PartnerConnectError } from "./partner.ts";
 
 type Data = Record<string, unknown>;
 type Surface = "native" | "web";
@@ -22,11 +23,23 @@ type Dependencies = {
     discover(code: string): Promise<MetaAsset[]>;
     companyMayAdvertise(asset: MetaIdentity, accountId?: string): Promise<boolean>;
   };
+  // An ads funding agency's own Facebook Login for Business configuration, separate from the member Page login.
+  partnerProvider?: null | {
+    authorizationUrl(state: string): string;
+    connect(code: string): Promise<{ grant: unknown; assets: unknown }>;
+    checkAccount(token: string, accountId: string): Promise<unknown>;
+    verifyLaunch(token: string, accountId: string, campaignId: string): Promise<boolean>;
+  };
+  environment?: "preview" | "production";
 };
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const assetKey = /^(facebook|instagram):[0-9]{5,30}$/;
 const statePattern = /^[0-9a-f]{64}$/;
+const partnerStatePattern = /^p[0-9a-f]{64}$/;
+const partnerUnavailable = "ربط Meta لوسطاء التمويل غير مفعّل بعد على هذه البيئة. تواصل مع NatureCare.";
+const partnerOnly = "هذه المساحة لممثلي وسطاء التمويل المعتمدين فقط.";
+const partnerExpired = "انتهت صلاحية طلب الربط. عد إلى لوحة NatureCare وابدأ الربط من جديد.";
 const pageStatuses = new Set(["pending", "awaiting_meta", "verification", "verified"]);
 const attemptStatuses = new Set(["pending", "ready", "cancelled", "failed", "expired"]);
 const startError = "تعذّر فتح ربط فيسبوك الآن. أعيدي المحاولة أو أضيفي الصفحة بالرابط.";
@@ -113,8 +126,19 @@ export function adsMetaConnectHandler(deps: Dependencies) {
         || (target.meta_campaign_id != null && target.meta_campaign_id !== externalId)) {
         return reply({ verified: false, message: "معرّف الحملة أو هوية الإعلان يختلف عن الطلب المعتمد." });
       }
-      if (!deps.accountProvider) return reply({ verified: false, message: companyError });
-      const verified = await deps.accountProvider.verifyLaunch(asset, accountId, externalId);
+      let verified: boolean;
+      if (isUuid(target.partner_account)) {
+        // An agency-funded campaign is verified with that agency's own grant on the account pinned in its quote.
+        const token = await deps.rpc("ads_partner_account_secret", { p_account: target.partner_account });
+        if (typeof token !== "string") {
+          return reply({ verified: false, message: "انتهى تفويض Meta لحساب الوسيط المثبّت في العرض. يلزم إعادة الربط من مساحة الوسيط." });
+        }
+        if (!deps.partnerProvider) return reply({ verified: false, message: partnerUnavailable });
+        verified = await deps.partnerProvider.verifyLaunch(token, accountId, externalId);
+      } else {
+        if (!deps.accountProvider) return reply({ verified: false, message: companyError });
+        verified = await deps.accountProvider.verifyLaunch(asset, accountId, externalId);
+      }
       if (!verified) {
         return reply({ verified: false, message: "تعذّر مطابقة الحملة وصلاحية الإعلان على الحساب المثبّت في العرض." });
       }
@@ -155,7 +179,71 @@ export function adsMetaConnectHandler(deps: Dependencies) {
     return reply(account ? { verified: true } : { verified: false, message });
   }
 
+  async function partnerCallback(url: URL, state: string) {
+    const claim = valueAsData(await deps.rpc("ads_partner_connect_claim", { p_state_hash: await hashState(state) }));
+    const attempt = claim.attempt_id;
+    if (!isUuid(attempt) || typeof claim.return_origin !== "string") return callbackText(partnerExpired, 400);
+    let outcome: Outcome = "failed", reason: string | null = "exchange_failed", grant: unknown = {}, assets: unknown = {};
+    const code = url.searchParams.get("code");
+    if (isCancel(url.searchParams)) {
+      outcome = "cancelled"; reason = "cancelled";
+    } else if (deps.partnerProvider && !url.searchParams.has("error") && url.searchParams.getAll("code").length === 1
+      && code && code.length <= 4096) {
+      try {
+        ({ grant, assets } = await deps.partnerProvider.connect(code));
+        outcome = "ready"; reason = null;
+      } catch (error) {
+        // Never expose or log provider errors, OAuth codes, or tokens.
+        if (error instanceof PartnerConnectError) reason = error.reason;
+      }
+    }
+    try {
+      await deps.rpc("ads_partner_connect_finish", { p_attempt: attempt, p_outcome: outcome, p_assets: assets, p_grant: grant, p_reason: reason });
+    } catch {
+      // A grant the database refuses is never kept: the attempt ends as failed and the agency starts again.
+      await deps.rpc("ads_partner_connect_finish", { p_attempt: attempt, p_outcome: "failed", p_assets: {}, p_grant: {}, p_reason: "exchange_failed" });
+    }
+    if (!deps.allowedOrigin(claim.return_origin)) return callbackText("عد إلى لوحة NatureCare لمتابعة الربط.");
+    return new Response(null, { status: 303, headers: { ...securityHeaders, location: `${claim.return_origin}/#ad-partner` } });
+  }
+
+  async function partnerAction(user: string, bearer: string, origin: string | null, payload: Data, reply: Reply) {
+    if (payload.action === "partner_start") {
+      if (!origin) return reply({ error: requestError }, 400);
+      if (!deps.partnerProvider) return reply({ error: partnerUnavailable, unavailable: true }, 503);
+      const state = "p" + bytesAsHex(crypto.getRandomValues(new Uint8Array(32)));
+      let attempt: Data;
+      try {
+        attempt = valueAsData(await deps.rpc("ads_partner_connect_begin", { p_user: user, p_state_hash: await hashState(state),
+          p_return_origin: origin, p_environment: deps.environment ?? "production" }));
+      } catch {
+        return reply({ error: partnerOnly }, 403);
+      }
+      if (!isUuid(attempt.attempt_id)) return reply({ error: startError }, 503);
+      return reply({ attemptId: attempt.attempt_id, authorizationUrl: deps.partnerProvider.authorizationUrl(state) });
+    }
+    // partner_check: the owner, or the account's own agency, asks for a fresh operational check.
+    if (!isUuid(payload.account)) return reply({ error: requestError }, 400);
+    const target = deps.callerRpc ? valueAsData(await deps.callerRpc(bearer, "ads_partner_check_target", { p_account: payload.account })) : {};
+    if (target.account_ref !== payload.account || !isMetaId(target.account_id)) return reply({ error: "الحساب غير متاح." }, 403);
+    if (target.simulated === true) {
+      return reply({ checked: await deps.rpc("ads_partner_simulated_check", { p_account: target.account_ref }) === true });
+    }
+    const token = await deps.rpc("ads_partner_account_secret", { p_account: target.account_ref });
+    let facts: unknown = { error: "grant_invalid" };
+    if (typeof token === "string") {
+      if (!deps.partnerProvider) return reply({ error: partnerUnavailable, unavailable: true }, 503);
+      facts = await deps.partnerProvider.checkAccount(token, target.account_id);
+    }
+    const stored = await deps.rpc("ads_partner_store_check", { p_account: target.account_ref, p_facts: facts });
+    return reply({ checked: stored === true });
+  }
+
   async function callback(url: URL) {
+    const partnerState = url.searchParams.get("state");
+    if (url.searchParams.getAll("state").length === 1 && partnerState && partnerStatePattern.test(partnerState)) {
+      return await partnerCallback(url, partnerState);
+    }
     if (!deps.provider) return callbackText(startError, 503);
     const state = url.searchParams.get("state");
     if (url.searchParams.getAll("state").length !== 1 || !state || !statePattern.test(state)) {
@@ -271,6 +359,9 @@ export function adsMetaConnectHandler(deps: Dependencies) {
       let payload: Data;
       try { payload = valueAsData(JSON.parse(body)); }
       catch { return reply({ error: requestError }, 400); }
+      if (payload.action === "partner_start" || payload.action === "partner_check") {
+        return await partnerAction(owner, bearer, origin, payload, reply);
+      }
       if (payload.action === "list_accounts" || payload.action === "verify_account" || payload.action === "verify_launch") {
         try {
           return await accountAction(bearer, payload, reply);
