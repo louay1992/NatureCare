@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const {bootstrap,claims,id,seedAccount,userId}=require('./database-fixture.cjs');
 
 const orderId=id(102), decisionId=id(103);
+const mini='gpt-5.4-mini-2026-03-17', luna='gpt-6-luna';
 const timestamp='2026-12-05T07:15:00Z';
 const order={
  id:orderId,number:'1642',status:'assigned',status_at:timestamp,at:timestamp,assigned:true,type:'delivery',
@@ -14,14 +15,17 @@ const order={
  source:{id:id(301),name:'المستودع الرئيسي'},
 };
 
-async function fixture({role='full',model,quota=true,rpc}={}){
+async function fixture({role='full',owner=false,model,selected=mini,quota=true,rpc}={}){
  const {createAdminAiHandler}=await import('../supabase/functions/admin-ai/handler.js');
- const calls=[];
+ const calls=[],telemetry=[];
  const handler=createAdminAiHandler({origin:'https://example.test',enabled:true,now:()=>timestamp,interpret:model,
+  modelRpc:model?async(name,args)=>{
+   telemetry.push([name,args]);
+   return name==='admin_ai_begin_model_call'&&quota?{id:id(701),model:selected}:null;
+  }:undefined,
   session:async token=>token==='valid-session'?async(name,args)=>{
    calls.push([name,args]);
-   if(name==='my_access')return {role};
-   if(name==='admin_ai_reserve_model_call')return quota;
+   if(name==='my_access')return {role,is_owner:owner};
    if(name==='admin_ai_order_snapshot')return order;
    if(rpc)return rpc(name,args);
    return {items:[]};
@@ -30,7 +34,7 @@ async function fixture({role='full',model,quota=true,rpc}={}){
  const post=(body,{origin='https://example.test',token='valid-session'}={})=>handler(new Request('https://api.example.test/admin-ai',{
   method:'POST',headers:{origin,authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(body),
  }));
- return {post,calls};
+ return {post,calls,telemetry};
 }
 
 test('admin agent refuses expired sessions, foreign origins, and all scoped roles before opening any records',async()=>{
@@ -95,20 +99,61 @@ test('optional model disambiguates a question with bounded output and handles an
  const model=createOpenAiInterpreter('fixture-key',async(url,request)=>{
   assert.equal(url,'https://api.openai.com/v1/responses');
   const sent=JSON.parse(request.body);
+  assert.equal(sent.model,luna);
+  assert.equal(sent.service_tier,'default');
   assert.equal(sent.store,false);
   assert.equal(sent.text.format.strict,true);
   assert.doesNotMatch(sent.input,/test@example|0999|example\.test/);
   assert.ok(sent.max_output_tokens<=96);
   invocations++;
-  return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"intent":"order"}'}]}]});
+  return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"intent":"order"}'}]}],
+   usage:{input_tokens:250,input_tokens_details:{cached_tokens:100},output_tokens:12,total_tokens:262}});
  });
  const question='فهمني مسار المعاملة المفتوحة يا وكيل؟ ٠٩٩٩٠٠٠١٠٠ test@example.test https://example.test';
- const withModel=await fixture({model});
+ const withModel=await fixture({model,selected:luna});
  assert.equal((await (await withModel.post({question,context:orderId})).json()).order.id,orderId);
- assert.deepEqual(withModel.calls.map(x=>x[0]),['my_access','admin_ai_reserve_model_call','admin_ai_order_snapshot']);
+ assert.deepEqual(withModel.calls.map(x=>x[0]),['my_access','admin_ai_order_snapshot']);
+ assert.deepEqual(withModel.telemetry,[['admin_ai_begin_model_call',undefined],
+  ['admin_ai_complete_model_call',{p_id:id(701),p_input:250,p_cached:100,p_output:12,p_classified:true}]]);
  const capped=await fixture({model,quota:false});
  assert.equal((await (await capped.post({question,context:orderId})).json()).intent,'help');
  assert.equal(invocations,1);
+});
+
+test('model failures keep the assistant usable and preserve available token counts',async()=>{
+ const {createOpenAiInterpreter}=await import('../supabase/functions/admin-ai/openai.js');
+ const question='فهمني مسار المعاملة المفتوحة يا وكيل؟';
+ const withModel=await fixture({model:createOpenAiInterpreter('fixture-key',async()=>Response.json({
+  status:'incomplete',usage:{input_tokens:250,output_tokens:0},output:[],
+ }))});
+ assert.equal((await (await withModel.post({question})).json()).intent,'help');
+ assert.deepEqual(withModel.telemetry.at(-1),['admin_ai_complete_model_call',{
+  p_id:id(701),p_input:250,p_cached:0,p_output:0,p_classified:false,
+ }]);
+ const offline=await fixture({model:async()=>{throw Error('provider offline');}});
+ assert.equal((await (await offline.post({question})).json()).intent,'help');
+ assert.deepEqual(offline.telemetry.at(-1),['admin_ai_complete_model_call',{
+  p_id:id(701),p_input:null,p_cached:null,p_output:null,p_classified:false,
+ }]);
+ assert.equal((await offline.post({action:'brief'})).status,200);
+ assert.equal(offline.telemetry.length,2);
+});
+
+test('the owner can view usage and choose a catalog model while the key is pending',async()=>{
+ const read={operation:'settings',previous:true},write={operation:'set-model',model:luna};
+ const regular=await fixture();
+ for(const command of [read,write])assert.equal((await regular.post(command)).status,403);
+ assert.ok(regular.calls.every(([name])=>name==='my_access'));
+ const account=await fixture({owner:true,rpc:async(name,args)=>{
+  if(name==='admin_ai_model_settings')return {selected:mini,previous:args.p_previous};
+  if(name==='admin_ai_set_model'&&args.p_model===luna)return {selected:luna};
+  throw {code:'22023'};
+ }});
+ assert.deepEqual(await (await account.post(read)).json(),{selected:mini,previous:true,configured:false,version:1});
+ assert.equal((await (await account.post(write)).json()).selected,luna);
+ assert.equal((await account.post({operation:'set-model',model:'unknown'})).status,400);
+ assert.equal((await account.post({operation:'set-model',model:'https://other.example.test'})).status,400);
+ assert.deepEqual(account.telemetry,[]);
 });
 
 test('database restricts snapshots and exact decision lookup, strips PII and caps model usage',async t=>{
@@ -159,12 +204,55 @@ test('database restricts snapshots and exact decision lookup, strips PII and cap
  }
  await db.exec('reset role; set role anon;');
  await assert.rejects(snapshot(orderId),{code:'42501'});
+ await assert.rejects(one('select admin_ai_model_settings()'),{code:'42501'});
  await as(admin);
+ await assert.rejects(one('select admin_ai_model_settings()'),{code:'42501'});
+ await assert.rejects(one('select admin_ai_set_model($1)',[luna]),{code:'42501'});
  assert.equal(await one('select admin_ai_reserve_model_call()'),true);
+ await as(owner);
+ const overview=(previous=false)=>one('select admin_ai_model_settings($1)',[previous]);
+ await assert.rejects(one('select admin_ai_begin_model_call()'),{code:'42501'});
+ await assert.rejects(one('select admin_ai_complete_model_call($1,250,100,12,true)',[id(701)]),{code:'42501'});
+ assert.equal((await overview()).selected,mini);
+ assert.equal((await overview()).estimated_usd,null);
+ await assert.rejects(one('select admin_ai_set_model($1)',['unknown']),{code:'22023'});
+
+ const service=()=>db.exec('reset role; set role service_role;');
+ const beginCall=()=>one('select admin_ai_begin_model_call()');
+ const finishCall=call=>one('select admin_ai_complete_model_call($1,250,100,12,true)',[call.id]);
+ await service();
+ const onMini=await beginCall();
+ assert.equal(onMini.model,mini);
+ await as(owner);
+ assert.equal((await one('select admin_ai_set_model($1)',[luna])).selected,luna);
+ await service();
+ await finishCall(onMini);
+ // A retried completion cannot change the measured count or price.
+ await one('select admin_ai_complete_model_call($1,900,0,20,false)',[onMini.id]);
+ const onLuna=await beginCall();
+ assert.equal(onLuna.model,luna);
+ await finishCall(onLuna);
+ const failed=await beginCall();
+ await one('select admin_ai_complete_model_call($1,null,null,null,false)',[failed.id]);
+ await as(owner);
+ const month=await overview();
+ assert.equal(month.attempts,4);
+ assert.equal(month.measured,2);
+ assert.equal(month.failed,1);
+ assert.equal(month.input_tokens,500);
+ assert.equal(month.cached_tokens,200);
+ assert.equal(month.output_tokens,24);
+ assert.equal(month.estimated_usd,0.000196);
+ assert.deepEqual(month.by_model.map(row=>[row.model,row.attempts,row.estimated_usd]),[
+  [luna,2,0.000022],[mini,1,0.000174],
+ ]);
+ assert.equal((await overview(true)).attempts,0);
  await db.exec('reset role; update naturecare_private.admin_ai_usage_monthly set calls=999');
  await as(owner);
  assert.equal(await one('select admin_ai_reserve_model_call()'),true);
  assert.equal(await one('select admin_ai_reserve_model_call()'),false);
+ await service();
+ assert.equal(await beginCall(),null);
  await db.exec("reset role; update naturecare_private.order_decisions set status='answered'; update order_stock_holds set incoming=1");
  await as(admin);
  assert.equal((await one('select admin_decision_detail($1)',[decisionId])).can_draft,false);

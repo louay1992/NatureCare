@@ -21,7 +21,31 @@ function snapshot(value) {
     typeof value.status === 'string' && Array.isArray(value.holds);
 }
 
-export function createAdminAiHandler({ origin, enabled, session, interpret, now = () => new Date().toISOString() }) {
+async function interpretWithUsage(interpret, modelRpc, question, hasContext) {
+  const call = await modelRpc('admin_ai_begin_model_call');
+  if (!isUuid(call?.id) || typeof call.model !== 'string') return null;
+  let result;
+  try {
+    result = await interpret(call.model, question, hasContext);
+  } finally {
+    try {
+      await modelRpc('admin_ai_complete_model_call', {
+        p_id: call.id,
+        p_input: result?.usage?.input ?? null,
+        p_cached: result?.usage?.cached ?? null,
+        p_output: result?.usage?.output ?? null,
+        p_classified: intents.includes(result?.intent),
+      });
+    } catch {
+      // The reservation remains visible as an attempt with missing usage.
+      console.warn('admin_ai_usage_write_failed');
+    }
+  }
+  return result?.intent;
+}
+
+export function createAdminAiHandler({ origin, enabled, session, interpret, modelRpc, now = () => new Date().toISOString() }) {
+  const configured = Boolean(interpret && modelRpc);
   return async request => {
     const incomingOrigin = request.headers.get('origin');
     if (incomingOrigin && incomingOrigin !== origin) return new Response(null, { status: 403, headers: { Vary: 'Origin' } });
@@ -43,26 +67,41 @@ export function createAdminAiHandler({ origin, enabled, session, interpret, now 
     try {
       const rpc = await session(token);
       if (!rpc) return json({ code: 'sign_in' }, 401);
-      if ((await rpc('my_access'))?.role !== 'full') return json({ code: 'forbidden' }, 403);
+      const access = await rpc('my_access');
+      if (access?.role !== 'full') return json({ code: 'forbidden' }, 403);
 
       if (Number(request.headers.get('content-length')) > maxBodyLength) return json({ code: 'invalid_question' }, 400);
       const raw = await request.text();
       if (raw.length > maxBodyLength) return json({ code: 'invalid_question' }, 400);
-      let input;
-      try { input = readInput(JSON.parse(raw)); } catch { /* malformed input */ }
+      let payload;
+      try { payload = JSON.parse(raw); } catch { return json({ code: 'invalid_question' }, 400); }
+      if (payload?.operation !== undefined) {
+        if (access.is_owner !== true) return json({ code: 'forbidden' }, 403);
+        const { operation, model, previous = false } = payload;
+        if (typeof previous !== 'boolean') return json({ code: 'invalid_question' }, 400);
+        if (operation === 'settings') {
+          const settings = await rpc('admin_ai_model_settings', { p_previous: previous });
+          return json({ ...settings, configured, version: 1 });
+        }
+        if (operation === 'set-model' && typeof model === 'string' && /^[a-z0-9][a-z0-9.-]{0,62}$/.test(model)) {
+          const settings = await rpc('admin_ai_set_model', { p_model: model, p_previous: previous });
+          return json({ ...settings, configured, version: 1 });
+        }
+        return json({ code: 'invalid_model' }, 400);
+      }
+
+      const input = readInput(payload);
       if (!input) return json({ code: 'invalid_question' }, 400);
 
       const refs = [...new Set([input.reference, ...questionReferences(input.question)].filter(Boolean))];
       if (refs.length > 1) return json({ ...helpResult('order'), lead: 'لقيت أكتر من رقم. ابعت رقم طلب واحد حتى أفتح السجل الصح.' });
 
       let intent = input.action || knownIntent(input.question, Boolean(refs.length || input.context));
-      if (!intent && interpret) {
+      if (!intent && configured) {
         // The provider returns a category. Parameters come only from the user's question or current record.
         try {
-          if (await rpc('admin_ai_reserve_model_call') === true) {
-            const predicted = await interpret(input.question, Boolean(refs.length || input.context));
-            if (intents.includes(predicted)) intent = predicted;
-          }
+          const predicted = await interpretWithUsage(interpret, modelRpc, input.question, Boolean(refs.length || input.context));
+          if (intents.includes(predicted)) intent = predicted;
         } catch { /* Keep the supported shortcuts usable during a provider or quota outage. */ }
       }
 
@@ -80,6 +119,7 @@ export function createAdminAiHandler({ origin, enabled, session, interpret, now 
       return json(explainOrder(order));
     } catch (error) {
       if (error?.code === '42501') return json({ code: 'forbidden' }, 403);
+      if (error?.code === '22023') return json({ code: 'invalid_model' }, 400);
       return json({ code: 'unavailable' }, 502);
     }
   };

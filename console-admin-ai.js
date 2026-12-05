@@ -1,5 +1,6 @@
 import { date, escapeHTML as E, money, number } from './console-model.js';
 import { icon } from './console-views.js';
+import { createAdminAiSettings } from './console-admin-ai-settings.js';
 
 const prompts = {
   brief: ['موجز اليوم', 'شو اللي بدّه تدخلي اليوم؟', 'chart-line-up'],
@@ -20,10 +21,11 @@ const button = (label, glyph, attrs, style = 'secondary') =>
 
 function panel() {
   const close = `<button type="button" class="icon-button ai-close" data-ai="close" aria-label="إغلاق وكيل NatureCare">${icon('x')}</button>`;
+  const settings = `<button type="button" class="icon-button ai-close" data-ai="settings" aria-label="إعدادات الوكيل والاستهلاك" title="إعدادات الوكيل والاستهلاك" aria-expanded="false" aria-controls="admin-ai-settings" hidden>${icon('gear-six')}</button>`;
   return `<header class="ai-heading">
     <span class="ai-emblem"><img src="/console-assets/ads-flower.svg" width="32" height="32" alt=""></span>
     <div><h2 id="admin-ai-title" tabindex="-1">وكيل NatureCare</h2><p>الطلبات والمخزون ومتابعة الكباتن</p></div>
-    ${close}
+    <div class="ai-heading-actions">${settings}${close}</div>
   </header>
   <div class="ai-scroll">
     <section class="ai-welcome">
@@ -35,6 +37,7 @@ function panel() {
     </section>
     <div class="ai-turns" role="log" aria-label="محادثة وكيل NatureCare" aria-live="polite" aria-relevant="additions text"></div>
   </div>
+  <section id="admin-ai-settings" class="ai-settings" aria-labelledby="ai-settings-title" hidden></section>
   <form class="ai-composer">
     <div class="ai-context-row"><span class="ai-context" hidden></span><button type="button" class="button text" data-ai="clear" hidden>محادثة جديدة</button></div>
     <label class="sr-only" for="console-ai-question">سؤالك للوكيل</label>
@@ -73,16 +76,21 @@ function draftView(draft, turn) {
   </div>`;
 }
 
-export function createAdminAi({ dialog, request, allowed, openSource }) {
+export function createAdminAi({ dialog, request, allowed, canManage, openSource }) {
   dialog.innerHTML = panel();
   const heading = dialog.querySelector('h2'), log = dialog.querySelector('.ai-turns'), scroll = dialog.querySelector('.ai-scroll');
   const composer = dialog.querySelector('form'), question = composer.elements.question, send = composer.querySelector('button[type="submit"]');
   const newChat = composer.querySelector('[data-ai="clear"]'), badge = composer.querySelector('.ai-context');
   const welcome = dialog.querySelector('.ai-welcome'), quickOrder = welcome.querySelector('[data-ai-prompt="order"]');
+  const controls = dialog.querySelector('#admin-ai-settings');
+  const settingsButton = dialog.querySelector('[data-ai="settings"]');
+  const settings = createAdminAiSettings({ view: controls, request, allowed: () => allowed() && canManage(),
+    back: () => showChat(true) });
   const turnLimit = 12;
   let order = null, activeRead = null, activeTurn = null, reviewing = null, token = 0, turns = [], opener = null;
 
   function sync() {
+    settingsButton.hidden = !dialog.open || !canManage();
     badge.hidden = !order?.number;
     badge.innerHTML = order?.number ? withOrderNumbers('الطلب #' + order.number) : '';
     welcome.hidden = turns.length > 0;
@@ -109,11 +117,13 @@ export function createAdminAi({ dialog, request, allowed, openSource }) {
   }
   function reset() {
     opener = null;
+    showChat();
     clear();
     if (dialog.open) dialog.close();
   }
   function close(restore = true) {
     if (!dialog.open) return;
+    showChat();
     dialog.close();
     if (restore && opener?.isConnected && opener.getClientRects().length) opener.focus({ preventScroll: true });
     else if (restore) {
@@ -122,6 +132,14 @@ export function createAdminAi({ dialog, request, allowed, openSource }) {
       (fallback || document.querySelector('.ai-trigger'))?.focus({ preventScroll: true });
     }
     opener = null;
+  }
+
+  function showChat(focus = false) {
+    if (controls.hidden) return;
+    settings.close();
+    settingsButton.setAttribute('aria-expanded', 'false');
+    scroll.hidden = composer.hidden = false;
+    if (focus) settingsButton.focus({ preventScroll: true });
   }
 
   function paint(turn) {
@@ -204,6 +222,7 @@ export function createAdminAi({ dialog, request, allowed, openSource }) {
     if (!allowed()) return;
     opener = trigger;
     if (!dialog.open) dialog.showModal();
+    showChat();
     heading.focus({ preventScroll: true });
     sync();
     if (reference) {
@@ -235,7 +254,8 @@ export function createAdminAi({ dialog, request, allowed, openSource }) {
     if (event.key !== 'Escape' || event.isComposing) return;
     event.preventDefault();
     event.stopPropagation();
-    close();
+    if (controls.hidden) close();
+    else showChat(true);
   });
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
   dialog.addEventListener('click', async event => {
@@ -245,6 +265,15 @@ export function createAdminAi({ dialog, request, allowed, openSource }) {
       return;
     }
     if (target.dataset.ai === 'close') { close(); return; }
+    if (target.dataset.ai === 'settings') {
+      if (!allowed() || !canManage()) return;
+      if (controls.hidden) {
+        scroll.hidden = composer.hidden = true;
+        settingsButton.setAttribute('aria-expanded', 'true');
+        settings.open();
+      } else showChat(true);
+      return;
+    }
     if (target.dataset.ai === 'clear') { clear(); heading.focus(); return; }
     const prompt = target.dataset.aiPrompt;
     if (Object.hasOwn(prompts, prompt)) {
