@@ -48,6 +48,8 @@ revoke all on function naturecare_private.trg_custody_scope() from public, anon,
 create trigger nc_custody_scope before insert on naturecare_private.custody_entries
   for each row execute function naturecare_private.trg_custody_scope();
 create index custody_entries_captain_scope on naturecare_private.custody_entries (captain_id, scope);
+-- The scope of a payment's later entries is read from its first entry.
+create index custody_entries_payment on naturecare_private.custody_entries (payment_id) where payment_id is not null;
 
 -- The balance a receipt was taken against never changes afterwards (the table stays writable by the administration):
 -- a receipt booked against the wrong balance is deleted and recorded again.
@@ -67,25 +69,33 @@ create trigger nc_payment_scope_kept before update on public.captain_payments
 -- walking his ledger in order (at, seq), so each movement lands where it stood when it happened:
 -- * an order's entry and a receipt go to their own balance;
 -- * other spending uses up the delivery balance first, then the shipping balance, and only what is beyond both stays
---   on delivery; what it took from shipping is remembered, so its own reversal (same payment, transfer or deposit)
---   gives it back to shipping; other money coming in goes to delivery;
+--   on delivery; other money coming in goes to delivery;
 -- * a balance below zero is covered by the other one at once (a return after its receipt, a credit), and a credit
---   left over stays on delivery: the shipping balance is never below zero.
+--   left over stays on delivery: the shipping balance is never below zero;
+-- * a movement that was undone counts as if it never happened, as a restore rebuilds the ledger: a deleted payment, a
+--   reversed transfer between captains and a reversed deposit drop out with their reversal, and an edited payment
+--   counts once, at its amount now, where it was first recorded. So money spent from a parcel that later came back
+--   whole never returns as shipping debt when the spending is undone, and the split is the same after a restore.
 -- The two always add up to his custody.
 create function naturecare_private.custody_scope_split(p_captain uuid, out delivery numeric, out shipping numeric)
 language plpgsql stable security definer set search_path = '' as $$
-declare r record; taken jsonb := '{}'; key text; a numeric; from_d numeric; from_s numeric; m numeric;
+declare r record; a numeric; from_d numeric; from_s numeric; m numeric;
 begin
   delivery := 0; shipping := 0;
   for r in
-    select e.amount, e.scope, coalesce(e.payment_id::text, e.peer_transfer_id::text, e.invest_deposit_id::text) source,
-      (e.order_id is not null and e.kind in ('collection','collection_reversal','collection_adjust'))
-        or e.kind = 'admin_payment'
-        or (e.kind = 'payment_reversal' and coalesce(
-             (select f.kind = 'admin_payment' from naturecare_private.custody_entries f
-               where f.payment_id = e.payment_id and f.seq <> e.seq order by f.at, f.seq limit 1),
-             (select p.kind = 'payment' from public.captain_payments p where p.id = e.payment_id), false)) own
-    from naturecare_private.custody_entries e where e.captain_id = p_captain order by e.at, e.seq
+    select x.amount, x.scope, x.own from (
+      select e.at, e.seq, e.amount, e.scope,
+        e.order_id is not null and e.kind in ('collection','collection_reversal','collection_adjust') own
+      from naturecare_private.custody_entries e
+      where e.captain_id = p_captain and e.payment_id is null and e.peer_transfer_id is null and e.invest_deposit_id is null
+      union all
+      select min(e.at), (array_agg(e.seq order by e.at, e.seq))[1], sum(e.amount),
+        (array_agg(e.scope order by e.at, e.seq))[1], bool_or(e.kind = 'admin_payment')
+      from naturecare_private.custody_entries e
+      where e.captain_id = p_captain and coalesce(e.payment_id, e.peer_transfer_id, e.invest_deposit_id) is not null
+      group by coalesce(e.payment_id, e.peer_transfer_id, e.invest_deposit_id)
+      having sum(e.amount) <> 0) x
+    order by x.at, x.seq
   loop
     if r.own then
       if r.scope = 'shipping' then shipping := shipping + r.amount; else delivery := delivery + r.amount; end if;
@@ -95,14 +105,8 @@ begin
       from_s := least(a - from_d, greatest(shipping, 0));
       delivery := delivery - (a - from_s);
       shipping := shipping - from_s;
-      if r.source is not null and from_s > 0 then
-        taken := jsonb_set(taken, array[r.source], to_jsonb(coalesce((taken ->> r.source)::numeric, 0) + from_s));
-      end if;
     else
-      m := least(r.amount, coalesce((taken ->> r.source)::numeric, 0));
-      if m > 0 then taken := jsonb_set(taken, array[r.source], to_jsonb((taken ->> r.source)::numeric - m)); end if;
-      shipping := shipping + m;
-      delivery := delivery + r.amount - m;
+      delivery := delivery + r.amount;
     end if;
     if shipping < 0 then delivery := delivery + shipping; shipping := 0; end if;
     if delivery < 0 and shipping > 0 then
@@ -266,10 +270,8 @@ create function public.captain_account_overview(p_from date default null, p_to d
 language plpgsql stable security definer set search_path = '' as $$
 declare result jsonb := naturecare_private.captain_account_overview_before_scope(p_from, p_to); me uuid := public.my_captain_id();
 begin
-  return result || jsonb_build_object('scopes', jsonb_build_object(
-    'delivery', naturecare_private.custody_scope_balance(me, 'delivery'),
-    'shipping', naturecare_private.custody_scope_balance(me, 'shipping'),
-    'shipping_officer', naturecare_private.is_shipping_officer(me)));
+  return result || (select jsonb_build_object('scopes', jsonb_build_object('delivery', s.delivery, 'shipping', s.shipping,
+    'shipping_officer', naturecare_private.is_shipping_officer(me))) from naturecare_private.custody_scope_split(me) s);
 end $$;
 revoke all on function public.captain_account_overview(date, date) from public, anon;
 grant execute on function public.captain_account_overview(date, date) to authenticated;

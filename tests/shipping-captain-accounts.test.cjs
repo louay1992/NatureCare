@@ -358,5 +358,48 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    const o=await order(s);
    assert.equal(Number(o.owed_amount),Number(o.items_total)-Number(o.wallet_refunded_total),'he owes the one piece the customer kept');
   });
+
+  await t.test('a shipping parcel returned after its money went out: undoing that outflow later leaves no shipping debt',async()=>{
+   const settle=async(k1,k2)=>{const [all,ship]=await balances();await as('admin');
+    if(ship>0)await one('select receive_captain_payment($1,$2,$3,$4,$5)',[k1,id(2),ship,null,'shipping']);
+    if(all-ship>0)await one('select receive_captain_payment($1,$2,$3,$4,$5)',[k2,id(2),all-ship,null,'delivery']);
+    assert.deepEqual(await balances(),[0,0]);};
+   const returnAll=async(o,key)=>{await as('admin');const ctx=await one('select order_return_context($1)',[o]);
+    const items=(await raw('select id,qty from order_items where order_id=$1',[o])).map(i=>({item_id:i.id,qty:i.qty}));
+    await as('admin');await one('select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[key,o,ctx.revision,JSON.stringify(items),'رجع الطرد كاملاً',true]);};
+   const delivered=async key=>{const d=await place(id(key),[{product_id:id(4),qty:1,profit:4}],area);
+    await as('cap1');await one('select set_order_status($1,$2,null)',[d,'in_delivery']);await one('select deliver_order($1,null)',[d]);
+    return Number((await order(d)).owed_amount);};
+   const shipEntries=async()=>Number((await raw("select coalesce(sum(amount),0) s from naturecare_private.custody_entries where captain_id=$1 and scope='shipping'",[id(2)]))[0].s);
+   // The snapshot test above left the ledger as it stood before its restore; rebuild it as the restore does.
+   await raw('select naturecare_private.rebuild_custody()');
+   await settle(id(214),id(215));
+   const base=await shipEntries();
+   // A pickup he paid out of the parcel's money, the parcel then sent back whole, a delivery order, and the pickup
+   // payment deleted afterwards.
+   const p1=await shipped(44,zajilArea,'ZJ-0044');
+   const q1=Number((await order(p1)).owed_amount);
+   const [w]=await raw("insert into captain_payments(captain_id,amount,note,kind,withdrawal_id) values($1,$2,'دفع طلب قبض','withdrawal',gen_random_uuid()) returning id",[id(2),q1]);
+   assert.deepEqual(await balances(),[0,0]);
+   await returnAll(p1,id(504));
+   const r1=await delivered(45);
+   assert.deepEqual(await balances(),[r1-q1,0]);
+   await raw('delete from captain_payments where id=$1',[w.id]);
+   assert.equal(await shipEntries(),base,'no shipping parcel is outstanding');
+   assert.deepEqual(await balances(),[r1,0],'what he owes is the delivery order, not shipping money');
+   await settle(id(216),id(217));
+   // The same with a shipping receipt the administration deletes after the parcel came back.
+   const p2=await shipped(46,zajilArea,'ZJ-0046');
+   const q2=Number((await order(p2)).owed_amount);
+   await as('admin');await one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(218),id(2),q2,null,'shipping']);
+   await returnAll(p2,id(505));
+   const r2=await delivered(47);
+   await raw('delete from captain_payments where id=$1',[id(218)]);
+   assert.equal(await shipEntries(),base);
+   assert.deepEqual(await balances(),[r2,0]);
+   // A restore rebuilds the ledger from the same rows and gives the same split.
+   await raw('select naturecare_private.rebuild_custody()');
+   assert.deepEqual(await balances(),[r2,0]);
+  });
  }finally{await db.close();}
 });
