@@ -19,6 +19,11 @@ const ownerAccessFiles = [
   '20261204120600_owner_business_access.sql',
   '20261204120700_owner_scoped_console_invites.sql',
 ];
+const consolePermissionFiles = [
+  '20261205133000_console_section_access.sql',
+  '20261205133100_console_section_data.sql',
+  '20261205133200_console_section_shared_access.sql',
+];
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
@@ -32,7 +37,9 @@ const journalIdentity = journal => journal.map(({ version, name }) => ({ version
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
   for (const file of adsFiles) assert.ok(files.includes(file), `Missing reviewed Ads migration: ${file}`);
-  const throughAds = files.filter(file => !ownerAccessFiles.includes(file)).sort();
+  // The section-access release depends on the owner-access release. These older
+  // rehearsals build the baseline before that dependency was installed.
+  const throughAds = files.filter(file => !ownerAccessFiles.includes(file) && !consolePermissionFiles.includes(file)).sort();
   // Later Ads migrations build on the reviewed six, so a pre-Ads database can only receive them after the release.
   const laterAdsFiles = throughAds.filter(file => laterAdsMigrations.includes(file));
   const productionFiles = throughAds.filter(file => !adsFiles.includes(file) && !laterAdsFiles.includes(file));
