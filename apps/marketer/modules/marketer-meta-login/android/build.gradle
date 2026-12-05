@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'net.naturecare.marketer'
+version = '1.0.0'
+
+android {
+  namespace 'net.naturecare.marketer.metalogin'
+}
+
+dependencies {
+  // The official Facebook Android SDK: Meta's consent screen opens inside the installed Facebook app (no browser,
+  // no WebView). App events, auto init and advertiser ID collection are switched off in the app manifest
+  // (plugins/meta-login.js).
+  implementation 'com.facebook.android:facebook-login:19.0.1'
+  testImplementation 'junit:junit:4.13.2'
+}

@@ -88,3 +88,7 @@ export type { AmountPart } from "./PartsBar";
 // Ads funding (5 December 2026): a daily budget chosen on a track, paired with the app's own amount field.
 export { RangeSlider } from "./RangeSlider";
 export type { RangeSliderProps } from "./RangeSlider";
+// Facebook and Instagram connection (5 December 2026): the platforms in NatureCare's ink, the trip to the Facebook app
+// for consent, and one Page with its linked Instagram account saved by one confirmation.
+export { ChannelMark, ChannelPairCard, ConsentBridge } from "./ChannelLink";
+export type { Channel, ChannelState, ChannelIdentity, ConsentPhase } from "./ChannelLink";
