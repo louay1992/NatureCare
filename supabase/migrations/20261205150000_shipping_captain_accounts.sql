@@ -48,9 +48,17 @@ create trigger nc_custody_scope before insert on naturecare_private.custody_entr
   for each row execute function naturecare_private.trg_custody_scope();
 create index custody_entries_captain_scope on naturecare_private.custody_entries (captain_id, scope);
 
+-- Orders and the administration's receipts carry their balance; what he spends from his cash otherwise (a pickup he
+-- pays out, cash handed to another captain, a deposit, a fee) belongs to neither. So the shipping balance is what the
+-- shipping entries add up to, never above his whole custody nor below zero, and the delivery balance is the rest:
+-- that spending uses up the delivery balance first, then the shipping balance, and the two always add up to his custody.
 create function naturecare_private.custody_scope_balance(p_captain uuid, p_scope text) returns numeric
 language sql stable security definer set search_path = '' as $$
-  select coalesce(sum(amount), 0) from naturecare_private.custody_entries where captain_id = p_captain and scope = p_scope
+  with t as (
+    select coalesce(sum(amount) filter (where scope = 'shipping'), 0) ship, coalesce(sum(amount), 0) total
+    from naturecare_private.custody_entries where captain_id = p_captain),
+  s as (select greatest(0, least(ship, total)) ship, total from t)
+  select case when p_scope = 'shipping' then ship else total - ship end from s
 $$;
 revoke all on function naturecare_private.custody_scope_balance(uuid, text) from public, anon, authenticated;
 
@@ -285,6 +293,8 @@ begin
         (select coalesce(sum(case when o.payment_method = 'shamcash_prepaid' then 0 else o.total end), 0) from o
           where o.shipping_company_id = c.id and o.st = 'in_flight') flight_total,
         (select count(*) from public.captain_carrier_payments p where p.captain_id = me and p.company_id = c.id and p.voided_at is null) paid_count,
+        (select count(*) from public.captain_carrier_payment_items i join public.captain_carrier_payments p on p.id = i.payment_id
+          where p.captain_id = me and p.company_id = c.id and p.voided_at is null) paid_orders,
         (select coalesce(sum(p.received_amount), 0) from public.captain_carrier_payments p where p.captain_id = me and p.company_id = c.id and p.voided_at is null) paid_total,
         (select max(p.received_on) from public.captain_carrier_payments p where p.captain_id = me and p.company_id = c.id and p.voided_at is null) last_on
       from c)
@@ -294,13 +304,14 @@ begin
         'due', jsonb_build_object('count', coalesce(sum(due_count), 0), 'total', coalesce(sum(due_total), 0), 'fees', coalesce(sum(due_fees), 0),
           'net', coalesce(sum(due_total - due_fees), 0), 'overdue', coalesce(sum(overdue), 0)),
         'in_flight', jsonb_build_object('count', coalesce(sum(flight_count), 0), 'total', coalesce(sum(flight_total), 0)),
-        'received', jsonb_build_object('count', coalesce(sum(paid_count), 0), 'total', coalesce(sum(paid_total), 0))),
+        'received', jsonb_build_object('count', coalesce(sum(paid_orders), 0), 'payments', coalesce(sum(paid_count), 0),
+          'total', coalesce(sum(paid_total), 0))),
       'companies', coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'active', active, 'tracking_url', tracking_url,
           'remit_days', remit_days,
           'due', jsonb_build_object('count', due_count, 'total', due_total, 'fees', due_fees, 'net', due_total - due_fees,
             'overdue', overdue, 'oldest', oldest_due),
           'in_flight', jsonb_build_object('count', flight_count, 'total', flight_total),
-          'received', jsonb_build_object('count', paid_count, 'total', paid_total, 'last_on', last_on))
+          'received', jsonb_build_object('count', paid_orders, 'payments', paid_count, 'total', paid_total, 'last_on', last_on))
         order by (due_count > 0) desc, name), '[]'::jsonb))
     from s);
 end $$;

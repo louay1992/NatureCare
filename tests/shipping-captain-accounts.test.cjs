@@ -238,5 +238,29 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    const listed=(await one('select admin_shipping_orders($1::jsonb)',[JSON.stringify({search:'ZJ-0031'})])).rows[0];
    assert.equal(Number(listed.owed_amount),Number((await order(z1)).items_total));
   });
+
+  await t.test('cash he pays out beyond his delivery balance comes off the shipping balance, so the two always add up to what he owes',async()=>{
+   const [all,ship]=await balances(),delivery=all-ship;
+   // A pickup he pays out from his cash belongs to no particular balance.
+   await raw("insert into captain_payments(captain_id,amount,note,kind,withdrawal_id) values($1,$2,'دفع طلب قبض','withdrawal',gen_random_uuid())",[id(2),delivery+50]);
+   assert.deepEqual(await balances(),[ship-50,ship-50],'the delivery balance is used up first, then the shipping balance');
+   await as('cap1');
+   const o=await one('select captain_account_overview(null,null)');
+   assert.deepEqual([Number(o.scopes.delivery),Number(o.scopes.shipping)],[0,ship-50]);
+   await as('admin');
+   await one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(210),id(2),ship-50,'تسوية الشحن','shipping']);
+   assert.deepEqual(await balances(),[0,0],'nothing is left stuck on either balance');
+  });
+
+  await t.test('the «مقبوضة» count is the orders the companies paid, beside the number of payments',async()=>{
+   const f2=await shipped(36,fastArea,'FS-0036');
+   await as('cap1');
+   const paid=await rec(id(304),fast,Number((await order(f1)).total)+Number((await order(f2)).total),[{order_id:f1},{order_id:f2}]);
+   assert.equal(paid.items.length,2);
+   const ov=await one('select captain_carrier_overview()');
+   const f=ov.companies.find(c=>c.id===fast);
+   assert.deepEqual([f.received.count,f.received.payments],[2,1],'two orders in one payment');
+   assert.deepEqual([ov.totals.received.count,ov.totals.received.payments],[3,2]);
+  });
  }finally{await db.close();}
 });
