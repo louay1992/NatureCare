@@ -2279,8 +2279,8 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 }
 
 /* A captain's account record (collection). */
-.account-balance{display:grid;gap:4px;padding:16px 18px;border-radius:16px;background:var(--mint);color:var(--forest);margin-bottom:16px}
-.account-balance span{font-size:13px;font-weight:600}
+.account-balance,.account-loading{display:grid;gap:4px;padding:16px 18px;border-radius:16px;background:var(--mint);color:var(--forest);margin-bottom:16px}
+.account-balance span,.account-loading span{font-size:13px;font-weight:600}
 .account-balance strong{font-size:28px;line-height:1.2}
 .account-balance.due{background:#f8efdd;color:#8b6522}
 @media(max-width:760px){
@@ -2948,3 +2948,5 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 }
 /* Two balances of a captain who runs shipping areas (owner, 5 December 2026). */
 .scope-split{display:block;font-size:11px;color:var(--muted);margin-top:4px}.record-card .scope-split{grid-column:1/-1}.scope-choice{border:1px solid var(--line);border-radius:12px;padding:8px 16px;margin:0}.scope-choice legend{padding-inline:8px;font-size:12px;color:#52644a}
+/* The captain's sheet while its balances are reread: the same shape, and no figure until it is fresh. */
+.account-loading i{display:block;width:45%;height:28px;border-radius:6px;background:#d8e7d3;animation:pulse 1.5s var(--curve) infinite alternate}.account-wait{min-height:120px}.payment-cap{font-variant-numeric:tabular-nums}

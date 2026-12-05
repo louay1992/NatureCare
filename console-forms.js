@@ -8,6 +8,21 @@ const field=(name,label,value='',type='text',attrs='')=>`<label class="field"><s
 const choice=(name,label,rows,value='',hint='اختر')=>`<label class="field"><span>${label}</span><select name="${name}"><option value="">${hint}</option>${rows.map(r=>`<option value="${E(r.id)}" ${r.id===value?'selected':''}>${E(r.name)}</option>`).join('')}</select></label>`;
 const check=(name,label,value=false)=>`<label class="check-field"><input type="checkbox" name="${name}" ${value?'checked':''}><span>${label}</span></label>`;
 const text=(name,label,value='')=>`<label class="field wide"><span>${label}</span><textarea name="${name}" rows="3">${E(value)}</textarea></label>`;
+// The most a captain's payment may be against one balance (label, holding v) out of the whole amount due: the smaller
+// of the two, with the hint that says which one limits it. No label: the payment is against the whole amount.
+const cents=v=>Math.round(Number(v)*100)/100;
+function paymentCap(total,label,v){
+ const cap=Math.max(0,cents(Math.min(v,total)));
+ return {cap,hint:!label?`حتى ${M(cap)}، المبلغ المطلوب منه.`:v>total?`حتى ${M(cap)}، المبلغ المطلوب منه كله، وهو أقل من ${label}.`:`حتى ${M(cap)}، ${label} الحالي.`};
+}
+// The payment form follows the chosen balance live: the amount's max, its hint, and the message when it is exceeded.
+export function syncPaymentCap(form){
+ const amount=form.elements.amount,hint=form.querySelector('#payment-cap'),picked=form.querySelector('[name=scope]:checked');
+ if(!amount||!hint)return;
+ if(picked){amount.max=picked.dataset.cap;hint.textContent=picked.dataset.hint;}
+ const max=Number(amount.max);
+ amount.setCustomValidity(amount.value!==''&&Number(amount.value)>max?`المبلغ أكبر من الحد الأعلى لهذه الدفعة: ${M(max)}.`:'');
+}
 export const sheetHead=(title,subtitle='')=>`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">${E(title)}</h2>${subtitle?`<p>${E(subtitle)}</p>`:''}</div>${button('إغلاق','close','','icon-button','x')}</header>`;
 const chooseFile=(name,label,accept)=>`<div class="field"><span>${label}</span>${dropZone({name,label,accept,title:'اسحب الملف',compact:true})}</div>`;
 const imageTypes='image/jpeg,image/png,image/webp,image/avif';
@@ -39,12 +54,15 @@ export function editForm(kind,id,d){
  if(kind==='payment'){
   const account=d.balances.find(b=>b.captain_id===id);
   title='استلام دفعة من '+(account.name||lookup(d.captains,id));
-  // A captain with shipping areas owes two balances; the payment is received against one of them.
-  const ship=Number(account.shipping_balance||0),deliv=Number(account.balance)-ship;
-  const scope=ship?`<fieldset class="wide scope-choice"><legend>تُخصم الدفعة من</legend>${[['delivery','رصيد التوصيل',deliv],['shipping','رصيد الشحن',ship]].map(([k,l,v])=>
-   `<label class="check-field"><input type="radio" name="scope" value="${k}" ${(k==='delivery'?deliv>0:deliv<=0)?'checked':''} ${v>0?'':'disabled'}><span>${l} · ${M(v)}</span></label>`).join('')}</fieldset>`:'';
-  body=`<p class="wide">المبلغ المطلوب من الكابتن <strong class="amount">${M(account.balance)}</strong></p>`+scope
-   +field('amount','المبلغ المستلم (ل.س)','','number',`required min="0.01" max="${E(account.balance)}" step="0.01" inputmode="decimal"`)
+  // A captain with shipping areas owes two balances; the payment is received against one of them. The server refuses
+  // more than the chosen balance or the whole amount due (receive_captain_payment), so the cap follows the choice.
+  const total=Number(account.balance),ship=Number(account.shipping_balance||0),deliv=cents(total-ship);
+  const choices=[['delivery','رصيد التوصيل',deliv],['shipping','رصيد الشحن',ship]].map(([k,l,v])=>({k,l,v,...paymentCap(total,l,v)}));
+  const picked=ship?choices[deliv>0?0:1]:paymentCap(total,'',total);
+  const scope=ship?`<fieldset class="wide scope-choice"><legend>تُخصم الدفعة من</legend>${choices.map(c=>
+   `<label class="check-field"><input type="radio" name="scope" value="${c.k}" data-cap="${E(c.cap)}" data-hint="${E(c.hint)}" ${c===picked?'checked':''} ${c.v>0?'':'disabled'}><span>${c.l} · ${M(c.v)}</span></label>`).join('')}</fieldset>`:'';
+  body=`<p class="wide">المبلغ المطلوب من الكابتن <strong class="amount">${M(total)}</strong></p>`+scope
+   +`<div class="field"><label for="payment-amount">المبلغ المستلم (ل.س)</label><input id="payment-amount" name="amount" type="number" value="" required min="0.01" max="${E(picked.cap)}" step="0.01" inputmode="decimal" aria-describedby="payment-cap"><small class="field-hint payment-cap" id="payment-cap" aria-live="polite">${E(picked.hint)}</small></div>`
    +text('note','ملاحظة (اختيارية)');
   note=ship?'عند تأكيد الاستلام تُسجّل الدفعة ويُخصم مبلغها من الرصيد الذي اخترته. ما يقبضه الكابتن من شركات الشحن بينه وبينها.':'عند تأكيد الاستلام تُسجّل الدفعة ويُخصم مبلغها من رصيد هذا الكابتن.';
  }

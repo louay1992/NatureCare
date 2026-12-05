@@ -43,10 +43,24 @@ const waybill = x => x.waybill_no ? (x.tracking_url ? `<a href="${E(x.tracking_u
 // A delivered order: its price on the captain's shipping balance; prepaid orders owe nothing; earlier settlements by the
 // administration (before 5 December 2026) owe nothing either.
 const codPill = (x, ov) => late(x, ov) ? badge('متأخر عن مهلة الشركة', 'red')
-  : x.cod_state === 'settled' && prepaid(x) ? badge('مدفوع مسبقاً', 'green')
+  : x.cod_state === 'settled' && paidAhead(x) ? badge('مدفوع مسبقاً', 'green')
   : x.cod_state === 'settled' && x.owed_amount != null && !Number(x.owed_amount) ? badge('مُسوّى', 'green') : pill(COD, x.cod_state);
 // The order's total (the collection fee inside it) and what the company collects: nothing when paid in advance.
 const prepaid = x => x.payment_method === 'shamcash_prepaid';
+// Nothing to collect at the door: Sham Cash to the administration, or a delivered order the company collected nothing for
+// (the server's carrier_order_state reads both as prepaid).
+const paidAhead = x => prepaid(x) || (x.cod_amount != null && !Number(x.cod_amount));
+// What a delivered order's sheet says about its money, in the order of carrier_order_state: the captain's shipping
+// balance carries the price only when he owes it (owed_amount); otherwise the sheet says why nothing is owed. An order
+// the administration settled with the company before 5 December 2026 kept owed_amount 0 and reads 'settled'.
+function deliveredNote(x) {
+  if (paidAhead(x)) return prepaid(x) ? 'دُفع مسبقاً بشام كاش إلى الإدارة: لم تحصّل الشركة شيئاً، ولا مبلغ على رصيد الكابتن.'
+    : 'مدفوع مسبقاً: لم تحصّل الشركة شيئاً، ولا مبلغ على رصيد الكابتن.';
+  if (x.cod_state === 'written_off') return 'مشطوب سابقاً: لا مبلغ على رصيد الكابتن.';
+  if (Number(x.owed_amount) > 0) return `ثمن الطلب ${money(x.owed_amount)} على رصيد الشحن لدى الكابتن، وما تدفعه الشركة له بينه وبينها.`;
+  if (x.cod_state === 'settled') return 'سوّته الإدارة مع الشركة سابقاً: لا مبلغ على رصيد الكابتن.';
+  return 'لا مبلغ على رصيد الكابتن لهذا الطلب.';
+}
 const orderTotal = x => x.total != null ? Number(x.total) : Number(x.items_total) + Number(x.delivery_fee);
 const companyAmount = x => x.cod_amount != null ? Number(x.cod_amount) : prepaid(x) ? 0 : orderTotal(x);
 const payPill = x => !prepaid(x) ? '' : x.payment_status === 'paid' ? badge('مدفوع مسبقاً · شام كاش', 'green') : badge('بانتظار الدفع المسبق', 'amber');
@@ -277,7 +291,7 @@ function orderSheet(x, ov) {
         <div class="peer-detail-actions">${act('الشحنة في الطريق', 'progress-in_transit', 'secondary', 'truck')}${act('تم الوصول', 'progress-arrived', 'secondary', 'map-pin')}${act('محاولة فاشلة', 'progress-delivery_failed', 'secondary', 'warning-circle')}
         ${act('استلمها الزبون ودفع', 'deliver', 'primary', 'check')}${act('بدأ الرجوع', 'start_return', 'secondary', 'arrow-right')}${act('رجعت الشحنة إلينا', 'receive_return', 'secondary', 'package')}</div></div>${close}`
     : stage === 'return_started' ? `<div class="sheet-body"><p>${pill(STAGES, stage)}</p><div class="peer-detail-actions">${act('رجعت الشحنة إلينا', 'receive_return', 'primary', 'package')}</div></div>${close}`
-    : `<div class="sheet-body"><p>${pill(STAGES, stage)} ${codPill(x, ov)}</p><p>${stage === 'delivered_by_carrier' ? 'ثمن الطلب على رصيد الشحن لدى الكابتن، وما تدفعه الشركة له بينه وبينها.' : 'لا إجراءات متاحة لهذه الحالة.'}</p></div>${close}`;
+    : `<div class="sheet-body"><p>${pill(STAGES, stage)} ${codPill(x, ov)}</p><p>${stage === 'delivered_by_carrier' ? E(deliveredNote(x)) : 'لا إجراءات متاحة لهذه الحالة.'}</p></div>${close}`;
   return `${sheetHead('طلب شحن #' + N(x.order_no), `${x.company_name} · ${x.customer_name}`)}${orderSummary(x, ov)}${body}`;
 }
 

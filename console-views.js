@@ -124,9 +124,14 @@ function financeCards(rows,name){
  </button>`;}).join('')}</div>`;
 }
 // One captain's account: what the balance is made of, the payments received, and receiving the next one.
-export function captainAccountSheet(s,id){
+// console-app rereads the balances when the sheet opens: while it reads (loading) the sheet shows no figure and no
+// «استلام دفعة», and a failed read (error) offers a retry instead of old figures.
+export function captainAccountSheet(s,id,{loading=false,error=''}={}){
  const {balances,payments,captains}=s.data,b=balances.find(x=>x.captain_id===id);
  const name=b?.name||lookup(captains,id),head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">${E(name)}</h2><p>كشف حساب الكابتن</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+ const done=`<footer class="sheet-footer">${button('إغلاق','close','','secondary')}</footer>`;
+ if(loading)return `${head}<div class="sheet-body" aria-busy="true"><div class="account-loading" role="status"><span>جارٍ تحديث كشف الحساب…</span><i></i></div><div class="skeleton-card account-wait"><span></span><span></span><span></span></div></div>${done}`;
+ if(error)return `${head}<div class="sheet-body"><section class="error-panel" role="alert"><h2>تعذّر تحديث كشف الحساب</h2><p>${E(error)}</p>${button('إعادة المحاولة','finance-captain',id,'primary','arrows-clockwise')}</section></div>${done}`;
  if(!b)return `${head}<div class="sheet-body">${empty('لا يوجد حساب لهذا الكابتن','حدّث كشف أرصدة الكباتن ثم أعد فتحه.','','','wallet')}</div>`;
  const balance=numeric(b.balance),mine=payments.filter(p=>p.captain_id===id);
  const fact=(label,value)=>`<div><dt>${E(label)}</dt><dd>${value}</dd></div>`;
