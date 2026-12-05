@@ -14,6 +14,7 @@ function usageView(data) {
     ['استدعاءات الموديل', count(data.attempts)],
     ['توكنات الإدخال', count(data.input_tokens)],
     ['توكنات الإخراج', count(data.output_tokens)],
+    ...(Number.isInteger(data.web_searches) ? [['عمليات البحث بالويب', count(data.web_searches)]] : []),
   ];
   return `<div class="ai-usage-period">
     <span>${E(Number.isNaN(+month) ? '' : monthFormat.format(month))}</span>
@@ -22,13 +23,13 @@ function usageView(data) {
   <progress aria-label="استخدام الحصة الشهرية" value="${Number(data.attempts)}" max="${Number(data.limit)}"></progress>
   <dl class="ai-usage-metrics">${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
   ${data.attempts ? `<p class="ai-usage-note">
-    توكنات الإدخال المخزّنة ${count(data.cached_tokens)}${data.failed ? ` · تعذّر تفسير ${count(data.failed)}` : ''}
+    توكنات الإدخال المخزّنة ${count(data.cached_tokens)}${data.failed ? ` · استدعاءات لم تكتمل ${count(data.failed)}` : ''}
     ${data.measured < data.attempts ? ` · استدعاءات بانتظار بيانات التكلفة أو تعذّر قياسها ${count(data.attempts - data.measured)}` : ''}
   </p>` : '<p class="ai-usage-note">ما في استدعاءات مسجّلة بهالفترة.</p>'}
   ${data.by_model.length ? `<ul class="ai-usage-models" aria-label="الاستهلاك حسب الموديل">${data.by_model.map(row =>
-    `<li><div><b dir="ltr">${E(row.label)}</b><span>${count(row.attempts)} استدعاء · ${count(row.input_tokens + row.output_tokens)} توكن</span></div>
+    `<li><div><b dir="ltr">${E(row.label)}</b><span>${count(row.attempts)} استدعاء · ${count(row.input_tokens + row.output_tokens)} توكن${row.web_searches ? ` · ${count(row.web_searches)} بحث` : ''}</span></div>
       <strong>${amount(row.estimated_usd)}</strong></li>`).join('')}</ul>` : ''}
-  <p class="ai-usage-note">تقدير حسب توكنات وكيل الإدارة وأسعار OpenAI القياسية. الفترة حسب UTC.</p>`;
+  <p class="ai-usage-note">التقدير حسب توكنات الوكيل ورسوم البحث المرصودة. الفترة حسب UTC.</p>`;
 }
 
 export function createAdminAiSettings({ view, request, allowed, back }) {

@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { createAdminAiHandler } from "./handler.js";
-import { createOpenAiInterpreter } from "./openai.js";
+import { createOpenAiConsultant, createOpenAiInterpreter } from "./openai.js";
 
 const url = Deno.env.get("SUPABASE_URL")!;
 const publishable = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -31,6 +31,7 @@ Deno.serve(createAdminAiHandler({
     };
   },
   interpret: secret ? createOpenAiInterpreter(secret) : undefined,
+  consultant: secret ? createOpenAiConsultant(secret) : undefined,
   modelRpc: metering ? async (name: string, args?: Record<string, unknown>) => {
     // The service client can report provider usage. Business reads still use the caller's session.
     const { data, error } = await metering.rpc(name, args).abortSignal(AbortSignal.timeout(7000));
