@@ -123,8 +123,9 @@ test('production upgrades from its current state with the Facebook app consent a
 });
 
 test('the preview journal is re-keyed in place: the consent moves to 20261205040000 without running again, and the agent can follow', async () => {
-  // The preview today: no owner-access or agent migration, and the consent recorded under 20261205030000.
-  const files = sourceMigrationFiles.filter(file => file !== agent && !ownerAccessFiles.includes(file));
+  // The preview today: the chain up to the consent without the owner-access or agent migrations, and the consent
+  // recorded under 20261205030000.
+  const files = sourceMigrationFiles.filter(file => file <= consent && file !== agent && !ownerAccessFiles.includes(file));
   const db = await database(files, file => file === consent ? '20261205030000' : file.slice(0, 14));
   const fresh = await database(sourceMigrationFiles);
   try {
@@ -139,12 +140,15 @@ test('the preview journal is re-keyed in place: the consent moves to 20261205040
     // Running it again changes nothing.
     await db.exec(sql);
     assert.deepEqual(await tail(), [{ version: '20261205040000', name: 'ads_meta_app_connect', md5: md5(source(consent)) }]);
-    // The agent's migration then takes its own number on the preview, and both match a new database.
-    await db.exec(source(agent));
-    await db.query('insert into supabase_migrations.schema_migrations values ($1, $2, $3)', ['20261205030000', 'admin_ai_preview', [source(agent)]]);
-    assert.deepEqual(identity(await tail()), [
-      { version: '20261205030000', name: 'admin_ai_preview' }, { version: '20261205040000', name: 'ads_meta_app_connect' },
-    ]);
+    // The agent's migrations then take their own numbers on the preview, in order, and both match a new database.
+    const following = sourceMigrationFiles.filter(file => file === agent || file > consent);
+    for (const file of following) {
+      await db.exec(source(file));
+      await db.query('insert into supabase_migrations.schema_migrations values ($1, $2, $3)', [file.slice(0, 14), file.slice(15, -4), [source(file)]]);
+    }
+    assert.deepEqual(identity(await tail()), [...following, consent].sort()
+      .map(file => ({ version: file.slice(0, 14), name: file.slice(15, -4) })));
+    assert.deepEqual((await tail()).slice(0, 2).map(row => row.version), ['20261205030000', '20261205040000']);
     assert.deepEqual(await schema(db), await schema(fresh));
   } finally {
     await db.close();

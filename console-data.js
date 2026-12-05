@@ -67,6 +67,12 @@ export class ConsoleBackend {
       const code=detail?.code||(response?.status===401?'sign_in':response?.status===403?'forbidden':'unavailable');
       throw Object.assign(new Error('تعذّر استخدام الوكيل'),{code});
     }
+    if(body.operation==='settings'||body.operation==='set-model'){
+      if(data?.version!==1||typeof data.selected!=='string'||typeof data.configured!=='boolean'||!Array.isArray(data.models)||!Array.isArray(data.by_model)){
+        throw new Error('تعذّر التحقق من إعدادات الوكيل');
+      }
+      return data;
+    }
     if(data?.version!==1||typeof data.title!=='string'||typeof data.lead!=='string'||!Array.isArray(data.evidence)||!Array.isArray(data.actions)){
       throw new Error('تعذّر التحقق من رد الوكيل');
     }
