@@ -526,10 +526,10 @@ function AppContent() {
   // to another screen goes through it, the header bell's notifications included.
   const prefsGuard = useRef<((proceed: () => void) => boolean) | null>(null);
   const investBusy = useRef(false);
-  // A carrier payment or its void is on its way: he stays on «الشحن والتسوية» until the answer shows there. While one of
-  // its sheets is open, the phone's Back is the sheet's (it closes itself), never a way out of the screen.
+  // A carrier payment or its void is on its way: he stays on «الشحن والتسوية» until the answer shows there. The screen
+  // answers the phone's Back before the app does (its open sheet steps back or closes itself), never a way out of it.
   const shipBusy = useRef(false);
-  const shipSheet = useRef(false);
+  const shipScreenBack = useRef<(() => boolean) | null>(null);
   const openPeer = (kind?: "cash" | "stock", id?: string, requestId?: string) => {
     // The bell's panel closes first, so the question shows on the preferences.
     setOverlay(null);
@@ -665,10 +665,11 @@ function AppContent() {
         setScreen(investBack);
         return true;
       }
-      // Its open sheet answers Back first (closing itself). Should this listener come first, an open sheet or a payment
-      // on its way still keeps him on the screen.
+      // The screen is asked first, from this one listener (it adds none of its own): a payment or a void on its way keeps
+      // him there, and an open sheet steps back or closes. Only then does Back leave to where the screen was opened from.
       if (screen === "shipping-accounts") {
-        if (!shipBusy.current && !shipSheet.current) setScreen(shipBack);
+        if (shipBusy.current || shipScreenBack.current?.()) return true;
+        setScreen(shipBack);
         return true;
       }
       const parent = backTarget(screen);
@@ -1790,7 +1791,7 @@ function AppContent() {
           onOrder={(id) => void openOrder(id)}
           onNotice={(text, error) => show(text, error)}
           onBusy={(busy) => { shipBusy.current = busy; }}
-          onSheet={(open) => { shipSheet.current = open; }}
+          backRef={shipScreenBack}
         />
       );
     } else if (screen === "profits") {

@@ -20,7 +20,7 @@
 // Motion: sections rise in on entry (50 ms apart), cards stagger in once per list, the list cross-fades when the tab
 // or the company changes, and the receipt rises in. Everything lands at once with reduced motion.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, BackHandler, Linking, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Animated, Linking, Pressable, ScrollView, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { randomUUID } from "expo-crypto";
@@ -32,9 +32,9 @@ import { useAnimatedValue } from "./animation";
 import { AccessError, api, NetworkError } from "../services/api";
 import { damascusDay, shiftDay } from "../domain/operations34";
 import {
-  alreadyVoided, appendById, carrierAmount, carrierPageSize, carrierSearch, carrierStateLook, carrierTabs, checkDraft, differenceWords, draftItems,
-  morePayments, ordersWord, paymentsWord, validCarrierOrders,
-  type CarrierOrder, type CarrierOverview, type CarrierPayment, type CarrierPaymentPage, type CarrierTab, type DraftLine,
+  alreadyVoided, appendById, carrierAmount, carrierPageSize, carrierReads, carrierSearch, carrierSearchTerms, carrierStateLook, carrierTabs, checkDraft,
+  differenceWords, draftItems, mergeCarrierPages, morePayments, ordersWord, paymentsWord, validCarrierOrders,
+  type CarrierList, type CarrierOrder, type CarrierOverview, type CarrierPayment, type CarrierPaymentPage, type CarrierTab, type DraftLine,
 } from "../domain/carrier-accounts";
 
 // References keep their own direction inside an Arabic line («#1024», «WB-88»).
@@ -56,24 +56,26 @@ function Rise({ order = 0, children }: { order?: number; children: React.ReactNo
   return <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
 }
 
-/** The phone's Back goes one step back inside the open sheet (`step`, when it has one), else closes it the way it
- *  opened, never the screen behind it; it does nothing while a payment or a void is on its way (the other money sheets
- *  do the same: InvestDeposits, ClubRewards). */
-function useSheetBack(closeRef: React.MutableRefObject<(() => void) | null>, busy: boolean, onClose: () => void, step?: () => void) {
+type BackSlot = React.MutableRefObject<(() => void) | null>;
+/** What the phone's Back does in an open sheet: one step back inside it (`step`, when it has one), else it closes the
+ *  sheet the way it opened, never the screen behind it. The sheet hands this to the screen (its slot, `backRef`) and adds
+ *  no Back listener of its own: the app's one listener asks the screen first (CaptainApp, the screen's `backRef`), so the
+ *  answer never depends on the order listeners were added in. The screen ignores Back while a payment or a void is on
+ *  its way. */
+function useSheetBack(backRef: BackSlot, closeRef: React.MutableRefObject<(() => void) | null>, onClose: () => void, step?: () => void) {
   const late = useRef({ onClose, step });
   useEffect(() => { late.current = { onClose, step }; });
   useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (busy) return true;
+    const back = () => {
       if (late.current.step) late.current.step();
       else (closeRef.current ?? late.current.onClose)();
-      return true;
-    });
-    return () => sub.remove();
-  }, [busy, closeRef]);
+    };
+    backRef.current = back;
+    return () => { if (backRef.current === back) backRef.current = null; };
+  }, [backRef, closeRef]);
 }
 
-export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel = "رجوع إلى حسابي", onBack, onOrder, onNotice, onBusy, onSheet }: {
+export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel = "رجوع إلى حسابي", onBack, onOrder, onNotice, onBusy, backRef }: {
   currency: string;
   hidden: boolean;
   readonly?: boolean;
@@ -84,8 +86,9 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
   onNotice: (text: string, error?: boolean) => void;
   /** True while a payment or a void is on its way: the app keeps him here until the answer shows (CaptainApp). */
   onBusy?: (busy: boolean) => void;
-  /** True while one of its sheets is open: the phone's Back belongs to the sheet, never to the screen behind it. */
-  onSheet?: (open: boolean) => void;
+  /** Receives the screen's answer to the phone's Back, which the app asks before its own: true when the screen took it
+   *  (a payment or a void on its way, or its top sheet stepped back or closed), false to leave the screen. */
+  backRef?: React.MutableRefObject<(() => boolean) | null>;
 }) {
   const { colors, s } = useTheme();
   const m = useMemo(() => carrierAmount(hidden, currency), [hidden, currency]);
@@ -95,21 +98,37 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
   const [company, setCompany] = useState<string | null>(null);
   const [typed, setTyped] = useState(""), [search, setSearch] = useState("");
   const [rows, setRows] = useState<CarrierOrder[] | null>(null), [total, setTotal] = useState(0), [listError, setListError] = useState("");
+  // Where each text of the list shown stands on the server (a search goes in one or two forms), for «عرض المزيد».
+  const shown = useRef<CarrierList | null>(null);
   // The payments shown so far and the last page read (whether more may follow).
   const [payments, setPayments] = useState<CarrierPayment[] | null>(null), [payPage, setPayPage] = useState<CarrierPaymentPage | null>(null);
   const [more, setMore] = useState(false), [moreError, setMoreError] = useState("");
   const [recording, setRecording] = useState(false);
   const [order, setOrder] = useState<CarrierOrder | null>(null), [payment, setPayment] = useState<string | null>(null);
   const read = useRef(0);
-  // A payment or a void on its way, and whether a sheet is open, told to the app: it keeps him on this screen until the
-  // answer, and leaves the phone's Back to the open sheet.
+  // A payment or a void on its way, told to the app: it keeps him on this screen until the answer shows.
   const [busy, setBusy] = useState(false);
-  const sheetOpen = (recording && !!o) || !!order || !!payment;
-  const late = useRef({ onBusy, onSheet });
-  useEffect(() => { late.current = { onBusy, onSheet }; });
+  const busyNow = useRef(false);
+  const markBusy = useCallback((on: boolean) => { busyNow.current = on; setBusy(on); }, []);
+  const late = useRef({ onBusy });
+  useEffect(() => { late.current = { onBusy }; });
   useEffect(() => { late.current.onBusy?.(busy); }, [busy]);
-  useEffect(() => { late.current.onSheet?.(sheetOpen); }, [sheetOpen]);
-  useEffect(() => () => { late.current.onBusy?.(false); late.current.onSheet?.(false); }, []);
+  useEffect(() => () => { late.current.onBusy?.(false); }, []);
+  // The phone's Back, asked by the app before its own: nothing while a payment or a void is on its way, else the top
+  // sheet steps back or closes (a payment opens over an order, both over the record sheet), else the app leaves.
+  const recordBackRef: BackSlot = useRef(null), orderBackRef: BackSlot = useRef(null), paymentBackRef: BackSlot = useRef(null);
+  useEffect(() => {
+    if (!backRef) return;
+    const back = () => {
+      if (busyNow.current) return true;
+      const top = paymentBackRef.current ?? orderBackRef.current ?? recordBackRef.current;
+      if (!top) return false;
+      top();
+      return true;
+    };
+    backRef.current = back;
+    return () => { if (backRef.current === back) backRef.current = null; };
+  }, [backRef]);
 
   const loadOverview = useCallback(async () => {
     try { setO(await api.carrierOverview()); setError(""); } catch (e) { setError(message(e)); }
@@ -117,7 +136,7 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
   const loadList = useCallback(async (offset = 0) => {
     const ticket = ++read.current;
     setListError(""); setMoreError("");
-    if (offset === 0) { setRows(null); setPayments(null); setPayPage(null); } else setMore(true);
+    if (offset === 0) { setRows(null); setPayments(null); setPayPage(null); shown.current = null; } else setMore(true);
     try {
       if (tab === "payments" && !search) {
         // 50 a page; «عرض المزيد» adds the next page under the ones shown, where he is.
@@ -126,11 +145,17 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
         setPayPage(page);
         setPayments((prev) => (offset && prev ? appendById(prev, page.rows) : page.rows));
       } else {
-        // A search covers every state, so an order is found wherever it stands.
-        const page = await api.carrierOrders({ state: search ? "all" : tab, company, search, offset });
+        // A search covers every state, so an order is found wherever it stands. It goes as typed and, when it reads as
+        // a phone, also in the form phones are kept; their pages read as one list. «عرض المزيد» reads on where each
+        // text stopped, under the orders shown.
+        const from = offset ? shown.current : null;
+        const reads = await Promise.all(carrierReads(search ? carrierSearchTerms(search) : [""], from).map(async (r) => (
+          { ...r, page: await api.carrierOrders({ state: search ? "all" : tab, company, search: r.term, offset: r.offset }) })));
         if (ticket !== read.current) return;
-        setTotal(page.total);
-        setRows((prev) => (offset && prev ? appendById(prev, page.rows) : page.rows));
+        const list = mergeCarrierPages(from, reads);
+        shown.current = list;
+        setTotal(list.total);
+        setRows(list.rows);
       }
     } catch (e) {
       // A next page that failed keeps the pages shown; the button stays to try again.
@@ -305,7 +330,7 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
       </View>
 
       {recording && o && (
-        <RecordSheet overview={o} start={company} m={m} hidden={hidden} onBusy={setBusy}
+        <RecordSheet overview={o} start={company} m={m} hidden={hidden} onBusy={markBusy} backRef={recordBackRef}
           // Closed with an answer still unknown: the payment may be recorded, so the screen reads again.
           onClose={(unsure) => { setRecording(false); if (unsure) reload(); }}
           onSaved={(p) => {
@@ -313,9 +338,12 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
             reload();
           }} />
       )}
-      {order && <OrderSheet r={order} m={m} onClose={() => setOrder(null)} onOpenOrder={onOrder ? (id) => { setOrder(null); onOrder(id); } : undefined}
+      {order && <OrderSheet r={order} m={m} backRef={orderBackRef} onClose={() => setOrder(null)} onOpenOrder={onOrder ? (id) => { setOrder(null); onOrder(id); } : undefined}
         onOpenPayment={(id) => { setOrder(null); setPayment(id); }} />}
-      {payment && <PaymentSheet id={payment} m={m} readonly={readonly} onBusy={setBusy} onClose={() => setPayment(null)}
+      {payment && <PaymentSheet id={payment} m={m} readonly={readonly} onBusy={markBusy} backRef={paymentBackRef}
+        // Closed after a void whose answer never came: it may have gone through, so the summary and the lists read again
+        // (the orders it paid may be unpaid now, and «تسجيل دفعة مقبوضة» follows them).
+        onClose={(unsure) => { setPayment(null); if (unsure) reload(); }}
         onVoided={(p) => { onNotice(`أُلغيت الدفعة رقم ${p.payment_no}`); reload(); }} />}
     </View>
   );
@@ -400,10 +428,12 @@ function Line({ label, value, strong, testID }: { label: string; value: string; 
   );
 }
 
-function OrderSheet({ r, m, onClose, onOpenOrder, onOpenPayment }: { r: CarrierOrder; m: (n: number) => string; onClose: () => void; onOpenOrder?: (id: string) => void; onOpenPayment: (id: string) => void }) {
+function OrderSheet({ r, m, backRef, onClose, onOpenOrder, onOpenPayment }: {
+  r: CarrierOrder; m: (n: number) => string; backRef: BackSlot; onClose: () => void; onOpenOrder?: (id: string) => void; onOpenPayment: (id: string) => void;
+}) {
   const { s } = useTheme();
   const closeRef = useRef<(() => void) | null>(null);
-  useSheetBack(closeRef, false, onClose);
+  useSheetBack(backRef, closeRef, onClose);
   return (
     <Sheet testID="carrier-order-sheet" title={`طلب ${iso("#" + r.order_no)}`} onClose={onClose} closeRef={closeRef}
       footer={onOpenOrder ? <Button outline icon="box" label="فتح الطلب" onPress={() => onOpenOrder(r.id)} /> : undefined}>
@@ -438,18 +468,26 @@ function OrderSheet({ r, m, onClose, onOpenOrder, onOpenPayment }: { r: CarrierO
   );
 }
 
-function PaymentSheet({ id, m, readonly, onBusy, onClose, onVoided }: {
-  id: string; m: (n: number) => string; readonly?: boolean; onBusy: (busy: boolean) => void; onClose: () => void; onVoided: (p: CarrierPayment) => void;
+function PaymentSheet({ id, m, readonly, onBusy, backRef, onClose, onVoided }: {
+  id: string; m: (n: number) => string; readonly?: boolean; onBusy: (busy: boolean) => void; backRef: BackSlot;
+  /** `unsure`: closed while the answer to a void he sent is still unknown (the server may have voided the payment). */
+  onClose: (unsure: boolean) => void;
+  onVoided: (p: CarrierPayment) => void;
 }) {
   const { colors, s } = useTheme();
   const [p, setP] = useState<CarrierPayment | null>(null), [error, setError] = useState("");
   const [voiding, setVoiding] = useState(false), [reason, setReason] = useState(""), [busy, setBusy] = useState(false);
+  // A void whose reply never arrived: it may have gone through, so closing reads the screen again.
+  const unsure = useRef(false);
+  const close = () => onClose(unsure.current);
   const closeRef = useRef<(() => void) | null>(null);
   // Back from the reason goes back to the payment; from the payment, it closes the sheet.
-  useSheetBack(closeRef, busy, onClose, voiding ? () => setVoiding(false) : undefined);
+  useSheetBack(backRef, closeRef, close, voiding ? () => setVoiding(false) : undefined);
   useEffect(() => { api.carrierPayment(id).then(setP, (e) => setError(message(e))); }, [id]);
   const working = (on: boolean) => { setBusy(on); onBusy(on); };
   const voided = (done: CarrierPayment) => {
+    // The answer is known now, and onVoided reads the screen again itself.
+    unsure.current = false;
     setP(done); setVoiding(false); onVoided(done);
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
   };
@@ -459,8 +497,10 @@ function PaymentSheet({ id, m, readonly, onBusy, onClose, onVoided }: {
       // A newer server answers a void sent again with the voided payment: the same success.
       voided(await api.voidCarrierPayment(id, reason.trim()));
     } catch (e) {
-      if (e instanceof NetworkError) setError("لم يصل الرد. اضغط «إلغاء الدفعة» مرة أخرى؛ لن تُلغى مرتين.");
-      else if (alreadyVoided(message(e))) {
+      if (e instanceof NetworkError) {
+        unsure.current = true;
+        setError("لم يصل الرد. اضغط «إلغاء الدفعة» مرة أخرى؛ لن تُلغى مرتين.");
+      } else if (alreadyVoided(message(e))) {
         // An older server: the first void went through and its reply was lost. Show the payment as it is now.
         const now = await api.carrierPayment(id).catch(() => null);
         voided(now?.voided_at ? now : { ...(now ?? p!), voided_at: new Date().toISOString(), void_reason: reason.trim() });
@@ -476,7 +516,7 @@ function PaymentSheet({ id, m, readonly, onBusy, onClose, onVoided }: {
     ) : <Button testID="carrier-void" outline icon="undo" label="إلغاء دفعة سُجّلت بالخطأ" onPress={() => setVoiding(true)} />
   ) : undefined;
   return (
-    <Sheet testID="carrier-payment-sheet" title={p ? `دفعة ${iso("#" + p.payment_no)}` : "دفعة"} onClose={onClose} closeRef={closeRef} closeDisabled={busy} footer={footer}>
+    <Sheet testID="carrier-payment-sheet" title={p ? `دفعة ${iso("#" + p.payment_no)}` : "دفعة"} onClose={close} closeRef={closeRef} closeDisabled={busy} footer={footer}>
       {!p ? (error ? <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text> : <ListLoading label="جارٍ تحميل الدفعة" count={2} />) : (
         <View style={{ gap: 4 }}>
           {!!p.voided_at && <View style={[s.notice, { backgroundColor: colors.soft, marginBottom: 6 }]}><Text>أُلغيت في {day(p.voided_at)}: {p.void_reason}</Text></View>}
@@ -514,11 +554,12 @@ function PaymentSheet({ id, m, readonly, onBusy, onClose, onVoided }: {
 }
 
 /** Recording a payment received from a company: company, orders and fees, date, amount, then the receipt. */
-function RecordSheet({ overview, start, m, hidden, onBusy, onClose, onSaved }: {
+function RecordSheet({ overview, start, m, hidden, onBusy, backRef, onClose, onSaved }: {
   overview: CarrierOverview; start: string | null;
   /** The screen's formatter: every amount is masked while he hides his balance. */
   m: (n: number) => string; hidden: boolean;
   onBusy: (busy: boolean) => void;
+  backRef: BackSlot;
   /** `unsure`: closed while the answer to a payment he sent is still unknown (the server may have recorded it). */
   onClose: (unsure: boolean) => void;
   onSaved: (p: CarrierPayment) => void;
@@ -542,7 +583,7 @@ function RecordSheet({ overview, start, m, hidden, onBusy, onClose, onSaved }: {
   const request = useRef(randomUUID());
   const closeRef = useRef<(() => void) | null>(null);
   const close = () => onClose(unsure.current);
-  useSheetBack(closeRef, busy, close);
+  useSheetBack(backRef, closeRef, close);
   const working = (v: boolean) => { setBusy(v); onBusy(v); };
   const frozen = busy || resend;
 
@@ -741,7 +782,8 @@ function RecordSheet({ overview, start, m, hidden, onBusy, onClose, onSaved }: {
             <TextInput testID="carrier-record-amount" accessibilityLabel="المبلغ المقبوض من الشركة" value={received} onChangeText={setReceived} editable={!frozen}
               keyboardType="decimal-pad" inputMode="decimal" maxLength={15} placeholder="0" placeholderTextColor={colors.muted}
               style={[s.input, { flex: 1, minWidth: 0, fontSize: 18, fontVariant: ["tabular-nums"], borderColor: err("amount") ? colors.red : colors.field }]} />
-            {lines.length > 0 && !check.errors.fee && (
+            {/* Not while the balance is hidden: it would write the masked net in clear in the field. */}
+            {lines.length > 0 && !check.errors.fee && !hidden && (
               <Pressable testID="carrier-record-match" accessibilityRole="button" accessibilityLabel="المبلغ يساوي الصافي المتوقع" accessibilityState={{ disabled: frozen }} disabled={frozen}
                 onPress={() => setReceived(String(check.net))}
                 style={[s.chip, { minHeight: 44, flexShrink: 0, paddingHorizontal: 12, justifyContent: "center" }]}>

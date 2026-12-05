@@ -57,7 +57,8 @@ const variants = {
         order(1203, "c1", "due", { customer_name: "رنا يوسف", total: 62000 }),
         order(1204, "c2", "due", { customer_name: "ميس حداد" }),
         order(1205, "c1", "in_flight", { customer_name: "هبة عمر" }),
-        order(1206, "c2", "in_flight", { customer_name: "سلمى خليل", total: 99000 }),
+        // A waybill of digits with a dash: the search finds it as typed.
+        order(1206, "c2", "in_flight", { customer_name: "سلمى خليل", total: 99000, waybill_no: "100-2345" }),
         order(1190, "c1", "received", { customer_name: "دانا الخطيب", payment: { id: "p1", payment_no: 3, received_on: ago(1).slice(0, 10), fee: 4000 } }),
         // On its way back from the company: neither due nor in flight, found by a search.
         order(1207, "c2", "returning", { customer_name: "لمى سعيد", status: "in_delivery", stage: "return_started", delivered_at: null, owed_amount: 0 }),
@@ -145,6 +146,15 @@ const variants = {
       else if (fn === "captain_carrier_payment") {
         const pay = s.payments.find((x) => x.id === body.p_id);
         result = { ...pay, items: s.orders.filter((o) => o.payment?.id === pay.id).map((o) => ({ order_id: o.id, order_no: o.order_no, customer_name: o.customer_name, waybill_no: o.waybill_no, cod_amount: o.cod_amount, fee: o.payment.fee, net: o.cod_amount - o.payment.fee })) };
+      } else if (fn === "captain_void_carrier_payment") {
+        // The void goes through, but its first answer is lost on the way: closing the sheet reads the screen again.
+        const pay = s.payments.find((x) => x.id === body.p_id);
+        if (!pay.voided_at) {
+          Object.assign(pay, { voided_at: now(), void_reason: body.p_reason });
+          for (const o of s.orders) if (o.payment?.id === pay.id) Object.assign(o, { state: "due", payment: null });
+        }
+        if (!s.voidDropped) { s.voidDropped = true; return route.abort("internetdisconnected"); }
+        result = { ...pay, items: [] };
       } else if (fn === "captain_record_carrier_payment") {
         // The first answer is lost on the way: the app keeps the form frozen and sends the same request again.
         if (!s.dropped) { s.dropped = true; return route.abort("internetdisconnected"); }
@@ -205,7 +215,14 @@ const variants = {
         await page.getByTestId("carrier-order-payment").click();
         await page.getByTestId("carrier-payment-sheet").getByTestId("carrier-payment-received").waitFor(); await shot("07-payment-sheet");
         await page.getByTestId("carrier-void").click(); await page.getByTestId("carrier-void-reason").waitFor(); await shot("08-void-reason");
-        await page.getByTestId("carrier-payment-sheet").getByRole("button", { name: "إغلاق", exact: true }).click(); await page.getByTestId("carrier-payment-sheet").waitFor({ state: "detached" });
+        // The void's answer is lost: the sheet says so and can be closed; closing reads the screen again, so the order
+        // the void freed leaves «مقبوضة» and the summary counts it as not collected again.
+        const paySheet = page.getByTestId("carrier-payment-sheet");
+        await page.getByTestId("carrier-void-reason").fill("سُجّلت بالخطأ"); await page.getByTestId("carrier-void-confirm").click();
+        await paySheet.getByText("لم يصل الرد", { exact: false }).waitFor(); await shot("08b-void-reply-lost", 300);
+        await paySheet.getByRole("button", { name: "إغلاق", exact: true }).click(); await paySheet.waitFor({ state: "detached" });
+        await screen.getByTestId("carrier-order-1190").waitFor({ state: "detached" });
+        await screen.getByRole("button", { name: /^لم تُقبض: 5 طلبات/ }).waitFor(); await shot("08c-after-lost-void");
         // The search finds an order wherever it stands.
         await screen.getByTestId("shipping-search").fill("1205");
         await screen.getByTestId("shipping-search-note").waitFor(); await screen.getByTestId("carrier-order-1205").waitFor(); await shot("09-search");
@@ -217,6 +234,13 @@ const variants = {
         await screen.getByTestId("shipping-search").fill("لمى");
         await screen.getByTestId("carrier-order-1207").waitFor(); await shot("09c-search-returning");
         await screen.getByTestId("shipping-search-clear").click(); await screen.getByTestId("shipping-search-note").waitFor({ state: "detached" });
+        // The international form finds the phone kept in the local form; a waybill of digits with a dash is found as typed.
+        await screen.getByTestId("shipping-search").fill("+963 933 0000 1205");
+        await screen.getByTestId("shipping-search-note").waitFor(); await screen.getByTestId("carrier-order-1205").waitFor(); await shot("09d-search-international");
+        await screen.getByTestId("shipping-search-clear").click(); await screen.getByTestId("shipping-search-note").waitFor({ state: "detached" });
+        await screen.getByTestId("shipping-search").fill("100-2345");
+        await screen.getByTestId("shipping-search-note").waitFor(); await screen.getByTestId("carrier-order-1206").waitFor(); await shot("09e-search-waybill");
+        await screen.getByTestId("shipping-search-clear").click(); await screen.getByTestId("shipping-search-note").waitFor({ state: "detached" });
         await screen.getByTestId("shipping-company-c1").click(); await screen.getByTestId("shipping-tile-due").click();
         await screen.getByTestId("carrier-order-1202").waitFor(); await shot("10-company-filter");
         // Recording a payment.
@@ -227,6 +251,7 @@ const variants = {
         await rec.getByTestId("carrier-record-order-1201").click(); await rec.getByTestId("carrier-record-order-1203").click();
         await rec.getByTestId("carrier-record-fee-1203").fill("3500");
         await rec.getByTestId("carrier-record-amount").fill("135000");
+        await rec.getByTestId("carrier-record-match").waitFor();
         await shot("13-record-filled"); await fits("record");
         await rec.getByTestId("carrier-record-save").click();
         // The reply never arrived: everything stays as it was sent, only «تسجيل الدفعة» and closing remain.
@@ -257,6 +282,9 @@ const variants = {
         await screen.getByRole("tab", { name: "الدفعات", exact: true }).click(); await screen.getByTestId("carrier-payment-3").waitFor(); await shot("20-hidden-payments");
         await page.getByTestId("shipping-record").click();
         await rec.getByTestId("carrier-record-company-c1").click(); await rec.getByTestId("carrier-record-order-1202").click();
+        // «= الصافي» would write the masked net in clear in the amount field: not offered while the balance is hidden.
+        await rec.getByTestId("carrier-draft-total").waitFor();
+        if (await rec.getByTestId("carrier-record-match").count()) failures.push(`${name}: «= الصافي» shows while the balance is hidden`);
         await rec.getByTestId("carrier-record-amount").fill("1"); await rec.getByTestId("carrier-record-date").fill("2026-02-30");
         await rec.getByTestId("carrier-record-save").click(); await shot("21-hidden-record-bad-date", 300);
         const leaked = await rec.evaluate((n) => /\d{1,3}(?:,\d{3})+/.test(n.innerText));

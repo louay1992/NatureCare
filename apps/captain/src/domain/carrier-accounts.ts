@@ -151,12 +151,59 @@ export function balanceSplit(o: { balance: number; scopes?: { delivery: number; 
   return { delivery: sc.delivery, shipping: sc.shipping, officer: !!sc.shipping_officer };
 }
 
-/** The search as the server reads it: digits in ASCII, the order's # kept, spaces trimmed. The server matches a phone
- *  on its stored digits, so a phone typed or pasted in groups («0933 123 456», «+963-933-123-456») loses its spaces and
- *  dashes; anything with a letter or a # (a waybill «ZJ-0031», a name, «#123») keeps them. */
+/** The search as typed: digits in ASCII, the order's # kept, spaces collapsed and trimmed. A waybill keeps its dashes
+ *  and spaces («ZJ-0031», «100-2345», «123 456 789»): the server finds it inside the stored waybill as it is. */
 export function carrierSearch(text: string) {
-  const t = ascii(String(text ?? "")).replace(/\s+/g, " ").trim();
-  return (/^[\d +-]+$/.test(t) && /\d/.test(t) ? t.replace(/[\s-]/g, "") : t).slice(0, 60);
+  return ascii(String(text ?? "")).replace(/\s+/g, " ").trim().slice(0, 60);
+}
+/** A phone typed or pasted in any form («0933 123 456», «0933-123-456», «+963 933 123 456», «00963…», «963…») in the
+ *  form phones are kept (the marketer app's localPhone: digits, +963 / 00963 / 963 turned into 0). Null when the search
+ *  is not made of a phone's characters, or holds too few digits to be one (a prefix being typed, «+963»). */
+function phoneSearch(t: string): string | null {
+  if (!/^\+?[\d\s().-]+$/.test(t)) return null;
+  let d = t.replace(/\D/g, "");
+  if (t.startsWith("+") || d.startsWith("00963")) d = d.replace(/^(?:00)?963/, "0");
+  else if (/^963\d{9}$/.test(d)) d = "0" + d.slice(3);
+  return d.length >= 4 ? d : null;
+}
+/** What is sent to the server, which matches one text at a time inside the order number, waybill, name and stored phone:
+ *  the search as typed, and when it reads as a phone, also that phone in the form phones are kept. Each order is matched
+ *  against both, so a phone in groups or the international form finds its order, and a waybill of digits with a dash or
+ *  a space is still found as typed. */
+export function carrierSearchTerms(text: string): string[] {
+  const t = carrierSearch(text);
+  if (!t) return [];
+  const phone = phoneSearch(t);
+  return phone && phone !== t ? [t, phone] : [t];
+}
+
+/** Where one text of a list stands on the server: how many orders it counts, and where its next page starts. A tab is
+ *  one text (empty); a search is one or two (carrierSearchTerms). */
+export interface CarrierCursor { term: string; total: number; next: number }
+/** The orders shown, read from one or more texts: `total` is exact once every text is read to its end, else the most it
+ *  can be (an order two texts found counts once as soon as both pages are in); `fetched` counts every row read. */
+export interface CarrierList { rows: CarrierOrder[]; total: number; cursors: CarrierCursor[]; fetched: number }
+/** The pages to read: the first page of every text, or for «عرض المزيد» the next page of each text that has more. */
+export function carrierReads(terms: string[], list: CarrierList | null): { term: string; offset: number }[] {
+  return list ? list.cursors.filter((c) => c.next < c.total).map((c) => ({ term: c.term, offset: c.next })) : terms.map((term) => ({ term, offset: 0 }));
+}
+const newest = (r: CarrierOrder) => Date.parse(r.delivered_at || r.handed_at || r.created_at) || 0;
+/** The pages read, added under the orders shown (null: a new list). Pages of two texts are merged in the server's order
+ *  (the latest delivery, handover or creation first); an order already shown, or found by both texts, shows once. */
+export function mergeCarrierPages(list: CarrierList | null, reads: { term: string; offset: number; page: CarrierOrderPage }[]): CarrierList {
+  let fresh = reads.flatMap((r) => r.page.rows);
+  if (reads.length > 1) fresh = fresh.map((r, i) => ({ r, i })).sort((a, b) => newest(b.r) - newest(a.r) || b.r.order_no - a.r.order_no || a.i - b.i).map((x) => x.r);
+  const rows = [...(list?.rows ?? [])], seen = new Set(rows.map((r) => r.id));
+  for (const r of fresh) if (!seen.has(r.id)) { seen.add(r.id); rows.push(r); }
+  const cursors = [...(list?.cursors ?? [])];
+  for (const r of reads) {
+    const c = { term: r.term, total: r.page.total, next: r.offset + r.page.rows.length };
+    const at = cursors.findIndex((x) => x.term === r.term);
+    if (at < 0) cursors.push(c); else cursors[at] = c;
+  }
+  const fetched = (list?.fetched ?? 0) + fresh.length;
+  const counted = cursors.reduce((n, c) => n + c.total, 0);
+  return { rows, cursors, fetched, total: Math.max(rows.length, counted - (fetched - rows.length)) };
 }
 
 /** Received minus expected, in words; the amount goes through the screen's formatter, so a hidden balance stays hidden. */
