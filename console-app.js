@@ -30,6 +30,7 @@ import {createAdminAi} from './console-admin-ai.js';
 import {blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES} from './console-captain-ops.js';
 import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView} from './console-order-create.js';
 import {personalReturnDialog} from './console-personal-returns.js';
+import {orderReturnDialog} from './console-order-returns.js';
 
 import {localPhone,staffRoleFields,areaFields,syncStaffTeam} from './staff-fields.js';
 const $=id=>document.getElementById(id), root=$('root'), sheet=$('sheet'), command=$('command');
@@ -751,6 +752,14 @@ async function orderAction(value){
   const snapshot=generation,modalSnapshot=modalGeneration;
   const result=await personalReturnDialog({backend,order:o,actor:state.user.id,active:()=>snapshot===generation&&modalSnapshot===modalGeneration});
   if(result&&snapshot===generation){notify('سُجّل المرتجع وأُعيد ثمن القطع إلى الرصيد.');await refresh();if(snapshot===generation)await showOrder(id);}
+  return;
+ }
+ if(kind==='return'){
+  // Any delivered sales or shipping order: choose the pieces, review the exact effect, then the receipt.
+  const snapshot=generation,modalSnapshot=modalGeneration;
+  if(!await verifyAccess()||snapshot!==generation)return;
+  const result=await orderReturnDialog({backend,order:o,actor:state.user.id,active:()=>snapshot===generation&&modalSnapshot===modalGeneration});
+  if(result&&snapshot===generation){notify(result.all_returned?'سُجّل المرتجع وأُغلق الطلب مرتجعاً كاملاً.':'سُجّل المرتجع الجزئي وعُكست حصص القطع المرتجعة.');await refresh();if(snapshot===generation&&findOrder(id))await showOrder(id);}
   return;
  }
  const [title,description,label]=orderActionText(o,act);

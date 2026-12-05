@@ -175,6 +175,13 @@ export class ConsoleBackend {
     throw Error('إجراء غير معروف');
   }
   personalReturnContext(order){return this.rpc('personal_return_context',{p_order:order});}
+  orderReturnContext(order){return this.rpc('order_return_context',{p_order:order});}
+  orderReturnPreview(order,items){return this.rpc('order_return_preview',{p_order:order,p_items:items});}
+  async orderReturnSubmit(packet){
+    const r=await this.client.rpc('order_return_submit',packet);
+    if(r.error){const e=Error(r.error.message||'تعذر التحقق من المرتجع');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
+    return r.data;
+  }
   async personalReturnSubmit(packet){
     const r=await this.client.rpc('personal_return_submit',packet);
     if(r.error){const e=Error(r.error.message||'تعذر التحقق من المرتجع');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}

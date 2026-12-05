@@ -35,6 +35,11 @@ window.supabase={createClient:()=>({
   }
   if(name==='deliver_order'){find().status='delivered';return answer(null);}
   if(name==='return_order'){find().status='returned';return answer(null);}
+  if(name==='order_return_context')return answer({order_id:args.p_order,order_no:find().order_no,kind:'delivery',eligible:find().status==='delivered',reason:null,revision:'r1',
+   items:[{item_id:'i1',name:'Rose',qty:2,returned_qty:0,remaining_qty:2,unit_price:25}],summary:{},history:[]});
+  if(name==='order_return_preview')return answer({items:[{item_id:'i1',name:'Rose',qty:args.p_items[0].qty,unit_price:25}],refund:25*args.p_items[0].qty,owed_reduction:25*args.p_items[0].qty,cod_reduction:0,
+   customer_refund_by:'captain',shares:[{user_id:'u1',role:'marketer',name:'ميرا',amount:2*args.p_items[0].qty}],shares_posted:true,points:5,warehouse_id:'w1',warehouse:'المستودع الرئيسي',all_returned:args.p_items[0].qty===2,delivery_fee_kept:5});
+  if(name==='order_return_submit'){if(args.p_items[0].qty===2)find().status='returned';return answer({id:'rcpt-1',order_id:args.p_order,refund:25*args.p_items[0].qty,owed_reduction:25*args.p_items[0].qty,cod_reduction:0,all_returned:args.p_items[0].qty===2,replayed:false});}
   return answer([]);
  },
  channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
@@ -86,15 +91,24 @@ window.supabase={createClient:()=>({
   await sheet.locator('.detail-status').getByText('تم التسليم').waitFor();
   assert.deepEqual((await calls()).pop(),['deliver_order',{p_order:'o1',p_note:null}]);
   assert.equal(await sheet.getByRole('button',{name:'إلغاء الطلب'}).count(),0,'a delivered order cannot be cancelled');
-  // A delivered marketer order can be returned; the reason is required and the profit reversal is explained.
-  await sheet.getByRole('button',{name:'تسجيل مرتجع'}).click();
-  assert.match(await confirm.textContent(),/تُعكس كامل حصص أرباحه/);
-  await confirm.locator('[data-action="confirm-yes"]').click();
-  await confirm.locator('#prompt-error').getByText('اكتب الملاحظة').waitFor();
-  await confirm.locator('#prompt-note').fill('الزبون رفض المنتج');
-  await confirm.locator('[data-action="confirm-yes"]').click();
+  // A delivered order takes a partial or full return: choose the pieces, a reason is required, the server's exact
+  // effect (refund, captain due, reversed shares) is reviewed before the receipt.
+  await sheet.getByRole('button',{name:'تسجيل مرتجع (جزئي أو كامل)'}).click();
+  await confirm.getByLabel('كمية إرجاع Rose',{exact:true}).first().waitFor();
+  assert.ok(await confirm.locator('[data-action="or-review"]').isDisabled(),'nothing to review before a piece is chosen');
+  await confirm.locator('[data-action="or-all"]').click();
+  await confirm.locator('[data-action="or-review"]').click();
+  await confirm.locator('#or-error').getByText('اكتب سبب المرتجع من 3 أحرف على الأقل.').waitFor();
+  await confirm.locator('#or-reason').fill('الزبون رفض المنتج');
+  await confirm.locator('[data-action="or-review"]').click();
+  await confirm.getByText('هذه آخر قطع الطلب').waitFor();
+  assert.match(await confirm.textContent(),/ميرا/);
+  await confirm.locator('[data-action="or-send"]').click();
+  await confirm.getByText('أُغلق الطلب مرتجعاً كاملاً.').waitFor();
+  assert.deepEqual((await calls()).filter(c=>c[0]==='order_return_submit').map(c=>({...c[1],p_request:typeof c[1].p_request})),
+   [{p_request:'string',p_order:'o1',p_revision:'r1',p_items:[{item_id:'i1',qty:2}],p_note:'الزبون رفض المنتج',p_restock:true}]);
+  await confirm.locator('[data-action="or-done"]').click();
   await sheet.locator('.detail-status').getByText('مرتجع').waitFor();
-  assert.deepEqual((await calls()).pop(),['return_order',{p_order:'o1',p_restock:true,p_note:'الزبون رفض المنتج'}]);
   assert.equal(await sheet.locator('.order-actions i').count(),0,'customer text is never markup');
 
   // 4) A server refusal is shown inside the open sheet, not behind the modal, and leaves the order unchanged.
@@ -116,7 +130,7 @@ window.supabase={createClient:()=>({
   // 6) A delivered order from the marketer app now offers the return (approved settlement path).
   await sheet.getByRole('button',{name:'إغلاق'}).click();
   await open('o3');
-  assert.equal(await sheet.getByRole('button',{name:'تسجيل مرتجع'}).count(),1);
+  assert.equal(await sheet.getByRole('button',{name:'تسجيل مرتجع (جزئي أو كامل)'}).count(),1);
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
   console.log('Console order actions passed: status, note requirement, delivery, refusal handling and returns with profit reversal.');
  }finally{await browser?.close();server.close();}
