@@ -436,6 +436,19 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    assert.deepEqual((await raw('select delivery_payment_methods m from commerce_settings'))[0].m,['cash']);
   });
 
+  await t.test('a prepaid shipping order: the customer paid its shipping fee to the administration, which hands it all to the officer',async()=>{
+   // Owner, 5 December 2026: the shipping fee is the customer's to pay; for a prepaid order it reached the administration,
+   // so the administration hands the officer the whole fee (the area's fee and his wage) once the company delivers.
+   await as('admin');
+   const p=(await raw("select id,delivery_fee::numeric fee from orders where payment_method='shamcash_prepaid' and shipping_stage='delivered_by_carrier'"))[0];
+   assert.equal(Number(p.fee),15+3);
+   const ov=await one('select admin_shipping_overview()');
+   assert.deepEqual(ov.officer_fees.map(g=>[g.name,Number(g.orders),Number(g.total),g.order_ids]),[['Sami',1,18,[p.id]]]);
+   assert.equal(await one('select admin_pay_officer_fees($1)',[[p.id]]),1);
+   assert.deepEqual((await one('select admin_shipping_overview()')).officer_fees,[]);
+   assert.equal(await one('select admin_pay_officer_fees($1)',[[p.id]]),0,'handed once');
+  });
+
   await t.test('a later change of a shipping order\'s method: the officer sees the fee first, the new total is confirmed again, the marketer and the administration are told the amount',async()=>{
    const list=JSON.stringify([{product_id:id(1),qty:1,profit:10}]),person={name:'Adel',phone:'0933111111',address:'',note:''};
    const money=n=>Number(n).toLocaleString('en-US');
