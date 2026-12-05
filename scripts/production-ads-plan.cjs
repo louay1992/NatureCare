@@ -14,6 +14,7 @@ const reviewedMigrations = [
 const adsFiles = reviewedMigrations.map(([file]) => file);
 const laterAdsMigrations = [
   '20261204140000_ads_instant_funding.sql', '20261205010000_ads_instant_corrections.sql', '20261205020000_ads_partner_funding.sql',
+  '20261205130000_ads_partner_rejoin.sql',
 ];
 // Applied to the preview project only; production receives it with the owner's approval of the official release
 // (Facebook app consent, 5 December 2026). It took 20261205040000 because the agent's migration owns 20261205030000.
