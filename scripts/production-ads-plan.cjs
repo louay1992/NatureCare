@@ -15,6 +15,9 @@ const adsFiles = reviewedMigrations.map(([file]) => file);
 const laterAdsMigrations = [
   '20261204140000_ads_instant_funding.sql', '20261205010000_ads_instant_corrections.sql', '20261205020000_ads_partner_funding.sql',
 ];
+// Applied to the preview project only; production receives it with the owner's approval of the official release
+// (Facebook app consent, 5 December 2026).
+const heldAdsMigrations = ['20261205030000_ads_meta_app_connect.sql'];
 const ownerAccessFiles = [
   '20261204120600_owner_business_access.sql',
   '20261204120700_owner_scoped_console_invites.sql',
@@ -34,8 +37,9 @@ function productionMigrationPlan(files) {
   for (const file of adsFiles) assert.ok(files.includes(file), `Missing reviewed Ads migration: ${file}`);
   const throughAds = files.filter(file => !ownerAccessFiles.includes(file)).sort();
   // Later Ads migrations build on the reviewed six, so a pre-Ads database can only receive them after the release.
-  const laterAdsFiles = throughAds.filter(file => laterAdsMigrations.includes(file));
+  const laterAdsFiles = throughAds.filter(file => laterAdsMigrations.includes(file) || heldAdsMigrations.includes(file));
   const productionFiles = throughAds.filter(file => !adsFiles.includes(file) && !laterAdsFiles.includes(file));
+  const heldFiles = throughAds.filter(file => heldAdsMigrations.includes(file));
   return {
     productionFiles,
     laterAdsFiles,
@@ -43,11 +47,20 @@ function productionMigrationPlan(files) {
     sourceJournal: productionFiles.map(journalEntry),
     fullJournal: throughAds.map(journalEntry),
     releasedJournal: throughAds.filter(file => !laterAdsFiles.includes(file)).map(journalEntry),
+    heldFiles,
+    waitingJournal: throughAds.filter(file => !heldFiles.includes(file)).map(journalEntry),
   };
 }
 
 function assertProductionJournal(journal, expectedSources) {
   assert.deepEqual(journalIdentity(journal), expectedSources, 'Production migration versions or names differ from GitHub');
+}
+
+// Until the owner approves the official release, production runs without the held migrations.
+function completeAdsJournal(journal, plan) {
+  const versionSet = new Set(journal.map(row => row.version));
+  const heldRecorded = (plan.heldFiles ?? []).some(file => versionSet.has(file.slice(0, 14)));
+  return heldRecorded || !plan.waitingJournal ? plan.fullJournal : plan.waitingJournal;
 }
 
 function productionAdsState(journal, plan) {
@@ -60,7 +73,7 @@ function productionAdsState(journal, plan) {
   assert.equal(recordedAds, adsFiles.length, 'Production Ads migration journal is incomplete');
   // Right after the reviewed release, the later Ads migrations may still be waiting for their own deployment.
   const laterRecorded = (plan.laterAdsFiles ?? []).some(file => versionSet.has(file.slice(0, 14)));
-  assertProductionJournal(journal, laterRecorded || !plan.releasedJournal ? plan.fullJournal : plan.releasedJournal);
+  assertProductionJournal(journal, laterRecorded || !plan.releasedJournal ? completeAdsJournal(journal, plan) : plan.releasedJournal);
   return 'applied';
 }
 
@@ -132,5 +145,6 @@ async function assertProductionAdsArtifacts(client, state) {
 
 module.exports = {
   migrationDirectory, sourceMigrationFiles, ownerAccessFiles, journalEntry, productionMigrationPlan, assertProductionJournal, productionAdsState,
+  completeAdsJournal,
   reviewedAdsSources, assertAdsMigrationText, assertProductionAdsArtifacts,
 };

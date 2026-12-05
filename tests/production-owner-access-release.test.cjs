@@ -29,6 +29,13 @@ test('production accepts only the exact reviewed owner-access releases in order'
   assert.throws(() => productionReleaseState(wrongName, plan), /versions or names differ/);
 });
 
+test('owner-access production may wait for the Facebook app consent migration until the official release', () => {
+  const plan = productionMigrationPlan(sourceMigrationFiles);
+  const applied = byVersion([...plan.fullJournal, ...reviewedOwnerAccessSources()]);
+  const waiting = applied.filter(row => row.version !== '20261205030000');
+  assert.deepEqual(productionReleaseState(waiting, plan), { adsState: 'applied', ownerAccessState: 'applied' });
+});
+
 test('owner-access release rehearse and apply with live Ads, preserving the baseline and exact journal', async () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);
   const sources = reviewedOwnerAccessSources();

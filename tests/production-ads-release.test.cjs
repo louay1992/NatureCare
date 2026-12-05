@@ -41,6 +41,17 @@ test('the verifier accepts only the complete pre-Ads or complete reviewed produc
   assert.throws(() => migrationBody('begin;\nselect 1;'), /Unbalanced/);
 });
 
+test('a pre-Ads production database never receives the Facebook app consent migration, which builds on the Ads tables', () => {
+  const plan = productionMigrationPlan(sourceMigrationFiles);
+  assert.ok(!plan.productionFiles.includes('20261205030000_ads_meta_app_connect.sql'));
+});
+
+test('production with the Ads release may wait for the Facebook app consent migration until the official release', () => {
+  const plan = productionMigrationPlan(sourceMigrationFiles);
+  const waiting = plan.fullJournal.filter(entry => entry.version !== '20261205030000');
+  assert.equal(productionAdsState(waiting, plan), 'applied');
+});
+
 test('all six Ads migrations rehearse atomically and keep the production feature disabled after commit', async () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);
   const { PGlite } = await import('@electric-sql/pglite');
