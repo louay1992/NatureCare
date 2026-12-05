@@ -63,16 +63,59 @@ create trigger nc_payment_scope_kept before update on public.captain_payments
   for each row execute function naturecare_private.trg_payment_scope_kept();
 
 -- Orders and the administration's receipts carry their balance; what he spends from his cash otherwise (a pickup he
--- pays out, cash handed to another captain, a deposit, a fee) belongs to neither. So the shipping balance is what the
--- shipping entries add up to, never above his whole custody nor below zero, and the delivery balance is the rest:
--- that spending uses up the delivery balance first, then the shipping balance, and the two always add up to his custody.
+-- pays out, cash handed to another captain, a deposit, a fee) belongs to neither. The two balances are worked out by
+-- walking his ledger in order (at, seq), so each movement lands where it stood when it happened:
+-- * an order's entry and a receipt go to their own balance;
+-- * other spending uses up the delivery balance first, then the shipping balance, and only what is beyond both stays
+--   on delivery; what it took from shipping is remembered, so its own reversal (same payment, transfer or deposit)
+--   gives it back to shipping; other money coming in goes to delivery;
+-- * a balance below zero is covered by the other one at once (a return after its receipt, a credit), and a credit
+--   left over stays on delivery: the shipping balance is never below zero.
+-- The two always add up to his custody.
+create function naturecare_private.custody_scope_split(p_captain uuid, out delivery numeric, out shipping numeric)
+language plpgsql stable security definer set search_path = '' as $$
+declare r record; taken jsonb := '{}'; key text; a numeric; from_d numeric; from_s numeric; m numeric;
+begin
+  delivery := 0; shipping := 0;
+  for r in
+    select e.amount, e.scope, coalesce(e.payment_id::text, e.peer_transfer_id::text, e.invest_deposit_id::text) source,
+      (e.order_id is not null and e.kind in ('collection','collection_reversal','collection_adjust'))
+        or e.kind = 'admin_payment'
+        or (e.kind = 'payment_reversal' and coalesce(
+             (select f.kind = 'admin_payment' from naturecare_private.custody_entries f
+               where f.payment_id = e.payment_id and f.seq <> e.seq order by f.at, f.seq limit 1),
+             (select p.kind = 'payment' from public.captain_payments p where p.id = e.payment_id), false)) own
+    from naturecare_private.custody_entries e where e.captain_id = p_captain order by e.at, e.seq
+  loop
+    if r.own then
+      if r.scope = 'shipping' then shipping := shipping + r.amount; else delivery := delivery + r.amount; end if;
+    elsif r.amount < 0 then
+      a := -r.amount;
+      from_d := least(a, greatest(delivery, 0));
+      from_s := least(a - from_d, greatest(shipping, 0));
+      delivery := delivery - (a - from_s);
+      shipping := shipping - from_s;
+      if r.source is not null and from_s > 0 then
+        taken := jsonb_set(taken, array[r.source], to_jsonb(coalesce((taken ->> r.source)::numeric, 0) + from_s));
+      end if;
+    else
+      m := least(r.amount, coalesce((taken ->> r.source)::numeric, 0));
+      if m > 0 then taken := jsonb_set(taken, array[r.source], to_jsonb((taken ->> r.source)::numeric - m)); end if;
+      shipping := shipping + m;
+      delivery := delivery + r.amount - m;
+    end if;
+    if shipping < 0 then delivery := delivery + shipping; shipping := 0; end if;
+    if delivery < 0 and shipping > 0 then
+      m := least(-delivery, shipping); delivery := delivery + m; shipping := shipping - m;
+    end if;
+  end loop;
+end $$;
+revoke all on function naturecare_private.custody_scope_split(uuid) from public, anon, authenticated;
+
 create function naturecare_private.custody_scope_balance(p_captain uuid, p_scope text) returns numeric
 language sql stable security definer set search_path = '' as $$
-  with t as (
-    select coalesce(sum(amount) filter (where scope = 'shipping'), 0) ship, coalesce(sum(amount), 0) total
-    from naturecare_private.custody_entries where captain_id = p_captain),
-  s as (select greatest(0, least(ship, total)) ship, total from t)
-  select case when p_scope = 'shipping' then ship else total - ship end from s
+  select case when p_scope = 'shipping' then s.shipping else s.delivery end
+  from naturecare_private.custody_scope_split(p_captain) s
 $$;
 revoke all on function naturecare_private.custody_scope_balance(uuid, text) from public, anon, authenticated;
 

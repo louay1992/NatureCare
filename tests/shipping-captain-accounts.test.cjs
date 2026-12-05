@@ -252,6 +252,16 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    assert.deepEqual(await balances(),[0,0],'nothing is left stuck on either balance');
   });
 
+  await t.test('after the shipping balance was received in full, the next delivery order is delivery money only',async()=>{
+   const d=await place(id(40),[{product_id:id(4),qty:2,profit:4}],area);
+   await as('cap1');await one('select set_order_status($1,$2,null)',[d,'in_delivery']);await one('select deliver_order($1,null)',[d]);
+   const owed=Number((await order(d)).owed_amount);
+   assert.deepEqual(await balances(),[owed,0],'the cash he paid out from the shipping money does not come back as shipping debt');
+   await as('admin');
+   await one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(213),id(2),owed,null,'delivery']);
+   assert.deepEqual(await balances(),[0,0]);
+  });
+
   await t.test('the «مقبوضة» count is the orders the companies paid, beside the number of payments',async()=>{
    const f2=await shipped(36,fastArea,'FS-0036');
    await as('cap1');
