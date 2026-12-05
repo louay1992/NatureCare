@@ -1,5 +1,7 @@
 package net.naturecare.marketer.metalogin
 
+import android.content.SharedPreferences
+import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -40,15 +42,35 @@ class PendingConsentTest {
   @Test
   fun aNewConsentEndsTheWatchARestoredConsentLeftInThisProcess() {
     // After a restore, the provider watches for Facebook's screen to close. If that screen never comes back, the watch
-    // would still be there when a new consent starts. The new consent ends it first (PendingConsentStore.keep), so a
-    // late close of an older Facebook screen can never clear the new identifiers.
-    var ended = 0
-    RestoredConsentWatch.started { ended++ }
-    RestoredConsentWatch.end()
-    assertEquals(1, ended)
-    // The older screen's late close, or a second consent, finds nothing left to end.
-    RestoredConsentWatch.end()
-    assertEquals(1, ended)
+    // would still be there when a new consent starts. Keeping the new consent ends it before writing, so a late close
+    // of an older Facebook screen can never clear the new identifiers.
+    val events = mutableListOf<String>()
+    val stored = recordingStore(events)
+    val request = MetaLoginRequest.parse(appId, token, listOf("pages_show_list"))
+    RestoredConsentWatch.started { events += "watch ended" }
+    PendingConsentStore.keep(stored, request)
+    assertEquals(listOf("watch ended", "clear", "appId=$appId", "clientToken=$token", "commit"), events)
+    // A second consent, or the watch clearing itself, finds nothing left to end. A late close of the older screen never
+    // reaches the watch: ending it unregistered its callbacks.
+    events.clear()
+    PendingConsentStore.keep(stored, request)
+    assertEquals(listOf("clear", "appId=$appId", "clientToken=$token", "commit"), events)
+  }
+
+  /** Private storage that records each write, in order. */
+  private fun recordingStore(events: MutableList<String>): SharedPreferences {
+    lateinit var editor: SharedPreferences.Editor
+    editor = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java)) { _, method, args ->
+      when (method.name) {
+        "clear" -> editor.also { events += "clear" }
+        "putString" -> editor.also { events += "${args[0]}=${args[1]}" }
+        "commit" -> true.also { events += "commit" }
+        else -> throw UnsupportedOperationException(method.name)
+      }
+    } as SharedPreferences.Editor
+    return Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences::class.java)) { _, method, _ ->
+      if (method.name == "edit") editor else throw UnsupportedOperationException(method.name)
+    } as SharedPreferences
   }
 
   @Test
