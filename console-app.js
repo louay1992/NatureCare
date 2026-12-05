@@ -616,6 +616,9 @@ async function showUser(id){
 function openSheet(content,{record=null}={}){
  ++modalGeneration;
  if(!sheet.open){
+  // Closed and reopened in one turn (a list reopened in place): the dialog's close event comes after this open, so the
+  // closed sheet's history steps are dropped here, and the new step waits for that rewind to land (see the close event).
+  if(sheetDepth>0){nav.rewind(sheetDepth);sheetDepth=0;}
   returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;sheetStack=[];
   const dock=!!record&&desktop()&&SPLIT_ROUTES.has(state.route);
   sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);document.querySelector('.workspace')?.classList.toggle('has-record',dock);
@@ -1575,6 +1578,8 @@ sheet.addEventListener('cancel',e=>{e.preventDefault();void closeSheet();});
 // However the sheet closes (its button, Escape, after saving): drop its history steps, unmark the record, and return
 // focus and the list position to where the record was opened from, even if the list redrew meanwhile.
 sheet.addEventListener('close',()=>{
+ // A close event that arrives after the sheet was opened again belongs to the previous sheet: openSheet settled it.
+ if(sheet.open)return;
  const depth=sheetDepth;sheetDepth=0;sheetStack=[];currentRecord=null;delete sheet.dataset.motion;
  sheet.classList.remove('record','docked','nested');document.querySelector('.workspace')?.classList.remove('has-record');markCurrent(null);
  if(depth>0)nav.rewind(depth);
