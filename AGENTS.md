@@ -1,9 +1,11 @@
 # Agents working on NatureCare
 
 Claude and ChatGPT both work on this repository with the owner (owner's decision, 6 December 2026; ChatGPT had stopped
-from 1 to 5 December). Each agent works on its own branches and pull requests, records every merge or deployment in
-`docs/agent-handoff.ar.md`, picks migration numbers above those on `main` and in open pull requests, and does not push
-to, merge or apply the migrations of the other agent's pull requests without the owner. Before starting, read:
+from 1 to 5 December). There is no fixed split: each agent does what the owner asks it. Each agent works on its own
+branches and pull requests, records every merge or deployment in `docs/agent-handoff.ar.md`, picks migration numbers
+above those on `main` and in open pull requests, and never pushes to the other agent's branches. Claude reviews and
+merges ChatGPT's pull requests once every check is green and there is no conflict, and applies their migrations to
+production and preview with the merge (owner's decision, 6 December 2026). Before starting, read:
 
 1. `docs/working-rules.ar.md`: the working rules (one source of truth, no red checks, migrations, releases).
 2. `docs/project-map.ar.md`: what is live and where.
