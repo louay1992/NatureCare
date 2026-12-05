@@ -102,6 +102,12 @@ async function journey(browser, books, output) {
   await sheet.locator('button[type="submit"]').click();
   await sheet.getByText(/لهذا البريد دعوة لجهة أخرى/).waitFor();
   await sheet.locator('[data-ap-close]').first().click();
+  // A new representative of an existing agency: the new-agency name leaves the form instead of being ignored silently.
+  await panel.locator('.panel-head [data-ap-act="invite"]').click();
+  await sheet.locator('[data-ap-partner-choice]').selectOption({ label: 'وكالة النور' });
+  assert.equal(await sheet.locator('[data-ap-new-partner]').isVisible(), false);
+  assert.equal(await sheet.locator('input[name="partner_name"]').isDisabled(), true);
+  await sheet.locator('[data-ap-close]').first().click();
   const repA = await books.join(first.token, 'rep@diaa.example');
   const repB = await books.join(second.token, 'rep@noor.example');
   assert.notEqual(repA.partner_id, repB.partner_id);
@@ -144,6 +150,8 @@ async function journey(browser, books, output) {
   await cardA.locator('[data-ap-act="approve"]').click();
   await sheet.locator('button[type="submit"]').click();
   await panel.getByText('اعتُمد الحساب.').waitFor();
+  // The approved card left «تحتاج قرارًا»: focus moves to the card that took its place, never to the page body.
+  assert.equal(await o.evaluate(() => document.activeElement?.closest('[data-ap-card]')?.textContent.includes('وكالة النور') ?? false), true);
   await cardB.locator('[data-ap-act="reject"]').click();
   await sheet.locator('button[type="submit"]').click();
   await sheet.getByText('اكتب سببًا واضحًا من 3 أحرف على الأقل.').waitFor();
@@ -408,6 +416,11 @@ async function setupPage(browser, output) {
   assert.equal(await page.locator('#invite-send').isDisabled(), true);
   assert.match(await page.locator('#invite-send').innerText(), /إعادة الإرسال بعد \d+ ث/);
   assert.deepEqual(await calls(), ['ads-partner-invite:open:64', 'ads-partner-invite:send:64']);
+
+  // A reload while the representative checks their mail (or a phone discarding the tab) opens the same invite again.
+  await page.reload();
+  await page.locator('#invite-panel').waitFor();
+  assert.equal(await page.locator('#invite-partner').innerText(), 'وكالة الضياء');
 
   // The verification email returns to the same page: the representative sets a password and lands on the console.
   await page.evaluate(() => sessionStorage.setItem('calls', '[]'));

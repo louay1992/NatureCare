@@ -14,7 +14,7 @@ import {createClubCentre} from './console-club-centre.js';
 import {createGoalsAdmin} from './console-goals-admin.js';
 import {createAdFunding} from './console-ad-funding.js';
 import {createPartnerSpace} from './console-ad-partner-space.js';
-import {inviteFields,invitePayload,inviteResult,copyLink,request as partnerRequest} from './console-ad-partner-kit.js';
+import {inviteFields,invitePayload,inviteResult,copyLink,choosePartner,request as partnerRequest} from './console-ad-partner-kit.js';
 import {manageAppLogos} from './console-branding.js';
 import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
@@ -1490,7 +1490,7 @@ document.addEventListener('change',e=>{
  const invite=e.target.closest('#admin-invite-form');
  if(!invite)return;
  if(e.target.name==='invite_kind'){void chooseInviteKind(invite,e.target.value);return;}
- if(e.target.matches('[data-ap-partner-choice]')){const row=invite.querySelector('[data-ap-new-partner]');row.hidden=Boolean(e.target.value);}
+ if(e.target.matches('[data-ap-partner-choice]'))choosePartner(e.target);
 });
 document.addEventListener('click',e=>{
  const copy=e.target.closest('#admin-invite-form [data-ap-copy]');if(copy){void copyLink(copy);return;}

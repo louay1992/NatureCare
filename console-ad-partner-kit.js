@@ -28,7 +28,21 @@ export function createSheet(className = '') {
   const dialog = document.createElement('dialog');
   dialog.className = `ads-dialog ap-sheet ${className}`;
   dialog.setAttribute('aria-labelledby', 'ap-sheet-title');
-  let back = null, submit = null, busy = false;
+  let back = null, submit = null, busy = false, forced = false;
+  // One message strip that lives as long as the sheet, pinned under its title: a success stays in sight while the body
+  // scrolls, and screen readers hear it even though the modal makes the rest of the page inert. A new body never
+  // recreates it, so each message is announced once.
+  const live = document.createElement('div');
+  live.className = 'ap-sheet-live';
+  live.setAttribute('role', 'status');
+  live.setAttribute('aria-live', 'polite');
+  live.dataset.apSheetLive = '';
+  let speaking = 0;
+  function speak(markup) {
+    cancelAnimationFrame(speaking);
+    live.innerHTML = '';
+    if (markup) speaking = requestAnimationFrame(() => { live.innerHTML = markup; });
+  }
   const viewport = window.visualViewport;
   function fit() {
     if (!dialog.open || !viewport) return;
@@ -43,10 +57,15 @@ export function createSheet(className = '') {
   // A person cannot dismiss the sheet while it saves; the screen closes it itself once the save succeeded.
   function close({ force = false } = {}) {
     if (busy && !force) return;
-    if (dialog.open) dialog.close();
+    if (dialog.open) { forced = force; dialog.close(); }
   }
-  dialog.addEventListener('close', () => {
-    submit = null; dialog.innerHTML = '';
+  // Chrome lets a page refuse Escape or the back gesture only once per click: a sheet that is still saving opens again
+  // with its content, so the result of the save (such as a one-time invite link) is never lost.
+  dialog.addEventListener('close', (event) => {
+    const wasForced = forced;
+    forced = false;
+    if (busy && !wasForced) { event.stopImmediatePropagation(); dialog.showModal(); fit(); return; }
+    submit = null; speak(''); dialog.innerHTML = '';
     // A paint may have replaced the button that opened the sheet: return focus to its successor with the same action.
     const { apAct: act, apId: id } = back?.dataset || {};
     const successor = !back?.isConnected && act
@@ -85,24 +104,35 @@ export function createSheet(className = '') {
   return {
     dialog,
     get open() { return dialog.open; },
-    show(title, body, onSubmit) {
+    show(title, body, onSubmit, { opener } = {}) {
       // A sheet that changes step keeps the element that first opened it, so closing returns focus there.
-      if (!dialog.open) back = document.activeElement;
+      if (!dialog.open) back = opener || document.activeElement;
       submit = onSubmit || null;
       dialog.innerHTML = `<header class="ads-dialog-head"><h2 id="ap-sheet-title">${E(title)}</h2>
         <button type="button" class="button icon-only text" data-ap-close aria-label="إغلاق">${icon('x')}</button></header>
         <div class="ads-dialog-body">${body}</div>`;
+      dialog.querySelector('.ads-dialog-body').before(live);
+      speak('');
       if (!dialog.isConnected) document.body.append(dialog);
       if (!dialog.open) dialog.showModal();
       fit();
-      dialog.querySelector('[autofocus], input:not([type=hidden]):not([disabled]), select, textarea, button[type="submit"]')?.focus({ preventScroll: true });
+      // A confirmation that cannot be undone starts on «إلغاء», so a second Enter never confirms it by accident.
+      let first = dialog.querySelector('[autofocus], input:not([type=hidden]):not([disabled]), select, textarea, button[type="submit"]');
+      if (first?.matches('button.danger[type="submit"]')) first = dialog.querySelector('.ads-command-actions [data-ap-close]') || first;
+      first?.focus({ preventScroll: true });
     },
-    replace(body) {
+    replace(body, title) {
       const target = dialog.querySelector('.ads-dialog-body');
       if (target) target.innerHTML = body;
+      if (title) { const heading = dialog.querySelector('#ap-sheet-title'); if (heading) heading.textContent = title; }
+      speak('');
       submit = null;
       dialog.querySelector('[data-ap-focus]')?.focus({ preventScroll: true });
     },
+    // Heard only: for results the screen already shows elsewhere.
+    announce(text) { speak(`<span class="sr-only">${E(text)}</span>`); },
+    // Seen and heard: the outcome of the step that just finished. The markup is the screen's own, already escaped.
+    notify(markup) { speak(`<p class="ads-feedback success ap-done">${icon('check-circle')}<span>${markup}</span></p>`); },
     close: () => close({ force: true }),
     destroy() { busy = false; close(); viewport?.removeEventListener('resize', fit); viewport?.removeEventListener('scroll', fit); dialog.remove(); },
   };
@@ -124,9 +154,17 @@ export function inviteFields(partners, chosen = '') {
     <label class="field"><span>الجهة</span><select name="partner_id" data-ap-partner-choice>
       <option value="">جهة جديدة</option>${active.map((p) => `<option value="${E(p.id)}"${p.id === chosen ? ' selected' : ''}>${E(p.name)}</option>`).join('')}</select></label>
     <label class="field" data-ap-new-partner${chosen ? ' hidden' : ''}><span>اسم الجهة الجديدة</span><input name="partner_name" maxlength="120" autocomplete="organization"
-      placeholder="مثال: وكالة الضياء للتسويق"></label>
+      placeholder="مثال: وكالة الضياء للتسويق"${chosen ? ' disabled' : ''}></label>
     <label class="field ap-wide"><span>بريد ممثل الجهة</span><input name="email" type="email" dir="ltr" inputmode="email" maxlength="254" autocomplete="off" required>
       <small>الدعوة مرتبطة بهذا البريد وهذه الجهة فقط، وتنتهي بعد 48 ساعة، وتُستخدم مرة واحدة.</small></label></div>`;
+}
+// Choosing an existing agency hides the new-agency name and takes it out of the form, so nothing typed there is ignored silently.
+export function choosePartner(select) {
+  const field = select.closest('form, .ap-invite-grid')?.querySelector('[data-ap-new-partner]');
+  if (!field) return;
+  field.hidden = Boolean(select.value);
+  const input = field.querySelector('input');
+  if (input) input.disabled = field.hidden;
 }
 export function invitePayload(form) {
   const fields = new FormData(form);
@@ -158,6 +196,8 @@ export async function copyLink(button) {
     document.execCommand?.('copy');
   }
   const label = button.querySelector('span');
+  const live = button.closest('.ads-dialog')?.querySelector('[data-ap-sheet-live]');
+  if (live) { live.innerHTML = ''; requestAnimationFrame(() => { live.innerHTML = '<span class="sr-only">نُسخ رابط الدعوة.</span>'; }); }
   if (label) { label.textContent = 'نُسخ الرابط'; setTimeout(() => { if (label.isConnected) label.textContent = 'نسخ الرابط'; }, 2400); }
   button.classList.add('is-done');
 }

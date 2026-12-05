@@ -3,7 +3,7 @@
 // runs on the server with its own checks; this panel never reads a Meta token or a key.
 import { date, escapeHTML as E } from './console-model.js';
 import { icon } from './console-views.js';
-import { actions, copyLink, createSheet, inviteFields, invitePayload, inviteResult, list, ownerReady, request, sheetError, tag } from './console-ad-partner-kit.js';
+import { actions, choosePartner, copyLink, createSheet, inviteFields, invitePayload, inviteResult, list, ownerReady, request, sheetError, tag } from './console-ad-partner-kit.js';
 
 const STATES = {
   pending_review: ['بانتظار قرارك', 'amber', 'clock-counter-clockwise'], pending_action: ['ينتظر إجراء الوسيط', 'amber', 'warning-circle'],
@@ -105,7 +105,12 @@ export function createPartnerAccounts({ backend }) {
   root.setAttribute('aria-labelledby', 'ap-owner-title');
   const sheet = createSheet();
   let alive = true, doc = null, failure = null, loading = null;
-  const view = { tab: 'review', checking: null, notice: '' };
+  const view = { tab: 'review', checking: null };
+  // The announcer outlives every repaint: only its text changes, so screen readers hear each decision once.
+  const live = document.createElement('div');
+  live.className = 'ap-live';
+  live.setAttribute('role', 'status');
+  live.setAttribute('aria-live', 'polite');
   function paint() {
     if (!alive) return;
     const accounts = list(doc?.accounts);
@@ -115,7 +120,7 @@ export function createPartnerAccounts({ backend }) {
     root.innerHTML = `<div class="panel-head ads-queue-head"><div><h2 id="ap-owner-title">حسابات الوسطاء</h2>
         <p>وكالات تموّل الإعلانات من حساباتها في Meta. لا يُنفّذ أي حساب قبل اعتمادك وتحققه.</p></div>
         <button type="button" class="button primary" data-ap-act="invite">${icon('plus')}<span>دعوة وسيط</span></button></div>
-      <div class="ap-live" role="status" aria-live="polite">${view.notice ? `<span class="ads-feedback success">${icon('check-circle')}<span>${E(view.notice)}</span></span>` : ''}</div>
+      <div data-ap-live-slot></div>
       ${!doc ? (failure ? `<div class="ap-blocked" role="alert"><p>${E(failure.message)}</p><button type="button" class="button secondary" data-ap-act="reload">${icon('arrows-clockwise')}<span>إعادة المحاولة</span></button></div>`
         : '<div class="ap-skeleton" aria-busy="true" aria-label="جارٍ تحميل حسابات الوسطاء"><i></i><i></i></div>') : `
       ${executionCard(doc)}
@@ -123,6 +128,7 @@ export function createPartnerAccounts({ backend }) {
         data-ap-act="view" data-ap-id="${key}" aria-pressed="${key === view.tab}"><span>${E(text)}</span>${key === 'review' && review.length ? ` <b class="count-label">${review.length}</b>` : ''}</button>`).join('')}</nav>
       ${view.tab === 'agencies' ? agencies(doc) : rows.length ? `<div class="ap-cards">${rows.map((a) => accountCard(a, doc, view)).join('')}</div>`
         : `<div class="ap-empty">${icon('check-circle')}<p>${view.tab === 'review' ? 'لا توجد حسابات بانتظار قرارك.' : 'لا توجد حسابات في هذا العرض.'}</p></div>`}`}`;
+    root.querySelector('[data-ap-live-slot]').replaceWith(live);
   }
   async function reload() {
     if (loading) return loading;
@@ -133,24 +139,41 @@ export function createPartnerAccounts({ backend }) {
     return loading;
   }
   function say(message) {
-    view.notice = message; paint();
+    paint();
+    live.innerHTML = message ? `<span class="ads-feedback success">${icon('check-circle')}<span>${E(message)}</span></span>` : '';
     clearTimeout(say.timer);
-    say.timer = setTimeout(() => { view.notice = ''; const live = root.querySelector('.ap-live'); if (live) live.textContent = ''; }, 5000);
+    say.timer = setTimeout(() => { live.textContent = ''; }, 5000);
   }
   async function owner(action, payload) {
     if (!await ownerReady()) throw new Error('يلزم تأكيد هوية المالك بالتحقق الثنائي لإكمال العملية.');
     return backend.rpc('ads_partner_owner', { p_action: action, p_payload: payload, p_request_id: request() });
   }
   function focusCard(id) { root.querySelector(`[data-ap-card="${CSS.escape(id)}"] .button`)?.focus({ preventScroll: true }); }
+  // A decision can move a card out of the current view: focus then goes to the card that took its place, or to the view
+  // switch when the list emptied, never to the page body.
+  function keepFocus(id) {
+    const before = [...root.querySelectorAll('[data-ap-card]')].map((card) => card.dataset.apCard);
+    const at = Math.max(before.indexOf(id), 0);
+    return () => {
+      const cards = [...root.querySelectorAll('[data-ap-card]')];
+      const card = cards.find((c) => c.dataset.apCard === id) || cards[Math.min(at, cards.length - 1)];
+      (card?.querySelector('.button:not(:disabled)') || root.querySelector('[data-ap-act="view"][aria-pressed="true"]')
+        || root.querySelector('[data-ap-act="invite"]'))?.focus({ preventScroll: true });
+    };
+  }
   async function check(id) {
     view.checking = id; paint();
+    let failed = null;
     try {
       await invoke(backend, { action: 'partner_check', account: id });
       await reload();
-      say('اكتمل التحقق من Meta.');
-    } catch (error) { say(''); failure = null; sheet.show('تعذّر التحقق', `<p class="ads-inline-error" role="alert">${E(error.message)}</p>
-      <div class="ads-command-actions"><button type="button" class="button primary" data-ap-close>حسنًا</button></div>`); }
-    finally { view.checking = null; paint(); focusCard(id); }
+    } catch (error) { failed = error; failure = null; }
+    view.checking = null; paint();
+    const button = root.querySelector(`[data-ap-card="${CSS.escape(id)}"] [data-ap-act="check"]`);
+    if (button) button.focus({ preventScroll: true }); else focusCard(id);
+    if (!failed) { say('اكتمل التحقق من Meta.'); return; }
+    sheet.show('تعذّر التحقق', `<p class="ads-inline-error" role="alert">${E(failed.message)}</p>
+      <div class="ads-command-actions"><button type="button" class="button primary" data-ap-close>حسنًا</button></div>`, null, { opener: button || undefined });
   }
   function invite(partnerId = '') {
     sheet.show('دعوة وسيط تمويل إعلاني', `<form class="ads-command-form" novalidate><p class="ads-command-note">تُنشئ الدعوة رابطًا خاصًا ترسله بنفسك. يدخل الممثل بالرابط ويؤكد بريده ويعيّن كلمة مروره.</p>
@@ -166,13 +189,15 @@ export function createPartnerAccounts({ backend }) {
       ${sheetError}${actions(submitLabel, 'check', 'جارٍ الحفظ…', true)}</form>`, async (form) => {
       const text = String(new FormData(form).get('reason') || '').trim();
       if (text.length < 3) throw new Error('اكتب سببًا واضحًا من 3 أحرف على الأقل.');
+      const refocus = keepFocus(id);
       doc = await owner(action, { account: id, reason: text });
-      sheet.close(); say(action === 'account_reject' ? 'ثُبّت الرفض وسيظهر السبب للوسيط.' : 'عُلّق الحساب.'); focusCard(id);
+      sheet.close(); say(action === 'account_reject' ? 'ثُبّت الرفض وسيظهر السبب للوسيط.' : 'عُلّق الحساب.'); refocus();
     });
   }
-  function confirm(title, note, submitLabel, run) {
-    sheet.show(title, `<form class="ads-command-form"><p class="ads-command-note">${E(note)}</p>${sheetError}${actions(submitLabel, 'check', 'جارٍ التنفيذ…', true)}</form>`,
-      async () => { await run(); sheet.close(); });
+  // Only a step that takes something away is red; approving or restoring is the screen's ordinary primary action.
+  function confirm(title, note, submitLabel, run, { danger = false, id = '' } = {}) {
+    sheet.show(title, `<form class="ads-command-form"><p class="ads-command-note">${E(note)}</p>${sheetError}${actions(submitLabel, 'check', 'جارٍ التنفيذ…', danger)}</form>`,
+      async () => { const refocus = id ? keepFocus(id) : null; await run(); sheet.close(); refocus?.(); });
   }
   function switchExecution() {
     const x = doc.execution || {};
@@ -205,29 +230,31 @@ export function createPartnerAccounts({ backend }) {
     else if (act === 'check') void check(id);
     else if (act === 'switch') switchExecution();
     else if (act === 'approve') confirm('اعتماد الحساب', `يصبح «${account?.name}» متاحًا لتعيينه منفّذًا. آخر تحقق ناجح ${account?.checked_at ? date(account.checked_at) : ''}.`, 'اعتماد',
-      async () => { doc = await owner('account_approve', { account: id }); say('اعتُمد الحساب.'); });
+      async () => { doc = await owner('account_approve', { account: id }); say('اعتُمد الحساب.'); }, { id });
     else if (act === 'reject') reason('رفض الحساب', 'يظهر السبب لممثل الجهة ليعرف الإجراء المطلوب.', 'account_reject', id, 'رفض الحساب');
     else if (act === 'suspend') reason('تعليق الحساب', 'لا تُنشأ عروض جديدة عليه، وتبقى الحملات المفتوحة ظاهرة للمتابعة.', 'account_suspend', id, 'تعليق');
     else if (act === 'release') confirm('إنهاء الربط', 'يُحرَّر الحساب من الجهة ولا يعود للاستخدام إلا بربط ومراجعة جديدين. تبقى الحملات السابقة على حسابها المثبّت.', 'إنهاء الربط',
-      async () => { doc = await owner('account_release', { account: id }); say('أُنهي ربط الحساب.'); });
+      async () => { doc = await owner('account_release', { account: id }); say('أُنهي ربط الحساب.'); }, { danger: true, id });
     else if (['suspend_member', 'restore_member', 'revoke_member'].includes(act)) {
       const words = { suspend_member: ['تعليق دخول الممثل', 'يتوقف دخوله إلى مساحة الوسيط، ويبقى تفويض Meta للجهة كما هو.', 'تعليق'],
         restore_member: ['استعادة دخول الممثل', 'يعود دخوله إلى مساحة الوسيط.', 'استعادة'],
         revoke_member: ['إلغاء عضوية الممثل', 'إلغاء نهائي. يحتاج دعوة جديدة للعودة، ولا يغيّر تفويض Meta للجهة.', 'إلغاء العضوية'] }[act];
-      confirm(words[0], words[1], words[2], async () => { doc = await owner(act, { user_id: id }); say('حُفظ قرار الممثل.'); });
-    } else if (act === 'revoke_invite') confirm('إلغاء الدعوة', 'يتوقف الرابط فورًا.', 'إلغاء الدعوة', async () => { await owner('revoke_invite', { invite_id: id }); await reload(); say('أُلغيت الدعوة.'); });
+      confirm(words[0], words[1], words[2], async () => { doc = await owner(act, { user_id: id }); say('حُفظ قرار الممثل.'); },
+        { danger: act !== 'restore_member' });
+    } else if (act === 'revoke_invite') confirm('إلغاء الدعوة', 'يتوقف الرابط فورًا.', 'إلغاء الدعوة', async () => { await owner('revoke_invite', { invite_id: id }); await reload(); say('أُلغيت الدعوة.'); }, { danger: true });
     else if (act === 'reissue') {
       sheet.show('إعادة إصدار الدعوة', `<form class="ads-command-form"><p class="ads-command-note">يتوقف الرابط السابق ويُنشأ رابط جديد صالح 48 ساعة.</p>${sheetError}${actions('إصدار رابط جديد', 'copy', 'جارٍ الإصدار…')}</form>`,
         async () => { const result = await owner('reissue', { invite_id: id }); sheet.replace(inviteResult(result.invite)); void reload(); });
     } else if (act === 'suspend_partner' || act === 'restore_partner') {
       confirm(act === 'suspend_partner' ? 'تعليق الجهة' : 'استعادة الجهة', act === 'suspend_partner'
         ? 'يتوقف دخول ممثليها وتتوقف العروض الجديدة على حساباتها، وتبقى الحملات المفتوحة ظاهرة.' : 'يعود ممثلوها الفعّالون ويمكن تعيين حساباتها المعتمدة.',
-      act === 'suspend_partner' ? 'تعليق الجهة' : 'استعادة', async () => { doc = await owner(act, { partner_id: id }); say('حُفظ قرار الجهة.'); });
+      act === 'suspend_partner' ? 'تعليق الجهة' : 'استعادة', async () => { doc = await owner(act, { partner_id: id }); say('حُفظ قرار الجهة.'); },
+      { danger: act === 'suspend_partner' });
     }
   });
   sheet.dialog.addEventListener('click', (event) => { const copy = event.target.closest('[data-ap-copy]'); if (copy) void copyLink(copy); });
   sheet.dialog.addEventListener('change', (event) => {
-    if (event.target.matches('[data-ap-partner-choice]')) sheet.dialog.querySelector('[data-ap-new-partner]').hidden = Boolean(event.target.value);
+    if (event.target.matches('[data-ap-partner-choice]')) choosePartner(event.target);
   });
   paint();
   return { root, reload, destroy() { alive = false; clearTimeout(say.timer); sheet.destroy(); root.remove(); } };

@@ -1973,7 +1973,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
   .ads-rows { padding-inline: 10px; }
   .ads-filter { width: 100%; }
   .ads-filter .field { flex-basis: 110px; }
-  .ads-dialog-head, .ads-dialog-body { padding-inline: 12px; }
+  .ads-dialog-head, .ads-dialog-body, .ap-sheet-live { padding-inline: 12px; }
   .ads-command-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .ads-fold { padding: 8px 0; border-block-start: 1px solid var(--line); }
@@ -2615,6 +2615,10 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .ap-choices legend { font-weight: 700; padding-block-end: 6px; }
 /* Bottom sheet on phones; the shared dialog on wider screens. */
 .ap-sheet .ads-dialog-body { gap: 14px; }
+/* The sheet's message strip sits between the title and the scrolling body, and takes no room while it is empty. */
+.ap-sheet[open] { grid-template-rows: auto auto minmax(0, 1fr); }
+.ap-sheet-live { padding-inline: 20px; }
+.ap-sheet-live > .ap-done { margin-block-start: 12px; }
 .ap-invite-result { display: grid; gap: 12px; justify-items: start; }
 .ap-invite-result .field { inline-size: 100%; margin: 0; }
 .ap-invite-result input { inline-size: 100%; font-family: Arial, sans-serif; font-size: 13px; }
@@ -2677,6 +2681,17 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .kb-open .ap-total .ap-save { inline-size: auto; }
 .kb-open .ap-total [data-ap-save-error] { grid-column: 1 / -1; }
 .ap-total-error[hidden] { display: none; }
+.kb-open .ap-total [data-ap-calc-error] { grid-column: 1 / -1; }
+/* A field reached by keyboard or tap scrolls clear of the pinned total (its height is measured by the calculator). */
+@media (max-width: 959px) {
+  .ap-calc [data-ap-calc] :is(input, select, textarea) { scroll-margin-block-end: calc(var(--ap-total-h, 0px) + var(--tabbar-h, 0px) + var(--safe-b, 0px) + 16px); }
+  .kb-open .ap-calc [data-ap-calc] :is(input, select, textarea) { scroll-margin-block-end: calc(var(--ap-total-h, 0px) + var(--safe-b, 0px) + 16px); }
+}
+/* The new-agency name leaves the invite form when an existing agency is chosen; .field's own display would keep it. */
+.ap-invite-grid [hidden] { display: none; }
+/* The agency space is mounted outside the ads workspace: its buttons keep the 44px touch target too. */
+.ap-space .button { min-block-size: 44px; }
+.ap-check-error { margin: 0; }
 .ap-total-main { display: grid; gap: 4px; }
 .ap-total-label { margin: 0; font-size: 13px; color: var(--muted); font-weight: 600; }
 .ap-total-amount { font-size: 26px; line-height: 1.3; color: var(--forest); }

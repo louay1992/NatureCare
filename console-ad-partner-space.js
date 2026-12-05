@@ -48,7 +48,7 @@ function accountFacts(account) {
     <span aria-hidden="true">·</span><bdi>${E(account.timezone_name || '')}</bdi></p>`;
 }
 
-function proved(attempt, linked, choosing) {
+function proved(attempt, linked, choosing, picked) {
   const assets = attempt.assets || {};
   const accounts = list(assets.accounts);
   if (!accounts.length) {
@@ -64,7 +64,7 @@ function proved(attempt, linked, choosing) {
       ${rows.map((a) => {
         const already = linked.has(a.account_id);
         return `<label class="ap-choice${already ? ' is-linked' : ''}"><input type="radio" name="account" value="${E(a.account_id)}"
-          data-business="${E(a.business_id)}" ${already ? 'disabled' : ''}>
+          data-business="${E(a.business_id)}" ${already ? 'disabled' : a.account_id === picked ? 'checked' : ''}>
           <span class="ap-choice-copy"><strong>${E(a.name)}</strong>${accountFacts(a)}
             <span class="ap-tags">${tag(ACCESS[a.access] || ACCESS.none)}${tag(BILLING[a.billing] || BILLING.unknown)}
             ${tag([META_STATUS[a.account_status] || 'حالة غير معروفة', a.account_status === 1 ? 'green' : 'amber'])}
@@ -84,7 +84,7 @@ function connectPanel(doc, view) {
     body = `<div class="ap-stage" data-stage="opening" role="status">${steps(0)}<p class="ap-opening">${icon('arrow-up-right')}
       <span>جارٍ فتح صفحة Meta الرسمية…</span></p></div>`;
   } else if (attempt?.status === 'ready') {
-    body = proved(attempt, linked, view.choosing);
+    body = proved(attempt, linked, view.choosing, view.picked);
   } else {
     const outcome = attempt && ['failed', 'cancelled'].includes(attempt.status) ? OUTCOMES[attempt.outcome] || OUTCOMES.exchange_failed : '';
     const expired = attempt?.status === 'expired';
@@ -119,6 +119,7 @@ function linkedPanel(doc, view) {
         <div class="ap-tags">${tag([label, tone], symbol)}${tag(ACCESS[a.access] || ACCESS.none)}${tag(BILLING[a.billing] || BILLING.unknown)}
           ${a.simulated ? tag(['محاكاة معاينة', 'gray'], 'eye') : ''}</div>
         ${a.status_reason ? `<p class="ap-reason">${E(a.status_reason)}</p>` : ''}
+        ${view.checkError?.id === a.id ? `<p class="form-error ap-check-error" role="alert">${E(view.checkError.message)}</p>` : ''}
         <p class="muted ap-checked">${a.checked_at ? `آخر تحقق ${E(date(a.checked_at))}` : 'لم يُتحقق بعد'}</p>
         ${['revoked', 'rejected'].includes(a.status) ? '' : `<button type="button" class="button secondary" data-ap-action="check" data-ap-value="${E(a.id)}"
           ${checking ? 'disabled aria-busy="true"' : ''}>${icon('arrows-clockwise')}<span>${checking ? 'جارٍ التحقق…' : 'إعادة التحقق'}</span></button>`}
@@ -132,22 +133,28 @@ export function createPartnerSpace({ backend, onLogout }) {
   root.id = 'main';
   root.tabIndex = -1;
   let alive = true, doc = null, failure = null, loading = null;
-  const view = { starting: false, choosing: false, checking: null, error: '', notice: '' };
+  const view = { starting: false, choosing: false, checking: null, checkError: null, picked: '', error: '' };
+  // The announcer outlives every repaint: only its text changes, so screen readers hear each result once.
+  const live = document.createElement('div');
+  live.className = 'ap-live';
+  live.setAttribute('role', 'status');
+  live.setAttribute('aria-live', 'polite');
   function paint() {
     if (!alive) return;
     const head = `<header class="ap-space-head"><div class="ap-brand"><img class="ads-flower" src="/console-assets/ads-flower.svg" width="32" height="32" alt="" aria-hidden="true">
       <span><small>NatureCare · وسيط تمويل إعلاني</small><strong>${E(doc?.partner?.name || 'مساحة الوسيط')}</strong></span></div>
       <button type="button" class="button text ap-logout" data-ap-action="logout" aria-label="تسجيل الخروج">${icon('sign-out')}<span>تسجيل الخروج</span></button></header>
       <div class="ap-title"><h1>ربط الحسابات الإعلانية</h1>${doc?.member?.email ? `<p><bdi dir="ltr">${E(doc.member.email)}</bdi></p>` : ''}</div>
-      <div class="ap-live" role="status" aria-live="polite">${view.notice ? `<span class="ads-feedback success">${icon('check-circle')}<span>${E(view.notice)}</span></span>` : ''}</div>`;
+      <div data-ap-live-slot></div>`;
     if (!doc) {
       root.innerHTML = head + (failure
         ? `<section class="panel ap-blocked" role="alert">${icon('warning-circle')}<h2>تعذّر فتح مساحة الوسيط</h2><p>${E(failure.message || 'أعد المحاولة.')}</p>
           <button type="button" class="button primary" data-ap-action="reload">${icon('arrows-clockwise')}<span>إعادة المحاولة</span></button></section>`
         : `<section class="panel ap-skeleton" aria-busy="true" aria-label="جارٍ تحميل مساحة الوسيط"><i></i><i></i><i></i></section>`);
-      return;
+    } else {
+      root.innerHTML = head + `<div class="ap-grid">${connectPanel(doc, view)}${linkedPanel(doc, view)}</div>`;
     }
-    root.innerHTML = head + `<div class="ap-grid">${connectPanel(doc, view)}${linkedPanel(doc, view)}</div>`;
+    root.querySelector('[data-ap-live-slot]').replaceWith(live);
   }
   async function reload() {
     if (loading) return loading;
@@ -158,10 +165,10 @@ export function createPartnerSpace({ backend, onLogout }) {
     return loading;
   }
   function say(message) {
-    view.notice = message;
     paint();
+    live.innerHTML = message ? `<span class="ads-feedback success">${icon('check-circle')}<span>${E(message)}</span></span>` : '';
     clearTimeout(say.timer);
-    say.timer = setTimeout(() => { view.notice = ''; if (alive) root.querySelector('.ap-live').textContent = ''; }, 5000);
+    say.timer = setTimeout(() => { live.textContent = ''; }, 5000);
   }
   async function start() {
     if (view.starting) return;
@@ -183,36 +190,50 @@ export function createPartnerSpace({ backend, onLogout }) {
       paint();
     } catch (error) { view.error = error.message; paint(); }
   }
+  // The choice stays on screen while it saves and after a refusal: the form is locked in place, never redrawn empty.
   async function choose(form) {
     const picked = form.querySelector('input[name="account"]:checked');
     const error = form.querySelector('[data-ap-error]');
     if (!picked) { error.textContent = 'اختر حسابًا من القائمة.'; error.hidden = false; return; }
-    view.choosing = true; paint();
+    if (view.choosing) return;
+    view.choosing = true; view.picked = picked.value;
+    const submit = form.querySelector('button[type="submit"]'), label = submit?.querySelector('span'), before = label?.textContent;
+    error.hidden = true;
+    form.setAttribute('aria-busy', 'true');
+    form.querySelectorAll('input[name="account"], [data-ap-action="start"]').forEach((control) => { control.dataset.apLocked = String(control.disabled); control.disabled = true; });
+    if (submit) { submit.setAttribute('aria-disabled', 'true'); submit.setAttribute('aria-busy', 'true'); if (label) label.textContent = 'جارٍ الحفظ…'; }
     try {
       doc = await backend.rpc('ads_partner_action', { p_action: 'select_account', p_request_id: request(),
         p_payload: { attempt_id: doc.attempt.id, business_id: picked.dataset.business, account_id: picked.value } });
-      view.choosing = false;
+      view.choosing = false; view.picked = '';
       say('حُفظ الحساب بانتظار مراجعة NatureCare.');
-      root.querySelector(`[data-ap-account-id="${CSS.escape(picked.value)}"]`)?.classList.add('is-new');
+      const card = root.querySelector(`[data-ap-account-id="${CSS.escape(picked.value)}"]`);
+      card?.classList.add('is-new');
+      (card?.querySelector('.button') || root.querySelector('[data-ap-action="start"]'))?.focus({ preventScroll: true });
     } catch (failure) {
-      view.choosing = false; paint();
-      const target = root.querySelector('[data-ap-error]');
-      if (target) { target.textContent = failure.message; target.hidden = false; target.focus?.(); }
+      view.choosing = false;
+      if (!form.isConnected) { paint(); return; }
+      form.removeAttribute('aria-busy');
+      form.querySelectorAll('[data-ap-locked]').forEach((control) => { control.disabled = control.dataset.apLocked === 'true'; delete control.dataset.apLocked; });
+      if (submit) { submit.removeAttribute('aria-disabled'); submit.removeAttribute('aria-busy'); if (label) label.textContent = before; submit.focus({ preventScroll: true }); }
+      error.textContent = failure.message; error.hidden = false;
     }
   }
+  // A re-check reports its failure on the account's own card, and a new attempt clears the old message first.
   async function check(id) {
     if (view.checking) return;
-    view.checking = id; paint();
+    view.checking = id; view.checkError = null; paint();
+    let message = '';
     try {
       await invoke(backend, { action: 'partner_check', account: id });
       await reload();
-      say('اكتمل التحقق من Meta.');
     } catch (error) {
-      view.error = error.message;
-    } finally {
-      view.checking = null; paint();
-      root.querySelector(`[data-ap-action="check"][data-ap-value="${CSS.escape(id)}"]`)?.focus();
+      message = error.message || 'تعذّر التحقق من Meta. أعد المحاولة.';
+      view.checkError = { id, message };
     }
+    view.checking = null;
+    if (message) paint(); else say('اكتمل التحقق من Meta.');
+    root.querySelector(`[data-ap-action="check"][data-ap-value="${CSS.escape(id)}"]`)?.focus();
   }
   root.addEventListener('click', (event) => {
     const button = event.target.closest('[data-ap-action]');

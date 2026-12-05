@@ -3,9 +3,16 @@
  const $=id=>document.getElementById(id),gate=new DeliverySession('sb-admin-setup-auth'),callback=new URLSearchParams(location.hash.slice(1));
  const incoming=['invite','recovery'].includes(callback.get('type'));
  // An ads funding agency's invite link carries its one-time token in the fragment; it is read once and removed from the address.
- const inviteToken=/^[0-9a-f]{64}$/.test(callback.get('partner-invite')||'')?callback.get('partner-invite'):null;
+ // This tab keeps it until the invite is used or stops being valid, so a reload (or a phone discarding the tab while the
+ // representative checks their mail) opens the same invite again instead of an unrelated error.
+ const inviteKey='naturecare-partner-invite',callbackError=callback.has('error')||callback.has('error_code');
+ const tokenShape=value=>/^[0-9a-f]{64}$/.test(value||'');
+ const linkedToken=tokenShape(callback.get('partner-invite'))?callback.get('partner-invite'):null;
+ const keptToken=()=>{try{const value=sessionStorage.getItem(inviteKey);return tokenShape(value)?value:null;}catch{return null;}};
+ const keepToken=value=>{try{value?sessionStorage.setItem(inviteKey,value):sessionStorage.removeItem(inviteKey);}catch{}};
+ if(linkedToken)keepToken(linkedToken);
+ const inviteToken=linkedToken||(!callback.has('partner-invite')&&!incoming&&!callbackError?keptToken():null);
  if(callback.has('partner-invite'))history.replaceState(null,'',location.pathname);
- const callbackError=callback.has('error')||callback.has('error_code');
  if(incoming&&gate.blocked)gate.beginLogin();
  const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:'sb-admin-setup-auth'}});
  let epoch=0,user=null,saving=false,passwordSaved=false,mode='admin';
@@ -41,7 +48,7 @@
   }
   const result=await request(client.rpc(mode==='partner'?'ads_partner_complete_setup':'complete_admin_setup'));if(seq!==epoch||user?.id!==who||gate.blocked)return;
   if(result.error||result.data?.active!==true){saving=false;$('setup-save').disabled=false;$('setup-save').textContent='إكمال تفعيل الحساب';status('حُفظت كلمة المرور، لكن تعذّر إكمال تفعيل الحساب. اضغط لإعادة محاولة التفعيل أو تواصل مع المالك.',true);return;}
-  sessionStorage.setItem('naturecare-console-account-ready','1');
+  sessionStorage.setItem('naturecare-console-account-ready','1');keepToken(null);
   await gate.logout({auth:client.auth,detach:()=>{},lock, reload:()=>location.replace('/console')});
  });
  // The invite landing: the agency and a masked address only, then one button that asks hosted Auth to send the
@@ -53,6 +60,7 @@
   const {data,error}=await request(client.functions.invoke('ads-partner-invite',{body:{action:'open',token:inviteToken}}));
   if(error||!data?.status){status((await readError(error))||'تعذّر قراءة الدعوة الآن. أعد فتح الرابط بعد قليل.',true);return;}
   if(data.status!=='pending'){
+   keepToken(null);
    status({expired:'انتهت صلاحية هذه الدعوة. اطلب من NatureCare دعوة جديدة.',accepted:'استُخدمت هذه الدعوة من قبل. ادخل لوحة الإدارة ببريدك وكلمة مرورك.',
     revoked:'أُلغيت هذه الدعوة. تواصل مع NatureCare.',replaced:'صدرت دعوة أحدث لهذا البريد. استخدم الرابط الأحدث.'}[data.status]||'رابط الدعوة غير صحيح. افتحه كما وصلك.',true);
    return;

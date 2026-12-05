@@ -66,7 +66,7 @@ export function createPartnerCalculator({ backend }) {
   let alive = true, doc = null, failure = null, loading = null, timer = 0, sequence = 0;
   const known = { accounts: new Map(), campaigns: new Map() };
   const view = { tab: 'calc', mode: 'estimate', campaign: '', values: {}, result: null, error: null, field: '', computing: false,
-    filters: {}, saveError: '', detail: null };
+    filters: {}, saveError: '', detail: null, breakdownOpen: null };
 
   root.innerHTML = `<div class="panel-head ap-calc-head"><div><h2 id="ap-calc-title" tabindex="-1">حاسبة تمويل الوسيط</h2>
       <p>تقدير التكلفة قبل التشغيل، ومطابقة فاتورة الوسيط بعد انتهاء الحملة، ثم الاعتماد والدفعات والمبالغ المردودة.</p></div></div>
@@ -76,7 +76,11 @@ export function createPartnerCalculator({ backend }) {
     <div data-ap-pane="calc"></div><div data-ap-pane="statements" hidden></div><div data-ap-pane="balances" hidden></div>`;
   const pane = (key) => root.querySelector(`[data-ap-pane="${key}"]`);
   const live = root.querySelector('[data-ap-live]');
-  const say = (text) => { live.textContent = ''; requestAnimationFrame(() => { live.textContent = text; }); };
+  // While a sheet is open the page behind it is inert to assistive technology: announce through the sheet's own region.
+  const say = (text) => {
+    if (sheet.open) { sheet.announce(text); return; }
+    live.textContent = ''; requestAnimationFrame(() => { live.textContent = text; });
+  };
 
   // ── Loading ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   function remember(value) {
@@ -170,6 +174,7 @@ export function createPartnerCalculator({ backend }) {
       ${actual ? `<div class="ap-discrepancy" data-ap-discrepancy hidden><label class="field ap-field ap-wide"><span>سبب اختلاف التقرير عن الفاتورة</span>
         <textarea name="discrepancy_reason" rows="2" maxlength="300">${E(v.discrepancy_reason || '')}</textarea><small>مطلوب قبل الاعتماد.</small></label></div>` : ''}
       </div><aside class="ap-total" data-ap-total aria-labelledby="ap-total-title"><div class="ap-total-body" data-ap-total-body></div>
+        <p class="ap-total-error" role="alert" data-ap-calc-error hidden>${icon('warning-circle')}<span></span></p>
         <p class="ap-total-error" role="alert" data-ap-save-error hidden>${icon('warning-circle')}<span></span></p>
         <button type="submit" class="button primary ap-save" disabled>${icon(actual ? 'file-text' : 'check')}<span>${actual ? 'حفظ مسودة الكشف' : 'حفظ التقدير'}</span></button></aside></div></form>`;
   }
@@ -179,9 +184,7 @@ export function createPartnerCalculator({ backend }) {
       return `<h3 id="ap-total-title" class="ap-total-label">مستحق الوسيط</h3><p class="ap-total-start">${icon('sliders-horizontal')}
         <span>${gaps.includes('campaign') ? 'اختر الحملة أولًا.' : `أكمل ${gaps.length === 1 ? 'حقلًا واحدًا مطلوبًا' : `${gaps.length} حقول مطلوبة`} ليظهر المستحق.`}</span></p>`;
     }
-    if (view.error && !r) {
-      return `<h3 id="ap-total-title" class="ap-total-label">مستحق الوسيط</h3><p class="ap-total-error" role="alert">${icon('warning-circle')}<span>${E(view.error)}</span></p>`;
-    }
+    if (view.error && !r) return '<h3 id="ap-total-title" class="ap-total-label">مستحق الوسيط</h3>';
     if (!r) return `<h3 id="ap-total-title" class="ap-total-label">مستحق الوسيط</h3><p class="ap-total-start" aria-busy="true"><span>جارٍ الحساب…</span></p>`;
     const remaining = remainingAfter(r.due, readAmount(view.values.expected_paid) ?? 0, readAmount(view.values.expected_refunded) ?? 0, r.currency);
     const planned = String(view.values.expected_paid || view.values.expected_refunded || '').trim();
@@ -192,10 +195,9 @@ export function createPartnerCalculator({ backend }) {
         <h3 id="ap-total-title" class="ap-total-label">مستحق الوسيط</h3>
         <strong class="ap-total-amount" data-ap-amount>${amount(r.due, r.currency)}</strong>
         ${planned ? `<p class="ap-total-remaining"><span>المتبقي بعد الدفعات المتوقعة</span>${amount(remaining, r.currency)} ${tag(...BALANCE[stateOf(remaining)])}</p>` : ''}
-        ${view.error ? `<p class="ap-total-error" role="alert">${icon('warning-circle')}<span>${E(view.error)}</span></p>` : ''}
         ${differs ? `<p class="ap-total-warning">${icon('warning-circle')}<span>مصروف التقرير ${amount(campaign.report_spend, r.meta_currency)} يختلف عن الفاتورة ${amount(r.spend_before_tax, r.meta_currency)}. اكتب السبب.</span></p>` : ''}
       </div>
-      <details class="ap-breakdown"${matchMedia('(min-width: 960px)').matches ? ' open' : ''}><summary>تفصيل البنود وأثر كل بند</summary>
+      <details class="ap-breakdown" data-ap-breakdown${(view.breakdownOpen ?? matchMedia('(min-width: 960px)').matches) ? ' open' : ''}><summary>تفصيل البنود وأثر كل بند</summary>
         <p class="ap-net">صافي الإعلان بعملة Meta: ${amount(r.net, r.meta_currency)}${r.fx ? '' : ' · عامل التحويل 1'}</p>${fx}
         <ol class="ap-lines">${list(r.lines).map((line) => `<li class="${line.effect === 'subtract' ? 'is-minus' : ''}"><span>${E(LINES[line.key] || line.key)}</span>
           <span class="ap-sign" aria-label="${line.effect === 'subtract' ? 'يُطرح' : 'يُضاف'}">${line.effect === 'subtract' ? '−' : '+'}</span>${amount(line.amount, r.currency)}</li>`).join('')}
@@ -206,11 +208,19 @@ export function createPartnerCalculator({ backend }) {
     const box = root.querySelector('[data-ap-total]'), body = box?.querySelector('[data-ap-total-body]');
     if (!body) return;
     const before = body.querySelector('[data-ap-amount]')?.textContent;
+    // Keep the breakdown as it is on screen: the toggle event can arrive after an edit has already asked for a repaint.
+    const shown = body.querySelector('[data-ap-breakdown]');
+    if (shown) view.breakdownOpen = shown.open;
     body.innerHTML = totalMarkup();
     // The save button and its message are never rebuilt, so a press that lands while the amount refreshes still counts.
     const save = box.querySelector('.ap-save'), saveError = box.querySelector('[data-ap-save-error]');
     if (save && !save.hasAttribute('aria-busy')) save.disabled = !view.result || view.computing || Boolean(view.error);
     if (saveError) { saveError.hidden = !view.saveError; saveError.querySelector('span').textContent = view.saveError; }
+    // The calculation error stays in one element and changes only with its text, so it is announced once per error.
+    const calcError = box.querySelector('[data-ap-calc-error]'), message = missing().length ? '' : view.error || '';
+    if (calcError && calcError.querySelector('span').textContent !== message) {
+      calcError.querySelector('span').textContent = message; calcError.hidden = !message;
+    }
     const after = body.querySelector('[data-ap-amount]');
     if (pulse && after && before && before !== after.textContent) {
       after.classList.remove('is-updated'); void after.offsetWidth; after.classList.add('is-updated');
@@ -250,10 +260,17 @@ export function createPartnerCalculator({ backend }) {
       }
     }, 320);
   }
+  // On phones and tablets the total is pinned to the bottom: its measured height keeps a focused field above it.
+  const totalSize = typeof ResizeObserver === 'function' ? new ResizeObserver(([entry]) => {
+    root.style.setProperty('--ap-total-h', `${Math.ceil(entry.target.getBoundingClientRect().height)}px`);
+  }) : null;
   function paintCalc({ focus = '' } = {}) {
     const target = pane('calc');
     if (!doc) { target.innerHTML = state(); return; }
     target.innerHTML = calcForm();
+    totalSize?.disconnect();
+    const box = target.querySelector('[data-ap-total]');
+    if (box) totalSize?.observe(box);
     paintTotal();
     compute();
     if (focus) target.querySelector(focus)?.focus({ preventScroll: true });
@@ -410,13 +427,14 @@ export function createPartnerCalculator({ backend }) {
         .map(([kind, row]) => row.length ? `<div class="${kind}">${row.map(([key, label, style, symbol]) => `<button type="button" class="button ${style}" data-ap-do="${key}" data-ap-id="${E(s.id)}">${icon(symbol)}<span>${E(label)}</span></button>`).join('')}</div>` : '').join('')}
     </div>`;
   }
-  function detail(id, { keep = false, notice = '' } = {}) {
+  function detail(id, { keep = false, notice = '', noticeMarkup = '' } = {}) {
     const s = find(id);
     if (!s) { if (sheet.open) sheet.close(); view.detail = null; return; }
     view.detail = id;
-    const body = `${notice ? `<p class="ads-feedback success ap-done" role="status">${icon('check-circle')}<span>${E(notice)}</span></p>` : ''}${detailMarkup(s)}`;
-    if (keep && sheet.open) { sheet.replace(body); return; }
-    sheet.show(statementTitle(s), body);
+    const shown = noticeMarkup || (notice ? E(notice) : '');
+    if (keep && sheet.open) sheet.replace(detailMarkup(s), statementTitle(s));
+    else sheet.show(statementTitle(s), detailMarkup(s));
+    if (shown) sheet.notify(shown);
   }
   function movementForm(s, kind) {
     const refund = kind === 'refund';
@@ -444,6 +462,7 @@ export function createPartnerCalculator({ backend }) {
       if (s.kind === 'actual' && !eligible(s.campaign_id) && doc) doc.eligible = [...list(doc.eligible), { campaign_id: s.campaign_id, title: s.campaign_title,
         partner_name: s.partner_name, partner_id: s.partner_id, account_id: s.account_id, meta_currency: s.result?.meta_currency, report_spend: s.report_spend }];
       view.tab = 'calc'; paintTabs(); paintCalc({ focus: '[name="spend"]' });
+      root.querySelector('#ap-calc-title')?.scrollIntoView({ block: 'start' });
       say('فُتح الكشف في الحاسبة.');
       return;
     }
@@ -456,7 +475,7 @@ export function createPartnerCalculator({ backend }) {
         ${sheetError}${actions('اعتماد الكشف', 'check-circle', 'جارٍ الاعتماد…')}${back}</form>`, async (form) => {
         const f = fields(form);
         await settle('approve', { statement_id: id, ...(f.discrepancy_reason ? { discrepancy_reason: f.discrepancy_reason } : {}), ...(f.evidence ? { evidence: f.evidence } : {}) });
-        detail(id, { keep: true, notice: 'اعتُمد الكشف وسُجّل المستحق في دفتر الوسيط.' }); say('اعتُمد الكشف.');
+        detail(id, { keep: true, notice: 'اعتُمد الكشف وسُجّل المستحق في دفتر الوسيط.' });
       });
     } else if (kind === 'payment' || kind === 'refund') {
       sheet.show(kind === 'payment' ? 'تسجيل دفعة للوسيط' : 'تسجيل مبلغ ردّه الوسيط', movementForm(s, kind), async (form) => {
@@ -464,8 +483,7 @@ export function createPartnerCalculator({ backend }) {
         if (readAmount(f.amount) == null || readAmount(f.amount) <= 0) throw new Error('المبلغ: أدخل مبلغًا أكبر من صفر');
         await settle(kind, { statement_id: id, amount: f.amount, reference: f.reference, ...(f.evidence ? { evidence: f.evidence } : {}), ...(f.note ? { note: f.note } : {}) });
         const updated = find(id);
-        detail(id, { keep: true, notice: `${kind === 'payment' ? 'سُجّلت الدفعة' : 'سُجّل المبلغ المردود'}. المتبقي الآن ${updated ? `${Number(updated.remaining).toFixed(digits(updated.currency))} ${updated.currency}` : ''}.` });
-        say(kind === 'payment' ? 'سُجّلت الدفعة.' : 'سُجّل المبلغ المردود.');
+        detail(id, { keep: true, noticeMarkup: `${kind === 'payment' ? 'سُجّلت الدفعة' : 'سُجّل المبلغ المردود'}.${updated ? ` المتبقي الآن ${amount(updated.remaining, updated.currency)}.` : ''}` });
       });
     } else if (kind === 'reverse') {
       sheet.show('عكس الكشف المعتمد', `<form class="ads-command-form" novalidate><p class="ads-command-note">يبقى الكشف الأصلي وفاتورته في السجل، ويُضاف قيد عكس بالمبلغ نفسه.
@@ -476,7 +494,7 @@ export function createPartnerCalculator({ backend }) {
         const f = fields(form);
         if ((f.reason || '').length < 3) throw new Error('اكتب سبب العكس');
         await settle('reverse', { statement_id: id, reason: f.reason, ...(f.evidence ? { evidence: f.evidence } : {}) });
-        detail(id, { keep: true, notice: 'عُكس الكشف. يمكنك الآن إنشاء الكشف المصحّح للحملة.' }); say('عُكس الكشف.');
+        detail(id, { keep: true, notice: 'عُكس الكشف. يمكنك الآن إنشاء الكشف المصحّح للحملة.' });
       });
     } else if (kind === 'discard') {
       sheet.show(s.kind === 'estimate' ? 'حذف التقدير' : 'حذف المسودة', `<form class="ads-command-form"><p class="ads-command-note">${s.kind === 'estimate' ? 'التقدير لا يؤثر على أي دفتر.' : 'المسودة لم تُسجّل أي مبلغ بعد.'}</p>
@@ -502,7 +520,7 @@ export function createPartnerCalculator({ backend }) {
         const draft = list(doc?.statements).find((s) => s.campaign_id === payload.campaign_id && s.status === 'draft');
         view.tab = 'statements'; paintTabs({ animate: true }); paintCalc();
         if (draft) detail(draft.id, { notice: 'حُفظت مسودة الكشف. راجعها ثم اعتمدها.' });
-        say('حُفظت مسودة الكشف.');
+        else say('حُفظت مسودة الكشف.');
       }).catch((error) => {
         view.saveError = error.message; view.field = fieldOf(error.message); paintTotal();
         root.querySelector('[data-ap-save-error]')?.scrollIntoView({ block: 'nearest' });
@@ -528,7 +546,8 @@ export function createPartnerCalculator({ backend }) {
         <p>${saved ? `${E(statementTitle(saved))}: ${amount(saved.due, saved.currency)}` : ''}</p><div class="ads-command-actions">
         <button type="button" class="button secondary" data-ap-close>متابعة الحساب</button>
         <button type="button" class="button primary" data-ap-show-statements data-ap-focus>${icon('file-text')}<span>عرض الكشوف</span></button></div></div>`);
-      say('حُفظ التقدير.');
+      // The heading shows the result; the announcement adds the amount for a reader whose focus is on «عرض الكشوف».
+      say(saved ? `حفظنا ${statementTitle(saved)} بمستحق ${Number(saved.due).toFixed(digits(saved.currency))} ${saved.currency}.` : 'حفظنا التقدير.');
     });
   }
   function exportCsv(kind) {
@@ -583,6 +602,10 @@ export function createPartnerCalculator({ backend }) {
     if (['meta_currency', 'settlement_currency'].includes(event.target.name)) syncForm();
     compute();
   });
+  // The breakdown stays as the person left it while the total recalculates; only its first state follows the screen width.
+  root.addEventListener('toggle', (event) => {
+    if (event.target.matches?.('[data-ap-breakdown]')) view.breakdownOpen = event.target.open;
+  }, true);
   root.addEventListener('change', (event) => {
     const form = event.target.closest('[data-ap-calc]');
     if (!form) return;
@@ -631,6 +654,6 @@ export function createPartnerCalculator({ backend }) {
       paintTabs(); paintCalc({ focus: view.campaign ? '[name="spend"]' : '[data-ap-campaign]' });
       root.querySelector('#ap-calc-title')?.scrollIntoView({ block: 'start' });
     },
-    destroy() { alive = false; clearTimeout(timer); sheet.destroy(); root.remove(); },
+    destroy() { alive = false; clearTimeout(timer); totalSize?.disconnect(); sheet.destroy(); root.remove(); },
   };
 }
