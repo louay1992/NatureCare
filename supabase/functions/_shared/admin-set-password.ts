@@ -63,9 +63,11 @@ export function adminPasswordHandler({ allowedOrigin: origin, admin, userClient 
     if (req.method !== "POST") return json({ error: "method" }, 405);
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     if (!token) return json({ error: "غير مسموح" }, 401);
-    const { data: acc, error: ae } = await userClient(token).rpc("my_access");
+    const caller = userClient(token);
+    const { data: acc, error: ae } = await caller.rpc("my_access");
     if (ae) return json({ error: "تعذّر التحقق من الجلسة. سجّل الخروج ثم الدخول من جديد" }, 401);
-    if (!acc || acc.role !== "full") return json({ error: "غير مسموح: هذا الإجراء للإداري الكامل فقط" }, 403);
+    const canResetCaptain = acc?.role === "staff" && acc.perms?.includes("console:staff:write");
+    if (acc?.role !== "full" && !canResetCaptain) return json({ error: "غير مسموح بتعيين كلمة المرور لهذا الحساب" }, 403);
     let body: any;
     try {
       const raw = await req.text();
@@ -78,6 +80,7 @@ export function adminPasswordHandler({ allowedOrigin: origin, admin, userClient 
     if (problem) return json({ error: problem }, 400);
     const captainId = body.captain_id ?? null;
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (acc.role !== "full" && (captainId === null || email)) return json({ error: "غير مسموح بتعيين كلمة مرور حساب إداري" }, 403);
     if (captainId !== null && (typeof captainId !== "string" || !uuid.test(captainId))) return json({ error: "معرّف الكابتن غير صالح" }, 400);
     if (captainId === null && (email.length > 254 || !address.test(email))) return json({ error: "البريد غير صالح" }, 400);
     let target = captainId

@@ -1,0 +1,103 @@
+import {ROUTES, escapeHTML as escape} from './console-model.js';
+
+const LEVELS = [['none', 'بلا وصول'], ['read', 'قراءة فقط'], ['write', 'قراءة وتعديل']];
+const SECTION_IDS = new Set(ROUTES.map(([id]) => id));
+const GRANT = /^console:([a-z-]+):(read|write)$/;
+
+export function sectionPermissions(permissions = []) {
+ const sections = new Map();
+ for (const permission of permissions || []) {
+  const match = GRANT.exec(permission);
+  if (match && SECTION_IDS.has(match[1])) sections.set(match[1], match[2]);
+ }
+ return sections;
+}
+
+export function permissionLabel(permissions) {
+ const chosen = sectionPermissions(permissions);
+ const read = [...chosen.values()].filter(level => level === 'read').length;
+ const write = chosen.size - read;
+ return [read && `${read} قراءة فقط`, write && `${write} قراءة وتعديل`].filter(Boolean).join(' · ');
+}
+
+export function permissionsEditor(account = null) {
+ const chosen = sectionPermissions(account?.permissions);
+ const full = account?.role === 'full';
+ const groups = [...new Set(ROUTES.map(route => route[3]))];
+ return `<fieldset class="permissions-editor" data-permissions-editor>
+  <legend>صلاحيات اللوحة</legend>
+  <label class="field"><span>مستوى الوصول</span><select name="access_mode">
+   <option value="custom"${full ? '' : ' selected'}>صلاحيات مخصّصة</option>
+   <option value="full"${full ? ' selected' : ''}>قراءة وتعديل لكل القوائم</option>
+  </select></label>
+  <p class="permissions-full-note info-note"${full ? '' : ' hidden'}>يستطيع الحساب إدارة كل أقسام العمل. دعوة مستخدمي اللوحة وإدارة حساب المالك من صلاحيات المالك.</p>
+  <div data-permissions-custom${full ? ' hidden' : ''}>
+   <div class="permissions-toolbar">
+    <label class="field"><span>بحث في القوائم</span><input type="search" data-permissions-search placeholder="مثل الطلبات أو المنتجات"></label>
+    <button class="button secondary" type="button" data-permissions-all="read">قراءة لكل القوائم</button>
+    <button class="button text" type="button" data-permissions-all="none">مسح الاختيارات</button>
+   </div>
+   <div class="permissions-groups">
+    ${groups.map(group => `<fieldset class="permissions-group" data-permissions-group>
+     <legend>${escape(group)}</legend>
+     ${ROUTES.filter(route => route[3] === group).map(([id, label]) => `<label class="permission-row" data-permission-row>
+      <span id="permission-label-${id}">${escape(label)}</span><select name="section:${id}" data-section="${id}" aria-labelledby="permission-label-${id}">
+       ${LEVELS.map(([level, title]) => `<option value="${level}"${(chosen.get(id) || 'none') === level ? ' selected' : ''}>${title}</option>`).join('')}
+      </select>
+     </label>`).join('')}
+    </fieldset>`).join('')}
+   </div>
+   <p class="muted" data-permissions-empty hidden>لا توجد قوائم مطابقة للبحث.</p>
+  </div>
+  <p class="permissions-summary" data-permissions-summary role="status">${full ? 'وصول كامل إلى أقسام العمل' : permissionLabel(account?.permissions) || 'اختر قائمة واحدة على الأقل.'}</p>
+ </fieldset>`;
+}
+
+export function readPermissions(form) {
+ const mode = form.elements.access_mode.value;
+ const permissions = mode === 'full' ? [] : [...form.querySelectorAll('[data-section]')]
+  .filter(select => select.value !== 'none').map(select => `console:${select.dataset.section}:${select.value}`);
+ return {mode, permissions};
+}
+
+export function paintPermissions(form) {
+ const editor = form.querySelector('[data-permissions-editor]');
+ if (!editor) return;
+ const {mode, permissions} = readPermissions(form);
+ editor.querySelector('[data-permissions-custom]').hidden = mode === 'full';
+ editor.querySelector('.permissions-full-note').hidden = mode !== 'full';
+ editor.querySelector('[data-permissions-summary]').textContent = mode === 'full' ? 'وصول كامل إلى أقسام العمل'
+  : permissionLabel(permissions) || 'اختر قائمة واحدة على الأقل.';
+ const query = editor.querySelector('[data-permissions-search]').value.trim();
+ let found = false;
+ for (const group of editor.querySelectorAll('[data-permissions-group]')) {
+  const rows = [...group.querySelectorAll('[data-permission-row]')];
+  for (const row of rows) row.hidden = !row.querySelector('span').textContent.includes(query);
+  group.hidden = rows.every(row => row.hidden);
+  found ||= !group.hidden;
+ }
+ editor.querySelector('[data-permissions-empty]').hidden = found;
+}
+
+const READ_ACTIONS = new Set([
+ 'appearance','close','search','search-close','search-result','route','refresh','logout','profile','menu','sidebar-toggle',
+ 'popover-close','record-back','order','order-status','order-view','order-stale','order-filters-reset','order-filter-clear',
+ 'orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view',
+ 'cat-reload','cat-filters-reset','category-filter','province-filter','gaps-toggle','team-details','team-members',
+ 'teams-page','teams-reload','users-marketers','user-details','users-role','users-page','users-reload','earn-statement',
+ 'finance-captain','pickup-details','pickup-status','pickups-clear','pickups-refresh','ops-followup','ops-round',
+ 'ops-decision','ops-refresh','ops-page','ops-status','ops-tab','export-inventory','inventory-tab','inventory-product',
+ 'inventory-warehouse','inventory-page','invoice-view','invoice-tab','invoice-page','transfer-view','transfer-page',
+ 'transfer-retry','audit-page','inv-tab','inv-open','inv-strip','inv-retry','inv-page','inv-proof','inv-qr-show',
+ 'inv-statement-page','ship-tab','ship-order','ship-page','ship-retry','ship-clear','ship-fees-clear',
+ 'peer-details','peer-request-details','peer-page','peer-status','peer-mode','peer-route','peer-scope-all',
+ 'peer-detail-back','peer-detail-refresh','peer-proof-open','peer-proofs','peer-retry','peer-export','peer-export-format',
+ 'supply-tab','supply-open',
+]);
+
+export function isSectionWriteControl(control) {
+ const action = control.dataset.action;
+ if (action) return !READ_ACTIONS.has(action) && !(action === 'edit' && /^product:[^:]+$/.test(control.dataset.value));
+ if (control.form?.id === 'appearance-form') return false;
+ return control.matches('button[type="submit"], [data-cat-bulk], [data-select-all], [data-select-product], [data-toggle-practice]');
+}

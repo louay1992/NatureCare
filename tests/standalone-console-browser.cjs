@@ -13,6 +13,7 @@ const adsPermission={operations:'ads_operations',finance:'ads_finance'}[scenario
 const adminAccounts=[{email:'full@example.test',name:'مدير الشركة',status:'active',role:'full',permissions:null}];
 window.qaOwner=scenario==='owner';
 window.qaConsoleCalls=[];window.qaInvites=[];
+window.qaPermissions=['console:orders:read','console:catalogue:write'];
 let strong=false;
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{},mfa:{
@@ -24,15 +25,25 @@ window.supabase={createClient:()=>({
  functions:{invoke:async(name,{body})=>{
   if(name!=='owner-invite-admin'||!strong||!window.qaOwner)throw Error('Unexpected invite');
   window.qaInvites.push(body);
-  if(window.qaUnconfirmedInvite)return {data:{ok:true,email:body.scoped_email},error:null};
-  adminAccounts.push({email:body.scoped_email,name:body.name,permissions:body.permissions,role:'staff',status:'pending'});
-  return {data:{ok:true,email:body.scoped_email,permissions:body.permissions},error:null};
+  if(window.qaUnconfirmedInvite)return {data:{ok:true,email:body.console_email},error:null};
+  adminAccounts.push({email:body.console_email,name:body.name,permissions:body.mode==='full'?null:body.permissions,role:body.mode==='full'?'full':'staff',status:'pending'});
+  return {data:{ok:true,email:body.console_email,permissions:body.permissions,mode:body.mode},error:null};
  }},
  rpc:(name,args)=>{
   window.qaConsoleCalls.push(name);
-  if(name==='my_access')return Promise.resolve({data:{role:['full','owner'].includes(scenario)?'full':scenario==='legacy-owner'?'none':'staff',perms:adsPermission?[adsPermission]:['view_orders'],is_owner:window.qaOwner}});
+  if(name==='my_access')return Promise.resolve({data:{role:['full','owner'].includes(scenario)?'full':scenario==='legacy-owner'?'none':'staff',perms:scenario==='scoped'?window.qaPermissions:adsPermission?[adsPermission]:['view_orders'],is_owner:window.qaOwner}});
+  if(name==='console_section_data')return Promise.resolve({data:{}});
+  if(name==='admin_order_directory')return Promise.resolve({data:{rows:[],total:0,facets:{}}});
+  if(name==='admin_catalogue')return Promise.resolve({data:{products:[],collections:[],tags:[]}});
   if(name==='owner_admin_invites')return Promise.resolve(window.qaOwner?{data:adminAccounts}:{error:{message:'غير مسموح'}});
   if(name==='owner_has_strong_session')return Promise.resolve({data:strong,error:null});
+  if(name==='owner_save_console_permissions'){
+   if(!strong||!window.qaOwner)throw Error('Unexpected permission update');
+   const account=adminAccounts.find(a=>a.email===args.p_email);
+   account.permissions=args.p_mode==='full'?null:args.p_permissions;
+   account.role=args.p_mode==='full'?'full':'staff';
+   return Promise.resolve({data:{email:args.p_email,mode:args.p_mode,permissions:args.p_permissions},error:null});
+  }
   if(name==='ads_partner_owner_workspace')return Promise.resolve(window.qaOwner?{data:{partners:[],accounts:[]},error:null}:{error:{message:'غير مسموح'}});
   if(name==='ads_partner_owner'){
    if(!strong||!window.qaOwner||args.p_action!=='invite'||!args.p_request_id)throw Error('Unexpected agency invite');
@@ -74,7 +85,7 @@ window.supabase={createClient:()=>({
  try{
   browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true});
   const origin='http://127.0.0.1:'+server.address().port;
-  for(const role of ['full','owner','operations','finance','legacy-owner','staff']){
+  for(const role of ['full','owner','operations','finance','legacy-owner','scoped','staff']){
    const context=await browser.newContext({serviceWorkers:'block',viewport:{width:role==='full'?1280:390,height:840}});
    const errors=[];await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture(role)}):r.request().url().startsWith(origin)?r.continue():r.abort());
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
@@ -210,12 +221,14 @@ window.supabase={createClient:()=>({
      await page.getByRole('button',{name:'دعوة مستخدم'}).click();
      const form=page.locator('#admin-invite-form');
      await form.getByLabel('البريد الإلكتروني').fill('Scoped@example.test');
-     await form.getByLabel('الاسم (اختياري)').fill('مسؤولة الإعلانات');
+     await form.getByLabel('الاسم (اختياري)').fill('مسؤولة الكتالوج');
      const submit=form.getByRole('button',{name:'إرسال الدعوة'});
      await submit.click();
      await form.getByRole('alert').filter({hasText:'اختر صلاحية واحدة'}).waitFor();
-     await form.getByRole('checkbox',{name:/تشغيل الإعلانات/}).check();
-     await form.getByRole('checkbox',{name:/مالية الإعلانات/}).check();
+     await form.getByLabel('بحث في القوائم').fill('المنتجات');
+     await form.getByLabel('المنتجات والأصناف',{exact:true}).selectOption('write');
+     await form.getByLabel('بحث في القوائم').clear();
+     await form.getByLabel('الطلبات',{exact:true}).selectOption('read');
      await page.setViewportSize({width:390,height:432});
      assert.ok((await submit.boundingBox()).y+48<=432,'invitation actions fit the reduced viewport');
      await submit.click();
@@ -242,9 +255,15 @@ window.supabase={createClient:()=>({
      await page.locator('#toast').filter({hasText:'أُرسلت الدعوة إلى scoped@example.test'}).waitFor();
      const result=page.locator('.admin-account-row').filter({hasText:'scoped@example.test'});
      await result.getByText('بانتظار التفعيل').waitFor();
-     await result.getByText('تشغيل الإعلانات · مالية الإعلانات').waitFor();
-     const sent={scoped_email:'scoped@example.test',name:'مسؤولة الإعلانات',permissions:['ads_operations','ads_finance']};
+     await result.getByText('1 قراءة فقط · 1 قراءة وتعديل').waitFor();
+     const sent={console_email:'scoped@example.test',name:'مسؤولة الكتالوج',mode:'custom',permissions:['console:orders:read','console:catalogue:write']};
      assert.deepEqual(await page.evaluate(()=>window.qaInvites),[sent,sent]);
+     await result.getByRole('button',{name:'تعديل الصلاحيات'}).click();
+     assert.equal(await form.getByLabel('الطلبات',{exact:true}).inputValue(),'read');
+     await form.getByLabel('مستوى الوصول').selectOption('full');
+     await form.getByRole('button',{name:'حفظ الصلاحيات'}).click();
+     await form.waitFor({state:'hidden'});
+     await result.getByText('قراءة وتعديل لكل القوائم').waitFor();
      // The same sheet invites an ads funding agency's representative: the owner receives the link and sends it personally.
      await page.getByRole('button',{name:'دعوة مستخدم'}).click();
      await form.getByText('وسيط تمويل إعلاني',{exact:true}).click();
@@ -266,6 +285,19 @@ window.supabase={createClient:()=>({
      await page.locator('#sheet').getByRole('button',{name:'إغلاق',exact:true}).click();
      await page.evaluate(()=>{window.qaOwner=false;window.dispatchEvent(new Event('focus'));});
      await page.getByRole('alert').filter({hasText:'تغيّرت صلاحيات الحساب'}).waitFor();
+   }else if(role==='scoped'){
+     await page.locator('#page').getByText('قراءة فقط',{exact:true}).waitFor();
+     assert.equal(await page.locator('.sidebar nav .nav-item').count(),2);
+     assert.equal(await page.locator('#page [data-action="order-new"]').isVisible(),false);
+     await page.evaluate(()=>{location.hash='#finance';});
+     await page.waitForFunction(()=>location.hash==='#orders');
+     await page.getByRole('button',{name:'القائمة',exact:true}).click();
+     await page.locator('.sidebar a[href="/console#catalogue"]').click();
+     await page.locator('#page [data-action="edit"][data-value="new-product"]').waitFor();
+     assert.ok((await page.evaluate(()=>window.qaConsoleCalls)).every(name=>!['commerce_admin_data','owner_admin_invites','admin_payment_breakdown'].includes(name)));
+     await page.evaluate(()=>{window.qaPermissions=['console:orders:read'];window.dispatchEvent(new Event('focus'));});
+     await page.waitForFunction(()=>location.hash==='#orders');
+     assert.equal(await page.locator('.sidebar a[href="/console#catalogue"]').count(),0);
    }else if(['operations','finance','legacy-owner'].includes(role)){
      await page.getByRole('button',{name:'القائمة',exact:true}).click();
      await page.locator('.sidebar a[href="/console#ad-funding"][aria-current="page"]').waitFor();
