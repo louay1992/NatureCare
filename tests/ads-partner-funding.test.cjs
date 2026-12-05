@@ -1,0 +1,320 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { company, id } = require('./goals-fixture.cjs');
+const { claims, seedAccount, userId } = require('./database-fixture.cjs');
+
+async function partners(prefix) {
+  const c = await company(prefix);
+  const { db, raw } = c;
+  const key = (() => { let n = 7100; return () => id(n++); })();
+  const person = async email => { await db.exec('reset role'); await seedAccount(db, email); return { email, uid: userId(email) }; };
+  const by = async (user, sql, args, options) => {
+    await db.exec('reset role;set role authenticated');
+    await db.query("select set_config('request.jwt.claims',$1,false)", [claims(user.email, user.uid, options)]);
+    return Object.values((await db.query(sql, args)).rows[0])[0];
+  };
+  const service = async (sql, args) => {
+    await db.exec('reset role;set role service_role');
+    return Object.values((await db.query(sql, args)).rows[0])[0];
+  };
+  const owner = (action, payload = {}, request = key()) =>
+    c.call('admin', 'select ads_partner_owner($1,$2::jsonb,$3)', [action, JSON.stringify(payload), request]);
+  const ownerWorkspace = () => c.call('admin', 'select ads_partner_owner_workspace()');
+  await raw('insert into public.subscription_owners(user_id) values($1)', [c.who('admin').uid]);
+  return { ...c, key, person, by, service, owner, ownerWorkspace };
+}
+
+test('the owner invites a partner representative and receives the link token once, never stored', async () => {
+  const p = await partners('pinv');
+  try {
+    const result = await p.owner('invite', { partner_name: 'وكالة الضياء للإعلان', email: 'Rep@Diaa.Example' });
+    assert.match(result.invite.token, /^[0-9a-f]{64}$/);
+    assert.equal(result.invite.email, 'rep@diaa.example');
+    const hours = (new Date(result.invite.expires_at) - Date.now()) / 36e5;
+    assert.ok(hours > 47 && hours <= 48);
+    const listed = (await p.ownerWorkspace()).invites.find(i => i.id === result.invite.id);
+    assert.deepEqual([listed.status, listed.partner_name, listed.email], ['pending', 'وكالة الضياء للإعلان', 'rep@diaa.example']);
+    assert.equal(JSON.stringify(await p.ownerWorkspace()).includes(result.invite.token), false);
+    assert.equal(await p.count('select count(*) n from naturecare_private.ads_partner_invites where token_hash = $1',
+      [require('node:crypto').createHash('sha256').update(result.invite.token).digest('hex')]), 1);
+  } finally { await p.db.close(); }
+});
+
+test('only the subscription owner manages partners: a full admin and an ads staff account are refused', async () => {
+  const p = await partners('pown');
+  try {
+    const admin = await p.person('pown-full@test'), staff = await p.person('pown-ops@test');
+    await p.raw('insert into public.admins(email, auth_user_id) values($1,$2)', [admin.email, admin.uid]);
+    await p.raw("insert into public.admins(email, auth_user_id, perms) values($1,$2,'{ads_operations,ads_finance}')", [staff.email, staff.uid]);
+    for (const user of [admin, staff]) {
+      await assert.rejects(p.by(user, "select ads_partner_owner('invite',$1::jsonb,$2)",
+        [JSON.stringify({ partner_name: 'وكالة', email: 'x@y.example' }), p.key()]), /لمالك النظام فقط/);
+      await assert.rejects(p.by(user, 'select ads_partner_owner_workspace()'), /لمالك النظام فقط/);
+    }
+  } finally { await p.db.close(); }
+});
+
+test('a partner invite needs the owner\'s strong session', async () => {
+  const p = await partners('pmfa');
+  try {
+    await assert.rejects(p.by(p.who('admin'), "select ads_partner_owner('invite',$1::jsonb,$2)",
+      [JSON.stringify({ partner_name: 'وكالة النور', email: 'rep@noor.example' }), p.key()], { aal: 'aal1' }), /التحقق الثنائي/);
+    assert.equal(await p.count('select count(*) n from naturecare_private.ads_partner_invites'), 0);
+  } finally { await p.db.close(); }
+});
+
+test('a partner invite refuses an email already used by a NatureCare account or another agency\'s invite', async () => {
+  const p = await partners('pmail');
+  try {
+    const admin = await p.person('pmail-full@test');
+    await p.raw('insert into public.admins(email, auth_user_id) values($1,$2)', [admin.email, admin.uid]);
+    await p.marketer('Mira', id(20), id(120), 'Mira', '0900000401', p.teams.A, 'sup');
+    await p.raw("insert into public.subscription_admin_invites(email, approved_by) values('pmail-invited@test.example',$1)", [p.who('admin').uid]);
+    for (const email of [p.who('admin').email, admin.email, p.emails.cap1, p.who('Mira').email, p.emails.sup, 'pmail-invited@test.example']) {
+      await assert.rejects(p.owner('invite', { partner_name: 'وكالة المدى', email }), /مرتبط بحساب في NatureCare/);
+    }
+    await p.owner('invite', { partner_name: 'وكالة المدى', email: 'rep@mada.example' });
+    await assert.rejects(p.owner('invite', { partner_name: 'وكالة الأفق', email: 'REP@mada.example' }), /دعوة لجهة أخرى/);
+    assert.deepEqual((await p.ownerWorkspace()).partners.map(x => x.name), ['وكالة المدى']);
+  } finally { await p.db.close(); }
+});
+
+test('a second representative joins an existing agency; a repeated name or a pending email is sent back to reissue', async () => {
+  const p = await partners('pjoin');
+  try {
+    const first = await p.owner('invite', { partner_name: 'وكالة المدى', email: 'one@mada.example' });
+    const second = await p.owner('invite', { partner_id: first.invite.partner_id, email: 'two@mada.example' });
+    assert.equal(second.invite.partner_id, first.invite.partner_id);
+    await assert.rejects(p.owner('invite', { partner_name: 'وكالة المدى', email: 'three@mada.example' }), /جهة بهذا الاسم موجودة/);
+    await assert.rejects(p.owner('invite', { partner_id: first.invite.partner_id, email: 'one@mada.example' }), /أعد إصدارها/);
+    await assert.rejects(p.owner('invite', { partner_id: id(9999), email: 'four@mada.example' }), /الجهة غير موجودة/);
+    assert.equal((await p.ownerWorkspace()).partners.length, 1);
+  } finally { await p.db.close(); }
+});
+
+const hash = token => require('node:crypto').createHash('sha256').update(token).digest('hex');
+
+test('the invite link opens on the server with the agency name and a masked email, and nothing for an unknown link', async () => {
+  const p = await partners('popen');
+  try {
+    const { invite } = await p.owner('invite', { partner_name: 'وكالة الضياء', email: 'representative@diaa.example' });
+    const opened = await p.service('select ads_partner_invite_open($1)', [hash(invite.token)]);
+    assert.deepEqual([opened.status, opened.partner_name, opened.email_hint], ['pending', 'وكالة الضياء', 're••••••••••••@diaa.example']);
+    assert.equal(opened.email, undefined);
+    assert.equal((await p.service('select ads_partner_invite_open($1)', ['0'.repeat(64)])).status, 'not_found');
+    await assert.rejects(p.call('admin', 'select ads_partner_invite_open($1)', [hash(invite.token)]), /permission denied/);
+  } finally { await p.db.close(); }
+});
+
+test('the owner reissues an expired or pending invite with a fresh link and revokes a pending one', async () => {
+  const p = await partners('preissue');
+  try {
+    const { invite } = await p.owner('invite', { partner_name: 'وكالة الضياء', email: 'rep@diaa.example' });
+    await p.raw("update naturecare_private.ads_partner_invites set expires_at = now() - interval '1 minute' where id = $1", [invite.id]);
+    assert.equal((await p.service('select ads_partner_invite_open($1)', [hash(invite.token)])).status, 'expired');
+    const fresh = (await p.owner('reissue', { invite_id: invite.id })).invite;
+    assert.notEqual(fresh.token, invite.token);
+    assert.deepEqual([fresh.status, fresh.partner_id, fresh.email], ['pending', invite.partner_id, invite.email]);
+    assert.equal((await p.service('select ads_partner_invite_open($1)', [hash(invite.token)])).status, 'replaced');
+    await p.owner('revoke_invite', { invite_id: fresh.id });
+    assert.equal((await p.service('select ads_partner_invite_open($1)', [hash(fresh.token)])).status, 'revoked');
+    await assert.rejects(p.owner('revoke_invite', { invite_id: fresh.id }), /لا يمكن إلغاء هذه الدعوة/);
+  } finally { await p.db.close(); }
+});
+
+test('the link asks for a verification email to the invited address only, at most once a minute, while the invite is open', async () => {
+  const p = await partners('psend');
+  try {
+    const { invite } = await p.owner('invite', { partner_name: 'وكالة الضياء', email: 'rep@diaa.example' });
+    const sent = await p.service('select ads_partner_invite_send($1)', [hash(invite.token)]);
+    assert.deepEqual([sent.invite_id, sent.email, sent.existing_user], [invite.id, 'rep@diaa.example', false]);
+    await assert.rejects(p.service('select ads_partner_invite_send($1)', [hash(invite.token)]), /انتظر دقيقة/);
+    assert.equal(await p.service('select ads_partner_invite_sent($1,true,$2)', [invite.id, id(7999)]), true);
+    await p.raw("update naturecare_private.ads_partner_invites set verification_requested_at = now() - interval '2 minutes' where id = $1", [invite.id]);
+    assert.equal((await p.service('select ads_partner_invite_send($1)', [hash(invite.token)])).invite_id, invite.id);
+    await p.owner('revoke_invite', { invite_id: invite.id });
+    await assert.rejects(p.service('select ads_partner_invite_send($1)', [hash(invite.token)]), /الدعوة لم تعد صالحة/);
+  } finally { await p.db.close(); }
+});
+
+async function invited(p, prefix, partner = { partner_name: 'وكالة الضياء' }, email = `rep@${prefix}.example`) {
+  const { invite } = await p.owner('invite', { ...partner, email });
+  await p.service('select ads_partner_invite_send($1)', [hash(invite.token)]);
+  await p.raw("select 1");
+  const rep = await p.person(email);
+  await p.service('select ads_partner_invite_sent($1,true,$2)', [invite.id, rep.uid]);
+  const mailbox = { method: 'invite', timestamp: Math.floor(Date.now() / 1000) + 1 };
+  return { invite, rep, mailbox };
+}
+
+test('partner setup opens only for a session that proves the invited mailbox after the latest verification email', async () => {
+  const p = await partners('paccess');
+  try {
+    const { rep, mailbox } = await invited(p, 'paccess');
+    assert.deepEqual(await p.by(rep, 'select ads_partner_setup_access()'), { allowed: false });
+    const open = await p.by(rep, 'select ads_partner_setup_access()', [], mailbox);
+    assert.deepEqual([open.allowed, open.partner_name, open.email], [true, 'وكالة الضياء', 'rep@paccess.example']);
+    await p.raw('select 1');
+    const stranger = await p.person('someone@paccess.example');
+    assert.deepEqual(await p.by(stranger, 'select ads_partner_setup_access()', [], mailbox), { allowed: false });
+  } finally { await p.db.close(); }
+});
+
+test('completing partner setup needs a new password, makes the representative a member of the agency, and uses the invite once', async () => {
+  const p = await partners('pdone');
+  try {
+    const { invite, rep, mailbox } = await invited(p, 'pdone');
+    await p.by(rep, 'select ads_partner_setup_access()', [], mailbox);
+    await assert.rejects(p.by(rep, 'select ads_partner_complete_setup()', [], mailbox), /عيّن كلمة المرور/);
+    await p.raw("update auth.users set encrypted_password = 'new-password-hash' where id = $1", [rep.uid]);
+    const done = await p.by(rep, 'select ads_partner_complete_setup()', [], mailbox);
+    assert.deepEqual([done.active, done.partner.id, done.partner.name], [true, invite.partner_id, 'وكالة الضياء']);
+    assert.equal((await p.service('select ads_partner_invite_open($1)', [hash(invite.token)])).status, 'accepted');
+    await assert.rejects(p.by(rep, 'select ads_partner_complete_setup()', [], mailbox), /لا توجد دعوة صالحة/);
+    const members = (await p.ownerWorkspace()).members;
+    assert.deepEqual(members.map(m => [m.email, m.partner_id, m.status]), [['rep@pdone.example', invite.partner_id, 'active']]);
+  } finally { await p.db.close(); }
+});
+
+async function representative(p, prefix, partner, email) {
+  const { invite, rep, mailbox } = await invited(p, prefix, partner, email);
+  await p.by(rep, 'select ads_partner_setup_access()', [], mailbox);
+  await p.raw("update auth.users set encrypted_password = 'set-by-' || id::text where id = $1", [rep.uid]);
+  await p.by(rep, 'select ads_partner_complete_setup()', [], mailbox);
+  return { ...rep, partner_id: invite.partner_id, invite };
+}
+
+test('a representative reaches only the partner space: no admin, member, product or owner data', async () => {
+  const p = await partners('pscope');
+  try {
+    const rep = await representative(p, 'pscope');
+    const access = await p.by(rep, 'select ads_partner_access()');
+    assert.deepEqual([access.partner.id, access.partner.name, access.partner.status, access.member.status],
+      [rep.partner_id, 'وكالة الضياء', 'active', 'active']);
+    assert.equal((await p.by(rep, 'select my_access()')).role, 'none');
+    assert.equal(await p.by(rep, 'select count(*)::int from public.products'), 0);
+    await assert.rejects(p.by(rep, 'select ads_admin_workspace()'));
+    await assert.rejects(p.by(rep, 'select ads_member_workspace()'));
+    await assert.rejects(p.by(rep, 'select ads_partner_owner_workspace()'), /لمالك النظام فقط/);
+    assert.equal(await p.by(p.who('admin'), 'select ads_partner_access()'), null);
+  } finally { await p.db.close(); }
+});
+
+test('the partner space answers only an active representative of an active agency, and the owner suspends, restores or revokes at once', async () => {
+  const p = await partners('psusp');
+  try {
+    const rep = await representative(p, 'psusp');
+    const space = () => p.by(rep, 'select ads_partner_workspace()');
+    assert.deepEqual([(await space()).partner.id, (await space()).accounts], [rep.partner_id, []]);
+    await p.owner('suspend_member', { user_id: rep.uid });
+    await assert.rejects(space(), /عُلّق دخولك/);
+    assert.equal((await p.by(rep, 'select ads_partner_access()')).member.status, 'suspended');
+    await p.owner('restore_member', { user_id: rep.uid });
+    assert.equal((await space()).partner.status, 'active');
+    await p.owner('suspend_partner', { partner_id: rep.partner_id });
+    await assert.rejects(space(), /عُلّقت الجهة/);
+    await p.owner('restore_partner', { partner_id: rep.partner_id });
+    await p.owner('revoke_member', { user_id: rep.uid });
+    await assert.rejects(space(), /انتهت عضويتك/);
+    await assert.rejects(p.owner('restore_member', { user_id: rep.uid }), /أُلغيت عضويته/);
+  } finally { await p.db.close(); }
+});
+
+const origin = 'https://dashboard.nature-care.net';
+
+test('a Meta connect attempt is bound to the representative, the agency, the environment and the return address, and is claimed once', async () => {
+  const p = await partners('pclaim');
+  try {
+    const rep = await representative(p, 'pclaim');
+    const state = 'a'.repeat(64);
+    const begun = await p.service('select ads_partner_connect_begin($1,$2,$3,$4)', [rep.uid, hash(state), origin, 'production']);
+    const claimed = await p.service('select ads_partner_connect_claim($1)', [hash(state)]);
+    assert.deepEqual([claimed.attempt_id, claimed.partner_id, claimed.return_origin, claimed.environment],
+      [begun.attempt_id, rep.partner_id, origin, 'production']);
+    assert.equal(await p.service('select ads_partner_connect_claim($1)', [hash(state)]), null);
+    assert.equal(await p.service('select ads_meta_claim($1)', [hash(state)]), null);
+    const late = 'b'.repeat(64);
+    await p.service('select ads_partner_connect_begin($1,$2,$3,$4)', [rep.uid, hash(late), origin, 'production']);
+    await p.raw("update naturecare_private.ads_partner_connect_attempts set expires_at = now() - interval '1 second' where state_hash = $1", [hash(late)]);
+    assert.equal(await p.service('select ads_partner_connect_claim($1)', [hash(late)]), null);
+    const stranger = await p.person('nobody@pclaim.example');
+    await assert.rejects(p.service('select ads_partner_connect_begin($1,$2,$3,$4)', [stranger.uid, hash('c'.repeat(64)), origin, 'production']), /لممثلي وسطاء التمويل/);
+  } finally { await p.db.close(); }
+});
+
+const vault = p => p.db.exec(`reset role; create schema if not exists vault;
+  create table if not exists vault.secrets(id uuid primary key default gen_random_uuid(), name text, description text, secret text);
+  create or replace function vault.create_secret(new_secret text, new_name text default null, new_description text default '')
+    returns uuid language sql as $$ insert into vault.secrets(secret, name, description) values (new_secret, new_name, new_description) returning id $$;
+  create or replace view vault.decrypted_secrets as select id, name, description, secret as decrypted_secret from vault.secrets`);
+const metaAssets = {
+  businesses: [{ id: '880000000001', name: 'Diaa Business' }],
+  accounts: [
+    { business_id: '880000000001', business_name: 'Diaa Business', account_id: '990000000001', name: 'Diaa Main', currency: 'USD',
+      timezone_name: 'Asia/Damascus', account_status: 1, disable_reason: 0, access: 'advertise', billing: 'ready' },
+    { business_id: '880000000001', business_name: 'Diaa Business', account_id: '990000000002', name: 'Diaa Reports', currency: 'USD',
+      timezone_name: 'Asia/Damascus', account_status: 1, disable_reason: 0, access: 'read_only', billing: 'unknown' }],
+};
+const grant = { token: 'EAAG' + 'x'.repeat(60), token_type: 'system_user', meta_user_id: '770000000001',
+  scopes: ['ads_management', 'ads_read', 'business_management'], expires_at: null };
+
+async function connected(p, rep, state = 'd'.repeat(64)) {
+  await vault(p);
+  const { attempt_id } = await p.service('select ads_partner_connect_begin($1,$2,$3,$4)', [rep.uid, hash(state), origin, 'production']);
+  await p.service('select ads_partner_connect_claim($1)', [hash(state)]);
+  await p.service('select ads_partner_connect_finish($1,$2,$3::jsonb,$4::jsonb)', [attempt_id, 'ready', JSON.stringify(metaAssets), JSON.stringify(grant)]);
+  return attempt_id;
+}
+
+test('a finished Meta login shows the agency the businesses and ad accounts Meta proved, and keeps the token in the vault only', async () => {
+  const p = await partners('pfinish');
+  try {
+    const rep = await representative(p, 'pfinish');
+    const attempt = await connected(p, rep);
+    const space = await p.by(rep, 'select ads_partner_workspace()');
+    assert.deepEqual([space.attempt.id, space.attempt.status], [attempt, 'ready']);
+    assert.deepEqual(space.attempt.assets.accounts.map(a => [a.account_id, a.access, a.billing]),
+      [['990000000001', 'advertise', 'ready'], ['990000000002', 'read_only', 'unknown']]);
+    assert.equal(JSON.stringify(space).includes(grant.token), false);
+    assert.equal(await p.count('select count(*) n from vault.secrets where secret = $1', [grant.token]), 1);
+    assert.equal(await p.service('select ads_partner_connect_finish($1,$2,$3::jsonb,$4::jsonb)',
+      [attempt, 'ready', JSON.stringify(metaAssets), JSON.stringify(grant)]), false);
+    assert.equal(await p.count('select count(*) n from vault.secrets'), 1);
+  } finally { await p.db.close(); }
+});
+
+const pick = (p, rep, attempt, account_id, business_id = '880000000001', request = p.key()) =>
+  p.by(rep, "select ads_partner_action('select_account',$1::jsonb,$2)", [JSON.stringify({ attempt_id: attempt, business_id, account_id }), request]);
+
+test('the agency saves an ad account only from what Meta proved, as awaiting NatureCare review, and a read-only one as needing action', async () => {
+  const p = await partners('ppick');
+  try {
+    const rep = await representative(p, 'ppick');
+    const attempt = await connected(p, rep);
+    const chosen = (await pick(p, rep, attempt, '990000000001')).accounts.find(a => a.account_id === '990000000001');
+    assert.deepEqual([chosen.status, chosen.business_id, chosen.currency, chosen.access, chosen.check_ok],
+      ['pending_review', '880000000001', 'USD', 'advertise', true]);
+    const reading = (await pick(p, rep, attempt, '990000000002')).accounts.find(a => a.account_id === '990000000002');
+    assert.equal(reading.status, 'pending_action');
+    assert.match(reading.status_reason, /للقراءة فقط/);
+    await assert.rejects(pick(p, rep, attempt, '990000000099'), /اختر حسابًا من القائمة التي أثبتتها Meta/);
+    await assert.rejects(pick(p, rep, attempt, '990000000001', '880000000009'), /اختر حسابًا من القائمة التي أثبتتها Meta/);
+  } finally { await p.db.close(); }
+});
+
+test('two agencies stay apart: neither sees nor uses the other\'s accounts or attempts, and one ad account belongs to one agency', async () => {
+  const p = await partners('ptwo');
+  try {
+    const a = await representative(p, 'ptwo', { partner_name: 'وكالة الضياء' }, 'rep@diaa.example');
+    const b = await representative(p, 'ptwo', { partner_name: 'وكالة النور' }, 'rep@noor.example');
+    const fromA = await connected(p, a, 'e'.repeat(64));
+    await pick(p, a, fromA, '990000000001');
+    assert.deepEqual((await p.by(b, 'select ads_partner_workspace()')).accounts, []);
+    assert.equal((await p.by(b, 'select ads_partner_workspace()')).attempt, null);
+    await assert.rejects(pick(p, b, fromA, '990000000001'), /انتهت صلاحية نتيجة الربط/);
+    const fromB = await connected(p, b, 'f'.repeat(64));
+    await assert.rejects(pick(p, b, fromB, '990000000001'), /مرتبط بجهة أخرى/);
+    const mine = (await pick(p, b, fromB, '990000000002')).accounts;
+    assert.deepEqual(mine.map(x => [x.partner_id, x.account_id]), [[b.partner_id, '990000000002']]);
+  } finally { await p.db.close(); }
+});

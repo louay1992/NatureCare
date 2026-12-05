@@ -1,0 +1,677 @@
+begin;
+
+-- Ads funding partners: an outside agency that funds and runs NatureCare ads from its own Meta ad account.
+-- The owner invites its representative from the console, the representative links the agency's ad account through
+-- Meta's official login, the owner reviews it and may make it the execution account for new quotes, and the owner
+-- and the NatureCare accountant settle with the agency in a ledger kept apart from every member wallet.
+-- Partner representatives are never console admins: they are not rows in public.admins, so no policy that trusts
+-- any admin row reaches them, and every partner function checks the representative, the agency and its status.
+
+create table naturecare_private.ads_partners (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (name = btrim(name) and char_length(name) between 2 and 120),
+  status text not null default 'active' check (status in ('active', 'suspended')),
+  created_by uuid not null references auth.users(id),
+  created_at timestamptz not null default now(),
+  updated_by uuid references auth.users(id),
+  updated_at timestamptz not null default now()
+);
+create unique index ads_partners_name on naturecare_private.ads_partners (lower(name));
+
+create table naturecare_private.ads_partner_invites (
+  id uuid primary key default gen_random_uuid(),
+  partner_id uuid not null references naturecare_private.ads_partners(id),
+  email text not null check (email = lower(btrim(email)) and char_length(email) <= 254
+    and email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'),
+  token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'revoked', 'replaced')),
+  expires_at timestamptz not null,
+  created_by uuid not null references auth.users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  -- Mailbox proof: the representative asks, from the owner's link, for a verification email to the invited address.
+  verification_requested_at timestamptz,
+  verification_sent_at timestamptz,
+  verification_failed boolean not null default false,
+  auth_user_id uuid
+);
+
+-- A representative belongs to exactly one agency. Suspending or revoking the person is separate from suspending the
+-- agency's Meta authorization.
+create table naturecare_private.ads_partner_members (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  partner_id uuid not null references naturecare_private.ads_partners(id),
+  email text not null,
+  invite_id uuid not null references naturecare_private.ads_partner_invites(id),
+  status text not null default 'active' check (status in ('active', 'suspended', 'revoked')),
+  created_at timestamptz not null default now(),
+  updated_by uuid references auth.users(id),
+  updated_at timestamptz not null default now()
+);
+alter table naturecare_private.ads_partner_members enable row level security;
+revoke all on naturecare_private.ads_partner_members from public, anon, authenticated, service_role;
+
+-- A Meta authorization granted by a representative through the official login. The operational token lives only in
+-- Supabase Vault (secret_id); no browser, report or log ever receives it. Simulated grants carry no token.
+create table naturecare_private.ads_partner_connections (
+  id uuid primary key default gen_random_uuid(),
+  partner_id uuid not null references naturecare_private.ads_partners(id),
+  meta_user_id text check (meta_user_id ~ '^[0-9]{5,30}$'),
+  token_type text not null check (token_type in ('user', 'system_user', 'simulated')),
+  secret_id uuid,
+  scopes text[] not null default '{}',
+  expires_at timestamptz,
+  status text not null default 'active' check (status in ('active', 'revoked', 'expired')),
+  connected_by uuid not null references auth.users(id),
+  connected_at timestamptz not null default now(),
+  revoked_at timestamptz,
+  check (token_type = 'simulated' or secret_id is not null)
+);
+
+-- An ad account the agency chose from the assets Meta proved. Choosing it never makes it usable: the owner reviews it,
+-- and only an approved account with a fresh operational check may become the execution account for new quotes.
+create table naturecare_private.ads_partner_accounts (
+  id uuid primary key default gen_random_uuid(),
+  partner_id uuid not null references naturecare_private.ads_partners(id),
+  connection_id uuid references naturecare_private.ads_partner_connections(id),
+  business_id text not null check (business_id ~ '^[0-9]{5,30}$'),
+  business_name text not null check (char_length(business_name) between 1 and 120),
+  account_id text not null check (account_id ~ '^[0-9]{5,30}$'),
+  name text not null check (char_length(name) between 1 and 120),
+  currency text not null check (currency ~ '^[A-Z]{3}$'),
+  timezone_name text not null check (char_length(timezone_name) between 1 and 100),
+  meta_status integer,
+  disable_reason integer,
+  access text not null check (access in ('advertise', 'read_only', 'none')),
+  billing text not null default 'unknown' check (billing in ('ready', 'missing', 'unknown')),
+  status text not null default 'pending_review' check (status in
+    ('pending_review', 'pending_action', 'approved', 'rejected', 'suspended', 'needs_reverify', 'revoked')),
+  status_reason text,
+  checked_at timestamptz,
+  check_ok boolean not null default false,
+  simulated boolean not null default false,
+  created_by uuid not null references auth.users(id),
+  created_at timestamptz not null default now(),
+  updated_by uuid references auth.users(id),
+  updated_at timestamptz not null default now(),
+  unique (partner_id, account_id)
+);
+-- One agency at a time per Meta ad account: another agency can link it only after the owner releases it explicitly.
+create unique index ads_partner_accounts_one_agency on naturecare_private.ads_partner_accounts (account_id)
+  where status not in ('rejected', 'revoked');
+
+-- One Meta login attempt by a representative: a one-time state (only its hash is stored), bound to the person, the
+-- agency, the environment, the purpose and the console origin to return to, valid 15 minutes and claimed once.
+-- It is a separate table from the member page attempts, so neither flow can claim the other's state.
+create table naturecare_private.ads_partner_connect_attempts (
+  id uuid primary key default gen_random_uuid(),
+  partner_id uuid not null references naturecare_private.ads_partners(id),
+  user_id uuid not null references auth.users(id),
+  state_hash text not null unique check (state_hash ~ '^[0-9a-f]{64}$'),
+  purpose text not null default 'partner_ad_account' check (purpose = 'partner_ad_account'),
+  environment text not null check (environment in ('preview', 'production')),
+  return_origin text not null check (return_origin ~ '^https://[a-z0-9.-]+(:[0-9]+)?$' or return_origin ~ '^http://(localhost|127\.0\.0\.1)(:[0-9]+)?$'),
+  status text not null default 'pending' check (status in ('pending', 'exchanging', 'ready', 'failed', 'cancelled', 'expired')),
+  outcome text,
+  assets jsonb not null default '{}',
+  connection_id uuid references naturecare_private.ads_partner_connections(id),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '15 minutes',
+  finished_at timestamptz
+);
+alter table naturecare_private.ads_partner_connect_attempts enable row level security;
+revoke all on naturecare_private.ads_partner_connect_attempts from public, anon, authenticated, service_role;
+
+create table naturecare_private.ads_partner_account_events (
+  id uuid primary key default gen_random_uuid(),
+  account_ref uuid not null references naturecare_private.ads_partner_accounts(id),
+  partner_id uuid not null references naturecare_private.ads_partners(id),
+  kind text not null check (kind ~ '^[a-z_]{2,40}$'),
+  note text,
+  actor_id uuid references auth.users(id),
+  created_at timestamptz not null default now()
+);
+alter table naturecare_private.ads_partner_account_events enable row level security;
+revoke all on naturecare_private.ads_partner_account_events from public, anon, authenticated, service_role;
+
+alter table naturecare_private.ads_partner_connections enable row level security;
+alter table naturecare_private.ads_partner_accounts enable row level security;
+revoke all on naturecare_private.ads_partner_connections, naturecare_private.ads_partner_accounts
+  from public, anon, authenticated, service_role;
+
+-- The setup session snapshots the password hash, so completing setup proves the representative set a new password
+-- in the session that proved the mailbox, after the latest verification email.
+create table naturecare_private.ads_partner_setup_sessions (
+  invite_id uuid not null references naturecare_private.ads_partner_invites(id) on delete cascade,
+  session_id uuid not null references auth.sessions(id) on delete cascade,
+  requested_at timestamptz not null,
+  password_version text not null,
+  primary key (invite_id, session_id)
+);
+alter table naturecare_private.ads_partner_setup_sessions enable row level security;
+revoke all on naturecare_private.ads_partner_setup_sessions from public, anon, authenticated, service_role;
+
+alter table naturecare_private.ads_partners enable row level security;
+alter table naturecare_private.ads_partner_invites enable row level security;
+revoke all on naturecare_private.ads_partners, naturecare_private.ads_partner_invites
+  from public, anon, authenticated, service_role;
+
+create function naturecare_private.ads_partner_token_hash(p_token text) returns text
+language sql immutable set search_path = '' as $$
+  select encode(sha256(convert_to(p_token, 'UTF8')), 'hex')
+$$;
+
+create function naturecare_private.ads_partner_invite_json(i naturecare_private.ads_partner_invites) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', i.id, 'partner_id', i.partner_id, 'partner_name', p.name, 'email', i.email,
+    'status', case when i.status = 'pending' and i.expires_at <= now() then 'expired' else i.status end,
+    'expires_at', i.expires_at, 'created_at', i.created_at)
+  from naturecare_private.ads_partners p where p.id = i.partner_id
+$$;
+
+-- An invite never changes an existing account silently: an email already used by NatureCare, or invited for another
+-- agency, is refused with the reason so the owner can resolve it explicitly.
+create function naturecare_private.ads_partner_email_conflict(p_email text, p_partner uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case
+    when exists (select 1 from auth.users u where lower(u.email) = p_email and (
+        exists (select 1 from public.subscription_owners o where o.user_id = u.id)
+        or exists (select 1 from public.admins a where a.auth_user_id = u.id)
+        or exists (select 1 from public.captains k where k.auth_user_id = u.id)
+        or exists (select 1 from public.marketer_memberships m where m.auth_user_id = u.id)
+        or exists (select 1 from naturecare_private.staff_accounts f where f.user_id = u.id)))
+      or exists (select 1 from public.admins a where lower(a.email) = p_email)
+      or exists (select 1 from public.captains k where lower(k.email) = p_email)
+      or exists (select 1 from public.subscription_admin_invites i where i.email = p_email)
+      then 'هذا البريد مرتبط بحساب في NatureCare. استخدم بريدًا مخصصًا لممثل الجهة'
+    when exists (select 1 from naturecare_private.ads_partner_invites i where i.email = p_email
+        and i.partner_id is distinct from p_partner and i.status = 'pending' and i.expires_at > now())
+      then 'لهذا البريد دعوة لجهة أخرى. ألغِها أولًا إن كان الممثل انتقل إلى هذه الجهة'
+  end
+$$;
+
+create function naturecare_private.ads_partner_require_owner() returns uuid
+language plpgsql stable security definer set search_path = '' as $$
+declare actor uuid := public.current_business_auth_id();
+begin
+  if actor is null or not coalesce(naturecare_private.ads_can_configure(), false) then
+    raise exception 'إدارة وسطاء التمويل لمالك النظام فقط';
+  end if;
+  return actor;
+end $$;
+
+create function public.ads_partner_owner_workspace() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform naturecare_private.ads_partner_require_owner();
+  return jsonb_build_object(
+    'partners', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'status', p.status,
+      'created_at', p.created_at) order by p.created_at) from naturecare_private.ads_partners p), '[]'),
+    'invites', coalesce((select jsonb_agg(naturecare_private.ads_partner_invite_json(i) order by i.created_at desc)
+      from naturecare_private.ads_partner_invites i), '[]'),
+    'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'partner_id', m.partner_id,
+      'email', m.email, 'status', m.status, 'created_at', m.created_at, 'updated_at', m.updated_at) order by m.created_at)
+      from naturecare_private.ads_partner_members m), '[]'));
+end $$;
+
+create function public.ads_partner_owner(p_action text, p_payload jsonb default '{}', p_request_id uuid default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare actor uuid := naturecare_private.ads_partner_require_owner(); partner naturecare_private.ads_partners;
+  invite naturecare_private.ads_partner_invites; token text; mail text;
+begin
+  -- Every owner partner action changes who may reach NatureCare or which account spends: it needs the strong session.
+  if not public.owner_has_strong_session() then
+    raise sqlstate 'PT403' using message = 'يلزم التحقق الثنائي لمالك النظام لإكمال هذا الإجراء', detail = 'OWNER_MFA_REQUIRED';
+  end if;
+  if p_action = 'invite' then
+    mail := lower(btrim(coalesce(p_payload->>'email', '')));
+    if nullif(p_payload->>'partner_id', '') is not null then
+      select * into partner from naturecare_private.ads_partners where id = (p_payload->>'partner_id')::uuid for update;
+      if partner.id is null then raise exception 'الجهة غير موجودة'; end if;
+      if exists (select 1 from naturecare_private.ads_partner_invites i where i.partner_id = partner.id
+          and i.email = mail and i.status = 'pending' and i.expires_at > now()) then
+        raise exception 'لهذا البريد دعوة سارية لهذه الجهة. انسخها أو أعد إصدارها';
+      end if;
+    else
+      if exists (select 1 from naturecare_private.ads_partners x where lower(x.name) = lower(btrim(p_payload->>'partner_name'))) then
+        raise exception 'جهة بهذا الاسم موجودة. اخترها من القائمة لدعوة ممثل جديد لها';
+      end if;
+    end if;
+    if naturecare_private.ads_partner_email_conflict(mail, partner.id) is not null then
+      raise exception '%', naturecare_private.ads_partner_email_conflict(mail, partner.id);
+    end if;
+    if partner.id is null then
+      insert into naturecare_private.ads_partners(name, created_by)
+        values (btrim(p_payload->>'partner_name'), actor) returning * into partner;
+    end if;
+    token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+    insert into naturecare_private.ads_partner_invites(partner_id, email, token_hash, expires_at, created_by)
+      values (partner.id, mail, naturecare_private.ads_partner_token_hash(token), now() + interval '48 hours', actor)
+      returning * into invite;
+    return jsonb_build_object('invite', naturecare_private.ads_partner_invite_json(invite)
+      || jsonb_build_object('token', token));
+  end if;
+  if p_action in ('reissue', 'revoke_invite') then
+    select * into invite from naturecare_private.ads_partner_invites
+      where id = nullif(p_payload->>'invite_id', '')::uuid for update;
+    if invite.id is null or invite.status <> 'pending' then
+      raise exception '%', case when p_action = 'reissue' then 'لا يمكن إعادة إصدار هذه الدعوة. أنشئ دعوة جديدة'
+        else 'لا يمكن إلغاء هذه الدعوة' end;
+    end if;
+    update naturecare_private.ads_partner_invites
+      set status = case when p_action = 'reissue' then 'replaced' else 'revoked' end, updated_at = now()
+      where id = invite.id;
+    if p_action = 'revoke_invite' then
+      return jsonb_build_object('invite', naturecare_private.ads_partner_invite_json(
+        (select i from naturecare_private.ads_partner_invites i where i.id = invite.id)));
+    end if;
+    if naturecare_private.ads_partner_email_conflict(invite.email, invite.partner_id) is not null then
+      raise exception '%', naturecare_private.ads_partner_email_conflict(invite.email, invite.partner_id);
+    end if;
+    token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+    insert into naturecare_private.ads_partner_invites(partner_id, email, token_hash, expires_at, created_by)
+      values (invite.partner_id, invite.email, naturecare_private.ads_partner_token_hash(token),
+        now() + interval '48 hours', actor)
+      returning * into invite;
+    return jsonb_build_object('invite', naturecare_private.ads_partner_invite_json(invite)
+      || jsonb_build_object('token', token));
+  end if;
+  if p_action in ('suspend_member', 'restore_member', 'revoke_member') then
+    update naturecare_private.ads_partner_members m
+      set status = case p_action when 'suspend_member' then 'suspended' when 'restore_member' then 'active' else 'revoked' end,
+        updated_by = actor, updated_at = now()
+      where m.user_id = nullif(p_payload->>'user_id', '')::uuid and m.status <> 'revoked';
+    if not found then raise exception 'الممثل غير موجود أو أُلغيت عضويته'; end if;
+    return public.ads_partner_owner_workspace();
+  end if;
+  if p_action in ('suspend_partner', 'restore_partner') then
+    update naturecare_private.ads_partners set status = case when p_action = 'suspend_partner' then 'suspended' else 'active' end,
+      updated_by = actor, updated_at = now()
+      where id = nullif(p_payload->>'partner_id', '')::uuid;
+    if not found then raise exception 'الجهة غير موجودة'; end if;
+    return public.ads_partner_owner_workspace();
+  end if;
+  raise exception 'إجراء غير معروف';
+end $$;
+
+-- The invite page (through the partner invite function) learns only the agency and a masked email, never the address.
+create function naturecare_private.ads_partner_email_hint(p_email text) returns text
+language sql immutable set search_path = '' as $$
+  select left(split_part(p_email, '@', 1), 2) || repeat('•', greatest(char_length(split_part(p_email, '@', 1)) - 2, 1))
+    || '@' || split_part(p_email, '@', 2)
+$$;
+
+create function public.ads_partner_invite_open(p_token_hash text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare invite naturecare_private.ads_partner_invites; shown jsonb;
+begin
+  select * into invite from naturecare_private.ads_partner_invites where token_hash = p_token_hash;
+  if invite.id is null then return jsonb_build_object('status', 'not_found'); end if;
+  shown := naturecare_private.ads_partner_invite_json(invite);
+  return jsonb_build_object('status', shown->>'status', 'partner_name', shown->>'partner_name',
+    'email_hint', naturecare_private.ads_partner_email_hint(invite.email), 'expires_at', invite.expires_at);
+end $$;
+
+create function public.ads_partner_invite_send(p_token_hash text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare invite naturecare_private.ads_partner_invites;
+begin
+  select * into invite from naturecare_private.ads_partner_invites where token_hash = p_token_hash for update;
+  if invite.id is null or invite.status <> 'pending' or invite.expires_at <= now() then
+    raise exception 'الدعوة لم تعد صالحة. اطلب من NatureCare دعوة جديدة';
+  end if;
+  if naturecare_private.ads_partner_email_conflict(invite.email, invite.partner_id) is not null then
+    raise exception 'تحتاج الدعوة مراجعة من NatureCare قبل التفعيل';
+  end if;
+  if invite.verification_requested_at > now() - interval '60 seconds' then
+    raise exception 'أُرسل رابط التحقق للتو. انتظر دقيقة قبل طلب رابط جديد';
+  end if;
+  update naturecare_private.ads_partner_invites set verification_requested_at = now(), verification_sent_at = null,
+    verification_failed = false, updated_at = now() where id = invite.id;
+  return jsonb_build_object('invite_id', invite.id, 'email', invite.email,
+    'existing_user', exists (select 1 from auth.users u where lower(u.email) = invite.email));
+end $$;
+
+create function public.ads_partner_invite_sent(p_invite uuid, p_success boolean, p_auth_user uuid default null) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  update naturecare_private.ads_partner_invites set verification_sent_at = case when p_success then now() end,
+    verification_failed = not p_success, auth_user_id = coalesce(p_auth_user, auth_user_id), updated_at = now()
+    where id = p_invite and status = 'pending' and verification_requested_at is not null;
+  return found;
+end $$;
+
+create function naturecare_private.ads_partner_setup_invite() returns naturecare_private.ads_partner_invites
+language plpgsql stable security definer set search_path = '' as $$
+declare actor uuid := public.current_business_auth_id(); em text; confirmed timestamptz;
+  invite naturecare_private.ads_partner_invites;
+begin
+  select lower(u.email), u.email_confirmed_at into em, confirmed from auth.users u where u.id = actor;
+  if em is null or confirmed is null then return null; end if;
+  select i.* into invite from naturecare_private.ads_partner_invites i
+    join naturecare_private.ads_partners p on p.id = i.partner_id and p.status = 'active'
+    where i.email = em and i.status = 'pending' and i.expires_at > now() and i.verification_sent_at is not null
+      and (i.auth_user_id is null or i.auth_user_id = actor)
+    order by i.created_at desc limit 1;
+  if invite.id is null or not owner_private.session_proves_mailbox(invite.verification_requested_at) then return null; end if;
+  return invite;
+end $$;
+
+create function public.ads_partner_setup_access() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare invite naturecare_private.ads_partner_invites := naturecare_private.ads_partner_setup_invite();
+  session uuid := nullif(auth.jwt()->>'session_id', '')::uuid; password_hash text;
+begin
+  if invite.id is null then return jsonb_build_object('allowed', false); end if;
+  select u.encrypted_password into password_hash from auth.users u where u.id = public.current_business_auth_id();
+  insert into naturecare_private.ads_partner_setup_sessions as setup(invite_id, session_id, requested_at, password_version)
+    values (invite.id, session, invite.verification_requested_at, md5(coalesce(password_hash, '')))
+    on conflict (invite_id, session_id) do update set requested_at = excluded.requested_at,
+      password_version = excluded.password_version
+    where setup.requested_at is distinct from excluded.requested_at;
+  return jsonb_build_object('allowed', true, 'email', invite.email,
+    'partner_name', (select p.name from naturecare_private.ads_partners p where p.id = invite.partner_id));
+end $$;
+
+create function public.ads_partner_complete_setup() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare actor uuid := public.current_business_auth_id(); session uuid := nullif(auth.jwt()->>'session_id', '')::uuid;
+  invite naturecare_private.ads_partner_invites := naturecare_private.ads_partner_setup_invite();
+  password_hash text; partner naturecare_private.ads_partners;
+begin
+  if invite.id is null then raise exception 'لا توجد دعوة صالحة لهذا الحساب'; end if;
+  perform 1 from naturecare_private.ads_partner_invites where id = invite.id and status = 'pending' for update;
+  select u.encrypted_password into password_hash from auth.users u where u.id = actor;
+  if not exists (select 1 from naturecare_private.ads_partner_setup_sessions s where s.invite_id = invite.id
+      and s.session_id = session and s.requested_at = invite.verification_requested_at
+      and s.password_version <> md5(coalesce(password_hash, ''))) then
+    raise exception 'عيّن كلمة المرور الجديدة أولًا';
+  end if;
+  if naturecare_private.ads_partner_email_conflict(invite.email, invite.partner_id) is not null
+      or exists (select 1 from naturecare_private.ads_partner_members m where m.user_id = actor) then
+    raise exception 'هذا الحساب مرتبط بجهة أو حساب آخر. تواصل مع NatureCare';
+  end if;
+  insert into naturecare_private.ads_partner_members(user_id, partner_id, email, invite_id)
+    values (actor, invite.partner_id, invite.email, invite.id);
+  update naturecare_private.ads_partner_invites set status = 'accepted', auth_user_id = actor, updated_at = now()
+    where id = invite.id;
+  delete from naturecare_private.ads_partner_setup_sessions where invite_id = invite.id;
+  delete from auth.sessions where user_id = actor and id <> session;
+  select * into partner from naturecare_private.ads_partners where id = invite.partner_id;
+  return jsonb_build_object('active', true, 'partner', jsonb_build_object('id', partner.id, 'name', partner.name));
+end $$;
+
+-- The partner space is granted only here: an active representative of an active agency, on a live session, while
+-- the subscription is current. Hiding a menu is never the permission.
+create function naturecare_private.ads_partner_member() returns naturecare_private.ads_partner_members
+language plpgsql stable security definer set search_path = '' as $$
+declare m naturecare_private.ads_partner_members;
+begin
+  select * into m from naturecare_private.ads_partner_members where user_id = public.current_business_auth_id();
+  if m.user_id is null or not coalesce(public.subscription_is_current() and public.owner_runtime_available(), false) then
+    return null;
+  end if;
+  return m;
+end $$;
+
+create function public.ads_partner_access() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare m naturecare_private.ads_partner_members := naturecare_private.ads_partner_member(); partner naturecare_private.ads_partners;
+begin
+  if m.user_id is null then return null; end if;
+  select * into partner from naturecare_private.ads_partners where id = m.partner_id;
+  return jsonb_build_object('partner', jsonb_build_object('id', partner.id, 'name', partner.name, 'status', partner.status),
+    'member', jsonb_build_object('email', m.email, 'status', m.status));
+end $$;
+
+-- Member functions refuse a partner representative outright instead of answering with an empty member workspace.
+alter function public.ads_member_workspace() set schema naturecare_private;
+alter function naturecare_private.ads_member_workspace() rename to ads_member_workspace_before_partners;
+revoke all on function naturecare_private.ads_member_workspace_before_partners() from public, anon, authenticated, service_role;
+create function public.ads_member_workspace() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if exists (select 1 from naturecare_private.ads_partner_members m where m.user_id = public.current_business_auth_id()) then
+    raise exception 'مساحة وسيط التمويل لا تشمل إعلانات العضوات';
+  end if;
+  return naturecare_private.ads_member_workspace_before_partners();
+end $$;
+revoke all on function public.ads_member_workspace() from public, anon, service_role;
+grant execute on function public.ads_member_workspace() to authenticated;
+
+create function naturecare_private.ads_partner_actor() returns naturecare_private.ads_partner_members
+language plpgsql stable security definer set search_path = '' as $$
+declare m naturecare_private.ads_partner_members := naturecare_private.ads_partner_member();
+begin
+  if m.user_id is null then raise exception 'هذه المساحة لممثلي وسطاء التمويل المعتمدين فقط'; end if;
+  if m.status = 'revoked' then raise exception 'انتهت عضويتك في مساحة الوسيط. تواصل مع NatureCare'; end if;
+  if m.status = 'suspended' then raise exception 'عُلّق دخولك إلى مساحة الوسيط مؤقتًا. تواصل مع NatureCare'; end if;
+  if exists (select 1 from naturecare_private.ads_partners p where p.id = m.partner_id and p.status <> 'active') then
+    raise exception 'عُلّقت الجهة لدى NatureCare مؤقتًا. تواصل مع NatureCare';
+  end if;
+  return m;
+end $$;
+
+create function naturecare_private.ads_partner_account_json(a naturecare_private.ads_partner_accounts) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', a.id, 'partner_id', a.partner_id, 'business_id', a.business_id,
+    'business_name', a.business_name, 'account_id', a.account_id, 'name', a.name, 'currency', a.currency,
+    'timezone_name', a.timezone_name, 'meta_status', a.meta_status, 'disable_reason', a.disable_reason,
+    'access', a.access, 'billing', a.billing, 'status', a.status, 'status_reason', a.status_reason,
+    'checked_at', a.checked_at, 'check_ok', a.check_ok, 'simulated', a.simulated, 'created_at', a.created_at,
+    'updated_at', a.updated_at)
+$$;
+
+create function public.ads_partner_workspace() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare m naturecare_private.ads_partner_members := naturecare_private.ads_partner_actor(); partner naturecare_private.ads_partners;
+begin
+  select * into partner from naturecare_private.ads_partners where id = m.partner_id;
+  return jsonb_build_object('partner', jsonb_build_object('id', partner.id, 'name', partner.name, 'status', partner.status),
+    'member', jsonb_build_object('email', m.email, 'status', m.status),
+    'accounts', coalesce((select jsonb_agg(naturecare_private.ads_partner_account_json(a) order by a.created_at)
+      from naturecare_private.ads_partner_accounts a where a.partner_id = m.partner_id), '[]'),
+    'attempt', (select jsonb_build_object('id', t.id, 'status',
+        case when t.status in ('pending', 'exchanging', 'ready') and t.expires_at <= now() then 'expired' else t.status end,
+        'outcome', t.outcome, 'expires_at', t.expires_at, 'created_at', t.created_at,
+        'assets', case when t.status = 'ready' and t.expires_at > now() then t.assets else '{}' end)
+      from naturecare_private.ads_partner_connect_attempts t where t.user_id = m.user_id and t.partner_id = m.partner_id
+      order by t.created_at desc limit 1));
+end $$;
+
+create function public.ads_partner_connect_begin(p_user uuid, p_state_hash text, p_return_origin text, p_environment text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m naturecare_private.ads_partner_members; attempt uuid;
+begin
+  select * into m from naturecare_private.ads_partner_members where user_id = p_user and status = 'active';
+  if m.user_id is null or not exists (select 1 from naturecare_private.ads_partners p where p.id = m.partner_id and p.status = 'active')
+    or not coalesce(public.subscription_is_current() and public.owner_runtime_available(), false) then
+    raise exception 'هذه المساحة لممثلي وسطاء التمويل المعتمدين فقط';
+  end if;
+  update naturecare_private.ads_partner_connect_attempts set status = 'expired', finished_at = now()
+    where user_id = p_user and status in ('pending', 'exchanging');
+  insert into naturecare_private.ads_partner_connect_attempts(partner_id, user_id, state_hash, environment, return_origin)
+    values (m.partner_id, p_user, p_state_hash, p_environment, p_return_origin) returning id into attempt;
+  return jsonb_build_object('attempt_id', attempt);
+end $$;
+
+create function public.ads_partner_connect_claim(p_state_hash text) returns jsonb
+language sql security definer set search_path = '' as $$
+  update naturecare_private.ads_partner_connect_attempts a set status = 'exchanging'
+  where a.state_hash = p_state_hash and a.status = 'pending' and a.expires_at > now()
+    and exists (select 1 from naturecare_private.ads_partner_members m join naturecare_private.ads_partners p on p.id = m.partner_id
+      where m.user_id = a.user_id and m.partner_id = a.partner_id and m.status = 'active' and p.status = 'active')
+  returning jsonb_build_object('attempt_id', a.id, 'partner_id', a.partner_id, 'user_id', a.user_id,
+    'return_origin', a.return_origin, 'environment', a.environment)
+$$;
+
+-- Only public asset metadata that Meta returned is kept on the attempt, cleaned and bounded here as well.
+create function naturecare_private.ads_partner_clean_assets(p_assets jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  with businesses as (
+    select distinct on (b->>'id') jsonb_build_object('id', b->>'id', 'name', left(btrim(b->>'name'), 120)) business
+    from jsonb_array_elements(case when jsonb_typeof(p_assets->'businesses') = 'array' then p_assets->'businesses' else '[]' end) b
+    where b->>'id' ~ '^[0-9]{5,30}$' and char_length(btrim(coalesce(b->>'name', ''))) between 1 and 200
+    limit 50
+  ), accounts as (
+    select distinct on (a->>'account_id') jsonb_build_object('business_id', a->>'business_id',
+      'business_name', left(btrim(a->>'business_name'), 120), 'account_id', a->>'account_id',
+      'name', left(btrim(a->>'name'), 120), 'currency', a->>'currency', 'timezone_name', left(a->>'timezone_name', 100),
+      'account_status', (a->>'account_status')::int, 'disable_reason', coalesce((a->>'disable_reason')::int, 0),
+      'access', a->>'access', 'billing', coalesce(nullif(a->>'billing', ''), 'unknown')) account
+    from jsonb_array_elements(case when jsonb_typeof(p_assets->'accounts') = 'array' then p_assets->'accounts' else '[]' end) a
+    where a->>'account_id' ~ '^[0-9]{5,30}$' and a->>'currency' ~ '^[A-Z]{3}$'
+      and a->>'access' in ('advertise', 'read_only', 'none') and coalesce(nullif(a->>'billing', ''), 'unknown') in ('ready', 'missing', 'unknown')
+      and a->>'account_status' ~ '^[0-9]{1,3}$' and coalesce(a->>'disable_reason', '0') ~ '^[0-9]{1,3}$'
+      and char_length(btrim(coalesce(a->>'name', ''))) between 1 and 200
+      and char_length(coalesce(a->>'timezone_name', '')) between 1 and 100
+      and exists (select 1 from businesses where business->>'id' = a->>'business_id'
+        and business->>'name' = left(btrim(a->>'business_name'), 120))
+    limit 200
+  )
+  select jsonb_build_object(
+    'businesses', coalesce((select jsonb_agg(business order by business->>'name') from businesses), '[]'),
+    'accounts', coalesce((select jsonb_agg(account order by account->>'business_name', account->>'name') from accounts), '[]'))
+$$;
+
+create function public.ads_partner_connect_finish(p_attempt uuid, p_outcome text, p_assets jsonb, p_grant jsonb,
+  p_reason text default null) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare attempt naturecare_private.ads_partner_connect_attempts; connection uuid; secret uuid; token text := p_grant->>'token';
+begin
+  if p_outcome is null or p_outcome not in ('ready', 'failed', 'cancelled') then raise exception 'نتيجة الربط غير صالحة'; end if;
+  select * into attempt from naturecare_private.ads_partner_connect_attempts where id = p_attempt for update;
+  if attempt.id is null or attempt.status <> 'exchanging' then return false; end if;
+  if p_outcome = 'ready' then
+    if token is null or char_length(token) not between 16 and 4096 or token ~ '[[:space:]]'
+      or coalesce(p_grant->>'token_type', '') not in ('user', 'system_user')
+      or coalesce(p_grant->>'meta_user_id', '') !~ '^[0-9]{5,30}$' then
+      raise exception 'اعتماد Meta غير صالح';
+    end if;
+    connection := gen_random_uuid();
+    secret := vault.create_secret(token, 'ads_partner_connection_' || connection, 'Meta grant of an ads funding partner');
+    insert into naturecare_private.ads_partner_connections(id, partner_id, meta_user_id, token_type, secret_id, scopes,
+        expires_at, connected_by)
+      values (connection, attempt.partner_id, p_grant->>'meta_user_id', p_grant->>'token_type', secret,
+        coalesce((select array_agg(x) from jsonb_array_elements_text(case when jsonb_typeof(p_grant->'scopes') = 'array'
+          then p_grant->'scopes' else '[]' end) x where x ~ '^[a-z_]{2,60}$'), '{}'),
+        case when jsonb_typeof(p_grant->'expires_at') = 'number' and (p_grant->>'expires_at')::numeric > 0
+          then to_timestamp((p_grant->>'expires_at')::numeric) end, attempt.user_id);
+  end if;
+  update naturecare_private.ads_partner_connect_attempts set status = p_outcome, finished_at = now(),
+    outcome = case when p_outcome <> 'ready' then coalesce(left(p_reason, 60), p_outcome) end,
+    assets = case when p_outcome = 'ready' then naturecare_private.ads_partner_clean_assets(p_assets) else '{}' end,
+    connection_id = connection, expires_at = now() + interval '30 minutes'
+    where id = attempt.id;
+  return true;
+end $$;
+
+revoke all on function naturecare_private.ads_partner_clean_assets(jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.ads_partner_connect_finish(uuid, text, jsonb, jsonb, text) from public, anon, authenticated;
+grant execute on function public.ads_partner_connect_finish(uuid, text, jsonb, jsonb, text) to service_role;
+revoke all on function public.ads_partner_connect_begin(uuid, text, text, text), public.ads_partner_connect_claim(text)
+  from public, anon, authenticated;
+grant execute on function public.ads_partner_connect_begin(uuid, text, text, text), public.ads_partner_connect_claim(text)
+  to service_role;
+-- What an account's Meta facts allow: only an active account the agency may advertise on, with billing not known to
+-- be missing, waits for NatureCare review; anything else needs an action first, with the next step in words.
+create function naturecare_private.ads_partner_account_state(p_access text, p_meta_status integer, p_billing text,
+  out status text, out reason text, out ok boolean)
+language sql immutable set search_path = '' as $$
+  select case when r is null then 'pending_review' else 'pending_action' end, r, r is null
+  from (select case
+    when p_meta_status is distinct from 1 then case p_meta_status
+      when 2 then 'الحساب معطّل في Meta. راجع سبب التعطيل في مدير الإعلانات ثم أعد التحقق'
+      when 3 then 'على الحساب مبالغ غير مسددة في Meta. سدّدها ثم أعد التحقق'
+      when 7 then 'الحساب قيد مراجعة المخاطر في Meta. أعد التحقق بعد انتهاء المراجعة'
+      when 8 then 'الحساب بانتظار التسوية في Meta. أعد التحقق بعد التسوية'
+      when 9 then 'الحساب في فترة سماح لدى Meta. سوِّ الدفع ثم أعد التحقق'
+      when 100 then 'الحساب قيد الإغلاق في Meta'
+      when 101 then 'الحساب مغلق في Meta'
+      else 'الحساب غير نشط في Meta. فعّله ثم أعد التحقق' end
+    when p_access = 'read_only' then 'الوصول للقراءة فقط: يحتاج مسؤول حافظة الأعمال منح صلاحية الإعلان على هذا الحساب، ثم إعادة التحقق'
+    when p_access <> 'advertise' then 'لا توجد صلاحية على هذا الحساب. اطلب من مسؤول حافظة الأعمال إضافتك ثم أعد الربط'
+    when p_billing = 'missing' then 'لا توجد وسيلة دفع مفعّلة على الحساب في Meta. أضفها ثم أعد التحقق'
+  end r) x
+$$;
+
+create function public.ads_partner_action(p_action text, p_payload jsonb default '{}', p_request_id uuid default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare m naturecare_private.ads_partner_members := naturecare_private.ads_partner_actor();
+  attempt naturecare_private.ads_partner_connect_attempts; asset jsonb; state record;
+  account naturecare_private.ads_partner_accounts;
+begin
+  if p_request_id is null then raise exception 'معرّف العملية مطلوب'; end if;
+  if not naturecare_private.ads_request_once(m.user_id, p_request_id, 'partner:' || p_action, null, p_payload) then
+    return public.ads_partner_workspace();
+  end if;
+  if p_action = 'select_account' then
+    select * into attempt from naturecare_private.ads_partner_connect_attempts
+      where id = nullif(p_payload->>'attempt_id', '')::uuid and user_id = m.user_id and partner_id = m.partner_id
+        and status = 'ready' and expires_at > now() for update;
+    if attempt.id is null then raise exception 'انتهت صلاحية نتيجة الربط. اضغط «ربط Meta» من جديد'; end if;
+    select a into asset from jsonb_array_elements(attempt.assets->'accounts') a
+      where a->>'account_id' = p_payload->>'account_id' and a->>'business_id' = p_payload->>'business_id';
+    if asset is null then raise exception 'اختر حسابًا من القائمة التي أثبتتها Meta'; end if;
+    state := naturecare_private.ads_partner_account_state(asset->>'access', (asset->>'account_status')::int, asset->>'billing');
+    begin
+      insert into naturecare_private.ads_partner_accounts as x(partner_id, connection_id, business_id, business_name,
+          account_id, name, currency, timezone_name, meta_status, disable_reason, access, billing, status, status_reason,
+          checked_at, check_ok, created_by, updated_by)
+        values (m.partner_id, attempt.connection_id, asset->>'business_id', asset->>'business_name', asset->>'account_id',
+          asset->>'name', asset->>'currency', asset->>'timezone_name', (asset->>'account_status')::int,
+          (asset->>'disable_reason')::int, asset->>'access', asset->>'billing', state.status, state.reason, now(),
+          state.ok, m.user_id, m.user_id)
+        on conflict (partner_id, account_id) do update set connection_id = excluded.connection_id,
+          business_id = excluded.business_id, business_name = excluded.business_name, name = excluded.name,
+          currency = excluded.currency, timezone_name = excluded.timezone_name, meta_status = excluded.meta_status,
+          disable_reason = excluded.disable_reason, access = excluded.access, billing = excluded.billing,
+          status = case when x.status = 'approved' and excluded.check_ok and x.currency = excluded.currency
+              and x.business_id = excluded.business_id then 'approved' else excluded.status end,
+          status_reason = excluded.status_reason, checked_at = now(), check_ok = excluded.check_ok,
+          updated_by = m.user_id, updated_at = now()
+        returning * into account;
+    exception when unique_violation then
+      raise exception 'هذا الحساب مرتبط بجهة أخرى لدى NatureCare. يحتاج تحريرًا صريحًا من المالك قبل ربطه هنا';
+    end;
+    insert into naturecare_private.ads_partner_account_events(account_ref, partner_id, kind, note, actor_id)
+      values (account.id, m.partner_id, 'linked', account.status, m.user_id);
+    return public.ads_partner_workspace();
+  end if;
+  raise exception 'إجراء غير معروف';
+end $$;
+
+revoke all on function naturecare_private.ads_partner_account_state(text, integer, text) from public, anon, authenticated, service_role;
+revoke all on function public.ads_partner_action(text, jsonb, uuid) from public, anon, service_role;
+grant execute on function public.ads_partner_action(text, jsonb, uuid) to authenticated;
+revoke all on function naturecare_private.ads_partner_actor(),
+  naturecare_private.ads_partner_account_json(naturecare_private.ads_partner_accounts)
+  from public, anon, authenticated, service_role;
+revoke all on function public.ads_partner_workspace() from public, anon, service_role;
+grant execute on function public.ads_partner_workspace() to authenticated;
+revoke all on function naturecare_private.ads_partner_member() from public, anon, authenticated, service_role;
+revoke all on function public.ads_partner_access() from public, anon, service_role;
+grant execute on function public.ads_partner_access() to authenticated;
+revoke all on function public.ads_partner_complete_setup() from public, anon, service_role;
+grant execute on function public.ads_partner_complete_setup() to authenticated;
+revoke all on function naturecare_private.ads_partner_setup_invite() from public, anon, authenticated, service_role;
+revoke all on function public.ads_partner_setup_access() from public, anon, service_role;
+grant execute on function public.ads_partner_setup_access() to authenticated;
+revoke all on function naturecare_private.ads_partner_email_conflict(text, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.ads_partner_invite_send(text), public.ads_partner_invite_sent(uuid, boolean, uuid)
+  from public, anon, authenticated;
+grant execute on function public.ads_partner_invite_send(text), public.ads_partner_invite_sent(uuid, boolean, uuid)
+  to service_role;
+revoke all on function naturecare_private.ads_partner_email_hint(text) from public, anon, authenticated, service_role;
+revoke all on function public.ads_partner_invite_open(text) from public, anon, authenticated;
+grant execute on function public.ads_partner_invite_open(text) to service_role;
+revoke all on function naturecare_private.ads_partner_token_hash(text), naturecare_private.ads_partner_require_owner(),
+  naturecare_private.ads_partner_invite_json(naturecare_private.ads_partner_invites)
+  from public, anon, authenticated, service_role;
+revoke all on function public.ads_partner_owner_workspace(), public.ads_partner_owner(text, jsonb, uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.ads_partner_owner_workspace(), public.ads_partner_owner(text, jsonb, uuid)
+  to authenticated;
+
+notify pgrst, 'reload schema';
+commit;
