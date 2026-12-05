@@ -63,8 +63,12 @@ function Filters({ filters, display, close, apply, countResults }: {
   );
 }
 
-export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false, here = true }: {
+export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false, here = true, initialCollection = "", initialQuery = "", initialFavorites = false }: {
   loading?: boolean;
+  /** Where the catalogue's entry sent her («عرض الكل», the banner, the search, the options): read once, when it opens. */
+  initialCollection?: string;
+  initialQuery?: string;
+  initialFavorites?: boolean;
   /** The catalogue is on screen, not under a sheet or another screen (its icons enter and answer only then). */
   here?: boolean;
   catalog: Catalog;
@@ -89,10 +93,10 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const styles = useStyles();
   const { width, height, fontScale } = useWindowDimensions();
   const scrollToolbar = width > height && width >= 500 && height < 470;
-  const [query, setQuery] = useState("");
-  const [collection, setCollection] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const [collection, setCollection] = useState(initialCollection);
   const search = useDeferredValue(query);
-  const [filters, setFilters] = useState(defaultFilters);
+  const [filters, setFilters] = useState(() => (initialFavorites ? { ...defaultFilters, onlyFavorites: true } : defaultFilters));
   const [choosing, setChoosing] = useState(false);
   const listRef = useRef<FlashListRef<Product[]>>(null);
   const columns = display.view === "list" || width < 340 || fontScale > 1.25 ? 1 : width >= 900 ? 4 : width >= 650 ? 3 : 2;

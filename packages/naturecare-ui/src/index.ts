@@ -92,3 +92,7 @@ export type { RangeSliderProps } from "./RangeSlider";
 // for consent, and one Page with its linked Instagram account saved by one confirmation.
 export { ChannelMark, ChannelPairCard, ConsentBridge } from "./ChannelLink";
 export type { Channel, ChannelState, ChannelIdentity, ConsentPhase } from "./ChannelLink";
+// The catalogue's entry (5 December 2026): one row of category circles and the banner over the products.
+export { CategoryCircles, circleTiming } from "./CategoryCircles";
+export type { CircleItem } from "./CategoryCircles";
+export { PromoBanner } from "./PromoBanner";

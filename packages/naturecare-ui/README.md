@@ -26,6 +26,11 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
   launch, a sending sheen, a drawn check on success and a shake on failure. Without dragging, a tap primes it and a
   second tap within three seconds sends (WCAG 2.5.7). One accessible button (activate action, Enter/Space on the web).
   `onConfirm` may return a promise: settling before sending started brings the thumb home quietly.
+- `CategoryCircles`: one row of round category pictures with their names under them, equal places so the row never
+  moves; choosing one dips its circle to 96% and back in 180ms, draws a ring in the focus colour and turns its name bold,
+  while the previous ring fades out. `action` items (the directory's «المزيد») never take the ring.
+- `PromoBanner`: the catalogue's wide banner: words and a small filled button on the right, the picture on the left over a
+  warm accent gradient with a glow and three rays; one button that opens what it shows, settling in once.
 - Haptics: components call `onHaptic(kind)` (`HapticKind`); each app plays it through its own feedback layer.
 - Pure rules, tested in `apps/marketer/tests`: `meter.ts`, `drum.ts`, `slide.ts`, `color.ts` (`withAlpha`).
 
