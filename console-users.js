@@ -130,8 +130,14 @@ export function userSheet(d,{loading=false,error=''}={}){
   actions=edit+button('المناطق','edit','captain-areas:'+d.id,'secondary','map-pin')+button('حساب شام كاش','edit','captain-shamcash:'+d.id,'secondary','wallet')+button('إعادة تعيين كلمة المرور','edit','captain-password:'+d.id,'secondary')+(Number(a.due)>0?button('استلام دفعة','edit','payment:'+d.id,'secondary','credit-card'):'');
  }else if(role==='marketer'){
   const t=d.team,o=d.orders||{};
+  const google=typeof d.google_linked==='boolean'
+    ?line('طريقة التسجيل',d.google_signup?'الموبايل مع خيار Google':'الموبايل وكلمة المرور')
+     +line('حساب Google',badge(d.google_linked?'مربوط':'غير مربوط',d.google_linked?'green':'gray'))
+     +(d.google_linked&&d.google_email?line('بريد Google',`<bdi dir="ltr">${E(d.google_email)}</bdi>`):'')
+    :'';
   facts=line('الموبايل',phone(d.phone))+line('الفريق',t?E(t.name)+' · <bdi>'+E(t.code)+'</bdi>':'بلا فريق')+line('المشرفة',t?E(t.supervisor)+(t.supervisor_phone?' · '+phone(t.supervisor_phone):''):'—')
    +line('مديرة المبيعات',E(t?.manager||'—'))+line('النائبة',E(t?.deputy||'—'))+line('المحافظة',E(d.province||'—'))+line('العضوية',E(STATES[d.status]||d.status))
+   +google
    +line('الرصيد',signed(d.balance))+line('قيد السحب',M(d.held||0))+line('الطلبات',`${N(o.total||0)} · مفتوحة ${N(o.open||0)} · مسلّمة ${N(o.delivered||0)} · مرتجعة ${N(o.returned||0)} · ملغاة ${N(o.cancelled||0)}`)
    +(d.requested_at?line('تاريخ الانضمام',date(d.requested_at)):'');
  }else{
