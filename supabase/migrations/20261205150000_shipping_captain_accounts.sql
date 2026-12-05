@@ -35,9 +35,10 @@ begin
     new.scope := coalesce((select case when o.fulfillment_type = 'shipping' then 'shipping' else 'delivery' end
       from public.orders o where o.id = new.order_id), 'delivery');
   elsif new.payment_id is not null then
-    -- A reversal after a delete no longer finds the payment: it follows the payment's first entry.
-    new.scope := coalesce((select p.scope from public.captain_payments p where p.id = new.payment_id),
-      (select e.scope from naturecare_private.custody_entries e where e.payment_id = new.payment_id order by e.seq limit 1), 'delivery');
+    -- A reversal follows the payment's first entry (the payment may be gone after a delete); the first entry follows
+    -- the payment.
+    new.scope := coalesce((select e.scope from naturecare_private.custody_entries e where e.payment_id = new.payment_id order by e.seq limit 1),
+      (select p.scope from public.captain_payments p where p.id = new.payment_id), 'delivery');
   else
     new.scope := 'delivery';
   end if;
@@ -47,6 +48,19 @@ revoke all on function naturecare_private.trg_custody_scope() from public, anon,
 create trigger nc_custody_scope before insert on naturecare_private.custody_entries
   for each row execute function naturecare_private.trg_custody_scope();
 create index custody_entries_captain_scope on naturecare_private.custody_entries (captain_id, scope);
+
+-- The balance a receipt was taken against never changes afterwards (the table stays writable by the administration):
+-- a receipt booked against the wrong balance is deleted and recorded again.
+create function naturecare_private.trg_payment_scope_kept() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.scope is distinct from old.scope then
+    raise exception 'الرصيد الذي استُلمت عليه الدفعة لا يتغيّر؛ احذفها وسجّلها على الرصيد الآخر'; end if;
+  return new;
+end $$;
+revoke all on function naturecare_private.trg_payment_scope_kept() from public, anon, authenticated;
+create trigger nc_payment_scope_kept before update on public.captain_payments
+  for each row execute function naturecare_private.trg_payment_scope_kept();
 
 -- Orders and the administration's receipts carry their balance; what he spends from his cash otherwise (a pickup he
 -- pays out, cash handed to another captain, a deposit, a fee) belongs to neither. So the shipping balance is what the

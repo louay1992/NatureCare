@@ -278,5 +278,11 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    assert.deepEqual([!!v.voided_at,v.void_reason],[true,'سجلتها مرتين']);
    await assert.rejects(one('select captain_void_carrier_payment($1,$2)',[pay.id,'سبب آخر']),/أُلغيت/);
   });
+
+  await t.test('the balance a receipt was taken against stays as it was',async()=>{
+   await as('admin');
+   await assert.rejects(db.query("update captain_payments set scope='delivery' where id=$1",[id(200)]),/الرصيد/);
+   assert.equal((await raw('select scope from captain_payments where id=$1',[id(200)]))[0].scope,'shipping');
+  });
  }finally{await db.close();}
 });
