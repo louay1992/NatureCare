@@ -1446,7 +1446,7 @@ begin
       and round(abs(v_difference), naturecare_private.ads_currency_digits(t.result->>'meta_currency')) > 0
       and char_length(coalesce(v_reason, '')) < 3 then
       raise exception 'مصروف التقرير % يختلف عن الفاتورة %: اكتب سبب الاختلاف قبل الاعتماد',
-        t.report_spend, t.result->>'spend_before_tax';
+        trim_scale(t.report_spend), trim_scale((t.result->>'spend_before_tax')::numeric);
     end if;
     if char_length(v_reason) > 300 then raise exception 'سبب الاختلاف: 300 حرف على الأكثر'; end if;
     update naturecare_private.ads_partner_statements set status = 'approved', approved_by = actor, approved_at = now(),
@@ -1491,7 +1491,7 @@ begin
     select coalesce(sum(case kind when 'payment' then e.amount else -e.amount end), 0) into v_net_paid
       from naturecare_private.ads_partner_ledger e where e.statement_id = t.id and e.kind in ('payment', 'refund');
     if v_amount > v_net_paid then
-      raise exception 'المبلغ المردود أكبر من صافي ما دُفع على هذا الكشف (% %)', v_net_paid, t.currency;
+      raise exception 'المبلغ المردود أكبر من صافي ما دُفع على هذا الكشف (% %)', trim_scale(v_net_paid), t.currency;
     end if;
   end if;
   begin

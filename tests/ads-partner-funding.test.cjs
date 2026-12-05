@@ -653,3 +653,152 @@ test('an actual statement from a stopped agency campaign is approved into an inv
     assert.deepEqual(over.balances.map(b => [b.partner_name, b.currency, Number(b.remaining)]), [['وكالة الضياء', 'USD', -10]]);
   } finally { await p.db.close(); }
 });
+
+test('a report that differs from the invoice needs a stated reason, an agency invoice shared by two campaigns needs handling, and a reversal keeps the approved invoice auditable', async () => {
+  const p = await partners('precon');
+  try {
+    const { m, campaign } = await agencyCampaign(p, 'precon');
+    await p.raw("insert into naturecare_private.ads_reports(campaign_id, spent, provider_spent, provider_currency, note, actor_id) values ($1, 1, 95, 'USD', 'تقرير Meta', $2)",
+      [campaign.id, p.who('admin').uid]);
+    const invoice = { campaign_id: campaign.id, terms: actualTerms, meta_invoice_ref: 'META-INV-2001', partner_invoice_ref: 'DIAA-2026-90' };
+    const draft = (await settle(p, 'save_actual', invoice)).statements.find(x => x.kind === 'actual');
+    assert.deepEqual([Number(draft.report_spend), Number(draft.discrepancy)], [95, 5]);
+    await assert.rejects(settle(p, 'approve', { statement_id: draft.id }), /مصروف التقرير 95 يختلف عن الفاتورة 100: اكتب سبب الاختلاف قبل الاعتماد/);
+    const reason = 'رصيد ترويجي من Meta لم يظهر في التقرير';
+    const approved = statementOf(await settle(p, 'approve', { statement_id: draft.id, discrepancy_reason: reason }), draft.id);
+    assert.deepEqual([approved.status, approved.discrepancy_reason], ['approved', reason]);
+
+    const second = await m.send();
+    await p.raw("update naturecare_private.ads_campaigns set status = 'stopped' where id = $1", [second.id]);
+    const shared = (await settle(p, 'save_actual', { ...invoice, campaign_id: second.id, partner_invoice_ref: 'diaa-2026-90' }))
+      .statements.find(x => x.campaign_id === second.id);
+    assert.equal(shared.needs_handling, true);
+    await assert.rejects(settle(p, 'approve', { statement_id: shared.id }), /مسجّلة لحملة أخرى\. تحتاج توزيعًا موثّقًا على الحملات قبل الاعتماد/);
+    await assert.rejects(settle(p, 'save_actual', invoice), /لهذه الحملة كشف معتمد\. اعكسه بسبب موثّق/);
+
+    await settle(p, 'payment', { statement_id: draft.id, amount: '50', reference: 'TRF-9' });
+    await assert.rejects(settle(p, 'reverse', { statement_id: draft.id, reason: ' ' }), /اكتب سبب العكس/);
+    const after = await settle(p, 'reverse', { statement_id: draft.id, reason: 'أصدرت الوكالة فاتورة مصحّحة' });
+    const reversed = statementOf(after, draft.id);
+    assert.deepEqual([reversed.status, Number(reversed.due), Number(reversed.remaining), reversed.balance_state,
+      reversed.entries.map(e => [e.kind, Number(e.amount)])],
+      ['reversed', 106, -50, 'credit_to_naturecare', [['invoice', 106], ['payment', 50], ['reversal', 106]]]);
+    assert.equal(statementOf(after, shared.id).needs_handling, false);
+    await assert.rejects(settle(p, 'payment', { statement_id: draft.id, amount: '1', reference: 'TRF-10' }), /على كشف معتمد فقط/);
+
+    const corrected = (await settle(p, 'save_actual', { ...invoice, partner_invoice_ref: 'DIAA-2026-90-R', terms: { ...actualTerms, spend: '95' } }))
+      .statements.find(x => x.campaign_id === campaign.id && x.status === 'draft');
+    assert.deepEqual([Number(corrected.due), Number(corrected.discrepancy)], [100.5, 0]);
+    const settled = await settle(p, 'approve', { statement_id: corrected.id });
+    assert.deepEqual(settled.balances.map(b => [b.currency, Number(b.invoiced), Number(b.net_paid), Number(b.remaining)]), [['USD', 100.5, 50, 50.5]]);
+  } finally { await p.db.close(); }
+});
+
+test('a resent request records nothing twice, a second session cannot reuse a transfer reference, and refunds stay within what was paid', async () => {
+  const p = await partners('ponce');
+  try {
+    const { campaign } = await agencyCampaign(p, 'ponce');
+    const accountant = await p.person('ponce-finance@test');
+    await p.raw("insert into public.admins(email, auth_user_id, perms) values($1,$2,'{ads_finance}')", [accountant.email, accountant.uid]);
+    const invoice = { campaign_id: campaign.id, terms: actualTerms, meta_invoice_ref: 'META-INV-3001', partner_invoice_ref: 'DIAA-2026-95' };
+    const draft = (await settle(p, 'save_actual', invoice, p.key(), accountant)).statements.find(x => x.kind === 'actual');
+    assert.equal(draft.created_by_email, accountant.email);
+    await assert.rejects(settle(p, 'payment', { statement_id: draft.id, amount: '10', reference: 'TRF-0' }), /تُسجَّل الدفعات على كشف معتمد فقط/);
+    const approval = p.key();
+    await settle(p, 'approve', { statement_id: draft.id }, approval, accountant);
+    await settle(p, 'approve', { statement_id: draft.id }, approval, accountant);
+    await assert.rejects(settle(p, 'approve', { statement_id: draft.id }), /يُعتمد الكشف وهو مسودة فقط/);
+    const transfer = p.key(), payment = { statement_id: draft.id, amount: '٤٠٫٥٠', reference: 'TRF-77' };
+    await settle(p, 'payment', payment, transfer, accountant);
+    await settle(p, 'payment', payment, transfer, accountant);
+    await assert.rejects(settle(p, 'payment', { ...payment, amount: '41' }, transfer, accountant), /معرّف العملية مستخدم بطلب مختلف/);
+    await assert.rejects(settle(p, 'payment', payment), /المرجع TRF-77 مسجّل لهذه الجهة من قبل/);
+    await assert.rejects(settle(p, 'payment', { ...payment, reference: ' trf-77' }), /مسجّل لهذه الجهة من قبل/);
+    assert.deepEqual(await p.raw("select kind, count(*)::int n from naturecare_private.ads_partner_ledger group by kind order by kind"),
+      [{ kind: 'invoice', n: 1 }, { kind: 'payment', n: 1 }]);
+    await assert.rejects(settle(p, 'payment', { ...payment, reference: 'TRF-78', amount: '1.005' }), /منازل عشرية على الأكثر لعملة USD/);
+    await assert.rejects(settle(p, 'payment', { ...payment, reference: 'TRF-78', amount: '0' }), /أدخل مبلغًا أكبر من صفر/);
+    await assert.rejects(settle(p, 'payment', { statement_id: draft.id, amount: '5' }), /أدخل مرجع الدفعة/);
+    await assert.rejects(settle(p, 'refund', { statement_id: draft.id, amount: '40.51', reference: 'RFD-9' }), /المبلغ المردود أكبر من صافي ما دُفع على هذا الكشف \(40\.5 USD\)/);
+    await assert.rejects(settle(p, 'approve', { statement_id: draft.id }, null), /معرّف العملية مطلوب/);
+    const doc = await p.call('admin', "select ads_partner_settlement_workspace('{}'::jsonb)");
+    assert.deepEqual([Number(statementOf(doc, draft.id).remaining), statementOf(doc, draft.id).entries.map(e => e.actor_email)],
+      [65.5, [accountant.email, accountant.email]]);
+  } finally { await p.db.close(); }
+});
+
+test('settlement is for the owner and the accountant only, takes the agency from the campaign, and the finance view filters statements and lists campaigns awaiting one', async () => {
+  const p = await partners('pfilter');
+  try {
+    const { m, account, rep, campaign } = await agencyCampaign(p, 'pfilter');
+    const view = filters => p.call('admin', 'select ads_partner_settlement_workspace($1::jsonb)', [JSON.stringify(filters)]);
+    assert.deepEqual((await view({})).eligible.map(c => [c.campaign_id, c.partner_name, c.account_id, c.meta_currency]),
+      [[campaign.id, 'وكالة الضياء', '990000000001', 'USD']]);
+    const operator = await p.person('pfilter-ops@test');
+    await p.raw("insert into public.admins(email, auth_user_id, perms) values($1,$2,'{ads_operations}')", [operator.email, operator.uid]);
+    for (const user of [operator, rep]) {
+      await assert.rejects(p.by(user, "select ads_partner_settlement_workspace('{}'::jsonb)"), /للمالك ومحاسب NatureCare/);
+      await assert.rejects(settle(p, 'save_estimate', { scenario: 'تجربة', terms: example }, p.key(), user), /للمالك ومحاسب NatureCare/);
+    }
+    const invoice = { campaign_id: campaign.id, terms: actualTerms, meta_invoice_ref: 'META-INV-4001', partner_invoice_ref: 'DIAA-2026-99' };
+    await assert.rejects(settle(p, 'save_actual', { ...invoice, terms: { ...actualTerms, meta_currency: 'EUR' } }), /عملة Meta لهذه الحملة هي USD/);
+    await assert.rejects(settle(p, 'save_actual', { ...invoice, partner_invoice_ref: ' ' }), /أدخل مرجع فاتورة الوسيط/);
+    await assert.rejects(settle(p, 'save_actual', { ...invoice, meta_invoice_ref: '' }), /أدخل مرجع فاتورة Meta أو دليلها/);
+    const running = await m.send();
+    await assert.rejects(settle(p, 'save_actual', { ...invoice, campaign_id: running.id }), /بعد توقفها أو انتهائها فقط/);
+    await settle(p, 'save_estimate', { scenario: 'حملة العيد', terms: example });
+    const saved = await settle(p, 'save_actual', { ...invoice, partner_id: 'b1b1b1b1-0000-4000-8000-000000000001', account_id: '990000000002' });
+    const actual = saved.statements.find(x => x.kind === 'actual');
+    assert.deepEqual([actual.partner_id, actual.account_id, actual.partner_account, saved.eligible], [account.partner_id, '990000000001', account.id, []]);
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Damascus' });
+    const count = async filters => (await view(filters)).statements.length;
+    assert.deepEqual([await count({}), await count({ kind: 'actual' }), await count({ partner_id: account.partner_id }),
+      await count({ campaign_id: campaign.id }), await count({ account_id: '990000000002' }), await count({ status: 'draft' }),
+      await count({ status: 'approved' }), await count({ from: today, to: today }), await count({ to: '2026-01-01' }),
+      await count({ q: 'diaa-2026' }), await count({ q: 'العيد' })], [2, 1, 1, 1, 0, 1, 0, 2, 0, 1, 1]);
+    await assert.rejects(view({ from: 'غدًا' }), /الفترة: اكتب التاريخ بالصيغة/);
+    const discarded = await settle(p, 'discard', { statement_id: actual.id });
+    assert.deepEqual(discarded.eligible.map(c => c.campaign_id), [campaign.id]);
+  } finally { await p.db.close(); }
+});
+
+test('two agencies keep separate statements and balances, each campaign keeps its agency after the switch, and member wallets stay untouched', async () => {
+  const p = await partners('pbooks');
+  try {
+    const m = await marketing(p);
+    const diaa = await approvedAccount(p, 'pbooks-a', { partner_name: 'وكالة الضياء' }, 'rep@diaa.example', 'a'.repeat(64));
+    await p.owner('set_execution', { account: diaa.account.id, expected_version: 1 });
+    const first = await m.send();
+    const noor = await representative(p, 'pbooks-b', { partner_name: 'وكالة النور' }, 'rep@noor.example');
+    const noorAssets = { businesses: [{ id: '880000000002', name: 'Noor Business' }], accounts: [{ ...metaAssets.accounts[0],
+      business_id: '880000000002', business_name: 'Noor Business', account_id: '990000000003', name: 'Noor Main' }] };
+    const { attempt_id } = await p.service('select ads_partner_connect_begin($1,$2,$3,$4)', [noor.uid, hash('b'.repeat(64)), origin, 'production']);
+    await p.service('select ads_partner_connect_claim($1)', [hash('b'.repeat(64))]);
+    await p.service('select ads_partner_connect_finish($1,$2,$3::jsonb,$4::jsonb)', [attempt_id, 'ready', JSON.stringify(noorAssets), JSON.stringify(grant)]);
+    const noorAccount = (await pick(p, noor, attempt_id, '990000000003', '880000000002')).accounts[0];
+    await p.owner('account_approve', { account: noorAccount.id });
+    await p.owner('set_execution', { account: noorAccount.id, expected_version: 2 });
+    const second = await m.send();
+    await p.raw("update naturecare_private.ads_campaigns set status = 'stopped' where id = any($1::uuid[])", [[first.id, second.id]]);
+    const books = async () => JSON.stringify([await p.raw('select user_id, kind, amount, ref_id from naturecare_private.ledger_entries order by id'),
+      await p.balance('Mira'), (await p.call('Mira', 'select ads_member_workspace()')).wallet]);
+    const before = await books();
+    const eligible = (await p.call('admin', "select ads_partner_settlement_workspace('{}'::jsonb)")).eligible;
+    assert.deepEqual(eligible.map(c => [c.campaign_id, c.partner_name, c.account_id]).sort((a, b) => a[2].localeCompare(b[2])),
+      [[first.id, 'وكالة الضياء', '990000000001'], [second.id, 'وكالة النور', '990000000003']]);
+    const draftOf = async (campaign, ref) => (await settle(p, 'save_actual', { campaign_id: campaign.id, terms: actualTerms,
+      meta_invoice_ref: 'META-INV-5001', partner_invoice_ref: ref })).statements.find(x => x.campaign_id === campaign.id);
+    const a = await draftOf(first, 'INV-1'), b = await draftOf(second, 'INV-1');
+    assert.deepEqual([a.partner_id, b.partner_id, a.needs_handling, b.needs_handling], [diaa.rep.partner_id, noor.partner_id, false, false]);
+    await settle(p, 'approve', { statement_id: a.id });
+    await settle(p, 'approve', { statement_id: b.id });
+    await settle(p, 'payment', { statement_id: a.id, amount: '40', reference: 'TRF-1' });
+    const doc = await settle(p, 'payment', { statement_id: b.id, amount: '106', reference: 'TRF-1' });
+    assert.deepEqual(doc.balances.map(x => [x.partner_name, x.currency, Number(x.remaining), x.balance_state]),
+      [['وكالة الضياء', 'USD', 66, 'due_to_partner'], ['وكالة النور', 'USD', 0, 'settled']]);
+    const onlyNoor = await p.call('admin', 'select ads_partner_settlement_workspace($1::jsonb)', [JSON.stringify({ partner_id: noor.partner_id })]);
+    assert.deepEqual([onlyNoor.statements.map(x => x.id), onlyNoor.balances.map(x => x.partner_name)], [[b.id], ['وكالة النور']]);
+    for (const rep of [diaa.rep, noor]) await assert.rejects(p.by(rep, "select ads_partner_settlement_workspace('{}'::jsonb)"), /للمالك ومحاسب NatureCare/);
+    assert.equal(await books(), before);
+  } finally { await p.db.close(); }
+});
