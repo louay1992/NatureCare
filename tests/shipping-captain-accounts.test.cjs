@@ -271,5 +271,12 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    assert.equal(row.state,'returning');
    assert.equal((await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({state:'in_flight'})])).total,0);
   });
+
+  await t.test('voiding again after a lost reply returns the voided payment',async()=>{
+   await as('cap1');
+   const v=await one('select captain_void_carrier_payment($1,$2)',[pay.id,'سجلتها مرتين']);
+   assert.deepEqual([!!v.voided_at,v.void_reason],[true,'سجلتها مرتين']);
+   await assert.rejects(one('select captain_void_carrier_payment($1,$2)',[pay.id,'سبب آخر']),/أُلغيت/);
+  });
  }finally{await db.close();}
 });

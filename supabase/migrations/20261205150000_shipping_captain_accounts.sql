@@ -449,6 +449,8 @@ begin
   if me is null then raise exception 'غير مسموح'; end if;
   select * into p from public.captain_carrier_payments where id = p_id and captain_id = me for update;
   if p.id is null then raise exception 'الدفعة غير موجودة'; end if;
+  -- The same void again (a reply that never arrived) answers with the voided payment.
+  if p.voided_at is not null and p.void_reason = r then return naturecare_private.carrier_payment_json(p_id); end if;
   if p.voided_at is not null then raise exception 'الدفعة أُلغيت من قبل'; end if;
   if r is null then raise exception 'اكتب سبب إلغاء الدفعة'; end if;
   if length(r) > 300 then raise exception 'السبب أطول من 300 حرف'; end if;
