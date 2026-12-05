@@ -263,6 +263,11 @@ begin
       from naturecare_private.ads_execution_history h), '[]'),
     'accounts', coalesce((select jsonb_agg(naturecare_private.ads_partner_account_json(a) || jsonb_build_object(
         'partner_name', p.name, 'updated_by_email', (select lower(u.email) from auth.users u where u.id = a.updated_by),
+        'open_campaigns', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'status', c.status,
+            'updated_at', c.updated_at) order by c.updated_at desc)
+          from naturecare_private.ads_campaigns c join naturecare_private.ads_quotes q on q.id = c.accepted_quote_id
+          where q.funding_partner_account = a.id
+            and c.status not in ('draft', 'settled', 'cancelled', 'rejected')), '[]'),
         'events', coalesce((select jsonb_agg(jsonb_build_object('kind', e.kind, 'note', e.note, 'created_at', e.created_at,
           'actor_email', (select lower(u.email) from auth.users u where u.id = e.actor_id)) order by e.created_at desc)
           from naturecare_private.ads_partner_account_events e where e.account_ref = a.id), '[]'))
@@ -373,6 +378,9 @@ begin
     if nullif(p_payload->>'account', '') is not null then
       select * into account from naturecare_private.ads_partner_accounts where id = (p_payload->>'account')::uuid for share;
       if account.id is null or account.status <> 'approved' then raise exception 'اعتمد جاهزية الحساب قبل تعيينه للتنفيذ'; end if;
+      if account.simulated and not config.simulation then
+        raise exception 'هذا حساب محاكاة لا ينفّذ إعلانات حقيقية. فعّل المحاكاة في المعاينة أو اختر حسابًا حقيقيًا';
+      end if;
       if not account.check_ok or account.checked_at < now() - interval '15 minutes' or account.access <> 'advertise'
         or account.meta_status is distinct from 1 then
         raise exception 'التبديل يحتاج تحققًا حديثًا ناجحًا من Meta. أعد التحقق من الحساب ثم بدّل';
@@ -711,7 +719,7 @@ create function public.ads_partner_action(p_action text, p_payload jsonb default
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare m naturecare_private.ads_partner_members := naturecare_private.ads_partner_actor();
   attempt naturecare_private.ads_partner_connect_attempts; asset jsonb; state record;
-  account naturecare_private.ads_partner_accounts;
+  account naturecare_private.ads_partner_accounts; scenario text; base text; connection uuid;
 begin
   if p_request_id is null then raise exception 'معرّف العملية مطلوب'; end if;
   if not naturecare_private.ads_request_once(m.user_id, p_request_id, 'partner:' || p_action, null, p_payload) then
@@ -729,18 +737,19 @@ begin
     begin
       insert into naturecare_private.ads_partner_accounts as x(partner_id, connection_id, business_id, business_name,
           account_id, name, currency, timezone_name, meta_status, disable_reason, access, billing, status, status_reason,
-          checked_at, check_ok, created_by, updated_by)
+          checked_at, check_ok, simulated, created_by, updated_by)
         values (m.partner_id, attempt.connection_id, asset->>'business_id', asset->>'business_name', asset->>'account_id',
           asset->>'name', asset->>'currency', asset->>'timezone_name', (asset->>'account_status')::int,
           (asset->>'disable_reason')::int, asset->>'access', asset->>'billing', state.status, state.reason, now(),
-          state.ok, m.user_id, m.user_id)
+          state.ok, exists (select 1 from naturecare_private.ads_partner_connections c where c.id = attempt.connection_id
+            and c.token_type = 'simulated'), m.user_id, m.user_id)
         on conflict (partner_id, account_id) do update set connection_id = excluded.connection_id,
           business_id = excluded.business_id, business_name = excluded.business_name, name = excluded.name,
           currency = excluded.currency, timezone_name = excluded.timezone_name, meta_status = excluded.meta_status,
           disable_reason = excluded.disable_reason, access = excluded.access, billing = excluded.billing,
           status = case when x.status = 'approved' and excluded.check_ok and x.currency = excluded.currency
               and x.business_id = excluded.business_id then 'approved' else excluded.status end,
-          status_reason = excluded.status_reason, checked_at = now(), check_ok = excluded.check_ok,
+          status_reason = excluded.status_reason, checked_at = now(), check_ok = excluded.check_ok, simulated = excluded.simulated,
           updated_by = m.user_id, updated_at = now()
         returning * into account;
     exception when unique_violation then
@@ -748,6 +757,40 @@ begin
     end;
     insert into naturecare_private.ads_partner_account_events(account_ref, partner_id, kind, note, actor_id)
       values (account.id, m.partner_id, 'linked', account.status, m.user_id);
+    return public.ads_partner_workspace();
+  end if;
+  if p_action = 'simulate_connect' then
+    -- Preview only: the outcomes of Meta's official login without Meta, with accounts marked simulated.
+    if not coalesce((select x.simulation from naturecare_private.ads_settings x where x.id), false) then
+      raise exception 'المحاكاة غير مفعّلة في هذه البيئة';
+    end if;
+    scenario := p_payload->>'scenario';
+    if scenario is null or scenario not in ('ready', 'denied', 'missing_permission', 'no_assets', 'disabled') then
+      raise exception 'حالة المحاكاة غير معروفة';
+    end if;
+    base := lpad((abs(hashtext(m.partner_id::text)) % 1000000000)::text, 9, '0');
+    update naturecare_private.ads_partner_connect_attempts set status = 'expired', finished_at = now()
+      where user_id = m.user_id and status in ('pending', 'exchanging', 'ready');
+    if scenario in ('ready', 'no_assets', 'disabled') then
+      insert into naturecare_private.ads_partner_connections(partner_id, token_type, scopes, connected_by)
+        values (m.partner_id, 'simulated', '{ads_management,ads_read,business_management}', m.user_id) returning id into connection;
+    end if;
+    insert into naturecare_private.ads_partner_connect_attempts(partner_id, user_id, state_hash, environment, return_origin,
+        status, outcome, assets, connection_id, finished_at, expires_at)
+      values (m.partner_id, m.user_id, md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text), 'preview',
+        'https://simulation.invalid', case scenario when 'denied' then 'cancelled' when 'missing_permission' then 'failed' else 'ready' end,
+        case when scenario in ('denied', 'missing_permission') then scenario end,
+        case when scenario in ('denied', 'missing_permission') then '{}'::jsonb else jsonb_build_object(
+          'businesses', jsonb_build_array(jsonb_build_object('id', '81' || base, 'name', 'حافظة ' || (select x.name from naturecare_private.ads_partners x where x.id = m.partner_id))),
+          'accounts', case when scenario = 'no_assets' then '[]'::jsonb else jsonb_build_array(
+            jsonb_build_object('business_id', '81' || base, 'business_name', 'حافظة ' || (select x.name from naturecare_private.ads_partners x where x.id = m.partner_id),
+              'account_id', '82' || base || '1', 'name', 'حساب الإعلانات الرئيسي', 'currency', 'USD', 'timezone_name', 'Asia/Damascus',
+              'account_status', case when scenario = 'disabled' then 2 else 1 end, 'disable_reason', case when scenario = 'disabled' then 3 else 0 end,
+              'access', 'advertise', 'billing', 'ready'),
+            jsonb_build_object('business_id', '81' || base, 'business_name', 'حافظة ' || (select x.name from naturecare_private.ads_partners x where x.id = m.partner_id),
+              'account_id', '82' || base || '2', 'name', 'حساب التقارير', 'currency', 'USD', 'timezone_name', 'Asia/Damascus',
+              'account_status', 1, 'disable_reason', 0, 'access', 'read_only', 'billing', 'unknown')) end) end,
+        connection, now(), now() + interval '30 minutes');
     return public.ads_partner_workspace();
   end if;
   raise exception 'إجراء غير معروف';
@@ -814,6 +857,39 @@ begin
   return secret;
 end $$;
 
+-- Who may ask the edge function to re-check an account: the owner, or an active representative of its own agency.
+create function public.ads_partner_check_target(p_account uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare account naturecare_private.ads_partner_accounts; m naturecare_private.ads_partner_members;
+begin
+  select * into account from naturecare_private.ads_partner_accounts where id = p_account;
+  if not coalesce(naturecare_private.ads_can_configure(), false) then
+    m := naturecare_private.ads_partner_actor();
+    if account.partner_id is distinct from m.partner_id then account := null; end if;
+  end if;
+  if account.id is null or account.status in ('rejected', 'revoked') then raise exception 'الحساب غير متاح'; end if;
+  return jsonb_build_object('account_ref', account.id, 'account_id', account.account_id, 'business_id', account.business_id,
+    'currency', account.currency, 'simulated', account.simulated);
+end $$;
+
+-- Preview only: a simulated account re-checks against its own simulated facts, never Meta.
+create function public.ads_partner_simulated_check(p_account uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare a naturecare_private.ads_partner_accounts;
+begin
+  select * into a from naturecare_private.ads_partner_accounts where id = p_account and simulated;
+  if a.id is null or not coalesce((select x.simulation from naturecare_private.ads_settings x where x.id), false) then
+    return false;
+  end if;
+  return public.ads_partner_store_check(a.id, jsonb_build_object('account_status', a.meta_status,
+    'disable_reason', a.disable_reason, 'access', a.access, 'billing', a.billing, 'currency', a.currency,
+    'business_id', a.business_id, 'name', a.name, 'timezone_name', a.timezone_name));
+end $$;
+
+revoke all on function public.ads_partner_simulated_check(uuid) from public, anon, authenticated;
+grant execute on function public.ads_partner_simulated_check(uuid) to service_role;
+revoke all on function public.ads_partner_check_target(uuid) from public, anon, service_role;
+grant execute on function public.ads_partner_check_target(uuid) to authenticated;
 revoke all on function public.ads_partner_store_check(uuid, jsonb), public.ads_partner_account_secret(uuid)
   from public, anon, authenticated;
 grant execute on function public.ads_partner_store_check(uuid, jsonb), public.ads_partner_account_secret(uuid) to service_role;
@@ -855,10 +931,11 @@ language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'available', s.fx_rate is not null and case
       when s.execution_partner_account is not null then pa.status = 'approved' and pp.status = 'active'
-        and pa.currency = s.provider_currency
+        and pa.currency = s.provider_currency and (not pa.simulated or s.simulation)
       else a.account_id is null or (a.status = 'verified' and a.currency = s.provider_currency) end,
     'reason', case when s.fx_rate is null then 'لم تحدد الإدارة سعر الصرف بعد'
-      when s.execution_partner_account is not null and (pa.status <> 'approved' or pp.status <> 'active')
+      when s.execution_partner_account is not null and (pa.status <> 'approved' or pp.status <> 'active'
+          or (pa.simulated and not s.simulation))
         then 'حساب الوسيط المعتمد للتنفيذ بحاجة إلى مراجعة قبل عروض جديدة'
       when s.execution_partner_account is not null and pa.currency <> s.provider_currency
         then 'عملة التسعير لا تطابق حساب الوسيط المعتمد للتنفيذ'
@@ -927,8 +1004,8 @@ begin
   new.execution_version := config.execution_version;
   if config.execution_partner_account is not null then
     select * into account from naturecare_private.ads_partner_accounts a where a.id = config.execution_partner_account for share;
-    if account.status is distinct from 'approved' or not exists (select 1 from naturecare_private.ads_partners x
-        where x.id = account.partner_id and x.status = 'active') then
+    if account.status is distinct from 'approved' or (account.simulated and not config.simulation)
+        or not exists (select 1 from naturecare_private.ads_partners x where x.id = account.partner_id and x.status = 'active') then
       raise exception 'حساب الوسيط المعتمد للتنفيذ بحاجة إلى مراجعة قبل عروض جديدة';
     end if;
     if expected_id is not null and nullif(expected_id, 'none') is distinct from account.account_id then
@@ -961,6 +1038,26 @@ begin
     raise exception 'عملة العرض يجب أن تطابق عملة الحساب الإعلاني الرئيسي';
   end if;
   return new;
+end $$;
+
+-- Launch verification runs on the account the quote pinned; for an agency account the edge function uses its grant.
+create or replace function public.ads_account_campaign_target(p_campaign uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare target jsonb;
+begin
+  if public.current_business_auth_id() is null or not coalesce(naturecare_private.ads_can_operate(), false) then
+    raise exception 'يتطلب صلاحية تشغيل الإعلانات';
+  end if;
+  select jsonb_build_object('quote_id', q.id, 'account_id', q.meta_ad_account_id,
+    'platform', p.platform, 'identity_id', q.meta_identity_id, 'meta_campaign_id', c.meta_campaign_id,
+    'partner_account', q.funding_partner_account)
+    into target
+    from naturecare_private.ads_campaigns c
+    join naturecare_private.ads_quotes q on q.id = c.accepted_quote_id
+    join naturecare_private.ads_pages p on p.id = c.page_id
+    where c.id = p_campaign and c.submitted_at is not null;
+  if target is null then raise exception 'لا يوجد عرض مقبول لهذه الحملة'; end if;
+  return target;
 end $$;
 
 revoke all on function naturecare_private.ads_pricing_json(), naturecare_private.ads_pin_quote_account(),

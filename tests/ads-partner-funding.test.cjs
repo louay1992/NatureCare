@@ -439,3 +439,87 @@ test('quotes pin the funding agency, its business, ad account, Meta currency and
     assert.equal(later.find(x => x.id === internal.id).quote.funding_partner_id, null);
   } finally { await p.db.close(); }
 });
+
+test('when the execution account loses Meta access, new quotes stop with the reason and the owner sees the open campaigns on it', async () => {
+  const p = await partners('plost');
+  try {
+    const m = await marketing(p);
+    const { account } = await approvedAccount(p, 'plost');
+    await p.owner('set_execution', { account: account.id, expected_version: 1 });
+    const funded = await m.send();
+    await p.service('select ads_partner_store_check($1,$2::jsonb)', [account.id, JSON.stringify({ error: 'grant_invalid' })]);
+    const price = await m.price().catch(error => error);
+    assert.match(price.message, /حساب الوسيط المعتمد للتنفيذ بحاجة إلى مراجعة/);
+    const listed = (await p.ownerWorkspace()).accounts.find(a => a.id === account.id);
+    assert.equal(listed.status, 'needs_reverify');
+    assert.deepEqual(listed.open_campaigns.map(c => [c.id, c.status]), [[funded.id, 'funded']]);
+    assert.equal((await p.ownerWorkspace()).execution.partner_account, account.id);
+  } finally { await p.db.close(); }
+});
+
+test('a re-check of an account is open to the owner and to that agency\'s own representative only', async () => {
+  const p = await partners('ptarget');
+  try {
+    const a = await representative(p, 'ptarget', { partner_name: 'وكالة الضياء' }, 'rep@diaa.example');
+    const b = await representative(p, 'ptarget', { partner_name: 'وكالة النور' }, 'rep@noor.example');
+    const account = (await pick(p, a, await connected(p, a), '990000000001')).accounts[0];
+    const target = await p.by(a, 'select ads_partner_check_target($1)', [account.id]);
+    assert.deepEqual([target.account_ref, target.account_id, target.business_id], [account.id, '990000000001', '880000000001']);
+    assert.equal((await p.call('admin', 'select ads_partner_check_target($1)', [account.id])).account_id, '990000000001');
+    await assert.rejects(p.by(b, 'select ads_partner_check_target($1)', [account.id]), /الحساب غير متاح/);
+    await p.owner('suspend_member', { user_id: a.uid });
+    await assert.rejects(p.by(a, 'select ads_partner_check_target($1)', [account.id]), /عُلّق دخولك/);
+  } finally { await p.db.close(); }
+});
+
+const simulate = (p, rep, scenario) =>
+  p.by(rep, "select ads_partner_action('simulate_connect',$1::jsonb,$2)", [JSON.stringify({ scenario }), p.key()]);
+
+test('the preview simulates Meta consent, refusal and missing permission, and a simulated account never executes once simulation is off', async () => {
+  const p = await partners('psim');
+  try {
+    const rep = await representative(p, 'psim');
+    await assert.rejects(simulate(p, rep, 'ready'), /المحاكاة غير مفعّلة/);
+    await p.call('admin', 'select ads_admin_action($1,$2,$3::jsonb,$4)', ['update_settings', null, JSON.stringify(pricing), p.key()]);
+    assert.deepEqual([(await simulate(p, rep, 'denied')).attempt.status, (await simulate(p, rep, 'denied')).attempt.outcome], ['cancelled', 'denied']);
+    assert.equal((await simulate(p, rep, 'missing_permission')).attempt.outcome, 'missing_permission');
+    await assert.rejects(simulate(p, rep, 'bogus'), /حالة المحاكاة غير معروفة/);
+    const ready = await simulate(p, rep, 'ready');
+    const chosen = (await pick(p, rep, ready.attempt.id, ready.attempt.assets.accounts[0].account_id,
+      ready.attempt.assets.accounts[0].business_id)).accounts[0];
+    assert.deepEqual([chosen.status, chosen.simulated], ['pending_review', true]);
+    await p.owner('account_approve', { account: chosen.id });
+    await p.call('admin', 'select ads_admin_action($1,$2,$3::jsonb,$4)', ['update_settings', null, JSON.stringify({ simulation: false }), p.key()]);
+    await assert.rejects(p.owner('set_execution', { account: chosen.id, expected_version: 1 }), /حساب محاكاة/);
+  } finally { await p.db.close(); }
+});
+
+test('a simulated account re-checks on the server from its own simulated facts, only while simulation is on', async () => {
+  const p = await partners('psimcheck');
+  try {
+    const rep = await representative(p, 'psimcheck');
+    await p.call('admin', 'select ads_admin_action($1,$2,$3::jsonb,$4)', ['update_settings', null, JSON.stringify(pricing), p.key()]);
+    const ready = await simulate(p, rep, 'ready');
+    const chosen = (await pick(p, rep, ready.attempt.id, ready.attempt.assets.accounts[0].account_id,
+      ready.attempt.assets.accounts[0].business_id)).accounts[0];
+    await p.raw("update naturecare_private.ads_partner_accounts set checked_at = now() - interval '1 hour' where id = $1", [chosen.id]);
+    assert.equal(await p.service('select ads_partner_simulated_check($1)', [chosen.id]), true);
+    const checked = (await p.by(rep, 'select ads_partner_workspace()')).accounts[0];
+    assert.ok(Date.now() - new Date(checked.checked_at) < 60000);
+    await p.call('admin', 'select ads_admin_action($1,$2,$3::jsonb,$4)', ['update_settings', null, JSON.stringify({ simulation: false }), p.key()]);
+    assert.equal(await p.service('select ads_partner_simulated_check($1)', [chosen.id]), false);
+  } finally { await p.db.close(); }
+});
+
+test('a campaign funded through an agency names its pinned agency account for launch verification', async () => {
+  const p = await partners('plaunch');
+  try {
+    const m = await marketing(p);
+    const { account } = await approvedAccount(p, 'plaunch');
+    await p.owner('set_execution', { account: account.id, expected_version: 1 });
+    const funded = await m.send();
+    await p.owner('set_execution', { account: null, expected_version: 2 });
+    const target = await p.call('admin', 'select ads_account_campaign_target($1)', [funded.id]);
+    assert.deepEqual([target.account_id, target.partner_account], ['990000000001', account.id]);
+  } finally { await p.db.close(); }
+});
