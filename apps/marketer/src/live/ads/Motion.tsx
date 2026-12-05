@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
 import {
-  ArrowDownToLine, ArrowLeft, ChevronRight, CircleX, FilePenLine, Headset, Link2, Megaphone, PauseCircle, Send, Wallet,
+  ArrowDownToLine, ArrowLeft, ChevronRight, CircleX, FilePenLine, Headset, Link2, Megaphone, PauseCircle, RefreshCw, Send, Wallet,
   type LucideIcon,
 } from "lucide-react-native";
 import { NatureCareFlower, PlusWord, Stepper, type Meaning } from "@naturecare/ui";
@@ -86,10 +86,10 @@ export function AdOutcome({ meaning, label, detail }: { meaning: Meaning; label:
   </View>;
 }
 
-type ActionMark = "identity" | "create" | "forward" | "back" | "send" | "save" | "fund" | "pause" | "cancel" | "receipt" | "help";
+type ActionMark = "identity" | "create" | "forward" | "back" | "send" | "save" | "fund" | "pause" | "cancel" | "receipt" | "help" | "retry";
 const actions: Record<ActionMark, LucideIcon> = {
   identity: Link2, create: Megaphone, forward: ArrowLeft, back: ChevronRight, send: Send, save: FilePenLine,
-  fund: Wallet, pause: PauseCircle, cancel: CircleX, receipt: ArrowDownToLine, help: Headset,
+  fund: Wallet, pause: PauseCircle, cancel: CircleX, receipt: ArrowDownToLine, help: Headset, retry: RefreshCw,
 };
 
 export function AdButton({ mark, variant, ...props }: Omit<ComponentProps<typeof Button>, "send" | "icon" | "brandIcon"> & {

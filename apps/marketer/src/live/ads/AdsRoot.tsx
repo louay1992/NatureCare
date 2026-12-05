@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { ChartNoAxesColumn, CircleHelp, FileText, House, Link2, Megaphone, Wallet } from "lucide-react-native";
@@ -13,7 +13,11 @@ import { SectionTitle } from "../invest/parts";
 import type { Catalog } from "../model";
 import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import { changeAdsWorkspace, readAdsWorkspace, type AdAction } from "./api";
-import { ConnectSheet, simulationOutcome, type SimulationScenario } from "./Connect";
+import { ConnectSheet, connectReadiness, simulationOutcome, type SavedChannel, type SimulationScenario } from "./Connect";
+import { chosenIdentity, type ConnectOrigin } from "./connectFlow";
+import { linkMetaAssets, metaAvailability, recheckMetaPage, type MetaAvailability } from "./meta";
+import { facebookAppInstalled, metaAppBuilt } from "./metaApp";
+import { beginConnect, cancelConnect, clearConnect, connectRunning, resumeConnect, subscribeConnect, type ConnectView } from "./metaConnect";
 import { AdsDetails, AdMetrics, money, resultsCsv, shareText } from "./Details";
 import { AdsPageRequestSheet, AdsPages } from "./Pages";
 import { AdsWizard, type WizardApproval, type WizardIntent } from "./Wizard";
@@ -30,7 +34,7 @@ type Route = { tab: Tab } | { id: string; from: Tab } | { compose: string | null
 type Filter = "all" | "drafts" | "action" | "active" | "closed";
 type Channel = "all" | "facebook" | "instagram";
 type Period = "all" | "week" | "month";
-type PageSheet = { kind: "connect"; platform: AdPlatform } | { kind: "manual"; platform?: AdPlatform };
+type PageSheet = { kind: "connect"; platform: AdPlatform; origin: ConnectOrigin; focusKey?: string } | { kind: "manual"; platform?: AdPlatform };
 const tabs: TabItem<MainTab>[] = [
   { key: "home", label: "الرئيسية", icon: House, testID: "ads-tab-home" },
   { key: "pages", label: "صفحاتي", icon: Link2, testID: "ads-tab-pages" },
@@ -52,7 +56,7 @@ const needsAction = (c: AdCampaign) => neededStatuses.has(c.status) || !!c.hold_
 
 export function AdsRoot({ owner, catalog, hidden, requireVerification, registerBack, onChanged }: {
   owner: string; catalog: Catalog; hidden: boolean; requireVerification: boolean;
-  /** Kept for the shell's signature: Meta sign-in no longer leaves the app from here, so nothing is handed over. */
+  /** Kept for the shell's signature: a Facebook connection survives a closed «إعلاناتي» through metaConnect.ts. */
   preserveMetaOnBackground?: boolean;
   registerBack: (handler: (() => boolean) | null) => void; onChanged: () => void;
 }) {
@@ -65,6 +69,10 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   const [operation, setOperation] = useState<AdAction>();
   const [pageSheet, setPageSheet] = useState<PageSheet>();
   const [connectResult, setConnectResult] = useState<SimulationScenario>();
+  const [connectView, setConnectView] = useState<ConnectView | null>(null);
+  const [availability, setAvailability] = useState<MetaAvailability>();
+  const [selectIdentity, setSelectIdentity] = useState<string>();
+  const [checkingMetaPage, setCheckingMetaPage] = useState<string>();
   const busy = operation !== undefined;
   const [filter, setFilter] = useState<Filter>("all");
   const [archived, setArchived] = useState(false);
@@ -113,10 +121,27 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     return () => { life.current = false; };
   }, [refresh]);
   const move = useCallback((next: Route) => { setRoute(next); }, []);
+  // A Facebook connection outlives this screen (the wallet lock closes it while she is in the Facebook app): pick it up
+  // and return her to where she started, with the sheet showing the result.
+  useEffect(() => subscribeConnect(owner, setConnectView), [owner]);
+  useEffect(() => {
+    let current = true;
+    void resumeConnect(owner).then((view) => {
+      const record = view && "record" in view ? view.record : undefined;
+      if (!current || !view || !record) return;
+      setConnectView(view);
+      setDirection("peer");
+      move(record.origin.kind === "compose" ? { compose: record.origin.draftId, key: record.origin.key } : { tab: record.origin.tab });
+      setPageSheet({ kind: "connect", platform: record.platform, origin: record.origin, focusKey: record.focusKey });
+      void metaAvailability().then((value) => { if (current) setAvailability(value); });
+    });
+    return () => { current = false; };
+  }, [owner, move]);
+  const closeFromBack = useEffectEvent(() => closeSheet());
   useEffect(() => {
     registerBack(() => {
       if (guard.current) return true;
-      if (pageSheet) { setPageSheet(undefined); setError(""); return true; }
+      if (pageSheet) { closeFromBack(); return true; }
       if (composing && wizardBack.current?.()) return true;
       if (composing || detail) { setDirection("back"); move({ tab: returnTab }); setError(""); return true; }
       if (tab && tab !== "home") { setDirection(mainTab ? "peer" : "back"); move({ tab: "home" }); setError(""); return true; }
@@ -227,11 +252,57 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     setError("");
     setPageSheet({ kind: "manual", platform });
   }
-  function openConnect(platform: AdPlatform) {
+  function openConnect(platform: AdPlatform, context?: { draftId: string | null; step: number }) {
     if (busy) return;
     setError("");
     setConnectResult(undefined);
-    setPageSheet({ kind: "connect", platform });
+    setSelectIdentity(undefined);
+    const origin: ConnectOrigin = "compose" in route
+      ? { kind: "compose", draftId: context?.draftId ?? route.compose, key: route.key, step: context?.step ?? 0 }
+      : { kind: "tab", tab: tab === "pages" ? "pages" : "home" };
+    if (!connectRunning(owner)) { void clearConnect(owner); setConnectView(null); }
+    setPageSheet({ kind: "connect", platform, origin });
+    void metaAvailability().then((value) => { if (life.current) setAvailability(value); });
+  }
+  function beginFacebook(focusKey?: string) {
+    if (pageSheet?.kind !== "connect") return;
+    const { platform, origin } = pageSheet;
+    setPageSheet({ ...pageSheet, focusKey });
+    void beginConnect({ owner, platform, origin, draftId: origin.kind === "compose" ? origin.draftId : null, focusKey });
+  }
+  async function saveChannels(keys: string[]): Promise<SavedChannel[] | null> {
+    const attemptId = connectView?.phase === "ready" ? connectView.record.attemptId : undefined;
+    if (!attemptId) return null;
+    const saved = await linkMetaAssets(attemptId, keys);
+    void clearConnect(owner);
+    await refresh();
+    return saved;
+  }
+  /** Every ending returns her where she started; from the wizard, the identity she just connected is chosen for her. */
+  function closeSheet(saved?: SavedChannel[]) {
+    if (pageSheet?.kind === "connect") {
+      if (connectRunning(owner)) void cancelConnect(owner);
+      void clearConnect(owner);
+      setConnectView(null);
+      if (saved?.length && pageSheet.origin.kind === "compose") setSelectIdentity(chosenIdentity(pageSheet.platform, saved));
+    }
+    setPageSheet(undefined);
+    setError("");
+  }
+  async function checkMeta(id: string) {
+    if (checkingMetaPage) return;
+    setCheckingMetaPage(id);
+    setError("");
+    try {
+      const result = await recheckMetaPage(id);
+      await refresh();
+      toast.show(result.status === "verified" ? { title: "جاهزة للإعلان", meaning: "done" }
+        : { title: "متصلة، وبانتظار صلاحية الإعلان في حساب NatureCare", meaning: "info" });
+    } catch (problem) {
+      if (life.current) setError(problem instanceof Error ? problem.message : "تعذّر التحقق الآن. جرّبي بعد قليل.");
+    } finally {
+      if (life.current) setCheckingMetaPage(undefined);
+    }
   }
   async function simulate(platform: AdPlatform, scenario: SimulationScenario) {
     const data = await act("simulate_connect", null, { platform, scenario });
@@ -281,9 +352,15 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   const resultBanner = connectResult && <View testID="ads-connect-result">
     <AdOutcome {...simulationOutcome[connectResult]} />
   </View>;
-  const pageOverlay = pageSheet?.kind === "connect" ? <ConnectSheet platform={pageSheet.platform} simulation={simulation} busy={busy} operation={operation}
-    error={error} onSimulate={(scenario) => simulate(pageSheet.platform, scenario)} onManual={() => openManual(pageSheet.platform)}
-    onClose={() => { setPageSheet(undefined); setError(""); }} />
+  const pageOverlay = pageSheet?.kind === "connect" ? <ConnectSheet platform={pageSheet.platform}
+    readiness={connectReadiness(availability, metaAppBuilt, metaAppBuilt && facebookAppInstalled())} view={connectView}
+    returnsToDraft={pageSheet.origin.kind === "compose"} focusKey={pageSheet.focusKey}
+    simulation={simulation} busy={busy} operation={operation} error={error}
+    onBegin={() => beginFacebook()} onStop={() => void cancelConnect(owner)} onSave={saveChannels}
+    onLinkInstagram={(pageKey) => beginFacebook(pageKey)}
+    onSimulate={(scenario) => simulate(pageSheet.platform, scenario)}
+    onManual={() => { void clearConnect(owner); setConnectView(null); openManual(pageSheet.platform); }}
+    onFinish={closeSheet} />
     : pageSheet?.kind === "manual" ? <AdsPageRequestSheet busy={busy} operation={operation} error={error} initialPlatform={pageSheet.platform}
       onRequest={async (payload) => !!(await act("request_page", null, payload, "تم تسجيل طلب التفويض"))}
       onClose={() => { setPageSheet(undefined); setError(""); }} /> : null;
@@ -294,7 +371,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
       {resultBanner}
       <AdsWizard owner={owner} campaign={draft} pages={pages} catalog={catalog} settings={workspace.settings} wallet={workspace.wallet}
         busy={busy} operation={operation} error={error} hidden={hidden} onSave={saveWizard} onDelete={deleteDraft}
-        onConnect={openConnect} onClose={() => go(draft ? "campaigns" : "home", "back")} registerBack={registerWizardBack} />
+        onConnect={openConnect} select={selectIdentity} onClose={() => go(draft ? "campaigns" : "home", "back")} registerBack={registerWizardBack} />
     </AdScene>
     {pageOverlay}
   </>;
@@ -338,7 +415,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
         </Card>
       </View>}
       {tab === "pages" && <AdsPages pages={pages} enabled={enabled} busy={busy} operation={operation} error={error}
-        onAddPage={() => openManual()} onConnect={openConnect}
+        onAddPage={() => openManual()} onConnect={openConnect} checkingMetaPage={checkingMetaPage} onCheckMeta={checkMeta}
         onConfirm={async (id) => !!(await act("page_confirm", id, {}, "أُرسلت الموافقة للتحقق"))}
         onDisconnect={async (id) => !!(await act("disconnect_page", id, {}, "أزيلت الصفحة من قائمة الإعلانات"))} />}
       {tab === "campaigns" && <>

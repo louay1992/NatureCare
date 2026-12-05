@@ -1,4 +1,6 @@
-import type { MetaDiscoveryTask } from "./MetaConnectSheet.tsx";
+// A Facebook connection now survives a closed «إعلاناتي» through metaConnect.ts (storage, never the token); this generic
+// one-shot transfer stays for the shell's lock handling.
+type MetaDiscoveryTask = { readonly pending: boolean; discard: () => void };
 
 type Capture<T> = { value: T; discard: () => void };
 

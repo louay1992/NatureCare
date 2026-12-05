@@ -61,6 +61,9 @@ jobs:
           REVIEW_ADS=1 node tests/e2e/web-journey.cjs dist out/shots/ad-funding
           REVIEW_ADS=1 REVIEW_ADS_INSTANT=1 node tests/e2e/web-journey.cjs dist out/shots/ad-instant
           REVIEW_ADS_SUPERVISOR=1 REDUCED_MOTION=1 node tests/e2e/web-journey.cjs dist out/shots/ad-supervisor
+          REVIEW_ADS=1 REVIEW_ADS_META_CONNECT=1 node tests/e2e/web-journey.cjs dist out/shots/ad-meta-connect
+          REVIEW_ADS=1 REVIEW_ADS_META_CONNECT=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/ad-meta-connect-night
+          REVIEW_ADS=1 REVIEW_ADS_META_CONNECT=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/ad-meta-connect-320
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -69,6 +72,9 @@ jobs:
             apps/marketer/out/shots/ad-funding
             apps/marketer/out/shots/ad-instant
             apps/marketer/out/shots/ad-supervisor
+            apps/marketer/out/shots/ad-meta-connect
+            apps/marketer/out/shots/ad-meta-connect-night
+            apps/marketer/out/shots/ad-meta-connect-320
             apps/marketer/out/shots/ad-accounts-console
             apps/marketer/out/shots/ad-partners-console
           if-no-files-found: ignore

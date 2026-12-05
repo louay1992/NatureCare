@@ -52,7 +52,7 @@ function ChoiceCard<K extends string>({ option, active, onPress }: { option: Cho
   return (
     <Animated.View style={{ transform: [{ scale: press }], opacity: faded }}>
       <Pressable testID={option.testID} accessibilityRole="radio" accessibilityLabel={[option.title, option.note, option.reason ?? option.detail, option.glow?.text].filter(Boolean).join("، ")}
-        accessibilityState={{ checked: active, disabled: !!option.disabled }} disabled={option.disabled}
+        accessibilityState={{ checked: active, disabled: !!option.disabled }} aria-checked={active} disabled={option.disabled}
         onPressIn={() => sink(0.98)} onPressOut={() => sink(1)} onPress={onPress}>
         <Animated.View style={{ minHeight: 64, paddingVertical: 12, paddingHorizontal: 14, borderRadius: theme.radius.md,
           borderWidth: 1.5, borderColor: border, backgroundColor: fill, justifyContent: "center" }}>
