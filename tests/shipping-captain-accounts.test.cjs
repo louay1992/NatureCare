@@ -1,0 +1,242 @@
+// Shipping money follows the captain, not the company (owner, 5 December 2026). The administration deals only with the
+// delivery captain who runs the shipping areas: when the shipping company delivers a parcel, the order's price falls on
+// that captain as owed to NatureCare, exactly like a delivery order, in a «shipping» balance beside his «delivery»
+// balance. What the shipping companies owe him is his own matter: he records the payments he receives from each
+// company, follows the parcels not yet paid, and searches any order to see whether it was paid. Runs on the real
+// migration chain, and checks that an order the company had not paid yet moves onto the captain when the change lands.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {bootstrap,id,claims,seedAccount,seedSession,userId}=require('./database-fixture.cjs');
+
+const CHANGE='20261205140000_shipping_captain_accounts.sql';
+const dir=path.join(__dirname,'..','supabase/migrations');
+
+test('shipping: the captain owes the order price, two balances, his own settlement with the companies',async t=>{
+ const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
+ const emails={admin:'sc-admin@test',sup:'sc-sup@test',cap1:'sc-cap1@test',cap2:'sc-cap2@test'};
+ const managed={};
+ const who=role=>managed[role]||{email:emails[role],uid:userId(emails[role])};
+ const as=async role=>{const w=who(role);await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claims',$1,false)",[claims(w.email,w.uid)]);};
+ const one=async(q,a)=>Object.values((await db.query(q,a)).rows[0])[0];
+ const raw=async(q,a)=>{await db.exec('reset role');return (await db.query(q,a)).rows;};
+ const save=(kind,key,data)=>one('select commerce_save($1,$2,$3::jsonb)',[kind,key,JSON.stringify(data)]);
+ let province,area,team,member,zajilArea,fastArea,zajil,fast;
+ const place=async(key,items,a=area)=>{
+  await as('Mira');const list=JSON.stringify(items);
+  const q=await one('select commerce_quote_order($1,$2,$3::jsonb)',[province,a,list]);
+  return one('select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[key,q.revision,province,a,JSON.stringify({name:'Adel Haddad',phone:'0933111111',address:'Mazza street 1'}),list]);
+ };
+ const order=async o=>(await raw('select * from orders where id=$1',[o]))[0];
+ const ledger=async o=>(await raw("select role,amount::numeric a from naturecare_private.ledger_entries where order_id=$1 and kind='order_profit' order by role",[o])).map(r=>[r.role,Number(r.a)]);
+ const balances=async(c=id(2))=>{const r=(await raw('select balance,shipping_balance from captain_balances where captain_id=$1',[c]))[0];return [Number(r.balance),Number(r.shipping_balance)];};
+ const confirmOrder=async o=>{await as('cap1');await one('select shipping_contact($1,$2,null,true,true)',[o,'confirmed']);};
+ const receipt=async o=>{const rid=crypto.randomUUID();await raw(`insert into naturecare_private.shipping_receipts(id,order_id,actor_id,request_id,object_name,file_name,mime_type,size_bytes,kind,confirmed_at)
+  values($1,$2,$3,$4,$5,'notice.jpg','image/jpeg',1000,'handoff',now())`,[rid,o,userId(emails.cap1),crypto.randomUUID(),o+'/'+rid]);return rid;};
+ const handoff=async(o,w)=>{await confirmOrder(o);const r=await receipt(o);await as('cap1');await one('select shipping_handoff($1,$2,$3,null)',[o,w,r]);};
+ const shipped=async(key,a,w,deliver=true)=>{const o=await place(id(key),[{product_id:id(1),qty:1,profit:10}],a);await handoff(o,w);if(deliver){await as('cap1');await one('select shipping_deliver($1,null)',[o]);}return o;};
+ try{
+  const files=fs.readdirSync(dir).sort();
+  assert.ok(files.includes(CHANGE),'the migration exists');
+  await bootstrap(db,{migrationFiles:files.filter(f=>f<CHANGE)});
+  for(const e of Object.values(emails))await seedAccount(db,e);
+  await db.exec(`insert into admins(email,auth_user_id) values('${emails.admin}','${userId(emails.admin)}');
+   insert into products(id,name,price,cost) values('${id(1)}','Rose',100,40),('${id(4)}','Oil',50,20);
+   insert into warehouses(id,name) values('${id(3)}','W1'),('${id(5)}','W2');
+   insert into captains(id,name,phone,email,warehouse_id,auth_user_id,delivery_fee) values
+    ('${id(2)}','Sami','0944000001','${emails.cap1}','${id(3)}','${userId(emails.cap1)}',0),
+    ('${id(6)}','Nour','0944000002','${emails.cap2}','${id(5)}','${userId(emails.cap2)}',0);
+   insert into stock(warehouse_id,product_id,qty) values('${id(3)}','${id(1)}',40),('${id(3)}','${id(4)}',40),('${id(5)}','${id(1)}',40);
+   insert into naturecare_private.staff_accounts(user_id,request_id,created_by,role,name,phone) values
+    ('${userId(emails.sup)}','${id(81)}','${userId(emails.admin)}','supervisor','Salma','0911000081');`);
+  await as('admin');
+  province=await save('province',null,{name:'Damascus'});
+  const category=await save('category',null,{name:'Care'});await save('limits',null,{min:5,max:15});
+  area=await save('area',null,{name:'Mazza',province_id:province,delivery_fee:7});
+  await one('select save_captain_areas($1,$2,$3)',[id(2),[area],[]]);
+  team=await save('team',null,{name:'Team A',join_code:'TEAMA2026',supervisor_email:emails.sup,default_margin:10});
+  for(const p of [id(1),id(4)])await save('product',p,{category_id:category,profit_cap:20,published:true,description:'x',media:[]});
+  await db.exec(`reset role;update warehouses set province_id='${province}'`);
+  await as('admin');
+  const prepared=await one('select staff_prepare($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',[id(20),'marketer','Mira','0900000201',province,team,null,[],null,null,null,null,null,null]);
+  await db.exec('reset role');
+  await db.query('insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),$3)',[id(120),prepared.email,{nc_staff_request:id(20),sales_role:'marketer'}]);
+  await seedSession(db,id(120));managed.Mira={email:prepared.email,uid:id(120)};
+  member=await one('select id from marketer_memberships where auth_user_id=$1',[id(120)]);
+  await as('sup');await one('select commerce_decide_member($1,true)',[member]);
+  await as('admin');
+  zajil=await one('select admin_save_shipping_company(null,$1::jsonb)',[JSON.stringify({name:'Zajil',tracking_url:'https://zajil.example/t/{waybill}',remit_days:5})]);
+  fast=await one('select admin_save_shipping_company(null,$1::jsonb)',[JSON.stringify({name:'Fast',remit_days:3})]);
+  zajilArea=await save('area',null,{name:'Qudsaya',province_id:province,delivery_fee:15});
+  fastArea=await save('area',null,{name:'Dummar',province_id:province,delivery_fee:20});
+  await one('select admin_set_fulfillment($1,$2,$3,$4,$5,$6,$7)',[null,[zajilArea],'shipping',zajil,id(2),15,3]);
+  await one('select admin_set_fulfillment($1,$2,$3,$4,$5,$6,$7)',[null,[fastArea],'shipping',fast,id(2),20,3]);
+  await as('cap1');await one('select captain_save_shipping_fees($1,null,$2::jsonb)',[zajil,JSON.stringify([{from:0,to:null,fee:5}])]);
+
+  // Before the change: a parcel the company delivered and has not paid yet is owed by the company.
+  const legacy=await shipped(30,zajilArea,'ZJ-0030');
+  assert.equal((await order(legacy)).cod_state,'due_from_carrier');
+  assert.deepEqual(await ledger(legacy),[]);
+
+  for(const f of files.filter(f=>f>=CHANGE))await db.exec(fs.readFileSync(path.join(dir,f),'utf8'));
+
+  await t.test('the change moves an unpaid parcel onto its captain and credits the profit once',async()=>{
+   const o=await order(legacy);
+   assert.deepEqual([o.cod_state,Number(o.owed_amount)],['settled',Number(o.items_total)]);
+   assert.deepEqual(await balances(),[Number(o.items_total),Number(o.items_total)]);
+   const rows=await raw("select kind,scope,amount::numeric a from naturecare_private.custody_entries where order_id=$1",[legacy]);
+   assert.deepEqual(rows.map(r=>[r.kind,r.scope,Number(r.a)]),[['collection','shipping',Number(o.items_total)]]);
+   assert.ok((await ledger(legacy)).some(([r,a])=>r==='marketer'&&a===10));
+  });
+
+  let z1;
+  await t.test('delivery by the company puts the order price on the captain, in the shipping balance',async()=>{
+   const [before,shipBefore]=await balances();
+   z1=await shipped(31,zajilArea,'ZJ-0031');
+   const o=await order(z1);
+   assert.deepEqual([o.status,o.shipping_stage,o.cod_state],['delivered','delivered_by_carrier','settled']);
+   assert.equal(Number(o.owed_amount),Number(o.items_total),'the price of the order, like a delivery order');
+   assert.equal(Number(o.cod_amount),Number(o.total),'the company still collects the full amount from the customer');
+   assert.deepEqual(await balances(),[before+Number(o.items_total),shipBefore+Number(o.items_total)]);
+   assert.ok((await ledger(z1)).some(([r])=>r==='marketer'),'profit at delivery, like a delivery order');
+   const entry=(await raw("select kind,scope from naturecare_private.custody_entries where order_id=$1",[z1]))[0];
+   assert.deepEqual([entry.kind,entry.scope],['collection','shipping']);
+  });
+
+  await t.test('a delivery order stays in the delivery balance; «حسابي» shows both, a captain without shipping none',async()=>{
+   const d1=await place(id(32),[{product_id:id(4),qty:2,profit:4}],area);
+   await as('cap1');await one('select set_order_status($1,$2,null)',[d1,'in_delivery']);await one('select deliver_order($1,null)',[d1]);
+   assert.equal((await raw("select scope from naturecare_private.custody_entries where order_id=$1",[d1]))[0].scope,'delivery');
+   const [all,ship]=await balances();
+   assert.equal(all-ship,Number((await order(d1)).owed_amount));
+   await as('cap1');
+   const o=await one('select captain_account_overview(null,null)');
+   assert.deepEqual([Number(o.scopes.delivery),Number(o.scopes.shipping),o.scopes.shipping_officer,Number(o.balance)],[all-ship,ship,true,all]);
+   const log=await one('select captain_custody_log(null,null,null,null,$1,true,0,50)',['']);
+   assert.ok(log.rows.some(r=>r.scope==='shipping')&&log.rows.some(r=>r.scope==='delivery'),'every entry says which balance it belongs to');
+   await as('cap2');
+   const other=await one('select captain_account_overview(null,null)');
+   assert.deepEqual([Number(other.scopes.shipping),other.scopes.shipping_officer],[0,false]);
+  });
+
+  await t.test('the administration receives a payment against one balance',async()=>{
+   await as('admin');
+   const [all,ship]=await balances();
+   await assert.rejects(one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(200),id(2),ship+1,null,'shipping']),/تتجاوز/);
+   await assert.rejects(one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(200),id(2),1,null,'parcel']),/الرصيد/);
+   await one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(200),id(2),100,'دفعة شحن','shipping']);
+   assert.deepEqual(await balances(),[all-100,ship-100]);
+   assert.equal(await one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(200),id(2),100,'دفعة شحن','shipping']),id(200),'a repeat is the same payment');
+   await assert.rejects(one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(200),id(2),100,'دفعة شحن','delivery']),/بهذا المرجع/);
+   await assert.rejects(one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(201),id(2),all-ship+1,null,'delivery']),/تتجاوز/);
+   await one('select receive_captain_payment($1,$2,$3,$4)',[id(202),id(2),10,null]);
+   assert.deepEqual(await balances(),[all-110,ship-100],'the four-argument call keeps paying the delivery balance');
+   assert.equal((await raw('select scope from naturecare_private.custody_entries where payment_id=$1',[id(200)]))[0].scope,'shipping');
+   await raw('delete from captain_payments where id=$1',[id(202)]);
+   assert.deepEqual((await raw('select scope from naturecare_private.custody_entries where payment_id=$1 order by seq',[id(202)])).map(r=>r.scope),['delivery','delivery']);
+   assert.deepEqual(await balances(),[all-100,ship-100]);
+   await as('cap1');
+   await assert.rejects(one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(209),id(2),1,null,'shipping']),/غير مسموح/);
+  });
+
+  let z2,z3,f1;
+  await t.test('his accounts with each company: the orders the company has not paid him yet',async()=>{
+   z2=await shipped(33,zajilArea,'ZJ-0033');
+   await as('cap1');
+   const z=(await one('select captain_carrier_overview()')).companies.find(c=>c.id===zajil);
+   assert.equal(z.due.count,3);
+  });
+
+  await t.test('his accounts: the parcels the company holds and has not delivered yet',async()=>{
+   z3=await shipped(34,zajilArea,'ZJ-0034',false);
+   await as('cap1');
+   const z=(await one('select captain_carrier_overview()')).companies.find(c=>c.id===zajil);
+   assert.deepEqual([z.in_flight?.count,Number(z.in_flight?.total)],[1,Number((await order(z3)).total)]);
+  });
+
+  await t.test('his accounts: the fees the company keeps from what it owes him',async()=>{
+   await as('cap1');
+   const z=(await one('select captain_carrier_overview()')).companies.find(c=>c.id===zajil);
+   assert.equal(Number(z.due.fees),15);
+  });
+
+  await t.test('his accounts: the totals over every company he ships with',async()=>{
+   f1=await shipped(35,fastArea,'FS-0035');
+   await as('cap1');
+   const ov=await one('select captain_carrier_overview()');
+   assert.deepEqual([ov.totals?.due?.count,ov.totals?.in_flight?.count],[4,1]);
+  });
+
+  await t.test('lists and search: every order with its state, paid or not, his own only',async()=>{
+   await as('cap1');
+   const due=await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({state:'due',company:zajil})]);
+   assert.equal(due.total,3);
+   assert.ok(due.rows.every(r=>r.state==='due'&&Number(r.expected_fee)===5));
+   const flight=await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({state:'in_flight'})]);
+   assert.deepEqual(flight.rows.map(r=>[r.id,r.state,r.waybill_no]),[[z3,'in_flight','ZJ-0034']]);
+   const byWaybill=await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({search:'fs-0035'})]);
+   assert.deepEqual(byWaybill.rows.map(r=>[r.id,r.state,r.company_name]),[[f1,'due','Fast']]);
+   const byNumber=await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({search:'#'+(await order(z2)).order_no})]);
+   assert.deepEqual(byNumber.rows.map(r=>r.id),[z2]);
+   assert.equal((await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({search:'Haddad'})])).total,5);
+   await as('cap2');
+   assert.equal((await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({search:'ZJ-0033'})])).total,0);
+  });
+
+  let pay;
+  const rec=(req,company,amount,items,note=null)=>one('select captain_record_carrier_payment($1,$2,$3,$4,$5::jsonb,$6)',[req,company,'2026-12-05',amount,JSON.stringify(items),note]);
+  await t.test('recording a payment from a company: checks, totals, once',async()=>{
+   await as('cap1');
+   await assert.rejects(rec(id(300),zajil,10,[{order_id:f1}]),/ليس لهذه الشركة/);
+   await assert.rejects(rec(id(300),zajil,10,[{order_id:z3}]),/لم يُسلَّم/);
+   await assert.rejects(rec(id(300),zajil,10,[]),/اختر/);
+   await assert.rejects(rec(id(300),zajil,-1,[{order_id:z1}]),/المبلغ/);
+   await assert.rejects(rec(id(300),zajil,10,[{order_id:z1,fee:999999}]),/رسوم/);
+   await as('cap2');await assert.rejects(rec(id(300),zajil,10,[{order_id:z1}]),/ليس لهذه الشركة/);
+   await as('cap1');
+   const t1=Number((await order(z1)).total),t2=Number((await order(z2)).total),before=await balances();
+   pay=await rec(id(301),zajil,t1+t2-20,[{order_id:z1},{order_id:z2,fee:7}],'حوالة الأسبوع');
+   assert.deepEqual([Number(pay.gross_amount),Number(pay.fees_total),Number(pay.expected_net),Number(pay.received_amount),Number(pay.difference),pay.items.length],
+    [t1+t2,12,t1+t2-12,t1+t2-20,-8,2]);
+   assert.equal((await rec(id(301),zajil,t1+t2-20,[{order_id:z1},{order_id:z2,fee:7}],'حوالة الأسبوع')).id,pay.id,'a repeat after a lost reply');
+   await assert.rejects(rec(id(302),zajil,1,[{order_id:z1}]),/مقبوض/,'an order is paid once');
+   const found=await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({search:'ZJ-0031'})]);
+   assert.deepEqual([found.rows[0].state,found.rows[0].payment.payment_no,found.rows[0].payment.received_on],['received',pay.payment_no,'2026-12-05']);
+   const z=(await one('select captain_carrier_overview()')).companies.find(c=>c.id===zajil);
+   assert.deepEqual([z.name,z.due.count,Number(z.received.total),z.received.last_on],['Zajil',1,t1+t2-20,'2026-12-05']);
+   assert.deepEqual(await balances(),before,'what he owes NatureCare does not move');
+   const list=await one('select captain_carrier_payments(null,0)');
+   assert.deepEqual(list.rows.map(r=>[r.id,r.orders,r.company_name]),[[pay.id,2,'Zajil']]);
+   assert.equal((await one('select captain_carrier_payment($1)',[pay.id])).items.length,2);
+   await as('cap2');await assert.rejects(one('select captain_carrier_payment($1)',[pay.id]),/غير موجودة/);
+  });
+
+  await t.test('voiding a mistaken payment returns its orders to unpaid',async()=>{
+   await as('cap1');
+   await assert.rejects(one('select captain_void_carrier_payment($1,$2)',[pay.id,'']),/سبب/);
+   await as('cap2');await assert.rejects(one('select captain_void_carrier_payment($1,$2)',[pay.id,'خطأ']),/غير موجودة/);
+   await as('cap1');
+   const v=await one('select captain_void_carrier_payment($1,$2)',[pay.id,'سجلتها مرتين']);
+   assert.deepEqual([!!v.voided_at,v.void_reason,v.items.length],[true,'سجلتها مرتين',2],'kept with its reason and its orders');
+   assert.equal((await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({search:'ZJ-0031'})])).rows[0].state,'due');
+   await assert.rejects(one('select captain_void_carrier_payment($1,$2)',[pay.id,'مرة ثانية']),/أُلغيت/);
+   const again=await rec(id(303),zajil,100,[{order_id:z1}]);
+   assert.equal(again.items.length,1,'the orders can be paid again');
+   const z=(await one('select captain_carrier_overview()')).companies.find(c=>c.id===zajil);
+   assert.equal(Number(z.received.total),100,'a voided payment is not counted');
+  });
+
+  await t.test('the administration no longer settles with the companies; it sees each captain\'s shipping balance',async()=>{
+   await as('admin');
+   await assert.rejects(one("select admin_record_carrier_settlement(gen_random_uuid(),$1,current_date,1,'[]'::jsonb,null)",[zajil]),/does not exist/);
+   await assert.rejects(one("select admin_write_off_shipping_order($1,'x')",[f1]),/does not exist/);
+   const ov=await one('select admin_shipping_overview()');
+   const sami=ov.officers.find(x=>x.captain_id===id(2));
+   assert.deepEqual([sami.name,Number(sami.shipping_balance),sami.delivered,sami.in_flight],['Sami',(await balances())[1],4,1]);
+   assert.ok(!('due_total' in ov.companies[0]),'no company dues for the administration');
+   const listed=(await one('select admin_shipping_orders($1::jsonb)',[JSON.stringify({search:'ZJ-0031'})])).rows[0];
+   assert.equal(Number(listed.owed_amount),Number((await order(z1)).items_total));
+  });
+ }finally{await db.close();}
+});

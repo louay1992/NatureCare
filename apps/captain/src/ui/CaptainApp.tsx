@@ -104,6 +104,7 @@ import { SupplyScreen } from "./Supply";
 import { holdsByOrder, type StockHold } from "../domain/supply";
 import {ClubRewards} from "./ClubRewards";
 import { InvestDepositsScreen } from "./InvestDeposits";
+import { ShippingSettlementScreen } from "./ShippingSettlement";
 import { depositEntry } from "../domain/invest-deposits";
 import { WithdrawalsScreen } from "./Withdrawals";
 import { DeliveryReceipt } from "./Receipt";
@@ -165,6 +166,7 @@ type Screen =
   | "profits"
   | "club-rewards"
   | "invest-deposits"
+  | "shipping-accounts"
   | "supply";
 type Overlay =
   | {
@@ -247,6 +249,7 @@ function AppContent() {
       "profits",
       "club-rewards",
       "invest-deposits",
+      "shipping-accounts",
       "finance-log",
       "statement",
       "round",
@@ -1760,6 +1763,17 @@ function AppContent() {
           onNotice={(text, error) => show(text, error)}
         />
       );
+    } else if (screen === "shipping-accounts") {
+      page = (
+        <ShippingSettlementScreen
+          currency={currency}
+          hidden={prefs.hideBalance}
+          readonly={model.readonly}
+          onBack={() => navigate("account")}
+          onOrder={(id) => void openOrder(id)}
+          onNotice={(text, error) => show(text, error)}
+        />
+      );
     } else if (screen === "profits") {
       page = <PrivateProfits load={salesLoad} currency={currency} hideBalance={prefs.hideBalance} />;
     } else if (screen === "account" && data.operations)
@@ -1781,6 +1795,7 @@ function AppContent() {
           investOpen={invest.open}
           onOrder={(id) => void openOrder(id)}
           onPeerTransfer={(id) => openPeer("cash", id)}
+          onShippingAccounts={() => navigate("shipping-accounts")}
         />
       );
     else if (screen === "finance-log")
@@ -1824,6 +1839,8 @@ function AppContent() {
             <PrefAction testID="hub-club-rewards" icon={<Icon name="gift" size={18} color={colors.primary} />} title="جوائز NatureCare Plus" detail="هدايا المسوّقات المسندة إليك وتسليمها" onPress={() => navigate("club-rewards")} />
             {invest.visible && <PrefAction testID="hub-invest-deposits" icon={<Icon name="walletin" size={18} color={colors.primary} />} title="إيداعات المحفظة" detail="نقد تستلمه لمحفظة صاحبة الطلب ويزيد عهدتك"
               badge={invest.open} onPress={() => navigate("invest-deposits")} />}
+            {showShip && <PrefAction testID="hub-shipping-accounts" icon={<Icon name="truck" size={18} color={colors.primary} />} title="الشحن والتسوية" detail="حساباتك مع شركات الشحن: المقبوض وغير المقبوض والدفعات"
+              onPress={() => navigate("shipping-accounts")} />}
             {data.peerAvailable && <PrefAction icon={<Icon name="swap" size={18} color={colors.primary} />} title="عمليات بين الكباتن" detail="تحويل عهدة أو مخزون إلى كابتن آخر، وما يصلك" onPress={() => openPeer()} />}
           </PrefGroup>
           <PrefGroup order={2} title="الحساب والتطبيق">

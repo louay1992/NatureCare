@@ -45,6 +45,7 @@ import type {
   Round, RoundSummary, StatementDoc, CaptainSettings, Change,
 } from "../domain/operations34";
 import { validDepositPage, type InvestDepositPage, type InvestDepositReceipt, type InvestDepositRow, type InvestDepositState } from "../domain/invest-deposits";
+import { validCarrierOrders, validCarrierOverview, type CarrierPayment, type CarrierTab } from "../domain/carrier-accounts";
 
 export type PaymentResult = { order_id: string; order_no: number; method: PaymentMethod; status: "due" | "awaiting" | "paid"; changed?: boolean; paid_at?: string | null;
   fulfillment?: "shipping"; collection_fee?: number | null };
@@ -207,6 +208,34 @@ const methods = {
     const o = unwrap<AccountOverview>(await client.rpc("captain_account_overview", { p_from: from || null, p_to: to || from || null }));
     if (!o || typeof o !== "object" || !o.flow || !o.orders || !Array.isArray(o.recent)) throw Error("تعذّر قراءة المركز المالي من الخادم");
     return o;
+  },
+  // ───── «الشحن والتسوية»: his accounts with the shipping companies ─────
+  async carrierOverview() {
+    const o = validCarrierOverview(unwrap<unknown>(await client.rpc("captain_carrier_overview")));
+    if (!o) throw Error("تعذّر قراءة حسابات الشحن من الخادم");
+    return o;
+  },
+  async carrierOrders(f: { state: CarrierTab | "all"; company?: string | null; search?: string; offset?: number }) {
+    const p = validCarrierOrders(unwrap<unknown>(await client.rpc("captain_carrier_orders", {
+      p_filters: { state: f.state === "payments" ? "all" : f.state, company: f.company || "", search: f.search || "", offset: f.offset || 0 },
+    })));
+    if (!p) throw Error("تعذّر قراءة طلبات الشحن من الخادم");
+    return p;
+  },
+  async recordCarrierPayment(p: { request: string; company: string; receivedOn: string; received: number; items: { order_id: string; fee?: number | null }[]; note: string }) {
+    return unwrap<CarrierPayment>(await client.rpc("captain_record_carrier_payment", {
+      p_request: p.request, p_company: p.company, p_received_on: p.receivedOn, p_received: p.received, p_items: p.items, p_note: p.note || null,
+    }));
+  },
+  async carrierPayments(company?: string | null, offset = 0) {
+    const r = unwrap<{ rows: CarrierPayment[] }>(await client.rpc("captain_carrier_payments", { p_company: company || null, p_offset: offset }));
+    return Array.isArray(r?.rows) ? r.rows : [];
+  },
+  async carrierPayment(id: string) {
+    return unwrap<CarrierPayment>(await client.rpc("captain_carrier_payment", { p_id: id }));
+  },
+  async voidCarrierPayment(id: string, reason: string) {
+    return unwrap<CarrierPayment>(await client.rpc("captain_void_carrier_payment", { p_id: id, p_reason: reason }));
   },
   async custodyLog(q: { from?: string; to?: string; kind?: string | null; direction?: "in" | "out" | null; search?: string; desc?: boolean; offset?: number; limit?: number }) {
     return unwrap<CustodyLog>(await client.rpc("captain_custody_log", {

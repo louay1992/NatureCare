@@ -114,7 +114,7 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    await one('select shipping_handoff($1,$2,$3,null)',[o2,'ZJ-1002',rc2]);
   });
 
-  await t.test('stages: in transit, failed attempt needs a reason, then delivered; the company owes, custody does not',async()=>{
+  await t.test('stages: in transit, failed attempt needs a reason, then delivered; the order price falls on the captain',async()=>{
    await as('cap1');
    await one('select shipping_progress($1,$2,null)',[o1,'in_transit']);
    await assert.rejects(one('select shipping_progress($1,$2,null)',[o1,'delivery_failed']),/سبب/);
@@ -123,11 +123,11 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    const before=await stock();
    await one('select shipping_deliver($1,null)',[o1]);
    const o=await order(o1);
-   assert.deepEqual([o.status,o.shipping_stage,o.cod_state,Number(o.owed_amount),Number(o.cod_amount)],['delivered','delivered_by_carrier','due_from_carrier',0,Number(o.items_total)+15]);
+   assert.deepEqual([o.status,o.shipping_stage,o.cod_state,Number(o.owed_amount),Number(o.cod_amount)],['delivered','delivered_by_carrier','settled',Number(o.items_total),Number(o.items_total)+15]);
    assert.equal(await stock(),before-2,'stock left at delivery');
-   assert.equal(await balance(),0,'the captain holds no cash for a shipping order');
-   assert.equal((await raw(`select count(*)::int n from naturecare_private.custody_entries where order_id='${o1}'`))[0].n,0);
-   assert.deepEqual(await ledger(o1),[],'no profit before the company pays');
+   assert.equal(await balance(),Number(o.items_total),'the captain owes the order price, like a delivery order');
+   assert.equal((await raw(`select count(*)::int n from naturecare_private.custody_entries where order_id='${o1}' and scope='shipping'`))[0].n,1);
+   assert.ok((await ledger(o1)).length>0,'profit at delivery, like a delivery order');
    await assert.rejects(one('select shipping_deliver($1,null)',[o1]),/ليس عند شركة الشحن/);
   });
 
@@ -140,6 +140,7 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
   });
 
   await t.test('return: the parcel comes back, stock is free, the loss bearer and amount are recorded, no profit',async()=>{
+   const owedBefore=await balance();
    await as('cap1');await one('select shipping_start_return($1,$2)',[o2,'رفض الزبون']);
    assert.equal((await order(o2)).shipping_stage,'return_started');
    await assert.rejects(one('select shipping_receive_return($1,$2,0)',[o2,'nobody']),/من يتحمل/);
@@ -149,7 +150,7 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    assert.deepEqual([o.status,o.shipping_stage,o.return_loss_bearer,Number(o.return_loss_amount)],['cancelled','return_received','captain',25]);
    assert.deepEqual(await held(o2),[]);
    assert.deepEqual(await ledger(o2),[]);
-   assert.equal(await balance(),0,'the loss is the captain own cost: nothing is charged to his custody');
+   assert.equal(await balance(),owedBefore,'the loss is the captain own cost: nothing is charged to his custody');
   });
 
   await t.test('a restored shipping order starts its stages again',async()=>{
@@ -181,36 +182,17 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    assert.equal(Number(w.wages.delivery),0,'a shipping order is not a wage in the captain statement');
   });
 
-  await t.test('settlement: one transfer pays orders once, computes fees, credits profit, reports the difference',async()=>{
-   await as('admin');
-   const items=[{order_id:o1},{order_id:o4}];
-   await assert.rejects(one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,null)',[id(90),company,'2026-12-02',100,JSON.stringify([{order_id:o1}])]),/ليس مستحقاً/);
-   await as('cap1');await assert.rejects(one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,null)',[id(91),company,'2026-12-02',100,JSON.stringify([{order_id:o4}])]),/غير مسموح/);
-   await as('admin');
-   await assert.rejects(one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,null)',[id(92),company,'2026-12-02',100,JSON.stringify([{order_id:o4,fee:99999}])]),/رسوم/);
-   const due=Number((await order(o4)).cod_amount);
-   const sid=await one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,$6)',[id(93),company,'2026-12-02',due-10,JSON.stringify([{order_id:o4}]),'تحويل أول']);
-   const s=(await raw('select * from carrier_settlements where id=$1',[sid]))[0];
-   assert.deepEqual([Number(s.gross_amount),Number(s.fees_total),Number(s.expected_net),Number(s.difference)],[due,Math.round(due*2)/100,due-Math.round(due*2)/100,-10+Math.round(due*2)/100]);
-   assert.equal((await order(o4)).cod_state,'settled');
-   assert.ok((await ledger(o4)).some(([r])=>r==='marketer'),'profit credited with the money');
-   assert.equal(await one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,$6)',[id(93),company,'2026-12-02',due-10,JSON.stringify([{order_id:o4}]),'تحويل أول']),sid,'a repeat returns the same settlement');
-   await assert.rejects(one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,null)',[id(94),company,'2026-12-02',1,JSON.stringify([{order_id:o4}])]),/ليس مستحقاً/,'an order is paid once');
-   assert.equal((await one('select admin_shipping_settlements($1)',[company])).rows.length,1);
-  });
-
-  await t.test('write-off, officer fees and loss follow-up',async()=>{
+  await t.test('officer fees and loss follow-up',async()=>{
+   const owed=await balance();
    const o6=await place(id(46),[{product_id:id(1),qty:1,profit:10}],shipArea);
    await handoff(o6,'ZJ-6006');await one('select shipping_receive_return($1,$2,$3,null)',[o6,'captain',25]);
    await as('admin');
    const ov=await one('select admin_shipping_overview()');
-   const co=ov.companies.find(c=>c.id===company);
-   assert.deepEqual([co.due_count,Number(co.due_total)>0],[0,false],'o1 was settled directly and o4 through the settlement');
    assert.ok(ov.officer_fees.length>=1&&Number(ov.officer_fees[0].total)>=3);
    assert.deepEqual(ov.return_losses.map(r=>[r.name,Number(r.total)]),[['Sami',25]]);
    assert.equal(await one('select admin_pay_officer_fees($1)',[ov.officer_fees[0].order_ids]),ov.officer_fees[0].orders);
    assert.equal(await one('select admin_pay_officer_fees($1)',[ov.officer_fees[0].order_ids]),0,'paid once');
-   assert.equal(await balance(),0,'a return loss never touches custody');
+   assert.equal(await balance(),owed,'a return loss never touches custody');
    const o7=await place(id(47),[{product_id:id(1),qty:1,profit:10}],shipArea);
    await handoff(o7,'ZJ-7007');await one('select shipping_receive_return($1,$2,$3,null)',[o7,'naturecare',40]);
    await as('admin');
@@ -219,14 +201,8 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    assert.equal(await one('select admin_pay_return_reimbursements($1)',[back[0].order_ids]),1);
    assert.equal(await one('select admin_pay_return_reimbursements($1)',[back[0].order_ids]),0,'reimbursed once');
    assert.deepEqual((await one('select admin_shipping_overview()')).reimbursements,[]);
-   assert.equal(await balance(),0,'reimbursement never touches custody');
+   assert.equal(await balance(),owed,'reimbursement never touches custody');
    await as('cap1');await assert.rejects(one('select admin_pay_return_reimbursements($1)',[[o7]]),/غير مسموح/);
-   await as('admin');
-   const o5=await place(id(45),[{product_id:id(1),qty:1,profit:10}],shipArea);
-   await handoff(o5,'ZJ-5005');await one('select shipping_deliver($1,null)',[o5]);
-   await as('admin');await assert.rejects(one('select admin_write_off_shipping_order($1,null)',[o5]),/سبب/);
-   await one('select admin_write_off_shipping_order($1,$2)',[o5,'ضاعت الشحنة']);
-   const r=await order(o5);assert.equal(r.cod_state,'written_off');assert.deepEqual(await ledger(o5),[],'no profit for a written-off order');
   });
 
   await t.test('console lists: coverage, orders with filters and tracking links',async()=>{
@@ -287,11 +263,6 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    await as('admin');
    const row=(await one('select admin_shipping_orders($1::jsonb)',[JSON.stringify({company})])).rows.find(r=>r.id===b);
    assert.equal(Number(row.expected_fee),2,'the console sees the expected fee');
-   // The company settlement fills each fee from the order's own rule.
-   await handoff(a,'ZJ-6001');await as('cap1');await one('select shipping_deliver($1,null)',[a]);
-   await as('admin');
-   const sid=await one('select admin_record_carrier_settlement($1,$2,$3,$4,$5::jsonb,null)',[id(95),company,'2026-12-02',0,JSON.stringify([{order_id:a}])]);
-   assert.equal(Number((await raw('select fee from carrier_settlement_items where settlement_id=$1',[sid]))[0].fee),fee(await total(a)));
    // The console reads and edits the same schedules; an empty list removes an exception.
    let all=await one('select admin_shipping_fees()');
    const mine=all.find(x=>x.captain_id===id(2)&&x.company_id===company);
@@ -412,7 +383,7 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    // The officer confirms the full amount and hands it over; the company collects all of it and keeps its fee.
    await handoff(c,'ZJ-7001');await as('cap1');await one('select shipping_deliver($1,null)',[c]);
    row=await order(c);
-   assert.deepEqual([Number(row.shipping_confirmed_total),Number(row.cod_amount),row.cod_state],[items+15+900,items+15+900,'due_from_carrier']);
+   assert.deepEqual([Number(row.shipping_confirmed_total),Number(row.cod_amount),row.cod_state],[items+15+900,items+15+900,'settled']);
    assert.equal(Number((await raw('select naturecare_private.shipping_expected_fee($1) f',[c]))[0].f),900,'the company keeps the fee the customer paid');
    await as('admin');
    const listed=(await one('select admin_shipping_orders($1::jsonb)',[JSON.stringify({company})])).rows.find(r=>r.id===c);
