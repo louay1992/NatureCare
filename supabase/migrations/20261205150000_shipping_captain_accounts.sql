@@ -427,17 +427,19 @@ grant execute on function public.captain_carrier_overview() to authenticated;
 -- A search made of a phone's characters with at least 4 digits also matches the stored phone in its local form
 -- (public.norm_phone): «0933 111 111», «0933-111-111», «+963 933 111 111» and «00963…» find the same orders, while a
 -- waybill is still found as typed. Only a search in the international form (with + or 00, or 963 and nine digits) is
--- turned into the local form; other digits are matched as typed, so «963 456» finds «0999 963 456».
+-- turned into the local form; other digits are matched as typed, against the stored phone's digits in either form,
+-- so «963 456» finds «0999 963 456» and «9639999» finds «+963 999 963 456». Invisible direction marks a pasted number
+-- carries are dropped, and «# 33» is the order number.
 create function public.captain_carrier_orders(p_filters jsonb default '{}') returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare me uuid := public.my_captain_id(); f jsonb := coalesce(p_filters, '{}'::jsonb);
   st text := coalesce(nullif(f->>'state', ''), 'all'); co uuid := nullif(f->>'company', '')::uuid;
-  q text := lower(btrim(coalesce(f->>'search', ''))); qn text; off integer := greatest(coalesce((f->>'offset')::integer, 0), 0);
+  q text := lower(btrim(regexp_replace(coalesce(f->>'search', ''), '[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]', '', 'g'))); qn text; off integer := greatest(coalesce((f->>'offset')::integer, 0), 0);
   qp text; qd text; total bigint; rows jsonb;
 begin
   if me is null then raise exception 'غير مسموح'; end if;
   if st not in ('due','in_flight','returning','received','all') then raise exception 'حالة غير صالحة'; end if;
-  qn := ltrim(q, '#');
+  qn := btrim(ltrim(q, '#'));
   qd := regexp_replace(q, '\D', '', 'g');
   if q ~ '^\+?[0-9 ().-]+$' and length(qd) >= 4 then
     qp := case when q like '+%' or qd like '00%' or qd ~ '^963[0-9]{9}$' then public.norm_phone(q) else qd end;
@@ -447,7 +449,8 @@ begin
     where o.captain_id = me and o.fulfillment_type = 'shipping' and (co is null or o.shipping_company_id = co)
       and (q = '' or o.order_no::text = qn or strpos(lower(coalesce(o.waybill_no, '')), q) > 0
         or strpos(lower(coalesce(o.customer_name, '')), q) > 0 or strpos(coalesce(o.customer_phone, ''), q) > 0
-        or (qp <> '' and strpos(public.norm_phone(o.customer_phone), qp) > 0))),
+        or (qp <> '' and strpos(public.norm_phone(o.customer_phone), qp) > 0)
+        or (qp = qd and strpos(regexp_replace(coalesce(o.customer_phone, ''), '\D', '', 'g'), qd) > 0))),
   picked as (select * from base where st = 'all' or cs = st)
   select (select count(*) from picked),
     coalesce((select jsonb_agg(x.j order by x.k1 desc, x.k2 desc) from (

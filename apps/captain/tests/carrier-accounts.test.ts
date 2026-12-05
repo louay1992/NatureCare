@@ -162,6 +162,9 @@ test("carrier accounts: search and counts", () => {
   assert.equal(carrierSearch("ZJ-0031"), "ZJ-0031", "a waybill keeps its dash");
   assert.equal(carrierSearch("WB 5001"), "WB 5001", "a waybill with a letter keeps its space");
   assert.equal(carrierSearch("x".repeat(80)).length, 60);
+  // A pasted number loses the invisible direction marks phones and chat apps add around it.
+  assert.equal(carrierSearch("\u200e+963 933 123 456\u200f"), "+963 933 123 456");
+  assert.equal(carrierSearch("0933\u2066 123\u2069 456"), "0933 123 456");
   assert.equal(paymentsWord(0), "لا دفعات");
   assert.equal(paymentsWord(1), "دفعة واحدة");
   assert.equal(paymentsWord(2), "دفعتان");

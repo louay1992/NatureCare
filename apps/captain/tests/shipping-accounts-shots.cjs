@@ -134,7 +134,7 @@ const variants = {
       } else if (fn === "captain_rounds") result = [];
       else if (fn === "captain_carrier_overview") result = overviewOf();
       else if (fn === "captain_carrier_orders") {
-        const f = body.p_filters || {}, q = String(f.search || "").toLowerCase().replace(/^#/, "");
+        const f = body.p_filters || {}, q = String(f.search || "").toLowerCase().replace(/^#/, "").trim();
         // Like the server: a search made of a phone's characters with 4 digits or more also matches the stored phone in
         // its local form (public.norm_phone: digits, 00963 / 963 turned into 0) when typed in the international form.
         const norm = (v) => { const d = String(v || "").replace(/\D/g, ""); return d.startsWith("00963") ? "0" + d.slice(5) : d.startsWith("963") ? "0" + d.slice(3) : d.length === 9 && d.startsWith("9") ? "0" + d : d; };
@@ -143,7 +143,7 @@ const variants = {
           ? (q.startsWith("+") || qd.startsWith("00") || /^963\d{9}$/.test(qd) ? norm(q) : qd) : "";
         const list = s.orders.filter((o) => (f.state === "all" || !f.state || o.state === f.state) && (!f.company || o.company_id === f.company)
           && (!q || String(o.order_no) === q || o.waybill_no.toLowerCase().includes(q) || o.customer_name.includes(q) || o.customer_phone.includes(q)
-            || (qp && norm(o.customer_phone).includes(qp))));
+            || (qp && norm(o.customer_phone).includes(qp)) || (qp && qp === qd && o.customer_phone.replace(/\D/g, "").includes(qd))));
         result = { total: list.length, offset: f.offset || 0, rows: list.slice(f.offset || 0, (f.offset || 0) + 30) };
       } else if (fn === "captain_carrier_payments") {
         // 50 a page from p_offset, newest first, without a count (the contract: { rows }).

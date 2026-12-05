@@ -200,7 +200,14 @@ test('shipping: the captain owes the order price, two balances, his own settleme
     assert.deepEqual((await find(typed)).rows.map(r=>r.waybill_no),['ZJ-0033'],typed);
    assert.equal((await find('963 9331')).total,0,'not the international form of 0933 1…');
    assert.equal((await find('+963 9331')).total,all-1,'with + it is');
+   // A number stored in the international form is also found by its digits as typed.
+   await raw("update orders set customer_phone='+963 999 963 456' where id=$1",[o33.id]);
+   assert.deepEqual((await find('9639999')).rows.map(r=>r.waybill_no),['ZJ-0033']);
    await raw('update orders set customer_phone=$1 where id=$2',[o33.customer_phone,o33.id]);
+   // A pasted number keeps no invisible direction marks, and «# 33» is the order number.
+   assert.equal((await find('‎0933 111 111‏')).total,all);
+   const no=(await order(o33.id)).order_no;
+   assert.deepEqual((await find('# '+no)).rows.map(r=>r.order_no),[no]);
   });
 
   let pay;
