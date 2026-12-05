@@ -17,6 +17,12 @@
 // nothing leaves (the sheet, Back and the bottom bar all wait, as in «إيداعات المحفظة»). Every amount follows the
 // hidden balance. The way back leads to where the screen was opened from («حسابي» or «متجرك»).
 //
+// A parcel lost or disputed with its company (20261205210000_carrier_order_flags) is marked from its sheet with what
+// happened: it then shows under its own badge and in «معلّمة», apart from the ordinary unpaid parcels and those on
+// their way, until he clears the mark, the company pays it, or the parcel moves on. A mark moves no money.
+// «تصدير الكشف» writes the statement of a company (or of all of them) as PDF or Excel: every parcel that reached it with
+// its state, fee and net, its payments, and the screen's totals.
+//
 // Motion: sections rise in on entry (50 ms apart), cards stagger in once per list, the list cross-fades when the tab
 // or the company changes, and the receipt rises in. Everything lands at once with reduced motion.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -24,17 +30,22 @@ import { Animated, Linking, Pressable, ScrollView, TextInput, View } from "react
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { randomUUID } from "expo-crypto";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
+import * as FileSystem from "expo-file-system/legacy";
 import { duration, ease } from "@naturecare/ui";
 import { BackBar, Button, Empty, Icon, RtlStrip, SegmentTabs, Sheet, StatusBadge, Text, toneColors, useMotion, useTheme } from "./primitives";
 import { Stagger } from "./motion";
 import { ListLoading } from "./Loading";
+import { StateButton } from "./StateButton";
+import { base64, carrierStatementHtml, carrierStatementName, carrierStatementXlsx } from "../services/exporters";
 import { useAnimatedValue } from "./animation";
 import { AccessError, api, NetworkError } from "../services/api";
 import { damascusDay, shiftDay } from "../domain/operations34";
 import {
-  alreadyVoided, appendById, carrierAmount, carrierPageSize, carrierSearch, carrierStateLook, carrierTabs, checkDraft,
-  differenceWords, draftItems, morePayments, ordersWord, paymentsWord, validCarrierOrders,
-  type CarrierOrder, type CarrierOverview, type CarrierPayment, type CarrierPaymentPage, type CarrierTab, type DraftLine,
+  alreadyVoided, appendById, carrierAmount, carrierPageSize, carrierSearch, carrierStatement, carrierStateLook, carrierTabsFor, checkDraft,
+  checkFlag, differenceWords, draftItems, flagKinds, flaggable, morePayments, ordersWord, paymentsWord, validCarrierOrders,
+  type CarrierOrder, type FlagKind, type CarrierOverview, type CarrierPayment, type CarrierPaymentPage, type CarrierTab, type DraftLine,
 } from "../domain/carrier-accounts";
 
 // References keep their own direction inside an Arabic line («#1024», «WB-88»).
@@ -75,8 +86,10 @@ function useSheetBack(backRef: BackSlot, closeRef: React.MutableRefObject<(() =>
   }, [backRef, closeRef]);
 }
 
-export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel = "رجوع إلى حسابي", onBack, onOrder, onNotice, onBusy, backRef }: {
+export function ShippingSettlementScreen({ currency, captain = "", hidden, readonly, backLabel = "رجوع إلى حسابي", onBack, onOrder, onNotice, onBusy, backRef }: {
   currency: string;
+  /** His name, on the statements he exports. */
+  captain?: string;
   hidden: boolean;
   readonly?: boolean;
   /** The header's way back, to where the screen was opened from. */
@@ -101,7 +114,7 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
   // The payments shown so far and the last page read (whether more may follow).
   const [payments, setPayments] = useState<CarrierPayment[] | null>(null), [payPage, setPayPage] = useState<CarrierPaymentPage | null>(null);
   const [more, setMore] = useState(false), [moreError, setMoreError] = useState("");
-  const [recording, setRecording] = useState(false);
+  const [recording, setRecording] = useState(false), [exporting, setExporting] = useState(false);
   const [order, setOrder] = useState<CarrierOrder | null>(null), [payment, setPayment] = useState<string | null>(null);
   const read = useRef(0);
   // A payment or a void on its way, told to the app: it keeps him on this screen until the answer shows.
@@ -115,11 +128,12 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
   // The phone's Back, asked by the app before its own: nothing while a payment or a void is on its way, else the top
   // sheet steps back or closes (a payment opens over an order, both over the record sheet), else the app leaves.
   const recordBackRef: BackSlot = useRef(null), orderBackRef: BackSlot = useRef(null), paymentBackRef: BackSlot = useRef(null);
+  const exportBackRef: BackSlot = useRef(null);
   useEffect(() => {
     if (!backRef) return;
     const back = () => {
       if (busyNow.current) return true;
-      const top = paymentBackRef.current ?? orderBackRef.current ?? recordBackRef.current;
+      const top = paymentBackRef.current ?? orderBackRef.current ?? exportBackRef.current ?? recordBackRef.current;
       if (!top) return false;
       top();
       return true;
@@ -171,9 +185,10 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
   const scoped = useMemo(() => {
     if (!o) return null;
     const c = company ? o.companies.find((x) => x.id === company) : null;
-    return c ? { due: c.due, in_flight: c.in_flight, received: c.received } : o.totals;
+    return c ? { due: c.due, in_flight: c.in_flight, flagged: c.flagged, received: c.received } : o.totals;
   }, [o, company]);
-  const tabs = carrierTabs.map((t) => ({ ...t, badge: t.key === "due" ? scoped?.due.count || 0 : t.key === "in_flight" ? scoped?.in_flight.count || 0 : 0 }));
+  const tabs = carrierTabsFor(scoped?.flagged, tab).map((t) => ({ ...t,
+    badge: t.key === "due" ? scoped?.due.count || 0 : t.key === "in_flight" ? scoped?.in_flight.count || 0 : t.key === "flagged" ? scoped?.flagged?.count || 0 : 0 }));
   const canRecord = !readonly && !!o && o.totals.due.count > 0;
   const paidIn = (v: { total: number; payments?: number }) => (typeof v.payments === "number" ? "، الدفعات: " + paymentsWord(v.payments) : "");
 
@@ -231,6 +246,21 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
           </Rise>
         )}
 
+        {!!scoped?.flagged?.count && tab !== "flagged" && !search && (
+          <Rise order={2}>
+            <Pressable testID="shipping-flagged" accessibilityRole="button" onPress={() => setTab("flagged")}
+              accessibilityLabel={`${ordersWord(scoped.flagged.count)} معلّمة: ضائعة أو متنازع عليها. عرضها`}
+              style={({ pressed }) => [s.row, s.notice, { gap: 8, backgroundColor: pressed ? colors.soft : scoped.flagged?.lost ? colors.dangerFill : colors.warningFill }]}>
+              {/* A lost parcel reads as danger; disputed ones alone as a warning, like their badges. */}
+              <Icon name={scoped.flagged?.lost ? "search" : "info"} size={18} color={scoped.flagged?.lost ? colors.red : colors.warning} />
+              <Text style={{ flex: 1, color: colors.text }}>
+                {scoped.flagged.lost ? `${ordersWord(scoped.flagged.lost)} ضائعة` : ""}{scoped.flagged.lost && scoped.flagged.disputed ? " و" : ""}{scoped.flagged.disputed ? `${ordersWord(scoped.flagged.disputed)} متنازع عليها` : ""} مع الشركة، بقيمة {m(scoped.flagged.total)}.
+              </Text>
+              <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={16} color={colors.muted} /></View>
+            </Pressable>
+          </Rise>
+        )}
+
         {/* The companies he works with: all, or one. */}
         {!!o && o.companies.length > 1 && (
           <Rise order={2}>
@@ -251,6 +281,12 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
                 );
               })}
             </RtlStrip>
+          </Rise>
+        )}
+
+        {!!o && o.companies.length > 0 && (
+          <Rise order={2}>
+            <Button testID="shipping-export" outline icon="receipt" label={company ? "تصدير كشف هذه الشركة" : "تصدير كشف الشركات"} onPress={() => setExporting(true)} />
           </Rise>
         )}
 
@@ -299,9 +335,10 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
             )
           ) : rows === null ? <ListLoading label="جارٍ تحميل طلبات الشحن" /> : rows.length === 0 ? (
             search ? <Empty icon="search" title="لا طلب يطابق البحث" detail="جرّب رقم الطلب أو رقم البوليصة أو رقم الهاتف." />
-              : <Empty icon={tab === "received" ? "checkc" : tab === "due" ? "wallet" : "truck"}
-                  title={tab === "due" ? "لا مبالغ معلقة عند الشركات" : tab === "in_flight" ? "لا طرود في الطريق" : "لا طلبات مقبوضة بعد"}
-                  detail={tab === "due" ? "كل طلب تسلّمه الشركة للزبون يظهر هنا حتى تسجّل قبض ثمنه." : undefined} />
+              : <Empty icon={tab === "received" ? "checkc" : tab === "due" ? "wallet" : tab === "flagged" ? "search" : "truck"}
+                  title={tab === "due" ? "لا مبالغ معلقة عند الشركات" : tab === "in_flight" ? "لا طرود في الطريق" : tab === "flagged" ? "لا طرود معلّمة" : "لا طلبات مقبوضة بعد"}
+                  detail={tab === "due" ? "كل طلب تسلّمه الشركة للزبون يظهر هنا حتى تسجّل قبض ثمنه."
+                    : tab === "flagged" ? "علّم الطرد الضائع أو المتنازع عليه من بطاقته، فيبقى ظاهراً هنا حتى ينتهي أمره." : undefined} />
           ) : (
             <View style={{ gap: 10 }}>
               {rows.map((r, i) => (
@@ -331,8 +368,10 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
             reload();
           }} />
       )}
-      {order && <OrderSheet r={order} m={m} backRef={orderBackRef} onClose={() => setOrder(null)} onOpenOrder={onOrder ? (id) => { setOrder(null); onOrder(id); } : undefined}
-        onOpenPayment={(id) => { setOrder(null); setPayment(id); }} />}
+      {order && <OrderSheet r={order} m={m} readonly={readonly} onBusy={markBusy} backRef={orderBackRef} onClose={() => setOrder(null)} onOpenOrder={onOrder ? (id) => { setOrder(null); onOrder(id); } : undefined}
+        onOpenPayment={(id) => { setOrder(null); setPayment(id); }}
+        onChanged={(u, text) => { setOrder(u); onNotice(text); reload(); }} />}
+      {exporting && o && <ExportSheet overview={o} start={company} captain={captain} backRef={exportBackRef} onClose={() => setExporting(false)} onNotice={onNotice} />}
       {payment && <PaymentSheet id={payment} m={m} readonly={readonly} onBusy={markBusy} backRef={paymentBackRef}
         // Closed after a void whose answer never came: it may have gone through, so the summary and the lists read again
         // (the orders it paid may be unpaid now, and «تسجيل دفعة مقبوضة» follows them).
@@ -384,6 +423,7 @@ function OrderRow({ r, m, onPress }: { r: CarrierOrder; m: (n: number) => string
         <View style={{ flex: 1 }} />
         <Text style={[s.muted, { fontSize: 12 }]}>{when}</Text>
       </View>
+      {!!r.flag && <Text numberOfLines={2} style={{ fontSize: 12, color: tone.ink }}>{r.flag.note}</Text>}
     </Pressable>
   );
 }
@@ -421,20 +461,104 @@ function Line({ label, value, strong, testID }: { label: string; value: string; 
   );
 }
 
-function OrderSheet({ r, m, backRef, onClose, onOpenOrder, onOpenPayment }: {
-  r: CarrierOrder; m: (n: number) => string; backRef: BackSlot; onClose: () => void; onOpenOrder?: (id: string) => void; onOpenPayment: (id: string) => void;
+function OrderSheet({ r, m, readonly, onBusy, backRef, onClose, onOpenOrder, onOpenPayment, onChanged }: {
+  r: CarrierOrder; m: (n: number) => string; readonly?: boolean; onBusy: (busy: boolean) => void; backRef: BackSlot; onClose: () => void;
+  onOpenOrder?: (id: string) => void; onOpenPayment: (id: string) => void;
+  /** The order after a mark was saved or cleared, with the notice to show. */
+  onChanged: (r: CarrierOrder, notice: string) => void;
 }) {
-  const { s } = useTheme();
+  const { colors, s } = useTheme();
   const closeRef = useRef<(() => void) | null>(null);
-  useSheetBack(backRef, closeRef, onClose);
+  // «flag»: marking (or changing the mark); «clear»: ending it. Back from either returns to the order.
+  const [mode, setMode] = useState<null | "flag" | "clear">(null);
+  const [kind, setKind] = useState<FlagKind | null>(r.flag?.kind ?? null), [note, setNote] = useState(r.flag?.note ?? "");
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [tried, setTried] = useState(false);
+  useSheetBack(backRef, closeRef, onClose, mode && !busy ? () => { setMode(null); setError(""); } : undefined);
+  const flagTone = r.flag ? toneColors(colors, carrierStateLook(r.flag.kind).tone) : null;
+  const problem = checkFlag({ kind, note });
+  const open = (next: "flag" | "clear") => { setMode(next); setError(""); setTried(false); setKind(r.flag?.kind ?? null); setNote(next === "flag" ? r.flag?.note ?? "" : ""); };
+  const send = async () => {
+    setTried(true);
+    if (mode === "flag" && problem) return;
+    setBusy(true); onBusy(true); setError("");
+    try {
+      const u = mode === "flag" ? await api.flagCarrierOrder(r.id, kind!, note.trim()) : await api.clearCarrierFlag(r.id, note.trim());
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      setMode(null);
+      onChanged(u, mode === "flag" ? `عُلّم الطلب ${r.order_no}: ${carrierStateLook(kind!).label}` : `أُزيلت العلامة عن الطلب ${r.order_no}`);
+    } catch (e) {
+      // The same mark sent again changes nothing on the server, so «حفظ» can simply be pressed again.
+      setError(e instanceof NetworkError ? "لم يصل الرد. اضغط مرة أخرى؛ لن تتكرر العلامة." : message(e));
+    } finally { setBusy(false); onBusy(false); }
+  };
+  const footer = mode ? (
+    <View style={{ gap: 8 }}>
+      <Button testID="carrier-flag-save" color={mode === "clear" ? undefined : colors.red} label={busy ? "جارٍ الحفظ…" : mode === "clear" ? "إزالة العلامة" : r.flag ? "حفظ التعديل" : "حفظ العلامة"}
+        disabled={busy} onPress={() => void send()} />
+      <Button outline label="تراجع" disabled={busy} onPress={() => { setMode(null); setError(""); }} />
+    </View>
+  ) : (
+    <View style={{ gap: 8 }}>
+      {!readonly && flaggable(r) && <Button testID="carrier-flag" outline icon="search" label="تعليم: ضائع أو متنازع عليه" onPress={() => open("flag")} />}
+      {!readonly && !!r.flag && (
+        // Side by side where both labels fit, one above the other on a narrow phone (never «تعديل …»).
+        <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+          <View style={{ flexGrow: 1, flexBasis: 150 }}><Button testID="carrier-flag-edit" outline icon="edit" label="تعديل العلامة" onPress={() => open("flag")} /></View>
+          <View style={{ flexGrow: 1, flexBasis: 150 }}><Button testID="carrier-flag-clear" outline icon="checkc" label="إزالة العلامة" onPress={() => open("clear")} /></View>
+        </View>
+      )}
+      {onOpenOrder && <Button outline icon="box" label="فتح الطلب" onPress={() => onOpenOrder(r.id)} />}
+    </View>
+  );
   return (
-    <Sheet testID="carrier-order-sheet" title={`طلب ${iso("#" + r.order_no)}`} onClose={onClose} closeRef={closeRef}
-      footer={onOpenOrder ? <Button outline icon="box" label="فتح الطلب" onPress={() => onOpenOrder(r.id)} /> : undefined}>
+    <Sheet testID="carrier-order-sheet" title={mode === "flag" ? `تعليم الطلب ${iso("#" + r.order_no)}` : mode === "clear" ? `إزالة علامة الطلب ${iso("#" + r.order_no)}` : `طلب ${iso("#" + r.order_no)}`}
+      onClose={onClose} closeRef={closeRef} closeDisabled={busy} footer={footer} steady>
+      {mode === "flag" ? (
+        <View style={{ gap: 10 }}>
+          <Text style={[s.muted, { fontSize: 13 }]}>يبقى الطرد ظاهراً في «معلّمة» ولا يُحسب مع غير المقبوضة أو التي لم تصل. العلامة لا تغيّر شيئاً في رصيدك.</Text>
+          <View accessibilityRole="radiogroup" style={[s.row, { gap: 8 }]}>
+            {flagKinds.map((k) => {
+              const on = kind === k.key, t = toneColors(colors, carrierStateLook(k.key).tone);
+              return (
+                <Pressable key={k.key} testID={`carrier-flag-kind-${k.key}`} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: busy }}
+                  accessibilityLabel={`${k.label}: ${k.hint}`} disabled={busy} onPress={() => setKind(k.key)}
+                  style={{ flex: 1, minHeight: 72, padding: 10, gap: 4, borderRadius: 14, borderWidth: on ? 2 : 1,
+                    borderColor: on ? t.ink : colors.border, backgroundColor: on ? t.fill : colors.card }}>
+                  <View style={[s.row, { gap: 6 }]}>
+                    <Icon name={carrierStateLook(k.key).icon} size={16} color={t.ink} />
+                    <Text style={{ fontWeight: "700", color: on ? t.ink : colors.text }}>{k.label}</Text>
+                  </View>
+                  <Text style={[s.muted, { fontSize: 12 }]}>{k.hint}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={{ fontWeight: "700" }}>ما الذي حدث؟</Text>
+          <TextInput testID="carrier-flag-note" accessibilityLabel="ما الذي حدث مع الطرد" value={note} onChangeText={setNote} editable={!busy} maxLength={300} multiline
+            placeholder="مثلاً: الشركة لا تجد الطرد في فرعها" placeholderTextColor={colors.muted} style={[s.input, { minHeight: 72, textAlignVertical: "top" }]} />
+          {tried && problem ? <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>{problem}</Text> : null}
+          {!!error && <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>{error}</Text>}
+        </View>
+      ) : mode === "clear" ? (
+        <View style={{ gap: 10 }}>
+          <Text style={[s.muted, { fontSize: 13 }]}>يعود الطرد إلى حالته ({carrierStateLook(r.flag?.base_state ?? "").label}) وتبقى العلامة في السجل مع ما تكتبه.</Text>
+          <Text style={{ fontWeight: "700" }}>كيف انتهى الأمر؟ (اختياري)</Text>
+          <TextInput testID="carrier-flag-resolution" accessibilityLabel="كيف انتهى أمر الطرد" value={note} onChangeText={setNote} editable={!busy} maxLength={300} multiline
+            placeholder="مثلاً: وجدته الشركة" placeholderTextColor={colors.muted} style={[s.input, { minHeight: 64, textAlignVertical: "top" }]} />
+          {!!error && <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>{error}</Text>}
+        </View>
+      ) : (
       <View style={{ gap: 4 }}>
         <View style={[s.row, { gap: 8, flexWrap: "wrap", marginBottom: 6 }]}>
           <StateBadge state={r.state} />
           {r.overdue && <StatusBadge label="تجاوز مدة التحويل" tone="warning" icon="hourglass" />}
         </View>
+        {!!r.flag && flagTone && (
+          <View testID="carrier-order-flag" style={[s.notice, { gap: 4, backgroundColor: flagTone.fill, marginBottom: 6 }]}>
+            <Text style={{ fontWeight: "700", color: flagTone.ink }}>{carrierStateLook(r.flag.kind).label} منذ {day(r.flag.flagged_at)}</Text>
+            <Text style={{ color: colors.text }}>{r.flag.note}</Text>
+          </View>
+        )}
         <Line label="الزبون" value={r.customer_name} />
         {!!r.area && <Line label="المنطقة" value={[r.province, r.area].filter(Boolean).join(" · ")} />}
         <Line label="شركة الشحن" value={r.company_name} />
@@ -456,6 +580,100 @@ function OrderSheet({ r, m, backRef, onClose, onOpenOrder, onOpenPayment }: {
         {!!r.tracking_url && (
           <Button outline icon="share" label="تتبع الطرد لدى الشركة" onPress={() => void Linking.openURL(r.tracking_url!)} />
         )}
+      </View>
+      )}
+    </Sheet>
+  );
+}
+
+/** The statement of a company (or of all of them) as PDF or Excel: every parcel that reached it, its payments, totals. */
+function ExportSheet({ overview, start, captain, backRef, onClose, onNotice }: {
+  overview: CarrierOverview; start: string | null; captain: string; backRef: BackSlot; onClose: () => void; onNotice: (text: string, error?: boolean) => void;
+}) {
+  const { colors, s } = useTheme();
+  const closeRef = useRef<(() => void) | null>(null);
+  useSheetBack(backRef, closeRef, onClose);
+  const [company, setCompany] = useState<string | null>(start);
+  const [progress, setProgress] = useState("");
+  const cache = useRef<{ key: string; doc: ReturnType<typeof carrierStatement> } | null>(null);
+  const picked = company ? overview.companies.find((c) => c.id === company) : null;
+  // Every page of orders and payments, read once per company while the sheet is open.
+  const build = async () => {
+    const key = company ?? "all";
+    if (cache.current?.key === key) return cache.current.doc;
+    const orders: CarrierOrder[] = [];
+    for (let total = Infinity; orders.length < total && orders.length < 3000;) {
+      setProgress(`جارٍ جمع الطرود… ${orders.length}${Number.isFinite(total) ? " من " + total : ""}`);
+      const page = await api.carrierOrders({ state: "all", company, offset: orders.length });
+      total = page.total;
+      if (!page.rows.length) break;
+      orders.push(...appendById(orders, page.rows).slice(orders.length));
+    }
+    const payments: CarrierPayment[] = [];
+    for (;;) {
+      setProgress("جارٍ جمع الدفعات…");
+      const page = await api.carrierPayments(company, payments.length);
+      payments.push(...appendById(payments, page.rows).slice(payments.length));
+      if (!page.rows.length || !morePayments(payments.length, page) || payments.length >= 2000) break;
+    }
+    setProgress("");
+    const doc = carrierStatement({ overview, company, captain, orders, payments, issuedAt: new Date().toISOString() });
+    cache.current = { key, doc };
+    return doc;
+  };
+  const share = async (uri: string, mime: string, title: string) => {
+    if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: mime, dialogTitle: title });
+  };
+  const run = (make: () => Promise<void>) => async () => {
+    try { await make(); } catch (e) { setProgress(""); onNotice(message(e), true); throw e; }
+  };
+  return (
+    <Sheet testID="carrier-export-sheet" title="تصدير الكشف" onClose={onClose} closeRef={closeRef}
+      footer={
+        <View style={[s.row, { gap: 8 }]}>
+          <View style={{ flex: 1 }}>
+            <StateButton testID="carrier-export-pdf" label="PDF" icon="receipt" savingLabel="جارٍ التجهيز…" doneLabel="تم" onPress={run(async () => {
+              const doc = await build();
+              const { uri } = await Print.printToFileAsync({ html: carrierStatementHtml(doc), base64: false });
+              const target = FileSystem.cacheDirectory + carrierStatementName(doc, "pdf");
+              await FileSystem.moveAsync({ from: uri, to: target }).catch(() => {});
+              await share(target, "application/pdf", doc.reference).catch(() => share(uri, "application/pdf", doc.reference));
+            })} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <StateButton testID="carrier-export-xlsx" outline label="Excel" icon="chart" savingLabel="جارٍ التجهيز…" doneLabel="تم" onPress={run(async () => {
+              const doc = await build();
+              const target = FileSystem.cacheDirectory + carrierStatementName(doc, "xlsx");
+              await FileSystem.writeAsStringAsync(target, base64(carrierStatementXlsx(doc)), { encoding: FileSystem.EncodingType.Base64 });
+              await share(target, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", doc.reference);
+            })} />
+          </View>
+        </View>
+      }>
+      <View style={{ gap: 10 }}>
+        <Text style={[s.muted, { fontSize: 13 }]}>كل طرد وصل إلى الشركة بحالته ورسومه وصافيه، والدفعات التي قبضتها منها، مع إجماليات الشاشة.</Text>
+        {overview.companies.length > 1 && (
+          <View accessibilityRole="radiogroup" style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+            {[{ id: null as string | null, name: "كل الشركات" }, ...overview.companies.map((c) => ({ id: c.id as string | null, name: c.name }))].map((c) => {
+              const on = company === c.id;
+              return (
+                <Pressable key={c.id ?? "all"} testID={`carrier-export-company-${c.id ?? "all"}`} accessibilityRole="radio" accessibilityState={{ checked: on }}
+                  onPress={() => setCompany(c.id)}
+                  style={[s.chip, { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, backgroundColor: on ? colors.action : colors.soft, borderColor: on ? colors.action : colors.border }]}>
+                  <Text style={{ color: on ? "#fff" : colors.text, fontWeight: "700", fontSize: 13 }}>{c.name}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+        <View style={[s.notice, { gap: 2 }]}>
+          <Text style={{ fontWeight: "700" }}>{picked ? picked.name : "كل شركات الشحن"}</Text>
+          <Text style={[s.muted, { fontSize: 13 }]}>
+            {ordersWord((picked ?? overview.totals).due.count)} لم تُقبض · {ordersWord((picked ?? overview.totals).in_flight.count)} لم تصل
+            {(picked ?? overview.totals).flagged?.count ? ` · ${ordersWord((picked ?? overview.totals).flagged!.count)} معلّمة` : ""}
+          </Text>
+        </View>
+        {!!progress && <Text accessibilityLiveRegion="polite" style={[s.muted, { fontSize: 13, textAlign: "center" }]}>{progress}</Text>}
       </View>
     </Sheet>
   );

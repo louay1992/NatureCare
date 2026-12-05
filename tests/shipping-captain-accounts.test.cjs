@@ -488,5 +488,66 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    assert.deepEqual(await balances(),[r,0],'the same after a restore');
    await settle(id(227),id(228));
   });
+
+  await t.test('his accounts: a count of the parcels marked lost or disputed with each company',async()=>{
+   await as('cap1');
+   const z=(await one('select captain_carrier_overview()')).companies.find(c=>c.id===zajil);
+   assert.deepEqual(z.flagged,{count:0,lost:0,disputed:0,total:0});
+  });
+
+  await t.test('a parcel marked lost stays in view, apart from the parcels on their way, and moves no money',async()=>{
+   const lost=await shipped(60,zajilArea,'ZJ-0060',false);
+   await as('cap1');
+   const zOf=async()=>(await one('select captain_carrier_overview()')).companies.find(c=>c.id===zajil);
+   const before=await zOf(),owed=await balances();
+   const r=await one('select captain_flag_carrier_order($1,$2,$3)',[lost,'lost','الشركة لا تجد الطرد']);
+   assert.deepEqual([r.id,r.state,r.flag.kind,r.flag.note,r.flag.base_state],[lost,'lost','lost','الشركة لا تجد الطرد','in_flight']);
+   const z=await zOf();
+   assert.deepEqual([z.in_flight.count,z.flagged.count,z.flagged.lost,Number(z.flagged.total)],[before.in_flight.count-1,1,1,Number((await order(lost)).total)]);
+   assert.deepEqual((await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({state:'flagged'})])).rows.map(x=>x.id),[lost]);
+   assert.deepEqual(await balances(),owed);
+  });
+
+  await t.test('a disputed parcel leaves the unpaid ones; when the company pays it after all, the payment ends the mark',async()=>{
+   const disputed=await shipped(61,zajilArea,'ZJ-0061');
+   await as('cap1');
+   const zOf=async()=>(await one('select captain_carrier_overview()')).companies.find(c=>c.id===zajil);
+   const before=await zOf();
+   await one('select captain_flag_carrier_order($1,$2,$3)',[disputed,'disputed','الشركة تقول إن الزبون لم يدفع']);
+   const z=await zOf();
+   assert.deepEqual([z.due.count,z.flagged.disputed],[before.due.count-1,1]);
+   assert.equal((await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({state:'due',search:'ZJ-0061'})])).total,0);
+   const row=(await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({state:'disputed'})])).rows[0];
+   assert.deepEqual([row.id,Number(row.cod_amount),row.overdue],[disputed,Number((await order(disputed)).cod_amount),false]);
+   const paid=await rec(id(305),zajil,50,[{order_id:disputed}]);
+   const after=(await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({search:'ZJ-0061'})])).rows[0];
+   assert.deepEqual([after.state,after.flag],['received',null]);
+   const kept=await raw('select resolution_note from public.captain_carrier_flags where order_id=$1',[disputed]);
+   assert.deepEqual(kept.map(k=>k.resolution_note),['قبضته في الدفعة #'+paid.payment_no]);
+  });
+
+  await t.test('marking checks what he typed and the order; he clears a mark, and a parcel that moves on ends it',async()=>{
+   const flag=(o,kind,note)=>one('select captain_flag_carrier_order($1,$2,$3)',[o,kind,note]);
+   const clear=(o,note)=>one('select captain_clear_carrier_flag($1,$2)',[o,note]);
+   const o=(await raw("select id from orders where waybill_no='ZJ-0060'"))[0].id;
+   await as('cap1');
+   await assert.rejects(flag(o,'stolen','x'),/نوع/);
+   await assert.rejects(flag(o,'disputed',' '),/اكتب/);
+   await assert.rejects(flag(z1,'disputed','x'),/لا يُعلَّم/,'a paid order is not marked');
+   await as('cap2');await assert.rejects(flag(o,'disputed','x'),/ليس ضمن/);
+   await assert.rejects(clear(o,'x'),/ليس ضمن/);
+   await as('cap1');
+   assert.equal((await flag(o,'lost','الشركة لا تجد الطرد')).flag.note,'الشركة لا تجد الطرد','the same mark again after a lost reply');
+   assert.equal((await flag(o,'disputed','الشركة تنكر استلامه')).flag.kind,'disputed','a different mark changes it');
+   const back=await clear(o,'وجدته الشركة');
+   assert.deepEqual([back.state,back.flag],['in_flight',null]);
+   await assert.rejects(clear(o,'x'),/غير معلّم/);
+   await flag(o,'lost','ضاع مرة أخرى');
+   await one('select shipping_deliver($1,null)',[o]);
+   const row=(await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({search:'ZJ-0060'})])).rows[0];
+   assert.deepEqual([row.state,row.flag],['due',null]);
+   const kept=await raw('select kind,resolution_note from public.captain_carrier_flags where order_id=$1 order by flagged_at,resolved_at',[o]);
+   assert.deepEqual(kept.map(k=>[k.kind,k.resolution_note]),[['disputed','وجدته الشركة'],['lost','تغيّرت حالة الطرد']]);
+  });
  }finally{await db.close();}
 });

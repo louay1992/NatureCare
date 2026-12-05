@@ -152,7 +152,8 @@ test('administrators create area orders for an approved marketer or directly, wi
    assert.equal(q.captain_id,id(2));
    assert.equal(q.shipping_company,'Carrier A');
    assert.equal(q.collection_fee,3);
-   assert.equal(q.total,119);
+   // The products, the area's fee (16) with the officer's wage (2) the customer pays, and the collection fee (3).
+   assert.equal(q.total,121);
    const directId=await directSubmit(id(220),q.revision,{...customer,note:'direct shipping'},linesToShip,shippingArea);
    const mq=await quoteFor(member,shippingArea,lines(1));
    assert.equal(mq.collection_fee,3);
@@ -178,7 +179,7 @@ test('administrators create area orders for an approved marketer or directly, wi
    await assert.rejects(directSubmit(id(222),q.revision,customer,linesToShip,shippingArea),/تغيّر السعر أو إعداد المنطقة/);
    const localId=await directSubmit(id(223),nowLocal.revision,{...customer,note:'after switching zone'},linesToShip,shippingArea);
    const stored=async(order)=> (await db.query('select fulfillment_type,shipping_company_id,captain_id,status,total,collection_fee from orders where id=$1',[order])).rows[0];
-   assert.deepEqual(await stored(directId),{fulfillment_type:'shipping',shipping_company_id:company,captain_id:id(2),status:'assigned',total:'119.00',collection_fee:'3.00'});
+   assert.deepEqual(await stored(directId),{fulfillment_type:'shipping',shipping_company_id:company,captain_id:id(2),status:'assigned',total:'121.00',collection_fee:'3.00'});
    assert.equal(Number((await stored(namedId)).total),mq.total);
    assert.equal(Number((await stored(appId)).collection_fee),0);
    assert.equal((await stored(appId)).shipping_company_id,company);
@@ -187,11 +188,11 @@ test('administrators create area orders for an approved marketer or directly, wi
    await as('captain');
    const adjustment=await one('select captain_payment_method_quote($1,$2)',[directId,'shamcash_prepaid']);
    assert.equal(adjustment.collection_after,0);
-   assert.equal(adjustment.total_after,116);
+   assert.equal(adjustment.total_after,118,'prepaid drops the collection fee, never the officer\'s wage');
    await one('select captain_change_payment_method($1,$2,$3,$4)',[directId,'shamcash_prepaid',null,id(227)]);
    await as('admin');
    assert.equal(Number((await stored(directId)).collection_fee),0);
-   assert.equal(Number((await stored(directId)).total),116);
+   assert.equal(Number((await stored(directId)).total),118);
    await assert.rejects(saveCoverage([{...convert,delivery_fee:18}]),/تغيّرت المنطقة/);
 
    const legacy=id(225);
