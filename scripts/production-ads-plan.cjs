@@ -41,7 +41,13 @@ const journalIdentity = journal => journal.map(({ version, name }) => ({ version
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
   for (const file of adsFiles) assert.ok(files.includes(file), `Missing reviewed Ads migration: ${file}`);
-  for (const [file] of pinnedMigrations) assert.ok(files.includes(file), `Pinned production migration missing or renumbered: ${file}`);
+  // A pinned number belongs to its migration only, and that migration keeps it (pinnedMigrationSources checks the text).
+  for (const [pinned] of pinnedMigrations) {
+    for (const file of files) {
+      assert.ok((file.slice(0, 14) === pinned.slice(0, 14)) === (file.slice(15) === pinned.slice(15)),
+        `Pinned production migration renumbered or its number reused: ${pinned} (${file})`);
+    }
+  }
   const throughAds = files.filter(file => !ownerAccessFiles.includes(file)).sort();
   // Later Ads migrations build on the reviewed six, so a pre-Ads database can only receive them after the release.
   const laterAdsFiles = throughAds.filter(file => laterAdsMigrations.includes(file) || heldAdsMigrations.includes(file));
