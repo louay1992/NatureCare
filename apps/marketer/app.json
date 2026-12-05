@@ -2,13 +2,13 @@
   "expo": {
     "name": "مسوّقة NatureCare",
     "slug": "naturecare-marketer",
-    "version": "1.4.1",
+    "version": "1.4.2",
     "scheme": "naturecare-marketer",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
       "package": "net.naturecare.marketer",
-      "versionCode": 10401,
+      "versionCode": 10402,
       "softwareKeyboardLayoutMode": "resize",
       "allowBackup": false,
       "blockedPermissions": [
