@@ -39,10 +39,14 @@ export function editForm(kind,id,d){
  if(kind==='payment'){
   const account=d.balances.find(b=>b.captain_id===id);
   title='استلام دفعة من '+(account.name||lookup(d.captains,id));
-  body=`<p class="wide">المبلغ المطلوب من الكابتن <strong class="amount">${M(account.balance)}</strong></p>`
+  // A captain with shipping areas owes two balances; the payment is received against one of them.
+  const ship=Number(account.shipping_balance||0),deliv=Number(account.balance)-ship;
+  const scope=ship?`<fieldset class="wide scope-choice"><legend>تُخصم الدفعة من</legend>${[['delivery','رصيد التوصيل',deliv],['shipping','رصيد الشحن',ship]].map(([k,l,v])=>
+   `<label class="check-field"><input type="radio" name="scope" value="${k}" ${(k==='delivery'?deliv>0:deliv<=0)?'checked':''} ${v>0?'':'disabled'}><span>${l} · ${M(v)}</span></label>`).join('')}</fieldset>`:'';
+  body=`<p class="wide">المبلغ المطلوب من الكابتن <strong class="amount">${M(account.balance)}</strong></p>`+scope
    +field('amount','المبلغ المستلم (ل.س)','','number',`required min="0.01" max="${E(account.balance)}" step="0.01" inputmode="decimal"`)
    +text('note','ملاحظة (اختيارية)');
-  note='عند تأكيد الاستلام تُسجّل الدفعة ويُخصم مبلغها من رصيد هذا الكابتن.';
+  note=ship?'عند تأكيد الاستلام تُسجّل الدفعة ويُخصم مبلغها من الرصيد الذي اخترته. ما يقبضه الكابتن من شركات الشحن بينه وبينها.':'عند تأكيد الاستلام تُسجّل الدفعة ويُخصم مبلغها من رصيد هذا الكابتن.';
  }
  if(kind==='province'){r=d.provinces.find(x=>x.id===id)||{active:true};title=id?'تعديل المحافظة':'محافظة جديدة';body=field('name','اسم المحافظة · حتى 40 حرفاً',r.name,'text','required maxlength="40"')+check('active','المحافظة فعالة',r.active);}
  if(kind==='captain-areas'){

@@ -2871,3 +2871,5 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
   .coverage-mode .icon { display: none; }
   .coverage-toolbar .page-search { flex-basis: 100%; }
 }
+/* Two balances of a captain who runs shipping areas (owner, 5 December 2026). */
+.scope-split{display:block;font-size:11px;color:var(--muted);margin-top:4px}.record-card .scope-split{grid-column:1/-1}.scope-choice{border:1px solid var(--line);border-radius:12px;padding:8px 16px;margin:0}.scope-choice legend{padding-inline:8px;font-size:12px;color:#52644a}

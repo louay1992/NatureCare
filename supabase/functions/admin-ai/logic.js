@@ -118,8 +118,9 @@ function answerPayment(payment, status) {
   if (!payment || typeof payment.status !== 'string') return '';
   const labels = {
     carrier: {
-      not_due: 'تحصيل شركة الشحن غير مستحق في السجل حالياً', due_from_carrier: 'التحصيل مستحق من شركة الشحن',
-      settled: 'سُوّي تحصيل شركة الشحن', written_off: 'شُطب تحصيل شركة الشحن',
+      // Since 5 December 2026 a delivered shipping order's price is on the shipping captain's balance, not on the company.
+      not_due: 'لم تسلّم شركة الشحن الطلب بعد', due_from_carrier: 'التحصيل مستحق من شركة الشحن (سجل سابق)',
+      settled: 'سلّمته شركة الشحن، وثمنه على رصيد الشحن لدى الكابتن', written_off: 'شُطب تحصيل شركة الشحن (سجل سابق)',
     },
     wallet: {
       held: 'المبلغ محجوز في الرصيد المالي', paid: 'دُفع من الرصيد المالي', released: 'أُفرج عن حجز الرصيد المالي',

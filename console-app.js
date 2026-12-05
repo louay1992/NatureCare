@@ -1091,7 +1091,7 @@ async function saveEditor(form){
    else if(activeEditor.kind==='supply-cancel'){if(!(data.reason||'').trim())throw Error('اكتب سبب الإلغاء ليصل للكابتن.');await backend.supplyAction(activeEditor.id,'cancel',data.reason.trim());}
    else if(activeEditor.kind==='earn-assign')await backend.earningsAssign(activeEditor.id,data.captain_id||null);
    else if(activeEditor.kind==='payment')await backend.rpc('receive_captain_payment',{
-    p_id:activeEditor.createId,p_captain:activeEditor.id,p_amount:data.amount,p_note:data.note.trim()
+    p_id:activeEditor.createId,p_captain:activeEditor.id,p_amount:data.amount,p_note:data.note.trim(),p_scope:data.scope||'delivery'
    });
    else await backend.save(activeEditor.kind,activeEditor.id,data);
    if(snapshot!==generation)return;
