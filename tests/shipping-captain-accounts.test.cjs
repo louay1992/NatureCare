@@ -326,5 +326,27 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    const x=await one('select admin_ai_order_snapshot($1,false)',[z1]);
    assert.deepEqual([x.payment.method,x.payment.status,Number(x.payment.owed)],['carrier','settled',Number((await order(z1)).owed_amount)]);
   });
+
+  await t.test('a parcel returned in part while the company owed it: once it moves onto him, the next return takes off the piece\'s share',async()=>{
+   const s=await place(id(42),[{product_id:id(1),qty:3,profit:10}],zajilArea);
+   await handoff(s,'ZJ-0042');await as('cap1');await one('select shipping_deliver($1,null)',[s]);
+   // A snapshot from before 5 December: the company owed the parcel when the customer sent one piece back.
+   await raw("set session_replication_role='replica'");
+   await raw("update orders set cod_state='due_from_carrier',owed_amount=0 where id=$1",[s]);
+   await raw("set session_replication_role='origin'");
+   const item=(await raw('select id from order_items where order_id=$1',[s]))[0];
+   const back=async(key,note)=>{await as('admin');const ctx=await one('select order_return_context($1)',[s]);
+    return one('select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[key,s,ctx.revision,JSON.stringify([{item_id:item.id,qty:1}]),note,true]);};
+   await back(id(502),'رجعت قطعة');
+   assert.equal(Number((await order(s)).owed_amount),0,'nothing was on him then');
+   assert.equal(await one('select naturecare_private.shipping_restore_repair()'),1);
+   const moved=Number((await order(s)).owed_amount);
+   await as('admin');
+   const p=await one('select order_return_preview($1,$2::jsonb)',[s,JSON.stringify([{item_id:item.id,qty:1}])]);
+   assert.equal(Number(p.owed_reduction),Math.round(moved/2*100)/100,'one of the two pieces he still owes for');
+   await back(id(503),'رجعت قطعة أخرى');
+   const o=await order(s);
+   assert.equal(Number(o.owed_amount),Number(o.items_total)-Number(o.wallet_refunded_total),'he owes the one piece the customer kept');
+  });
  }finally{await db.close();}
 });

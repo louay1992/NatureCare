@@ -614,12 +614,15 @@ end $$;
 -- trigger writes the correction on his shipping balance). While the company has not paid him for the order, it
 -- collects less too: it refunds the customer and pays him less (cod_reduction). Once it has paid him, he refunds the
 -- customer and settles that with the company himself. A prepaid order, or one the administration settled before this
--- change, owes nothing: NatureCare refunds. Only these three rules differ from the function it replaces.
+-- change, owes nothing: NatureCare refunds. A parcel returned in part while the company still owed it (before this
+-- change, or in a snapshot restored from then) lowered nothing on him, and moved onto him for the kept pieces only
+-- (shipping_restore_repair): its next return takes its share over the kept pieces. Only these rules differ from the
+-- function it replaces.
 create or replace function naturecare_private.order_return_compute(o public.orders,p_items jsonb) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare packet jsonb; entry record; gross numeric; picked numeric; all_back boolean; refund numeric; prev_owed numeric;
  original numeric; list_basis boolean; basis_gross numeric; basis_picked numeric; owed_red numeric:=0; cod_red numeric:=0;
- posted boolean; shares jsonb; pts bigint; wh uuid;
+ posted boolean; shares jsonb; pts bigint; wh uuid; folded boolean; kept_gross numeric; kept_list numeric;
 begin
  if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) not between 1 and 100 then raise exception 'اختر منتجات المرتجع وكمياتها'; end if;
  select jsonb_agg(value order by value->>'item_id') into packet from jsonb_array_elements(p_items);
@@ -637,10 +640,20 @@ begin
  refund:=case when all_back then o.items_total-o.wallet_refunded_total when gross>0 then round(picked*o.items_total/gross,2) else 0 end;
  refund:=greatest(0,least(refund,o.items_total-o.wallet_refunded_total));
  if coalesce(o.owed_amount,0)>0 then
-  select coalesce(sum(r.owed_reduction),0) into prev_owed from naturecare_private.order_returns r where r.order_id=o.id;
-  original:=o.owed_amount+prev_owed;
-  list_basis:=o.order_source='captain_sale' or (original=o.list_total and o.list_total<>o.items_total);
-  if not list_basis then basis_gross:=gross;basis_picked:=picked; end if;
+  select coalesce(sum(r.owed_reduction),0),coalesce(bool_or(r.owed_reduction=0 and r.cod_reduction>0),false) into prev_owed,folded
+  from naturecare_private.order_returns r where r.order_id=o.id;
+  folded:=folded and o.fulfillment_type='shipping';
+  if folded then
+   select sum((i.qty-i.wallet_returned_qty)*i.unit_price),sum((i.qty-i.wallet_returned_qty)*i.list_price) into kept_gross,kept_list
+   from public.order_items i where i.order_id=o.id;
+   original:=o.owed_amount;
+   list_basis:=o.list_total<>o.items_total and basis_gross>0 and o.owed_amount=round(o.list_total*kept_list/basis_gross,2);
+   if list_basis then basis_gross:=kept_list; else basis_gross:=kept_gross;basis_picked:=picked; end if;
+  else
+   original:=o.owed_amount+prev_owed;
+   list_basis:=o.order_source='captain_sale' or (original=o.list_total and o.list_total<>o.items_total);
+   if not list_basis then basis_gross:=gross;basis_picked:=picked; end if;
+  end if;
   owed_red:=case when all_back then o.owed_amount when basis_gross>0 then round(basis_picked*original/basis_gross,2) else 0 end;
   owed_red:=greatest(0,least(owed_red,o.owed_amount));
  end if;
