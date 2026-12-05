@@ -41,8 +41,8 @@ export function orderActions(o){
     else run.push({kind:'restore',param:'',label:'استرجاع الطلب',icon:'arrows-clockwise',style:'secondary',note:'optional'});
   }
   if(s==='delivered'){
-    // A return of an app order also reverses every profit share it credited (server ledger).
-    run.push({kind:'return',param:'',label:'تسجيل مرتجع',icon:'arrow-left',style:'secondary',note:app?'required':'optional'});
+    // A return, partial or full, reverses exactly the shares of the returned pieces (server receipts).
+    run.push({kind:'return',param:'',label:wallet?'تسجيل مرتجع':'تسجيل مرتجع (جزئي أو كامل)',icon:'arrow-left',style:'secondary',note:'required'});
   }
   run.push({kind:'note',param:'',label:'ملاحظة الطلب',icon:'note-pencil',style:'secondary',note:'optional'});
   return {run,blocked};
