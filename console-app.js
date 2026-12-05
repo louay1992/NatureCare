@@ -34,6 +34,8 @@ import {personalReturnDialog} from './console-personal-returns.js';
 import {localPhone,staffRoleFields,areaFields,syncStaffTeam} from './staff-fields.js';
 const $=id=>document.getElementById(id), root=$('root'), sheet=$('sheet'), command=$('command');
 const RAIL_KEY='naturecare-console-sidebar';
+const adminAiOrigin=document.querySelector('meta[name="naturecare-admin-ai-origin"]')?.content;
+const adminAiEnabled=DELIVERY_CONFIG.adminAi===true||adminAiOrigin===location.origin;
 const consoleSessionKey=DELIVERY_CONFIG.sessionNamespace?DELIVERY_CONFIG.sessionNamespace+'-console-auth':'naturecare-console-auth';
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:consoleSessionKey}});
 const authGate=new DeliverySession(consoleSessionKey);
@@ -115,7 +117,7 @@ async function verifyAccess(){
  }
  if(access?.role!=='full'&&!adsOnly)throw Error('هذا الحساب غير مخوّل بالدخول إلى لوحة الإدارة.');
  if(state.user&&(Boolean(state.adsOnly)!==adsOnly||Boolean(state.isOwner)!==isOwner))throw Error('تغيّرت صلاحيات الحساب. سجّل الدخول مجدداً لتظهر صلاحياتك الحالية.');
- state.adsOnly=adsOnly;state.isOwner=isOwner;state.adminAi=access?.role==='full'&&DELIVERY_CONFIG.adminAi===true;state.routes=adsOnly?ROUTES.filter(([id])=>id==='ad-funding'):undefined;
+ state.adsOnly=adsOnly;state.isOwner=isOwner;state.adminAi=access?.role==='full'&&adminAiEnabled;state.routes=adsOnly?ROUTES.filter(([id])=>id==='ad-funding'):undefined;
  clearTimeout(accessTimer);
  if(subscription.configured){const until=Date.parse(subscription.expires_at),checked=Date.parse(subscription.checked_at);if(!Number.isFinite(until)||!Number.isFinite(checked)||until<=checked)throw Error('انتهى اشتراك الشركة.');const remaining=until-checked;accessTimer=setTimeout(()=>{clean();loginView('انتهت مدة الوصول. اتصل بالإنترنت وسجّل الدخول بعد التجديد.');},Math.min(remaining,2147483647));}
  return true;

@@ -6,6 +6,7 @@ const sourceCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:__dirname,encodi
 const sourceBuild=Number(execFileSync('git',['show','-s','--format=%ct','HEAD'],{cwd:__dirname,encoding:'utf8'}).trim());
 const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'dist');
+const productionAdminAi = process.env.CONTEXT === 'production' && process.env.NATURECARE_ADMIN_AI_ENABLED === '1';
 const captainFiles = [
   'diagnostics-core.js', 'diagnostics-bootstrap.js', 'captain.html', 'captain-app.js', 'captain.css', 'manifest-captain.json',
   'app-config.js', 'auth-session.js', 'native-push.js', 'app-updates.js', 'app-updates.css',
@@ -35,7 +36,12 @@ for (const file of files) {
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   if(/\.(html|js|css|json|txt)$/.test(file))fs.writeFileSync(destination,fs.readFileSync(source,'utf8').replaceAll('\r\n','\n'));
   else fs.copyFileSync(source, destination);
-  if(file.endsWith('.html'))fs.writeFileSync(destination,fs.readFileSync(destination,'utf8').replace('</head>',`<meta name="source-commit" content="${sourceCommit}"><meta name="diagnostics-build" content="${sourceBuild}"></head>`));
+  if(file.endsWith('.html')){
+    const adminAiMeta=file==='console.html'&&productionAdminAi
+      ? '<meta name="naturecare-admin-ai-origin" content="https://dashboard.nature-care.net">' : '';
+    const metadata=`<meta name="source-commit" content="${sourceCommit}"><meta name="diagnostics-build" content="${sourceBuild}">${adminAiMeta}`;
+    fs.writeFileSync(destination,fs.readFileSync(destination,'utf8').replace('</head>',metadata+'</head>'));
+  }
 }
 // Render the same traced logo used in the apps from its shared source.
 fs.writeFileSync(path.join(output, adsFlower), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${FLOWER_VIEWBOX}"><path fill="${FLOWER_GREEN}" fill-rule="evenodd" d="${FLOWER_PETALS}"/></svg>
