@@ -33,6 +33,12 @@ window.supabase={createClient:()=>({
   if(name==='my_access')return Promise.resolve({data:{role:['full','owner'].includes(scenario)?'full':scenario==='legacy-owner'?'none':'staff',perms:adsPermission?[adsPermission]:['view_orders'],is_owner:window.qaOwner}});
   if(name==='owner_admin_invites')return Promise.resolve(window.qaOwner?{data:adminAccounts}:{error:{message:'غير مسموح'}});
   if(name==='owner_has_strong_session')return Promise.resolve({data:strong,error:null});
+  if(name==='ads_partner_owner_workspace')return Promise.resolve(window.qaOwner?{data:{partners:[],accounts:[]},error:null}:{error:{message:'غير مسموح'}});
+  if(name==='ads_partner_owner'){
+   if(!strong||!window.qaOwner||args.p_action!=='invite'||!args.p_request_id)throw Error('Unexpected agency invite');
+   (window.qaPartnerInvites||=[]).push(args.p_payload);
+   return Promise.resolve({data:{invite:{token:'ab'.repeat(32),email:args.p_payload.email,partner_name:args.p_payload.partner_name,expires_at:'2026-12-07T10:00:00Z'}},error:null});
+  }
   if(name==='ads_admin_workspace')return Promise.resolve({data:{
    enabled:false,can_settings:window.qaOwner||scenario==='legacy-owner',can_operate:window.qaOwner||scenario==='operations',can_finance:window.qaOwner||scenario==='finance',
    pages:[],campaigns:[],settings:{min_budget:1,max_budget:10000},
@@ -239,6 +245,21 @@ window.supabase={createClient:()=>({
      await result.getByText('تشغيل الإعلانات · مالية الإعلانات').waitFor();
      const sent={scoped_email:'scoped@example.test',name:'مسؤولة الإعلانات',permissions:['ads_operations','ads_finance']};
      assert.deepEqual(await page.evaluate(()=>window.qaInvites),[sent,sent]);
+     // The same sheet invites an ads funding agency's representative: the owner receives the link and sends it personally.
+     await page.getByRole('button',{name:'دعوة مستخدم'}).click();
+     await form.getByText('وسيط تمويل إعلاني',{exact:true}).click();
+     const create=form.getByRole('button',{name:'إنشاء رابط الدعوة'});
+     await create.waitFor();
+     assert.equal(await form.getByLabel('البريد الإلكتروني',{exact:true}).isVisible(),false,'the console user fields leave the form');
+     await form.getByLabel('اسم الجهة الجديدة').fill('وكالة الضياء');
+     await form.getByLabel('بريد ممثل الجهة').fill('Rep@Diaa.example');
+     await create.click();
+     await form.getByText('جهّزنا رابط الدعوة').waitFor();
+     assert.equal(await form.locator('[data-ap-link]').inputValue(),origin+'/account-setup.html#partner-invite='+'ab'.repeat(32));
+     assert.deepEqual(await page.evaluate(()=>window.qaPartnerInvites),[{partner_name:'وكالة الضياء',email:'rep@diaa.example'}]);
+     assert.equal(await page.evaluate(()=>window.qaInvites.length),2,'an agency invite never goes through the console user invite');
+     await form.locator('[data-ap-close]').click();
+     await form.waitFor({state:'hidden'});
      await page.getByRole('tab',{name:/كباتن التوصيل/}).click();
      await page.getByRole('button',{name:'إنشاء حساب',exact:true}).click();
      await page.locator('#editor [name=role]').waitFor();

@@ -1,6 +1,8 @@
 import { date, escapeHTML as E, matches, money as M, number as N } from './console-model.js';
 import { icon } from './console-views.js';
 import { signAdsCreative } from './console-ad-creative.js';
+import { createPartnerAccounts } from './console-ad-partner-accounts.js';
+import { createPartnerCalculator } from './console-ad-partner-calculator.js';
 
 const TABS = [
   ['campaigns', 'الحملات', 'target'],
@@ -46,7 +48,7 @@ const ACTION_ICONS = {
   request_changes: 'note-pencil', reject: 'x', quote: 'file-text', meta_review: 'target', activate: 'check-circle',
   pause_confirm: 'clock-counter-clockwise', stop_confirm: 'check-circle', report: 'chart-line-up', settle: 'wallet', settle_overrun: 'wallet',
   link_order: 'package', support_reply: 'note-pencil', update_settings: 'sliders-horizontal',
-  'add-account': 'plus', 'primary-account': 'check-circle',
+  'add-account': 'plus', 'primary-account': 'check-circle', 'partner-calc': 'sliders-horizontal',
 };
 const CONFIRMATIONS = {
   page_awaiting_meta: 'تم تسجيل طلب التفويض.', page_verify: 'أصبحت الصفحة جاهزة للإعلان.',
@@ -300,6 +302,11 @@ function campaignActions(c, data) {
     const overCap = c.report && c.quote && Number(c.report.spent) > Number(c.quote.media_budget);
     if (data.can_finance && !overCap) actions.push(['settle', 'مطابقة المصروف وإقفال الحجز', 'primary']);
     if (data.can_reconcile_overrun && c.quote) actions.push(['settle_overrun', 'مطابقة فرق تتحمّله الشركة', overCap ? 'primary' : 'secondary']);
+  }
+  // A campaign run on an agency's ad account is reconciled with the agency's invoice in its own calculator and ledger,
+  // separately from settling the member's wallet above.
+  if (c.quote?.funding_partner_id && ['stopped', 'settled'].includes(s) && (data.can_finance || data.can_settings)) {
+    actions.push(['partner-calc', 'حاسبة تمويل الوسيط', 'secondary']);
   }
   if (data.can_operate && supportEvents(c).length) actions.push(['support_reply', 'ردّ على الاستفسار', 'secondary']);
   return actions;
@@ -617,6 +624,30 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
   viewport?.addEventListener('scroll', fitDialogViewport);
   let alive = true, data = null, error = null, loading = null, working = false, focusBack = null;
   let tab = 'campaigns', query = '', filterValue = '', selected = null, command = null;
+  let partnerAccounts = null, partnerCalculator = null, settlementView = 'campaigns';
+  const partnerFinance = () => data?.can_finance === true || data?.can_settings === true;
+  function settlementSwitch() {
+    return `<nav class="segmented ap-settlement-switch" aria-label="التقارير والتسوية">${[['campaigns', 'مطابقة الحملات', 'wallet'],
+      ['partner', 'حاسبة تمويل الوسيط', 'sliders-horizontal']].map(([id, label, symbol]) => act(label, 'settlement-view',
+      { id, style: id === settlementView ? 'selected' : 'plain', symbol, attrs: `aria-pressed="${id === settlementView}"` })).join('')}</nav>`;
+  }
+  // The agency screens keep their own state; each paint moves the same element back into its slot instead of rebuilding it.
+  function mountPartner() {
+    const accountsSlot = content.querySelector('[data-ap-slot="accounts"]');
+    if (accountsSlot) {
+      const fresh = !partnerAccounts;
+      partnerAccounts ||= createPartnerAccounts({ backend });
+      accountsSlot.append(partnerAccounts.root);
+      if (fresh) void partnerAccounts.reload();
+    }
+    const calculatorSlot = content.querySelector('[data-ap-slot="calculator"]');
+    if (calculatorSlot) {
+      const fresh = !partnerCalculator;
+      partnerCalculator ||= createPartnerCalculator({ backend });
+      calculatorSlot.append(partnerCalculator.root);
+      if (fresh) void partnerCalculator.reload();
+    }
+  }
   const accounts = { registered: null, failure: null, waiting: false, verifying: null };
   let accountLoading = null;
   function setStatus(message = '', tone) {
@@ -665,7 +696,10 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
       <nav class="segmented ads-tabs" aria-label="أقسام التمويل الإعلاني">${TABS.map(([id, label, symbol]) =>
         act(label, 'tab', { id, style: id === tab ? 'selected' : 'plain', symbol,
           attrs: `data-ads-tab="${id}" aria-pressed="${id === tab}"` })).join('')}</nav>
-      ${tab === 'settings' ? settingsPanel(data, accounts) : queue(data, tab, query, filterValue)}`;
+      ${tab === 'settings' ? settingsPanel(data, accounts) + (data.can_settings === true ? '<div class="ap-slot" data-ap-slot="accounts"></div>' : '')
+        : tab === 'settlement' && partnerFinance() ? settlementSwitch() + (settlementView === 'partner' ? '<div class="ap-slot" data-ap-slot="calculator"></div>'
+          : queue(data, tab, query, filterValue)) : queue(data, tab, query, filterValue)}`;
+    mountPartner();
     restoreFocus();
   }
   function rememberAccounts(response) {
@@ -703,6 +737,8 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
       data = checkedWorkspace(value);
       setStatus('عُرضت آخر بيانات الحملات.');
       paint({ keepFocus: true });
+      if (partnerAccounts?.root.isConnected) void partnerAccounts.reload();
+      if (partnerCalculator?.root.isConnected) void partnerCalculator.reload();
       if (tab === 'settings' && (data.can_settings === true || data.can_configure === true)) void loadAccounts();
     }).catch((failure) => {
       if (!alive) return;
@@ -923,6 +959,19 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
       selected = null;
       return openCommand(action, target, account);
     }
+    if (action === 'settlement-view') {
+      settlementView = id;
+      paint();
+      root.querySelector(`[data-ads-action="settlement-view"][data-ads-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === 'partner-calc') {
+      dialog.close();
+      tab = 'settlement'; settlementView = 'partner'; query = ''; filterValue = '';
+      paint();
+      void partnerCalculator?.openCampaign(id);
+      return;
+    }
     if (action === 'tab') {
       tab = id;
       query = ''; filterValue = '';
@@ -1074,6 +1123,7 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
     reload,
     destroy() {
       alive = false;
+      partnerAccounts?.destroy(); partnerCalculator?.destroy();
       viewport?.removeEventListener('resize', fitDialogViewport);
       viewport?.removeEventListener('scroll', fitDialogViewport);
       if (dialog.open) dialog.close();
