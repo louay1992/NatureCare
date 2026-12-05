@@ -25,9 +25,13 @@ type Settings = GraphSettings & {
   appId: string;
   loginConfigId: string;
   callbackUrl: string;
-  appLogin: { appId: string; permissions: string[] };
+  appLogin?: AppLogin;
   company?: Company;
 };
+
+// The official Facebook app login needs the public app ID and the app's client token (Meta embeds it in apps; it is not
+// a secret). Without the token the Facebook SDK cannot start, so the app login is not offered.
+export type AppLogin = { appId: string; clientToken: string; permissions: string[] };
 
 // What the official Facebook app login asks for: the member's Pages, their linked Instagram professional accounts, and
 // Pages a business portfolio owns. Configuration may narrow this set, never widen it.
@@ -43,6 +47,7 @@ type Environment = { get(name: string): string | undefined };
 type Data = Record<string, unknown>;
 
 const metaIdPattern = /^[0-9]{5,30}$/;
+const clientTokenPattern = /^[0-9a-f]{32}$/;
 const usernamePattern = /^[A-Za-z0-9_.]{1,30}$/;
 
 export function isMetaId(value: unknown): value is string {
@@ -88,6 +93,7 @@ export function metaSettings(env: Environment): Settings | null {
   const appSecret = env.get("META_ADS_APP_SECRET");
   const loginConfigId = env.get("META_ADS_LOGIN_CONFIG_ID");
   const graphVersion = env.get("META_ADS_GRAPH_VERSION") || "v27.0";
+  const clientToken = env.get("META_ADS_APP_CLIENT_TOKEN") || "";
   if (!isMetaId(appId) || !isToken(appSecret) || !isMetaId(loginConfigId) || !/^v\d{1,2}\.0$/.test(graphVersion)) return null;
   let callbackUrl: string;
   try {
@@ -99,7 +105,7 @@ export function metaSettings(env: Environment): Settings | null {
   }
   return {
     appId, appSecret, loginConfigId, graphVersion, callbackUrl, company: metaCompanySettings(env)?.company,
-    appLogin: { appId, permissions: appLoginPermissions(env.get("META_ADS_APP_PERMISSIONS")) },
+    appLogin: clientTokenPattern.test(clientToken) ? { appId, clientToken, permissions: appLoginPermissions(env.get("META_ADS_APP_PERMISSIONS")) } : undefined,
   };
 }
 

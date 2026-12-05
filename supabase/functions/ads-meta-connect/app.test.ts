@@ -39,7 +39,8 @@ function appHandler(rpc: Rpc, discoverToken: (token: string) => Promise<typeof p
     provider: {
       authorizationUrl: () => { throw Error("the app switch never builds a browser URL"); },
       discover: async () => { throw Error("the app switch never exchanges a browser code"); },
-      appLogin: { appId: "111111", permissions: ["pages_show_list", "pages_read_engagement", "instagram_basic", "business_management"] },
+      appLogin: { appId: "111111", clientToken: "0123456789abcdef0123456789abcdef",
+        permissions: ["pages_show_list", "pages_read_engagement", "instagram_basic", "business_management"] },
       discoverToken,
       companyMayAdvertise: async asset => companyMayAdvertise(asset),
     },
@@ -63,7 +64,8 @@ test("starting from the wizard opens an attempt bound to her draft and gives the
   const reply = await handler(post({ action: "start", surface: "meta_app", draftId }));
   assert.equal(reply.status, 200);
   assert.deepEqual(await reply.json(), {
-    attemptId, appId: "111111", permissions: ["pages_show_list", "pages_read_engagement", "instagram_basic", "business_management"],
+    attemptId, appId: "111111", clientToken: "0123456789abcdef0123456789abcdef",
+    permissions: ["pages_show_list", "pages_read_engagement", "instagram_basic", "business_management"],
   });
   assert.deepEqual(calls, ["ads_meta_eligible", "ads_meta_app_begin"]);
   const invalid = await handler(post({ action: "start", surface: "meta_app", draftId: "not-a-draft" }));
@@ -178,13 +180,22 @@ const appEnv: Record<string, string> = {
   META_ADS_APP_ID: "111111",
   META_ADS_APP_SECRET: "unused-test-secret-0000",
   META_ADS_LOGIN_CONFIG_ID: "222222",
+  META_ADS_APP_CLIENT_TOKEN: "0123456789abcdef0123456789abcdef",
 };
+
+test("without the app's client token the Facebook app login is not offered, while the browser setup is unchanged", () => {
+  const settings = metaSettings({ get: key => key === "META_ADS_APP_CLIENT_TOKEN" ? undefined : appEnv[key] });
+  assert.ok(settings);
+  assert.equal(settings.appLogin, undefined);
+  assert.equal(metaSettings({ get: key => key === "META_ADS_APP_CLIENT_TOKEN" ? "not a token" : appEnv[key] })?.appLogin, undefined);
+});
 
 test("the server reads the Facebook app's token itself: same app, a user grant with Pages, and Instagram linked to its Page", async () => {
   const settings = metaSettings({ get: key => appEnv[key] });
   if (!settings) throw Error("Missing test configuration");
   assert.deepEqual(settings.appLogin, {
-    appId: "111111", permissions: ["pages_show_list", "pages_read_engagement", "instagram_basic", "business_management"],
+    appId: "111111", clientToken: "0123456789abcdef0123456789abcdef",
+    permissions: ["pages_show_list", "pages_read_engagement", "instagram_basic", "business_management"],
   });
   let appId = "111111";
   const paths: string[] = [];
@@ -213,7 +224,19 @@ test("the server reads the Facebook app's token itself: same app, a user grant w
 
 test("the permissions the app asks for can be narrowed by configuration, never widened beyond the Page and Instagram set", () => {
   const narrowed = metaSettings({ get: key => ({ ...appEnv, META_ADS_APP_PERMISSIONS: "pages_show_list,instagram_basic" })[key] });
-  assert.deepEqual(narrowed?.appLogin.permissions, ["pages_show_list", "instagram_basic"]);
+  assert.deepEqual(narrowed?.appLogin?.permissions, ["pages_show_list", "instagram_basic"]);
   const widened = metaSettings({ get: key => ({ ...appEnv, META_ADS_APP_PERMISSIONS: "pages_show_list,ads_management" })[key] });
-  assert.deepEqual(widened?.appLogin.permissions, ["pages_show_list", "pages_read_engagement", "instagram_basic", "business_management"]);
+  assert.deepEqual(widened?.appLogin?.permissions, ["pages_show_list", "pages_read_engagement", "instagram_basic", "business_management"]);
+});
+
+test("availability tells the app whether the Facebook app login is ready on this environment", async () => {
+  const ready = appHandler(async name => { if (name === "ads_meta_eligible") return true; throw Error(name); });
+  assert.deepEqual(await (await ready(post({ action: "availability" }))).json(), { available: true, app: true });
+  const browserOnly = adsMetaConnectHandler({
+    nativeRedirect: "naturecare-marketer-preview://ads-meta-callback",
+    authenticate: async () => owner, allowedOrigin: () => false,
+    provider: { authorizationUrl: () => "", discover: async () => [], companyMayAdvertise: async () => false },
+    rpc: async name => { if (name === "ads_meta_eligible") return true; throw Error(name); },
+  });
+  assert.deepEqual(await (await browserOnly(post({ action: "availability" }))).json(), { available: true, app: false });
 });

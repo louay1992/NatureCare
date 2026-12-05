@@ -23,7 +23,7 @@ type Dependencies = {
     discover(code: string): Promise<MetaAsset[]>;
     // The official Facebook app login (app switch): the public app ID and the permissions the app asks for, and the
     // server-side check of the user token the Facebook app returns.
-    appLogin?: { appId: string; permissions: string[] };
+    appLogin?: { appId: string; clientToken: string; permissions: string[] };
     discoverToken?(token: string): Promise<MetaAsset[]>;
     companyMayAdvertise(asset: MetaIdentity, accountId?: string): Promise<boolean>;
   };
@@ -293,7 +293,8 @@ export function adsMetaConnectHandler(deps: Dependencies) {
   async function callerAction(owner: string, payload: Data, reply: (body: Data, status?: number) => Response) {
     const action = payload.action;
     if (action === "availability") {
-      return reply({ available: !!deps.provider && await deps.rpc("ads_meta_eligible", { p_owner: owner }) === true });
+      const available = !!deps.provider && await deps.rpc("ads_meta_eligible", { p_owner: owner }) === true;
+      return reply({ available, app: available && !!deps.provider?.appLogin && !!deps.provider.discoverToken });
     }
     if (!deps.provider) return reply({ error: startError }, 503);
     if (action === "start" && payload.surface === "meta_app") {
@@ -310,7 +311,7 @@ export function adsMetaConnectHandler(deps: Dependencies) {
         return reply({ error: draft ? draftError : startError }, draft ? 409 : 503);
       }
       if (!isUuid(attempt.attemptId)) return reply({ error: startError }, 503);
-      return reply({ attemptId: attempt.attemptId, appId: login.appId, permissions: login.permissions });
+      return reply({ attemptId: attempt.attemptId, appId: login.appId, clientToken: login.clientToken, permissions: login.permissions });
     }
     if (action === "start") {
       const surface: unknown = payload.surface;
