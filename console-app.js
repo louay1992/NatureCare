@@ -1271,6 +1271,11 @@ async function openAdminAiSource(link,response,view){
   return view.leave();
  };
  switch(link.kind){
+  case 'open-report':
+   if(!state.isOwner||!ROUTES.some(([route])=>route===link.route))throw Error('مصدر غير متاح');
+   await latest();
+   if(await leave(true))navigate(link.route);
+   return;
   case 'orders-waiting':
   case 'orders-stale':
   case 'orders-pricing': {

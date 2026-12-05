@@ -52,15 +52,30 @@ window.supabase={createClient:()=>({
 async function main(){
  const {createAdminAiHandler}=await import('../supabase/functions/admin-ai/handler.js');
  let stockFault=true, available=2, selected=mini, rejectSettings=false;
+ const providerCalls=[];
  const settings=previous=>({
   month:previous?'2026-11-01':'2026-12-01',models,selected,limit:1000,attempts:previous?0:4,measured:previous?0:3,
-  failed:0,input_tokens:previous?0:1500,cached_tokens:previous?0:100,output_tokens:previous?0:30,
+  failed:0,input_tokens:previous?0:1500,cached_tokens:previous?0:100,output_tokens:previous?0:30,web_searches:previous?0:1,
   estimated_usd:previous?null:0.00121,by_model:previous?[]:[
    {model:luna,label:'GPT-6 Luna',attempts:2,input_tokens:1000,output_tokens:20,estimated_usd:0.00011},
    {model:mini,label:'GPT-5.4 mini',attempts:1,input_tokens:500,output_tokens:10,estimated_usd:0.0011},
   ],
  });
  const handler=createAdminAiHandler({origin:'http://local.test',enabled:true,now:()=>stamp,
+  interpret:async()=>null,
+  modelRpc:async name=>name==='admin_ai_begin_model_call'?{id:id(701),model:selected}:null,
+  consultant:{
+   plan:async(_model,question,ctx)=>{
+    providerCalls.push(['plan',question,ctx.history.length]);
+    if(question.includes('المبيعات'))return {plan:{kind:'reports',topics:['sales'],days:7}};
+    return {plan:{kind:'general',reply:'فكرة أولى\nفكرة ثانية'}};
+   },
+   answer:async()=>({reply:'فيك تراجع المبيعات من مساحة العمل.'}),
+   research:async(_model,question)=>{
+    providerCalls.push(['research',question]);
+    return {reply:'نتيجة من مرجع عام.',citations:[{url:'https://example.org/article',title:'مرجع الاختبار',at:17}],searches:1};
+   },
+  },
   session:async token=>async(name,args)=>{
    if(name==='my_access')return {role:token==='staff'?'staff':'full',is_owner:token==='owner'};
    if(name==='admin_ai_model_settings')return settings(args.p_previous);
@@ -118,6 +133,7 @@ async function main(){
   const trigger=page.getByRole('button',{name:'اسأل وكيل NatureCare'});
   await trigger.click();
   assert.equal(await dialog.getByRole('button',{name:'إعدادات الوكيل والاستهلاك'}).count(),0);
+  assert.equal(await dialog.getByRole('button',{name:'بحث بالويب'}).count(),0);
   await dialog.getByRole('heading',{name:'شو بدك تراجع اليوم؟'}).waitFor();
   const screenshotDir=process.env.ADMIN_AI_SCREENSHOT_DIR;
   if(screenshotDir){
@@ -189,7 +205,7 @@ async function main(){
   await ownerDialog.getByRole('heading',{name:'موجز اليوم'}).waitFor();
   const options=ownerDialog.getByRole('button',{name:'إعدادات الوكيل والاستهلاك'});
   await options.click();
-  await ownerDialog.getByText('بانتظار ربط OpenAI').waitFor();
+  await ownerDialog.getByText('مفتاح الخدمة مضبوط').waitFor();
   const model=ownerDialog.getByLabel('موديل OpenAI');
   const save=ownerDialog.getByRole('button',{name:'حفظ الموديل'});
   assert.equal(await model.inputValue(),mini);
@@ -218,6 +234,35 @@ async function main(){
   await options.click();
   await ownerDialog.getByText('$0.00121',{exact:true}).waitFor();
   assert.equal(await model.inputValue(),luna);
+  await ownerDialog.getByText('عمليات البحث بالويب',{exact:true}).waitFor();
+  await ownerDialog.getByRole('button',{name:'رجوع للمحادثة'}).click();
+  const ownerInput=ownerDialog.getByRole('textbox',{name:'سؤالك للوكيل'});
+  const ownerSend=ownerDialog.getByRole('button',{name:'إرسال السؤال'});
+  await ownerInput.fill('عطيني أفكار لموضوع خارج الشركة');
+  await ownerSend.click();
+  await ownerDialog.getByRole('heading',{name:'رد الوكيل'}).waitFor();
+  assert.match(await ownerDialog.locator('.ai-answer-text').last().textContent(),/فكرة أولى\nفكرة ثانية/);
+  await ownerInput.fill('وسّع الفكرة الأولى');
+  await ownerSend.click();
+  await ownerDialog.getByRole('heading',{name:'رد الوكيل'}).nth(1).waitFor();
+  assert.equal(providerCalls.at(-1)[2],1);
+  await ownerInput.fill('حلل المبيعات آخر أسبوع');
+  await ownerSend.click();
+  await ownerDialog.getByRole('heading',{name:'تحليل NatureCare'}).waitFor();
+  await ownerDialog.getByRole('button',{name:'افتح القسم',exact:true}).click();
+  await ownerDialog.waitFor({state:'hidden'});
+
+  await owner.getByRole('button',{name:'اسأل وكيل NatureCare'}).click();
+  const webMode=ownerDialog.getByRole('button',{name:'بحث بالويب'});
+  await webMode.click();
+  assert.equal(await webMode.getAttribute('aria-pressed'),'true');
+  await ownerInput.fill('ابحث عن موضوع حديث');
+  await ownerSend.click();
+  await ownerDialog.getByRole('heading',{name:'بحث خارجي'}).waitFor();
+  const citation=ownerDialog.getByRole('link',{name:'مرجع الاختبار',exact:true});
+  assert.equal(await citation.getAttribute('href'),'https://example.org/article');
+  assert.equal(await citation.getAttribute('rel'),'noopener noreferrer');
+  assert.deepEqual(providerCalls.at(-1),['research','ابحث عن موضوع حديث']);
   assert.deepEqual(errors,[]);
 
   const mobileContext=await browser.newContext({viewport:{width:375,height:720},isMobile:true,hasTouch:true,deviceScaleFactor:1,
