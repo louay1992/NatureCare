@@ -174,7 +174,8 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    const a=(await raw('select delivery_fee::numeric f,officer_fee::numeric w from delivery_areas where id=$1',[shipArea]))[0];
    assert.deepEqual([Number(a.f),Number(a.w)],[20,3]);
    const o=await place(id(44),[{product_id:id(1),qty:1,profit:10}],shipArea);o4=o;await as('admin');
-   const r=await order(o);assert.deepEqual([Number(r.delivery_fee),Number(r.officer_fee)],[20,3]);
+   // The officer's wage is paid by the customer inside the shipping fee and the order's value (owner, 5 December 2026).
+   const r=await order(o);assert.deepEqual([Number(r.delivery_fee),Number(r.officer_fee)],[23,3]);
    await one('select admin_set_fulfillment($1,$2,$3,$4,$5,$6,$7)',[null,[shipArea],'shipping',company,id(2),15,null]);
    assert.equal(Number((await order(o)).officer_fee),3,'later area changes do not touch a placed order');
    await handoff(o,'ZJ-3003');await one('select shipping_deliver($1,null)',[o]);
@@ -188,10 +189,11 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    await handoff(o6,'ZJ-6006');await one('select shipping_receive_return($1,$2,$3,null)',[o6,'captain',25]);
    await as('admin');
    const ov=await one('select admin_shipping_overview()');
-   assert.ok(ov.officer_fees.length>=1&&Number(ov.officer_fees[0].total)>=3);
+   // The customer paid the wage inside a cash order and the captain keeps it from the company's payment: the
+   // administration has no wage to pay for it.
+   assert.deepEqual(ov.officer_fees,[]);
+   await assert.rejects(one('select admin_pay_officer_fees($1)',[[o4]]),/يدفعه الزبون/);
    assert.deepEqual(ov.return_losses.map(r=>[r.name,Number(r.total)]),[['Sami',25]]);
-   assert.equal(await one('select admin_pay_officer_fees($1)',[ov.officer_fees[0].order_ids]),ov.officer_fees[0].orders);
-   assert.equal(await one('select admin_pay_officer_fees($1)',[ov.officer_fees[0].order_ids]),0,'paid once');
    assert.equal(await balance(),owed,'a return loss never touches custody');
    const o7=await place(id(47),[{product_id:id(1),qty:1,profit:10}],shipArea);
    await handoff(o7,'ZJ-7007');await one('select shipping_receive_return($1,$2,$3,null)',[o7,'naturecare',40]);
@@ -335,7 +337,8 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    await assert.rejects(quote({delivery_mode:'door',door_address:{street:'Main street',building:'1',floor:'2'}}),/الشحن/);
    await assert.rejects(quote({payment_method:'shamcash_cod'}),/الشحن/);
    const q=await quote({});
-   assert.deepEqual([q.fulfillment,q.shipping_company,Number(q.delivery_fee)],['shipping','Zajil',15]);
+   // The area's fee (15) and the officer's wage (3): the customer pays both.
+   assert.deepEqual([q.fulfillment,q.shipping_company,Number(q.delivery_fee),Number(q.officer_fee)],['shipping','Zajil',18,3]);
    const person={name:'Adel',phone:'0933111111',address:'',note:'call before'};
    const o=await one('select commerce_submit_order_v2($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)',[id(990),q.revision,province,shipArea,JSON.stringify(person),list,'{}']);
    const row=await order(o);
@@ -369,25 +372,26 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
 
    // Cash to the company: the company's collection fee, taken from its bands on the products and the shipping fee together.
    const items=Number((await quote(shipArea,{payment_method:'cash'})).items_total),cut=Math.floor(items)+1;
+   const ship=15+3;// the area's fee and the officer's wage, both paid by the customer
    await as('admin');await one('select admin_save_shipping_fees($1,$2,null,$3::jsonb)',[id(2),company,JSON.stringify([{from:0,to:cut,fee:500},{from:cut+1,to:null,fee:900}])]);
    const cash=await quote(shipArea,{payment_method:'cash'});
-   assert.deepEqual([Number(cash.items_total),Number(cash.delivery_fee),Number(cash.collection_fee),Number(cash.total)],[items,15,900,items+15+900],
+   assert.deepEqual([Number(cash.items_total),Number(cash.delivery_fee),Number(cash.collection_fee),Number(cash.total)],[items,ship,900,items+ship+900],
     'the products alone fall in the first band; products and shipping together fall in the second');
    await assert.rejects(quote(shipArea,{payment_method:'shamcash_cod'}),/الشحن لا يُدفع بشام كاش عند الاستلام/);
    const c=await submit(id(992),shipArea,cash,{payment_method:'cash'});
    let row=await order(c);
-   assert.deepEqual([Number(row.collection_fee),Number(row.total)],[900,items+15+900]);
+   assert.deepEqual([Number(row.collection_fee),Number(row.total)],[900,items+ship+900]);
    await as('Mira');
    const mine=(await one('select marketer_order_history(null,null)')).find(x=>x.id===c);
    assert.deepEqual([Number(mine.payment.collection_fee),mine.payment.method_label],[900,'نقداً لشركة الشحن عند الاستلام']);
    // The officer confirms the full amount and hands it over; the company collects all of it and keeps its fee.
    await handoff(c,'ZJ-7001');await as('cap1');await one('select shipping_deliver($1,null)',[c]);
    row=await order(c);
-   assert.deepEqual([Number(row.shipping_confirmed_total),Number(row.cod_amount),row.cod_state],[items+15+900,items+15+900,'settled']);
+   assert.deepEqual([Number(row.shipping_confirmed_total),Number(row.cod_amount),row.cod_state],[items+ship+900,items+ship+900,'settled']);
    assert.equal(Number((await raw('select naturecare_private.shipping_expected_fee($1) f',[c]))[0].f),900,'the company keeps the fee the customer paid');
    await as('admin');
    const listed=(await one('select admin_shipping_orders($1::jsonb)',[JSON.stringify({company})])).rows.find(r=>r.id===c);
-   assert.deepEqual([Number(listed.collection_fee),Number(listed.total),listed.payment_method],[900,items+15+900,'cash'],'the console sees every amount');
+   assert.deepEqual([Number(listed.collection_fee),Number(listed.total),listed.payment_method],[900,items+ship+900,'cash'],'the console sees every amount');
 
    // The officer may switch a shipping order between cash and prepaid before the hand-off; the fee follows the method.
    const d=await submit(id(996),shipArea,cash,{payment_method:'cash'});
@@ -395,16 +399,16 @@ test('shipping orders: setup, stages, company owes the cash, profit on settlemen
    await assert.rejects(one('select captain_change_payment_method($1,$2,null,null)',[d,'shamcash_cod']),/الشحن لا يُدفع بشام كاش عند الاستلام/);
    await one('select captain_change_payment_method($1,$2,null,null)',[d,'shamcash_prepaid']);
    row=await order(d);
-   assert.deepEqual([Number(row.collection_fee),Number(row.total),row.payment_status],[0,items+15,'awaiting']);
+   assert.deepEqual([Number(row.collection_fee),Number(row.total),row.payment_status],[0,items+ship,'awaiting']);
    await assert.rejects(one('select captain_change_payment_method($1,$2,null,null)',[c,'shamcash_prepaid']),/الشحن|مغلق/,'not after the hand-off');
 
    // Sham Cash prepaid: the administration's code, no collection fee, and the administration confirms before the hand-off.
    const pre=await quote(shipArea,{payment_method:'shamcash_prepaid'});
-   assert.deepEqual([Number(pre.collection_fee),Number(pre.total),pre.payment_status],[0,items+15,'awaiting']);
+   assert.deepEqual([Number(pre.collection_fee),Number(pre.total),pre.payment_status],[0,items+ship,'awaiting']);
    const p=await submit(id(993),shipArea,pre,{payment_method:'shamcash_prepaid'});
    await as('Mira');
    const code=await one('select commerce_order_payment_code($1)',[p]);
-   assert.deepEqual([code.code,code.account_name,code.available,Number(code.total)],['SC-SHIP-9001','NatureCare',true,items+15]);
+   assert.deepEqual([code.code,code.account_name,code.available,Number(code.total)],['SC-SHIP-9001','NatureCare',true,items+ship]);
    await confirmOrder(p);const r=await receipt(p);await as('cap1');
    await assert.rejects(one('select shipping_handoff($1,$2,$3,null)',[p,'ZJ-7002',r]),/الدفع المسبق/);
    await assert.rejects(one('select captain_confirm_payment($1,$2)',[p,id(994)]),/الإدارة/,'the officer does not confirm a payment to the administration\'s code');

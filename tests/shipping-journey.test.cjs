@@ -89,7 +89,7 @@ test('shipping journey: confirmation, notice photo, inventory at the company, re
    await assert.rejects(one('select shipping_contact($1,$2,null,true,false)',[a1,'confirmed']),/المعلومات والمبلغ معاً/);
    await assert.rejects(one('select shipping_handoff($1,$2,$3,null)',[a1,'ZJ-6001',id(90)]),/أكّد الطلب مع الزبون/);
    await one('select shipping_contact($1,$2,null,true,true)',[a1,'confirmed']);
-   o=await order(a1);assert.deepEqual([o.status,o.shipping_stage,o.shipping_contact,Number(o.shipping_confirmed_total)],['assigned','awaiting_handoff',null,Number(o.items_total)+15]);
+   o=await order(a1);assert.deepEqual([o.status,o.shipping_stage,o.shipping_contact,Number(o.shipping_confirmed_total)],['assigned','awaiting_handoff',null,Number(o.items_total)+15+3],'the area\'s fee and the officer\'s wage');
    await assert.rejects(one('select shipping_contact($1,$2,null)',[a1,'no_answer']),/مؤكّد مسبقاً/);
    await assert.rejects(one('select shipping_contact($1,$2,null)',[a1,'reopen']),/اكتب سبب/);
    await one('select shipping_contact($1,$2,$3)',[a1,'reopen','غيّر الزبون العنوان']);assert.equal((await order(a1)).shipping_stage,'awaiting_confirmation');
@@ -168,7 +168,7 @@ test('shipping journey: confirmation, notice photo, inventory at the company, re
    assert.equal(await stock(),before,'no stock moved: the parcel is still the same');
    await assert.rejects(one('select restore_order($1,null)',[sourceKey]),/حُوّلت إلى طلب آخر/,'the old order never comes back');
    await as('admin');const log=await one('select admin_shipping_reassignments()');
-   assert.deepEqual([log.count,Number(log.saved_total),log.rows[0].source_no===(await order(sourceKey)).order_no],[1,Number((await order(sourceKey)).items_total)+15,true]);
+   assert.deepEqual([log.count,Number(log.saved_total),log.rows[0].source_no===(await order(sourceKey)).order_no],[1,Number((await order(sourceKey)).items_total)+15+3,true]);
   });
 
   await t.test('the new order shows no notice until the updated one is photographed; then the update flag clears',async()=>{
@@ -178,7 +178,7 @@ test('shipping journey: confirmation, notice photo, inventory at the company, re
    await as('Mira');notice=await one('select marketer_shipping_notice($1)',[b2]);
    assert.deepEqual([notice.update_pending,notice.receipts.length,notice.receipts[0].kind],[false,1,'updated']);
    await as('cap1');await one('select shipping_deliver($1,null)',[b2]);
-   assert.deepEqual([(await order(b2)).cod_state,Number((await order(b2)).cod_amount)],['settled',Number((await order(b2)).items_total)+15]);
+   assert.deepEqual([(await order(b2)).cod_state,Number((await order(b2)).cod_amount)],['settled',Number((await order(b2)).items_total)+15+3]);
   });
 
   await t.test('time: pickup and return days per area, set by the officer; the state follows the hand-over time',async()=>{
