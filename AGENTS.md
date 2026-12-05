@@ -1,7 +1,9 @@
 # Agents working on NatureCare
 
-Since 1 December 2026 Claude is the only coding agent on this repository (owner's decision). ChatGPT no longer works
-on it, and nothing waits for it. Before starting, read:
+Claude and ChatGPT both work on this repository with the owner (owner's decision, 6 December 2026; ChatGPT had stopped
+from 1 to 5 December). Each agent works on its own branches and pull requests, records every merge or deployment in
+`docs/agent-handoff.ar.md`, picks migration numbers above those on `main` and in open pull requests, and does not push
+to, merge or apply the migrations of the other agent's pull requests without the owner. Before starting, read:
 
 1. `docs/working-rules.ar.md`: the working rules (one source of truth, no red checks, migrations, releases).
 2. `docs/project-map.ar.md`: what is live and where.

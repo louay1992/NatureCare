@@ -5,9 +5,11 @@ Read `AGENTS.md` first. It applies to Claude as much as to any other agent.
 **Language (owner's standing rule):** always write to the owner in Arabic: every reply, report, summary and question,
 including progress notes. Code, commit messages and English-language docs stay as they are.
 
-**Ownership (owner's decision, 1 December 2026):** Claude owns the whole project with the owner: server, captain app,
-marketer app, console, site, previews and releases. ChatGPT no longer works on it. Do not wait for it, hand work to it
-or write prompts for it.
+**Ownership (owner's decision, 6 December 2026):** ChatGPT works on the project again, alongside Claude and the owner
+(it had stopped from 1 to 5 December). Claude still works across the whole project: server, captain app, marketer app,
+console, site, previews and releases. ChatGPT's pull requests (usually `codex/…` branches) are its own: do not push to
+them, merge them or apply their migrations without the owner. Read the handoff log for its work before starting, keep
+migration numbers above those of its open pull requests, and keep watching `main` for its merges.
 
 **Project stage (owner, 1 December 2026):** NatureCare is still in development. There are no live captains, marketers or
 customers yet, so do not hold back a feature, a migration or a setting waiting for users to update or adopt it.
