@@ -262,5 +262,14 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    assert.deepEqual([f.received.count,f.received.payments],[2,1],'two orders in one payment');
    assert.deepEqual([ov.totals.received.count,ov.totals.received.payments],[3,2]);
   });
+
+  await t.test('a parcel on its way back is not money the company will collect',async()=>{
+   await as('cap1');await one('select shipping_start_return($1,$2)',[z3,'رفض الزبون الاستلام']);
+   const z=(await one('select captain_carrier_overview()')).companies.find(c=>c.id===zajil);
+   assert.deepEqual([z.in_flight.count,Number(z.in_flight.total)],[0,0]);
+   const row=(await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({search:'ZJ-0034'})])).rows[0];
+   assert.equal(row.state,'returning');
+   assert.equal((await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({state:'in_flight'})])).total,0);
+  });
  }finally{await db.close();}
 });

@@ -249,6 +249,8 @@ language sql stable security definer set search_path = '' as $$
       when o.cod_state = 'written_off' then 'written_off'
       when exists(select 1 from public.carrier_settlement_items i where i.order_id = o.id) then 'settled_by_admin'
       else 'due' end
+    -- The customer refused it and the company is bringing it back: nothing to collect.
+    when o.status = 'in_delivery' and o.shipping_stage = 'return_started' then 'returning'
     when o.status = 'in_delivery' then 'in_flight'
     when o.status in ('cancelled','returned') or o.shipping_stage in ('return_received','reassigned') then 'closed'
     else 'awaiting' end
@@ -319,7 +321,7 @@ end $$;
 revoke all on function public.captain_carrier_overview() from public, anon;
 grant execute on function public.captain_carrier_overview() to authenticated;
 
--- p_filters: state (due | in_flight | received | all), company, search (#number, waybill, customer, phone), offset.
+-- p_filters: state (due | in_flight | returning | received | all), company, search (#number, waybill, customer, phone), offset.
 create function public.captain_carrier_orders(p_filters jsonb default '{}') returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare me uuid := public.my_captain_id(); f jsonb := coalesce(p_filters, '{}'::jsonb);
@@ -328,7 +330,7 @@ declare me uuid := public.my_captain_id(); f jsonb := coalesce(p_filters, '{}'::
   total bigint; rows jsonb;
 begin
   if me is null then raise exception 'غير مسموح'; end if;
-  if st not in ('due','in_flight','received','all') then raise exception 'حالة غير صالحة'; end if;
+  if st not in ('due','in_flight','returning','received','all') then raise exception 'حالة غير صالحة'; end if;
   qn := ltrim(q, '#');
   with base as (
     select o.*, naturecare_private.carrier_order_state(o) cs from public.orders o
@@ -343,7 +345,8 @@ begin
         'company_id', p.shipping_company_id, 'company_name', sc.name,
         'tracking_url', case when sc.tracking_url is not null and p.waybill_no is not null then replace(sc.tracking_url, '{waybill}', p.waybill_no) end,
         'province', pr.name, 'area', ar.name, 'total', p.total, 'items_total', p.items_total, 'owed_amount', p.owed_amount,
-        'cod_amount', case when p.cs in ('in_flight','awaiting') then case when p.payment_method = 'shamcash_prepaid' then 0 else p.total end else p.cod_amount end,
+        'cod_amount', case when p.cs = 'returning' then 0
+          when p.cs in ('in_flight','awaiting') then case when p.payment_method = 'shamcash_prepaid' then 0 else p.total end else p.cod_amount end,
         'expected_fee', naturecare_private.shipping_expected_fee(p.id), 'payment_method', p.payment_method,
         'handed_at', p.shipping_handed_at, 'delivered_at', p.delivered_at, 'created_at', p.created_at,
         'overdue', p.cs = 'due' and p.delivered_at < now() - make_interval(days => sc.remit_days),
