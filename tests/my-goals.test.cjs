@@ -14,6 +14,9 @@ test('Personal goals',async t=>{
  try{
   await c.marketer('Mira',id(20),id(120),'Mira','0900000301',c.teams.A,'sup');
   await c.marketer('Rana',id(21),id(121),'Rana','0900000302',c.teams.A,'sup');
+  // The test reads Damascus days once; a run that would cross midnight there starts just after it instead.
+  const toMidnight=Number((await raw("select extract(epoch from date_trunc('day',now() at time zone 'Asia/Damascus')+interval '1 day'-(now() at time zone 'Asia/Damascus')) s"))[0].s);
+  if(toMidnight<120)await new Promise(r=>setTimeout(r,(toMidnight+1)*1000));
   const today=await day(),monthEnd=await day(29);
   const income={title:'تجهيز ركن العمل',reason:'طاولة وكرسي للتصوير',icon:'home',metric:'profit',target:600,starts_on:today,ends_on:monthEnd};
 

@@ -214,7 +214,7 @@ async function runAdReview({ page, shot, fixture, out }) {
     return;
   }
   if (fixture.metaConnect.available) {
-    await runMetaConnectReview({ page, shot, fixture: fixture.metaConnect, getWorkspace });
+    await runMetaConnectReview({ page, shot, fixture: fixture.metaConnect, getWorkspace, openPlus, openAds });
     return;
   }
   await ui("tab-pages").click();
@@ -402,9 +402,9 @@ async function runInstantReview({ page, shot, ui, button, admin, getWorkspace, w
   await ui("connect-facebook").click();
   await ui("connect-sheet-facebook").waitFor();
   const windows = page.context().pages().length;
-  await ui("open-official-app").click();
-  await page.getByText("ما قدرنا نفتح تطبيق فيسبوك", { exact: false }).first().waitFor();
-  assert.equal(page.context().pages().length, windows, "the connect button opens no browser window or tab");
+  await page.getByText("الربط من تطبيق فيسبوك غير متاح هون", { exact: true }).waitFor();
+  assert.equal(await ui("connect-begin").count(), 0, "without the server's Facebook app login there is nothing to open");
+  assert.equal(page.context().pages().length, windows, "the connect sheet opens no browser window or tab");
   await ui("simulate-ready").click();
   await shot("10-ads-connect-sheet");
   await ui("simulate-run").click();

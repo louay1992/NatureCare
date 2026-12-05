@@ -77,10 +77,10 @@ function AreaRow({ area, pickup, ret, onPickup, onReturn, fees }: { area: Shippi
         ) : null}
       </View>
       <View testID={"shipping-area-terms-" + area.area_id} style={{ gap: 4, padding: 10, borderRadius: 12, backgroundColor: colors.card }}>
-        <Fact label="أجرة الشحن على الزبون" value={area.delivery_fee == null ? "—" : money(area.delivery_fee)} />
-        <Fact label="أجرك لكل شحنة مُسلَّمة" value={area.officer_fee == null || Number(area.officer_fee) === 0 ? "—" : money(area.officer_fee)} />
+        <Fact label="أجرة الشحن على الزبون" value={area.delivery_fee == null ? "—" : money(Number(area.delivery_fee) + Number(area.officer_fee ?? 0))} />
+        <Fact label="منها أجرك لكل شحنة" value={area.officer_fee == null || Number(area.officer_fee) === 0 ? "—" : money(area.officer_fee)} />
         <Fact label="رسوم تحصيل الشركة" value={feeLine} tone={feeLine === "لم تُحدَّد بعد" ? colors.warning : undefined} />
-        <Text style={[s.muted, { fontSize: 11 }]}>الأجرتان تحددهما الإدارة، ورسوم التحصيل تحددها أنت أدناه.</Text>
+        <Text style={[s.muted, { fontSize: 11 }]}>يدفع الزبون أجرك ضمن أجرة الشحن، فيبقى معك مما تدفعه الشركة. الأجرتان تحددهما الإدارة، ورسوم التحصيل تحددها أنت أدناه.</Text>
       </View>
       {area.is_default ? <Text style={[s.muted, { fontSize: 12 }]}>المواعيد على الافتراضي</Text> : null}
       <View style={[s.row, { gap: 12, rowGap: 10, flexWrap: "wrap", alignItems: "flex-start" }]}>

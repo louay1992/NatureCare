@@ -2,6 +2,7 @@ import {peerTransferPage} from './console-peer-transfers.js';
 import {diagnosticsPanel} from './console-diagnostics.js';
 import {warehouseWorkspace,invoiceWorkspace} from './console-stock.js';
 import {transferWorkspace} from './console-transfers.js';
+import {coverageIssue, coverageMode} from './console-coverage.js';
 import {shippingPage} from './console-shipping.js';
 import {investPage} from './console-invest-views.js';
 import {practiceIntro} from './console-practice.js';
@@ -40,16 +41,56 @@ import {teamsPage} from './console-teams.js';
 import {ordersPage} from './console-orders.js';
 import {cataloguePage} from './console-catalogue.js';
 import {homePage,attentionItems,auditPage} from './console-home.js';
-export function pageHeading(s){const r=ROUTES.find(r=>r[0]===s.route),peerAll=['peer-stock','peer-cash'].includes(s.route)&&s.peerTransfers?.view==='operations'&&s.peerTransfers?.[s.route==='peer-cash'?'cash':'stock']?.filters?.kind==='all';const descriptions={shipping:'طلبات تشحنها شركات الشحن وتحصّل ثمنها من الزبون، ومتابعة مستحقاتها وتسوياتها.','peer-stock':'تبادل بضاعة الكباتن ومتابعة حجزها واستلامها ومطابقة الفروقات.','peer-cash':'نقل عهدة الشركة بين الكباتن بعد الاستلام الفعلي، مع كشف الطرفين.',profitability:'إيراد الشركة وتكلفة البضاعة في الطلبات المسلّمة، قبل مصاريف التشغيل.',staff:'كل المستخدمين بأنواعهم: الأرصدة، الفريق، الموبايل، المستودع والمناطق، مع التعديل والتفاصيل.',training:'إنشاء الحسابات وتجربة التحقق وصلاحيات الأدوار.',home:'صورة واضحة للعمل. وخطوتك التالية في مكانها.',orders:'من إرسال الطلب حتى التسليم، مع فصل حالة التحصيل.',catalogue:'ملف واحد لكل منتج. جاهز للكتالوج وللتطبيقات.',teams:'كل فريق ومشرفته وعضوياته، في مساحة واضحة.',coverage:'المناطق وأجور التوصيل حسب المحافظة.',stock:'الموجود، المحجوز، والمتاح. لكل مستودع ومنتج.','invoices':'فواتير الإدخال ومراجعة فواتير الكباتن.',transfers:'الشحن من المستودع الرئيسي ومتابعة الاستلام والفروقات.',pickups:'طلبات القبض من التطبيقات، وإسنادها للكابتن ومتابعة صرفها وإيصالاتها.',followups:'الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن، وما تأخر أو تكرر تأجيله.',decisions:'ما يطلبه الكباتن من قرار الإدارة في طلب قيد التوصيل، والرد عليه.',rounds:'ملخصات الجولات التي أقفلها الكباتن ومراجعتها. المراجعة لا تستلم نقداً ولا بضاعة.',versions:'إصدار تطبيق الكابتن على كل جهاز، ومن يحتاج تحديثاً قبل ميزة تعتمد على إصدار أحدث.',finance:'المبالغ المطلوبة من كباتن التوصيل والدفعات المستلمة منهم.',rewards:'الأرصدة السالبة، طلبات السحب، قواعد السحب وحصص المديرة والنائبة.',goals:'صمّم طريق الإنجاز، وثبّت قواعده قبل إطلاقه.',points:'النقاط المكتسبة والمستبدلة والمنتهية، ضمن برنامج واضح.',investments:'محافظ الاستثمار والإيداعات والمشاركات والتسويات. كل مبلغ هنا قرار الخادم.',activity:'من نفّذ التغيير، ومتى، وعلى أي سجل.',settings:'قواعد مشتركة للوحة وجميع التطبيقات.'};
- const actions={pickups:button('قواعد القبض','edit','earn-settings','secondary','sliders-horizontal'),stock:button('مستودع جديد','edit','warehouse','primary','plus'),catalogue:button('إعلانات التطبيقات','marketer-home-cards','','secondary','image')+button('صنف جديد','edit','category','secondary','plus')+button('منتج جديد','edit','new-product','primary','plus'),teams:button('فريق جديد','edit','team','primary','plus'),coverage:button('محافظة جديدة','edit','province','secondary','plus')+button('منطقة جديدة','edit','area','primary','plus'),settings:button('تخصيص المظهر','appearance','','secondary','sliders-horizontal')};
+export function pageHeading(s){const r=ROUTES.find(r=>r[0]===s.route),peerAll=['peer-stock','peer-cash'].includes(s.route)&&s.peerTransfers?.view==='operations'&&s.peerTransfers?.[s.route==='peer-cash'?'cash':'stock']?.filters?.kind==='all';const descriptions={shipping:'طلبات تشحنها شركات الشحن، وثمنها عند التسليم على رصيد الشحن لدى كابتن التوصيل المسؤول.','peer-stock':'تبادل بضاعة الكباتن ومتابعة حجزها واستلامها ومطابقة الفروقات.','peer-cash':'نقل عهدة الشركة بين الكباتن بعد الاستلام الفعلي، مع كشف الطرفين.',profitability:'إيراد الشركة وتكلفة البضاعة في الطلبات المسلّمة، قبل مصاريف التشغيل.',staff:'كل المستخدمين بأنواعهم: الأرصدة، الفريق، الموبايل، المستودع والمناطق، مع التعديل والتفاصيل.',training:'إنشاء الحسابات وتجربة التحقق وصلاحيات الأدوار.',home:'صورة واضحة للعمل. وخطوتك التالية في مكانها.',orders:'من إرسال الطلب حتى التسليم، مع فصل حالة التحصيل.',catalogue:'ملف واحد لكل منتج. جاهز للكتالوج وللتطبيقات.',teams:'كل فريق ومشرفته وعضوياته، في مساحة واضحة.',coverage:'المناطق وأجور التوصيل حسب المحافظة.',stock:'الموجود، المحجوز، والمتاح. لكل مستودع ومنتج.','invoices':'فواتير الإدخال ومراجعة فواتير الكباتن.',transfers:'الشحن من المستودع الرئيسي ومتابعة الاستلام والفروقات.',pickups:'طلبات القبض من التطبيقات، وإسنادها للكابتن ومتابعة صرفها وإيصالاتها.',followups:'الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن، وما تأخر أو تكرر تأجيله.',decisions:'ما يطلبه الكباتن من قرار الإدارة في طلب قيد التوصيل، والرد عليه.',rounds:'ملخصات الجولات التي أقفلها الكباتن ومراجعتها. المراجعة لا تستلم نقداً ولا بضاعة.',versions:'إصدار تطبيق الكابتن على كل جهاز، ومن يحتاج تحديثاً قبل ميزة تعتمد على إصدار أحدث.',finance:'المبالغ المطلوبة من كباتن التوصيل والدفعات المستلمة منهم.',rewards:'الأرصدة السالبة، طلبات السحب، قواعد السحب وحصص المديرة والنائبة.',goals:'صمّم طريق الإنجاز، وثبّت قواعده قبل إطلاقه.',points:'النقاط المكتسبة والمستبدلة والمنتهية، ضمن برنامج واضح.',investments:'محافظ الاستثمار والإيداعات والمشاركات والتسويات. كل مبلغ هنا قرار الخادم.',activity:'من نفّذ التغيير، ومتى، وعلى أي سجل.',settings:'قواعد مشتركة للوحة وجميع التطبيقات.'};
+ const actions={pickups:button('قواعد القبض','edit','earn-settings','secondary','sliders-horizontal'),stock:button('مستودع جديد','edit','warehouse','primary','plus'),catalogue:button('إعلانات التطبيقات','marketer-home-cards','','secondary','image')+button('صنف جديد','edit','category','secondary','plus')+button('منتج جديد','edit','new-product','primary','plus'),teams:button('فريق جديد','edit','team','primary','plus'),coverage:button('محافظة جديدة','edit','province','secondary','plus')+button('إضافة منطقة','new-area','','primary','plus'),settings:button('تخصيص المظهر','appearance','','secondary','sliders-horizontal')};
  return `<div class="page-heading"><div><div class="eyebrow">NATURECARE / ${s.route==='home'?'WORKSPACE':s.route.toUpperCase()}</div><h1>${s.route==='home'?'مساحة العمل':peerAll?'عمليات بين الكباتن':r[1]}</h1><p>${s.route==='home'?(s.synced?'آخر تحديث '+E(date(s.synced)):'جارٍ تحميل البيانات…'):peerAll?'مناقلات البضاعة وتحويلات العهدة المطابقة لحالة المتابعة.':descriptions[s.route]}</p></div><div class="heading-actions">${actions[s.route]||''}</div></div>`;
 }
 export function catalogue(s){const d=s.data,cat=s.filters.category||'',rows=d.products.filter(p=>matches(s.query,p.name)&&(!cat||p.category_id===cat));
  return `<div class="catalogue-stats"><span>${icon('leaf')} <b>${N(d.products.length)}</b> منتج</span><span><i class="live-dot"></i><b>${N(d.products.filter(p=>p.app_published).length)}</b> منشور للتطبيق</span><span>${icon('image')} صور متعددة · فيديو · 360°</span></div><div class="toolbar catalogue-toolbar">${search(s.query,'ابحث باسم المنتج…')}${control('الصنف','category',[['','كل الأصناف'],...d.categories.map(c=>[c.id,c.name])],cat)}</div><div class="category-chips">${d.categories.map(c=>`<div class="category-chip">${button(c.name+(c.active?'':' · متوقف'),'category-filter',c.id,cat===c.id?'selected':'plain')}${button('تعديل '+c.name,'edit','category:'+c.id,'icon-button','pencil-simple')}</div>`).join('')}</div>
  <section class="product-grid">${rows.map((p,index)=>{const media=d.media.filter(m=>m.product_id===p.id),im=media.find(m=>m.kind==='image');return `<article class="product-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="product" data-value="${p.id}" aria-label="معرض ${E(p.name)}">${im?`<img src="${E(im.url)}" alt="${E(im.alt||p.name)}" loading="lazy" referrerpolicy="no-referrer">`:`<span class="product-placeholder">${icon('leaf')}</span>`}${badge(p.app_published?'منشور':'مسودة',p.app_published?'green':'gray')}<span class="media-pill">${icon('stack')}${N(media.length)}</span></button><div class="product-content"><small>${E(lookup(d.categories,p.category_id,'دون صنف'))}</small><h2>${E(p.name)}</h2><div class="product-pricing"><strong>${M(p.price)}</strong><small>سعر الإدارة</small></div><div class="product-meta"><span>سقف إضافة المسوّقة</span><b>${p.marketer_profit_cap==null?'غير محدد':N(p.marketer_profit_cap)+'%'}</b></div><div class="product-actions">${button('ملف المنتج','edit','product:'+p.id,'secondary','pencil-simple')}</div></div></article>`;}).join('')||empty('كتالوج ينتظر منتجاتك','أضف الأصناف وملفات المنتجات، ثم راجع جاهزيتها للنشر.','new-product','إضافة منتج','leaf')}</section>`;
 }
-export function coverage(s){const d=s.data,province=s.filters.province||'',rows=d.areas.filter(a=>(!province||a.province_id===province)&&(!s.filters.gaps||!areaReady(a,d))&&matches(s.query,a.name,lookup(d.provinces,a.province_id)));
- return `<section class="coverage-intro"><span class="round-icon green">${icon('map-pin')}</span><div><h2>خريطة واضحة. إسناد تلقائي.</h2><p>كابتن واحد لكل منطقة. ويمكن للكابتن تغطية عدة مناطق من مستودعه.</p></div>${badge(N(d.areas.filter(a=>areaReady(a,d)).length)+' منطقة جاهزة','green')}</section><div class="coverage-layout"><aside class="panel province-list">${panelHead('المحافظات',N(d.provinces.length)+' محافظة')}${button('كل المحافظات','province-filter','','plain')} ${d.provinces.map(p=>`<div class="province-row">${button(p.name,'province-filter',p.id,province===p.id?'selected':'plain')}${button('تعديل '+p.name,'edit','province:'+p.id,'icon-button','pencil-simple')}</div>`).join('')}${!d.provinces.length?empty('أضف أول محافظة','ابدأ بتغطية الشركة.','edit','إضافة محافظة','map-pin'):''}</aside><section class="panel"><div class="toolbar">${search(s.query,'ابحث عن منطقة…')}${button(s.filters.gaps?'كل المناطق':'تحتاج ربطاً','gaps-toggle','','secondary')}</div><div class="area-list">${rows.map(a=>{const c=d.captains.find(c=>c.id===a.captain_id),ready=areaReady(a,d);return `<article class="area-row"><span class="round-icon ${ready?'green':'amber'}">${icon('map-pin')}</span><div class="grow"><h3>${E(a.name)} <small>${E(lookup(d.provinces,a.province_id))}</small></h3><p>${E(c?.name||'لم يُربط كابتن')} · ${E(lookup(d.warehouses,c?.warehouse_id,'بلا مستودع'))}</p>${badge(!a.active?'موقوفة':ready?'جاهزة للإسناد':'تحتاج ربطاً',!a.active?'gray':ready?'green':'amber')}</div><div class="area-fee"><b>${M(a.delivery_fee)}</b><small>أجرة التوصيل</small></div>${button('تعديل المنطقة','edit','area:'+a.id,'icon-button','pencil-simple')}</article>`;}).join('')||empty('لا توجد مناطق مطابقة','حدّد اسم المنطقة ومحافظتها وأجرة التوصيل.','new-area','إضافة منطقة','map-pin')}</div></section></div><div class="info-note">${icon('shield-check')} تعديل التغطية يخص الطلبات الجديدة؛ الطلبات السابقة تحتفظ بإسنادها وأسعارها.</div>`;
+export function coverage(s) {
+  const d = s.data, config = s.coverageOptions;
+  const {province='', coverageType='', company='', gaps=false} = s.filters;
+  const areas = config?.areas ?? d.areas;
+  const listed = areas.map(area => ({area, type: coverageMode(area), issue: coverageIssue(area, d, config)}));
+  const rows = listed.filter(({area, type, issue}) =>
+    (!province || area.province_id === province) && (!coverageType || coverageType === type) &&
+    (!company || area.shipping_company_id === company) && (!gaps || (area.active && issue)) &&
+    matches(s.query, area.name, lookup(d.provinces, area.province_id), lookup(config?.companies ?? [], area.shipping_company_id)));
+  const provinces = d.provinces.map(p => `<div class="province-row">${button(p.name, 'province-filter', p.id, province === p.id ? 'selected' : 'plain')}
+    ${button('تعديل ' + p.name, 'edit', 'province:' + p.id, 'icon-button', 'pencil-simple')}</div>`).join('');
+  const cards = rows.map(({area, type, issue}) => {
+    const ship = type === 'shipping', captain = d.captains.find(c => c.id === area.captain_id);
+    const companyName = lookup(config?.companies ?? [], area.shipping_company_id, '—');
+    const status = !area.active ? badge('موقوفة') : issue ? badge(issue, 'amber') : badge('جاهزة', 'green');
+    return `<article class="area-row" data-coverage-type="${type}">
+      <span class="round-icon ${ship ? 'blue' : 'green'}">${icon(ship ? 'truck' : 'map-pin')}</span>
+      <div class="grow"><h3>${E(area.name)} <small>${E(lookup(d.provinces, area.province_id))}</small></h3>
+        <p>${E(captain?.name || 'لم يُربط كابتن')}${ship && companyName !== '—' ? ' · ' + E(companyName) : ''}</p>
+        <div class="coverage-badges">${badge(ship ? 'شحن' : 'توصيل', ship ? 'blue' : 'green')}${status}</div>
+      </div>
+      <div class="area-fee"><b>${M(area.delivery_fee)}</b><small>${ship ? 'أجرة الشحن' : 'أجرة التوصيل'}</small></div>
+      ${button('تعديل المنطقة', 'edit', 'area:' + area.id, 'icon-button', 'pencil-simple')}
+    </article>`;
+  }).join('');
+  return `<section class="coverage-intro"><span class="round-icon green">${icon('map-pin')}</span>
+    <div><h2>تغطية المناطق</h2><p>اضبط الإسناد والأجور لكل منطقة.</p></div>
+    ${badge(N(listed.filter(x => x.area.active && !x.issue).length) + ' منطقة جاهزة', 'green')}
+    </section>
+    ${s.coverageError ? `<p class="form-error" role="alert">${E(s.coverageError)} أعد تحديث الخريطة.</p>` : ''}
+    <div class="coverage-layout"><aside class="panel province-list">
+      ${panelHead('المحافظات', N(d.provinces.length) + ' محافظة')}${button('كل المحافظات','province-filter','','plain')}${provinces}
+      ${!d.provinces.length ? empty('أضف أول محافظة', 'ابدأ بتغطية الشركة.', 'edit', 'إضافة محافظة', 'map-pin') : ''}
+    </aside><section class="panel">
+      <div class="toolbar coverage-toolbar">${search(s.query,'ابحث عن منطقة…')}
+        ${control('نوع التنفيذ', 'coverageType', [['','كل الأنواع'],['delivery','توصيل'],['shipping','شحن']],coverageType)}
+        ${button(gaps ? 'إظهار كل الحالات' : 'تحتاج إعداداً', 'gaps-toggle', '', gaps ? 'selected' : 'secondary')}
+        ${areas.length ? button('تعديل مجموعة مناطق', 'coverage-bulk', '', 'secondary', 'sliders-horizontal') : ''}
+      </div>
+      ${company ? `<div class="coverage-company-filter">${badge(lookup(config?.companies ?? [], company, 'مناطق الشركة'), 'blue')}${button('إزالة فلتر الشركة','coverage-company','','text','x')}</div>` : ''}
+      <div class="area-list">${cards || empty('لا توجد مناطق مطابقة','تظهر المناطق حسب الفلاتر المختارة.','new-area','إضافة منطقة','map-pin')}</div>
+    </section></div>`;
 }
 function profitability(s){
  const rows=(s.data.salesResults?.margins||[]).filter(p=>matches(s.query,p.name));
@@ -70,26 +111,36 @@ function paymentStatsPanel(p){
   <tfoot><tr><td><b>المجموع</b></td><td>${N(r.totals.orders)}</td><td>${M(r.totals.company)}</td><td>${M(r.totals.wages)}</td><td>${M(r.totals.received)}</td></tr></tfoot></table></div>
   ${captains?`<details class="payment-captains"><summary>حسب الكابتن (${N(r.captains.length)})</summary><div class="table-scroll"><table><thead><tr><th>الكابتن</th><th>الطلبات</th><th>نقداً</th><th>شام كاش</th><th>أجوره</th><th>الدفع المسبق</th></tr></thead><tbody>${captains}</tbody></table></div></details>`:''}</section>`;
 }
+// A captain who runs shipping areas owes two balances (owner, 5 December 2026): delivery orders and shipping orders.
+const shippingPart=b=>numeric(b.shipping_balance);
+const scopeNote=b=>shippingPart(b)?`<small class="scope-split">التوصيل ${M(numeric(b.balance)-shippingPart(b))} · الشحن ${M(shippingPart(b))}</small>`:'';
+const scopeTag=p=>p.scope==='shipping'?' · رصيد الشحن':'';
 // Phones show the captains' balances as cards; console-app redraws when the width crosses the breakpoint.
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 function financeCards(rows,name){
  return `<div class="record-cards">${rows.map(b=>{const balance=numeric(b.balance);return `<button type="button" class="record-card" data-action="finance-captain" data-value="${E(b.captain_id)}" data-finance-row="${E(b.captain_id)}">
   <span class="record-card-top"><span class="record-card-title">${E(name(b))}</span>${balance>0?badge('عليه مبلغ','amber'):balance<0?badge('له رصيد','blue'):badge('مسدَّد','green')}</span>
-  <span class="record-card-foot"><b class="amount">${balance<0?M(-balance)+' لصالح الكابتن':M(balance)}</b><small>مستلم ${M(b.paid_total)}</small></span>
+  <span class="record-card-foot"><b class="amount">${balance<0?M(-balance)+' لصالح الكابتن':M(balance)}</b><small>مستلم ${M(b.paid_total)}</small></span>${scopeNote(b)}
  </button>`;}).join('')}</div>`;
 }
 // One captain's account: what the balance is made of, the payments received, and receiving the next one.
-export function captainAccountSheet(s,id){
- const {balances,payments,captains}=s.data,b=balances.find(x=>x.captain_id===id);
+// console-app rereads the balances when the sheet opens: while it reads (loading) the sheet shows no figure and no
+// «استلام دفعة», and a failed read (error) offers a retry instead of old figures. Every state marks its body with the
+// captain's id, so console-app repaints the account only while the open sheet still shows it.
+export function captainAccountSheet(s,id,{loading=false,error=''}={}){
+ const {balances,payments,captains}=s.data,b=balances.find(x=>x.captain_id===id),mark=`data-captain-account="${E(id)}"`;
  const name=b?.name||lookup(captains,id),head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">${E(name)}</h2><p>كشف حساب الكابتن</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
- if(!b)return `${head}<div class="sheet-body">${empty('لا يوجد حساب لهذا الكابتن','حدّث كشف أرصدة الكباتن ثم أعد فتحه.','','','wallet')}</div>`;
+ const done=`<footer class="sheet-footer">${button('إغلاق','close','','secondary')}</footer>`;
+ if(loading)return `${head}<div class="sheet-body" ${mark} aria-busy="true"><div class="account-loading" role="status"><span>جارٍ تحديث كشف الحساب…</span><i></i></div><div class="skeleton-card account-wait"><span></span><span></span><span></span></div></div>${done}`;
+ if(error)return `${head}<div class="sheet-body" ${mark}><section class="error-panel" role="alert"><h2>تعذّر تحديث كشف الحساب</h2><p>${E(error)}</p>${button('إعادة المحاولة','finance-captain',id,'primary','arrows-clockwise')}</section></div>${done}`;
+ if(!b)return `${head}<div class="sheet-body" ${mark}>${empty('لا يوجد حساب لهذا الكابتن','حدّث كشف أرصدة الكباتن ثم أعد فتحه.','','','wallet')}</div>`;
  const balance=numeric(b.balance),mine=payments.filter(p=>p.captain_id===id);
  const fact=(label,value)=>`<div><dt>${E(label)}</dt><dd>${value}</dd></div>`;
  const extra=[numeric(b.wallet_fees_total)&&fact('أجور طلبات مدفوعة من الرصيد',M(b.wallet_fees_total)),numeric(b.peer_net)&&fact('صافي تحويلات العهدة بين الكباتن',(numeric(b.peer_net)>0?'+':'−')+M(Math.abs(numeric(b.peer_net)))),numeric(b.invest_deposits_total)&&fact('منها إيداعات محافظ الاستثمار',M(b.invest_deposits_total))].filter(Boolean).join('');
- return `${head}<div class="sheet-body">
+ return `${head}<div class="sheet-body" ${mark}>
   <div class="account-balance${balance>0?' due':''}"><span>${balance<0?'رصيد لصالح الكابتن':'المبلغ المطلوب منه'}</span><strong class="amount">${M(Math.abs(balance))}</strong></div>
-  <dl class="transfer-facts">${fact('المستحق عن الطلبات المسلّمة',M(b.delivered_total))}${fact('الدفعات المستلمة',M(b.paid_total))}${extra}</dl>
-  <section class="detail-block"><h3>دفعاته بين آخر 100 دفعة</h3><div class="list">${mine.map(p=>`<article class="list-row"><span class="round-icon ${p.kind==='wallet_fee'?'blue':'green'}">${icon(p.kind==='wallet_fee'?'truck':'credit-card')}</span><div class="grow"><h3>${p.kind==='wallet_fee'?'أجرة طلب مدفوع من الرصيد':E(p.note||'دفعة مستلمة')}</h3><p>${date(p.created_at)}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا دفعات له بين آخر 100 دفعة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>
+  <dl class="transfer-facts">${shippingPart(b)?fact('رصيد التوصيل',M(balance-shippingPart(b)))+fact('رصيد الشحن',M(shippingPart(b))):''}${fact('المستحق عن الطلبات المسلّمة',M(b.delivered_total))}${fact('الدفعات المستلمة',M(b.paid_total))}${extra}</dl>
+  <section class="detail-block"><h3>دفعاته بين آخر 100 دفعة</h3><div class="list">${mine.map(p=>`<article class="list-row"><span class="round-icon ${p.kind==='wallet_fee'?'blue':'green'}">${icon(p.kind==='wallet_fee'?'truck':'credit-card')}</span><div class="grow"><h3>${p.kind==='wallet_fee'?'أجرة طلب مدفوع من الرصيد':E(p.note||'دفعة مستلمة')}</h3><p>${date(p.created_at)}${scopeTag(p)}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا دفعات له بين آخر 100 دفعة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>
  </div><footer class="sheet-footer">${balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}${button('تم','close','',balance>0?'secondary':'primary')}</footer>`;
 }
 export function finance(s){
@@ -108,12 +159,12 @@ export function finance(s){
   // Investment wallet deposits this captain received in cash (net of corrections): already inside the balance, and
   // shown as its own figure only when there are any (docs/investment/server-contract.md, 5.0).
   const invest=numeric(b.invest_deposits_total)?`<small class="inv-custody-note">منها إيداعات محافظ الاستثمار ${M(b.invest_deposits_total)}</small>`:'';
-  return `<tr data-finance-row="${E(b.captain_id)}"><td><button type="button" class="button text" data-action="finance-captain" data-value="${E(b.captain_id)}" aria-label="كشف حساب ${E(name(b))}"><b>${E(name(b))}</b></button></td><td><strong class="amount">${amount}</strong>${peer}${invest}</td><td>${M(b.delivered_total)}</td><td>${M(b.paid_total)}${fees}</td><td>${action}</td></tr>`;
+  return `<tr data-finance-row="${E(b.captain_id)}"><td><button type="button" class="button text" data-action="finance-captain" data-value="${E(b.captain_id)}" aria-label="كشف حساب ${E(name(b))}"><b>${E(name(b))}</b></button></td><td><strong class="amount">${amount}</strong>${scopeNote(b)}${peer}${invest}</td><td>${M(b.delivered_total)}</td><td>${M(b.paid_total)}${fees}</td><td>${action}</td></tr>`;
  }).join('');
  return `${paymentStatsPanel(s.paymentStats)}<section class="metrics three">${metric('إجمالي المطلوب من الكباتن',M(due),'مجموع المبالغ المتبقية على الكباتن','wallet')}${metric('إجمالي الدفعات المستلمة',M(paid),'من كامل كشف الحسابات','credit-card')}${metric('عدد الكباتن',N(balances.length),'بما فيهم أصحاب الأرصدة الصفرية','truck')}</section>
  <section class="panel">${panelHead('كشف أرصدة الكباتن')}<div class="toolbar">${search(s.query,'ابحث باسم الكابتن…')}</div>
  ${rows.length?(compact()?financeCards(rows,name):`<div class="table-scroll"><table class="finance-table"><thead><tr><th>الكابتن</th><th>المبلغ المطلوب منه</th><th>المستحق عن الطلبات المسلّمة</th><th>الدفعات المستلمة</th><th>التسديد</th></tr></thead><tbody>${statement}</tbody></table></div>`):empty('لا توجد أرصدة مطابقة',s.query?'جرّب اسماً آخر.':'يظهر هنا حساب كل كابتن توصيل.','','','wallet')}</section>
- <section class="panel">${panelHead('آخر الدفعات المستلمة','آخر 100 دفعة بحسب تاريخ الاستلام.')}<div class="list">${payments.map(p=>p.kind==='wallet_fee'?`<article class="list-row"><span class="round-icon blue">${icon('truck')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))} · أجرة طلب مدفوع من الرصيد</h3><p>${date(p.created_at)} · خُصمت من المستحق على الكابتن؛ ليست دفعة نقدية</p></div><b class="amount">${M(p.amount)}</b></article>`:`<article class="list-row"><span class="round-icon green">${icon('credit-card')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))}</h3><p>${date(p.created_at)} · ${E(p.note||'دفعة مستلمة')}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا توجد دفعات مستلمة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>`;
+ <section class="panel">${panelHead('آخر الدفعات المستلمة','آخر 100 دفعة بحسب تاريخ الاستلام.')}<div class="list">${payments.map(p=>p.kind==='wallet_fee'?`<article class="list-row"><span class="round-icon blue">${icon('truck')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))} · أجرة طلب مدفوع من الرصيد</h3><p>${date(p.created_at)} · خُصمت من المستحق على الكابتن؛ ليست دفعة نقدية</p></div><b class="amount">${M(p.amount)}</b></article>`:`<article class="list-row"><span class="round-icon green">${icon('credit-card')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))}</h3><p>${date(p.created_at)} · ${E(p.note||'دفعة مستلمة')}${scopeTag(p)}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا توجد دفعات مستلمة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>`;
 }
 const PICKUP_STATUS = {
  pending: ['قيد الانتظار', 'amber'], paid: ['تم الصرف', 'green'], rejected: ['مرفوض', 'red']

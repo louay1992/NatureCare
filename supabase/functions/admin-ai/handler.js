@@ -2,18 +2,21 @@ import {
   captainReply, dailyBrief, digits, explainOrder, helpResult, intents, isReference, isUuid, knownIntent,
   maxQuestionLength, questionReferences, supplyDraft,
 } from './logic.js';
+import { callWithUsage, consultOwner } from './consultation.js';
+import { maxConsultationLength } from './openai.js';
 
-const maxBodyLength = 4096;
+const maxBodyLength = 16_384;
 
-function readInput(input) {
+function readInput(input, owner) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const { question = '', action, reference, context } = input;
-  if (typeof question !== 'string' || question.length > maxQuestionLength) return null;
+  const { question = '', action, reference, context, mode, history, previous } = input;
+  if (typeof question !== 'string' || question.length > (owner ? maxConsultationLength : maxQuestionLength)) return null;
   if (action !== undefined && !intents.includes(action)) return null;
+  if (mode !== undefined && (mode !== 'research' || action || reference || context)) return null;
   if (reference !== undefined && (typeof reference !== 'string' || !isReference(digits(reference)))) return null;
   if (context !== undefined && !isUuid(context)) return null;
   if (!question.trim() && !action) return null;
-  return { question: question.trim(), action, reference: reference === undefined ? undefined : digits(reference), context };
+  return { question: question.trim(), action, reference: reference === undefined ? undefined : digits(reference), context, mode, history, previous };
 }
 
 function snapshot(value) {
@@ -21,31 +24,9 @@ function snapshot(value) {
     typeof value.status === 'string' && Array.isArray(value.holds);
 }
 
-async function interpretWithUsage(interpret, modelRpc, question, hasContext) {
-  const call = await modelRpc('admin_ai_begin_model_call');
-  if (!isUuid(call?.id) || typeof call.model !== 'string') return null;
-  let result;
-  try {
-    result = await interpret(call.model, question, hasContext);
-  } finally {
-    try {
-      await modelRpc('admin_ai_complete_model_call', {
-        p_id: call.id,
-        p_input: result?.usage?.input ?? null,
-        p_cached: result?.usage?.cached ?? null,
-        p_output: result?.usage?.output ?? null,
-        p_classified: intents.includes(result?.intent),
-      });
-    } catch {
-      // The reservation remains visible as an attempt with missing usage.
-      console.warn('admin_ai_usage_write_failed');
-    }
-  }
-  return result?.intent;
-}
-
-export function createAdminAiHandler({ origin, enabled, session, interpret, modelRpc, now = () => new Date().toISOString() }) {
-  const configured = Boolean(interpret && modelRpc);
+export function createAdminAiHandler({ origin, enabled, session, interpret, consultant, modelRpc, reportFetch,
+  now = () => new Date().toISOString() }) {
+  const configured = Boolean((interpret || consultant) && modelRpc);
   return async request => {
     const incomingOrigin = request.headers.get('origin');
     if (incomingOrigin && incomingOrigin !== origin) return new Response(null, { status: 403, headers: { Vary: 'Origin' } });
@@ -90,17 +71,37 @@ export function createAdminAiHandler({ origin, enabled, session, interpret, mode
         return json({ code: 'invalid_model' }, 400);
       }
 
-      const input = readInput(payload);
+      const owner = access.is_owner === true;
+      const input = readInput(payload, owner);
       if (!input) return json({ code: 'invalid_question' }, 400);
+      if (input.mode === 'research' && !owner) return json({ code: 'forbidden' }, 403);
+      if (input.mode === 'research' && !(consultant && modelRpc)) return json({ code: 'model_pending' }, 503);
 
-      const refs = [...new Set([input.reference, ...questionReferences(input.question)].filter(Boolean))];
-      if (refs.length > 1) return json({ ...helpResult('order'), lead: 'لقيت أكتر من رقم. ابعت رقم طلب واحد حتى أفتح السجل الصح.' });
+      const refs = input.mode === 'research' ? [] : [...new Set([input.reference, ...questionReferences(input.question)].filter(Boolean))];
+      const operational = knownIntent(input.question, Boolean(refs.length || input.context));
+      const canConsult = owner && consultant && modelRpc && !input.action;
+      let intent = input.action;
+      if (canConsult) {
+        // Keep exact-order shortcuts while allowing general questions to escape the old keyword matcher.
+        intent = !input.mode && refs.length === 1 && (['order', 'reply', 'transfer'].includes(operational) || !input.question)
+          ? operational || 'order' : null;
+        if (!intent && !input.mode && ['موجز اليوم', 'شو اللي بدّه تدخلي اليوم؟'].includes(input.question)) intent = 'brief';
+        if (!intent) {
+          const outcome = await consultOwner({ rpc, modelRpc, consultant, input, refs, now, reportFetch });
+          if (outcome.response) return json(outcome.response);
+          intent = outcome.intent;
+        }
+      } else {
+        if (refs.length > 1) return json({ ...helpResult('order'), lead: 'لقيت أكتر من رقم. ابعت رقم طلب واحد حتى أفتح السجل الصح.' });
+        intent ||= operational;
+      }
 
-      let intent = input.action || knownIntent(input.question, Boolean(refs.length || input.context));
-      if (!intent && configured) {
+      if (!intent && interpret && modelRpc && !canConsult) {
         // The provider returns a category. Parameters come only from the user's question or current record.
         try {
-          const predicted = await interpretWithUsage(interpret, modelRpc, input.question, Boolean(refs.length || input.context));
+          const { result } = await callWithUsage(modelRpc, model => interpret(model, input.question, Boolean(refs.length || input.context)),
+            item => intents.includes(item?.intent));
+          const predicted = result?.intent;
           if (intents.includes(predicted)) intent = predicted;
         } catch { /* Keep the supported shortcuts usable during a provider or quota outage. */ }
       }

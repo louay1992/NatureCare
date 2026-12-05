@@ -15,11 +15,11 @@ const order={
  source:{id:id(301),name:'المستودع الرئيسي'},
 };
 
-async function fixture({role='full',owner=false,model,selected=mini,quota=true,rpc}={}){
+async function fixture({role='full',owner=false,model,consultant,selected=mini,quota=true,rpc,reportFetch}={}){
  const {createAdminAiHandler}=await import('../supabase/functions/admin-ai/handler.js');
  const calls=[],telemetry=[];
- const handler=createAdminAiHandler({origin:'https://example.test',enabled:true,now:()=>timestamp,interpret:model,
-  modelRpc:model?async(name,args)=>{
+ const handler=createAdminAiHandler({origin:'https://example.test',enabled:true,now:()=>timestamp,interpret:model,consultant,reportFetch,
+  modelRpc:model||consultant?async(name,args)=>{
    telemetry.push([name,args]);
    return name==='admin_ai_begin_model_call'&&quota?{id:id(701),model:selected}:null;
   }:undefined,
@@ -156,6 +156,151 @@ test('the owner can view usage and choose a catalog model while the key is pendi
  assert.deepEqual(account.telemetry,[]);
 });
 
+test('owner consultation answers a general follow-up without loading business data',async()=>{
+ const {createOpenAiConsultant}=await import('../supabase/functions/admin-ai/openai.js');
+ const provider=createOpenAiConsultant('fixture-key',async(_url,request)=>{
+  const sent=JSON.parse(request.body), input=JSON.parse(sent.input);
+  assert.equal(sent.tools,undefined);
+  assert.equal(sent.store,false);
+  assert.equal(input.history.length,1);
+  assert.doesNotMatch(JSON.stringify(input),/person@example\.test|sk-proj-ABCDEF0123456789/);
+  return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({
+   kind:'general',reply:'فكرة أولى\nفكرة ثانية',action:'help',topics:[],days:7,
+  })}]}],usage:{input_tokens:245,output_tokens:42}});
+ });
+ const {post,calls,telemetry}=await fixture({owner:true,consultant:provider});
+ const answer=await (await post({question:'اكتب رد قصير فكاهي عن فكرة خارج الشركة',history:[
+  {question:'بدي أفكار لمسابقة',reply:'أرسلت مسودة إلى person@example.test ويمكن حذف sk-proj-ABCDEF0123456789'},
+ ]})).json();
+ assert.equal(answer.intent,'general');
+ assert.equal(answer.lead,'فكرة أولى\nفكرة ثانية');
+ assert.deepEqual(calls.map(([name])=>name),['my_access']);
+ assert.equal(telemetry.length,2);
+});
+
+test('owner analysis reads approved reports only and projects figures without customer or account data',async()=>{
+ const {createOpenAiConsultant}=await import('../supabase/functions/admin-ai/openai.js');
+ const bodies=[];
+ const provider=createOpenAiConsultant('fixture-key',async(_url,request)=>{
+  const sent=JSON.parse(request.body);
+  bodies.push(sent);
+  const answer=bodies.length===1 ? JSON.stringify({kind:'reports',reply:'',action:'help',
+   topics:['sales','stock','teams','admin_delete_collection','sales'],days:30}) : 'الطلبات 12، ومن الأفضل مراجعة التوريد.';
+  return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:answer}]}],
+   usage:{input_tokens:250,output_tokens:40}});
+ });
+ const account=await fixture({owner:true,consultant:provider,rpc:async (name,args)=>{
+  if(name==='admin_home_trends'){
+   assert.deepEqual(args,{p_days:30});
+   return {series:[{day:'2026-12-05',created:3,delivered:2,collected:140,customer:'confidential-customer'}],
+    totals:{created:12,created_delivered:6,delivered:8,collected:220,rawBalance:'private-note'}};
+  }
+  if(name==='admin_stock_attention')return {counts:{held_orders:3,open_requests:2,urgent_requests:1},
+   holds:[{customer_name:'private-customer',phone:'0999999999',note:'do not send account details'}]};
+  if(name==='admin_team_directory')throw Error('offline');
+  throw Error('unapproved RPC');
+ }});
+ const body=await (await account.post({question:'حلل الطلبات والمخزون والفرق آخر 30 يوم'})).json();
+ assert.equal(body.intent,'analysis');
+ assert.equal(body.evidence.length,2);
+ assert.deepEqual(body.unavailable,['الفرق والمسوّقات']);
+ assert.equal(body.evidence[0].source.route,'home');
+ assert.equal(body.evidence[1].source.route,'stock');
+ const facts=JSON.parse(bodies[1].input);
+ assert.equal(facts.sources[0].metrics[0].value,12);
+ assert.equal(facts.sources[1].metrics[1].value,2);
+ assert.doesNotMatch(bodies[1].input,/confidential-customer|private-note|private-customer|0999999999/);
+ assert.ok(bodies.every(request=>request.tools===undefined));
+ assert.equal(account.telemetry.length,4);
+ assert.ok(!account.calls.some(([name])=>name==='admin_delete_collection'));
+});
+
+test('the shipping report reads the shipping captains\' balances, not company dues the administration no longer settles',async()=>{
+ const {readReports}=await import('../supabase/functions/admin-ai/reports.js');
+ const {reports}=await readReports(async name=>{
+  if(name==='admin_shipping_overview')return {companies:[{active:true,in_flight:2},{active:false,in_flight:1}],
+   officers:[{captain_id:'c1',name:'private-captain',shipping_balance:300},{captain_id:'c2',name:'other-captain',shipping_balance:200}]};
+  throw Error('unapproved RPC');
+ },['shipping'],7,'كم أرصدة الشحن على الكباتن؟');
+ assert.deepEqual(reports[0].metrics.map(m=>[m.label,m.value]),
+  [['شركات شحن فعالة',1],['شحنات قيد التوصيل',3],['كباتن الشحن',2],['أرصدة الشحن المستحقة على الكباتن',500]]);
+ assert.doesNotMatch(JSON.stringify(reports),/private-captain|other-captain/);
+});
+
+test('a delivered shipping order: the assistant says who owes its price from what the order carries',async()=>{
+ const {explainOrder}=await import('../supabase/functions/admin-ai/logic.js');
+ const at='2026-12-05T07:15:00Z';
+ const said=payment=>explainOrder({id:'o1',number:'1700',status:'delivered',status_at:at,at,type:'shipping',shipping_stage:'delivered_by_carrier',
+  holds:[],payment:{method:'carrier',currency:'ل.س',...payment}}).evidence.find(e=>e.title==='حالة الدفع والتحصيل')?.detail;
+ assert.match(said({status:'settled',amount:140,owed:100}),/رصيد الشحن لدى الكابتن/);
+ assert.match(said({status:'settled',amount:0,owed:0}),/مدفوع مسبقاً/);
+ assert.match(said({status:'settled',amount:140,owed:0}),/سوّته الإدارة مع شركة الشحن سابقاً/);
+});
+
+test('a shipping order the customer sent back after delivery: the assistant says nothing is owed for it',async()=>{
+ const {explainOrder}=await import('../supabase/functions/admin-ai/logic.js');
+ const at='2026-12-05T07:15:00Z';
+ const said=payment=>explainOrder({id:'o2',number:'1701',status:'returned',status_at:at,at,type:'shipping',shipping_stage:'return_received',
+  holds:[],payment:{method:'carrier',currency:'ل.س',status:'settled',owed:0,...payment}}).evidence.find(e=>e.title==='حالة الدفع والتحصيل')?.detail;
+ for(const amount of [15,0,140]){
+  assert.match(said({amount}),/رجع الطلب/);
+  assert.doesNotMatch(said({amount}),/سوّته الإدارة|مدفوع مسبقاً/);
+ }
+});
+
+test('web research uses a capped public tool, meters search actions and shows safe citation links',async()=>{
+ const {createOpenAiConsultant}=await import('../supabase/functions/admin-ai/openai.js');
+ const provider=createOpenAiConsultant('fixture-key',async(_url,request)=>{
+  const sent=JSON.parse(request.body);
+  assert.equal(sent.model,mini);
+  assert.equal(sent.tool_choice,'required');
+  assert.equal(sent.max_tool_calls,3);
+  assert.deepEqual(sent.tools,[{type:'web_search'}]);
+  assert.doesNotMatch(sent.input,/active_order|public\.example\.test|private history|0999999999/);
+  return Response.json({status:'completed',usage:{input_tokens:200,output_tokens:35},
+   output:[{type:'web_search_call',action:{type:'search'}},{type:'web_search_call',action:{type:'open_page'}},
+    {type:'web_search_call',action:{type:'search'}},{type:'message',content:[{type:'output_text',text:'إليك النتيجة.',annotations:[
+     {type:'url_citation',url:'https://www.example.org/article',title:'مصدر',end_index:13},
+     {type:'url_citation',url:'javascript:alert(1)',title:'مرفوض',end_index:13},
+     {type:'url_citation',url:'https://127.0.0.1/test',title:'مرفوض',end_index:13},
+    ]}]}]});
+ });
+ const input={question:'ابحث عن اتجاه خارجي. https://public.example.test 0999999999',mode:'research',
+  history:[{question:'private history',reply:'وتفاصيل'}]};
+ const denied=await fixture({consultant:provider});
+ assert.equal((await denied.post(input)).status,403);
+ assert.deepEqual(denied.telemetry,[]);
+ const account=await fixture({owner:true,consultant:provider});
+ const answer=await (await account.post(input)).json();
+ assert.equal(answer.intent,'research');
+ assert.deepEqual(answer.citations,[{url:'https://www.example.org/article',title:'مصدر',at:13}]);
+ assert.deepEqual(account.calls.map(x=>x[0]),['my_access']);
+ assert.deepEqual(account.telemetry.at(-1),['admin_ai_complete_model_call',{
+  p_id:id(701),p_input:200,p_cached:0,p_output:35,p_classified:true,p_web_searches:2,
+ }]);
+});
+
+test('project questions read approved repository documentation and return source links',async()=>{
+ let requested=[];
+ const {post,calls}=await fixture({owner:true,consultant:{
+  plan:async()=>({plan:{kind:'reports', topics:['project'], days:7}}),
+  answer:async(_model,_question,facts)=>{
+   assert.equal(facts.sources[0].documents[0].title,'خريطة مشروع NatureCare');
+   assert.match(facts.sources[0].documents[0].excerpts.join(' '),/تطبيق المسوّقة/);
+   return {reply:'من خريطة المشروع يمكن متابعة تطبيق المسوّقة ولوحة الإدارة.'};
+  },
+ },reportFetch:async(url,request)=>{
+  requested.push(url);
+  assert.equal(request.redirect,'error');
+  return new Response('## تطبيق المسوّقة\nوصف لوحة الإدارة وفريق المسوّقات.');
+ }});
+ const answer=await (await post({question:'كيف تصميم تطبيق المسوّقة؟'})).json();
+ assert.equal(answer.intent,'analysis');
+ assert.deepEqual(calls.map(([name])=>name),['my_access']);
+ assert.ok(requested.length>0&&requested.every(url=>url.startsWith('https://raw.githubusercontent.com/louay1992/NatureCare/main/docs/')));
+ assert.equal(answer.evidence[0].source.url,'https://github.com/louay1992/NatureCare/blob/main/docs/project-map.ar.md');
+});
+
 test('database restricts snapshots and exact decision lookup, strips PII and caps model usage',async t=>{
  const {PGlite}=await import('@electric-sql/pglite');
  const db=new PGlite();
@@ -247,6 +392,16 @@ test('database restricts snapshots and exact decision lookup, strips PII and cap
   [luna,2,0.000022],[mini,1,0.000174],
  ]);
  assert.equal((await overview(true)).attempts,0);
+ await service();
+ const researched=await beginCall();
+ await one('select admin_ai_complete_model_call($1,250,100,12,true,2)',[researched.id]);
+ await one('select admin_ai_complete_model_call($1,900,0,50,false,3)',[researched.id]);
+ await as(owner);
+ const priced=await overview();
+ assert.equal(priced.web_searches,2);
+ assert.equal(priced.measured,3);
+ assert.equal(priced.estimated_usd,0.020218);
+ await assert.rejects(one('select admin_ai_complete_model_call($1,250,100,12,true,2)',[researched.id]),{code:'42501'});
  await db.exec('reset role; update naturecare_private.admin_ai_usage_monthly set calls=999');
  await as(owner);
  assert.equal(await one('select admin_ai_reserve_model_call()'),true);

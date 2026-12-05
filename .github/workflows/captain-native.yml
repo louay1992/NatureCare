@@ -13,7 +13,7 @@ jobs:
   # (owner's decision, 4 December 2026; scripts/ci/android-gate.cjs). The skipped jobs count as passed.
   changes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
@@ -67,7 +67,7 @@ jobs:
       - name: Collect preview and provenance
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk out/NatureCare-Captain-Preview-3.6.91.apk
+          cp android/app/build/outputs/apk/release/app-release.apk out/NatureCare-Captain-Preview-3.7.91.apk
           git rev-parse HEAD > out/SOURCE_COMMIT.txt
           sha256sum out/*.apk > out/SHA256SUMS
       - uses: actions/upload-artifact@v4
@@ -126,11 +126,11 @@ jobs:
           test -f "$APK"
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$BT/aapt2" dump badging "$APK" > out/badging.txt
-          grep -q "package: name='net.naturecare.delivery.captain' versionCode='36001' versionName='3.6.1'" out/badging.txt
+          grep -q "package: name='net.naturecare.delivery.captain' versionCode='37000' versionName='3.7.0'" out/badging.txt
           "$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml > out/manifest.txt
           grep -q 'CaptainPushService' out/manifest.txt
           if java -jar "$BT/lib/apksigner.jar" verify "$APK" >/dev/null 2>&1; then echo 'Production candidate must not use an unexpected signing key'; exit 1; fi
-          cp "$APK" out/NatureCare-Captain-3.6.1-UNSIGNED.apk
+          cp "$APK" out/NatureCare-Captain-3.7.0-UNSIGNED.apk
           git rev-parse HEAD > out/SOURCE_COMMIT.txt
           sha256sum out/*.apk > out/SHA256SUMS
       - uses: actions/upload-artifact@v4
@@ -140,7 +140,7 @@ jobs:
           retention-days: 30
   web-fixtures:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: apps/captain

@@ -322,6 +322,8 @@ export interface CustodyRow {
   /** Rows of an investment wallet deposit or its correction. */
   invest_deposit_id?: string | null;
   deposit_no?: number | null;
+  /** The balance the entry belongs to (absent before the two balances). */
+  scope?: "delivery" | "shipping";
 }
 export interface Totals { count: number; in: number; out: number; net: number }
 export interface CustodyLog {
@@ -360,6 +362,8 @@ export interface AccountOverview {
   days: { day: string; delivered: number }[];
   recent: CustodyRow[];
   backfilled_until?: string | null;
+  /** The two balances (shipping areas, 5 December 2026); `shipping_officer` when he runs shipping areas. */
+  scopes?: { delivery: number; shipping: number; shipping_officer: boolean };
 }
 export interface StatementDoc {
   reference: string;

@@ -5,7 +5,8 @@ import { catalogueResults, defaultFilters, priceBound } from "../src/live/storef
 import { productMedia, sphereRatio, wrapFrame } from "../src/live/storefront/media.ts";
 import { newerRelease } from "../src/live/updates/releases.ts";
 import { readHomeCards } from "../src/live/storefront/homeCards.ts";
-import { deliveredCustomers, deliveredPoints, latestOrderMoment, orderMoment, profitRate, recentOrders } from "../src/live/storefront/orderHistory.ts";
+import { deliveredCustomers, deliveredPoints, deliveredProfit, latestOrderMoment, orderMoment, orderReturns, profitRate, recentOrders } from "../src/live/storefront/orderHistory.ts";
+import { trackingFromOrders } from "../src/live/storefront/orderTracking.ts";
 import { decodeHomeLayout, deliveredSales } from "../src/live/storefront/personalHome.ts";
 import { pickupMoment, walletRecords, type WalletStatement } from "../src/live/storefront/walletRecords.ts";
 import { customerPriceRange, profitChoices, purchasePreview } from "../src/live/storefront/pricing.ts";
@@ -205,4 +206,32 @@ test("payout cards and period filters use the latest real event rather than requ
   assert.equal(pickupMoment(payout), payout.decided_at);
   assert.equal(pickupMoment({ ...payout, events: [{ kind: "edited", at: "2026-11-04T08:00:00Z" }] }), "2026-11-04T08:00:00Z");
   assert.equal(pickupMoment({ ...payout, decided_at: "invalid", stage_at: undefined }), payout.requested_at);
+});
+
+test("a partial return keeps the order delivered and counts only the kept pieces", () => {
+  const order: Order = { id: "r", order_no: 7, status: "delivered", customer_phone: "0933000001",
+    customer_name: "عميلة", customer_address: "عنوان", items_total: 200, total: 210, delivery_fee: 10,
+    created_at: "2026-11-01T08:00:00Z", delivered_at: "2026-11-06T08:00:00Z", status_at: "2026-11-06T08:00:00Z",
+    assignment_reason: null, items: [
+      { name: "كريم", qty: 3, returned_qty: 2, unit_price: 50, profit: 8, points_per_unit: 3 },
+      { name: "زيت", qty: 1, returned_qty: 0, unit_price: 50, profit: 6, points_per_unit: 2 },
+    ],
+    refunded_total: 100,
+    returns: [
+      { id: "a", at: "2026-11-07T08:00:00Z", pieces: 1, items: [{ name: "كريم", qty: 1 }], profit: 8, points: 3 },
+      { id: "b", at: "2026-11-08T08:00:00Z", pieces: 1, items: [{ name: "كريم", qty: 1 }], profit: 8, points: 3 },
+    ],
+  };
+  assert.deepEqual(orderReturns(order), { pieces: 2, value: 100, profit: 16, points: 6, kept: 2, receipts: order.returns });
+  assert.equal(deliveredProfit(order), 14, "30 recorded less the 16 reversed");
+  assert.equal(deliveredPoints(order), 5, "the two kept pieces only");
+  assert.equal(profitRate(order), 14, "kept profit over the kept goods");
+  const sales = deliveredSales([order], new Date("2026-11-07T14:00:00Z"));
+  assert.equal(sales.days.find((d) => d.key === "2026-11-06")?.sales, 100, "the refunded value leaves the day's sales");
+  assert.equal(trackingFromOrders([order])[0].profit, 14);
+  // An older server sends none of the return fields: nothing changes.
+  const plain: Order = { ...order, refunded_total: undefined, returns: undefined, items: order.items.map(({ returned_qty, ...item }) => item) };
+  assert.equal(orderReturns(plain), undefined);
+  assert.equal(deliveredProfit(plain), 30);
+  assert.equal(deliveredPoints(plain), 11);
 });
