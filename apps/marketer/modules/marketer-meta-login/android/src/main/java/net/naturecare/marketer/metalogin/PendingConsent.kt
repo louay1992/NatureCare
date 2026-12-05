@@ -6,9 +6,11 @@ import android.content.Context
  * The Facebook app id and Client Token of a consent open in the Facebook app. Android may end the marketer app's process
  * while Facebook is in front; when Facebook returns, Android starts a new process and recreates FacebookActivity, which
  * needs the app id before anything else runs. That can happen long after the server's attempt ended (from the recent
- * apps), so the two values have no age limit: they stay until the Facebook app's answer arrives or the next consent
- * replaces them. Only these two public app identifiers are kept, never the user token. Keeping them starts nothing:
- * the SDK's own start-up provider, automatic events and advertiser id are off (plugins/meta-login.js).
+ * apps), so the two values have no age limit. They are cleared when the Facebook app's answer reaches the app (in the
+ * same process or a recreated one) and replaced by the next consent. If the answer never comes back (she leaves the
+ * Facebook app another way), they stay until the next consent and are put back in memory at each start. Only these
+ * two public app identifiers are kept, never the user token. Keeping them starts nothing: the SDK's own start-up
+ * provider, automatic events and advertiser id are off (plugins/meta-login.js).
  */
 data class PendingConsent(val appId: String, val clientToken: String) {
   companion object {

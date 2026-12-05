@@ -69,6 +69,11 @@ test('every migration has its own version: the agent keeps 20261205030000 and th
   assert.throws(() => productionMigrationPlan(moved), /Pinned production migration/);
 });
 
+test('no other migration may take the agent\'s 20261205030000, even once the agent\'s file is gone', () => {
+  const reused = sourceMigrationFiles.map(file => file === agent ? '20261205030000_another_change.sql' : file);
+  assert.throws(() => productionMigrationPlan(reused), /Pinned production migration/);
+});
+
 test('production as it stands is accepted: the agent recorded at 20261205030000 and the Facebook app consent held', () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);
   const live = identity([...plan.fullJournal, ...reviewedOwnerAccessSources()].filter(row => row.version !== '20261205040000')
@@ -163,6 +168,43 @@ test('the preview re-key refuses a journal it does not recognise', async () => {
     await db.query("update supabase_migrations.schema_migrations set name = 'admin_ai_preview', statements = $1 where version = '20261205030000'", [[source(agent)]]);
     await assert.rejects(db.exec(sql), /Facebook app consent/);
     assert.deepEqual(identity(await journal(db)), [{ version: '20261205030000', name: 'admin_ai_preview' }]);
+  } finally {
+    await db.close();
+  }
+});
+
+test('the preview re-key leaves an already moved journal, and every mixed one, exactly as it was', async () => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const db = new PGlite();
+  const row = (version, name, statements) => ({ version, name, statements });
+  const consentAt = version => row(version, 'ads_meta_app_connect', [source(consent)]);
+  const fill = async rows => {
+    await db.exec('delete from supabase_migrations.schema_migrations');
+    for (const entry of rows) {
+      await db.query('insert into supabase_migrations.schema_migrations values ($1, $2, $3)', [entry.version, entry.name, entry.statements]);
+    }
+    return journal(db);
+  };
+  try {
+    await db.exec(`create schema supabase_migrations;
+      create table supabase_migrations.schema_migrations (version text primary key, name text, statements text[])`);
+    const sql = metaJournalReconcileSql();
+    // Already moved, with the agent at its own number (the preview once the agent follows; production after the release).
+    const settled = await fill([row('20261205030000', 'admin_ai_preview', [source(agent)]), consentAt('20261205040000')]);
+    await db.exec(sql);
+    assert.deepEqual(await journal(db), settled);
+    // Every mixed journal is refused and left as it was.
+    for (const rows of [
+      [consentAt('20261205030000'), consentAt('20261205040000')],
+      [consentAt('20261205030000'), row('20261205040000', 'ads_meta_app_connect', ['select 1'])],
+      [row('20261205040000', 'ads_meta_app_connect', ['select 1'])],
+      [row('20261205030000', 'ads_meta_app_connect', ['select 1']), consentAt('20261205040000')],
+      [row('20261205030000', 'ads_meta_app_connect', null)],
+    ]) {
+      const before = await fill(rows);
+      await assert.rejects(db.exec(sql), /Facebook app consent/, JSON.stringify(identity(before)));
+      assert.deepEqual(await journal(db), before);
+    }
   } finally {
     await db.close();
   }

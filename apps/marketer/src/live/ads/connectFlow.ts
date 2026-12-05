@@ -77,7 +77,6 @@ export function serverAnswer(answer: NativeAnswer | null | undefined):
   return { failed: true };
 }
 
-/** Which saved channel the wizard should choose for her: the one she asked to connect, else the Page. */
 /**
  * Everything saved while the sheet is open, newest first: after «تحقّقي من الربط» the wizard takes the channel she saved
  * last, and what she saved before stays in the list once.
@@ -86,6 +85,7 @@ export function keepSaved<T extends { key: string }>(before: T[], saved: T[]): T
   return [...saved, ...before.filter((entry) => !saved.some((next) => next.key === entry.key))];
 }
 
+/** Which saved channel the wizard should choose for her: the one she asked to connect, else the Page. */
 export function chosenIdentity(platform: ConnectPlatform, saved: { key: string; pageId: string }[]): string | undefined {
   return (saved.find((entry) => entry.key.startsWith(platform + ":")) ?? saved[0])?.pageId;
 }

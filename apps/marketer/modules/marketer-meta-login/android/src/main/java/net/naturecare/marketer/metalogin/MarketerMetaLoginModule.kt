@@ -5,6 +5,7 @@ import com.facebook.CallbackManager
 import com.facebook.FacebookCallback
 import com.facebook.FacebookException
 import com.facebook.FacebookSdk
+import com.facebook.internal.CallbackManagerImpl
 import com.facebook.login.LoginBehavior
 import com.facebook.login.LoginManager
 import com.facebook.login.LoginResult
@@ -78,6 +79,11 @@ class MarketerMetaLoginModule : Module() {
 
     OnActivityResult { _, payload ->
       callbackManager.onActivityResult(payload.requestCode, payload.resultCode, payload.data)
+      // In a process Android recreated behind the Facebook app, the answer arrives with nothing waiting for it: the
+      // consent is over, so the identifiers kept for that recreation go too (the app then asks the server).
+      if (pending == null && payload.requestCode == CallbackManagerImpl.RequestCodeOffset.Login.toRequestCode()) {
+        runCatching { PendingConsentStore.forget(context) }
+      }
     }
   }
 
