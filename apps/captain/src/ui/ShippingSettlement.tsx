@@ -32,9 +32,9 @@ import { useAnimatedValue } from "./animation";
 import { AccessError, api, NetworkError } from "../services/api";
 import { damascusDay, shiftDay } from "../domain/operations34";
 import {
-  alreadyVoided, appendById, carrierAmount, carrierPageSize, carrierReads, carrierSearch, carrierSearchTerms, carrierStateLook, carrierTabs, checkDraft,
-  differenceWords, draftItems, mergeCarrierPages, morePayments, ordersWord, paymentsWord, validCarrierOrders,
-  type CarrierList, type CarrierOrder, type CarrierOverview, type CarrierPayment, type CarrierPaymentPage, type CarrierTab, type DraftLine,
+  alreadyVoided, appendById, carrierAmount, carrierPageSize, carrierSearch, carrierStateLook, carrierTabs, checkDraft,
+  differenceWords, draftItems, morePayments, ordersWord, paymentsWord, validCarrierOrders,
+  type CarrierOrder, type CarrierOverview, type CarrierPayment, type CarrierPaymentPage, type CarrierTab, type DraftLine,
 } from "../domain/carrier-accounts";
 
 // References keep their own direction inside an Arabic line («#1024», «WB-88»).
@@ -98,8 +98,6 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
   const [company, setCompany] = useState<string | null>(null);
   const [typed, setTyped] = useState(""), [search, setSearch] = useState("");
   const [rows, setRows] = useState<CarrierOrder[] | null>(null), [total, setTotal] = useState(0), [listError, setListError] = useState("");
-  // Where each text of the list shown stands on the server (a search goes in one or two forms), for «عرض المزيد».
-  const shown = useRef<CarrierList | null>(null);
   // The payments shown so far and the last page read (whether more may follow).
   const [payments, setPayments] = useState<CarrierPayment[] | null>(null), [payPage, setPayPage] = useState<CarrierPaymentPage | null>(null);
   const [more, setMore] = useState(false), [moreError, setMoreError] = useState("");
@@ -136,7 +134,7 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
   const loadList = useCallback(async (offset = 0) => {
     const ticket = ++read.current;
     setListError(""); setMoreError("");
-    if (offset === 0) { setRows(null); setPayments(null); setPayPage(null); shown.current = null; } else setMore(true);
+    if (offset === 0) { setRows(null); setPayments(null); setPayPage(null); } else setMore(true);
     try {
       if (tab === "payments" && !search) {
         // 50 a page; «عرض المزيد» adds the next page under the ones shown, where he is.
@@ -145,17 +143,12 @@ export function ShippingSettlementScreen({ currency, hidden, readonly, backLabel
         setPayPage(page);
         setPayments((prev) => (offset && prev ? appendById(prev, page.rows) : page.rows));
       } else {
-        // A search covers every state, so an order is found wherever it stands. It goes as typed and, when it reads as
-        // a phone, also in the form phones are kept; their pages read as one list. «عرض المزيد» reads on where each
-        // text stopped, under the orders shown.
-        const from = offset ? shown.current : null;
-        const reads = await Promise.all(carrierReads(search ? carrierSearchTerms(search) : [""], from).map(async (r) => (
-          { ...r, page: await api.carrierOrders({ state: search ? "all" : tab, company, search: r.term, offset: r.offset }) })));
+        // A search covers every state, so an order is found wherever it stands. It goes as typed: the server also reads a
+        // phone in any form (groups, +963, 00963) and finds a waybill as it is.
+        const page = await api.carrierOrders({ state: search ? "all" : tab, company, search, offset });
         if (ticket !== read.current) return;
-        const list = mergeCarrierPages(from, reads);
-        shown.current = list;
-        setTotal(list.total);
-        setRows(list.rows);
+        setTotal(page.total);
+        setRows((prev) => (offset && prev ? appendById(prev, page.rows) : page.rows));
       }
     } catch (e) {
       // A next page that failed keeps the pages shown; the button stays to try again.

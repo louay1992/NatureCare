@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  alreadyVoided, appendById, balanceSplit, calendarDay, carrierAmount, carrierPaymentPageSize, carrierReads, carrierSearch, carrierSearchTerms,
-  carrierStateLook, carrierTabs, checkDraft, defaultCompany, differenceWords, draftItems, lineFee, mergeCarrierPages, morePayments, ordersWord, payable,
-  paymentsWord, validCarrierOrders, validCarrierOverview, validCarrierPayments, type CarrierOrder, type CarrierOrderPage, type CarrierOverview,
+  alreadyVoided, appendById, balanceSplit, calendarDay, carrierAmount, carrierPaymentPageSize, carrierSearch,
+  carrierStateLook, carrierTabs, checkDraft, defaultCompany, differenceWords, draftItems, lineFee, morePayments, ordersWord, payable,
+  paymentsWord, validCarrierOrders, validCarrierOverview, validCarrierPayments, type CarrierOrder, type CarrierOverview,
   type CarrierPayment,
 } from "../src/domain/carrier-accounts.ts";
 import { money } from "../src/domain/model.ts";
@@ -172,93 +172,4 @@ test("carrier accounts: search and counts", () => {
   assert.equal(ordersWord(2), "طلبان");
   assert.equal(ordersWord(5), "5 طلبات");
   assert.equal(ordersWord(12), "12 طلباً");
-});
-
-// captain_carrier_orders (20261205150000) matches one search text: the order number (a leading # dropped), or the text
-// inside the waybill, the customer's name or the phone as stored (lower case). The same rule, to check what the app sends.
-const serverMatches = (o: CarrierOrder, search: string) => {
-  const q = search.trim().toLowerCase(), qn = q.replace(/^#+/, "");
-  return q === "" || String(o.order_no) === qn || (o.waybill_no ?? "").toLowerCase().includes(q)
-    || o.customer_name.toLowerCase().includes(q) || (o.customer_phone ?? "").includes(q);
-};
-const found = (o: CarrierOrder, typed: string) => carrierSearchTerms(typed).some((t) => serverMatches(o, t));
-
-test("carrier accounts: the search is sent as typed, and a phone also in the form phones are kept", () => {
-  // A phone in groups, with dashes, or in the international form also goes in the stored form: digits, a leading 0.
-  assert.deepEqual(carrierSearchTerms("0933 123 456"), ["0933 123 456", "0933123456"]);
-  assert.deepEqual(carrierSearchTerms(" ٠٩٣٣ ١٢٣ ٤٥٦ "), ["0933 123 456", "0933123456"]);
-  assert.deepEqual(carrierSearchTerms("0933-123-456"), ["0933-123-456", "0933123456"]);
-  assert.deepEqual(carrierSearchTerms("+963 933-123-456"), ["+963 933-123-456", "0933123456"]);
-  assert.deepEqual(carrierSearchTerms("+963933123456"), ["+963933123456", "0933123456"]);
-  assert.deepEqual(carrierSearchTerms("00963 933 123 456"), ["00963 933 123 456", "0933123456"]);
-  assert.deepEqual(carrierSearchTerms("963933123456"), ["963933123456", "0933123456"]);
-  assert.deepEqual(carrierSearchTerms("(0933) 123.456"), ["(0933) 123.456", "0933123456"]);
-  // Already in the stored form, or a part of it: one text.
-  assert.deepEqual(carrierSearchTerms("0933123456"), ["0933123456"]);
-  assert.deepEqual(carrierSearchTerms("933123456"), ["933123456"]);
-  assert.deepEqual(carrierSearchTerms("1205"), ["1205"]);
-  // A waybill of digits with a dash or a space is sent as typed first; its digits only add a phone that may match.
-  assert.deepEqual(carrierSearchTerms("100-2345"), ["100-2345", "1002345"]);
-  assert.deepEqual(carrierSearchTerms("123 456 789"), ["123 456 789", "123456789"]);
-  // Anything with a letter or a # is not a phone.
-  assert.deepEqual(carrierSearchTerms("ZJ-0031"), ["ZJ-0031"]);
-  assert.deepEqual(carrierSearchTerms("#123"), ["#123"]);
-  assert.deepEqual(carrierSearchTerms("# 123"), ["# 123"]);
-  assert.deepEqual(carrierSearchTerms("محمد   علي"), ["محمد علي"]);
-  // Too few digits to be a phone (a prefix being typed): never a text that matches nearly every order.
-  assert.deepEqual(carrierSearchTerms("+963"), ["+963"]);
-  assert.deepEqual(carrierSearchTerms("+963 9"), ["+963 9"]);
-  assert.deepEqual(carrierSearchTerms("12-3"), ["12-3"]);
-  assert.deepEqual(carrierSearchTerms("-"), ["-"]);
-  assert.deepEqual(carrierSearchTerms("   "), []);
-});
-
-test("carrier accounts: a phone in any form finds its order, and a waybill or an order number is still found as typed", () => {
-  const phoneOrder = order(1, { customer_phone: "0933111111", waybill_no: "ZJ-0031" });
-  const dashed = order(2, { customer_phone: "0944222222", waybill_no: "100-2345" });
-  const spaced = order(3, { customer_phone: "0955333333", waybill_no: "123 456 789" });
-  for (const typed of ["0933111111", "0933 111 111", "0933-111-111", "+963 933-111-111", "+963933111111", "00963933111111", "963933111111", "933 111 111", "٠٩٣٣ ١١١ ١١١"])
-    assert.ok(found(phoneOrder, typed), `the phone typed as «${typed}»`);
-  assert.ok(found(phoneOrder, "ZJ-0031") && found(phoneOrder, "zj-0031"), "a waybill with a letter");
-  assert.ok(found(phoneOrder, "#1") && found(phoneOrder, "1"), "the order number");
-  assert.ok(found(dashed, "100-2345"), "a waybill of digits with a dash, as typed");
-  assert.ok(found(dashed, "2345"), "a part of it");
-  assert.ok(found(spaced, "123 456 789"), "a waybill of digits with spaces, as typed");
-  assert.ok(!found(dashed, "+963 933-111-111"), "another customer's phone finds nothing here");
-  assert.ok(!found(phoneOrder, "100-2345"));
-});
-
-test("carrier accounts: the pages of a search sent in two forms read as one list", () => {
-  const page = (total: number, rows: CarrierOrder[], offset = 0): CarrierOrderPage => ({ total, offset, rows });
-  const at = (no: number, day: number) => order(no, { delivered_at: `2026-12-${String(day).padStart(2, "0")}T10:00:00Z` });
-  // One list (a tab, or a search in one form): the server's pages one under the other, in its order.
-  assert.deepEqual(carrierReads([""], null), [{ term: "", offset: 0 }]);
-  let one = mergeCarrierPages(null, [{ term: "", offset: 0, page: page(3, [at(9, 5), at(8, 4)]) }]);
-  assert.deepEqual(one.rows.map((r) => r.order_no), [9, 8]);
-  assert.equal(one.total, 3);
-  assert.deepEqual(carrierReads([""], one), [{ term: "", offset: 2 }]);
-  // The list moved between pages: an order already shown is not shown twice, and the count is never below the list.
-  one = mergeCarrierPages(one, [{ term: "", offset: 2, page: page(3, [at(8, 4), at(7, 3)], 2) }]);
-  assert.deepEqual(one.rows.map((r) => r.order_no), [9, 8, 7]);
-  assert.equal(one.total, 3);
-  assert.deepEqual(carrierReads([""], one), []);
-
-  // Two forms: both first pages read together, merged newest first; an order both forms found shows once.
-  const terms = ["0933 111 111", "0933111111"];
-  assert.deepEqual(carrierReads(terms, null), [{ term: terms[0], offset: 0 }, { term: terms[1], offset: 0 }]);
-  let two = mergeCarrierPages(null, [
-    { term: terms[0], offset: 0, page: page(2, [at(5, 9), at(3, 2)]) },
-    { term: terms[1], offset: 0, page: page(32, [at(6, 10), at(5, 9), at(4, 8)]) },
-  ]);
-  assert.deepEqual(two.rows.map((r) => r.order_no), [6, 5, 4, 3]);
-  // 2 + 32 counted, one of them twice: at most 33, and «عرض المزيد» reads only the form that has more.
-  assert.equal(two.total, 33);
-  assert.deepEqual(carrierReads(terms, two), [{ term: terms[1], offset: 3 }]);
-  two = mergeCarrierPages(two, [{ term: terms[1], offset: 3, page: page(32, Array.from({ length: 29 }, (_, i) => at(100 + i, 1)), 3) }]);
-  assert.equal(two.rows.length, 33);
-  assert.equal(two.total, 33, "every form read to its end: the count is exact");
-  assert.deepEqual(carrierReads(terms, two), []);
-  // A form that finds nothing leaves the other's count as it is.
-  const none = mergeCarrierPages(null, [{ term: "100-2345", offset: 0, page: page(1, [at(2, 3)]) }, { term: "1002345", offset: 0, page: page(0, []) }]);
-  assert.deepEqual([none.rows.length, none.total], [1, 1]);
 });
