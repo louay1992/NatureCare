@@ -6,6 +6,11 @@ const {chromium}=require('playwright');
 
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const orderId=id(102),decisionId=id(103),warehouseId=id(202),mainId=id(301),productId=id(207);
+const mini='gpt-5.4-mini-2026-03-17',luna='gpt-6-luna';
+const models=[
+ {id:luna,label:'GPT-6 Luna',input_rate:0.1,cached_rate:0.01,output_rate:0.5},
+ {id:mini,label:'GPT-5.4 mini',input_rate:0.75,cached_rate:0.075,output_rate:4.5},
+];
 const stamp=new Date().toISOString();
 const order={id:orderId,order_no:1642,status:'assigned',status_at:stamp,created_at:stamp,customer_name:'زبون معاينة',
  customer_phone:'0900000000',captain_id:id(203),captain:'كابتن معاينة',total:167,delivery_fee:17,
@@ -34,7 +39,7 @@ window.calls=[];
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:fn=>{window.authState=fn;return{}},stopAutoRefresh:()=>{}},
  from:table=>{const q={then:(ok,err)=>answer(tables[table]||[]).then(ok,err)};for(const k of ['select','order','limit','range','eq','in'])q[k]=()=>q;return q;},
- rpc:(name,args)=>{window.calls.push([name,args]);if(name==='my_access')return answer(role==='staff'?{role,perms:['ads_operations']}:{role:'full',perms:[]});
+ rpc:(name,args)=>{window.calls.push([name,args]);if(name==='my_access')return answer(role==='staff'?{role,perms:['ads_operations']}:{role:'full',perms:[],is_owner:role==='owner'});
   return answer(data[name]??[]);},
  functions:{invoke:async(name,options)=>{
   if(name!=='admin-ai')return {data:null,error:new Error('fixture: unknown function')};
@@ -46,10 +51,24 @@ window.supabase={createClient:()=>({
 
 async function main(){
  const {createAdminAiHandler}=await import('../supabase/functions/admin-ai/handler.js');
- let stockFault=true, available=2;
+ let stockFault=true, available=2, selected=mini, rejectSettings=false;
+ const settings=previous=>({
+  month:previous?'2026-11-01':'2026-12-01',models,selected,limit:1000,attempts:previous?0:4,measured:previous?0:3,
+  failed:0,input_tokens:previous?0:1500,cached_tokens:previous?0:100,output_tokens:previous?0:30,
+  estimated_usd:previous?null:0.00121,by_model:previous?[]:[
+   {model:luna,label:'GPT-6 Luna',attempts:2,input_tokens:1000,output_tokens:20,estimated_usd:0.00011},
+   {model:mini,label:'GPT-5.4 mini',attempts:1,input_tokens:500,output_tokens:10,estimated_usd:0.0011},
+  ],
+ });
  const handler=createAdminAiHandler({origin:'http://local.test',enabled:true,now:()=>stamp,
   session:async token=>async(name,args)=>{
-   if(name==='my_access')return {role:token==='staff'?'staff':'full'};
+   if(name==='my_access')return {role:token==='staff'?'staff':'full',is_owner:token==='owner'};
+   if(name==='admin_ai_model_settings')return settings(args.p_previous);
+   if(name==='admin_ai_set_model'){
+    if(rejectSettings)throw Error('fixture save failure');
+    selected=args.p_model;
+    return settings(args.p_previous);
+   }
    if(name==='admin_stock_attention'&&stockFault)throw Error('fixture partial failure');
    if(name==='admin_ai_order_snapshot'){
     if(args.p_ref!==orderId&&args.p_ref!=='1642')return null;
@@ -98,6 +117,7 @@ async function main(){
   const dialog=page.locator('#admin-ai');
   const trigger=page.getByRole('button',{name:'اسأل وكيل NatureCare'});
   await trigger.click();
+  assert.equal(await dialog.getByRole('button',{name:'إعدادات الوكيل والاستهلاك'}).count(),0);
   await dialog.getByRole('heading',{name:'شو بدك تراجع اليوم؟'}).waitFor();
   const screenshotDir=process.env.ADMIN_AI_SCREENSHOT_DIR;
   if(screenshotDir){
@@ -160,11 +180,51 @@ async function main(){
   assert.equal(await scoped.locator('#admin-ai[open]').count(),0);
   assert.deepEqual(errors,[]);
 
+  const owner=await context.newPage();
+  owner.on('pageerror',error=>errors.push(error.message));
+  await owner.goto(origin+'/console?role=owner#home');
+  await owner.getByRole('button',{name:'اسأل وكيل NatureCare'}).click();
+  const ownerDialog=owner.locator('#admin-ai');
+  await ownerDialog.getByRole('button',{name:'موجز اليوم',exact:true}).click();
+  await ownerDialog.getByRole('heading',{name:'موجز اليوم'}).waitFor();
+  const options=ownerDialog.getByRole('button',{name:'إعدادات الوكيل والاستهلاك'});
+  await options.click();
+  await ownerDialog.getByText('بانتظار ربط OpenAI').waitFor();
+  const model=ownerDialog.getByLabel('موديل OpenAI');
+  const save=ownerDialog.getByRole('button',{name:'حفظ الموديل'});
+  assert.equal(await model.inputValue(),mini);
+  assert.equal(await save.isDisabled(),true);
+  await model.selectOption(luna);
+  assert.match(await ownerDialog.locator('#ai-model-price').textContent(),/0\.10/);
+  rejectSettings=true;
+  await save.click();
+  await ownerDialog.getByText('تعذّر حفظ الموديل. جرّب مرة تانية.').waitFor();
+  assert.equal(await model.inputValue(),luna);
+  rejectSettings=false;
+  await save.click();
+  await ownerDialog.getByText('تم حفظ الموديل.').waitFor();
+  assert.equal(selected,luna);
+  assert.equal(await save.isDisabled(),true);
+  assert.match(await ownerDialog.locator('.ai-usage-metrics').textContent(),/\$0\.00121/);
+  const period=ownerDialog.getByLabel('فترة الاستهلاك');
+  await period.selectOption('previous');
+  await ownerDialog.getByText('ما في استدعاءات مسجّلة بهالفترة.').waitFor();
+  await period.selectOption('current');
+  await ownerDialog.getByText('$0.00121',{exact:true}).waitFor();
+  if(screenshotDir)await owner.screenshot({path:join(screenshotDir,'naturecare-admin-ai-settings-desktop.png'),animations:'disabled'});
+  await owner.keyboard.press('Escape');
+  assert.equal(await options.evaluate(node=>document.activeElement===node),true);
+  assert.equal(await ownerDialog.getByRole('heading',{name:'موجز اليوم'}).isVisible(),true);
+  await options.click();
+  await ownerDialog.getByText('$0.00121',{exact:true}).waitFor();
+  assert.equal(await model.inputValue(),luna);
+  assert.deepEqual(errors,[]);
+
   const mobileContext=await browser.newContext({viewport:{width:375,height:720},isMobile:true,hasTouch:true,deviceScaleFactor:1,
    serviceWorkers:'block',reducedMotion:'reduce',colorScheme:'dark'});
   await mobileContext.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
   const mobile=await mobileContext.newPage();
-  await mobile.goto(origin+'/console#home');
+  await mobile.goto(origin+'/console?role=owner#home');
   await mobile.getByRole('button',{name:'اسأل وكيل NatureCare'}).tap();
   const mobileDialog=mobile.locator('#admin-ai');
   await mobileDialog.getByRole('textbox',{name:'سؤالك للوكيل'}).fill('ليش الطلب #١٦٤٢ واقف؟');
@@ -174,16 +234,22 @@ async function main(){
   assert.equal(Math.round((await mobileDialog.boundingBox()).width),375);
   assert.equal(await mobileDialog.evaluate(el=>getComputedStyle(el).animationName),'none');
   if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'naturecare-admin-ai-mobile.png'),animations:'disabled'});
+  await mobileDialog.getByRole('button',{name:'إعدادات الوكيل والاستهلاك'}).tap();
+  await mobileDialog.getByText('$0.00121',{exact:true}).waitFor();
+  if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'naturecare-admin-ai-settings-mobile.png'),animations:'disabled'});
+  const mobileSettings=mobileDialog.locator('#admin-ai-settings');
+  assert.equal(await mobileSettings.evaluate(el=>getComputedStyle(el).animationName),'none');
   for(const viewport of [{width:320,height:650},{width:667,height:375}]){
    await mobile.setViewportSize(viewport);
    const geometry=await mobileDialog.evaluate(d=>({w:d.clientWidth,s:d.scrollWidth,
     children:[...d.children].map(c=>[c.className,c.clientWidth,c.scrollWidth,Math.round(c.getBoundingClientRect().left)])}));
    assert.ok(geometry.s<=geometry.w, JSON.stringify({viewport,...geometry}));
-   assert.ok(await mobileDialog.getByRole('button',{name:'إرسال السؤال'}).isVisible());
+   assert.ok((await mobileSettings.evaluate(el=>el.scrollWidth-el.clientWidth))<=1);
+   assert.ok(await mobileDialog.getByRole('button',{name:'حفظ الموديل'}).isVisible());
   }
   await mobileDialog.getByRole('button',{name:'إغلاق وكيل NatureCare'}).tap();
   assert.equal(await mobileDialog.isVisible(),false);
-  console.log('Admin AI browser: brief, partial source retry, exact order, focus, decision review, stock revalidation, logout and scoped access, phone/landscape/reduced motion');
+  console.log('Admin AI browser: operational flows, owner-only model save and retry, usage periods, chat return, phone/landscape/dark/reduced motion');
  }finally{
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));

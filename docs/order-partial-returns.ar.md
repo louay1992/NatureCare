@@ -2,7 +2,7 @@
 
 طلب المالك في 5 كانون الأول 2026: تفعيل المرتجع الجزئي من لوحة الإدارة لأي طلب بيع أو شحن، مع عكس النسب للجميع ومخزون المستودعات بدقة، وإبلاغ المسوّقة بكل تأجيل.
 
-الترحيل: `supabase/migrations/20261205040000_order_partial_returns.sql`. الاختبارات: `tests/order-partial-returns.test.cjs` و`tests/console-order-actions-browser.cjs`.
+الترحيل: `supabase/migrations/20261205130000_order_partial_returns.sql`. الاختبارات: `tests/order-partial-returns.test.cjs` و`tests/console-order-actions-browser.cjs`.
 
 ## من يسجّل المرتجع ومتى
 
