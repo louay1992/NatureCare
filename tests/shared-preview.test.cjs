@@ -20,11 +20,11 @@ test('captain web preview config is isolated and official config retains its def
 test('edge preview identity selects preview origin independently of production environment defaults',async()=>{
  const {runtimeSettings,PREVIEW_BACKEND}=await import('../supabase/functions/_shared/runtime-settings.ts');
  const settings=o=>runtimeSettings({get:name=>o[name]});
- assert.deepEqual(settings({SUPABASE_URL:PREVIEW_BACKEND,APP_ORIGIN:'https://dashboard.nature-care.net'}),{preview:true,appOrigin:PREVIEW_ORIGIN});
+ const previewConsole='https://naturecare-preview-console.netlify.app';
+ assert.deepEqual(settings({SUPABASE_URL:PREVIEW_BACKEND,APP_ORIGIN:'https://dashboard.nature-care.net'}),{preview:true,appOrigin:previewConsole});
  assert.deepEqual(settings({SUPABASE_URL:'https://kppfaheorfkpifihjcpw.supabase.co',APP_ORIGIN:'https://dashboard.nature-care.net'}),{preview:false,appOrigin:'https://dashboard.nature-care.net'});
  const {businessRequestOrigin}=await import('../supabase/functions/_shared/app-origins.ts');
- assert.equal(businessRequestOrigin(PREVIEW_ORIGIN,PREVIEW_ORIGIN),PREVIEW_ORIGIN);
- assert.equal(businessRequestOrigin('https://dashboard.nature-care.net',PREVIEW_ORIGIN),null);
+ assert.equal(businessRequestOrigin('https://dashboard.nature-care.net',previewConsole),null);
 });
 test('FCM preview delivery restricts messages to independent preview packages',async()=>{
  const {createFcmSender,packageFor}=await import('../supabase/functions/_shared/fcm.ts');
@@ -35,4 +35,13 @@ test('FCM preview delivery restricts messages to independent preview packages',a
   await sender({app_scope:scope,binding_id:'test',fcm_token:'synthetic-token'},{title:'test',body:'test'});
   assert.equal(sent.at(-1).android.restricted_package_name,packageFor(scope)+'.preview');
  }
+});
+test('preview functions accept the preview console that calls them, and refuse the retired shared preview site',async()=>{
+ const {runtimeSettings,PREVIEW_BACKEND}=await import('../supabase/functions/_shared/runtime-settings.ts');
+ const {businessRequestOrigin}=await import('../supabase/functions/_shared/app-origins.ts');
+ const console='https://naturecare-preview-console.netlify.app';
+ const previewOrigin=runtimeSettings({get:name=>({SUPABASE_URL:PREVIEW_BACKEND})[name]}).appOrigin;
+ assert.equal(previewOrigin,console);
+ assert.equal(businessRequestOrigin(console,previewOrigin),console);
+ assert.equal(businessRequestOrigin('https://naturecare-quick-preview.louay-darweesh.chatgpt.site',previewOrigin),null);
 });

@@ -1,12 +1,12 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
-import { runtimeSettings } from "../_shared/runtime-settings.ts";
+import { PREVIEW_ORIGIN, runtimeSettings } from "../_shared/runtime-settings.ts";
 import { createAdminAiHandler } from "./handler.js";
 import { createOpenAiConsultant, createOpenAiInterpreter } from "./openai.js";
 
 const url = Deno.env.get("SUPABASE_URL")!;
 const publishable = Deno.env.get("SUPABASE_ANON_KEY")!;
 const configuredOrigin = Deno.env.get("NATURECARE_ADMIN_AI_ORIGIN") ||
-  (runtimeSettings(Deno.env).preview ? "https://naturecare-preview-console.netlify.app" : "");
+  (runtimeSettings(Deno.env).preview ? PREVIEW_ORIGIN : "");
 const origin = configuredOrigin ? new URL(configuredOrigin).origin : "null";
 const secret = Deno.env.get("NATURECARE_ADMIN_AI_OPENAI_KEY")?.trim();
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
