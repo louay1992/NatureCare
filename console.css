@@ -1949,6 +1949,8 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .ads-balance-note, .ads-subject { margin: 0; padding: 10px; background: var(--mint); border-radius: 8px; color: var(--ink); }
 .ads-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .ads-toggle input { inline-size: 22px; block-size: 22px; accent-color: var(--brand); }
+.ads-objectives { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 8px 12px 12px; border: 1px solid var(--line, #d9dfd6); border-radius: 12px; }
+.ads-objectives legend { padding: 0 6px; font-weight: 700; }
 .ads-inline-error { margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
 .ads-skeleton > .metric { display: grid; gap: 8px; min-height: 110px; }
 .ads-skeleton i { display: block; inline-size: 65%; block-size: 14px; border-radius: 8px; background: var(--line); }

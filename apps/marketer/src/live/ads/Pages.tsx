@@ -20,11 +20,11 @@ const platforms = [
 
 type PageRequest = { platform: AdPlatform; url: string; label: string };
 
-export function AdsPageRequestSheet({ busy, operation, error, onRequest, onClose }: {
-  busy: boolean; operation?: AdAction; error?: string;
+export function AdsPageRequestSheet({ busy, operation, error, initialPlatform = "facebook", onRequest, onClose }: {
+  busy: boolean; operation?: AdAction; error?: string; initialPlatform?: AdPlatform;
   onRequest: (payload: PageRequest) => Promise<boolean>; onClose: () => void;
 }) {
-  const [platform, setPlatform] = useState<AdPlatform>("facebook");
+  const [platform, setPlatform] = useState<AdPlatform>(initialPlatform);
   const [label, setLabel] = useState("");
   const [url, setUrl] = useState("");
   const [checked, setChecked] = useState(false);
@@ -50,7 +50,7 @@ export function AdsPageRequestSheet({ busy, operation, error, onRequest, onClose
 
 export function AdsPages({ pages, enabled, busy, operation, error, onAddPage, onConnect, onConfirm, onDisconnect, checkingMetaPage, onCheckMeta }: {
   pages: AdPage[]; enabled: boolean; busy: boolean; operation?: AdAction; error?: string;
-  onAddPage: () => void; onConnect?: () => void;
+  onAddPage: () => void; onConnect?: (platform: AdPlatform) => void;
   onConfirm: (id: string) => Promise<boolean>; onDisconnect: (id: string) => Promise<boolean>;
   checkingMetaPage?: string; onCheckMeta?: (id: string) => Promise<void>;
 }) {
@@ -59,16 +59,19 @@ export function AdsPages({ pages, enabled, busy, operation, error, onAddPage, on
   const [disconnectAttempted, setDisconnectAttempted] = useState(false);
   const color = usePalette();
   const addPage = enabled && <View style={styles.group}>
-    {onConnect && <AdButton title="اربطي فيسبوك" testID="ads-meta-open-pages" mark="identity" disabled={busy} onPress={onConnect} />}
+    {onConnect && <View style={styles.connectRow}>
+      <View style={styles.grow}><AdButton title="اربطي فيسبوك" testID="ads-connect-facebook" mark="identity" disabled={busy} onPress={() => onConnect("facebook")} /></View>
+      <View style={styles.grow}><AdButton title="اربطي إنستغرام" testID="ads-connect-instagram" mark="identity" disabled={busy} onPress={() => onConnect("instagram")} /></View>
+    </View>}
     <AdButton title={onConnect ? "إضافة بالرابط" : "أضيفي صفحة"} testID="ads-add-page" mark="identity" disabled={busy}
       variant={onConnect ? "secondary" : undefined} onPress={onAddPage} />
   </View>;
 
   return <View style={styles.group}>
-    <SectionTitle title="صفحاتي الإعلانية" note="أضيفي الصفحة التي سيظهر الإعلان باسمها. تتم الموافقة على صلاحية الإعلانات داخل Meta." />
+    <SectionTitle title="صفحاتي وحساباتي" note="الصفحات والحسابات المهنية اللي بيظهر الإعلان باسمها. «متصل» بعد تفويض موثّق، و«جاهز للإعلان» بعد تحقق الخادم من الصلاحيات." />
     {notice && <AdOutcome meaning="attention" label={notice} />}
     {pages.length ? addPage : <StatePanel title="صفحتكِ أول خطوة" body={onConnect
-      ? "اختاري من صفحاتكِ في فيسبوك أو أضيفي رابط صفحة أو حساب مهني."
+      ? "اربطي صفحة فيسبوك أو حساب إنستغرام مهني، أو أضيفيه بالرابط ليراجعه الفريق."
       : "أضيفي صفحة فيسبوك أو حساب إنستغرام مهني لطلب التفويض."}
       icon={<Link2 size={26} color={color.brand} strokeWidth={1.8} aria-hidden />}
       action={addPage ? <View style={styles.full}>{addPage}</View> : undefined} />}
@@ -81,7 +84,7 @@ export function AdsPages({ pages, enabled, busy, operation, error, onAddPage, on
         <View style={styles.options}>
           <View style={styles.flex}>
             <Txt kind="heading" accessibilityRole="header">{page.label}</Txt>
-            <Txt kind="caption" tone="soft">{platformName[page.platform]}</Txt>
+            <Txt kind="caption" tone="soft">{platformName[page.platform]}{page.simulated ? " · تجريبي (محاكاة)" : ""}</Txt>
           </View>
           <StatusBadge page={page} animate />
         </View>
@@ -105,8 +108,8 @@ export function AdsPages({ pages, enabled, busy, operation, error, onAddPage, on
         {page.status === "verified" && <AdOutcome meaning="done" label="يمكن استخدام هذه الصفحة الآن"
           detail="بيظهر اسمها في معاينة الحملة قبل ما تؤكدي الحجز." />}
         {page.status === "revoked" && <AdOutcome meaning="attention" label="أضيفي طلب تفويض جديد لاستخدام الصفحة" />}
-        {page.status === "revoked" && autoLinked && onConnect && <AdButton title="أعيدي الربط" mark="identity" variant="secondary"
-          testID={`ads-meta-reconnect-${page.id}`} disabled={busy} onPress={onConnect} />}
+        {page.status === "revoked" && onConnect && <AdButton title="أعيدي الربط" mark="identity" variant="secondary"
+          testID={`ads-meta-reconnect-${page.id}`} disabled={busy} onPress={() => onConnect(page.platform)} />}
         {canDisconnect && <AdButton title="إزالة الصفحة من إعلاناتي" mark="cancel" small variant="ghost" disabled={busy} onPress={() => { setDisconnectAttempted(false); setClosing(page); }} />}
       </Card>;
     })}
@@ -127,4 +130,6 @@ const styles = StyleSheet.create({
   options: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
   flex: { flex: 1, minWidth: 120 },
   full: { alignSelf: "stretch" },
+  connectRow: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
+  grow: { flexGrow: 1, flexBasis: 140 },
 });

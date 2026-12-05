@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Platform, RefreshControl, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RefreshControl, StyleSheet, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { ChartNoAxesColumn, CircleHelp, FileText, House, Link2, Megaphone, Wallet } from "lucide-react-native";
 import { Segmented, useToast } from "@naturecare/ui";
-import { Banner, Card, Empty, Row, Skeleton, Txt } from "../../design/kit";
+import { Banner, Button, Card, Empty, Field, Row, Skeleton, Txt } from "../../design/kit";
 import { formatDate } from "../../design/format";
 import { usePalette } from "../../design/Theme";
 import { font, space } from "../../design/tokens";
@@ -13,32 +13,33 @@ import { SectionTitle } from "../invest/parts";
 import type { Catalog } from "../model";
 import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import { changeAdsWorkspace, readAdsWorkspace, type AdAction } from "./api";
-import { AdsComposer, type AdsComposerSnapshot } from "./Composer";
-import { AdsDetails, AdMetrics, money } from "./Details";
+import { ConnectSheet, simulationOutcome, type SimulationScenario } from "./Connect";
+import { AdsDetails, AdMetrics, money, resultsCsv, shareText } from "./Details";
 import { AdsPageRequestSheet, AdsPages } from "./Pages";
-import { MetaConnectSheet, startMetaDiscovery, type MetaDiscoveryTask } from "./MetaConnectSheet";
-import { adsMetaHandoff, type MetaResume } from "./metaHandoff";
-import { metaConnectAvailable, recheckMetaPage } from "./meta";
-import { activeStatuses, closedStatuses, neededStatuses, type AdCampaign, type AdDraft, type AdsWorkspace } from "./model";
+import { AdsWizard, type WizardApproval, type WizardIntent } from "./Wizard";
+import {
+  activeStatuses, campaignTracks, closedStatuses, neededStatuses,
+  type AdCampaign, type AdDraft, type AdPlatform, type AdsWorkspace,
+} from "./model";
 import { AdsHero, StatusBadge } from "./Presentation";
 import { AdButton, AdOutcome, AdScene, AdScroll, AdWait, type AdDirection } from "./Motion";
 
 type MainTab = "home" | "pages" | "campaigns";
 type Tab = MainTab | "results" | "statement" | "help";
-type Route = { tab: Tab } | { id: string; from: Tab } | { compose: string | null };
-type Filter = "all" | "ready" | "active" | "closed" | "archived";
+type Route = { tab: Tab } | { id: string; from: Tab } | { compose: string | null; key: string };
+type Filter = "all" | "drafts" | "action" | "active" | "closed";
 type Channel = "all" | "facebook" | "instagram";
 type Period = "all" | "week" | "month";
-type PageSheet = { kind: "meta"; task: MetaDiscoveryTask } | { kind: "manual" };
-type LinkResult = Awaited<ReturnType<typeof recheckMetaPage>>;
+type PageSheet = { kind: "connect"; platform: AdPlatform } | { kind: "manual"; platform?: AdPlatform };
 const tabs: TabItem<MainTab>[] = [
   { key: "home", label: "الرئيسية", icon: House, testID: "ads-tab-home" },
   { key: "pages", label: "صفحاتي", icon: Link2, testID: "ads-tab-pages" },
   { key: "campaigns", label: "الحملات", icon: Megaphone, testID: "ads-tab-campaigns" },
 ];
-const filters: { key: Filter; label: string }[] = [
-  { key: "all", label: "الكل" }, { key: "ready", label: "بانتظار إجراء" }, { key: "active", label: "قيد التشغيل أو التسوية" },
-  { key: "closed", label: "منتهية" }, { key: "archived", label: "مؤرشفة" },
+const filters: { key: Filter; label: string; testID: string }[] = [
+  { key: "all", label: "الكل", testID: "ads-filter-all" }, { key: "drafts", label: "المسودات", testID: "ads-filter-drafts" },
+  { key: "action", label: "تحتاج إجراء", testID: "ads-filter-action" }, { key: "active", label: "نشطة", testID: "ads-filter-active" },
+  { key: "closed", label: "منتهية", testID: "ads-filter-closed" },
 ];
 const platforms: { key: Channel; label: string }[] = [
   { key: "all", label: "كل المنصات" }, { key: "facebook", label: "فيسبوك" }, { key: "instagram", label: "إنستغرام" },
@@ -46,47 +47,37 @@ const platforms: { key: Channel; label: string }[] = [
 const periods: { key: Period; label: string }[] = [
   { key: "all", label: "كل المدة" }, { key: "week", label: "7 أيام" }, { key: "month", label: "30 يوماً" },
 ];
+const usablePage = new Set(["pending", "awaiting_meta", "verification", "verified"]);
+const needsAction = (c: AdCampaign) => neededStatuses.has(c.status) || !!c.hold_pending;
 
-export function AdsRoot({ owner, catalog, hidden, requireVerification, preserveMetaOnBackground = false, registerBack, onChanged }: {
+export function AdsRoot({ owner, catalog, hidden, requireVerification, registerBack, onChanged }: {
   owner: string; catalog: Catalog; hidden: boolean; requireVerification: boolean;
+  /** Kept for the shell's signature: Meta sign-in no longer leaves the app from here, so nothing is handed over. */
   preserveMetaOnBackground?: boolean;
   registerBack: (handler: (() => boolean) | null) => void; onChanged: () => void;
 }) {
-  // This screen only mounts after the Shell's ordinary lock checks. Looking up the transfer is read-only until commit.
-  const [resume] = useState(() => preserveMetaOnBackground && Platform.OS !== "web" ? adsMetaHandoff.peek(owner) : undefined);
-  const [restoredDraft, setRestoredDraft] = useState(resume?.draft);
-  const [route, setRoute] = useState<Route>(resume?.route ?? { tab: "home" });
-  const move = useCallback((next: Route) => { setRestoredDraft(undefined); setRoute(next); }, []);
+  const [route, setRoute] = useState<Route>({ tab: "home" });
   const [direction, setDirection] = useState<AdDirection>("peer");
   const [workspace, setWorkspace] = useState<AdsWorkspace>();
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [operation, setOperation] = useState<AdAction>();
-  const [pageSheet, setPageSheet] = useState<PageSheet | undefined>(resume ? { kind: "meta", task: resume.task } : undefined);
-  const [metaEnabled, setMetaEnabled] = useState(false);
-  const [metaResult, setMetaResult] = useState<LinkResult>();
-  const [checkingMetaPage, setCheckingMetaPage] = useState<string>();
-  const busy = operation !== undefined || checkingMetaPage !== undefined;
+  const [pageSheet, setPageSheet] = useState<PageSheet>();
+  const [connectResult, setConnectResult] = useState<SimulationScenario>();
+  const busy = operation !== undefined;
   const [filter, setFilter] = useState<Filter>("all");
+  const [archived, setArchived] = useState(false);
   const [channel, setChannel] = useState<Channel>("all");
   const [period, setPeriod] = useState<Period>("all");
+  const [search, setSearch] = useState("");
   const [now, setNow] = useState(Date.now);
   const guard = useRef(false);
   const life = useRef(true);
-  const checkController = useRef<AbortController | null>(null);
-  const ownedTask = useRef<MetaDiscoveryTask | undefined>(resume?.task);
-  const wizardSnapshot = useRef<(() => AdsComposerSnapshot) | null>(null);
   const latest = useRef(0);
   const requestIds = useRef(new Map<string, string>());
   const wizardBack = useRef<(() => boolean) | null>(null);
   const registerWizardBack = useCallback((handler: (() => boolean) | null) => { wizardBack.current = handler; }, []);
-  const registerSnapshot = useCallback((capture: (() => AdsComposerSnapshot) | null) => { wizardSnapshot.current = capture; }, []);
-  const closePageSheet = useCallback(() => {
-    ownedTask.current?.discard();
-    ownedTask.current = undefined;
-    setPageSheet(undefined);
-  }, []);
   const toast = useToast();
   const color = usePalette();
   const pages = useMemo(() => workspace?.pages ?? [], [workspace]);
@@ -94,7 +85,8 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, preserveM
   const currency = workspace?.settings?.currency || "ل.س";
   const campaignCurrency = (campaign: AdCampaign) => campaign.quote?.wallet_currency || currency;
   const enabled = workspace?.enabled === true;
-  const canConnect = enabled && metaEnabled;
+  const instant = workspace?.settings?.pricing?.available === true;
+  const simulation = workspace?.settings?.simulation === true;
   const tab = "tab" in route ? route.tab : null;
   const mainTab = tab === "home" || tab === "pages" || tab === "campaigns" ? tab : null;
   const detail = "id" in route ? campaigns.find((campaign) => campaign.id === route.id) : undefined;
@@ -102,27 +94,8 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, preserveM
   const composing = "compose" in route;
   const draft = composing ? campaigns.find((campaign) => campaign.id === route.compose) : undefined;
   const pagesById = useMemo(() => new Map(pages.map((page) => [page.id, page])), [pages]);
-  const verified = pages.filter((page) => page.status === "verified");
+  const identities = pages.filter((page) => usablePage.has(page.status));
   const displayCampaigns = useMemo(() => [...campaigns].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)), [campaigns]);
-
-  useLayoutEffect(() => {
-    if (resume) adsMetaHandoff.take(owner, resume);
-  }, [owner, resume]);
-  useLayoutEffect(() => {
-    if (!preserveMetaOnBackground || Platform.OS === "web") return;
-    return adsMetaHandoff.bind(owner, () => {
-      const task = ownedTask.current;
-      if (!task?.pending) return;
-      let target: MetaResume["route"];
-      if ("compose" in route) target = { compose: route.compose };
-      else if ("tab" in route && (route.tab === "home" || route.tab === "pages")) target = { tab: route.tab };
-      else return;
-      const draft = "compose" in route ? wizardSnapshot.current?.() ?? restoredDraft : undefined;
-      // The old view releases ownership before the lock can remove it. Only the expiring transfer can cancel now.
-      ownedTask.current = undefined;
-      return { value: { task, route: target, draft }, discard: task.discard };
-    });
-  }, [owner, preserveMetaOnBackground, restoredDraft, route]);
 
   const refresh = useCallback(async () => {
     const turn = ++latest.current;
@@ -137,34 +110,20 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, preserveM
   useEffect(() => {
     life.current = true;
     void Promise.resolve().then(() => { if (life.current) void refresh(); });
-    return () => {
-      life.current = false;
-      checkController.current?.abort();
-      // A development Strict Mode effect replay remounts this owner immediately. A real unmount abandons its task.
-      queueMicrotask(() => { if (!life.current) ownedTask.current?.discard(); });
-    };
+    return () => { life.current = false; };
   }, [refresh]);
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    void metaConnectAvailable().then((available) => { if (active) setMetaEnabled(available); })
-      .catch(() => { if (active) setMetaEnabled(false); });
-    return () => { active = false; };
-  }, [enabled, owner]);
+  const move = useCallback((next: Route) => { setRoute(next); }, []);
   useEffect(() => {
     registerBack(() => {
       if (guard.current) return true;
-      if (pageSheet) {
-        closePageSheet();
-        return true;
-      }
+      if (pageSheet) { setPageSheet(undefined); setError(""); return true; }
       if (composing && wizardBack.current?.()) return true;
       if (composing || detail) { setDirection("back"); move({ tab: returnTab }); setError(""); return true; }
       if (tab && tab !== "home") { setDirection(mainTab ? "peer" : "back"); move({ tab: "home" }); setError(""); return true; }
       return false;
     });
     return () => registerBack(null);
-  }, [registerBack, tab, mainTab, detail, composing, returnTab, pageSheet, closePageSheet, move]);
+  }, [registerBack, tab, mainTab, detail, composing, returnTab, pageSheet, move]);
 
   async function act(action: AdAction, id: string | null, payload: Record<string, unknown> = {}, success?: string) {
     if (guard.current) return undefined;
@@ -185,7 +144,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, preserveM
       if (life.current && latest.current === turn) {
         setWorkspace(data); setLoadError("");
         if (success) toast.show({ title: success, meaning: "done" });
-        if (action === "accept_quote" || action === "cancel") onChanged();
+        if (action === "accept_quote" || action === "cancel" || action === "submit") onChanged();
       }
       return data;
     } catch (problem) {
@@ -197,75 +156,87 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, preserveM
     }
   }
 
+  /** The wizard's quiet save: no busy state, no toast; a lost reply on a new draft is recovered by its request id. */
+  async function autosave(form: AdDraft, id: string | null) {
+    if (guard.current) return null;
+    const requestId = randomUUID();
+    try {
+      const data = await changeAdsWorkspace("save_draft", id, { ...form }, requestId);
+      if (life.current && !guard.current) setWorkspace(data);
+      return data.selected_id ?? id ?? requestId;
+    } catch {
+      if (id) return null;
+      const current = await readAdsWorkspace().catch(() => undefined);
+      if (current?.campaigns?.some((campaign) => campaign.id === requestId)) {
+        if (life.current && !guard.current) setWorkspace(current);
+        return requestId;
+      }
+      return null;
+    }
+  }
+  async function saveWizard(form: AdDraft, id: string | null, intent: WizardIntent, approval?: WizardApproval) {
+    if (intent === "auto") return autosave(form, id);
+    if (intent === "submit" && approval && requireVerification && !await confirmOnDevice("تأكيد حجز ميزانية الإعلان")) return null;
+    if (!life.current) return null;
+    const saved = await act("save_draft", id, { ...form }, intent === "draft" ? "حُفظت المسودة" : undefined);
+    if (!saved) return null;
+    const savedId = saved.selected_id ?? id;
+    if (!savedId) return null;
+    if (intent === "draft") { setDirection("forward"); move({ id: savedId, from: "campaigns" }); return savedId; }
+    const sent = await act("submit", savedId, approval ? { ...approval } : {});
+    if (!sent) return savedId;
+    const result = sent.campaigns?.find((campaign) => campaign.id === savedId);
+    toast.show({ meaning: "done", title: !approval ? "أُرسل الطلب للمراجعة"
+      : result?.hold_pending ? "أُرسل الطلب، والحجز بعد اكتمال التفويض" : "أُرسل الطلب وحُجز السقف" });
+    setDirection("forward");
+    move({ id: savedId, from: "campaigns" });
+    return savedId;
+  }
+  async function deleteDraft(id: string) {
+    if (!await act("cancel", id)) return false;
+    await act("archive", id, {}, "حُذفت المسودة");
+    return true;
+  }
+
   function go(next: Tab, movement: AdDirection = "peer") {
     if (guard.current) return;
     setError("");
-    setMetaResult(undefined);
+    setConnectResult(undefined);
     setDirection(movement);
     move({ tab: next });
   }
   function show(campaign: AdCampaign) {
     if (guard.current) return;
     setError("");
-    setMetaResult(undefined);
     setDirection("forward");
     move({ id: campaign.id, from: tab ?? "campaigns" });
   }
-  function create() {
+  function compose(id: string | null) {
     if (guard.current) return;
     setError("");
-    setMetaResult(undefined);
+    setConnectResult(undefined);
     setDirection("forward");
-    move(verified.length ? { compose: null } : { tab: "pages" });
+    move({ compose: id, key: id ?? randomUUID() });
   }
-  function openManual() {
+  function create() {
+    if (identities.length) compose(null);
+    else go("pages", "peer");
+  }
+  function openManual(platform?: AdPlatform) {
     if (busy) return;
-    ownedTask.current?.discard();
-    ownedTask.current = undefined;
     setError("");
-    setMetaResult(undefined);
-    setPageSheet({ kind: "manual" });
+    setPageSheet({ kind: "manual", platform });
   }
-  function beginConnect() {
-    ownedTask.current?.discard();
-    const task = startMetaDiscovery();
-    ownedTask.current = task;
-    setPageSheet({ kind: "meta", task });
-  }
-  function openConnect() {
-    if (!canConnect || busy || pageSheet) return;
+  function openConnect(platform: AdPlatform) {
+    if (busy) return;
     setError("");
-    setMetaResult(undefined);
-    beginConnect();
+    setConnectResult(undefined);
+    setPageSheet({ kind: "connect", platform });
   }
-  async function checkMetaPage(id: string) {
-    if (guard.current || checkController.current) return;
-    const controller = new AbortController();
-    checkController.current = controller;
-    setError("");
-    setMetaResult(undefined);
-    setCheckingMetaPage(id);
-    try {
-      const current = await recheckMetaPage(id, controller.signal);
-      if (!life.current || controller.signal.aborted) return;
-      setMetaResult(current);
-      await refresh();
-    } catch {
-      if (life.current && !controller.signal.aborted) setError("تعذّر التحقق من التفويض. تحققي من الاتصال ثم أعيدي المحاولة.");
-    } finally {
-      if (checkController.current === controller) checkController.current = null;
-      if (life.current && !controller.signal.aborted) setCheckingMetaPage(undefined);
-    }
-  }
-
-  async function save(form: AdDraft, submit: boolean) {
-    const data = await act("save_draft", draft?.id ?? null, { ...form }, submit ? undefined : "حُفظت المسودة");
+  async function simulate(platform: AdPlatform, scenario: SimulationScenario) {
+    const data = await act("simulate_connect", null, { platform, scenario });
     if (!data) return false;
-    const id = data.selected_id ?? draft?.id;
-    const saved = data.campaigns?.find((row) => row.id === id);
-    if (!saved) { go("campaigns"); return false; }
-    show(saved);
-    if (submit) return !!(await act("submit", saved.id, {}, "أُرسلت الحملة للمراجعة"));
+    setConnectResult(scenario);
     return true;
   }
   async function approve(id: string, quoteId: string) {
@@ -286,93 +257,112 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, preserveM
       detail="تظهر المنصة عندما تفعّل الإدارة الوصول لحسابكِ." />
   </AdScroll>;
 
-  const active = displayCampaigns.filter((campaign) => activeStatuses.has(campaign.status));
-  const pending = displayCampaigns.filter((campaign) => neededStatuses.has(campaign.status));
+  const active = displayCampaigns.filter((campaign) => activeStatuses.has(campaign.status) && !campaign.archived_at);
+  const pending = displayCampaigns.filter((campaign) => needsAction(campaign) && !campaign.archived_at);
+  const resumable = displayCampaigns.find((campaign) => campaign.status === "draft" && !campaign.archived_at);
   const byChannel = (campaign: AdCampaign) => channel === "all" || pagesById.get(campaign.page_id)?.platform === channel;
-  const listing = displayCampaigns.filter((campaign) => byChannel(campaign) && (
-    filter === "archived" ? !!campaign.archived_at : !campaign.archived_at && (filter === "all"
-      || filter === "ready" && (campaign.status === "draft" || neededStatuses.has(campaign.status))
-      || filter === "active" && activeStatuses.has(campaign.status) || filter === "closed" && closedStatuses.has(campaign.status))));
+  const since = (campaign: AdCampaign) => period === "all" || Date.parse(campaign.updated_at) >= now - (period === "week" ? 7 : 30) * 86_400_000;
+  const needle = search.trim();
+  const listing = displayCampaigns.filter((campaign) => byChannel(campaign) && since(campaign)
+    && (!needle || campaign.title.includes(needle) || (pagesById.get(campaign.page_id)?.label ?? "").includes(needle))
+    && (archived ? !!campaign.archived_at : !campaign.archived_at && (filter === "all"
+      || filter === "drafts" && campaign.status === "draft"
+      || filter === "action" && needsAction(campaign)
+      || filter === "active" && activeStatuses.has(campaign.status)
+      || filter === "closed" && closedStatuses.has(campaign.status))));
   const reports = displayCampaigns.filter((campaign) => byChannel(campaign) && (campaign.report || campaign.receipt || campaign.delivered_orders)
     && (period === "all" || Date.parse(campaign.report?.created_at ?? campaign.receipt?.settled_at ?? campaign.updated_at) >= now - (period === "week" ? 7 : 30) * 86_400_000));
   const statement = displayCampaigns.filter((campaign) => campaign.receipt || campaign.quote && activeStatuses.has(campaign.status));
   const featured = pending[0] ?? active[0];
   const channels = <Segmented label="المنصة الإعلانية" options={platforms} value={channel} onChange={setChannel} />;
   const divider = <View style={[styles.divider, { backgroundColor: color.line }]} />;
-  const adsRootBanner = operation ? <AdWait action={operation} /> : error ? <AdOutcome meaning="problem" label={error} />
+  const adsRootBanner = operation ? <AdWait action={operation} /> : error && !composing ? <AdOutcome meaning="problem" label={error} />
     : loadError ? <Banner tone="warning" message={loadError} action={{ title: "تحديث", onPress: () => void refresh() }} /> : null;
-  const metaBanner = metaResult && <View testID="ads-meta-result">
-    {metaResult.status === "verified" ? <AdOutcome meaning="done" label="الصفحة جاهزة للإعلان" />
-      : metaResult.status === "awaiting_meta" ? <AdOutcome meaning="attention" label="بانتظار موافقتكِ في Meta"
-        detail="تفاصيل الموافقة بتظهر في صفحاتي." />
-      : <AdOutcome meaning="info" label="جارٍ التحقق من صلاحية الإعلان" detail="تابعي حالة الصفحة من صفحاتي." />}
+  const resultBanner = connectResult && <View testID="ads-connect-result">
+    <AdOutcome {...simulationOutcome[connectResult]} />
   </View>;
-  const pageOverlay = pageSheet?.kind === "meta" ? <MetaConnectSheet task={pageSheet.task} onRetry={beginConnect} onClose={closePageSheet}
-    onManual={openManual} onLinked={(result) => { setMetaResult(result); closePageSheet(); void refresh(); }} />
-    : pageSheet?.kind === "manual" ? <AdsPageRequestSheet busy={busy} operation={operation} error={error}
+  const pageOverlay = pageSheet?.kind === "connect" ? <ConnectSheet platform={pageSheet.platform} simulation={simulation} busy={busy} operation={operation}
+    error={error} onSimulate={(scenario) => simulate(pageSheet.platform, scenario)} onManual={() => openManual(pageSheet.platform)}
+    onClose={() => { setPageSheet(undefined); setError(""); }} />
+    : pageSheet?.kind === "manual" ? <AdsPageRequestSheet busy={busy} operation={operation} error={error} initialPlatform={pageSheet.platform}
       onRequest={async (payload) => !!(await act("request_page", null, payload, "تم تسجيل طلب التفويض"))}
       onClose={() => { setPageSheet(undefined); setError(""); }} /> : null;
 
   if (composing) return <>
-    <AdScene direction={direction} key={route.compose ?? "new"} style={[styles.page, styles.composing]}>
-      {adsRootBanner}
-      {metaBanner}
-      <AdsComposer owner={owner} campaign={draft} catalog={catalog} verifiedPages={verified}
-        settings={workspace.settings} busy={busy} operation={operation} onSave={save} onPages={canConnect ? openConnect : openManual}
-        canConnect={canConnect} linkedPageId={metaResult?.status === "verified" ? metaResult.pageId : undefined}
-        restore={restoredDraft} registerSnapshot={registerSnapshot}
-        onClose={() => go("campaigns", "back")} registerBack={registerWizardBack} />
+    <AdScene direction={direction} key={route.key} style={[styles.page, styles.composing]}>
+      {operation ? <AdWait action={operation} /> : null}
+      {resultBanner}
+      <AdsWizard owner={owner} campaign={draft} pages={pages} catalog={catalog} settings={workspace.settings} wallet={workspace.wallet}
+        busy={busy} operation={operation} error={error} hidden={hidden} onSave={saveWizard} onDelete={deleteDraft}
+        onConnect={openConnect} onClose={() => go(draft ? "campaigns" : "home", "back")} registerBack={registerWizardBack} />
     </AdScene>
     {pageOverlay}
   </>;
 
+  const card = (campaign: AdCampaign) => <Card key={campaign.id} style={styles.toolCard}>
+    <CampaignCard campaign={campaign} pageName={pagesById.get(campaign.page_id)?.label} now={now} onOpen={() => show(campaign)} />
+  </Card>;
   return <><AdScroll contentContainerStyle={styles.page}
     refreshControl={<RefreshControl refreshing={refreshing} tintColor={color.brand} onRefresh={() => { if (!guard.current) void refresh(); }} />}>
     {mainTab && <PlusTabs label="أقسام إعلاناتي" items={tabs} value={mainTab} onChange={go} disabled={busy} />}
     {adsRootBanner}
-    {metaBanner}
+    {resultBanner}
     {!enabled && <Banner tone="info" message="تم إيقاف استقبال الطلبات الجديدة. تابعي الحملات والتمويل المسجل." />}
     <AdScene key={tab ?? detail?.id ?? "missing"} direction={direction} style={styles.group}>
       {tab === "home" && <View style={styles.group} testID="ads-home">
         <AdsHero wallet={workspace.wallet} hidden={hidden} currency={currency} />
-        {enabled && (verified.length > 0 || !canConnect) && <AdButton title={verified.length ? "أنشئي حملة" : "أضيفي صفحتكِ الإعلانية"}
-          testID="ads-create" mark={verified.length ? "create" : "identity"} disabled={busy} onPress={create} />}
-        {canConnect && <AdButton title="اربطي فيسبوك" testID="ads-meta-open-home" mark="identity"
-          variant={verified.length ? "secondary" : undefined} disabled={busy} onPress={openConnect} />}
+        {enabled && <AdButton title={identities.length ? "أنشئي إعلاناً" : "اربطي هويتكِ الإعلانية"} testID="ads-create"
+          mark={identities.length ? "create" : "identity"} disabled={busy} onPress={create} />}
+        {enabled && resumable && <View testID="ads-resume-card"><Card style={styles.group}>
+          <Txt kind="caption" tone="soft" style={styles.cardLabel}>كمّلي من حيث وقفتِ</Txt>
+          <Txt kind="heading" numberOfLines={2}>{resumable.title}</Txt>
+          <Txt kind="small" tone="soft">{[pagesById.get(resumable.page_id)?.label, "آخر حفظ " + formatDate(resumable.updated_at)].filter(Boolean).join(" · ")}</Txt>
+          <Button title="كمّلي المسودة" small testID="ads-resume" disabled={busy} onPress={() => compose(resumable.id)} />
+        </Card></View>}
         {featured && <Card style={styles.toolCard}>
-          <Txt kind="caption" tone="soft" style={styles.cardLabel}>{pending.length ? "بحاجة إلى إجراء منكِ" : "آخر حملة مفتوحة"}</Txt>
-          <CampaignCard campaign={featured} pageName={pagesById.get(featured.page_id)?.label} onOpen={() => show(featured)} />
+          <Txt kind="caption" tone="soft" style={[styles.cardLabel, styles.labelPad]}>{pending.length ? "بحاجة إلى إجراء منكِ" : "آخر حملة مفتوحة"}</Txt>
+          <CampaignCard campaign={featured} pageName={pagesById.get(featured.page_id)?.label} now={now} onOpen={() => show(featured)} />
         </Card>}
         <Card style={styles.toolCard}>
-          <ToolRow title="حملاتي" detail={active.length ? `${active.length} حملة مفتوحة` : "المسودات وحالات المراجعة"} testID="ads-open-campaigns"
+          <ToolRow title="حملاتي" detail={active.length ? `${active.length} حملة مفتوحة` : "المسودات والطلبات والنتائج"} testID="ads-open-campaigns"
             icon={Megaphone} onPress={() => go("campaigns")} />
+          {divider}
+          <ToolRow title="نتائج الحملات" detail="الأداء والطلبات المسلّمة" icon={ChartNoAxesColumn} testID="ads-open-results" onPress={() => go("results", "forward")} />
           {divider}
           <ToolRow title="كشف التمويل" detail="الحجز والخصم والإيصالات" icon={Wallet} testID="ads-open-statement" onPress={() => go("statement", "forward")} />
           {divider}
-          <ToolRow title="نتائج الحملات" detail="تقارير الأداء والطلبات المسلّمة" icon={ChartNoAxesColumn} testID="ads-open-results" onPress={() => go("results", "forward")} />
+          <ToolRow title="صفحاتي وحساباتي" detail={identities.length ? `${identities.length} هوية مضافة` : "اربطي فيسبوك أو إنستغرام"} icon={Link2}
+            testID="ads-open-pages" onPress={() => go("pages")} />
           {divider}
-          <ToolRow title="المساعدة" detail="التفويض ودعم الحملات" icon={CircleHelp} testID="ads-open-help" onPress={() => go("help", "forward")} />
+          <ToolRow title="المساعدة" detail="الربط والتمويل ودعم الحملات" icon={CircleHelp} testID="ads-open-help" onPress={() => go("help", "forward")} />
         </Card>
       </View>}
       {tab === "pages" && <AdsPages pages={pages} enabled={enabled} busy={busy} operation={operation} error={error}
-        onAddPage={openManual} onConnect={canConnect ? openConnect : undefined} checkingMetaPage={checkingMetaPage}
-        onCheckMeta={canConnect ? checkMetaPage : undefined}
+        onAddPage={() => openManual()} onConnect={openConnect}
         onConfirm={async (id) => !!(await act("page_confirm", id, {}, "أُرسلت الموافقة للتحقق"))}
         onDisconnect={async (id) => !!(await act("disconnect_page", id, {}, "أزيلت الصفحة من قائمة الإعلانات"))} />}
       {tab === "campaigns" && <>
         <SectionTitle title="حملاتي" />
-        {enabled && <AdButton title="أنشئي حملة" mark="create" testID="ads-create" disabled={busy} onPress={create} />}
+        {enabled && <AdButton title="أنشئي إعلاناً" mark="create" testID="ads-create" disabled={busy} onPress={create} />}
+        <Segmented label="حالة الحملة" options={filters} value={filter} onChange={(next) => { setArchived(false); setFilter(next); }} testID="ads-filters" />
+        <Field label="ابحثي في الحملات" hideLabel placeholder="ابحثي باسم الإعلان أو الهوية" testID="ads-search" value={search} onChangeText={setSearch} maxLength={80} />
         {channels}
-        <Segmented label="حالة الحملة" options={filters} value={filter} onChange={setFilter} />
-        {!listing.length && <Empty title="لا حملات في هذا العرض" body="تظهر الحملات والمسودات التي تطابق الفلاتر المختارة." />}
-        {listing.map((campaign) => <Card key={campaign.id} style={styles.toolCard}><CampaignCard campaign={campaign} pageName={pagesById.get(campaign.page_id)?.label} onOpen={() => show(campaign)} /></Card>)}
+        <Segmented label="مدة آخر تحديث" options={periods} value={period} onChange={setPeriod} />
+        {!listing.length && <Empty title={archived ? "لا حملات مؤرشفة" : "لا حملات في هذا العرض"}
+          body={needle ? "جرّبي كلمة بحث أخرى أو امسحي البحث." : "تظهر الحملات والمسودات التي تطابق الفلاتر المختارة."} />}
+        {listing.map(card)}
+        <Button title={archived ? "عودي إلى الحملات" : "عرض المؤرشفة"} small variant="ghost" testID="ads-archived" onPress={() => setArchived((value) => !value)} />
       </>}
       {tab === "results" && <>
         <SectionTitle title="النتائج" />{channels}
         <Segmented label="مدة النتائج" options={periods} value={period} onChange={setPeriod} />
-        {!reports.length && <Empty title="لا نتائج موثّقة حالياً" body="تظهر النتائج بعد تسجيل أول تقرير من Meta أو إسناد طلب مسلّم." />}
+        {!reports.length && <Empty title="لا نتائج بعد" body="تظهر النتائج بعد تسجيل أول تقرير من Meta أو إسناد طلب مسلّم." />}
+        {reports.length > 0 && <Button title="نزّلي النتائج CSV" small variant="secondary" testID="ads-export-csv" onPress={() => {
+          void shareText(resultsCsv(reports, (c) => pagesById.get(c.page_id)?.label ?? "", campaignCurrency), "NatureCare-Ads-results.csv", "text/csv;charset=utf-8")
+            .catch(() => setError("تعذّر تصدير النتائج على هذا الجهاز."));
+        }} />}
         {reports.map((campaign) => <View key={campaign.id} style={styles.group}>
-          <Card style={styles.toolCard}><CampaignCard campaign={campaign} pageName={pagesById.get(campaign.page_id)?.label} onOpen={() => show(campaign)} /></Card>
+          {card(campaign)}
           <AdMetrics campaign={campaign} currency={campaignCurrency(campaign)} hidden={hidden} />
         </View>)}
       </>}
@@ -382,9 +372,9 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, preserveM
           <Row label="الرصيد المتاح" value={money(workspace.wallet.available, currency, hidden)} strong tone="brand" />
           <Row label="المحجوز للإعلانات" value={money(workspace.wallet.reserved, currency, hidden)} />
         </Card>}
-        {!statement.length && <Empty title="لا حركات إعلانية بعد" body="بعد تأكيد عرض السعر، يظهر الحجز هنا. وتظهر التسوية والإيصال عند الإقفال." />}
+        {!statement.length && <Empty title="لا حركات إعلانية بعد" body="بعد إرسال الطلب والموافقة على الحجز، يظهر الحجز هنا. وتظهر التسوية والإيصال عند الإقفال." />}
         {statement.map((campaign) => <Card key={campaign.id}>
-          <CampaignCard campaign={campaign} pageName={pagesById.get(campaign.page_id)?.label} onOpen={() => show(campaign)} />
+          <CampaignCard campaign={campaign} pageName={pagesById.get(campaign.page_id)?.label} now={now} onOpen={() => show(campaign)} />
           {campaign.receipt ? <>
             <Row label="الخصم النهائي" value={money(campaign.receipt.total, campaignCurrency(campaign), hidden)} />
             <Row label="المبلغ المحرّر" value={money(campaign.receipt.released, campaignCurrency(campaign), hidden)} />
@@ -394,21 +384,28 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, preserveM
       {tab === "help" && <>
         <SectionTitle title="المساعدة" />
         <Card style={styles.toolCard}>
-          <ToolRow title="مشكلة في حملة" detail="اختاري الحملة وافتحي «أبلغي عن مشكلة»." icon={CircleHelp} onPress={() => go("campaigns")} />
+          <ToolRow title="مشكلة في حملة" detail="افتحي الحملة واختاري «أبلغي عن مشكلة»." icon={CircleHelp} onPress={() => go("campaigns")} />
           {divider}
-          <ToolRow title="تفويض صفحة جديدة" detail="حالة الوصول للصفحة أو الحساب المهني" icon={Link2} onPress={() => go("pages")} />
+          <ToolRow title="ربط صفحة أو حساب" detail="حالة الربط والتحقق من الصلاحيات" icon={Link2} onPress={() => go("pages")} />
+        </Card>
+        <Card style={styles.group}>
+          <Txt kind="heading">كيف بيشتغل التمويل؟</Txt>
+          <Txt kind="small" tone="soft">بتوافقي على سقف خصم واضح قبل الإرسال. بنحجز السقف من رصيدكِ، وبنخصم الصرف الفعلي عند الإقفال، والباقي بيرجع تلقائياً. ما في أي خصم فوق السقف بدون موافقتكِ.</Txt>
         </Card>
       </>}
       {detail && <AdsDetails key={detail.id} campaign={detail} page={pagesById.get(detail.page_id)} currency={campaignCurrency(detail)}
         available={workspace.wallet?.available} hidden={hidden} enabled={enabled} busy={busy} operation={operation} error={error}
-        onEdit={() => { setError(""); setDirection("forward"); move({ compose: detail.id }); }}
-        onSubmit={async () => !!(await act("submit", detail.id, {}, "أُرسلت الحملة للمراجعة"))}
+        onEdit={() => compose(detail.id)}
+        onSubmit={async () => {
+          if (instant) { compose(detail.id); return false; }
+          return !!(await act("submit", detail.id, {}, "أُرسلت الحملة للمراجعة"));
+        }}
         onAccept={(id) => approve(detail.id, id)}
         onCancel={async () => !!(await act("cancel", detail.id, {}, "تم إلغاء الطلب"))}
         onPause={async () => !!(await act("pause", detail.id, {}, "أُرسل طلب الإيقاف"))}
         onDuplicate={async () => {
           const duplicate = await act("duplicate", detail.id, {}, "أُنشئت مسودة جديدة");
-          if (duplicate?.selected_id) { setDirection("forward"); move({ compose: duplicate.selected_id }); }
+          if (duplicate?.selected_id) compose(duplicate.selected_id);
           return !!duplicate;
         }}
         onArchive={async () => !!(await act(detail.archived_at ? "restore_archive" : "archive", detail.id, {},
@@ -419,11 +416,15 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, preserveM
   </AdScroll>{pageOverlay}</>;
 }
 
-function CampaignCard({ campaign, pageName, onOpen }: { campaign: AdCampaign; pageName?: string; onOpen: () => void }) {
+function CampaignCard({ campaign, pageName, now, onOpen }: { campaign: AdCampaign; pageName?: string; now: number; onOpen: () => void }) {
+  const tracks = campaignTracks(campaign, now);
   return <View>
     <ToolRow title={campaign.title} detail={[pageName, campaign.updated_at && formatDate(campaign.updated_at)].filter(Boolean).join(" · ")}
       icon={FileText} testID={"ads-campaign-" + campaign.id} onPress={onOpen} />
-    <View style={styles.campaignState}><StatusBadge campaign={campaign} /></View>
+    <View style={styles.campaignState}>
+      <StatusBadge campaign={campaign} />
+      {tracks.next ? <Txt kind="caption" tone="brand">{tracks.next}</Txt> : null}
+    </View>
   </View>;
 }
 
@@ -432,7 +433,8 @@ const styles = StyleSheet.create({
   composing: { flex: 1, paddingBottom: 0 },
   group: { gap: space.md },
   toolCard: { padding: space.xs, gap: 0 },
-  cardLabel: { fontFamily: font.bold, paddingHorizontal: space.md, paddingTop: space.sm },
-  campaignState: { paddingHorizontal: space.md, paddingBottom: space.sm },
+  cardLabel: { fontFamily: font.bold },
+  labelPad: { paddingHorizontal: space.md, paddingTop: space.sm },
+  campaignState: { paddingHorizontal: space.md, paddingBottom: space.sm, flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: space.sm },
   divider: { height: StyleSheet.hairlineWidth, marginHorizontal: space.md },
 });

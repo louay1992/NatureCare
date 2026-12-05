@@ -1,4 +1,3 @@
-import type { AdsComposerSnapshot } from "./Composer.tsx";
 import type { MetaDiscoveryTask } from "./MetaConnectSheet.tsx";
 
 type Capture<T> = { value: T; discard: () => void };
@@ -48,7 +47,8 @@ export function createMetaHandoff<T>(ttlMs: number) {
 
 export type MetaResume = {
   route: { tab: "home" | "pages" } | { compose: string | null };
-  draft?: AdsComposerSnapshot;
+  /** The wizard now saves its draft to the server as she types, so no draft rides along. */
+  draft?: never;
   task: MetaDiscoveryTask;
 };
 

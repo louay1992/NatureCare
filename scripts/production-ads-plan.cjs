@@ -12,6 +12,7 @@ const reviewedMigrations = [
   ['20261204120500_ads_ad_accounts.sql', 'dafdea389c9296e4f0f042adc7495d18694be7708ca716fd0bc6703133188f2a'],
 ];
 const adsFiles = reviewedMigrations.map(([file]) => file);
+const laterAdsMigrations = ['20261204140000_ads_instant_funding.sql'];
 const ownerAccessFiles = [
   '20261204120600_owner_business_access.sql',
   '20261204120700_owner_scoped_console_invites.sql',
@@ -30,12 +31,16 @@ function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
   for (const file of adsFiles) assert.ok(files.includes(file), `Missing reviewed Ads migration: ${file}`);
   const throughAds = files.filter(file => !ownerAccessFiles.includes(file)).sort();
-  const productionFiles = throughAds.filter(file => !adsFiles.includes(file));
+  // Later Ads migrations build on the reviewed six, so a pre-Ads database can only receive them after the release.
+  const laterAdsFiles = throughAds.filter(file => laterAdsMigrations.includes(file));
+  const productionFiles = throughAds.filter(file => !adsFiles.includes(file) && !laterAdsFiles.includes(file));
   return {
     productionFiles,
+    laterAdsFiles,
     previewOnlyFiles: [...adsFiles],
     sourceJournal: productionFiles.map(journalEntry),
     fullJournal: throughAds.map(journalEntry),
+    releasedJournal: throughAds.filter(file => !laterAdsFiles.includes(file)).map(journalEntry),
   };
 }
 
@@ -51,7 +56,9 @@ function productionAdsState(journal, plan) {
     return 'pre-ads';
   }
   assert.equal(recordedAds, adsFiles.length, 'Production Ads migration journal is incomplete');
-  assertProductionJournal(journal, plan.fullJournal);
+  // Right after the reviewed release, the later Ads migrations may still be waiting for their own deployment.
+  const laterRecorded = (plan.laterAdsFiles ?? []).some(file => versionSet.has(file.slice(0, 14)));
+  assertProductionJournal(journal, laterRecorded || !plan.releasedJournal ? plan.fullJournal : plan.releasedJournal);
   return 'applied';
 }
 
