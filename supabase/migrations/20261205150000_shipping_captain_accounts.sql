@@ -72,10 +72,12 @@ create trigger nc_payment_scope_kept before update on public.captain_payments
 --   on delivery; other money coming in goes to delivery;
 -- * a balance below zero is covered by the other one at once (a return after its receipt, a credit), and a credit
 --   left over stays on delivery: the shipping balance is never below zero;
--- * a movement that was undone counts as if it never happened, as a restore rebuilds the ledger: a deleted payment, a
---   reversed transfer between captains and a reversed deposit drop out with their reversal, and an edited payment
---   counts once, at its amount now, where it was first recorded. So money spent from a parcel that later came back
---   whole never returns as shipping debt when the spending is undone, and the split is the same after a restore.
+-- * an order and a payment count once, at their amount now, where they were first recorded (the order's delivery, the
+--   payment's recording), as a restore rebuilds them: an order sent back or corrected, a deleted, edited or moved
+--   payment, and cash he sent to another captain that was given back, drop out or change in place. Cash or a deposit
+--   he received that is later taken back stays two movements: what came in went to delivery, and what goes back out
+--   is spent at its own time like any other. So money spent from a parcel that later came back whole never returns
+--   as shipping debt when the spending is undone, and the split is the same after a restore.
 -- The two always add up to his custody.
 create function naturecare_private.custody_scope_split(p_captain uuid, out delivery numeric, out shipping numeric)
 language plpgsql stable security definer set search_path = '' as $$
@@ -83,18 +85,31 @@ declare r record; a numeric; from_d numeric; from_s numeric; m numeric;
 begin
   delivery := 0; shipping := 0;
   for r in
+    with e0 as (
+      select e.at, e.seq, e.amount, e.scope, e.kind,
+        case when e.order_id is not null and e.kind in ('collection','collection_reversal','collection_adjust') then 'o'
+          when e.payment_id is not null then 'p' when e.peer_transfer_id is not null then 't'
+          when e.invest_deposit_id is not null then 'd' end src_kind,
+        case when e.order_id is not null and e.kind in ('collection','collection_reversal','collection_adjust') then e.order_id
+          else coalesce(e.payment_id, e.peer_transfer_id, e.invest_deposit_id) end src
+      from naturecare_private.custody_entries e where e.captain_id = p_captain),
+    e as (select e0.*, first_value(e0.amount) over w first_amount, first_value(e0.at) over w first_at,
+        first_value(e0.seq) over w first_seq, first_value(e0.scope) over w first_scope
+      from e0 window w as (partition by e0.src_kind, e0.src order by e0.at, e0.seq)),
+    -- Money that came in from another captain or a deposit: each movement on its own.
+    single as (select e.at, e.seq, e.amount, e.scope, false own from e
+      where e.src is null or (e.src_kind in ('t','d') and e.first_amount > 0)),
+    grouped as (select e.src_kind, e.src, e.first_at at, e.first_seq seq, sum(e.amount) amount, e.first_scope scope,
+        e.src_kind = 'o' or bool_or(e.kind = 'admin_payment') own
+      from e where e.src is not null and not (e.src_kind in ('t','d') and e.first_amount > 0)
+      group by e.src_kind, e.src, e.first_at, e.first_seq, e.first_scope having sum(e.amount) <> 0)
     select x.amount, x.scope, x.own from (
-      select e.at, e.seq, e.amount, e.scope,
-        e.order_id is not null and e.kind in ('collection','collection_reversal','collection_adjust') own
-      from naturecare_private.custody_entries e
-      where e.captain_id = p_captain and e.payment_id is null and e.peer_transfer_id is null and e.invest_deposit_id is null
+      select at, seq, amount, scope, own from single
       union all
-      select min(e.at), (array_agg(e.seq order by e.at, e.seq))[1], sum(e.amount),
-        (array_agg(e.scope order by e.at, e.seq))[1], bool_or(e.kind = 'admin_payment')
-      from naturecare_private.custody_entries e
-      where e.captain_id = p_captain and coalesce(e.payment_id, e.peer_transfer_id, e.invest_deposit_id) is not null
-      group by coalesce(e.payment_id, e.peer_transfer_id, e.invest_deposit_id)
-      having sum(e.amount) <> 0) x
+      select coalesce(coalesce(o.delivered_at, o.status_at, o.created_at), p.created_at, g.at), g.seq, g.amount, g.scope, g.own
+      from grouped g
+        left join public.orders o on g.src_kind = 'o' and o.id = g.src
+        left join public.captain_payments p on g.src_kind = 'p' and p.id = g.src) x
     order by x.at, x.seq
   loop
     if r.own then

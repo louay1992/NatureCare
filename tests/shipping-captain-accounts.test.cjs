@@ -368,17 +368,18 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    assert.equal(Number(o.owed_amount),Number(o.items_total)-Number(o.wallet_refunded_total),'he owes the one piece the customer kept');
   });
 
+  // Receives both balances in full, sends an order back whole, delivers a delivery order.
+  const settle=async(k1,k2)=>{const [all,ship]=await balances();await as('admin');
+   if(ship>0)await one('select receive_captain_payment($1,$2,$3,$4,$5)',[k1,id(2),ship,'تسوية '+k1,'shipping']);
+   if(all-ship>0)await one('select receive_captain_payment($1,$2,$3,$4,$5)',[k2,id(2),all-ship,'تسوية '+k2,'delivery']);
+   assert.deepEqual(await balances(),[0,0]);};
+  const returnAll=async(o,key)=>{await as('admin');const ctx=await one('select order_return_context($1)',[o]);
+   const items=(await raw('select id,qty from order_items where order_id=$1',[o])).map(i=>({item_id:i.id,qty:i.qty}));
+   await as('admin');await one('select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[key,o,ctx.revision,JSON.stringify(items),'رجع الطرد كاملاً',true]);};
+  const delivered=async key=>{const d=await place(id(key),[{product_id:id(4),qty:1,profit:4}],area);
+   await as('cap1');await one('select set_order_status($1,$2,null)',[d,'in_delivery']);await one('select deliver_order($1,null)',[d]);
+   return Number((await order(d)).owed_amount);};
   await t.test('a shipping parcel returned after its money went out: undoing that outflow later leaves no shipping debt',async()=>{
-   const settle=async(k1,k2)=>{const [all,ship]=await balances();await as('admin');
-    if(ship>0)await one('select receive_captain_payment($1,$2,$3,$4,$5)',[k1,id(2),ship,null,'shipping']);
-    if(all-ship>0)await one('select receive_captain_payment($1,$2,$3,$4,$5)',[k2,id(2),all-ship,null,'delivery']);
-    assert.deepEqual(await balances(),[0,0]);};
-   const returnAll=async(o,key)=>{await as('admin');const ctx=await one('select order_return_context($1)',[o]);
-    const items=(await raw('select id,qty from order_items where order_id=$1',[o])).map(i=>({item_id:i.id,qty:i.qty}));
-    await as('admin');await one('select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[key,o,ctx.revision,JSON.stringify(items),'رجع الطرد كاملاً',true]);};
-   const delivered=async key=>{const d=await place(id(key),[{product_id:id(4),qty:1,profit:4}],area);
-    await as('cap1');await one('select set_order_status($1,$2,null)',[d,'in_delivery']);await one('select deliver_order($1,null)',[d]);
-    return Number((await order(d)).owed_amount);};
    const shipEntries=async()=>Number((await raw("select coalesce(sum(amount),0) s from naturecare_private.custody_entries where captain_id=$1 and scope='shipping'",[id(2)]))[0].s);
    // The snapshot test above left the ledger as it stood before its restore; rebuild it as the restore does.
    await raw('select naturecare_private.rebuild_custody()');
@@ -409,6 +410,48 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    // A restore rebuilds the ledger from the same rows and gives the same split.
    await raw('select naturecare_private.rebuild_custody()');
    assert.deepEqual(await balances(),[r2,0]);
+  });
+
+  await t.test('cash he received from another captain and later gave back is spent at its own time',async()=>{
+   await raw('update naturecare_private.peer_settings set cash_enabled=true where id');
+   await settle(id(219),id(220));
+   // Nour holds cash: an order of Sami's area handed to him and delivered.
+   const n=await place(id(48),[{product_id:id(1),qty:2,profit:10}],area);
+   await as('admin');await one('select admin_order_reassign($1,$2,$3)',[n,id(6),'نور يغطي الطلب']);
+   await as('cap2');await one('select set_order_status($1,$2,null)',[n,'in_delivery']);await one('select deliver_order($1,null)',[n]);
+   const p=await shipped(49,zajilArea,'ZJ-0049');
+   const q=Number((await order(p)).owed_amount);
+   const peer=id(9400),[{c:currency}]=await raw('select naturecare_private.currency_label() c');
+   await as('cap2');await one('select peer_transfer_action($1,$2,$3,$4,$5::jsonb)',[peer,id(9410),0,'send',JSON.stringify({kind:'cash',receiver_id:id(2),amount:q,currency,note:'عهدة'})]);
+   await as('cap1');await one('select peer_transfer_action($1,$2,$3,$4,$5::jsonb)',[peer,id(9411),1,'accept','{}']);
+   assert.deepEqual(await balances(),[2*q,q]);
+   // The administration receives Nour's cash against delivery; the parcel money is still on him.
+   await as('admin');await one('select receive_captain_payment($1,$2,$3,$4,$5)',[id(221),id(2),q,'نقد نور','delivery']);
+   const r=await delivered(50);
+   assert.deepEqual(await balances(),[q+r,q]);
+   await as('admin');await one('select peer_transfer_action($1,$2,$3,$4,$5::jsonb)',[peer,id(9412),2,'reverse',JSON.stringify({note:'عادت العهدة فعلياً',returned:true})]);
+   assert.deepEqual(await balances(),[r,r],'the cash he gave back comes off delivery first, then off the parcel money no receipt covered');
+   await raw('select naturecare_private.rebuild_custody()');
+   assert.deepEqual(await balances(),[r,r],'the same after a restore');
+  });
+
+  await t.test('a returned order and a payment moved to him count where they were first recorded, as a restore rebuilds them',async()=>{
+   const same=async why=>{const live=await balances();await raw('select naturecare_private.rebuild_custody()');assert.deepEqual(await balances(),live,why);};
+   await settle(id(222),id(223));
+   // A delivery order, a pickup paid out of its money, a parcel, another delivery order, then the first order sent back.
+   const d1=await place(id(51),[{product_id:id(4),qty:1,profit:4}],area);
+   await as('cap1');await one('select set_order_status($1,$2,null)',[d1,'in_delivery']);await one('select deliver_order($1,null)',[d1]);
+   const r1=Number((await order(d1)).owed_amount);
+   await raw("insert into captain_payments(captain_id,amount,note,kind,withdrawal_id) values($1,$2,'دفع طلب قبض','withdrawal',gen_random_uuid())",[id(2),Math.round(r1/2)]);
+   await shipped(52,zajilArea,'ZJ-0052');
+   await delivered(53);
+   await returnAll(d1,id(506));
+   await same('a returned order');
+   // A pickup recorded on Nour by mistake, a delivery order of Sami's, then the payment moved to Sami.
+   const [w]=await raw("insert into captain_payments(captain_id,amount,note,kind,withdrawal_id) values($1,30,'دفع طلب قبض لسامي','withdrawal',gen_random_uuid()) returning id",[id(6)]);
+   await delivered(54);
+   await raw('update captain_payments set captain_id=$1 where id=$2',[id(2),w.id]);
+   await same('a payment moved to him');
   });
  }finally{await db.close();}
 });
