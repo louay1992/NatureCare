@@ -61,9 +61,12 @@ jobs:
             }
           }
           GRADLE
-      - name: Compile native tracking and test version ordering, logout and lock-screen privacy
+      - name: Compile native tracking and Facebook app consent; test version ordering, logout, lock-screen privacy and the consent request
         working-directory: apps/marketer/android
-        run: ./gradlew --init-script "$GITHUB_WORKSPACE/scripts/ci-maven-mirror.gradle" :naturecare-diagnostics:testDebugUnitTest :marketer-tracking:testDebugUnitTest :app:processReleaseMainManifest --init-script "$RUNNER_TEMP/robolectric-central.gradle" --no-daemon --max-workers=2
+        run: ./gradlew --init-script "$GITHUB_WORKSPACE/scripts/ci-maven-mirror.gradle" :naturecare-diagnostics:testDebugUnitTest :marketer-tracking:testDebugUnitTest :marketer-meta-login:testDebugUnitTest :app:processReleaseMainManifest --init-script "$RUNNER_TEMP/robolectric-central.gradle" --no-daemon --max-workers=2
+      - name: Check the merged manifest keeps the Facebook SDK to the app consent only
+        working-directory: apps/marketer
+        run: node scripts/check-meta-manifest.cjs android
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -71,3 +74,4 @@ jobs:
           path: |
             apps/marketer/modules/marketer-tracking/android/build/reports/tests/
             apps/marketer/modules/naturecare-diagnostics/android/build/reports/tests/
+            apps/marketer/modules/marketer-meta-login/android/build/reports/tests/
