@@ -1063,5 +1063,131 @@ end $$;
 revoke all on function naturecare_private.ads_pricing_json(), naturecare_private.ads_pin_quote_account(),
   naturecare_private.ads_price(uuid, text, numeric, integer) from public, anon, authenticated, service_role;
 
+
+-- The settlement calculator between NatureCare and an agency. It never touches a member wallet. The formula, after
+-- conversion to the settlement currency where needed:
+--   net ad spend   = Meta spend before tax − Meta credit applied
+--   commission     = fixed + rate × agreed base, with the agreed minimum on the total commission
+--   due to agency  = converted net + converted Meta tax + commission + commission tax + agreed payment fees
+--                    − the agency's own separate credit
+--   net paid       = approved payments − amounts the agency refunded
+--   remaining      = due − net paid  (positive: due to the agency, zero: settled, negative: in NatureCare's favour)
+-- Minor units per ISO 4217 for the currencies NatureCare settles in; every other code rounds to 2 places.
+create function naturecare_private.ads_currency_digits(p_currency text) returns integer
+language sql immutable set search_path = '' as $$
+  select case when p_currency in ('BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND') then 3
+    when p_currency in ('JPY', 'KRW', 'VND', 'CLP', 'ISK', 'UGX', 'XAF', 'XOF', 'PYG') then 0 else 2 end
+$$;
+
+-- Amounts arrive as typed: Arabic-Indic or Latin digits, the Arabic or Latin decimal mark, optional grouping. Commission,
+-- its tax and payment fees have no assumed value: an empty field is refused, and zero must be typed.
+create function naturecare_private.ads_partner_number(p_terms jsonb, p_key text, p_label text, p_required boolean)
+returns numeric language plpgsql immutable set search_path = '' as $$
+declare raw text := btrim(coalesce(p_terms->>p_key, ''));
+begin
+  if raw = '' then
+    if p_required then raise exception '%: أدخل قيمة (صفر إن لم توجد)', p_label; end if;
+    return 0;
+  end if;
+  raw := translate(raw, '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫', '01234567890123456789.');
+  raw := replace(replace(replace(raw, '٬', ''), ' ', ''), chr(160), '');
+  if raw ~ '^[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$' then raw := replace(raw, ',', ''); end if;
+  if raw !~ '^[0-9]{1,13}([.][0-9]{1,6})?$' then raise exception '%: أدخل مبلغًا صحيحًا موجبًا', p_label; end if;
+  return raw::numeric;
+end $$;
+
+create function naturecare_private.ads_partner_compute(p_terms jsonb) returns jsonb
+language plpgsql stable set search_path = '' as $$
+declare spend numeric := naturecare_private.ads_partner_number(p_terms, 'spend', 'مصروف Meta', true);
+  credit numeric := naturecare_private.ads_partner_number(p_terms, 'meta_credit', 'رصيد Meta المطبّق', false);
+  tax numeric := naturecare_private.ads_partner_number(p_terms, 'meta_tax', 'ضريبة Meta', true);
+  fixed numeric := naturecare_private.ads_partner_number(p_terms, 'commission_fixed', 'العمولة الثابتة', true);
+  rate numeric := naturecare_private.ads_partner_number(p_terms, 'commission_rate', 'نسبة العمولة', true);
+  commission_tax numeric := naturecare_private.ads_partner_number(p_terms, 'commission_tax', 'ضريبة العمولة', true);
+  fees numeric := naturecare_private.ads_partner_number(p_terms, 'payment_fees', 'أجور الدفع', true);
+  partner_credit numeric := naturecare_private.ads_partner_number(p_terms, 'partner_credit', 'رصيد الوسيط المستقل', false);
+  meta_currency text := p_terms->>'meta_currency'; currency text := p_terms->>'settlement_currency';
+  digits integer := naturecare_private.ads_currency_digits(p_terms->>'settlement_currency');
+  factor numeric := 1; fx jsonb; net numeric; net_converted numeric; tax_converted numeric; commission numeric; due numeric;
+  minimum numeric; lifted boolean := false;
+begin
+  if coalesce(meta_currency, '') !~ '^[A-Z]{3}$' or coalesce(currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'رمز العملة يجب أن يكون ثلاثة أحرف لاتينية كبيرة مثل USD';
+  end if;
+  if coalesce(p_terms->>'commission_base', 'net') not in ('net', 'net_with_tax') then
+    raise exception 'أساس العمولة: صافي الإعلان أو صافي الإعلان مع ضريبة Meta';
+  end if;
+  -- A source that already includes Meta tax is reduced to spend before tax, so the tax is counted once.
+  if coalesce((p_terms->>'spend_includes_tax')::boolean, false) then
+    if tax > spend then raise exception 'ضريبة Meta أكبر من المصروف الذي يشملها'; end if;
+    spend := spend - tax;
+  end if;
+  if credit > spend then raise exception 'رصيد Meta المطبّق أكبر من المصروف'; end if;
+  if rate > 100 then raise exception 'نسبة العمولة بين 0 و100'; end if;
+  if meta_currency is distinct from currency then
+    if nullif(p_terms->>'fx_rate', '') is not null
+      and naturecare_private.ads_partner_number(p_terms, 'fx_rate', 'سعر الصرف', true) <= 0 then
+      raise exception 'سعر الصرف: أدخل رقمًا أكبر من صفر';
+    end if;
+    if nullif(p_terms->>'fx_date', '') is not null and (p_terms->>'fx_date')::date > (now() at time zone 'Asia/Damascus')::date then
+      raise exception 'تاريخ الصرف في المستقبل';
+    end if;
+    if nullif(p_terms->>'fx_rate', '') is null or p_terms->>'fx_direction' not in ('meta_to_settlement', 'settlement_to_meta')
+      or nullif(p_terms->>'fx_date', '') is null or char_length(btrim(coalesce(p_terms->>'fx_reference', ''))) < 2 then
+      raise exception 'العملتان مختلفتان: أدخل سعر الصرف المتفق عليه واتجاهه وتاريخه ومرجعه';
+    end if;
+    factor := naturecare_private.ads_partner_number(p_terms, 'fx_rate', 'سعر الصرف', true);
+    if p_terms->>'fx_direction' = 'settlement_to_meta' then factor := 1 / factor; end if;
+    fx := jsonb_build_object('rate', naturecare_private.ads_partner_number(p_terms, 'fx_rate', 'سعر الصرف', true), 'direction', p_terms->>'fx_direction',
+      'date', (p_terms->>'fx_date')::date, 'reference', btrim(p_terms->>'fx_reference'));
+  end if;
+  net := spend - credit;
+  net_converted := round(net * factor, digits);
+  tax_converted := round(tax * factor, digits);
+  commission := round(fixed, digits) + round(rate / 100 * (net_converted
+    + case when p_terms->>'commission_base' = 'net_with_tax' then tax_converted else 0 end), digits);
+  minimum := case when nullif(btrim(coalesce(p_terms->>'commission_min', '')), '') is not null
+    then round(naturecare_private.ads_partner_number(p_terms, 'commission_min', 'الحد الأدنى للعمولة', true), digits) end;
+  if minimum is not null and commission < minimum then commission := minimum; lifted := true; end if;
+  due := net_converted + tax_converted + commission + round(commission_tax, digits) + round(fees, digits) - round(partner_credit, digits);
+  return jsonb_build_object('currency', currency, 'meta_currency', meta_currency, 'digits', digits,
+    'factor', coalesce(fx->'rate', '1'::jsonb), 'fx', fx,
+    'net', net, 'net_converted', net_converted, 'meta_tax_converted', tax_converted, 'commission', commission, 'due', due,
+    'commission_base', coalesce(p_terms->>'commission_base', 'net'), 'commission_min', minimum,
+    'commission_min_applied', lifted, 'spend_before_tax', spend,
+    'lines', jsonb_build_array(
+      jsonb_build_object('key', 'net', 'amount', net_converted, 'effect', 'add'),
+      jsonb_build_object('key', 'meta_tax', 'amount', tax_converted, 'effect', 'add'),
+      jsonb_build_object('key', 'commission', 'amount', commission, 'effect', 'add'),
+      jsonb_build_object('key', 'commission_tax', 'amount', round(commission_tax, digits), 'effect', 'add'),
+      jsonb_build_object('key', 'payment_fees', 'amount', round(fees, digits), 'effect', 'add'),
+      jsonb_build_object('key', 'partner_credit', 'amount', round(partner_credit, digits), 'effect', 'subtract')));
+end $$;
+
+-- Settlement with agencies belongs to the owner and to staff with the ads finance permission (the accountant).
+create function naturecare_private.ads_partner_require_finance() returns uuid
+language plpgsql stable security definer set search_path = '' as $$
+declare actor uuid := public.current_business_auth_id();
+begin
+  if actor is null or not (coalesce(naturecare_private.ads_can_configure(), false) or coalesce(naturecare_private.ads_can_finance(), false)) then
+    raise exception 'تسوية وسطاء التمويل للمالك ومحاسب NatureCare المخوّل فقط';
+  end if;
+  return actor;
+end $$;
+
+create function public.ads_partner_calculate(p_terms jsonb) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform naturecare_private.ads_partner_require_finance();
+  return naturecare_private.ads_partner_compute(p_terms);
+end $$;
+
+revoke all on function naturecare_private.ads_currency_digits(text), naturecare_private.ads_partner_number(jsonb, text, text, boolean)
+  from public, anon, authenticated, service_role;
+revoke all on function naturecare_private.ads_partner_compute(jsonb), naturecare_private.ads_partner_require_finance()
+  from public, anon, authenticated, service_role;
+revoke all on function public.ads_partner_calculate(jsonb) from public, anon, service_role;
+grant execute on function public.ads_partner_calculate(jsonb) to authenticated;
+
 notify pgrst, 'reload schema';
 commit;

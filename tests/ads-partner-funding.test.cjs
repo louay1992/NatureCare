@@ -523,3 +523,80 @@ test('a campaign funded through an agency names its pinned agency account for la
     assert.deepEqual([target.account_id, target.partner_account], ['990000000001', account.id]);
   } finally { await p.db.close(); }
 });
+
+const example = { meta_currency: 'USD', settlement_currency: 'USD', spend: '100', meta_credit: '10', meta_tax: '5',
+  spend_includes_tax: false, commission_fixed: '3', commission_rate: '10', commission_base: 'net', commission_tax: '1',
+  payment_fees: '2', partner_credit: '4' };
+const calculate = (p, terms, user) => user
+  ? p.by(user, 'select ads_partner_calculate($1::jsonb)', [JSON.stringify(terms)])
+  : p.call('admin', 'select ads_partner_calculate($1::jsonb)', [JSON.stringify(terms)]);
+
+test('the settlement calculator reproduces the agreed example: due 106 from spend 100 with every line shown', async () => {
+  const p = await partners('pcalc');
+  try {
+    const result = await calculate(p, example);
+    assert.deepEqual([Number(result.net), Number(result.commission), Number(result.due), result.currency, Number(result.factor)],
+      [90, 12, 106, 'USD', 1]);
+    assert.deepEqual(result.lines.map(l => [l.key, Number(l.amount), l.effect]), [
+      ['net', 90, 'add'], ['meta_tax', 5, 'add'], ['commission', 12, 'add'], ['commission_tax', 1, 'add'],
+      ['payment_fees', 2, 'add'], ['partner_credit', 4, 'subtract']]);
+  } finally { await p.db.close(); }
+});
+
+test('the calculator is for the owner and the NatureCare accountant only, never an agency or an operations-only account', async () => {
+  const p = await partners('pcalcperm');
+  try {
+    const accountant = await p.person('pcalcperm-finance@test'), operator = await p.person('pcalcperm-ops@test');
+    await p.raw("insert into public.admins(email, auth_user_id, perms) values($1,$2,'{ads_finance}'),($3,$4,'{ads_operations}')",
+      [accountant.email, accountant.uid, operator.email, operator.uid]);
+    assert.equal(Number((await calculate(p, example, accountant)).due), 106);
+    const rep = await representative(p, 'pcalcperm');
+    for (const user of [operator, rep]) await assert.rejects(calculate(p, example, user), /للمالك ومحاسب NatureCare/);
+  } finally { await p.db.close(); }
+});
+
+test('two currencies need the agreed rate, its direction, date and reference, and each line rounds to the settlement currency', async () => {
+  const p = await partners('pfx');
+  try {
+    const terms = { ...example, settlement_currency: 'JOD', commission_fixed: '2', commission_tax: '0.5', payment_fees: '1',
+      partner_credit: '0' };
+    await assert.rejects(calculate(p, terms), /سعر الصرف المتفق عليه/);
+    const fx = { fx_rate: '0.709', fx_direction: 'meta_to_settlement', fx_date: '2026-12-01', fx_reference: 'عقد الوكالة 2026/12' };
+    const result = await calculate(p, { ...terms, ...fx });
+    assert.deepEqual([result.currency, Number(result.factor), Number(result.net_converted), Number(result.meta_tax_converted),
+      Number(result.commission), Number(result.due)], ['JOD', 0.709, 63.81, 3.545, 8.381, 77.236]);
+    assert.deepEqual([result.fx.direction, result.fx.date, result.fx.reference], ['meta_to_settlement', '2026-12-01', 'عقد الوكالة 2026/12']);
+    const reverse = await calculate(p, { ...terms, ...fx, fx_rate: '1.41', fx_direction: 'settlement_to_meta' });
+    assert.equal(Number(reverse.net_converted), 63.83);
+  } finally { await p.db.close(); }
+});
+
+test('the server reads Arabic or Latin digits and refuses missing terms, negative amounts, a credit above spend and rates out of range', async () => {
+  const p = await partners('pvalid');
+  try {
+    assert.equal(Number((await calculate(p, { ...example, spend: '١٠٠', meta_tax: '٥٫٠', payment_fees: '2.00' })).due), 106);
+    const { commission_tax, ...missing } = example;
+    await assert.rejects(calculate(p, missing), /ضريبة العمولة: أدخل قيمة \(صفر إن لم توجد\)/);
+    await assert.rejects(calculate(p, { ...example, payment_fees: '' }), /أجور الدفع: أدخل قيمة \(صفر إن لم توجد\)/);
+    await assert.rejects(calculate(p, { ...example, spend: '-1' }), /مصروف Meta: أدخل مبلغًا صحيحًا موجبًا/);
+    await assert.rejects(calculate(p, { ...example, meta_credit: '150' }), /رصيد Meta المطبّق أكبر من المصروف/);
+    await assert.rejects(calculate(p, { ...example, commission_rate: '101' }), /نسبة العمولة بين 0 و100/);
+    const fx = { settlement_currency: 'JOD', fx_rate: '0', fx_direction: 'meta_to_settlement', fx_date: '2026-12-01', fx_reference: 'عقد' };
+    await assert.rejects(calculate(p, { ...example, ...fx }), /سعر الصرف: أدخل رقمًا أكبر من صفر/);
+    await assert.rejects(calculate(p, { ...example, ...fx, fx_rate: '0.7', fx_date: '2099-01-01' }), /تاريخ الصرف في المستقبل/);
+    await assert.rejects(calculate(p, { ...example, meta_currency: 'usd' }), /رمز العملة/);
+  } finally { await p.db.close(); }
+});
+
+test('tax already inside the spend is not added twice, the agreed minimum lifts the commission, and the base may include Meta tax', async () => {
+  const p = await partners('pterms');
+  try {
+    assert.equal(Number((await calculate(p, { ...example, spend: '105', spend_includes_tax: true })).due), 106);
+    await assert.rejects(calculate(p, { ...example, spend: '4', meta_credit: '0', spend_includes_tax: true }), /ضريبة Meta أكبر من المصروف/);
+    const lifted = await calculate(p, { ...example, commission_min: '15' });
+    assert.deepEqual([Number(lifted.commission), lifted.commission_min_applied, Number(lifted.due)], [15, true, 109]);
+    const withTax = await calculate(p, { ...example, commission_base: 'net_with_tax' });
+    assert.deepEqual([Number(withTax.commission), Number(withTax.due)], [12.5, 106.5]);
+    await assert.rejects(calculate(p, { ...example, commission_base: 'gross' }), /أساس العمولة/);
+  } finally { await p.db.close(); }
+});
