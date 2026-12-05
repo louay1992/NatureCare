@@ -76,8 +76,8 @@ export function coverageEditor(context, data) {
           ${select('shipping_company_id', 'شركة الشحن', companies, area?.shipping_company_id)}
           ${companies.length ? '' : '<p class="form-error">تحتاج إلى شركة شحن فعّالة. <a href="/console#shipping" target="_blank" rel="noopener">فتح قسم الشحن</a></p>'}
           <div class="form-grid">
-            ${feeInput('shipping_fee', 'أجرة الشحن على الزبون', selectedMode === 'shipping' ? area.delivery_fee : '')}
-            ${feeInput('officer_fee', 'أجر مسؤول الشحن عن الطلب المسلّم', selectedMode === 'shipping' ? area.officer_fee : '')}
+            ${feeInput('shipping_fee', 'أجرة الشحن', selectedMode === 'shipping' ? area.delivery_fee : '')}
+            ${feeInput('officer_fee', 'أجر مسؤول الشحن (يُضاف على الزبون)', selectedMode === 'shipping' ? area.officer_fee : '')}
           </div>
           <div data-coverage-company-details></div>
           <section class="coverage-bands">
@@ -121,7 +121,8 @@ function paintSummary(form, context, data, mode) {
   const shipping = mode === 'shipping';
   const amount = shipping ? el.shipping_fee.value : el.delivery_fee.value;
   const terms = [mode && coverageLabel(mode), shipping && company?.name, captain?.name, amount !== '' && M(amount),
-    shipping && el.officer_fee.value !== '' && 'أجر المسؤول ' + M(el.officer_fee.value)].filter(Boolean);
+    shipping && el.officer_fee.value !== '' && 'أجر المسؤول ' + M(el.officer_fee.value),
+    shipping && amount !== '' && 'على الزبون ' + M(Number(amount) + Number(el.officer_fee.value || 0))].filter(Boolean);
   const target = context.bulk ? N(picked) + ' منطقة محددة'
     : [el.name.value.trim(), data.provinces.find(p => p.id === el.province_id.value)?.name].filter(Boolean).join(' · ');
   const summary = form.querySelector('[data-coverage-summary]');

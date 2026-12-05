@@ -62,6 +62,9 @@ const variants = {
         order(1190, "c1", "received", { customer_name: "دانا الخطيب", payment: { id: "p1", payment_no: 3, received_on: ago(1).slice(0, 10), fee: 4000 } }),
         // On its way back from the company: neither due nor in flight, found by a search.
         order(1207, "c2", "returning", { customer_name: "لمى سعيد", status: "in_delivery", stage: "return_started", delivered_at: null, owed_amount: 0 }),
+        // Disputed with the company (20261205210000): kept in view under its own state, apart from the unpaid ones.
+        order(1208, "c2", "disputed", { customer_name: "عُلا منصور", total: 140000,
+          flag: { id: "f1", kind: "disputed", note: "تقول الشركة إن الزبونة لم تدفع، والزبونة تقول إنها دفعت للمندوب", base_state: "due", flagged_at: ago(3), updated_at: ago(3) } }),
       ],
       payments: [
         { id: "p1", payment_no: 3, company_id: "c1", company_name: companies[0].name, received_on: ago(1).slice(0, 10), received_amount: 80000, gross_amount: 85000, fees_total: 4000,
@@ -79,8 +82,11 @@ const variants = {
         const mine = s.orders.filter((o) => o.company_id === c.id);
         const due = mine.filter((o) => o.state === "due"), fl = mine.filter((o) => o.state === "in_flight");
         const paid = s.payments.filter((p) => p.company_id === c.id && !p.voided_at);
+        const marked = mine.filter((o) => o.state === "lost" || o.state === "disputed");
         return { ...c, due: { count: due.length, total: due.reduce((n, o) => n + o.cod_amount, 0), fees: due.length * 4000, net: due.reduce((n, o) => n + o.cod_amount, 0) - due.length * 4000,
           overdue: due.filter((o) => o.overdue).length, oldest: due[0]?.delivered_at || null }, in_flight: { count: fl.length, total: fl.reduce((n, o) => n + o.cod_amount, 0) },
+          flagged: { count: marked.length, lost: marked.filter((o) => o.state === "lost").length, disputed: marked.filter((o) => o.state === "disputed").length,
+            total: marked.reduce((n, o) => n + o.cod_amount, 0) },
           // received.count is the paid orders (the orders of its payments not voided), payments how many payments carried them.
           received: { count: mine.filter((o) => o.state === "received" && paid.some((p) => p.id === o.payment?.id)).length,
             total: paid.reduce((n, p) => n + p.received_amount, 0), payments: paid.length, last_on: paid[0]?.received_on || null } };
@@ -89,7 +95,8 @@ const variants = {
       const sum = (k, f) => list.reduce((n, c) => n + c[k][f], 0);
       return { currency: "ل.س", as_of: now(), owed_to_company: s.shippingBalance, companies: list,
         totals: { due: { count: sum("due", "count"), total: sum("due", "total"), fees: sum("due", "fees"), net: sum("due", "net"), overdue: sum("due", "overdue") },
-          in_flight: { count: sum("in_flight", "count"), total: sum("in_flight", "total") }, received: { count: sum("received", "count"), total: sum("received", "total"), payments: sum("received", "payments") } } };
+          in_flight: { count: sum("in_flight", "count"), total: sum("in_flight", "total") },
+          flagged: { count: sum("flagged", "count"), lost: sum("flagged", "lost"), disputed: sum("flagged", "disputed"), total: sum("flagged", "total") }, received: { count: sum("received", "count"), total: sum("received", "total"), payments: sum("received", "payments") } } };
     };
     const ledger = [
       { seq: 21, at: now(), kind: "collection", title: "تحصيل طلب الشحن #1190", amount: 75000, currency: "ل.س", direction: "in", before: 400000, after: 475000, source: "live", status: "posted", order_no: 1190, party: "دانا الخطيب", scope: "shipping" },
@@ -141,7 +148,7 @@ const variants = {
         const qd = q.replace(/\D/g, "");
         const qp = /^\+?[0-9 ().-]+$/.test(q) && qd.length >= 4
           ? (q.startsWith("+") || qd.startsWith("00") || /^963\d{9}$/.test(qd) ? norm(q) : qd) : "";
-        const list = s.orders.filter((o) => (f.state === "all" || !f.state || o.state === f.state) && (!f.company || o.company_id === f.company)
+        const list = s.orders.filter((o) => (f.state === "all" || !f.state || o.state === f.state || (f.state === "flagged" && (o.state === "lost" || o.state === "disputed"))) && (!f.company || o.company_id === f.company)
           && (!q || String(o.order_no) === q || o.waybill_no.toLowerCase().includes(q) || o.customer_name.includes(q) || o.customer_phone.includes(q)
             || (qp && norm(o.customer_phone).includes(qp)) || (qp && qp === qd && new RegExp("^(00)?" + qd).test(o.customer_phone.replace(/\D/g, "")))));
         result = { total: list.length, offset: f.offset || 0, rows: list.slice(f.offset || 0, (f.offset || 0) + 30) };
@@ -149,6 +156,15 @@ const variants = {
         // 50 a page from p_offset, newest first, without a count (the contract: { rows }).
         const off = body.p_offset || 0;
         result = { rows: s.payments.filter((p) => !body.p_company || p.company_id === body.p_company).slice(off, off + 50).map((p) => ({ ...p, orders: 1 })) };
+      } else if (fn === "captain_flag_carrier_order") {
+        const o = s.orders.find((x) => x.id === body.p_order);
+        const base = o.flag ? o.flag.base_state : o.state;
+        Object.assign(o, { state: body.p_kind, flag: { id: "f-" + o.id, kind: body.p_kind, note: body.p_note, base_state: base, flagged_at: o.flag?.flagged_at || now(), updated_at: now() } });
+        result = o;
+      } else if (fn === "captain_clear_carrier_flag") {
+        const o = s.orders.find((x) => x.id === body.p_order);
+        Object.assign(o, { state: o.flag.base_state, flag: null });
+        result = o;
       } else if (fn === "captain_shipping_settings") result = { defaults: { pickup_days: 3, return_days: 14 }, areas: [{ area_id: "a1", name: "المزة", province: "دمشق", pickup_days: 3, return_days: 14 }] };
       else if (fn === "captain_carrier_payment") {
         const pay = s.payments.find((x) => x.id === body.p_id);
@@ -248,6 +264,23 @@ const variants = {
         await screen.getByTestId("shipping-search").fill("100-2345");
         await screen.getByTestId("shipping-search-note").waitFor(); await screen.getByTestId("carrier-order-1206").waitFor(); await shot("09e-search-waybill");
         await screen.getByTestId("shipping-search-clear").click(); await screen.getByTestId("shipping-search-note").waitFor({ state: "detached" });
+        // A disputed parcel: the notice above the lists opens «معلّمة»; marking a parcel lost and clearing it again.
+        await screen.getByTestId("shipping-flagged").waitFor(); await shot("09f-flagged-notice"); await fits("flagged notice");
+        await screen.getByTestId("shipping-flagged").click(); await screen.getByTestId("carrier-order-1208").waitFor(); await shot("09g-flagged-tab");
+        await screen.getByTestId("shipping-tile-in_flight").click(); await screen.getByTestId("carrier-order-1205").click();
+        const os = page.getByTestId("carrier-order-sheet");
+        await os.getByTestId("carrier-flag").click(); await os.getByTestId("carrier-flag-note").waitFor(); await shot("09h-flag-form");
+        await os.getByTestId("carrier-flag-save").click(); await os.getByText("اختر: ضائع أو متنازع عليه").waitFor(); await shot("09i-flag-errors", 300);
+        await os.getByTestId("carrier-flag-kind-lost").click(); await os.getByTestId("carrier-flag-note").fill("الشركة لا تجد الطرد في فرع حلب");
+        await os.getByTestId("carrier-flag-save").click(); await os.getByTestId("carrier-order-flag").waitFor(); await shot("09j-flagged-sheet", 400); await fits("flagged sheet");
+        await os.getByTestId("carrier-flag-clear").click(); await os.getByTestId("carrier-flag-resolution").fill("وجدته الشركة"); await shot("09k-clear-form", 300);
+        await os.getByTestId("carrier-flag-save").click(); await os.getByTestId("carrier-flag").waitFor();
+        await os.getByRole("button", { name: "إغلاق", exact: true }).first().click(); await os.waitFor({ state: "detached" });
+        // The statement of the companies, as PDF or Excel.
+        await screen.getByTestId("shipping-export").click();
+        const ex = page.getByTestId("carrier-export-sheet");
+        await ex.getByTestId("carrier-export-pdf").waitFor(); await shot("09l-export-sheet"); await fits("export");
+        await ex.getByRole("button", { name: "إغلاق", exact: true }).first().click(); await ex.waitFor({ state: "detached" });
         await screen.getByTestId("shipping-company-c1").click(); await screen.getByTestId("shipping-tile-due").click();
         await screen.getByTestId("carrier-order-1202").waitFor(); await shot("10-company-filter");
         // Recording a payment.

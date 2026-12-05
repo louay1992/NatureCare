@@ -111,7 +111,7 @@ function settlementsTab(s) {
     ${!ov ? skeleton(3) : !officers.length ? empty('لا كباتن مسؤولون عن مناطق شحن', 'اربط منطقة شحن بكابتن وشركة من «المناطق».', '', '', 'truck')
       : table(['الكابتن', 'رصيد الشحن', 'سُلّم للزبون', 'عند الشركة', 'آخر تسليم', ''], officers.map(x => [`<strong>${E(x.name)}</strong>`, `<strong>${money(x.shipping_balance)}</strong>`,
           N(x.delivered), N(x.in_flight), x.last_delivered ? date(x.last_delivered) : '—', Number(x.shipping_balance) > 0 ? button('كشف الحساب والاستلام', 'finance-captain', x.captain_id, 'text', 'wallet') : '']))}</section>
-  ${payable('أجور مسؤولي الشحن غير المدفوعة', 'تُدفع من الشركة عن كل طلب سُلّم للزبون.', fees, 'ship-pay-fees', 'تم الدفع', 'لا أجور مستحقة.')}
+  ${payable('أجرة شحن الطلبات المدفوعة مسبقاً', 'أجرة الشحن وأجر المسؤول على الزبون. في الطلب النقدي يأخذهما الكابتن مما تدفعه الشركة، فلا تدفع الإدارة شيئاً. وفي الطلب المدفوع مسبقاً بشام كاش وصلت أجرة الشحن كلها إلى الإدارة مع ثمن الطلب، فتسلّمها للمسؤول بعد التسليم.', fees, 'ship-pay-fees', 'تم التسليم', 'لا أجرة شحن لتسليمها.')}
   ${payable('تعويض المرتجعات على الشركة', 'دفع الكابتن ثمن المرتجع من جيبه والخسارة على NatureCare، فتعوّضه.', back, 'ship-pay-back', 'تم التعويض', 'لا تعويضات مستحقة.')}
   <section class="panel">${panelHead('خسائر المرتجعات على الكباتن', 'يدفعها الكابتن من جيبه عند استلام المرتجع، فلا تُقيَّد على عهدته ولا يُطالَب بها. للعلم فقط.')}
     ${!losses.length ? '<p class="padded">لا خسائر على الكباتن.</p>' : table(['الكابتن', 'الطلبات', 'المبلغ الذي تحمّله'], losses.map(x => [E(x.name), N(x.orders), money(x.total)]))}</section>
@@ -264,14 +264,14 @@ function orderSummary(x, ov) {
   return `<div class="sheet-body ship-summary">${journey(x)}${x.stage === 'delivery_failed' ? `<p class="ship-warning" role="status">${icon('warning-circle')}<span>آخر محاولة تسليم فشلت؛ تابع الزبون أو ابدأ الرجوع.</span></p>` : ''}
     <dl class="ship-facts">${row('الزبون', `${E(x.customer_name)} · ${phone(x.customer_phone)}`)}${row('المنطقة', `${E(x.province || '—')} · ${E(x.area || '')}`)}
       ${row('الشركة والبوليصة', `${E(x.company_name)} · ${waybill(x)}`)}${row('مسؤول الشحن', E(x.officer_name || '—'))}
-      ${row('قيمة المنتجات', money(x.items_total))}${row('أجرة الشحن على الزبون', money(x.delivery_fee))}
+      ${row('قيمة المنتجات', money(x.items_total))}${row('أجرة الشحن على الزبون', money(x.delivery_fee) + (Number(x.officer_fee) > 0 ? `<small class="inventory-note">منها أجر مسؤول الشحن ${money(x.officer_fee)}</small>` : ''))}
       ${x.collection_fee != null ? row('رسوم التحصيل على الزبون', prepaid(x) ? `${money(0)}<small class="inventory-note">لا تُحسب مع الدفع المسبق بشام كاش؛ تُضاف إذا تغيّرت طريقة الدفع إلى نقداً لشركة الشحن</small>` : `${money(x.collection_fee)}<small class="inventory-note">على المنتجات والشحن معاً (${money(Number(x.items_total) + Number(x.delivery_fee))})</small>`) : ''}
       ${row('إجمالي الطلب', `<b>${money(orderTotal(x))}</b>`)}
       ${'payment_method' in x ? row('طريقة الدفع', prepaid(x) ? `شام كاش مسبقاً إلى رمز الإدارة ${payPill(x)}${x.paid_at ? ' · ' + date(x.paid_at) : ''}` : 'نقداً لشركة الشحن عند الاستلام') : ''}
       ${row('تحصّله الشركة من الزبون', prepaid(x) ? 'لا شيء · مدفوع مسبقاً' : money(companyAmount(x)))}${row('حالة المال', codPill(x, ov))}
       ${x.stage === 'delivered_by_carrier' && Number(x.owed_amount) ? row('على رصيد الشحن لدى الكابتن', money(x.owed_amount)) : ''}
       ${'expected_fee' in x && x.collection_fee == null ? row('رسوم التحصيل المتوقعة', x.expected_fee == null ? badge('لا شريحة تغطي المبلغ', 'amber') : money(x.expected_fee)) : ''}
-      ${x.officer_fee != null ? row('أجر مسؤول الشحن', money(x.officer_fee) + (x.officer_fee_paid_at ? ' · مدفوع' : '')) : ''}
+      ${prepaid(x) && Number(x.delivery_fee) > 0 ? row('أجرة الشحن للمسؤول', money(x.delivery_fee) + (x.officer_fee_paid_at ? ' · سلّمتها الإدارة' : ' · تسلّمها الإدارة بعد التسليم')) : Number(x.delivery_fee) > 0 ? row('أجرة الشحن للمسؤول', money(x.delivery_fee) + '<small class="inventory-note">يأخذها الكابتن مما تدفعه الشركة</small>') : ''}
       ${x.shipping_handed_at ? row('سُلّم للشركة', date(x.shipping_handed_at)) : ''}${x.delivered_at ? row('استلمه الزبون', date(x.delivered_at)) : ''}</dl></div>`;
 }
 
@@ -371,7 +371,7 @@ export function shippingController(ctx) {
         try {
           if (!await ctx.verifyAccess()) return;
           const n = await call(action === 'ship-pay-fees' ? 'admin_pay_officer_fees' : 'admin_pay_return_reimbursements', {p_orders: group.order_ids});
-          ctx.notify(action === 'ship-pay-fees' ? `سُجّل دفع ${N(n)} أجر.` : `سُجّل تعويض ${N(n)} مرتجع.`);
+          ctx.notify(action === 'ship-pay-fees' ? `سُجّل تسليم أجرة شحن ${N(n)} طلب.` : `سُجّل تعويض ${N(n)} مرتجع.`);
         } catch (e) { ctx.notify(e.message); } finally { ctx.setBusy(false); }
         return load();
       }
