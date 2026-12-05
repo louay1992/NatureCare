@@ -11,12 +11,7 @@ import { service } from "./api";
 import { timing } from "../design/motion";
 import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
-
-
-/** Shown only once the server offers Google and the marketer can use a linked account (docs/google-sign-in.ar.md). */
-function GoogleButton({ disabled, onPress }: { disabled: boolean; onPress: () => void }) {
-  return <Button variant="ghost" title="الدخول بحساب Google المربوط" disabled={disabled} onPress={onPress} />;
-}
+import { GoogleAuthButton, GoogleSignup } from "./GoogleSignup";
 
 export function Brand({ subtitle }: { subtitle: string }) {
   return (
@@ -113,7 +108,7 @@ export function AuthScreen({
       {!!error && attempt?.phone === phone && attempt?.password === password && <Banner tone="danger" message={error} />}
       <View style={{ gap: space.xs, marginTop: space.lg }}>
         <AuthAction loading={busy} onPress={submit} />
-        {onGoogle && <GoogleButton disabled={busy} onPress={onGoogle} />}
+        {onGoogle && <GoogleAuthButton title="الدخول بحساب Google المربوط" disabled={busy} onPress={onGoogle} />}
         <AuthLink publicAuth title="نسيتِ كلمة المرور؟" expanded={help} onPress={() => setHelp((v) => !v)} />
         {help && <Banner tone="info" message="لاستعادة الدخول، اطلبي من مشرفة فريقك أو الإدارة إعادة تعيين كلمة المرور." />}
         {onRegister && <AuthLink publicAuth title="مسوّقة جديدة؟ أنشئي حساباً" disabled={busy} onPress={onRegister} />}
@@ -124,6 +119,7 @@ export function AuthScreen({
 
 const waiting: Record<string, { title: string; body: string; tone: "info" | "danger" | "warning" }> = {
   pending: { title: "بانتظار موافقة المشرفة", body: "وصل طلب انضمامك إلى فريقك. عندما تعتمده المشرفة تظهر المنتجات والطلبات هنا مباشرة.", tone: "info" },
+  approved: { title: "تم اعتماد عضويتك", body: "يمكنك متابعة الدخول إلى فريقك.", tone: "info" },
   rejected: { title: "لم تتم الموافقة على الانضمام", body: "تواصلي مع مشرفة الفريق لمعرفة السبب أو لإعادة الطلب.", tone: "danger" },
   suspended: { title: "العضوية موقوفة", body: "تواصلي مع الإدارة لمعرفة السبب وإعادة التفعيل.", tone: "warning" },
 };
@@ -136,6 +132,7 @@ export function WaitingScreen({
   error,
   onRefresh,
   onLogout,
+  onGoogleContinue,
 }: {
   name: string;
   team: string | null;
@@ -144,6 +141,7 @@ export function WaitingScreen({
   error: string;
   onRefresh: () => void;
   onLogout: () => void;
+  onGoogleContinue?: () => void;
 }) {
   const color = usePalette();
   const w = waiting[membership || ""] || {
@@ -159,6 +157,9 @@ export function WaitingScreen({
         {!!team && <Txt tone="soft">الفريق: {team}</Txt>}
         <Banner tone={w.tone} message={w.body} />
         {!!error && <Banner tone="danger" message={error} />}
+        {(membership === "pending" || onGoogleContinue) && (
+          <GoogleSignup approved={membership === "approved"} onContinue={onGoogleContinue} />
+        )}
         <Button title="تحديث الحالة" loading={busy} onPress={onRefresh} />
         <Button variant="ghost" title="تسجيل الخروج" onPress={onLogout} />
       </Card>
