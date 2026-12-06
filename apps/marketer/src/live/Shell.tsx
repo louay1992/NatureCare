@@ -821,7 +821,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 
   return (
     <FeedbackProvider enabled={prefs.storefront.haptics}><View ref={rootView} collapsable={false} style={{ flex: 1, backgroundColor: color.ivory }}>
-      {/* The catalogue's entry draws its brand bar instead (options, logo, cart, and the search pill on its edge). */}
+      {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && <ProductsBand gutter={homeLayout(viewportWidth, viewportHeight, fontScale).gutter} query={homeQuery} setQuery={setHomeQuery}
         placeholder={searchScope(catalog, category).placeholder} inputRef={searchInput}
         options={<IconButton icon={Menu} dark label="خيارات الكتالوج" onPress={() => setOptionsOpen(true)} />}

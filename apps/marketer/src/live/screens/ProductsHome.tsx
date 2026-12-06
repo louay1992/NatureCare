@@ -2,8 +2,9 @@
 // banner close to both edges, one row of category circles, a named section with «عرض الكل», and a two-column grid of shop
 // cards. Everything comes from the catalogue as the server sends it (productsHome.ts). Choosing a category keeps the row
 // where it is: its circle answers (CategoryCircles) while the grid's new products fade in and rise 6dp; a fast run of
-// choices settles on the last one. The search looks in the categories at the entry and in a category's products inside
-// it. Going to a product and back finds the same category, search and place in the list.
+// choices settles on the last one. The search finds products: in the whole catalogue at the entry (with the categories
+// whose name matches as chips above the results), in a category's products inside it. Going to a product and back finds
+// the same category, search and place in the list.
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
@@ -34,8 +35,9 @@ export const gridSettleMs = 200;
 
 const markIcons: Record<CategoryMark, LucideIcon> = { slim: Scale, teeth: Smile, supplements: Pill, makeup: Sparkles, sun: Sun, skin: Droplets, hair: Wind, leaf: Leaf };
 
-/** The brand bar of the catalogue's entry and its search pill. The bar runs on behind the pill's upper half, so the pill
- *  sits on its edge; the bar's own colour also fills the status bar above it (Shell reports it). */
+/** The brand bar of the catalogue's entry with its product search inside it, right under the logo row (owner, 6 December
+ *  2026: the search takes the reference's «Deliver to» place, closer to the bar). The bar's own colour also fills the
+ *  status bar above it (Shell reports it). */
 export function ProductsBand({ options, cart, query, setQuery, placeholder, gutter, inputRef }: {
   /** The catalogue's options (right, in right-to-left). */
   options: React.ReactNode;
@@ -65,18 +67,18 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
           </View>
           <View style={[styles.bandSide, styles.bandEnd]}>{cart}</View>
         </View>
+        <View style={[styles.pillWrap, { paddingHorizontal: gutter }]}>
+          <Pressable accessible={false} onPress={() => inputRef.current?.focus()} style={[styles.pill, focused && styles.pillFocused]}>
+            <TextInput ref={inputRef} testID="products-search" accessibilityLabel={placeholder} placeholder={placeholder} value={query} onChangeText={setQuery}
+              returnKeyType="search" placeholderTextColor={color.inkFaint} maxLength={140} style={styles.pillInput}
+              onFocus={() => { setFocused(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => setFocused(false)} />
+            <SearchClear query={query} clear={() => setQuery("")} />
+            <View style={styles.pillIcon} accessible={false} importantForAccessibility="no-hide-descendants">
+              <BrandIcon name="search" focus={focusCount} classic={{ draw: () => <Search size={17} color={color.onBrand} strokeWidth={2.2} /> }} size={17} color={color.onBrand} />
+            </View>
+          </Pressable>
+        </View>
       </LinearGradient>
-      <View style={[styles.pillWrap, { paddingHorizontal: gutter }]}>
-        <Pressable accessible={false} onPress={() => inputRef.current?.focus()} style={[styles.pill, focused && styles.pillFocused]}>
-          <TextInput ref={inputRef} testID="products-search" accessibilityLabel={placeholder} placeholder={placeholder} value={query} onChangeText={setQuery}
-            returnKeyType="search" placeholderTextColor={color.inkFaint} maxLength={140} style={styles.pillInput}
-            onFocus={() => { setFocused(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => setFocused(false)} />
-          <SearchClear query={query} clear={() => setQuery("")} />
-          <View style={styles.pillIcon} accessible={false} importantForAccessibility="no-hide-descendants">
-            <BrandIcon name="search" focus={focusCount} classic={{ draw: () => <Search size={17} color={color.onBrand} strokeWidth={2.2} /> }} size={17} color={color.onBrand} />
-          </View>
-        </Pressable>
-      </View>
     </View>
   );
 }
@@ -184,7 +186,7 @@ export function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, p
   const banner = useMemo(() => homeBanner(catalog), [catalog]);
   const row = useMemo(() => categoryRow(catalog, category), [catalog, category]);
   const section = useMemo(() => sectionTitle(catalog, category), [catalog, category]);
-  const items = useMemo(() => (entrySearch ? [] : homeProducts(catalog, category, search)), [catalog, category, search, entrySearch]);
+  const items = useMemo(() => homeProducts(catalog, category, search), [catalog, category, search]);
   const matches = useMemo(() => (entrySearch ? matchCategories(catalog, search) : []), [catalog, search, entrySearch]);
   // Each category's count and picture, for the search's results (the same rule as the circles).
   const places = useMemo(() => new Map(categoryRow(catalog, "", catalog.categories.length).items.map((item) => [item.id, item])), [catalog]);
@@ -229,8 +231,9 @@ export function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, p
   }
 
   const scope = searchScope(catalog, category);
-  const allScope: HomeScope = { category, collection: section.collection, query: search || undefined };
+  const allScope: HomeScope = entrySearch ? { category: "", query: search } : { category, collection: section.collection, query: search || undefined };
   const countLabel = search ? `${items.length} نتيجة` : `${items.length} منتج`;
+  const sectionName = entrySearch ? "نتائج البحث" : section.title;
   const circles: CircleItem[] = [
     ...row.items.map((item) => ({
       key: item.id, label: item.name, testID: `category-${item.id}`,
@@ -243,48 +246,43 @@ export function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, p
   ];
   const pad = { paddingHorizontal: layout.gutter };
 
-  const header = entrySearch ? (
-    <View style={[styles.results, pad]} testID="category-results">
-      <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{matches.length ? `${matches.length} تصنيف يطابق «${search}»` : ""}</Txt>
-      {matches.map((place) => (
+  // At the entry the search finds products in the whole catalogue; the categories whose name matches come first as chips
+  // (one press opens the category, the field emptied). The banner and the circles step aside so the results stay in
+  // view above the keyboard.
+  const found = entrySearch && !!matches.length ? (
+    <View style={[styles.chips, pad]} testID="category-matches" accessibilityLabel={`${matches.length} تصنيف يطابق «${search}»`}>
+      {matches.slice(0, 3).map((place) => (
         <Pressable key={place.id} accessibilityRole="button" accessibilityLabel={`${place.name}، ${places.get(place.id)?.count ?? 0} منتج`}
-          onPress={() => { setQuery(""); setCategory(place.id); }} style={({ pressed }) => [styles.result, pressed && styles.pressed]}>
-          <View style={styles.resultArt}><CircleArt image={places.get(place.id)?.image} name={place.name} size={44} /></View>
-          <View style={styles.flex}>
-            <Txt kind="body" numberOfLines={1} style={styles.bold}>{place.name}</Txt>
-            <Txt kind="caption" tone="soft">{places.get(place.id)?.count ?? 0} منتج</Txt>
-          </View>
-          <ArrowLeft size={18} color={color.brand} aria-hidden />
+          accessibilityHint="يفتح التصنيف" hitSlop={{ top: 2, bottom: 2 }} onPress={() => { setQuery(""); setCategory(place.id); }}
+          style={({ pressed }) => [styles.chip, pressed && styles.pressed]}>
+          <View style={styles.chipArt}><CircleArt image={places.get(place.id)?.image} name={place.name} size={30} /></View>
+          <Txt kind="small" numberOfLines={1} style={[styles.bold, styles.chipName]}>{place.name}</Txt>
+          <ArrowLeft size={15} color={color.brand} aria-hidden />
         </Pressable>
       ))}
-      {!matches.length && <Notice icon={SearchX} title="لا يوجد تصنيف بهذا الاسم" body="جرّبي كلمة أخرى، أو ابحثي عنها في كل المنتجات."
-        secondary={{ title: "مسح البحث", onPress: () => setQuery("") }} />}
-      <Pressable accessibilityRole="button" onPress={() => openAll({ category: "", query: search })} testID="search-all-products"
-        style={({ pressed }) => [styles.result, styles.searchAll, pressed && styles.pressed]}>
-        <View style={[styles.resultArt, styles.searchAllIcon]}><Search size={18} color={color.onBrand} aria-hidden /></View>
-        <Txt kind="body" tone="brand" numberOfLines={2} style={[styles.flex, styles.bold]}>ابحثي عن «{search}» في كل المنتجات</Txt>
-        <ArrowLeft size={18} color={color.brand} aria-hidden />
-      </Pressable>
     </View>
-  ) : (
+  ) : null;
+
+  const header = (
     <View>
+      {found}
       {!!banner && !search && (
         <View style={pad}>
           <PromoBanner testID="products-banner" height={layout.banner} eyebrow={banner.eyebrow} title={banner.title} body={banner.body} action={banner.action}
             onPress={() => openBanner(banner)} art={<BannerArt uri={banner.image} label={banner.title} />} />
         </View>
       )}
-      <CategoryCircles testID="category-circles" label="التصنيفات" items={circles} selected={category} size={layout.circle}
+      {!entrySearch && <CategoryCircles testID="category-circles" label="التصنيفات" items={circles} selected={category} size={layout.circle}
         onSelect={(key) => (key === MORE ? openDirectory() : setCategory(key === category ? "" : key))}
-        style={[styles.circles, { paddingHorizontal: layout.gutter - 4 }]} />
+        style={[styles.circles, { paddingHorizontal: layout.gutter - 4 }]} />}
       <View style={[styles.section, pad]}>
         <View style={styles.sectionTitle}>
           <Txt kind="heading" accessibilityRole="header" numberOfLines={1} style={[styles.bold, styles.sectionName]} testID="section-title"
-            accessibilityLabel={layout.columns > 1 ? undefined : `${section.title}، ${countLabel}`}>{section.title}</Txt>
+            accessibilityLabel={layout.columns > 1 ? undefined : `${sectionName}، ${countLabel}`}>{sectionName}</Txt>
           {/* One column (a narrow window or large text): the title keeps the room; the count moves into its label. */}
           {layout.columns > 1 && <Txt kind="caption" tone="soft" numberOfLines={1} accessibilityLiveRegion="polite">{countLabel}</Txt>}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={`عرض الكل: ${section.title}`} accessibilityHint="يفتح القائمة كاملة مع الفلاتر والترتيب"
+        <Pressable accessibilityRole="button" accessibilityLabel={`عرض الكل: ${sectionName}`} accessibilityHint="يفتح القائمة كاملة مع الفلاتر والترتيب"
           onPress={() => openAll(allScope)} testID="see-all" hitSlop={{ top: 6, bottom: 6 }} style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}>
           <Txt kind="small" tone="brand" style={styles.bold}>عرض الكل</Txt>
           <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft size={16} color={color.brand} aria-hidden /> }} size={16} color={color.brand} />
@@ -300,7 +298,10 @@ export function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, p
         onScroll={(event) => { if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
         contentContainerStyle={{ paddingTop: 12 + inset.top, paddingBottom: space.lg + inset.bottom }}
         ListHeaderComponent={header}
-        ListEmptyComponent={entrySearch ? null : search
+        ListEmptyComponent={entrySearch
+          ? <Notice icon={SearchX} title={`لا منتج يطابق «${search}»`} body={matches.length ? "لكن التصنيفات أعلاه تطابقها." : "جرّبي كلمة أخرى، أو اسماً أقصر."}
+            secondary={{ title: "مسح البحث", onPress: () => setQuery("") }} />
+          : search
           ? <Notice icon={SearchX} title={`لا نتائج لـ«${search}» في ${section.title}`} body="جرّبي كلمة أخرى، أو ابحثي في كل المنتجات."
             primary={{ title: "ابحثي في كل المنتجات", onPress: () => openAll({ category: "", query: search }) }} secondary={{ title: "مسح البحث", onPress: () => setQuery("") }} />
           : <Notice icon={Leaf} title="لا منتجات في هذا التصنيف بعد" body="اختاري تصنيفاً آخر، أو اعرضي كل المنتجات."
@@ -343,16 +344,16 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   center: { textAlign: "center" },
   stretch: { alignSelf: "stretch" },
   pressed: { opacity: 0.8 },
-  band: { paddingTop: 14, paddingBottom: 30, overflow: "hidden" },
+  band: { paddingTop: 8, paddingBottom: 14, overflow: "hidden" },
   bandGlow: { position: "absolute", width: 220, height: 220, borderRadius: 110, top: -120, left: -60, backgroundColor: "rgba(255,255,255,0.07)" },
-  bandRow: { ...rtlRow, minHeight: 64, paddingHorizontal: space.sm },
+  bandRow: { ...rtlRow, minHeight: 56, paddingHorizontal: space.sm },
   bandSide: { width: 64, alignItems: "flex-end", justifyContent: "center" },
   bandEnd: { alignItems: "flex-start" },
   bandTitle: { ...rtlRow, flex: 1, justifyContent: "center", gap: space.sm, minWidth: 0 },
   wordmark: { fontFamily: font.wordmark, fontSize: 20, lineHeight: 28, letterSpacing: 0.2, writingDirection: "ltr" },
-  pillWrap: { marginTop: -24 },
+  pillWrap: { marginTop: 4 },
   pill: { ...rtlRow, minHeight: 48, borderRadius: radius.pill, backgroundColor: color.surface, paddingRight: space.lg, paddingLeft: 6, gap: 2,
-    borderWidth: 1.5, borderColor: "transparent", ...shadow.raised },
+    borderWidth: 1.5, borderColor: "transparent" },
   pillFocused: { borderColor: color.brand },
   pillInput: { flex: 1, minWidth: 0, minHeight: touch, fontSize: 15, fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", outlineWidth: 0, outlineStyle: "solid" },
   pillIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" },
@@ -364,12 +365,11 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   seeAll: { ...rtlRow, minHeight: 36, gap: 4, paddingHorizontal: space.xs },
   gridRow: { ...rtlRow, alignItems: "stretch" },
   cell: { flex: 1, minWidth: 0, paddingHorizontal: 5, paddingBottom: 10 },
-  results: { gap: space.sm },
-  result: { ...rtlRow, minHeight: 60, gap: space.md, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.md,
-    backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
-  resultArt: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
-  searchAll: { backgroundColor: color.brandSoft, borderColor: color.brandSoft },
-  searchAllIcon: { backgroundColor: color.brand },
+  chips: { ...rtlRow, flexWrap: "wrap", gap: space.sm, paddingBottom: space.sm },
+  chip: { ...rtlRow, minHeight: 44, maxWidth: "100%", gap: space.xs, paddingRight: 6, paddingLeft: space.md, borderRadius: radius.pill,
+    backgroundColor: color.brandSoft },
+  chipArt: { width: 30, height: 30, borderRadius: 15, overflow: "hidden", backgroundColor: color.surface, alignItems: "center", justifyContent: "center" },
+  chipName: { flexShrink: 1, color: color.brand },
   notice: { alignItems: "center", gap: space.sm, paddingVertical: space.xl, paddingHorizontal: space.lg },
   noticeIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
   bannerArt: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.sm },

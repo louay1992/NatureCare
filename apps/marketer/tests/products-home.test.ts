@@ -71,9 +71,22 @@ test("the section is named after what it shows: a category, the administration's
   assert.deepEqual(homeProducts(catalog, "slim", "كيتو").map((item) => item.id), ["keto"]);
 });
 
-test("the search field names where it searches: the categories at the entry, a category's products inside it", () => {
-  assert.deepEqual(searchScope(catalog, ""), { kind: "categories", placeholder: "ابحثي في التصنيفات" });
-  assert.deepEqual(searchScope(catalog, "slim"), { kind: "products", placeholder: "ابحثي في التنحيف" });
+test("the search field names where it searches: every product at the entry, a category's products inside it", () => {
+  assert.deepEqual(searchScope(catalog, ""), { kind: "catalogue", placeholder: "ابحثي عن منتج" });
+  assert.deepEqual(searchScope(catalog, "slim"), { kind: "category", placeholder: "ابحثي في التنحيف" });
+});
+
+test("searching at the entry finds products in the whole catalogue, by name, summary or category, not only the collection shown", () => {
+  const picks: Catalog = { ...catalog, collections: [{ id: "picks", name: "مختارات الإدارة", kind: "curated", product_ids: ["keto"] }] };
+  // The grid under the collection's title holds only its product; the search looks past it.
+  assert.deepEqual(homeProducts(picks, "", "كبسولات").map((item) => item.id), ["caps"]);
+  assert.deepEqual(homeProducts(picks, "", "عشبيه").map((item) => item.id), ["caps"]);
+  // A category's name finds its products (accents and letter forms folded).
+  assert.deepEqual(homeProducts(catalog, "", "التنحيف").map((item) => item.id), ["caps", "keto"]);
+  assert.deepEqual(homeProducts(catalog, "", "المتممات").map((item) => item.id), ["bare"]);
+  assert.deepEqual(homeProducts(catalog, "", "غير موجود"), []);
+  // Inside a category the search stays in it.
+  assert.deepEqual(homeProducts(catalog, "food", "كيتو"), []);
 });
 
 test("tall packaging is contained on a soft backdrop; wide or unknown pictures fill the frame", () => {

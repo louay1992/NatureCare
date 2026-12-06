@@ -211,11 +211,21 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   assert.equal(await visible(testId("section-title")).textContent(), "مختارات الشتاء", "the chosen one again shows the whole entry (the administration's collection)");
   mark("a category takes the ring and aria-selected without moving the row; the grid holds it alone; three fast choices settle on the last; the chosen one again clears it");
 
-  // 3. The search.
+  // 3. The search: products in the whole catalogue at the entry, with the matching categories as chips above them.
   const field = visible(testId("products-search"));
-  assert.equal(await field.getAttribute("placeholder"), "ابحثي في التصنيفات");
-  await field.fill("العنايه");
-  await visible(testId("category-results")).waitFor();
+  assert.equal(await field.getAttribute("placeholder"), "ابحثي عن منتج");
+  // The field is inside the brand bar, right under its logo row (owner, 6 December 2026).
+  const barBox = await box(testId("products-band"));
+  const fieldBox = await box(field);
+  assert.ok(fieldBox.y > barBox.y && fieldBox.y + fieldBox.height <= barBox.y + barBox.height, "the search sits inside the brand bar");
+  await field.fill("فيتامين");
+  await page.waitForTimeout(300);
+  // «فيتامين د3» is outside the winter collection the entry shows: the search looks past it.
+  // (The list may draw its cells out of order in the page; what matters is which products are found.)
+  assert.deepEqual((await shown()).sort(), ["h3", "h8"], "the entry's search finds products in the whole catalogue");
+  assert.equal(await visible(testId("section-title")).textContent(), "نتائج البحث");
+  assert.equal(await visible(testId("products-banner")).count(), 0, "the banner steps aside for the results");
+  assert.equal(await visible(testId("category-circles")).count(), 0, "the circles step aside for the results");
   // Focus is drawn by the pill's own border (the brand colour), never by the browser's square outline inside it.
   const focus = await field.evaluate((input) => {
     let pill = input.parentElement; while (pill && parseFloat(getComputedStyle(pill).borderTopWidth) === 0) pill = pill.parentElement;
@@ -223,7 +233,15 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   });
   assert.equal(focus.outline, "0px", "no browser outline inside the search pill");
   assert.ok(focus.border && focus.border !== "rgba(0, 0, 0, 0)", `the focused pill draws its border (${focus.border})`);
-  await shot(name("04-search-categories"));
+  await shot(name("04-search-products"));
+  await field.fill("لا يوجد مثله");
+  await page.getByText("لا منتج يطابق «لا يوجد مثله»", { exact: true }).waitFor();
+  await field.fill("العنايه");
+  await visible(testId("category-matches")).waitFor();
+  const careShown = await shown();
+  assert.ok(careShown.length > 0 && careShown.every((id) => ["skin", "hair", "teeth"].includes(fixture.full.products.find((item) => item.id === id).category_id)),
+    "a category's name finds its products");
+  await shot(name("04b-search-categories"));
   const skin = fixture.full.products.filter((item) => item.category_id === "skin").length;
   await visible(button(`العناية بالبشرة، ${skin} منتج`)).click();
   assert.equal(await field.inputValue(), "", "choosing a found category empties the field");
@@ -238,7 +256,7 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   await visible(button("مسح البحث")).click();
   await page.waitForTimeout(300);
   assert.equal(await field.inputValue(), "");
-  mark("the search finds categories at the entry, narrows a category's products inside it, and an empty result offers to clear");
+  mark("the search, inside the brand bar, finds products in the whole catalogue at the entry (matching categories as chips), narrows a category's products inside it, and an empty result offers to clear");
 
   // 4. «المزيد», «عرض الكل», the banner.
   await circle("skin").click();

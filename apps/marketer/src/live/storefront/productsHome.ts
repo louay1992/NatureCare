@@ -73,25 +73,27 @@ export function sectionTitle(catalog: Catalog, category: string): { title: strin
   return collection ? { title: collection.name, collection: collection.id } : { title: "المنتجات", collection: undefined };
 }
 
-/** The grid under the title, in the catalogue's order, narrowed by the search inside a category. */
+/** The grid under the title, in the catalogue's order. A search inside a category stays in it; a search at the entry
+ * looks through the whole catalogue (past the collection the title names), by name, text, tags or category. */
 export function homeProducts(catalog: Catalog, category: string, query: string): Product[] {
+  const terms = fold(query).split(/\s+/).filter(Boolean);
   const { collection } = sectionTitle(catalog, category);
-  const chosen = collection ? (catalog.collections ?? []).find((item) => item.id === collection) : undefined;
+  const chosen = collection && !terms.length ? (catalog.collections ?? []).find((item) => item.id === collection) : undefined;
   const base = category ? catalog.products.filter((item) => item.category_id === category)
     : chosen ? collectionItems(catalog, chosen) : catalog.products;
-  const terms = fold(query).split(/\s+/).filter(Boolean);
   if (!terms.length) return base;
+  const names = new Map(catalog.categories.map((place) => [place.id, place.name]));
   return base.filter((item) => {
-    const haystack = fold([item.name, item.description, item.summary, ...(item.tags ?? [])].filter(Boolean).join(" "));
+    const haystack = fold([item.name, item.description, item.summary, names.get(item.category_id), ...(item.tags ?? [])].filter(Boolean).join(" "));
     return terms.every((term) => haystack.includes(term));
   });
 }
 
-/** Where the search field looks: the categories at the entry, the chosen category's products inside it. */
-export function searchScope(catalog: Catalog, category: string): { kind: "categories" | "products"; placeholder: string } {
-  if (!category) return { kind: "categories", placeholder: "ابحثي في التصنيفات" };
+/** Where the search field looks: every product at the entry, the chosen category's products inside it. */
+export function searchScope(catalog: Catalog, category: string): { kind: "catalogue" | "category"; placeholder: string } {
+  if (!category) return { kind: "catalogue", placeholder: "ابحثي عن منتج" };
   const name = catalog.categories.find((place) => place.id === category)?.name;
-  return { kind: "products", placeholder: name ? `ابحثي في ${name}` : "ابحثي في المنتجات" };
+  return { kind: "category", placeholder: name ? `ابحثي في ${name}` : "ابحثي في المنتجات" };
 }
 
 /** Packaging photos are mostly tall or square: they are contained over a soft copy of themselves, so the label is never
@@ -115,7 +117,7 @@ export function homeLayout(width: number, height: number, fontScale: number) {
   return { columns, gutter, banner, circle };
 }
 
-/** The entry's search: the categories whose name holds every word typed (accents and letter forms folded). */
+/** The entry's search also names the categories whose name holds every word typed (accents and letter forms folded). */
 export function matchCategories(catalog: Catalog, query: string): Place[] {
   const terms = fold(query).split(/\s+/).filter(Boolean);
   if (!terms.length) return [];
