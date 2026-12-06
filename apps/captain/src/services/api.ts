@@ -45,6 +45,7 @@ import type {
   Round, RoundSummary, StatementDoc, CaptainSettings, Change,
 } from "../domain/operations34";
 import { validDepositPage, type InvestDepositPage, type InvestDepositReceipt, type InvestDepositRow, type InvestDepositState } from "../domain/invest-deposits";
+import { submitPayload, validRequestsPage, type PaymentProof, type PaymentRequestRow, type PaymentRequestsPage, type RequestDraft } from "../domain/payment-requests";
 import { validCarrierOrders, validCarrierOverview, validCarrierPayments, type CarrierOrder, type CarrierPayment, type CarrierTab, type FlagKind } from "../domain/carrier-accounts";
 
 export type PaymentResult = { order_id: string; order_no: number; method: PaymentMethod; status: "due" | "awaiting" | "paid"; changed?: boolean; paid_at?: string | null;
@@ -194,6 +195,46 @@ const methods = {
    *  amount once; the same call again (after a lost reply) returns the same receipt. */
   async confirmInvestDeposit(id: string, revision: number, received: number, reason: string | null) {
     return unwrap<InvestDepositReceipt>(await client.rpc("captain_confirm_invest_deposit", { p_id: id, p_revision: revision, p_received: received, p_reason: reason }));
+  },
+  // «تسجيل دفعة»: a transfer to the company or a work expense, confirmed by the administration before it leaves his
+  // balance (captain_payment_request_submit). The photo goes intent -> storage -> confirm, like the shipping notice.
+  /** null: the server has no payment requests yet (an older database); the entry then stays hidden. */
+  async paymentRequests(): Promise<PaymentRequestsPage | null> {
+    const page = optional<PaymentRequestsPage>(await client.rpc("captain_payment_requests", { p_status: null, p_limit: 100 }));
+    return page == null ? null : validRequestsPage(page) ?? null;
+  },
+  /** Safe to repeat with the same id after a lost reply: the server returns the request it already holds. */
+  async submitPaymentRequest(id: string, draft: RequestDraft, proofId: string | null) {
+    return unwrap<PaymentRequestRow>(await client.rpc("captain_payment_request_submit", submitPayload(id, draft, proofId)));
+  },
+  async cancelPaymentRequest(id: string) {
+    return unwrap<PaymentRequestRow>(await client.rpc("captain_payment_request_cancel", { p_id: id }));
+  },
+  /** intent -> storage upload -> confirm for one photo; the same `request` again retries the same photo safely. */
+  async uploadPaymentProof(file: { uri: string; file?: File; name: string; mimeType: string; size: number }, request: string): Promise<PaymentProof> {
+    const checked = validateShippingReceipt(file);
+    const intent = unwrap<{ id: string; bucket: string; path: string; confirmed: boolean }>(await client.rpc("captain_payment_proof_intent",
+      { p_request: request, p_name: checked.name, p_mime: checked.mimeType, p_size: checked.size }));
+    if (!intent.confirmed) {
+      let bytes: ArrayBuffer;
+      if (Platform.OS === "web") bytes = file.file ? await file.file.arrayBuffer() : await (await fetch(file.uri)).arrayBuffer();
+      else {
+        const encoded = await FileSystem.readAsStringAsync(file.uri, { encoding: FileSystem.EncodingType.Base64 });
+        bytes = Uint8Array.from(Buffer.from(encoded, "base64")).buffer;
+      }
+      if (bytes.byteLength !== checked.size) throw Error("تغيّر حجم الصورة؛ اختر الصورة من جديد.");
+      const uploaded = await client.storage.from(intent.bucket).upload(intent.path, bytes, { contentType: checked.mimeType, upsert: false });
+      if (uploaded.error && !["409", "Duplicate"].includes(String((uploaded.error as { statusCode?: string }).statusCode)) && !/already exists|duplicate/i.test(uploaded.error.message)) throw uploaded.error;
+    }
+    return unwrap<PaymentProof>(await client.rpc("captain_payment_proof_confirm", { p_id: intent.id }));
+  },
+  /** A short-lived link to view his own photo, from this project only. */
+  async paymentProofUrl(proof: PaymentProof) {
+    const result = await client.storage.from(proof.bucket).createSignedUrl(proof.path, 120);
+    if (result.error || !result.data?.signedUrl) throw result.error || Error("تعذّر فتح الصورة.");
+    const target = new URL(result.data.signedUrl);
+    if (target.origin !== new URL(config.supabaseUrl).origin) throw Error("رابط الصورة غير صالح.");
+    return target.href;
   },
   async declineInvestDeposit(id: string, revision: number, reason: string) {
     return unwrap<InvestDepositRow>(await client.rpc("captain_decline_invest_deposit", { p_id: id, p_revision: revision, p_reason: reason }));

@@ -730,7 +730,7 @@ const feedKinds: [FeedKind, string][] = [["all", "الكل"], ["collection", "ت
 const investFeedKind: [FeedKind, string] = ["invest", "إيداعات"];
 const FEED_LIMIT = 30;
 
-export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits, onShippingAccounts }: {
+export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits, onShippingAccounts, onPaymentRequest }: {
   captain: string; currency: string; hidden: boolean; refresh?: Refresh; pickupsOpen?: number;
   /** «إيداعات المحفظة»: present only when the captain has that task; `investOpen` is how many wait for him. */
   onInvestDeposits?: () => void; investOpen?: number;
@@ -741,6 +741,8 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   onPeer?: () => void;
   /** «الشحن والتسوية»: his accounts with the shipping companies (a captain who runs shipping areas). */
   onShippingAccounts?: () => void;
+  /** «تسجيل دفعة»: a transfer to the company or a work expense, confirmed by the administration. */
+  onPaymentRequest?: () => void;
 }) {
   const { colors, s } = useTheme();
   const brand = useBrandSource();
@@ -798,6 +800,8 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
     { key: "round", testID: "close-round", label: "إقفال الجولة", accent: true, caption: lastRound, icon: (c) => <Icon name="lock" size={22} color={c} />, onPress: onRound },
     ...(onPeer ? [{ key: "peer", testID: "finance-peer-transfer", label: "تحويل لكابتن", icon: (c: string) => <Icon name="swap" size={22} color={c} />, onPress: onPeer,
       disabled: !!o && Number(o.peer_available ?? o.balance) <= 0, hint: "لا مبلغ متاح للتحويل الآن" }] : []),
+    // What he paid towards his balance (cash, postal, Sham Cash) or spent for the work: first, it is what lowers it.
+    ...(onPaymentRequest ? [{ key: "pay", testID: "quick-payment-request", label: "تسجيل دفعة", icon: (c: string) => <Icon name="walletin" size={22} color={c} />, onPress: onPaymentRequest }] : []),
     { key: "pickups", testID: "quick-pickups", label: "طلبات القبض", badge: pickupsOpen, icon: (c) => <Icon name="cash" size={22} color={c} />, onPress: onPickups },
     // Cash coming in for a wallet: beside the pickups (cash going out), with its own mark.
     ...(onInvestDeposits ? [{ key: "invest", testID: "quick-invest-deposits", label: "الإيداعات", badge: investOpen, icon: (c: string) => <Icon name="walletin" size={22} color={c} />, onPress: onInvestDeposits }] : []),
