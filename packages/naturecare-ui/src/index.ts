@@ -96,4 +96,5 @@ export { ChannelMark, ChannelPairCard, ConsentBridge } from "./ChannelLink";
 export type { Channel, ChannelState, ChannelIdentity, ConsentPhase } from "./ChannelLink";
 // Repeated orders (server 20261206100000): the card chip and the order's notice, and the words both apps use.
 export { DuplicateMark } from "./DuplicateMark";
-export { duplicateNumbers, duplicateShort, duplicateSentence, duplicateSpoken } from "./duplicate";
+export { duplicateNumbers, duplicateShort, duplicateSentence, duplicateSpoken, isTrustedCustomer, TRUSTED_CUSTOMER, TRUSTED_CUSTOMER_HINT } from "./duplicate";
+export { TrustedMark } from "./TrustedMark";

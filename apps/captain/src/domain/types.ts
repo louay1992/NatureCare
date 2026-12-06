@@ -81,9 +81,11 @@ export interface Order {
   payment_status?: "due" | "awaiting" | "paid";
   paid_at?: string | null;
   payment_changed_at?: string | null;
-  /** Repeated orders (20261206100000): other orders still on the system with the same customer phone and the same
+  /** Repeated orders (20261206110000): other orders not delivered yet with the same customer phone and the same
    *  products, by number only (working_orders; absent on an older server). */
   duplicates?: { order_no: number }[];
+  /** «زبون دائم وموثوق» (20261206110000): two or more of the customer's other orders were delivered. */
+  trusted_customer?: boolean;
   order_items: Item[];
 }
 export type PaymentMethod = "cash" | "shamcash_cod" | "shamcash_prepaid";

@@ -1,4 +1,4 @@
-// A repeated order (server 20261206100000): another order still on the system has the same customer phone and the same
+// A repeated order (server 20261206110000): another order not delivered yet has the same customer phone and the same
 // products. Two forms, one look, in the attention colours of the app's theme:
 //   - "chip" on an order card: the glyph and «مكرر #202».
 //   - "notice" at the top of the order: «طلب مكرر على النظام برقم #202», one line of what to do, and for each other order
@@ -43,7 +43,7 @@ function Sheets({ size, ink, paper, play }: { size: "small" | "large"; ink: stri
   );
 }
 
-const HINT = "رقم الزبون نفسه والمنتجات نفسها في طلب آخر لم يُلغَ. تأكّد من الزبون قبل التوصيل.";
+const HINT = "رقم الزبون نفسه والمنتجات نفسها في طلب آخر لم يُسلَّم بعد. تأكّد من الزبون قبل التوصيل.";
 
 export function DuplicateMark({ orders, variant = "chip", hint = HINT, canOpen, onOpen, play = true, testID }: {
   /** The other orders' numbers (duplicateNumbers(order)); nothing renders when empty. */
