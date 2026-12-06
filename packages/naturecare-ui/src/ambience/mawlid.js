@@ -50,23 +50,26 @@ export const mawlid = {
     },
     {
       // A soft shaft of light falling from the window at the top of the end edge: a long ellipse whose light fades on
-      // every side, so neither its sides nor its ends ever show a hard line.
+      // every side, so neither its sides nor its ends ever show a hard line. It keeps moving whenever it shows, stays
+      // under the rank pill of the wide card, and has faded before it reaches the title (x 60).
       id: 'beam',
       glow: true,
       svg:
         `<defs><radialGradient id="nc-amb-mawlid-beam" cx="0" cy="0" r="60" gradientUnits="userSpaceOnUse">` +
         `<stop offset="0" stop-color="${ink.goldLight}" stop-opacity="0.5"/><stop offset="0.45" stop-color="${ink.amber}" stop-opacity="0.26"/>` +
         `<stop offset="1" stop-color="${ink.amber}" stop-opacity="0"/></radialGradient></defs>` +
-        `<g transform="translate(${C[0]} ${C[1] + 6}) rotate(-22) scale(0.2 1)"><circle r="60" fill="url(#nc-amb-mawlid-beam)"/></g>`,
-      tx: [[0.34, -40], [0.74, 44, 'inOut']],
-      opacity: [[0.34, 0], [0.44, 1, 'out'], [0.62, 1], [0.74, 0, 'inOut']],
+        `<g transform="translate(${C[0]} ${C[1] + 6}) rotate(-22) scale(0.2 0.8)"><circle r="60" fill="url(#nc-amb-mawlid-beam)"/></g>`,
+      tx: [[0.34, -52], [0.72, 30, 'inOut']],
+      opacity: [[0.4, 0], [0.48, 1, 'out'], [0.58, 1], [0.7, 0, 'inOut']],
     },
     {
+      // Plain black at low opacity: a true darkening on every theme's band. It slides opposite the beam, far enough to
+      // read as the rosette's own shadow.
       id: 'shadow',
-      svg: lines(ink.inkDark),
-      ty: [[0, 1.4]],
-      tx: [[0.38, 2.8], [0.7, -1.6, 'inOut'], [0.82, -1, 'out']],
-      opacity: [[0.36, 0], [0.46, 0.6, 'out'], [0.82, 0.5, 'inOut']],
+      svg: lines(ink.shadow),
+      ty: [[0, 1.8]],
+      tx: [[0.38, 4], [0.7, -2.4, 'inOut'], [0.82, -1.4, 'out']],
+      opacity: [[0.36, 0], [0.46, 0.34, 'out'], [0.82, 0.3, 'inOut']],
     },
     { id: 'diamond', draw: { d: DIAMOND, stroke: ink.gold, width: 0.8, length: 102.5, track: [[0.02, 0], [0.24, 1, 'out']] } },
     { id: 'square', draw: { d: SQUARE, stroke: ink.gold, width: 0.8, length: 102.5, track: [[0.1, 0], [0.32, 1, 'out']] } },

@@ -10,9 +10,10 @@ const paper = (id) =>
   `<defs><linearGradient id="nc-amb-new_year-${id}" x1="0" y1="68" x2="0" y2="96" gradientUnits="userSpaceOnUse">` +
   `<stop offset="0" stop-color="${ink.paper}"/><stop offset="1" stop-color="${ink.cream}"/></linearGradient></defs>`;
 const perforation = `<path fill="none" d="M16.6 68.7H49.4" stroke="${ink.paperShade}" stroke-width="0.6" stroke-dasharray="0.7 0.9"/>`;
-/** The days of the month, two quiet rows of dots under the figure: the page reads as a calendar even without a year. */
+/** The days of the month, two rows of dots under the figure in a stone ink that holds on the paper: the page reads as a
+ * calendar even without a year. */
 const foot = `<path fill="none" d="${[90.3, 92.7].map((y) => Array.from({ length: 7 }, (_, i) => `M${21 + i * 4} ${y}h0`).join('')).join('')}" ` +
-  `stroke="${ink.paperShade}" stroke-width="1" stroke-linecap="round"/>`;
+  `stroke="${ink.stoneShade}" stroke-width="1.3" stroke-linecap="round"/>`;
 const ring = (x) =>
   `<circle cx="${x}" cy="63.3" r="1.1" fill="${ink.inkDark}"/>` +
   `<rect fill="none" x="${x - 1.1}" y="56.8" width="2.2" height="7.3" rx="1.1" stroke="${ink.gold}" stroke-width="0.9"/>`;
@@ -35,7 +36,10 @@ const face = (shown) => (shown ? [[edgeOn, 1], [edgeOn + 0.002, 0]] : [[edgeOn, 
 export const new_year = {
   parts: [
     {
+      // Set 0.84 about the foot of the block, so its paper weighs no more than the other scenes' main objects.
       id: 'calendar',
+      origin: [33, 97.6],
+      scale: [[0, 0.84]],
       ty: [[0, 9], [0.2, 0, 'out']],
       opacity: [[0, 0], [0.1, 1, 'out']],
       parts: [
@@ -59,7 +63,8 @@ export const new_year = {
           origin: HINGE,
           sy: [[FLIP[0], FLAT], [FLIP[1], OVER, 'inOut']],
           ty: [[0.46, 0], [0.6, -3.5, 'in']],
-          opacity: [[0.47, 1], [0.6, 0, 'out']],
+          // It fades as it lifts away, faster toward the end, so it reads as leaving rather than dissolving in place.
+          opacity: [[0.5, 1], [0.6, 0, 'in']],
           parts: [
             {
               id: 'old-face',

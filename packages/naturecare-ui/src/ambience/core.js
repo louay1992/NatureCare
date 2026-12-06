@@ -6,8 +6,17 @@
 // in the app and as ordinary functions in the browser.
 //
 // The grid: 128 × 100 units anchored at the card's bottom-left corner (its end edge in Arabic, beside the occasion's
-// title). On the card one unit is one point. The rank badge sits above the grid's top half and the chips to its right,
-// so a scene settles in x 2–58, y 46–99 and may use more of the grid only while it moves.
+// title). On the card one unit is one point. The card has two shapes (apps/marketer/src/live/plus/PlusHeader.tsx):
+// - phone, 136 pt: the grid's top is at card y 36; the chips row ends at grid y 52 (from x 35 at 320 pt) and the title has
+//   its own row at x ≥ 60, grid y 60–90;
+// - wide, 98 pt (the title fits on the chips row): the grid's top is at card y −2, so the rank pill (x 16–98, up to 164
+//   for a long tier) ends at grid y 48, and the title sits at x ≥ 60, grid y 60–90 again.
+// So a scene settles in its envelope: y ≥ 56 (4 pt under the chips, 8 pt under the rank pill), or y ≥ 46 in the strip
+// x < 14 beside the end edge; x ≤ 54 beside the title (y < 92), x ≤ 58 below it. Only the end edge may be touched, by art
+// fixed to it (a wall arm) or bleeding off the corner (a branch, a pavement). While it moves a scene may leave the
+// envelope, but no large shape passes behind the rank pill of either card (grid y < 50 under x 16–164); only a small
+// figure in flight may cross it (the spring butterfly, from above the card). The contact sheet
+// (scripts/ambience-contact-sheet.mjs) measures both from the drawn pixels.
 //
 // A scene is a list of parts. A part is one layer drawn on the whole grid (`svg`: static SVG markup), moved by tracks
 // over the entrance p (0 → 1, ENTRANCE_MS): tx, ty (grid units), rotate (degrees), scale, sx, sy, opacity, about its
@@ -16,7 +25,8 @@
 // the segment that ends at its key. At p = 1 every scene is settled: that frame is also what reduced motion shows.
 // A part may also hold `draw` (one stroke drawn along its length), `text` (a figure such as the year) and child `parts`
 // that move with it. `glow` marks light (softer on the night theme, and the first to fade when a scene hands over to
-// the next); `when` shows a part only by day or only in the Damascus evening.
+// the next); `when` shows a part only by day or only in the Damascus evening. Every part carries its `box` once
+// withBoxes() has read it (index.js does): see partBox().
 
 export const GRID_W = 128;
 export const GRID_H = 100;
@@ -34,6 +44,13 @@ export const ink = {
   leaf: '#8FCB9B', leafDeep: '#4F9463', stem: '#6FA777', pine: '#5E9C6F', pineDeep: '#3F7A52',
   rose: '#E5778A', roseMid: '#F09AAA', roseDeep: '#B84B60', petal: '#F7C6CE',
   jasmine: '#FFFFFF', pollen: '#F3C64B',
+  // The conifer of Christmas: its own family, never the broadleaf greens above.
+  pineLight: '#7DBA8C',
+  // The logo's own greens (the rank badge draws its flower with them, apps/marketer/src/live/rank/rankArt.ts IDENTITY):
+  // for NatureCare's own occasions, beside the badge.
+  logoLeaf: '#5AA51E', logoLight: '#A6DC4A', logoDeep: '#3F8F1C',
+  /** A cast shadow: plain black at low opacity darkens every theme's band without shifting its hue. */
+  shadow: '#000000',
   stone: '#E8D9BA', stoneShade: '#BFA77E', window: '#FFD27A', windowOff: '#5E5440', wood: '#7A4E2A',
   paper: '#FBF3E2', paperShade: '#E2D3B4', inkDark: '#20331F',
   // The flag of the Syrian Arab Republic (constitutional declaration of 13 March 2025): green, white and black horizontal
@@ -81,6 +98,24 @@ export function frame(part, p) {
   return { tx: v(part.tx, 0), ty: v(part.ty, 0), rotate: v(part.rotate, 0), sx: scale * v(part.sx, 1), sy: scale * v(part.sy, 1), opacity: v(part.opacity, 1) };
 }
 
+/** The part's own opacity once settled (p = 1) times its parent's: what reduced motion and a settled visit show. */
+export function restOpacity(part, parent = 1) {
+  return parent * (part.opacity ? evaluate(part.opacity, 1) : 1);
+}
+
+/** Whether anything of the part shows once settled: it is shown at this time of day, its opacity and scale at p = 1
+ * are not 0, and it draws something of its own (markup, a figure, a stroke that is drawn) or has a child that shows.
+ * A settled visit (or reduced motion) need not mount a part for which this is false. */
+export function settledVisible(part, evening = false, parent = 1) {
+  if (part.when && (part.when === 'evening') !== !!evening) return false;
+  const opacity = restOpacity(part, parent);
+  if (!(opacity > 0)) return false;
+  const f = frame(part, 1);
+  if (f.sx === 0 || f.sy === 0) return false;
+  if (part.svg || part.text || (part.draw && evaluate(part.draw.track, 1) > 0)) return true;
+  return (part.parts || []).some((child) => settledVisible(child, evening, opacity));
+}
+
 /** The handover of a scene that leaves (q 0 → 1): its light fades first, then the rest. */
 export function leaving(glow, q) {
   'worklet';
@@ -105,6 +140,154 @@ export function starPath(cx, cy, outer, inner, points, turn = -90) {
     d += `${i === 0 ? 'M' : 'L'}${(cx + r * Math.cos(a)).toFixed(2)} ${(cy + r * Math.sin(a)).toFixed(2)}`;
   }
   return d + 'Z';
+}
+
+// ---- boxes: what a part draws, read from its description without a browser ----
+// A renderer may size each part's layer to its box instead of the whole grid (the app does, to keep its bitmaps small).
+// `box` is [x, y, w, h] in grid units, in the part's own space before its tracks move it: the union of its markup, its
+// stroke (`draw`), its figure (`text`) and the boxes of its children, each widened by its stroke (a mitred corner by
+// twice its width) and never by less than BOX_MARGIN. A draw also carries its own `draw.box`. A child's layer then sits
+// in its parent's at (child.box[0] − box[0], child.box[1] − box[1]), and a part turns about (origin − box[0..1]).
+// <defs> (gradients, clip paths) draw nothing of their own; a clip only ever takes from the box.
+export const BOX_MARGIN = 2;
+const NUMBER = /[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
+const nums = (text) => (text || '').match(NUMBER)?.map(Number) || [];
+const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
+  a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+/** An SVG transform attribute as a matrix [a b c d e f]. */
+function transformMatrix(text) {
+  let m = [1, 0, 0, 1, 0, 0];
+  for (const [, name, args] of (text || '').matchAll(/(\w+)\s*\(([^)]*)\)/g)) {
+    const v = nums(args);
+    if (name === 'translate') m = mul(m, [1, 0, 0, 1, v[0] || 0, v[1] || 0]);
+    else if (name === 'scale') m = mul(m, [v[0], 0, 0, v[1] ?? v[0], 0, 0]);
+    else if (name === 'matrix') m = mul(m, v);
+    else if (name === 'rotate') {
+      const a = ((v[0] || 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), [x, y] = [v[1] || 0, v[2] || 0];
+      m = mul(m, [1, 0, 0, 1, x, y]); m = mul(m, [c, s, -s, c, 0, 0]); m = mul(m, [1, 0, 0, 1, -x, -y]);
+    }
+  }
+  return m;
+}
+/** Points along a path (every command, curves and arcs sampled finely), passed to `add`. */
+function pathPoints(d, add) {
+  const tokens = d.match(/[a-df-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) || [];
+  let i = 0, cmd = '', x = 0, y = 0, sx = 0, sy = 0, cx = 0, cy = 0;
+  const n = () => Number(tokens[i++]);
+  const STEPS = 24;
+  const cubic = (x1, y1, x2, y2, x3, y3) => {
+    for (let k = 1; k <= STEPS; k++) {
+      const t = k / STEPS, u = 1 - t;
+      add(u * u * u * x + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3, u * u * u * y + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3);
+    }
+  };
+  const arc = (rx, ry, phi, large, sweep, x2, y2) => {
+    // The endpoint form to the centre form (SVG 1.1, appendix F.6.5), then sampled.
+    rx = Math.abs(rx); ry = Math.abs(ry);
+    if (!rx || !ry) { add(x2, y2); return; }
+    const p = (phi * Math.PI) / 180, cp = Math.cos(p), sp = Math.sin(p);
+    const dx = (x - x2) / 2, dy = (y - y2) / 2, x1 = cp * dx + sp * dy, y1 = -sp * dx + cp * dy;
+    const l = (x1 * x1) / (rx * rx) + (y1 * y1) / (ry * ry);
+    if (l > 1) { rx *= Math.sqrt(l); ry *= Math.sqrt(l); }
+    const num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1, den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
+    const k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, num / den));
+    const ccx = (k * rx * y1) / ry, ccy = (-k * ry * x1) / rx;
+    const ox = cp * ccx - sp * ccy + (x + x2) / 2, oy = sp * ccx + cp * ccy + (y + y2) / 2;
+    const angle = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+    const t0 = angle(1, 0, (x1 - ccx) / rx, (y1 - ccy) / ry);
+    let dt = angle((x1 - ccx) / rx, (y1 - ccy) / ry, (-x1 - ccx) / rx, (-y1 - ccy) / ry);
+    if (!sweep && dt > 0) dt -= 2 * Math.PI; else if (sweep && dt < 0) dt += 2 * Math.PI;
+    const steps = Math.max(8, Math.ceil((Math.abs(dt) * 48) / Math.PI));
+    for (let s = 1; s <= steps; s++) {
+      const t = t0 + (dt * s) / steps, ex = rx * Math.cos(t), ey = ry * Math.sin(t);
+      add(cp * ex - sp * ey + ox, sp * ex + cp * ey + oy);
+    }
+  };
+  while (i < tokens.length) {
+    if (/[a-z]/i.test(tokens[i])) cmd = tokens[i++];
+    const rel = cmd === cmd.toLowerCase(), ox = rel ? x : 0, oy = rel ? y : 0;
+    switch (cmd.toUpperCase()) {
+      case 'M': x = ox + n(); y = oy + n(); sx = x; sy = y; add(x, y); cmd = rel ? 'l' : 'L'; cx = x; cy = y; break;
+      case 'L': x = ox + n(); y = oy + n(); add(x, y); cx = x; cy = y; break;
+      case 'H': x = ox + n(); add(x, y); cx = x; cy = y; break;
+      case 'V': y = oy + n(); add(x, y); cx = x; cy = y; break;
+      case 'C': { const a = ox + n(), b = oy + n(), c = ox + n(), e = oy + n(), f = ox + n(), g = oy + n(); cubic(a, b, c, e, f, g); cx = c; cy = e; x = f; y = g; break; }
+      case 'S': { const a = 2 * x - cx, b = 2 * y - cy, c = ox + n(), e = oy + n(), f = ox + n(), g = oy + n(); cubic(a, b, c, e, f, g); cx = c; cy = e; x = f; y = g; break; }
+      case 'Q': { const a = ox + n(), b = oy + n(), f = ox + n(), g = oy + n(); cubic(x + (2 / 3) * (a - x), y + (2 / 3) * (b - y), f + (2 / 3) * (a - f), g + (2 / 3) * (b - g), f, g); cx = a; cy = b; x = f; y = g; break; }
+      case 'T': { const a = 2 * x - cx, b = 2 * y - cy, f = ox + n(), g = oy + n(); cubic(x + (2 / 3) * (a - x), y + (2 / 3) * (b - y), f + (2 / 3) * (a - f), g + (2 / 3) * (b - g), f, g); cx = a; cy = b; x = f; y = g; break; }
+      case 'A': { const rx = n(), ry = n(), phi = n(), large = n(), sweep = n(), f = ox + n(), g = oy + n(); arc(rx, ry, phi, large, sweep, f, g); x = f; y = g; cx = x; cy = y; break; }
+      case 'Z': x = sx; y = sy; add(x, y); cx = x; cy = y; break;
+      default: i++;
+    }
+  }
+}
+const emptyBounds = () => [Infinity, Infinity, -Infinity, -Infinity];
+const grow = (b, x0, y0, x1, y1) => { b[0] = Math.min(b[0], x0); b[1] = Math.min(b[1], y0); b[2] = Math.max(b[2], x1); b[3] = Math.max(b[3], y1); };
+/** The reach of a stroke past its outline: half its width, or twice it at a mitred corner (miter limit 4). */
+const strokeReach = (width, join) => (width > 0 ? (join === 'round' || join === 'bevel' ? width / 2 : width * 2) : 0);
+/** Bounds [x0, y0, x1, y1] of static SVG markup, every shape widened by its stroke and by BOX_MARGIN at least. */
+export function markupBounds(svg) {
+  const b = emptyBounds();
+  const stack = [{ m: [1, 0, 0, 1, 0, 0], stroke: null, width: 1, join: null }];
+  let defs = 0;
+  for (const [, close, tag, body, selfClose] of svg.matchAll(/<(\/?)([a-zA-Z]+)([^>]*?)(\/?)>/g)) {
+    if (tag === 'defs') { if (!selfClose) defs += close ? -1 : 1; continue; }
+    if (defs > 0) continue;
+    if (close) { if (tag === 'g') stack.pop(); continue; }
+    const attr = (name) => body.match(new RegExp(`(?:^|\\s)${name}="([^"]*)"`))?.[1];
+    const top = stack[stack.length - 1];
+    const own = attr('transform') ? mul(top.m, transformMatrix(attr('transform'))) : top.m;
+    const stroke = attr('stroke') ?? top.stroke, width = attr('stroke-width') != null ? Number(attr('stroke-width')) : top.width;
+    const join = attr('stroke-linejoin') ?? top.join;
+    if (tag === 'g') { if (!selfClose) stack.push({ m: own, stroke, width, join }); continue; }
+    const pts = [];
+    const add = (x, y) => pts.push(x, y);
+    const v = (name) => Number(attr(name) || 0);
+    if (tag === 'path') pathPoints(attr('d') || '', add);
+    else if (tag === 'rect') { const x = v('x'), y = v('y'), w = v('width'), h = v('height'); add(x, y); add(x + w, y); add(x, y + h); add(x + w, y + h); }
+    else if (tag === 'circle' || tag === 'ellipse') {
+      const rx = tag === 'circle' ? v('r') : v('rx'), ry = tag === 'circle' ? v('r') : v('ry');
+      for (let k = 0; k < 64; k++) add(v('cx') + rx * Math.cos((k * Math.PI) / 32), v('cy') + ry * Math.sin((k * Math.PI) / 32));
+    } else if (tag === 'line') { add(v('x1'), v('y1')); add(v('x2'), v('y2')); }
+    else if (tag === 'polyline' || tag === 'polygon') { const p = nums(attr('points')); for (let k = 0; k + 1 < p.length; k += 2) add(p[k], p[k + 1]); }
+    else continue;
+    if (!pts.length) continue;
+    // A stroke is widened in the shape's own units, so by its transform's largest scale.
+    const scale = Math.max(Math.hypot(own[0], own[1]), Math.hypot(own[2], own[3]));
+    const reach = Math.max(BOX_MARGIN, stroke && stroke !== 'none' ? strokeReach(width, join) * scale + 0.5 : 0);
+    for (let k = 0; k < pts.length; k += 2) {
+      const x = own[0] * pts[k] + own[2] * pts[k + 1] + own[4], y = own[1] * pts[k] + own[3] * pts[k + 1] + own[5];
+      grow(b, x - reach, y - reach, x + reach, y + reach);
+    }
+  }
+  return b;
+}
+const asBox = (b) => [+b[0].toFixed(2), +b[1].toFixed(2), +(b[2] - b[0]).toFixed(2), +(b[3] - b[1]).toFixed(2)];
+/** The stroke of a draw: its path widened by its width (round caps and joins) and by BOX_MARGIN at least. */
+export function drawBox(draw) {
+  const b = emptyBounds(), reach = Math.max(BOX_MARGIN, strokeReach(draw.width, draw.join || 'miter') + 0.5);
+  pathPoints(draw.d, (x, y) => grow(b, x - reach, y - reach, x + reach, y + reach));
+  return asBox(b);
+}
+/** The part's box (see above), or null when it draws nothing at all. */
+export function partBox(part) {
+  const b = emptyBounds();
+  if (part.svg) { const m = markupBounds(part.svg); grow(b, m[0], m[1], m[2], m[3]); }
+  if (part.draw) { const [x, y, w, h] = part.draw.box || drawBox(part.draw); grow(b, x, y, x + w, y + h); }
+  // A figure is drawn in a box of t.w × t.size × 1.25 from (t.x, t.y), its digits centred in it.
+  if (part.text) { const t = part.text; grow(b, t.x - BOX_MARGIN, t.y - BOX_MARGIN, t.x + t.w + BOX_MARGIN, t.y + t.size * 1.25 + BOX_MARGIN); }
+  for (const child of part.parts || []) { const c = child.box || partBox(child); if (c) grow(b, c[0], c[1], c[0] + c[2], c[1] + c[3]); }
+  return Number.isFinite(b[0]) ? asBox(b) : null;
+}
+/** The scene with `box` on every part (and `draw.box` on every draw); the description itself is left as it is. */
+export function withBoxes(scene) {
+  const boxed = (part) => {
+    const parts = part.parts?.map(boxed);
+    const out = { ...part, ...(parts ? { parts } : null), ...(part.draw ? { draw: { ...part.draw, box: drawBox(part.draw) } } : null) };
+    const box = partBox(out);
+    return box ? { ...out, box } : out;
+  };
+  return { ...scene, parts: scene.parts.map(boxed) };
 }
 
 // ---- weather: one field of flakes or drops, the same on the phone and in the console ----

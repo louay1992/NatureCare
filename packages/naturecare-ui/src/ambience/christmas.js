@@ -29,16 +29,18 @@ const needles = (curve, count, from, spread, len, seed) => {
 };
 const curvePath = ([a, b, c, d]) => `M${a[0]} ${a[1]}C${b[0]} ${b[1]} ${c[0]} ${c[1]} ${d[0]} ${d[1]}`;
 
-const STEM = [[3, 100.5], [14, 95.5], [32, 92.6], [53, 89.6]];
-const TWIG = [[25, 93.6], [28, 91], [32, 88.4], [37, 86.6]];
+// Fewer, longer needles, so the branch reads as a conifer's silhouette on every theme: the under-needles in pine, the
+// top ones in the light conifer green, over a pale bark twig.
+const STEM = [[3, 100.5], [14, 95.6], [31, 92.9], [49.5, 90.6]];
+const TWIG = [[24.5, 93.8], [27.5, 91.6], [31, 89.6], [35.5, 88.4]];
 const branch = (twig) =>
-  `<path d="${needles(twig, 9, 0.12, 62, 4.4, 3)}${needles(STEM, 26, 0.1, 62, 5.4, 1)}" stroke="${ink.pineDeep}" stroke-width="0.75" stroke-linecap="round"/>` +
-  `<path d="${curvePath(STEM)}${curvePath(twig)}" stroke="${ink.wood}" stroke-width="1" stroke-linecap="round" fill="none"/>` +
-  `<path d="${needles(twig, 9, 0.18, 36, 4, 7)}${needles(STEM, 26, 0.13, 36, 4.8, 5)}" stroke="${ink.pine}" stroke-width="0.7" stroke-linecap="round"/>`;
+  `<path d="${needles(twig, 7, 0.12, 62, 4.8, 3)}${needles(STEM, 18, 0.1, 62, 6.2, 1)}" stroke="${ink.pine}" stroke-width="0.9" stroke-linecap="round"/>` +
+  `<path d="${curvePath(STEM)}${curvePath(twig)}" stroke="${ink.stoneShade}" stroke-width="1.1" stroke-linecap="round" fill="none"/>` +
+  `<path d="${needles(twig, 7, 0.18, 36, 4.4, 7)}${needles(STEM, 18, 0.13, 36, 5.5, 5)}" stroke="${ink.pineLight}" stroke-width="0.9" stroke-linecap="round"/>`;
 
 // The paper star: each point folded along its ridge, one half lit and the other in shade, edged in thin gold.
-const S = [33, 68.5];
-const OUTER = 12.6, INNER = 5.8;
+const S = [32, 70.4];
+const OUTER = 11.6, INNER = 5.35;
 const vertex = (r, k) => {
   const a = ((-90 + k * 36) * Math.PI) / 180;
   return [S[0] + r * Math.cos(a), S[1] + r * Math.sin(a)];
@@ -54,7 +56,7 @@ const star = () => {
     outline += `${i === 0 ? 'M' : 'L'}${f(tip[0])} ${f(tip[1])}L${f(after[0])} ${f(after[1])}`;
   }
   return `<path d="${lit}" fill="${ink.paper}"/><path d="${shade}" fill="${ink.paperShade}"/>` +
-    `<path d="${ridges}" stroke="${ink.gold}" stroke-width="0.45" stroke-linecap="round"/>` +
+    `<path d="${ridges}" stroke="${ink.gold}" stroke-width="0.5" stroke-linecap="round"/>` +
     `<path d="${outline}Z" stroke="${ink.gold}" stroke-width="0.6" stroke-linejoin="round" fill="none"/>`;
 };
 const light = (id, r, stops) =>
@@ -75,7 +77,7 @@ export const christmas = {
     {
       id: 'halo',
       glow: true,
-      svg: light('nc-amb-christmas-halo', 20, [[0, ink.goldLight, 0.34], [0.5, ink.amber, 0.12], [1, ink.amber, 0]]),
+      svg: light('nc-amb-christmas-halo', 18, [[0, ink.goldLight, 0.34], [0.5, ink.amber, 0.12], [1, ink.amber, 0]]),
       opacity: [[0.52, 0], [0.64, 1, 'out'], [0.84, 0.7, 'inOut']],
     },
     {

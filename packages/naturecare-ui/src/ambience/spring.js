@@ -24,21 +24,22 @@ const sampled = (from, to, value) => {
 
 // ---- the twig and its leaves ----
 /** The twig's two curves, to place the leaves on it. */
-const LOW = [[12, 101], [15, 93], [22, 87.5], [30, 82.5]];
-const HIGH = [[30, 82.5], [36.5, 78.5], [42, 74.5], [46.5, 69.6]];
-const TWIG = 'M12 101C15 93 22 87.5 30 82.5C36.5 78.5 42 74.5 46.5 69.6';
+const LOW = [[11.2, 101], [14.2, 93], [21.2, 87.5], [29.2, 82.5]];
+const HIGH = [[29.2, 82.5], [35.7, 78.5], [41.2, 74.5], [45.7, 69.6]];
+const TWIG = 'M11.2 101C14.2 93 21.2 87.5 29.2 82.5C35.7 78.5 41.2 74.5 45.7 69.6';
 
-/** A leaf on its short stalk: the blade, its shaded half, the midrib and two pairs of veins. */
+/** A leaf on its short stalk: the blade, its shaded half, the midrib and two pairs of veins, in the logo's fresh greens
+ * (the new leaves of spring, beside the rank badge's own). */
 const leaf = (x, y, len, deg) => {
   const pt = turned(x, y, deg), w = len * 0.31, s = 1.2;
   const blade = (side) => `M${pt(s, 0)}C${pt(s + len * 0.22, side * w)} ${pt(s + len * 0.7, side * w * 0.92)} ${pt(s + len, 0)}`;
   return `<path d="M${pt(0, 0)}L${pt(s, 0)}" stroke="${ink.stem}" stroke-width="0.7" stroke-linecap="round" fill="none"/>` +
-    `<path d="${blade(1)}C${pt(s + len * 0.7, -w * 0.92)} ${pt(s + len * 0.22, -w)} ${pt(s, 0)}Z" fill="${ink.leaf}"/>` +
-    `<path d="${blade(1)}C${pt(s + len * 0.66, w * 0.1)} ${pt(s + len * 0.3, w * 0.1)} ${pt(s, 0)}Z" fill="${ink.leafDeep}" fill-opacity="0.4"/>` +
+    `<path d="${blade(1)}C${pt(s + len * 0.7, -w * 0.92)} ${pt(s + len * 0.22, -w)} ${pt(s, 0)}Z" fill="${ink.logoLight}"/>` +
+    `<path d="${blade(1)}C${pt(s + len * 0.66, w * 0.1)} ${pt(s + len * 0.3, w * 0.1)} ${pt(s, 0)}Z" fill="${ink.logoLeaf}" fill-opacity="0.55"/>` +
     `<path d="M${pt(s, 0)}Q${pt(s + len * 0.5, -w * 0.06)} ${pt(s + len * 0.9, 0)}` +
     `M${pt(s + len * 0.3, 0)}L${pt(s + len * 0.48, -w * 0.55)}M${pt(s + len * 0.3, 0)}L${pt(s + len * 0.48, w * 0.55)}` +
     `M${pt(s + len * 0.56, 0)}L${pt(s + len * 0.72, -w * 0.45)}M${pt(s + len * 0.56, 0)}L${pt(s + len * 0.72, w * 0.45)}" ` +
-    `stroke="${ink.leafDeep}" stroke-width="0.4" stroke-linecap="round" fill="none"/>`;
+    `stroke="${ink.logoDeep}" stroke-width="0.4" stroke-linecap="round" fill="none"/>`;
 };
 /** A leaf that opens once the twig has grown past it, then bends in the breeze and comes back (damped). */
 const leafPart = (id, t, curve, len, deg, open, breeze) => {
@@ -46,21 +47,22 @@ const leafPart = (id, t, curve, len, deg, open, breeze) => {
   return {
     id, origin: [x, y], svg: leaf(x, y, len, deg),
     scale: [[open, 0], [open + 0.1, 1, 'out']],
-    rotate: [[open, -36], [open + 0.12, 0, 'out'], [breeze, 0], [breeze + 0.09, 15, 'inOut'], [breeze + 0.18, -7, 'inOut'],
-      [breeze + 0.26, 2.8, 'inOut'], [breeze + 0.33, 0, 'inOut']],
+    // A light breeze, so the leaves stay quiet beside the butterfly's flight.
+    rotate: [[open, -36], [open + 0.12, 0, 'out'], [breeze, 0], [breeze + 0.09, 8, 'inOut'], [breeze + 0.18, -3.6, 'inOut'],
+      [breeze + 0.26, 1.4, 'inOut'], [breeze + 0.33, 0, 'inOut']],
   };
 };
 
 // ---- the butterfly, drawn at rest on the tip: body upright, wings open (K: its size) ----
-const B = [46.5, 65.2];
-const FEET = [46.5, 69.2];
+const B = [45.7, 65.2];
+const FEET = [45.7, 69.2];
 const K = 1.2;
 /** A point of the butterfly from its body's centre: side -1 the start wing, 1 the end wing. */
 const bf = (side) => (x, y) => `${f(B[0] + side * x * K)} ${f(B[1] + y * K)}`;
 const wing = (side) => {
   const pt = bf(side), px = (x) => f(B[0] + side * x * K), py = (y) => f(B[1] + y * K);
   return `<path d="M${pt(0.5, 0.4)}C${pt(2.6, 0.3)} ${pt(5.1, 1)} ${pt(5.2, 2.9)}C${pt(5.3, 4.8)} ${pt(3.3, 5.9)} ${pt(2, 5.2)}` +
-    `C${pt(1, 4.6)} ${pt(0.6, 2.5)} ${pt(0.4, 1.2)}Z" fill="${ink.rose}" stroke="${ink.roseDeep}" stroke-width="0.35" stroke-linejoin="round"/>` +
+    `C${pt(1, 4.6)} ${pt(0.6, 2.5)} ${pt(0.4, 1.2)}Z" fill="${ink.rose}" stroke="${ink.roseDeep}" stroke-width="0.5" stroke-linejoin="round"/>` +
     `<path d="M${pt(0.5, -0.6)}C${pt(2, -4.6)} ${pt(5.2, -6.1)} ${pt(6.9, -4.7)}C${pt(7.7, -3.5)} ${pt(6.7, -0.9)} ${pt(5, 0)}` +
     `C${pt(3.4, 0.6)} ${pt(1.4, 0.4)} ${pt(0.5, 0.2)}Z" fill="${ink.amber}" stroke="${ink.goldDeep}" stroke-width="0.5" stroke-linejoin="round"/>` +
     `<path d="M${pt(1.2, -0.4)}C${pt(2.6, -2.6)} ${pt(4.4, -3.8)} ${pt(6.2, -4.2)}" stroke="${ink.goldDeep}" stroke-width="0.35" stroke-linecap="round" stroke-opacity="0.6" fill="none"/>` +
@@ -108,7 +110,7 @@ export const spring = {
   parts: [
     {
       id: 'twig',
-      origin: [12, 101],
+      origin: [11.2, 101],
       draw: { d: TWIG, stroke: ink.stem, width: 1.2, length: 48.5, track: [[0.02, 0], [0.26, 1, 'out']] },
       // The tip gives a little under the butterfly's landing.
       rotate: [[FLY[1], 0], [0.82, 1.2, 'out'], [0.86, -0.4, 'inOut'], [0.9, 0, 'inOut']],

@@ -3,6 +3,11 @@
 import { ink } from './core.js';
 
 const f = (n) => n.toFixed(2);
+// The scene is drawn on its own grid and set 0.94 about the branch's root (3, 101), so it settles under the chips and
+// the rank pill and clear of the title (core.js: the envelope).
+const K = 0.94;
+const m = (x, y) => [+(3 + (x - 3) * K).toFixed(2), +(101 + (y - 101) * K).toFixed(2)];
+const path = (points) => points.map(([cmd, ...xy]) => cmd + xy.reduce((out, v, i) => (i % 2 ? out : [...out, m(v, xy[i + 1]).join(' ')]), []).join(' ')).join('');
 /** A point of a shape drawn along +x from (cx, cy), turned by deg. */
 const turned = (cx, cy, deg) => {
   const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
@@ -46,18 +51,19 @@ const bud = (x, y, len, deg) => {
     `<path d="M${pt(len * 0.55, w * 1.05)}C${pt(len * 0.8, w * 0.8)} ${pt(len * 0.95, w * 0.3)} ${pt(len, 0)}C${pt(len * 0.95, -w * 0.3)} ${pt(len * 0.8, -w * 0.8)} ${pt(len * 0.55, -w * 1.05)}Z" fill="${ink.petal}" fill-opacity="0.9"/>`;
 };
 /** A leaf that opens from its stalk once the branch has grown past it. */
-const leafPart = (id, x, y, len, deg, at) => ({
-  id, origin: [x, y], svg: leaf(x, y, len, deg),
-  scale: [[at, 0], [at + 0.12, 1, 'back']],
-  rotate: [[at, -24], [at + 0.14, 0, 'out']],
+const leafPart = (id, [x, y], len, deg, at) => ({
+  id, origin: [x, y], svg: leaf(x, y, len * K, deg),
+  // A short pop, so the next leaf only opens as this one settles behind the growing tip.
+  scale: [[at, 0], [at + 0.07, 1, 'back']],
+  rotate: [[at, -24], [at + 0.08, 0, 'out']],
 });
 /** A bloom on its short stalk: the stalk grows, then the petals open with a small turn. */
 const bloomPart = (id, [sx, sy], [cx, cy], len, turn, at) => ({
   id,
   parts: [
-    { id: `${id}-stalk`, draw: { d: `M${sx} ${sy}L${cx} ${cy}`, stroke: ink.stem, width: 0.8, length: Math.hypot(cx - sx, cy - sy) + 0.5, track: [[at - 0.06, 0], [at + 0.02, 1, 'out']] } },
+    { id: `${id}-stalk`, draw: { d: `M${sx} ${sy}L${cx} ${cy}`, stroke: ink.stem, width: 0.8, length: f(Math.hypot(cx - sx, cy - sy) + 0.5), track: [[at - 0.06, 0], [at + 0.02, 1, 'out']] } },
     {
-      id: `${id}-flower`, origin: [cx, cy], svg: bloom(cx, cy, len, turn),
+      id: `${id}-flower`, origin: [cx, cy], svg: bloom(cx, cy, len * K, turn),
       scale: [[at, 0], [at + 0.16, 1, 'back']],
       rotate: [[at, -32], [at + 0.2, 0, 'out']],
     },
@@ -69,22 +75,23 @@ export const eid_fitr = {
     {
       id: 'branch',
       draw: {
-        d: 'M3 101C7 93 11 88 18 84C26 79.5 33 77 38 71C41 67.5 43 65.5 46 63',
-        stroke: ink.stem, width: 1.4, length: 59.5, track: [[0.02, 0], [0.38, 1, 'out']],
+        d: path([['M', 3, 101], ['C', 7, 93, 11, 88, 18, 84], ['C', 26, 79.5, 33, 77, 38, 71], ['C', 41, 67.5, 43, 65.5, 46, 63]]),
+        stroke: ink.stem, width: 1.4, length: f(59.5 * K), track: [[0.02, 0], [0.38, 1, 'out']],
       },
     },
-    leafPart('leaf-1', 8.6, 91.4, 6.6, -150, 0.05),
-    leafPart('leaf-2', 21.4, 82, 6.2, -100, 0.1),
+    leafPart('leaf-1', m(8.6, 91.4), 6.6, -150, 0.05),
+    leafPart('leaf-2', m(21.4, 82), 6.2, -100, 0.1),
+    leafPart('leaf-3', m(37.4, 72.2), 6, 32, 0.18),
+    // The bud on its little stalk opens once the leaves behind the tip have settled, before the first bloom.
     {
-      id: 'bud', origin: [26.4, 79.4],
-      svg: `<path d="M26.4 79.4L27.2 75.4" stroke="${ink.stem}" stroke-width="0.7" stroke-linecap="round"/>${bud(27.2, 75.6, 4.4, -78)}`,
-      scale: [[0.14, 0], [0.26, 1, 'back']],
-      rotate: [[0.14, 18], [0.28, 0, 'out']],
+      id: 'bud', origin: m(26.4, 79.4),
+      svg: `<path d="M${m(26.4, 79.4).join(' ')}L${m(27.2, 75.4).join(' ')}" stroke="${ink.stem}" stroke-width="0.7" stroke-linecap="round"/>${bud(...m(27.2, 75.6), 4.4 * K, -78)}`,
+      scale: [[0.26, 0], [0.38, 1, 'back']],
+      rotate: [[0.26, 18], [0.4, 0, 'out']],
     },
-    leafPart('leaf-3', 37.4, 72.2, 6, 32, 0.18),
-    leafPart('leaf-4', 41.8, 67, 5.6, -128, 0.24),
-    bloomPart('bloom-1', [13.2, 86.6], [14.2, 75], 6.5, -78, 0.36),
-    bloomPart('bloom-2', [30, 78.4], [33.4, 86.6], 7.6, -60, 0.5),
-    bloomPart('bloom-3', [46, 63], [47.8, 60.4], 7.2, -84, 0.64),
+    leafPart('leaf-4', m(41.8, 67), 5.6, -128, 0.24),
+    bloomPart('bloom-1', m(13.2, 86.6), m(14.2, 75), 6.5, -78, 0.36),
+    bloomPart('bloom-2', m(30, 78.4), m(33.4, 86.6), 7.6, -60, 0.5),
+    bloomPart('bloom-3', m(46, 63), m(47.8, 60.4), 7.2, -84, 0.64),
   ],
 };

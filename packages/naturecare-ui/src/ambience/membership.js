@@ -1,6 +1,7 @@
 // ذكرى انضمام المسوّقة — «ختم السنة»: a wooden stamp drops onto the card's corner, presses once and lifts away,
 // leaving a gold seal of her completed years, tilted like a real stamp, whose two little stars catch last. Her own card
-// only.
+// only. The stamp comes down toward the card (it grows smaller as it nears it) rather than across it, so it never passes
+// behind the rank pill, whose bottom is only 11 units above the stamp's handle on the wide card (core.js).
 import { ink, starPath } from './core.js';
 
 const f = (n) => n.toFixed(2);
@@ -24,11 +25,7 @@ const seal =
   `<path d="${rim(R, 39, 156, 0.8)}" stroke="${ink.goldLight}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.82" fill="none"/>` +
   `<path d="${rim(R, 161, 274, 0.8)}" stroke="${ink.goldLight}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.94" fill="none"/>` +
   `<path d="${rim(R - 2.8, -60, 214, 0.6)}" stroke="${ink.goldLight}" stroke-width="0.6" stroke-linecap="round" stroke-opacity="0.7" fill="none"/>` +
-  `<path d="${rim(R - 2.8, 222, 292, 0.6)}" stroke="${ink.goldLight}" stroke-width="0.6" stroke-linecap="round" stroke-opacity="0.55" fill="none"/>` +
-  // A few specks where the ink spat.
-  `<circle cx="${f(C[0] + 18.4)}" cy="${f(C[1] - 4.6)}" r="0.35" fill="${ink.goldLight}" fill-opacity="0.6"/>` +
-  `<circle cx="${f(C[0] - 17.6)}" cy="${f(C[1] + 7.4)}" r="0.3" fill="${ink.goldLight}" fill-opacity="0.5"/>` +
-  `<circle cx="${f(C[0] + 6.2)}" cy="${f(C[1] + 18.1)}" r="0.28" fill="${ink.goldLight}" fill-opacity="0.45"/>`;
+  `<path d="${rim(R - 2.8, 222, 292, 0.6)}" stroke="${ink.goldLight}" stroke-width="0.6" stroke-linecap="round" stroke-opacity="0.55" fill="none"/>`;
 /** The completed years, in the apps' bold Arabic face, whose digits' middle sits 0.58 em below the top of the line. */
 const SIZE = 13;
 const star = (side, at) => {
@@ -78,14 +75,22 @@ export const membership = {
     },
     {
       id: 'stamp',
-      origin: FOOT,
-      svg: stamp,
-      // It drops from above the card, presses (squashing a little), then springs off the print, lifts away and fades.
-      ty: [[0, -100], [0.24, 0, 'in'], [0.4, 0], [0.62, -72, 'out']],
-      rotate: [[0, 5], [0.24, 0, 'in'], [0.4, 0], [0.62, -7, 'out']],
-      sy: [[0.24, 1], [0.27, 0.9, 'out'], [0.32, 1.02, 'inOut'], [0.36, 1, 'inOut']],
-      sx: [[0.24, 1], [0.27, 1.05, 'out'], [0.32, 0.99, 'inOut'], [0.36, 1, 'inOut']],
-      opacity: [[0.05, 0], [0.1, 1, 'out'], [0.48, 1], [0.62, 0, 'out']],
+      origin: [32, 86],
+      // It drops toward the card, gathering speed, presses, then lifts off the print from rest and fades as it rises.
+      scale: [[0, 1.2], [0.24, 1, 'in'], [0.4, 1], [0.62, 1.14, 'inOut']],
+      ty: [[0, -2], [0.24, 0, 'in'], [0.4, 0], [0.62, -12, 'inOut']],
+      rotate: [[0, 5], [0.24, 0, 'in'], [0.4, 0], [0.62, -7, 'inOut']],
+      opacity: [[0.02, 0], [0.1, 1, 'out'], [0.44, 1], [0.56, 0, 'out']],
+      parts: [
+        {
+          // The press squashes it a little on the print.
+          id: 'stamp-body',
+          origin: FOOT,
+          svg: stamp,
+          sy: [[0.24, 1], [0.27, 0.9, 'out'], [0.32, 1.02, 'inOut'], [0.36, 1, 'inOut']],
+          sx: [[0.24, 1], [0.27, 1.05, 'out'], [0.32, 0.99, 'inOut'], [0.36, 1, 'inOut']],
+        },
+      ],
     },
   ],
 };

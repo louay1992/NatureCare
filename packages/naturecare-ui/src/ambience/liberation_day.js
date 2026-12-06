@@ -11,7 +11,7 @@ const arch = (cx, w, top, bottom) => {
 /** A window: a dark pane in a thin stone frame; its lit pane is a part of its own, so it can light up. */
 const pane = (cx, w, top, bottom, color) =>
   `<path d="${arch(cx, w, top, bottom)}" fill="${color}"/>` +
-  `<path fill="none" d="M${cx} ${f(top + 0.6)}V${bottom}M${f(cx - w / 2)} ${f(top + w / 2 + 0.6)}H${f(cx + w / 2)}" stroke="${ink.wood}" stroke-width="0.45"/>`;
+  `<path fill="none" d="M${cx} ${f(top + 0.6)}V${bottom}M${f(cx - w / 2)} ${f(top + w / 2 + 0.6)}H${f(cx + w / 2)}" stroke="${ink.wood}" stroke-width="0.7"/>`;
 const frame = (cx, w, top, bottom) =>
   `<path d="${arch(cx, w + 1.2, top - 0.6, bottom + 0.6)}" fill="${ink.stoneShade}"/>` + pane(cx, w, top, bottom, ink.windowOff);
 const lit = (id, [cx, w, top, bottom], at, halo) => ({
@@ -23,14 +23,22 @@ const lit = (id, [cx, w, top, bottom], at, halo) => ({
       `<circle cx="${cx}" cy="${f((top + bottom) / 2)}" r="${halo}" fill="url(#nc-amb-liberation_day-${id})"/>`
     : '') + pane(cx, w, top, bottom, ink.window),
 });
-/** A house rising from the bottom edge, its windows in its parts. */
-const rise = (at) => ({ ty: [[at, 9], [at + 0.18, 0, 'out']], opacity: [[at, 0], [at + 0.1, 1, 'out']] });
+// The street is drawn on its own 100-unit-tall grid and set SCALE about the right house's corner (51.5, 100), STREET
+// units toward the title and LIFT units up onto a pavement that bleeds into the card's corner: so the leftmost wall
+// stands at x ≥ 13.6, where even the «مستديرة» 28-pt corner meets only the pavement, and the right house's coping ends
+// at x 54, clear of the title (core.js: the envelope). Its weight stays near the set's: the flag is its brightest mass.
+const SCALE = 0.84, PIVOT = [51.5, 100], STREET = 2.5, LIFT = -4;
+/** A house rising from the bottom edge onto the pavement, its windows in its parts. */
+const rise = (at) => ({
+  origin: PIVOT, scale: [[0, SCALE]], tx: [[0, STREET]],
+  ty: [[at, 9 + LIFT], [at + 0.18, LIFT, 'out']], opacity: [[at, 0], [at + 0.1, 1, 'out']],
+});
 const ablaq = (x, w, ys) => ys.map((y) => `<rect x="${x}" y="${y}" width="${w}" height="1.1" fill="${ink.stoneShade}" fill-opacity="0.8"/>`).join('');
 const door = (cx, w, top) =>
   `<path d="${arch(cx, w + 1.4, top - 0.7, 100)}" fill="${ink.stoneShade}"/>` +
   `<path d="${arch(cx, w, top, 100)}" fill="${ink.wood}"/>` +
-  `<path fill="none" d="M${cx} ${f(top + 1.2)}V100" stroke="${ink.copperDeep}" stroke-width="0.45"/>` +
-  `<circle cx="${f(cx + 1.1)}" cy="${f(top + w / 2 + 4.4)}" r="0.4" fill="${ink.gold}"/>`;
+  `<path fill="none" d="M${cx} ${f(top + 1.2)}V100" stroke="${ink.copperDeep}" stroke-width="0.7"/>` +
+  `<circle cx="${f(cx + 1.1)}" cy="${f(top + w / 2 + 4.4)}" r="0.6" fill="${ink.gold}"/>`;
 const house = (x, w, top, tone) =>
   `<rect x="${x}" y="${top}" width="${w}" height="${f(100 - top)}" fill="${ink.stone}"/>` +
   (tone ? `<rect x="${x}" y="${top}" width="${w}" height="${f(100 - top)}" fill="${ink.stoneShade}" fill-opacity="${tone}"/>` : '') +
@@ -41,20 +49,17 @@ const house = (x, w, top, tone) =>
 const recess = (x, w, top) =>
   `<rect x="${x}" y="${top}" width="1.1" height="${f(100 - top)}" fill="${ink.stoneShade}"/>` +
   `<rect x="${f(x + w - 0.7)}" y="${top}" width="0.7" height="${f(100 - top)}" fill="${ink.stoneShade}" fill-opacity="0.7"/>`;
-/** A Damascene jasmine climbing beside the middle house's door. */
+/** A Damascene jasmine climbing beside the middle house's door: two flowers and a pair of leaves, large enough to read. */
 const jasmine =
-  `<path fill="none" d="M34.4 100C34.8 96.4 33.4 93.6 34.2 90.4C34.7 88.6 34.1 86.8 33.2 85.6" stroke="${ink.stem}" stroke-width="0.5" stroke-linecap="round"/>` +
-  `<path d="M34.3 95.6c-1.4-.2-2.2.5-2.4 1.3 1.2.3 2-.2 2.4-1.3zM34.4 91.2c1.3-.6 2.3-.2 2.6.6-1.1.5-2 .2-2.6-.6zM33.8 87.6c-1.2-.4-2.1.1-2.4.9 1.1.4 2 0 2.4-.9z" fill="${ink.leafDeep}"/>` +
-  [[33.2, 85.4], [35.6, 89.4], [33, 93], [35.4, 97.2]].map(([x, y]) =>
-    `<path d="${starPath(x, y, 0.95, 0.38, 5)}" fill="${ink.jasmine}"/><circle cx="${x}" cy="${y}" r="0.25" fill="${ink.pollen}"/>`).join('');
+  `<path fill="none" d="M34.4 100C34.8 96.4 33.4 93.6 34.2 90.4C34.7 88.6 34.1 86.8 33.2 85.6" stroke="${ink.stem}" stroke-width="0.8" stroke-linecap="round"/>` +
+  `<path d="M34.2 93.4c-2-.5-3.4.4-3.8 1.7 1.8.6 3.2-.1 3.8-1.7zM34.3 93.2c1.9-.9 3.4-.4 3.9.8-1.7.8-3.1.4-3.9-.8z" fill="${ink.leafDeep}"/>` +
+  [[33.2, 85.4], [35.4, 89.6]].map(([x, y]) =>
+    `<path d="${starPath(x, y, 1.8, 0.75, 5)}" fill="${ink.jasmine}"/><circle cx="${x}" cy="${y}" r="0.45" fill="${ink.pollen}"/>`).join('');
 
 // The windows, by house, from the end edge; they light in Arabic reading order (right to left), the balcony door last.
-// The street is drawn from x 3.5 and stands STREET units in from the card's corner, so its rounded corner never crops
-// the leftmost house, its door or the flag; the right house's coping then ends at x 57.5, clear of the title.
 const C_RIGHT = [46.8, 3.8, 70.2, 76.8], C_LEFT = [40.2, 3.8, 70.2, 76.8];
 const B_RIGHT = [31.8, 3.8, 75, 81.4], B_LEFT = [25.4, 3.8, 75, 81.4];
 const BALCONY_DOOR = [12.5, 5.4, 65.4, 75.4];
-const STREET = 6;
 
 // ---- the flag of the Syrian Arab Republic: green, white and black bands of equal height, three red five-pointed stars
 // in the white band at a quarter, a half and three quarters of its width, 3:2. Never mirrored. ----
@@ -108,31 +113,36 @@ const roll = {
 // The wooden balcony of the leftmost house: a railing of thin balusters on a slab.
 const balusters = Array.from({ length: 10 }, (_, i) => `M${f(5.3 + i * 1.6)} 72.3V75.4`).join('');
 const balcony =
-  `<path fill="none" d="${balusters}" stroke="${ink.wood}" stroke-width="0.55"/>` +
+  `<path fill="none" d="${balusters}" stroke="${ink.wood}" stroke-width="0.7"/>` +
   `<rect x="4.2" y="71.5" width="16.6" height="0.8" rx="0.3" fill="${ink.wood}"/>` +
   `<rect x="3.6" y="75.4" width="17.8" height="1.2" rx="0.3" fill="${ink.wood}"/>`;
 
+// The pavement the houses stand on, laid first: dark old basalt with a worn stone kerb, so the houses stay the bright
+// mass; its end runs off the card's rounded corner.
+const pavement =
+  `<rect x="-2" y="96" width="59" height="5" fill="${ink.windowOff}"/>` +
+  `<path fill="none" d="M-2 96.5H57" stroke="${ink.stoneShade}" stroke-width="1"/>` +
+  `<path fill="none" d="${[6, 15, 24, 33, 42, 51].map((x) => `M${x} 97.6V100`).join('')}" stroke="${ink.stoneShade}" stroke-width="0.6" stroke-opacity="0.5"/>`;
+
 export const liberation_day = {
   parts: [
+    { id: 'pavement', svg: pavement, ty: [[0, 4], [0.09, 0, 'out']], opacity: [[0, 0], [0.07, 1, 'out']] },
     {
       id: 'house-right',
-      tx: [[0, STREET]],
       ...rise(0),
-      svg: house(36, 15, 66, 0.2) + ablaq(36, 15, [82.4, 84.8]) + frame(...C_RIGHT) + frame(...C_LEFT) + door(43.5, 5, 89.4),
+      svg: house(36, 15, 66, 0.35) + ablaq(36, 15, [82.4, 84.8]) + frame(...C_RIGHT) + frame(...C_LEFT) + door(43.5, 5, 89.4),
       parts: [lit('window-1', C_RIGHT, 0.28), lit('window-2', C_LEFT, 0.33)],
     },
     {
       id: 'house-middle',
-      tx: [[0, STREET]],
       ...rise(0.05),
-      svg: house(21, 15, 71, 0.45) + ablaq(21, 15, [86.4]) + recess(21, 15, 71) + frame(...B_RIGHT) + frame(...B_LEFT) + door(28.6, 4.6, 91) + jasmine,
+      svg: house(21, 15, 71, 0.55) + ablaq(21, 15, [86.4]) + recess(21, 15, 71) + frame(...B_RIGHT) + frame(...B_LEFT) + door(28.6, 4.6, 91) + jasmine,
       parts: [lit('window-3', B_RIGHT, 0.38), lit('window-4', B_LEFT, 0.43)],
     },
     {
       id: 'house-left',
-      tx: [[0, STREET]],
       ...rise(0.1),
-      svg: house(4, 17, 62) + ablaq(4, 17, [88.6]) + frame(...BALCONY_DOOR) + door(12.5, 5.2, 90.6),
+      svg: house(4, 17, 62, 0.25) + ablaq(4, 17, [88.6]) + frame(...BALCONY_DOOR) + door(12.5, 5.2, 90.6),
       parts: [
         lit('balcony-door', BALCONY_DOOR, 0.5, 8),
         { id: 'balcony', svg: balcony },

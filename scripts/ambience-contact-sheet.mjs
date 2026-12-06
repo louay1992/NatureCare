@@ -5,10 +5,11 @@
 //   at 320 pt with short balances), the occasion's title on its own row at the end (x ≥ 60, y 96–126);
 // - wide (98 pt, tablets and foldables): the title fits on the chips row (y 58–88), so the grid reaches the card's top and
 //   the rank pill (x 16–98, up to x 164 for a long tier) sits right above the art.
-// Each scene shows eight moments of its entrance on the phone card, then its settled frame on both cards. The settled
-// envelope of core.js is drawn (y ≥ 56, or ≥ 46 in the strip x < 14; x ≤ 54 beside the title, x ≤ 58 below y 92) and the drawn art is measured from its
-// pixels: a settled pixel outside the envelope, or a moving one under the rank pill of either card, is reported and
-// its cell outlined in red. For authoring and review only; the apps never load it.
+// Each scene shows eight moments of its entrance on the phone card, then its settled frame on the wide card. The settled
+// envelope of core.js is drawn (y ≥ 56, or ≥ 46 in the strip x < 14; x ≤ 54 beside the title, x ≤ 58 below y 92) and
+// the art is measured from its drawn pixels: a settled pixel outside the envelope is reported and its row outlined in
+// red; a moving one behind the rank pill of either card is reported as a note. For authoring and review only; the apps
+// never load it.
 //   node scripts/ambience-contact-sheet.mjs <out.png> [scene ...] [--evening] [--night] [--theme=nature] [--radius=28]
 //        [--year=2027] [--years=3] [--dir=<scenes>]
 import { pathToFileURL } from 'node:url';
