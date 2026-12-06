@@ -1,5 +1,9 @@
 name: Check marketer app
 # A quick check on every pull request that touches the marketer app. The slow native build runs only on main.
+# Split into independent jobs (owner's decision, 6 December 2026): the static checks, then one job per group of browser
+# journeys, all in parallel. Each job builds what it needs, so «Re-run failed jobs» repeats only the group that failed,
+# in a few minutes, and fail-fast is off so one failure never cancels the other groups. Keep a group under about eight
+# minutes: add a new journey to a short group, or a new group, never to one long job.
 on:
   pull_request:
     paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'app-config.js', 'docs/marketer-audit-*', 'scripts/verify-marketer-design-gate.cjs', 'tests/marketer-design-gate.test.cjs', '.github/workflows/marketer-*.yml', 'packages/naturecare-ui/**']
@@ -9,10 +13,10 @@ concurrency:
   group: marketer-check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  check:
+  static:
+    name: static
     runs-on: ubuntu-24.04
-    # 70: the NatureCare Plus, Plus portal and icon style journeys together run close to 50 minutes.
-    timeout-minutes: 70
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/marketer
@@ -37,103 +41,150 @@ jobs:
       - run: npm test
       - name: The app bundles for Android
         run: npm run export:android
+  journeys:
+    name: journeys (${{ matrix.group }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: sign-in
+            title: 'Sign-in, catalogue, cart, one single send and orders at 390 and 360'
+            runs: |
+              # Sign-in
+              TRACKING_JOURNEY=1 node tests/e2e/web-journey.cjs dist out/shots/phone-390
+              # Verify phone widths, landscape and reduced motion after the modal transition
+              TRACKING_JOURNEY=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/phone-360
+          - group: widths
+            title: 'Phone widths 375 and 430 after the modal transition'
+            runs: |
+              # Verify phone widths, landscape and reduced motion after the modal transition
+              TRACKING_JOURNEY=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/phone-375
+              TRACKING_JOURNEY=1 VIEWPORT_WIDTH=430 VIEWPORT_HEIGHT=932 node tests/e2e/web-journey.cjs dist out/shots/phone-430
+          - group: landscape
+            title: 'Landscape, fold and reduced motion after the modal transition'
+            runs: |
+              # Verify phone widths, landscape and reduced motion after the modal transition
+              TRACKING_JOURNEY=1 REDUCED_MOTION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/landscape
+              TRACKING_JOURNEY=1 VIEWPORT_WIDTH=768 VIEWPORT_HEIGHT=1024 node tests/e2e/web-journey.cjs dist out/shots/fold-portrait
+              TRACKING_JOURNEY=1 REDUCED_MOTION=1 VIEWPORT_WIDTH=1024 VIEWPORT_HEIGHT=768 node tests/e2e/web-journey.cjs dist out/shots/fold-landscape
+          - group: orders
+            title: 'Orders: December 1 contracts, December 2 batch, stock holds'
+            runs: |
+              # December 1 order contracts and interrupted modal acceptance
+              REVIEW_ORDERS=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-orders
+              REVIEW_ORDERS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-orders-night
+              REVIEW_UI=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-ui
+              REVIEW_UI=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/review-ui-night
+              # December 2 marketer batch (badges, edit and cancel, appearance changes bar, offline queue)
+              REVIEW_CHANGES=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-changes
+              REVIEW_CHANGES=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-changes-night
+              # Stock holds (shortage message, wait, alternatives gallery, the tag on the order)
+              REVIEW_STOCK=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-stock
+              REVIEW_STOCK=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-stock-night
+          - group: returns-payment
+            title: 'Partial returns, door delivery and Sham Cash payments'
+            runs: |
+              # Partial returns (list tag, kept and returned pieces, receipts, profit after returns, timeline, hidden amounts)
+              REVIEW_RETURNS=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-returns
+              REVIEW_RETURNS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=690 node tests/e2e/web-journey.cjs dist out/shots/review-returns-night
+              # Door delivery and Sham Cash payments (delivery choice, address, each method, prepaid code and share, tags)
+              REVIEW_PAYMENT=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-payment
+              REVIEW_PAYMENT=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-payment-night
+          - group: place-rank
+            title: 'Place sheet and living rank badge'
+            runs: |
+              # Place sheet (a new order starts empty, search over every area, governorates, the planted pin, suggestions; the worst case and an empty catalogue)
+              REVIEW_PLACE=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-place
+              REVIEW_PLACE=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-place-night
+              PLACE_DATA=worst REVIEW_PLACE=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-place-worst
+              PLACE_DATA=worst REVIEW_PLACE=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/review-place-worst-landscape
+              PLACE_DATA=empty REVIEW_PLACE=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-place-empty
+              # Living rank badge (one play per session and place, the upgrade once and only on screen, stable layout, long name, large text)
+              REVIEW_RANK=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-rank
+              REVIEW_RANK=1 RANK_LONG_NAME=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-rank-night
+          - group: celebration-plus
+            title: 'Level celebration and NatureCare Plus'
+            runs: |
+              # Level celebration (bloom then popup, plant replay, share card, once only, push links)
+              REVIEW_CELEBRATION=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=800 node tests/e2e/web-journey.cjs dist out/shots/review-celebration
+              REVIEW_CELEBRATION=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-celebration-night
+              REVIEW_CELEBRATION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/review-celebration-landscape
+              # NatureCare Plus (entries, three tabs, rewards sections, sheets and back, intro pages, celebration once, remembered place, hidden amounts, failure)
+              REVIEW_PLUS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-plus
+              REVIEW_PLUS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-plus-night
+          - group: portal-goals
+            title: 'Plus portal, my goals and team challenges'
+            runs: |
+              # Plus portal (one-line intro, a scene and back to its place, long-press drag kept per account, a throw home again and a catch, tap opens Plus, its preferences, hidden under overlays)
+              REVIEW_PORTAL=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-portal
+              REVIEW_PORTAL=1 DESIGN_THEME=night VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-portal-320
+              REVIEW_PORTAL=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-portal-night
+              # My goals (off by default, first goal, confirmed apart from expected, next step, details, arrival once, stale copy, failure)
+              REVIEW_GOALS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-goals
+              REVIEW_GOALS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-goals-night
+              # Team challenges (invitation and countdown, joining, shared track and estimated share, results and receipt, the supervisor from draft to announcement)
+              REVIEW_CHALLENGES=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-challenges
+              REVIEW_CHALLENGES=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-challenges-night
+          - group: icons
+            title: 'Icon style and icon style on the account'
+            runs: |
+              # Icon style (classic unchanged, preference journey, animated gear, bell and bag states, reduced motion, hidden amounts)
+              REVIEW_ICONS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-icons
+              REVIEW_ICONS=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-icons-night
+              # Icon style, account (classic unchanged, honest refresh and lock, hidden amounts pixel proof, reduced motion, long name at 320)
+              REVIEW_ICONS_ACCOUNT=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-icons-account
+              REVIEW_ICONS_ACCOUNT=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-icons-account-night
+              REVIEW_ICONS_ACCOUNT=1 ACCOUNT_LAYOUT=1 DESIGN_TEXT_SIZE=larger DESIGN_THEME=night VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-icons-account-layout
+          - group: products
+            title: 'The products entry across sizes'
+            runs: |
+              # The products entry (bar, search, banner, circles, two-column cards, add with flight, states) across sizes
+              REVIEW_PRODUCTS_HOME=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/products-home
+              REVIEW_PRODUCTS_HOME=1 DESIGN_THEME=night VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/products-home-night
+              REVIEW_PRODUCTS_HOME=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/products-home-larger
+              REVIEW_PRODUCTS_HOME=1 DESIGN_TEXT_SIZE=larger VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/products-home-320
+              REVIEW_PRODUCTS_HOME=1 VIEWPORT_WIDTH=673 VIEWPORT_HEIGHT=841 node tests/e2e/web-journey.cjs dist out/shots/products-home-fold
+              REVIEW_PRODUCTS_HOME=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/products-home-landscape
+              PRODUCTS_HOME_STATE=empty REVIEW_PRODUCTS_HOME=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/products-home-empty
+          - group: icons-products
+            title: 'Icon style on products, with the preview tools'
+            runs: |
+              # Icon style, products (classic unchanged with the preview tools, tab ink, heart after the save, quick add, placeholders, reduced motion)
+              URL=$(node -p 'require("../../config/shared-preview.public.json").supabaseUrl')
+              KEY=$(node -p 'require("../../config/shared-preview.public.json").supabaseAnonKey')
+              EXPO_PUBLIC_MARKETER_PREVIEW=1 EXPO_PUBLIC_SUPABASE_URL=$URL EXPO_PUBLIC_SUPABASE_KEY=$KEY npx expo export --platform web --output-dir dist-preview
+              TEST_SERVER_URL=$URL REVIEW_ICONS_PRODUCTS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist-preview out/shots/review-icons-products
+              TEST_SERVER_URL=$URL REVIEW_ICONS_PRODUCTS=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist-preview out/shots/review-icons-products-night
+    defaults:
+      run:
+        working-directory: apps/marketer
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/marketer/package-lock.json
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Sign-in, catalogue, cart, one single send and orders in a browser (fake server)
-        run: |
-          npm run export:web
-          TRACKING_JOURNEY=1 node tests/e2e/web-journey.cjs dist out/shots/phone-390
-      - name: Verify phone widths, landscape and reduced motion after the modal transition
-        run: |
-          TRACKING_JOURNEY=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/phone-360
-          TRACKING_JOURNEY=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/phone-375
-          TRACKING_JOURNEY=1 VIEWPORT_WIDTH=430 VIEWPORT_HEIGHT=932 node tests/e2e/web-journey.cjs dist out/shots/phone-430
-          TRACKING_JOURNEY=1 REDUCED_MOTION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/landscape
-          TRACKING_JOURNEY=1 VIEWPORT_WIDTH=768 VIEWPORT_HEIGHT=1024 node tests/e2e/web-journey.cjs dist out/shots/fold-portrait
-          TRACKING_JOURNEY=1 REDUCED_MOTION=1 VIEWPORT_WIDTH=1024 VIEWPORT_HEIGHT=768 node tests/e2e/web-journey.cjs dist out/shots/fold-landscape
-      - name: December 1 order contracts and interrupted modal acceptance
-        run: |
-          REVIEW_ORDERS=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-orders
-          REVIEW_ORDERS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-orders-night
-          REVIEW_UI=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-ui
-          REVIEW_UI=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/review-ui-night
-      - name: December 2 marketer batch (badges, edit and cancel, appearance changes bar, offline queue)
-        run: |
-          REVIEW_CHANGES=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-changes
-          REVIEW_CHANGES=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-changes-night
-      - name: Stock holds (shortage message, wait, alternatives gallery, the tag on the order)
-        run: |
-          REVIEW_STOCK=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-stock
-          REVIEW_STOCK=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-stock-night
-      - name: Partial returns (list tag, kept and returned pieces, receipts, profit after returns, timeline, hidden amounts)
-        run: |
-          REVIEW_RETURNS=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-returns
-          REVIEW_RETURNS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=690 node tests/e2e/web-journey.cjs dist out/shots/review-returns-night
-      - name: Door delivery and Sham Cash payments (delivery choice, address, each method, prepaid code and share, tags)
-        run: |
-          REVIEW_PAYMENT=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-payment
-          REVIEW_PAYMENT=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-payment-night
-      - name: Place sheet (a new order starts empty, search over every area, governorates, the planted pin, suggestions; the worst case and an empty catalogue)
-        run: |
-          REVIEW_PLACE=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-place
-          REVIEW_PLACE=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-place-night
-          PLACE_DATA=worst REVIEW_PLACE=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-place-worst
-          PLACE_DATA=worst REVIEW_PLACE=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/review-place-worst-landscape
-          PLACE_DATA=empty REVIEW_PLACE=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-place-empty
-      - name: Level celebration (bloom then popup, plant replay, share card, once only, push links)
-        run: |
-          REVIEW_CELEBRATION=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=800 node tests/e2e/web-journey.cjs dist out/shots/review-celebration
-          REVIEW_CELEBRATION=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-celebration-night
-          REVIEW_CELEBRATION=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/review-celebration-landscape
-      - name: Living rank badge (one play per session and place, the upgrade once and only on screen, stable layout, long name, large text)
-        run: |
-          REVIEW_RANK=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-rank
-          REVIEW_RANK=1 RANK_LONG_NAME=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-rank-night
-      - name: NatureCare Plus (entries, three tabs, rewards sections, sheets and back, intro pages, celebration once, remembered place, hidden amounts, failure)
-        run: |
-          REVIEW_PLUS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-plus
-          REVIEW_PLUS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-plus-night
-      - name: Plus portal (one-line intro, a scene and back to its place, long-press drag kept per account, a throw home again and a catch, tap opens Plus, its preferences, hidden under overlays)
-        run: |
-          REVIEW_PORTAL=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-portal
-          REVIEW_PORTAL=1 DESIGN_THEME=night VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-portal-320
-          REVIEW_PORTAL=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-portal-night
-      - name: My goals (off by default, first goal, confirmed apart from expected, next step, details, arrival once, stale copy, failure)
-        run: |
-          REVIEW_GOALS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-goals
-          REVIEW_GOALS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-goals-night
-      - name: Team challenges (invitation and countdown, joining, shared track and estimated share, results and receipt, the supervisor from draft to announcement)
-        run: |
-          REVIEW_CHALLENGES=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-challenges
-          REVIEW_CHALLENGES=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-challenges-night
-      - name: Icon style (classic unchanged, preference journey, animated gear, bell and bag states, reduced motion, hidden amounts)
-        run: |
-          REVIEW_ICONS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-icons
-          REVIEW_ICONS=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-icons-night
-      - name: Icon style, account (classic unchanged, honest refresh and lock, hidden amounts pixel proof, reduced motion, long name at 320)
-        run: |
-          REVIEW_ICONS_ACCOUNT=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-icons-account
-          REVIEW_ICONS_ACCOUNT=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-icons-account-night
-          REVIEW_ICONS_ACCOUNT=1 ACCOUNT_LAYOUT=1 DESIGN_TEXT_SIZE=larger DESIGN_THEME=night VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-icons-account-layout
-      - name: The products entry (bar, search, banner, circles, two-column cards, add with flight, states) across sizes
-        run: |
-          REVIEW_PRODUCTS_HOME=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/products-home
-          REVIEW_PRODUCTS_HOME=1 DESIGN_THEME=night VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/products-home-night
-          REVIEW_PRODUCTS_HOME=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/products-home-larger
-          REVIEW_PRODUCTS_HOME=1 DESIGN_TEXT_SIZE=larger VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/products-home-320
-          REVIEW_PRODUCTS_HOME=1 VIEWPORT_WIDTH=673 VIEWPORT_HEIGHT=841 node tests/e2e/web-journey.cjs dist out/shots/products-home-fold
-          REVIEW_PRODUCTS_HOME=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/products-home-landscape
-          PRODUCTS_HOME_STATE=empty REVIEW_PRODUCTS_HOME=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/products-home-empty
-      # A preview export (the shared preview's public address and key, answered by the fake server) adds the preview tools.
-      - name: Icon style, products (classic unchanged with the preview tools, tab ink, heart after the save, quick add, placeholders, reduced motion)
-        run: |
-          URL=$(node -p 'require("../../config/shared-preview.public.json").supabaseUrl')
-          KEY=$(node -p 'require("../../config/shared-preview.public.json").supabaseAnonKey')
-          EXPO_PUBLIC_MARKETER_PREVIEW=1 EXPO_PUBLIC_SUPABASE_URL=$URL EXPO_PUBLIC_SUPABASE_KEY=$KEY npx expo export --platform web --output-dir dist-preview
-          TEST_SERVER_URL=$URL REVIEW_ICONS_PRODUCTS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist-preview out/shots/review-icons-products
-          TEST_SERVER_URL=$URL REVIEW_ICONS_PRODUCTS=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist-preview out/shots/review-icons-products-night
+      # The icon style group on products exports its own preview build instead.
+      - name: Export the web app
+        if: matrix.group != 'icons-products'
+        run: npm run export:web
+      - name: ${{ matrix.title }}
+        run: ${{ matrix.runs }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: marketer-screens
+          name: marketer-screens-${{ matrix.group }}
           path: apps/marketer/out/shots
           retention-days: 7
+          if-no-files-found: ignore
