@@ -2,6 +2,7 @@
 // person. Built for tens of thousands of marketers: the console holds one page of rows at a time, never everyone.
 import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
+import {permissionLabel,permissionsEditor} from './console-permissions.js';
 
 export const USER_KINDS=[['captain','كباتن التوصيل'],['marketer','المسوّقات'],['supervisor','المشرفات'],['manager','مديرات المبيعات'],['deputy','نائبات مديرة المبيعات'],['training','حسابات التدريب']];
 export const PAGE_SIZE=50;
@@ -54,16 +55,17 @@ function adminAccounts(u){
  return `<div class="admin-account-list">${rows.map(a=>{
   const permissions=ADMIN_SCOPES.filter(([id])=>a.permissions?.includes(id)).map(([,label])=>label);
   const status=ADMIN_STATUSES[a.status]||ADMIN_STATUSES.pending;
-  return `<article class="list-row admin-account-row"><div><h3>${E(a.name||'حساب إداري')}</h3><bdi>${E(a.email)}</bdi><p>${E(a.role==='full'?'إدارة كاملة':permissions.join(' · ')||'صلاحيات مخصّصة')}</p></div>${badge(...status)}</article>`;
+  const access=a.role==='full'?'قراءة وتعديل لكل القوائم':permissionLabel(a.permissions)||permissions.join(' · ')||'صلاحيات مخصّصة';
+  return `<article class="list-row admin-account-row"><div><h3>${E(a.name||'حساب إداري')}</h3><bdi>${E(a.email)}</bdi><p>${E(access)}</p></div><div class="admin-account-actions">${badge(...status)}${a.status!=='deleting'?button('تعديل الصلاحيات','users-edit-access',a.email,'secondary','pencil-simple'):''}</div></article>`;
  }).join('')}</div>`;
 }
 
 // One invite sheet for both kinds the owner sends: a console user, or a representative of an ads funding agency. The
 // agency fields live in their own disabled fieldset until chosen, so the hidden kind never reaches the form's data.
-export function adminInviteForm(){
+export function adminInviteForm(account=null){
  return `<form id="admin-invite-form" class="admin-invite-form">
   <div class="sheet-body">
-   <div class="invite-kind" role="radiogroup" aria-label="نوع الدعوة">
+   ${account?`<p class="admin-access-email"><bdi>${E(account.email)}</bdi></p>`:`<div class="invite-kind" role="radiogroup" aria-label="نوع الدعوة">
     <label class="invite-kind-option"><input type="radio" name="invite_kind" value="admin" checked><span><strong>مستخدم للوحة</strong><small>صلاحيات إدارية تختارها</small></span></label>
     <label class="invite-kind-option"><input type="radio" name="invite_kind" value="partner"><span><strong>وسيط تمويل إعلاني</strong><small>مساحة ربط الحسابات الإعلانية لجهته فقط</small></span></label>
    </div>
@@ -72,15 +74,12 @@ export function adminInviteForm(){
    <div class="form-grid">
     <label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" maxlength="254" dir="ltr" inputmode="email" autocomplete="off" required></label>
     <label class="field"><span>الاسم (اختياري)</span><input name="name" maxlength="100" autocomplete="off"></label>
-   </div>
-   <fieldset class="admin-invite-scopes" aria-describedby="admin-invite-scope-help">
-    <legend>الصلاحيات</legend><p id="admin-invite-scope-help">اختر صلاحية واحدة على الأقل.</p>
-    ${ADMIN_SCOPES.map(([id,label,description])=>`<label class="admin-invite-option"><input type="checkbox" name="permissions" value="${id}"><span><strong>${E(label)}</strong><small>${E(description)}</small></span></label>`).join('')}
-   </fieldset>
-   </fieldset>
+   </div>`}
+   ${permissionsEditor(account)}
+   ${account?'':'</fieldset>'}
    <p class="form-error admin-invite-error" role="alert" tabindex="-1"></p>
   </div>
-  <div class="sheet-footer">${button('إلغاء','close','','secondary')}<button class="button primary" type="submit">${icon('plus')}<span>إرسال الدعوة</span></button></div>
+  <div class="sheet-footer">${button('إلغاء','close','','secondary')}<button class="button primary" type="submit">${icon(account?'check':'plus')}<span>${account?'حفظ الصلاحيات':'إرسال الدعوة'}</span></button></div>
  </form>`;
 }
 
