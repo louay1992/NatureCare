@@ -17,7 +17,7 @@ const frameTransition = LinearTransition.duration(200).easing(EASE_IN_OUT).reduc
 
 type BrandOptions = BrandIconProps extends infer P ? P extends unknown ? Omit<P, "classic" | "pressed"> : never : never;
 
-export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual, brand }: {
+export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual, brand, ref }: {
   icon: LucideIcon;
   label: string;
   onPress: () => void;
@@ -29,12 +29,15 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
   visual?: React.ReactNode | ((state: { pressed: boolean; ink: string }) => React.ReactNode);
   /** The icon in both styles (BrandIcon): «كلاسيكي» keeps exactly the lucide icon below; «متحرّك وتفاعلي» draws the family's. */
   brand?: BrandOptions;
+  /** The button itself, for a screen that hands the focus back to it (the bell, when the centre it opened closes). */
+  ref?: React.Ref<React.ComponentRef<typeof Pressable>>;
 }) {
   const color = usePalette();
   const styles = useStyles();
   const ink = dark ? color.onHero : selected ? color.brand : color.ink;
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected, disabled }}

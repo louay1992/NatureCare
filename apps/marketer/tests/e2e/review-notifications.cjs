@@ -152,6 +152,8 @@ async function runNotificationsReview({ page, shot, out, fixture }) {
     await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
   }
   const bell = () => page.getByRole("button", { name: /^الإشعارات/ }).first();
+  const bellFocused = (why) => page.waitForFunction(() => /^الإشعارات/.test(document.activeElement?.getAttribute("aria-label") || ""), null, { timeout: 3000 })
+    .catch(async () => assert.fail(`${why} (focus is on: ${await page.evaluate(() => document.activeElement?.getAttribute("aria-label") || document.activeElement?.tagName)})`));
 
   // 1. Opening: the content never shows outside the surface growing out of the bell. The inbox answers slowly (2.5s),
   // so the rows already loaded for the bell stay while the refresh runs.
@@ -299,6 +301,8 @@ async function runNotificationsReview({ page, shot, out, fixture }) {
   fixture.markUnread("n-delivered-22", "n-return-20", "n-paid-11");
   await page.getByRole("button", { name: "إغلاق مركز الإشعارات", exact: true }).click();
   await heading("الإشعارات").waitFor({ state: "hidden" });
+  // Closing hands focus back to the bell that opened the centre, also after notices were opened and Back drew a new bell.
+  await bellFocused("closing after opening notices returns focus to the bell");
   await bell().click();
   await heading("الإشعارات").waitFor();
   await page.getByText("3 غير مقروء", { exact: true }).waitFor();
@@ -366,8 +370,11 @@ async function runNotificationsReview({ page, shot, out, fixture }) {
   await pause(400);
   assert.equal(await page.getByTestId("notice-surface").count(), 1, "one surface after quick close and reopen");
   mark("quick close and reopen leave one surface");
-  await page.getByRole("button", { name: "إغلاق مركز الإشعارات", exact: true }).click();
+  // The keyboard way out: Escape closes the centre and the bell has focus again.
+  await page.keyboard.press("Escape");
   await heading("الإشعارات").waitFor({ state: "hidden" });
+  await bellFocused("Escape closes the centre and returns focus to the bell");
+  mark("closing returns focus to the bell (close button and Escape)");
   save();
   return report;
 }

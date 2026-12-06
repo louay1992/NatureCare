@@ -1,11 +1,12 @@
 import React, { useEffect, useRef } from "react";
-import { AppState, Keyboard, Platform, StyleSheet, View } from "react-native";
+import { AppState, Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Bell } from "lucide-react-native";
 import Animated, { ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
 import { timing } from "../../design/motion";
 import { usePalette } from "../../design/Theme";
 import { useFeedback } from "../../design/Feedback";
+import { moveFocus } from "../../design/moveFocus";
 import { Txt } from "../../design/kit";
 import { IconButton } from "./controls";
 import type { Notice } from "./activity";
@@ -19,10 +20,29 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
  *  stands in for the phone's notification state, which the browser does not have. */
 export const SIMULATED_PUSH_STATUS = "naturecare:push-status";
 
-/** The header bell. «كلاسيكي» is the drawn bell as it was; «متحرّك وتفاعلي» is the family's bell (BellIcon). */
-export function NotificationBell(props: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; visit?: string; delay?: number }) {
+/** The header bell. «كلاسيكي» is the drawn bell as it was; «متحرّك وتفاعلي» is the family's bell (BellIcon).
+ *  `expanded`: the centre it opens is on screen; when it closes back to this screen the bell takes the focus again. */
+export function NotificationBell(props: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; visit?: string; delay?: number; expanded?: boolean }) {
   const style = useIconStyle();
-  return style === "animated" ? <AnimatedBell {...props} /> : <ClassicBell notices={props.notices} unread={props.unread} open={props.open} />;
+  return style === "animated" ? <AnimatedBell {...props} />
+    : <ClassicBell notices={props.notices} unread={props.unread} open={props.open} expanded={props.expanded} />;
+}
+
+/** The centre closed back to the screen of the bell that opened it: the keyboard focus (web) or TalkBack's (phone)
+ *  returns to the bell, also when Back from a notice drew this bell anew. A notice opened from the centre unmounts the
+ *  bell with it, so it never takes the focus from the screen she opened. */
+function useFocusOnClose(expanded: boolean | undefined) {
+  const button = useRef<React.ComponentRef<typeof Pressable>>(null);
+  const was = useRef(expanded);
+  useEffect(() => {
+    const closed = !!was.current && !expanded;
+    was.current = expanded;
+    if (!closed) return;
+    // After the centre's window has gone: the phone's dialog closes on its own frame, so TalkBack waits a moment.
+    const timer = setTimeout(() => moveFocus(button.current), Platform.OS === "web" ? 0 : 300);
+    return () => clearTimeout(timer);
+  }, [expanded]);
+  return button;
 }
 
 /** The phone's notification state for the bell: read when it appears and whenever the app comes back to the front. */
@@ -48,8 +68,9 @@ function useBellMode(): BellMode {
   return bellMode(status);
 }
 
-function AnimatedBell({ notices, unread, open, visit, delay = 0 }: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; visit?: string; delay?: number }) {
+function AnimatedBell({ notices, unread, open, visit, delay = 0, expanded }: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; visit?: string; delay?: number; expanded?: boolean }) {
   const color = usePalette();
+  const button = useFocusOnClose(expanded);
   const feedback = useFeedback();
   const anchor = useRef<React.ComponentRef<typeof View>>(null);
   const mode = useBellMode();
@@ -65,15 +86,16 @@ function AnimatedBell({ notices, unread, open, visit, delay = 0 }: { notices?: N
     anchor.current?.measureInWindow((x, y, width, height) => open({ x, y, width, height }));
   }
   return <View ref={anchor} collapsable={false}>
-    <IconButton icon={Bell} label={bellLabel(unread, mode)} onPress={expand}
+    <IconButton ref={button} icon={Bell} label={bellLabel(unread, mode)} onPress={expand}
       visual={({ pressed }) => <BellGlyph state={bell.state} pressed={pressed} color={color.brand} halo={color.surface} delay={delay} size={24} testID="brand-icon-bell" />} />
     <IconBadge count={unread} tone="danger" beat={beat} entrance={motion === "ring" ? { seq, delay: delay + 120 } : undefined}
       style={styles.badge} testID="brand-badge-bell" />
   </View>;
 }
 
-function ClassicBell({ notices, unread, open }: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void }) {
+function ClassicBell({ notices, unread, open, expanded }: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; expanded?: boolean }) {
   const color = usePalette();
+  const button = useFocusOnClose(expanded);
   const feedback = useFeedback();
   const anchor = useRef<React.ComponentRef<typeof View>>(null);
   const seen = useRef<Set<string> | undefined>(undefined);
@@ -100,7 +122,7 @@ function ClassicBell({ notices, unread, open }: { notices?: Notice[]; unread: nu
     anchor.current?.measureInWindow((x, y, width, height) => open({ x, y, width, height }));
   }
   return <View ref={anchor} collapsable={false}>
-    <IconButton icon={Bell} label={unread ? `الإشعارات، ${unread} غير مقروء` : "الإشعارات"} onPress={expand}
+    <IconButton ref={button} icon={Bell} label={unread ? `الإشعارات، ${unread} غير مقروء` : "الإشعارات"} onPress={expand}
       visual={<Animated.View pointerEvents="none" accessible={false} style={motion}>
         <Svg width={27} height={27} viewBox="0 0 40 40" fill="none">
           <AnimatedPath animatedProps={outline} strokeDasharray={92} d="M10 18a10 10 0 0120 0v7l4 5H6l4-5z" stroke={color.brand} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" fill={color.brandSoft} />

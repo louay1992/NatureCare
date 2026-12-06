@@ -1,6 +1,6 @@
 import { damascusDay } from "../storefront/calendar";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, findNodeHandle, Platform, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { Bell, CalendarClock, ChevronDown, ChevronLeft, CircleCheck, Link2, Megaphone, PackageCheck, ReceiptText, Tag, Undo2, Wallet, X, type LucideIcon } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { FlashList, type ViewToken } from "@shopify/flash-list";
@@ -9,6 +9,7 @@ import { Banner, Button, Card, Empty, Txt } from "../../design/kit";
 import { BrandLoading } from "../../design/BrandLoading";
 import { useFeedback } from "../../design/Feedback";
 import { ValuePulse } from "../../design/ValuePulse";
+import { moveFocus } from "../../design/moveFocus";
 import { useReducedMotionSetting } from "../../design/motion";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
@@ -264,11 +265,7 @@ function NoticeRow({ notice, hidden, ads, busy, first, last, focus, onFocused, e
   useEffect(() => {
     if (!focus) return;
     // TalkBack and VoiceOver land on the row she came back to; in a browser the row takes the keyboard focus.
-    if (Platform.OS === "web") (node.current as unknown as { focus?: (options?: { preventScroll?: boolean }) => void } | null)?.focus?.({ preventScroll: true });
-    else {
-      const handle = findNodeHandle(node.current);
-      if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
-    }
+    moveFocus(node.current);
     onFocused();
   }, [focus, onFocused]);
   // TalkBack reads the row as one: its state, the event, what it says (amounts hidden as on screen), the time, the action.
