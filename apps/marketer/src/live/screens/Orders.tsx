@@ -7,6 +7,7 @@ import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Card, Chip, Empty, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
+import { useFeedback } from "../../design/Feedback";
 import { formatDate, formatDay, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { orderProfit, orderStatusLabel, type Order, type OrderEvent } from "../model";
 import { service } from "../api";
@@ -19,6 +20,7 @@ import { DateField } from "../storefront/DateField";
 import { SearchSelect } from "../storefront/SearchSelect";
 import { recentDays } from "../storefront/calendar";
 import { RtlRail } from "../storefront/RtlRail";
+import { tabular } from "../storefront/ClubParts";
 import { ShippingBadge, ShippingBlock, ShippingLine, ShippingOutcome } from "../storefront/ShippingParts";
 import { isShippingOutcome, shippingEventLabel, shippingOutcomeText, shippingStageLabel, type ShippingOrder } from "../storefront/shipping";
 import { OrderFollowupView, OrderRevisionsView, useOrderFollowup } from "../storefront/OrderReviewPanel";
@@ -156,6 +158,8 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
     stock: filtered.filter((o) => holds[o.id]).length }) as Record<string, number>, [filtered, holds]);
   const list = useMemo(() => inGroup(filtered, group, holds), [filtered, group, holds]);
   const chips = useMemo(() => activeOrderFilters(filters, regions), [filters, regions]);
+  // Removing a filter answers with the selection tick (when «الاهتزاز عند التفاعل» is on), like choosing an option.
+  const tick = useFeedback();
   // What the sheet's button will show: the draft over the same search and status (none while the dates are invalid).
   const draftCount = useMemo(() => {
     if (!draft) return undefined;
@@ -201,10 +205,10 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
                 accessibilityState={{ selected: key === group }} onPress={() => setGroup(key)}
                 style={[orderStyles.filter, key === group && orderStyles.selected]}>
                 {Icon && <Icon size={15} color={key === group ? color.onBrand : color.brand} />}
-                <Txt kind="small" tone={key === group ? "onBrand" : "brand"} style={key === group && orderStyles.bold}>{title} {counts[key]}</Txt>
+                <Txt kind="small" tone={key === group ? "onBrand" : "brand"} style={[tabular, key === group && orderStyles.bold]}>{title} {counts[key]}</Txt>
               </Pressable>
-              {index === 0 && <RailFilters chips={chips} removeChip={(chip) => setFilters((current) => clearOrderFilter(current, chip as "area" | "dates"))}
-                clearChips={() => setFilters((current) => clearOrderFilter(current, "all"))} />}
+              {index === 0 && <RailFilters chips={chips} removeChip={(chip) => { tick(); setFilters((current) => clearOrderFilter(current, chip as "area" | "dates")); }}
+                clearChips={() => { tick(); setFilters((current) => clearOrderFilter(current, "all")); }} />}
             </React.Fragment>
           ))}
         </RtlRail>
