@@ -147,6 +147,80 @@ window.supabase={createClient:()=>({
       await context.close();
     }
 
+    // 2) Read only: the preview and the simulation stay, saving goes.
+    {
+      const { context, page } = await session({ width: 1440, height: 900 });
+      await page.evaluate(() => { window.canEdit = false; });
+      await openStudio(page);
+      const s = studio(page);
+      await s.locator('.amb-detail').waitFor();
+      await s.getByText('تحتاج صلاحية تعديل الكتالوج').first().waitFor();
+      for (const action of ['draft', 'schedule', 'activate', 'stop', 'discard']) assert.equal(await s.locator(`.amb-actions [data-amb="${action}"]`).count(), 0, action);
+      assert.ok(await s.locator('[data-amb="pause"]').isDisabled());
+      assert.ok(await s.locator('.amb-actions [data-amb="preview"]').isVisible());
+      await wait(400);
+      await shot(page, 'desktop-1440-readonly');
+      await context.close();
+    }
+
+    // 3) Phones: the library first, the scene full screen with its actions at the bottom, back to the same place.
+    for (const [width, height] of [[320, 640], [390, 844]]) {
+      const { context, page } = await session({ width, height, mobile: true });
+      await openStudio(page);
+      const s = studio(page);
+      assert.equal(await s.locator('.amb-detail').count(), 0, 'the phone starts on the library');
+      const overflow = await page.evaluate(() => document.querySelector('#sheet').scrollWidth - document.querySelector('#sheet').clientWidth);
+      assert.ok(overflow <= 1, 'no sideways overflow at ' + width);
+      await wait(300);
+      await shot(page, `phone-${width}-library`);
+      const list = s.locator('[data-amb-scroll="library"]');
+      await scene(page, 'christmas').scrollIntoViewIfNeeded();
+      const top = await list.evaluate((el) => el.scrollTop);
+      await scene(page, 'christmas').click();
+      await s.locator('.amb-detail[data-scene="christmas"]').waitFor();
+      await page.waitForFunction(() => !document.querySelector('.amb-studio').dataset.motion);
+      assert.equal(await s.getAttribute('data-view'), 'detail');
+      const box = await s.locator('.amb-detail').boundingBox();
+      assert.ok(box.width >= width - 1 && box.x <= 1, 'the scene fills the screen');
+      const bar = await s.locator('.amb-actions').boundingBox();
+      assert.ok(bar.y + bar.height <= height + 1 && bar.y > height * 0.5, 'actions at the bottom');
+      const cardBox = await card(page).boundingBox();
+      assert.ok(cardBox.x >= 0 && cardBox.x + cardBox.width <= width + 0.5, 'the card fits');
+      await wait(2800);
+      await shot(page, `phone-${width}-christmas`);
+      await s.locator('[data-amb="sim"][data-key="theme"][data-value="night"]').click();
+      await wait(200);
+      await shot(page, `phone-${width}-christmas-night`);
+      await s.locator('[data-amb-scroll="detail"]').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      await wait(200);
+      await shot(page, `phone-${width}-christmas-schedule`);
+      await s.locator('[data-amb-field="title"]').focus();
+      assert.ok(await s.locator('[data-amb-field="title"]').isVisible() && await s.locator('.amb-actions [data-amb="schedule"]').isVisible());
+      await page.goBack();
+      await page.waitForFunction(() => document.querySelector('.amb-studio')?.dataset.view === 'library');
+      assert.ok(await page.locator('#sheet').evaluate((d) => d.open), 'back returns to the library, not out of the sheet');
+      assert.equal(Math.round(await list.evaluate((el) => el.scrollTop)), Math.round(top), 'the library kept its place');
+      await page.waitForFunction(() => document.activeElement?.dataset?.scene === 'christmas');
+      await scene(page, 'snow').click();
+      await s.locator('.amb-detail[data-scene="snow"] [data-amb="intensity"]').first().waitFor();
+      await wait(500);
+      await shot(page, `phone-${width}-snow`);
+      await s.locator('[data-amb="back"]').click();
+      await page.waitForFunction(() => document.querySelector('.amb-studio')?.dataset.view === 'library');
+      await context.close();
+    }
+
+    // 4) The system's reduced motion: the scene shows settled, nothing moves.
+    {
+      const { context, page } = await session({ width: 390, height: 844, mobile: true, reduced: true });
+      await openStudio(page);
+      await scene(page, 'christmas').click();
+      await studio(page).locator('.amb-detail .amb-card .amb-part').first().waitFor({ state: 'attached' });
+      assert.equal(await running(page), 0, 'nothing moves with reduced motion');
+      assert.ok(await studio(page).locator('[data-amb-sim="reduced"]').isChecked());
+      await context.close();
+    }
+
     assert.equal(errors.length, 0, 'no page errors: ' + errors.join('; '));
     console.log(`Seasonal ambience console passed (screenshots in ${shots}).`);
   } finally {
