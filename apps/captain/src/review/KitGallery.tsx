@@ -2,7 +2,7 @@
 // EXPO_PUBLIC_KIT_GALLERY=1 (index.ts); Metro replaces it with an empty module in every other bundle.
 import React, { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { AnimatedLogo, CategoryCircles, ChangeRow, ChangesBar, ChoiceCards, DuplicateMark, PromoBanner, MeaningBadge, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
+import { AnimatedLogo, CategoryCircles, ChangeRow, ChangesBar, ChoiceCards, DuplicateMark, PromoBanner, MeaningBadge, TrustedMark, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
   type DraftField, type TransitionKind, type UITheme } from "@naturecare/ui";
 import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -72,7 +72,7 @@ function Gallery() {
         <MeaningBadge label="ملغى" meaning="problem" icon />
         <MeaningBadge label="قيد التوصيل" meaning="info" icon />
       </View>
-      {title("الطلب المكرر")}
+      {title("الطلب المكرر والزبون الموثوق")}
       <View style={{ gap: 10 }}>
         <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
           <DuplicateMark key={"d1" + dupKey} orders={[202]} testID="kit-duplicate-chip" />
@@ -81,6 +81,10 @@ function Gallery() {
         </View>
         <DuplicateMark key={"d4" + dupKey} variant="notice" orders={[202, 205]} canOpen={(n) => n === 202}
           onOpen={(n) => toast.show({ title: "فتح الطلب #" + n, meaning: "info" })} testID="kit-duplicate-notice" />
+        <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+          <TrustedMark key={"t1" + dupKey} trusted testID="kit-trusted-chip" />
+        </View>
+        <TrustedMark key={"t2" + dupKey} variant="notice" trusted testID="kit-trusted-notice" />
         {button("إعادة تشغيل العلامة", () => setDupKey(k => k + 1), "kit-replay-duplicate")}
       </View>
       {title("انتقالات الشاشات")}

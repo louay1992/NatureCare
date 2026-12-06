@@ -69,9 +69,11 @@ export type Order = {
   adjustments?: { amount: number; reason: string; decided_at: string }[];
   // Door delivery and the payment method (absent on a server before 20261202150000).
   payment?: OrderPayment;
-  // Repeated orders (20261206100000): other orders still on the system with the same customer phone and the same
+  // Repeated orders (20261206110000): other orders not delivered yet with the same customer phone and the same
   // products, by number only (absent on an older server).
   duplicates?: { order_no: number }[];
+  // «زبون دائم وموثوق» (20261206110000): two or more of the customer's other orders were delivered.
+  trusted_customer?: boolean;
 };
 // One return receipt: when, the pieces by product, and her own profit and points that went with them.
 export type OrderReturn = { id: string; at: string; pieces: number; items: { name: string; qty: number }[]; profit: number; points: number };

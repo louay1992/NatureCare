@@ -28,7 +28,7 @@ import { useHeldOrders, useOrderHolds, waitingTag, type OrderHold } from "../sto
 import { PaymentRows, PaymentTags, PrepaidCodeCard } from "../storefront/CheckoutChoices";
 import { totalLabel } from "../storefront/checkoutOptions";
 import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
-import { DuplicateMark, duplicateNumbers, duplicateSpoken } from "@naturecare/ui";
+import { DuplicateMark, duplicateNumbers, duplicateSpoken, isTrustedCustomer, TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
 
 const groups = [
   { key: "all", title: "الكل", matches: () => true },
@@ -62,7 +62,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   const followup = useOrderFollowup(order, refreshRevision, loadFollowup);
   const followupLabel = followup.value ? `، مؤجل، ${deliveryWindow(followup.value)}، ${followupConfirmation(followup.value)}${followup.value.shared_note ? `، ${followup.value.shared_note}` : ""}` : "";
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status)}${returnTagLabel(order) ? "، " + returnTagLabel(order) : ""}${hold ? "، " + waitingTag : ""}${duplicateNumbers(order).length ? "، " + duplicateSpoken(duplicateNumbers(order)) : ""}${followupLabel}`} onPress={open}
+    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status)}${returnTagLabel(order) ? "، " + returnTagLabel(order) : ""}${hold ? "، " + waitingTag : ""}${duplicateNumbers(order).length ? "، " + duplicateSpoken(duplicateNumbers(order)) : ""}${isTrustedCustomer(order) ? "، " + TRUSTED_CUSTOMER : ""}${followupLabel}`} onPress={open}
       style={({ pressed }) => [orderStyles.record, pressed && orderStyles.pressed]}>
       <View style={orderStyles.row}>
         <View style={orderStyles.flex}>
@@ -88,6 +88,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
       {hold && <OrderHoldTag hold={hold} />}
       <OrderReturnTag order={order} />
       <DuplicateMark orders={duplicateNumbers(order)} testID={"duplicate-" + order.id} />
+      <TrustedMark trusted={isTrustedCustomer(order)} testID={"trusted-" + order.id} />
       <PaymentTags payment={order.payment} closed={closed} />
       {followup.value && <OrderFollowupView followup={followup.value} compact />}
       {followup.failed && <Txt kind="caption" tone="soft">افتحي الطلب لإعادة تحميل موعد التوصيل.</Txt>}
@@ -332,7 +333,8 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
           {shipping ? <ShippingBadge shipping={shipping} /> : <StatusBadge status={o.status} />}
         </View>
         <DuplicateMark variant="notice" orders={duplicateNumbers(o)} testID="order-duplicates"
-          hint="رقم الزبون نفسه والمنتجات نفسها في طلب آخر لم يُلغَ. تواصلي مع الزبون أو الإدارة لإلغاء الطلب الزائد." />
+          hint="رقم الزبون نفسه والمنتجات نفسها في طلب آخر لم يُسلَّم بعد. تواصلي مع الزبون أو الإدارة لإلغاء الطلب الزائد." />
+        <TrustedMark variant="notice" trusted={isTrustedCustomer(o)} testID="order-trusted" />
         <PaymentTags payment={o.payment} closed={["delivered", "cancelled", "returned"].includes(o.status)} />
         {actionCards}
         {!!o.assignment_reason && o.status === "new" && <Banner tone="warning" message={o.assignment_reason} />}
