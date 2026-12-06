@@ -88,6 +88,7 @@ def on_screen(n):
 
 def find(text, exact=False, timeout=25):
     end = time.time() + timeout
+    swipes = 0
     while time.time() < end:
         root = dump()
         dismiss_anr(root)
@@ -893,6 +894,7 @@ def gallery_card(timeout=25):
     # also lists the edge cards hidden from TalkBack (it includes views not important for accessibility), so the middle
     # one is told by its id, which only the middle card carries.
     end = time.time() + timeout
+    swipes = 0
     while time.time() < end:
         root = dump()
         dismiss_anr(root)
@@ -906,7 +908,9 @@ def gallery_card(timeout=25):
             # What was on screen when the middle card was not, once per journey.
             waited.append(True)
             shot("21-waiting-for-gallery-card")
-        if clipped:
+        # At most two swipes: the emulator froze while the page kept being pulled past its end with the gallery on it.
+        if clipped and swipes < 2:
+            swipes += 1
             adb("shell", "input swipe 95 1450 95 750 300", check=False)
         time.sleep(0.5)
     shown = sorted({n.get("resource-id") for n in nodes(root) if (n.get("resource-id") or "").startswith("rewards-")})
