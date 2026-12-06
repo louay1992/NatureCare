@@ -58,6 +58,8 @@ async function runIconsProductsReview({ page, shot, out }) {
   const heading = (label) => page.getByRole("heading", { name: label, exact: true });
   const tab = (label) => page.getByRole("tab", { name: label, exact: true });
   const testId = (id) => page.getByTestId(id);
+  // The catalogue's lens: the orders screen (kept mounted in its hidden tab) draws the same animated search icon.
+  const catalogueLens = () => testId("brand-icon-search").filter({ visible: true });
   const brandCount = () => page.locator('[data-testid^="brand-icon-"]').count();
   const sharp = require("sharp");
   const view = page.viewportSize();
@@ -389,7 +391,7 @@ async function runIconsProductsReview({ page, shot, out }) {
   // without filters, a quick add not in the cart wears the box's tint, the placeholder box's leaf is its own ink (the
   // «الكل» chip is checked below, when another chip is chosen; the quick add in the cart after a real add).
   await tab("المنتجات").click();
-  await testId("brand-icon-search").waitFor();
+  await catalogueLens().waitFor();
   await page.waitForTimeout(1200);
   report.restingGold = { lens: await restingGoldId("brand-icon-search"), view: await restingGoldId("brand-icon-view"), filters: await restingGoldId("brand-icon-filters"),
     quickAdd: await restingGoldOf('[aria-label^="إضافة سريعة: "] [data-testid="brand-icon-boxAdd"]'), box: await restingGoldId("brand-icon-box") };
@@ -566,7 +568,7 @@ async function runIconsProductsReview({ page, shot, out }) {
   // This visit began earlier (the products tab during the tab checks): whatever already entered stays still.
   report.placeholderLids = await placeholders("19a-placeholder-scroll", false);
   const searchRow = async () => union([search, button(/^الفلاتر والترتيب/), button("عرض القائمة")], 6);
-  await testId("brand-icon-search").waitFor();
+  await catalogueLens().waitFor();
   await page.waitForTimeout(900);
   await clip(name("20-products-rest"), await catalogueArea());
   await shot(name("20b-products-screen"));
@@ -581,9 +583,9 @@ async function runIconsProductsReview({ page, shot, out }) {
   // Search: a sweep on focus, still while typing; the field never moves.
   const fieldBefore = await search.boundingBox();
   await search.click();
-  await strip(name("21-search-focus-sweep"), await union([testId("brand-icon-search")], 8), reduced ? 2 : 9, 50);
+  await strip(name("21-search-focus-sweep"), await union([catalogueLens()], 8), reduced ? 2 : 9, 50);
   await page.waitForTimeout(400);
-  const lens = await union([testId("brand-icon-search")], 4);
+  const lens = await union([catalogueLens()], 4);
   await page.keyboard.type("كري", { delay: 70 });
   const typing = await moved(lens, 100);
   assert.ok(typing < 0.002, `typing never moves the lens (${(typing * 100).toFixed(3)}%)`);

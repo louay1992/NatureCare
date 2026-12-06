@@ -1,13 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { FlashList } from "@shopify/flash-list";
-import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, UsersRound, XCircle } from "lucide-react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
-import { Banner, Button, Card, Chip, Empty, Field, Row, Txt } from "../../design/kit";
-import { font, radius, space, touch } from "../../design/tokens";
-import { usePalette, themedStyles } from "../../design/Theme";
-import { formatDate, formatDay, formatMoney, formatPhone, isolateLtr } from "../../design/format";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
+import Animated, { Easing, FadeIn, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import { Banner, Button, Card, Chip, Empty, Row, Txt } from "../../design/kit";
+import { font, space } from "../../design/tokens";
+import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
+import { useFeedback } from "../../design/Feedback";
+import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { orderProfit, orderStatusLabel, type Order, type OrderEvent } from "../model";
 import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
@@ -28,6 +29,9 @@ import { useHeldOrders, useOrderHolds, waitingTag, type OrderHold } from "../sto
 import { PaymentRows, PaymentTags, PrepaidCodeCard } from "../storefront/CheckoutChoices";
 import { totalLabel } from "../storefront/checkoutOptions";
 import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
+import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches, RefreshNote, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
+import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, rememberSearch, toolbarScroll, topArea, type OrderPreset, type ToolbarScroll } from "../storefront/orderToolbar";
+import { vault } from "../vault";
 import { DuplicateMark, duplicateNumbers, duplicateSpoken, isTrustedCustomer, TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
 
 const groups = [
@@ -54,6 +58,9 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   const color = usePalette();
   const orderStyles = useOrderStyles();
   const moment = latestOrderMoment(order);
+  const { width } = useWindowDimensions();
+  const line = cardMoment(moment, width, useTextScale());
+  const compactMoment = <Txt kind="caption" tone="soft" testID={`order-moment-${order.id}`} accessibilityLabel={`${moment.label}، ${moment.date ? formatDate(moment.date) : "غير متاح"}`}>{line.text}</Txt>;
   const points = deliveredPoints(order);
   const outcome = isShippingOutcome(shipping);
   const ended = !outcome && (order.status === "cancelled" || order.status === "returned");
@@ -71,11 +78,10 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
         </View>
         <View style={{ alignItems: "flex-start", gap: space.xs, maxWidth: "48%" }}>
           {shipping ? <ShippingBadge shipping={shipping} /> : <StatusBadge status={order.status} />}
-          {density === "compact" && <Txt kind="caption" tone="soft" accessibilityLabel={`${moment.label}، ${moment.date ? formatDate(moment.date) : "غير متاح"}`}>
-            {moment.label} · {moment.date ? formatDay(moment.date) : "غير متاح"}
-          </Txt>}
+          {density === "compact" && !line.below && compactMoment}
         </View>
       </View>
+      {density === "compact" && line.below && compactMoment}
       {density === "detailed" && <View style={orderStyles.date}>
         <CalendarDays size={14} color={color.inkSoft} />
         <Txt kind="caption" tone="soft">{moment.label}{moment.date ? ` · ${formatDate(moment.date)}` : " غير متاح"}</Txt>
@@ -113,7 +119,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   );
 }
 
-export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt, shipping }: {
+export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt, shipping, owner }: {
   orders: Order[];
   /** Her shipping orders by order id; an order found here is marked and shows its shipping block. */
   shipping?: Map<string, ShippingOrder>;
@@ -130,6 +136,8 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   outbox?: React.ReactNode;
   offline?: boolean;
   syncedAt?: number;
+  /** The signed-in account: her recent searches are kept per account, encrypted on the phone. */
+  owner?: string;
 }) {
   // Room for the floating NatureCare Plus mark at rest, so it never covers the first or last row (plus/portal).
   const inset = usePortalInset();
@@ -142,18 +150,146 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const [filters, setFilters] = useState(defaultOrderFilters);
   const [draft, setDraft] = useState<OrderFilters>();
   const [filterError, setFilterError] = useState("");
+  // Counts the filters applied from the sheet: the filters glyph tunes its sliders once the sheet has gone.
+  const [applied, setApplied] = useState(0);
+  const { width, height } = useWindowDimensions();
+  const textScale = useTextScale();
   const regions = useMemo(() => [...new Map(orders.flatMap((order) =>
     order.area_id && order.area ? [[order.area_id, order.area] as const] : [])).entries()].sort((a, b) => a[1].localeCompare(b[1], "ar")), [orders]);
-  const filtered = useMemo(() => filteredOrders(orders.filter((order) => matchesOrder(order, query)), filters), [orders, query, filters]);
+  const searched = useMemo(() => orders.filter((order) => matchesOrder(order, query)), [orders, query]);
+  const filtered = useMemo(() => filteredOrders(searched, filters), [searched, filters]);
   const counts = useMemo(() => ({ ...Object.fromEntries(groups.map(({ key, matches }) => [key, filtered.filter((o) => matches(o.status)).length])),
     stock: filtered.filter((o) => holds[o.id]).length }) as Record<string, number>, [filtered, holds]);
-  const list = useMemo(() => {
-    if (group === "stock") return filtered.filter((order) => holds[order.id]);
-    const selected = groups.find(({ key }) => key === group) ?? groups[0];
-    return filtered.filter((order) => selected.matches(order.status));
-  }, [filtered, group, holds]);
+  const list = useMemo(() => inGroup(filtered, group, holds), [filtered, group, holds]);
+  const chips = useMemo(() => activeOrderFilters(filters, regions), [filters, regions]);
+  // Removing a filter answers with the selection tick (when «الاهتزاز عند التفاعل» is on), like choosing an option.
+  const tick = useFeedback();
+  // The list has slid under the fixed toolbar: a hairline marks the edge (a re-render only when it crosses 4 points).
+  // What the sheet's button will show: the draft over the same search and status (none while the dates are invalid).
+  const draftCount = useMemo(() => {
+    if (!draft) return undefined;
+    try {
+      const from = orderDate(draft.from), until = orderDate(draft.until);
+      if (from && until && from > until) return undefined;
+      return inGroup(filteredOrders(searched, { ...draft, from, until }), group, holds).length;
+    } catch { return undefined; }
+  }, [draft, searched, group, holds]);
+  const narrowed = !!query.trim() || chips.length > 0 || group !== "all";
+  // A filter opened from its chip: the sheet brings that part into view and lights it for a moment.
+  const [focus, setFocus] = useState<"area" | "dates">();
+  // One-tap presets in the rail's filter slot while no filter is on: «آخر 7 أيام», and «متابعة في» her busiest area.
+  const busiest = useMemo(() => topArea(orders), [orders]);
+  const presets = useMemo(() => orderPresets(filters, busiest, (next, nextGroup) => inGroup(filteredOrders(searched, next), nextGroup ?? group, holds).length),
+    [filters, busiest, searched, group, holds]);
+  function applyPreset(preset: OrderPreset) {
+    tick();
+    setFilters(preset.filters);
+    if (preset.group) setGroup(preset.group);
+    setApplied((count) => count + 1);
+  }
+  // Her recent searches (kept per account in the phone's encrypted storage) and her frequent customers, offered under
+  // the focused empty field. A search counts once it found orders and she left the field, pressed search or opened one.
+  const searchKey = owner ? `orders.searches.${owner}` : undefined;
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => {
+    if (!searchKey) return;
+    let current = true;
+    void vault.get<unknown>(searchKey).then((saved) => {
+      if (current && Array.isArray(saved)) setRecent(saved.filter((item): item is string => typeof item === "string").slice(0, 3));
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [searchKey]);
+  const remember = (text: string) => setRecent((current) => {
+    const next = rememberSearch(current, text);
+    if (searchKey && next.join("\n") !== current.join("\n")) void vault.set(searchKey, next).catch(() => {});
+    return next;
+  });
+  const forget = () => { setRecent([]); if (searchKey) void vault.remove(searchKey).catch(() => {}); };
+  const frequent = useMemo(() => frequentCustomers(orders, recent), [orders, recent]);
+  const searchInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  // The field's focus, kept a moment after it goes: a tap on the panel blurs the field on the web before it lands.
+  const [searching, setSearching] = useState(false);
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(blurTimer.current), []);
+  function searchFocus(focused: boolean) {
+    clearTimeout(blurTimer.current);
+    if (focused) { setSearching(true); return; }
+    if (query.trim() && list.length) remember(query);
+    blurTimer.current = setTimeout(() => setSearching(false), 160);
+  }
+  // iOS lays the keyboard over the window (Android resizes it, so the frame already shrinks): the panel ends above it.
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    const shown = Keyboard.addListener("keyboardWillShow", (event) => setKeyboard(event.endCoordinates.height));
+    const hidden = Keyboard.addListener("keyboardWillHide", () => setKeyboard(0));
+    return () => { shown.remove(); hidden.remove(); };
+  }, []);
+  const showRecent = searching && !query.trim() && (recent.length > 0 || frequent.length > 0);
+  // The toolbar hides after a deliberate scroll down and returns on a short scroll up (toolbarScroll), sliding by its
+  // own height (240ms, ease.out); only transform moves, and the list stays a plain scroll view under it. It stays put
+  // while the field has the focus, while the sheet is open, with reduced motion, and while a screen reader is on.
+  const reduced = useReducedMotion();
+  const [reader, setReader] = useState(false);
+  useEffect(() => {
+    // The web cannot tell (react-native-web always answers «on»); there a focused field brings the toolbar back.
+    if (Platform.OS === "web") return;
+    let current = true;
+    void AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (current) setReader(on); }).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener("screenReaderChanged", setReader);
+    return () => { current = false; subscription.remove(); };
+  }, []);
+  const [frame, setFrame] = useState(0);
+  const [bar, setBar] = useState(0);
+  const scrolled = useRef<ToolbarScroll>({ hidden: false, anchor: 0, last: 0, dir: 0 });
+  // A list with less than the toolbar's height (plus a margin) to scroll never hides it: there is nothing to scroll
+  // back with, and search and filters must stay in reach.
+  const [content, setContent] = useState(0);
+  const [viewport, setViewport] = useState(0);
+  const short = content - viewport <= bar + 24;
+  // A new search, filter, status or sort starts from the top with the toolbar in place (the list remounts or jumps).
+  // What the scrolling decided is kept with the view it belongs to (a count that only grows, so coming back to «الكل»
+  // is a new view too): an update still pending from the list it replaced (scroll updates run at a lower priority than
+  // her tap) then counts for nothing.
+  const view = `${query.trim()}|${group}|${JSON.stringify(filters)}`;
+  const [views, setViews] = useState({ view, count: 0 });
+  if (views.view !== view) setViews({ view, count: views.count + 1 });
+  const [scrollState, setScrollState] = useState({ view: 0, tucked: false, raised: false });
+  const ownView = scrollState.view === views.count;
+  const tucked = ownView && scrollState.tucked, raised = ownView && scrollState.raised;
+  const scrolledView = useRef(0);
+  // While the sheet is open the toolbar keeps its place behind the scrim (no slide under it, no slide back after).
+  const canTuck = !reduced && !reader;
+  const collapsed = tucked && canTuck && !searching && !short;
+  const barHeight = useSharedValue(0);
+  const lift = useSharedValue(0);
+  useEffect(() => { barHeight.set(bar); }, [bar, barHeight]);
+  useEffect(() => { lift.set(withTiming(collapsed ? 1 : 0, { duration: 240, easing: Easing.bezier(0.16, 1, 0.3, 1) })); }, [collapsed, lift]);
+  const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -barHeight.get() * lift.get() }] }));
+  function onListScroll(y: number) {
+    // The first event after a new view only sets where scrolling starts from: the list it replaced can still report its
+    // old offset once (the web does), and that jump is not her scrolling down.
+    if (scrolledView.current !== views.count) { scrolledView.current = views.count; scrolled.current = { hidden: false, anchor: y, last: y, dir: 0 }; return; }
+    const next = toolbarScroll(scrolled.current, y, bar);
+    scrolled.current = next;
+    setScrollState({ view: views.count, tucked: next.hidden, raised: y > 4 });
+  }
+  // The end of a pull to refresh she started: «تم التحديث» floats under the rail (iOS also shows «آخر تحديث» in the pull).
+  const [pulled, setPulled] = useState(false);
+  const [wasRefreshing, setWasRefreshing] = useState(refreshing);
+  const [refreshes, setRefreshes] = useState(0);
+  if (wasRefreshing !== refreshing) {
+    setWasRefreshing(refreshing);
+    if (wasRefreshing && !refreshing && pulled) { setPulled(false); if (!error) setRefreshes((count) => count + 1); }
+  }
+  const updatedText = shownAt ? formatDate(new Date(shownAt).toISOString()) : "";
+  // A new search, filter or sort starts its results from the top (a status chip remounts the list on its own).
+  const listRef = useRef<FlashListRef<Order>>(null);
+  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [query, filters]);
   // «بانتظار المخزون» joins the filters only while an order waits.
   const shownGroups = counts.stock || group === "stock" ? [...groups.slice(0, 2), { key: "stock", title: "بانتظار المخزون", matches: () => false, Icon: Hourglass }, ...groups.slice(2)] : groups;
+  const openFilters = () => { setDraft({ ...filters }); setFocus(undefined); setFilterError(""); };
+  const editFilter = (key: string) => { setDraft({ ...filters }); setFocus(key === "area" ? "area" : "dates"); setFilterError(""); };
   function applyFilters() {
     if (!draft) return;
     try {
@@ -162,74 +298,110 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
       setFilters({ ...draft, from, until });
       setDraft(undefined);
       setFilterError("");
+      setApplied((count) => count + 1);
     } catch (problem) { setFilterError((problem as Error).message); }
   }
+  const updatedLine = <Txt kind="caption" tone="warning">نسخة محفوظة على الهاتف · آخر تحديث {updatedText}</Txt>;
+  const showAll = () => { setQuery(""); setFilters((current) => clearOrderFilter(current, "all")); setGroup("all"); };
   return (
     <View style={orderStyles.flex}>
-      <View style={orderStyles.heading}>
-        {!!error && <Banner tone="danger" message={error} />}
-        <Field label="بحث" value={query} onChangeText={setQuery} placeholder="رقم الطلب أو اسم الزبون أو رقمه" />
-        <View style={orderStyles.row}>
-          <Button title="تصفية وترتيب" variant="ghost" small onPress={() => { setDraft({ ...filters }); setFilterError(""); }} />
-        <Pressable accessibilityRole="button" accessibilityLabel="العملاء" onPress={openCustomers} style={orderStyles.clients}>
-          <UsersRound size={18} color={color.brand} />
-          <Txt kind="small" tone="brand" style={orderStyles.bold}>العملاء</Txt>
-        </Pressable>
-          <Txt kind="caption" tone="soft" style={orderStyles.flex}>{orderSortLabels[filters.sort]} · {filtered.length} طلب</Txt>
-        </View>
-        {openWalletOrders && <Button title="طلباتي من رصيدي" variant="ghost" small onPress={openWalletOrders} />}
-        {(filters.area || filters.from || filters.until) && <Txt kind="caption" tone="soft">{[
-          regions.find(([id]) => id === filters.area)?.[1], filters.from && 'من ' + filters.from, filters.until && 'حتى ' + filters.until,
-        ].filter(Boolean).join(" · ")}</Txt>}
-
+      {!!error && <View style={orderStyles.heading}><Banner tone="danger" message={error} /></View>}
+      <View style={[orderStyles.flex, orderStyles.clip]} onLayout={(event) => setFrame(Math.round(event.nativeEvent.layout.height))}>
+        {/* Taller than the window by the toolbar's height, so sliding it away hands that room to the list. */}
+        <Animated.View style={[frame ? { height: frame + (canTuck ? bar : 0) } : orderStyles.flex, liftStyle]}>
+          <View onLayout={(event) => setBar(Math.round(event.nativeEvent.layout.height))} pointerEvents={collapsed ? "none" : "auto"}
+            accessibilityElementsHidden={collapsed} importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}>
+            <OrdersToolbar query={query} setQuery={setQuery} active={chips.length} choosing={!!draft} applied={applied}
+              openFilters={openFilters} openCustomers={openCustomers} onFocusChange={searchFocus} inputRef={searchInput}
+              onSubmit={() => { if (list.length) remember(query); }} />
+          </View>
+          {/* Right after the field in reading order (it floats over the list, so nothing moves on screen). */}
+          {showRecent && <View style={[orderStyles.recent, { top: bar }]}>
+            <RecentSearches recent={recent} frequent={frequent} clear={forget} maxHeight={Math.max(120, frame - bar - keyboard - space.sm)} rows={height < 500 ? 2 : 3}
+              pick={(text) => { setQuery(text); remember(text); searchInput.current?.focus(); }} />
+          </View>}
+          <ResultsAnnouncer count={list.length} view={`${query.trim()}|${group}|${JSON.stringify(filters)}`} />
+          <View style={orderStyles.rail}>
+            <RtlRail fade={color.ivory} fadingEdgeLength={28} contentContainerStyle={orderStyles.filters}>
+              {/* With a filter or a preset, the chosen status stays first (its count is the result), then that slot, then the rest. */}
+              {(chips.length || presets.length ? railOrder(shownGroups, group) : shownGroups).map(({ key, title, Icon }, index) => (
+                <React.Fragment key={key}>
+                  <StatusPill title={title} count={counts[key]} Icon={Icon} selected={key === group} onPress={() => setGroup(key)} />
+                  {index === 0 && <RailFilters chips={chips} removeChip={(chip) => { tick(); setFilters((current) => clearOrderFilter(current, chip as "area" | "dates")); }}
+                    clearChips={() => { tick(); setFilters((current) => clearOrderFilter(current, "all")); }} editChip={editFilter}
+                    presets={presets} applyPreset={applyPreset} />}
+                </React.Fragment>
+              ))}
+            </RtlRail>
+            <ScrollEdge raised={raised} />
+          </View>
+          <View style={orderStyles.flex}>
+            <Animated.View key={group} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={orderStyles.flex}>
+              {/* Keeping the first visible card in place across a new search, filter or sort jumped the list to wherever that
+                  card landed (a reversed sort put it at the end): new results start from the top instead. */}
+              <FlashList ref={listRef} data={list} extraData={holds} maintainVisibleContentPosition={{ disabled: true }}
+                // The offset inside the content: iOS bounces past either end, and a bounce back from the bottom is not
+                // a scroll up that should bring the toolbar back.
+                onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) =>
+                  onListScroll(Math.max(0, Math.min(contentOffset.y, contentSize.height - layoutMeasurement.height)))} scrollEventThrottle={32}
+                onContentSizeChange={(_w, height) => setContent(Math.round(height))} onLayout={(event) => setViewport(Math.round(event.nativeEvent.layout.height))} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setPulled(true); onRefresh(); }} tintColor={color.brand}
+                  title={updatedText ? `آخر تحديث ${updatedText}` : undefined} titleColor={color.inkSoft} />}
+                contentContainerStyle={{ ...orderStyles.records, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom + (canTuck ? bar : 0) }}
+                ListHeaderComponent={<>
+                  <OrdersSummary sort={filters.sort} openSort={openFilters} openWalletOrders={openWalletOrders}
+                    compact={(width - 2 * space.lg) / textScale < 300}
+                    offline={offline && shownAt ? updatedLine : undefined} />
+                  {outbox}
+                </>}
+                ListEmptyComponent={<Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."}
+                  action={orders.length && narrowed ? { title: "عرض كل الطلبات", onPress: showAll } : undefined} />}
+                renderItem={({ item, target }) => <OrderCard order={item} shipping={shipping?.get(item.id)} density={density} hideAmounts={hideAmounts} refreshRevision={updatedAt} hold={holds[item.id]}
+                  loadFollowup={target !== "Measurement"} open={() => { if (query.trim()) remember(query); open(item.id); }} />} />
+            </Animated.View>
+            {refreshes > 0 && <RefreshNote key={refreshes} label={`تم التحديث · ${updatedText.split(" · ")[1] ?? updatedText}`} />}
+          </View>
+        </Animated.View>
       </View>
-      <View>
-        <RtlRail fadingEdgeLength={28} contentContainerStyle={orderStyles.filters}>
-          {shownGroups.map(({ key, title, Icon }) => (
-            <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${title} (${counts[key]})`}
-              accessibilityState={{ selected: key === group }} onPress={() => setGroup(key)}
-              style={[orderStyles.filter, key === group && orderStyles.selected]}>
-              {Icon && <Icon size={15} color={key === group ? color.onBrand : color.brand} />}
-              <Txt kind="small" tone={key === group ? "onBrand" : "brand"} style={key === group && orderStyles.bold}>{title} {counts[key]}</Txt>
-            </Pressable>
-          ))}
-        </RtlRail>
-      </View>
-      <Animated.View key={group} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={orderStyles.flex}>
-        <FlashList data={list} extraData={holds} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brand} />}
-          contentContainerStyle={{ ...orderStyles.records, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom }}
-          ListHeaderComponent={<>
-            {outbox}
-            {!!shownAt && <Txt kind="caption" tone={offline ? "warning" : "faint"} style={orderStyles.updated}>
-              {offline ? "نسخة محفوظة على الهاتف · " : ""}آخر تحديث {formatDate(new Date(shownAt).toISOString())}</Txt>}
-          </>}
-          ListEmptyComponent={<Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."} />}
-          renderItem={({ item, target }) => <OrderCard order={item} shipping={shipping?.get(item.id)} density={density} hideAmounts={hideAmounts} refreshRevision={updatedAt} hold={holds[item.id]}
-            loadFollowup={target !== "Measurement"} open={() => open(item.id)} />} />
-      </Animated.View>
-      {draft && <Sheet title="تصفية وترتيب الطلبات" onClose={() => setDraft(undefined)}>
+      {draft && <Sheet title="تصفية وترتيب الطلبات" onClose={() => { setDraft(undefined); setFocus(undefined); }}
+        footer={<Button testID="orders-apply-filters" title={draftCount == null ? "تطبيق التصفية" : applyLabel(draftCount)} onPress={applyFilters} />}>
         <Txt kind="heading">الترتيب</Txt>
         <View style={orderStyles.options}>
           {(Object.entries(orderSortLabels) as [OrderSort, string][]).map(([sort, title]) =>
             <Chip key={sort} title={title} active={draft.sort === sort} onPress={() => setDraft({ ...draft, sort })} />)}
         </View>
-        <SearchSelect label="منطقة التوصيل" options={[{ id: "", name: "كل المناطق" }, ...regions.map(([id, name]) => ({ id, name }))]} value={draft.area} onChange={(area) => setDraft({ ...draft, area })} />
-        {!regions.length && <Txt kind="small" tone="soft">تتوفر تصفية المنطقة بعد تحميل سجل يحتوي على مناطق الطلبات.</Txt>}
+        <FocusSection active={focus === "area"}>
+          <SearchSelect label="منطقة التوصيل" options={[{ id: "", name: "كل المناطق" }, ...regions.map(([id, name]) => ({ id, name }))]} value={draft.area} onChange={(area) => setDraft({ ...draft, area })} />
+          {!regions.length && <Txt kind="small" tone="soft">تتوفر تصفية المنطقة بعد تحميل سجل يحتوي على مناطق الطلبات.</Txt>}
+        </FocusSection>
+        <FocusSection active={focus === "dates"}>
         <Txt kind="small" tone="soft">تاريخ حالة الطلب بتوقيت دمشق. للطلب الجاري يُستخدم تاريخ إنشائه.</Txt>
         <View style={orderStyles.options}>
           <Chip title="اليوم" active={draft.from === recentDays(1).from && draft.until === recentDays(1).until} onPress={() => setDraft({ ...draft, ...recentDays(1) })} />
-          <Chip title="آخر ٧ أيام" active={draft.from === recentDays(7).from && draft.until === recentDays(7).until} onPress={() => setDraft({ ...draft, ...recentDays(7) })} />
+          <Chip title="آخر 7 أيام" active={draft.from === recentDays(7).from && draft.until === recentDays(7).until} onPress={() => setDraft({ ...draft, ...recentDays(7) })} />
           <Chip title="كل التواريخ" active={!draft.from && !draft.until} onPress={() => setDraft({ ...draft, from: "", until: "" })} />
         </View>
         <DateField label="من تاريخ" value={draft.from} onChange={(from) => { setDraft({ ...draft, from }); setFilterError(""); }} />
         <DateField label="حتى تاريخ" value={draft.until} onChange={(until) => { setDraft({ ...draft, until }); setFilterError(""); }} />
+        </FocusSection>
         {!!filterError && <Banner tone="danger" message={filterError} />}
-        <Button title="تطبيق التصفية" onPress={applyFilters} />
         <Button title="إعادة ضبط التصفية" variant="ghost" onPress={() => { setDraft({ ...defaultOrderFilters }); setFilterError(""); }} />
       </Sheet>}
     </View>
   );
+}
+
+/** The chosen status first, the others in their usual order. */
+function railOrder<T extends { key: string }>(shown: T[], group: string) {
+  const chosen = shown.find(({ key }) => key === group);
+  return chosen ? [chosen, ...shown.filter((item) => item !== chosen)] : shown;
+}
+
+/** The orders of one status group (or those waiting for stock). */
+function inGroup(orders: Order[], group: string, holds: Record<string, OrderHold>) {
+  if (group === "stock") return orders.filter((order) => holds[order.id]);
+  const selected = groups.find(({ key }) => key === group) ?? groups[0];
+  return orders.filter((order) => selected.matches(order.status));
 }
 
 const useOrderStyles = themedStyles((color, corners) => StyleSheet.create({
@@ -244,15 +416,13 @@ const useOrderStyles = themedStyles((color, corners) => StyleSheet.create({
   date: { ...rtlRow, gap: space.xs },
   summary: { ...rtlRow, borderRadius: corners.md, gap: space.sm, padding: space.sm },
   points: { minWidth: 44 },
-  heading: { paddingHorizontal: space.lg, gap: space.xs, paddingBottom: space.xs },
-  clients: { ...rtlRow, gap: space.xs, minHeight: touch, alignSelf: "flex-end", paddingHorizontal: space.sm },
+  heading: { paddingHorizontal: space.lg, paddingBottom: space.xs },
   rtlScroll: { direction: "rtl" },
-  filters: { paddingHorizontal: space.lg, gap: space.xs },
-  filter: { ...rtlRow, paddingHorizontal: space.md, minHeight: touch, gap: space.xs, borderRadius: radius.pill,
-    borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
-  selected: { backgroundColor: color.brand, borderColor: color.brand },
+  filters: { paddingHorizontal: space.lg, paddingBottom: 6, gap: space.xs },
   records: { paddingHorizontal: space.lg, paddingBottom: space.lg },
-  updated: { marginVertical: space.sm },
+  clip: { overflow: "hidden" },
+  rail: { zIndex: 1 },
+  recent: { position: "absolute", left: 0, right: 0, zIndex: 20 },
   line: { borderBottomWidth: 1, borderColor: color.line, paddingBottom: space.sm, gap: space.xs },
 }));
 

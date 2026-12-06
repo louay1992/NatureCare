@@ -13,6 +13,7 @@ import { service } from "../api";
 import type { Order } from "../model";
 import { rtlRow } from "./controls";
 import { deliveryWindow, followupConfirmation, reviewDate, revisionActor, revisionLines, type OrderFollowup, type OrderRevision } from "./orderReview";
+import { orderReadView } from "./orderRead";
 
 function useOrderRead<T>(order: Order, read: (id: string, signal?: AbortSignal) => Promise<T | null>, revision: number, enabled = true) {
   const [state, setState] = useState<{ order: Order; revision: number; retry: number; value: T | null; failed: boolean }>();
@@ -27,10 +28,8 @@ function useOrderRead<T>(order: Order, read: (id: string, signal?: AbortSignal) 
     });
     return () => controller.abort();
   }, [order, read, revision, retry, enabled]);
-  // FlashList recycles cells. Never paint the previous order's data while the next effect starts.
-  const current = state?.order === order && state.revision === revision && state.retry === retry && enabled ? state : undefined;
-  return { value: current?.value ?? null, failed: current?.failed ?? false,
-    loading: enabled && !current, retry: () => setRetry((value) => value + 1) };
+  // FlashList recycles cells: never the previous order's data; a refresh of the same order keeps its last answer.
+  return { ...orderReadView(state, { order, revision, retry, enabled }), retry: () => setRetry((value) => value + 1) };
 }
 
 export function useOrderFollowup(order: Order, revision = 0, enabled = true) {
