@@ -6,6 +6,7 @@
 import {escapeHTML as E,number as N,money as M,attention,areaReady} from './console-model.js';
 import {icon,button,empty,panelHead,attentionRow} from './console-views.js';
 import {opsHomePanel,opsHomeItems} from './console-captain-ops.js';
+import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js';
 import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
@@ -39,7 +40,7 @@ export function attentionItems(s){
 // Every row the list shows, from every source, so the menu badge always equals the rows on the page.
 export function attentionCount(s){
  if(!s.loaded)return 0;
- return attentionItems(s).length+Number(Boolean(s.pendingInvoices?.total))+supplyHomeItems(s).length+opsHomeItems(s.captainOps?.summary).length+peerHomeItems(s.peerTransfers?.summary).length;
+ return attentionItems(s).length+Number(Boolean(s.pendingInvoices?.total))+supplyHomeItems(s).length+opsHomeItems(s.captainOps?.summary).length+Number(Boolean(requestsHomeItem(s.captainRequests?.summary)))+peerHomeItems(s.peerTransfers?.summary).length;
 }
 function editRows(x){
  return `<div class="attention-subrows">${(x.rows||[]).map(r=>`<div class="list-row"><div class="grow"><h3>طلب <bdi dir="ltr">#${E(r.order_no)}</bdi> · ${E(r.items||'')}</h3><p>${E(['الكابتن '+r.captain,'المسوّقة '+r.marketer+(r.marketer_phone?' ('+r.marketer_phone+')':''),r.supervisor?'المشرفة '+r.supervisor:''].filter(Boolean).join(' · '))} · ${E(ago(r.created_at))}</p></div>${button('عرض الطلب','order',r.order_id,'text')}${button('اعتماد دون ربح','order-edit-decide',r.id+':approve','secondary')}${button('رفض','order-edit-decide',r.id+':reject','secondary')}</div>`).join('')}</div>`;
@@ -122,7 +123,7 @@ export function homePage(s){
  const open=d.orders.filter(o=>OPEN.includes(o.status));
  let order=0;const group=(html,attrs='')=>`<div class="attention-group" data-order="${order++}"${attrs}>${html}</div>`;
  const list=`<div class="attention-list" data-attention-list data-loaded="${s.loaded}" aria-busy="${!s.loaded}">
-  ${group(pendingInvoicesPanel(s.pendingInvoices),' data-pending-invoices-slot')}${group(opsHomePanel(s.captainOps?.summary),' data-captain-ops-slot')}${group(peerHomePanel(s.peerTransfers?.summary),' data-peer-alerts-slot')}
+  ${group(pendingInvoicesPanel(s.pendingInvoices),' data-pending-invoices-slot')}${group(opsHomePanel(s.captainOps?.summary),' data-captain-ops-slot')}${group(requestsHomePanel(s.captainRequests?.summary),' data-captain-requests-slot')}${group(peerHomePanel(s.peerTransfers?.summary),' data-peer-alerts-slot')}
   ${s.loaded?[...supply.map(attentionRow),...items.map(row)].map(r=>group(r)).join(''):skeletonRows()}
   <div class="attention-empty"${s.loaded?'':' hidden'}>${empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص الكتالوج والمخزون عند حدوثها.','','','check-circle')}</div></div>`;
  const stages=[['جديد / بانتظار الإسناد',open.filter(o=>o.status==='new').length,'new'],['مسند للكابتن',open.filter(o=>o.status==='assigned').length,'assigned'],['قيد التوصيل',open.filter(o=>o.status==='in_delivery').length,'in_delivery'],['متابعة أخرى',open.filter(o=>!['new','assigned','in_delivery'].includes(o.status)).length,'followup']];
