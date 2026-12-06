@@ -190,6 +190,23 @@ async function runGalleryReview({ page, shot, fixture }) {
   await page.waitForTimeout(500);
   assert.match(await label(), /الجائزة 1 من 6$/, "nothing before the first reward");
 
+  // The keyboard steps as the cards lie (← the next reward, → the previous one; WCAG 2.5.7), and the focus follows the
+  // card into the middle instead of staying on the one that left it (hidden once it is an edge).
+  const focused = (place) => page.waitForFunction((p) => {
+    const e = document.activeElement;
+    return e?.getAttribute("data-testid") === "rewards-gallery-card" && (e.getAttribute("aria-label") ?? "").endsWith(`الجائزة ${p} من 6`);
+  }, place, { timeout: 3000 });
+  await card.focus();
+  await page.keyboard.press("ArrowLeft");
+  await focused(2);
+  await snap("keyboard-focus");
+  await page.keyboard.press("ArrowRight");
+  await focused(1);
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(400);
+  assert.match(await label(), /الجائزة 1 من 6$/, "the keyboard stops at the first reward");
+  await page.evaluate(() => document.activeElement?.blur());
+
   // 3. «عرض المكافأة» opens the reward in the middle; closing it returns to the same reward and scroll position.
   for (let i = 0; i < 2; i++) await swipe(0.25, 0.75);
   assert.match(await label(), /^حقيبة عرض المنتجات، 3,600 نقطة، ينقصكِ 300 نقطة، الجائزة 3 من 6$/);

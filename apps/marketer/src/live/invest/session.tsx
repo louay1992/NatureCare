@@ -161,8 +161,9 @@ export type InvestSession = {
   receiptOnly?: boolean;
   /** The title of the `nav.exit` action on a receipt («العودة إلى استثماري», or to the financial wallet). */
   homeTitle: string;
-  /** «بطاقات» or «قائمة» for «استثماري المختار» and «الفرص الجماعية» (one choice per account, «طريقة عرض الاستثمار»). */
-  layout: InvestLayout;
+  /** «بطاقات» or «قائمة» for «استثماري المختار» and «الفرص الجماعية» (one choice per account, «طريقة عرض الاستثمار»);
+   * null while her preferences are read (the screens show their skeleton). */
+  layout: InvestLayout | null;
   setLayout: (next: InvestLayout) => void;
   nav: InvestNav;
 };

@@ -7,10 +7,10 @@ import type { Campaign, InvestProduct } from "./types.ts";
 
 export type CardStanding = { text: string; tone: "success" | "warning" | "gold" | "soft" };
 
-/** What can be funded now (bounded by her own cap and the stock), or why not: the server's reason when it gives one. */
+/** How many pieces she can fund now (the stock bounded by her own cap), or why not: the server's reason when it gives one. */
 export function productStanding(product: InvestProduct): CardStanding {
   const bounds = pieceBounds(product);
-  if (bounds.possible) return { text: `متاح الآن ${piecesCount(bounds.max)}`, tone: "success" };
+  if (bounds.possible) return { text: `يمكنكِ تمويل ${piecesCount(bounds.max)}`, tone: "success" };
   return { text: product.reason || "غير متاح للمشاركة الآن", tone: "warning" };
 }
 

@@ -96,7 +96,7 @@ export function RewardGallery({ offers, available, favourites, club, busy, hidde
         // The heart answers on the card in the middle only: a tap on a neighbour's edge brings that reward forward.
         return (
           <Pressable accessibilityRole="button" accessibilityLabel={`${favourite ? "إزالة من" : "إضافة إلى"} المفضلة: ${rewardLabel(r.name, r.kind, hidden)}`}
-            pointerEvents={active ? "auto" : "none"}
+            pointerEvents={active ? "auto" : "none"} focusable={active} tabIndex={active ? 0 : -1}
             accessibilityState={{ selected: favourite, disabled: busy }} disabled={busy} hitSlop={4}
             onPress={() => guard(() => onFavourite(r))} style={({ pressed }) => [s.heart, pressed && { transform: [{ scale: 0.94 }] }]}>
             {({ pressed }) => <MotionIcon icon={Heart} color={c.brand} fill={favourite ? c.brand : "none"} size={20} pressed={pressed} />}

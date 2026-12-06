@@ -26,7 +26,7 @@ import { isDark } from "../../design/palettes";
 import { space } from "../../design/tokens";
 import { safeUrl, StateBadge } from "../parts";
 import type { InvestLayout } from "../storefront/preferences";
-import { GalleryBackdrop, GalleryPicture, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
+import { GalleryBackdrop, GalleryPicture, GallerySkeleton, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
 import { campaignStanding, type CardStanding } from "./gallery";
 import { Sheet } from "../storefront/controls";
 import { investApi } from "./api";
@@ -51,9 +51,10 @@ const progressTexts = (campaign: Campaign) => {
   const sub = subscription(campaign);
   return {
     sub,
-    leading: `مكتتب ${sub.taken} من ${sub.total} حصة`,
+    // No counted noun after «من»: «من 6 حصة» and «من حصتان» are both wrong, and the bar's caption says what is counted.
+    leading: `مكتتب ${sub.taken} من ${sub.total}`,
     trailing: sub.full ? "اكتملت الحصص" : `متبقٍّ ${campaign.remaining_shares}`,
-    label: `الاكتتاب: ${sub.taken} من ${sub.total} حصة${sub.mine ? `، منها ${sharesCount(sub.mine)} لكِ` : ""}`,
+    label: `الحصص المكتتبة ${sub.taken} من ${sub.total}${sub.mine ? `، منها ${sharesCount(sub.mine)} لكِ` : ""}`,
   };
 };
 
@@ -62,6 +63,7 @@ export function CampaignsScreen() {
   const { home, hidden, nav, layout, setLayout } = useInvest();
   const color = usePalette();
   const feedback = useFeedback();
+  const reduced = useReducedMotionSetting();
   const list = useLoaded(() => investApi.campaigns(), []);
   const rows = list.data?.rows ?? [];
   const currency = list.data?.currency || home.currency;
@@ -79,26 +81,28 @@ export function CampaignsScreen() {
   }
   return (
     <Page testID="invest-campaigns" refreshing={list.refreshing} onRefresh={() => void list.reload()} scrollerRef={scroller}>
-      {list.loading && <RowsSkeleton count={3} />}
+      {(list.loading || (!!rows.length && !layout)) && (layout === "list"
+        ? <RowsSkeleton count={3} testID="invest-campaigns-skeleton" />
+        : <GallerySkeleton testID="invest-campaigns-skeleton" bleed={space.lg} />)}
       {!list.loading && !list.data && <LoadProblem connection={list.connection} message={list.error} onRetry={() => void list.reload()} />}
       {!!list.data && !!list.error && <StaleNote message={list.error} onRetry={() => void list.reload()} />}
       {!!list.data && !rows.length && (
         <StatePanel testID="invest-campaigns-empty" icon={<UsersRound size={28} color={color.brand} strokeWidth={1.8} />} title="لا فرص جماعية مفتوحة الآن"
           body="تفتح الإدارة فرصة لكل دفعة منتج. تظهر هنا عند فتح الاكتتاب، وتبقى ظاهرة ما دمتِ مشاركة فيها." />
       )}
-      {!!rows.length && <Txt kind="small" tone="soft">تكتتبين بحصص في دفعة منتج واحدة. نصيبكِ من أصلها وربحها بنسبة حصصكِ، ويُصرف مع تسوية ما يُباع منها.</Txt>}
-      {!!rows.length && (
+      {!!rows.length && !!layout && <Txt kind="small" tone="soft">تكتتبين بحصص في دفعة منتج واحدة. نصيبكِ من أصلها وربحها بنسبة حصصكِ، ويُصرف مع تسوية ما يُباع منها.</Txt>}
+      {!!rows.length && !!layout && (
         <ViewToggle label="طريقة عرض الاستثمار" testID="invest-view-toggle" options={layoutOptions} value={layout} onChange={change}
           aside={campaignsCount(rows.length)} onTick={feedback} />
       )}
-      {!!rows.length && (
+      {!!rows.length && !!layout && (
         <Animated.View key={layout} entering={FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }}>
           {layout === "cards"
             ? <CampaignGallery rows={rows} currency={currency} hidden={hidden} focus={focus} onFocus={setFocus} onOpen={open} />
             : rows.map((campaign) => (
               <View key={campaign.id} ref={arrival.register(campaign.id)} onLayout={() => arrival.laidOut(campaign.id)}>
                 <CampaignRow campaign={campaign} currency={currency} hidden={hidden} onPress={() => open(campaign)} />
-                {campaign.id === arrival.arrived && <RevealRing />}
+                {campaign.id === arrival.arrived && <RevealRing reduced={reduced} />}
               </View>
             ))}
         </Animated.View>

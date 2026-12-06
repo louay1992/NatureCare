@@ -48,13 +48,14 @@ test("the toggle counts products and opportunities in Arabic, with Latin digits"
   assert.equal(campaignsCount(103), "103 فرص");
 });
 
-test("a product card says what can be funded now, or why not, in the server's words", () => {
-  assert.deepEqual(productStanding(product), { text: "متاح الآن 12 قطعة", tone: "success" });
-  // What is fundable is bounded by her own cap.
-  assert.deepEqual(productStanding({ ...product, cap_remaining: 5 }), { text: "متاح الآن 5 قطع", tone: "success" });
+test("a product card says how many pieces she can fund now, or why not, in the server's words", () => {
+  assert.deepEqual(productStanding(product), { text: "يمكنكِ تمويل 12 قطعة", tone: "success" });
+  // Her own cap bounds it: the card says what she can take, and never reads as the stock the list and the details call
+  // «المتاح للتمويل الآن».
+  assert.deepEqual(productStanding({ ...product, cap_remaining: 5 }), { text: "يمكنكِ تمويل 5 قطع", tone: "success" });
   assert.deepEqual(productStanding({ ...product, fundable: 0, can_invest: false, reason: "لا مخزون متاح للتمويل الآن" }), { text: "لا مخزون متاح للتمويل الآن", tone: "warning" });
   assert.deepEqual(productStanding({ ...product, fundable: 1 }), { text: "غير متاح للمشاركة الآن", tone: "warning" }, "less than the minimum is not fundable");
-  assert.deepEqual(productStanding({ ...product, my_open_pieces: 4 }), { text: "متاح الآن 12 قطعة", tone: "success" });
+  assert.deepEqual(productStanding({ ...product, my_open_pieces: 4 }), { text: "يمكنكِ تمويل 12 قطعة", tone: "success" });
 });
 
 test("an opportunity card says her shares first, then what is left to subscribe", () => {

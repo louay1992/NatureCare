@@ -125,12 +125,25 @@ async function journey({ page, shot, fixture }) {
   // (the whole journey above checks them too, among the money flows): the cards by default, a slow drag stopped halfway
   // and turned back, the settle, the details and the picker, the list on the same product, the opportunities in the
   // view she chose, an opportunity opened and Back to it, then the choice kept after the app is opened again.
+  /** The run's theme and text size, set from «مظهر التطبيق» as she would. */
+  async function appearance() {
+    if (!theme && process.env.DESIGN_TEXT_SIZE !== "larger") return;
+    await tab("حسابي").click();
+    await button("مظهر التطبيق").click();
+    if (theme) await page.getByRole("radio", { name: THEMES[theme], exact: true }).click();
+    if (process.env.DESIGN_TEXT_SIZE === "larger") await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+    await button("مراجعة التغييرات").click();
+    await button("اعتماد المظهر").click();
+    await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
+    await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
+  }
   async function galleryTour() {
     const hold = (ms) => page.waitForTimeout(reducedTour ? Math.min(ms, 400) : ms);
     const reducedTour = process.env.REDUCED_MOTION === "1";
     fixture.mode = "open";
     await page.reload();
     await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor({ timeout: 20000 });
+    await appearance();
     await openPlusInvest();
     await seen("invest-hub");
     await id("invest-go-products").scrollIntoViewIfNeeded();
@@ -162,7 +175,7 @@ async function journey({ page, shot, fixture }) {
     await id("invest-product-pick").click();
     await seen("invest-selected-pick");
     await hold(1100);
-    await button("إغلاق").click();
+    await id("invest-product-details").click();
     await seen("invest-product-sheet");
     await hold(500);
     await button("إغلاق").click();
@@ -252,16 +265,7 @@ async function journey({ page, shot, fixture }) {
     await seen("invest-hub");
   } else {
     await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
-    if (theme || process.env.DESIGN_TEXT_SIZE === "larger") {
-      await tab("حسابي").click();
-      await button("مظهر التطبيق").click();
-      if (theme) await page.getByRole("radio", { name: THEMES[theme], exact: true }).click();
-      if (process.env.DESIGN_TEXT_SIZE === "larger") await page.getByRole("radio", { name: "أكبر", exact: true }).click();
-      await button("مراجعة التغييرات").click();
-      await button("اعتماد المظهر").click();
-      await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
-      await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
-    }
+    await appearance();
 
     // 1. The gate. A server without the functions, then one with the section switched off: the tab is the introduction
     //    it always was (no button, no figure), and nothing of the section is reachable.
@@ -609,11 +613,11 @@ async function journey({ page, shot, fixture }) {
   await says("invest-products-gallery-card", "المنتج 1 من 3");
   await has("invest-view-toggle", "قائمة");
   await look("products-cards");
-  // A drag to the right brings the next product; «عرض المنتج» opens its details, then the picker; Back returns to the
-  // details, and closing keeps the product in the middle.
+  // A drag to the right brings the next product; «عرض المنتج» opens its details, then the picker. «تفاصيل المنتج» and the
+  // system's Back (Escape on the web) return to the details; «إغلاق» closes at once, and the product stays in the middle.
   await swipe("invest-products-gallery", 0.3, 0.85);
   await says("invest-products-gallery-card", "المنتج 2 من 3");
-  await says("invest-products-gallery-card", "متاح الآن");
+  await says("invest-products-gallery-card", "يمكنكِ تمويل");
   await button("عرض المنتج").click();
   await seen("invest-product-sheet");
   await has("invest-product-sheet", "إصدار الشروط");
@@ -621,10 +625,16 @@ async function journey({ page, shot, fixture }) {
   await look("products-card-details");
   await id("invest-product-pick").click();
   await seen("invest-selected-pick");
-  await button("إغلاق").click();
+  await id("invest-product-details").click();
   await seen("invest-product-sheet");
+  await id("invest-product-pick").click();
+  await seen("invest-selected-pick");
+  await page.keyboard.press("Escape");
+  await seen("invest-product-sheet");
+  await id("invest-product-pick").click();
+  await seen("invest-selected-pick");
   await button("إغلاق").click();
-  await gone("invest-product-sheet");
+  await gone("invest-selected-pick");
   await says("invest-products-gallery-card", "المنتج 2 من 3");
   // The product without stock says so on its card, and its details cannot open the picker.
   await swipe("invest-products-gallery", 0.3, 0.85);

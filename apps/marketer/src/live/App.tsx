@@ -492,11 +492,16 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
     }).catch(() => { if (current) setInvestLayout("cards"); });
     return () => { current = false; };
   }, [owner]);
+  // One write after the other (each reads, decrypts and encrypts her preferences): two quick changes never land in the
+  // wrong order, so the view she chose last is the one kept.
+  const layoutWrites = useRef<Promise<void>>(Promise.resolve());
   const saveInvestLayout = useCallback((next: InvestLayout) => {
     setInvestLayout(next);
     const key = "prefs." + owner;
-    void vault.get<{ storefront?: Partial<StorefrontOptions> } & Record<string, unknown>>(key)
-      .then((saved) => vault.set(key, { ...saved, storefront: { ...saved?.storefront, investLayout: next } })).catch(() => {});
+    layoutWrites.current = layoutWrites.current
+      .then(() => vault.get<{ storefront?: Partial<StorefrontOptions> } & Record<string, unknown>>(key))
+      .then((saved) => vault.set(key, { ...saved, storefront: { ...saved?.storefront, investLayout: next } }))
+      .catch(() => {});
   }, [owner]);
   useEffect(() => {
     if (!walletLock) return;

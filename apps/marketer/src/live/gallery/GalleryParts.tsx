@@ -3,10 +3,11 @@
 // 2026). The toggle's two views, the square picture of a card, the blurred backdrop, the status chip under a card's
 // figure, and the arrival on a row when she switches from the cards to the list.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { GalleryHorizontalEnd, LayoutList, type LucideIcon } from "lucide-react-native";
+import { SkeletonBlock } from "@naturecare/ui";
 import { revealDelta } from "@naturecare/ui/src/gallery";
 import type { ViewToggleOption } from "@naturecare/ui/src/CardGallery";
 import { Txt } from "../../design/kit";
@@ -73,6 +74,40 @@ export function StatusChip({ text, tone, icon: Icon }: { text: string; tone: Chi
   );
 }
 
+/** The gallery while it loads, in its own shape: the intro, the toggle, a card in the middle (a square picture, a name, a
+ * figure and the chip) with its neighbours' edges, the counter and the action. The page does not jump from rows to a
+ * tall gallery when the items arrive. Same card width as the kit's CardGallery. */
+export function GallerySkeleton({ testID, bleed }: { testID: string; bleed: number }) {
+  const c = usePalette();
+  const corners = useCorners();
+  const screen = useWindowDimensions();
+  const [width, setWidth] = useState(0);
+  const stage = width + bleed * 2;
+  const card = Math.round(Math.max(160, Math.min(460, stage * 0.62, screen.height * 0.45)));
+  const frame = { width: card, padding: space.md, gap: space.sm, borderRadius: corners.lg, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, alignItems: "center" as const };
+  return (
+    <View testID={testID} accessible accessibilityLabel="جارٍ التحميل" accessibilityState={{ busy: true }} style={styles.skeleton}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <View style={styles.skeletonIntro}><SkeletonBlock width="92%" height={12} /><SkeletonBlock width="58%" height={12} /></View>
+      <View style={[rtlRow, styles.skeletonToggle]}><SkeletonBlock width={196} height={44} radius={22} /><SkeletonBlock width={56} height={12} /></View>
+      {width > 0 && (
+        // Wider than the stage and centred: the neighbours are cut at the screen's edges, as in the gallery.
+        <View style={[rtlRow, styles.skeletonStage, { marginHorizontal: -bleed, gap: Math.max(12, Math.round((stage - card) / 2 - card * 0.22)) }]}>
+          {[0, 1, 2].map((k) => (
+            <View key={k} style={[frame, k !== 1 && styles.skeletonEdge]}>
+              <SkeletonBlock width={card - space.md * 2} height={card - space.md * 2} radius={corners.md} />
+              <SkeletonBlock width="72%" height={14} />
+              <SkeletonBlock width="46%" height={20} />
+              <SkeletonBlock width="54%" height={22} radius={11} />
+            </View>
+          ))}
+        </View>
+      )}
+      <View style={styles.skeletonAction}><SkeletonBlock width={40} height={12} /><SkeletonBlock width={148} height={48} radius={24} /></View>
+    </View>
+  );
+}
+
 /** A row's native view, measured on the screen when she switches views. */
 export type RowNode = React.ComponentRef<typeof View>;
 export type Viewport = (done: (view: { top: number; height: number }) => void) => void;
@@ -101,7 +136,16 @@ export function useRowArrival(viewport: Viewport, scrollBy: (dy: number) => void
     }));
   }, [scrollBy, viewport]);
   const arrive = useCallback((id: string | undefined) => { revealedFor.current = undefined; setArrived(id); }, []);
-  const register = useCallback((id: string) => (node: RowNode | null) => { if (node) rows.current.set(id, node); else rows.current.delete(id); }, []);
+  // One ref callback per row, kept: a new one on every render would detach and attach every row's ref each time.
+  const callbacks = useRef(new Map<string, (node: RowNode | null) => void>());
+  const register = useCallback((id: string) => {
+    let callback = callbacks.current.get(id);
+    if (!callback) {
+      callback = (node: RowNode | null) => { if (node) rows.current.set(id, node); else rows.current.delete(id); };
+      callbacks.current.set(id, callback);
+    }
+    return callback;
+  }, []);
   const laidOut = useCallback((id: string) => {
     if (id === arrived && revealedFor.current !== arrived) { revealedFor.current = arrived; reveal(arrived); }
   }, [arrived, reveal]);
@@ -112,4 +156,10 @@ const styles = StyleSheet.create({
   picture: { overflow: "hidden", borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
   chip: { gap: 6, alignSelf: "center", maxWidth: "100%", paddingHorizontal: space.sm + 2, paddingVertical: 3, borderRadius: 12, borderCurve: "continuous" },
   chipText: { flexShrink: 1, textAlign: "center", fontFamily: "ArabicBold", fontVariant: ["tabular-nums"] },
+  skeleton: { gap: space.md },
+  skeletonIntro: { gap: 6, alignItems: "flex-end" },
+  skeletonToggle: { justifyContent: "space-between", alignItems: "center" },
+  skeletonStage: { justifyContent: "center", alignItems: "flex-start", overflow: "hidden", paddingTop: 40, paddingBottom: 22 },
+  skeletonEdge: { opacity: 0.6, marginTop: 14 },
+  skeletonAction: { alignItems: "center", gap: space.sm },
 });

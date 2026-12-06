@@ -30,7 +30,7 @@ import { space, touch } from "../../design/tokens";
 import { safeUrl } from "../parts";
 import { Sheet } from "../storefront/controls";
 import type { InvestLayout } from "../storefront/preferences";
-import { GalleryBackdrop, GalleryPicture, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
+import { GalleryBackdrop, GalleryPicture, GallerySkeleton, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
 import { investApi } from "./api";
 import { productStanding } from "./gallery";
 import { allocationLine, noCancelLine, piecesCount, productsCount, selfExclusionLine, settlementLine, teamLine, WALLET_NAME } from "./labels";
@@ -53,6 +53,7 @@ export function ProductsScreen() {
   const color = usePalette();
   const notify = useNotify();
   const feedback = useFeedback();
+  const reduced = useReducedMotionSetting();
   const list = useLoaded(() => investApi.products(), []);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
@@ -109,7 +110,9 @@ export function ProductsScreen() {
         <>
           {!!notice && <Banner tone="warning" message={notice} />}
           {!!write.error && !picking && <Banner tone="danger" message={write.error} />}
-          {list.loading && <GallerySkeleton />}
+          {(list.loading || (!!rows.length && !layout)) && (layout === "list"
+            ? <RowsSkeleton count={3} testID="invest-products-skeleton" />
+            : <GallerySkeleton testID="invest-products-skeleton" bleed={space.lg} />)}
           {!list.loading && !list.data && <LoadProblem connection={list.connection} message={list.error} onRetry={() => void list.reload()} />}
           {!!list.data && !!list.error && <StaleNote message={list.error} onRetry={() => void list.reload()} />}
           {!!list.data && !rows.length && (
@@ -117,12 +120,12 @@ export function ProductsScreen() {
               body="تضيف الإدارة المنتجات وشروطها. اسحبي للأسفل للتحديث، أو تابعي مشاركاتكِ القائمة."
               action={<Button small variant="secondary" title="مشاركاتي" onPress={() => nav.push({ k: "positions" })} />} />
           )}
-          {!!rows.length && <Txt kind="small" tone="soft">اختاري منتجاً وعدد القطع التي تموّلينها. ربح القطعة ثابت، ويُصرف مع أصلها بعد بيعها وتسليمها وتحصيل ثمنها.</Txt>}
-          {!!rows.length && (
+          {!!rows.length && !!layout && <Txt kind="small" tone="soft">اختاري منتجاً وعدد القطع التي تموّلينها. ربح القطعة ثابت، ويُصرف مع أصلها بعد بيعها وتسليمها وتحصيل ثمنها.</Txt>}
+          {!!rows.length && !!layout && (
             <ViewToggle label="طريقة عرض الاستثمار" testID="invest-view-toggle" options={layoutOptions} value={layout} onChange={change}
               aside={productsCount(rows.length)} onTick={feedback} />
           )}
-          {!!rows.length && (
+          {!!rows.length && !!layout && (
             <Animated.View key={layout} entering={FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }}>
               {layout === "cards"
                 ? <ProductGallery rows={rows} currency={currency} hidden={hidden} focus={focus} onFocus={setFocus} onOpen={(row) => open(row.product_id, "details")} />
@@ -131,7 +134,7 @@ export function ProductsScreen() {
                     <ProductCard index={index} product={row} currency={currency} hidden={hidden} open={expanded === row.product_id}
                       onToggle={() => { setFocus(row.product_id); setExpanded((current) => (current === row.product_id ? null : row.product_id)); }}
                       onPick={() => open(row.product_id, "pick")} />
-                    {row.product_id === arrival.arrived && <RevealRing />}
+                    {row.product_id === arrival.arrived && <RevealRing reduced={reduced} />}
                   </View>
                 ))}
             </Animated.View>
@@ -145,11 +148,6 @@ export function ProductsScreen() {
       )}
     </Page>
   );
-}
-
-/** The gallery while it loads: cards shaped like the products (a picture, two lines, two figures). */
-function GallerySkeleton() {
-  return <RowsSkeleton count={3} testID="invest-products-skeleton" />;
 }
 
 function ProductCard({ product, currency, hidden, open, onToggle, onPick, index }: {
@@ -335,10 +333,11 @@ function PieceSheet({ product, start, currency, write, onClose, onDone, onMoved,
   const standing = productStanding(product);
   return (
     <Sheet title={reviewing ? "مراجعة المشاركة" : reading ? "تفاصيل المنتج" : "اختيار القطع"} busy={write.busy} onClose={onClose} closeRef={closer}
-      holdClose={() => {
+      holdClose={(via) => {
         if (leaving) return false;
         if (step === "review") { setStep("pick"); write.setError(""); return true; }
-        if (step === "pick" && start === "details") { setStep("details"); return true; }
+        // From the gallery the picker sits over the details: the system's Back returns to them, «إغلاق» closes.
+        if (step === "pick" && start === "details" && via === "back") { setStep("details"); return true; }
         return false;
       }}
       footer={reading ? (
@@ -352,7 +351,10 @@ function PieceSheet({ product, start, currency, write, onClose, onDone, onMoved,
           <Button variant="ghost" title="تعديل العدد" disabled={write.busy || done} onPress={() => { setStep("pick"); write.setError(""); }} />
         </>
       ) : (
-        <Button title="مراجعة المشاركة" disabled={!allowed} hint={allowed ? undefined : "اختاري عدداً تسمح به المعاينة أولاً"} onPress={() => { write.setError(""); setMoved(""); setStep("review"); }} />
+        <>
+          <Button title="مراجعة المشاركة" disabled={!allowed} hint={allowed ? undefined : "اختاري عدداً تسمح به المعاينة أولاً"} onPress={() => { write.setError(""); setMoved(""); setStep("review"); }} />
+          {start === "details" && <Button variant="ghost" title="تفاصيل المنتج" testID="invest-product-details" disabled={write.busy} onPress={() => { write.setError(""); setStep("details"); }} />}
+        </>
       )}>
       {reading ? (
         <Animated.View testID="invest-product-sheet" entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }}>

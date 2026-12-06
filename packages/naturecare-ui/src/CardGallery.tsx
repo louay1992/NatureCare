@@ -15,7 +15,7 @@
 // Needs react-native-reanimated and react-native-worklets (both apps have them); imported from its own path
 // (`@naturecare/ui/src/CardGallery`), like SwipeConfirm, so the kit's index keeps to core Animated.
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { LinearGradient } from "expo-linear-gradient";
@@ -101,11 +101,16 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
   const index = Math.min(focusIndex(ids, focus), Math.max(0, count - 1));
   const [width, setWidth] = useState(0);
   // Card width as in the reel (about 62% of the screen), so the neighbours show a good edge on each side; on a short
-  // screen (a phone on its side) no wider than the height allows, so the card and the action fit in one view. On a wide
+  // screen (a phone on its side) no wider than the height allows, so the card keeps to the screen's height (a tall card
+  // with large text on a small phone still puts the action a short scroll below). On a wide
   // screen the gap grows so the neighbours still show only an edge (about a fifth of a card), never most of one.
   const cardWidth = Math.round(Math.max(160, Math.min(460, width * 0.62, screen.height * 0.45)));
   const step = cardWidth + Math.max(12, Math.round((width - cardWidth) / 2 - cardWidth * 0.22));
   const [cardHeight, setCardHeight] = useState(0);
+  // The card the focus moves to once it reaches the middle (a keyboard or screen reader step), then cleared; it holds
+  // only for the results it was asked in (a filter or a search in between asks nothing).
+  const [followTo, setFollowTo] = useState<{ at: number; ids: string } | null>(null);
+  const followed = useCallback(() => setFollowTo(null), []);
   // A new width or text size measures the cards again (the tallest card sets the stage, so all cards are the same height).
   const measuredFor = `${width}:${textScale}`;
   const [measuredKey, setMeasuredKey] = useState(measuredFor);
@@ -166,6 +171,8 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
     // Sideways means within about 27° of horizontal: a slanted scroll of the page stays the page's.
     onMoveShouldSetPanResponder: (_, g) => live.current.count > 0 && Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
     onPanResponderGrant: () => {
+      // Her finger takes over: a keyboard step it interrupts moves no focus when the drag settles elsewhere.
+      setFollowTo(null);
       cancelAnimation(position);
       anchor.set(heading.get());
       origin.set((position.get() - heading.get()) * live.current.step);
@@ -182,7 +189,14 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
   const [from, to] = galleryWindow(index, count);
   const shown = items.slice(from, to + 1);
   const stageHeight = ABOVE + (cardHeight || cardWidth * 1.6) + BELOW;
-  const go = (delta: number) => { const target = Math.min(count - 1, Math.max(0, index + delta)); if (target !== index) settleOn(target); };
+  // `follow`: a step from the keyboard or a screen reader's action, whose focus moves on to the new middle card (the one
+  // it was on is hidden once it leaves the middle). A tap on a neighbour's edge moves no focus.
+  const go = (delta: number, follow = false) => {
+    const target = Math.min(count - 1, Math.max(0, index + delta));
+    if (target === index) return;
+    if (follow) setFollowTo({ at: target, ids: idsKey });
+    settleOn(target);
+  };
   const guard = (act: () => void) => unlessJustDragged(draggedAt, act);
   return (
     <View style={{ gap: GAP }} testID={testID}>
@@ -200,7 +214,7 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
             <GalleryCard key={ids[at]} index={at} active={active} count={count} position={position} reduced={reduced}
               width={cardWidth} left={(width - cardWidth) / 2} step={step} minHeight={cardHeight} onHeight={onCardHeight}
               label={labelOf(item, count > 1 ? galleryCounter(at, count) : null)} hint={hint} steps={steps} edge={edgeOf?.(item)} testID={active ? `${testID}-card` : undefined}
-              onOpen={() => guard(() => (active ? onOpen(item) : go(at - index)))} onStep={go}
+              onOpen={() => guard(() => (active ? onOpen(item) : go(at - index)))} onStep={go} takeFocus={followTo?.at === at && followTo.ids === idsKey} onFocusTaken={followed}
               overlay={renderOverlay?.(item, active, guard)}>
               {(pressed) => renderCard(item, { active, pressed, inner: cardWidth - PAD * 2 })}
             </GalleryCard>
@@ -231,14 +245,32 @@ type CardProps = {
   index: number; active: boolean; count: number; position: SharedValue<number>; reduced: boolean;
   width: number; left: number; step: number; minHeight: number; onHeight: (h: number) => void;
   label: string; hint: { one: string; many: string }; steps: { next: string; previous: string }; edge?: { color: string; width: number }; testID?: string;
-  onOpen: () => void; onStep: (delta: number) => void; overlay?: ReactNode; children: (pressed: boolean) => ReactNode;
+  onOpen: () => void; onStep: (delta: number, follow: boolean) => void; overlay?: ReactNode; children: (pressed: boolean) => ReactNode;
+  /** Move the focus here once this card is in the middle (it was reached by the keyboard or a screen reader's action). */
+  takeFocus: boolean; onFocusTaken: () => void;
 };
 
 /** A vertical card. Only the card in the middle is read by a screen reader: it opens the item, says where she is and
- * carries the next and previous item as actions; the cards at the edges are only there for the eye and the finger. */
+ * carries the next and previous item as actions; the cards at the edges are only there for the eye and the finger. With
+ * a keyboard (the web, a hardware keyboard), the arrows step as the cards lie: ← the next item, → the previous one
+ * (WCAG 2.5.7, an alternative to the drag), and the focus follows the card into the middle. */
 function GalleryCard({ index, active, count, position, reduced, width, left, step, minHeight, onHeight, label, hint, steps, edge, testID,
-  onOpen, onStep, overlay, children }: CardProps) {
+  onOpen, onStep, overlay, takeFocus, onFocusTaken, children }: CardProps) {
   const theme = useUITheme();
+  const self = useRef<React.ComponentRef<typeof View>>(null);
+  // The keyboard's focus as a brand ring following the card's corners (2 px, 3 px out), never the browser's square
+  // outline; a tap or a click focuses the card on the web too, and shows no ring (`:focus-visible`).
+  const [ring, setRing] = useState(false);
+  useEffect(() => {
+    if (!active || !takeFocus) return;
+    const node = self.current;
+    if (node) {
+      // The web's keyboard focus; on a phone, the screen reader's (TalkBack, VoiceOver).
+      if (Platform.OS === "web") (node as unknown as { focus?: (o?: { preventScroll: boolean }) => void }).focus?.({ preventScroll: true });
+      else AccessibilityInfo.sendAccessibilityEvent(node, "focus");
+    }
+    onFocusTaken();
+  }, [active, takeFocus, onFocusTaken]);
   const pose = useAnimatedStyle(() => {
     const d = index - position.get();
     const p = cardPose(d, reduced);
@@ -248,13 +280,24 @@ function GalleryCard({ index, active, count, position, reduced, width, left, ste
   return (
     <Animated.View style={[styles.slot, { width, left, top: ABOVE }, pose]}
       accessibilityElementsHidden={!active} importantForAccessibility={active ? "auto" : "no-hide-descendants"} aria-hidden={!active}>
-      <Pressable onPress={onOpen} onLayout={(e) => onHeight(e.nativeEvent.layout.height)} unstable_pressDelay={90}
+      <Pressable ref={self} onPress={onOpen} onLayout={(e) => onHeight(e.nativeEvent.layout.height)} unstable_pressDelay={90}
+        // The edges are hidden from a screen reader, so the keyboard skips them too: Tab reaches the middle card only.
+        focusable={active} tabIndex={active ? 0 : -1}
+        onFocus={(e) => setRing(Platform.OS !== "web" || !!(e.target as unknown as { matches?: (q: string) => boolean }).matches?.(":focus-visible"))}
+        onBlur={() => setRing(false)}
+        style={{ borderRadius: theme.radius.lg, outlineStyle: "solid", outlineWidth: ring ? 2 : 0, outlineColor: theme.brand, outlineOffset: 3 }}
+        onKeyDown={count > 1 ? (e) => {
+          const key = e.nativeEvent.key;
+          if (key !== "ArrowLeft" && key !== "ArrowRight") return;
+          e.preventDefault();
+          onStep(key === "ArrowLeft" ? 1 : -1, true);
+        } : undefined}
         accessibilityRole="button" accessibilityLabel={label}
         accessibilityHint={count > 1 ? hint.many : hint.one}
         accessibilityActions={count > 1 ? [{ name: "increment", label: steps.next }, { name: "decrement", label: steps.previous }, { name: "activate" }] : [{ name: "activate" }]}
         onAccessibilityAction={(e) => {
-          if (e.nativeEvent.actionName === "increment") onStep(1);
-          else if (e.nativeEvent.actionName === "decrement") onStep(-1);
+          if (e.nativeEvent.actionName === "increment") onStep(1, true);
+          else if (e.nativeEvent.actionName === "decrement") onStep(-1, true);
           else onOpen();
         }}
         testID={testID}>

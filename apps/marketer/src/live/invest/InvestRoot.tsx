@@ -74,12 +74,14 @@ export function InvestRoot({ owner, initial, hidden, requireVerification, onExit
   const exit = useRef(onExit);
   useEffect(() => { stackRef.current = stack; exit.current = onExit; });
   const refresh = reading.refresh;
-  // The view she chose answers at once; the host saves it with her preferences and gives it back on the next visit.
-  const [chosenLayout, setChosenLayout] = useState<InvestLayout>();
-  const layout: InvestLayout = chosenLayout ?? savedLayout ?? "cards";
+  // The host keeps her view with her preferences and gives the new one back in the same tick as a change. While it is
+  // still reading them (null), the screens wait on their skeleton: a saved «قائمة» never flashes the cards first, and no
+  // change is saved over preferences not read yet. A host that keeps none (undefined) leaves the view to this section.
+  const [ownLayout, setOwnLayout] = useState<InvestLayout>("cards");
+  const layout: InvestLayout | null = savedLayout === undefined ? ownLayout : savedLayout;
   const save = useRef(onLayout);
   useEffect(() => { save.current = onLayout; });
-  const setLayout = useCallback((next: InvestLayout) => { setChosenLayout(next); save.current?.(next); }, []);
+  const setLayout = useCallback((next: InvestLayout) => { setOwnLayout(next); save.current?.(next); }, []);
 
   const back = useCallback(() => {
     for (let i = guards.current.length - 1; i >= 0; i--) if (guards.current[i]()) return true;
