@@ -74,6 +74,7 @@ function Home() {
   const passwordLogin = useRef(false);
   const [cachedAt, setCachedAt] = useState<number>();
   const [savedLogin, setSavedLogin] = useState(false);
+  const [googleSignupUser, setGoogleSignupUser] = useState<string | null>(null);
   const [biometricReady, setBiometricReady] = useState(false);
   const [preferPassword, setPreferPassword] = useState(false);
   const biometricOwner = useRef<string | undefined>(undefined);
@@ -146,6 +147,7 @@ function Home() {
         if (owner.current) tracking.clear();
         version.current++;
         owner.current = id;
+        setGoogleSignupUser(null);
         setSnapshot(null);
         setCachedAt(undefined);
         setLocks(null);
@@ -220,7 +222,7 @@ function Home() {
     };
   }, [session?.user.id, reload]);
   async function login(normalized: string, password: string) {
-    if (signing.current) return;
+    if (signing.current) return null;
     passwordLogin.current = true;
     signing.current = true;
     setBusy(true);
@@ -237,17 +239,24 @@ function Home() {
         setSavedLogin(false);
         const restored = await client.auth.setSession(data.session);
         if (restored.error) throw Error(loginError(restored.error.message));
-      } else {
-        const { error } = await client.auth.signInWithPassword(credentials);
-        if (error) throw Error(loginError(error.message));
+        return restored.data.session?.user.id ?? null;
       }
+      const { data, error } = await client.auth.signInWithPassword(credentials);
+      if (error) throw Error(loginError(error.message));
+      return data.session?.user.id ?? null;
     } catch (e) {
       fail((e as Error).message);
+      return null;
     } finally {
       signing.current = false;
       passwordLogin.current = false;
       setBusy(false);
     }
+  }
+  async function loginAfterRegistration(phone: string, password: string, withGoogle: boolean) {
+    const user = await login(phone, password);
+    if (withGoogle && user && owner.current === user) setGoogleSignupUser(user);
+    return !!user;
   }
   // Google sign-in for an account the marketer already linked (google.ts). Hidden until the server offers Google.
   const [google, setGoogle] = useState(false);
@@ -333,6 +342,24 @@ function Home() {
   if (!authReady || !biometricReady) return <BrandLoading />;
   if (session && snapshot?.profile.must_change_password)
     return <ChangePasswordScreen name={snapshot.profile.name} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
+  const membership = snapshot?.profile.membership;
+  const finishingGoogleSignup = !!session && session.user.id === googleSignupUser
+    && (membership === "pending" || membership === "approved");
+  if (session && snapshot?.profile.role === "marketer" && (membership !== "approved" || finishingGoogleSignup)) {
+    return (
+      <WaitingScreen
+        key={session.user.id}
+        name={snapshot.profile.name}
+        team={snapshot.profile.team ?? null}
+        membership={membership ?? null}
+        busy={false}
+        error={error}
+        onRefresh={() => void reload().catch(() => {})}
+        onLogout={leaveGate}
+        onGoogleContinue={finishingGoogleSignup ? () => setGoogleSignupUser(null) : undefined}
+      />
+    );
+  }
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && !locks) return (
     <View style={{ padding: space.lg }}>
       {error ? <><Banner tone="warning" message={error} /><Button title="تسجيل الخروج" onPress={leaveGate} /></> : <BrandLoading />}
@@ -376,13 +403,12 @@ function Home() {
       <Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate} />
     </View>
   ) : <CatalogSkeleton kind="categories" />;
-  const gate = session && snapshot;
   if (session)
     return (
       <WaitingScreen
         name={snapshot?.profile.name || ""}
         team={snapshot?.profile.team ?? null}
-        membership={gate ? snapshot.profile.membership : null}
+        membership={membership ?? null}
         busy={!snapshot && !error}
         error={error}
         onRefresh={() => void reload().catch(() => {})}
@@ -394,7 +420,7 @@ function Home() {
   return <View style={{flex:1}}>
     <UpdateNotice />
     <AuthPages busy={busy} error={error} environment={server.label}
-      onLogin={(phone,password)=>void login(phone,password)} onRegistered={login}
+      onLogin={(phone,password)=>void login(phone,password)} onRegistered={loginAfterRegistration}
       onGoogle={google ? () => void loginWithGoogle() : undefined} />
   </View>;
 }
