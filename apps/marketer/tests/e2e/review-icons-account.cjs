@@ -211,7 +211,8 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   }, `brand-icon-${id}`);
   const moving = async (frames) => { let most = 0; for (let i = 1; i < frames.length; i++) most = Math.max(most, await difference(frames[i - 1], frames[i])); return most; };
   const row = (label) => button(label);
-  const iconOf = (id) => testId(`brand-icon-${id}`).first();
+  // The visible one: the orders screen (kept mounted in its hidden tab) draws the customers icon too.
+  const iconOf = (id) => testId(`brand-icon-${id}`).filter({ visible: true }).first();
   const iconBox = async (locator, pad = 6) => union([locator], pad);
   const scrollAccount = (to) => page.evaluate((top) => {
     // The account tab's own scroll view: the visible scrollable element that holds «تسجيل الخروج».
