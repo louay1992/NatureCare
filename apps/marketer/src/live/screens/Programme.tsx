@@ -734,7 +734,7 @@ export function ProgrammeScreen({
           {tab === "invest" && (onInvest ? <InvestTab owner={owner} hidden={hidden} turn={sectionTurn} onOpen={onInvest} /> : <InvestIntro />)}
           {/* One entrance per container: a new tab fades in once with its section inside it, and a section's own fade
               plays only when the section changes inside «مكافآتي». */}
-          {tab === "rewards" && (waiting ? <ClubSkeleton /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
+          {tab === "rewards" && (waiting ? <ClubSkeleton layout={rewardsLayout ?? "cards"} /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
               <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy}
                 section={place.section} onSection={(section) => choose("rewards", section)}
                 filter={filter} setFilter={(next) => { setFilter(next); setRewardFocus(undefined); }}
@@ -762,7 +762,7 @@ export function ProgrammeScreen({
           </>}
         </Animated.View>
       )}
-      {!placeReady && <ClubSkeleton />}
+      {!placeReady && <ClubSkeleton layout={rewardsLayout ?? "cards"} />}
       {offer && (
         <RewardSheet offer={offer} data={data} hasClub={hasClub} pending={!!pending} goal={!!goalOffer} busy={busy} error={error} hidden={hidden}
           recipient={recipient} setRecipient={setRecipient} largeText={largeText} onClose={() => setOffer(undefined)} onRedeem={() => void redeem()}

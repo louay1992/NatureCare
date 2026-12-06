@@ -20,6 +20,8 @@ import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import type { Reward } from "../programme";
 import { maskMoney, offerBadge, offerBadges, rewardLabel, type OfferBadge } from "./club";
 import { offerStanding } from "../plus/rewardGallery";
+import { GallerySkeleton } from "../gallery/GalleryParts";
+import type { RewardsLayout } from "./preferences";
 import { programmeTime, recordAmountLabel, recordTone, type PointsDay, type PointsRecord } from "./pointsHistory";
 
 export const tabular = { fontVariant: ["tabular-nums" as const] };
@@ -219,7 +221,9 @@ export const OfferCard = memo(function OfferCard({ reward: r, available, favouri
 
 /** «مكافآتي» in NatureCare Plus while it loads, shaped like what arrives: the points card, the section row, the filters
  * and the first rewards. */
-export function ClubSkeleton() {
+/** «مكافآتي» while it loads. The rewards in the shape of the view she chose: the moving gallery (the default, and while
+ * her choice is still read) or the rows, so the store never jumps from rows to the tall gallery when it arrives. */
+export function ClubSkeleton({ layout = "cards" }: { layout?: RewardsLayout }) {
   const theme = useUITheme();
   const corners = useCorners();
   const offer = (key: number) => (
@@ -238,9 +242,10 @@ export function ClubSkeleton() {
       <View style={{ backgroundColor: theme.surface, borderRadius: corners.lg, borderWidth: 1, borderColor: theme.line, padding: space.lg, gap: space.md }}>
         <View style={{ ...rtlRow, gap: space.sm }}>
           <SkeletonBlock width={44} height={44} radius={corners.md} />
+          {/* Widths relative to the column: at 320 px it is narrower than the bars, which then ran under the pill. */}
           <View style={{ flex: 1, gap: 6, alignItems: "flex-end" }}>
-            <SkeletonBlock width={90} height={12} />
-            <SkeletonBlock width={110} height={30} radius={radius.sm} />
+            <SkeletonBlock width="65%" height={12} />
+            <SkeletonBlock width="80%" height={30} radius={radius.sm} />
           </View>
           <SkeletonBlock width={112} height={40} radius={999} />
         </View>
@@ -257,7 +262,7 @@ export function ClubSkeleton() {
         <SkeletonBlock width={96} height={40} radius={999} />
         <SkeletonBlock width={84} height={40} radius={999} />
       </View>
-      {[0, 1, 2].map(offer)}
+      {layout === "list" ? [0, 1, 2].map(offer) : <GallerySkeleton testID="rewards-skeleton" bleed={space.lg} embedded />}
     </View>
   );
 }

@@ -91,6 +91,12 @@ async function runGalleryReview({ page, shot, fixture }) {
     await button("تسجيل الدخول").click();
     await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
   };
+  // The programme's answers wait until the loading capture of step 0 is taken (released there).
+  let release;
+  const gate = new Promise((ok) => { release = ok; });
+  const clubCall = (u) => u.pathname.endsWith("/marketer_club_refresh");
+  const held = async (r) => { await gate; await r.fallback(); };
+  await page.route(clubCall, held);
   await login();
   if (process.env.DESIGN_THEME === "night" || process.env.DESIGN_TEXT_SIZE === "larger") {
     await tab("حسابي").click();
@@ -133,6 +139,19 @@ async function runGalleryReview({ page, shot, fixture }) {
     const cards = [...stage.children].filter((e) => e.style.transform);
     return cards.map((e) => ({ hidden: e.getAttribute("aria-hidden") === "true" ? "true" : "false", transform: e.style.transform }));
   });
+
+  // 0. While «مكافآتي» loads (a slow first answer), the rewards wait in the shape of the default view: the toggle and a
+  //    card in the middle with its neighbours' edges, never rows that the tall gallery then replaces. (The answers have
+  //    been held since sign-in: once the overview has a copy, Plus shows it while it refreshes, rightly without a skeleton.)
+  await tab("حسابي").click();
+  await button("NatureCare Plus").click();
+  await page.getByTestId("plus-mark").waitFor();
+  if (!(await page.getByTestId("rewards-skeleton").count())) await tab("مكافآتي").click();
+  await page.getByTestId("rewards-skeleton").waitFor({ timeout: 2500 });
+  await page.getByTestId("rewards-skeleton").scrollIntoViewIfNeeded();
+  await snap("loading-cards");
+  release();
+  await page.unroute(clubCall, held);
 
   // 1. Default: an account with no saved choice opens the store with the cards.
   await openStore();

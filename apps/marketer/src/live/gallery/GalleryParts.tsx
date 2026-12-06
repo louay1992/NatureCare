@@ -76,19 +76,21 @@ export function StatusChip({ text, tone, icon: Icon }: { text: string; tone: Chi
 
 /** The gallery while it loads, in its own shape: the intro, the toggle, a card in the middle (a square picture, a name, a
  * figure and the chip) with its neighbours' edges, the counter and the action. The page does not jump from rows to a
- * tall gallery when the items arrive. Same card width as the kit's CardGallery. */
-export function GallerySkeleton({ testID, bleed }: { testID: string; bleed: number }) {
+ * tall gallery when the items arrive. Same card width as the kit's CardGallery. `embedded`: inside a larger skeleton that
+ * already says it is loading (the rewards store's), without the intro lines the store does not have. */
+export function GallerySkeleton({ testID, bleed, embedded = false }: { testID: string; bleed: number; embedded?: boolean }) {
   const c = usePalette();
   const corners = useCorners();
   const screen = useWindowDimensions();
   const [width, setWidth] = useState(0);
   const stage = width + bleed * 2;
   const card = Math.round(Math.max(160, Math.min(460, stage * 0.62, screen.height * 0.45)));
-  const frame = { width: card, padding: space.md, gap: space.sm, borderRadius: corners.lg, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, alignItems: "center" as const };
+  const frame = { width: card, padding: space.md, gap: space.sm, borderRadius: corners.lg, borderCurve: "continuous" as const, borderWidth: 1, borderColor: c.line,
+    backgroundColor: c.surface, alignItems: "center" as const };
   return (
-    <View testID={testID} accessible accessibilityLabel="جارٍ التحميل" accessibilityState={{ busy: true }} style={styles.skeleton}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <View style={styles.skeletonIntro}><SkeletonBlock width="92%" height={12} /><SkeletonBlock width="58%" height={12} /></View>
+    <View testID={testID} accessible={!embedded} accessibilityLabel={embedded ? undefined : "جارٍ التحميل"} accessibilityState={embedded ? undefined : { busy: true }}
+      style={styles.skeleton} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {!embedded && <View style={styles.skeletonIntro}><SkeletonBlock width="92%" height={12} /><SkeletonBlock width="58%" height={12} /></View>}
       <View style={[rtlRow, styles.skeletonToggle]}><SkeletonBlock width={196} height={44} radius={22} /><SkeletonBlock width={56} height={12} /></View>
       {width > 0 && (
         // Wider than the stage and centred: the neighbours are cut at the screen's edges, as in the gallery.
