@@ -21,17 +21,17 @@ export const hijri_new_year = {
       id: 'fill',
       svg:
         `<defs><linearGradient id="nc-amb-hijri_new_year-fill" x1="18" y1="62" x2="44" y2="92" gradientUnits="userSpaceOnUse">` +
-        `<stop offset="0" stop-color="${ink.goldLight}" stop-opacity="0.34"/><stop offset="1" stop-color="${ink.gold}" stop-opacity="0.16"/></linearGradient></defs>` +
+        `<stop offset="0" stop-color="${ink.goldLight}" stop-opacity="0.26"/><stop offset="1" stop-color="${ink.gold}" stop-opacity="0.1"/></linearGradient></defs>` +
         `<path d="${CRESCENT}Z" fill="url(#nc-amb-hijri_new_year-fill)"/>`,
       opacity: [[0.42, 0], [0.62, 1, 'out']],
     },
     {
       id: 'stroke',
-      draw: { d: CRESCENT, stroke: ink.gold, width: 2, length: 141, track: [[0.04, 0], [0.48, 1, 'inOut']] },
+      draw: { d: CRESCENT, stroke: ink.gold, width: 2, length: 141, track: [[0.02, 0], [0.48, 1, 'inOut']] },
     },
     {
       id: 'year',
-      text: { x: 31, y: 65.6, w: 23, size: 8, color: ink.goldLight, value: 'year' },
+      text: { x: 32, y: 66, w: 23, size: 7.4, color: ink.goldLight, value: 'year' },
       ty: [[0.54, 3], [0.76, 0, 'out']],
       opacity: [[0.54, 0], [0.72, 1, 'out']],
     },
