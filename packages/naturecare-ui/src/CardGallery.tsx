@@ -18,10 +18,10 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState, type Re
 import { AccessibilityInfo, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { LinearGradient } from "expo-linear-gradient";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow, T } from "./internal";
 import { cardPose, focusIndex, galleryCounter, galleryPosition, galleryTarget, galleryWindow } from "./gallery";
+import { GradientFill } from "./GradientFill";
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
@@ -211,7 +211,7 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
             const picture = renderBackdrop(item);
             return picture == null ? null : <Backdrop key={ids[from + k]} index={from + k} position={position} reduced={reduced}>{picture}</Backdrop>;
           })}
-          <LinearGradient pointerEvents="none" colors={[page, `${page}00`, `${page}00`, page]} locations={[0, 0.08, 0.5, 1]} style={StyleSheet.absoluteFill} />
+          <GradientFill colors={[page, `${page}00`, `${page}00`, page]} locations={[0, 0.08, 0.5, 1]} />
         </View>
         {width > 0 && shown.map((item, k) => {
           const at = from + k;

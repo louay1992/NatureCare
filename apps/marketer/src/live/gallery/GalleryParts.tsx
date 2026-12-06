@@ -5,9 +5,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { GalleryHorizontalEnd, LayoutList, type LucideIcon } from "lucide-react-native";
-import { SkeletonBlock } from "@naturecare/ui";
+import { GradientFill, SkeletonBlock } from "@naturecare/ui";
 import { revealDelta } from "@naturecare/ui/src/gallery";
 import type { ViewToggleOption } from "@naturecare/ui/src/CardGallery";
 import { Txt } from "../../design/kit";
@@ -53,7 +52,7 @@ export function GalleryBackdrop({ uri }: { uri: string | null | undefined }) {
 /** The backdrop of an item without a picture: the brand's two soft tones, drawn once under the gallery. */
 export function GalleryBackdropFallback() {
   const c = usePalette();
-  return <LinearGradient colors={[c.brandSoft, c.goldSoft]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />;
+  return <GradientFill colors={[c.brandSoft, c.goldSoft]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} />;
 }
 
 export type ChipTone = "success" | "warning" | "gold" | "soft";
