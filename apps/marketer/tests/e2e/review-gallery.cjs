@@ -160,7 +160,15 @@ async function runGalleryReview({ page, shot, fixture }) {
   assert.match(await label(), /^العرض الاول، 5,000 نقطة، ينقصكِ 1,700 نقطة، الجائزة 1 من 6$/, "the owner's example reads 1,700 short");
   await page.getByText("ينقصكِ 1,700 نقطة", { exact: true }).first().waitFor();
   await page.getByText("6 جوائز", { exact: true }).waitFor();
-  await gallery.scrollIntoViewIfNeeded();
+  // At the end of the page (the gallery is the store's last part), the action keeps clear air above the raised «+» of the
+  // bottom bar: one primary action under the gallery, never stacked on the bar's own.
+  const viewSize = page.viewportSize();
+  await page.mouse.move(viewSize.width / 2, viewSize.height / 3);
+  await page.mouse.wheel(0, 6000);
+  await page.waitForTimeout(800);
+  const action = await page.getByTestId("rewards-gallery-open").boundingBox();
+  const bar = await page.getByTestId("bottom-navigation").boundingBox();
+  assert.ok(bar.y - (action.y + action.height) >= 12, `the action clears the bar's «+»: ${JSON.stringify({ action, bar })}`);
   await snap("01-cards-default");
 
   // 2. A slow drag to the right (the next reward waits on the left in Arabic): halfway, both cards are half turned and
