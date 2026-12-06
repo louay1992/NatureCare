@@ -11,7 +11,31 @@ name: Marketer acceptance (isolated server and Android)
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['apps/marketer/**', 'supabase/**', 'tests/acceptance/**', '.github/workflows/marketer-acceptance.yml', '!**/*.md', 'packages/naturecare-ui/**']
+    # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
+    # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
+    paths:
+      - 'apps/marketer/**'
+      - 'supabase/**'
+      - 'tests/acceptance/**'
+      - '.github/workflows/marketer-acceptance.yml'
+      - '!**/*.md'
+      - 'packages/naturecare-ui/**'
+      - 'config/shared-preview.public.json'
+      - 'scripts/shared-preview-config.cjs'
+      - 'supabase/functions/_shared/diagnostics-core.js'
+      - 'tests/database-fixture.cjs'
+      - 'tests/goals-fixture.cjs'
+      - 'diagnostics-core.*'
+      - 'packages/diagnostics-native/**'
+      - '.github/workflows/marketer-apk.yml'
+      - '.github/workflows/marketer-preview.yml'
+      - 'apps/captain/app.config.js'
+      - 'apps/captain/preview-project.json'
+      - 'apps/captain/plugins/**'
+      - 'apps/captain/assets/**'
+      - 'index.html'
+      - 'console-assets/marketer-icon-default.png'
+      - 'app-config.js'
   # Nightly on main: keeps this journey's Gradle cache warm for every pull request (GitHub drops a cache unused
   # for 7 days) and checks main itself. Not after each merge: a running check holds back the OTA publish (HTTP 409).
   schedule:
@@ -23,14 +47,16 @@ concurrency:
   group: marketer-acceptance-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  # A push that changes only documentation since this journey last passed on the pull request does not run it again
-  # (owner's decision, 4 December 2026; scripts/ci/android-gate.cjs). The skipped job counts as passed.
+  # A push that changes none of the files this check reads (its paths filter above, plus the CI files) since it last
+  # passed on the pull request does not run it again (owner's decisions, 4 and 6 December 2026; scripts/ci/check-gate.cjs).
+  # The skipped jobs count as passed.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
       actions: read
+      checks: read
     outputs:
       run: ${{ steps.gate.outputs.run }}
     steps:
@@ -38,7 +64,7 @@ jobs:
       - id: gate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/android-gate.cjs .github/workflows/marketer-acceptance.yml
+        run: node scripts/ci/check-gate.cjs .github/workflows/marketer-acceptance.yml
   apk:
     needs: changes
     if: needs.changes.outputs.run == 'true'
