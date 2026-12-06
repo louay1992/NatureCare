@@ -178,7 +178,7 @@ export function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, p
   const reduced = useReducedMotion();
   const { width, height, fontScale } = useWindowDimensions();
   const layout = homeLayout(width, height, fontScale);
-  const aspect = layout.columns === 1 ? 1.9 : 1.4;
+  const aspect = layout.columns === 1 ? 1.9 : 1.45;
   const search = useDeferredValue(query).trim();
   const entrySearch = !category && !!search;
   const banner = useMemo(() => homeBanner(catalog), [catalog]);
@@ -230,6 +230,7 @@ export function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, p
 
   const scope = searchScope(catalog, category);
   const allScope: HomeScope = { category, collection: section.collection, query: search || undefined };
+  const countLabel = search ? `${items.length} نتيجة` : `${items.length} منتج`;
   const circles: CircleItem[] = [
     ...row.items.map((item) => ({
       key: item.id, label: item.name, testID: `category-${item.id}`,
@@ -278,11 +279,13 @@ export function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, p
         style={[styles.circles, { paddingHorizontal: layout.gutter - 4 }]} />
       <View style={[styles.section, pad]}>
         <View style={styles.sectionTitle}>
-          <Txt kind="heading" accessibilityRole="header" numberOfLines={1} style={[styles.bold, styles.sectionName]} testID="section-title">{section.title}</Txt>
-          <Txt kind="caption" tone="soft" accessibilityLiveRegion="polite">{search ? `${items.length} نتيجة` : `${items.length} منتج`}</Txt>
+          <Txt kind="heading" accessibilityRole="header" numberOfLines={1} style={[styles.bold, styles.sectionName]} testID="section-title"
+            accessibilityLabel={layout.columns > 1 ? undefined : `${section.title}، ${countLabel}`}>{section.title}</Txt>
+          {/* One column (a narrow window or large text): the title keeps the room; the count moves into its label. */}
+          {layout.columns > 1 && <Txt kind="caption" tone="soft" numberOfLines={1} accessibilityLiveRegion="polite">{countLabel}</Txt>}
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={`عرض الكل: ${section.title}`} accessibilityHint="يفتح القائمة كاملة مع الفلاتر والترتيب"
-          onPress={() => openAll(allScope)} testID="see-all" hitSlop={{ top: 4, bottom: 4 }} style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}>
+          onPress={() => openAll(allScope)} testID="see-all" hitSlop={{ top: 6, bottom: 6 }} style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}>
           <Txt kind="small" tone="brand" style={styles.bold}>عرض الكل</Txt>
           <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft size={16} color={color.brand} aria-hidden /> }} size={16} color={color.brand} />
         </Pressable>
@@ -295,7 +298,7 @@ export function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, p
       <FlashList ref={listRef} key={layout.columns} data={rows} keyExtractor={(cells) => cells[0].id}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
         onScroll={(event) => { if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
-        contentContainerStyle={{ paddingTop: 14 + inset.top, paddingBottom: space.lg + inset.bottom }}
+        contentContainerStyle={{ paddingTop: 12 + inset.top, paddingBottom: space.lg + inset.bottom }}
         ListHeaderComponent={header}
         ListEmptyComponent={entrySearch ? null : search
           ? <Notice icon={SearchX} title={`لا نتائج لـ«${search}» في ${section.title}`} body="جرّبي كلمة أخرى، أو ابحثي في كل المنتجات."
@@ -351,14 +354,14 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   pill: { ...rtlRow, minHeight: 48, borderRadius: radius.pill, backgroundColor: color.surface, paddingRight: space.lg, paddingLeft: 6, gap: 2,
     borderWidth: 1.5, borderColor: "transparent", ...shadow.raised },
   pillFocused: { borderColor: color.brand },
-  pillInput: { flex: 1, minWidth: 0, minHeight: touch, fontSize: 15, fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", outlineWidth: 0 },
+  pillInput: { flex: 1, minWidth: 0, minHeight: touch, fontSize: 15, fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", outlineWidth: 0, outlineStyle: "solid" },
   pillIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" },
-  circles: { marginTop: space.sm },
-  // The row is 40 high; «عرض الكل» keeps a 48dp target through its hit slop.
-  section: { ...rtlRow, justifyContent: "space-between", gap: space.sm, marginTop: 2, minHeight: 40 },
+  circles: { marginTop: 6 },
+  // The row is 36 high; «عرض الكل» keeps a 48dp target through its hit slop.
+  section: { ...rtlRow, justifyContent: "space-between", gap: space.sm, marginTop: 2, minHeight: 36 },
   sectionTitle: { ...rtlRow, flex: 1, minWidth: 0, gap: space.sm },
   sectionName: { flexShrink: 1 },
-  seeAll: { ...rtlRow, minHeight: 40, gap: 4, paddingHorizontal: space.xs },
+  seeAll: { ...rtlRow, minHeight: 36, gap: 4, paddingHorizontal: space.xs },
   gridRow: { ...rtlRow, alignItems: "stretch" },
   cell: { flex: 1, minWidth: 0, paddingHorizontal: 5, paddingBottom: 10 },
   results: { gap: space.sm },
@@ -372,7 +375,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   bannerArt: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.sm },
   bannerPaper: { width: "84%", height: "84%", borderRadius: radius.md, backgroundColor: "#FFFFFF", overflow: "hidden", transform: [{ rotate: "-4deg" }], ...shadow.raised },
   bannerEmpty: { alignItems: "center", justifyContent: "center" },
-  skeleton: { paddingTop: 14 },
+  skeleton: { paddingTop: 12 },
   skeletonBody: { gap: space.md },
   skeletonCircles: { ...rtlRow, justifyContent: "space-between" },
   skeletonCircle: { alignItems: "center", gap: 6 },

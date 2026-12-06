@@ -71,6 +71,7 @@ function createProductsHomeFixture(catalog) {
   let refreshes = 0;
   return {
     state,
+    real: Boolean(real),
     full,
     install(target) {
       Object.assign(target, { categories: full.categories, products: state === "empty" ? [] : full.products, collections: state === "empty" ? [] : full.collections ?? [] });
@@ -98,7 +99,8 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   const reduced = process.env.REDUCED_MOTION === "1";
   const night = process.env.DESIGN_THEME === "night";
   const larger = process.env.DESIGN_TEXT_SIZE === "larger";
-  const viewport = page.viewportSize();
+  // A recording at the device scale (RECORD_SCALE) runs without an emulated viewport: the window has the asked size.
+  const viewport = page.viewportSize() ?? { width: Number(process.env.VIEWPORT_WIDTH || 390), height: Number(process.env.VIEWPORT_HEIGHT || 800) };
   const tag = [`${viewport.width}x${viewport.height}`, night ? "night" : "", larger ? "larger" : "", reduced ? "still" : "", fixture.state].filter(Boolean).join("-");
   const name = (n) => `products-home-${tag}-${n}`;
   const report = { scope: "React Native Web export, synthetic server answers", viewport, theme: night ? "night" : "nature", textSize: larger ? "larger" : "default",
@@ -127,12 +129,13 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   await visible(testId("products-band")).waitFor();
 
   if (fixture.state === "empty") {
-    await page.getByText("الكتالوج فارغ حالياً", { exact: true }).waitFor();
+    await visible(page.getByText("الكتالوج فارغ حالياً", { exact: true })).waitFor();
     await shot(name("01-empty"));
     await visible(button("تحديث الكتالوج")).click();
-    await page.getByText("تعذّر تحميل الكتالوج", { exact: true }).waitFor();
+    await visible(page.getByText("تعذّر تحميل الكتالوج", { exact: true })).waitFor();
     await shot(name("02-failed"));
-    await visible(button("إعادة المحاولة")).click();
+    // The notice's own button (the offline banner above it has an icon button with the same name, which checks quietly).
+    await visible(button("إعادة المحاولة").filter({ hasText: "إعادة المحاولة" })).click();
     await visible(testId("products-home-skeleton")).waitFor();
     await page.screenshot({ path: path.join(out, name("03-skeleton") + ".png") });
     await visible(testId("products-banner")).waitFor();
@@ -176,9 +179,17 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     mark(`390 × 844: banner ${report.geometry.banner.join("→")}%, pictures ${report.geometry.firstPictures}%, bottom bar ${report.geometry.bottomBar}%; both first cards with price and button above the bar`);
   }
 
+  if (fixture.real || process.env.PRODUCTS_HOME_TOUR === "1") {
+    await walkthrough({ page, shot, name, fixture, reduced, visible, button, heading, testId });
+    fs.writeFileSync(path.join(out, name("report") + ".json"), JSON.stringify(report, null, 2));
+    return;
+  }
+
   // 2. Choosing a category: the row stays, the ring moves, the grid follows; a fast run settles on the last.
   const circle = (id) => visible(testId(`category-${id}`));
   const shown = () => page.locator('[data-testid^="shop-card-"]').filter({ visible: true }).evaluateAll((nodes) => nodes.map((node) => node.dataset.testid.replace("shop-card-", "")));
+  // On a short window the row is below the fold: it is brought on screen first (the click would scroll it otherwise).
+  await circle("hair").scrollIntoViewIfNeeded();
   const rowBefore = await box(testId("category-circles"));
   await circle("hair").click();
   if (!reduced) {
@@ -205,6 +216,13 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   assert.equal(await field.getAttribute("placeholder"), "ابحثي في التصنيفات");
   await field.fill("العنايه");
   await visible(testId("category-results")).waitFor();
+  // Focus is drawn by the pill's own border (the brand colour), never by the browser's square outline inside it.
+  const focus = await field.evaluate((input) => {
+    let pill = input.parentElement; while (pill && parseFloat(getComputedStyle(pill).borderTopWidth) === 0) pill = pill.parentElement;
+    return { outline: getComputedStyle(input).outlineWidth, border: pill && getComputedStyle(pill).borderTopColor };
+  });
+  assert.equal(focus.outline, "0px", "no browser outline inside the search pill");
+  assert.ok(focus.border && focus.border !== "rgba(0, 0, 0, 0)", `the focused pill draws its border (${focus.border})`);
   await shot(name("04-search-categories"));
   const skin = fixture.full.products.filter((item) => item.category_id === "skin").length;
   await visible(button(`العناية بالبشرة، ${skin} منتج`)).click();
@@ -243,6 +261,15 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   const count = async () => { const node = visible(testId("cart-count")); return (await node.count()) ? Number(await node.textContent()) : 0; };
   const addOn = (id) => visible(page.locator(`[data-testid="shop-card-${id}"] [data-testid="shop-add"]`));
   await addOn("h4").click();
+  // How much of the card's picture is on screen (between the bar and the bottom navigation) when it was pressed: under
+  // half, as on a phone turned sideways where a card is taller than the list, the cart pulses without a flight.
+  const shownPart = await page.evaluate(() => {
+    const visibleNode = (selector) => [...document.querySelectorAll(selector)].find((node) => node.getBoundingClientRect().height > 0);
+    const picture = visibleNode('[data-testid="shop-card-h4"]').firstElementChild.firstElementChild.getBoundingClientRect();
+    const top = visibleNode('[data-testid="products-band"]').getBoundingClientRect().bottom;
+    const bottom = visibleNode('[data-testid="bottom-navigation"]').getBoundingClientRect().top;
+    return Math.max(0, Math.min(picture.bottom, bottom) - Math.max(picture.top, top)) / picture.height;
+  });
   await heading("إضافة سريعة").waitFor();
   await button("زيادة الكمية").click(); await button("زيادة الكمية").click();
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("5000");
@@ -252,11 +279,14 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   await confirm.click();
   await confirm.click({ timeout: 300 }).catch(() => undefined);
   await heading("إضافة سريعة").waitFor({ state: "hidden" });
-  if (!reduced) {
+  if (!reduced && shownPart >= 0.5) {
     await testId("cart-flight").waitFor({ timeout: 2000 });
     await page.screenshot({ path: path.join(out, name("09-flight") + ".png") });
     mark("after the save the sheet closes and the card's picture flies into the cart");
-  } else assert.equal(await testId("cart-flight").count(), 0, "reduced motion: no flight");
+  } else {
+    await page.waitForTimeout(150);
+    assert.equal(await testId("cart-flight").count(), 0, reduced ? "reduced motion: no flight" : `a picture ${Math.round(shownPart * 100)}% on screen: the pulse alone`);
+  }
   await page.waitForTimeout(600);
   assert.equal(await count(), 3, "the count is the saved quantity (3), once");
   await visible(button("تعديل في السلة: كريم الترطيب العميق")).waitFor();
@@ -271,7 +301,9 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   const list = 'const list = [...document.querySelectorAll("div")].find((node) => node.scrollHeight > node.clientHeight + 40 && getComputedStyle(node).overflowY !== "visible" && node.offsetParent && node.querySelector(\'[data-testid^="shop-card-"]\'));';
   await circle("skin").click();
   await page.waitForTimeout(300);
-  await addOn("h3").click();
+  // The first card of the category not yet in the cart (in one column the list draws only the first rows).
+  const fresh = await visible(page.locator('[data-testid^="shop-card-"]').filter({ has: page.getByRole("button", { name: /^أضيفي للسلة: / }) })).getAttribute("data-testid");
+  await addOn(fresh.replace("shop-card-", "")).click();
   await heading("إضافة سريعة").waitFor();
   await page.evaluate(`(() => { ${list} if (list) list.scrollTop = list.scrollHeight; })()`);
   await page.waitForTimeout(200);
@@ -308,6 +340,72 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   await shot(name("11-back"));
 
   fs.writeFileSync(path.join(out, name("report") + ".json"), JSON.stringify(report, null, 2));
+}
+
+/** The paced walk for the recording (PRODUCTS_HOME_TOUR=1) and the pass over a real catalogue (PRODUCTS_HOME_CATALOG): open
+ *  «المنتجات», choose a category, add a product with a quantity and a profit, watch it fly to the cart and the count change,
+ *  open a product and come back to the same place. It asserts only what holds for any catalogue. */
+async function walkthrough({ page, shot, name, fixture, reduced, visible, button, heading, testId }) {
+  const tour = process.env.PRODUCTS_HOME_TOUR === "1";
+  const pause = (ms) => page.waitForTimeout(tour ? ms : Math.min(ms, 400));
+  const counts = new Map();
+  for (const item of fixture.full.products) counts.set(item.category_id, (counts.get(item.category_id) ?? 0) + 1);
+  const shownCategories = fixture.full.categories.slice(0, 4);
+  const filled = shownCategories.filter((category) => counts.get(category.id)).sort((a, b) => counts.get(b.id) - counts.get(a.id));
+  const first = filled[0];
+  assert.ok(first, "one of the first four categories holds products");
+  const other = shownCategories.find((category) => category.id !== first.id);
+  // In the tour the entry is entered again from the home tab, so the recording opens on «المنتجات» being pressed.
+  if (tour) {
+    await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
+    await pause(1200);
+    await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+    await visible(testId("products-banner")).waitFor();
+    await pause(1600);
+  }
+  const circle = (id) => visible(testId(`category-${id}`));
+  if (other) {
+    await circle(other.id).click();
+    await pause(1100);
+  }
+  await circle(first.id).click();
+  await pause(1300);
+  assert.equal(await circle(first.id).getAttribute("aria-selected"), "true");
+  await shot(name("w1-category"));
+  const card = visible(page.locator('[data-testid^="shop-card-"]'));
+  const id = (await card.getAttribute("data-testid")).replace("shop-card-", "");
+  const product = fixture.full.products.find((item) => item.id === id);
+  const count = async () => { const node = visible(testId("cart-count")); return (await node.count()) ? Number(await node.textContent()) : 0; };
+  const before = await count();
+  await visible(page.locator(`[data-testid="shop-card-${id}"] [data-testid="shop-add"]`)).click();
+  await heading("إضافة سريعة").waitFor();
+  await pause(900);
+  const more = button("زيادة الكمية");
+  const quantity = Math.min(3, product.max_order_qty ?? 10);
+  for (let i = 1; i < quantity; i++) { await more.click(); await pause(450); }
+  const profit = page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" });
+  const cap = Number(product.max_profit) || 0;
+  const amount = String(Math.max(0, Math.min(cap > 1000 ? 5000 : cap, cap)) || 0);
+  if (tour) { await profit.click(); await profit.fill(""); await profit.pressSequentially(amount, { delay: 160 }); } else await profit.fill(amount);
+  await pause(1000);
+  await shot(name("w2-quick-sheet"));
+  await button("أضيفي إلى السلة").click();
+  await heading("إضافة سريعة").waitFor({ state: "hidden" });
+  if (!reduced) await testId("cart-flight").waitFor({ timeout: 2000 });
+  await pause(1600);
+  assert.equal(await count(), before + quantity, `the count grows by the saved quantity (${quantity})`);
+  await visible(button(`تعديل في السلة: ${product.name}`)).waitFor();
+  await shot(name("w3-added"));
+  // A product and back: the same category and the same place.
+  await visible(page.getByRole("button", { name: product.name, exact: true })).click();
+  await heading("تفاصيل المنتج").waitFor();
+  await pause(1500);
+  await visible(button("رجوع")).click();
+  await visible(testId("products-band")).waitFor();
+  await pause(1400);
+  assert.equal(await circle(first.id).getAttribute("aria-selected"), "true", "the category is kept after a product");
+  await shot(name("w4-back"));
+  console.log("products-home:", `walkthrough on ${fixture.real ? "the real catalogue" : "the fixture"}: ${first.name} → ${product.name} × ${quantity}, profit ${amount}; the count ${before} → ${before + quantity}; back on the same category`);
 }
 
 module.exports = { createProductsHomeFixture, runProductsHomeReview };

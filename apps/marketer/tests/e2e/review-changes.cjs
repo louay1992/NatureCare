@@ -2,6 +2,7 @@
 // four-meaning badges, edit and cancel before delivery (with an order that moved on meanwhile), the appearance
 // changes bar, offline browsing from the saved copy, and an order kept offline then sent once (price review included).
 // REVIEW_CHANGES=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
+const { openAllProducts, openDirectory } = require("./products-entry.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -204,7 +205,7 @@ async function runChangesReview({ page, shot, out, fixture }) {
   await page.getByTestId("offline-banner").waitFor();
   await visible("دون اتصال · نسخة محفوظة").waitFor();
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
-  await button("كل المنتجات").click();
+  await openAllProducts(page);
   await button("كريم مرطّب").first().waitFor();
   await shot("changes-09-offline-catalogue");
   mark("offline: the catalogue opens from the saved copy with a clear banner and its time");

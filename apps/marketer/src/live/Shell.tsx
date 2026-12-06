@@ -895,7 +895,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         <View style={{ flex: 1, display: tab === "products" && !top && productsView === "directory" ? "flex" : "none" }}>
           <CategoriesScreen offersEntry={offersEntry} catalog={catalog}
             layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
-            browse={(id) => { setCategory(id); setHomeQuery(""); setProductsView("home"); }} />
+            browse={(id) => { if (!id) { openAll({ category: "" }); return; } setCategory(id); setHomeQuery(""); setProductsView("home"); }} />
         </View>
         <View style={{ flex: 1, display: tab === "products" && !top && productsView === "catalog" ? "flex" : "none" }}>
           <CatalogScreen key={catalogueVisit} here={tab === "products" && !top && productsView === "catalog" && !quick} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}

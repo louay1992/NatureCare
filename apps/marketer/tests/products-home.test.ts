@@ -121,6 +121,9 @@ test("the entry is sized from the window: the banner near the edges at about 1.6
   const open = homeLayout(673, 841, 1);
   assert.equal(open.columns, 3);
   assert.ok(open.banner >= 220 && open.banner <= 280);
+  // A phone turned sideways: a short window still leaves the banner room for its title and button (never under 140).
+  assert.equal(homeLayout(740, 410, 1).banner, 140);
+  assert.equal(homeLayout(1024, 768, 1).banner, 230);
 });
 
 test("searching at the entry looks in the category names, accents and letter forms folded", () => {

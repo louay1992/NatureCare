@@ -5,6 +5,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert/strict");
+const { openAllProducts } = require("./products-entry.cjs");
 const root = path.resolve(process.argv[2]);
 const out = path.resolve(process.argv[3] || "shots");
 fs.mkdirSync(out, { recursive: true });
@@ -700,7 +701,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("heading", { name: "تفضيلات العرض", exact: true }).waitFor({ state: "hidden" });
   await newOrder.click();
   await page.getByRole("alert").filter({ hasText: "سلة المنتجات فارغة" }).waitFor();
-  await page.getByRole("button", { name: "كل المنتجات", exact: true }).click();
+  await openAllProducts(page);
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).waitFor();
   await page.getByText(/سعر الزبون.*45,000.*50,000/).filter({ visible: true }).first().waitFor();
   await page.waitForTimeout(700); await shot("03-products");
@@ -1296,8 +1297,8 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "إنشاء مسودة من الطلب", exact: true }).click();
   await page.getByRole("button", { name: "إتمام الطلب", exact: true }).waitFor();
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
-  await page.getByRole("button", { name: "كل المنتجات", exact: true }).click();
-  await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
+  await openAllProducts(page);
+  await page.getByRole("button", { name: "كريم مرطّب", exact: true }).filter({ visible: true }).click();
   await page.getByRole("button", { name: "مشاركة المنتج", exact: true }).click();
   await page.getByRole("button", { name: "حفظ الصورة", exact: true }).waitFor();
   await shot("14-share-card");
@@ -1318,6 +1319,8 @@ const server = http.createServer((q, r) => {
     console.error(problem);
     process.exitCode = 1;
   } finally {
+    // The context is closed first: a recording (RECORD_MOTION) is written when its context closes.
+    await ctx.close().catch(() => undefined);
     await browser.close(); server.close();
   }
 });

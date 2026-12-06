@@ -110,7 +110,7 @@ export function homeLayout(width: number, height: number, fontScale: number) {
   const columns = width < 340 || fontScale > 1.25 ? 1 : width >= 900 ? 4 : width >= 650 ? 3 : 2;
   const gutter = width <= 360 ? 10 : width >= 600 ? 16 : 12;
   const inner = width - gutter * 2;
-  const banner = Math.round(width >= 600 ? Math.min(inner / 2.6, 280, height * 0.3) : Math.min(inner / 1.6, Math.max(150, height * 0.25)));
+  const banner = Math.round(width >= 600 ? Math.min(inner / 2.6, 280, Math.max(140, height * 0.3)) : Math.min(inner / 1.6, Math.max(150, height * 0.25)));
   const circle = Math.round(Math.min(72, Math.max(52, width * 0.155)));
   return { columns, gutter, banner, circle };
 }

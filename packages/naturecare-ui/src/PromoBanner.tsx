@@ -40,6 +40,8 @@ export function PromoBanner({ eyebrow, title, body, action, art, onPress, height
   const corner = theme.radius.lg;
   const fill = theme.brandFill ?? theme.brand;
   const compact = height < 190;
+  // A phone turned sideways: the eyebrow, the title and the button only (the body is in the accessibility label).
+  const tight = height < 150;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={[eyebrow, title, body, action].filter(Boolean).join("، ")} onPress={onPress}
       style={({ pressed }) => [{ height, borderRadius: corner, overflow: "hidden", transform: [{ scale: pressed && !reduced ? 0.985 : 1 }] }, style]}>
@@ -52,12 +54,12 @@ export function PromoBanner({ eyebrow, title, body, action, art, onPress, height
         {["M8 26 L2 32", "M18 18 L16 8", "M28 22 L38 14"].map((d) => <Path key={d} d={d} stroke={theme.gold} strokeWidth={3.2} strokeLinecap="round" />)}
       </Svg>
       <View style={[rtlRow, { flex: 1, alignItems: "stretch" }]}>
-        <Animated.View style={{ flex: 1.05, paddingRight: compact ? 14 : 18, paddingLeft: 6, paddingVertical: compact ? 12 : 18, justifyContent: "center", gap: compact ? 4 : 6,
+        <Animated.View style={{ flex: 1.05, paddingRight: compact ? 14 : 18, paddingLeft: 6, paddingVertical: tight ? 8 : compact ? 12 : 18, justifyContent: "center", gap: tight ? 2 : compact ? 4 : 6,
           opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
           {!!eyebrow && <T size={12} bold numberOfLines={1} color={theme.goldInk}>{eyebrow}</T>}
           <T size={compact ? 19 : 21} bold numberOfLines={2} style={{ lineHeight: compact ? 26 : 29 }} color={theme.ink}>{title}</T>
-          {!!body && <T size={13} numberOfLines={compact ? 1 : 2} style={{ lineHeight: 19 }} color={theme.inkSoft}>{body}</T>}
-          <View style={[rtlRow, { alignSelf: "flex-end", marginTop: compact ? 4 : 8, minHeight: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: fill, gap: 6 }]}>
+          {!!body && !tight && <T size={13} numberOfLines={compact ? 1 : 2} style={{ lineHeight: 19 }} color={theme.inkSoft}>{body}</T>}
+          <View style={[rtlRow, { alignSelf: "flex-end", marginTop: tight ? 2 : compact ? 4 : 8, minHeight: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: fill, gap: 6 }]}>
             <T size={13} bold numberOfLines={1} color={theme.onBrand}>{action}</T>
             <Svg width={16} height={16} viewBox="0 0 24 24"><Path d="M19 12 H5 M11 6 L5 12 L11 18" stroke={theme.onBrand} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>
           </View>
