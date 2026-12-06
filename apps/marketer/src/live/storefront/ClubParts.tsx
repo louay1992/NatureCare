@@ -18,7 +18,8 @@ import { radius, shadow, space, touch } from "../../design/tokens";
 import { rtlRow } from "./controls";
 import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import type { Reward } from "../programme";
-import { maskMoney, offerBadge, offerBadges, rewardLabel, stockLine, type OfferBadge } from "./club";
+import { maskMoney, offerBadge, offerBadges, rewardLabel, type OfferBadge } from "./club";
+import { offerStanding } from "../plus/rewardGallery";
 import { programmeTime, recordAmountLabel, recordTone, type PointsDay, type PointsRecord } from "./pointsHistory";
 
 export const tabular = { fontVariant: ["tabular-nums" as const] };
@@ -154,12 +155,8 @@ export function RewardTag({ badge }: { badge: OfferBadge }) {
 export const rewardCategory = (r: Reward) =>
   r.category === "sales" ? "أدوات تساعدكِ على البيع" : r.kind === "cash" ? "رصيد مالي" : r.kind === "product" ? "منتج NatureCare" : "هدية أو خدمة";
 
-/** Where she stands with this offer, in one honest line. */
-export function rewardStanding(r: Reward, available: number) {
-  if (r.quantity <= 0) return { text: "بانتظار عودة التوفر", tone: "warning" as const };
-  if (r.points <= available) return { text: "برصيدك الآن", tone: "success" as const };
-  return { text: `ينقصكِ ${pointsCount(r.points - available)}`, tone: "soft" as const };
-}
+/** Where she stands with this offer, in one honest line (shared with the cards gallery: plus/rewardGallery.ts). */
+export { rewardStanding } from "../plus/rewardGallery";
 
 type OfferProps = { reward: Reward; available: number; favourite: boolean; club: boolean; busy: boolean;
   /** Amounts hidden (or the wallet locked): a cash reward is named «رصيد للمحفظة», any amount in a name is masked. */
@@ -186,8 +183,7 @@ export const OfferCard = memo(function OfferCard({ reward: r, available, favouri
   const badge = offerBadge(r);
   const soldOut = r.quantity <= 0;
   const featured = badge === "featured" && !soldOut;
-  const standing = soldOut ? { text: "نفدت الكمية", tone: "warning" as const }
-    : badge === "limited" ? { text: stockLine(r.quantity), tone: "warning" as const } : rewardStanding(r, available);
+  const standing = offerStanding(r, available);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${rewardLabel(r.name, r.kind, hidden)}، ${pointsCount(r.points)}، ${standing.text}`} accessibilityHint="يفتح تفاصيل المكافأة"
       onPress={() => onReview(r)}>
@@ -203,7 +199,8 @@ export const OfferCard = memo(function OfferCard({ reward: r, available, favouri
             <Txt kind="caption" tone="soft" numberOfLines={2} style={tabular}>
               <Txt kind="caption" tone={soldOut ? "soft" : "brand"} style={{ fontFamily: "ArabicBold" }}>{keepUnit(pointsCount(r.points))}</Txt>
               {"  ·  "}
-              <Txt kind="caption" tone={standing.tone}>{keepUnit(standing.text)}</Txt>
+              {/* One unbroken phrase («ينقصكِ 1,700 نقطة»): on a narrow row it moves under the cost whole, never split. */}
+              <Txt kind="caption" tone={standing.tone}>{standing.text.replace(/ /g, "\u00A0")}</Txt>
             </Txt>
           </View>
           {club && (

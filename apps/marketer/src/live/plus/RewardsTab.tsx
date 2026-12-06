@@ -1,7 +1,8 @@
 // «مكافآتي» in NatureCare Plus: from the points to the reward in her hands, on the club's existing contracts
 // (programme.ts). A points card (what she can spend, prominent; what expires soon, what is reserved and what is expected
 // as plain details), «خطوتكِ الأقرب» and «منذ زيارتكِ» (Summary.tsx, only when real), then five secondary sections under
-// one quiet underline row: the store (with «مكافأتي القادمة»), «مستواي» (the level, the garden and the challenges,
+// one quiet underline row: the store (with «مكافأتي القادمة», its rewards as a moving gallery of cards or as a list,
+// RewardsView.tsx), «مستواي» (the level, the garden and the challenges,
 // LevelSection.tsx), «قسائمي», «استبدالاتي» and the points history grouped by Damascus day. The screen (screens/Programme.tsx) keeps the
 // data, the filters and the sheets, so a tab switch never loses her search or her place.
 import React from "react";
@@ -14,11 +15,13 @@ import { themedStyles, usePalette } from "../../design/Theme";
 import { radius, space, touch } from "../../design/tokens";
 import type { GoalVoucher, Programme, Reward } from "../programme";
 import { rtlRow } from "../storefront/controls";
-import { FilterRail, HistoryDayGroup, OfferCard, PopOnChange, RewardArt, tabular } from "../storefront/ClubParts";
+import { FilterRail, HistoryDayGroup, PopOnChange, RewardArt, tabular } from "../storefront/ClubParts";
 import { VoucherList } from "../storefront/GoalVouchers";
 import { rewardFilters, rewardLabel, rewardProgress, rewardStages, type RewardFilter } from "../storefront/club";
 import { programmeDate, programmeDay, type PointsDay, type PointsFilter } from "../storefront/pointsHistory";
 import type { RewardsSection } from "./place";
+import type { RewardsLayout } from "../storefront/preferences";
+import { RewardsResults } from "./RewardsView";
 import { SectionTabs, type TabItem } from "./PlusTabs";
 import { Progress } from "./Progress";
 
@@ -48,6 +51,12 @@ export type RewardsTabProps = {
   level?: React.ReactNode;
   /** Where the sections row sits in the tab, so a new section can bring it back into view. */
   onSectionsLayout?: (y: number) => void;
+  /** How the store shows its rewards (one choice per account), and the reward she is browsing in it. */
+  rewardsLayout: RewardsLayout; onRewardsLayout: (next: RewardsLayout) => void;
+  rewardFocus?: string; onRewardFocus: (id: string | undefined) => void;
+  /** The visible part of the page, and a way to scroll part of the tab into view, in the tab's own coordinates. */
+  viewport: () => { top: number; height: number };
+  reveal: (y: number, height: number) => void;
 };
 
 export function RewardsTab(p: RewardsTabProps) {
@@ -208,12 +217,12 @@ function StoreSection(p: RewardsTabProps) {
           action={<Button small variant="secondary" title={filtered ? "مسح البحث والفلاتر" : "تابعي مستواكِ"}
             onPress={filtered ? () => { setSearch(""); setFilter("all"); } : onLevel} />} />
       )}
-      <View style={s.list}>
-        {offers.map((r) => (
-          <OfferCard key={r.id} reward={r} available={data.available} favourite={favourites.has(r.id)} club={hasClub} busy={busy} hidden={p.hidden}
-            onReview={onReview} onFavourite={onFavourite} />
-        ))}
-      </View>
+      {/* The same rewards, in the same order, as the moving gallery of cards or as the list of rows (RewardsView.tsx). */}
+      {data.rewards.length > 0 && (
+        <RewardsResults offers={offers} available={data.available} favourites={favourites} club={hasClub} busy={busy} hidden={p.hidden}
+          onReview={onReview} onFavourite={onFavourite} layout={p.rewardsLayout} onLayoutChange={p.onRewardsLayout}
+          focus={p.rewardFocus} onFocus={p.onRewardFocus} viewport={p.viewport} reveal={p.reveal} />
+      )}
     </>
   );
 }
@@ -296,7 +305,6 @@ function HistorySection({ days, historyFilter, setHistoryFilter, onClaim, onSect
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
   row: { ...rtlRow, gap: space.sm, flexWrap: "nowrap" },
   flex: { flex: 1, minWidth: 0 },
-  list: { gap: space.sm },
   tile: { width: 44, height: 44, borderRadius: corners.md, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: c.goldSoft },
   notice: { alignItems: "flex-start", paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: corners.sm, borderCurve: "continuous" },
   searchToggle: { width: touch, height: touch, borderRadius: radius.pill, borderWidth: 1, borderColor: c.lineStrong, alignItems: "center", justifyContent: "center" },

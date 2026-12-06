@@ -92,6 +92,10 @@ jobs:
         run: |
           REVIEW_PLUS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-plus
           REVIEW_PLUS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-plus-night
+      - name: Rewards store views (cards by default, slow drag and back, settle, details and back, filters, list on the same reward, kept after reopening, preferences, search)
+        run: |
+          REVIEW_GALLERY=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-gallery
+          REVIEW_GALLERY=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=690 node tests/e2e/web-journey.cjs dist out/shots/review-gallery-night
       - name: Plus portal (one-line intro, a scene and back to its place, long-press drag kept per account, tap opens Plus, its preferences, hidden under overlays)
         run: |
           REVIEW_PORTAL=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-portal

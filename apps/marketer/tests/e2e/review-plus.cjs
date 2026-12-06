@@ -317,6 +317,10 @@ async function runPlusReview({ page, shot, fixture }) {
   assert.deepEqual(await selectedTabs(), ["مكافآتي", "المتجر"], "the store, chosen");
   await snap("06-rewards-store");
   await noHorizontalOverflow("rewards");
+  // The store opens with the cards (review-gallery.cjs walks them); this journey checks the rows, so she picks «قائمة»,
+  // which stays her choice for the rest of the journey.
+  await page.getByRole("radio", { name: "قائمة", exact: true }).click();
+  await page.getByTestId("rewards-list").waitFor();
   // A reward opened and closed: the filter she chose is still there.
   await button("برصيدي الآن").click();
   await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).scrollIntoViewIfNeeded();

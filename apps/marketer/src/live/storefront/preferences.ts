@@ -5,6 +5,10 @@ import { readPickupPreference, type PickupPreference } from "./fulfilment.ts";
 export const tabModes = { original: "الحالي", curve: "المؤشر الدائري", compact: "مدمج" } as const;
 export const transitions = { fade: "تلاشي", slide: "انزلاق RTL", lift: "صعود", expand: "توسّع" } as const;
 export const cartIcons = { basket: "سلة", bag: "حقيبة", box: "صندوق" } as const;
+/** «طريقة عرض الجوائز» in the rewards store of NatureCare Plus: the moving gallery of cards (the default, owner's brief of
+ * 6 December 2026) or the list of rows. One choice per account, set from the store or from «تفضيلات العرض». */
+export const rewardsLayouts = { cards: "بطاقات", list: "قائمة" } as const;
+export type RewardsLayout = keyof typeof rewardsLayouts;
 
 export const homeTaskLabels = { pricing: "تسعير إضافات الكابتن", followup: "متابعة الطلبات", pickup: "متابعة القبض", points: "النقاط والأهداف" } as const;
 export type HomeTaskKind = keyof typeof homeTaskLabels;
@@ -29,6 +33,7 @@ export type StorefrontOptions = {
   tabMode: keyof typeof tabModes;
   transition: keyof typeof transitions;
   cartIcon: keyof typeof cartIcons;
+  rewardsLayout: RewardsLayout;
 };
 
 export function readStorefrontOptions(input?: Partial<StorefrontOptions>): StorefrontOptions {
@@ -51,5 +56,7 @@ export function readStorefrontOptions(input?: Partial<StorefrontOptions>): Store
     tabMode: input?.tabMode === "curve" || input?.tabMode === "compact" ? input.tabMode : "original",
     transition: input?.transition === "slide" || input?.transition === "lift" || input?.transition === "expand" ? input.transition : "fade",
     cartIcon: input?.cartIcon === "basket" || input?.cartIcon === "box" ? input.cartIcon : "bag",
+    // An account with no saved choice (new, or saved before this release) opens the store with the cards.
+    rewardsLayout: input?.rewardsLayout === "list" ? "list" : "cards",
   };
 }

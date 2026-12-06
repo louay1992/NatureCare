@@ -75,6 +75,13 @@ test("display preferences: tasks are a set, the fixed pickup area is named, unto
   assert.ok(!/ /.test(draftChanges(current, { ...current, priceDisplay: "piece" }, list)[0].after), "no hard spaces in the review");
 });
 
+test("display preferences: the rewards view reads as its option name, after the order cards", () => {
+  const list = storefrontFields([]);
+  const current = readStorefrontOptions();
+  const changes = draftChanges(current, { ...current, rewardsLayout: "list", orderDensity: "detailed" }, list);
+  assert.deepEqual(changes.map((c) => [c.label, c.before, c.after]), [["بطاقات الطلبات", "مختصرة", "تفصيلية"], ["طريقة عرض الجوائز", "بطاقات", "قائمة"]]);
+});
+
 test("account card: its style and each figure", () => {
   const card = readAccountCard();
   const changes = draftChanges(card, { ...card, style: "minimal", expected: true }, accountCardFields);

@@ -5,7 +5,7 @@ import { sameSet, sameValue, type DraftField } from "../../../../../packages/nat
 import { schemes } from "../../design/palettes.ts";
 import { cornerStyles, iconStyles, textSizes, type AppearanceOptions } from "../../design/appearance.ts";
 import { priceDisplayLabels } from "./pricing.ts";
-import { cartIcons, homeTaskKinds, homeTaskLabels, tabModes, transitions, type StorefrontOptions } from "./preferences.ts";
+import { cartIcons, homeTaskKinds, homeTaskLabels, rewardsLayouts, tabModes, transitions, type StorefrontOptions } from "./preferences.ts";
 import type { AccountCardOptions } from "./accountCard.ts";
 import { homeCardTitles, personalCards, type PersonalCard } from "./personalHome.ts";
 import type { Place } from "../model.ts";
@@ -28,6 +28,7 @@ export function storefrontFields(areas: Place[]): DraftField<StorefrontOptions>[
   return [
     { key: "priceDisplay", label: "صيغة السعر في الكتالوج", show: (v) => priceDisplayLabels[v.priceDisplay].replace(/ /g, " ") },
     { key: "orderDensity", label: "بطاقات الطلبات", show: (v) => (v.orderDensity === "compact" ? "مختصرة" : "تفصيلية") },
+    { key: "rewardsLayout", label: "طريقة عرض الجوائز", show: (v) => rewardsLayouts[v.rewardsLayout] },
     { key: "accountLayout", label: "ترتيب حسابي", show: (v) => (v.accountLayout === "profile" ? "الملف أولاً" : "الاختصارات أولاً") },
     { key: "pausePromotions", label: "تحريك الإعلانات تلقائياً", show: (v) => onOff(!v.pausePromotions) },
     flag("autofillFromBalance", "تعبئة اسمي ورقمي عند الطلب من رصيدي"),
