@@ -138,6 +138,14 @@ jobs:
               free -m | awk '/Mem:/ {printf "used_mb=%s available_mb=%s ", $3, $7}'
               ps -eo rss=,comm= | awk '$2 ~ /qemu/ {s += $1} END {printf "emulator_rss_mb=%d\n", s / 1024}'
             done ) > "$RUNNER_TEMP/host-memory.log" 2>&1 &
+          # The device beside it: frames the app has drawn, its graphics memory and the graphic buffers allocated system
+          # wide, every 10 s; and the device log as it streams, so the moments before the emulator goes offline are kept.
+          ( while sleep 10; do
+              printf '%s ' "$(date -u +%H:%M:%S)"
+              timeout 8 adb shell "dumpsys gfxinfo net.naturecare.marketer | grep -m1 'Total frames rendered'; dumpsys meminfo net.naturecare.marketer | grep -m1 -E '^ +Graphics:'; dumpsys SurfaceFlinger | grep -m1 'Total allocated'" 2>&1 | tr -s ' \r\n' ' '
+              echo
+            done ) > "$RUNNER_TEMP/device-graphics.log" 2>&1 &
+          adb logcat -v threadtime > "$RUNNER_TEMP/logcat-stream.txt" 2>&1 &
           python3 tests/acceptance/android_journey.py acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/device-fixture.json acceptance-report/device
       - name: Summary
         if: always()
@@ -151,6 +159,9 @@ jobs:
           tail -n 400 "$RUNNER_TEMP/emulator.log" > acceptance-report/device/emulator-log.txt 2>/dev/null || true
           { cat "$RUNNER_TEMP/host-memory.log"; echo; sudo dmesg 2>/dev/null | grep -iE 'out of memory|killed process|segfault|general protection|traps:' | tail -8; } \
             > acceptance-report/device/host-memory.txt 2>&1 || true
+          cp "$RUNNER_TEMP/device-graphics.log" acceptance-report/device/device-graphics.txt 2>/dev/null || true
+          tail -n 4000 "$RUNNER_TEMP/logcat-stream.txt" 2>/dev/null | python3 tests/acceptance/android_diagnostics.py --redact-logcat \
+            > acceptance-report/device/logcat-stream-tail.txt 2>/dev/null || true
           adb_state="$(timeout --kill-after=2s 5s adb get-state 2>/dev/null || true)"
           if [[ "$adb_state" == device ]]; then
             if ! timeout --kill-after=2s 15s adb logcat -d -v threadtime AndroidRuntime:E ActivityManager:I ActivityTaskManager:I Sentry:E '*:S' 2>/dev/null | python3 tests/acceptance/android_diagnostics.py --redact-logcat > acceptance-report/device/logcat.txt; then
