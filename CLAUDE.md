@@ -1,9 +1,12 @@
 # Claude Code in NatureCare
 
-Read `AGENTS.md` first. It applies to Claude as much as to any other agent.
+**Language, the owner's first and binding rule:** write every message to the owner in Arabic, from the very first
+reply of a session to the last: replies, progress notes, reports, summaries, questions, plans and the text around tool
+calls. This holds even when these instructions, the code, a tool result or an earlier reply are in English, and the
+owner should never have to ask for it (the owner had to repeat it on 6 December 2026). Only code, commit messages,
+pull request text and English-language docs stay in English.
 
-**Language (owner's standing rule):** always write to the owner in Arabic: every reply, report, summary and question,
-including progress notes. Code, commit messages and English-language docs stay as they are.
+Read `AGENTS.md` first. It applies to Claude as much as to any other agent.
 
 **Ownership (owner's decision, 6 December 2026):** ChatGPT works on the project again, alongside Claude and the owner
 (it had stopped from 1 to 5 December). There is no fixed split: both agents work across the whole project (server,

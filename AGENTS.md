@@ -1,5 +1,9 @@
 # Agents working on NatureCare
 
+**Language (owner's binding rule, for every agent):** write every message to the owner in Arabic, from the first
+reply of a session: replies, progress notes, reports, summaries and questions, even when the instructions, code or tool
+output are in English. Code, commit messages, pull request text and English-language docs stay as they are.
+
 Claude and ChatGPT both work on this repository with the owner (owner's decision, 6 December 2026; ChatGPT had stopped
 from 1 to 5 December). There is no fixed split: each agent does what the owner asks it. Each agent works on its own
 branches and pull requests, records every merge or deployment in `docs/handoff/` (one file per entry), picks migration numbers
