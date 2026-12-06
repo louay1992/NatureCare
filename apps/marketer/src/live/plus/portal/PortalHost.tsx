@@ -20,7 +20,7 @@ import type { PlusTarget } from "../place";
 import { DEFAULT_MEMORY, portalKey, readMemory, withSeen, type PortalMemory } from "./memory";
 import { portalCapsule } from "./events";
 import { PlusPortal, type PortalHandle, type PortalWord } from "./PlusPortal";
-import { onPortalScene } from "../../preview/portalScenes";
+import { onPortalScene, onPortalToss } from "../../preview/portalScenes";
 
 /** The room the four main lists leave for the resting mark (portalInset), read by their scroll containers. */
 export const PortalInset = createContext({ top: 0, bottom: 0 });
@@ -109,15 +109,17 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
     return () => { shown.remove(); hidden.remove(); clearTimeout(quietTimer.current); };
   }, []);
 
-  // The preview's scene gallery (preview builds only; «تقليل الحركة» still wins there).
+  // The preview's scene gallery and its throws (preview builds only; «تقليل الحركة» still wins there).
   useEffect(() => (process.env.EXPO_PUBLIC_MARKETER_PREVIEW === "1" ? onPortalScene((id) => { if (!reduced) portal.current?.play(id); }) : undefined), [reduced]);
+  useEffect(() => (process.env.EXPO_PUBLIC_MARKETER_PREVIEW === "1" ? onPortalToss((kind) => { if (!reduced) portal.current?.toss(kind); }) : undefined), [reduced]);
   // The web build (the browser journeys and their recordings only; the app ships on Android) can call a scene by name,
   // so a journey films each one and grabs the flower in the middle of it. Harmless: it only plays what the mark plays.
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
-    const host = window as unknown as { __ncPortalScene?: (id: SceneId) => void };
+    const host = window as unknown as { __ncPortalScene?: (id: SceneId) => void; __ncPortalToss?: (kind: "soft" | "hard") => void };
     host.__ncPortalScene = (id) => { if (!reduced) portal.current?.play(id); };
-    return () => { delete host.__ncPortalScene; };
+    host.__ncPortalToss = (kind) => { if (!reduced) portal.current?.toss(kind); };
+    return () => { delete host.__ncPortalScene; delete host.__ncPortalToss; };
   }, [reduced]);
 
   useImperativeHandle(ref, () => ({
@@ -182,6 +184,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
       }}
       onMove={(next: PortalSpot) => update((m) => ({ ...m, spot: next }))}
       onLift={() => impact()}
+      onBeat={(strong) => impact(strong)}
       onMoveBy={moveBy} />
   );
 });

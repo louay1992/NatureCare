@@ -9,7 +9,8 @@
 // - Geometry: where the mark may rest (the logo, the word above it and the touch margin inside the area), a position kept
 //   as physical fractions of that area (never mirrored for RTL), the nearest valid place out of reserved zones, and a safe
 //   lane for a tour.
-// - The gesture machine: a tap opens, a long press arms a drag, a drag moves and commits once, a cancel reverts.
+// - The gesture machine: a tap opens, a long press arms a drag, a drag moves and commits once, a cancel reverts; a drag
+//   let go fast enough is a throw (toss.ts plans it), and a touch on the thrown flower catches it (it is held at once).
 // - The follower: the word rides a spring toward its place above the logo (it trails, catches up, sways late and settles),
 //   pushed by the logo from below and kept on a short leash.
 // Functions marked 'worklet' also run on the UI thread (Reanimated) during a drag.
@@ -439,40 +440,51 @@ export function sceneRoom(point: Point, bounds: Bounds, reserved: readonly Rect[
 
 // --------------------------------------------------------------------------------------------------------------- gesture
 
-export type PortalPhase = "rest" | "scene" | "pressed" | "armed" | "dragging" | "settling" | "opening";
+/** "caught": a touch stopped a throw and holds it (a drag needs the press slop, so a wobbling catch never moves her place). */
+export type PortalPhase = "rest" | "scene" | "pressed" | "armed" | "caught" | "dragging" | "settling" | "opening" | "tossed";
 export type PortalEvent =
   | { type: "sceneStart" } | { type: "sceneEnd" }
   | { type: "pressIn" } | { type: "longPress" } | { type: "move"; distance: number }
-  | { type: "release" } | { type: "cancel" } | { type: "settled" } | { type: "opened" };
+  /** `toss`: she let go of a drag fast enough to throw it, and a throw may play now (toss.ts isThrow). */
+  | { type: "release"; toss?: boolean } | { type: "cancel" } | { type: "settled" } | { type: "opened" }
+  /** A throw asked for without her hand (the preview's gallery, the web journeys): from rest or a scene. */
+  | { type: "throw" } | { type: "tossEnd" };
 /** stopScene: freeze the scene where it is and fold it into the grab; lift: the picked-up look and a light haptic;
  * open: open Plus from where the mark is now; commit: keep the dropped place (saved once); revert: back to the last kept
- * place; drop: let go without opening or moving. */
-export type PortalEffect = "stopScene" | "lift" | "open" | "commit" | "revert" | "drop";
+ * place; drop: let go without opening or moving; toss: throw it (the kept place stays as it was); catch: stop the throw
+ * where the flower is and call «PLUS» back to its head. */
+export type PortalEffect = "stopScene" | "lift" | "open" | "commit" | "revert" | "drop" | "toss" | "catch";
 
-/** One step of the gesture machine. A drag and an open never run together, and a release after a drag never opens. */
+/** One step of the gesture machine. A drag and an open never run together, and a release after a drag never opens. A
+ * thrown flower never opens either: a touch on it catches it and it is held at once, so she can carry it, drop it back
+ * (it goes home) or throw it again. */
 export function portalStep(phase: PortalPhase, event: PortalEvent): { phase: PortalPhase; effects: PortalEffect[] } {
   const stay = { phase, effects: [] as PortalEffect[] };
   switch (event.type) {
     case "sceneStart": return phase === "rest" ? { phase: "scene", effects: [] } : stay;
     case "sceneEnd": return phase === "scene" ? { phase: "rest", effects: [] } : stay;
     case "pressIn":
+      if (phase === "tossed") return { phase: "caught", effects: ["catch", "lift"] };
       return phase === "rest" || phase === "scene" || phase === "settling" ? { phase: "pressed", effects: phase === "rest" ? [] : ["stopScene"] } : stay;
     case "longPress": return phase === "pressed" ? { phase: "armed", effects: ["lift"] } : stay;
     case "move":
       if (phase === "pressed" && event.distance > PORTAL_MOTION.slop) return { phase: "rest", effects: ["drop"] };
       if (phase === "armed" && event.distance > 2) return { phase: "dragging", effects: [] };
+      if (phase === "caught" && event.distance > PORTAL_MOTION.slop) return { phase: "dragging", effects: [] };
       return stay;
     case "release":
       if (phase === "pressed") return { phase: "opening", effects: ["open"] };
-      if (phase === "armed") return { phase: "rest", effects: ["drop"] };
-      if (phase === "dragging") return { phase: "settling", effects: ["commit"] };
+      if (phase === "armed" || phase === "caught") return { phase: "rest", effects: ["drop"] };
+      if (phase === "dragging") return event.toss ? { phase: "tossed", effects: ["toss"] } : { phase: "settling", effects: ["commit"] };
       return stay;
     case "cancel":
       if (phase === "dragging") return { phase: "settling", effects: ["revert"] };
-      if (phase === "pressed" || phase === "armed") return { phase: "rest", effects: ["drop"] };
+      if (phase === "pressed" || phase === "armed" || phase === "caught") return { phase: "rest", effects: ["drop"] };
       return stay;
     case "settled": return phase === "settling" ? { phase: "rest", effects: [] } : stay;
     case "opened": return phase === "opening" ? { phase: "rest", effects: [] } : stay;
+    case "throw": return phase === "rest" || phase === "scene" ? { phase: "tossed", effects: ["toss"] } : stay;
+    case "tossEnd": return phase === "tossed" ? { phase: "rest", effects: [] } : stay;
   }
 }
 

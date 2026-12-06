@@ -9,7 +9,7 @@ export type PortalMemory = {
   personality: Personality;
   /** The introduction «هذه مساحتكِ للمكافآت والنمو» was answered (entered or dismissed). */
   intro: boolean;
-  /** The drag hint «اسحبي لتغيير المكان» was shown once. */
+  /** The drag hint «اسحبي لتغيير المكان أو ارميه» was shown once. */
   hint: boolean;
   /** Keys of the events a capsule announced, newest last. */
   seen: string[];
