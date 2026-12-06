@@ -43,7 +43,8 @@ in CI use the Gradle cache and the Maven Central mirror (`scripts/ci-maven-mirro
 workflow.
 
 **Split checks (owner's decision, 6 December 2026):** to save time, every long check is split into independent jobs
-that run in parallel (`marketer-check.yml`, `commerce-validation.yml`). Each job builds what it needs and every matrix
+that run in parallel (`marketer-check.yml`, `commerce-validation.yml`, and the Android device journeys, which build the
+APK once in an `apk` job and install it in each device part). Each job builds what it needs and every matrix
 has `fail-fast: false`, because GitHub re-runs a whole job, never one step. Keep each job under about eight minutes: put
 a new journey or test in a short group or a new group, never in one long job. When a check fails, re-run only the
 failed jobs (`rerun-failed-jobs`), never the whole run. A re-run keeps the workflow file of its first run, so merge
