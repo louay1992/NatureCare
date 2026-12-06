@@ -14,7 +14,7 @@
 // - A settled scene (no entrance this visit, or reduced motion) mounts only the parts that can be seen at rest, as plain
 //   views with their final frame: no worklet at all. An entrance (the first visit of the cycle, or a replay) mounts them all.
 import React, { memo, useMemo } from "react";
-import { PixelRatio, Text, View } from "react-native";
+import { PixelRatio, Platform, Text, View } from "react-native";
 import Svg, { Path, SvgXml } from "react-native-svg";
 import Animated, { useAnimatedProps, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { font } from "../../../design/tokens";
@@ -149,7 +149,9 @@ const Layer = memo(function Layer({ part, ctx, parent, parentOpacity }: { part: 
 
 /** One occasion's art in its grid box, anchored at the bottom-left of its parent. */
 export const SceneArt = memo(function SceneArt({ scene, veil, u, p, q, night, evening, year, years, restOnly, still }: ArtProps) {
-  const ratio = PixelRatio.get() * u;
+  // Boxes start and end on whole device pixels, so a part is drawn exactly where the full grid drew it. A browser places
+  // an <svg> on whole CSS pixels, so on the web they are snapped to whole points.
+  const ratio = Platform.OS === "web" ? u : PixelRatio.get() * u;
   const ctx = useMemo<Ctx>(() => ({
     u, p, q, night, evening, year, years, restOnly, still, ratio,
     visible: (part: Part, parent: number) => settledVisible(part, evening, parent),
