@@ -79,6 +79,8 @@ async function runGalleryReview({ page, shot, fixture }) {
   const reduced = process.env.REDUCED_MOTION === "1";
   const tag = [w, process.env.DESIGN_THEME === "night" ? "night" : "", process.env.DESIGN_TEXT_SIZE === "larger" ? "large" : "", reduced ? "reduced" : ""].filter(Boolean).join("-");
   const snap = (n) => shot(`gallery-${tag}-${n}`);
+  // The window's size in CSS pixels (a recording at the device scale runs without an emulated viewport).
+  const screenSize = async () => page.viewportSize() ?? page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   const button = (name) => page.getByRole("button", { name, exact: true });
   const tab = (name) => page.getByRole("tab", { name, exact: true });
   const radio = (name) => page.getByRole("radio", { name, exact: true });
@@ -122,7 +124,7 @@ async function runGalleryReview({ page, shot, fixture }) {
   // at 320 px with large text can run past the screen).
   const stage = async () => {
     const box = await gallery.locator(":scope > div").first().boundingBox();
-    const bottom = Math.min(box.y + box.height - 24, page.viewportSize().height - 140);
+    const bottom = Math.min(box.y + box.height - 24, (await screenSize()).height - 140);
     return { x: box.x, y: box.y, w: box.width, h: box.height, cy: Math.max(box.y + 40, Math.min(box.y + box.height * 0.45, bottom)) };
   };
   /** One quick drag across the stage (from and to as fractions of its width), then the settle. */
@@ -162,7 +164,7 @@ async function runGalleryReview({ page, shot, fixture }) {
   await page.getByText("6 جوائز", { exact: true }).waitFor();
   // At the end of the page (the gallery is the store's last part), the action keeps clear air above the raised «+» of the
   // bottom bar: one primary action under the gallery, never stacked on the bar's own.
-  const viewSize = page.viewportSize();
+  const viewSize = await screenSize();
   await page.mouse.move(viewSize.width / 2, viewSize.height / 3);
   await page.mouse.wheel(0, 6000);
   await page.waitForTimeout(800);
@@ -283,7 +285,7 @@ async function runGalleryReview({ page, shot, fixture }) {
   await row.waitFor();
   await page.waitForTimeout(500);
   const box = await row.boundingBox();
-  const viewport = page.viewportSize();
+  const viewport = await screenSize();
   assert.ok(box.y >= 0 && box.y + box.height <= viewport.height - 100, `the row of the same reward is in view (${box.y}..${box.y + box.height})`);
   // The filter is kept: the same four rewards of «قريبة مني», now as rows.
   await page.getByText("4 جوائز", { exact: true }).waitFor();
