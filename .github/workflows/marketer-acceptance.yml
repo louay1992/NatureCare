@@ -120,6 +120,8 @@ jobs:
           "$manager/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' >/dev/null
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
           mkdir -p "$ANDROID_AVD_HOME"
+          # The build's Kotlin compile daemon outlives a --no-daemon Gradle build; free its memory for the emulator.
+          pkill -f KotlinCompileDaemon || true
           echo no | "$manager/avdmanager" create avd --name acceptance --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd acceptance -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           timeout 180 adb wait-for-device
@@ -128,7 +130,15 @@ jobs:
       - name: Actual native crash automatically reaches the dashboard after restart
         run: python3 tests/acceptance/android_diagnostics.py acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/diagnostics
       - name: Device journey on the emulator
-        run: python3 tests/acceptance/android_journey.py acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/device-fixture.json acceptance-report/device
+        run: |
+          # The runner's memory every 10 s beside the journey, so an emulator that goes offline mid-journey shows whether
+          # memory ran out (kept with the report).
+          ( while sleep 10; do
+              printf '%s ' "$(date -u +%H:%M:%S)"
+              free -m | awk '/Mem:/ {printf "used_mb=%s available_mb=%s ", $3, $7}'
+              ps -eo rss=,comm= | awk '$2 ~ /qemu/ {s += $1} END {printf "emulator_rss_mb=%d\n", s / 1024}'
+            done ) > "$RUNNER_TEMP/host-memory.log" 2>&1 &
+          python3 tests/acceptance/android_journey.py acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/device-fixture.json acceptance-report/device
       - name: Summary
         if: always()
         run: |
@@ -139,6 +149,8 @@ jobs:
           mkdir -p acceptance-report/device
           # The emulator's own log, so a journey cut short by the emulator going offline shows why.
           tail -n 400 "$RUNNER_TEMP/emulator.log" > acceptance-report/device/emulator-log.txt 2>/dev/null || true
+          { cat "$RUNNER_TEMP/host-memory.log"; echo; sudo dmesg 2>/dev/null | grep -iE 'out of memory|killed process' | tail -5; } \
+            > acceptance-report/device/host-memory.txt 2>&1 || true
           adb_state="$(timeout --kill-after=2s 5s adb get-state 2>/dev/null || true)"
           if [[ "$adb_state" == device ]]; then
             if ! timeout --kill-after=2s 15s adb logcat -d -v threadtime AndroidRuntime:E ActivityManager:I ActivityTaskManager:I Sentry:E '*:S' 2>/dev/null | python3 tests/acceptance/android_diagnostics.py --redact-logcat > acceptance-report/device/logcat.txt; then
