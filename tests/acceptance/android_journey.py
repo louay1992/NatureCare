@@ -128,6 +128,15 @@ def tap(text, exact=False, timeout=25):
     time.sleep(0.8)
 
 
+def open_all_products():
+    # «المنتجات» opens on its catalogue entry (banner, category circles, grid): «عرض الكل» leads to the full list with
+    # its search, filters and sort. Already on the full list (titled «كل المنتجات») this changes nothing.
+    if visible("عرض الكل", timeout=6):
+        tap("عرض الكل")
+    elif visible("كل المنتجات", timeout=1):
+        tap("كل المنتجات", exact=True)
+
+
 def open_tracking_preferences():
     # Preferences now have sections. Reveal the tracking section within its RTL
     # horizontal rail; vertical scrolling cannot expose an unselected section.
@@ -451,7 +460,7 @@ def _():
 def _():
     tap("إنشاء طلب جديد", exact=True)
     find("سلة المنتجات فارغة", timeout=4)
-    tap("كل المنتجات", exact=True)
+    open_all_products()
     find("كريم مرطّب")
     shot("05-products")
     tap("كريم مرطّب")
@@ -558,7 +567,7 @@ def _():
         find_home()
         shot("12-font-1.6-home")
         tap("المنتجات", exact=True)
-        tap("كل المنتجات", exact=True)
+        open_all_products()
         tap("كريم مرطّب")
         scroll_to("ربحك لكل قطعة")
         shot("13-font-1.6-product")
@@ -587,7 +596,7 @@ def _():
 @step("keyboard: the focused field stays visible above the keyboard")
 def _():
     tap("المنتجات", exact=True)
-    tap("كل المنتجات", exact=True)
+    open_all_products()
     adb("shell", "input tap %d %d" % center(find_input("بحث")))
     time.sleep(1)
     shown = keyboard_shown()

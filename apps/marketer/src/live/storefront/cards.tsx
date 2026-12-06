@@ -6,8 +6,7 @@ import { Box, Check, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, Rot
 import { Pressable, StyleSheet, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
-import { formatMoney } from "../../design/format";
-import { font, radius, space, touch } from "../../design/tokens";
+import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import type { Place, Product } from "../model";
 import { thumbOf } from "../parts";
@@ -15,7 +14,12 @@ import { categoryCover } from "./catalogue";
 import { IconButton, rtlRow } from "./controls";
 import { RtlRail } from "./RtlRail";
 import { BrandIcon, useIconStyle } from "../../design/icons";
-import { customerPriceRange, type PriceDisplay } from "./pricing";
+import { priceLines, type PriceDisplay } from "./pricing";
+import { imageFit } from "./productsHome";
+import { MotionIcon } from "../../design/MotionIcon";
+
+/** A laid-out view (measureInWindow). */
+export type ViewNode = React.ComponentRef<typeof View>;
 
 export const mediaInfo = {
   image: { label: "صورة", icon: ImageIcon },
@@ -79,35 +83,81 @@ function TileImage({ uri, name, compact, item, visit }: { uri?: string; name: st
   );
 }
 
-// Price and profit in two lines: the base amount (currency drawn smaller), then what she can add on top.
-export function ProductPrice({ product, hideAmounts, remembered, compact, display }: {
-  product: Product; hideAmounts: boolean; remembered?: number; compact: boolean; display: PriceDisplay;
+// Price and profit in two lines: the base amount, then what she can add on top (priceLines). The catalogue's shop card
+// («shop») draws the amount alone, large, with its label folded into the line under it.
+export function ProductPrice({ product, hideAmounts, remembered, compact, display, layout = "line" }: {
+  product: Product; hideAmounts: boolean; remembered?: number; compact: boolean; display: PriceDisplay; layout?: "line" | "shop";
 }) {
   const styles = useStyles();
-  const stale = remembered != null && (!Number.isFinite(remembered) || remembered < 0 || remembered > product.max_profit);
+  const lines = priceLines(product, display, hideAmounts, remembered);
+  if (layout === "shop") {
+    // A customer range is long: the card shows its two numbers large and names the currency in the line under them.
+    const range = lines.amount.includes("–");
+    const amount = range ? lines.amount.replace(/\s*ل\.س$/, "") : lines.amount;
+    const label = display === "customer" ? (range ? `${lines.label} (ل.س)` : lines.label) : "";
+    const note = [label, lines.note].filter(Boolean).join(" · ");
+    return (
+      <View style={styles.price} accessible accessibilityLabel={[lines.label, lines.amount, lines.note].filter(Boolean).join("، ")}>
+        <Txt kind="body" tone="brand" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.bold, styles.shopAmount, range && styles.shopRange]}>{amount}</Txt>
+        {!!note && <Txt kind="caption" tone={lines.noteTone} numberOfLines={1} style={styles.shopNote}>{note}</Txt>}
+      </View>
+    );
+  }
   if (display === "customer") {
     return (
       <View style={styles.price}>
-        <Txt kind="small" tone="brand" style={styles.bold}>سعر الزبون {remembered != null && !stale ? formatMoney(product.price + remembered) : customerPriceRange(product)}</Txt>
-        {remembered != null && <Txt kind="caption" tone={stale && !hideAmounts ? "warning" : "success"}>
-          {hideAmounts ? "ربحك مخفي" : stale ? "راجعي الربح المحفوظ" : `ربحك المحفوظ ${formatMoney(remembered)}`}
-        </Txt>}
+        <Txt kind="small" tone="brand" style={styles.bold}>{lines.label} {lines.amount}</Txt>
+        {!!lines.note && <Txt kind="caption" tone={lines.noteTone}>{lines.note}</Txt>}
       </View>
     );
   }
   return (
     <View style={styles.price}>
       <Txt kind={compact ? "body" : "heading"} tone="brand" numberOfLines={1} style={styles.bold}>
-        {hideAmounts ? "السعر مخفي" : remembered != null && !stale ? `للزبون ${formatMoney(product.price + remembered)}` : `قبل ربحك ${formatMoney(product.price)}`}
+        {lines.label ? `${lines.label} ${lines.amount}` : lines.amount}
       </Txt>
-      <Txt kind="caption" tone={stale ? "warning" : "success"} numberOfLines={1}>
-        {hideAmounts ? "+ ربح ••••" : stale ? "راجعي الربح المحفوظ" : remembered != null ? `+ ربحك ${formatMoney(remembered)}` : `+ ربح حتى ${formatMoney(product.max_profit)}`}
-      </Txt>
+      <Txt kind="caption" tone={lines.noteTone} numberOfLines={1}>{lines.note}</Txt>
     </View>
   );
 }
 
-export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true }: {
+/** The shop card's picture: packaging is contained over a soft, blurred copy of itself so its label is never cut; a
+ *  clearly wide photo fills the frame (imageFit). A picture that fails shows the product mark. */
+function ShopImage({ product, uri, name, aspect, visit, frame }: {
+  product: Product; uri?: string; name: string; aspect: number; visit?: string; frame?: (node: ViewNode | null) => void;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
+  const reduced = useReducedMotion();
+  const [failure, fail] = useState(false);
+  const media = product.media.find((entry) => entry.kind === "image" && entry.url.startsWith("https://"));
+  const fit = imageFit(media ?? {});
+  return (
+    <View ref={frame} collapsable={false} style={[styles.shopImage, { aspectRatio: aspect }]}>
+      {uri && !failure ? <>
+        {fit === "contain" && <Image source={uri} recyclingKey={uri + ":soft"} cachePolicy="memory-disk" contentFit="cover" blurRadius={22}
+          accessible={false} style={[StyleSheet.absoluteFill, styles.shopBackdrop]} />}
+        <Image source={uri} accessibilityLabel={name} recyclingKey={uri} cachePolicy="memory-disk" contentFit={fit} allowDownscaling
+          transition={reduced ? 0 : 120} onError={() => fail(true)} style={fit === "contain" ? styles.shopContained : StyleSheet.absoluteFill} />
+      </> : (
+        <BrandIcon name="box" classic={{ draw: () => <Box size={28} strokeWidth={1.3} color={color.inkFaint} /> }} size={28} color={color.inkFaint}
+          item={product.id} visit={visit} />
+      )}
+      <NightDim />
+    </View>
+  );
+}
+
+/** A real fact under the name, when there is one: extra points running now, else the product's own summary. */
+function shopInfo(product: Product) {
+  const now = Date.now();
+  const bonus = (product.point_campaigns ?? []).filter((item) => Date.parse(item.ends_at) > now).reduce((sum, item) => sum + item.extra_points, 0);
+  if (bonus > 0) return { text: `+${bonus} نقطة إضافية`, tone: "gold" as const };
+  const summary = product.summary?.trim();
+  return summary ? { text: summary, tone: "soft" as const } : undefined;
+}
+
+export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true, variant, aspect = 4 / 3, frame }: {
   product: Product;
   compact: boolean;
   favorite: boolean;
@@ -121,6 +171,12 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   /** The catalogue's visit and whether it is on screen («متحرّك وتفاعلي»: the placeholder enters, the add answers). */
   visit?: string;
   here?: boolean;
+  /** «shop»: the catalogue entry's card (picture, heart at the top left, name, price, a filled add button across it). */
+  variant?: "shop";
+  /** The shop card's picture ratio (about 4:3). */
+  aspect?: number;
+  /** Reports the shop card's picture, where the thumbnail's flight to the cart starts. */
+  frame?: (id: string, node: ViewNode | null) => void;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -141,6 +197,38 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   // `drawn`: the animated mark's size (its badge reads at 18 on the card); the classic icon keeps `size`.
   const quickIcon = (size: number, halo: string, pressed: boolean, drawn = size) => <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={size} color={color.brand} aria-hidden={size === 16 || undefined} /> }}
     size={drawn} color={color.brand} halo={halo} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />;
+  if (variant === "shop") {
+    const info = shopInfo(product);
+    return (
+      <View style={styles.shop} testID={`shop-card-${product.id}`}>
+        <Pressable accessibilityRole="button" accessibilityLabel={product.name} accessibilityHint="يفتح تفاصيل المنتج" onPress={() => open(product)}
+          style={({ pressed }) => [styles.shopOpen, pressed && styles.shopPressed]}>
+          <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} />
+          <View style={styles.shopCopy}>
+            <Txt kind="small" numberOfLines={2} style={[styles.bold, styles.shopName]}>{product.name}</Txt>
+            {!!info && <Txt kind="caption" tone={info.tone} numberOfLines={1} style={styles.shopNote}>{info.text}</Txt>}
+            <ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact layout="shop" />
+          </View>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `إزالة ${product.name} من المفضلة` : `إضافة ${product.name} إلى المفضلة`}
+          accessibilityState={{ selected: favorite }} aria-selected={favorite} onPress={() => toggleFavorite(product.id)} style={styles.shopHeart} testID="shop-heart">
+          {({ pressed }) => <View style={styles.shopHeartDisc}>
+            <BrandIcon name="heart" size={18} color={favorite ? color.brand : color.ink} on={favorite} item={product.id} pressed={pressed}
+              classic={{ draw: () => <MotionIcon icon={Heart} size={18} strokeWidth={1.9} color={favorite ? color.brand : color.ink} pressed={pressed} selected={favorite} fill={favorite ? color.brand : "none"} /> }} />
+          </View>}
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${shown ? "تعديل في السلة" : "أضيفي للسلة"}: ${product.name}`} onPress={() => quickAdd(product)}
+          hitSlop={{ top: 7, bottom: 7 }} testID="shop-add"
+          style={({ pressed }) => [styles.shopAdd, shown && styles.shopAddDone, pressed && styles.shopAddPressed]}>
+          {({ pressed }) => <>
+            <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={16} color={shown ? color.brand : color.onBrand} aria-hidden /> }}
+              size={17} color={shown ? color.brand : color.onBrand} halo={shown ? color.brandSoft : color.brand} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />
+            <Txt kind="caption" tone={shown ? "brand" : "onBrand"} numberOfLines={1} style={styles.bold}>{shown ? "تعديل في السلة" : "أضيفي للسلة"}</Txt>
+          </>}
+        </Pressable>
+      </View>
+    );
+  }
   if (compact) {
     // A dense row: about seven products per screen instead of two.
     return (
@@ -215,4 +303,22 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   tileFooter: { paddingHorizontal: space.sm, ...rtlRow, justifyContent: "space-between", borderTopWidth: 1, borderColor: color.line, gap: 2 },
   quick: { ...rtlRow, minHeight: touch, flexShrink: 1, gap: space.xs },
   formats: { flexDirection: "row", gap: 2, flexWrap: "wrap", justifyContent: "flex-end", maxWidth: 36 },
+  // The shop card: the picture inset in the card, two lines of name, the price, and the add button pinned at the foot so
+  // the buttons of one row line up.
+  shop: { flex: 1, borderRadius: radius.md + 2, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, padding: 5, gap: 5, overflow: "hidden" },
+  shopOpen: { flexGrow: 1, gap: 5 },
+  shopPressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
+  shopImage: { width: "100%", borderRadius: radius.sm + 2, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  shopBackdrop: { opacity: 0.5, transform: [{ scale: 1.2 }] },
+  shopContained: { position: "absolute", top: 6, right: 6, bottom: 6, left: 6 },
+  shopCopy: { paddingHorizontal: 3, gap: 1 },
+  shopName: { minHeight: 34, lineHeight: 17 },
+  shopAmount: { fontSize: 15, lineHeight: 19 },
+  shopRange: { fontSize: 14 },
+  shopNote: { fontSize: 11.5, lineHeight: 15, writingDirection: "rtl" },
+  shopHeart: { position: "absolute", top: 4, left: 4, width: touch, height: touch, alignItems: "center", justifyContent: "center" },
+  shopHeartDisc: { width: 32, height: 32, borderRadius: 16, backgroundColor: color.surface, alignItems: "center", justifyContent: "center", ...shadow.card },
+  shopAdd: { ...rtlRow, justifyContent: "center", minHeight: 34, borderRadius: radius.pill, backgroundColor: color.brand, gap: 6, paddingHorizontal: space.sm },
+  shopAddDone: { backgroundColor: color.brandSoft, borderWidth: 1, borderColor: color.brand },
+  shopAddPressed: { transform: [{ scale: 0.97 }], opacity: 0.92 },
 }));

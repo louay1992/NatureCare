@@ -2,7 +2,7 @@
 // EXPO_PUBLIC_KIT_GALLERY=1 (index.ts); Metro replaces it with an empty module in every other bundle.
 import React, { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { AnimatedLogo, ChangeRow, ChangesBar, ChoiceCards, DuplicateMark, MeaningBadge, TrustedMark, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
+import { AnimatedLogo, CategoryCircles, ChangeRow, ChangesBar, ChoiceCards, DuplicateMark, PromoBanner, MeaningBadge, TrustedMark, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
   type DraftField, type TransitionKind, type UITheme } from "@naturecare/ui";
 import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -113,9 +113,28 @@ function Gallery() {
       {prefs.changes.map((change, index) => <ChangeRow key={change.key} change={change} index={index} onUndo={prefs.undo} />)}
       <ChangesBar count={prefs.count} onDiscard={prefs.discard} onReview={() => void prefs.apply()}
         idle={<Text style={{ color: "#4a6253", textAlign: "center" }}>لا تغييرات بعد (ترتيب المناطق وحده ليس تغييراً)</Text>} />
+      {title("دوائر التصنيفات والبانر")}
+      <CircleSamples />
       {title("هياكل التحميل")}
       <SkeletonList count={2} />
     </ScrollView>
+  );
+}
+
+// The catalogue's entry pieces: a banner and a row of category circles (choose one, then another: the ring moves).
+function CircleSamples() {
+  const [chosen, setChosen] = useState("a");
+  const dot = (tint: string) => <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: tint }} />;
+  return (
+    <View style={{ gap: 12 }}>
+      <PromoBanner testID="kit-banner" eyebrow="حملة" title="مختارات العناية اليومية" body="منتجات مختارة من الكتالوج" action="اكتشفي المجموعة" height={200}
+        art={<View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>{dot("#d4aa5c")}</View>} onPress={() => setChosen("a")} />
+      <CategoryCircles testID="kit-circles" label="التصنيفات" selected={chosen} onSelect={(key) => { if (key !== "more") setChosen(key); }} items={[
+        { key: "a", label: "التنحيف", art: dot("#5aa51e") }, { key: "b", label: "العناية بصحة الفم والأسنان", art: dot("#1f5f7a") },
+        { key: "c", label: "المكياج", art: dot("#a8321f") }, { key: "d", label: "الواقي الشمسي", art: dot("#9a5b00") },
+        { key: "more", label: "المزيد", art: dot("#0f4a2b"), action: true },
+      ]} />
+    </View>
   );
 }
 

@@ -5,6 +5,7 @@
 // step with cash to the company (its collection fee on products and shipping) or Sham Cash in advance to the
 // administration's code, never Sham Cash on delivery; and a shipping order's amounts in its detail.
 // REVIEW_PAYMENT=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
+const { openAllProducts, openDirectory } = require("./products-entry.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -160,7 +161,7 @@ async function runPaymentReview({ page, shot, out, fixture }) {
 
   // 3) A new order: door delivery with the fee confirmation, the home address, then each payment method.
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
-  await button("كل المنتجات").click();
+  await openAllProducts(page);
   await button("كريم مرطّب").first().click();
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("2000");
   await button("أضيفي إلى السلة").click();
@@ -244,7 +245,7 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   // 5) A shipping area: the company in place of the delivery choice and the street address, then its own payment step.
   await button("العودة إلى طلباتي").click();
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
-  await button("كل المنتجات").click().catch(() => {});
+  await openAllProducts(page);
   await button("كريم مرطّب").first().click();
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("1000");
   await button("أضيفي إلى السلة").click();

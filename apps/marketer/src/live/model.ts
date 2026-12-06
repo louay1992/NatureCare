@@ -23,7 +23,7 @@ export type Product = {
   tags?: string[];
   complements?: string[];
   alternatives?: string[];
-  media: { kind: string; url: string; alt?: string; frames?: string[]; role?: string; thumb?: string | null }[];
+  media: { kind: string; url: string; alt?: string; frames?: string[]; role?: string; thumb?: string | null; width?: number | null; height?: number | null }[];
 };
 // A marketing collection chosen by the administration (its picks or a campaign in its window).
 export type Collection = { id: string; name: string; description?: string; kind: "curated" | "campaign"; cover?: string | null; ends_at?: string | null; product_ids: string[] };

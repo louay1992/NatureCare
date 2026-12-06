@@ -32,7 +32,7 @@
 // callback sleeps once everything has settled and wakes on the next movement, so a resting mark costs no frames. The
 // drag stays on the touch responder (no gesture library) so the change reaches the owner's preview build by OTA; moving
 // it to react-native-gesture-handler (one more frame of latency saved) waits for the next app build.
-import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
+import React, { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, {
   cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useSharedValue, withSequence, withTiming, type FrameInfo,
@@ -40,7 +40,13 @@ import Animated, {
 } from "react-native-reanimated";
 import { Gift, X } from "lucide-react-native";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
-import { type Bounds, boundsOf, buildScene, clampPoint, CUE_STRIDE, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, FlowerShade, FlowerSide, flushRelief, followStep, isLight, isThrow, NatureCareFlower, nearestFree, nextSeat, type Personality, pickScene, planToss, PlusWord, type PointerSample, pointOf, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, type PortalEffect, type PortalEvent, type PortalPhase, type PortalSpot, portalStep, type PortalVisibility, type Rect, releaseVelocity, type Relief, sampleRows, type SceneEase, sceneGap, type SceneId, sceneRoom, settleMs, type Size, spotOf, tiltOf, type TossPlan, type TossPoint, type TrackName, WORD_STRIDE, wordAnchor } from "@naturecare/ui";
+import {
+  CUE_STRIDE, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, WORD_STRIDE, boundsOf, buildScene, clampPoint, flushRelief, followStep,
+  isLight, isThrow, nearestFree, nextSeat, pickScene, planToss, portalStep, releaseVelocity, restingPoint, sampleRows, sceneGap, sceneRoom, settleMs, spotOf, tiltOf, wordAnchor,
+  FlowerShade as FlowerShadeDrawing, FlowerSide as FlowerSideDrawing, NatureCareFlower as FlowerDrawing, PlusWord as PlusWordDrawing, type Bounds, type Personality,
+  type PointerSample, type PortalEffect, type PortalEvent, type PortalPhase, type PortalSpot, type PortalVisibility, type Rect, type Relief, type SceneEase, type SceneId,
+  type Size, type TossPlan, type TossPoint, type TrackName,
+} from "@naturecare/ui";
 import { Txt } from "../../../design/kit";
 import { usePalette } from "../../../design/Theme";
 import { EASE_IN_OUT, EASE_OUT } from "../../../design/motion";
@@ -49,6 +55,14 @@ import { font, radius, space } from "../../../design/tokens";
 import { WORD_ARC, WORD_CAP } from "./PortalFlight";
 import { usePlusRelief } from "./usePlusRelief";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
+
+// The mark's drawing (the flower, its side and shade, the «PLUS» word) only changes with the theme. Memoized, it is not
+// drawn again when the portal itself re-renders, as when it steps aside for the cart's flight and comes back
+// (performance review, 6 December 2026).
+const FlowerShade = memo(FlowerShadeDrawing);
+const FlowerSide = memo(FlowerSideDrawing);
+const NatureCareFlower = memo(FlowerDrawing);
+const PlusWord = memo(PlusWordDrawing);
 
 const LOGO = PORTAL_FRAME.logo;
 /** The mark's touch box: the flower is drawn smaller than a comfortable target, so the box keeps 56 dp round it. */
@@ -264,7 +278,9 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const screenReader = useRef(false);
   const [hinting, setHinting] = React.useState(false);
 
-  const home = useCallback(() => (boundsRef.current ? pointOf(live.current.spot, boundsRef.current) : null), []);
+  // Her kept place, or the nearest place out of a reserved zone when the area has one there (the products entry's taller
+  // brand bar over a place she chose on another tab).
+  const home = useCallback(() => (boundsRef.current ? restingPoint(live.current.spot, boundsRef.current, live.current.reserved) : null), []);
   // Called from the UI thread during a throw (stable, so the frame callback captures them once).
   // Each throw has its own number: a beat or an end that arrives for a throw already caught or stopped (or once the mark
   // is gone) is dropped.
@@ -667,7 +683,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     }
     if (phase.current === "scene") { restScene(false); schedule(false); }
     goHome(reduced ? 0 : 260);
-  }, [spot.fx, spot.fy, bounds?.minX, bounds?.maxX, bounds?.minY, bounds?.maxY]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [spot.fx, spot.fy, bounds?.minX, bounds?.maxX, bounds?.minY, bounds?.maxY, props.reserved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A layout effect: the mask set for a flight (and cleared at its landing) reaches the mark before the frame that shows
   // the flight, so there is never a frame with no mark, and the flight's first frame covers the mark exactly.
@@ -1011,7 +1027,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const fadeStyle = useAnimatedStyle(() => ({ opacity: shown.get() }));
 
   if (!area || !bounds) return null;
-  const at = pointOf(spot, bounds);
+  const at = restingPoint(spot, bounds, props.reserved);
   const onLeft = at.x < area.width / 2;
   const hidden = visibility === "hidden" || masked;
   const besideBox = onLeft ? { left: at.x + LOGO / 2 + space.sm, right: space.sm } : { right: area.width - at.x + LOGO / 2 + space.sm, left: space.sm };

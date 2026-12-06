@@ -15,6 +15,7 @@
 // Optional: DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1 (still states), ICONS_CARDS_ONLY=1 (stop after
 // the preference journey), ICONS_SCREENCAST=1 (frames of the whole run for a motion recording), ICONS_FILM_RAW=1 (the
 // uncropped captures behind each filmed strip).
+const { openAllProducts, openDirectory } = require("./products-entry.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -849,7 +850,7 @@ async function runIconsReview({ page, shot, out, fixture }) {
 
   // 9) The bag: a product flies in and lands, a quick add, the three cart shapes, opening, quantities, removal, undo.
   await tab("المنتجات").click();
-  await button("كل المنتجات").click();
+  await openAllProducts(page);
   await button("كريم مرطّب").click();
   const add = button("أضيفي إلى السلة");
   await add.waitFor();

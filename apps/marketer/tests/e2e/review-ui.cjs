@@ -1,6 +1,7 @@
 // Focused regression acceptance for the four December 1 UI review requests.
 // REVIEW_UI=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 // Uses the existing synthetic HTTP fixture. This is not Android TalkBack/IME evidence.
+const { openAllProducts, openDirectory } = require("./products-entry.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -26,8 +27,8 @@ async function runUIReview({ page, shot, out }) {
     await heading("مظهر التطبيق").waitFor({ state: "hidden" });
   }
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+  await openDirectory(page);
   const group = page.getByRole("radiogroup", { name: "طريقة عرض التصنيفات", exact: true });
-  await group.waitFor();
   assert.equal(await group.getByRole("radio").count(), 3, "group keeps all child radios accessible");
   for (const name of ["شبكة", "بطاقات", "قائمة"]) {
     const radio = group.getByRole("radio", { name, exact: true });

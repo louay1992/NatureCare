@@ -58,9 +58,9 @@ export { searchPlaces, sortPlaces, groupByLetter, placeSuggestions, areaCountLab
 export type { PlaceArea, PlaceProvince, PlaceSuggestion, PlaceSearch, AreaMatch } from "./place";
 export { isLight } from "./color";
 export { PORTAL_FRAME, PLUS_SEATS, nextSeat, PORTAL_MOTION, DEFAULT_SPOT, REST as PORTAL_REST, SCENES, SCENE_FAMILIES, buildScene, familyOf, pickScene, sceneGap, scenesFor, boundsOf, extentsOf,
-  pointOf, spotOf, readSpot, clampPoint, markRect, nearestFree, spotOnSide, sceneRoom, portalInset, portalStep, followStep, wordAnchor, tiltOf, FOLLOW, SCENE_REACH, settleMs, portalVisibility } from "./portal";
+  pointOf, spotOf, readSpot, clampPoint, markRect, nearestFree, restingPoint, portalFrame, spotOnSide, sceneRoom, portalInset, portalStep, followStep, wordAnchor, tiltOf, FOLLOW, SCENE_REACH, settleMs, portalVisibility } from "./portal";
 export type { SceneFamily, SceneId, Personality, SceneEase, Segment, TrackName, Scene, SceneRoom, Point, Size, Rect, PortalFrame, Bounds, PortalSpot,
-  PortalPhase, PortalEvent, PortalEffect, PortalSurface, PortalVisibility, Follower } from "./portal";
+  PortalArea, PortalPhase, PortalEvent, PortalEffect, PortalSurface, PortalVisibility, Follower } from "./portal";
 export { TOSS, TOSS_EASE, FLOWER_STRIDE, WORD_STRIDE, CUE_STRIDE, groundOf, isThrow, planToss, releaseVelocity, sampleRows } from "./toss";
 export type { PointerSample, TossPlan, TossPoint, TossStart, TossWorld } from "./toss";
 // Investment section (3 December 2026): transfers between her own accounts, the states of a funded quantity, a
@@ -94,6 +94,10 @@ export type { RangeSliderProps } from "./RangeSlider";
 // for consent, and one Page with its linked Instagram account saved by one confirmation.
 export { ChannelMark, ChannelPairCard, ConsentBridge } from "./ChannelLink";
 export type { Channel, ChannelState, ChannelIdentity, ConsentPhase } from "./ChannelLink";
+// The catalogue's entry (5 December 2026): one row of category circles and the banner over the products.
+export { CategoryCircles, circleTiming } from "./CategoryCircles";
+export type { CircleItem } from "./CategoryCircles";
+export { PromoBanner } from "./PromoBanner";
 // Repeated orders (server 20261206100000): the card chip and the order's notice, and the words both apps use.
 export { DuplicateMark } from "./DuplicateMark";
 export { duplicateNumbers, duplicateShort, duplicateSentence, duplicateSpoken, isTrustedCustomer, TRUSTED_CUSTOMER, TRUSTED_CUSTOMER_HINT } from "./duplicate";

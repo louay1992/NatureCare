@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_SPOT, PLUS_SEATS, PORTAL_FRAME, nextSeat, PORTAL_MOTION, REST, SCENES, SCENE_FAMILIES, boundsOf, buildScene, familyOf, followStep, markRect, nearestFree,
+  DEFAULT_SPOT, PLUS_SEATS, PORTAL_FRAME, nextSeat, PORTAL_MOTION, REST, SCENES, SCENE_FAMILIES, boundsOf, buildScene, familyOf, followStep, markRect, nearestFree, portalFrame, restingPoint,
   pickScene, pointOf, portalStep, portalVisibility, readSpot, sceneGap, sceneRoom, scenesFor, settleMs, spotOf, spotOnSide, tiltOf, wordAnchor, FOLLOW, SCENE_REACH,
   type Follower, type PortalEvent, type PortalPhase, type SceneId, type SceneRoom, type TrackName,
 } from "../../../packages/naturecare-ui/src/portal.ts";
@@ -217,6 +217,32 @@ test("a drop on a reserved zone moves to the nearest free place, never across th
   assert.ok(!(rect.x < zone.x + zone.width && zone.x < rect.x + rect.width && rect.y < zone.y + zone.height && zone.y < rect.y + rect.height));
   assert.ok(Math.hypot(free.x - dropped.x, free.y - dropped.y) < 120);
   assert.deepEqual(nearestFree({ x: 60, y: 300 }, bounds, [zone]), { x: 60, y: 300 }, "a free place stays as it is");
+});
+
+test("the mark rests at her kept place, or just clear of a reserved zone over it", () => {
+  const bounds = boundsOf(AREA);
+  const spot = { fx: 0, fy: 0 };
+  assert.deepEqual(restingPoint(spot, bounds, []), pointOf(spot, bounds), "no zone: the kept place itself");
+  const band = { x: 0, y: 0, width: AREA.width, height: 120 };
+  const rest = restingPoint(spot, bounds, [band]);
+  assert.ok(markRect(rest).y >= band.height, "the whole mark below the zone");
+  assert.equal(rest.x, pointOf(spot, bounds).x, "straight down, on her side");
+  assert.ok(markRect(rest).y - band.height < 2, "only as far as needed");
+  const low = { fx: 1, fy: 0.6 };
+  assert.deepEqual(restingPoint(low, bounds, [band]), pointOf(low, bounds), "a place clear of the zone stays as it is");
+});
+
+test("a taller top bar keeps the mark's frame and reserves its extra height", () => {
+  // The products entry's brand bar is 70 dp taller than the usual top bar: the area under it starts 70 dp lower.
+  const usual = { width: 390, height: 600, y: 80 };
+  const under = { width: 390, height: 530, y: 150 };
+  const framed = portalFrame(under, 70);
+  assert.deepEqual(framed.area, usual, "the same frame as under the usual top bar");
+  assert.deepEqual(framed.reserved, [{ x: 0, y: 0, width: 390, height: 70 }]);
+  const spot = { fx: 0.9, fy: 0.45 };
+  assert.deepEqual(pointOf(spot, boundsOf(framed.area)), pointOf(spot, boundsOf(usual)), "her place stays where it is on screen");
+  assert.deepEqual(portalFrame(usual, 0), { area: usual, reserved: [] }, "no taller bar: the area as it is");
+  assert.deepEqual(portalFrame(usual, -8), { area: usual, reserved: [] }, "a shorter bar changes nothing");
 });
 
 test("a tour finds a safe lane toward the open side, and none where there is no room", () => {

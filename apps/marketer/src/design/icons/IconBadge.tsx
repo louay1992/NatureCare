@@ -4,7 +4,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { usePalette } from "../Theme";
+import { usePalette, useThemeName } from "../Theme";
+import { accentInk } from "../palettes";
 import { font } from "../tokens";
 import { badgeText, badgeWidth } from "./badge";
 import { iconAmplitude, iconTiming } from "./tokens";
@@ -16,8 +17,8 @@ export type BadgeBeat = { kind: "pulse" | "tick"; seq: number; delay?: number };
 
 export function IconBadge({ count, tone, beat, entrance, style, testID }: {
   count: number;
-  /** brand for the bag, danger for unread notifications (the classic colours). */
-  tone: "brand" | "danger";
+  /** brand for the bag, danger for unread notifications (the classic colours), gold on the catalogue's brand bar. */
+  tone: "brand" | "danger" | "gold";
   /** The latest beat to play (a new seq plays it once). */
   beat?: BadgeBeat;
   /** Its icon's entrance (a new seq): the badge appears with it after `delay`. Otherwise it is simply there. */
@@ -26,6 +27,7 @@ export function IconBadge({ count, tone, beat, entrance, style, testID }: {
   testID?: string;
 }) {
   const palette = usePalette();
+  const onGold = accentInk(useThemeName());
   const { reduced, active } = useIconMotion();
   const timers = useIconTimers();
   const text = badgeText(count);
@@ -85,8 +87,8 @@ export function IconBadge({ count, tone, beat, entrance, style, testID }: {
   }, [active, text, scale, opacity]);
   const motion = useAnimatedStyle(() => ({ opacity: opacity.get(), transform: [{ scale: scale.get() }] }));
   if (!shown) return null;
-  const background = tone === "danger" ? palette.danger : palette.brand;
-  const ink = tone === "danger" ? palette.surface : palette.onBrand;
+  const background = tone === "danger" ? palette.danger : tone === "gold" ? palette.gold : palette.brand;
+  const ink = tone === "danger" ? palette.surface : tone === "gold" ? onGold : palette.onBrand;
   return (
     <Animated.View testID={testID} pointerEvents="none" accessible={false} aria-hidden
       style={[styles.badge, { minWidth: badgeWidth(shown), backgroundColor: background }, style, motion]}>

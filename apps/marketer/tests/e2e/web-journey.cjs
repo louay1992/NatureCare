@@ -5,6 +5,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert/strict");
+const { openAllProducts } = require("./products-entry.cjs");
 const root = path.resolve(process.argv[2]);
 const out = path.resolve(process.argv[3] || "shots");
 fs.mkdirSync(out, { recursive: true });
@@ -61,6 +62,9 @@ const iconsReview = process.env.REVIEW_ICONS === "1" ? require("./review-icons.c
 // The account and preference icons (phase 2 of «متحرّك وتفاعلي»): review-icons-account.cjs.
 const accountIconsReview = process.env.REVIEW_ICONS_ACCOUNT === "1" ? require("./review-icons-account.cjs").createAccountIconsFixture() : null;
 const placeReview = process.env.REVIEW_PLACE === "1" ? require("./review-place.cjs").createPlaceFixture() : null;
+// «المنتجات», the tab's entry (owner's catalogue brief, 5 December 2026): review-products-home.cjs.
+const productsHomeReview = process.env.REVIEW_PRODUCTS_HOME === "1" ? require("./review-products-home.cjs").createProductsHomeFixture(catalog) : null;
+productsHomeReview?.install(catalog);
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
@@ -115,6 +119,7 @@ const server = http.createServer((q, r) => {
   await page.route("https://img.test/**", (r) => r.fulfill({ body: png, contentType: "image/png" }));
   // Registered later, so it wins for the console logo: the launcher icon file stands in for an occasion logo.
   await page.route("https://img.test/occasion-logo.png", (r) => r.fulfill({ path: path.join(__dirname, "../../assets/marketer-icon.png"), contentType: "image/png" }));
+  if (productsHomeReview) await productsHomeReview.images(page);
   const fixtureServer = (process.env.TEST_SERVER_URL || "https://kppfaheorfkpifihjcpw.supabase.co").replace(/\/$/, "");
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
@@ -311,6 +316,7 @@ const server = http.createServer((q, r) => {
       memberName = JSON.parse(r.request().postData()).p_name;
       return j({id:"u1",name:memberName,phone:"0912345678",avatar_path:null});
     }
+    if (u.pathname.endsWith("/commerce_catalog") && productsHomeReview && await productsHomeReview.catalog(r, j)) return;
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
     if (u.pathname.endsWith("/commerce_my_orders") || u.pathname.endsWith("/marketer_order_history")) return j(orders);
     if (u.pathname.endsWith("/commerce_my_order_events")) return j([{ status: "new", at: new Date(Date.now() - 60000).toISOString(), kind: "created" }, { status: "new", at: new Date(Date.now() - 30000).toISOString(), kind: "status" }, { status: "new", at: new Date().toISOString(), kind: "status" }]);
@@ -455,6 +461,11 @@ const server = http.createServer((q, r) => {
     if (process.env.ACCOUNT_LAYOUT === "1") memberName = "ليلى عبد الرحمن الخطيب المحمدي الحسيني";
     await require("./review-icons-account.cjs").runAccountIconsReview({ page, shot, out, fixture: accountIconsReview });
     assert.deepEqual(errors, [], "account icons review has no browser runtime errors");
+    return;
+  }
+  if (productsHomeReview) {
+    await require("./review-products-home.cjs").runProductsHomeReview({ page, shot, out, fixture: productsHomeReview });
+    assert.deepEqual(errors, [], "the products entry review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_ICONS_PRODUCTS === "1") {
@@ -714,7 +725,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("heading", { name: "تفضيلات العرض", exact: true }).waitFor({ state: "hidden" });
   await newOrder.click();
   await page.getByRole("alert").filter({ hasText: "سلة المنتجات فارغة" }).waitFor();
-  await page.getByRole("button", { name: "كل المنتجات", exact: true }).click();
+  await openAllProducts(page);
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).waitFor();
   await page.getByText(/سعر الزبون.*45,000.*50,000/).filter({ visible: true }).first().waitFor();
   await page.waitForTimeout(700); await shot("03-products");
@@ -1310,8 +1321,8 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "إنشاء مسودة من الطلب", exact: true }).click();
   await page.getByRole("button", { name: "إتمام الطلب", exact: true }).waitFor();
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
-  await page.getByRole("button", { name: "كل المنتجات", exact: true }).click();
-  await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
+  await openAllProducts(page);
+  await page.getByRole("button", { name: "كريم مرطّب", exact: true }).filter({ visible: true }).click();
   await page.getByRole("button", { name: "مشاركة المنتج", exact: true }).click();
   await page.getByRole("button", { name: "حفظ الصورة", exact: true }).waitFor();
   await shot("14-share-card");
@@ -1332,6 +1343,8 @@ const server = http.createServer((q, r) => {
     console.error(problem);
     process.exitCode = 1;
   } finally {
+    // The context is closed first: a recording (RECORD_MOTION) is written when its context closes.
+    await ctx.close().catch(() => undefined);
     await browser.close(); server.close();
   }
 });

@@ -4,11 +4,15 @@ import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
-import { AppState, BackHandler, StyleSheet, useWindowDimensions, View } from "react-native";
-import { ChevronRight, Gift, ReceiptText, Settings, ShoppingBag } from "lucide-react-native";
+import { AccessibilityInfo, AppState, BackHandler, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { ArrowLeft, ChevronRight, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, FadeOut, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn, useReducedMotion } from "react-native-reanimated";
 import Constants from "expo-constants";
-import { CartFly, type CartFlight } from "./storefront/CartFly";
+import { CartFlightLayer, pulseCart } from "./storefront/CartFly";
+import { useStableCallback } from "./stable";
+import { TabPane } from "./TabPane";
+import { cartFlight, useCartBeat } from "./storefront/cartFlight";
+import { useOrderHoldsRefresh } from "./storefront/stockAvailability";
 import type { CartOrigin, ProductViewMemory } from "./screens/Product";
 import { FeedbackProvider } from "../design/Feedback";
 import { useOverview } from "./overview";
@@ -21,12 +25,12 @@ import { NotificationBell, type NoticeOrigin } from "./storefront/NotificationBe
 import { Banner, Button, Txt } from "../design/kit";
 import { font, radius, shadow, space } from "../design/tokens";
 import { ThemeProvider, usePalette, themedStyles } from "../design/Theme";
-import { useChrome } from "../design/Chrome";
+import { useChrome, useChromeTop } from "../design/Chrome";
 import { vault } from "./vault";
 import { confirmOnDevice } from "./authProtection";
 import type { Protection } from "./screens/Protection";
 import { useSales } from "./sales";
-import { CartButton, CartStateMark, needsFollowUp } from "./parts";
+import { CartButton, CartStateMark, needsFollowUp, thumbOf } from "./parts";
 import { IconRuntime, bagHints, bagTarget, favoriteHints, flightTarget, restoreFavorite, staggerDelay, useIconStyle, useVisit } from "../design/icons";
 import { initialLogout, logoutReducer } from "../design/icons/account-states";
 import { LogoutIcon } from "../design/icons/LogoutIcon";
@@ -34,6 +38,8 @@ import { createAppearanceStore } from "../design/appearanceStore";
 import { push as notifications } from "./push";
 import { relatedOf, type Catalog, type Item, type Order, type Product, type Profile } from "./model";
 import { HomeScreen } from "./screens/Home";
+import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHome";
+import { homeLayout, searchScope, type HomeBanner } from "./storefront/productsHome";
 import { AccountSettings } from "./screens/AccountSettings";
 import { CustomersScreen, type CustomerListState } from "./screens/Customers";
 import { confirmCustomer, homePreferences, loadActivity, loadRepeatOrder, pendingPricing, readNotice, savedProfits, saveProductProfit, type SavedProfits } from "./account";
@@ -61,7 +67,7 @@ import { PortalHost, PortalInset, usePortalMemory, type PortalHostHandle } from 
 import type { PortalWord } from "./plus/portal/PlusPortal";
 import { markEstimate } from "./plus/portal/flight";
 import { PortalFlight, type FlightHandle, type FlightPlan } from "./plus/portal/PortalFlight";
-import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, pointOf, portalInset, type PortalSurface, type Rect } from "@naturecare/ui";
+import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, restingPoint, type PortalSurface, type Rect } from "@naturecare/ui";
 import { EASE_OUT, useReducedMotionSetting } from "../design/motion";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
@@ -116,21 +122,33 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const { width: viewportWidth } = useWindowDimensions();
+  const { width: viewportWidth, height: viewportHeight, fontScale } = useWindowDimensions();
   const sales = useSales(owner);
   const [tab, setTab] = useState<Tab>("home");
   const [layers, setLayers] = useState<Layer[]>([]);
   useEffect(()=>diagnosticContext("screen_"+(layers.at(-1)?.k||tab),"navigation"),[layers,tab]);
   const [category, setCategory] = useState("");
-  const [browsingProducts, setBrowsingProducts] = useState(false);
+  // «المنتجات»: its entry (banner, circles, grid), the full list («عرض الكل», with filters and sort), or the directory.
+  const [productsView, setProductsView] = useState<"home" | "catalog" | "directory">("home");
+  const [homeQuery, setHomeQuery] = useState("");
+  const [catalogStart, setCatalogStart] = useState<{ collection?: string; query?: string; favorites?: boolean }>({});
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsClose = useRef<(() => void) | null>(null);
+  const optionChoice = useRef<(() => void) | null>(null);
+  const searchInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  // The entry's cards report their pictures; an add made from one flies from it once the sheet has closed.
+  const [cardFrames] = useState(() => new Map<string, React.ComponentRef<typeof View>>());
+  const frameCard = useCallback((id: string, node: React.ComponentRef<typeof View> | null) => { if (node) cardFrames.set(id, node); else if (cardFrames.get(id)) cardFrames.delete(id); }, [cardFrames]);
+  const quickClose = useRef<(() => void) | null>(null);
+  const quickFrom = useRef<"home" | "catalog">("catalog");
+  const homeAdd = useRef<{ id: string; qty: number; name: string } | null>(null);
   const [catalogueVisit, setCatalogueVisit] = useState(0);
   const [emptyCartHint, setEmptyCartHint] = useState(false);
   const [quick, setQuick] = useState<Product | null>(null);
   const rootView = useRef<React.ComponentRef<typeof View>>(null);
   const cartTarget = useRef<React.ComponentRef<typeof View>>(null);
-  const [flight, setFlight] = useState<CartFlight>();
-  // The flight landed (or was skipped under reduced motion): the animated bag receives the product now.
-  const clearFlight = useCallback(() => { setFlight(undefined); bagHints.emit({ type: "landed", at: Date.now() }); }, []);
+  // The cart's flight and its pulse are not Shell state (cartFlight): starting one or landing it re-renders only the
+  // flight layer, the brand bar's cart and the Plus mark, never the whole app.
   function animateCart(origin?: CartOrigin) {
     if (!origin || !cartTarget.current || !rootView.current) return;
     bagHints.emit({ type: "flight", at: Date.now() });
@@ -140,7 +158,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     (drawing ?? cartTarget.current).measureInWindow((x, y, width, height) => {
       rootView.current?.measureInWindow((left, top) => {
         if (!mounted.current) return;
-        setFlight({ origin: { ...origin, x: origin.x - left, y: origin.y - top },
+        cartFlight.start({ origin: { ...origin, x: origin.x - left, y: origin.y - top },
           ...flightTarget({ x, y, width, height }, { left, top }, origin.size, drawing ? "drawing" : "button") });
       });
     });
@@ -180,7 +198,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const portal = usePortalMemory(owner);
   const portalPrefsAccess = useMemo(() => ({ memory: portal.memory, update: portal.update }), [portal.memory, portal.update]);
   const portalHost = useRef<PortalHostHandle>(null);
-  const [portalArea, setPortalArea] = useState<{ width: number; height: number; y: number } | null>(null);
+  // The content's area under the top bar (the root's coordinates), and the heights of the usual top bar and of the products
+  // entry's brand bar that replaces it.
+  const [contentArea, setContentArea] = useState<{ width: number; height: number; y: number } | null>(null);
+  const [topBars, setTopBars] = useState({ header: 0, band: 0 });
   const [plusFlight, setPlusFlightState] = useState<FlightPlan>();
   const plusFlightRef = useRef<FlightHandle>(null);
   const plusFlightNow = useRef<{ plan: FlightPlan; covered: boolean; focus?: ClubFocus } | null>(null);
@@ -192,6 +213,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
   const overview = useOverview(updatedAt);
   const shippingOrders = useShippingOrders(updatedAt);
+  // Held orders follow the orders' refresh here, so an open order's details show its hold while the list is hidden.
+  useOrderHoldsRefresh(updatedAt);
   const extraAttention = accountAttention(overview.wallet, overview.programme);
   const [stale, setStale] = useState(false);
   const reducedTrackingMotion = useReducedMotion();
@@ -240,6 +263,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   layersNow.current = layers;
   const notificationVisible = lastLayer?.k === "activity";
   const top = notificationVisible ? layers[layers.length - 2] : lastLayer;
+  // «المنتجات»: its entry is on screen (the brand bar replaces the header).
+  const homeShown = !top && tab === "products" && productsView === "home";
+  // The flower's area. Under the entry's taller brand bar it keeps the frame it has under the usual top bar, so her place
+  // stays where it is on screen from tab to tab, and it rests clear of the bar's extra height (portalFrame).
+  const portalFramed = useMemo(() => (contentArea ? portalFrame(contentArea, homeShown && topBars.header > 0 ? topBars.band - topBars.header : 0) : null),
+    [contentArea, homeShown, topBars.header, topBars.band]);
+  const portalArea = portalFramed?.area ?? null;
   const push = useCallback((l: Layer) => setLayers((ls) =>
     JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), []);
   // Statement and pickups are peers inside one wallet. Replacing the peer view
@@ -274,12 +304,22 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     else if (!closing) setLayers((ls) => ls.slice(0, -1));
   }, [confirmationId, queuedId, layers, closeIntoPortal]);
   const go = (t: Tab) => {
+    // «المنتجات» chosen again while on it: back to its entry.
+    if (t === "products" && tab === "products" && !layers.length) setProductsView("home");
     if (layers.some((layer) => layer.k === "wallet")) setUpdatedAt(Date.now());
     setConfirmationId(undefined); setQueuedId(undefined); setTab(t); setLayers([]); setError(""); setEmptyCartHint(false);
     // A tab chosen during a flight ends it: the portal is back at once and nothing opens behind her.
     if (plusFlightNow.current) setPlusFlight(undefined);
   };
-  const browse = (id: string) => { setCategory(id); setBrowsingProducts(true); go("products"); };
+  // A category from anywhere (home cards, a promotion, the cart): the catalogue's entry with that category chosen.
+  const browse = (id: string) => { setCategory(id); setHomeQuery(""); setProductsView("home"); go("products"); };
+  /** «عرض الكل», the banner's collection, the search in every product, the options: the full list, opened where asked. */
+  const openAll = (scope: HomeScope & { favorites?: boolean }) => {
+    setCategory(scope.category);
+    setCatalogStart({ collection: scope.collection, query: scope.query, favorites: scope.favorites });
+    setCatalogueVisit((visit) => visit + 1);
+    setProductsView("catalog");
+  };
   const openCheckout = () => {
     setConfirmationId(undefined);
     setQueuedId(undefined);
@@ -297,7 +337,6 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       return;
     }
     browse("");
-    setBrowsingProducts(false);
     setCatalogueVisit((visit) => visit + 1);
     setAdded("");
     setEmptyCartHint(true);
@@ -532,11 +571,15 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       // Already closing (Plus is fading under the surface): one Back is enough.
       if (flying?.plan.dir === "close" && !flying.covered) return true;
       if (layers.length) { pop(); return true; }
+      // «المنتجات»: the full list or the directory back to the entry, then the search cleared, then the category.
+      if (tab === "products" && productsView !== "home") { setProductsView("home"); return true; }
+      if (tab === "products" && homeQuery) { setHomeQuery(""); searchInput.current?.blur(); return true; }
+      if (tab === "products" && category) { setCategory(""); return true; }
       if (tab !== "home") { setTab("home"); return true; }
       return false;
     });
     return () => h.remove();
-  }, [layers.length, tab, pop]);
+  }, [layers.length, tab, pop, productsView, homeQuery, category]);
   // Leaving the app mid-flight ends it at once (where it was going, or back where it came from).
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => { if (state !== "active") plusFlightRef.current?.finish(); });
@@ -631,13 +674,23 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const portalSurface: PortalSurface = top ? (top.k === "programme" ? "plus" : "layer") : tab;
   // Hidden under anything that is over the tabs: the notifications centre, a sheet or panel, the quick product, a toast
   // at the bottom, the cart's flight.
-  const portalOverlay = notificationVisible || personalOpen || appearanceOpen || storefrontOpen || logoutOpen || !!quick || !!repeat || !!pricing ||
-    emptyCartHint || (!!added && tab === "products") || !!flight;
+  const portalOverlay = notificationVisible || personalOpen || appearanceOpen || storefrontOpen || logoutOpen || optionsOpen || !!quick || !!repeat || !!pricing ||
+    emptyCartHint || (!!added && tab === "products");
   const portalSpot = portal.memory.spot ?? DEFAULT_SPOT;
-  const listInset = useMemo(() => (portalArea && portal.ready ? portalInset(pointOf(portalSpot, boundsOf(portalArea)), portalArea) : NO_INSET),
-    [portalArea, portal.ready, portalSpot]);
+  // Lists sit in the content's area, which starts lower than the flower's under the products entry's brand bar.
+  const listInset = useMemo(() => {
+    if (!portalFramed || !contentArea || !portal.ready) return NO_INSET;
+    const at = restingPoint(portalSpot, boundsOf(portalFramed.area), portalFramed.reserved);
+    return portalInset({ x: at.x, y: at.y - (contentArea.y - portalFramed.area.y) }, contentArea);
+  }, [portalFramed, contentArea, portal.ready, portalSpot]);
 
   const product = top?.k === "product" ? catalog.products.find((p) => p.id === top.id) : undefined;
+  // «المنتجات»: one of its two inner views (homeShown, above, is its entry).
+  const productsSub = !top && tab === "products" && productsView !== "home";
+  // The status bar area takes the brand bar's colour while the entry is on screen.
+  const chromeTop = useChromeTop();
+  useEffect(() => { chromeTop(homeShown ? color.heroFrom : undefined); }, [chromeTop, homeShown, color.heroFrom]);
+  useEffect(() => () => chromeTop(undefined), [chromeTop]);
   const order = top?.k === "order" ? orders.find((o) => o.id === top.id) : undefined;
   const pricingForOrder = order ? pricingRequests.filter((request) => request.order_id === order.id) : [];
   const approvalNotice = (rows: PricingRequest[]) => rows.map((request) =>
@@ -646,7 +699,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const entry = orders.find((item) => item.id === task.order_id);
     return entry ? <FollowupCard key={task.id} task={task} order={entry} confirm={resolveFollowup} /> : null;
   });
-  const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : tabLabels[tab];
+  const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : productsSub ? (productsView === "directory" ? "دليل التصنيفات" : catalogStart.favorites ? "المفضلة" : "كل المنتجات") : tabLabels[tab];
   const cartCount = sales.cart.reduce((total, item) => total + item.qty, 0);
   // Real visits for the animated icons' entrances: a launch, a return from the background, or coming back after a while.
   const homeVisit = useVisit("home", !top && tab === "home");
@@ -674,18 +727,43 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     });
   }
   const knownCustomers = useMemo(() => deliveredCustomers(orders), [orders]);
-  const saveItem = (line: Item, origin?: CartOrigin) => {
+  /** `later`: the flight starts once the sheet has closed (the catalogue's entry flies from the card itself). */
+  const saveItem = (line: Item, origin?: CartOrigin, later = false) => {
     if (sales.pending || !sales.ready) {
       // The animated bag objects (no success); the screen shows the reason.
       bagHints.emit({ type: "reject", at: Date.now() });
       throw Error("أكملي التحقق من الطلب السابق أولاً.");
     }
+    // The animated bag waits for the landing before it receives the product.
+    if (later) bagHints.emit({ type: "flight", at: Date.now() });
     sales.upsert(line);
-    animateCart(origin);
+    if (!later) animateCart(origin);
     setEmptyCartHint(false);
   };
+  /** After an add from the entry: the card's picture flies on an arc into the cart, which pulses once on landing. A card
+   *  that is no longer on screen (or a picture not laid out) gives the pulse alone; reduced motion skips the flight. */
+  function landFromCard(added: { id: string; qty: number; name: string }) {
+    AccessibilityInfo.announceForAccessibility(`أُضيف إلى السلة: ${added.name}، الكمية ${added.qty}`);
+    const pulse = pulseCart;
+    const node = cardFrames.get(added.id);
+    const product = catalog.products.find((item) => item.id === added.id);
+    if (!node || !product || motionReduced || !contentArea || !rootView.current) { pulse(); return; }
+    node.measureInWindow((x, y, width, height) => {
+      rootView.current?.measureInWindow((left, top) => {
+        if (!mounted.current) return;
+        const from = y - top;
+        const seen = Math.min(from + height, contentArea.y + contentArea.height) - Math.max(from, contentArea.y);
+        if (width <= 0 || height <= 0 || seen < height / 2 || x + width < left || x > left + contentArea.width) { pulse(); return; }
+        const size = Math.min(64, width, height);
+        animateCart({ x: x + (width - size) / 2, y: y + (height - size) / 2, size, uri: thumbOf(product) });
+      });
+    });
+  }
+  const quickFromHome = useCallback((item: Product) => { quickFrom.current = "home"; setQuick(item); }, []);
+  const quickFromCatalog = useCallback((item: Product) => { quickFrom.current = "catalog"; setQuick(item); }, []);
   const version = `الإصدار ${Constants.expoConfig?.version ?? ""}`;
-  const openProduct = (p: Product) => push({ k: "product", id: p.id });
+  // Stable identities (useStableCallback): the cards' memo holds, so a change elsewhere does not re-render every card.
+  const openProduct = useStableCallback((p: Product) => push({ k: "product", id: p.id }));
   // A tapped offer goes straight to choosing products: the product itself for a product offer. The leadership roles shop
   // in their own personal shop.
   function pickOffer(offer: Offer) {
@@ -706,7 +784,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       else go(destination.value);
     }
   }
-  const toggleFav = (id: string) => {
+  const toggleFav = useStableCallback((id: string) => {
     const wasOn = prefs.favorites.includes(id);
     const next = { ...prefs, favorites: wasOn ? prefs.favorites.filter((x) => x !== id) : [...prefs.favorites, id] };
     setPrefs(next);
@@ -721,7 +799,26 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       setPrefs((current) => ({ ...current, favorites: restoreFavorite(current.favorites, id, wasOn) }));
       toast.show({ title: "تعذّر حفظ المفضلة", message: "بقي المنتج كما كان. حاولي مجدداً.", meaning: "problem", durationMs: 3200 });
     });
-  };
+  });
+
+  /** The banner opens exactly what it shows: the collection's products, or the product itself. */
+  function openBanner(banner: HomeBanner) {
+    if (banner.kind === "collection") { openAll({ category: "", collection: banner.id }); return; }
+    const item = catalog.products.find((candidate) => candidate.id === banner.id);
+    if (item) openProduct(item);
+  }
+  // The catalogue's entry is memoized: everything it is handed keeps its identity between renders.
+  const openBannerStable = useStableCallback(openBanner);
+  const openAllStable = useStableCallback(openAll);
+  const showDirectory = useStableCallback(() => setProductsView("directory"));
+  const retry = useStableCallback(() => void run(refresh));
+  const catalogueOptions: { key: string; icon: LucideIcon; title: string; body: string; run: () => void }[] = [
+    { key: "directory", icon: LayoutGrid, title: "دليل التصنيفات", body: `${catalog.categories.length} تصنيف، بالشبكة أو البطاقات أو القائمة`, run: () => setProductsView("directory") },
+    { key: "all", icon: Store, title: "كل المنتجات", body: "مع البحث والفلاتر والترتيب", run: () => openAll({ category: "" }) },
+    { key: "favorites", icon: Heart, title: "المفضلة", body: prefs.favorites.length ? `${prefs.favorites.length} منتج في مفضلتك` : "لم تضيفي منتجات إلى المفضلة بعد", run: () => openAll({ category: "", favorites: true }) },
+    ...(personalOffers.length ? [{ key: "offers", icon: Tag, title: "العروض", body: `${personalOffers.length} عرض للتسوق من الرصيد`, run: () => push({ k: "offers" }) }] : []),
+    { key: "display", icon: SlidersHorizontal, title: "تفضيلات العرض", body: "طريقة عرض السعر وشكل السلة", run: () => setStorefrontOpen(true) },
+  ];
 
   function closeLogout() {
     dispatchLeaving({ type: "close" });
@@ -746,10 +843,18 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 
   return (
     <FeedbackProvider enabled={prefs.storefront.haptics}><View ref={rootView} collapsable={false} style={{ flex: 1, backgroundColor: color.ivory }}>
+      {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
+      {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
+        <ProductsBand gutter={homeLayout(viewportWidth, viewportHeight, fontScale).gutter} query={homeQuery} setQuery={setHomeQuery}
+        placeholder={searchScope(catalog, category).placeholder} inputRef={searchInput}
+        options={<IconButton icon={Menu} dark label="خيارات الكتالوج" onPress={() => setOptionsOpen(true)} />}
+        cart={<View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
+          onPress={() => push({ k: "cart" })} /></View>} /></View>}
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
-      <View style={[styles.header, top?.k === "invest" && { display: "none" }]}>
+      {!homeShown && <View style={[styles.header, top?.k === "invest" && { display: "none" }]}
+        onLayout={(e) => { const header = Math.round(e.nativeEvent.layout.height); if (!top && header > 0) setTopBars((b) => (b.header === header ? b : { ...b, header })); }}>
         <View style={styles.headerTitle}>
-          {top && <IconButton icon={ChevronRight} label="رجوع" onPress={pop} />}
+          {(top || productsSub) && <IconButton icon={ChevronRight} label="رجوع" onPress={top ? pop : () => setProductsView("home")} />}
           {!top && tab === "home" ? (
             <>
               <LiveBrandMark size={46} />
@@ -776,7 +881,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         </View>}
         {top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={!top && tab === "home"} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           visit={!top && tab === "home" ? homeKey : undefined} delay={headerDelay("bag")} onPress={() => push({ k: "cart" })} /></View>}
-      </View>
+      </View>}
       {!top && tab === "home" && <UpdateNotice />}
       {offline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} checking={checking} retry={() => void check()}
         openQueue={tab === "orders" && !top ? undefined : () => go("orders")} />}
@@ -785,11 +890,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           action={{ title: "عرض", onPress: () => go("orders") }} /></View>}
       {sales.pending && top?.k !== "checkout" && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لديكِ طلب لم يصلنا تأكيد استلامه. تحققي منه قبل إنشاء طلب جديد." action={{ title: "تحقق الآن", onPress: openCheckout }} /></View>}
       {!!sales.storageError && <View style={{ paddingHorizontal: space.md }}><Banner tone="danger" message={sales.storageError} /></View>}
-      <View style={{ flex: 1 }} onLayout={(e) => { const { width, height, y } = e.nativeEvent.layout; setPortalArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
+      <View style={{ flex: 1 }} onLayout={(e) => { const { width, height, y } = e.nativeEvent.layout; setContentArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
       <PortalInset.Provider value={listInset}>
       <View style={{ flex: 1 }} onTouchStart={() => portalHost.current?.touched()}>
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
-        <View style={{ flex: 1, display: tab === "home" && !top ? "flex" : "none" }}>
+        <TabPane shown={tab === "home" && !top}>
           <HomeScreen offersEntry={offersEntry} owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
             trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
@@ -803,24 +908,32 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
                 }} />)]} actionCount={pricingRequests.length + extraAttention.length + (activity?.followups.filter((task) => orders.some((order) => order.id === task.order_id)).length ?? 0)} openActions={() => push({ k: "activity" })} managedFollowups={!!activity}
             startOrder={() => (cartCount || sales.pending ? newOrder() : browse(""))} browse={browse} openProduct={openProduct}
             openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")} />
-        </View>
-        <View style={{ flex: 1, display: tab === "products" && !top && !browsingProducts ? "flex" : "none" }}>
+        </TabPane>
+        <TabPane shown={homeShown}>
+          <ProductsHome catalog={catalog} cart={sales.cart} favorites={prefs.favorites} profits={profits} hideAmounts={prefs.hideAmounts}
+            priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}
+            open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openDirectory={showDirectory} openAll={openAllStable}
+            openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={busy && !catalog.products.length}
+            failed={!catalog.products.length && error ? error : undefined} onRetry={retry} />
+        </TabPane>
+        <TabPane shown={tab === "products" && !top && productsView === "directory"}>
           <CategoriesScreen offersEntry={offersEntry} catalog={catalog}
             layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
-            browse={browse} />
-        </View>
-        <View style={{ flex: 1, display: tab === "products" && !top && browsingProducts ? "flex" : "none" }}>
-          <CatalogScreen key={catalogueVisit} here={tab === "products" && !top && browsingProducts && !quick} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
-            quickAdd={setQuick} profits={profits} category={category} setCategory={setCategory} openCategories={() => setBrowsingProducts(false)} hideAmounts={prefs.hideAmounts}
+            browse={(id) => { if (!id) { openAll({ category: "" }); return; } setCategory(id); setHomeQuery(""); setProductsView("home"); }} />
+        </TabPane>
+        <TabPane shown={tab === "products" && !top && productsView === "catalog"}>
+          <CatalogScreen key={catalogueVisit} here={tab === "products" && !top && productsView === "catalog" && !quick} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
+            quickAdd={quickFromCatalog} profits={profits} category={category} setCategory={setCategory} openCategories={() => setProductsView("directory")} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
+            initialCollection={catalogStart.collection} initialQuery={catalogStart.query} initialFavorites={catalogStart.favorites}
             setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />
-        </View>
-        <View style={{ flex: 1, display: tab === "orders" && !top ? "flex" : "none" }}>
+        </TabPane>
+        <TabPane shown={tab === "orders" && !top}>
           <OrdersScreen offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
             outbox={<OutboxPanel entries={outbox.entries} hideAmounts={prefs.hideAmounts} actions={outboxActions} offline={offline} />}
             density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })} openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />
-        </View>
-        <View style={{ flex: 1, display: tab === "account" && !top ? "flex" : "none" }}>
+        </TabPane>
+        <TabPane shown={tab === "account" && !top}>
           {!top && tab === "account" && <UpdateNotice settings />}
           <AccountScreen owner={owner} active={tab === "account" && !top} openGoals={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => (locked.current ? null : run(refresh))} onLogout={() => { setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); }} busy={busy} version={version}
@@ -828,7 +941,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
             openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />
-        </View>
+        </TabPane>
         {top && top.k !== "activity" && (
           // Keyed by the top screen's own place in the stack: the notification centre opening over it (or closing) is not a
           // new screen, so it is never mounted again underneath (its state, scroll and any celebration stay as they are).
@@ -895,8 +1008,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         )}
       </View>
       </PortalInset.Provider>
-      <PortalHost ref={portalHost} area={portalArea} surface={portalSurface} overlay={portalOverlay} masked={plusFlying}
-        memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={openFromPortal} />
+      </View>
+      {/* The flower's own layer over the content, in the root's coordinates: its frame can reach under the products entry's
+          taller brand bar, and every touch on it still lands on Android (a touch outside its parent's bounds does not). */}
+      <View pointerEvents="box-none" style={[styles.portalLayer, portalArea && { top: portalArea.y, height: portalArea.height }]}>
+        <PortalHost ref={portalHost} area={portalArea} reserved={portalFramed?.reserved} surface={portalSurface} overlay={portalOverlay} masked={plusFlying}
+          memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={openFromPortal} />
       </View>
       {!!added && !top && tab === "products" && (
         <Animated.View entering={FadeIn.duration(150).reduceMotion(ReduceMotion.System)} style={styles.toast}>
@@ -911,24 +1028,52 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         <ActivityScreen memory={noticeMemory} onMemoryChange={setNoticeMemory} activity={activity} loading={activityLoading} loadError={activityError} reload={refreshActivity} open={openNotice}
           markAll={async () => { await readNotice(null); await refreshActivity(); }} />
       </NotificationCenter>}
-      {flight && <CartFly key={flight.origin.x + ":" + flight.origin.y + ":" + cartCount} flight={flight} done={clearFlight} />}
+      <CartFlightLayer />
       {plusFlight && <PortalFlight key={plusFlight.id} ref={plusFlightRef} plan={plusFlight} onCovered={plusCovered} onLanded={plusLanded} />}
       {quick && (
         <QuickProduct key={quick.id} product={catalog.products.find((item) => item.id === quick.id) ?? quick}
           current={sales.cart.find((item) => item.product_id === quick.id)}
           hideAmounts={prefs.hideAmounts} priceDisplay={prefs.storefront.priceDisplay}
           remembered={profits[quick.id]} remember={(amount) => rememberProfit(quick.id, amount)}
-          close={() => setQuick(null)}
+          closeRef={quickClose}
+          close={() => {
+            setQuick(null);
+            const landed = homeAdd.current;
+            homeAdd.current = null;
+            if (landed) landFromCard(landed);
+          }}
           openCart={() => { setQuick(null); push({ k: "cart" }); }}
           save={(line, origin) => {
             if (!catalog.products.some((item) => item.id === quick.id)) {
               bagHints.emit({ type: "reject", at: Date.now() });
               throw Error("لم يعد هذا المنتج متاحاً في الكتالوج.");
             }
+            if (quickFrom.current === "home") {
+              // The entry: the sheet closes after the save, then the card flies (landFromCard); the card itself now
+              // reads «تعديل في السلة», so no banner.
+              saveItem(line, undefined, true);
+              homeAdd.current = { id: quick.id, qty: line.qty, name: quick.name };
+              quickClose.current?.();
+              return;
+            }
             saveItem(line, origin);
             setAdded(quick.name);
           }} />
       )}
+      {optionsOpen && <Sheet title="خيارات الكتالوج" closeRef={optionsClose}
+        onClose={() => { setOptionsOpen(false); const next = optionChoice.current; optionChoice.current = null; next?.(); }}>
+        {catalogueOptions.map((option) => (
+          <Pressable key={option.key} accessibilityRole="button" accessibilityLabel={`${option.title}، ${option.body}`} testID={`catalogue-option-${option.key}`}
+            onPress={() => { optionChoice.current = option.run; optionsClose.current?.(); }} style={({ pressed }) => [styles.option, pressed && { opacity: 0.8 }]}>
+            <View style={[styles.optionIcon, { backgroundColor: color.brandSoft }]}><option.icon size={20} color={color.brand} aria-hidden /></View>
+            <View style={styles.flex}>
+              <Txt kind="body" style={{ fontFamily: font.bold }}>{option.title}</Txt>
+              <Txt kind="caption" tone="soft">{option.body}</Txt>
+            </View>
+            <ArrowLeft size={18} color={color.brand} aria-hidden />
+          </Pressable>
+        ))}
+      </Sheet>}
       {personalOpen && <HomeCardSettings current={personal} close={() => setPersonalOpen(false)}
         onSaved={(settings: HomeLayout) => setPersonal(settings)} />}
       {appearanceOpen && <Appearance current={appearance} preview={previewAppearance} cartShape={prefs.storefront.cartIcon}
@@ -970,6 +1115,12 @@ const NO_INSET = { top: 0, bottom: 0 } as const;
 /** Where the Plus header's logo and word last were (the root's coordinates), for this window width. */
 let plusMarkPlace: { width: number; logo: Rect; word: Rect } | null = null;
 /** Before the Plus header has been laid out once: where it will draw its flower and «PLUS» (flight.ts). */
+/** The brand bar's cart: it pulses once per landing (cartBeat) without the app's root re-rendering. */
+function BrandCart(props: Omit<React.ComponentProps<typeof CartButton>, "beat" | "hero" | "compact">) {
+  const beat = useCartBeat();
+  return <CartButton {...props} hero compact beat={beat} />;
+}
+
 function plusMarkEstimate(width: number) {
   const cap = width < 380 ? 13 : 14;
   return markEstimate(width, { width: plusWordWidth(cap), height: plusWordHeight(cap) });
@@ -995,4 +1146,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
     gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
   unread: { position: "absolute", top: 8, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: color.danger },
   toast: { paddingHorizontal: space.md, paddingVertical: space.xs },
+  portalLayer: { position: "absolute", left: 0, right: 0, top: 0, height: 0 },
+  option: { ...rtlRow, minHeight: 64, gap: space.md, paddingVertical: space.sm },
+  optionIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
 }));
