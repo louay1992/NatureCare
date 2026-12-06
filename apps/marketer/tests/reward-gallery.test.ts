@@ -7,11 +7,9 @@ import {
   galleryPosition,
   galleryTarget,
   galleryWindow,
-  offerStanding,
   revealDelta,
-  rewardsCount,
-  rewardStanding,
-} from "../src/live/plus/rewardGallery.ts";
+} from "../../../packages/naturecare-ui/src/gallery.ts";
+import { offerStanding, rewardsCount, rewardStanding } from "../src/live/plus/rewardGallery.ts";
 import { readStorefrontOptions } from "../src/live/storefront/preferences.ts";
 import { clubRewards, rewardFilters, type RewardFilter } from "../src/live/storefront/club.ts";
 import type { Programme, Reward } from "../src/live/programme.ts";

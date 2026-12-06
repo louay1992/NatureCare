@@ -20,6 +20,7 @@ import { IconButton, rtlRow } from "../storefront/controls";
 import { Hub, HubSkeleton } from "./Hub";
 import { LoadProblem, Page } from "./parts";
 import type { OpenHome } from "./types";
+import type { InvestLayout } from "../storefront/preferences";
 import { popRoute, pushRoute, replaceRoute, returnTo, routeKey, routeTitle, startStack, topRoute, type InvestRoute, type Stack } from "./routes";
 import { FocusProvider, GuardProvider, InvestProvider, useFocused, useForeground, useInvest, useInvestGate, useInvestHide, type BackGuard, type InvestNav, type InvestSession } from "./session";
 import { StatementScreen } from "./Statement";
@@ -44,6 +45,9 @@ export type InvestRootProps = {
   registerBack?: (handler: (() => boolean) | null) => void;
   /** What «back to the start» is called on a receipt when the section was opened from elsewhere (the financial wallet). */
   homeTitle?: string;
+  /** Her «طريقة عرض الاستثمار» (null while her preferences are read), and where a change from the screens is saved. */
+  layout?: InvestLayout | null;
+  onLayout?: (next: InvestLayout) => void;
 };
 
 /** A home with nothing in it, for the receipt-only session: no feature is on and no figure is ever drawn from it. */
@@ -54,7 +58,7 @@ const RECEIPT_ONLY_HOME: OpenHome = {
   financial: { available: 0 },
 };
 
-export function InvestRoot({ owner, initial, hidden, requireVerification, onExit, registerBack, homeTitle = "العودة إلى استثماري" }: InvestRootProps) {
+export function InvestRoot({ owner, initial, hidden, requireVerification, onExit, registerBack, homeTitle = "العودة إلى استثماري", layout: savedLayout, onLayout }: InvestRootProps) {
   const styles = useStyles();
   const color = usePalette();
   const reading = useInvestGate(owner);
@@ -70,6 +74,12 @@ export function InvestRoot({ owner, initial, hidden, requireVerification, onExit
   const exit = useRef(onExit);
   useEffect(() => { stackRef.current = stack; exit.current = onExit; });
   const refresh = reading.refresh;
+  // The view she chose answers at once; the host saves it with her preferences and gives it back on the next visit.
+  const [chosenLayout, setChosenLayout] = useState<InvestLayout>();
+  const layout: InvestLayout = chosenLayout ?? savedLayout ?? "cards";
+  const save = useRef(onLayout);
+  useEffect(() => { save.current = onLayout; });
+  const setLayout = useCallback((next: InvestLayout) => { setChosenLayout(next); save.current?.(next); }, []);
 
   const back = useCallback(() => {
     for (let i = guards.current.length - 1; i >= 0; i--) if (guards.current[i]()) return true;
@@ -103,11 +113,11 @@ export function InvestRoot({ owner, initial, hidden, requireVerification, onExit
   const receiptOnly = !reading.home && reading.gate?.k === "off" && initial.k === "transferReceipt";
   const home = reading.home ?? (receiptOnly ? RECEIPT_ONLY_HOME : undefined);
   const session = useMemo<InvestSession | null>(() => home ? {
-    owner, home, stale: reading.stale, hidden: hide.hidden, requireVerification, stamp, homeTitle, receiptOnly,
+    owner, home, stale: reading.stale, hidden: hide.hidden, requireVerification, stamp, homeTitle, receiptOnly, layout, setLayout,
     changed: () => { setStamp((n) => n + 1); void refresh(); },
     refreshHome: async () => { await refresh(); },
     nav,
-  } : null, [owner, home, reading.stale, hide.hidden, requireVerification, stamp, homeTitle, receiptOnly, refresh, nav]);
+  } : null, [owner, home, reading.stale, hide.hidden, requireVerification, stamp, homeTitle, receiptOnly, layout, setLayout, refresh, nav]);
 
   const top = topRoute(stack);
   const header = (

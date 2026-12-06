@@ -1,5 +1,6 @@
-// «طريقة عرض الجوائز» in «تفضيلات العرض»: the two views of the rewards store as two choice tiles, each with a small
-// drawing of what it looks like (owner's brief, 6 December 2026). The cards: a backdrop fading into the surface, a card in
+// «طريقة عرض الجوائز» and «طريقة عرض الاستثمار» in «تفضيلات العرض»: the two views (of the rewards store, and of
+// «استثماري المختار» with «الفرص الجماعية») as two choice tiles, each with a small drawing of what it looks like
+// (owner's brief, 6 December 2026). The cards: a backdrop fading into the surface, a card in
 // the middle and the edges of its neighbours leaning outwards. The list: three rows with a thumbnail, two lines and the
 // heart. Drawn in the palette of the chosen theme, never in pictures, so every theme previews itself. Both drawings rest
 // in their settled pose; when a tile is chosen its drawing plays its view once (the cards slide one step, the rows settle
@@ -22,34 +23,45 @@ const details: Record<RewardsLayout, string> = {
   list: "صفوف مختصرة",
 };
 
-export function RewardsLayoutChoice({ value, onChange, disabled }: { value: RewardsLayout; onChange: (next: RewardsLayout) => void; disabled?: boolean }) {
+type ChoiceProps = { value: RewardsLayout; onChange: (next: RewardsLayout) => void; disabled?: boolean };
+
+export function RewardsLayoutChoice(p: ChoiceProps) {
+  return <LayoutChoice {...p} title="طريقة عرض الجوائز" caption="في متجر NatureCare Plus، لكل الفلاتر ونتائج البحث. تبدّلينها من المتجر أيضاً." testID="rewards-layout" hearts />;
+}
+
+export function InvestLayoutChoice(p: ChoiceProps) {
+  return <LayoutChoice {...p} title="طريقة عرض الاستثمار" caption="في «استثماري المختار» و«الفرص الجماعية». تبدّلينها من الشاشتين أيضاً." testID="invest-layout" />;
+}
+
+/** `hearts`: the rows of the list drawing carry the favourite heart (the rewards store has one; the investment rows do not). */
+function LayoutChoice({ value, onChange, disabled, title, caption, testID, hearts = false }: ChoiceProps & { title: string; caption: string; testID: string; hearts?: boolean }) {
   const s = useStyles();
   return (
     <View style={s.wrap}>
       <View style={s.head}>
-        <Txt style={{ fontFamily: font.bold }}>طريقة عرض الجوائز</Txt>
-        <Txt kind="caption" tone="soft">في متجر NatureCare Plus، لكل الفلاتر ونتائج البحث. تبدّلينها من المتجر أيضاً.</Txt>
+        <Txt style={{ fontFamily: font.bold }}>{title}</Txt>
+        <Txt kind="caption" tone="soft">{caption}</Txt>
       </View>
-      <View accessibilityRole="radiogroup" accessibilityLabel="طريقة عرض الجوائز" style={s.tiles}>
+      <View accessibilityRole="radiogroup" accessibilityLabel={title} style={s.tiles}>
         {(Object.keys(rewardsLayouts) as RewardsLayout[]).map((key) => (
-          <Tile key={key} layout={key} active={key === value} disabled={disabled} onPress={() => onChange(key)} />
+          <Tile key={key} layout={key} active={key === value} disabled={disabled} onPress={() => onChange(key)} testID={`${testID}-${key}`} hearts={hearts} />
         ))}
       </View>
     </View>
   );
 }
 
-function Tile({ layout, active, disabled, onPress }: { layout: RewardsLayout; active: boolean; disabled?: boolean; onPress: () => void }) {
+function Tile({ layout, active, disabled, onPress, testID, hearts }: { layout: RewardsLayout; active: boolean; disabled?: boolean; onPress: () => void; testID: string; hearts: boolean }) {
   const c = usePalette();
   const s = useStyles();
   const tick = useFeedback();
   return (
     <Pressable accessibilityRole="radio" accessibilityLabel={rewardsLayouts[layout]} accessibilityHint={details[layout]}
-      accessibilityState={{ checked: active, disabled }} aria-checked={active} disabled={disabled} testID={`rewards-layout-${layout}`}
+      accessibilityState={{ checked: active, disabled }} aria-checked={active} disabled={disabled} testID={testID}
       onPress={() => { if (!active) { tick(); onPress(); } }}
       style={({ pressed }) => [s.tile, { borderColor: active ? c.brand : c.line, borderWidth: active ? 2 : 1 }, pressed && { transform: [{ scale: 0.98 }] }]}>
       <View style={s.drawing} accessible={false} importantForAccessibility="no-hide-descendants">
-        {layout === "cards" ? <CardsDrawing play={active} /> : <ListDrawing play={active} />}
+        {layout === "cards" ? <CardsDrawing play={active} /> : <ListDrawing play={active} hearts={hearts} />}
       </View>
       <View style={[rtlRow, { gap: 6, justifyContent: "flex-start" }]}>
         <View style={[s.check, active ? { backgroundColor: c.brand, borderColor: c.brand } : { borderColor: c.lineStrong }]}>
@@ -101,17 +113,17 @@ function CardsDrawing({ play }: { play: boolean }) {
   );
 }
 
-function ListDrawing({ play }: { play: boolean }) {
+function ListDrawing({ play, hearts }: { play: boolean; hearts: boolean }) {
   const c = usePalette();
   const t = usePlay(play);
   return (
     <View style={[StyleSheet.absoluteFill, { padding: 8, gap: 6, justifyContent: "center" }]}>
-      {[0, 1, 2].map((row) => <ListRow key={row} row={row} t={t} heart={c.brand} />)}
+      {[0, 1, 2].map((row) => <ListRow key={row} row={row} t={t} heart={c.brand} showHeart={hearts} />)}
     </View>
   );
 }
 
-function ListRow({ row, t, heart }: { row: number; t: SharedValue<number>; heart: string }) {
+function ListRow({ row, t, heart, showHeart }: { row: number; t: SharedValue<number>; heart: string; showHeart: boolean }) {
   const s = useStyles();
   // The rows settle in one after the other (a 60 ms offset each).
   const style = useAnimatedStyle(() => {
@@ -125,7 +137,7 @@ function ListRow({ row, t, heart }: { row: number; t: SharedValue<number>; heart
         <View style={[s.line, s.lineStart, { width: "85%" }]} />
         <View style={[s.line, s.lineStart, { width: "55%", backgroundColor: heart }]} />
       </View>
-      <Heart size={10} color={heart} strokeWidth={2.4} aria-hidden />
+      {showHeart && <Heart size={10} color={heart} strokeWidth={2.4} aria-hidden />}
     </Animated.View>
   );
 }

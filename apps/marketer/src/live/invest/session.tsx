@@ -2,6 +2,7 @@
 // session (shown at once on a return visit and refreshed quietly), whether this account ever saw the section open on
 // this phone, and her choice to hide the wallet's amounts. Nothing here is a balance of its own: every figure is the
 // server's, and a failed refresh marks the copy as not current instead of dropping it.
+import type { InvestLayout } from "../storefront/preferences";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { vault } from "../vault";
@@ -160,6 +161,9 @@ export type InvestSession = {
   receiptOnly?: boolean;
   /** The title of the `nav.exit` action on a receipt («العودة إلى استثماري», or to the financial wallet). */
   homeTitle: string;
+  /** «بطاقات» or «قائمة» for «استثماري المختار» and «الفرص الجماعية» (one choice per account, «طريقة عرض الاستثمار»). */
+  layout: InvestLayout;
+  setLayout: (next: InvestLayout) => void;
   nav: InvestNav;
 };
 

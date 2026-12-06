@@ -29,6 +29,7 @@ export function storefrontFields(areas: Place[]): DraftField<StorefrontOptions>[
     { key: "priceDisplay", label: "صيغة السعر في الكتالوج", show: (v) => priceDisplayLabels[v.priceDisplay].replace(/ /g, " ") },
     { key: "orderDensity", label: "بطاقات الطلبات", show: (v) => (v.orderDensity === "compact" ? "مختصرة" : "تفصيلية") },
     { key: "rewardsLayout", label: "طريقة عرض الجوائز", show: (v) => rewardsLayouts[v.rewardsLayout] },
+    { key: "investLayout", label: "طريقة عرض الاستثمار", show: (v) => rewardsLayouts[v.investLayout] },
     { key: "accountLayout", label: "ترتيب حسابي", show: (v) => (v.accountLayout === "profile" ? "الملف أولاً" : "الاختصارات أولاً") },
     { key: "pausePromotions", label: "تحريك الإعلانات تلقائياً", show: (v) => onOff(!v.pausePromotions) },
     flag("autofillFromBalance", "تعبئة اسمي ورقمي عند الطلب من رصيدي"),

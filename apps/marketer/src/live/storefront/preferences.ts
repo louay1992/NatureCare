@@ -9,6 +9,9 @@ export const cartIcons = { basket: "سلة", bag: "حقيبة", box: "صندوق
  * 6 December 2026) or the list of rows. One choice per account, set from the store or from «تفضيلات العرض». */
 export const rewardsLayouts = { cards: "بطاقات", list: "قائمة" } as const;
 export type RewardsLayout = keyof typeof rewardsLayouts;
+/** «طريقة عرض الاستثمار»: the same two views for «استثماري المختار» and «الفرص الجماعية» (owner's brief, 6 December
+ * 2026), cards by default. One choice for both screens, kept apart from the rewards store's. */
+export type InvestLayout = RewardsLayout;
 
 export const homeTaskLabels = { pricing: "تسعير إضافات الكابتن", followup: "متابعة الطلبات", pickup: "متابعة القبض", points: "النقاط والأهداف" } as const;
 export type HomeTaskKind = keyof typeof homeTaskLabels;
@@ -34,6 +37,7 @@ export type StorefrontOptions = {
   transition: keyof typeof transitions;
   cartIcon: keyof typeof cartIcons;
   rewardsLayout: RewardsLayout;
+  investLayout: InvestLayout;
 };
 
 export function readStorefrontOptions(input?: Partial<StorefrontOptions>): StorefrontOptions {
@@ -58,5 +62,6 @@ export function readStorefrontOptions(input?: Partial<StorefrontOptions>): Store
     cartIcon: input?.cartIcon === "basket" || input?.cartIcon === "box" ? input.cartIcon : "bag",
     // An account with no saved choice (new, or saved before this release) opens the store with the cards.
     rewardsLayout: input?.rewardsLayout === "list" ? "list" : "cards",
+    investLayout: input?.investLayout === "list" ? "list" : "cards",
   };
 }

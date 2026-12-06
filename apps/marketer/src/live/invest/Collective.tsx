@@ -6,20 +6,33 @@
 // - Cancelling is offered only where the server allows it (`can.cancel` on her position, while the campaign is open),
 //   on the participation's own screen.
 // - A campaign that moved on since the preview (NC409) reloads and lets her decide again; nothing is retried blindly.
-import React, { useState } from "react";
-import { View } from "react-native";
-import { UsersRound } from "lucide-react-native";
+// - The list of campaigns has two views, as the rewards store (owner's brief, 6 December 2026), one choice per account
+//   («طريقة عرض الاستثمار», shared with «استثماري المختار»): the moving gallery of cards (the default, the kit's
+//   CardGallery) and the list of rows. «عرض الفرصة» under the gallery opens the campaign in the middle; Back returns to
+//   it, and switching views keeps it.
+import React, { useCallback, useRef, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { CircleCheck, Hourglass, LockKeyhole, UsersRound } from "lucide-react-native";
 import { CountStepper, ShareBar, SlideToConfirm, StatePanel } from "@naturecare/ui";
+import { CardGallery, RevealRing, ViewToggle } from "@naturecare/ui/src/CardGallery";
+import { focusIndex } from "@naturecare/ui/src/gallery";
 import { Banner, Button, Txt } from "../../design/kit";
-import { useKitHaptics, useNotify } from "../../design/Feedback";
-import { usePalette } from "../../design/Theme";
+import { useFeedback, useKitHaptics, useNotify } from "../../design/Feedback";
+import { EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
+import { keepUnit } from "../../design/format";
+import { usePalette, useThemeName } from "../../design/Theme";
+import { isDark } from "../../design/palettes";
 import { space } from "../../design/tokens";
-import { StateBadge } from "../parts";
+import { safeUrl, StateBadge } from "../parts";
+import type { InvestLayout } from "../storefront/preferences";
+import { GalleryBackdrop, GalleryPicture, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
+import { campaignStanding, type CardStanding } from "./gallery";
 import { Sheet } from "../storefront/controls";
 import { investApi } from "./api";
 import { limitedHome } from "./gate";
-import { campaignLabel, campaignMeaning, positionLabel, positionMeaning, settlementLine, sharesCount, WALLET_NAME } from "./labels";
-import { DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, RowsSkeleton, rtl, Shift, StaleNote, tabular, TermLine, Thumb, when, useSlideLabel } from "./parts";
+import { campaignLabel, campaignMeaning, campaignsCount, positionLabel, positionMeaning, settlementLine, sharesCount, WALLET_NAME } from "./labels";
+import { DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ProductMark, RowsSkeleton, rtl, Shift, StaleNote, tabular, TermLine, Thumb, when, useSlideLabel, type PageScroller } from "./parts";
 import { PickHead, PreviewSkeleton, Shortfall, useCloseWhenFree } from "./Picker";
 import { rememberPosition } from "./Positions";
 import { usePreview } from "./preview";
@@ -46,13 +59,26 @@ const progressTexts = (campaign: Campaign) => {
 
 // ---- The list -------------------------------------------------------------------------------------------------------
 export function CampaignsScreen() {
-  const { home, hidden, nav } = useInvest();
+  const { home, hidden, nav, layout, setLayout } = useInvest();
   const color = usePalette();
+  const feedback = useFeedback();
   const list = useLoaded(() => investApi.campaigns(), []);
   const rows = list.data?.rows ?? [];
   const currency = list.data?.currency || home.currency;
+  // The campaign she was browsing: this screen stays under the campaign she opens, so Back finds it in either view.
+  const [focus, setFocus] = useState<string>();
+  const scroller = useRef<PageScroller | null>(null);
+  const viewport = useCallback<Viewport>((done) => { if (scroller.current) scroller.current.viewport(done); else done({ top: 0, height: 0 }); }, []);
+  const scrollBy = useCallback((dy: number) => scroller.current?.scrollBy(dy), []);
+  const arrival = useRowArrival(viewport, scrollBy);
+  const open = (campaign: Campaign) => { setFocus(campaign.id); nav.push({ k: "campaign", id: campaign.id }); };
+  function change(next: InvestLayout) {
+    const ids = rows.map((campaign) => campaign.id);
+    arrival.arrive(next === "list" && focus && ids.includes(focus) && focusIndex(ids, focus) > 0 ? focus : undefined);
+    setLayout(next);
+  }
   return (
-    <Page testID="invest-campaigns" refreshing={list.refreshing} onRefresh={() => void list.reload()}>
+    <Page testID="invest-campaigns" refreshing={list.refreshing} onRefresh={() => void list.reload()} scrollerRef={scroller}>
       {list.loading && <RowsSkeleton count={3} />}
       {!list.loading && !list.data && <LoadProblem connection={list.connection} message={list.error} onRetry={() => void list.reload()} />}
       {!!list.data && !!list.error && <StaleNote message={list.error} onRetry={() => void list.reload()} />}
@@ -61,33 +87,118 @@ export function CampaignsScreen() {
           body="تفتح الإدارة فرصة لكل دفعة منتج. تظهر هنا عند فتح الاكتتاب، وتبقى ظاهرة ما دمتِ مشاركة فيها." />
       )}
       {!!rows.length && <Txt kind="small" tone="soft">تكتتبين بحصص في دفعة منتج واحدة. نصيبكِ من أصلها وربحها بنسبة حصصكِ، ويُصرف مع تسوية ما يُباع منها.</Txt>}
-      {rows.map((campaign) => {
-        const texts = progressTexts(campaign);
-        const label = campaignLabel(campaign.status, campaign.status_label);
-        return (
-          <PressCard key={campaign.id} testID={`invest-campaign-row-${campaign.campaign_no}`} style={{ padding: space.md, gap: space.md }} onPress={() => nav.push({ k: "campaign", id: campaign.id })}
-            label={`${campaign.title}، ${campaign.product.name}، ${label}، ${texts.label}، سعر الحصة ${hidden ? "مخفي" : money(campaign.share_price, currency)}`} hint="يفتح تفاصيل الفرصة">
-            <View style={[rtl, { gap: space.md, alignItems: "flex-start" }]}>
-              <Thumb uri={campaign.product.image} name={campaign.product.name} size={56} />
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Txt style={{ fontFamily: "ArabicBold" }} numberOfLines={2}>{campaign.title}</Txt>
-                <Txt kind="caption" tone="soft" numberOfLines={1}>{campaign.product.name}</Txt>
+      {!!rows.length && (
+        <ViewToggle label="طريقة عرض الاستثمار" testID="invest-view-toggle" options={layoutOptions} value={layout} onChange={change}
+          aside={campaignsCount(rows.length)} onTick={feedback} />
+      )}
+      {!!rows.length && (
+        <Animated.View key={layout} entering={FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }}>
+          {layout === "cards"
+            ? <CampaignGallery rows={rows} currency={currency} hidden={hidden} focus={focus} onFocus={setFocus} onOpen={open} />
+            : rows.map((campaign) => (
+              <View key={campaign.id} ref={arrival.register(campaign.id)} onLayout={() => arrival.laidOut(campaign.id)}>
+                <CampaignRow campaign={campaign} currency={currency} hidden={hidden} onPress={() => open(campaign)} />
+                {campaign.id === arrival.arrived && <RevealRing />}
               </View>
-              <StateBadge label={label} meaning={campaignMeaning(campaign.status)} align="auto" />
-            </View>
-            <ShareBar share={texts.sub.share} mineShare={texts.sub.mineShare} leading={texts.leading} trailing={texts.trailing} label={texts.label} />
-            <View style={[rtl, { justifyContent: "space-between", gap: space.sm, flexWrap: "wrap" }]}>
-              <Txt kind="caption" tone="soft">سعر الحصة <Txt kind="caption" style={[{ fontFamily: "ArabicBold" }, tabular]}>{money(campaign.share_price, currency, hidden)}</Txt></Txt>
-              {campaign.my_shares > 0
-                ? <Txt kind="caption" tone="gold" style={{ fontFamily: "ArabicBold" }}>لكِ {sharesCount(campaign.my_shares)}</Txt>
-                : campaign.status === "open" && !!campaign.closes_at && <Txt kind="caption" tone="faint">يُغلق {when(campaign.closes_at)}</Txt>}
-            </View>
-          </PressCard>
-        );
-      })}
+            ))}
+        </Animated.View>
+      )}
     </Page>
   );
 }
+
+/** One campaign as a row of the list: the picture, the title and its state, the subscription bar, the share price and
+ * her shares (or when it closes). */
+function CampaignRow({ campaign, currency, hidden, onPress }: { campaign: Campaign; currency: string; hidden: boolean; onPress: () => void }) {
+  const texts = progressTexts(campaign);
+  const label = campaignLabel(campaign.status, campaign.status_label);
+  return (
+    <PressCard testID={`invest-campaign-row-${campaign.campaign_no}`} style={{ padding: space.md, gap: space.md }} onPress={onPress}
+      label={`${campaign.title}، ${campaign.product.name}، ${label}، ${texts.label}، سعر الحصة ${hidden ? "مخفي" : money(campaign.share_price, currency)}`} hint="يفتح تفاصيل الفرصة">
+      <View style={[rtl, { gap: space.md, alignItems: "flex-start" }]}>
+        <Thumb uri={campaign.product.image} name={campaign.product.name} size={56} />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Txt style={{ fontFamily: "ArabicBold" }} numberOfLines={2}>{campaign.title}</Txt>
+          <Txt kind="caption" tone="soft" numberOfLines={1}>{campaign.product.name}</Txt>
+        </View>
+        <StateBadge label={label} meaning={campaignMeaning(campaign.status)} align="auto" />
+      </View>
+      <ShareBar share={texts.sub.share} mineShare={texts.sub.mineShare} leading={texts.leading} trailing={texts.trailing} label={texts.label} />
+      <View style={[rtl, { justifyContent: "space-between", gap: space.sm, flexWrap: "wrap" }]}>
+        <Txt kind="caption" tone="soft">سعر الحصة <Txt kind="caption" style={[{ fontFamily: "ArabicBold" }, tabular]}>{money(campaign.share_price, currency, hidden)}</Txt></Txt>
+        {campaign.my_shares > 0
+          ? <Txt kind="caption" tone="gold" style={{ fontFamily: "ArabicBold" }}>لكِ {sharesCount(campaign.my_shares)}</Txt>
+          : campaign.status === "open" && !!campaign.closes_at && <Txt kind="caption" tone="faint">يُغلق {when(campaign.closes_at)}</Txt>}
+      </View>
+    </PressCard>
+  );
+}
+
+const campaignKey = (campaign: Campaign) => campaign.id;
+const standingIcon: Record<CardStanding["tone"], typeof CircleCheck> = { success: Hourglass, gold: CircleCheck, soft: LockKeyhole, warning: Hourglass };
+
+/** The campaigns as the moving gallery (the kit's CardGallery, as the rewards store): each card shows the product's
+ * picture, the campaign's state and title, the share price, the subscription bar and her standing; «عرض الفرصة» under it
+ * opens the campaign in the middle. */
+function CampaignGallery({ rows, currency, hidden, focus, onFocus, onOpen }: {
+  rows: Campaign[]; currency: string; hidden: boolean; focus?: string; onFocus: (id: string) => void; onOpen: (campaign: Campaign) => void;
+}) {
+  const color = usePalette();
+  const tick = useFeedback();
+  const reduced = useReducedMotionSetting();
+  const dark = isDark(useThemeName());
+  const prefetch = useCallback((items: readonly Campaign[]) => prefetchPictures(items.map((campaign) => (safeUrl(campaign.product.image) ? campaign.product.image : null))), []);
+  return (
+    <CardGallery testID="invest-campaigns-gallery" items={rows} keyOf={campaignKey} focus={focus} onFocus={onFocus} reduced={reduced} dim={dark} page={color.ivory} bleed={space.lg}
+      prefetch={prefetch} onStep={tick} onOpen={onOpen}
+      steps={{ next: "الفرصة التالية", previous: "الفرصة السابقة" }}
+      hint={{ one: "يفتح تفاصيل الفرصة", many: "يفتح تفاصيل الفرصة. الفرصة التالية والسابقة في إجراءات البطاقة" }}
+      labelOf={(campaign, place) => `${campaign.title}، ${campaign.product.name}، ${campaignLabel(campaign.status, campaign.status_label)}، ${progressTexts(campaign).label}، سعر الحصة ${hidden ? "مخفي" : money(campaign.share_price, currency)}، ${campaignStanding(campaign).text}${place ? `، الفرصة ${place}` : ""}`}
+      edgeOf={(campaign) => (campaign.my_shares > 0 ? { color: color.gold, width: 1.5 } : undefined)}
+      renderBackdrop={(campaign) => <GalleryBackdrop uri={safeUrl(campaign.product.image) ? campaign.product.image : null} />}
+      renderCard={(campaign, { inner }) => <CampaignCardBody campaign={campaign} inner={inner} currency={currency} hidden={hidden} />}
+      footer={(campaign) => <Button title="عرض الفرصة" testID="invest-campaigns-open" hint={`يفتح تفاصيل ${campaign.title}، ${campaignStanding(campaign).text}`} onPress={() => onOpen(campaign)} />} />
+  );
+}
+
+/** A campaign's card: the product's picture with the campaign's state over it, the title and the product at the top; the
+ * share price, the subscription bar and her standing pinned to the bottom. */
+function CampaignCardBody({ campaign, inner, currency, hidden }: { campaign: Campaign; inner: number; currency: string; hidden: boolean }) {
+  const color = usePalette();
+  const texts = progressTexts(campaign);
+  const standing = campaignStanding(campaign);
+  const closed = campaign.status === "closed" || campaign.status === "cancelled";
+  return (
+    <>
+      <View>
+        <GalleryPicture uri={safeUrl(campaign.product.image) ? campaign.product.image : null} inner={inner} tile={campaign.my_shares > 0 ? color.goldSoft : color.surfaceAlt}
+          faded={closed} fallback={<ProductMark size={inner * 0.5} />} />
+        <View style={cardStyles.badge}><StateBadge label={campaignLabel(campaign.status, campaign.status_label)} meaning={campaignMeaning(campaign.status)} align="auto" /></View>
+      </View>
+      <View style={cardStyles.text}>
+        <View style={cardStyles.group}>
+          <Txt kind="body" numberOfLines={2} style={[cardStyles.centred, { fontFamily: "ArabicBold" }]}>{campaign.title}</Txt>
+          <Txt kind="caption" tone="soft" numberOfLines={1} style={cardStyles.centred}>{campaign.product.name}</Txt>
+        </View>
+        <View style={[cardStyles.group, { alignSelf: "stretch" }]}>
+          <Txt kind="caption" tone="soft" style={cardStyles.centred}>سعر الحصة</Txt>
+          <Txt kind="heading" tone={closed ? "soft" : "brand"} style={[tabular, cardStyles.centred]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{money(campaign.share_price, currency, hidden)}</Txt>
+          <View style={{ alignSelf: "stretch" }}>
+            <ShareBar share={texts.sub.share} mineShare={texts.sub.mineShare} leading={`${texts.sub.taken} من ${texts.sub.total}`} label={texts.label} />
+          </View>
+          <StatusChip text={keepUnit(standing.text)} tone={standing.tone} icon={standingIcon[standing.tone]} />
+        </View>
+      </View>
+    </>
+  );
+}
+
+const cardStyles = StyleSheet.create({
+  badge: { position: "absolute", top: space.sm, right: space.sm },
+  text: { flex: 1, alignSelf: "stretch", justifyContent: "space-between", gap: space.sm },
+  group: { alignItems: "center", gap: 4 },
+  centred: { textAlign: "center" },
+});
 
 // ---- One campaign -----------------------------------------------------------------------------------------------------
 export function CampaignScreen({ id }: { id: string }) {

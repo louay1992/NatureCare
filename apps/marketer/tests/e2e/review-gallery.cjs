@@ -301,4 +301,4 @@ async function runGalleryReview({ page, shot, fixture }) {
   return { favourites: fixture.favourites };
 }
 
-module.exports = { createGalleryFixture, runGalleryReview };
+module.exports = { createGalleryFixture, runGalleryReview, pictures };

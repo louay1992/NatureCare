@@ -128,6 +128,8 @@ export const sharesCount = (n: number) => counted(n, "حصة واحدة", "حص�
 export const requestsCount = (n: number) => counted(n, "طلب واحد", "طلبان", "طلبات", "طلباً");
 export const positionsCount = (n: number) => counted(n, "مشاركة واحدة", "مشاركتان", "مشاركات", "مشاركة");
 export const productsCount = (n: number) => counted(n, "منتج واحد", "منتجان", "منتجات", "منتجاً");
+/** «فرصة واحدة»، «فرصتان»، «3 فرص»، «11 فرصة». */
+export const campaignsCount = (n: number) => counted(n, "فرصة واحدة", "فرصتان", "فرص", "فرصة");
 
 // ---- The financial statement (earnings_my_statement) -----------------------------------------------------------
 export const financialTransferTitle = (kind: string) => (kind === "invest_transfer_in" ? "تحويل من محفظة استثماراتي" : "تحويل إلى محفظة استثماراتي");

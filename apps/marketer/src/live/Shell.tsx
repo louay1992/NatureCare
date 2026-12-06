@@ -860,7 +860,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               rewardsLayout={prefsRead === prefKey ? prefs.storefront.rewardsLayout : null}
               onRewardsLayout={(rewardsLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, rewardsLayout } })} />}
             {top.k === "invest" && <InvestRoot owner={owner} initial={top.route} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout}
-              onExit={exitInvest} registerBack={registerInvestBack} homeTitle={top.from === "wallet" ? "العودة إلى الرصيد المالي" : undefined} />}
+              onExit={exitInvest} registerBack={registerInvestBack} homeTitle={top.from === "wallet" ? "العودة إلى الرصيد المالي" : undefined}
+              layout={prefsRead === prefKey ? prefs.storefront.investLayout : null}
+              onLayout={(investLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, investLayout } })} />}
 
             {top.k === "ads" && <AdsRoot owner={owner} catalog={catalog} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout}
               preserveMetaOnBackground={protection.locks.app || protection.locks.wallet}
