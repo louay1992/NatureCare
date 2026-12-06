@@ -19,7 +19,7 @@ import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, type Layou
 import { CloudOff, Gift, Megaphone, Star, Target, TrendingUp } from "lucide-react-native";
 import { PORTAL_MOTION, StatePanel, useToast } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
-import Animated, { FadeInUp } from "react-native-reanimated";
+import Animated, { FadeInUp, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { Banner, Button } from "../../design/kit";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
@@ -63,6 +63,8 @@ import { clubLevel, clubRewards, goalClaimAction, rewardProgress, type RewardFil
 import { historyDays, pointsHistory, type PointsFilter } from "../storefront/pointsHistory";
 import { focusPlace, openingPlace, plusPlaceKey, readPlace, type PlusFocus, type PlusPlace, type PlusTab, type RewardsSection } from "../plus/place";
 import { PlusHeader } from "../plus/PlusHeader";
+import { plusClosed, plusOpened, plusSettled, plusShown, setCardAway, useCoversScene } from "../plus/ambience/screen";
+import { screenSettled } from "../plus/ambience/plan";
 import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import { RewardsTab } from "../plus/RewardsTab";
 import { LevelSection } from "../plus/LevelSection";
@@ -88,6 +90,11 @@ const softIn = (ms: number) => ({ animationName: { from: { opacity: 0.4 }, to: {
  * so they wait a moment of its melt (40 ms): they rise in sight, not under it. */
 const portalArrival = (step: number) =>
   FadeInUp.delay(VEIL.rise + step * PORTAL_MOTION.stagger).duration(200).easing(EASE_OUT).withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] });
+/** The card grows when a seasonal scene with a title arrives (or shrinks when it ends): the card's frame, the tabs and the
+ * content glide to their new places instead of jumping (none of this under reduced motion). */
+const glide = LinearTransition.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
+/** The screen's own push (Shell's screenTransition, 190 ms) has ended: the card's scene may start. */
+const ARRIVED_MS = 220;
 /** «مكافآتي»'s section, keyed by section: it fades in only once she changed section inside this tab (the tab's own fade
  * already carries the first one). */
 function SectionFade({ section, reduced, children }: { section: string; reduced: boolean; children: React.ReactNode }) {
@@ -238,8 +245,19 @@ export function ProgrammeScreen({
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null),
     layout = useRef({ y: 0, view: 0, tabs: -1, section: -1, sections: -1, card: -1, cardHeight: 0, want: false }),
     stored = useRef<CelebrationMemory | null | undefined>(undefined);
-  // The membership card has scrolled away: its seasonal scene holds still until it is back.
-  const [cardAway, setCardAway] = useState(false);
+  // The card's seasonal scene: it starts once this screen has arrived and its programme is current, empty or failed, and
+  // holds while the card has scrolled away (published to the scene only: crossing 150 points re-renders nothing here).
+  const [sceneToken] = useState(plusOpened);
+  const [pushed, setPushed] = useState(false);
+  useEffect(() => {
+    plusShown(sceneToken);
+    const timer = setTimeout(() => setPushed(true), reduced ? 0 : ARRIVED_MS);
+    return () => { clearTimeout(timer); plusClosed(sceneToken); };
+  }, [sceneToken]); // eslint-disable-line react-hooks/exhaustive-deps -- once per screen
+  const sceneReady = screenSettled(byPortal ? !arriving : pushed, { fetched: fetched !== undefined, failed: !loading && !!error });
+  useEffect(() => { if (sceneReady) plusSettled(sceneToken); }, [sceneReady, sceneToken]);
+  // A window over Plus that is not one of its own sheets: «تفضيلات NatureCare Plus».
+  useCoversScene(settings && !!data);
   const running = useRef(false),
     mounted = useRef(true),
     generation = useRef(0),
@@ -677,17 +695,17 @@ export function ProgrammeScreen({
       contentContainerStyle={s.page}
       keyboardShouldPersistTaps="handled"
       scrollEventThrottle={64}
-      onScroll={(e) => { layout.current.y = e.nativeEvent.contentOffset.y; setCardAway(layout.current.y > 150); }}
+      onScroll={(e) => { layout.current.y = e.nativeEvent.contentOffset.y; setCardAway(sceneToken, layout.current.y > 150); }}
       onLayout={(e) => { layout.current.view = e.nativeEvent.layout.height; revealGarden(); }}
       refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} tintColor={c.brand} />}
     >
-      <Animated.View entering={enter(0)}>
+      <Animated.View entering={enter(0)} layout={reduced ? undefined : glide}>
         <PlusHeader owner={owner} name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
           onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={leadId != null || !!party}
-          still={cardAway || !!offer || !!selected || !!voucher || !!party?.open} />
+          still={!!offer || !!selected || !!voucher || !!party?.open} />
       </Animated.View>
       {placeReady && (
-        <Animated.View entering={enter(1)} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
+        <Animated.View entering={enter(1)} layout={reduced ? undefined : glide} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
           <PlusTabs label="أقسام NatureCare Plus" items={tabs} value={tab} onChange={(next) => {
             if (next === "ads") onAds?.();
             else choose(next);
@@ -706,7 +724,7 @@ export function ProgrammeScreen({
       {placeReady && (
         // The arriving tab starts at 40% and settles in 160 ms (a CSS animation on mount: no layout animation, so nothing is
         // lifted or offset while the page scrolls): never an empty frame, and no leaving copy that could still take a tap.
-        <Animated.View key={tab} entering={byPortal && !tabChanged ? enter(2) : undefined}
+        <Animated.View key={tab} entering={byPortal && !tabChanged ? enter(2) : undefined} layout={reduced ? undefined : glide}
           style={[s.section, !reduced && (!byPortal || tabChanged) && softIn(PLUS_MOTION.content)]} testID={`plus-tab-${tab}`}
           onLayout={(e) => { layout.current.section = e.nativeEvent.layout.y; revealGarden(); }}>
           {/* «استثماري»: the introduction exactly as before while the server has no section or keeps it off; the wallet

@@ -1,4 +1,5 @@
-import { Platform } from "react-native";
+import { useSyncExternalStore } from "react";
+import { AccessibilityInfo, Platform } from "react-native";
 import { Easing, ReduceMotion, useReducedMotion, withTiming } from "react-native-reanimated";
 import { motion } from "./tokens";
 // Every transition goes through here. ReduceMotion.System makes Reanimated skip the animation (it jumps to the
@@ -23,9 +24,40 @@ export const timing = (to: number, ms: number = motion.base) =>
     reduceMotion: ReduceMotion.System,
   });
 export { ReduceMotion };
-/** The system's reduced-motion setting, read again from the browser on the web export, where Reanimated's own hook may
- * miss it (a smooth scroll or an entrance would then still play). */
+// The system's reduced-motion setting, followed live: Reanimated's own hook reads it once at start-up, so turning it on
+// mid-session (Android «إزالة الرسوم المتحركة», iOS «تقليل الحركة», the browser's prefers-reduced-motion) would leave the
+// endless weather and an entrance moving until the app restarts. One listener for the whole app.
+let reducedNow: boolean | null = null;
+const reducedListeners = new Set<() => void>();
+let following = false;
+const setReduced = (value: boolean) => {
+  if (reducedNow === value) return;
+  reducedNow = value;
+  reducedListeners.forEach((listener) => listener());
+};
+function follow() {
+  if (following) return;
+  following = true;
+  if (Platform.OS === "web") {
+    const query = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : undefined;
+    if (!query) return;
+    setReduced(query.matches);
+    query.addEventListener?.("change", (e) => setReduced(e.matches));
+    return;
+  }
+  AccessibilityInfo.isReduceMotionEnabled().then(setReduced, () => {});
+  AccessibilityInfo.addEventListener("reduceMotionChanged", setReduced);
+}
+const subscribeReduced = (listener: () => void) => {
+  follow();
+  reducedListeners.add(listener);
+  return () => { reducedListeners.delete(listener); };
+};
+
+/** The system's reduced-motion setting, re-rendering when she changes it (on the web export too, where Reanimated's
+ * own hook may miss it: a smooth scroll or an entrance would then still play). */
 export function useReducedMotionSetting() {
-  const reduced = useReducedMotion();
-  return reduced || (Platform.OS === "web" && typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  const atStart = useReducedMotion();
+  const initial = atStart || (Platform.OS === "web" && typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  return useSyncExternalStore(subscribeReduced, () => reducedNow ?? initial, () => initial);
 }

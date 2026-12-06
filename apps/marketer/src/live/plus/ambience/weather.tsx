@@ -7,88 +7,197 @@
 // - Rain: thin slanted lines in one direction, nearer drops longer and faster, short ripples at the bottom edge, a calm
 //   cool light. Silent.
 // - Behind her name (the start side, top) the weather thins out, so the name always reads first.
-import React, { useEffect, useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+// - It starts once Plus has settled (AmbienceLayer's gate): the field mounts then, and fades in over 700 ms as it starts
+//   to fall. When the rank badge plays mid-visit the field fades out (180 ms) rather than freezing in sight, and fades back
+//   in afterwards. Scrolled away or covered, it holds its frame.
+// What it costs, without end while she looks at the card (WEATHER_COUNTS and the endless motion are the owner's choice):
+// - The clock steps at most once per 60-Hz frame for rain (a 90-Hz display keeps every frame, 120 Hz every second one)
+//   and 30 times a second for snow, which falls at 9–29 pt/s; each step re-runs one small worklet per flake or drop.
+// - The fade and the night's softer light are folded into each flake's own opacity: no container ever stays translucent
+//   (on iOS a translucent container over moving children is drawn offscreen on every frame).
+// - A drop's constant slant is a static style of its own (an inner view), so each frame sends only its position.
+// - On the web each moving view is its own compositor layer, so a frame changes transforms without repainting the card.
+import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { useAnimatedStyle, useFrameCallback, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useFrameCallback, useSharedValue, type FrameInfo, type SharedValue } from "react-native-reanimated";
 import {
   dropAt, flakeAt, RAIN_ANGLE, RAIN_COLOR, RAIN_LIGHT, rainDrops, rippleAt, SNOW_COLOR, snowFlakes, snowTrace, STILL_AT, WEATHER_COUNTS,
   type Drop, type Flake,
 } from "@naturecare/ui/src/ambience";
+import { accumulate, RAIN_STEP_MS, SNOW_STEP_MS } from "./plan";
 
-export type WeatherProps = { kind: "snow" | "rain"; intensity: 1 | 2 | 3; running: boolean; reduced: boolean; night: boolean };
+export type WeatherProps = {
+  kind: "snow" | "rain";
+  intensity: 1 | 2 | 3;
+  /** It may fall now (Plus has settled, the card is in view, nothing covers it, the rank is not playing). */
+  running: boolean;
+  reduced: boolean;
+  night: boolean;
+  /** The rank badge plays over a field already shown: it fades out instead of freezing in sight. */
+  veiled?: boolean;
+  /** It may mount (it first does a moment before it starts to fall); defaults to `running`. */
+  armed?: boolean;
+};
 
-function useClock(running: boolean, reduced: boolean) {
+const FADE_IN_MS = 700;
+const FADE_OUT_MS = 180;
+/** The night theme softens the weather by this much (in each view's own opacity). */
+const NIGHT = 0.9;
+const WEB = Platform.OS === "web";
+/** On the web, a moving view is promoted to its own compositor layer. */
+const layer = WEB ? ({ willChange: "transform" } as object) : null;
+
+/** The fade's curve (ease in-out), from its linear level. */
+function shown(level: number) {
+  "worklet";
+  return level < 0.5 ? 2 * level * level : 1 - Math.pow(-2 * level + 2, 2) / 2;
+}
+
+function useClock(kind: WeatherProps["kind"], running: boolean, veiled: boolean, reduced: boolean) {
   const clock = useSharedValue(STILL_AT);
-  const fade = useSharedValue(reduced ? 1 : 0);
-  const frame = useFrameCallback((info) => {
-    clock.value += Math.min(64, info.timeSincePreviousFrame ?? 16) / 1000;
-  }, false);
+  /** The fade's level, 0 → 1, moved with the clock (so the fade adds no updates of its own). */
+  const level = useSharedValue(reduced ? 1 : 0);
+  /** +1 fading in (or falling), −1 fading out. */
+  const dir = useSharedValue(1);
+  const waited = useSharedValue(0);
+  const step = kind === "snow" ? SNOW_STEP_MS : RAIN_STEP_MS;
+  // Stable: registered once per kind, never again on a re-render.
+  const tick = useCallback((info: FrameInfo) => {
+    "worklet";
+    const a = accumulate(waited.get(), info.timeSincePreviousFrame);
+    if (a < step) {
+      waited.set(a);
+      return;
+    }
+    waited.set(0);
+    const lv = level.get();
+    if (dir.get() > 0) {
+      if (lv < 1) level.set(Math.min(1, lv + a / FADE_IN_MS));
+    } else {
+      if (lv <= 0) return;
+      level.set(Math.max(0, lv - a / FADE_OUT_MS));
+    }
+    clock.set(clock.get() + a / 1000);
+  }, [step, waited, level, dir, clock]);
+  const frame = useFrameCallback(tick, false);
   useEffect(() => {
-    const go = running && !reduced;
-    frame.setActive(go);
-    if (go) fade.set(withTiming(1, { duration: 700 }));
-    else if (reduced) fade.set(1);
-  }, [running, reduced]); // eslint-disable-line react-hooks/exhaustive-deps -- the frame callback and shared values are stable
+    if (reduced) {
+      frame.setActive(false);
+      level.set(1);
+      return;
+    }
+    if (running) {
+      dir.set(1);
+      frame.setActive(true);
+      return;
+    }
+    if (veiled && level.get() > 0) {
+      dir.set(-1);
+      frame.setActive(true);
+      const timer = setTimeout(() => frame.setActive(false), FADE_OUT_MS + 60);
+      return () => clearTimeout(timer);
+    }
+    frame.setActive(false);
+  }, [running, veiled, reduced]); // eslint-disable-line react-hooks/exhaustive-deps -- the frame callback and shared values are stable
   useEffect(() => () => frame.setActive(false), []); // eslint-disable-line react-hooks/exhaustive-deps
-  return { clock, fade };
+  return { clock, level };
 }
 
-function SnowFlake({ f, clock, w, h }: { f: Flake; clock: SharedValue<number>; w: number; h: number }) {
+type Common = { clock: SharedValue<number>; level: SharedValue<number>; w: number; h: number; k: number };
+
+function SnowFlake({ f, clock, level, w, h, k }: Common & { f: Flake }) {
+  const half = f.size / 2;
   const style = useAnimatedStyle(() => {
-    const [x, y, opacity] = flakeAt(f, clock.value, w, h);
-    return { opacity, transform: [{ translateX: x - f.size / 2 }, { translateY: y - f.size / 2 }] };
+    const r = flakeAt(f, clock.value, w, h);
+    const opacity = r[2] * shown(level.value) * k;
+    return WEB
+      ? { opacity, transform: `translate(${(r[0] - half).toFixed(2)}px, ${(r[1] - half).toFixed(2)}px)` }
+      : { opacity, transform: [{ translateX: r[0] - half }, { translateY: r[1] - half }] };
   });
-  return <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: f.size, height: f.size, borderRadius: f.size / 2, backgroundColor: SNOW_COLOR }, style]} />;
+  return <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: f.size, height: f.size, borderRadius: half, backgroundColor: SNOW_COLOR }, layer, style]} />;
 }
 
-function RainDrop({ d, clock, w, h }: { d: Drop; clock: SharedValue<number>; w: number; h: number }) {
+function RainDrop({ d, clock, level, w, h, k }: Common & { d: Drop }) {
   const style = useAnimatedStyle(() => {
-    const [x, y, opacity] = dropAt(d, clock.value, w, h);
-    return { opacity, transform: [{ translateX: x }, { translateY: y }, { rotate: `${RAIN_ANGLE}deg` }] };
+    const r = dropAt(d, clock.value, w, h);
+    const opacity = r[2] * shown(level.value) * k;
+    return WEB
+      ? { opacity, transform: `translate(${r[0].toFixed(2)}px, ${r[1].toFixed(2)}px)` }
+      : { opacity, transform: [{ translateX: r[0] }, { translateY: r[1] }] };
   });
-  return <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: d.width, height: d.len, borderRadius: d.width, backgroundColor: RAIN_COLOR }, style]} />;
-}
-
-function Ripple({ i, clock, w, h }: { i: number; clock: SharedValue<number>; w: number; h: number }) {
-  const style = useAnimatedStyle(() => {
-    const [x, y, sx, sy, opacity] = rippleAt(i, clock.value, w, h);
-    return { opacity, transform: [{ translateX: x }, { translateY: y }, { scaleX: sx }, { scaleY: sy }] };
-  });
-  return <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: 14, height: 4, borderRadius: 7, borderWidth: 1, borderColor: RAIN_COLOR }, style]} />;
-}
-
-function Field({ kind, intensity, running, reduced, night, w, h }: WeatherProps & { w: number; h: number }) {
-  const { clock, fade } = useClock(running, reduced);
-  const flakes = useMemo(() => (kind === "snow" ? snowFlakes(intensity) : []), [kind, intensity]);
-  const drops = useMemo(() => (kind === "rain" ? rainDrops(intensity) : []), [kind, intensity]);
-  const shownStyle = useAnimatedStyle(() => ({ opacity: fade.value * (night ? 0.9 : 1) }));
+  // The slant is the inner view's own static transform, about the drop's centre as before: only the position moves.
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, shownStyle]}>
-      {kind === "rain" && <LinearGradient colors={RAIN_LIGHT} style={StyleSheet.absoluteFill} />}
-      {flakes.map((f, i) => <SnowFlake key={i} f={f} clock={clock} w={w} h={h} />)}
-      {drops.map((d, i) => <RainDrop key={i} d={d} clock={clock} w={w} h={h} />)}
-      {kind === "rain" && Array.from({ length: WEATHER_COUNTS.ripples[intensity] }, (_, i) => <Ripple key={i} i={i} clock={clock} w={w} h={h} />)}
-      {kind === "snow" && (
-        <Svg width={w} height={10} viewBox={`0 0 ${w} 10`} style={{ position: "absolute", left: 0, bottom: 0 }}>
-          {snowTrace(w).map((t, i) => <Path key={i} d={t.d} fill={SNOW_COLOR} opacity={t.opacity} />)}
-        </Svg>
-      )}
+    <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: d.width, height: d.len }, layer, style]}>
+      <View style={[StyleSheet.absoluteFill, { borderRadius: d.width, backgroundColor: RAIN_COLOR, transform: [{ rotate: `${RAIN_ANGLE}deg` }] }]} />
     </Animated.View>
   );
 }
 
-/** The weather over the whole card, measured once it has a size. Decorative: hidden from accessibility, no touch. */
-export function Weather(props: WeatherProps) {
+function Ripple({ i, clock, level, w, h, k }: Common & { i: number }) {
+  const style = useAnimatedStyle(() => {
+    const r = rippleAt(i, clock.value, w, h);
+    const opacity = r[4] * shown(level.value) * k;
+    return WEB
+      ? { opacity, transform: `translate(${r[0].toFixed(2)}px, ${r[1].toFixed(2)}px) scale(${r[2].toFixed(4)}, ${r[3].toFixed(4)})` }
+      : { opacity, transform: [{ translateX: r[0] }, { translateY: r[1] }, { scaleX: r[2] }, { scaleY: r[3] }] };
+  });
+  return <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: 14, height: 4, borderRadius: 7, borderWidth: 1, borderColor: RAIN_COLOR }, layer, style]} />;
+}
+
+/** RAIN_LIGHT with the night's softer light folded into its alpha. */
+const softened = (colors: readonly string[], k: number) =>
+  colors.map((c) => c.replace(/rgba\(([^,]+),([^,]+),([^,]+),\s*([0-9.]+)\)/, (_, r, g, b, a) => `rgba(${r},${g},${b},${+(Number(a) * k).toFixed(4)})`)) as [string, string];
+
+const Field = memo(function Field({ kind, intensity, running, veiled = false, reduced, night, w, h }: Omit<WeatherProps, "armed"> & { w: number; h: number }) {
+  const { clock, level } = useClock(kind, running, veiled, reduced);
+  const k = night ? NIGHT : 1;
+  const flakes = useMemo(() => (kind === "snow" ? snowFlakes(intensity) : []), [kind, intensity]);
+  const drops = useMemo(() => (kind === "rain" ? rainDrops(intensity) : []), [kind, intensity]);
+  const light = useMemo(() => softened(RAIN_LIGHT, k), [k]);
+  const trace = useMemo(() => (kind === "snow" ? snowTrace(w) : []), [kind, w]);
+  // The still parts (the light, the trace) fade with the field; at rest their wrapper is exactly opaque.
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: shown(level.value) }));
+  const common = { clock, level, w, h, k };
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {kind === "rain" && (
+        <Animated.View style={[StyleSheet.absoluteFill, fadeStyle]}>
+          <LinearGradient colors={light} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+      )}
+      {flakes.map((f, i) => <SnowFlake key={i} f={f} {...common} />)}
+      {drops.map((d, i) => <RainDrop key={i} d={d} {...common} />)}
+      {kind === "rain" && Array.from({ length: WEATHER_COUNTS.ripples[intensity] }, (_, i) => <Ripple key={i} i={i} {...common} />)}
+      {kind === "snow" && (
+        <Animated.View style={[{ position: "absolute", left: 0, bottom: 0, width: w, height: 10 }, fadeStyle]}>
+          <Svg width={w} height={10} viewBox={`0 0 ${w} 10`}>
+            {trace.map((t, i) => <Path key={i} d={t.d} fill={SNOW_COLOR} opacity={t.opacity * k} />)}
+          </Svg>
+        </Animated.View>
+      )}
+    </View>
+  );
+});
+
+/** The weather over the whole card, measured once it has a size, mounted once it may first fall (or at once as a still
+ * frame with reduced motion). Decorative: hidden from accessibility, no touch. */
+export const Weather = memo(function Weather(props: WeatherProps) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  // Mounted the first time it may fall: its views never land inside the screen's arrival or its first data.
+  const may = props.armed ?? props.running;
+  const [armed, setArmed] = useState(may);
+  if (may && !armed) setArmed(true);
   return (
     <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden
       testID={`ambience-weather-${props.kind}`} style={StyleSheet.absoluteFill} onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
         setBox((old) => (old && Math.abs(old.w - width) < 1 && Math.abs(old.h - height) < 1 ? old : { w: width, h: height }));
       }}>
-      {box && box.w > 0 && <Field {...props} w={box.w} h={box.h} />}
+      {box && box.w > 0 && (armed || props.reduced) && (
+        <Field kind={props.kind} intensity={props.intensity} running={props.running} veiled={props.veiled} reduced={props.reduced} night={props.night} w={box.w} h={box.h} />
+      )}
     </View>
   );
-}
+});

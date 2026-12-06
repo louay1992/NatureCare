@@ -4,16 +4,27 @@
 //   next boundary.
 // - Offline, the last answer stays until its own end (model.ts); a failed request never removes a valid scene.
 // - What she has already seen (one entrance per cycle) is remembered per account.
+// - An answer that changes nothing the card shows (the same scene, window and texts; the server's clock within the
+//   network's jitter) is kept quietly: no re-render, and the phone's copy is written again at most once an hour.
 import { useCallback, useEffect, useReducer } from "react";
 import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { requestRpc } from "../../api";
 import { liveAmbience, nextWake, readDecision, readSeen, type Ambience, type Decision, type Seen } from "./model";
+import { mergeDecision } from "./plan";
 
 const POLL_MS = 30_000;
 const decisionKey = (account: string) => `nc-ambience:${account}`;
 const seenKey = (account: string) => `nc-ambience-seen:${account}`;
-type Slot = { decision: Decision | null | undefined; seen: Seen | null | undefined; flight?: Promise<void>; hydrating?: Promise<void> };
+type Slot = {
+  decision: Decision | null | undefined; seen: Seen | null | undefined; flight?: Promise<void>; hydrating?: Promise<void>;
+  /** The answer last written to the phone, and when. */
+  stored?: { raw: string; at: number };
+};
+/** An unchanged answer refreshes the phone's copy (its time keeps an open-ended scene alive offline) this often. */
+const REWRITE_MS = 3600_000;
+/** The answer without the server's clock, which differs on every answer. */
+const withoutNow = (value: unknown) => JSON.stringify(value, (key, v) => (key === "now" ? undefined : v));
 const slots = new Map<string, Slot>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
@@ -30,6 +41,7 @@ function hydrate(account: string) {
       const [raw, seen] = await Promise.all([AsyncStorage.getItem(decisionKey(account)), AsyncStorage.getItem(seenKey(account))]);
       const cached = raw ? JSON.parse(raw) as { value: unknown; at: number } : null;
       if (slot.decision === undefined) slot.decision = cached ? readDecision(cached.value, Number(cached.at)) : null;
+      if (cached && !slot.stored) slot.stored = { raw: withoutNow(cached.value), at: Number(cached.at) };
       if (slot.seen === undefined) slot.seen = seen ? readSeen(JSON.parse(seen)) : null;
     } catch {
       slot.decision ??= null;
@@ -48,10 +60,14 @@ export function refreshAmbience(account: string) {
     const { data, error } = await requestRpc("marketer_ambience");
     if (error) return; // offline or refused: the last answer stays until its own end
     const at = Date.now();
-    const decision = readDecision(data, at);
-    if (!decision) return;
+    const read = readDecision(data, at);
+    if (!read) return;
+    const { decision, changed } = mergeDecision(slot.decision, read);
     slot.decision = decision;
-    emit();
+    if (changed) emit();
+    const raw = withoutNow(data);
+    if (slot.stored && slot.stored.raw === raw && at - slot.stored.at < REWRITE_MS) return;
+    slot.stored = { raw, at };
     await AsyncStorage.setItem(decisionKey(account), JSON.stringify({ value: data, at }));
   })().catch(() => undefined).finally(() => { slot.flight = undefined; });
   return slot.flight;

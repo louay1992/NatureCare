@@ -11,8 +11,15 @@
 // - the greeting window: replay, «حكايتنا» stations, the share composer (signature; Mother's Day recipient and dedication)
 //   and its preview, then the share itself;
 // - reduced motion: the settled art at once.
+// Accessibility and touch, checked along the way: the card is never a focus stop and never marks the badge and chips
+// disabled; the occasion's title reads at 4.5:1 or more against the band beside it (measured on the screenshot) and
+// carries the year drawn in the art; a wrapped row leaves 18 points between targets; the window takes the focus on its
+// title, is named by it and has no scrim control; a tap inside it never replays the card; each step of the window moves
+// the focus to its title; the settled art sits at the centre of the window's band; the share composer's choices are
+// labelled radio groups and its preview scales with the window.
 // REVIEW_AMBIENCE=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
-// Optional: VIEWPORT_WIDTH=320, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1, AMBIENCE_SCENES=snow,ramadan
+// Optional: VIEWPORT_WIDTH=320, VIEWPORT_HEIGHT=568, DESIGN_THEME=night|cerulean|moss|rose|aubergine|violet,
+// DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1, AMBIENCE_SCENES=snow,ramadan
 // (a subset), AMBIENCE_QUICK=1 (scenes only), RECORD_MOTION=1 with AMBIENCE_TOUR=1 for a paced motion video (the scene
 // timings are written to ambience-timeline.json beside it, to cut one clip per scene).
 const assert = require("node:assert/strict");
@@ -27,7 +34,14 @@ const TITLES = {
   christmas: "ميلاد مجيد", easter: "فصح مجيد", hijri_new_year: "عام هجري مبارك", new_year: "يا رب تكون سنة خير", mothers_day: "كل الحب في عيد الأم",
   founding: "معاً نكبر", spring: "أهلًا بالربيع", membership: "صار لنا سنة سوا",
 };
+const THEMES = { night: "ليلي", cerulean: "أزرق وغرافيت", moss: "زيتوني وعاجي", rose: "وردي وسماوي", aubergine: "باذنجاني وضبابي", violet: "بنفسجي وذهبي" };
 const later = (ms) => new Date(Date.now() + ms).toISOString();
+// WCAG contrast of two [r, g, b] colours.
+const contrast = (a, b) => {
+  const lum = (c) => { const [r, g, bl] = c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
 let serial = 0;
 
 function answer(scene, extra = {}) {
@@ -68,8 +82,10 @@ function createAmbienceFixture() {
 
 async function runAmbienceReview({ page, shot, fixture, out }) {
   const w = page.viewportSize()?.width ?? Number(process.env.VIEWPORT_WIDTH || 390);
-  const night = process.env.DESIGN_THEME === "night", large = process.env.DESIGN_TEXT_SIZE === "larger", reduced = process.env.REDUCED_MOTION === "1";
-  const tag = [w, night ? "night" : "", large ? "large" : "", reduced ? "reduced" : ""].filter(Boolean).join("-");
+  const h = page.viewportSize()?.height ?? Number(process.env.VIEWPORT_HEIGHT || 800);
+  const theme = THEMES[process.env.DESIGN_THEME] ? process.env.DESIGN_THEME : "";
+  const night = theme === "night", large = process.env.DESIGN_TEXT_SIZE === "larger", reduced = process.env.REDUCED_MOTION === "1";
+  const tag = [w, h !== 800 ? `h${h}` : "", theme, large ? "large" : "", reduced ? "reduced" : ""].filter(Boolean).join("-");
   const tour = process.env.AMBIENCE_TOUR === "1";
   const only = (process.env.AMBIENCE_SCENES || "").split(",").filter(Boolean);
   const scenes = only.length ? SCENES.filter((s) => only.includes(s)) : SCENES;
@@ -97,16 +113,93 @@ async function runAmbienceReview({ page, shot, fixture, out }) {
     assert.deepEqual(offenders, [], `${where}: nothing runs past the ${w}px screen edge`);
   };
   // How much the art moves over a stretch of time: the number of distinct transforms of its layers, frame by frame.
-  const motionOver = (ms) => page.evaluate((ms) => new Promise((resolve) => {
+  // `scope` narrows it to one place (the card, not the window's own art above it).
+  const motionOver = (ms, scope = "") => page.evaluate(({ ms, scope }) => new Promise((resolve) => {
     const seen = new Set();
     const end = performance.now() + ms;
     const tick = () => {
-      const layers = [...document.querySelectorAll('[data-testid^="ambience-art-"] div, [data-testid^="ambience-weather-"] div')];
+      const layers = [...document.querySelectorAll(`${scope} [data-testid^="ambience-art-"] div, ${scope} [data-testid^="ambience-weather-"] div`)];
       seen.add(layers.map((e) => getComputedStyle(e).transform + getComputedStyle(e).opacity).join("|"));
       if (performance.now() < end) requestAnimationFrame(tick); else resolve(seen.size);
     };
     requestAnimationFrame(tick);
-  }), ms);
+  }), { ms, scope });
+  // Where the focus is (the web's document.activeElement).
+  const focused = () => page.evaluate(() => {
+    const a = document.activeElement;
+    return { testid: a?.getAttribute("data-testid") ?? null, text: (a?.textContent || "").trim().slice(0, 60), label: a?.getAttribute("aria-label") ?? null, tag: a?.tagName ?? null };
+  });
+  // The card's own accessibility: never a tab stop or a control, and nothing inside it inherits a disabled state.
+  const cardIsQuiet = async (where) => {
+    const a = await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="plus-card"]');
+      return { tabindex: el.getAttribute("tabindex"), role: el.getAttribute("role"), label: el.getAttribute("aria-label"),
+        disabled: el.getAttribute("aria-disabled"), disabledInside: el.querySelectorAll('[aria-disabled="true"]').length };
+    });
+    assert.ok(a.tabindex === null || Number(a.tabindex) < 0, `${where}: the card is not a tab stop (tabindex ${a.tabindex})`);
+    assert.equal(a.role, null, `${where}: the card has no role`);
+    assert.equal(a.disabled, null, `${where}: the card carries no aria-disabled`);
+    assert.equal(a.disabledInside, 0, `${where}: no badge or chip inside the card is marked disabled`);
+    for (const chip of [/^رصيدكِ/, /^نقاط الإنجاز/]) assert.ok(await page.getByRole("button", { name: chip }).isEnabled(), `${where}: the chip ${chip} is enabled`);
+    // Walk the keyboard through the card: from the page's start, Tab reaches the chips without stopping on the card.
+    await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
+    const stops = [];
+    for (let i = 0; i < 30; i++) {
+      await page.keyboard.press("Tab");
+      const f = await focused();
+      stops.push(f.testid || f.label || f.text.slice(0, 20));
+      if ((f.label || "").startsWith("نقاط الإنجاز")) break;
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
+    assert.ok(!stops.includes("plus-card"), `${where}: Tab never stops on the card (${stops.join(" → ")})`);
+    assert.ok(stops.some((x) => String(x).startsWith("نقاط الإنجاز")), `${where}: Tab reaches the chips (${stops.join(" → ")})`);
+    return stops;
+  };
+  // Pixels of an element's screenshot, read in the page: [r, g, b] at CSS points relative to the element.
+  const pixelsOf = async (locator, points) => {
+    const box = await locator.boundingBox();
+    const png = await locator.screenshot();
+    return page.evaluate(async ({ b64, points, width }) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.width; c.height = img.height;
+      const g = c.getContext("2d");
+      g.drawImage(img, 0, 0);
+      const k = img.width / width;
+      return points.map(([x, y]) => [...g.getImageData(Math.min(img.width - 1, Math.max(0, Math.round(x * k))), Math.min(img.height - 1, Math.max(0, Math.round(y * k))), 1, 1).data.slice(0, 3)]);
+    }, { b64: png.toString("base64"), points, width: box.width });
+  };
+  // The occasion's title against the band right beside it, at its centre and at its foot (the band lightens downwards).
+  const titleContrast = async (scene) => {
+    const title = page.getByTestId("ambience-title");
+    const cardBox = await card.boundingBox(), t = await title.boundingBox();
+    const ink = await title.evaluate((el) => {
+      const text = [...el.querySelectorAll("div")].find((d) => d.children.length === 0 && d.textContent.trim());
+      return getComputedStyle(text).color.match(/\d+/g).slice(0, 3).map(Number);
+    });
+    // Beside the title towards the chips (the art lies on its other side): its own row on a phone, the 8-point gap on a wide card.
+    const x = Math.min(cardBox.width - 4, t.x + t.width + 4 - cardBox.x);
+    const bands = await pixelsOf(card, [[x, t.y + t.height / 2 - cardBox.y], [x, t.y + t.height - 3 - cardBox.y]]);
+    const ratio = Math.min(...bands.map((b) => contrast(ink, b)));
+    assert.ok(ratio >= 4.5, `${scene}: the title rgb(${ink}) reads at ${ratio.toFixed(2)}:1 on the band rgb(${bands[1]}) (4.5 needed)`);
+    return ratio;
+  };
+  // Two targets stacked in the wrapped chips row keep 18 points between them, so their 9-point slops never overlap.
+  const rowsApart = async (scene) => {
+    const boxes = [];
+    for (const target of [page.getByRole("button", { name: /^رصيدكِ/ }), page.getByRole("button", { name: /^نقاط الإنجاز/ }), page.getByTestId("ambience-title")]) {
+      if (await target.count()) boxes.push(await target.first().boundingBox());
+    }
+    let least = Infinity;
+    for (const a of boxes) for (const b of boxes) {
+      const stacked = b.y >= a.y + a.height - 0.5, across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 0;
+      if (a !== b && stacked && across) least = Math.min(least, b.y - (a.y + a.height));
+    }
+    if (least !== Infinity) assert.ok(least >= 17.5, `${scene}: stacked targets are ${least.toFixed(1)} points apart (18 needed)`);
+    return least;
+  };
   const login = async () => {
     await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
     await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
@@ -126,10 +219,10 @@ async function runAmbienceReview({ page, shot, fixture, out }) {
 
   await login();
   await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
-  if (night || large) {
+  if (theme || large) {
     await tab("حسابي").click();
     await button("مظهر التطبيق").click();
-    if (night) await page.getByRole("radio", { name: "ليلي", exact: true }).click();
+    if (theme) await page.getByRole("radio", { name: THEMES[theme], exact: true }).click();
     if (large) await page.getByRole("radio", { name: "أكبر", exact: true }).click();
     await button("مراجعة التغييرات").click();
     await button("اعتماد المظهر").click();
@@ -143,6 +236,7 @@ async function runAmbienceReview({ page, shot, fixture, out }) {
   assert.equal(await anyArt.count(), 0, "no scene: the basic card");
   await snapCard("00-basic");
   mark("basic");
+  console.log(`ambience-review: basic card, Tab stops: ${(await cardIsQuiet("basic card")).join(" → ")}`);
 
   // 2. Every scene from its first visit: the entrance moves, then it settles; its title sits beside the art.
   for (const scene of scenes) {
@@ -167,11 +261,31 @@ async function runAmbienceReview({ page, shot, fixture, out }) {
       for (let i = 0; states > 2 && i < 10; i++) states = await motionOver(400);
       assert.ok(states <= 2, `${scene}: settled after its entrance (${states} states)`);
     }
-    if (!weather) await button(TITLES[scene], false).first().waitFor();
-    else assert.equal(await page.getByTestId("ambience-title").count(), 0, `${scene}: weather has no title`);
+    const facts = [];
+    if (!weather) {
+      await button(TITLES[scene], false).first().waitFor();
+      facts.push(`title ${(await titleContrast(scene)).toFixed(2)}:1`);
+      const gap = await rowsApart(scene);
+      if (gap !== Infinity) facts.push(`rows ${gap.toFixed(1)} apart`);
+      const title = page.getByTestId("ambience-title");
+      const label = await title.getAttribute("aria-label"), shown = (await title.textContent()) || "";
+      if (scene === "new_year") assert.ok(label.includes("2027"), `new_year: the year drawn in the art is read (${label})`);
+      if (scene === "hijri_new_year") assert.ok(label.includes("1449 للهجرة"), `hijri_new_year: the year drawn in the art is read (${label})`);
+      if (scene === "liberation_day") {
+        // Tight (larger text or a phone under 360 points): the title alone; the subtitle stays in the label.
+        assert.ok(label.includes("عيد التحرير"), `liberation_day: the subtitle is read (${label})`);
+        assert.equal(shown.includes("عيد التحرير"), !(large || w < 360), `liberation_day: the subtitle on the card only when there is room (${shown})`);
+      }
+      if (scene === "new_year" || scene === "hijri_new_year" || scene === "liberation_day") facts.push(`label «${label}»`);
+    } else {
+      assert.equal(await page.getByTestId("ambience-title").count(), 0, `${scene}: weather has no title`);
+      await cardIsQuiet(scene);
+      facts.push("card quiet");
+    }
+    facts.push(`card ${Math.round((await card.boundingBox()).height)} pt`);
     await snapCard(`${scene}`);
     await noHorizontalOverflow(scene);
-    console.log(`ambience-review: ${scene} ok`);
+    console.log(`ambience-review: ${scene} ok (${facts.join(", ")})`);
   }
   if (process.env.AMBIENCE_QUICK === "1") { fs.writeFileSync(path.join(out, "ambience-timeline.json"), JSON.stringify(timeline, null, 1)); return; }
 
@@ -213,6 +327,13 @@ async function runAmbienceReview({ page, shot, fixture, out }) {
   await button("اليوم الوطني السوري", false).first().waitFor();
   await page.waitForTimeout(3200);
   await snapCard("liberation-after-snow");
+  // Its window: the greeting's title equals the window's own, so it is said once, not as two identical headings.
+  await page.getByTestId("ambience-title").click();
+  await page.getByRole("dialog", { name: "اليوم الوطني السوري" }).waitFor();
+  assert.equal(await page.getByRole("heading", { name: "اليوم الوطني السوري", exact: true }).count(), 1, "liberation_day: one heading with the occasion's name");
+  await shot(`ambience-${tag}-liberation-window`);
+  await button("إغلاق").click();
+  await page.getByTestId("sheet-title").waitFor({ state: "detached" });
 
   // 5. Heavy rain: the two points chips still open «مكافآتي» and «مستواي» through the art; then the administration
   //    stops the rain and the open card follows within a polling interval.
@@ -221,6 +342,7 @@ async function runAmbienceReview({ page, shot, fixture, out }) {
   await art("rain").waitFor();
   mark("rain-chips");
   await snapCard("rain-heavy");
+  await cardIsQuiet("heavy rain");
   await page.getByRole("button", { name: /^رصيدكِ/ }).click();
   await page.waitForTimeout(800);
   assert.equal(await tab("مكافآتي").getAttribute("aria-selected"), "true", "the points chip opens «مكافآتي» during rain");
@@ -250,17 +372,73 @@ async function runAmbienceReview({ page, shot, fixture, out }) {
   await reopen();
   await art("eid_fitr").waitFor();
   await page.waitForTimeout(3000);
+  const onCard = '[data-testid="plus-card"]';
+  for (let i = 0, states = 3; states > 2 && i < 10; i++) states = await motionOver(400, onCard);
+  // Control: opening and closing the window alone leaves the settled card still.
+  await button("ينعاد عليكِ يا ليلى", false).first().click();
+  await page.getByRole("dialog", { name: "عيد الفطر" }).waitFor();
+  await page.waitForTimeout(400);
+  await button("إغلاق").click();
+  await page.getByTestId("sheet-title").waitFor({ state: "detached" });
+  const control = await motionOver(1500, onCard);
+  assert.ok(control <= 2, `opening and closing the window leaves the card still (${control} states)`);
   await button("ينعاد عليكِ يا ليلى", false).first().click();
   await page.getByRole("heading", { name: "ينعاد عليكِ يا ليلى", exact: true }).waitFor();
   mark("greeting");
-  await page.waitForTimeout(tour ? 3000 : 1200);
+  // The window is named by its title, its scrim is no control, and the focus lands on the title once it has risen.
+  await page.getByRole("dialog", { name: "عيد الفطر" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "إغلاق النافذة" }).count(), 0, "the scrim is not a control");
+  await page.waitForTimeout(450);
+  const opened = await focused();
+  assert.deepEqual([opened.testid, opened.text], ["sheet-title", "عيد الفطر"], `the window's focus starts on its title (${JSON.stringify(opened)})`);
+  console.log(`ambience-review: window focus on open ${JSON.stringify(opened)}`);
+  // A tap on the greeting inside the window stays there: the card behind it does not replay once the window closes.
+  await page.getByText("ينعاد عليكِ يا ليلى، وكل عام وأنتِ بخير", { exact: true }).click();
+  await button("إغلاق").click();
+  await page.getByTestId("sheet-title").waitFor({ state: "detached" });
+  const after = await motionOver(1500, onCard);
+  assert.ok(after <= 2, `a tap inside the window does not replay the card (${after} states after closing)`);
+  console.log(`ambience-review: card states after closing the window: ${control} alone, ${after} after a tap inside it`);
+  await button("ينعاد عليكِ يا ليلى", false).first().click();
+  await page.getByRole("heading", { name: "ينعاد عليكِ يا ليلى", exact: true }).waitFor();
+  await page.waitForTimeout(tour ? 3000 : reduced ? 600 : 3300);
   await shot(`ambience-${tag}-greeting`);
-  await page.getByTestId("ambience-replay").click();
-  await page.waitForTimeout(tour ? 3000 : 600);
-  await page.getByTestId("ambience-share").click();
+  // The settled art sits at the centre of the window's band (measured on its pixels), not pinned to its corner.
+  const stage = page.getByTestId("ambience-stage-grid").locator("..");
+  const sb = await stage.boundingBox();
+  const cols = 72, rows = 36, points = [];
+  for (let j = 0; j < rows; j++) for (let i = 0; i <= cols; i++) points.push([24 + ((sb.width - 48) * i) / cols, 4 + ((sb.height - 8) * j) / (rows - 1)]);
+  const px = await pixelsOf(stage, points);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let j = 0; j < rows; j++) {
+    const row = px.slice(j * (cols + 1), (j + 1) * (cols + 1)), bg = row[cols];
+    row.forEach((c, i) => { if (Math.max(...c.map((v, k) => Math.abs(v - bg[k]))) > 48) { const [x, y] = points[j * (cols + 1) + i]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } });
+  }
+  const cx = (x0 + x1) / 2 / sb.width, cy = (y0 + y1) / 2 / sb.height;
+  assert.ok(Math.abs(cx - 0.5) <= 0.15 && Math.abs(cy - 0.5) <= 0.2, `the settled art is centred in the band (centre ${cx.toFixed(2)}, ${cy.toFixed(2)} of ${Math.round(sb.width)}×${Math.round(sb.height)})`);
+  console.log(`ambience-review: window art spans x ${Math.round(x0)}–${Math.round(x1)}, y ${Math.round(y0)}–${Math.round(y1)} of ${Math.round(sb.width)}×${Math.round(sb.height)} (centre ${cx.toFixed(2)}, ${cy.toFixed(2)})`);
+  // With reduced motion there is nothing to replay: no replay button.
+  if (reduced) assert.equal(await page.getByTestId("ambience-replay").count(), 0, "reduced motion: no replay button");
+  else { await page.getByTestId("ambience-replay").click(); await page.waitForTimeout(tour ? 3000 : 600); }
+  // The share step from the keyboard: the focus moves to the step's title, never onto «مشاركة» in the pressed button's place.
+  await page.getByTestId("ambience-share").focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: "شاركي التهنئة" }).waitFor();
+  await page.waitForTimeout(250);
+  const stepFocus = await focused();
+  assert.deepEqual([stepFocus.testid, stepFocus.text], ["sheet-title", "شاركي التهنئة"], `the share step's focus is on its title (${JSON.stringify(stepFocus)})`);
+  console.log(`ambience-review: share step focus ${JSON.stringify(stepFocus)}`);
+  const signatures = page.getByRole("radiogroup", { name: "التوقيع", exact: true });
+  assert.equal(await signatures.getByRole("radio").count(), 3, "the signature choices are one labelled radio group");
   await page.getByRole("radio", { name: "توقيع آخر" }).click();
-  await page.getByRole("textbox", { name: "التوقيع", exact: true }).fill("ليلى وعائلتها");
+  await page.getByRole("textbox", { name: "اسم التوقيع", exact: true }).fill("ليلى وعائلتها");
   await page.waitForTimeout(500);
+  // The preview follows the window's height; «مشاركة» stays on screen.
+  const scale = Math.min(0.62, Math.max(0.45, (h - 330) / 450));
+  const preview = await page.getByTestId("ambience-preview").boundingBox();
+  assert.ok(Math.abs(preview.width - 360 * scale) < 2, `the preview is scaled ${scale.toFixed(2)} for a ${h}-point window (${preview.width.toFixed(1)} wide)`);
+  const send = await page.getByTestId("ambience-share-send").boundingBox();
+  assert.ok(send.y + send.height <= h + 0.5, `«مشاركة» is on screen (${Math.round(send.y + send.height)} of ${h})`);
   await shot(`ambience-${tag}-share-compose`);
   const download = page.waitForEvent("download", { timeout: 8000 }).catch(() => null);
   await page.getByTestId("ambience-share-send").click();
@@ -277,6 +455,7 @@ async function runAmbienceReview({ page, shot, fixture, out }) {
   await page.waitForTimeout(3000);
   await button("كل الحب في عيد الأم", false).first().click();
   await page.getByTestId("ambience-share").click();
+  assert.equal(await page.getByRole("radiogroup", { name: "لمن التهنئة؟", exact: true }).getByRole("radio").count(), 2, "the recipient choices are one labelled radio group");
   await page.getByRole("radio", { name: "إلى من تحبّين" }).click();
   await page.getByRole("textbox", { name: "اسمها", exact: true }).fill("جدتي");
   await page.getByRole("textbox", { name: "سطر الإهداء (اختياري)", exact: true }).fill("يا أغلى الناس");

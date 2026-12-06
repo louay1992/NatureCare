@@ -15,6 +15,7 @@ import { initialStage, stageReducer } from "./stage";
 import { RankStageContext, type RankCommand } from "./context";
 import { rankSession, updateRankMemory, useRankMemory } from "./store";
 import { RankSheet } from "./RankSheet";
+import { useCoversScene } from "../plus/ambience/screen";
 
 type ViewRef = ComponentRef<typeof View>;
 
@@ -119,6 +120,8 @@ export function RankStage({ account, place, active, rank, trusted, loading = fal
 
   // «رتبتي»
   const [sheet, setSheet] = useState(false);
+  // Over Plus, «رتبتي» holds the card's seasonal scene like any window.
+  useCoversScene(sheet);
   const opener = useRef<RefObject<ViewRef | null> | undefined>(undefined);
   const open = useCallback((from?: RefObject<ViewRef | null>) => { opener.current = from; setSheet(true); }, []);
   const close = useCallback(() => {

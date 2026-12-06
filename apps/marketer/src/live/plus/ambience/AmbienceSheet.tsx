@@ -3,8 +3,10 @@
 // the administration sets), and a greeting to share: she picks her signature (and on Mother's Day whom it is for, with a
 // dedication line), sees the card exactly as it will be sent, then the phone's share sheet opens.
 // The app Sheet: keyboard-safe, closed by Back, the scrim or ✕. Nothing here reaches the server.
+// Each step names itself in the sheet's title («شاركي التهنئة», «حكايتنا»), and the screen reader's focus returns to it
+// when the step changes, so a second tap never lands on the button that replaced the one pressed.
 import React, { useEffect, useRef, useState } from "react";
-import { Platform, Share, StyleSheet, Text, View } from "react-native";
+import { Keyboard, Platform, Share, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
 import * as Sharing from "expo-sharing";
@@ -12,7 +14,7 @@ import { captureRef, releaseCapture } from "react-native-view-shot";
 import { BookOpen, ChevronLeft, ChevronRight, RotateCcw, Share2 } from "lucide-react-native";
 import { cancelAnimation, Easing, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { useToast } from "@naturecare/ui";
-import { ENTRANCE_MS, type OccasionId } from "@naturecare/ui/src/ambience";
+import { ENTRANCE_MS, GRID_H, GRID_W, type OccasionId } from "@naturecare/ui/src/ambience";
 import { Button, Chip, Field, Txt } from "../../../design/kit";
 import { schemes } from "../../../design/palettes";
 import { usePalette, useThemeName } from "../../../design/Theme";
@@ -26,6 +28,8 @@ import { SceneArt } from "./SceneArt";
 import { DEDICATION_MAX, RECIPIENT_MAX, SIGNATURE_MAX, shareCopy, shareProblems, shareReady, type Recipient, type ShareCopy, type Signature } from "./share";
 
 const SHARE = { width: 360, height: 450, scale: 3 } as const;
+/** Milliseconds since a moment (Date.now() for 0), read in event handlers only. */
+const msSince = (t: number) => Date.now() - t;
 type Step = "greeting" | "story" | "share";
 
 /** The scene's own entrance, played when asked (and with reduced motion, the settled art). */
@@ -40,15 +44,42 @@ function useEntrance(reduced: boolean) {
   return { p, play };
 }
 
-/** The scene on the card's band, large. */
-function Stage({ ambience, p, height, u, night }: { ambience: Ambience; p: ReturnType<typeof useEntrance>["p"]; height: number; u: number; night: boolean }) {
+/** Where every scene settles on its grid (core.js: x 2–58, y 46–99): its centre is put at the band's centre. */
+const SETTLED = { x: 30, y: 72.5 } as const;
+/** The window's padding on each side of the band (the sheet's content padding). */
+const BAND_INSET = space.lg;
+
+/** The scene on the card's band, large and centred. The whole grid is drawn (an entrance may start above the settled
+ * corner) and the band clips what lies outside it; a short window (landscape, a keyboard) gets a lower band. */
+function Stage({ ambience, p, night }: { ambience: Ambience; p: ReturnType<typeof useEntrance>["p"]; night: boolean }) {
   const evening = useEvening();
+  const screen = useWindowDimensions();
   const palette = night ? schemes.night.palette : schemes.nature.palette;
+  const height = Math.round(Math.max(80, Math.min(176, screen.height * 0.26)));
+  const width = Math.min(screen.width, 580) - 2 * BAND_INSET;
+  const u = Math.min(2.2, (height - 16) / 60);
   return (
     <LinearGradient colors={[palette.heroFrom, palette.heroTo]} style={[styles.stage, { height }]}>
-      <SceneArt scene={ambience.scene as OccasionId} u={u} p={p} night={night} evening={evening} year={ambience.year} years={ambience.years} />
+      <View pointerEvents="none" testID="ambience-stage-grid"
+        style={{ position: "absolute", left: width / 2 - SETTLED.x * u, top: height / 2 - SETTLED.y * u, width: GRID_W * u, height: GRID_H * u }}>
+        <SceneArt scene={ambience.scene as OccasionId} u={u} p={p} night={night} evening={evening} year={ambience.year} years={ambience.years} />
+      </View>
     </LinearGradient>
   );
+}
+
+/** A caption read through its group's own label instead (hidden from the screen reader, so it is not read twice). */
+const captionOnly = { accessible: false, importantForAccessibility: "no", accessibilityElementsHidden: true, "aria-hidden": true } as const;
+
+/** Whether the phone's keyboard is open (iOS tells before it moves, Android once it has). */
+function useKeyboardOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setOpen(true));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setOpen(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return open;
 }
 
 /** The card that is shared: only the occasion, the text and the signature. Fixed design, never scaled with the text. */
@@ -93,6 +124,12 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
   const [capturing, setCapturing] = useState(false);
   const shot = useRef<React.ComponentRef<typeof View>>(null);
   const handed = useRef<string[]>([]);
+  // A second tap where «شاركي التهنئة» was must not send at once: «مشاركة» takes its place in the footer.
+  const shareShown = useRef(0);
+  const keyboard = useKeyboardOpen();
+  const screen = useWindowDimensions();
+  // The preview shrinks in a short window (a small phone with larger text), so the card she sends stays near the fields.
+  const previewScale = Math.min(0.62, Math.max(0.45, (screen.height - 330) / 450));
   const { p, play } = useEntrance(reduced);
   // The entrance plays once the window has opened.
   useEffect(() => { play(320); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -105,7 +142,7 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
   const story = ambience.story;
 
   async function share() {
-    if (busy || !shareReady(problems)) return;
+    if (busy || !shareReady(problems) || msSince(shareShown.current) < 400) return;
     setBusy(true);
     setProblem("");
     setCapturing(true);
@@ -147,19 +184,22 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
   }
 
   const replayLabel = entry.replay ?? "إعادة الحركة";
-  const footer = step === "greeting" ? (
-    <View style={styles.footer}>
-      {entry.share && <Button title="شاركي التهنئة" icon={Share2} onPress={() => setStep("share")} testID="ambience-share" />}
-      <Button title={replayLabel} variant="secondary" icon={RotateCcw} onPress={() => play()} hint="يعيد حركة المشهد" testID="ambience-replay" />
+  // Each step's footer is its own view (keyed): the pressed button leaves with its step instead of turning into the next
+  // step's button under the finger or the focus. With reduced motion there is no replay (the art is already settled).
+  const footer = step === "greeting" ? (entry.share || !reduced) && (
+    <View key="greeting" style={styles.footer}>
+      {entry.share && <Button title="شاركي التهنئة" icon={Share2} onPress={() => { shareShown.current = msSince(0); setStep("share"); }} testID="ambience-share" />}
+      {!reduced && <Button title={replayLabel} variant="secondary" icon={RotateCcw} onPress={() => play()} hint="يعيد حركة المشهد" testID="ambience-replay" />}
     </View>
   ) : step === "share" ? (
-    <View style={styles.footer}>
+    <View key="share" style={styles.footer}>
       <Button title="مشاركة" icon={Share2} loading={busy} disabled={!shareReady(problems)} onPress={() => void share()}
         hint="يجهّز صورة التهنئة ويفتح المشاركة في الهاتف" testID="ambience-share-send" />
-      <Button title="رجوع إلى التهنئة" variant="ghost" onPress={() => setStep("greeting")} />
+      {/* With the keyboard open the field and «مشاركة» keep the room; the way back returns with the keyboard's close. */}
+      {!keyboard && <Button title="رجوع إلى التهنئة" variant="ghost" onPress={() => setStep("greeting")} testID="ambience-share-back" />}
     </View>
   ) : (
-    <View style={styles.footer}>
+    <View key="story" style={styles.footer}>
       <View style={styles.pager}>
         <Button small title="السابقة" variant="secondary" icon={ChevronRight} disabled={station === 0} onPress={() => setStation((n) => Math.max(0, n - 1))} />
         <Button small title="التالية" variant="secondary" icon={ChevronLeft} disabled={station >= story.length - 1} onPress={() => setStation((n) => Math.min(story.length - 1, n + 1))} />
@@ -169,12 +209,16 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
   );
 
   return (
-    <Sheet title={entry.name} onClose={onClose} footer={footer} busy={busy} expanded={step !== "greeting"}>
+    <Sheet title={step === "share" ? "شاركي التهنئة" : step === "story" ? "حكايتنا" : entry.name} focusKey={step}
+      onClose={onClose} footer={footer || undefined} busy={busy} expanded={step !== "greeting"}>
       {step === "greeting" && (
         <View style={{ gap: space.md }}>
-          <Stage ambience={ambience} p={p} height={176} u={1.7} night={night} />
+          <Stage ambience={ambience} p={p} night={night} />
           <View style={{ gap: space.xs }}>
-            <Txt kind="heading" accessibilityRole="header">{texts.title}</Txt>
+            {/* A second heading only when it says something new (Liberation Day's title is the window's own title). */}
+            {texts.title === entry.name
+              ? <Txt kind="heading" {...captionOnly}>{texts.title}</Txt>
+              : <Txt kind="heading" accessibilityRole="header">{texts.title}</Txt>}
             {!!texts.subtitle && <Txt kind="small" tone="soft">{texts.subtitle}</Txt>}
           </View>
           {texts.greeting !== texts.title && <Txt kind="body">{texts.greeting}</Txt>}
@@ -186,7 +230,7 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
       )}
       {step === "story" && story[station] && (
         <View style={{ gap: space.md }} accessibilityLiveRegion="polite">
-          <Txt kind="small" tone="soft">{`حكايتنا · ${station + 1} من ${story.length}`}</Txt>
+          <Txt kind="small" tone="soft">{`المحطة ${station + 1} من ${story.length}`}</Txt>
           {story[station].image && (
             <Image source={{ uri: story[station].image! }} contentFit="cover" transition={reduced ? 0 : 180} accessibilityIgnoresInvertColors
               style={[styles.stationImage, { backgroundColor: c.surfaceAlt }]} accessible={false} />
@@ -202,8 +246,8 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
         <View style={{ gap: space.md }}>
           {entry.dedication && (
             <View style={{ gap: space.sm }}>
-              <Txt kind="small" tone="soft">لمن التهنئة؟</Txt>
-              <View style={styles.choices}>
+              <Txt kind="small" tone="soft" {...captionOnly}>لمن التهنئة؟</Txt>
+              <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel="لمن التهنئة؟" testID="ambience-recipient">
                 <Chip radio title="إلى أمي" active={recipient.kind === "mother"} onPress={() => setRecipient((r) => ({ ...r, kind: "mother" }))} />
                 <Chip radio title="إلى من تحبّين" active={recipient.kind === "custom"} onPress={() => setRecipient((r) => ({ ...r, kind: "custom" }))} />
               </View>
@@ -216,22 +260,23 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
             </View>
           )}
           <View style={{ gap: space.sm }}>
-            <Txt kind="small" tone="soft">التوقيع</Txt>
-            <View style={styles.choices}>
+            <Txt kind="small" tone="soft" {...captionOnly}>التوقيع</Txt>
+            <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel="التوقيع" testID="ambience-signature">
               <Chip radio title={me.trim() ? `باسمي: ${me.trim()}` : "باسمي"} active={signature.kind === "me"} disabled={!me.trim()}
                 onPress={() => setSignature((s) => ({ ...s, kind: "me" }))} />
               <Chip radio title="بدون توقيع" active={signature.kind === "none"} onPress={() => setSignature((s) => ({ ...s, kind: "none" }))} />
               <Chip radio title="توقيع آخر" active={signature.kind === "custom"} onPress={() => setSignature((s) => ({ ...s, kind: "custom" }))} />
             </View>
             {signature.kind === "custom" && (
-              <Field label="التوقيع" value={signature.text} maxLength={SIGNATURE_MAX} onChangeText={(text) => setSignature({ kind: "custom", text })}
+              <Field label="اسم التوقيع" value={signature.text} maxLength={SIGNATURE_MAX} onChangeText={(text) => setSignature({ kind: "custom", text })}
                 error={problems.signature} placeholder="مثلاً: عائلة الأحمد" />
             )}
           </View>
           <Txt kind="small" tone="soft">هكذا تصل التهنئة</Txt>
           {/* The preview is the card itself, scaled down: what she sees is what is sent. */}
-          <View style={styles.previewBox} accessible accessibilityLabel={`معاينة التهنئة: ${copy.message.replace(/\n/g, "، ")}`}>
-            <ShareCard ambience={ambience} copy={copy} scale={PREVIEW_SCALE} />
+          <View style={[styles.previewBox, { width: SHARE.width * previewScale, height: SHARE.height * previewScale }]} accessible
+            accessibilityLabel={`معاينة التهنئة: ${copy.message.replace(/\n/g, "، ")}`} testID="ambience-preview">
+            <ShareCard ambience={ambience} copy={copy} scale={previewScale} />
           </View>
           {!!problem && <Txt kind="small" tone="danger" accessibilityLiveRegion="assertive">{problem}</Txt>}
         </View>
@@ -245,7 +290,6 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
   );
 }
 
-const PREVIEW_SCALE = 0.62;
 const styles = StyleSheet.create({
   stage: { borderRadius: radius.lg, overflow: "hidden", borderCurve: "continuous" },
   footer: { gap: space.sm },
@@ -254,7 +298,7 @@ const styles = StyleSheet.create({
   stationImage: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.lg },
   dots: { flexDirection: "row-reverse", gap: 6, alignSelf: "center" },
   dot: { height: 6, borderRadius: 3 },
-  previewBox: { width: SHARE.width * PREVIEW_SCALE, height: SHARE.height * PREVIEW_SCALE, alignSelf: "center", borderRadius: 14, overflow: "hidden" },
+  previewBox: { alignSelf: "center", borderRadius: 14, overflow: "hidden" },
   offscreen: { position: "absolute", top: 0, left: -10000, width: SHARE.width, height: SHARE.height },
   shareCard: { width: SHARE.width, height: SHARE.height, overflow: "hidden", paddingHorizontal: 28, paddingBottom: 24 },
   shareTo: { fontFamily: font.bold, fontSize: 16, lineHeight: 26, textAlign: "center", marginTop: 22 },
