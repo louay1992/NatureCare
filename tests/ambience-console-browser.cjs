@@ -9,6 +9,7 @@ const fixture = `
 const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example.test'},access_token:'fixture'};
 window.calls=[];window.conflict=false;window.canEdit=true;
 const answer=data=>Promise.resolve({data,error:null});
+const failure=(code,message)=>Promise.resolve({data:null,error:{code,message}});
 const at='2026-12-01T09:00:00Z',by='owner@example.test';
 const scene=(id,kind,rank,extra={})=>({scene:id,kind,rank,enabled:false,config:{},draft:null,manual_since:null,manual_until:null,version:3,updated_at:at,updated_by:by,...extra});
 window.ambience={
@@ -45,6 +46,17 @@ window.supabase={createClient:()=>({
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
   if(name==='admin_catalogue')return answer({products:[],collections:[],tags:[]});
   if(name==='admin_ambience')return answer(state());
+  const log=(action,scene,after={})=>window.ambience.audit.unshift({id:window.ambience.audit.length+1,at:new Date().toISOString(),actor:'qa@example.test',action,scene,before:{},after});
+  if(name==='admin_ambience_save'){
+   const s=window.ambience.scenes.find(x=>x.scene===args.p_scene);
+   if(args.p_action==='draft')s.draft=args.p_config;
+   if(args.p_action==='discard')s.draft=null;
+   if(args.p_action==='schedule'){s.config=args.p_config;s.draft=null;s.enabled=true;}
+   if(args.p_action==='activate'){s.config=args.p_config;s.draft=null;s.manual_since=new Date().toISOString();s.manual_until=args.p_until;}
+   if(args.p_action==='stop'){s.enabled=false;s.manual_since=null;s.manual_until=null;}
+   s.version++;s.updated_at=new Date().toISOString();log(args.p_action,args.p_scene,{manual_until:s.manual_until});
+   return answer({scene:s});
+  }
   return answer([]);
  },
  channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
@@ -88,6 +100,11 @@ window.supabase={createClient:()=>({
       await page.getByRole('button', { name: 'الأجواء الموسمية' }).click();
       await studio(page).locator('.amb-scene').first().waitFor({ timeout: 8000 });
     }
+    const lastCall = (page, name) => page.evaluate((n) => window.calls.filter((c) => c[0] === n).pop()?.[1], name);
+    const scene = (page, id) => studio(page).locator(`.amb-scene[data-scene="${id}"]`);
+    const card = (page) => studio(page).locator('.amb-detail .amb-card');
+    const running = (page) => page.evaluate(() => document.getAnimations().filter((a) => a.effect?.target?.closest?.('.amb-detail .amb-card') && a.playState === 'running').length);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // 1) Desktop: the entry in «واجهة التطبيقات», the fifteen scenes and what shows now.
     {
@@ -99,6 +116,34 @@ window.supabase={createClient:()=>({
       await now.getByText('ما يظهر الآن').waitFor();
       assert.match(await now.locator('h3').textContent(), /الثلج المتساقط/, 'the snow shows now (weather, always on)');
       await shot(page, 'desktop-1440-library');
+
+      // A draft stays in the console; activating for six hours sends the scene's version and the end in UTC.
+      await scene(page, 'christmas').click();
+      await s.locator('.amb-detail[data-scene="christmas"]').waitFor();
+      const title = s.locator('[data-amb-field="title"]');
+      await title.fill('ميلاد مجيد يا {الاسم}');
+      assert.equal(await card(page).locator('.amb-tag b').textContent(), 'ميلاد مجيد يا سارة');
+      await s.locator('.amb-actions [data-amb="draft"]').click();
+      await s.locator('.amb-result.ok').waitFor();
+      assert.deepEqual(await lastCall(page, 'admin_ambience_save'), {
+        p_scene: 'christmas', p_action: 'draft', p_version: 3,
+        p_config: { title: 'ميلاد مجيد يا {الاسم}', windows: [{ start: '2025-12-24T18:00', end: '2025-12-26T00:00', yearly: true }] },
+      });
+      assert.match(await s.locator('.amb-result.ok').textContent(), /حُفظت المسودة/);
+      await s.locator('.amb-actions [data-amb="activate"]').click();
+      await s.locator('.amb-activate').getByText('6 ساعات').click();
+      assert.match(await s.locator('.amb-activate-end').textContent(), /ينتهي/);
+      await shot(page, 'desktop-1440-activate');
+      await s.locator('[data-amb="activate-confirm"]').click();
+      await s.locator('.amb-result.ok').filter({ hasText: 'فُعّل' }).waitFor();
+      assert.deepEqual(await lastCall(page, 'admin_ambience_save'), {
+        p_scene: 'christmas', p_action: 'activate', p_version: 4, p_until: '2026-12-06T18:00:00.000Z',
+        p_config: { title: 'ميلاد مجيد يا {الاسم}', windows: [{ start: '2025-12-24T18:00', end: '2025-12-26T00:00', yearly: true }] },
+      });
+      assert.match(await s.locator('.amb-now h3').textContent(), /عيد الميلاد المجيد/);
+      assert.match(await scene(page, 'christmas').textContent(), /يظهر الآن/);
+      assert.match(await s.locator('.amb-explain').textContent(), /تفعيل يدوي محدد المدة/);
+      await shot(page, 'desktop-1440-activated');
       await context.close();
     }
 
