@@ -122,6 +122,8 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   await card(17).waitFor();
   assert.equal(await card(21).count(), 0, "the search narrows the list");
   await total(1).waitFor();
+  // The count is spoken, not shown: a polite live region says it once typing pauses.
+  await page.waitForFunction(() => document.querySelector('[data-testid="orders-results-status"]')?.textContent === "طلب واحد");
   await shot("orders-toolbar-03-search-result");
   await search.fill("لا يوجد هذا الاسم");
   await visible("لا توجد طلبات مطابقة").waitFor();

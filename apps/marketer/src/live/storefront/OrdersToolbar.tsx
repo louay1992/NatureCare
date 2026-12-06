@@ -9,8 +9,8 @@
 // Motion map: the lens answers the field's focus and the × erases (the animated icon style); the filters glyph tunes its
 // sliders when filters change and the count pops (CountBadge); the sort pulses once when it changes (ValuePulse); the
 // chips arrive (FilterChips). Presses dim to 74% and settle in 120ms. All of it stops with reduced motion.
-import React, { useRef, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { ArrowDownUp, ChevronLeft, Search, SlidersHorizontal, UsersRound, WalletCards } from "lucide-react-native";
 import { CountBadge, FilterChips, type FilterChipItem } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
@@ -19,7 +19,7 @@ import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
 import { ValuePulse } from "../../design/ValuePulse";
 import { BrandIcon, useIconStyle } from "../../design/icons";
 import { IconButton, SearchClear, rtlRow } from "./controls";
-import { filtersLabel, searchPlaceholder, sortLabel } from "./orderToolbar";
+import { filtersLabel, ordersCount, searchPlaceholder, sortLabel } from "./orderToolbar";
 import { orderSortLabels, type OrderSort } from "./orderHistory";
 
 export function OrdersToolbar({ query, setQuery, active, choosing, applied, openFilters, openCustomers, visit }: {
@@ -103,6 +103,28 @@ export function OrdersSummary({ sort, openSort, openWalletOrders, compact, offli
     </View>
   );
 }
+
+/** Tells a screen reader how many orders a new search, filter or status leaves (the count is no longer a visible line
+ *  of its own): once typing pauses, never on the first render. iOS hears an announcement; Android and the web read a
+ *  polite live region that sighted users never see. */
+export function ResultsAnnouncer({ count, view }: { count: number; view: string }) {
+  const [said, setSaid] = useState("");
+  const first = useRef(view);
+  useEffect(() => {
+    if (view === first.current) return;
+    first.current = "";
+    const timer = setTimeout(() => {
+      const text = ordersCount(count);
+      if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(text);
+      else setSaid(text);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [count, view]);
+  if (Platform.OS === "ios") return null;
+  return <Txt kind="caption" testID="orders-results-status" accessibilityLiveRegion="polite" aria-live="polite" style={hidden}>{said}</Txt>;
+}
+
+const hidden = { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" } as const;
 
 /** The active filters inside the status rail, between dividers: after the chosen status, before the others. */
 export function RailFilters({ chips, removeChip, clearChips }: { chips: FilterChipItem[]; removeChip: (key: string) => void; clearChips: () => void }) {

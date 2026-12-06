@@ -28,7 +28,7 @@ import { useHeldOrders, useOrderHolds, waitingTag, type OrderHold } from "../sto
 import { PaymentRows, PaymentTags, PrepaidCodeCard } from "../storefront/CheckoutChoices";
 import { totalLabel } from "../storefront/checkoutOptions";
 import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
-import { OrdersSummary, OrdersToolbar, RailFilters } from "../storefront/OrdersToolbar";
+import { OrdersSummary, OrdersToolbar, RailFilters, ResultsAnnouncer } from "../storefront/OrdersToolbar";
 import { activeOrderFilters, applyLabel, clearOrderFilter } from "../storefront/orderToolbar";
 import { DuplicateMark, duplicateNumbers, duplicateSpoken, isTrustedCustomer, TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
 
@@ -191,6 +191,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
       {!!error && <View style={orderStyles.heading}><Banner tone="danger" message={error} /></View>}
       <OrdersToolbar query={query} setQuery={setQuery} active={chips.length} choosing={!!draft} applied={applied}
         openFilters={openFilters} openCustomers={openCustomers} />
+      <ResultsAnnouncer count={list.length} view={`${query.trim()}|${group}|${JSON.stringify(filters)}`} />
       <View>
         <RtlRail fade={color.ivory} fadingEdgeLength={28} contentContainerStyle={orderStyles.filters}>
           {/* With filters on, the chosen status stays first (its count is the result), then the filters, then the rest. */}
