@@ -1,0 +1,501 @@
+// «تسجيل دفعة» (owner, 6 December 2026): the captain records a transfer to the company (cash with a note, a postal
+// transfer with its receipt photo, Sham Cash with its notice photo) or a work expense, for the administration to confirm.
+// Journey: his balance and what still waits → the kind → the method → the amount → the photo and/or the note → «إرسال
+// للتأكيد» → a confirmation that nothing left his balance yet → the request in «قيد التأكيد», where he can cancel it;
+// the decision (approved, or rejected with the reason) shows on the same list. The server decides everything
+// (captain_payment_request_submit); a retry after a lost reply reuses the same id, so it never records twice.
+// Motion: cards rise in, the chosen option fills with a short spring, the photo waits behind the NatureCare emblem, the
+// confirmation pops its check; reduced motion (the app's switch or the system's) shows each state at once.
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, Image, Linking, Pressable, ScrollView, TextInput, View } from "react-native";
+import * as DocumentPicker from "expo-document-picker";
+import { randomUUID } from "expo-crypto";
+import { api } from "../services/api";
+import { date, money } from "../domain/model";
+import {
+  draftErrors, firstDraftError, noteLabel, noteNeed, notePlaceholder, parseAmount, proofFileName, proofHint, proofNeed, proofSubject,
+  requestKinds, requestRefusal, requestRoom, requestState, requestTabs, requestTitle, scopeLabels, showScope, submittedText,
+  transferMethods, visibleRows,
+  type DraftField, type PaymentProof, type PaymentRequestRow, type PaymentRequestsPage, type RequestDraft, type RequestKind,
+  type RequestScope, type TransferMethod,
+} from "../domain/payment-requests";
+import { useAnimatedValue } from "./animation";
+import { Card, Icon, SegmentTabs, StatusBadge, Text, useTheme } from "./primitives";
+import { PullRefresh, Stagger } from "./motion";
+import { ShippingCamera, type CapturedPhoto } from "./ShippingCamera";
+import { FieldError, PillButton, Reveal, buzz, native, usePress, useStill } from "./ShippingKit";
+import { NatureLogoLoader, useShake } from "./ShippingMotion";
+
+type Photo = { phase: "idle" | "camera" | "uploading" | "done" | "failed"; local?: CapturedPhoto; proof?: PaymentProof; request?: string; message?: string };
+// The browser draws its own focus ring inside our bordered field; the field's border already shows the state.
+const webPlain = native ? null : ({ outlineStyle: "none" } as object);
+const blankDraft = (kind: RequestKind = "transfer"): RequestDraft => ({ kind, method: null, amount: "", note: "", proof: false, scope: "delivery" });
+
+/** One of the choices (kind, method, balance): fills with the action colour on a short spring when chosen. */
+function Choice({ label, hint, icon, on, onPress, testID, wide }: { label: string; hint?: string; icon: string; on: boolean; onPress: () => void; testID?: string; wide?: boolean }) {
+  const { colors } = useTheme();
+  const still = useStill();
+  const press = usePress();
+  const fill = useAnimatedValue(on ? 1 : 0);
+  useEffect(() => {
+    if (still) { fill.setValue(on ? 1 : 0); return; }
+    const run = Animated.spring(fill, { toValue: on ? 1 : 0, speed: 26, bounciness: 6, useNativeDriver: false });
+    run.start();
+    return () => run.stop();
+  }, [on, still, fill]);
+  const ink = on ? "#fff" : colors.primary;
+  return (
+    <Animated.View style={{ flexGrow: 1, flexBasis: wide ? "46%" : "30%", minWidth: wide ? 140 : 96, transform: still ? [] : [{ scale: press.scale }] }}>
+      <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={hint ? label + "، " + hint : label}
+        onPressIn={press.handlers.onPressIn} onPressOut={press.handlers.onPressOut} onPress={() => { buzz("select"); onPress(); }}>
+        <Animated.View style={{ minHeight: wide ? 76 : 64, borderRadius: 18, borderWidth: 1, padding: 12, gap: 4, justifyContent: "center",
+          borderColor: fill.interpolate({ inputRange: [0, 1], outputRange: [colors.border, colors.action] }),
+          backgroundColor: fill.interpolate({ inputRange: [0, 1], outputRange: [colors.card, colors.action] }) }}>
+          <View style={{ flexDirection: wide ? "row-reverse" : "column", alignItems: "center", gap: wide ? 8 : 4 }}>
+            <Icon name={icon} size={wide ? 22 : 20} color={ink} />
+            <Text numberOfLines={wide ? 1 : 2} style={{ fontWeight: "700", fontSize: wide ? 16 : 15, color: ink, flexShrink: 1, textAlign: "center" }}>{label}</Text>
+          </View>
+          {hint ? <Text style={{ fontSize: 12, color: on ? "#ffffffcc" : colors.muted, textAlign: wide ? "right" : "center" }}>{hint}</Text> : null}
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+function FieldTitle({ children, optional }: { children: string; optional?: boolean }) {
+  const { colors } = useTheme();
+  return <Text style={{ fontWeight: "700", color: colors.text }}>{children}{optional ? <Text style={{ color: colors.muted, fontWeight: "400" }}> (اختياري)</Text> : null}</Text>;
+}
+
+/** The photo of the receipt, the notice or the invoice: camera, or a picture already on the phone (a Sham Cash
+ *  screenshot), uploaded at once to private storage so sending stays quick and a retry reuses the same request id. */
+function ProofField({ draft, photo, setPhoto, readonly, error }: { draft: RequestDraft; photo: Photo; setPhoto: (p: Photo) => void; readonly: boolean; error?: string }) {
+  const { colors } = useTheme();
+  const shake = useShake();
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const subject = proofSubject(draft.kind, draft.method);
+  const need = proofNeed(draft.kind, draft.method);
+
+  async function upload(local: CapturedPhoto, request = randomUUID()) {
+    setPhoto({ phase: "uploading", local, request });
+    try {
+      const proof = await api.uploadPaymentProof({ uri: local.uri, file: local.file, name: local.name, mimeType: local.mimeType, size: local.size }, request);
+      if (!alive.current) return;
+      buzz("success");
+      AccessibilityInfo.announceForAccessibility?.("تم رفع صورة " + subject);
+      setPhoto({ phase: "done", local, proof, request });
+    } catch (e) {
+      if (!alive.current) return;
+      shake.run(); buzz("error");
+      setPhoto({ phase: "failed", local, request, message: requestRefusal(e) });
+    }
+  }
+  async function pick() {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: ["image/jpeg", "image/png"], multiple: false, copyToCacheDirectory: true });
+      if (result.canceled) return;
+      const a = result.assets[0];
+      const mime = a.mimeType === "image/png" ? "image/png" : "image/jpeg";
+      void upload({ uri: a.uri, file: a.file, name: proofFileName(draft.kind, draft.method, mime), mimeType: mime, size: a.size ?? 0 });
+    } catch (e) { setPhoto({ phase: "failed", message: requestRefusal(e) }); }
+  }
+
+  if (photo.phase === "camera") {
+    return <ShippingCamera orderNo={0} kind="handoff" subject={subject} hint={proofHint(draft.kind, draft.method)}
+      fileName={(mime) => proofFileName(draft.kind, draft.method, mime)}
+      onPhoto={(p) => void upload(p)} onCancel={() => setPhoto({ phase: "idle" })} testID="payment-camera" />;
+  }
+  const frame = { width: 76, height: 76, borderRadius: 16, overflow: "hidden" as const, backgroundColor: colors.soft, borderWidth: 1, borderColor: colors.border };
+  if (photo.local && photo.phase !== "idle") {
+    const busy = photo.phase === "uploading";
+    return (
+      <Animated.View testID={"payment-proof-" + photo.phase} style={{ gap: 8, transform: [{ translateX: shake.x }] }}>
+        <View accessible accessibilityLiveRegion="polite" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12, padding: 12, borderRadius: 18, borderWidth: 1,
+          borderColor: photo.phase === "failed" ? colors.red : photo.phase === "done" ? colors.green : colors.border, backgroundColor: colors.card }}>
+          <View style={frame}>
+            <Image source={{ uri: photo.local.uri }} accessibilityLabel={"صورة " + subject} resizeMode="cover" style={{ flex: 1, opacity: busy ? 0.4 : 1 }} />
+            {busy ? <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, alignItems: "center", justifyContent: "center" }}>
+              <NatureLogoLoader variant="fetch" size={34} label={"جارٍ رفع صورة " + subject} /></View> : null}
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ fontWeight: "700", color: photo.phase === "done" ? colors.green : photo.phase === "failed" ? colors.red : colors.text }}>
+              {busy ? "جارٍ رفع الصورة…" : photo.phase === "done" ? "تم رفع صورة " + subject : "لم تُرفع الصورة"}</Text>
+            <Text style={{ fontSize: 13, color: colors.muted }}>{busy ? "لا تغلق الشاشة حتى يكتمل الرفع." : photo.phase === "done" ? "تصل للإدارة مع الطلب، ولا يراها غيرها." : photo.message}</Text>
+          </View>
+        </View>
+        {!busy ? (
+          <View style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
+            {photo.phase === "failed" ? <PillButton testID="payment-proof-retry" label="أعد المحاولة" icon="refresh" onPress={() => photo.local && void upload(photo.local, photo.request)} disabled={readonly} grow /> : null}
+            <PillButton testID="payment-proof-replace" label={photo.phase === "done" ? "تغيير الصورة" : "صورة أخرى"} icon="camera" kind="outline" onPress={() => setPhoto({ phase: "idle" })} disabled={readonly} grow={photo.phase === "done"} />
+          </View>
+        ) : null}
+      </Animated.View>
+    );
+  }
+  return (
+    <View testID="payment-proof-idle" style={{ gap: 4 }}>
+      <View style={{ gap: 10, padding: 14, borderRadius: 18, borderWidth: 1, borderStyle: "dashed", borderColor: error ? colors.red : colors.border, backgroundColor: colors.soft }}>
+        <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
+          <Icon name="camera" size={26} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontWeight: "700" }}>{need === "required" ? "صورة " + subject : "صورة " + subject + " (اختياري)"}</Text>
+            <Text style={{ fontSize: 13, color: colors.muted }}>{proofHint(draft.kind, draft.method)}</Text>
+          </View>
+        </View>
+        <View style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
+          {native ? <PillButton testID="payment-proof-camera" label="صوّر الآن" icon="camera" kind="outline" onPress={() => setPhoto({ phase: "camera" })} disabled={readonly} grow /> : null}
+          <PillButton testID="payment-proof-pick" label={native ? "من الصور" : "اختر الصورة"} icon="receipt" kind="outline" onPress={() => void pick()} disabled={readonly} grow />
+        </View>
+      </View>
+      <FieldError message={error ?? ""} />
+    </View>
+  );
+}
+
+/** One request in his list: what, how much, its state; a rejection's reason stands out; a pending one can be cancelled. */
+function RequestRow({ row, index, currency, hidden, readonly, onCancel, onProof }: {
+  row: PaymentRequestRow; index: number; currency: string; hidden: boolean; readonly: boolean;
+  onCancel: (row: PaymentRequestRow) => Promise<void>; onProof: (proof: PaymentProof) => void;
+}) {
+  const { colors } = useTheme();
+  const state = requestState(row.status);
+  const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false);
+  const pending = row.status === "pending";
+  return (
+    <Stagger index={index} group="payment-requests">
+      <Card testID={"payment-request-" + row.request_no} style={{ gap: 8 }}>
+        <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
+          <View style={{ width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: row.kind === "expense" ? colors.warningFill : colors.soft }}>
+            <Icon name={row.kind === "expense" ? "receipt" : row.method === "shamcash" ? "wallet" : "cash"} size={20} color={row.kind === "expense" ? colors.warning : colors.primary} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ fontWeight: "700" }} numberOfLines={1}>{requestTitle(row)}</Text>
+            <Text style={{ fontSize: 12, color: colors.muted }}>{date(row.created_at)}{row.scope === "shipping" ? " · " + scopeLabels.shipping : ""}</Text>
+          </View>
+          <View style={{ alignItems: "flex-start", gap: 4 }}>
+            <Text style={{ fontWeight: "700", fontSize: 16 }}>{hidden ? "••••" : money(row.amount, currency)}</Text>
+            <StatusBadge label={state.label} tone={state.tone === "neutral" ? "neutral" : state.tone} />
+          </View>
+        </View>
+        {row.note ? <Text style={{ fontSize: 13, color: colors.muted }}>{row.note}</Text> : null}
+        {row.status === "rejected" && row.reason ? (
+          <View accessible accessibilityLabel={"سبب الرفض: " + row.reason} style={{ flexDirection: "row-reverse", gap: 8, padding: 10, borderRadius: 12, backgroundColor: colors.dangerFill }}>
+            <Icon name="info" size={16} color={colors.red} />
+            <Text style={{ flex: 1, fontSize: 13, color: colors.red }}><Text style={{ fontWeight: "700", color: colors.red }}>سبب الرفض: </Text>{row.reason}</Text>
+          </View>
+        ) : <Text style={{ fontSize: 12, color: colors.muted }}>{state.text}</Text>}
+        {(row.proof || pending) ? (
+          <View style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
+            {row.proof ? <PillButton label="عرض الصورة" icon="eye" kind="outline" onPress={() => row.proof && onProof(row.proof)} disabled={readonly} /> : null}
+            {pending && !asking ? <PillButton testID={"payment-request-cancel-" + row.request_no} label="إلغاء الطلب" icon="x" kind="outline" onPress={() => setAsking(true)} disabled={readonly} /> : null}
+            {pending && asking ? <>
+              <PillButton testID={"payment-request-cancel-confirm-" + row.request_no} label="تأكيد الإلغاء" icon="x" kind="danger" busy={busy} disabled={readonly}
+                onPress={() => { setBusy(true); void onCancel(row).finally(() => { setBusy(false); setAsking(false); }); }} />
+              <PillButton label="تراجع" kind="outline" onPress={() => setAsking(false)} disabled={busy} />
+            </> : null}
+          </View>
+        ) : null}
+      </Card>
+    </Stagger>
+  );
+}
+
+export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = "رجوع إلى حسابي", onBack, onChanged, onBusy, onNotice }: {
+  currency: string;
+  hidden: boolean;
+  readonly: boolean;
+  backLabel?: string;
+  onBack?: () => void;
+  /** A request was recorded or cancelled: the rest of the app reads his balance again. */
+  onChanged?: () => void;
+  /** True while a request or a photo waits for the server: the app keeps him on this screen until it answers. */
+  onBusy?: (busy: boolean) => void;
+  onNotice?: (text: string, error?: boolean) => void;
+}) {
+  const { colors, s } = useTheme();
+  const still = useStill();
+  const [page, setPage] = useState<PaymentRequestsPage | null | undefined>(undefined);
+  const [loadError, setLoadError] = useState("");
+  const [pulling, setPulling] = useState(false);
+  const [tab, setTab] = useState<"pending" | "all">("pending");
+  const [draft, setDraft] = useState<RequestDraft>(() => blankDraft());
+  const [photo, setPhoto] = useState<Photo>({ phase: "idle" });
+  const [shown, setShown] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [refusal, setRefusal] = useState("");
+  const [done, setDone] = useState<PaymentRequestRow | null>(null);
+  const requestId = useRef(randomUUID());
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const formY = useRef(0);
+  const mounted = useRef(true);
+  const shake = useShake();
+  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => { onBusy?.(sending || photo.phase === "uploading"); }, [sending, photo.phase, onBusy]);
+  useEffect(() => () => onBusy?.(false), [onBusy]);
+
+  const load = useCallback(async () => {
+    try {
+      const next = await api.paymentRequests();
+      if (!mounted.current) return;
+      setPage(next); setLoadError("");
+    } catch (e) { if (mounted.current) setLoadError(requestRefusal(e)); }
+  }, []);
+  useEffect(() => { let live = true; queueMicrotask(() => { if (live) void load(); }); return () => { live = false; }; }, [load]);
+
+  const balance = page?.balance;
+  const room = balance ? requestRoom(balance, draft.scope) : 0;
+  const method = draft.kind === "transfer" ? draft.method : null;
+  const need = proofNeed(draft.kind, method);
+  const draftNow = { ...draft, proof: photo.phase === "done" };
+  const live = shown ? draftErrors(draftNow, balance) : {};
+  const value = parseAmount(draft.amount);
+  const rows = page?.rows ?? [];
+  const pendingCount = rows.filter((r) => r.status === "pending").length;
+  const list = visibleRows(rows, tab);
+  const edit = (next: Partial<RequestDraft>) => {
+    setDraft((d) => ({ ...d, ...next }));
+    setRefusal("");
+    // A new request after a changed form: a lost reply's retry keeps the id only while the form is unchanged.
+    requestId.current = randomUUID();
+  };
+
+  async function send() {
+    if (sending || readonly) return;
+    const found = draftErrors(draftNow, balance);
+    setShown(true);
+    if (photo.phase === "uploading") { setRefusal("انتظر حتى يكتمل رفع الصورة."); return; }
+    const first = firstDraftError(found);
+    if (first) {
+      shake.run(); buzz("error");
+      AccessibilityInfo.announceForAccessibility?.(found[first] ?? "");
+      scroll.current?.scrollTo({ y: Math.max(0, formY.current - 12), animated: !still });
+      return;
+    }
+    setSending(true); setRefusal("");
+    try {
+      const row = await api.submitPaymentRequest(requestId.current, draftNow, photo.proof?.id ?? null);
+      if (!mounted.current) { onNotice?.(submittedText(row)); return; }
+      buzz("success");
+      AccessibilityInfo.announceForAccessibility?.(submittedText(row));
+      setDone(row); setTab("pending");
+      setDraft(blankDraft(draft.kind)); setPhoto({ phase: "idle" }); setShown(false);
+      requestId.current = randomUUID();
+      onChanged?.();
+      void load();
+      scroll.current?.scrollTo({ y: 0, animated: !still });
+    } catch (e) {
+      const text = requestRefusal(e);
+      if (!mounted.current) { onNotice?.(text, true); return; }
+      shake.run(); buzz("error");
+      setRefusal(text);
+      AccessibilityInfo.announceForAccessibility?.(text);
+    } finally { if (mounted.current) setSending(false); }
+  }
+  async function cancel(row: PaymentRequestRow) {
+    try {
+      await api.cancelPaymentRequest(row.id);
+      onNotice?.("أُلغي الطلب " + requestTitle(row) + ". لم يُخصم شيء من رصيدك.");
+      onChanged?.();
+      await load();
+    } catch (e) { onNotice?.(requestRefusal(e), true); }
+  }
+  async function openProof(proof: PaymentProof) {
+    try { await Linking.openURL(await api.paymentProofUrl(proof)); } catch (e) { onNotice?.(requestRefusal(e), true); }
+  }
+
+  // Once he has pressed «إرسال», each field's message follows what he types (the server's words), never a stale one.
+  const fieldError = (f: DraftField) => (shown ? live[f] : undefined);
+  const header = (
+    <View style={[s.row, { gap: 10, alignItems: "flex-start" }]}>
+      {!!onBack && (
+        <Pressable testID="payment-requests-back" accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} style={s.iconButton} hitSlop={4}>
+          <Icon name="back" size={20} color={colors.text} />
+        </Pressable>
+      )}
+      <View style={{ flex: 1, minWidth: 0, paddingTop: 4 }}>
+        <Text accessibilityRole="header" style={{ fontSize: 22, lineHeight: 34, fontWeight: "700" }}>تسجيل دفعة</Text>
+        <Text style={{ fontSize: 13, color: colors.muted }}>تحويل للشركة أو مصاريف عمل، تؤكدها الإدارة ثم تُخصم من رصيدك.</Text>
+      </View>
+    </View>
+  );
+
+  if (page === undefined && !loadError) {
+    return (
+      <View style={{ flex: 1 }} testID="payment-requests-screen">
+        <ScrollView contentContainerStyle={[s.content, { gap: 14 }]}>{header}
+          <View accessible accessibilityRole="progressbar" accessibilityLabel="جارٍ جلب رصيدك وطلباتك" style={{ alignItems: "center", paddingVertical: 48, gap: 10 }}>
+            <NatureLogoLoader variant="fetch" size={56} label="جارٍ جلب رصيدك وطلباتك" />
+            <Text style={{ color: colors.muted }}>جارٍ جلب رصيدك وطلباتك…</Text>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+  if (page === null || (!page && loadError)) {
+    return (
+      <View style={{ flex: 1 }} testID="payment-requests-screen">
+        <ScrollView contentContainerStyle={[s.content, { gap: 14 }]}>{header}
+          <Card style={{ alignItems: "center", gap: 10, paddingVertical: 28 }}>
+            <Icon name={page === null ? "lock" : "refresh"} size={36} color={colors.muted} />
+            <Text style={{ fontWeight: "700", textAlign: "center" }}>{page === null ? "تسجيل الدفعات غير متاح بعد" : "تعذّر جلب رصيدك"}</Text>
+            <Text style={{ color: colors.muted, textAlign: "center" }}>{page === null ? "حدّث التطبيق أو تواصل مع الإدارة." : loadError}</Text>
+            {page !== null ? <PillButton label="أعد المحاولة" icon="refresh" onPress={() => { setLoadError(""); setPage(undefined); void load(); }} /> : null}
+          </Card>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  const b = page!.balance;
+  return (
+    <View style={{ flex: 1 }} testID="payment-requests-screen">
+      <PullRefresh refreshing={pulling} onRefresh={() => { setPulling(true); void load().finally(() => { if (mounted.current) setPulling(false); }); }}>
+        <ScrollView ref={scroll} contentContainerStyle={[s.content, { gap: 14, paddingBottom: 120 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          {header}
+
+          <Reveal>
+            <View testID="payment-balance" style={{ borderRadius: 24, padding: 18, gap: 10, backgroundColor: colors.navy }}>
+              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
+                <Icon name="wallet" size={22} color={colors.headerText} />
+                <Text style={{ color: colors.headerText, flex: 1 }}>المطلوب منك الآن</Text>
+              </View>
+              <Text style={{ color: "#fff", fontSize: 30, fontWeight: "700" }} numberOfLines={1} adjustsFontSizeToFit>{hidden ? "••••" : money(b.total, currency)}</Text>
+              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+                <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: "#ffffff1f" }}>
+                  <Text style={{ color: "#fff", fontSize: 12 }}>قيد التأكيد: {hidden ? "••••" : money(b.pending, currency)}</Text>
+                </View>
+                <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: "#ffffff1f" }}>
+                  <Text style={{ color: "#fff", fontSize: 12 }}>يمكنك تسجيل حتى: {hidden ? "••••" : money(requestRoom(b, draft.scope), currency)}</Text>
+                </View>
+              </View>
+            </View>
+          </Reveal>
+
+          {done ? (
+            <Reveal key={done.id}>
+              <View testID="payment-request-done" accessible accessibilityLiveRegion="polite" style={{ flexDirection: "row-reverse", gap: 12, alignItems: "center", padding: 14, borderRadius: 18, backgroundColor: colors.successFill }}>
+                <NatureLogoLoader variant="done" size={40} label="سُجّل الطلب" />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontWeight: "700", color: colors.green }}>سُجّل الطلب {requestTitle(done)}</Text>
+                  <Text style={{ fontSize: 13, color: colors.text }}>{submittedText(done)}</Text>
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="إخفاء الرسالة" onPress={() => setDone(null)} hitSlop={8}><Icon name="x" size={18} color={colors.muted} /></Pressable>
+              </View>
+            </Reveal>
+          ) : null}
+
+          <View onLayout={(e) => { formY.current = e.nativeEvent.layout.y; }}>
+            <Reveal delay={still ? 0 : 60}>
+              <Card style={{ gap: 14 }} testID="payment-request-form">
+                <FieldTitle>نوع الطلب</FieldTitle>
+                <View accessibilityRole="radiogroup" style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
+                  {requestKinds.map((k) => <Choice key={k.key} wide testID={"payment-kind-" + k.key} label={k.label} hint={k.hint} icon={k.icon} on={draft.kind === k.key}
+                    onPress={() => { edit({ kind: k.key, method: k.key === "expense" ? null : draft.method }); setPhoto({ phase: "idle" }); setShown(false); }} />)}
+                </View>
+
+                {draft.kind === "transfer" ? (
+                  <View style={{ gap: 8 }}>
+                    <FieldTitle>نوع العملية</FieldTitle>
+                    <View accessibilityRole="radiogroup" style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
+                      {transferMethods.map((m) => <Choice key={m.key} testID={"payment-method-" + m.key} label={m.label} hint={m.hint} icon={m.icon} on={draft.method === m.key}
+                        onPress={() => { if (draft.method !== m.key) { edit({ method: m.key as TransferMethod }); if (proofNeed("transfer", m.key) === "none") setPhoto({ phase: "idle" }); } }} />)}
+                    </View>
+                    <FieldError message={fieldError("method") ?? ""} />
+                  </View>
+                ) : (
+                  <Text style={{ fontSize: 13, color: colors.muted }}>ما اشتريته أو دفعته لإتمام العمل يُخصم من رصيدك أيضاً بعد موافقة الإدارة.</Text>
+                )}
+
+                {showScope(b) ? (
+                  <View style={{ gap: 8 }}>
+                    <FieldTitle>يُخصم من</FieldTitle>
+                    <View accessibilityRole="radiogroup" style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
+                      {(["delivery", "shipping"] as RequestScope[]).map((k) => <Choice key={k} wide label={scopeLabels[k]} icon={k === "shipping" ? "truck" : "box"}
+                        hint={hidden ? undefined : money(k === "shipping" ? b.shipping : b.delivery, currency)} on={draft.scope === k} onPress={() => edit({ scope: k })} />)}
+                    </View>
+                  </View>
+                ) : null}
+
+                <Animated.View style={{ gap: 6, transform: [{ translateX: fieldError("amount") ? shake.x : 0 }] }}>
+                  <FieldTitle>قيمة الدفعة</FieldTitle>
+                  <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, borderRadius: 16, borderWidth: 1, paddingHorizontal: 14,
+                    borderColor: fieldError("amount") ? colors.red : colors.border, backgroundColor: colors.card }}>
+                    <TextInput testID="payment-amount" accessibilityLabel="قيمة الدفعة بالليرة" accessibilityHint={fieldError("amount")} value={draft.amount}
+                      onChangeText={(t) => edit({ amount: t })} keyboardType="decimal-pad" inputMode="decimal" editable={!readonly && !sending} placeholder="0"
+                      placeholderTextColor={colors.muted} style={[{ flex: 1, minHeight: 56, fontSize: 24, fontWeight: "700", color: colors.text, textAlign: "right" }, webPlain]} />
+                    <Text style={{ color: colors.muted, fontWeight: "700" }}>{currency}</Text>
+                  </View>
+                  <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    {value !== null ? <Text style={{ fontSize: 13, color: colors.muted }}>{money(value, currency)}</Text> : null}
+                    {room > 0 && !hidden ? (
+                      <Pressable testID="payment-amount-all" accessibilityRole="button" accessibilityLabel={"كامل المتاح " + money(room, currency)}
+                        onPress={() => edit({ amount: String(room) })} style={{ paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: 16, backgroundColor: colors.soft }}>
+                        <Text style={{ fontSize: 13, color: colors.primary, fontWeight: "700" }}>كامل المتاح {money(room, currency)}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                  <FieldError message={fieldError("amount") ?? ""} />
+                </Animated.View>
+
+                {need !== "none" ? (
+                  <View style={{ gap: 6 }}>
+                    <ProofField draft={draft} photo={photo} setPhoto={setPhoto} readonly={readonly || sending} error={fieldError("proof")} />
+                  </View>
+                ) : null}
+
+                {(draft.kind === "expense" || draft.method) ? (
+                  <View style={{ gap: 6 }}>
+                    <FieldTitle optional={noteNeed(draft.kind, method) === "optional"}>{noteLabel(draft.kind, method)}</FieldTitle>
+                    <TextInput testID="payment-note" accessibilityLabel={noteLabel(draft.kind, method)} accessibilityHint={fieldError("note")} value={draft.note}
+                      onChangeText={(t) => edit({ note: t })} multiline maxLength={500} editable={!readonly && !sending} placeholder={notePlaceholder(draft.kind, method)}
+                      placeholderTextColor={colors.muted} textAlignVertical="top"
+                      style={[{ minHeight: 88, borderRadius: 16, borderWidth: 1, padding: 12, fontSize: 16, color: colors.text, textAlign: "right",
+                        borderColor: fieldError("note") ? colors.red : colors.border, backgroundColor: colors.card }, webPlain]} />
+                    <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
+                      <FieldError message={fieldError("note") ?? ""} />
+                      <Text style={{ fontSize: 12, color: colors.muted }}>{draft.note.length}/500</Text>
+                    </View>
+                  </View>
+                ) : null}
+
+                {refusal ? (
+                  <Animated.View style={{ transform: [{ translateX: shake.x }] }}>
+                    <View accessible accessibilityRole="alert" style={{ flexDirection: "row-reverse", gap: 8, padding: 12, borderRadius: 14, backgroundColor: colors.dangerFill }}>
+                      <Icon name="info" size={18} color={colors.red} />
+                      <Text style={{ flex: 1, color: colors.red, fontSize: 14 }}>{refusal}</Text>
+                    </View>
+                  </Animated.View>
+                ) : null}
+
+                <PillButton testID="payment-request-send" label={sending ? "جارٍ الإرسال…" : "إرسال للتأكيد"} icon="checkc" busy={sending}
+                  disabled={readonly || photo.phase === "uploading" || photo.phase === "camera"} onPress={() => void send()} grow />
+                <Text style={{ fontSize: 12, color: colors.muted, textAlign: "center" }}>
+                  {readonly ? "اتصل بالإنترنت لتسجيل دفعة." : "لا يُخصم شيء من رصيدك قبل موافقة الإدارة."}</Text>
+              </Card>
+            </Reveal>
+          </View>
+
+          <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
+              <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: "700" }}>طلباتك</Text>
+              {pendingCount ? <StatusBadge label={pendingCount + " قيد التأكيد"} tone="warning" /> : null}
+            </View>
+            <SegmentTabs value={tab} onChange={setTab} items={requestTabs.map((t) => ({ key: t.key, label: t.label, badge: t.key === "pending" ? pendingCount : rows.length }))} />
+            {list.length ? list.map((row, i) => (
+              <RequestRow key={row.id} row={row} index={i} currency={currency} hidden={hidden} readonly={readonly} onCancel={cancel} onProof={(p) => void openProof(p)} />
+            )) : (
+              <Card style={{ alignItems: "center", gap: 8, paddingVertical: 24 }}>
+                <Icon name="inbox" size={32} color={colors.muted} />
+                <Text style={{ fontWeight: "700" }}>{tab === "pending" ? "لا طلبات قيد التأكيد" : "لم تسجّل دفعة بعد"}</Text>
+                <Text style={{ fontSize: 13, color: colors.muted, textAlign: "center" }}>ما تسجّله يظهر هنا مع قرار الإدارة.</Text>
+              </Card>
+            )}
+            {loadError ? <Text style={{ fontSize: 13, color: colors.red, textAlign: "center" }}>{loadError}</Text> : null}
+          </View>
+        </ScrollView>
+      </PullRefresh>
+    </View>
+  );
+}
+

@@ -9,7 +9,7 @@ import type { CapturedPhoto, ShippingCameraProps } from "./ShippingCamera";
 
 export type { CapturedPhoto, ShippingCameraProps };
 
-export function ShippingCamera({ orderNo, kind, onPhoto, onCancel, testID = "shipping-camera" }: ShippingCameraProps) {
+export function ShippingCamera({ orderNo, kind, onPhoto, onCancel, testID = "shipping-camera", subject = "إشعار الشحن", fileName }: ShippingCameraProps) {
   const { colors } = useTheme();
   const [error, setError] = useState("");
   function pick() {
@@ -22,13 +22,13 @@ export function ShippingCamera({ orderNo, kind, onPhoto, onCancel, testID = "shi
       const file = input.files?.[0];
       if (!file) return;
       const mimeType = file.type === "image/png" ? "image/png" : "image/jpeg";
-      onPhoto({ uri: URL.createObjectURL(file), file, name: receiptFileName(orderNo, kind, mimeType), mimeType, size: file.size });
+      onPhoto({ uri: URL.createObjectURL(file), file, name: fileName ? fileName(mimeType) : receiptFileName(orderNo, kind, mimeType), mimeType, size: file.size });
     };
     input.click();
   }
   return (
     <View testID={testID} style={{ gap: 10, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.soft }}>
-      <Text style={{ fontWeight: "700" }}>اختر صورة إشعار الشحن</Text>
+      <Text style={{ fontWeight: "700" }}>اختر صورة {subject}</Text>
       <Text style={{ fontSize: 14, color: colors.muted }}>في المتصفح تُختار الصورة من الجهاز أو تُلتقط بكاميرا الهاتف. الصيغ المقبولة: JPEG أو PNG حتى 10MB.</Text>
       {error ? <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>{error}</Text> : null}
       <View style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>

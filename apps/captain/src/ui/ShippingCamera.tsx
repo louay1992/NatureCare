@@ -11,10 +11,15 @@ import { NatureLogoLoader } from "./ShippingMotion";
 import { receiptFileName } from "../domain/shipping-flow";
 
 export type CapturedPhoto = { uri: string; name: string; mimeType: string; size: number; file?: File };
-export type ShippingCameraProps = { orderNo: number; kind: "handoff" | "updated"; onPhoto: (photo: CapturedPhoto) => void; onCancel: () => void; testID?: string };
+export type ShippingCameraProps = {
+  orderNo: number; kind: "handoff" | "updated"; onPhoto: (photo: CapturedPhoto) => void; onCancel: () => void; testID?: string;
+  /** What is photographed (default «إشعار الشحن»), the framing hint and the file name: other flows (a payment receipt)
+   *  reuse the same camera with their own words. */
+  subject?: string; hint?: string; fileName?: (mime: "image/jpeg" | "image/png") => string;
+};
 
 /** Live camera with a shutter, a framing guide and a permission card (ask, or open the settings when blocked). */
-export function ShippingCamera({ orderNo, kind, onPhoto, onCancel, testID = "shipping-camera" }: ShippingCameraProps) {
+export function ShippingCamera({ orderNo, kind, onPhoto, onCancel, testID = "shipping-camera", subject = "إشعار الشحن", hint, fileName }: ShippingCameraProps) {
   const { colors } = useTheme();
   const still = useStill();
   const { height } = useWindowDimensions();
@@ -33,8 +38,8 @@ export function ShippingCamera({ orderNo, kind, onPhoto, onCancel, testID = "shi
     const blocked = !permission.canAskAgain;
     return (
       <View testID={`${testID}-permission`} accessibilityLiveRegion="polite" style={{ gap: 10, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.soft }}>
-        <Text style={{ fontWeight: "700" }}>نحتاج الكاميرا لتصوير إشعار الشحن</Text>
-        <Text style={{ fontSize: 14, color: colors.muted }}>{blocked ? "الإذن مرفوض من إعدادات الجهاز. افتح الإعدادات وفعّل الكاميرا لتطبيق NatureCare." : "اسمح بالكاميرا لتصوّر إشعار الشحن داخل التطبيق. لا نحفظ الصورة في معرض الصور."}</Text>
+        <Text style={{ fontWeight: "700" }}>نحتاج الكاميرا لتصوير {subject}</Text>
+        <Text style={{ fontSize: 14, color: colors.muted }}>{blocked ? "الإذن مرفوض من إعدادات الجهاز. افتح الإعدادات وفعّل الكاميرا لتطبيق NatureCare." : "اسمح بالكاميرا لتصوّر " + subject + " داخل التطبيق. لا نحفظ الصورة في معرض الصور."}</Text>
         <View style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
           <PillButton label={blocked ? "فتح الإعدادات" : "اسمح بالكاميرا"} icon="camera" onPress={() => { if (blocked) void Linking.openSettings().catch(() => {}); else void ask(); }} grow />
           <PillButton label="رجوع" kind="outline" onPress={onCancel} />
@@ -55,7 +60,7 @@ export function ShippingCamera({ orderNo, kind, onPhoto, onCancel, testID = "shi
       if (!shot?.uri) throw new Error("no picture");
       const info = await FileSystem.getInfoAsync(shot.uri);
       const size = info.exists && typeof info.size === "number" ? info.size : 0;
-      onPhoto({ uri: shot.uri, name: receiptFileName(orderNo, kind, "image/jpeg"), mimeType: "image/jpeg", size });
+      onPhoto({ uri: shot.uri, name: fileName ? fileName("image/jpeg") : receiptFileName(orderNo, kind, "image/jpeg"), mimeType: "image/jpeg", size });
     } catch {
       setError("تعذّر التقاط الصورة. حاول مرة ثانية.");
       setBusy(false);
@@ -75,7 +80,7 @@ export function ShippingCamera({ orderNo, kind, onPhoto, onCancel, testID = "shi
         </Pressable>
         {!ready ? <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, alignItems: "center", justifyContent: "center" }}><NatureLogoLoader variant="fetch" size={40} label="جارٍ تجهيز الكاميرا" /></View> : null}
       </View>
-      <Text style={{ fontSize: 13, textAlign: "center", color: colors.muted }}>ضع إشعار الشحن كاملاً داخل الإطار، واجعل رقم البوليصة واسم المستلم واضحَين.</Text>
+      <Text style={{ fontSize: 13, textAlign: "center", color: colors.muted }}>{hint ?? "ضع إشعار الشحن كاملاً داخل الإطار، واجعل رقم البوليصة واسم المستلم واضحَين."}</Text>
       {error ? <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13, textAlign: "center" }}>{error}</Text> : null}
       <View style={{ alignItems: "center" }}>
         <Pressable testID="shipping-shutter" accessibilityRole="button" accessibilityLabel="التقاط الصورة" accessibilityState={{ disabled: !ready || busy, busy }} disabled={!ready || busy} onPress={() => void shoot()}
