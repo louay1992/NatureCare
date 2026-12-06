@@ -27,7 +27,9 @@ async function runInvestReview(context) {
 }
 
 async function journey({ page, shot, fixture }) {
-  const w = page.viewportSize().width;
+  // A recording (RECORD_SCALE) runs without a fixed viewport, so `viewportSize()` is null there: read the window instead.
+  const screen = page.viewportSize() ?? await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const w = screen.width;
   const theme = process.env.DESIGN_THEME || "";
   const supervisor = process.env.INVEST_ROLE === "supervisor";
   const tag = [w, theme, process.env.DESIGN_TEXT_SIZE === "larger" ? "large" : "", process.env.REDUCED_MOTION === "1" ? "reduced" : "", supervisor ? "supervisor" : ""].filter(Boolean).join("-");
@@ -91,6 +93,23 @@ async function journey({ page, shot, fixture }) {
   };
   const field = (name) => page.getByRole("textbox", { name, exact: true });
   const back = () => button("رجوع").first().click();
+  const radio = (name) => page.getByRole("radio", { name, exact: true });
+  // The products' pictures, drawn for the review (no image is stored in the repository): the gallery shows each one large
+  // and blurred behind its card.
+  const drawn = await require("./review-gallery.cjs").pictures();
+  const pictureOf = { "/argan.png": "reward-2.png", "/rose.png": "reward-3.png", "/soap.png": "reward-6.png" };
+  await page.route(/^https:\/\/img\.test\/(argan|rose|soap)\.png$/, (r) => r.fulfill({ body: drawn[pictureOf[new URL(r.request().url()).pathname]], contentType: "image/png" }));
+  // The moving gallery of cards (owner's brief, 6 December 2026: the rewards store's two views on «استثماري المختار» and
+  // «الفرص الجماعية»). A quick drag across its stage, at a height that is on the cards (from and to as fractions of its width).
+  const swipe = async (galleryId, from, to) => {
+    const gallery = await seen(galleryId);
+    await gallery.scrollIntoViewIfNeeded();
+    const box = await gallery.locator(":scope > div").first().boundingBox();
+    const cy = Math.max(box.y + 40, Math.min(box.y + box.height * 0.45, box.y + box.height - 24, screen.height - 80));
+    await page.mouse.move(box.x + box.width * from, cy); await page.mouse.down();
+    await page.mouse.move(box.x + box.width * to, cy, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(450);
+  };
+  const checked = async (name) => assert.equal(await radio(name).first().getAttribute("aria-checked"), "true", `«${name}» is the chosen view`);
   const login = async () => {
     await field("رقم الموبايل").fill("0912345678");
     await field("كلمة المرور").fill("good");
@@ -103,10 +122,137 @@ async function journey({ page, shot, fixture }) {
     await tab("استثماري").click();
   };
   const leavePlus = async () => { await back(); await id("plus-mark").waitFor({ state: "detached" }); };
+
+  // INVEST_GALLERY_TOUR=1: the two views of «استثماري المختار» and «الفرص الجماعية» alone, paced for the owner's recording
+  // (the whole journey above checks them too, among the money flows): the cards by default, a slow drag stopped halfway
+  // and turned back, the settle, the details and the picker, the list on the same product, the opportunities in the
+  // view she chose, an opportunity opened and Back to it, then the choice kept after the app is opened again.
+  /** The run's theme and text size, set from «مظهر التطبيق» as she would. */
+  async function appearance() {
+    if (!theme && process.env.DESIGN_TEXT_SIZE !== "larger") return;
+    await tab("حسابي").click();
+    await button("مظهر التطبيق").click();
+    if (theme) await page.getByRole("radio", { name: THEMES[theme], exact: true }).click();
+    if (process.env.DESIGN_TEXT_SIZE === "larger") await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+    await button("مراجعة التغييرات").click();
+    await button("اعتماد المظهر").click();
+    await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
+    await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
+  }
+  async function galleryTour() {
+    const hold = (ms) => page.waitForTimeout(reducedTour ? Math.min(ms, 400) : ms);
+    const reducedTour = process.env.REDUCED_MOTION === "1";
+    fixture.mode = "open";
+    await page.reload();
+    await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor({ timeout: 20000 });
+    await appearance();
+    await openPlusInvest();
+    await seen("invest-hub");
+    await id("invest-go-products").scrollIntoViewIfNeeded();
+    await id("invest-go-products").click();
+    await seen("invest-products-gallery");
+    await checked("بطاقات");
+    await hold(900);
+    await snap("tour-products-cards");
+    // A slow drag: halfway (both cards half turned, the two pictures faint), then back to where it started.
+    const gallery = await seen("invest-products-gallery");
+    await gallery.scrollIntoViewIfNeeded();
+    const box = await gallery.locator(":scope > div").first().boundingBox();
+    const cy = Math.max(box.y + 40, Math.min(box.y + box.height * 0.45, screen.height - 80));
+    const x0 = box.x + box.width * 0.3;
+    await page.mouse.move(x0, cy); await page.mouse.down();
+    for (let k = 1; k <= 14; k++) { await page.mouse.move(x0 + (box.width * 0.24 * k) / 14, cy); await page.waitForTimeout(40); }
+    await hold(700);
+    await snap("tour-products-halfway");
+    for (let k = 13; k >= 0; k--) { await page.mouse.move(x0 + (box.width * 0.24 * k) / 14, cy); await page.waitForTimeout(40); }
+    await page.mouse.up(); await hold(600);
+    await says("invest-products-gallery-card", "المنتج 1 من 3");
+    await swipe("invest-products-gallery", 0.3, 0.85);
+    await says("invest-products-gallery-card", "المنتج 2 من 3");
+    await hold(700);
+    await button("عرض المنتج").click();
+    await seen("invest-product-sheet");
+    await hold(1100);
+    await snap("tour-product-details");
+    await id("invest-product-pick").click();
+    await seen("invest-selected-pick");
+    await hold(1100);
+    await id("invest-product-details").click();
+    await seen("invest-product-sheet");
+    await hold(500);
+    await button("إغلاق").click();
+    await gone("invest-product-sheet");
+    await says("invest-products-gallery-card", "المنتج 2 من 3");
+    await hold(500);
+    await radio("قائمة").click();
+    await seen("invest-product-1");
+    await hold(900);
+    await snap("tour-products-list");
+    await hold(900);
+    await radio("بطاقات").click();
+    await says("invest-products-gallery-card", "المنتج 2 من 3");
+    await hold(800);
+    await back();
+    await seen("invest-hub");
+    await id("invest-go-campaigns").scrollIntoViewIfNeeded();
+    await id("invest-go-campaigns").click();
+    await seen("invest-campaigns-gallery");
+    await hold(900);
+    await snap("tour-campaigns-cards");
+    await swipe("invest-campaigns-gallery", 0.3, 0.85);
+    await says("invest-campaigns-gallery-card", "الفرصة 2 من 2");
+    await hold(700);
+    await button("عرض الفرصة").click();
+    await seen("invest-campaign");
+    await hold(1100);
+    await back();
+    await says("invest-campaigns-gallery-card", "الفرصة 2 من 2");
+    await hold(700);
+    await radio("قائمة").click();
+    await seen("invest-campaign-row-6");
+    await hold(900);
+    // Closed and opened again: the list she chose is still the view.
+    await page.reload();
+    await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor({ timeout: 20000 });
+    await openPlusInvest();
+    await seen("invest-hub");
+    await id("invest-go-campaigns").scrollIntoViewIfNeeded();
+    await id("invest-go-campaigns").click();
+    await seen("invest-campaign-row-7");
+    await checked("قائمة");
+    await hold(900);
+    await snap("tour-campaigns-kept");
+    // «تفضيلات العرض» offers the same choice with a drawing of each view; choosing the cards brings the gallery back.
+    await page.reload();
+    await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor({ timeout: 20000 });
+    await tab("حسابي").click();
+    await button("تفضيلات العرض").click();
+    await page.getByRole("heading", { name: "تفضيلات العرض", exact: true }).waitFor();
+    const choice = page.getByRole("radiogroup", { name: "طريقة عرض الاستثمار", exact: true });
+    await choice.scrollIntoViewIfNeeded();
+    assert.equal(await choice.getByRole("radio", { name: "قائمة", exact: true }).getAttribute("aria-checked"), "true", "the preferences show the list she chose");
+    await hold(700);
+    await snap("tour-preferences");
+    await choice.getByRole("radio", { name: "بطاقات", exact: true }).click();
+    await hold(700);
+    await button("مراجعة التغييرات").click();
+    await page.getByText("طريقة عرض الاستثمار", { exact: true }).last().waitFor();
+    await button("اعتماد التفضيلات").click();
+    await page.getByRole("heading", { name: "تفضيلات العرض", exact: true }).waitFor({ state: "hidden" });
+    await openPlusInvest();
+    await seen("invest-hub");
+    await id("invest-go-products").scrollIntoViewIfNeeded();
+    await id("invest-go-products").click();
+    await seen("invest-products-gallery");
+    await checked("بطاقات");
+    await hold(1200);
+    await snap("tour-cards-from-preferences");
+  }
   const wallet = () => fixture.walletNow();
 
   if (supervisor) fixture.role = "supervisor";
   await login();
+  if (process.env.INVEST_GALLERY_TOUR === "1" && !supervisor) { await galleryTour(); return; }
 
   // ---- A supervisor has no NatureCare Plus: her way in is a button on her own surface, absent while the section is off.
   if (supervisor) {
@@ -121,16 +267,7 @@ async function journey({ page, shot, fixture }) {
     await seen("invest-hub");
   } else {
     await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
-    if (theme || process.env.DESIGN_TEXT_SIZE === "larger") {
-      await tab("حسابي").click();
-      await button("مظهر التطبيق").click();
-      if (theme) await page.getByRole("radio", { name: THEMES[theme], exact: true }).click();
-      if (process.env.DESIGN_TEXT_SIZE === "larger") await page.getByRole("radio", { name: "أكبر", exact: true }).click();
-      await button("مراجعة التغييرات").click();
-      await button("اعتماد المظهر").click();
-      await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
-      await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
-    }
+    await appearance();
 
     // 1. The gate. A server without the functions, then one with the section switched off: the tab is the introduction
     //    it always was (no button, no figure), and nothing of the section is reachable.
@@ -471,6 +608,46 @@ async function journey({ page, shot, fixture }) {
   await id("invest-go-products").scrollIntoViewIfNeeded();
   await id("invest-go-products").click();
   await seen("invest-products");
+  // The cards open by default: one product in the middle over its picture, the next on the left (Arabic).
+  await seen("invest-products-gallery");
+  await checked("بطاقات");
+  await says("invest-products-gallery-card", "كريم الأرغان المغربي");
+  await says("invest-products-gallery-card", "المنتج 1 من 3");
+  await has("invest-view-toggle", "قائمة");
+  await look("products-cards");
+  // A drag to the right brings the next product; «عرض المنتج» opens its details, then the picker. «تفاصيل المنتج» and the
+  // system's Back (Escape on the web) return to the details; «إغلاق» closes at once, and the product stays in the middle.
+  await swipe("invest-products-gallery", 0.3, 0.85);
+  await says("invest-products-gallery-card", "المنتج 2 من 3");
+  await says("invest-products-gallery-card", "يمكنكِ تمويل");
+  await button("عرض المنتج").click();
+  await seen("invest-product-sheet");
+  await has("invest-product-sheet", "إصدار الشروط");
+  assert.equal(fixture.count("invest_selected_preview"), 0, "reading the details asks the server for no preview");
+  await look("products-card-details");
+  await id("invest-product-pick").click();
+  await seen("invest-selected-pick");
+  await id("invest-product-details").click();
+  await seen("invest-product-sheet");
+  await id("invest-product-pick").click();
+  await seen("invest-selected-pick");
+  await page.keyboard.press("Escape");
+  await seen("invest-product-sheet");
+  await id("invest-product-pick").click();
+  await seen("invest-selected-pick");
+  await button("إغلاق").click();
+  await gone("invest-selected-pick");
+  await says("invest-products-gallery-card", "المنتج 2 من 3");
+  // The product without stock says so on its card, and its details cannot open the picker.
+  await swipe("invest-products-gallery", 0.3, 0.85);
+  await says("invest-products-gallery-card", "لا مخزون متاح للتمويل الآن");
+  await look("products-card-unavailable");
+  await swipe("invest-products-gallery", 0.85, 0.3);
+  await says("invest-products-gallery-card", "المنتج 2 من 3");
+  // To the list on the same product: its row is in view.
+  await radio("قائمة").click();
+  await seen("invest-product-1");
+  await checked("قائمة");
   await seen("invest-product-0");
   await has("invest-product-0", "كريم الأرغان المغربي");
   await has("invest-product-2", "لا مخزون متاح للتمويل الآن");
@@ -584,8 +761,28 @@ async function journey({ page, shot, fixture }) {
   await id("invest-go-campaigns").scrollIntoViewIfNeeded();
   await id("invest-go-campaigns").click();
   await seen("invest-campaigns");
+  // One choice for both screens: the list chosen on «استثماري المختار» is the list here too.
+  await checked("قائمة");
   await has("invest-campaign-row-7", "دفعة مجموعة العناية لموسم الشتاء");
   await look("campaigns");
+  // The cards: the open opportunity, then the activated one; «عرض الفرصة» opens it, and Back returns to it in the gallery.
+  await radio("بطاقات").click();
+  await seen("invest-campaigns-gallery");
+  await says("invest-campaigns-gallery-card", "دفعة مجموعة العناية لموسم الشتاء");
+  await says("invest-campaigns-gallery-card", "الفرصة 1 من 2");
+  await says("invest-campaigns-gallery-card", "متبقٍّ 12 حصة");
+  await look("campaigns-cards");
+  await swipe("invest-campaigns-gallery", 0.3, 0.85);
+  await says("invest-campaigns-gallery-card", "الفرصة 2 من 2");
+  await says("invest-campaigns-gallery-card", "الاكتتاب مغلق");
+  await button("عرض الفرصة").click();
+  await seen("invest-campaign");
+  await has("invest-campaign-batch", "18 من 60");
+  await back();
+  await seen("invest-campaigns-gallery");
+  await says("invest-campaigns-gallery-card", "الفرصة 2 من 2");
+  await radio("قائمة").click();
+  await seen("invest-campaign-row-6");
   await id("invest-campaign-row-6").click();
   await seen("invest-campaign");
   assert.equal(await button("اكتتاب بحصص").count(), 0, "an activated opportunity takes no subscription");

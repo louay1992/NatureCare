@@ -65,6 +65,7 @@ import { focusPlace, openingPlace, plusPlaceKey, readPlace, type PlusFocus, type
 import { PlusHeader } from "../plus/PlusHeader";
 import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import { RewardsTab } from "../plus/RewardsTab";
+import type { RewardsLayout } from "../storefront/preferences";
 import { LevelSection } from "../plus/LevelSection";
 import { NearestStepCard, SinceVisitCard } from "../plus/Summary";
 import { nearestStep, plusVisitKey, readVisit, sinceVisit, type NearestStep, type VisitEvent } from "../plus/summary";
@@ -143,6 +144,8 @@ export function ProgrammeScreen({
   portal,
   onInvest,
   onAds,
+  rewardsLayout = "cards",
+  onRewardsLayout,
 }: {
   owner: string;
   hidden: boolean;
@@ -166,6 +169,10 @@ export function ProgrammeScreen({
   /** Opens a screen of the investment section from the «استثماري» tab. Without it the tab stays the introduction. */
   onInvest?: (route: InvestRoute) => void;
   onAds?: () => void;
+  /** How the store shows its rewards («بطاقات» by default), one choice per account kept by the shell with «تفضيلات العرض».
+   * null: not read from this phone yet (the store waits, so a saved «قائمة» never flashes the cards first). */
+  rewardsLayout?: RewardsLayout | null;
+  onRewardsLayout?: (next: RewardsLayout) => void;
 }) {
   const c = usePalette(),
     s = useStyles(),
@@ -178,7 +185,10 @@ export function ProgrammeScreen({
     [seed] = useState(() => (sessionCopies.has(owner) ? sessionCopies.get(owner) : undefined)),
     [filter, setFilter] = useState<RewardFilter>("all"),
     [search, setSearch] = useState(""),
-    [searchOpen, setSearchOpen] = useState(false);
+    [searchOpen, setSearchOpen] = useState(false),
+    // The reward she is browsing in the store, kept by id across the two views, the sections and the reward sheet. A new
+    // filter or search starts its results from the first reward.
+    [rewardFocus, setRewardFocus] = useState<string>();
   const [historyFilter, setHistoryFilter] = useState<PointsFilter>("all"),
     [offer, setOffer] = useState<Reward>(),
     [goalOffer, setGoalOffer] = useState<string>(),
@@ -619,6 +629,19 @@ export function ProgrammeScreen({
       revealGarden();
     }, [revealGarden]);
 
+  // The store's two views keep her place: the visible part of the page in the tab's own coordinates (the floating bottom bar
+  // covers its last ~110 dp), and a scroll that brings a part of the tab into view.
+  // For the rewards store's views: the part of the page she sees, measured on the screen (the bottom bar covers its last
+  // 110 dp), and a scroll of the page by an amount.
+  const rewardsViewport = useCallback((done: (view: { top: number; height: number }) => void) => {
+      const page = scroller.current;
+      if (!page) { done({ top: 0, height: 0 }); return; }
+      page.measureInWindow((_x, y, _w, height) => done({ top: y, height: Math.max(0, height - 110) }));
+    }, []),
+    scrollPageBy = useCallback((dy: number) => {
+      scroller.current?.scrollTo({ y: Math.max(0, layout.current.y + dy), animated: !reduced });
+    }, [reduced]);
+
   // «خطوتكِ الأقرب» and «منذ زيارتكِ», from the server's answer only (never from a copy that is not current).
   const step = useMemo(() => (stale ? null : nearestStep(data, now, hidden)), [data, stale, now, hidden]);
   const visitEvents = useMemo(() => (stale || !lastVisit ? [] : sinceVisit(data, lastVisit, now)), [data, stale, lastVisit, now]);
@@ -653,7 +676,7 @@ export function ProgrammeScreen({
   }
   const firstLoad = data === undefined;
   const firstFailed = firstLoad && !loading && !!error;
-  const waiting = (firstLoad && loading) || !placeReady;
+  const waiting = (firstLoad && loading) || !placeReady || rewardsLayout === null;
   const failedPanel = (
     // All Arabic (the Latin brand would fall back to a system face inside an Arabic line on the web).
     <StatePanel tone="problem" icon={<CloudOff size={28} color={c.danger} strokeWidth={1.6} />} title="تعذّر تحميل نقاطكِ ومكافآتكِ"
@@ -711,10 +734,13 @@ export function ProgrammeScreen({
           {tab === "invest" && (onInvest ? <InvestTab owner={owner} hidden={hidden} turn={sectionTurn} onOpen={onInvest} /> : <InvestIntro />)}
           {/* One entrance per container: a new tab fades in once with its section inside it, and a section's own fade
               plays only when the section changes inside «مكافآتي». */}
-          {tab === "rewards" && (waiting ? <ClubSkeleton /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
+          {tab === "rewards" && (waiting ? <ClubSkeleton layout={rewardsLayout ?? "cards"} /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
               <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy}
                 section={place.section} onSection={(section) => choose("rewards", section)}
-                filter={filter} setFilter={setFilter} search={search} setSearch={setSearch} searchOpen={searchOpen} setSearchOpen={setSearchOpen}
+                filter={filter} setFilter={(next) => { setFilter(next); setRewardFocus(undefined); }}
+                search={search} setSearch={(next) => { setSearch(next); setRewardFocus(undefined); }} searchOpen={searchOpen} setSearchOpen={setSearchOpen}
+                rewardsLayout={rewardsLayout ?? "cards"} onRewardsLayout={(next) => onRewardsLayout?.(next)} rewardFocus={rewardFocus} onRewardFocus={setRewardFocus}
+                viewport={rewardsViewport} scrollBy={scrollPageBy}
                 historyFilter={historyFilter} setHistoryFilter={setHistoryFilter} offers={offers} favourites={favourites} days={days}
                 fresh={fresh} arrived={arrived} onReview={onReview} onFavourite={onFavourite} onClaim={onClaim} onUseVoucher={onUseVoucher} onArrived={onArrived}
                 onLevel={() => choose("rewards", "level")} onClearTarget={() => void preference("target", null)}
@@ -736,7 +762,7 @@ export function ProgrammeScreen({
           </>}
         </Animated.View>
       )}
-      {!placeReady && <ClubSkeleton />}
+      {!placeReady && <ClubSkeleton layout={rewardsLayout ?? "cards"} />}
       {offer && (
         <RewardSheet offer={offer} data={data} hasClub={hasClub} pending={!!pending} goal={!!goalOffer} busy={busy} error={error} hidden={hidden}
           recipient={recipient} setRecipient={setRecipient} largeText={largeText} onClose={() => setOffer(undefined)} onRedeem={() => void redeem()}

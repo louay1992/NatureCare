@@ -121,6 +121,22 @@ jobs:
               # NatureCare Plus (entries, three tabs, rewards sections, sheets and back, intro pages, celebration once, remembered place, hidden amounts, failure)
               REVIEW_PLUS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-plus
               REVIEW_PLUS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-plus-night
+          - group: rewards-views
+            title: 'Rewards store and investment as cards and as a list'
+            runs: |
+              # Rewards store views (cards by default, slow drag and back, settle, details and back, filters, list on the same reward, kept after reopening, preferences, search)
+              REVIEW_GALLERY=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-gallery
+              REVIEW_GALLERY=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=690 node tests/e2e/web-journey.cjs dist out/shots/review-gallery-night
+              # Investment views (products and collective campaigns as cards by default, drag and back, details then the picker, list on the same row, kept after reload, the preference)
+              REVIEW_INVEST=1 INVEST_GALLERY_TOUR=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-invest-tour
+              REVIEW_INVEST=1 INVEST_GALLERY_TOUR=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=690 node tests/e2e/web-journey.cjs dist out/shots/review-invest-tour-night
+          - group: invest
+            title: 'Investment: the whole journey with its money flows, and the supervisor'
+            runs: |
+              # Investment (the whole journey and its money flows; the supervisor)
+              REVIEW_INVEST=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-invest
+              REVIEW_INVEST=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=690 node tests/e2e/web-journey.cjs dist out/shots/review-invest-night
+              REVIEW_INVEST=1 INVEST_ROLE=supervisor VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=690 node tests/e2e/web-journey.cjs dist out/shots/review-invest-supervisor
           - group: portal-goals
             title: 'Plus portal, my goals and team challenges'
             runs: |
