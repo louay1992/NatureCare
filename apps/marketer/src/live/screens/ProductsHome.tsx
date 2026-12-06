@@ -18,6 +18,7 @@ import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { BrandIcon, useIconStyle } from "../../design/icons";
 import { LiveBrandMark } from "../BrandLogo";
+import { productsCount, resultsCount } from "../invest/labels";
 import type { Catalog, Item, Product } from "../model";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { ProductTile, type ViewNode } from "../storefront/cards";
@@ -55,7 +56,7 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
   const styles = useStyles();
   const animated = useIconStyle() === "animated";
   const [focusCount, setFocusCount] = useState(0);
-  // The pill shows its own focus (a brand edge) instead of the field's outline inside it.
+  // The pill shows its own focus (a gold edge) instead of the field's outline inside it.
   const [focused, setFocused] = useState(false);
   return (
     <View testID="products-band">
@@ -235,13 +236,13 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
 
   const scope = searchScope(catalog, category);
   const allScope: HomeScope = entrySearch ? { category: "", query: search } : { category, collection: section.collection, query: search || undefined };
-  const countLabel = search ? `${items.length} نتيجة` : `${items.length} منتج`;
+  const countLabel = search ? resultsCount(items.length) : productsCount(items.length);
   const sectionName = entrySearch ? "نتائج البحث" : section.title;
   const circles: CircleItem[] = [
     ...row.items.map((item) => ({
       key: item.id, label: item.name, testID: `category-${item.id}`,
       art: <CircleArt image={item.image} name={item.name} size={layout.circle} />,
-      accessibilityLabel: `${item.name}، ${item.count} منتج`,
+      accessibilityLabel: `${item.name}، ${productsCount(item.count)}`,
       accessibilityHint: item.id === category ? "اضغطي مجدداً لعرض كل المنتجات" : undefined,
     })),
     ...(row.more ? [{ key: MORE, label: "المزيد", action: true, testID: "category-more", accessibilityHint: "يفتح دليل التصنيفات",
@@ -255,7 +256,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const found = entrySearch && !!matches.length ? (
     <View style={[styles.chips, pad]} testID="category-matches" accessibilityLabel={`${matches.length} تصنيف يطابق «${search}»`}>
       {matches.slice(0, 3).map((place) => (
-        <Pressable key={place.id} accessibilityRole="button" accessibilityLabel={`${place.name}، ${places.get(place.id)?.count ?? 0} منتج`}
+        <Pressable key={place.id} accessibilityRole="button" accessibilityLabel={`${place.name}، ${productsCount(places.get(place.id)?.count ?? 0)}`}
           accessibilityHint="يفتح التصنيف" hitSlop={{ top: 2, bottom: 2 }} onPress={() => { setQuery(""); setCategory(place.id); }}
           style={({ pressed }) => [styles.chip, pressed && styles.pressed]}>
           <View style={styles.chipArt}><CircleArt image={places.get(place.id)?.image} name={place.name} size={30} /></View>
@@ -356,8 +357,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   wordmark: { fontFamily: font.wordmark, fontSize: 20, lineHeight: 28, letterSpacing: 0.2, writingDirection: "ltr" },
   pillWrap: { marginTop: 4 },
   pill: { ...rtlRow, minHeight: 48, borderRadius: radius.pill, backgroundColor: color.surface, paddingRight: space.lg, paddingLeft: 6, gap: 2,
-    borderWidth: 1.5, borderColor: "transparent" },
-  pillFocused: { borderColor: color.brand },
+    borderWidth: 2, borderColor: "transparent" },
+  // Gold, the band's accent (as the cart's count on it): a brand-green edge vanished into the band's own green.
+  pillFocused: { borderColor: color.gold },
   pillInput: { flex: 1, minWidth: 0, minHeight: touch, fontSize: 15, fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", outlineWidth: 0, outlineStyle: "solid" },
   pillIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" },
   circles: { marginTop: 6 },

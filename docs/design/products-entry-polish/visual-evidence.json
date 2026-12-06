@@ -1,0 +1,338 @@
+{
+ "schemaVersion": "uizze.visual-evidence.v1",
+ "scope": "Marketer app, the «المنتجات» entry (brand band with the search, banner, category circles, first grid rows) and the Plus mark's place on it: a polish round with three fresh-critic rounds, the UI UX Pro Max pre-delivery pass and an expo-animation motion review",
+ "platform": "web",
+ "sources": [
+  {
+   "path": "../../../apps/marketer/src/live/screens/ProductsHome.tsx",
+   "sha256": "fb352f8d46632c853de2bab8a23c88166a97d9735c411ef4d281c6d91503a730"
+  },
+  {
+   "path": "../../../apps/marketer/src/live/storefront/cards.tsx",
+   "sha256": "3bacb6e0b539f9de63ed4f9aa51333f14b396538b1f433bca84ecb1f62505b23"
+  },
+  {
+   "path": "../../../apps/marketer/src/live/Shell.tsx",
+   "sha256": "a0a68fca4110c6663ac7600779f937b8337fd4b95603bd19b3d18bc0854d0c46"
+  },
+  {
+   "path": "../../../apps/marketer/src/live/plus/portal/PlusPortal.tsx",
+   "sha256": "987a53c326ee825c82adb095466345e6b87326b48b30a88282b896da2c746baf"
+  },
+  {
+   "path": "../../../apps/marketer/src/live/plus/portal/PortalHost.tsx",
+   "sha256": "d18a5c3745b44aaccc80ee6814e3e3966938fca9dbb173dca42d7143d3daba13"
+  },
+  {
+   "path": "../../../packages/naturecare-ui/src/CategoryCircles.tsx",
+   "sha256": "903e22827d9c3ecc468a569fc3ba478813a336177e490f5dff05aa06cc8a3cec"
+  },
+  {
+   "path": "../../../packages/naturecare-ui/src/PromoBanner.tsx",
+   "sha256": "9a2c778f662d5fc32cc7ef8274cf3606600e4404d7049690bc37919418307e94"
+  },
+  {
+   "path": "../../../packages/naturecare-ui/src/portal.ts",
+   "sha256": "5bf3edcc752a952055852c15bffe40ac42bb0b76d42d6d27983f066b52542c8f"
+  },
+  {
+   "path": "../../../apps/marketer/src/design/tokens.ts",
+   "sha256": "2156a348de2ec4146cf5e0a3d102b06964d866371826ead666df3e0c03a3d732"
+  },
+  {
+   "path": "../../../apps/marketer/src/live/invest/labels.ts",
+   "sha256": "77cfaea11f27d6be47a753bea5f7d50579d5bfa3d20e3832e46f97afa8ec524f"
+  }
+ ],
+ "comparison": "existing-system",
+ "requiredChecks": [
+  {
+   "id": "entry-390",
+   "kind": "visual"
+  },
+  {
+   "id": "entry-360",
+   "kind": "visual"
+  },
+  {
+   "id": "entry-375",
+   "kind": "visual"
+  },
+  {
+   "id": "entry-320",
+   "kind": "visual"
+  },
+  {
+   "id": "search-390",
+   "kind": "interaction"
+  },
+  {
+   "id": "category-390",
+   "kind": "interaction"
+  },
+  {
+   "id": "flower-top-390",
+   "kind": "visual"
+  },
+  {
+   "id": "night-larger-reduced",
+   "kind": "visual"
+  },
+  {
+   "id": "landscape",
+   "kind": "visual"
+  },
+  {
+   "id": "mark-same-place",
+   "kind": "motion"
+  },
+  {
+   "id": "circle-press",
+   "kind": "motion"
+  }
+ ],
+ "checks": [
+  {
+   "id": "entry-390",
+   "status": "pass",
+   "state": "First view of the entry, light theme, default text size, list at its top",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Playwright, react-native-web build)",
+    "width": 390,
+    "height": 844
+   },
+   "observed": "Band with the logo row and the search pill under it, banner, five category circles in one row with «المزيد» last, section title with its count in agreement («4 منتجات») and «عرض الكل», two-column grid. The Plus mark rests at its kept place over the left end of the first row's left add button and the label's last letters (see unresolved).",
+   "artifacts": [
+    {
+     "path": "390x844-a-entry.png",
+     "kind": "image",
+     "sha256": "d365fb23e7e046e9438a929441ac80e055bb1594fe2caad1a3929deb7285323f"
+    }
+   ]
+  },
+  {
+   "id": "entry-360",
+   "status": "pass",
+   "state": "First view of the entry at 360 wide",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Playwright, react-native-web build)",
+    "width": 360,
+    "height": 780
+   },
+   "observed": "Same order; circles keep one row with equal places; the mark covers the left end of the left add button as at 390.",
+   "artifacts": [
+    {
+     "path": "360x780-a-entry.png",
+     "kind": "image",
+     "sha256": "cd049dc34a8e83279dda08ef47c61c4774c2275d56e70624acdda488aa7f9ef8"
+    }
+   ]
+  },
+  {
+   "id": "entry-375",
+   "status": "pass",
+   "state": "First view of the entry at 375 wide (the checklist's small phone)",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Playwright, react-native-web build)",
+    "width": 375,
+    "height": 812
+   },
+   "observed": "Same order; the banner's line wraps to two lines inside it; the count reads «4 منتجات»; the mark covers the left end of the left add button as at 390.",
+   "artifacts": [
+    {
+     "path": "375x812-a-entry.png",
+     "kind": "image",
+     "sha256": "2b5d2676ae5811623b56af50efe8fbbee7598015fa175c1e02eb7be02ccc7967"
+    }
+   ]
+  },
+  {
+   "id": "entry-320",
+   "status": "pass",
+   "state": "First view of the entry at 320 wide (one grid column)",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Playwright, react-native-web build)",
+    "width": 320,
+    "height": 640
+   },
+   "observed": "Grid falls to one column; the mark covers no add button (measured 0).",
+   "artifacts": [
+    {
+     "path": "320x640-a-entry.png",
+     "kind": "image",
+     "sha256": "e7385c76472ae0d7a15b33f4e1dfcabbc1190f3de95e510ce4cb859a6c146216"
+    }
+   ]
+  },
+  {
+   "id": "search-390",
+   "status": "pass",
+   "state": "Search focused with a product query",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Playwright, react-native-web build)",
+    "width": 390,
+    "height": 844
+   },
+   "observed": "The search stays in the band under the logo row with the query visible and a gold focus edge (the journey measures it at 3:1 or more against the band); results replace the banner and circles; the count reads «نتيجتان» / «N نتائج» in agreement with its number.",
+   "steps": [
+    "Open «المنتجات»",
+    "Tap the search in the band",
+    "Type a product name"
+   ],
+   "artifacts": [
+    {
+     "path": "390x844-b-search.png",
+     "kind": "image",
+     "sha256": "21a27923cb11fae96ed81a6a2cce25903fce17e679ec0f14e538999e007f1c3d"
+    }
+   ]
+  },
+  {
+   "id": "category-390",
+   "status": "pass",
+   "state": "A category chosen from the circles",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Playwright, react-native-web build)",
+    "width": 390,
+    "height": 844
+   },
+   "observed": "The chosen circle has its ring and bold brand-colour name; the section title and count follow the category; the grid shows its products.",
+   "steps": [
+    "Open «المنتجات»",
+    "Tap the second category circle"
+   ],
+   "artifacts": [
+    {
+     "path": "390x844-c-category.png",
+     "kind": "image",
+     "sha256": "5eff7573bd126a01c3d03ac310dd3f2ba12a11476123460ecf9ecd3f4511d76e"
+    }
+   ]
+  },
+  {
+   "id": "flower-top-390",
+   "status": "pass",
+   "state": "The Plus mark moved to the top of the screen on the entry",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Playwright, react-native-web build)",
+    "width": 390,
+    "height": 844
+   },
+   "observed": "The mark rests under the band, never over the search; the list's top inset keeps the banner clear of it.",
+   "artifacts": [
+    {
+     "path": "390x844-d-flower-top.png",
+     "kind": "image",
+     "sha256": "959c92211431c7f3c4d1806f3c4c1d28058a9fe2c71db847ec5f9e297aa38e8e"
+    }
+   ]
+  },
+  {
+   "id": "night-larger-reduced",
+   "status": "pass",
+   "state": "Night theme, larger text, reduced motion (journey products-home-larger)",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Playwright, react-native-web build)",
+    "width": 390,
+    "height": 844
+   },
+   "observed": "Text wraps without clipping in the banner and circle names (the long name ends with an ellipsis on its second line); light text on dark surfaces; the mark covers a little more of the left add button's label than in the light theme.",
+   "artifacts": [
+    {
+     "path": "390x844-night-larger-reduced-entry.png",
+     "kind": "image",
+     "sha256": "1fd5c030d8af6a25556b15c7626ab1ed08cd82e99b8b486c64fed5757a481ab9"
+    }
+   ]
+  },
+  {
+   "id": "landscape",
+   "status": "pass",
+   "state": "Phone in landscape (journey products-home-landscape)",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Playwright, react-native-web build)",
+    "width": 740,
+    "height": 410
+   },
+   "observed": "The entry keeps the band and search; the grid widens with the screen.",
+   "artifacts": [
+    {
+     "path": "740x410-entry.png",
+     "kind": "image",
+     "sha256": "838e9e71c6527099a8fc67c3883ab032e367ddded3e14313f6d4f2bf7b21a574"
+    }
+   ]
+  },
+  {
+   "id": "mark-same-place",
+   "status": "pass",
+   "state": "The Plus mark from tab to tab",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Playwright, react-native-web build)",
+    "width": 390,
+    "height": 844
+   },
+   "observed": "The mark's box stays at 10,685 on both tabs on every pass; no slide between tabs.",
+   "steps": [
+    "Tap «الرئيسية»",
+    "Tap «المنتجات»",
+    "Repeat three times, reading the mark's box once it is still for half a second"
+   ],
+   "artifacts": [
+    {
+     "path": "mark-tabs.mp4",
+     "kind": "video",
+     "sha256": "510e0030b1e40c69dcf409371a5f20a48cbd28fd002799a9f49c682c43205715"
+    }
+   ]
+  },
+  {
+   "id": "circle-press",
+   "status": "pass",
+   "state": "A category circle: touch down, hold 600 ms, release",
+   "environment": {
+    "kind": "browser",
+    "name": "Chromium (Playwright, react-native-web build)",
+    "width": 390,
+    "height": 844
+   },
+   "observed": "The dip starts 74 ms after touch down (react-native-web's press delay included) and reaches 96% at 141 ms; it returns 98 ms after release. Before, it dipped only after release.",
+   "steps": [
+    "Open «المنتجات»",
+    "Press and hold the second circle",
+    "Release"
+   ],
+   "artifacts": [
+    {
+     "path": "circle-press.mp4",
+     "kind": "video",
+     "sha256": "654c8c5428bbd2f7880e8bd49455e92732db4d35b9e60978fcef053398a160a2"
+    }
+   ]
+  }
+ ],
+ "rounds": [
+  "Round 1 (fresh critic): the mark at its kept place covers the first row's left add button at 390 and 360. Tried: reserve the first row's add buttons so the mark rests clear of them.",
+  "Round 2 (fresh critic): with that change the word PLUS sat on the first product's name, and at 320 on the favourite button; review-portal also failed: the mark moved 60 dp between «الرئيسية» and «المنتجات» at 390, against the rule that it keeps its place on every tab. Reverted.",
+  "Round 3 (fresh critic): the count beside the section title did not agree with its number («4 منتج», «2 نتيجة»). Fixed with productsCount and a new resultsCount, also in the circles' and results' spoken names (unit test in tests/products-home.test.ts). Its runner-up, a brand-green focus edge on a band of the same green (about 1.1:1), was fixed under the pre-delivery checklist (state contrast parity): the edge is gold now and the journey checks 3:1 or more."
+ ],
+ "finish": "count-finish (radius 10,14,20,28,999) on ProductsHome.tsx, CategoryCircles.tsx, PromoBanner.tsx, PlusPortal.tsx, PortalHost.tsx: errors 0, warnings 2 (the Sparkles icon of the makeup category, a recorded exception), info 3 raw colours: the band's faint white glow and the banner art's white paper (recorded exceptions) and the mark capsule's shadow tint.",
+ "unavailable": [
+  "No real iPhone or Android device: browser evidence only (react-native-web).",
+  "No TalkBack or VoiceOver pass.",
+  "Product photos are blocked in the offline preview build; placeholders stand in."
+ ],
+ "unresolved": [
+  "At 390x844 and 360x780 the Plus mark at its kept place covers the left end of the first row's left «أضيفي للسلة» button and the last letters of its label in the first view (a little more with larger text). Moving it clear on this screen alone breaks the rule that the mark keeps its place on every tab; the trade-off is the owner's decision."
+ ]
+}

@@ -226,13 +226,24 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   assert.equal(await visible(testId("section-title")).textContent(), "نتائج البحث");
   assert.equal(await visible(testId("products-banner")).count(), 0, "the banner steps aside for the results");
   assert.equal(await visible(testId("category-circles")).count(), 0, "the circles step aside for the results");
-  // Focus is drawn by the pill's own border (the brand colour), never by the browser's square outline inside it.
+  // Focus is drawn by the pill's own border (the gold accent), never by the browser's square outline inside it, and it
+  // shows against the band round the pill (3:1 at least against the band's lower colour).
   const focus = await field.evaluate((input) => {
     let pill = input.parentElement; while (pill && parseFloat(getComputedStyle(pill).borderTopWidth) === 0) pill = pill.parentElement;
-    return { outline: getComputedStyle(input).outlineWidth, border: pill && getComputedStyle(pill).borderTopColor };
+    let band = pill; while (band && !/gradient/.test(getComputedStyle(band).backgroundImage)) band = band.parentElement;
+    const stops = band ? getComputedStyle(band).backgroundImage.match(/rgba?\([^)]*\)/g) : null;
+    return { outline: getComputedStyle(input).outlineWidth, border: pill && getComputedStyle(pill).borderTopColor, band: stops && stops[stops.length - 1] };
   });
   assert.equal(focus.outline, "0px", "no browser outline inside the search pill");
   assert.ok(focus.border && focus.border !== "rgba(0, 0, 0, 0)", `the focused pill draws its border (${focus.border})`);
+  const luminance = (css) => {
+    const [r, g, b] = css.match(/[\d.]+/g).slice(0, 3).map((v) => { const c = Number(v) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  assert.ok(focus.band, "the band's colours are found");
+  const [light, dark] = [luminance(focus.border), luminance(focus.band)].sort((a, b) => b - a);
+  const ratio = (light + 0.05) / (dark + 0.05);
+  assert.ok(ratio >= 3, `the focus edge shows on the band (${ratio.toFixed(1)}:1, ${focus.border} on ${focus.band})`);
   await shot(name("04-search-products"));
   await field.fill("لا يوجد مثله");
   await page.getByText("لا منتج يطابق «لا يوجد مثله»", { exact: true }).waitFor();
@@ -243,7 +254,9 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     "a category's name finds its products");
   await shot(name("04b-search-categories"));
   const skin = fixture.full.products.filter((item) => item.category_id === "skin").length;
-  await visible(button(`العناية بالبشرة، ${skin} منتج`)).click();
+  // The count agrees with its number («منتج واحد»، «منتجان»، «4 منتجات»، «11 منتجاً»).
+  const counted = skin === 1 ? "منتج واحد" : skin === 2 ? "منتجان" : `${skin} ${skin % 100 >= 3 && skin % 100 <= 10 ? "منتجات" : "منتجاً"}`;
+  await visible(button(`العناية بالبشرة، ${counted}`)).click();
   assert.equal(await field.inputValue(), "", "choosing a found category empties the field");
   assert.equal(await circle("skin").getAttribute("aria-selected"), "true");
   assert.equal(await field.getAttribute("placeholder"), "ابحثي في العناية بالبشرة");

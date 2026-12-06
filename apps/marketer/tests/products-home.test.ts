@@ -3,6 +3,7 @@ import test from "node:test";
 import type { Catalog, Product } from "../src/live/model.ts";
 import { categoryRow, homeBanner, categoryMark, homeLayout, homeProducts, imageFit, matchCategories, searchScope, sectionTitle } from "../src/live/storefront/productsHome.ts";
 import { priceLines } from "../src/live/storefront/pricing.ts";
+import { productsCount, resultsCount } from "../src/live/invest/labels.ts";
 
 const image = (url: string, extra: Partial<Product["media"][number]> = {}) => ({ kind: "image", url, ...extra });
 const product = (id: string, name: string, category: string, media: Product["media"] = [], extra: Partial<Product> = {}): Product =>
@@ -155,4 +156,17 @@ test("a category without any picture gets a mark that fits its name, else a leaf
   assert.equal(categoryMark("سيرومات البشرة"), "skin");
   assert.equal(categoryMark("العناية بالشعر"), "hair");
   assert.equal(categoryMark("عطور"), "leaf");
+});
+
+test("the entry's counts agree with their number in Arabic (the section title, the search, the circles' spoken names)", () => {
+  assert.equal(productsCount(1), "منتج واحد");
+  assert.equal(productsCount(2), "منتجان");
+  assert.equal(productsCount(4), "4 منتجات");
+  assert.equal(productsCount(11), "11 منتجاً");
+  assert.equal(resultsCount(0), "0 نتيجة");
+  assert.equal(resultsCount(1), "نتيجة واحدة");
+  assert.equal(resultsCount(2), "نتيجتان");
+  assert.equal(resultsCount(7), "7 نتائج");
+  assert.equal(resultsCount(12), "12 نتيجة");
+  assert.equal(resultsCount(1003), "1,003 نتائج");
 });
