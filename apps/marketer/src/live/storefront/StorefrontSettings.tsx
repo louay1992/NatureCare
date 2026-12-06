@@ -19,6 +19,7 @@ import { BottomNav, type Tab } from "./BottomNav";
 import { SearchSelect } from "./SearchSelect";
 import { rtlRow } from "./controls";
 import { DraftSheet } from "./DraftSheet";
+import { InvestLayoutChoice, RewardsLayoutChoice } from "../plus/RewardsLayoutPreview";
 import { storefrontFields } from "./draftFields";
 
 type SectionKey = "display" | "home" | "navigation" | "tracking" | "pickup";
@@ -31,7 +32,7 @@ const sections: PrefSectionItem<SectionKey>[] = [
 ];
 /** The preferences each section edits: a section holding any of them pending carries a gold dot on its tile. */
 const sectionFields: Record<SectionKey, (keyof StorefrontOptions)[]> = {
-  display: ["priceDisplay", "orderDensity", "accountLayout", "pausePromotions", "autofillFromBalance"],
+  display: ["priceDisplay", "orderDensity", "rewardsLayout", "investLayout", "accountLayout", "pausePromotions", "autofillFromBalance"],
   home: ["homeTaskKinds", "homePickupShortcut"],
   navigation: ["haptics", "navSwipe", "tabMode", "transition", "cartIcon"],
   tracking: ["liveTracking", "trackingProfit", "trackingNotes"],
@@ -70,6 +71,12 @@ export function StorefrontSettings({ current, areas, save, close }: {
             options={(["piece", "customer"] as PriceDisplay[]).map((key) => ({ key, label: priceDisplayLabels[key] }))} />
           <PrefChoice icon={Rows3} title="بطاقات الطلبات" detail="المختصرة توفّر المساحة، والتفصيلية تعرض المنتجات والمبالغ." value={draft.orderDensity} disabled={busy}
             onChange={(orderDensity) => set({ orderDensity })} options={[{ key: "compact", label: "مختصرة" }, { key: "detailed", label: "تفصيلية" }]} />
+        </PrefGroup>
+        <PrefGroup title="متجر المكافآت">
+          <RewardsLayoutChoice value={draft.rewardsLayout} disabled={busy} onChange={(rewardsLayout) => set({ rewardsLayout })} />
+        </PrefGroup>
+        <PrefGroup title="الاستثمار">
+          <InvestLayoutChoice value={draft.investLayout} disabled={busy} onChange={(investLayout) => set({ investLayout })} />
         </PrefGroup>
         <PrefGroup title="حسابي والإعلانات">
           <PrefChoice icon={UserRound} title="ترتيب حسابي" value={draft.accountLayout} disabled={busy} onChange={(accountLayout) => set({ accountLayout })}

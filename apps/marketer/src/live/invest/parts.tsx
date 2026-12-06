@@ -39,15 +39,38 @@ export function useSize() {
 
 // ---- Page -------------------------------------------------------------------------------------------------------
 /** A screen of the section: its scrolling content, an optional action bar at the foot, pull to refresh. */
-export function Page({ children, footer, refreshing = false, onRefresh, testID, scrollRef, contentStyle }: {
+/** What a gallery screen asks of its page: the part she sees, measured on the screen, and a scroll by an amount. */
+export type PageScroller = { viewport: (done: (view: { top: number; height: number }) => void) => void; scrollBy: (dy: number) => void };
+
+export function Page({ children, footer, refreshing = false, onRefresh, testID, scrollRef, contentStyle, scrollerRef }: {
   children: React.ReactNode; footer?: React.ReactNode; refreshing?: boolean; onRefresh?: () => void; testID?: string;
   scrollRef?: React.ComponentProps<typeof ScrollView>["ref"]; contentStyle?: StyleProp<ViewStyle>;
+  /** Filled while the page is shown (a list bringing a row into view). Not with `scrollRef`. */
+  scrollerRef?: React.RefObject<PageScroller | null>;
 }) {
   const color = usePalette();
   const styles = useStyles();
+  const reduced = useReducedMotionSetting();
+  const own = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const offset = useRef(0);
+  const smooth = useRef(!reduced);
+  useEffect(() => { smooth.current = !reduced; });
+  useEffect(() => {
+    if (!scrollerRef) return;
+    scrollerRef.current = {
+      viewport: (done) => {
+        const page = own.current;
+        if (!page) { done({ top: 0, height: 0 }); return; }
+        page.measureInWindow((_x, y, _w, height) => done({ top: y, height }));
+      },
+      scrollBy: (dy) => own.current?.scrollTo({ y: Math.max(0, offset.current + dy), animated: smooth.current }),
+    };
+    return () => { scrollerRef.current = null; };
+  }, [scrollerRef]);
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined} testID={testID}>
-      <ScrollView ref={scrollRef} style={styles.flex} contentContainerStyle={[styles.page, contentStyle]} keyboardShouldPersistTaps="handled"
+      <ScrollView ref={scrollerRef ? own : (scrollRef as React.Ref<React.ComponentRef<typeof ScrollView>>)} style={styles.flex} contentContainerStyle={[styles.page, contentStyle]} keyboardShouldPersistTaps="handled"
+        onScroll={scrollerRef ? (e) => { offset.current = e.nativeEvent.contentOffset.y; } : undefined} scrollEventThrottle={scrollerRef ? 32 : undefined}
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brand} /> : undefined}>
         {children}
       </ScrollView>
@@ -191,13 +214,21 @@ export function Thumb({ uri, name, size = 64 }: { uri: string | null | undefined
   if (safeUrl(uri)) return <View style={{ width: size, height: size }}><Photo uri={uri} label={`صورة ${name}`} height={size} fit="cover" /></View>;
   return (
     <View accessible={false} style={{ width: size, height: size, borderRadius: corners.md, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" }}>
-      <Svg width={size * 0.6} height={size * 0.6} viewBox="0 0 48 48" aria-hidden>
-        <Rect x={10} y={18} width={28} height={24} rx={5} fill={color.goldSoft} stroke={color.gold} strokeWidth={1.8} />
-        <Path d="M10 26 H38" stroke={color.gold} strokeWidth={1.8} />
-        <Path d="M24 18 C24 10 29 6 35 5 C35 12 31 17 24 18 Z" fill={color.brand} />
-        <Path d="M24 18 C23 13 20 10 15 9 C15 14 19 17 24 18 Z" fill={color.success} opacity={0.85} />
-      </Svg>
+      <ProductMark size={size * 0.6} />
     </View>
+  );
+}
+
+/** NatureCare's box-and-leaf: a product without a picture (a thumbnail, a gallery card). */
+export function ProductMark({ size }: { size: number }) {
+  const color = usePalette();
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48" aria-hidden>
+      <Rect x={10} y={18} width={28} height={24} rx={5} fill={color.goldSoft} stroke={color.gold} strokeWidth={1.8} />
+      <Path d="M10 26 H38" stroke={color.gold} strokeWidth={1.8} />
+      <Path d="M24 18 C24 10 29 6 35 5 C35 12 31 17 24 18 Z" fill={color.brand} />
+      <Path d="M24 18 C23 13 20 10 15 9 C15 14 19 17 24 18 Z" fill={color.success} opacity={0.85} />
+    </Svg>
   );
 }
 

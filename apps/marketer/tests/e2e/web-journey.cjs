@@ -48,6 +48,8 @@ const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
 const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture() : null;
+// The two views of the rewards store (cards by default, the list) and the choice kept per account: review-gallery.cjs.
+const galleryReview = process.env.REVIEW_GALLERY === "1" ? require("./review-gallery.cjs").createGalleryFixture() : null;
 const investReview = process.env.REVIEW_INVEST === "1" ? require("./invest-fixture.cjs").createInvestFixture(statement) : null;
 // «أهدافي» (personal goals) and «تحدّي الفريق»: review-goals.cjs and review-challenges.cjs.
 const goalsReview = process.env.REVIEW_GOALS === "1" ? require("./review-goals.cjs").createGoalsFixture() : null;
@@ -129,6 +131,7 @@ const server = http.createServer((q, r) => {
     if (changesReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
     if (plusReview?.route(r, u, j)) return;
+    if (galleryReview?.route(r, u, j)) return;
     if (investReview?.route(r, u, j)) return;
     if (goalsReview?.route(r, u, j)) return;
     if (challengesReview?.route(r, u, j)) return;
@@ -406,6 +409,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_PORTAL === "1") {
     await require("./review-portal.cjs").runPortalReview({ page, shot, out });
     assert.deepEqual(errors, [], "the Plus portal review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_GALLERY === "1") {
+    await require("./review-gallery.cjs").runGalleryReview({ page, shot, fixture: galleryReview, out });
+    assert.deepEqual(errors, [], "the rewards gallery review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_PLUS === "1") {
