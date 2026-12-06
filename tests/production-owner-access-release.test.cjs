@@ -36,6 +36,17 @@ test('owner-access production may wait for the Facebook app consent migration un
   assert.deepEqual(productionReleaseState(waiting, plan), { adsState: 'applied', ownerAccessState: 'applied' });
 });
 
+test('the production journal accepts console permissions as pending or fully recorded', () => {
+  const plan = productionMigrationPlan(sourceMigrationFiles);
+  const baseline = [...plan.waitingJournal, ...reviewedOwnerAccessSources()];
+  const permissions = plan.consolePermissionFiles.map(file => ({ version: file.slice(0, 14), name: file.slice(15, -4) }));
+  const applied = { adsState: 'applied', ownerAccessState: 'applied' };
+  assert.equal(permissions.length, 3);
+  assert.deepEqual(productionReleaseState(byVersion(baseline), plan), applied);
+  assert.throws(() => productionReleaseState(byVersion([...baseline, permissions[0]]), plan), /console permissions migration journal is incomplete/);
+  assert.deepEqual(productionReleaseState(byVersion([...baseline, ...permissions]), plan), applied);
+});
+
 test('owner-access release rehearse and apply with live Ads, preserving the baseline and exact journal', async () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);
   const sources = reviewedOwnerAccessSources();

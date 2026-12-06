@@ -22,7 +22,14 @@ function productionReleaseState(journal, adsPlan) {
     return { adsState: productionAdsState(journal, adsPlan), ownerAccessState: 'pending' };
   }
   assert.equal(ownerRecords.length, ownerAccessEntries.length, 'Production owner-access migration journal is incomplete');
-  const fullJournal = [...completeAdsJournal(journal, adsPlan), ...ownerAccessEntries].sort((a, b) => a.version.localeCompare(b.version));
+  const permissions = (adsPlan.consolePermissionFiles ?? []).map(journalEntry);
+  const recordedPermissions = journal.filter(row => permissions.some(entry => entry.version === row.version));
+  if (recordedPermissions.length) {
+    assert.equal(recordedPermissions.length, permissions.length, 'Production console permissions migration journal is incomplete');
+  }
+  const fullJournal = [
+    ...completeAdsJournal(journal, adsPlan), ...ownerAccessEntries, ...(recordedPermissions.length ? permissions : []),
+  ].sort((a, b) => a.version.localeCompare(b.version));
   assertProductionJournal(journal, fullJournal);
   return { adsState: 'applied', ownerAccessState: 'applied' };
 }
