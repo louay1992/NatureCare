@@ -16,7 +16,7 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import { useAnimatedValue } from "./animation";
-import { ease } from "@naturecare/ui";
+import { DuplicateMark, duplicateNumbers, ease } from "@naturecare/ui";
 import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
 import { WalletPaidNote } from "./WalletNote";
 import { PaymentPills } from "./PaymentSheets";
@@ -379,6 +379,8 @@ export function OrderCard({
           </Text>
         </View>
       </View>
+      {/* Another order on the system has this customer's phone and these products: the captain checks before going. */}
+      <DuplicateMark orders={duplicateNumbers(o)} play={shippingVisible} testID={"duplicate-" + o.id} />
       <WalletPaidNote order={o} currency={currency} testID={"wallet-note-" + o.id} />
       {hold && isOpen && <HoldStrip hold={hold} dense={dense} onPress={() => (onHold ? onHold(o) : onDetail(o))} />}
       {/* Door delivery and the payment method; a prepaid order waiting for the money offers «تأكيد الدفع». */}
