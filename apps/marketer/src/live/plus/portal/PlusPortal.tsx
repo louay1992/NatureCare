@@ -36,7 +36,7 @@ import Animated, {
 import { Gift, X } from "lucide-react-native";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import {
-  FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, boundsOf, buildScene, clampPoint, followStep, isLight, nearestFree, nextSeat, pickScene, pointOf, portalStep,
+  FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, boundsOf, buildScene, clampPoint, followStep, isLight, nearestFree, nextSeat, pickScene, portalStep, restingPoint,
   sceneGap, sceneRoom, settleMs, spotOf, tiltOf, wordAnchor, FlowerShade as FlowerShadeDrawing, FlowerSide as FlowerSideDrawing,
   NatureCareFlower as FlowerDrawing, PlusWord as PlusWordDrawing, type Bounds, type Personality, type PortalEffect,
   type PortalEvent, type PortalPhase, type PortalSpot, type PortalVisibility, type Rect, type SceneEase, type SceneId, type Size, type TrackName,
@@ -192,7 +192,9 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const screenReader = useRef(false);
   const [hinting, setHinting] = React.useState(false);
 
-  const home = useCallback(() => (boundsRef.current ? pointOf(live.current.spot, boundsRef.current) : null), []);
+  // Her kept place, or the nearest place out of a reserved zone when the area has one there (the products entry's taller
+  // brand bar over a place she chose on another tab).
+  const home = useCallback(() => (boundsRef.current ? restingPoint(live.current.spot, boundsRef.current, live.current.reserved) : null), []);
 
   // ------------------------------------------------------------------------------------------------- the word
   // Every frame while something moves: the word's place above the logo (swung a little by the logo's turn), then one
@@ -422,7 +424,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     }
     if (phase.current === "scene") { restScene(false); schedule(false); }
     goHome(reduced ? 0 : 260);
-  }, [spot.fx, spot.fy, bounds?.minX, bounds?.maxX, bounds?.minY, bounds?.maxY]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [spot.fx, spot.fy, bounds?.minX, bounds?.maxX, bounds?.minY, bounds?.maxY, props.reserved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A layout effect: the mask set for a flight (and cleared at its landing) reaches the mark before the frame that shows
   // the flight, so there is never a frame with no mark, and the flight's first frame covers the mark exactly.
@@ -699,7 +701,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const fadeStyle = useAnimatedStyle(() => ({ opacity: shown.get() }));
 
   if (!area || !bounds) return null;
-  const at = pointOf(spot, bounds);
+  const at = restingPoint(spot, bounds, props.reserved);
   const onLeft = at.x < area.width / 2;
   const hidden = visibility === "hidden" || masked;
   const besideBox = onLeft ? { left: at.x + LOGO / 2 + space.sm, right: space.sm } : { right: area.width - at.x + LOGO / 2 + space.sm, left: space.sm };

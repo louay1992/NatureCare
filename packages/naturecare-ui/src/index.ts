@@ -58,9 +58,9 @@ export { searchPlaces, sortPlaces, groupByLetter, placeSuggestions, areaCountLab
 export type { PlaceArea, PlaceProvince, PlaceSuggestion, PlaceSearch, AreaMatch } from "./place";
 export { isLight } from "./color";
 export { PORTAL_FRAME, PLUS_SEATS, nextSeat, PORTAL_MOTION, DEFAULT_SPOT, REST as PORTAL_REST, SCENES, SCENE_FAMILIES, buildScene, familyOf, pickScene, sceneGap, scenesFor, boundsOf, extentsOf,
-  pointOf, spotOf, readSpot, clampPoint, markRect, nearestFree, spotOnSide, sceneRoom, portalInset, portalStep, followStep, wordAnchor, tiltOf, FOLLOW, SCENE_REACH, settleMs, portalVisibility } from "./portal";
+  pointOf, spotOf, readSpot, clampPoint, markRect, nearestFree, restingPoint, portalFrame, spotOnSide, sceneRoom, portalInset, portalStep, followStep, wordAnchor, tiltOf, FOLLOW, SCENE_REACH, settleMs, portalVisibility } from "./portal";
 export type { SceneFamily, SceneId, Personality, SceneEase, Segment, TrackName, Scene, SceneRoom, Point, Size, Rect, PortalFrame, Bounds, PortalSpot,
-  PortalPhase, PortalEvent, PortalEffect, PortalSurface, PortalVisibility, Follower } from "./portal";
+  PortalArea, PortalPhase, PortalEvent, PortalEffect, PortalSurface, PortalVisibility, Follower } from "./portal";
 // Investment section (3 December 2026): transfers between her own accounts, the states of a funded quantity, a
 // request's events, a code to copy, a balance before and after, a count she chooses, and a subscription bar.
 export { TransferRoute } from "./TransferRoute";

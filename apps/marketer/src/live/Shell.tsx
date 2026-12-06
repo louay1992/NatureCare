@@ -12,6 +12,7 @@ import { CartFlightLayer, pulseCart } from "./storefront/CartFly";
 import { useStableCallback } from "./stable";
 import { TabPane } from "./TabPane";
 import { cartFlight, useCartBeat } from "./storefront/cartFlight";
+import { useOrderHoldsRefresh } from "./storefront/stockAvailability";
 import type { CartOrigin, ProductViewMemory } from "./screens/Product";
 import { FeedbackProvider } from "../design/Feedback";
 import { useOverview } from "./overview";
@@ -66,7 +67,7 @@ import { PortalHost, PortalInset, usePortalMemory, type PortalHostHandle } from 
 import type { PortalWord } from "./plus/portal/PlusPortal";
 import { markEstimate } from "./plus/portal/flight";
 import { PortalFlight, type FlightHandle, type FlightPlan } from "./plus/portal/PortalFlight";
-import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, pointOf, portalInset, type PortalSurface, type Rect } from "@naturecare/ui";
+import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, restingPoint, type PortalSurface, type Rect } from "@naturecare/ui";
 import { EASE_OUT, useReducedMotionSetting } from "../design/motion";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
@@ -197,7 +198,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const portal = usePortalMemory(owner);
   const portalPrefsAccess = useMemo(() => ({ memory: portal.memory, update: portal.update }), [portal.memory, portal.update]);
   const portalHost = useRef<PortalHostHandle>(null);
-  const [portalArea, setPortalArea] = useState<{ width: number; height: number; y: number } | null>(null);
+  // The content's area under the top bar (the root's coordinates), and the heights of the usual top bar and of the products
+  // entry's brand bar that replaces it.
+  const [contentArea, setContentArea] = useState<{ width: number; height: number; y: number } | null>(null);
+  const [topBars, setTopBars] = useState({ header: 0, band: 0 });
   const [plusFlight, setPlusFlightState] = useState<FlightPlan>();
   const plusFlightRef = useRef<FlightHandle>(null);
   const plusFlightNow = useRef<{ plan: FlightPlan; covered: boolean; focus?: ClubFocus } | null>(null);
@@ -209,6 +213,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
   const overview = useOverview(updatedAt);
   const shippingOrders = useShippingOrders(updatedAt);
+  // Held orders follow the orders' refresh here, so an open order's details show its hold while the list is hidden.
+  useOrderHoldsRefresh(updatedAt);
   const extraAttention = accountAttention(overview.wallet, overview.programme);
   const [stale, setStale] = useState(false);
   const reducedTrackingMotion = useReducedMotion();
@@ -257,6 +263,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   layersNow.current = layers;
   const notificationVisible = lastLayer?.k === "activity";
   const top = notificationVisible ? layers[layers.length - 2] : lastLayer;
+  // «المنتجات»: its entry is on screen (the brand bar replaces the header).
+  const homeShown = !top && tab === "products" && productsView === "home";
+  // The flower's area. Under the entry's taller brand bar it keeps the frame it has under the usual top bar, so her place
+  // stays where it is on screen from tab to tab, and it rests clear of the bar's extra height (portalFrame).
+  const portalFramed = useMemo(() => (contentArea ? portalFrame(contentArea, homeShown && topBars.header > 0 ? topBars.band - topBars.header : 0) : null),
+    [contentArea, homeShown, topBars.header, topBars.band]);
+  const portalArea = portalFramed?.area ?? null;
   const push = useCallback((l: Layer) => setLayers((ls) =>
     JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), []);
   // Statement and pickups are peers inside one wallet. Replacing the peer view
@@ -664,12 +677,15 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const portalOverlay = notificationVisible || personalOpen || appearanceOpen || storefrontOpen || logoutOpen || optionsOpen || !!quick || !!repeat || !!pricing ||
     emptyCartHint || (!!added && tab === "products");
   const portalSpot = portal.memory.spot ?? DEFAULT_SPOT;
-  const listInset = useMemo(() => (portalArea && portal.ready ? portalInset(pointOf(portalSpot, boundsOf(portalArea)), portalArea) : NO_INSET),
-    [portalArea, portal.ready, portalSpot]);
+  // Lists sit in the content's area, which starts lower than the flower's under the products entry's brand bar.
+  const listInset = useMemo(() => {
+    if (!portalFramed || !contentArea || !portal.ready) return NO_INSET;
+    const at = restingPoint(portalSpot, boundsOf(portalFramed.area), portalFramed.reserved);
+    return portalInset({ x: at.x, y: at.y - (contentArea.y - portalFramed.area.y) }, contentArea);
+  }, [portalFramed, contentArea, portal.ready, portalSpot]);
 
   const product = top?.k === "product" ? catalog.products.find((p) => p.id === top.id) : undefined;
-  // «المنتجات»: its entry is on screen (the brand bar replaces the header), or one of its two inner views.
-  const homeShown = !top && tab === "products" && productsView === "home";
+  // «المنتجات»: one of its two inner views (homeShown, above, is its entry).
   const productsSub = !top && tab === "products" && productsView !== "home";
   // The status bar area takes the brand bar's colour while the entry is on screen.
   const chromeTop = useChromeTop();
@@ -731,13 +747,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const pulse = pulseCart;
     const node = cardFrames.get(added.id);
     const product = catalog.products.find((item) => item.id === added.id);
-    if (!node || !product || motionReduced || !portalArea || !rootView.current) { pulse(); return; }
+    if (!node || !product || motionReduced || !contentArea || !rootView.current) { pulse(); return; }
     node.measureInWindow((x, y, width, height) => {
       rootView.current?.measureInWindow((left, top) => {
         if (!mounted.current) return;
         const from = y - top;
-        const seen = Math.min(from + height, portalArea.y + portalArea.height) - Math.max(from, portalArea.y);
-        if (width <= 0 || height <= 0 || seen < height / 2 || x + width < left || x > left + portalArea.width) { pulse(); return; }
+        const seen = Math.min(from + height, contentArea.y + contentArea.height) - Math.max(from, contentArea.y);
+        if (width <= 0 || height <= 0 || seen < height / 2 || x + width < left || x > left + contentArea.width) { pulse(); return; }
         const size = Math.min(64, width, height);
         animateCart({ x: x + (width - size) / 2, y: y + (height - size) / 2, size, uri: thumbOf(product) });
       });
@@ -828,13 +844,15 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   return (
     <FeedbackProvider enabled={prefs.storefront.haptics}><View ref={rootView} collapsable={false} style={{ flex: 1, backgroundColor: color.ivory }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
-      {homeShown && <ProductsBand gutter={homeLayout(viewportWidth, viewportHeight, fontScale).gutter} query={homeQuery} setQuery={setHomeQuery}
+      {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
+        <ProductsBand gutter={homeLayout(viewportWidth, viewportHeight, fontScale).gutter} query={homeQuery} setQuery={setHomeQuery}
         placeholder={searchScope(catalog, category).placeholder} inputRef={searchInput}
         options={<IconButton icon={Menu} dark label="خيارات الكتالوج" onPress={() => setOptionsOpen(true)} />}
         cart={<View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
-          onPress={() => push({ k: "cart" })} /></View>} />}
+          onPress={() => push({ k: "cart" })} /></View>} /></View>}
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
-      {!homeShown && <View style={[styles.header, top?.k === "invest" && { display: "none" }]}>
+      {!homeShown && <View style={[styles.header, top?.k === "invest" && { display: "none" }]}
+        onLayout={(e) => { const header = Math.round(e.nativeEvent.layout.height); if (!top && header > 0) setTopBars((b) => (b.header === header ? b : { ...b, header })); }}>
         <View style={styles.headerTitle}>
           {(top || productsSub) && <IconButton icon={ChevronRight} label="رجوع" onPress={top ? pop : () => setProductsView("home")} />}
           {!top && tab === "home" ? (
@@ -872,7 +890,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           action={{ title: "عرض", onPress: () => go("orders") }} /></View>}
       {sales.pending && top?.k !== "checkout" && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لديكِ طلب لم يصلنا تأكيد استلامه. تحققي منه قبل إنشاء طلب جديد." action={{ title: "تحقق الآن", onPress: openCheckout }} /></View>}
       {!!sales.storageError && <View style={{ paddingHorizontal: space.md }}><Banner tone="danger" message={sales.storageError} /></View>}
-      <View style={{ flex: 1 }} onLayout={(e) => { const { width, height, y } = e.nativeEvent.layout; setPortalArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
+      <View style={{ flex: 1 }} onLayout={(e) => { const { width, height, y } = e.nativeEvent.layout; setContentArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
       <PortalInset.Provider value={listInset}>
       <View style={{ flex: 1 }} onTouchStart={() => portalHost.current?.touched()}>
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
@@ -990,8 +1008,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         )}
       </View>
       </PortalInset.Provider>
-      <PortalHost ref={portalHost} area={portalArea} surface={portalSurface} overlay={portalOverlay} masked={plusFlying}
-        memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={openFromPortal} />
+      </View>
+      {/* The flower's own layer over the content, in the root's coordinates: its frame can reach under the products entry's
+          taller brand bar, and every touch on it still lands on Android (a touch outside its parent's bounds does not). */}
+      <View pointerEvents="box-none" style={[styles.portalLayer, portalArea && { top: portalArea.y, height: portalArea.height }]}>
+        <PortalHost ref={portalHost} area={portalArea} reserved={portalFramed?.reserved} surface={portalSurface} overlay={portalOverlay} masked={plusFlying}
+          memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={openFromPortal} />
       </View>
       {!!added && !top && tab === "products" && (
         <Animated.View entering={FadeIn.duration(150).reduceMotion(ReduceMotion.System)} style={styles.toast}>
@@ -1124,6 +1146,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
     gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
   unread: { position: "absolute", top: 8, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: color.danger },
   toast: { paddingHorizontal: space.md, paddingVertical: space.xs },
+  portalLayer: { position: "absolute", left: 0, right: 0, top: 0, height: 0 },
   option: { ...rtlRow, minHeight: 64, gap: space.md, paddingVertical: space.sm },
   optionIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
 }));

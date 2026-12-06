@@ -75,12 +75,18 @@ function loadHolds(key: number) {
     .catch(() => {})
     .finally(() => { holdRead = null; fetchedKey = key; if (wantedKey !== key) loadHolds(wantedKey); });
 }
+/** Re-reads held orders whenever refreshKey changes (the orders' update time), without re-rendering the caller when they
+ *  arrive. The app's root calls it: tabs do not re-render while hidden (TabPane), so the orders list cannot keep an
+ *  order's details fresh from behind them. */
+export function useOrderHoldsRefresh(refreshKey: number) {
+  useEffect(() => { loadHolds(refreshKey); }, [refreshKey]);
+}
 /** Held orders, re-read whenever refreshKey changes (the orders list's update time). */
 export function useOrderHolds(refreshKey: number) {
-  useEffect(() => { loadHolds(refreshKey); }, [refreshKey]);
+  useOrderHoldsRefresh(refreshKey);
   return useHeldOrders();
 }
-/** The last read of held orders, without asking the server (the orders list keeps it fresh). */
+/** The last read of held orders, without asking the server (the app's root keeps it fresh). */
 export function useHeldOrders() {
   useSyncExternalStore((l) => { holdListeners.add(l); return () => holdListeners.delete(l); }, () => holdVersion, () => holdVersion);
   return holdCache;

@@ -81,6 +81,8 @@ export type PortalHostHandle = {
 
 export const PortalHost = React.forwardRef<PortalHostHandle, {
   area: Size | null;
+  /** Parts of the area the mark rests clear of (the products entry's taller brand bar, in the area's coordinates). */
+  reserved?: readonly Rect[];
   surface: PortalSurface;
   overlay: boolean;
   masked: boolean;
@@ -92,7 +94,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   /** Opens Plus from the mark's rectangle (the area's coordinates), at a destination when an event asked for one; `word`
    * is where «PLUS» is drawn at that moment (a tap mid-scene), so the flight starts from it. */
   open: (origin: Rect, target: PlusTarget | null, notice: string | null, word?: PortalWord) => void;
-}>(function PortalHost({ area, surface, overlay, masked, memory, ready, update, notices, programme, open }, ref) {
+}>(function PortalHost({ area, reserved = NO_ZONES, surface, overlay, masked, memory, ready, update, notices, programme, open }, ref) {
   const reduced = useReducedMotionSetting();
   const impact = useImpact();
   const portal = useRef<PortalHandle>(null);
@@ -162,7 +164,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   }, [update]);
 
   return (
-    <PlusPortal ref={portal} area={area} visibility={visibility} masked={masked} personality={memory.personality} reduced={reduced} spot={spot} reserved={NO_ZONES}
+    <PlusPortal ref={portal} area={area} visibility={visibility} masked={masked} personality={memory.personality} reduced={reduced} spot={spot} reserved={reserved}
       capsule={capsule ? {
         key: capsule.key, label: capsule.label,
         onPress: () => {
@@ -190,5 +192,5 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   );
 });
 
-/** No reserved zone inside the area today: the order button and the navigation bar sit below it, the top bar above it. */
+/** No reserved zone by default: the order button and the navigation bar sit below the area, the top bar above it. */
 const NO_ZONES: readonly Rect[] = [];
