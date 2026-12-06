@@ -2,10 +2,11 @@
 // 5 December 2026). Every place has the same width, so the row never moves. Choosing one: its circle dips to 96% and
 // comes back in 180ms, a ring in the focus colour draws in round it and its name turns bold in the brand colour, while
 // the previous ring fades out at the same time. Reduced motion shows the choice at once. «المزيد» is the last place
-// (no ring: it opens the full directory).
-import React, { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
-import { ease, native } from "./motion";
+// (no ring: it opens the full directory). The motion runs on Reanimated: on the phones on the UI thread, and on the web
+// it writes the styles directly, never re-rendering the circles each frame (performance review, 6 December 2026).
+import React, { useEffect, type ReactNode } from "react";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow, T } from "./internal";
 
@@ -23,6 +24,8 @@ export type CircleItem = {
 };
 
 export const circleTiming = { press: 180, ring: 180 } as const;
+/** The kit's arrival curve (motion.ts `ease.out`), as Reanimated takes it. */
+const arrive = Easing.bezier(0.16, 1, 0.3, 1);
 
 export function CategoryCircles({ items, selected, onSelect, size = 64, label, style, testID }: {
   items: CircleItem[];
@@ -45,44 +48,39 @@ export function CategoryCircles({ items, selected, onSelect, size = 64, label, s
 function Circle({ item, size, active, onPress }: { item: CircleItem; size: number; active: boolean; onPress: () => void }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
-  const on = useRef(new Animated.Value(active ? 1 : 0)).current;
-  const dip = useRef(new Animated.Value(1)).current;
+  const on = useSharedValue(active ? 1 : 0);
+  const dip = useSharedValue(1);
   useEffect(() => {
-    if (reduced) { on.setValue(active ? 1 : 0); return; }
-    const run = Animated.timing(on, { toValue: active ? 1 : 0, duration: circleTiming.ring, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => run.stop();
+    on.set(reduced ? (active ? 1 : 0) : withTiming(active ? 1 : 0, { duration: circleTiming.ring, easing: arrive }));
   }, [active, reduced, on]);
   const press = () => {
     if (!reduced) {
-      dip.stopAnimation();
-      Animated.sequence([
-        Animated.timing(dip, { toValue: 0.96, duration: 80, easing: ease.out, useNativeDriver: native }),
-        Animated.timing(dip, { toValue: 1, duration: circleTiming.press - 80, easing: ease.out, useNativeDriver: native }),
-      ]).start();
+      dip.set(withSequence(withTiming(0.96, { duration: 80, easing: arrive }), withTiming(1, { duration: circleTiming.press - 80, easing: arrive })));
     }
     onPress();
   };
+  const dipStyle = useAnimatedStyle(() => ({ transform: [{ scale: dip.get() }] }));
+  const ringStyle = useAnimatedStyle(() => ({ opacity: on.get(), transform: [{ scale: 1.06 - 0.06 * on.get() }] }));
+  const idleStyle = useAnimatedStyle(() => ({ opacity: 1 - on.get() }));
+  const chosenStyle = useAnimatedStyle(() => ({ opacity: on.get() }));
   const ring = theme.brandFill ?? theme.brand;
   const gap = 3, stroke = 2.5;
   const frame = size + (gap + stroke) * 2;
-  const idle = on.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   return (
     <Pressable testID={item.testID} accessibilityRole="button" accessibilityLabel={item.accessibilityLabel ?? item.label}
       accessibilityHint={item.accessibilityHint} accessibilityState={item.action ? undefined : { selected: active }} aria-selected={item.action ? undefined : active}
       onPress={press} style={{ flex: 1, minWidth: 48, minHeight: 48, alignItems: "center", gap: 3 }}>
-      <Animated.View style={{ width: frame, height: frame, alignItems: "center", justifyContent: "center", transform: [{ scale: dip }] }}>
+      <Animated.View style={[{ width: frame, height: frame, alignItems: "center", justifyContent: "center" }, dipStyle]}>
         <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: theme.brandSoft, alignItems: "center", justifyContent: "center" }}>
           {item.art}
         </View>
-        <Animated.View pointerEvents="none" style={{ position: "absolute", width: frame, height: frame, borderRadius: frame / 2, borderWidth: stroke, borderColor: ring,
-          opacity: on, transform: [{ scale: on.interpolate({ inputRange: [0, 1], outputRange: [1.06, 1] }) }] }} />
+        <Animated.View pointerEvents="none" style={[{ position: "absolute", width: frame, height: frame, borderRadius: frame / 2, borderWidth: stroke, borderColor: ring }, ringStyle]} />
       </Animated.View>
       <View style={{ alignSelf: "stretch", paddingHorizontal: 2 }}>
-        <Animated.View style={{ opacity: idle }}>
+        <Animated.View style={idleStyle}>
           <T size={12} center numberOfLines={2} style={{ lineHeight: 15 }} color={theme.ink}>{item.label}</T>
         </Animated.View>
-        <Animated.View pointerEvents="none" style={{ position: "absolute", left: 2, right: 2, top: 0, opacity: on }}>
+        <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 2, right: 2, top: 0 }, chosenStyle]}>
           <T size={12} bold center numberOfLines={2} style={{ lineHeight: 15 }} color={ring}>{item.label}</T>
         </Animated.View>
       </View>

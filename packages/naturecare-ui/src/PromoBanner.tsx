@@ -2,15 +2,20 @@
 // words and a small filled button take the right half and the picture (a pack or a collection) the left half, over a
 // warm gradient from the theme's accent with a soft glow and three short rays behind the picture. The whole card is one
 // button that opens exactly what it shows. It settles in once when it first appears (the picture from the left, the
-// words fading up); reduced motion draws it at once. Press: a 98% dip.
-import React, { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
+// words fading up); reduced motion draws it at once. Press: a 98% dip. The entrance runs on Reanimated (on the web it
+// writes the styles directly instead of re-rendering the banner each frame; performance review, 6 December 2026).
+import React, { useEffect, type ReactNode } from "react";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path } from "react-native-svg";
 import { withAlpha } from "./color";
-import { duration, ease, native } from "./motion";
+import { duration } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow, T } from "./internal";
+
+/** The kit's arrival curve (motion.ts `ease.out`), as Reanimated takes it. */
+const arrive = Easing.bezier(0.16, 1, 0.3, 1);
 
 export function PromoBanner({ eyebrow, title, body, action, art, onPress, height, style, testID }: {
   /** A short real fact above the title (a category, «حملة»). */
@@ -30,13 +35,12 @@ export function PromoBanner({ eyebrow, title, body, action, art, onPress, height
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
-  const enter = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  const enter = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
-    if (reduced) { enter.setValue(1); return; }
-    const run = Animated.timing(enter, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => run.stop();
+    enter.set(reduced ? 1 : withTiming(1, { duration: duration.enter, easing: arrive }));
   }, [reduced, enter]);
+  const words = useAnimatedStyle(() => ({ opacity: enter.get(), transform: [{ translateY: 6 - 6 * enter.get() }] }));
+  const picture = useAnimatedStyle(() => ({ opacity: enter.get(), transform: [{ translateX: -10 + 10 * enter.get() }] }));
   const corner = theme.radius.lg;
   const fill = theme.brandFill ?? theme.brand;
   const compact = height < 190;
@@ -54,8 +58,8 @@ export function PromoBanner({ eyebrow, title, body, action, art, onPress, height
         {["M8 26 L2 32", "M18 18 L16 8", "M28 22 L38 14"].map((d) => <Path key={d} d={d} stroke={theme.gold} strokeWidth={3.2} strokeLinecap="round" />)}
       </Svg>
       <View style={[rtlRow, { flex: 1, alignItems: "stretch" }]}>
-        <Animated.View style={{ flex: 1.05, paddingRight: compact ? 14 : 18, paddingLeft: 6, paddingVertical: tight ? 8 : compact ? 12 : 18, justifyContent: "center", gap: tight ? 2 : compact ? 4 : 6,
-          opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
+        <Animated.View style={[{ flex: 1.05, paddingRight: compact ? 14 : 18, paddingLeft: 6, paddingVertical: tight ? 8 : compact ? 12 : 18, justifyContent: "center",
+          gap: tight ? 2 : compact ? 4 : 6 }, words]}>
           {!!eyebrow && <T size={12} bold numberOfLines={1} color={theme.goldInk}>{eyebrow}</T>}
           <T size={compact ? 19 : 21} bold numberOfLines={2} style={{ lineHeight: compact ? 26 : 29 }} color={theme.ink}>{title}</T>
           {!!body && !tight && <T size={13} numberOfLines={compact ? 1 : 2} style={{ lineHeight: 19 }} color={theme.inkSoft}>{body}</T>}
@@ -64,7 +68,7 @@ export function PromoBanner({ eyebrow, title, body, action, art, onPress, height
             <Svg width={16} height={16} viewBox="0 0 24 24"><Path d="M19 12 H5 M11 6 L5 12 L11 18" stroke={theme.onBrand} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>
           </View>
         </Animated.View>
-        <Animated.View style={{ flex: 0.95, opacity: enter, transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [-10, 0] }) }] }}>
+        <Animated.View style={[{ flex: 0.95 }, picture]}>
           {art}
         </Animated.View>
       </View>

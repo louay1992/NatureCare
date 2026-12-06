@@ -21,6 +21,7 @@ import { DEFAULT_MEMORY, portalKey, readMemory, withSeen, type PortalMemory } fr
 import { portalCapsule } from "./events";
 import { PlusPortal, type PortalHandle, type PortalWord } from "./PlusPortal";
 import { onPortalScene } from "../../preview/portalScenes";
+import { useCartFlying } from "../../storefront/cartFlight";
 
 /** The room the four main lists leave for the resting mark (portalInset), read by their scroll containers. */
 export const PortalInset = createContext({ top: 0, bottom: 0 });
@@ -131,7 +132,10 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
     play: (id) => portal.current?.play(id),
   }), []);
 
-  const visibility = ready ? portalVisibility({ surface, keyboard, overlay, locked: false, interacting }) : "hidden";
+  // The cart's flight is over the tabs too: the mark steps aside while it is on (read here, not passed from Shell, so a
+  // flight never re-renders the app's root).
+  const flying = useCartFlying();
+  const visibility = ready ? portalVisibility({ surface, keyboard, overlay: overlay || flying, locked: false, interacting }) : "hidden";
   useEffect(() => { live.current = { introShown: introPending && visibility === "shown" && !masked, update }; });
   const spot = memory.spot ?? DEFAULT_SPOT;
 

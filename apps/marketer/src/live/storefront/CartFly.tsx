@@ -4,7 +4,9 @@ import { Image } from "expo-image";
 import { ShoppingBag } from "lucide-react-native";
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, Easing, ReduceMotion } from "react-native-reanimated";
 import { usePalette } from "../../design/Theme";
+import { bagHints } from "../../design/icons";
 import type { CartOrigin } from "../screens/Product";
+import { cartBeat, cartFlight, useCartFlight } from "./cartFlight";
 
 export type CartFlight = { origin: CartOrigin; x: number; y: number };
 export function CartFly({ flight, done }: { flight: CartFlight; done: () => void }) {
@@ -33,6 +35,22 @@ export function CartFly({ flight, done }: { flight: CartFlight; done: () => void
       : <ShoppingBag color={color.brand} size={28} />}
   </Animated.View>;
 }
+/** One pulse of the cart, and the animated bag receives the product (a landing, or the pulse alone). */
+export function pulseCart() {
+  cartBeat.pulse();
+  bagHints.emit({ type: "landed", at: Date.now() });
+}
+const landed = () => { cartFlight.end(); pulseCart(); };
+
+/** Draws the cart's current flight (cartFlight); its landing ends it and pulses the cart once. Only this layer renders
+ *  when a flight starts or lands. */
+export function CartFlightLayer() {
+  const flight = useCartFlight();
+  // A flight cut short by leaving (the app's root unmounting) does not come back on the next visit.
+  useEffect(() => () => cartFlight.end(), []);
+  return flight ? <CartFly key={flight.id} flight={flight} done={landed} /> : null;
+}
+
 const styles = StyleSheet.create({
   thumbnail: { position: "absolute", zIndex: 90, borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "center" },
 });

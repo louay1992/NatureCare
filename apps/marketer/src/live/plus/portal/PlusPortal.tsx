@@ -27,7 +27,7 @@
 // callback sleeps once everything has settled and wakes on the next movement, so a resting mark costs no frames. The
 // drag stays on the touch responder (no gesture library) so the change reaches the owner's preview build by OTA; moving
 // it to react-native-gesture-handler (one more frame of latency saved) waits for the next app build.
-import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
+import React, { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, {
   cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useSharedValue, withSequence, withTiming, type FrameInfo,
@@ -37,7 +37,8 @@ import { Gift, X } from "lucide-react-native";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import {
   FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, boundsOf, buildScene, clampPoint, followStep, isLight, nearestFree, nextSeat, pickScene, pointOf, portalStep,
-  sceneGap, sceneRoom, settleMs, spotOf, tiltOf, wordAnchor, FlowerShade, FlowerSide, NatureCareFlower, PlusWord, type Bounds, type Personality, type PortalEffect,
+  sceneGap, sceneRoom, settleMs, spotOf, tiltOf, wordAnchor, FlowerShade as FlowerShadeDrawing, FlowerSide as FlowerSideDrawing,
+  NatureCareFlower as FlowerDrawing, PlusWord as PlusWordDrawing, type Bounds, type Personality, type PortalEffect,
   type PortalEvent, type PortalPhase, type PortalSpot, type PortalVisibility, type Rect, type SceneEase, type SceneId, type Size, type TrackName,
 } from "@naturecare/ui";
 import { Txt } from "../../../design/kit";
@@ -48,6 +49,14 @@ import { font, radius, space } from "../../../design/tokens";
 import { WORD_ARC, WORD_CAP } from "./PortalFlight";
 import { usePlusRelief } from "./usePlusRelief";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
+
+// The mark's drawing (the flower, its side and shade, the «PLUS» word) only changes with the theme. Memoized, it is not
+// drawn again when the portal itself re-renders, as when it steps aside for the cart's flight and comes back
+// (performance review, 6 December 2026).
+const FlowerShade = memo(FlowerShadeDrawing);
+const FlowerSide = memo(FlowerSideDrawing);
+const NatureCareFlower = memo(FlowerDrawing);
+const PlusWord = memo(PlusWordDrawing);
 
 const LOGO = PORTAL_FRAME.logo;
 /** The mark's touch box: the flower is drawn smaller than a comfortable target, so the box keeps 56 dp round it. */

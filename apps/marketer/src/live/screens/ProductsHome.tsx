@@ -5,7 +5,7 @@
 // choices settles on the last one. The search finds products: in the whole catalogue at the entry (with the categories
 // whose name matches as chips above the results), in a category's products inside it. Going to a product and back finds
 // the same category, search and place in the list.
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Image } from "expo-image";
@@ -146,7 +146,8 @@ function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: num
   );
 }
 
-export function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, priceDisplay, category, setCategory, query, setQuery, open, quickAdd,
+/** Memoized: Shell hands it stable callbacks, so it re-renders only when what it shows changes. */
+export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, priceDisplay, category, setCategory, query, setQuery, open, quickAdd,
   toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry }: {
   catalog: Catalog;
   cart: Item[];
@@ -320,7 +321,7 @@ export function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, p
         )} />
     </View>
   );
-}
+});
 
 /** The banner's picture: a pack (or a collection's cover) on a small paper frame, tilted a little, its print never mirrored. */
 function BannerArt({ uri, label }: { uri?: string; label: string }) {
