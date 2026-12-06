@@ -13,7 +13,7 @@
 // step; the receipt's stamp draws itself. Reduced motion lands everything at once.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
-import { AnimatedLogo as KitLogo, StoreButton, DayHeader, FlowBars, QuickActions, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
+import { AnimatedLogo as KitLogo, StoreButton, DayHeader, FilterChips, FlowBars, QuickActions, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as Clipboard from "expo-clipboard";
@@ -33,6 +33,7 @@ import {
   type AccountOverview, type CustodyLog, type CustodyRow, type Round, type StatementDoc,
 } from "../domain/operations34";
 import type { PeerTransfer } from "../domain/peer-transfers";
+import { activeLedgerFilters, clearLedgerFilter, type LedgerFilterKey } from "../domain/filter-chips";
 import type { PaymentBreakdown } from "../domain/types";
 import { balanceSplit } from "../domain/carrier-accounts";
 
@@ -276,6 +277,10 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
   }, [load, search]);
   const single = day === to;
   const filtered = !!(kind || dir || search.trim());
+  // The kind and the direction as chips above the list: the kind rail scrolls sideways and «حسابي» opens the ledger
+  // already filtered, so the chosen kind may be out of view. Removing one keeps the day, the search and the sort.
+  const chips = activeLedgerFilters({ kind, dir });
+  const unfilter = (key: LedgerFilterKey | "all") => { const next = clearLedgerFilter({ kind, dir }, key); setKind(next.kind); setDir(next.dir); };
   const go = (by: number) => { const d = shiftDay(day, by); if (d > today) return; setDay(d); setTo(d); };
   return (
     <View style={{ flex: 1 }} testID="ledger-screen">
@@ -353,6 +358,7 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
                 <Text style={{ fontSize: 13, fontWeight: "700" }}>{desc ? "الأحدث أولاً" : "الأقدم أولاً"}</Text>
               </Pressable>
             </ScrollView>
+            <FilterChips items={chips} onRemove={(key) => unfilter(key as LedgerFilterKey)} onClearAll={() => unfilter("all")} testID="ledger-active-filters" />
             {filtered && log && (
               <Text style={[s.muted, { fontSize: 12 }]}>
                 النتائج المفلترة: {log.filtered.count} من {log.day.count} حركة · +{m(log.filtered.in)} / −{m(log.filtered.out)}. الرصيد قبل وبعد كل حركة من الدفتر الكامل.
