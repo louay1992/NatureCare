@@ -228,7 +228,9 @@ Errors: `حدود الصفحة غير صالحة`, `نص البحث طويل`.
 
 ### `admin_club_vouchers(p_query text default null, p_status text default null, p_source text default null, p_offset int default 0, p_limit int default 50) returns jsonb`
 
-`p_query` matches the code, the marketer name, the voucher title or (3+ digits) the marketer phone. `p_status`:
+`p_query` matches the code, the marketer name or the voucher title. A query that is a phone (digits, with spaces
+and `+ - ( ) .` at most, 3+ digits) also matches the marketer phone; a code such as `NC-0003-01AB` never does
+(20261206130000). `p_status`:
 `active` | `used` | `expired` | `cancelled`. `p_source`: `goal` | `manual`. Newest first. `total` counts the filtered
 rows; `metrics` follow `p_query` and `p_source` but not `p_status`, so they can label the status chips.
 

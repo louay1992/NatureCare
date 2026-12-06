@@ -286,6 +286,13 @@ test('Club admin controls',async t=>{
    assert.ok(r.rows.every(v=>v.source==='goal'&&v.goal==='One order'));
    const code=(await raw("select code from naturecare_private.marketer_goal_vouchers where source='manual' limit 1"))[0].code;
    r=await one('select admin_club_vouchers($1,null,null,0,50)',[code.toLowerCase()]);assert.equal(r.total,1);assert.equal(r.rows[0].code,code);
+   // A code never matches a phone: one of Rana's vouchers takes a code whose digits (000301) sit inside Mira's phone
+   // (0900000301), and searching that code still finds that voucher alone. Digits alone (spaces allowed) still find a phone.
+   const ranaVoucher=(await raw("select v.id from naturecare_private.marketer_goal_vouchers v join marketer_memberships m on m.id=v.member_id where m.name='Rana Haddad' and v.source='manual' limit 1"))[0].id;
+   await raw("update naturecare_private.marketer_goal_vouchers set code='NC-0003-01AB' where id=$1",[ranaVoucher]);
+   await as('admin');
+   r=await one("select admin_club_vouchers('nc-0003-01ab',null,null,0,50)");assert.equal(r.total,1,'a code search finds that voucher alone');assert.equal(r.rows[0].code,'NC-0003-01AB');
+   r=await one("select admin_club_vouchers('0900 000 301',null,null,0,50)");assert.ok(r.total>=1);assert.ok(r.rows.every(v=>v.marketer==='Mira Saleh'),'a phone search finds her vouchers');
    r=await one("select admin_club_vouchers('rana',null,'manual',0,1)");assert.ok(r.total>=2);assert.equal(r.rows.length,1);assert.equal(r.rows[0].marketer,'Rana Haddad');
    await assert.rejects(one("select admin_club_vouchers(null,'lost',null,0,50)"),/حالة القسيمة/);
    await assert.rejects(one("select admin_club_vouchers(null,null,'gift',0,50)"),/مصدر القسيمة/);
