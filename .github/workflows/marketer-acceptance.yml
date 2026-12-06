@@ -123,7 +123,9 @@ jobs:
           # The build's Kotlin compile daemon outlives a --no-daemon Gradle build; free its memory for the emulator.
           pkill -f KotlinCompileDaemon || true
           echo no | "$manager/avdmanager" create avd --name acceptance --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd acceptance -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          # SwiftShader through ANGLE (swangle): with swiftshader_indirect the guest froze, then the emulator exited, about two
+          # minutes into the rewards gallery in seven runs ("bad color buffer handle" last in its log: the host renderer).
+          nohup "$ANDROID_HOME/emulator/emulator" -avd acceptance -no-window -noaudio -no-boot-anim -no-snapshot -gpu swangle_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           timeout 180 adb wait-for-device
           for attempt in $(seq 1 100); do [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break; sleep 4; done
           adb shell getprop ro.build.version.release

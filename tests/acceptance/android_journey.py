@@ -885,6 +885,9 @@ def box(n):
     return list(map(int, re.findall(r"\d+", n.get("bounds"))))
 
 
+waited = []
+
+
 def gallery_card(timeout=25):
     # The card in the middle is the only one TalkBack reads: «الاسم، الكلفة، الحالة، الجائزة 2 من 6». uiautomator's dump
     # also lists the edge cards hidden from TalkBack (it includes views not important for accessibility), so the middle
@@ -899,6 +902,10 @@ def gallery_card(timeout=25):
                 if on_screen(n):
                     return n
                 clipped = True
+        if not waited:
+            # What was on screen when the middle card was not, once per journey.
+            waited.append(True)
+            shot("21-waiting-for-gallery-card")
         if clipped:
             adb("shell", "input swipe 95 1450 95 750 300", check=False)
         time.sleep(0.5)
