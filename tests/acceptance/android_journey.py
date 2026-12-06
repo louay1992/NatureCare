@@ -358,6 +358,14 @@ def save_native_state(name):
         f.write(redacted)
 
 
+def device_online():
+    # An emulator that went offline makes every adb call wait for it (two minutes each): ask once, briefly.
+    try:
+        return subprocess.run(["adb", "get-state"], capture_output=True, text=True, timeout=10).stdout.strip() == "device"
+    except subprocess.TimeoutExpired:
+        return False
+
+
 def step(name):
     def wrap(fn):
         start = time.time()
@@ -366,12 +374,15 @@ def step(name):
             results.append((True, name, facts, round(time.time() - start, 1)))
             print("✓", name, facts, flush=True)
         except Exception as e:  # keep going so one failure does not hide the rest of the report
-            shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
-            save_native_state("FAILED-" + re.sub(r"\W+", "-", name)[:40])
-            if all(r[0] for r in results):
-                save_js_log()
-            save_js_log("FAILED-" + re.sub(r"\W+", "-", name)[:40] + "-js")
-            results.append((False, name, {"error": repr(e)[:300], "traceback": traceback.format_exc()}, round(time.time() - start, 1)))
+            online = device_online()
+            if online:
+                shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
+                save_native_state("FAILED-" + re.sub(r"\W+", "-", name)[:40])
+                if all(r[0] for r in results):
+                    save_js_log()
+                save_js_log("FAILED-" + re.sub(r"\W+", "-", name)[:40] + "-js")
+            error = repr(e)[:300] + ("" if online else " (the emulator was offline after this step)")
+            results.append((False, name, {"error": error, "traceback": traceback.format_exc()}, round(time.time() - start, 1)))
             print("✗", name, repr(e), traceback.format_exc(), flush=True)
         return fn
     return wrap
@@ -870,24 +881,6 @@ def _():
     return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25, "phone_keyboard": phone_keyboard, "amount_keyboard": amount_keyboard}
 
 
-def record_start(name):
-    # The screen as the owner sees it (adb screenrecord, at most 180 s a file), kept with the report. At the captain
-    # journey's size and rate: the emulator went offline mid-recording in four runs at the full 1080×2400 and 8 Mb/s.
-    sh("rm -f /sdcard/%s.mp4" % name)
-    return subprocess.Popen(["adb", "shell", "screenrecord", "--size", "720x1600", "--bit-rate", "2000000", "--time-limit", "175",
-                             "/sdcard/%s.mp4" % name])
-
-
-def record_stop(proc, name):
-    adb("shell", "pkill -INT screenrecord", check=False)
-    try:
-        proc.wait(timeout=20)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-    time.sleep(2)
-    adb("pull", "/sdcard/%s.mp4" % name, os.path.join(OUT, name + ".mp4"), check=False)
-
-
 def box(n):
     return list(map(int, re.findall(r"\d+", n.get("bounds"))))
 
@@ -992,7 +985,7 @@ def radio_checked(text):
     return n.get("checked") == "true"
 
 
-@step("rewards store: cards by default, a slow drag stopped halfway and back, the settle, a reward opened and closed, filters, the list on the same reward (recorded)")
+@step("rewards store: cards by default, a slow drag stopped halfway and back, the settle, a reward opened and closed, filters, the list on the same reward")
 def _():
     member = psql("select id from public.marketer_memberships where auth_user_id='%s'" % fx["deviceUser"])
     # The store of this journey: six offers in the owner's example (3,300 redeemable points against a 5,000-point reward).
@@ -1016,47 +1009,45 @@ def _():
     find_home()
     if visible("تسعير إضافات طلب", timeout=2):
         tap("إغلاق", exact=True)
-    rec = record_start("21-rewards-store")
-    try:
-        open_store()
-        first = card_label()
-        assert first.startswith("العرض الاول، 5,000 نقطة، ينقصكِ 1,700 نقطة"), first
-        assert first.endswith("الجائزة 1 من 6"), first
-        assert radio_checked("بطاقات"), "«بطاقات» is the default view"
-        shot("21a-rewards-cards-default")
-        slow_drag(0.45)
-        assert card_label().endswith("الجائزة 1 من 6"), "stopping halfway and turning back stays on the first reward"
-        swipe_next()
-        second = card_label()
-        assert second.startswith("مجموعة العناية الفاخرة") and second.endswith("الجائزة 2 من 6"), second
-        shot("21c-rewards-second")
-        tap("عرض المكافأة", exact=True)
-        find("مكافأتكِ", exact=True)
-        shot("21d-rewards-sheet")
-        tap("إغلاق", exact=True)
-        wait_gone("مكافأتكِ")
-        assert card_label().endswith("الجائزة 2 من 6"), "back from the details on the same reward"
-        tap("قريبة مني", exact=True)
-        find("4 جوائز", exact=True)
-        swipe_next()
-        swipe_next()
-        third = card_label()
-        assert third.startswith("سيروم فيتامين سي") and third.endswith("الجائزة 3 من 4"), third
-        shot("21e-rewards-near-third")
-        tap("قائمة", exact=True)
-        time.sleep(1.2)
-        row = find("سيروم فيتامين سي، 4,200 نقطة")
-        assert on_screen(row) and "الجائزة" not in (row.get("content-desc") or ""), "the list shows the same reward's row"
-        assert visible("4 جوائز"), "the filter is kept"
-        shot("21f-rewards-list-same-reward")
-    finally:
-        record_stop(rec, "21-rewards-store")
+    # No screen recording in the gallery steps: the emulator's host renderer went offline mid-recording in six runs
+    # ("bad color buffer handle" last in its log, the runner's memory mostly free), each time while the page scrolled
+    # with the gallery on screen. The captures below are the evidence.
+    open_store()
+    first = card_label()
+    assert first.startswith("العرض الاول، 5,000 نقطة، ينقصكِ 1,700 نقطة"), first
+    assert first.endswith("الجائزة 1 من 6"), first
+    assert radio_checked("بطاقات"), "«بطاقات» is the default view"
+    shot("21a-rewards-cards-default")
+    slow_drag(0.45)
+    assert card_label().endswith("الجائزة 1 من 6"), "stopping halfway and turning back stays on the first reward"
+    swipe_next()
+    second = card_label()
+    assert second.startswith("مجموعة العناية الفاخرة") and second.endswith("الجائزة 2 من 6"), second
+    shot("21c-rewards-second")
+    tap("عرض المكافأة", exact=True)
+    find("مكافأتكِ", exact=True)
+    shot("21d-rewards-sheet")
+    tap("إغلاق", exact=True)
+    wait_gone("مكافأتكِ")
+    assert card_label().endswith("الجائزة 2 من 6"), "back from the details on the same reward"
+    tap("قريبة مني", exact=True)
+    find("4 جوائز", exact=True)
+    swipe_next()
+    swipe_next()
+    third = card_label()
+    assert third.startswith("سيروم فيتامين سي") and third.endswith("الجائزة 3 من 4"), third
+    shot("21e-rewards-near-third")
+    tap("قائمة", exact=True)
+    time.sleep(1.2)
+    row = find("سيروم فيتامين سي، 4,200 نقطة")
+    assert on_screen(row) and "الجائزة" not in (row.get("content-desc") or ""), "the list shows the same reward's row"
+    assert visible("4 جوائز"), "the filter is kept"
+    shot("21f-rewards-list-same-reward")
     return {"first": first, "second": second, "near_third": third}
 
 
-@step("rewards store: the choice is kept after closing the app; «بطاقات» from the preferences opens the gallery; reduced motion (recorded)")
+@step("rewards store: the choice is kept after closing the app; «بطاقات» from the preferences opens the gallery; reduced motion")
 def _():
-    rec = record_start("22-rewards-kept")
     try:
         adb("shell", "am force-stop " + PKG)
         launch()
@@ -1095,7 +1086,6 @@ def _():
     finally:
         for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
             sh("settings put global %s 1" % k)
-        record_stop(rec, "22-rewards-kept")
     return {"kept_after_relaunch": True, "cards_from_preferences": True, "reduced_motion": True}
 
 
@@ -1106,5 +1096,6 @@ with open(os.path.join(OUT, "report.md"), "w") as f:
         f.write("- %s %s (%ss) %s\n" % ("✅" if good else "❌", name, secs, json.dumps(facts, ensure_ascii=False)))
     f.write("\nNot covered on the emulator: TalkBack itself (the Google APIs image has no TalkBack); the journey drives the app "
             "through the same accessibility labels TalkBack reads.\n")
-adb("logcat", "-d", check=False)
+if device_online():
+    adb("logcat", "-d", check=False)
 sys.exit(0 if ok else 1)
