@@ -279,17 +279,20 @@ const gated={
   'marketer-acceptance':['apk','http','acceptance'],
   'marketer-apk':['marketer'],
   'marketer-tracking-native':['native'],
-  'captain-native':['preview','production-candidate'],
+  'captain-native':['preview','production-candidate','web-fixtures'],
   'captain-transfer-acceptance':['apk','android'],
+  'captain-peer-validation':['database','captain'],
 };
 const ungated={
   'notifications':'required on every pull request, documentation included',
   'commerce-validation':'required on every pull request, documentation included',
   'marketer-preview':'the preview contract is short and guards the OTA channel; publishing is a manual dispatch',
-  // These build and check the whole site and console (npm run check, npm run build) and drive them in a browser, so
-  // the whole web root is what they read. Short (about 1 and 5 minutes), they keep running whenever GitHub starts them.
-  'app-diagnostics':'reads the whole web root through npm run check and npm run build; about a minute',
-  'captain-peer-validation':'reads the whole web root through npm run check and npm run build; about five minutes',
+  // Its browser test drives the built site (npm run build reads the whole web root) and the rest is one test of a few
+  // seconds, less than the gate's own job: about a minute in all, it runs whenever GitHub starts it.
+  'app-diagnostics':'its browser test runs on the built site, which reads the whole web root; the rest takes seconds',
+  // The browser half of the peer operations check (its database and captain halves sit behind the gate in
+  // captain-peer-validation): it builds and checks the whole site and console and drives them with both captains.
+  'captain-peer-browser':'builds and checks the whole site and console (npm run check, npm run build) and drives them in a browser, so it reads the whole web root',
 };
 
 function jobBlock(yml,job) {
@@ -329,6 +332,15 @@ test('each gated workflow runs the gate against itself, and each long job waits 
     }
   }
   assert.ok(!fs.existsSync(path.join(root,'scripts/ci/android-gate.cjs')),'one gate for every check');
+});
+
+test('every job of a gated workflow waits on the gate', () => {
+  // A job left out would run on every push whatever changed, and its reads would not be held to the filter's test.
+  for (const name of Object.keys(gated)) {
+    const yml=read(`.github/workflows/${name}.yml`);
+    const jobs=[...yml.split(/\njobs:\n/)[1].matchAll(/^  ([A-Za-z0-9_-]+):/gm)].map((m)=>m[1]);
+    assert.deepEqual(jobs.filter((job)=>job!=='changes').sort(),[...gated[name]].sort(),name);
+  }
 });
 
 // The gate is only as safe as the filters: a file a check reads but its filter leaves out would be skipped. The scan
