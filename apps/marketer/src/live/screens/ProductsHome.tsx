@@ -5,7 +5,7 @@
 // choices settles on the last one. The search finds products: in the whole catalogue at the entry (with the categories
 // whose name matches as chips above the results), in a category's products inside it. Going to a product and back finds
 // the same category, search and place in the list.
-import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Image } from "expo-image";
@@ -26,17 +26,14 @@ import type { PriceDisplay } from "../storefront/pricing";
 import { categoryMark, categoryRow, homeBanner, homeLayout, homeProducts, matchCategories, searchScope, sectionTitle,
   type CategoryMark, type HomeBanner } from "../storefront/productsHome";
 
-/** A rectangle in the window's coordinates. */
-export type ActionRect = { x: number; y: number; width: number; height: number };
-/** The add button's touch slop above and below it (cards.tsx), part of what the Plus mark must keep clear of. */
-const ADD_SLOP = 7;
-
 /** What «عرض الكل» (and the search's «في كل المنتجات») opens: the full list with its filters and sort. */
 export type HomeScope = { category: string; collection?: string; query?: string };
 
 const MORE = "__more";
 /** How long the grid's new products take to settle after a category is chosen (160–220ms in the brief). */
 export const gridSettleMs = 200;
+/** The kit's arrival curve (motion.ts `ease.out`) in Reanimated's form, for the grid's settle. */
+const settleCurve = Easing.bezier(0.16, 1, 0.3, 1);
 
 const markIcons: Record<CategoryMark, LucideIcon> = { slim: Scale, teeth: Smile, supplements: Pill, makeup: Sparkles, sun: Sun, skin: Droplets, hair: Wind, leaf: Leaf };
 
@@ -153,7 +150,7 @@ function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: num
 
 /** Memoized: Shell hands it stable callbacks, so it re-renders only when what it shows changes. */
 export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, priceDisplay, category, setCategory, query, setQuery, open, quickAdd,
-  toggleFavorite, openDirectory, openAll, openBanner, frame, onActions, here, loading, failed, onRetry }: {
+  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry }: {
   catalog: Catalog;
   cart: Item[];
   favorites: string[];
@@ -172,9 +169,6 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   openBanner: (banner: HomeBanner) => void;
   /** Each card reports its picture: the thumbnail's flight to the cart starts from it. */
   frame: (id: string, node: ViewNode | null) => void;
-  /** The first row's add buttons with their touch slop, in the window's coordinates, measured with the list at its top
-   *  (empty without a row): the Plus mark rests clear of them, so it never blocks the primary action in the first view. */
-  onActions?: (rects: ActionRect[]) => void;
   /** On screen (not under another screen or a sheet). */
   here: boolean;
   loading: boolean;
@@ -214,7 +208,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
     if (firstChoice.current) { firstChoice.current = false; return; }
     if (reduced) { appear.set(1); return; }
     appear.set(0);
-    appear.set(withTiming(1, { duration: gridSettleMs, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System }));
+    appear.set(withTiming(1, { duration: gridSettleMs, easing: settleCurve, reduceMotion: ReduceMotion.System }));
   }, [category, reduced, appear]);
 
   // Her place in the list survives a visit to a product (the tab stays mounted; this also covers a host that forgets).
@@ -228,23 +222,6 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
     const frameId = requestAnimationFrame(() => listRef.current?.scrollToOffset({ offset: y, animated: false }));
     return () => cancelAnimationFrame(frameId);
   }, [here]);
-
-  // The first row's add buttons, measured once the grid has settled with the list at its top. Not followed while she
-  // scrolls: the mark keeps still, and content passing under a floating mark is expected.
-  const actionNodes = useRef(new Map<string, ViewNode>());
-  const actionFrame = useCallback((id: string, node: ViewNode | null) => {
-    if (node) actionNodes.current.set(id, node); else actionNodes.current.delete(id);
-  }, []);
-  useEffect(() => {
-    if (!here || !onActions) return;
-    const timer = setTimeout(() => {
-      if (offset.current > 1) return;
-      const nodes = (rows[0] ?? []).flatMap((product) => actionNodes.current.get(product.id) ?? []);
-      void Promise.all(nodes.map((node) => new Promise<ActionRect>((done) => node.measureInWindow((x, y, w, h) => done({ x, y: y - ADD_SLOP, width: w, height: h + 2 * ADD_SLOP })))))
-        .then((rects) => onActions(rects.filter((rect) => rect.width > 0 && rect.height > 2 * ADD_SLOP)));
-    }, gridSettleMs + 60);
-    return () => clearTimeout(timer);
-  }, [here, rows, onActions, width, height, fontScale]);
 
   if (loading && !catalog.products.length) {
     return <HomeSkeleton banner={layout.banner} circle={layout.circle} columns={Math.min(layout.columns, 2)} aspect={aspect} gutter={layout.gutter} />;
@@ -332,13 +309,13 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
             primary={{ title: "ابحثي في كل المنتجات", onPress: () => openAll({ category: "", query: search }) }} secondary={{ title: "مسح البحث", onPress: () => setQuery("") }} />
           : <Notice icon={Leaf} title="لا منتجات في هذا التصنيف بعد" body="اختاري تصنيفاً آخر، أو اعرضي كل المنتجات."
             primary={{ title: "عرض كل المنتجات", onPress: () => setCategory("") }} />}
-        renderItem={({ item: cells, index }) => (
+        renderItem={({ item: cells }) => (
           <GridRow appear={appear} style={[styles.gridRow, { paddingHorizontal: layout.gutter - 5 }]}>
             {cells.map((product) => (
               <View key={product.id} style={styles.cell}>
                 <ProductTile variant="shop" aspect={aspect} product={product} compact={false} favorite={favoriteIds.has(product.id)} inCart={inCart.has(product.id)}
                   hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[product.id]} open={open} toggleFavorite={toggleFavorite}
-                  quickAdd={quickAdd} here={here} frame={frame} actionFrame={index === 0 ? actionFrame : undefined} />
+                  quickAdd={quickAdd} here={here} frame={frame} />
               </View>
             ))}
             {Array.from({ length: layout.columns - cells.length }, (_, index) => <View key={index} style={styles.cell} />)}

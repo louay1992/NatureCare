@@ -38,7 +38,7 @@ import { createAppearanceStore } from "../design/appearanceStore";
 import { push as notifications } from "./push";
 import { relatedOf, type Catalog, type Item, type Order, type Product, type Profile } from "./model";
 import { HomeScreen } from "./screens/Home";
-import { ProductsBand, ProductsHome, type ActionRect, type HomeScope } from "./screens/ProductsHome";
+import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHome";
 import { homeLayout, searchScope, type HomeBanner } from "./storefront/productsHome";
 import { AccountSettings } from "./screens/AccountSettings";
 import { CustomersScreen, type CustomerListState } from "./screens/Customers";
@@ -202,8 +202,6 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // entry's brand bar that replaces it.
   const [contentArea, setContentArea] = useState<{ width: number; height: number; y: number } | null>(null);
   const [topBars, setTopBars] = useState({ header: 0, band: 0 });
-  // The products entry's first-row add buttons, in the root's coordinates (ProductsHome measures them at the list's top).
-  const [entryActions, setEntryActions] = useState<ActionRect[]>([]);
   const [plusFlight, setPlusFlightState] = useState<FlightPlan>();
   const plusFlightRef = useRef<FlightHandle>(null);
   const plusFlightNow = useRef<{ plan: FlightPlan; covered: boolean; focus?: ClubFocus } | null>(null);
@@ -269,13 +267,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const homeShown = !top && tab === "products" && productsView === "home";
   // The flower's area. Under the entry's taller brand bar it keeps the frame it has under the usual top bar, so her place
   // stays where it is on screen from tab to tab, and it rests clear of the bar's extra height (portalFrame).
-  // On the entry it also rests clear of the first row's add buttons, so it never blocks the primary action in the first view.
-  const portalFramed = useMemo(() => {
-    if (!contentArea) return null;
-    const framed = portalFrame(contentArea, homeShown && topBars.header > 0 ? topBars.band - topBars.header : 0);
-    if (!homeShown || !entryActions.length) return framed;
-    return { area: framed.area, reserved: [...framed.reserved, ...entryActions.map((rect) => ({ ...rect, y: rect.y - framed.area.y }))] };
-  }, [contentArea, homeShown, topBars.header, topBars.band, entryActions]);
+  const portalFramed = useMemo(() => (contentArea ? portalFrame(contentArea, homeShown && topBars.header > 0 ? topBars.band - topBars.header : 0) : null),
+    [contentArea, homeShown, topBars.header, topBars.band]);
   const portalArea = portalFramed?.area ?? null;
   const push = useCallback((l: Layer) => setLayers((ls) =>
     JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), []);
@@ -819,14 +812,6 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const openAllStable = useStableCallback(openAll);
   const showDirectory = useStableCallback(() => setProductsView("directory"));
   const retry = useStableCallback(() => void run(refresh));
-  const reportEntryActions = useStableCallback((rects: ActionRect[]) => {
-    const root = rootView.current;
-    if (!root) return;
-    root.measureInWindow((left, top) => {
-      const next = rects.map((rect) => ({ x: Math.round(rect.x - left), y: Math.round(rect.y - top), width: Math.round(rect.width), height: Math.round(rect.height) }));
-      setEntryActions((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
-    });
-  });
   const catalogueOptions: { key: string; icon: LucideIcon; title: string; body: string; run: () => void }[] = [
     { key: "directory", icon: LayoutGrid, title: "دليل التصنيفات", body: `${catalog.categories.length} تصنيف، بالشبكة أو البطاقات أو القائمة`, run: () => setProductsView("directory") },
     { key: "all", icon: Store, title: "كل المنتجات", body: "مع البحث والفلاتر والترتيب", run: () => openAll({ category: "" }) },
@@ -928,7 +913,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <ProductsHome catalog={catalog} cart={sales.cart} favorites={prefs.favorites} profits={profits} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}
             open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openDirectory={showDirectory} openAll={openAllStable}
-            openBanner={openBannerStable} frame={frameCard} onActions={reportEntryActions} here={homeShown && !quick && !optionsOpen} loading={busy && !catalog.products.length}
+            openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={busy && !catalog.products.length}
             failed={!catalog.products.length && error ? error : undefined} onRetry={retry} />
         </TabPane>
         <TabPane shown={tab === "products" && !top && productsView === "directory"}>
