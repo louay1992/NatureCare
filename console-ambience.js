@@ -44,6 +44,9 @@ const SCHEDULE_NOTES = {
 // ---- time in Damascus ----
 const longTime = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 const shortTime = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { timeZone: ZONE, day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+// The year a New Year greeting celebrates at a Damascus wall time: the one that has just begun on 1 January (its window
+// ends at the start of 2 January), otherwise the coming one.
+const comingYear = (local) => (local.m === 1 && local.d < 2 ? local.y : local.y + 1);
 const dayOnly = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { timeZone: ZONE, day: 'numeric', month: 'long', year: 'numeric' });
 const when = (t) => (t == null ? '' : longTime.format(new Date(t)));
 const short = (t) => (t == null ? '' : shortTime.format(new Date(t)));
@@ -295,7 +298,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       if (!id) { host.classList.add('empty'); continue; }
       const s = sceneOf(id), size = host.classList.contains('lg') ? 64 : 56;
       thumbs.push(mountThumb(host, { scene: id, kind: s.kind, at: now(), intensity: Number(s.config?.intensity) || 2, size,
-        year: id === 'new_year' ? localOf(now()).y + 1 : id === 'hijri_new_year' ? Number(s.config?.windows?.[0]?.year) || null : null, years: 1 }));
+        year: id === 'new_year' ? comingYear(localOf(now())) : id === 'hijri_new_year' ? Number(s.config?.windows?.[0]?.year) || null : null, years: 1 }));
     }
   }
 
@@ -316,7 +319,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     const d = decide(trial(id), at, m);
     const mine = d.scene === id ? d : null;
     let year = mine?.year ?? null, years = mine?.years ?? null;
-    if (id === 'new_year' && year == null) year = local.y + (local.m === 12 ? 1 : 0);
+    if (id === 'new_year' && year == null) year = comingYear(local);
     if (id === 'hijri_new_year' && year == null) year = Number(work[id].windows.find((w) => String(w.year).trim())?.year) || null;
     if (id === 'founding' && years == null) { const f = dateText(data.settings.founded_on); years = f ? Math.max(1, completedYears(f, local)) : 1; }
     if (id === 'membership' && years == null) { const j = dateText(sim.joined); years = j ? Math.max(1, completedYears(j, local)) : 1; }
@@ -807,6 +810,9 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     const box = () => sheet.querySelector('[data-amb-note="setup"]');
     const today = plainDate(localOf(now()));
     if (founded && (founded < '2000-01-01' || founded > today)) { box().textContent = 'تاريخ التأسيس بين 2000 واليوم'; return; }
+    // The server keeps a founding date once set (an empty value leaves it as it was), so clearing it is refused here
+    // rather than reported as saved: the founding anniversary is counted from it.
+    if (!founded && data.settings.founded_on) { box().textContent = 'تاريخ التأسيس لا يُمسح بعد تحديده: عدّليه إلى التاريخ الصحيح، أو اضغطي «تراجع».'; return; }
     busy(true, pressed);
     try {
       await call(backend.client.rpc('admin_ambience_setup', { p_founded_on: founded || null, p_order: [...order], p_version: data.settings.version }));

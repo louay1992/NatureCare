@@ -109,12 +109,17 @@ function entrance(item, ctx, delay) {
     out.push(item.el.animate(frames, timing));
   }
   if (item.path) {
+    // stroke-dashoffset cannot run on the compositor, so it runs on the main thread: only for the stretch where the
+    // line is actually drawing (its first to last key), not for the whole entrance.
     const d = item.part.draw, frames = [];
+    const keys = d.track.map((k) => k[0]);
+    const from = Math.max(0, Math.min(...keys)), to = Math.min(1, Math.max(...keys));
+    const span = Math.max(to - from, 0.001);
     for (let i = 0; i < SAMPLES; i++) {
-      const p = i / (SAMPLES - 1);
-      frames.push({ offset: p, strokeDashoffset: String(d.length * (1 - A.evaluate(d.track, p))) });
+      const p = from + span * (i / (SAMPLES - 1));
+      frames.push({ offset: i / (SAMPLES - 1), strokeDashoffset: String(d.length * (1 - A.evaluate(d.track, p))) });
     }
-    out.push(item.path.animate(frames, timing));
+    out.push(item.path.animate(frames, { ...timing, delay: delay + from * A.ENTRANCE_MS, duration: span * A.ENTRANCE_MS }));
   }
   return out;
 }
@@ -265,7 +270,7 @@ const DEFAULTS = { scene: null, kind: 'occasion', title: '', subtitle: '', name:
  * instead of the shipped one, for tests).
  */
 export function mountSceneCard(host, initial = {}) {
-  let o = { ...DEFAULTS, ...initial }, library = null, items = [], leaving = [], anims = [], timers = [], playStart = 0, dead = false;
+  let o = { ...DEFAULTS, ...initial }, library = null, items = [], leaving = [], anims = [], timers = [], playStart = 0, playToken = 0, dead = false;
   const el = document.createElement('div');
   el.className = 'amb-card';
   el.innerHTML = `<div class="amb-art" aria-hidden="true"><div class="amb-grid"></div><canvas class="amb-weather" hidden></canvas></div>
@@ -333,8 +338,17 @@ export function mountSceneCard(host, initial = {}) {
     if (dead) return;
     paintText();
     if (o.reduced || isWeather()) { playStart = 0; build(); return; }
+    // The scene's first frame is drawn in this task, but its motion starts after the next paint: opening a scene builds
+    // the whole detail sheet in the same task, and an entrance started inside it would lose its first frames to it.
+    const token = ++playToken;
     playStart = performance.now();
     build(0);
+    for (const a of anims) a.pause();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (dead || token !== playToken) return;
+      playStart = performance.now();
+      for (const a of anims) a.play();
+    }));
   }
   /** Rebuilt in place (a theme, an evening, a year): a playing entrance continues from where it was. */
   function rebuild() {

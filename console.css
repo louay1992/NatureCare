@@ -3289,5 +3289,17 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .amb-card[data-theme=night] .amb-tag-text small{color:#EEF7F0}
 .amb-tag-text small[hidden]{display:none}
 .amb-tag svg{flex:none}
+/* The preview card animates every frame (entrance, endless weather); a backdrop-filter behind or over it makes the
+   compositor re-blur the whole viewport on each of those frames (measured: 14.6 ms a frame with the blur, 1.4 ms without).
+   While «الأجواء الموسمية» is open the sheet's backdrop is a plain scrim and the actions bar is opaque. */
+#sheet:has(.amb-studio)::backdrop{backdrop-filter:none;background:#142c24cc}
+.amb-actions{backdrop-filter:none;background:var(--surface)}
+/* Phone, keyboard open on a scene: the sheet's head and the scene's eyebrow and status fold away so the field and the
+   action keep the room (320×640 left 80 px of scroll area with both heads). */
+@media(max-width:760px){
+ .kb-open .amb-studio[data-view=detail]>.sheet-head{display:none}
+ .kb-open .amb-detail-head .amb-eyebrow,.kb-open .amb-detail-head [data-amb-status]{display:none}
+ .kb-open .amb-detail-head{padding-block:4px}
+}
 @media(prefers-reduced-motion:reduce){.amb-studio *,.amb-studio{animation:none!important;transition:none!important}}
 @media(forced-colors:active){.amb-status,.amb-ladder li{border:1px solid CanvasText}.amb-pause-track,.amb-toggle-track{border:1px solid CanvasText}}
