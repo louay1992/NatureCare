@@ -238,6 +238,8 @@ export function ProgrammeScreen({
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null),
     layout = useRef({ y: 0, view: 0, tabs: -1, section: -1, sections: -1, card: -1, cardHeight: 0, want: false }),
     stored = useRef<CelebrationMemory | null | undefined>(undefined);
+  // The membership card has scrolled away: its seasonal scene holds still until it is back.
+  const [cardAway, setCardAway] = useState(false);
   const running = useRef(false),
     mounted = useRef(true),
     generation = useRef(0),
@@ -675,13 +677,14 @@ export function ProgrammeScreen({
       contentContainerStyle={s.page}
       keyboardShouldPersistTaps="handled"
       scrollEventThrottle={64}
-      onScroll={(e) => { layout.current.y = e.nativeEvent.contentOffset.y; }}
+      onScroll={(e) => { layout.current.y = e.nativeEvent.contentOffset.y; setCardAway(layout.current.y > 150); }}
       onLayout={(e) => { layout.current.view = e.nativeEvent.layout.height; revealGarden(); }}
       refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} tintColor={c.brand} />}
     >
       <Animated.View entering={enter(0)}>
-        <PlusHeader name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
-          onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={leadId != null || !!party} />
+        <PlusHeader owner={owner} name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
+          onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={leadId != null || !!party}
+          still={cardAway || !!offer || !!selected || !!voucher || !!party?.open} />
       </Animated.View>
       {placeReady && (
         <Animated.View entering={enter(1)} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
