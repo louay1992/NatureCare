@@ -92,3 +92,6 @@ export type { RangeSliderProps } from "./RangeSlider";
 // for consent, and one Page with its linked Instagram account saved by one confirmation.
 export { ChannelMark, ChannelPairCard, ConsentBridge } from "./ChannelLink";
 export type { Channel, ChannelState, ChannelIdentity, ConsentPhase } from "./ChannelLink";
+// Repeated orders (server 20261206100000): the card chip and the order's notice, and the words both apps use.
+export { DuplicateMark } from "./DuplicateMark";
+export { duplicateNumbers, duplicateShort, duplicateSentence, duplicateSpoken } from "./duplicate";

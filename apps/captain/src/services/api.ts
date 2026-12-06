@@ -566,7 +566,7 @@ const methods = {
     };
   },
   async order(id: string, captain: string) {
-    return unwrap(
+    const row = unwrap(
       await client
         .from("orders")
         .select(
@@ -576,6 +576,12 @@ const methods = {
         .eq("captain_id", captain)
         .maybeSingle(),
     ) as Order | null;
+    if (!row) return row;
+    // Repeated orders (20261206100000) come with the working list; an order opened from outside it asks for them. An
+    // older server has no such read, and the order then opens without the mark.
+    const { data } = await client.rpc("order_duplicates", { p_orders: [id] });
+    const nos = Array.isArray(data) ? (data as { order_id: string; order_nos: number[] }[]).find((d) => d.order_id === id)?.order_nos : null;
+    return Array.isArray(nos) ? { ...row, duplicates: nos.map((n) => ({ order_no: Number(n) })) } : row;
   },
   async history(id: string) {
     return unwrap(
