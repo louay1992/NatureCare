@@ -76,6 +76,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
+      # The journey loads the console's ad funding module from the root dist/ (review-ad-funding.cjs).
+      - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Ad funding from Plus through console and isolated wallet settlement
         working-directory: apps/marketer
