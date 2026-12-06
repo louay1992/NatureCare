@@ -45,18 +45,31 @@ export class ConsoleBackend {
     if(!Array.isArray(records))throw Error('تعذّر قراءة حسابات اللوحة.');
     return records;
   }
-  async inviteAdmin(email,name,permissions){
-    // Omit the full-admin email field so an outdated Edge deployment refuses a scoped invitation.
-    const result=await this.client.functions.invoke('owner-invite-admin',{body:{scoped_email:email,name,permissions}});
+  async inviteAdmin(email,name,{mode,permissions}){
+    // The new email key makes an old Edge deployment reject the request before email delivery.
+    const result=await this.client.functions.invoke('owner-invite-admin',{body:{console_email:email,name,mode,permissions}});
     if(result.error){
       const detail=await result.error.context?.json?.().catch(()=>null);
       throw Error(detail?.error||'تعذّر تأكيد إرسال الدعوة. حدّث القائمة قبل إعادة المحاولة.');
     }
     const sent=result.data;
-    if(sent?.ok!==true||sent.email!==email||!Array.isArray(sent.permissions)||
+    if(sent?.ok!==true||sent.email!==email||sent.mode!==mode||!Array.isArray(sent.permissions)||
        sent.permissions.length!==permissions.length||permissions.some(permission=>!sent.permissions.includes(permission))){
       throw Error('تعذّر تأكيد إرسال الدعوة. حدّث القائمة قبل إعادة المحاولة.');
     }
+  }
+  async saveAdminPermissions(account,{mode,permissions}){
+    const result=await this.rpc('owner_save_console_permissions',{
+      p_email:account.email,p_mode:mode,p_permissions:permissions,p_previous:account.permissions,
+    });
+    if(result?.email!==account.email||result.mode!==mode||!Array.isArray(result.permissions)||
+      result.permissions.length!==permissions.length||permissions.some(permission=>!result.permissions.includes(permission))){
+      throw Error('تعذّر تأكيد حفظ الصلاحيات. حدّث قائمة الحسابات.');
+    }
+  }
+  async loadSection(section){
+    const data=await this.rpc('console_section_data',{p_section:section});
+    return {...blankData(),...data};
   }
   catalogue(){return this.rpc('admin_catalogue');}
   attention(){return this.rpc('admin_attention');}

@@ -37,11 +37,12 @@ async function main(){
   await client.query('begin isolation level repeatable read read only');
   journal=(await client.query("select version,name,md5(array_to_string(statements,'')) as statements_md5 from supabase_migrations.schema_migrations order by version")).rows;
   const {adsState,ownerAccessState}=productionReleaseState(journal,plan);
-  // A migration held for the official release is expected only once production recorded it.
+  // The pending web releases enter the schema snapshot once their migrations are recorded.
   const recorded=new Set(journal.map(row=>row.version));
+  const pendingFiles=new Set([...plan.heldFiles,...plan.consolePermissionFiles]);
   const expectedFiles=(adsState==='pre-ads'?plan.productionFiles
    :sourceMigrationFiles.filter(file=>ownerAccessState==='applied'||!ownerAccessFiles.includes(file)))
-   .filter(file=>!plan.heldFiles.includes(file)||recorded.has(file.slice(0,14)));
+   .filter(file=>!pendingFiles.has(file)||recorded.has(file.slice(0,14)));
   const releaseSources=new Map();
   for(const file of sourceMigrationFiles.filter(file=>file>='20261127173253')){
    const source=fs.readFileSync(path.join(migrationDirectory,file),'utf8');
