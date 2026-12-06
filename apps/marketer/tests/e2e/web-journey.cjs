@@ -1013,7 +1013,10 @@ const server = http.createServer((q, r) => {
   assert.equal(await page.getByRole("heading", { name: "الإشعارات", exact: true }).count(), 1, "the notification surface has one title");
   await shot("10b-notification-center");
   const noticeCard = await page.getByRole("button", { name: /طلب 101.*فتح التفاصيل/ }).boundingBox();
-  assert.ok(noticeCard.width >= page.viewportSize().width - 60, "notification cards measure the full surface after the bell transition");
+  // Measured against the centre's own surface: a phone's is the full width, a wide window keeps a 560dp panel.
+  const noticeSurface = await page.getByTestId("notice-surface").boundingBox();
+  assert.ok(noticeSurface.width >= Math.min(page.viewportSize().width - 16, 560) - 1, "the centre settles at its final width");
+  assert.ok(noticeCard.width >= noticeSurface.width - 60, "notification cards measure the full surface after the bell transition");
   // The type is chosen in a sheet from the pinned «النوع» button; the read tabs and the button never scroll away.
   await page.getByTestId("notice-kind").click();
   await page.getByTestId("notice-kind-points").click();
