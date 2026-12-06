@@ -12,27 +12,9 @@ import {
 } from "./primitives";
 import { date } from "../domain/model";
 import { investNoticeKind } from "../domain/invest-deposits";
+import { noticeCategory } from "../domain/notices";
 import type { Notice, Snapshot } from "../domain/types";
 
-const byKind: Record<string, string> = {
-  new_order: "orders",
-  order_assigned: "orders",
-  order_edit: "orders",
-  order_removed: "orders",
-  staff_order: "orders",
-  status: "status",
-  admin_note: "notes",
-  captain_note: "notes",
-  payment: "payments",
-  price_request: "prices",
-  price_decision: "prices",
-  peer_transfer: "peers",
-  peer_stock_request: "peers",
-  stock_transfer: "transfers",
-  invoice_added: "invoices",
-  invoice_approved: "invoices",
-  invoice_rejected: "invoices",
-};
 const categories = [
   ["all", "الكل", "bell"],
   ["unread", "غير المقروء", "bell"],
@@ -48,8 +30,7 @@ const categories = [
   // Wallet deposit requests assigned to this captain (investment section): shown only when he has that task.
   ["deposits", "إيداعات", "walletin"],
 ];
-/** A notice's category: the fixed kinds, then any kind of the wallet-deposit family the server sends. */
-const categoryOf = (kind: string) => byKind[kind] || (investNoticeKind(kind) ? "deposits" : undefined);
+const categoryOf = noticeCategory;
 
 export function notificationUnread(n: Notice, email?: string) {
   return !(n.read_by || []).includes((email || "").toLowerCase());

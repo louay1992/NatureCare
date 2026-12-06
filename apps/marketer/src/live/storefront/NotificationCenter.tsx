@@ -1,48 +1,93 @@
-import React, { useEffect, useRef } from "react";
-import { BackHandler, Modal, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, BackHandler, Linking, Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Bell, X } from "lucide-react-native";
+import * as Notifications from "expo-notifications";
+import { AndroidImportance } from "expo-notifications";
+import { Bell, BellOff, X } from "lucide-react-native";
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
 import { timing } from "../../design/motion";
 import { Txt } from "../../design/kit";
+import { ValuePulse } from "../../design/ValuePulse";
 import { usePalette } from "../../design/Theme";
-import { space } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
 import { IconButton, rtlRow } from "./controls";
 import type { NoticeOrigin } from "./NotificationBell";
-import { bellMode, pushStatus, useIconStyle, useSignal } from "../../design/icons";
+import { bellMode, pushStatus, useSignal } from "../../design/icons";
+import { push } from "../push";
 
-// «متحرّك وتفاعلي»: what the bell's slash or warning mark means, in words (the classic centre is unchanged).
-const modeLines = {
-  muted: "تنبيهات الطلبات متوقفة على هذا الهاتف، ويمكنك تفعيلها من «حسابي».",
-  denied: "إذن الإشعارات مرفوض في إعدادات الهاتف، فلا تصلك التنبيهات خارج التطبيق.",
+// Why order alerts do not reach this phone, in words, and the setting that brings them back. The inbox itself stays
+// open whatever the cause.
+const problems = {
+  muted: { line: "تنبيهات الطلبات متوقفة في التطبيق على هذا الهاتف.", action: "تفعيلها من «حسابي»" },
+  denied: { line: "إذن الإشعارات مرفوض في إعدادات الهاتف، فلا تصلك التنبيهات خارج التطبيق.", action: "إعدادات التنبيهات" },
+  channel: { line: "قناة «تحديثات الطلبات» متوقفة في إعدادات الهاتف.", action: "إعدادات التنبيهات" },
 } as const;
+type Problem = keyof typeof problems;
 
-export function NotificationCenter({ origin, unread, close, children }: { origin?: NoticeOrigin; unread: number; close: () => void; children: React.ReactNode }) {
-  const color = usePalette();
-  const animatedIcons = useIconStyle() === "animated";
+/** The phone's alert state, read again when she comes back from the settings. */
+function useAlertProblem(): Problem | undefined {
   const mode = bellMode(useSignal(pushStatus));
+  const [channelOff, setChannelOff] = useState(false);
+  const check = useCallback(() => {
+    // The web export has no phone settings (reviews set the state through the bell's stand-in event).
+    if (Platform.OS === "web") return;
+    void push.status().then((status) => pushStatus.set(status)).catch(() => {});
+    if (Platform.OS !== "android") return;
+    void Notifications.getNotificationChannelAsync("order_updates")
+      .then((channel) => setChannelOff(!!channel && channel.importance === AndroidImportance.NONE)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    check();
+    const listener = AppState.addEventListener("change", (state) => { if (state === "active") check(); });
+    return () => listener.remove();
+  }, [check]);
+  if (mode === "denied") return "denied";
+  if (mode === "muted") return "muted";
+  return mode === "on" && channelOff ? "channel" : undefined;
+}
+
+export function NotificationCenter({ origin, unread, close, openAlerts, children }: {
+  origin?: NoticeOrigin; unread: number; close: () => void;
+  /** The app's own alert setting («حسابي»), when the alerts are off in the app rather than on the phone. */
+  openAlerts?: () => void;
+  children: React.ReactNode;
+}) {
+  const color = usePalette();
+  const problem = useAlertProblem();
   const insets = useSafeAreaInsets();
   const viewport = useWindowDimensions();
   const reduced = useReducedMotion();
   const progress = useSharedValue(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const closing = useRef(false);
-  const width = viewport.width - 16 - insets.left - insets.right;
+  // The final frame. The list inside is laid out once at this size, so its rows never measure a bell-sized width.
+  // A phone uses the whole width; a tablet or a wide window keeps a readable panel under the bell, which sits at the
+  // header's left end (its end in RTL).
+  const width = Math.min(viewport.width - 16 - insets.left - insets.right, 560);
   const height = viewport.height - insets.top - insets.bottom - 16;
   const left = 8 + insets.left;
   const top = 8 + insets.top;
+  const from = { x: origin?.x ?? left + width - 52, y: origin?.y ?? top + 4, width: origin?.width ?? 48, height: origin?.height ?? 48 };
   useEffect(() => { progress.set(timing(1, 340)); return () => clearTimeout(timer.current); }, [progress]);
   const backdrop = useAnimatedStyle(() => ({ opacity: progress.get() }));
-  const surface = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.get(), [0, 0.12, 1], [0.3, 1, 1]),
-    transform: [
-      { translateX: (1 - progress.get()) * ((origin?.x ?? left) + (origin?.width ?? 48) / 2 - left - width / 2) },
-      { translateY: (1 - progress.get()) * ((origin?.y ?? top) + (origin?.height ?? 48) / 2 - top - height / 2) },
-      { scaleX: interpolate(progress.get(), [0, 1], [(origin?.width ?? 48) / width, 1]) },
-      { scaleY: interpolate(progress.get(), [0, 1], [(origin?.height ?? 48) / height, 1]) },
-    ],
-  }));
-  const content = useAnimatedStyle(() => ({ opacity: interpolate(progress.get(), [0, 0.55, 1], [0, 0, 1]) }));
+  // The surface grows out of the bell: its frame moves from the bell's to the final one, and clips what is inside.
+  const surface = useAnimatedStyle(() => {
+    const p = progress.get();
+    return {
+      left: from.x + (left - from.x) * p, top: from.y + (top - from.y) * p,
+      width: from.width + (width - from.width) * p, height: from.height + (height - from.height) * p,
+      borderRadius: interpolate(p, [0, 1], [Math.min(from.width, from.height) / 2, 24]),
+      opacity: interpolate(p, [0, 0.06, 1], [0, 1, 1]),
+    };
+  });
+  // The content stays where it will rest on screen while the frame uncovers it, and fades in once the frame is wide.
+  const content = useAnimatedStyle(() => {
+    const p = progress.get();
+    return {
+      opacity: interpolate(p, [0, 0.4, 0.85], [0, 0, 1]),
+      transform: [{ translateX: (left - from.x) * (1 - p) }, { translateY: (top - from.y) * (1 - p) }],
+    };
+  });
   function dismiss() {
     if (closing.current) return;
     closing.current = true;
@@ -53,29 +98,46 @@ export function NotificationCenter({ origin, unread, close, children }: { origin
     const sub = BackHandler.addEventListener("hardwareBackPress", () => { dismiss(); return true; });
     return () => sub.remove();
   });
+  const settings = () => {
+    if (problem === "muted") { openAlerts?.(); return; }
+    void Linking.openSettings().catch(() => {});
+  };
   return <Modal transparent statusBarTranslucent animationType="none" onRequestClose={dismiss}>
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
       <Animated.View style={[StyleSheet.absoluteFill, backdrop]}><Pressable accessibilityLabel="إغلاق الإشعارات" accessibilityRole="button" onPress={dismiss} style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }]} /></Animated.View>
-      {/* Transform the background only. A list measured inside a scaled view would cache
-          the bell-sized width and keep its cards narrow after the animation ends. */}
-      <Animated.View pointerEvents="none" style={[styles.surface, { left, top, width, height, backgroundColor: color.ivory, borderColor: color.line }, surface]} />
-      <Animated.View style={[styles.surface, { left, top, width, height, borderColor: color.line }, content]}>
-        <View style={styles.fill}>
+      <Animated.View testID="notice-surface" style={[styles.surface, { backgroundColor: color.ivory, borderColor: color.line }, surface]}>
+        <Animated.View testID="notice-content" style={[styles.content, { width, height }, content]}>
           <View style={[styles.header, { borderColor: color.line, backgroundColor: color.surface }]}>
-            <View style={[styles.mark, { backgroundColor: color.brandSoft }]}><Bell color={color.brand} size={24} /></View>
-            <View style={styles.fill}><Txt kind="heading" accessibilityRole="header">الإشعارات</Txt><Txt kind="caption" tone="soft">{unread ? `${unread} غير مقروء` : "كل إشعاراتك مقروءة"}</Txt>
-              {animatedIcons && mode !== "on" && <Txt kind="caption" tone={mode === "denied" ? "warning" : "soft"} testID="bell-mode-note">{modeLines[mode]}</Txt>}</View>
+            <View style={[styles.mark, { backgroundColor: color.brandSoft }]}><Bell color={color.brand} size={20} /></View>
+            <View style={styles.fill}>
+              <Txt kind="heading" accessibilityRole="header">الإشعارات</Txt>
+              <ValuePulse value={unread}><Txt kind="caption" tone={unread ? "brand" : "soft"} style={unread ? styles.bold : undefined}>
+                {unread ? `${unread} غير مقروء` : "كل إشعاراتك مقروءة"}</Txt></ValuePulse>
+            </View>
             <IconButton icon={X} label="إغلاق مركز الإشعارات" onPress={dismiss} />
           </View>
-          {children}
-        </View>
+          {problem && <View style={[styles.alerts, { backgroundColor: problem === "muted" ? color.surfaceAlt : color.warningSoft, borderColor: color.line }]}>
+            <BellOff size={16} color={problem === "muted" ? color.inkSoft : color.warning} aria-hidden />
+            <Txt kind="caption" tone={problem === "muted" ? "soft" : "warning"} style={styles.fill} testID="bell-mode-note">
+              {problems[problem].line} تبقى الإشعارات هنا متاحة.</Txt>
+            <Pressable accessibilityRole="button" accessibilityLabel={problems[problem].action} onPress={settings} testID="alerts-settings"
+              style={({ pressed }) => [styles.alertsAction, { borderColor: color.brand, opacity: pressed ? 0.7 : 1 }]}>
+              <Txt kind="caption" tone="brand" style={styles.bold}>{problems[problem].action}</Txt>
+            </Pressable>
+          </View>}
+          <View style={styles.fill}>{children}</View>
+        </Animated.View>
       </Animated.View>
     </View>
   </Modal>;
 }
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
-  surface: { position: "absolute", borderRadius: 24, borderWidth: 1, overflow: "hidden" },
-  header: { ...rtlRow, padding: space.md, gap: space.md, borderBottomWidth: 1 },
-  mark: { width: 44, height: 44, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  surface: { position: "absolute", borderWidth: 1, overflow: "hidden" },
+  content: { position: "absolute", left: 0, top: 0 },
+  header: { ...rtlRow, paddingHorizontal: space.md, paddingVertical: space.xs, gap: space.sm, borderBottomWidth: 1 },
+  mark: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  alerts: { ...rtlRow, gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.xs, borderBottomWidth: StyleSheet.hairlineWidth },
+  alertsAction: { minHeight: touch - 8, justifyContent: "center", paddingHorizontal: space.sm, borderRadius: radius.pill, borderWidth: 1 },
+  bold: { fontFamily: font.bold },
 });

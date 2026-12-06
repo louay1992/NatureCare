@@ -9,7 +9,7 @@ import { rtlRow, T, touch } from "./internal";
 
 export type SegmentOption<K extends string> = { key: K; label: string; accessibilityLabel?: string; testID?: string; disabled?: boolean };
 
-export function Segmented<K extends string>({ label, options, value, onChange, disabled, testID, onDark, maxInTrack = 3 }: {
+export function Segmented<K extends string>({ label, options, value, onChange, disabled, testID, onDark, maxInTrack = 3, dense }: {
   /** The group's accessible name. */
   label: string;
   options: SegmentOption<K>[];
@@ -21,6 +21,9 @@ export function Segmented<K extends string>({ label, options, value, onChange, d
   onDark?: boolean;
   /** How many short options may share the track before they wrap into chips (four for a period picker). */
   maxInTrack?: number;
+  /** A slimmer track for a pinned header (40dp segments): the track's own padding still answers a tap, so each
+   * segment keeps a 48dp target. */
+  dense?: boolean;
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
@@ -46,15 +49,15 @@ export function Segmented<K extends string>({ label, options, value, onChange, d
           transform: [{ translateX: at.interpolate({ inputRange: [0, last], outputRange: [0, -last * segment] }) }] }} />
       )}
       {options.map((option, i) => (
-        <SegmentButton key={option.key} option={option} index={i} at={at} wrap={wrap} count={options.length} active={i === index} onDark={onDark}
+        <SegmentButton key={option.key} option={option} index={i} at={at} wrap={wrap} count={options.length} active={i === index} onDark={onDark} dense={dense}
           disabled={disabled || option.disabled} onPress={() => { if (i !== index) onChange(option.key); }} />
       ))}
     </View>
   );
 }
 
-function SegmentButton<K extends string>({ option, index, at, wrap, count, active, disabled, onDark, onPress }: {
-  option: SegmentOption<K>; index: number; at: Animated.Value; wrap: boolean; count: number; active: boolean; disabled?: boolean; onDark?: boolean; onPress: () => void;
+function SegmentButton<K extends string>({ option, index, at, wrap, count, active, disabled, onDark, dense, onPress }: {
+  option: SegmentOption<K>; index: number; at: Animated.Value; wrap: boolean; count: number; active: boolean; disabled?: boolean; onDark?: boolean; dense?: boolean; onPress: () => void;
 }) {
   const theme = useUITheme();
   const on = at.interpolate({ inputRange: [index - 1, index, index + 1], outputRange: [0, 1, 0], extrapolate: "clamp" });
@@ -77,7 +80,7 @@ function SegmentButton<K extends string>({ option, index, at, wrap, count, activ
     );
   }
   return (
-    <Pressable {...common} style={({ pressed }) => ({ flex: 1, minHeight: touch, borderRadius: 999, alignItems: "center", justifyContent: "center", paddingHorizontal: 6,
+    <Pressable {...common} hitSlop={dense ? 4 : undefined} style={({ pressed }) => ({ flex: 1, minHeight: dense ? touch - 8 : touch, borderRadius: 999, alignItems: "center", justifyContent: "center", paddingHorizontal: 6,
       opacity: disabled ? 0.45 : pressed ? 0.85 : 1 })}>
       <Animated.View style={{ opacity: off }}><T size={14} bold center numberOfLines={2} color={idle}>{option.label}</T></Animated.View>
       <Animated.View pointerEvents="none" style={{ position: "absolute", left: 6, right: 6, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", opacity: on }}>

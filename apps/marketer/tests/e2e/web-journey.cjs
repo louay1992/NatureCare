@@ -58,6 +58,8 @@ const shippingReview = process.env.REVIEW_SHIPPING === "1" ? require("./review-s
 const stockReview = process.env.REVIEW_STOCK === "1" ? require("./review-stock.cjs").createStockFixture() : null;
 const paymentReview = process.env.REVIEW_PAYMENT === "1" ? require("./review-payment.cjs").createPaymentFixture() : null;
 const returnsReview = process.env.REVIEW_RETURNS === "1" ? require("./review-returns.cjs").createReturnsFixture() : null;
+// The notification centre after the owner's video audit (6 December 2026): review-notifications.cjs.
+const notificationsReview = process.env.REVIEW_NOTIFICATIONS === "1" ? require("./review-notifications.cjs").createNotificationsFixture() : null;
 const iconsReview = process.env.REVIEW_ICONS === "1" ? require("./review-icons.cjs").createIconsFixture(catalog) : null;
 // The account and preference icons (phase 2 of «متحرّك وتفاعلي»): review-icons-account.cjs.
 const accountIconsReview = process.env.REVIEW_ICONS_ACCOUNT === "1" ? require("./review-icons-account.cjs").createAccountIconsFixture() : null;
@@ -116,6 +118,9 @@ const server = http.createServer((q, r) => {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  // A render error caught by the app's error screen is only logged: kept to explain a failed run.
+  const logged = [];
+  page.on("console", (m) => { if (m.type() === "error") logged.push(m.text().slice(0, 1500)); });
   await page.route("https://img.test/**", (r) => r.fulfill({ body: png, contentType: "image/png" }));
   // Registered later, so it wins for the console logo: the launcher icon file stands in for an occasion logo.
   await page.route("https://img.test/occasion-logo.png", (r) => r.fulfill({ path: path.join(__dirname, "../../assets/marketer-icon.png"), contentType: "image/png" }));
@@ -137,6 +142,7 @@ const server = http.createServer((q, r) => {
     if (stockReview?.route(r, u, j)) return;
     if (paymentReview?.route(r, u, j)) return;
     if (returnsReview?.route(r, u, j)) return;
+    if (notificationsReview && await notificationsReview.route(r, u, j)) return;
     if (placeReview?.route(r, u, j)) return;
     if (rankReview?.route(r, u, j)) return;
     if (iconsProductsReview?.route(r, u, j)) return;
@@ -391,6 +397,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_PAYMENT === "1") {
     await require("./review-payment.cjs").runPaymentReview({ page, shot, out, fixture: paymentReview });
     assert.deepEqual(errors, [], "door delivery and payment journey has no browser runtime errors");
+    return;
+  }
+  if (notificationsReview) {
+    await require("./review-notifications.cjs").runNotificationsReview({ page, shot, out, fixture: notificationsReview });
+    assert.deepEqual(errors, [], "the notification centre journey has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_RETURNS === "1") {
@@ -995,8 +1006,11 @@ const server = http.createServer((q, r) => {
   await shot("10b-notification-center");
   const noticeCard = await page.getByRole("button", { name: /طلب 101.*فتح التفاصيل/ }).boundingBox();
   assert.ok(noticeCard.width >= page.viewportSize().width - 60, "notification cards measure the full surface after the bell transition");
-  await page.getByRole("button", { name: "نقاط", exact: true }).click();
+  // The type is chosen in a sheet from the pinned «النوع» button; the read tabs and the button never scroll away.
+  await page.getByTestId("notice-kind").click();
+  await page.getByTestId("notice-kind-points").click();
   await page.getByRole("button", { name: /نقاط ستنتهي قريباً.*فتح التفاصيل/ }).waitFor();
+  await page.getByRole("button", { name: "النوع: نقاط", exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: /طلب 101.*فتح التفاصيل/ }).count(), 0);
   await page.getByRole("button", { name: "إغلاق مركز الإشعارات", exact: true }).click();
   await page.getByRole("heading", { name: "الإشعارات", exact: true }).waitFor({ state: "hidden" });
@@ -1011,7 +1025,8 @@ const server = http.createServer((q, r) => {
   assert.equal(pointsRead, true, "a points notification opens its real programme and marks only that event read");
   assert.equal(noticeRead, false);
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
-  await page.getByRole("button", { name: "طلبات", exact: true }).click();
+  await page.getByTestId("notice-kind").click();
+  await page.getByTestId("notice-kind-order").click();
   await page.getByRole("button", { name: /طلب 101.*فتح التفاصيل/ }).click();
   await page.getByRole("button", { name: "أكّد الزبون الطلب", exact: true }).click();
   await page.getByRole("button", { name: "أكّد الزبون الطلب", exact: true }).waitFor({ state: "hidden" });
@@ -1341,10 +1356,12 @@ const server = http.createServer((q, r) => {
       page.content().then((html) => fs.writeFileSync(path.join(out, "99-failure.html"), html)),
     ]);
     console.error(problem);
+    if (errors.length) console.error("page errors:", errors);
+    if (logged.length) console.error("console errors:", logged.slice(-5));
     process.exitCode = 1;
   } finally {
     // The context is closed first: a recording (RECORD_MOTION) is written when its context closes.
-    await ctx.close().catch(() => undefined);
+    await ctx.close().catch((e) => console.error("closing the context failed:", e.message));
     await browser.close(); server.close();
   }
 });
