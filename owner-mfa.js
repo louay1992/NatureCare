@@ -16,7 +16,7 @@
   if(unused)void auth?.mfa.unenroll({factorId:unused}).catch(()=>{});
   resolve?.(value);
  }
- async function needVerification(){
+ async function needVerification(onFailure){
   if(!client||!current())return false;
   const api=client,gen=serial;
   try{
@@ -33,7 +33,7 @@
     if(factors.length){choose(factors[0].id);message('أدخل الرمز الحالي من تطبيق المصادقة.');}
     else{enroll.hidden=false;enroll.focus();message('اربط حساب المالك بتطبيق مصادقة لتأكيد العمليات الحساسة.');}
    });
-  }catch(_){if(gen===serial&&current())reportFailure('تعذّر التحقق من المصادقة الإضافية. حدّث اللوحة وحاول مجددًا.');return false;}
+  }catch(_){if(gen===serial&&current())onFailure('تعذّر التحقق من المصادقة الإضافية. حدّث اللوحة وحاول مجددًا.');return false;}
  }
  enroll.onclick=async()=>{
   if(!finish||busy||!current())return;
@@ -74,7 +74,7 @@
  dialog.addEventListener('cancel',event=>{event.preventDefault();if(!busy)complete(false);});
  global.OwnerMfa={
   activate(nextClient,valid,onFailure=defaultFailure){client=nextClient;current=valid;reportFailure=onFailure;},
-  ensure(){if(!pending){const request=needVerification();pending=request;void request.finally(()=>{if(pending===request)pending=null;});}return pending;},
+  ensure(onFailure=reportFailure){if(!pending){const request=needVerification(onFailure);pending=request;void request.finally(()=>{if(pending===request)pending=null;});}return pending;},
   reset(){complete(false);pending=null;current=()=>false;client=null;reportFailure=defaultFailure;},
  };
 })(globalThis);

@@ -1,4 +1,5 @@
-import { orderProfit, type Order } from "../model.ts";
+import { type Order } from "../model.ts";
+import { deliveredProfit } from "./orderHistory.ts";
 import type { ShippingStage } from "./shipping.ts";
 
 export const trackingStatuses = ["new", "assigned", "in_delivery", "no_answer", "closed", "other", "delivered", "cancelled", "returned"] as const;
@@ -46,7 +47,7 @@ export function trackingFromOrders(orders: Order[]): OrderTracking[] {
   return orders.filter((o) => ["in_delivery", "delivered"].includes(o.status)).map((o) => ({
     id: o.id, order_no: o.order_no, status: o.status as TrackingStatus, revision: 0,
     updated_at: o.delivered_at ?? o.status_at ?? o.created_at,
-    started: true, profit: orderProfit(o).profit, profit_recorded: false,
+    started: true, profit: deliveredProfit(o), profit_recorded: false,
   }));
 }
 const shippingTitles: Record<ShippingStage, string> = {

@@ -351,7 +351,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   assert.deepEqual(await hold('c-run'),{held:0,paid:0,released:300000});
   assert.equal(await stop.count(),0,'a closed challenge cannot be stopped again');
   assert.equal(await page.evaluate(()=>!!document.activeElement.closest('article[data-challenge="c-run"]')),true,'focus stays on the challenge');
-  await page.waitForFunction(()=>Number(document.querySelector('[data-kpi="held"] strong').textContent.replace(/\D/g,''))===200000);
+  await page.waitForFunction(()=>Number(document.querySelector('[data-kpi="held"] strong').textContent.replace(/\D/g,''))===200000&&[...document.querySelectorAll('[data-kpi] strong')].every(el=>Number(el.textContent.replace(/\D/g,''))===Number(el.dataset.value)));
   assert.deepEqual([await kpi('paid'),await kpi('released')],[460000,490000]);
   assert.equal(number(await ws.locator('[data-kpi-total]').innerText()),1150000,'decisions move money between the three; the total never changes');
   await shot(page,'14-after-decisions');

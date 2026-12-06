@@ -13,6 +13,7 @@ const errors = {
   forbidden: 'صلاحيات حسابك الحالية لا تتيح الوصول للوكيل.',
   invalid_question: 'راجع السؤال أو اكتب رقم طلب واحد للمتابعة.',
   disabled: 'معاينة الوكيل متوقفة حالياً.',
+  model_pending: 'البحث بالويب بانتظار ربط موديل OpenAI.',
   unavailable: 'تعذّرت قراءة السجل الآن. فيك ترجع تحاول من هون.',
 };
 const withOrderNumbers = text => E(text).replace(/#([0-9]+)/g, '<bdi dir="ltr">#$1</bdi>');
@@ -31,7 +32,8 @@ function panel() {
     <section class="ai-welcome">
       <span class="ai-welcome-icon">${icon('leaf')}</span>
       <h3>شو بدك تراجع اليوم؟</h3>
-      <p>اسأل عن اللي يحتاج تدخلك، أو ابعت رقم طلب لنشوف وين وصل.</p>
+      <p class="ai-welcome-operations">اسأل عن اللي يحتاج تدخلك، أو ابعت رقم طلب لنشوف وين وصل.</p>
+      <p class="ai-welcome-owner" hidden>اسأل عن شغل NatureCare أو اطرح سؤال عام. فيك تطلب تحليل أو أفكار أو مسودة نص.</p>
       <div class="ai-starters">${Object.entries(prompts).map(([key, [label, , glyph]]) =>
         button(label, glyph, `data-ai-prompt="${key}"`)).join('')}</div>
     </section>
@@ -39,7 +41,11 @@ function panel() {
   </div>
   <section id="admin-ai-settings" class="ai-settings" aria-labelledby="ai-settings-title" hidden></section>
   <form class="ai-composer">
-    <div class="ai-context-row"><span class="ai-context" hidden></span><button type="button" class="button text" data-ai="clear" hidden>محادثة جديدة</button></div>
+    <div class="ai-context-row">
+      <button type="button" class="button secondary ai-research" data-ai="research" aria-pressed="false" hidden>${icon('magnifying-glass')}<span>بحث بالويب</span></button>
+      <span class="ai-context" hidden></span>
+      <button type="button" class="button text" data-ai="clear" hidden>محادثة جديدة</button>
+    </div>
     <label class="sr-only" for="console-ai-question">سؤالك للوكيل</label>
     <div class="ai-compose-field">
       <textarea id="console-ai-question" name="question" rows="2" maxlength="400" dir="auto" placeholder="مثلاً، ليش الطلب ⁦#123⁩ واقف؟" aria-describedby="ai-input-hint"></textarea>
@@ -47,6 +53,28 @@ function panel() {
     </div>
     <p id="ai-input-hint">استخدم رقم الطلب وتجنّب كتابة بيانات الزبون.</p>
   </form>`;
+}
+
+function webLink(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
+
+function renderedAnswer(text, citations) {
+  if (!Array.isArray(citations) || !citations.length) return withOrderNumbers(text);
+  const links = citations.flatMap((source, i) => {
+    const url = webLink(source?.url);
+    const at = Number.isSafeInteger(source?.at) && source.at > 0 && source.at <= text.length ? source.at : text.length;
+    return url ? [{ url, at, title: E(source.title || url), index: i + 1 }] : [];
+  }).sort((a, b) => a.at - b.at);
+  let html = '', last = 0;
+  for (const link of links) {
+    html += withOrderNumbers(text.slice(last, link.at)) + ` <a class="ai-citation" href="${E(link.url)}" target="_blank" rel="noopener noreferrer" aria-label="${link.title}" title="${link.title}">[${link.index}]</a>`;
+    last = link.at;
+  }
+  return html + withOrderNumbers(text.slice(last));
 }
 
 function metricsView(metrics) {
@@ -82,16 +110,29 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
   const composer = dialog.querySelector('form'), question = composer.elements.question, send = composer.querySelector('button[type="submit"]');
   const newChat = composer.querySelector('[data-ai="clear"]'), badge = composer.querySelector('.ai-context');
   const welcome = dialog.querySelector('.ai-welcome'), quickOrder = welcome.querySelector('[data-ai-prompt="order"]');
+  const researchButton = composer.querySelector('[data-ai="research"]'), hint = composer.querySelector('#ai-input-hint');
   const controls = dialog.querySelector('#admin-ai-settings');
   const settingsButton = dialog.querySelector('[data-ai="settings"]');
   const settings = createAdminAiSettings({ view: controls, request, allowed: () => allowed() && canManage(),
     back: () => showChat(true) });
   const turnLimit = 12;
   let order = null, activeRead = null, activeTurn = null, reviewing = null, token = 0, turns = [], opener = null;
+  let research = false;
 
   function sync() {
-    settingsButton.hidden = !dialog.open || !canManage();
-    badge.hidden = !order?.number;
+    const owner = dialog.open && canManage();
+    settingsButton.hidden = !owner;
+    researchButton.hidden = !owner;
+    researchButton.disabled = Boolean(activeRead);
+    researchButton.setAttribute('aria-pressed', String(research && owner));
+    welcome.querySelector('.ai-welcome-owner').hidden = !owner;
+    welcome.querySelector('.ai-welcome-operations').hidden = owner;
+    question.maxLength = owner ? 1200 : 400;
+    question.placeholder = owner ? 'مثلاً، حلّل مبيعاتنا هالأسبوع أو اقترح أفكار لحملة' : 'مثلاً، ليش الطلب ⁦#123⁩ واقف؟';
+    const hintText = research && owner ? 'البحث يستخدم سؤالك الحالي ومصادر ويب عامة.' :
+      owner ? 'اسأل عن NatureCare أو عن أي موضوع. تجنّب كتابة بيانات الزبائن.' : 'استخدم رقم الطلب وتجنّب كتابة بيانات الزبون.';
+    if (hint.textContent !== hintText) hint.textContent = hintText;
+    badge.hidden = !order?.number || research;
     badge.innerHTML = order?.number ? withOrderNumbers('الطلب #' + order.number) : '';
     welcome.hidden = turns.length > 0;
     newChat.hidden = !turns.length && !order;
@@ -110,6 +151,7 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
     activeTurn = null;
     reviewing = null;
     order = null;
+    research = false;
     turns = [];
     question.value = '';
     log.replaceChildren();
@@ -147,25 +189,29 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
     if (!response) {
       area.innerHTML = turn.error ? `<p role="alert">${E(turn.error)}</p>${turn.noRetry ? '' :
         button('إعادة المحاولة', 'arrows-clockwise', `data-ai-retry="${id}"`)}` :
-        `<div class="ai-wait" role="status"><span aria-hidden="true"></span>عم براجع السجلات…</div>`;
+        `<div class="ai-wait" role="status"><span aria-hidden="true"></span>${turn.body?.mode === 'research' ? 'عم ابحث بالمصادر…' : 'عم جهّز الجواب…'}</div>`;
       return;
     }
     const actions = turn.links = [];
     const link = (a, primary = false) => {
       if (!a || typeof a.kind !== 'string' || typeof a.label !== 'string') return '';
+      if (a.kind === 'reference') {
+        const url = webLink(a.url);
+        return url ? `<a class="button text" href="${E(url)}" target="_blank" rel="noopener noreferrer">${E(a.label)}</a>` : '';
+      }
       return button(a.label, a.kind.startsWith('ask-') ? 'note-pencil' : 'arrow-left',
         `data-ai-link="${id}:${actions.push(a) - 1}"`, primary ? 'primary' : 'text');
     };
     area.innerHTML = `<div class="ai-answer-head"><h3 dir="auto">${withOrderNumbers(response.title)}</h3>
       ${response.at && date(response.at) !== '—' ? `<small>قراءة ${E(date(response.at))} بتوقيت دمشق</small>` : ''}</div>
-      <p dir="auto">${withOrderNumbers(response.lead)}</p>
+      <p class="ai-answer-text" dir="auto">${renderedAnswer(response.lead, response.citations)}</p>
       ${metricsView(response.metrics)}
       ${response.evidence?.length ? `<ul class="ai-evidence">${response.evidence.map(item =>
         `<li><strong dir="auto">${E(item.title)}</strong><p dir="auto">${E(item.detail)}</p>${link(item.source)}</li>`).join('')}</ul>` : ''}
       ${response.draft ? draftView(response.draft, id) : ''}
       ${response.unavailable?.length ? `<p class="ai-incomplete">تعذّرت قراءة ${E(response.unavailable.join('، '))}.</p>` : ''}
       <div class="ai-actions">${(response.actions || []).map(a => link(a, a.kind.startsWith('review-'))).join('')}
-        ${response.retry ? button('حدّث الموجز', 'arrows-clockwise', `data-ai-retry="${id}"`) : ''}
+        ${response.retry ? button(response.intent === 'brief' ? 'حدّث الموجز' : 'إعادة المحاولة', 'arrows-clockwise', `data-ai-retry="${id}"`) : ''}
       </div>
       <p class="ai-link-status" role="status"></p>`;
   }
@@ -226,6 +272,7 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
     heading.focus({ preventScroll: true });
     sync();
     if (reference) {
+      research = false;
       if (activeTurn) {
         activeRead.abort();
         activeRead = null;
@@ -242,7 +289,15 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
     const text = question.value.trim();
     if (!text || activeRead || !allowed()) return;
     question.value = '';
-    void run({ question: text, ...(order ? { context: order.id } : {}) }, text);
+    if (research && canManage()) {
+      void run({ question: text, mode: 'research' }, text);
+      return;
+    }
+    const history = canManage() ? turns.slice(-2).flatMap(turn => turn.response?.intent === 'general' && turn.body?.question ?
+      [{ question: turn.body.question.slice(0, 400), reply: turn.response.lead.slice(0, 850) }] : []) : [];
+    const previous = canManage() ? turns.at(-1)?.response?.previous : undefined;
+    void run({ question: text, ...(order ? { context: order.id } : {}), ...(history.length ? { history } : {}),
+      ...(previous ? { previous } : {}) }, text);
   });
   question.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229 && matchMedia('(pointer:fine)').matches) {
@@ -265,6 +320,13 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
       return;
     }
     if (target.dataset.ai === 'close') { close(); return; }
+    if (target.dataset.ai === 'research') {
+      if (!allowed() || !canManage() || activeRead) return;
+      research = !research;
+      sync();
+      question.focus();
+      return;
+    }
     if (target.dataset.ai === 'settings') {
       if (!allowed() || !canManage()) return;
       if (controls.hidden) {
@@ -277,6 +339,8 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
     if (target.dataset.ai === 'clear') { clear(); heading.focus(); return; }
     const prompt = target.dataset.aiPrompt;
     if (Object.hasOwn(prompts, prompt)) {
+      research = false;
+      sync();
       if (prompt === 'order' && !order) {
         question.value = 'ليش الطلب #';
         question.focus();

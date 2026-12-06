@@ -322,8 +322,8 @@ do $$ begin
    using(bucket_id='inventory-invoices' and (select public.console_can_access('invoices')))$policy$;
   execute $policy$create policy nc_console_invoice_files_insert on storage.objects for insert to authenticated
    with check(bucket_id='inventory-invoices' and (select public.console_can_access('invoices',true))
-    and (storage.foldername(name))[1]=(select public.current_business_auth_id()::text)
-    and (storage.foldername(name))[2] ~ '^[0-9a-f-]{36}$' and storage.filename(name)='document')$policy$;
+    and split_part(name,'/',1)=(select public.current_business_auth_id()::text)
+    and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/document$')$policy$;
  end if;
 end $$;
 

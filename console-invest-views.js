@@ -21,8 +21,8 @@ export const POSITION_STATES = {held: ['محجوزة حتى التفعيل', 'bl
 export const CAMPAIGN_STATES = {draft: ['مسودة', 'gray'], open: ['الاكتتاب مفتوح', 'blue'], active: ['نشطة', 'green'], closed: ['مقفلة', 'gray'], cancelled: ['ملغاة', 'red']};
 export const BASKET_STATES = {preview: ['معاينة فقط', 'blue'], enabled: ['مفعّلة', 'green'], disabled: ['موقوفة', 'gray']};
 export const ATTRIBUTIONS = {seller: ['بيع مسوّقة', 'green'], company: ['بيع الشركة', 'gray'], review: ['يحتاج مراجعة', 'amber'], personal: ['شراء شخصي', 'blue']};
-export const SALE_STATES = {open: ['الطلب في الطريق', 'blue'], eligible: ['مؤهل للتسوية', 'green'], void: ['ملغى أو مرتجع', 'gray']};
-export const LINK_STATES = {reserved: ['محجوز لطلب في الطريق', 'blue'], eligible: ['بانتظار التسوية', 'amber'], settled: ['مسوّى', 'green'], released: ['أُفرج عنه', 'gray'], disputed: ['مرتجع بعد التسوية: بانتظار قرار', 'red']};
+export const SALE_STATES = {open: ['لم يُحصَّل ثمنه بعد', 'blue'], eligible: ['مؤهل للتسوية', 'green'], void: ['ملغى أو مرتجع', 'gray']};
+export const LINK_STATES = {reserved: ['محجوز لطلب لم يُحصَّل بعد', 'blue'], eligible: ['بانتظار التسوية', 'amber'], settled: ['مسوّى', 'green'], released: ['أُفرج عنه', 'gray'], disputed: ['مرتجع بعد التسوية: بانتظار قرار', 'red']};
 // Why a link was released or suspended (invest_links.reason), and why a sale became void (invest_sale_items.void_reason).
 export const LINK_REASONS = {order_cancelled: 'أُلغي الطلب أو أُرجع قبل التسوية.', written_off: 'شُطب تحصيل شركة الشحن قبل التسوية.', quantity: 'نقصت كمية البند في الطلب.',
   warehouse: 'خرج البيع من مستودع خارج نطاق المشاركة.', returned_after_settlement: 'أُرجع الطلب بعد صرف التسوية.', written_off_after_settlement: 'شُطب تحصيل شركة الشحن بعد صرف التسوية.'};

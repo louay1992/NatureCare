@@ -1,7 +1,4 @@
-import { PREVIEW_ORIGIN } from "./runtime-settings.ts";
-
 export const DEFAULT_BUSINESS_APP_ORIGIN = "https://naturecare-operations.netlify.app";
-const PREVIEW_CONSOLE_ORIGIN = "https://naturecare-preview-console.netlify.app";
 export const BUSINESS_APP_ORIGINS = Object.freeze([
   DEFAULT_BUSINESS_APP_ORIGIN,
   "https://dashboard.nature-care.net",
@@ -27,7 +24,6 @@ export function normalizeAppOrigin(value?: string | null): string {
 export function businessRequestOrigin(requestOrigin?: string | null, configuredOrigin?: string | null): string | null {
   const configured = normalizeAppOrigin(configuredOrigin);
   if (!requestOrigin) return configured;
-  const allowed = BUSINESS_APP_ORIGINS.includes(configured) ? BUSINESS_APP_ORIGINS
-    : configured === PREVIEW_ORIGIN ? [configured, PREVIEW_CONSOLE_ORIGIN] : [configured];
+  const allowed = BUSINESS_APP_ORIGINS.includes(configured) ? BUSINESS_APP_ORIGINS : [configured];
   return allowed.includes(requestOrigin) ? requestOrigin : null;
 }

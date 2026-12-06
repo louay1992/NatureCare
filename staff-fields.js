@@ -62,7 +62,7 @@ export function supervisorTeamFields(team,d) {
   return `<label class="check-field"><input type="checkbox" required name="previous" value="${E(team.supervisor_email)}">نقل إشراف هذا الفريق من ${E(team.supervisor_email)} إلى الحساب الجديد</label>`;
 }
 export function areaFields(province,d) {
-  const rows=d.areas.filter(a=>a.active && a.province_id===province);
+  const rows=d.areas.filter(a=>a.active && a.province_id===province && a.fulfillment_mode!=='shipping');
   return '<legend>مناطق التوصيل</legend>'+(!province?'<p>اختر المحافظة أولاً.</p>':
     (rows.length?'<label class="check-field"><input type="checkbox" data-select-areas>تحديد كل مناطق المحافظة</label>':'<p>لا توجد مناطق فعالة في هذه المحافظة.</p>')+
     rows.map(a=>`<label class="check-field"><input type="checkbox" name="areas" value="${E(a.id)}" data-previous="${E(a.captain_id||'')}">${E(a.name)}${a.captain_id?' · مسندة إلى '+E(d.captains.find(c=>c.id===a.captain_id)?.name||'كابتن آخر'):''}</label>`).join('')+

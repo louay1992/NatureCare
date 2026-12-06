@@ -17,7 +17,7 @@ jobs:
   # (owner's decision, 4 December 2026; scripts/ci/android-gate.cjs). The skipped job counts as passed.
   changes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read

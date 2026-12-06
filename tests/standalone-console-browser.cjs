@@ -15,6 +15,9 @@ window.qaOwner=scenario==='owner';
 window.qaConsoleCalls=[];window.qaInvites=[];
 window.qaPermissions=['console:orders:read','console:catalogue:write'];
 let strong=false;
+window.qaResetMfa=()=>{strong=false;};
+const diagnosticIssue={id:'fixture-issue',app:'console',error_type:'TypeError',operation:'appearance.save',state:'new',occurrences:1};
+const canReadDiagnostics=()=>window.qaOwner?strong:window.qaDiagnosticsGrant===true;
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{},mfa:{
    listFactors:async()=>({data:{totp:[{id:'owner-factor',status:'verified'}]}}),
@@ -44,6 +47,13 @@ window.supabase={createClient:()=>({
    account.role=args.p_mode==='full'?'full':'staff';
    return Promise.resolve({data:{email:args.p_email,mode:args.p_mode,permissions:args.p_permissions},error:null});
   }
+  if(name==='diagnostics_permission')return Promise.resolve({data:canReadDiagnostics()});
+  if(name==='diagnostics_directory'){
+   if(!canReadDiagnostics())return Promise.resolve({error:{message:'يلزم تفويض التشخيص التقني من المالك'}});
+   if(window.qaDiagnosticsError)return Promise.resolve({error:{message:'تعذّر الاتصال بخادم التقارير'}});
+   return Promise.resolve({data:{total:1,rows:[diagnosticIssue],summary:{new:1,critical:0,issues:1,events:1},can_write:window.qaOwner}});
+  }
+  if(name==='diagnostics_details')return Promise.resolve({data:{issue:diagnosticIssue,events:[],history:[]}});
   if(name==='ads_partner_owner_workspace')return Promise.resolve(window.qaOwner?{data:{partners:[],accounts:[]},error:null}:{error:{message:'غير مسموح'}});
   if(name==='ads_partner_owner'){
    if(!strong||!window.qaOwner||args.p_action!=='invite'||!args.p_request_id)throw Error('Unexpected agency invite');
@@ -210,6 +220,20 @@ window.supabase={createClient:()=>({
      await page.locator('.sidebar a[href="/console#staff"]').click();
      await page.getByRole('tab',{name:/كباتن التوصيل/}).waitFor();
      assert.equal(await page.getByRole('tab',{name:/حسابات اللوحة/}).count(),0,'a company administrator does not see owner invitations');
+     await page.locator('.sidebar a[href="/console#diagnostics"]').click();
+     const reports=page.locator('#diagnostics-center');
+     await reports.getByRole('alert').filter({hasText:'تفويض التشخيص التقني'}).waitFor();
+     assert.equal(await reports.locator('.diagnostic-empty,[data-diagnostic-action="verify"]').count(),0);
+     await page.evaluate(()=>{window.qaDiagnosticsGrant=true;});
+     const refreshReports=reports.getByRole('button',{name:'تحديث التقارير'});
+     await refreshReports.click();
+     await reports.getByRole('button',{name:/TypeError/}).click();
+     await reports.locator('.diagnostic-detail').getByRole('heading',{name:'TypeError'}).waitFor();
+     assert.equal(await reports.locator('[data-diagnostic-status]').count(),0,'a delegated reader cannot update status');
+     await page.evaluate(()=>{window.qaDiagnosticsError=true;});
+     await refreshReports.click();
+     await reports.getByRole('alert').filter({hasText:'تعذّر الاتصال بخادم التقارير'}).waitFor();
+     assert.equal(await reports.locator('.diagnostic-empty,.diagnostic-row,[data-diagnostic-status]').count(),0);
    }else if(role==='owner'){
      // Phones with the bottom bar reach every other section through «المزيد».
      await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();
@@ -283,6 +307,19 @@ window.supabase={createClient:()=>({
      await page.getByRole('button',{name:'إنشاء حساب',exact:true}).click();
      await page.locator('#editor [name=role]').waitFor();
      await page.locator('#sheet').getByRole('button',{name:'إغلاق',exact:true}).click();
+     await page.evaluate(()=>window.qaResetMfa());
+     await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();
+     await page.locator('.sidebar a[href="/console#diagnostics"]').click();
+     const reports=page.locator('#diagnostics-center');
+     const verify=reports.getByRole('button',{name:'تحقّق واعرض التقارير'});
+     await verify.waitFor();
+     assert.equal(await reports.locator('.diagnostic-empty,.diagnostic-row').count(),0);
+     assert.ok(!await page.evaluate(()=>window.qaConsoleCalls.includes('diagnostics_directory')));
+     await verify.click();
+     await mfa.getByLabel('رمز المصادقة').fill('123456');
+     await confirm.click();
+     await reports.getByRole('button',{name:/TypeError/}).click();
+     await reports.locator('[data-diagnostic-status]').waitFor();
      await page.evaluate(()=>{window.qaOwner=false;window.dispatchEvent(new Event('focus'));});
      await page.getByRole('alert').filter({hasText:'تغيّرت صلاحيات الحساب'}).waitFor();
    }else if(role==='scoped'){

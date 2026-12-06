@@ -23,7 +23,7 @@ test('console grants take effect through activation, individual sections, update
   await bootstrap(db);
   for(const person of [owner,reader,writer,full,legacy,invite])await seedAccount(db,email(person),id(person));
   await db.query('insert into public.subscription_owners(user_id) values($1)',[id(owner)]);
-  const readGrants=['console:orders:read','console:catalogue:write','console:ad-funding:read','console:peer-stock:read'];
+  const readGrants=['console:orders:read','console:catalogue:write','console:ad-funding:read','console:peer-stock:read','console:coverage:read'];
   const writeGrants=['console:orders:write','console:coverage:write'];
   for(const [person,grants] of [[reader,readGrants],[writer,writeGrants],[full,null],[legacy,['ads_operations']]]) {
    await db.query('insert into public.admins(email,auth_user_id,perms) values($1,$2,$3)',[email(person),id(person),grants]);
@@ -72,6 +72,7 @@ test('console grants take effect through activation, individual sections, update
    await assert.rejects(rpc('console_section_data',"select console_section_data('finance')"),denied);
    await assert.rejects(rpc('commerce_admin_data','select commerce_admin_data()'),/غير مسموح/);
    await assert.rejects(rpc('set_order_note',"select set_order_note($1,'Note')",[id(201)]),/غير مسموح|صلاحية|حساب الإدارة/);
+   await assert.rejects(rpc('order_return_context','select order_return_context($1)',[id(201)]),/حساب الإدارة/);
    assert.equal(await rpc('commerce_save',"select commerce_save('category',$1,$2)",[id(201),{name:'صنف الاختبار'}]),id(201));
    await assert.rejects(rpc('commerce_save',"select commerce_save('province',$1,$2)",[id(202),{name:'محافظة الاختبار'}]),denied);
    assert.equal(await rpc('is_admin','select is_admin()'),false);
@@ -81,10 +82,14 @@ test('console grants take effect through activation, individual sections, update
    assert.equal(ads.can_settings,false);
    assert.equal((await rpc('peer_transfer_page',"select peer_transfer_page('{\"kind\":\"stock\"}',0)")).total,0);
    await assert.rejects(rpc('peer_transfer_page',"select peer_transfer_page('{\"kind\":\"cash\"}',0)"),denied);
+   assert.ok(Array.isArray((await rpc('admin_area_coverage_options','select admin_area_coverage_options()')).areas));
+   await assert.rejects(rpc('admin_save_area_coverage',"select admin_save_area_coverage('[]')"),/غير مسموح/);
    await as(writer);
    await rpc('set_order_note',"select set_order_note($1,'ملاحظة من حساب التعديل')",[id(201)]);
    const detail=await rpc('admin_order_details','select admin_order_details($1)',[id(201)]);
    assert.equal(detail.note,'ملاحظة من حساب التعديل');
+   assert.ok(Array.isArray((await rpc('order_return_context','select order_return_context($1)',[id(201)])).items));
+   await assert.rejects(rpc('admin_save_area_coverage',"select admin_save_area_coverage('[]')"),/اختر مناطق/);
    assert.equal(await rpc('commerce_save',"select commerce_save('province',$1,$2)",[id(202),{name:'محافظة الاختبار'}]),id(202));
    await assert.rejects(rpc('commerce_save',"select commerce_save('category',$1,$2)",[id(203),{name:'صنف آخر'}]),denied);
   });

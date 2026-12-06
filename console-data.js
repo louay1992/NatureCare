@@ -19,6 +19,16 @@ export class ConsoleBackend {
     const [commerce,operations,products,orders,captains,warehouses,balances,payments,notifications,salesResults,priceRequests,earnings]=results;
     return {...blankData(),...commerce,operations,products,orders,priceRequests:priceRequests.data||[],captains,warehouses,balances,salesResults,payments:payments.data||[],notifications:notifications.data||[],earnings:earnings||blankData().earnings};
   }
+  // The captains' balances and the last 100 payments alone, as load() reads them: a captain's sheet rereads them when it
+  // opens, because sections such as «الشحن» refresh only their own data.
+  async captainAccounts(){
+    const [balances,payments]=await Promise.all([
+      this.read('captain_balances','*','captain_id'),
+      this.client.from('captain_payments').select('*').order('created_at',{ascending:false}).limit(100)
+    ]);
+    if(payments.error)throw Error(payments.error.message||'تعذر تحميل الدفعات');
+    return {balances,payments:payments.data||[]};
+  }
   async inventory(warehouse){
     const rows=[];
     for(let start=0;;start+=1000){
@@ -194,6 +204,13 @@ export class ConsoleBackend {
     throw Error('إجراء غير معروف');
   }
   personalReturnContext(order){return this.rpc('personal_return_context',{p_order:order});}
+  orderReturnContext(order){return this.rpc('order_return_context',{p_order:order});}
+  orderReturnPreview(order,items){return this.rpc('order_return_preview',{p_order:order,p_items:items});}
+  async orderReturnSubmit(packet){
+    const r=await this.client.rpc('order_return_submit',packet);
+    if(r.error){const e=Error(r.error.message||'تعذر التحقق من المرتجع');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
+    return r.data;
+  }
   async personalReturnSubmit(packet){
     const r=await this.client.rpc('personal_return_submit',packet);
     if(r.error){const e=Error(r.error.message||'تعذر التحقق من المرتجع');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}

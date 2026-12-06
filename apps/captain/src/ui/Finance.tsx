@@ -34,6 +34,7 @@ import {
 } from "../domain/operations34";
 import type { PeerTransfer } from "../domain/peer-transfers";
 import type { PaymentBreakdown } from "../domain/types";
+import { balanceSplit } from "../domain/carrier-accounts";
 
 type Period = "today" | "week" | "month" | "custom";
 function range(p: Period, custom: { from: string; to: string }, today: string) {
@@ -110,6 +111,7 @@ export function LedgerRow({ r, currency, m, onPress }: { r: CustodyRow; currency
         <Text style={{ fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] }}>بعد {m(r.after)}</Text>
         <View style={{ flex: 1 }} />
         {/* Only the exception carries a badge; every live entry is approved. */}
+        {r.scope === "shipping" && <StatusBadge label="رصيد الشحن" tone="info" icon="truck" />}
         {r.source === "backfill" && <StatusBadge label="مُرحّل" tone="neutral" />}
       </View>
     </Pressable>
@@ -135,7 +137,7 @@ function FeedRow({ r, m, onPress }: { r: CustodyRow; m: (n: number) => string; o
           <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{signed(r.amount, m)}</Text>
         </View>
         <View style={[s.row, { gap: 8 }]}>
-          <Text numberOfLines={1} style={[s.muted, { fontSize: 12, flex: 1 }]}>{clock(r.at)}{ref ? " · " + ref : ""}{r.party ? " · " + r.party : ""}</Text>
+          <Text numberOfLines={1} style={[s.muted, { fontSize: 12, flex: 1 }]}>{clock(r.at)}{r.scope === "shipping" ? " · شحن" : ""}{ref ? " · " + ref : ""}{r.party ? " · " + r.party : ""}</Text>
           {r.source === "backfill" ? <StatusBadge label="مُرحّل" tone="neutral" /> : <Text style={[s.muted, { fontSize: 11, fontVariant: ["tabular-nums"] }]}>الرصيد {m(r.after)}</Text>}
         </View>
       </View>
@@ -722,7 +724,7 @@ const feedKinds: [FeedKind, string][] = [["all", "الكل"], ["collection", "ت
 const investFeedKind: [FeedKind, string] = ["invest", "إيداعات"];
 const FEED_LIMIT = 30;
 
-export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits }: {
+export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits, onShippingAccounts }: {
   captain: string; currency: string; hidden: boolean; refresh?: Refresh; pickupsOpen?: number;
   /** «إيداعات المحفظة»: present only when the captain has that task; `investOpen` is how many wait for him. */
   onInvestDeposits?: () => void; investOpen?: number;
@@ -731,6 +733,8 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   onToggleHidden: () => void; onHub: () => void; onLedger: (q: { from?: string; to?: string; kind?: string | null }) => void;
   onStatement: (kind?: StatementDoc["kind"]) => void; onRound: () => void; onPickups: () => void;
   onPeer?: () => void;
+  /** «الشحن والتسوية»: his accounts with the shipping companies (a captain who runs shipping areas). */
+  onShippingAccounts?: () => void;
 }) {
   const { colors, s } = useTheme();
   const brand = useBrandSource();
@@ -781,6 +785,8 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
     return out;
   }, [log, kind]);
   const truncated = (log?.rows.length || 0) >= FEED_LIMIT;
+  // Two balances (owner, 5 December 2026): delivery orders and shipping orders, each owed to the administration.
+  const split = balanceSplit(o);
   const lastRound = round ? (round.status === "acknowledged" ? "روجعت ✓" : "بانتظار المراجعة") : undefined;
   const actions: QuickActionItem[] = [
     { key: "round", testID: "close-round", label: "إقفال الجولة", accent: true, caption: lastRound, icon: (c) => <Icon name="lock" size={22} color={c} />, onPress: onRound },
@@ -789,6 +795,8 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
     { key: "pickups", testID: "quick-pickups", label: "طلبات القبض", badge: pickupsOpen, icon: (c) => <Icon name="cash" size={22} color={c} />, onPress: onPickups },
     // Cash coming in for a wallet: beside the pickups (cash going out), with its own mark.
     ...(onInvestDeposits ? [{ key: "invest", testID: "quick-invest-deposits", label: "الإيداعات", badge: investOpen, icon: (c: string) => <Icon name="walletin" size={22} color={c} />, onPress: onInvestDeposits }] : []),
+    // His accounts with the shipping companies: only for a captain with a shipping balance (two balances below).
+    ...(onShippingAccounts && split ? [{ key: "shipping", testID: "quick-shipping-accounts", label: "الشحن والتسوية", icon: (c: string) => <Icon name="truck" size={22} color={c} />, onPress: onShippingAccounts }] : []),
     { key: "statement", testID: "shortcut-كشف حساب", label: "كشف حساب", icon: (c) => <Icon name="receipt" size={22} color={c} />, onPress: () => onStatement("all") },
   ];
   const wages = o ? Number(o.wages.delivery) + Number(o.wages.pickup) : 0;
@@ -833,6 +841,30 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                     style={{ color: "#fff", fontSize: amountSize, lineHeight: Math.round(amountSize * 1.4), fontWeight: "700", fontVariant: ["tabular-nums"] }} />
             ) : (
               <View style={{ height: 56, alignItems: "center", justifyContent: "center" }}><KitLogo size={44} mode="wait" label="جارٍ تحميل المركز المالي" /></View>
+            )}
+            {/* A captain who runs shipping areas: the same total as two balances, the shipping one opening its accounts. */}
+            {!!split && (
+              <View testID="custody-scopes" style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+                {([["delivery", "رصيد التوصيل", "home", split.delivery], ["shipping", "رصيد الشحن", "truck", split.shipping]] as const).map(([key, label, icon, value]) => {
+                  const open = key === "shipping" ? onShippingAccounts : undefined;
+                  return (
+                    <Pressable key={key} testID={`custody-scope-${key}`} disabled={!open} onPress={open} accessibilityRole={open ? "button" : "text"}
+                      accessibilityLabel={`${label} ${hidden ? "مخفي" : money(value, currency)}`} accessibilityHint={open ? "يفتح الشحن والتسوية" : undefined}
+                      style={({ pressed }) => [{ flexGrow: 1, flexBasis: 130, minHeight: 64, gap: 2, padding: 10, borderRadius: 16,
+                        backgroundColor: pressed ? "rgba(255,255,255,.24)" : "rgba(255,255,255,.12)", borderWidth: 1, borderColor: "rgba(255,255,255,.16)" }]}>
+                      <View style={[s.row, { gap: 6 }]}>
+                        <Icon name={icon} size={14} color="rgba(255,255,255,.86)" />
+                        <Text numberOfLines={1} style={{ color: "rgba(255,255,255,.86)", fontSize: 12, fontWeight: "700", flex: 1 }}>{label}</Text>
+                        {/* RTL: forward points left. */}
+                        {!!open && <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={14} color="rgba(255,255,255,.7)" /></View>}
+                      </View>
+                      <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: "#fff", fontSize: 17, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
+                        {hidden ? "••••" : money(value, currency)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             )}
             {/* The split is an exception: only when part of the custody is actually held by a pending transfer. */}
             {!!o && Number(o.peer_reserved ?? 0) > 0 && (

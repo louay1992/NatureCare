@@ -1,127 +1,91 @@
-import Constants from "expo-constants";
-import * as WebBrowser from "expo-web-browser";
-import { Platform } from "react-native";
+// The marketer app's calls to the ads-meta-connect Edge Function. Connecting never opens a browser, a custom tab or a
+// web view: Meta's consent opens inside the official Facebook app (metaApp.ts), the app hands the user token to the server
+// once, and only the server verifies it with Meta and keeps the public list of Pages and Instagram accounts it found.
 import { client } from "../api";
 
-export type MetaAsset = { key: string; platform: "facebook" | "instagram"; name: string; pictureUrl?: string };
-export type MetaDiscovery = { attemptId: string; assets: MetaAsset[] };
-type MetaLink = { pageId: string; status: "verified" | "pending" | "awaiting_meta" | "verification" };
-type MetaStatus = { status: "pending" | "ready" | "cancelled" | "expired" | "failed"; assets?: MetaAsset[] };
+export type MetaAsset = {
+  key: string; platform: "facebook" | "instagram"; name: string; pictureUrl?: string;
+  /** On an Instagram account: the key of the Facebook Page it is linked to, when that Page is in the same consent. */
+  pageKey?: string;
+};
+export type MetaAttemptStatus = "pending" | "ready" | "cancelled" | "expired" | "failed";
+export type MetaStatus = { status: MetaAttemptStatus; assets: MetaAsset[]; error?: string };
+export type MetaPageStatus = "verified" | "pending" | "awaiting_meta" | "verification";
+export type MetaLink = { pageId: string; status: MetaPageStatus };
+export type MetaAvailability = { available: boolean; app: boolean };
+export type MetaAppStart = { attemptId: string; appId: string; clientToken: string; permissions: string[] };
 
 const endpoint = "ads-meta-connect";
-const scheme = Constants.expoConfig?.scheme;
-const nativeReturn = (Array.isArray(scheme) ? scheme[0] : scheme || "naturecare-marketer") + "://ads-meta-callback";
-const unavailable = "تعذّر الربط مع Meta. جرّبي مرة ثانية أو أضيفي الصفحة بالرابط.";
+export const metaUnavailable = "تعذّر الربط مع Meta. جرّبي مرة ثانية أو أضيفي الصفحة بالرابط.";
 
-export class MetaConnectCancelled extends Error {}
-
-function checkCancelled(signal?: AbortSignal) {
-  if (signal?.aborted) throw new MetaConnectCancelled();
+/** A refused call, with the function's Arabic message and the rest of its answer (what it still did). */
+export class MetaRefusal extends Error {
+  answer: Record<string, unknown>;
+  constructor(message: string, answer: Record<string, unknown>) {
+    super(message);
+    this.answer = answer;
+  }
 }
 
 async function request<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-  checkCancelled(signal);
-  const { data, error } = await client.functions.invoke<T>(endpoint, { body, signal, timeout: 15_000 });
-  checkCancelled(signal);
-  if (error || !data) throw new Error(unavailable);
+  const { data, error } = await client.functions.invoke<T>(endpoint, { body, signal, timeout: 20_000 });
+  if (error || !data) {
+    // The function answers with an Arabic message the marketer can act on (for example a draft that is gone).
+    const context = (error as { context?: Response } | null)?.context;
+    const answer: unknown = context && typeof context.json === "function" ? await context.clone().json().catch(() => null) : null;
+    const value = answer && typeof answer === "object" && !Array.isArray(answer) ? answer as Record<string, unknown> : {};
+    throw new MetaRefusal(typeof value.error === "string" && value.error ? value.error : metaUnavailable, value);
+  }
   return data;
 }
 
-export async function metaConnectAvailable(): Promise<boolean> {
+export async function metaAvailability(): Promise<MetaAvailability> {
   try {
-    return (await request<{ available: boolean }>({ action: "availability" })).available === true;
+    const reply = await request<{ available?: boolean; app?: boolean }>({ action: "availability" });
+    return { available: reply.available === true, app: reply.available === true && reply.app === true };
   } catch {
-    return false;
+    return { available: false, app: false };
   }
 }
 
-function trustedMetaUrl(value: string) {
-  const url = new URL(value);
-  if (url.origin !== "https://www.facebook.com" || url.username || url.password || !/^\/v\d+\.\d+\/dialog\/oauth$/.test(url.pathname)) {
-    throw new Error(unavailable);
-  }
-  return url.href;
+/** Opens an attempt bound to her and, from the campaign wizard, to her own draft. */
+export async function startAppConnect(draftId: string | null): Promise<MetaAppStart> {
+  const reply = await request<Partial<MetaAppStart>>({ action: "start", surface: "meta_app", ...(draftId ? { draftId } : {}) });
+  if (typeof reply.attemptId !== "string" || typeof reply.appId !== "string" || typeof reply.clientToken !== "string"
+    || !Array.isArray(reply.permissions)) throw new Error(metaUnavailable);
+  return reply as MetaAppStart;
 }
 
-function delay(milliseconds: number, signal?: AbortSignal): Promise<void> {
-  checkCancelled(signal);
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", cancel);
-      resolve();
-    }, milliseconds);
-    function cancel() {
-      clearTimeout(timer);
-      reject(new MetaConnectCancelled());
-    }
-    signal?.addEventListener("abort", cancel, { once: true });
-  });
+/** Hands the Facebook app's answer to the server. A repeated delivery returns the stored result, never a second check. */
+export function finishAppConnect(attemptId: string, answer: { result: "token"; accessToken: string } | { result: "cancelled" }): Promise<MetaStatus> {
+  return request<MetaStatus>({ action: "app_finish", attemptId, ...answer });
 }
 
-async function waitForAssets(attemptId: string, timeout: number, signal?: AbortSignal, popup?: Window): Promise<MetaDiscovery> {
-  const deadline = Date.now() + timeout;
-  let closedWhileFocused = false;
-  while (Date.now() < deadline) {
-    const result = await request<MetaStatus>({ action: "status", attemptId }, signal);
-    if (result.status === "ready" && Array.isArray(result.assets)) return { attemptId, assets: result.assets };
-    if (result.status === "cancelled") throw new MetaConnectCancelled();
-    if (result.status !== "pending") throw new Error(unavailable);
-    // Let the callback finish before treating a closed popup and regained app focus as cancellation.
-    const closed = popup?.closed === true && document.hasFocus();
-    if (closed && closedWhileFocused) throw new MetaConnectCancelled();
-    closedWhileFocused = closed;
-    await delay(Platform.OS === "web" ? 2500 : 1000, signal);
-  }
-  throw new Error("لم تكتمل الموافقة من Meta بعد. أعيدي الربط حين تكونين جاهزة.");
+export async function metaStatus(attemptId: string): Promise<MetaStatus> {
+  return request<MetaStatus>({ action: "status", attemptId });
 }
 
-export async function discoverMetaAssets(signal?: AbortSignal): Promise<MetaDiscovery> {
-  checkCancelled(signal);
-  const web = Platform.OS === "web";
-  // Open the web window during the tap. Meta never needs a reference to this account's app window.
-  const popup = web && typeof window !== "undefined" ? window.open("about:blank", "_blank", "popup,width=560,height=680") : null;
-  if (web && !popup) throw new Error("اسمحي بفتح نافذة Meta من المتصفح ثم أعيدي المحاولة.");
-  let attemptId: string | undefined;
-  let completed = false;
+/** Saves a Page alone, or a Page with the Instagram account linked to it, from one confirmation. */
+export async function linkMetaAssets(attemptId: string, keys: string[]): Promise<{ pages: (MetaLink & { key: string })[]; problem?: string }> {
+  const saved = (pages: unknown): pages is (MetaLink & { key: string })[] => Array.isArray(pages) && pages.every((page) =>
+    page && typeof page === "object" && keys.includes(page.key) && typeof page.pageId === "string" && typeof page.status === "string");
+  let reply: { pages?: unknown };
   try {
-    if (popup) popup.opener = null;
-    const start = await request<{ attemptId: string; authorizationUrl: string }>({ action: "start", surface: web ? "web" : "native" }, signal);
-    if (typeof start.attemptId !== "string") throw new Error(unavailable);
-    attemptId = start.attemptId;
-    const authorizationUrl = trustedMetaUrl(start.authorizationUrl);
-    if (popup) {
-      popup.location.replace(authorizationUrl);
-    } else {
-      const dismiss = () => { try { WebBrowser.dismissAuthSession(); } catch { /* Android can dismiss via the OS. */ } };
-      signal?.addEventListener("abort", dismiss, { once: true });
-      const result = await WebBrowser.openAuthSessionAsync(authorizationUrl, nativeReturn)
-        .finally(() => signal?.removeEventListener("abort", dismiss));
-      checkCancelled(signal);
-      if (result.type !== "success") throw new MetaConnectCancelled();
-      const callback = new URL(result.url);
-      const expected = new URL(nativeReturn);
-      if (callback.protocol !== expected.protocol || callback.host !== expected.host || callback.pathname !== expected.pathname
-        || callback.searchParams.get("attemptId") !== attemptId) {
-        throw new Error(unavailable);
-      }
-    }
-    const discovery = await waitForAssets(attemptId, web ? 240_000 : 12_000, signal, popup ?? undefined);
-    completed = true;
-    return discovery;
-  } finally {
-    popup?.close();
-    if (attemptId && !completed) void cancelMetaDiscovery(attemptId);
+    reply = await request<{ pages?: unknown }>({ action: "connect", attemptId, keys });
+  } catch (problem) {
+    // The Page was saved and its Instagram account was not: the Page stays, with the reason for the account.
+    const pages = problem instanceof MetaRefusal ? problem.answer.pages : undefined;
+    if (saved(pages) && pages.length > 0 && pages.length < keys.length) return { pages, problem: (problem as Error).message };
+    throw problem;
   }
+  if (!saved(reply.pages) || reply.pages.length !== keys.length) throw new Error(metaUnavailable);
+  return { pages: reply.pages };
 }
 
-export function linkMetaAsset(attemptId: string, key: string, signal?: AbortSignal): Promise<MetaLink> {
-  return request({ action: "connect", attemptId, key }, signal);
+export function recheckMetaPage(pageId: string): Promise<MetaLink & { companyVerified?: boolean }> {
+  return request({ action: "recheck", pageId });
 }
 
-export function recheckMetaPage(pageId: string, signal?: AbortSignal): Promise<MetaLink> {
-  return request({ action: "recheck", pageId }, signal);
-}
-
-export async function cancelMetaDiscovery(attemptId: string): Promise<void> {
+export async function cancelMetaAttempt(attemptId: string): Promise<void> {
   await request({ action: "cancel", attemptId }).catch(() => undefined);
 }

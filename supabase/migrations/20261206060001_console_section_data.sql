@@ -82,7 +82,7 @@ declare section text := case p_kind
  end;
 begin
  if not naturecare_private.console_full_admin() and not public.console_can_access(section,true) then
-  raise sqlstate 'PT403' using message = 'يتطلب هذا الإجراء صلاحية التعديل في القسم';
+  raise sqlstate 'PT403' using message = 'غير مسموح بتعديل هذا القسم دون الصلاحية المطلوبة';
  end if;
  if p_kind='area' then return public.save_delivery_area(p_id,p_data); end if;
  return naturecare_private.commerce_save(p_kind,p_id,p_data);
@@ -94,7 +94,7 @@ create function public.invest_admin_settings(p_settings jsonb default null) retu
 language plpgsql security definer set search_path='' as $$
 begin
  if not public.console_can_access('investments',p_settings is not null) then
-  raise sqlstate 'PT403' using message = 'يتطلب هذا الإجراء صلاحية الاستثمار';
+  raise sqlstate 'PT403' using message = 'غير مسموح بالوصول إلى إعدادات الاستثمار دون الصلاحية المطلوبة';
  end if;
  return naturecare_private.invest_admin_settings(p_settings);
 end $$;

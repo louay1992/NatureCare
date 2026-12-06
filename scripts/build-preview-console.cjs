@@ -14,11 +14,14 @@ fs.rmSync(output,{recursive:true,force:true});
 fs.mkdirSync(output,{recursive:true});
 const dist=path.join(root,'dist');
 // Only what the console loads: no captain or owner pages, no APK feed.
-const keep=name=>/^(console|vendor|icons|\.well-known)/.test(name)||/^(manifest-console\.json|app-config|account-setup|owner-mfa|auth-session|diagnostics-|diagnostics\.html|mobile-number|staff-|subscription-|admin-subscription|app-refresh|notification-center|push-|native-push|offline-data|mobile)/.test(name);
+const keep=name=>/^(console|vendor|icons|\.well-known)/.test(name)||/^(manifest-console\.json|app-config|account-setup|auth-session|owner-mfa\.js$|diagnostics-|diagnostics\.html|mobile-number|staff-|subscription-|admin-subscription|app-refresh|notification-center|push-|native-push|offline-data|mobile)/.test(name);
 for(const name of fs.readdirSync(dist))if(keep(name))fs.cpSync(path.join(dist,name),path.join(output,name),{recursive:true});
 fs.writeFileSync(path.join(output,'app-config.js'),'var DELIVERY_CONFIG = Object.freeze('+JSON.stringify(config)+');\n');
 const banner='<meta name="robots" content="noindex,nofollow"><style>body{border-top:6px solid #b7791f}body::before{content:"معاينة · بيانات اختبار فقط";position:fixed;z-index:9999;top:6px;inset-inline-start:12px;background:#b7791f;color:#fff;font:600 12px/1.8 system-ui;padding:0 10px;border-radius:0 0 8px 8px;pointer-events:none}</style></head>';
 const page=fs.readFileSync(path.join(output,'console.html'),'utf8').replace('<title>NatureCare · مركز الإدارة</title>','<title>NatureCare · معاينة الإدارة</title>').replace('</head>',banner);
+for (const [, asset] of page.matchAll(/<script\b[^>]*\bsrc="\/([^"]+)"/g)) {
+  if (!fs.existsSync(path.join(output, asset))) throw Error('Missing console preview script: ' + asset);
+}
 fs.writeFileSync(path.join(output,'console.html'),page);
 fs.writeFileSync(path.join(output,'index.html'),page);
 // The home-screen app of the preview must not pass for the real console once installed.
