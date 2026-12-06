@@ -3,8 +3,9 @@
 // (scripts/ci/check-gate.cjs) skips a check when no file in its filter changed, so a file the check reads but the filter
 // leaves out would be skipped. This scan starts from every tracked file the filter includes and every file the workflow
 // names (globs included), follows imports, requires, workspace packages (@naturecare/…), the package scripts it runs
-// (`npm run …`, `npm test`), relative paths written in strings and strings that name a tracked file from the root (a
-// build script's list of files to copy), and returns the tracked files it reaches outside the filter. It is a static scan: a path built at run time is not seen, so a check
+// (`npm run …`, `npm test`), relative paths written in strings, paths built in template literals (`icon-${id}.png`)
+// and strings that name a tracked file from the root (a build script's list of files to copy), and returns the tracked
+// files it reaches outside the filter. It is a static scan: a path computed at run time in any other way is not seen, so a check
 // that reads such a file lists it in its filter by hand.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -134,6 +135,16 @@ function missingReads(root, workflow) {
     }
     // Relative paths written in any string: '../../config/x.json', "../gradle/shared.gradle".
     for (const m of source.matchAll(/['"`](\.{1,2}\/[^'"`\s$]+)['"`]/g)) reach(resolve(dir, m[1]) || resolve('', m[1]));
+    // A path built in a template literal, `../../../console-assets/captain-icon-${id}.png`: every tracked file its fixed
+    // parts match, from the file's folder when it starts with a dot, else from the root. It needs a folder before its
+    // first placeholder, so `${a}/${b}` names nothing.
+    for (const m of source.matchAll(/`([A-Za-z0-9_.\/-]*\$\{[^`\n]*)`/g)) {
+      const glob = m[1].replace(/\$\{[^}]*\}/g, '*');
+      if (!/^[A-Za-z0-9_.\/*-]+$/.test(glob) || !/^[^*]*\/[^/]*\*/.test(glob)) continue;
+      const pattern = path.posix.normalize(glob.startsWith('.') ? path.posix.join(dir, glob) : glob);
+      if (pattern.startsWith('..')) continue;
+      try { for (const tracked of files) if (matches(pattern, tracked)) reach(tracked); } catch { /* a pattern it cannot read */ }
+    }
     // A string that is exactly a tracked file's path from the root: 'vendor/supabase.js', 'console-app.js'.
     for (const m of source.matchAll(/['"`]([A-Za-z0-9_][A-Za-z0-9_.\/-]*\.[A-Za-z0-9]+)['"`]/g)) if (files.has(m[1])) reach(m[1]);
     // Python: import helper, from helper import x (a module beside the file).

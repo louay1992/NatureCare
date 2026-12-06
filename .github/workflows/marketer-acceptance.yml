@@ -34,7 +34,7 @@ on:
       - 'apps/captain/plugins/**'
       - 'apps/captain/assets/**'
       - 'index.html'
-      - 'console-assets/marketer-icon-default.png'
+      - 'console-assets/marketer-icon-*.png'
       - 'app-config.js'
   # Nightly on main: keeps this journey's Gradle cache warm for every pull request (GitHub drops a cache unused
   # for 7 days) and checks main itself. Not after each merge: a running check holds back the OTA publish (HTTP 409).

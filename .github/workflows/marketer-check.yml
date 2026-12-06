@@ -25,7 +25,7 @@ on:
       - 'tests/goals-fixture.cjs'
       - 'supabase/migrations/20261203020000_club_tier_push.sql'
       - 'index.html'
-      - 'console-assets/marketer-icon-default.png'
+      - 'console-assets/marketer-icon-*.png'
 permissions:
   contents: read
 concurrency:

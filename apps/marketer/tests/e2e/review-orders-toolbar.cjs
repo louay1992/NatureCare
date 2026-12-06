@@ -19,8 +19,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-// Days before today (offset 0 is yesterday), so «آخر 7 أيام» finds the same seven orders whatever day the review runs.
-const today = new Date();
+// Days before today in Damascus (offset 0 is yesterday), so «آخر 7 أيام» finds the same seven orders whatever day and
+// hour the review runs. The app counts Damascus calendar days, a day ahead of UTC's from 21:00 to midnight UTC: a UTC
+// "today" moved the seven days back by one in those hours and the preset found five orders.
+const today = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Damascus" }).format(new Date()) + "T12:00:00Z");
 const day = (offset, hour = 11) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 1 - offset, hour, 0, 0)).toISOString();
 
 /** Twelve orders shaped like the owner's own list: most delivered, a few cancelled or returned, one waiting on a call back

@@ -9,6 +9,15 @@ test('console insights: pickup filters, home trends and low-stock transfer draft
  const admin='insights-admin@test',member='insights-member@test',stranger='insights-other@test';
  const as=async email=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claims',$1,false)",[claims(email)]);};
  const one=async(q,a)=>Object.values((await db.query(q,a)).rows[0])[0];
+ // Yesterday's Damascus midnight: the start of the "yesterday up to this time" window at any time of day.
+ const yesterdayStart="(((now() at time zone 'Asia/Damascus')::date-1)::timestamp at time zone 'Asia/Damascus')";
+ // PGlite takes the time from Date.now, so a step can run at a chosen Damascus time of day on today's date.
+ const atDamascus=async(clock,step)=>{
+  const target=Number(await one(`select extract(epoch from ((now() at time zone 'Asia/Damascus')::date+$1::time) at time zone 'Asia/Damascus')*1000`,[clock]));
+  const real=Date.now,shift=target-real();
+  Date.now=()=>real()+shift;
+  try{return await step();}finally{Date.now=real;}
+ };
  try{
   await bootstrap(db);
   for(const email of [admin,member,stranger])await seedAccount(db,email);
@@ -81,8 +90,8 @@ test('console insights: pickup filters, home trends and low-stock transfer draft
     ('${o(1)}','د','0933000004','assigned',now(),null),('${o(2)}','ه','0933000005','in_delivery',now()-interval '1 hour',null),
     ('${o(3)}','و','0933000006','other',now()-interval '3 days',null),('${o(4)}','ز','0933000007','no_answer',now()-interval '4 days',null),
     ('${o(5)}','ح','0933000008','cancelled',now()-interval '5 days',null),('${o(6)}','ط','0933000009','returned',now()-interval '6 days',null),
-    ('${o(7)}','ي','0933000010','new',now()-interval '1 day 1 minute',null),('${o(8)}','ك','0933000011','new',now()-interval '23 hours',null),
-    ('${o(9)}','ل','0933000012','delivered',now()-interval '3 days',now()-interval '1 day 1 minute'),
+    ('${o(7)}','ي','0933000010','new',${yesterdayStart},null),('${o(8)}','ك','0933000011','new',now()-interval '23 hours',null),
+    ('${o(9)}','ل','0933000012','delivered',now()-interval '3 days',${yesterdayStart}),
     ('${o(10)}','م','0933000013','delivered',now()-interval '3 days',now()-interval '23 hours'),('${o(11)}','ن','0933000014','closed',now()-interval '2 days',null);
     insert into naturecare_private.order_followups(order_id,captain_id,kind,status,due_at,deliver_from,deliver_to) values
      ('${o(2)}','${id(2)}','postpone','open',now(),now()+interval '1 day',now()+interval '2 days'),
@@ -90,7 +99,7 @@ test('console insights: pickup filters, home trends and low-stock transfer draft
      ('${o(1)}','${id(2)}','postpone','done',now(),now()+interval '1 day',now()+interval '2 days'),
      ('${o(5)}','${id(2)}','postpone','open',now(),now()+interval '1 day',now()+interval '2 days'),
      ('${o(7)}','${id(2)}','call','open',now(),null,null);
-    insert into captain_payments(captain_id,amount,kind,created_at) values('${id(2)}',15000,'payment',now()-interval '1 day 1 minute'),('${id(2)}',7000,'payment',now()-interval '23 hours');`);
+    insert into captain_payments(captain_id,amount,kind,created_at) values('${id(2)}',15000,'payment',${yesterdayStart}),('${id(2)}',7000,'payment',now()-interval '23 hours');`);
    await as(admin);
    const trend=await one('select admin_home_trends(14)');
    assert.deepEqual(trend.split,{delivered:3,moving:5,postponed:2,ended:3},'orders created in the period, by where each stands now; a closed follow-up or a call is not a postponement');
@@ -100,6 +109,27 @@ test('console insights: pickup filters, home trends and low-stock transfer draft
     assert.equal(Number(list.total),trend.split[part],part+': the bar and the orders list it opens agree');
    }
    assert.deepEqual(trend.yesterday,{created:1,delivered:2,collected:15000},'yesterday up to this hour, not the whole day');
+  });
+
+  await t.test('yesterday is cut at this time of day whatever the hour, just after midnight included',async()=>{
+   // At each time, rows at the window's edges are added and the figures must move by the rows inside it only.
+   const figures=async()=>{await as(admin);return (await one('select admin_home_trends(14)')).yesterday;};
+   let n=800;
+   for(const clock of ['00:00:20','12:00:00','23:59:40'])await atDamascus(clock,async()=>{
+    const before=await figures();
+    const inside=[yesterdayStart,`${yesterdayStart}+(now()-interval '1 day'-${yesterdayStart})/2`,"now()-interval '1 day'"];
+    // A minute after this time yesterday: still outside when the query comes a few seconds later on a slow machine.
+    const outside=[`${yesterdayStart}-interval '1 second'`,"now()-interval '1 day'+interval '1 minute'"];
+    const order=at=>`('${id(n)}','ع','09330009${String(n++).slice(-2)}','delivered',${at},${at})`;
+    // Each payment has its own amount: the same captain paying the same amount twice within seconds is refused.
+    const paid=(at,amount)=>`('${id(2)}',${amount},'payment',${at})`,amounts=inside.map((_,i)=>1000*n+i);
+    await db.exec('reset role');
+    await db.exec(`insert into orders(id,customer_name,customer_phone,status,created_at,delivered_at) values ${[...inside,...outside].map(order).join(',')};
+     insert into captain_payments(captain_id,amount,kind,created_at) values ${[...inside.map((at,i)=>paid(at,amounts[i])),...outside.map((at,i)=>paid(at,500000+n+i))].join(',')};`);
+    const after=await figures();
+    assert.deepEqual([after.created-before.created,after.delivered-before.delivered,Number(after.collected)-Number(before.collected)],[3,3,amounts.reduce((a,b)=>a+b)],
+     clock+' in Damascus: from yesterday\'s midnight up to this time yesterday, nothing before or after');
+   });
   });
 
   await t.test('low-stock draft lists the warehouse products at or under the threshold with a restoring quantity',async()=>{

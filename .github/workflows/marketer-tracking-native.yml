@@ -18,7 +18,7 @@ on:
       - '.github/workflows/marketer-apk.yml'
       - '.github/workflows/marketer-preview.yml'
       - 'index.html'
-      - 'console-assets/marketer-icon-default.png'
+      - 'console-assets/marketer-icon-*.png'
 permissions:
   contents: read
 concurrency:

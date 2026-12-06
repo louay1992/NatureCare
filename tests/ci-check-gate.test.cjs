@@ -279,17 +279,20 @@ const gated={
   'marketer-acceptance':['apk','http','acceptance'],
   'marketer-apk':['marketer'],
   'marketer-tracking-native':['native'],
-  'captain-native':['preview','production-candidate'],
+  'captain-native':['preview','production-candidate','web-fixtures'],
   'captain-transfer-acceptance':['apk','android'],
+  'captain-peer-validation':['database','captain'],
 };
 const ungated={
   'notifications':'required on every pull request, documentation included',
   'commerce-validation':'required on every pull request, documentation included',
   'marketer-preview':'the preview contract is short and guards the OTA channel; publishing is a manual dispatch',
-  // These build and check the whole site and console (npm run check, npm run build) and drive them in a browser, so
-  // the whole web root is what they read. Short (about 1 and 5 minutes), they keep running whenever GitHub starts them.
-  'app-diagnostics':'reads the whole web root through npm run check and npm run build; about a minute',
-  'captain-peer-validation':'reads the whole web root through npm run check and npm run build; about five minutes',
+  // Its browser test drives the built site (npm run build reads the whole web root) and the rest is one test of a few
+  // seconds, less than the gate's own job: about a minute in all, it runs whenever GitHub starts it.
+  'app-diagnostics':'its browser test runs on the built site, which reads the whole web root; the rest takes seconds',
+  // The browser half of the peer operations check (its database and captain halves sit behind the gate in
+  // captain-peer-validation): it builds and checks the whole site and console and drives them with both captains.
+  'captain-peer-browser':'builds and checks the whole site and console (npm run check, npm run build) and drives them in a browser, so it reads the whole web root',
 };
 
 function jobBlock(yml,job) {
@@ -331,16 +334,29 @@ test('each gated workflow runs the gate against itself, and each long job waits 
   assert.ok(!fs.existsSync(path.join(root,'scripts/ci/android-gate.cjs')),'one gate for every check');
 });
 
+test('every job of a gated workflow waits on the gate', () => {
+  // A job left out would run on every push whatever changed, and its reads would not be held to the filter's test.
+  for (const name of Object.keys(gated)) {
+    const yml=read(`.github/workflows/${name}.yml`);
+    const jobs=[...yml.split(/\njobs:\n/)[1].matchAll(/^  ([A-Za-z0-9_-]+):/gm)].map((m)=>m[1]);
+    assert.deepEqual(jobs.filter((job)=>job!=='changes').sort(),[...gated[name]].sort(),name);
+  }
+});
+
 // The gate is only as safe as the filters: a file a check reads but its filter leaves out would be skipped. The scan
 // starts from every tracked file in the filter and every file the workflow names, follows imports, requires, workspace
-// packages (@naturecare/…), the package scripts the workflow runs, globs, relative paths in strings and strings that
-// name a tracked file from the root (a build script's list of files to copy), and lists what it reaches outside the filter.
+// packages (@naturecare/…), the package scripts the workflow runs, globs, relative paths in strings, paths built in
+// template literals (`console-assets/captain-icon-${id}.png`) and strings that name a tracked file from the root (a build
+// script's list of files to copy), and lists what it reaches outside the filter.
 test('the reads scan follows names, imports, requires, workspace packages and relative paths out of the filter', () => {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nc-check-reads-'));
   try {
     const files={
       '.github/workflows/w.yml':"on:\n  pull_request:\n    paths: ['app/**', '!**/*.md']\njobs:\n  t:\n    defaults:\n      run:\n        working-directory: app\n    steps:\n      - run: node ../tools/run.cjs && python3 tests/check.py && npm run check && node ../lib/*.cjs\n",
       'app/main.ts':"import x from '../lib/x';\nimport { Card } from '@naturecare/kit';\nexport default x;\n",
+      // A path built in a template literal names every tracked file its fixed parts match.
+      'app/icons.ts':"const icon=(id)=>`../assets/icon-${id}.png`;\nconst root=(id)=>`vendor/v-${id}.js`;\nconst any=(a,b)=>`${a}/${b}`;\n",
+      'assets/icon-a.png':'\n','assets/icon-b.png':'\n','vendor/v-x.js':'\n',
       'app/build.gradle':"apply from: '../gradle/shared.gradle'\n",
       'app/README.md':"See ../notes/ignored.ts\n",
       'app/tests/check.py':"open('../../config/c.toml')\nimport helper\n",
@@ -361,7 +377,7 @@ test('the reads scan follows names, imports, requires, workspace packages and re
     for (const [name,text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir,name)),{recursive:true}); fs.writeFileSync(path.join(dir,name),text); }
     git(dir,'init','-q'); git(dir,'add','.');
     assert.deepEqual(reads.missingReads(dir,'.github/workflows/w.yml'),
-      ['config/c.json','config/c.toml','gradle/shared.gradle','lib/x.ts','lib/y.cjs','packages/kit/package.json','scripts/check.cjs','scripts/inner.cjs','tools/helper.cjs','tools/run.cjs','vendor/lib.js']);
+      ['assets/icon-a.png','assets/icon-b.png','config/c.json','config/c.toml','gradle/shared.gradle','lib/x.ts','lib/y.cjs','packages/kit/package.json','scripts/check.cjs','scripts/inner.cjs','tools/helper.cjs','tools/run.cjs','vendor/lib.js','vendor/v-x.js']);
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
 

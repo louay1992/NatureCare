@@ -2,14 +2,55 @@ name: Captain peer operations acceptance
 on:
   pull_request:
     branches: [main]
-    paths: ['apps/captain/**', 'supabase/migrations/**', 'console-peer-*.js', 'console-app.js', 'console-home.js', 'console-model.js', 'console-views.js', 'console.css', 'scripts/backup/operations.py', 'scripts/build-web.cjs', 'tests/*peer*', '.github/workflows/captain-peer-validation.yml', 'packages/naturecare-ui/**']
+    # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
+    # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out. Its browser half,
+    # which reads the whole web root, is captain-peer-browser.yml.
+    paths:
+      - 'apps/captain/**'
+      - 'supabase/migrations/**'
+      - 'tests/captain-peer-*'
+      - '.github/workflows/captain-peer-validation.yml'
+      - 'packages/naturecare-ui/**'
+      - 'tests/database-fixture.cjs'
+      - 'app-config.js'
+      - 'config/shared-preview.public.json'
+      - 'scripts/shared-preview-config.cjs'
+      - 'diagnostics-core.*'
+      - 'supabase/functions/_shared/diagnostics-core.js'
+      - 'packages/diagnostics-native/**'
+      - 'index.html'
+      - 'console-assets/captain-icon-*.png'
 permissions:
   contents: read
 concurrency:
   group: captain-peer-${{ github.ref }}
   cancel-in-progress: true
+# Split checks (owner's decision, 6 December 2026): the database transactions and the captain app's own checks run as two
+# jobs in parallel, so «Re-run failed jobs» repeats only the part that failed; the browser half is captain-peer-browser.yml.
 jobs:
-  verify:
+  # A push that changes none of the files this check reads (its paths filter above, plus the CI files) since it last
+  # passed on the pull request does not run it again (owner's decisions, 4 and 6 December 2026; scripts/ci/check-gate.cjs).
+  # The skipped jobs count as passed.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/check-gate.cjs .github/workflows/captain-peer-validation.yml
+  # The peer transfer transactions on the real migration chain, and two simultaneous transactions on a real Postgres.
+  database:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
@@ -28,35 +69,29 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
-      - run: npm run check && npm run build
       - run: node --test --test-concurrency=1 tests/captain-peer-*.test.cjs
       - name: Verify independent simultaneous transactions
         env:
           PG_TEST_URL: postgres://postgres:disposable-peer-test@localhost:5432/peer_acceptance
         run: node tests/captain-peer-concurrency.cjs
+  # The captain app's types, lint and unit tests.
+  captain:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/captain/package-lock.json
+      - run: npm ci --ignore-scripts
       - run: npm ci --ignore-scripts
         working-directory: apps/captain
       - run: npm run typecheck && npm run lint && npm test
         working-directory: apps/captain
-      - name: Export the original screen against a loopback acceptance API
-        working-directory: apps/captain
-        env:
-          CAPTAIN_PREVIEW: '1'
-          EXPO_PUBLIC_PEER_REVIEW: '1'
-          EXPO_PUBLIC_ACCEPTANCE_LOCAL: '1'
-          CAPTAIN_ACCEPTANCE_API_URL: http://127.0.0.1:8787
-          EXPO_NO_TELEMETRY: '1'
-        run: ./node_modules/.bin/expo export --clear --platform web --output-dir dist/peer-web
-      - run: npx playwright install --with-deps chromium
-      - name: Exercise both captains and the console
-        run: |
-          node tests/captain-peer-ui-browser.cjs
-          node tests/console-peer-transfers-browser.cjs
-          node tests/console-peer-collaboration-browser.cjs
-          node tests/console-peer-home-browser.cjs
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: NatureCare-Peer-Operations-Acceptance
-          path: apps/captain/test-results/peer-quality/
-          retention-days: 30
