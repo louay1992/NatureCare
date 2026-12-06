@@ -758,9 +758,8 @@ def _():
     return {"password_login_with_installed_widget": True}
 
 
-@step("sign in as the prepared marketer for the independent pricing and pickup checks")
-def _():
-    # Start the financial checks from a clean local session even if registration or checkout failed.
+def sign_in_prepared():
+    # A clean local session even if registration or checkout failed.
     assert "Success" in sh("pm clear " + PKG)
     launch()
     find("تسجيل الدخول", timeout=30)
@@ -772,114 +771,12 @@ def _():
     action = next(n for n in nodes(dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and on_screen(n))
     adb("shell", "input tap %d %d" % center(action))
     find("منتجات بانتظار تسعيرك", timeout=60)
+
+
+@step("sign in as the prepared marketer for the independent pricing and pickup checks")
+def _():
+    sign_in_prepared()
     return {"prepared_account": True}
-
-
-@step("captain pricing request: approve on Android and open the revised order")
-def _():
-    tap("الرئيسية", exact=True)
-    scroll_to("مراجعة المنتجات المضافة")
-    tap("مراجعة المنتجات المضافة", exact=True)
-    scroll_to("ربحك لكل قطعة")
-    type_into("ربحك لكل قطعة (ل.س)", "2")
-    hide_keyboard()
-    scroll_to("اعتماد الربح والإضافات")
-    tap("اعتماد الربح والإضافات", exact=True)
-    find("اعتُمدت الإضافات")
-    shot("17-pricing-approved")
-    assert psql("select status from naturecare_private.order_edit_requests where id='%s'" % fx["pricing"]) == "approved"
-    tap("رجوع إلى الطلب", exact=True)
-    scroll_to("مراحل الطلب")
-    return {"approved": True}
-
-
-@step("Android pickup: select area, review net, and show the receipt after captain delivery")
-def _():
-    if visible("تسعير إضافات طلب", timeout=2):
-        tap("إغلاق", exact=True)
-    tap("حسابي", exact=True)
-    scroll_to("طلبات القبض")
-    tap("طلبات القبض", exact=True)
-    scroll_to("إنشاء طلب قبض")
-    tap("إنشاء طلب قبض", exact=True)
-    recipient_name = (find_input("اسم المستلم").get("text") or "").strip()
-    assert recipient_name, "the saved account name must prefill the recipient"
-    scroll_to("اختاري المحافظة")
-    # Android appends the current value to the button's accessibility label.
-    tap("اختاري المحافظة")
-    tap("دمشق", exact=True)
-    tap("المزة", exact=True)
-    wait_gone("أين تستلمين المبلغ؟")
-    scroll_to("استخدام رقم بديل")
-    tap("استخدام رقم بديل", exact=True)
-    type_into("رقم التواصل", "0933123456")
-    phone_keyboard = focused_above_ime("رقم التواصل")
-    shot("18a-pickup-phone-keyboard")
-    tap("إخفاء لوحة المفاتيح", exact=True)
-    wait_keyboard_hidden()
-    scroll_to("متابعة إلى المبلغ")
-    tap("متابعة إلى المبلغ", exact=True)
-    type_into("المبلغ بالليرة السورية", "25")
-    amount_keyboard = focused_above_ime("المبلغ بالليرة السورية")
-    # While typing, the strip under the title bar is the pump meter: what stays available after the request (rolling)
-    # and the net beside it. The expanded meter folds away, and the field sits under the strip, above the IME.
-    typing = dump()
-    strip = next((n for n in nodes(typing) if (n.get("content-desc") or "").startswith("المتاح بعد الطلب")
-                  and "الصافي" in (n.get("content-desc") or "") and on_screen(n)), None)
-    assert strip is not None, "the strip leads with «المتاح بعد الطلب» and the net while the keyboard is open"
-    strip_box = list(map(int, re.findall(r"\d+", strip.get("bounds"))))
-    assert strip_box[3] <= amount_keyboard["top"], ("the field is not under the strip", strip_box, amount_keyboard)
-    assert not any((n.get("content-desc") or "").startswith("المتاح بعد الطلب") and n is not strip
-                   and "الصافي" not in (n.get("content-desc") or "") and on_screen(n) for n in nodes(typing)), \
-        "the expanded meter folds away while typing (the strip takes its place)"
-    amount_keyboard.update(strip=strip_box)
-    scroll_above_ime("صافي ما تستلمينه", amount_keyboard["keyboard_top"])
-    assert keyboard_shown(), "The summary must be reachable while the keyboard remains open"
-    shot("18a-pickup-amount-keyboard")
-    tap("إخفاء لوحة المفاتيح", exact=True)
-    wait_keyboard_hidden()
-    scroll_to("صافي ما تستلمينه")
-    find("المتاح بعد الطلب")
-    shot("18-pickup-net")
-    # The composer has a separate confirmation step (delivery, amount, confirmation).
-    scroll_to("مراجعة وتأكيد")
-    tap("مراجعة وتأكيد", exact=True)
-    find("صافي ما تستلمينه")
-    find("المتاح بعد الطلب")
-    assert not visible("تأكيد بالضغط", timeout=2), "the tap alternative under the slide is gone"
-    # The slide is the one send control (TalkBack activates it with a double tap): drag its thumb from the start
-    # (right) end into the dock.
-    slide = find("إرسال طلب القبض", exact=True)
-    left, top, right, bottom = map(int, re.findall(r"\d+", slide.get("bounds")))
-    half, middle = (bottom - top) // 2, (top + bottom) // 2
-    adb("shell", f"input swipe {right - half} {middle} {left + half} {middle} 700")
-    find("تم إرسال طلب القبض", exact=True)
-    find("تفاصيل طلب القبض", exact=True)
-    shot("18b-pickup-confirmed")
-    request, number, amount, fee, net = psql(
-        "select id,request_no,amount::int,fee::int,(amount-fee)::int from naturecare_private.withdrawals "
-        "where user_id='%s' order by requested_at desc limit 1" % fx["deviceUser"]
-    ).split("|")
-    assert [amount, fee, net] == ["25", "5", "20"], [amount, fee, net]
-    recipient = psql("select recipient_name||'|'||recipient_phone from naturecare_private.withdrawals where id='%s'" % request)
-    assert recipient == recipient_name + "|0933123456", recipient
-    captain = login("0955000001@captain.local", fx["password"])
-    api("/rest/v1/rpc/captain_withdrawal_stage", {"p_id": request, "p_stage": "in_progress", "p_note": None}, captain)
-    receipt = api("/rest/v1/rpc/captain_deliver_withdrawal", {"p_id": request, "p_expected_net": 20}, captain)
-    assert receipt["custody_before"] - receipt["custody_after"] == 25, receipt
-    scroll_to("عرض طلبات القبض")
-    tap("عرض طلبات القبض", exact=True)
-    tap("رجوع", exact=True)
-    scroll_to("طلبات القبض")
-    tap("طلبات القبض", exact=True)
-    row = "طلب قبض، طلب قبض " + number
-    scroll_to(row)
-    tap(row, exact=True)
-    find("إيصال طلب القبض رقم " + number)
-    scroll_to("صافي الاستلام")
-    find("صافي الاستلام")
-    shot("19-pickup-receipt")
-    return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25, "phone_keyboard": phone_keyboard, "amount_keyboard": amount_keyboard}
 
 
 def box(n):
@@ -1014,7 +911,9 @@ def _():
     psql("insert into naturecare_private.marketer_point_lots(order_id,member_id,earned,remaining,earned_at) values('%s','%s',3300,3300,now()) "
          "on conflict(order_id) do update set member_id=excluded.member_id, earned=greatest(naturecare_private.marketer_point_lots.earned,3300), "
          "remaining=3300, reversed_at=null, expires_at=null" % (order, member))
-    # The pickup step ends on its receipt, over a screen without the bottom bar: start from home, as she would.
+    # The rewards steps come right after the prepared marketer signs in, before the pricing and pickup checks: in every
+    # run where they came last, the emulator's host renderer failed ("bad color buffer handle" with about the same
+    # handle each time) and the guest froze, as if buffers built up over the whole journey. Start from home, as she would.
     adb("shell", "am force-stop " + PKG)
     launch()
     find_home()
@@ -1097,7 +996,116 @@ def _():
     finally:
         for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
             sh("settings put global %s 1" % k)
+        # The pricing and pickup checks after these steps start from a fresh sign-in, as they would without them.
+        sign_in_prepared()
     return {"kept_after_relaunch": True, "cards_from_preferences": True, "reduced_motion": True}
+
+
+@step("captain pricing request: approve on Android and open the revised order")
+def _():
+    tap("الرئيسية", exact=True)
+    scroll_to("مراجعة المنتجات المضافة")
+    tap("مراجعة المنتجات المضافة", exact=True)
+    scroll_to("ربحك لكل قطعة")
+    type_into("ربحك لكل قطعة (ل.س)", "2")
+    hide_keyboard()
+    scroll_to("اعتماد الربح والإضافات")
+    tap("اعتماد الربح والإضافات", exact=True)
+    find("اعتُمدت الإضافات")
+    shot("17-pricing-approved")
+    assert psql("select status from naturecare_private.order_edit_requests where id='%s'" % fx["pricing"]) == "approved"
+    tap("رجوع إلى الطلب", exact=True)
+    scroll_to("مراحل الطلب")
+    return {"approved": True}
+
+
+@step("Android pickup: select area, review net, and show the receipt after captain delivery")
+def _():
+    if visible("تسعير إضافات طلب", timeout=2):
+        tap("إغلاق", exact=True)
+    tap("حسابي", exact=True)
+    scroll_to("طلبات القبض")
+    tap("طلبات القبض", exact=True)
+    scroll_to("إنشاء طلب قبض")
+    tap("إنشاء طلب قبض", exact=True)
+    recipient_name = (find_input("اسم المستلم").get("text") or "").strip()
+    assert recipient_name, "the saved account name must prefill the recipient"
+    scroll_to("اختاري المحافظة")
+    # Android appends the current value to the button's accessibility label.
+    tap("اختاري المحافظة")
+    tap("دمشق", exact=True)
+    tap("المزة", exact=True)
+    wait_gone("أين تستلمين المبلغ؟")
+    scroll_to("استخدام رقم بديل")
+    tap("استخدام رقم بديل", exact=True)
+    type_into("رقم التواصل", "0933123456")
+    phone_keyboard = focused_above_ime("رقم التواصل")
+    shot("18a-pickup-phone-keyboard")
+    tap("إخفاء لوحة المفاتيح", exact=True)
+    wait_keyboard_hidden()
+    scroll_to("متابعة إلى المبلغ")
+    tap("متابعة إلى المبلغ", exact=True)
+    type_into("المبلغ بالليرة السورية", "25")
+    amount_keyboard = focused_above_ime("المبلغ بالليرة السورية")
+    # While typing, the strip under the title bar is the pump meter: what stays available after the request (rolling)
+    # and the net beside it. The expanded meter folds away, and the field sits under the strip, above the IME.
+    typing = dump()
+    strip = next((n for n in nodes(typing) if (n.get("content-desc") or "").startswith("المتاح بعد الطلب")
+                  and "الصافي" in (n.get("content-desc") or "") and on_screen(n)), None)
+    assert strip is not None, "the strip leads with «المتاح بعد الطلب» and the net while the keyboard is open"
+    strip_box = list(map(int, re.findall(r"\d+", strip.get("bounds"))))
+    assert strip_box[3] <= amount_keyboard["top"], ("the field is not under the strip", strip_box, amount_keyboard)
+    assert not any((n.get("content-desc") or "").startswith("المتاح بعد الطلب") and n is not strip
+                   and "الصافي" not in (n.get("content-desc") or "") and on_screen(n) for n in nodes(typing)), \
+        "the expanded meter folds away while typing (the strip takes its place)"
+    amount_keyboard.update(strip=strip_box)
+    scroll_above_ime("صافي ما تستلمينه", amount_keyboard["keyboard_top"])
+    assert keyboard_shown(), "The summary must be reachable while the keyboard remains open"
+    shot("18a-pickup-amount-keyboard")
+    tap("إخفاء لوحة المفاتيح", exact=True)
+    wait_keyboard_hidden()
+    scroll_to("صافي ما تستلمينه")
+    find("المتاح بعد الطلب")
+    shot("18-pickup-net")
+    # The composer has a separate confirmation step (delivery, amount, confirmation).
+    scroll_to("مراجعة وتأكيد")
+    tap("مراجعة وتأكيد", exact=True)
+    find("صافي ما تستلمينه")
+    find("المتاح بعد الطلب")
+    assert not visible("تأكيد بالضغط", timeout=2), "the tap alternative under the slide is gone"
+    # The slide is the one send control (TalkBack activates it with a double tap): drag its thumb from the start
+    # (right) end into the dock.
+    slide = find("إرسال طلب القبض", exact=True)
+    left, top, right, bottom = map(int, re.findall(r"\d+", slide.get("bounds")))
+    half, middle = (bottom - top) // 2, (top + bottom) // 2
+    adb("shell", f"input swipe {right - half} {middle} {left + half} {middle} 700")
+    find("تم إرسال طلب القبض", exact=True)
+    find("تفاصيل طلب القبض", exact=True)
+    shot("18b-pickup-confirmed")
+    request, number, amount, fee, net = psql(
+        "select id,request_no,amount::int,fee::int,(amount-fee)::int from naturecare_private.withdrawals "
+        "where user_id='%s' order by requested_at desc limit 1" % fx["deviceUser"]
+    ).split("|")
+    assert [amount, fee, net] == ["25", "5", "20"], [amount, fee, net]
+    recipient = psql("select recipient_name||'|'||recipient_phone from naturecare_private.withdrawals where id='%s'" % request)
+    assert recipient == recipient_name + "|0933123456", recipient
+    captain = login("0955000001@captain.local", fx["password"])
+    api("/rest/v1/rpc/captain_withdrawal_stage", {"p_id": request, "p_stage": "in_progress", "p_note": None}, captain)
+    receipt = api("/rest/v1/rpc/captain_deliver_withdrawal", {"p_id": request, "p_expected_net": 20}, captain)
+    assert receipt["custody_before"] - receipt["custody_after"] == 25, receipt
+    scroll_to("عرض طلبات القبض")
+    tap("عرض طلبات القبض", exact=True)
+    tap("رجوع", exact=True)
+    scroll_to("طلبات القبض")
+    tap("طلبات القبض", exact=True)
+    row = "طلب قبض، طلب قبض " + number
+    scroll_to(row)
+    tap(row, exact=True)
+    find("إيصال طلب القبض رقم " + number)
+    scroll_to("صافي الاستلام")
+    find("صافي الاستلام")
+    shot("19-pickup-receipt")
+    return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25, "phone_keyboard": phone_keyboard, "amount_keyboard": amount_keyboard}
 
 
 ok = all(r[0] for r in results)
