@@ -17,6 +17,7 @@ import {createAdFunding} from './console-ad-funding.js';
 import {createPartnerSpace} from './console-ad-partner-space.js';
 import {inviteFields,invitePayload,inviteResult,copyLink,choosePartner,request as partnerRequest} from './console-ad-partner-kit.js';
 import {manageAppLogos} from './console-branding.js';
+import {manageAmbience} from './console-ambience.js';
 import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
@@ -57,6 +58,10 @@ let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=f
 // Records (an order, a follow-up) open full screen on phones and beside their list on desktop; each record level is a
 // history step so the phone's back returns to the previous level, then to the list at the same place (console-shell.js).
 const nav=createNavigator({resume:hash=>{const route=routeFromHash(hash);if(route!==state.route)navigate(route);}});let sheetDepth=0,sheetStack=[],clickInSheet=false,returnKey=null,listScroll=0,currentRecord=null;
+// A tool with its own levels inside the sheet («الأجواء الموسمية»: a scene full screen on a phone) adds a history step;
+// the phone's back then returns to its list through `sheetInner` instead of closing the sheet.
+let sheetInner=null;
+const sheetLevel={push(back){sheetInner=back;nav.push({ncSheet:++sheetDepth});},pop(){if(sheetInner&&sheetDepth>1)history.back();}};
 // Captain operations (follow-ups, decisions, rounds): screens in console-captain-ops.js, wired to the console's session.
 const captainWork=captainOps({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),notify:m=>notify(m),navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
@@ -762,7 +767,7 @@ function openSheet(content,{record=null}={}){
   // Closed and reopened in one turn (a list reopened in place): the dialog's close event comes after this open, so the
   // closed sheet's history steps are dropped here, and the new step waits for that rewind to land (see the close event).
   if(sheetDepth>0){nav.rewind(sheetDepth);sheetDepth=0;}
-  returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;sheetStack=[];
+  returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;sheetStack=[];sheetInner=null;
   const dock=!!record&&desktop()&&SPLIT_ROUTES.has(state.route);
   sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);document.querySelector('.workspace')?.classList.toggle('has-record',dock);
   currentRecord=record;sheet.innerHTML=content;dock?sheet.show():sheet.showModal();sheetDepth=1;nav.push({ncSheet:1});
@@ -1704,6 +1709,11 @@ document.addEventListener('click',async e=>{
    manageAppLogos({sheet,backend,show:openSheet,setDirty:value=>{dirty=value;},setBusy:value=>{busy=value;}});
    return;
  }
+ if(a==='ambience'&&state.user&&!busy){
+   editor=null;dirty=false;closePopovers();
+   manageAmbience({sheet,backend,show:openSheet,notify,confirm:confirmAction,level:sheetLevel,setDirty:value=>{dirty=value;},setBusy:value=>{busy=value;}});
+   return;
+ }
  if((a==='sales-programme'||a==='goal-wizard')&&state.user&&!busy){
    editor=null;dirty=false;closePopovers();
    // The club is a page now: both entries open its section (the goals section with the wizard for a new goal).
@@ -1902,7 +1912,7 @@ sheet.addEventListener('cancel',e=>{e.preventDefault();void closeSheet();});
 sheet.addEventListener('close',()=>{
  // A close event that arrives after the sheet was opened again belongs to the previous sheet: openSheet settled it.
  if(sheet.open)return;
- const depth=sheetDepth;sheetDepth=0;sheetStack=[];currentRecord=null;delete sheet.dataset.motion;
+ const depth=sheetDepth;sheetDepth=0;sheetStack=[];sheetInner=null;currentRecord=null;delete sheet.dataset.motion;
  sheet.classList.remove('record','docked','nested');document.querySelector('.workspace')?.classList.remove('has-record');markCurrent(null);
  if(depth>0)nav.rewind(depth);
  if(phone()&&Math.abs(scrollY-listScroll)>2)window.scrollTo({top:listScroll,behavior:'instant'});
@@ -1950,6 +1960,7 @@ window.addEventListener('popstate',async e=>{
  if(adminAi.isOpen())adminAi.close(false);
  const st=e.state,target=st&&typeof st.ncSheet==='number'?st.ncSheet:0;
  if(sheet.open&&sheetDepth>0&&st&&target<sheetDepth){
+  if(target>0&&sheetInner){const back=sheetInner;sheetInner=null;sheetDepth=target;back();return;}
   if(target>0&&sheetStack.length){
    if(dirty&&!await confirmAction('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة')){nav.push({ncSheet:sheetDepth});return;}
    editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop();sheetDepth=target;currentRecord=prev.record;sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);return;

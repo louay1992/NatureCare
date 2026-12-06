@@ -21,6 +21,7 @@ import { font, space, touch } from "../../design/tokens";
 import { AnimatedChevron, Collapsible, tabular } from "../storefront/ClubParts";
 import { maskMoney } from "../storefront/club";
 import { rtlRow, Sheet } from "../storefront/controls";
+import { useCoversScene } from "../plus/ambience/screen";
 import { vault } from "../vault";
 import { joinChallenge, leaveChallenge } from "./api";
 import {
@@ -63,6 +64,8 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
   // The challenge whose chip is arriving now (set only from the server's answer to a join).
   const [entered, setEntered] = useState<string | null>(null);
   const [scene, setScene] = useState<{ challenge: Challenge; visible: boolean } | null>(null);
+  // Its sheets and the payout scene hold the seasonal scene on the Plus card behind them.
+  useCoversScene(!!joinFor || !!detailsFor || !!scene);
   const running = useRef(false);
   const mounted = useRef(true);
   const joined = useRef<Challenge | null>(null);

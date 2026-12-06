@@ -72,7 +72,7 @@ const sql = read('schema.sql') + '\n' + fs.readdirSync(path.join(root, 'supabase
 const defined = new Set([...sql.matchAll(/create\s+(?:or\s+replace\s+)?function\s+(?:public\.)?([a-z0-9_]+)/gi)]
   .map(match => match[1].toLowerCase()));
 const called = new Set();
-for (const file of ['console-app.js','console-data.js','console-ad-funding.js','console-ad-partner-space.js','console-ad-partner-accounts.js','console-ad-partner-calculator.js','subscription-access.js','account-setup.js','owner-operations.js','owner-invitations.js','owner-app.js','captain-app.js', 'push-client.js', 'offline-data.js']) {
+for (const file of ['console-app.js','console-data.js','console-ambience.js','console-ad-funding.js','console-ad-partner-space.js','console-ad-partner-accounts.js','console-ad-partner-calculator.js','subscription-access.js','account-setup.js','owner-operations.js','owner-invitations.js','owner-app.js','captain-app.js', 'push-client.js', 'offline-data.js']) {
   for (const match of read(file).matchAll(/\.rpc\(\s*["']([a-zA-Z0-9_]+)["']/g)) called.add(match[1].toLowerCase());
 }
 const baselinePath = 'supabase/untracked-rpcs.txt';

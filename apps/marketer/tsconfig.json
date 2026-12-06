@@ -11,6 +11,9 @@
       "@naturecare/ui": [
         "../../packages/naturecare-ui/src/index.ts"
       ],
+      "@naturecare/ui/src/ambience": [
+        "../../packages/naturecare-ui/src/ambience/index"
+      ],
       "@naturecare/ui/src/*": [
         "../../packages/naturecare-ui/src/*"
       ],

@@ -50,6 +50,7 @@ const ordersToolbarReview = process.env.REVIEW_ORDERS_TOOLBAR === "1" ? require(
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
 const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture() : null;
+const ambienceReview = process.env.REVIEW_AMBIENCE === "1" ? require("./review-ambience.cjs").createAmbienceFixture() : null;
 // The two views of the rewards store (cards by default, the list) and the choice kept per account: review-gallery.cjs.
 const galleryReview = process.env.REVIEW_GALLERY === "1" ? require("./review-gallery.cjs").createGalleryFixture() : null;
 const investReview = process.env.REVIEW_INVEST === "1" ? require("./invest-fixture.cjs").createInvestFixture(statement) : null;
@@ -118,6 +119,8 @@ const server = http.createServer((q, r) => {
     ...(process.env.RECORD_MOTION === "1" ? { recordVideo: { dir: path.join(out, "motion"), size: scale ? { width: width * scale, height: height * scale } : { width: 390, height: 800 } } } : {}),
   });
   const page = await ctx.newPage();
+  // When the recording starts, so a review can cut its video by its own timeline (review-ambience).
+  global.__recordStart = Date.now();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("https://img.test/**", (r) => r.fulfill({ body: png, contentType: "image/png" }));
@@ -134,6 +137,7 @@ const server = http.createServer((q, r) => {
     if (changesReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
     if (plusReview?.route(r, u, j)) return;
+    if (ambienceReview?.route(r, u, j)) return;
     if (galleryReview?.route(r, u, j)) return;
     if (investReview?.route(r, u, j)) return;
     if (goalsReview?.route(r, u, j)) return;
@@ -417,6 +421,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_PORTAL === "1") {
     await require("./review-portal.cjs").runPortalReview({ page, shot, out });
     assert.deepEqual(errors, [], "the Plus portal review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_AMBIENCE === "1") {
+    await require("./review-ambience.cjs").runAmbienceReview({ page, shot, fixture: ambienceReview, out });
+    assert.deepEqual(errors, [], "seasonal ambience review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_GALLERY === "1") {
