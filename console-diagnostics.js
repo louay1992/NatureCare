@@ -1,7 +1,10 @@
 import {escapeHTML as E,date,number as N} from './console-model.js';
 const states={new:'جديد',reviewing:'قيد المراجعة',fixing:'قيد الإصلاح',resolved:'تم الإصلاح'};
 const apps={marketer:'المسوّقة',captain:'الكابتن',console:'الإدارة',owner:'المالك',staff:'دخول الموظفات',diagnostics:'مركز الأخطاء',server:'الخادم'};
-export const blankDiagnostics=()=>({filters:{days:'30'},offset:0,result:null,details:null,selected:null,loading:false,error:'',sequence:0});
+export const blankDiagnostics=()=>({
+ filters:{days:'30'},offset:0,result:null,details:null,selected:null,
+ loading:false,error:'',verificationRequired:false,verifying:false,sequence:0,
+});
 const select=(key,label,values,current)=>`<label>${label}<select data-diagnostic-filter="${key}"><option value="">الكل</option>${Object.entries(values).map(([v,t])=>`<option value="${E(v)}" ${current===v?'selected':''}>${E(t)}</option>`).join('')}</select></label>`;
 const tone=i=>i.severity==='fatal'?'red':'amber';
 function details(d,write){
@@ -20,24 +23,116 @@ function details(d,write){
 }
 export function diagnosticsPanel(m=blankDiagnostics()){
  const r=m.result,f=m.filters,s=r?.summary;
- return `<section id="diagnostics-center" aria-busy="${m.loading}"><div class="diagnostic-intro"><div><p class="eyebrow">متابعة استقرار التطبيقات</p><h1>مركز أخطاء التطبيقات</h1><p>تقارير تلقائية تساعدك على معرفة موضع العطل ومتابعة إصلاحه.</p></div><button class="button secondary" data-diagnostic-action="refresh" ${m.loading?'disabled':''}>تحديث التقارير</button></div>
+ const error=m.error?`<p class="form-error" role="alert">${E(m.error)}</p>`:'';
+ const refresh=m.verificationRequired?'':`<button class="button secondary" data-diagnostic-action="refresh" ${m.loading?'disabled':''}>تحديث التقارير</button>`;
+ const header=`<section id="diagnostics-center" aria-busy="${m.loading||m.verifying}"><div class="diagnostic-intro"><div><p class="eyebrow">متابعة استقرار التطبيقات</p><h1 tabindex="-1">مركز أخطاء التطبيقات</h1><p>تقارير تلقائية تساعدك على معرفة موضع العطل ومتابعة إصلاحه.</p></div>${refresh}</div>`;
+ if(m.verificationRequired)return `${header}
+ <div class="panel diagnostic-message">
+  <h2>أكّد هويتك لعرض التقارير</h2>
+  <p>أكمل التحقق بخطوتين باستخدام تطبيق المصادقة.</p>
+  ${error}
+  <button class="button primary" type="button" data-diagnostic-action="verify" ${m.verifying?'disabled':''}>${m.verifying?'جارٍ التحقق…':'تحقّق واعرض التقارير'}</button>
+ </div></section>`;
+ if(!r)return `${header}${m.error
+  ? `<div class="panel diagnostic-message"><h2>تعذّر تحميل التقارير</h2>${error}</div>`
+  : '<div class="diagnostic-skeleton" role="status">جارٍ تحميل التقارير…</div>'}</section>`;
+ return `${header}
  <div class="diagnostic-metrics">${[['new','مشكلات جديدة'],['critical','حرجة مفتوحة'],['issues','مشكلات مطابقة'],['events','وقائع مسجّلة']].map(([key,title])=>`<article><span>${title}</span><strong>${s?N(s[key]):'—'}</strong></article>`).join('')}</div>
  <div class="panel diagnostic-filters"><label>بحث تقني<input data-diagnostic-search value="${E(f.search||'')}" placeholder="الخطأ أو الرمز أو الإصدار"></label>${select('app','التطبيق',apps,f.app)}${select('state','الحالة',states,f.state)}${select('severity','الخطورة',{fatal:'انهيار حرج',error:'خطأ تقني'},f.severity)}${select('environment','البيئة',{production:'التشغيل',preview:'معاينة',acceptance:'قبول'},f.environment)}${select('days','الفترة',{1:'آخر يوم',7:'آخر أسبوع',30:'آخر شهر',90:'آخر 90 يوماً'},f.days)}</div>
- ${m.error?`<p class="form-error" role="alert">${E(m.error)}</p>`:''}
- ${m.loading&&!r?'<div class="diagnostic-skeleton" role="status">جارٍ تحميل التقارير…</div>':''}
- <div class="diagnostic-layout"><section class="panel diagnostic-list" aria-label="المشكلات"><div class="diagnostic-list-head"><h2>المشكلات</h2><small>${r?N(r.total):'—'}</small></div>
- ${r?.rows?.map(i=>`<button class="diagnostic-row ${m.selected===i.id?'active':''}" data-diagnostic-action="open" data-id="${E(i.id)}" aria-pressed="${m.selected===i.id}"><span class="badge ${tone(i)}">${i.severity==='fatal'?'حرج':'خطأ'}</span><span class="grow"><b><bdi>${E(i.error_type)}</bdi></b><small>${E(apps[i.app]||i.app)} · ${E(i.latest_version)} · ${E(states[i.state])}</small><small><bdi>${E(i.operation)}</bdi> · ${date(i.last_at)}</small></span><strong>${N(i.occurrences)}<small>واقعة</small></strong></button>`).join('')||(!m.loading?'<div class="diagnostic-empty"><h3>لا توجد مشكلات مطابقة</h3><p>تظهر التقارير تلقائياً من الإصدارات الداعمة. جرّب فترة أو فلاتر أخرى.</p></div>':'')}
- <div class="diagnostic-pagination"><button class="button secondary" data-diagnostic-action="previous" ${m.offset===0||m.loading?'disabled':''}>السابق</button><span>${N(m.offset+1)}–${N(Math.min(m.offset+30,r?.total||0))}</span><button class="button secondary" data-diagnostic-action="next" ${!r||m.offset+30>=r.total||m.loading?'disabled':''}>التالي</button></div></section>
- <section class="panel diagnostic-detail" aria-label="تفاصيل المشكلة">${details(m.details,r?.can_write)}</section></div><p class="muted">تُحفظ تفاصيل الوقائع 30 يوماً وملخصات المشكلات 90 يوماً. الأعداد لا تشمل ما تعذر التقاطه أو رُفض بحدود الخدمة.</p></section>`;
+ ${error}
+ <div class="diagnostic-layout"><section class="panel diagnostic-list" aria-label="المشكلات"><div class="diagnostic-list-head"><h2>المشكلات</h2><small>${N(r.total)}</small></div>
+ ${r.rows.map(i=>`<button class="diagnostic-row ${m.selected===i.id?'active':''}" data-diagnostic-action="open" data-id="${E(i.id)}" aria-pressed="${m.selected===i.id}" ${m.loading?'disabled':''}><span class="badge ${tone(i)}">${i.severity==='fatal'?'حرج':'خطأ'}</span><span class="grow"><b><bdi>${E(i.error_type)}</bdi></b><small>${E(apps[i.app]||i.app)} · ${E(i.latest_version)} · ${E(states[i.state])}</small><small><bdi>${E(i.operation)}</bdi> · ${date(i.last_at)}</small></span><strong>${N(i.occurrences)}<small>واقعة</small></strong></button>`).join('')||(!m.loading?'<div class="diagnostic-empty"><h3>لا توجد مشكلات مطابقة</h3><p>جرّب فترة أو فلاتر أخرى.</p></div>':'')}
+ ${r.total>30||m.offset>0?`<div class="diagnostic-pagination"><button class="button secondary" data-diagnostic-action="previous" ${m.offset===0||m.loading?'disabled':''}>السابق</button>${r.rows.length?`<span>${N(m.offset+1)}–${N(m.offset+r.rows.length)}</span>`:''}<button class="button secondary" data-diagnostic-action="next" ${m.offset+30>=r.total||m.loading?'disabled':''}>التالي</button></div>`:''}</section>
+ <section class="panel diagnostic-detail" aria-label="تفاصيل المشكلة">${details(m.details,r.can_write)}</section></div><p class="muted">تُحفظ تفاصيل الوقائع 30 يوماً وملخصات المشكلات 90 يوماً. الأعداد لا تشمل ما تعذر التقاطه أو رُفض بحدود الخدمة.</p></section>`;
 }
-export function diagnosticsController({model:m,rpc,render,active=()=>true}){
+export function diagnosticsController({model:m,rpc,render,active,isOwner,verifyOwner}){
  let filterTimer,poll;
  const repaint=()=>{const focused=document.activeElement;const search=focused?.hasAttribute('data-diagnostic-search'),key=focused?.dataset?.diagnosticFilter,position=search?focused.selectionStart:null;render();const next=search?document.querySelector('[data-diagnostic-search]'):key?document.querySelector('[data-diagnostic-filter="'+key+'"]'):null;if(next){next.focus({preventScroll:true});if(search&&position!==null)next.setSelectionRange(position,position);}};
- async function load(){const seq=++m.sequence;m.loading=true;m.error='';repaint();try{const result=await rpc('diagnostics_directory',{p_filters:m.filters,p_offset:m.offset});if(seq!==m.sequence||!active())return;m.result=result;}catch(e){if(seq===m.sequence)m.error=e.message||'تعذّر تحميل التقارير';}finally{if(seq===m.sequence){m.loading=false;if(active())repaint();}}}
- async function open(id){const seq=++m.sequence;m.selected=id;m.error='';m.details=null;repaint();try{const d=await rpc('diagnostics_details',{p_issue:id});if(seq===m.sequence&&active()){m.details=d;repaint();document.querySelector('.diagnostic-detail h2')?.focus();}}catch(e){m.error=e.message;repaint();}}
- document.addEventListener('click',e=>{const b=e.target.closest?.('[data-diagnostic-action]');if(!b||!active())return;const a=b.dataset.diagnosticAction;if(a==='open')void open(b.dataset.id);else {if(a==='previous')m.offset=Math.max(0,m.offset-30);if(a==='next')m.offset+=30;void load();}});
+ function clearReports(){
+  m.result=null;
+  m.details=null;
+  m.selected=null;
+ }
+ async function load(){
+  if(!active()||m.verifying)return;
+  const seq=++m.sequence;
+  const current=()=>seq===m.sequence&&active();
+  m.loading=true;
+  m.verificationRequired=false;
+  m.error='';
+  repaint();
+  try{
+   const allowed=await rpc('diagnostics_permission');
+   if(!current())return;
+   if(allowed!==true){
+    const owner=await isOwner();
+    if(!current())return;
+    clearReports();
+    m.verificationRequired=owner===true;
+    if(!m.verificationRequired)m.error='يلزم تفويض التشخيص التقني من المالك لعرض التقارير.';
+    return;
+   }
+   const result=await rpc('diagnostics_directory',{p_filters:m.filters,p_offset:m.offset});
+   if(!current())return;
+   if(!Array.isArray(result?.rows))throw Error('تعذّرت قراءة قائمة التقارير. حاول مجدداً.');
+   m.result=result;
+  }catch(error){
+   if(!current())return;
+   clearReports();
+   m.error=error.message||'تعذّر تحميل التقارير.';
+  }finally{
+   if(seq===m.sequence){
+    m.loading=false;
+    if(active())repaint();
+   }
+  }
+ }
+ async function verify(){
+  if(!m.verificationRequired||m.verifying)return;
+  const seq=m.sequence;
+  m.verifying=true;
+  m.error='';
+  repaint();
+  const verified=await verifyOwner(message=>{if(seq===m.sequence)m.error=message;});
+  if(seq!==m.sequence)return;
+  m.verifying=false;
+  if(!active())return;
+  if(verified)await load();
+  else repaint();
+  if(!active())return;
+  const button=document.querySelector('[data-diagnostic-action="verify"]');
+  (button??document.querySelector('#diagnostics-center h1'))?.focus({preventScroll:true});
+ }
+ async function open(id){
+  if(!active()||!m.result||m.loading)return;
+  const seq=++m.sequence;
+  m.selected=id;
+  m.error='';
+  m.details=null;
+  repaint();
+  try{
+   const result=await rpc('diagnostics_details',{p_issue:id});
+   if(seq!==m.sequence||!active())return;
+   m.details=result;
+   repaint();
+  }catch(error){
+   if(seq!==m.sequence||!active())return;
+   m.error=error.message;
+   repaint();
+  }
+ }
+ document.addEventListener('click',event=>{
+  const button=event.target.closest?.('[data-diagnostic-action]');
+  if(!button||!active())return;
+  const action=button.dataset.diagnosticAction;
+  if(action==='verify'){void verify();return;}
+  if(action==='open'){void open(button.dataset.id);return;}
+  if(action==='previous')m.offset=Math.max(0,m.offset-30);
+  if(action==='next')m.offset+=30;
+  void load();
+ });
  document.addEventListener('change',e=>{const key=e.target.dataset.diagnosticFilter;if(!key||!active())return;m.filters[key]=e.target.value;m.offset=0;void load();});
  document.addEventListener('input',e=>{if(!e.target.hasAttribute?.('data-diagnostic-search')||!active())return;m.filters.search=e.target.value;m.offset=0;clearTimeout(filterTimer);filterTimer=setTimeout(()=>void load(),300);});
  document.addEventListener('submit',async e=>{if(!e.target.hasAttribute?.('data-diagnostic-status')||!active())return;e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;const data=new FormData(e.target);try{await rpc('diagnostics_update',{p_issue:m.selected,p_state:data.get('state'),p_fixed_build:data.get('fixed_build')?Number(data.get('fixed_build')):null});await open(m.selected);await load();}catch(error){m.error=error.message;repaint();}});
- return {load,open,start(){clearInterval(poll);poll=setInterval(()=>{if(active()&&!document.hidden&&!document.querySelector('[data-diagnostic-status] :focus'))void load();},60000);poll.unref?.();},reset(){clearInterval(poll);clearTimeout(filterTimer);Object.assign(m,blankDiagnostics(),{sequence:m.sequence+1});}};
+ return {load,start(){clearInterval(poll);poll=setInterval(()=>{if(active()&&!m.verificationRequired&&!document.hidden&&!document.querySelector('[data-diagnostic-status] :focus'))void load();},60000);poll.unref?.();},reset(){clearInterval(poll);clearTimeout(filterTimer);Object.assign(m,blankDiagnostics(),{sequence:m.sequence+1});}};
 }

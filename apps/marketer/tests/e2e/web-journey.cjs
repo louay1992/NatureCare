@@ -512,7 +512,9 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "المتابعة باستخدام Google", exact: true }).click();
   await page.getByText("حساب Google هذا مربوط بحساب آخر.").waitFor();
   assert.equal(googleLinkAttempts, 1);
+  await page.getByRole("button", { name: "إعادة محاولة ربط Google", exact: true }).waitFor();
   await page.getByRole("button", { name: "المتابعة برقم الموبايل", exact: true }).click();
+  await page.getByText("حساب Google هذا مربوط بحساب آخر.").waitFor({ state: "hidden" });
   assert.equal(await page.getByRole("button", { name: "المتابعة برقم الموبايل", exact: true }).count(), 0);
   await page.waitForTimeout(300); await shot("00-register-pending");
   await page.click('[aria-label="تسجيل الخروج"]');

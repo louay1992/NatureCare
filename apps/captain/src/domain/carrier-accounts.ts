@@ -8,8 +8,13 @@
 import { ascii, money } from "./model.ts";
 import { parseAmount } from "./invest-deposits.ts";
 
-export type CarrierState = "due" | "in_flight" | "returning" | "received" | "prepaid" | "written_off" | "settled_by_admin" | "closed" | "awaiting";
-export type CarrierTab = "due" | "in_flight" | "received" | "payments";
+export type CarrierState = "due" | "in_flight" | "returning" | "received" | "prepaid" | "written_off" | "settled_by_admin" | "closed" | "awaiting"
+  | "lost" | "disputed";
+export type CarrierTab = "due" | "in_flight" | "flagged" | "received" | "payments";
+/** A parcel he marked with the company (20261205210000_carrier_order_flags): lost, or disputed. */
+export type FlagKind = "lost" | "disputed";
+export interface CarrierFlagged { count: number; lost: number; disputed: number; total: number }
+export interface CarrierFlag { id: string; kind: FlagKind; note: string; base_state: string; flagged_at: string; updated_at?: string }
 
 export interface CarrierCount { count: number; total: number }
 /** What the companies paid: `count` is the paid orders and `total` the amounts received; `payments` is how many
@@ -24,6 +29,8 @@ export interface CarrierCompany {
   remit_days: number;
   due: CarrierDue;
   in_flight: CarrierCount;
+  /** The parcels he marked lost or disputed (a server from before the marks sends none). */
+  flagged?: CarrierFlagged;
   received: CarrierReceived & { last_on?: string | null };
 }
 export interface CarrierOverview {
@@ -31,7 +38,7 @@ export interface CarrierOverview {
   as_of: string;
   /** His shipping balance: the price of the delivered shipping orders, owed to NatureCare. */
   owed_to_company: number;
-  totals: { due: CarrierDue; in_flight: CarrierCount; received: CarrierReceived };
+  totals: { due: CarrierDue; in_flight: CarrierCount; flagged?: CarrierFlagged; received: CarrierReceived };
   companies: CarrierCompany[];
 }
 export interface CarrierOrder {
@@ -61,6 +68,8 @@ export interface CarrierOrder {
   created_at: string;
   overdue: boolean;
   payment?: { id: string; payment_no: number; received_on: string; fee: number } | null;
+  /** His mark, while the parcel is lost or disputed. */
+  flag?: CarrierFlag | null;
 }
 export interface CarrierOrderPage { total: number; offset: number; rows: CarrierOrder[] }
 export interface CarrierPaymentItem { order_id: string; order_no: number; customer_name: string; waybill_no?: string | null; cod_amount: number; fee: number; net: number }
@@ -106,6 +115,9 @@ const looks: Record<CarrierState, { label: string; tone: Tone; icon: string }> =
   settled_by_admin: { label: "سوّته الإدارة سابقاً", tone: "neutral", icon: "checkc" },
   written_off: { label: "مشطوب سابقاً", tone: "neutral", icon: "undo" },
   closed: { label: "مُعاد أو ملغى", tone: "neutral", icon: "undo" },
+  // Marked by him: kept in view, apart from the ordinary unpaid parcels and the ones on their way.
+  lost: { label: "ضائع", tone: "danger", icon: "search" },
+  disputed: { label: "متنازع عليه", tone: "warning", icon: "info" },
 };
 /** The badge of an order's state; an unknown state from a later server reads as itself, never as a known one. */
 export function carrierStateLook(state: string) {
@@ -114,12 +126,15 @@ export function carrierStateLook(state: string) {
 
 const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 const count = (v: any) => v && typeof v === "object" && num(v.count) && num(v.total);
+/** Marks are optional (an older server sends none); when sent, they must be whole. */
+const flaggedOk = (v: any) => v === undefined || (count(v) && num(v.lost) && num(v.disputed));
 /** The overview only in the contract's shape: a missing total is unknown, never zero. */
 export function validCarrierOverview(x: any): CarrierOverview | undefined {
   if (!x || typeof x !== "object" || Array.isArray(x) || !num(x.owed_to_company) || !Array.isArray(x.companies)) return undefined;
   const t = x.totals;
-  if (!t || !count(t.due) || !num(t.due.fees) || !num(t.due.net) || !count(t.in_flight) || !count(t.received)) return undefined;
-  if (!x.companies.every((c: any) => c && typeof c.id === "string" && typeof c.name === "string" && count(c.due) && count(c.in_flight) && count(c.received))) return undefined;
+  if (!t || !count(t.due) || !num(t.due.fees) || !num(t.due.net) || !count(t.in_flight) || !count(t.received) || !flaggedOk(t.flagged)) return undefined;
+  if (!x.companies.every((c: any) => c && typeof c.id === "string" && typeof c.name === "string" && count(c.due) && count(c.in_flight) && count(c.received)
+    && flaggedOk(c.flagged))) return undefined;
   return x as CarrierOverview;
 }
 export function validCarrierOrders(x: any): CarrierOrderPage | undefined {
@@ -258,4 +273,86 @@ export function ordersWord(n: number) {
 /** A count of payments in Arabic. */
 export function paymentsWord(n: number) {
   return n === 0 ? "لا دفعات" : n === 1 ? "دفعة واحدة" : n === 2 ? "دفعتان" : n <= 10 ? `${n} دفعات` : `${n} دفعة`;
+}
+
+// ───────── Lost and disputed parcels ─────────
+export const flagKinds: { key: FlagKind; label: string; hint: string }[] = [
+  { key: "lost", label: "ضائع", hint: "الشركة لا تجد الطرد" },
+  { key: "disputed", label: "متنازع عليه", hint: "خلاف مع الشركة على الطرد أو مبلغه أو رسومه" },
+];
+/** A parcel the company holds or has not paid him yet; a marked one is changed or cleared instead. */
+export function flaggable(r: Pick<CarrierOrder, "state">) {
+  return r.state === "due" || r.state === "in_flight" || r.state === "returning";
+}
+/** What he typed for a mark, checked before it is sent (the server checks again); the error in his words, or null. */
+export function checkFlag(d: { kind: FlagKind | null; note: string }) {
+  if (!d.kind) return "اختر: ضائع أو متنازع عليه";
+  const n = String(d.note ?? "").trim();
+  if (!n) return "اكتب ما حدث مع الطرد";
+  if (n.length > 300) return "الملاحظة حتى 300 حرف";
+  return null;
+}
+/** The tabs: «معلّمة» while some parcel is marked, or while he is on it. */
+export function carrierTabsFor(flagged: CarrierFlagged | null | undefined, current: CarrierTab) {
+  const show = (flagged?.count ?? 0) > 0 || current === "flagged";
+  const tabs = [...carrierTabs];
+  if (show) tabs.splice(2, 0, { key: "flagged", label: "معلّمة" });
+  return tabs;
+}
+
+// ───────── The statement of a company ─────────
+export interface CarrierStatementRow {
+  order_no: number; customer: string; waybill: string; state: string; handed: string; delivered: string;
+  amount: number; fee: number | null; net: number | null; payment: string; note: string;
+}
+export interface CarrierStatementPayment {
+  payment_no: number; received_on: string; orders: number; gross: number; fees: number; expected: number; received: number; difference: number;
+  state: string; note: string;
+}
+export interface CarrierStatementDoc {
+  reference: string; title: string; captain: string; currency: string; issued_at: string;
+  totals: { label: string; amount: number; count?: number }[];
+  orders: CarrierStatementRow[]; payments: CarrierStatementPayment[];
+}
+/** A moment as its Damascus day (the statement's dates). */
+function damascus(at: string | null | undefined) {
+  if (!at) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(at)) return at;
+  const d = new Date(new Date(at).getTime() + 3 * 3600_000);
+  return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+}
+/** Every parcel of a company that reached it (any state), each with its fee and net where known, its payments, and the
+ *  same totals as the screen. `company` null: every company. */
+export function carrierStatement(a: { overview: CarrierOverview; company: string | null; captain: string; orders: CarrierOrder[]; payments: CarrierPayment[]; issuedAt: string }): CarrierStatementDoc {
+  const c = a.company ? a.overview.companies.find((x) => x.id === a.company) : null;
+  const sc = c ?? a.overview.totals;
+  const at = new Date(new Date(a.issuedAt).getTime() + 3 * 3600_000).toISOString();
+  const reference = `NC-SH-${at.slice(0, 10).replace(/-/g, "")}-${at.slice(11, 13)}${at.slice(14, 16)}`;
+  const reached = a.orders.filter((r) => (!a.company || r.company_id === a.company) && r.state !== "awaiting" && !(r.state === "closed" && !r.handed_at));
+  const orders = reached.map((r): CarrierStatementRow => {
+    const fee = r.state === "received" && r.payment ? Number(r.payment.fee) : r.state === "due" && r.expected_fee != null ? Number(r.expected_fee) : null;
+    const amount = Number(r.cod_amount) || 0;
+    return {
+      order_no: r.order_no, customer: r.customer_name, waybill: r.waybill_no ?? "", state: carrierStateLook(r.state).label,
+      handed: damascus(r.handed_at), delivered: damascus(r.delivered_at), amount, fee, net: fee === null ? null : Math.round((amount - fee) * 100) / 100,
+      payment: r.payment ? `#${r.payment.payment_no} · ${r.payment.received_on}` : "",
+      note: r.flag?.note ?? (r.overdue ? "متأخر عن مدة التحويل" : ""),
+    };
+  });
+  const payments = a.payments.filter((p) => !a.company || p.company_id === a.company).map((p): CarrierStatementPayment => ({
+    payment_no: p.payment_no, received_on: p.received_on, orders: Number(p.orders ?? p.items?.length ?? 0), gross: Number(p.gross_amount),
+    fees: Number(p.fees_total), expected: Number(p.expected_net), received: Number(p.received_amount), difference: Number(p.difference),
+    state: p.voided_at ? "ملغاة: " + (p.void_reason ?? "") : "سارية", note: p.note ?? "",
+  }));
+  return {
+    reference, title: c ? c.name : "كل شركات الشحن", captain: a.captain, currency: a.overview.currency, issued_at: a.issuedAt,
+    totals: [
+      { label: "لم تُقبض", amount: Number(sc.due.total), count: sc.due.count },
+      { label: "صافي متوقع", amount: Number(sc.due.net) },
+      { label: "لم تصل", amount: Number(sc.in_flight.total), count: sc.in_flight.count },
+      { label: "ضائعة أو متنازع عليها", amount: Number(sc.flagged?.total ?? 0), count: sc.flagged?.count ?? 0 },
+      { label: "مقبوض من الشركة", amount: Number(sc.received.total), count: sc.received.count },
+    ],
+    orders, payments,
+  };
 }

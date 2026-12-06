@@ -12,10 +12,11 @@ export function GoogleAuthButton({ title, onPress, disabled = false, loading = f
   disabled?: boolean;
   loading?: boolean;
 }) {
+  const label = loading ? "جارٍ ربط حساب Google…" : title;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={label}
       accessibilityState={{ busy: loading, disabled: disabled || loading }}
       disabled={disabled || loading}
       onPress={onPress}
@@ -24,7 +25,7 @@ export function GoogleAuthButton({ title, onPress, disabled = false, loading = f
       {loading
         ? <ActivityIndicator size="small" color="#1f1f1f" style={styles.logo} />
         : <Image source={require("../../assets/google-g.png")} style={styles.logo} resizeMode="contain" accessible={false} />}
-      <Txt style={styles.label}>{loading ? "جارٍ ربط حساب Google…" : title}</Txt>
+      <Txt style={styles.label}>{label}</Txt>
     </Pressable>
   );
 }
@@ -88,16 +89,19 @@ export function GoogleSignup({ approved, onContinue }: { approved: boolean; onCo
       {state === "loading" && <Banner tone="info" message="جارٍ التحقق من إتاحة ربط Google…" />}
       {state === "unavailable" && <Banner tone="warning" message="تعذّر فتح ربط Google. يمكنك متابعة حسابك برقم الموبايل."
         action={{ title: "إعادة المحاولة", onPress: () => { setState("loading"); setCheck((value) => value + 1); } }} />}
+      {!!message && <Banner tone={cancelled ? "info" : "warning"} message={message} />}
       {typeof state !== "string" && (
         linked
           ? <View style={styles.section}>
               <Banner tone="success" message="تم ربط حساب Google" />
               {!!state.email && <Txt tone="soft" style={styles.email}>{state.email}</Txt>}
             </View>
-          : <GoogleAuthButton title="المتابعة باستخدام Google" onPress={() => void connect()} loading={busy} />
+          : <GoogleAuthButton title={message ? "إعادة محاولة ربط Google" : "المتابعة باستخدام Google"} onPress={() => void connect()} loading={busy} />
       )}
-      {!!message && <Banner tone={cancelled ? "info" : "warning"} message={message} />}
-      {onContinue && <AuthLink publicAuth title={linked ? "متابعة" : "المتابعة برقم الموبايل"} disabled={busy} onPress={onContinue} />}
+      {onContinue && <AuthLink publicAuth title={linked ? "متابعة" : "المتابعة برقم الموبايل"} disabled={busy} onPress={() => {
+        setMessage("");
+        onContinue();
+      }} />}
     </Animated.View>
   );
 }

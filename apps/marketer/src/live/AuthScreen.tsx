@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, View, type TextInput } from "react-native";
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
-import { LockKeyhole, Smartphone } from "lucide-react-native";
+import { CheckCircle2, LockKeyhole, Smartphone } from "lucide-react-native";
 import { Banner, Button, Card, Field, Txt } from "../design/kit";
 import { LiveBrandMark } from "./BrandLogo";
 import { font, space } from "../design/tokens";
@@ -154,7 +154,12 @@ export function WaitingScreen({
       <Brand subtitle={name || "حساب المبيعات"} />
       <Card style={{ gap: space.md }}>
         <Txt kind="title">{w.title}</Txt>
-        {!!team && <Txt tone="soft">الفريق: {team}</Txt>}
+        {!!team && (
+          <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
+            {(membership === "pending" || membership === "approved") && <CheckCircle2 size={18} color={color.brand} aria-hidden />}
+            <Txt tone="soft" style={{ flexShrink: 1 }}>الفريق: {team}</Txt>
+          </View>
+        )}
         <Banner tone={w.tone} message={w.body} />
         {!!error && <Banner tone="danger" message={error} />}
         {(membership === "pending" || onGoogleContinue) && (

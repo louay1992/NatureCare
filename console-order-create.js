@@ -85,7 +85,7 @@ export function quoteView(quote,d,areaId){
 export function orderCreateSheet(d,draft){
   const members=d.memberships.filter(m=>m.status==='approved').map(m=>({id:m.id,label:m.name+(m.team_id?' · '+(d.teams.find(t=>t.id===m.team_id)?.name||''):'')}));
   const provinces=d.provinces.filter(p=>p.active).map(p=>({id:p.id,label:p.name}));
-  const areas=d.areas.filter(a=>a.active&&a.province_id===draft.province).map(a=>({id:a.id,label:a.name+' · '+(a.fulfillment_mode==='shipping'?'شحن':'توصيل')+' · '+M(a.delivery_fee)}));
+  const areas=d.areas.filter(a=>a.active&&a.province_id===draft.province).map(a=>({id:a.id,label:a.name+' · '+(a.fulfillment_mode==='shipping'?'شحن':'توصيل')+' · '+M(Number(a.delivery_fee)+(a.fulfillment_mode==='shipping'?Number(a.officer_fee||0):0))}));
   const memberMode=draft.mode==='member';
   const mode=(value,label,disabled)=>`<label class="check-field"><input type="radio" name="mode" value="${value}" ${draft.mode===value?'checked':''} ${disabled?'disabled':''}><span>${E(label)}</span></label>`;
   return sheetHead('طلب جديد','يحدد الخادم الإسناد ويحسب الأسعار والأجور حسب المنطقة. راجع الملخص قبل الإنشاء.')
