@@ -35,7 +35,7 @@
 import React, { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, {
-  cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useSharedValue, withSequence, withTiming, type FrameInfo,
+  cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withSequence, withTiming, type FrameInfo,
   type SharedValue,
 } from "react-native-reanimated";
 import { Gift, X } from "lucide-react-native";
@@ -230,7 +230,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const press = useSharedValue(0);
   const shown = useSharedValue(0);
   const turn = useSharedValue(0);
-  /** 1 while a scene plays: the ground shadow exists only then (and while she lifts it). */
+  /** 1 while a scene or a throw plays: the floor shadow exists only then (the hand shadow follows `lift`). */
   const airborne = useSharedValue(0);
   const snap = useSharedValue(reduced ? 1 : 0);
   useEffect(() => { snap.set(reduced ? 1 : 0); }, [reduced, snap]);
@@ -544,7 +544,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       const fade = (to: number, ms: number) => (instant ? to : withTiming(to, { duration: ms, easing: EASE_OUT, reduceMotion: NEVER }));
       v.rotate.set(turnNow - whole);
       v.rotate.set(fade(0, 160));
-      v.scaleX.set(fade(1, 140)); v.scaleY.set(fade(1, 140)); v.gy.set(fade(0, 160));
+      // The floor shadow fades where it lies (airborne, 200 ms), and only then does its ground come back under the flower.
+      v.scaleX.set(fade(1, 140)); v.scaleY.set(fade(1, 140)); v.gy.set(instant ? 0 : withDelay(200, withTiming(0, { duration: 0, reduceMotion: NEVER })));
       v.arm.set(fade(0, 160)); anger.set(fade(0, 200)); daze.set(fade(0, 160)); vein.set(fade(0, 160));
       // Its floor shadow goes (held, the lift draws its own).
       airborne.set(fade(0, 200));
@@ -969,18 +970,28 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     };
   });
 
-  // The ground shadow exists only while the flower is in play (lifted by her finger, or in a scene): it stays on the
-  // ground under the flower (the step a tour lands on included), shrinks and fades as it rises and is darkest as it
-  // lands. A soft dark ellipse whose opacity and scale move (never an animated elevation).
-  const shadowStyle = useAnimatedStyle(() => {
+  // Two shadows, each with one meaning (audit, 6 December 2026), so neither ever jumps or sweeps through the air:
+  // - the one under her hand follows the flower and fades where it is when she puts it down or throws it;
+  // - the floor shadow stays on the ground (the step a tour lands on, the floor of a throw), shrinks and fades as the
+  //   flower rises, and is darkest as it lands.
+  // Each is a soft dark ellipse whose opacity and scale move (never an animated elevation).
+  const handShadowStyle = useAnimatedStyle(() => ({
+    opacity: shown.get() * lift.get() * 0.9,
+    transform: [
+      { translateX: bx.get() + v.x.get() - SHADOW_W / 2 },
+      { translateY: by.get() + v.y.get() + LOGO / 2 - 5 + lift.get() * 3 },
+      { scaleX: (1 + lift.get() * 0.2) * (2 - v.scaleY.get()) },
+    ],
+  }));
+  const floorShadowStyle = useAnimatedStyle(() => {
     const height = Math.max(0, v.gy.get() - v.y.get());
     const far = Math.min(1, height / 80);
     return {
-      opacity: shown.get() * Math.max(lift.get() * 0.9, airborne.get() * (1 - far * 0.6)),
+      opacity: shown.get() * airborne.get() * (1 - far * 0.6),
       transform: [
         { translateX: bx.get() + v.x.get() - SHADOW_W / 2 },
-        { translateY: by.get() + v.gy.get() + LOGO / 2 - 5 + lift.get() * 3 },
-        { scaleX: (1 - far * 0.45) * (1 + lift.get() * 0.2) * (2 - v.scaleY.get()) },
+        { translateY: by.get() + v.gy.get() + LOGO / 2 - 5 },
+        { scaleX: (1 - far * 0.45) * (2 - v.scaleY.get()) },
       ],
     };
   });
@@ -1058,8 +1069,13 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     // Layout-only on purpose: React Native flattens it, so no screen-sized native view ever sits over the content and takes
     // its taps (tests/portal-touch.test.ts). Hiding from TalkBack is done on the mark itself.
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {/* A soft ground shadow: a wide faint ellipse and a narrow darker core (no blur on Android, so two layers). */}
-      <Animated.View pointerEvents="none" style={[styles.shadow, shadowStyle]}>
+      {/* Two soft shadows, each a wide faint ellipse and a narrow darker core (no blur on Android): the floor's, then the
+          one under her hand. */}
+      <Animated.View pointerEvents="none" style={[styles.shadow, floorShadowStyle]}>
+        <View style={[styles.shadowOuter, { backgroundColor: SHADOW_INK }]} />
+        <View style={[styles.shadowCore, { backgroundColor: SHADOW_INK }]} />
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[styles.shadow, handShadowStyle]}>
         <View style={[styles.shadowOuter, { backgroundColor: SHADOW_INK }]} />
         <View style={[styles.shadowCore, { backgroundColor: SHADOW_INK }]} />
       </Animated.View>
