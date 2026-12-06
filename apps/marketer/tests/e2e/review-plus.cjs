@@ -392,6 +392,8 @@ async function runPlusReview({ page, shot, fixture }) {
   // A voucher notice: «قسائمي».
   await page.getByRole("button", { name: /حصلتِ على قسيمة.*فتح التفاصيل/ }).click();
   await page.getByText("قسيمتان جاهزتان للاستخدام", { exact: true }).waitFor({ timeout: 15000 });
+  // The outgoing Plus screen can still contain its selected tabs during the exit animation.
+  await page.locator('[role="tab"][aria-label="استبدالاتي"][aria-selected="true"]').waitFor({ state: "detached", timeout: 2000 });
   assert.deepEqual(await selectedTabs(), ["مكافآتي", "قسائمي"]);
   await back();
   await button("إغلاق مركز الإشعارات").click();
