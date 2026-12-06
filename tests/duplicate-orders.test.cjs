@@ -113,5 +113,22 @@ test('the same customer phone with the same products marks both orders as duplic
    assert.equal(seen.console[b],false);assert.equal(seen.captain[b],false);assert.equal(seen.marketer[b],false);
    await rewrite(`update orders set status='assigned',delivered_at=null where id='${a}'`);
   });
+
+  // The owner, 6 December 2026: the console lists the regular customers' orders on their own, and its mark tells the
+  // administration how many orders the customer received. The captain and the marketer get the mark only.
+  await t.test('the console lists the regular customers\' orders and counts what they received, for the administration only',async()=>{
+   await rewrite(`update orders set status='delivered',delivered_at=now() where id in ('${a}','${c}')`);
+   await as('admin');
+   const regular=await one('select admin_order_directory($1::jsonb,50,0)',[JSON.stringify({trusted:true})]);
+   assert.deepEqual(regular.rows.map(r=>r.id),[b]);
+   assert.equal(regular.rows[0].delivered_count,2);
+   const all=await one('select admin_order_directory($1::jsonb,50,0)',['{}']);
+   assert.equal(all.rows.find(r=>r.id===a).delivered_count,1);
+   assert.equal(all.rows.find(r=>r.id===d).delivered_count,0);
+   assert.equal((await one('select admin_order_details($1)',[b])).delivered_count,2);
+   await as('captain');assert.ok((await one('select working_orders(200,$1)',[id(2)])).every(o=>!('delivered_count' in o)));
+   await as('second');assert.ok((await one('select marketer_order_history()')).every(o=>!('delivered_count' in o)));
+   await rewrite(`update orders set status='assigned',delivered_at=null where id in ('${a}','${c}')`);
+  });
  }finally{await db.close();}
 });
