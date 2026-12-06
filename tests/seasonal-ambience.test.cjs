@@ -1,4 +1,4 @@
-// Seasonal ambience on the NatureCare Plus membership card (supabase/migrations/20261206140000_seasonal_ambience.sql):
+// Seasonal ambience on the NatureCare Plus membership card (supabase/migrations/20261206150000_seasonal_ambience.sql):
 // fifteen scenes managed from the console («الكتالوج ← واجهة التطبيقات ← الأجواء الموسمية»), chosen and timed by the
 // server for each marketer. Asia/Damascus wall time, start included and end excluded; the global pause beats everything;
 // then a timed manual activation, a public occasion (in the order the administration sets), the member's own join
