@@ -932,7 +932,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />
         </TabPane>
         <TabPane shown={tab === "orders" && !top}>
-          <OrdersScreen offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
+          <OrdersScreen owner={owner} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
             outbox={<OutboxPanel entries={outbox.entries} hideAmounts={prefs.hideAmounts} actions={outboxActions} offline={offline} />}
             density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })} openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />
         </TabPane>

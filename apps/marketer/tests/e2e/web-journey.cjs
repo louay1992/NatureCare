@@ -45,6 +45,8 @@ orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ر
   status: "delivered", delivered_at: new Date().toISOString(), status_at: new Date().toISOString(),
   items: [{ ...orders[0].items[0], points_per_unit: 3 }] });
 const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders.cjs").createOrderReviewFixture(orders) : null;
+// «طلباتي», the compact top section: review-orders-toolbar.cjs.
+const ordersToolbarReview = process.env.REVIEW_ORDERS_TOOLBAR === "1" ? require("./review-orders-toolbar.cjs").createOrdersToolbarFixture(orders) : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
 const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture() : null;
@@ -128,6 +130,7 @@ const server = http.createServer((q, r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (adReview && await adReview.route(r, u, j)) return;
     if (supervisorAdsReview && await supervisorAdsReview.route(r, u, j)) return;
+    if (ordersToolbarReview?.route(r, u, j)) return;
     if (changesReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
     if (plusReview?.route(r, u, j)) return;
@@ -364,6 +367,11 @@ const server = http.createServer((q, r) => {
     } finally {
       await supervisorAdsReview.close();
     }
+    return;
+  }
+  if (ordersToolbarReview) {
+    await require("./review-orders-toolbar.cjs").runOrdersToolbarReview({ page, shot, out });
+    assert.deepEqual(errors, [], "the orders toolbar review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_ORDERS === "1") {
@@ -859,7 +867,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "الشهر التالي", exact: true }).click();
   await shot("07a-calendar");
   await page.getByRole("button", { name: "اليوم", exact: true }).last().click();
-  await page.getByRole("button", { name: "تطبيق التصفية", exact: true }).click();
+  await page.getByTestId("orders-apply-filters").click();
   await page.getByRole("textbox", { name: "بحث", exact: true }).fill("سلمى");
   await shot("07b-orders-compact");
   await page.getByRole("button", { name: "طلب 102، سلمى، بانتظار الإسناد", exact: true }).click();
