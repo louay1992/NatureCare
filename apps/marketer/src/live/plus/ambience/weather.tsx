@@ -15,8 +15,9 @@
 //   and 30 times a second for snow, which falls at 9–29 pt/s; each step re-runs one small worklet per flake or drop.
 // - The fade and the night's softer light are folded into each flake's own opacity: no container ever stays translucent
 //   (on iOS a translucent container over moving children is drawn offscreen on every frame).
-// - A drop's constant slant is a static style of its own (an inner view), so each frame sends only its position.
-// - On the web each moving view is its own compositor layer, so a frame changes transforms without repainting the card.
+// - On a phone a drop's constant slant is a static style of its own (an inner view), so each frame sends only its
+//   position. On the web the slant stays in the drop's one transform string (one element per drop: measured lighter
+//   there than a second element, and than promoting every drop to its own compositor layer).
 import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
@@ -46,8 +47,6 @@ const FADE_OUT_MS = 180;
 /** The night theme softens the weather by this much (in each view's own opacity). */
 const NIGHT = 0.9;
 const WEB = Platform.OS === "web";
-/** On the web, a moving view is promoted to its own compositor layer. */
-const layer = WEB ? ({ willChange: "transform" } as object) : null;
 
 /** The fade's curve (ease in-out), from its linear level. */
 function shown(level: number) {
@@ -116,7 +115,7 @@ function SnowFlake({ f, clock, level, w, h, k }: Common & { f: Flake }) {
       ? { opacity, transform: `translate(${(r[0] - half).toFixed(2)}px, ${(r[1] - half).toFixed(2)}px)` }
       : { opacity, transform: [{ translateX: r[0] - half }, { translateY: r[1] - half }] };
   });
-  return <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: f.size, height: f.size, borderRadius: half, backgroundColor: SNOW_COLOR }, layer, style]} />;
+  return <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: f.size, height: f.size, borderRadius: half, backgroundColor: SNOW_COLOR }, style]} />;
 }
 
 function RainDrop({ d, clock, level, w, h, k }: Common & { d: Drop }) {
@@ -124,12 +123,14 @@ function RainDrop({ d, clock, level, w, h, k }: Common & { d: Drop }) {
     const r = dropAt(d, clock.value, w, h);
     const opacity = r[2] * shown(level.value) * k;
     return WEB
-      ? { opacity, transform: `translate(${r[0].toFixed(2)}px, ${r[1].toFixed(2)}px)` }
+      ? { opacity, transform: `translate(${r[0].toFixed(2)}px, ${r[1].toFixed(2)}px) rotate(${RAIN_ANGLE}deg)` }
       : { opacity, transform: [{ translateX: r[0] }, { translateY: r[1] }] };
   });
+  const box = { position: "absolute" as const, left: 0, top: 0, width: d.width, height: d.len };
+  if (WEB) return <Animated.View style={[box, { borderRadius: d.width, backgroundColor: RAIN_COLOR }, style]} />;
   // The slant is the inner view's own static transform, about the drop's centre as before: only the position moves.
   return (
-    <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: d.width, height: d.len }, layer, style]}>
+    <Animated.View style={[box, style]}>
       <View style={[StyleSheet.absoluteFill, { borderRadius: d.width, backgroundColor: RAIN_COLOR, transform: [{ rotate: `${RAIN_ANGLE}deg` }] }]} />
     </Animated.View>
   );
@@ -143,7 +144,7 @@ function Ripple({ i, clock, level, w, h, k }: Common & { i: number }) {
       ? { opacity, transform: `translate(${r[0].toFixed(2)}px, ${r[1].toFixed(2)}px) scale(${r[2].toFixed(4)}, ${r[3].toFixed(4)})` }
       : { opacity, transform: [{ translateX: r[0] }, { translateY: r[1] }, { scaleX: r[2] }, { scaleY: r[3] }] };
   });
-  return <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: 14, height: 4, borderRadius: 7, borderWidth: 1, borderColor: RAIN_COLOR }, layer, style]} />;
+  return <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: 14, height: 4, borderRadius: 7, borderWidth: 1, borderColor: RAIN_COLOR }, style]} />;
 }
 
 /** RAIN_LIGHT with the night's softer light folded into its alpha. */
