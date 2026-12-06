@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CUE_STRIDE, FLOWER_STRIDE, TOSS, WORD_STRIDE, groundOf, isThrow, planToss, releaseVelocity, sampleRows, type TossPlan, type TossStart, type TossWorld,
+  CUE_STRIDE, FLOWER_STRIDE, NO_TOSS_ROWS, TOSS, WORD_STRIDE, cueStart, groundOf, isThrow, planToss, releaseVelocity, sampleRows, tossRows, type TossPlan, type TossStart,
+  type TossWorld,
 } from "../../../packages/naturecare-ui/src/toss.ts";
 import { PORTAL_FRAME, boundsOf, portalStep, wordAnchor } from "../../../packages/naturecare-ui/src/portal.ts";
 
@@ -270,6 +271,32 @@ test("sampleRows reads between rows and from any starting row", () => {
   assert.deepEqual(out, [20, 30]);
   sampleRows(list, 3, -5, 2, out);
   assert.deepEqual(out, [0, 10]);
+});
+
+test("the plan crosses to the UI thread as typed rows, and its cues are mounted before they show", () => {
+  assert.equal(NO_TOSS_ROWS.f.length + NO_TOSS_ROWS.w.length + NO_TOSS_ROWS.c.length + NO_TOSS_ROWS.b.length, 0);
+  for (const c of throws()) {
+    const plan = planToss(startAt(c.world, c.spot, c.v, c.seat));
+    const typed = tossRows(plan);
+    for (const [key, list] of [["f", plan.flower], ["w", plan.word], ["c", plan.cues], ["b", plan.beats]] as const) {
+      assert.ok(typed[key] instanceof Float64Array, `${c.name}: ${key}`);
+      assert.deepEqual(Array.from(typed[key]), list, `${c.name}: ${key}`);
+    }
+    assert.equal(typed.total, plan.total);
+    // The same samples from either form.
+    for (const t of [0, 16, plan.total / 3, plan.total]) {
+      const a = [0, 0, 0, 0, 0], b = [0, 0, 0, 0, 0];
+      sampleRows(plan.flower, FLOWER_STRIDE, t, 0, a);
+      sampleRows(typed.f, FLOWER_STRIDE, t, 0, b);
+      assert.deepEqual(a, b, `${c.name} at ${t}`);
+    }
+    // No cue shows before cueStart, and the story is still going when it starts.
+    const start = cueStart(plan.cues);
+    assert.ok(start >= 0 && start < plan.total, `${c.name}: cues start at ${start}`);
+    for (let i = 0; i < plan.cues.length && plan.cues[i] < start; i += CUE_STRIDE) {
+      for (let k = 1; k <= 4; k++) assert.ok(plan.cues[i + k] <= 0.001, `${c.name}: cue ${k} at ${plan.cues[i]} before ${start}`);
+    }
+  }
 });
 
 test("the gesture machine: a fast release of a drag throws, a touch catches it held, its end brings it back to rest", () => {
