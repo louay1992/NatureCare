@@ -17,11 +17,11 @@
   },
   {
    "path": "../../../apps/marketer/src/live/plus/portal/PlusPortal.tsx",
-   "sha256": "987a53c326ee825c82adb095466345e6b87326b48b30a88282b896da2c746baf"
+   "sha256": "c653a56fbd921bf525ff8b44b81a78e73028bbba6dc8d5d2704081611591deaa"
   },
   {
    "path": "../../../apps/marketer/src/live/plus/portal/PortalHost.tsx",
-   "sha256": "d18a5c3745b44aaccc80ee6814e3e3966938fca9dbb173dca42d7143d3daba13"
+   "sha256": "4d25a45937833abb579af5e9891bac0f0bf2de2021cfc90327748d081c1b3f4f"
   },
   {
    "path": "../../../packages/naturecare-ui/src/CategoryCircles.tsx",
@@ -33,7 +33,7 @@
   },
   {
    "path": "../../../packages/naturecare-ui/src/portal.ts",
-   "sha256": "5bf3edcc752a952055852c15bffe40ac42bb0b76d42d6d27983f066b52542c8f"
+   "sha256": "bf7cedb73a2e290ecf0bc0685a9b4fc3be821d3925d48457e4b679e7daa6c395"
   },
   {
    "path": "../../../apps/marketer/src/design/tokens.ts",
@@ -102,12 +102,12 @@
     "width": 390,
     "height": 844
    },
-   "observed": "Band with the logo row and the search pill under it, banner, five category circles in one row with «المزيد» last, section title with its count in agreement («4 منتجات») and «عرض الكل», two-column grid. The Plus mark rests at its kept place over the left end of the first row's left add button and the label's last letters (see unresolved).",
+   "observed": "Band with the logo row and the search pill under it, banner, five category circles in one row with «المزيد» last, section title with its count in agreement («4 منتجات») and «عرض الكل», two-column grid. The Plus mark rests at its kept place over the left end of the first row's left add button and the label's last letters (kept by the owner's decision).",
    "artifacts": [
     {
      "path": "390x844-a-entry.png",
      "kind": "image",
-     "sha256": "d365fb23e7e046e9438a929441ac80e055bb1594fe2caad1a3929deb7285323f"
+     "sha256": "45495e38a21d3cf865da86dc0da6b913e1e6c3204267f51713cecabde1de52a2"
     }
    ]
   },
@@ -188,7 +188,7 @@
     {
      "path": "390x844-b-search.png",
      "kind": "image",
-     "sha256": "21a27923cb11fae96ed81a6a2cce25903fce17e679ec0f14e538999e007f1c3d"
+     "sha256": "cb51a3881e743f26736573cfa612363c0efd94129bc68c0c8b226bd95f01cfc9"
     }
    ]
   },
@@ -211,7 +211,7 @@
     {
      "path": "390x844-c-category.png",
      "kind": "image",
-     "sha256": "5eff7573bd126a01c3d03ac310dd3f2ba12a11476123460ecf9ecd3f4511d76e"
+     "sha256": "fa3f2abe00357169c45dca77fe97e4a9e249efbcab00eabd30793e36444aaff3"
     }
    ]
   },
@@ -230,7 +230,7 @@
     {
      "path": "390x844-d-flower-top.png",
      "kind": "image",
-     "sha256": "959c92211431c7f3c4d1806f3c4c1d28058a9fe2c71db847ec5f9e297aa38e8e"
+     "sha256": "355ca4ff0cac53622f35e621a31fb2ccbd28b2bf26acc3b4155b34197fd33156"
     }
    ]
   },
@@ -292,7 +292,7 @@
     {
      "path": "mark-tabs.mp4",
      "kind": "video",
-     "sha256": "510e0030b1e40c69dcf409371a5f20a48cbd28fd002799a9f49c682c43205715"
+     "sha256": "2bdc97e93f9ead0959f4c8eba0fe9084613c9dcd49671b3ccd5c82f9f8d1f4d7"
     }
    ]
   },
@@ -306,7 +306,7 @@
     "width": 390,
     "height": 844
    },
-   "observed": "The dip starts 74 ms after touch down (react-native-web's press delay included) and reaches 96% at 141 ms; it returns 98 ms after release. Before, it dipped only after release.",
+   "observed": "The dip starts 74–81 ms after touch down over two builds (react-native-web's press delay included) and reaches 96% at 141–148 ms; it returns 91–98 ms after release. Before, it dipped only after release.",
    "steps": [
     "Open «المنتجات»",
     "Press and hold the second circle",
@@ -316,7 +316,7 @@
     {
      "path": "circle-press.mp4",
      "kind": "video",
-     "sha256": "654c8c5428bbd2f7880e8bd49455e92732db4d35b9e60978fcef053398a160a2"
+     "sha256": "3586b81afd37f49a725e06e4136baec07339e2944c40b7fdfd7a0227a704efce"
     }
    ]
   }
@@ -332,7 +332,8 @@
   "No TalkBack or VoiceOver pass.",
   "Product photos are blocked in the offline preview build; placeholders stand in."
  ],
- "unresolved": [
-  "At 390x844 and 360x780 the Plus mark at its kept place covers the left end of the first row's left «أضيفي للسلة» button and the last letters of its label in the first view (a little more with larger text). Moving it clear on this screen alone breaks the rule that the mark keeps its place on every tab; the trade-off is the owner's decision."
- ]
+ "decisions": [
+  "Owner, 6 December 2026: keep the Plus mark where it is. Its place stays the same on every tab, and the products pass under it as the list scrolls; the first row is not reserved for it. (At 390x844 and 360x780 it covers the left end of the first row's left «أضيفي للسلة» button and the last letters of its label in the first view; the rest of the button stays tappable.)"
+ ],
+ "unresolved": []
 }
