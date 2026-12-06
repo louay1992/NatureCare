@@ -32,6 +32,12 @@
       "expo-linear-gradient": [
         "./node_modules/expo-linear-gradient/build/LinearGradient.d.ts"
       ],
+      "react-native-reanimated": [
+        "./node_modules/react-native-reanimated/lib/typescript/index.d.ts"
+      ],
+      "react-native-worklets": [
+        "./node_modules/react-native-worklets/lib/typescript/index.d.ts"
+      ],
       "react/*": [
         "./node_modules/@types/react/*"
       ]

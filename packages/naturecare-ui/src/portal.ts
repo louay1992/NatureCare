@@ -393,6 +393,27 @@ export function nearestFree(point: Point, bounds: Bounds, reserved: readonly Rec
   return valid.reduce((best, p) => (Math.hypot(p.x - start.x, p.y - start.y) < Math.hypot(best.x - start.x, best.y - start.y) ? p : best));
 }
 
+/** Where the mark rests: her kept place, or the nearest place out of a reserved zone over it (a taller top bar over a
+ * place she chose on another tab). */
+export function restingPoint(spot: PortalSpot, bounds: Bounds, reserved: readonly Rect[], frame: PortalFrame = PORTAL_FRAME): Point {
+  const kept = pointOf(spot, bounds);
+  return reserved.length ? nearestFree(kept, bounds, reserved, frame) : kept;
+}
+
+/** An area with its top in its parent's coordinates. */
+export type PortalArea = Size & { y: number };
+
+/** The mark's area under a top bar `extra` dp taller than the usual one (the products entry's brand bar): the frame it
+ * has under the usual bar, so her place stays where it is on screen from tab to tab, with the extra height reserved so
+ * the mark rests clear of the taller bar. */
+export function portalFrame(under: PortalArea, extra: number): { area: PortalArea; reserved: Rect[] } {
+  if (!(extra > 0)) return { area: under, reserved: [] };
+  return {
+    area: { width: under.width, height: under.height + extra, y: under.y - extra },
+    reserved: [{ x: 0, y: 0, width: under.width, height: extra }],
+  };
+}
+
 /** The room a list leaves at its end (or its start) so the resting mark never covers its last (or first) row: from the
  * mark's top to the area's bottom when it rests in the bottom band (padding at the list's end, seen only there); from the
  * area's top to the mark's bottom only when it sits snug against the top (within its own height of it), so a mark a

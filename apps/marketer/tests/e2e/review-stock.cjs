@@ -3,6 +3,7 @@
 // alternatives gallery (requested product on top, alternatives with availability), replacing a line (re-priced),
 // waiting for the other (the order goes out with «بانتظار توفر المخزون») and the same note under a cart line.
 // REVIEW_STOCK=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
+const { openAllProducts, openDirectory } = require("./products-entry.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -130,7 +131,7 @@ async function runStockReview({ page, shot, out, fixture }) {
 
   // 2) Cart with an out and a low product, then checkout to the review.
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
-  await button("كل المنتجات").click();
+  await openAllProducts(page);
   for (const [n, name] of ["كريم مرطّب", "شامبو بالأعشاب"].entries()) {
     await button(name).first().click();
     await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("1000");
@@ -195,7 +196,7 @@ async function runStockReview({ page, shot, out, fixture }) {
   // (owner, 3 December 2026), so the cart has no area to check until she chooses one in the checkout and comes back.
   await button("رجوع").click();
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
-  await button("كل المنتجات").click().catch(() => {});
+  await openAllProducts(page);
   await button("مرطّب الصبار").first().click();
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("500");
   await button("أضيفي إلى السلة").click();

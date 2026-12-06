@@ -8,7 +8,8 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue } from "re
 import { MeaningBadge } from "@naturecare/ui";
 import { Txt } from "../design/kit";
 import { radius, space, touch } from "../design/tokens";
-import { usePalette } from "../design/Theme";
+import { usePalette, useThemeName } from "../design/Theme";
+import { accentInk } from "../design/palettes";
 import { timing } from "../design/motion";
 import { CartMark } from "../design/CartMark";
 import { BagGlyph, IconBadge, bagBeat, bagTarget, useBag, useIconStyle } from "../design/icons";
@@ -83,12 +84,16 @@ type CartButtonProps = { count: number; onPress: () => void; icon?: StorefrontOp
   /** Lines in the cart (the animated bag tells a new product from more of one). */
   lines?: number;
   /** The visit of the place it enters with (home), and its delay in the header's group. */
-  visit?: string; delay?: number };
+  visit?: string; delay?: number;
+  /** On the catalogue's brand bar: the bar's ink, no pill, a gold count. */
+  hero?: boolean;
+  /** «كلاسيكي» on the brand bar: a new value plays the one pulse (the thumbnail landed); the count itself changes at once. */
+  beat?: number };
 
 // Cart entry in the header. «كلاسيكي» is the button as it was; «متحرّك وتفاعلي» draws the living bag in the same box.
 export function CartButton(props: CartButtonProps) {
   const style = useIconStyle();
-  return style === "animated" ? <AnimatedCartButton {...props} /> : <ClassicCartButton count={props.count} onPress={props.onPress} icon={props.icon} compact={props.compact} />;
+  return style === "animated" ? <AnimatedCartButton {...props} /> : <ClassicCartButton count={props.count} onPress={props.onPress} icon={props.icon} compact={props.compact} hero={props.hero} beat={props.beat} />;
 }
 
 /** The bag beside the count inside the cart screen. Arriving there plays the bag opening (the press led here). */
@@ -105,8 +110,9 @@ function AnimatedCartState({ count, lines, icon, visit }: { count: number; lines
   </View>;
 }
 
-function AnimatedCartButton({ count, lines = count ? 1 : 0, onPress, icon = "bag", compact = false, visit, delay = 0 }: CartButtonProps) {
+function AnimatedCartButton({ count, lines = count ? 1 : 0, onPress, icon = "bag", compact = false, visit, delay = 0, hero = false }: CartButtonProps) {
   const color = usePalette();
+  const ink = hero ? color.onHero : color.brand;
   const bag = useBag({ count, lines, visit });
   const { motion, seq } = bag.state;
   // One light tap when a product lands in the bag (governed by the haptics preference), never for the flight itself.
@@ -122,44 +128,47 @@ function AnimatedCartButton({ count, lines = count ? 1 : 0, onPress, icon = "bag
   }, []);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}
-      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
+      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: hero ? "rgba(255,255,255,0.14)" : color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
       {({ pressed }) => <>
         <View ref={drawing} collapsable={false} style={{ width: 30, height: 30, alignItems: "center", justifyContent: "center" }}>
-          <BagGlyph state={bag.state} impact={bag.impact} shape={icon} size={26} color={color.brand} pressed={pressed} delay={delay} testID="brand-icon-bag" />
+          <BagGlyph state={bag.state} impact={bag.impact} shape={icon} size={26} color={ink} pressed={pressed} delay={delay} testID="brand-icon-bag" />
         </View>
-        {!compact && <Txt kind="small" tone="brand" style={{ fontFamily: "ArabicBold" }}>السلة</Txt>}
-        <IconBadge count={bag.badge} tone="brand" beat={bagBeat(bag.impact)} entrance={motion === "enterFull" ? { seq, delay: delay + 200 } : undefined}
-          style={compact ? { position: "absolute", top: -2, left: -3 } : undefined} testID="brand-badge-bag" />
+        {!compact && <Txt kind="small" tone={hero ? "onHero" : "brand"} style={{ fontFamily: "ArabicBold" }}>السلة</Txt>}
+        <IconBadge count={bag.badge} tone={hero ? "gold" : "brand"} beat={bagBeat(bag.impact)} entrance={motion === "enterFull" ? { seq, delay: delay + 200 } : undefined}
+          style={compact ? { position: "absolute", top: hero ? 2 : -2, left: hero ? 0 : -3 } : undefined} testID="brand-badge-bag" />
       </>}
     </Pressable>
   );
 }
 
 // Cart entry in the header: the count pops when it changes (not when reduced motion is on).
-function ClassicCartButton({ count, onPress, icon = "bag", compact = false }: { count: number; onPress: () => void; icon?: StorefrontOptions["cartIcon"]; compact?: boolean }) {
+function ClassicCartButton({ count, onPress, icon = "bag", compact = false, hero = false, beat }: { count: number; onPress: () => void; icon?: StorefrontOptions["cartIcon"]; compact?: boolean; hero?: boolean; beat?: number }) {
   const color = usePalette();
+  const onGold = accentInk(useThemeName());
   const reduced = useReducedMotion();
   const pop = useSharedValue(1);
-  const prev = React.useRef(count);
+  // On the brand bar the pulse follows the landing (`beat`), once; elsewhere every change of the count pops it.
+  const trigger = beat ?? count;
+  const prev = React.useRef(trigger);
   React.useEffect(() => {
-    if (prev.current !== count) {
+    if (prev.current !== trigger) {
       if (!reduced) {
         pop.set(1.35);
         pop.set(timing(1, 260));
       }
-      prev.current = count;
+      prev.current = trigger;
     }
-  }, [count, pop, reduced]);
+  }, [trigger, pop, reduced]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}
-      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
+      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: hero ? "rgba(255,255,255,0.14)" : color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
       {({ pressed }) => <>
-        <CartMark count={count} icon={icon} pressed={pressed} />
-        {!compact && <Txt kind="small" tone="brand" style={{ fontFamily: "ArabicBold" }}>السلة</Txt>}
+        <CartMark count={count} icon={icon} pressed={pressed} ink={hero ? color.onHero : undefined} glow={hero ? "rgba(255,255,255,0.24)" : undefined} beat={hero ? beat ?? 0 : undefined} />
+        {!compact && <Txt kind="small" tone={hero ? "onHero" : "brand"} style={{ fontFamily: "ArabicBold" }}>السلة</Txt>}
         {count > 0 && (
-          <Animated.View style={[style, compact && { position: "absolute", top: -2, left: -3 }, { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: color.brand, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }]}>
-            <Txt kind="caption" tone="onBrand" maxFontSizeMultiplier={1} style={{ textAlign: "center", fontFamily: "ArabicBold", lineHeight: 20 }}>{count}</Txt>
+          <Animated.View testID="cart-count" style={[style, compact && { position: "absolute", top: hero ? 2 : -2, left: hero ? 0 : -3 }, { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: hero ? color.gold : color.brand, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }]}>
+            <Txt kind="caption" tone="onBrand" maxFontSizeMultiplier={1} style={[{ textAlign: "center", fontFamily: "ArabicBold", lineHeight: 20 }, hero && { color: onGold }]}>{count}</Txt>
           </Animated.View>
         )}
       </>}

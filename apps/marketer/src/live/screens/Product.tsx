@@ -126,11 +126,13 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
   );
 }
 
-export function QuickProduct({ product, current, save, hideAmounts, priceDisplay, remembered, remember, close, openCart }: SalesProps & { close: () => void; openCart: () => void }) {
+export function QuickProduct({ product, current, save, hideAmounts, priceDisplay, remembered, remember, close, openCart, closeRef }: SalesProps & { close: () => void; openCart: () => void;
+  /** Receives the sheet's animated close: the catalogue's entry closes it after a save, then flies the card to the cart. */
+  closeRef?: React.MutableRefObject<(() => void) | null> }) {
   const styles = useStyles();
   const { source, ...purchase } = usePurchase(product, current, remembered, save);
   return (
-    <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close} footer={<>
+    <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close} closeRef={closeRef} footer={<>
       <Row label="إجمالي الزبون" value={purchase.preview.total == null ? "—" : formatMoney(purchase.preview.total)} strong />
       <Button title={purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved} disabled={!purchase.preview.line} onPress={purchase.submit} />
       {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}

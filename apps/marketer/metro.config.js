@@ -3,7 +3,8 @@ const path = require("node:path");
 const config = getDefaultConfig(__dirname);
 config.watchFolders=[...(config.watchFolders||[]),path.resolve(__dirname,"../..")];
 // The shared NatureCare design kit (packages/naturecare-ui) is imported as "@naturecare/ui". Its own imports
-// (react, react-native, react-native-svg, expo-linear-gradient) resolve from this app, so there is one React.
+// (react, react-native, react-native-svg, expo-linear-gradient, react-native-reanimated) resolve from this app, so there
+// is one React and one Reanimated.
 config.resolver.extraNodeModules={...(config.resolver.extraNodeModules||{}),"@naturecare/ui":path.resolve(__dirname,"../../packages/naturecare-ui")};
 config.resolver.nodeModulesPaths=[...(config.resolver.nodeModulesPaths||[]),path.resolve(__dirname,"node_modules")];
 

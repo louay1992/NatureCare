@@ -13,10 +13,10 @@ import { useFonts } from "expo-font";
 import { installWebFontFallback } from "../design/webFontFallback";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { Chrome } from "../design/Chrome";
+import { Chrome, ChromeTop } from "../design/Chrome";
 import { ThemeProvider } from "../design/Theme";
 import { KitBridge } from "../design/KitBridge";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
 import { type Catalog, type Profile, type Order } from "./model";
@@ -441,17 +441,27 @@ export default function App() {
     c.page === page && c.dark === dark && c.appearance.theme === appearance.theme && c.appearance.textSize === appearance.textSize && c.appearance.corners === appearance.corners && c.appearance.icons === appearance.icons
       ? c : { page, dark, appearance }
   )), []);
+  // The status bar area takes the colour of a brand bar drawn right under it (the catalogue's entry), else the page's.
+  const [top, setTop] = useState<string>();
+  const reportTop = useCallback((value?: string) => setTop(value), []);
   return (
     <DiagnosticBoundary><SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
-        <StatusBar style={chrome.dark ? "light" : "dark"} />
+      <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
+        <TopInset color={top ?? chrome.page} />
+        <StatusBar style={chrome.dark || top ? "light" : "dark"} />
         {(loaded || fontError) && <ThemeProvider value={chrome.appearance}><PreviewTools /></ThemeProvider>}
-        <ThemeProvider value={chrome.appearance}><KitBridge><Chrome.Provider value={report}>
+        <ThemeProvider value={chrome.appearance}><KitBridge><Chrome.Provider value={report}><ChromeTop.Provider value={reportTop}>
           {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <BrandLoading />}
-        </Chrome.Provider></KitBridge></ThemeProvider>
+        </ChromeTop.Provider></Chrome.Provider></KitBridge></ThemeProvider>
       </SafeAreaView>
     </SafeAreaProvider></DiagnosticBoundary>
   );
+}
+
+/** The status bar's area, painted on its own so a brand bar under it can colour it. */
+function TopInset({ color }: { color: string }) {
+  const { top } = useSafeAreaInsets();
+  return <View style={{ height: top, backgroundColor: color }} />;
 }
 
 /** Leaders use this app for personal purchases from the balance (#91): offered while the administration enables

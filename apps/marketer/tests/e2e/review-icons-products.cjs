@@ -20,6 +20,7 @@
 // Optional: DESIGN_THEME=night, REDUCED_MOTION=1 (still states), ICONS_SCREENCAST=1 (frames for a motion recording).
 // Strips record each frame's time (report `frames`); `<strip>-icon-4x` files are the same frames cropped to the icon.
 // A preview export (EXPO_PUBLIC_MARKETER_PREVIEW=1, with TEST_SERVER_URL set to its server) adds the preview tools.
+const { openAllProducts, openDirectory } = require("./products-entry.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -291,7 +292,7 @@ async function runIconsProductsReview({ page, shot, out }) {
   const toolsArea = async () => union([button("جلب آخر تعديل"), button("معرض اللقب الحي")], 4);
   const openCatalogue = async () => {
     await tab("المنتجات").click();
-    await button("كل المنتجات").click();
+    await openAllProducts(page);
     await page.getByRole("button", { name: "كريم مرطّب", exact: true }).waitFor();
   };
   const catalogueArea = async () => {
@@ -313,7 +314,7 @@ async function runIconsProductsReview({ page, shot, out }) {
     if (preview) files.tools = await clip(name(`${label}-preview-tools`), await toolsArea());
     // The categories in each layout (then back to the grid, the saved default).
     await tab("المنتجات").click();
-    await button("كل المنتجات").waitFor();
+    await openDirectory(page);
     for (const [key, option] of [["grid", "شبكة"], ["rail", "بطاقات"], ["list", "قائمة"]]) {
       await page.getByRole("radio", { name: option, exact: true }).click();
       await page.mouse.move(2, 2);
@@ -489,8 +490,8 @@ async function runIconsProductsReview({ page, shot, out }) {
   const pressedFrame = await page.screenshot({ clip: actionBox });
   const released = Date.now();
   await page.mouse.up();
-  // An empty cart: the new order starts at the categories (Shell.newOrder); the release frames are taken meanwhile.
-  const opening = button("كل المنتجات").waitFor({ timeout: 2000 }).then(() => Date.now());
+  // An empty cart: the new order starts at the catalogue's entry (Shell.newOrder); the release frames are taken meanwhile.
+  const opening = testId("see-all").filter({ visible: true }).first().waitFor({ timeout: 2000 }).then(() => Date.now());
   await strip(name("11b-new-order-release"), actionBox, reduced ? 3 : 9, 50);
   report.newOrderOpensIn = (await opening) - released;
   fs.writeFileSync(path.join(out, name("11-new-order-pressed.png")), pressedFrame);
@@ -499,8 +500,8 @@ async function runIconsProductsReview({ page, shot, out }) {
     `new order (reduced): no press motion; the catalogue opened in ${report.newOrderOpensIn} ms`));
 
   // ---- The products screen --------------------------------------------------------------------------------------
-  // From the categories into the catalogue: the lens sweeps, the placeholders on screen enter.
-  await button("كل المنتجات").click();
+  // From the entry into the full catalogue: the lens sweeps, the placeholders on screen enter.
+  await testId("see-all").filter({ visible: true }).first().click();
   const search = page.getByRole("textbox", { name: "بحث", exact: true });
   await search.waitFor();
   await strip(name("19-products-entrance"), await catalogueArea(), reduced ? 2 : 6, 70);
@@ -699,7 +700,7 @@ async function runIconsProductsReview({ page, shot, out }) {
   await page.waitForTimeout(250);
   const scrollBack = await moved(await catalogueArea(), 120);
   assert.ok(scrollBack < 0.002, `scrolling back replays no placeholder (${(scrollBack * 100).toFixed(3)}%)`);
-  const placeholder = testId("brand-icon-box").first();
+  const placeholder = testId("brand-icon-box").filter({ visible: true }).first();
   await placeholder.waitFor();
   await clip(name("31-placeholder-rest"), await union([placeholder], 14));
   mark("placeholders: scrolling away and back replays no lid (the screen identical); the first lift itself is checked on a new visit (51)");
@@ -967,7 +968,7 @@ async function runIconsProductsReview({ page, shot, out }) {
   await page.waitForTimeout(900);
   report.placeholderLidsFresh = await placeholders("51-placeholder-first-visible", true);
   mark(reduced ? "placeholders (new visit): no lid moves under reduced motion" : `placeholders (new visit): the lid of a placeholder the scroll revealed lifts once on screen, ${report.lidAfterScroll} ms after the scroll settled (${Object.entries(report.placeholderLidsFresh).filter(([, l]) => l.lift > 0.5).map(([k]) => k).join("، ")}), never off screen, never on scrolling back`);
-  // Start again from the launch state (the products tab back at its categories) for the classic captures.
+  // Start again from the launch state (the products tab back at its entry) for the classic captures.
   await page.reload();
   await heading("أهلاً ليلى").waitFor();
   await patchStorage();

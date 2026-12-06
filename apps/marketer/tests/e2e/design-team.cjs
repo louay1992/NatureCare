@@ -1,6 +1,7 @@
 // Supplemental local-only design acceptance. Reuses the synthetic HTTP fixture in web-journey.cjs.
 // Usage: node tests/e2e/design-team.cjs <exported web dir> <evidence dir>
 // This is React Native Web evidence; it does not certify Android IME, TalkBack, font_scale, or frame rate.
+const { openAllProducts, openDirectory } = require("./products-entry.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -134,6 +135,7 @@ async function runDesignTeam({ page, shot, club, walletReads, out }) {
   mark("home and bottom navigation render in selected theme and text size");
 
   await products.click();
+  await openDirectory(page);
   const search = page.getByRole("textbox", { name: "البحث في التصنيفات", exact: true });
   await search.waitFor();
   for (const [label, slug] of [["شبكة", "grid"], ["بطاقات", "cards"], ["قائمة", "list"]]) {
@@ -156,7 +158,7 @@ async function runDesignTeam({ page, shot, club, walletReads, out }) {
   mark("three category layouts keep 48dp controls and category bounds; zero search can clear");
 
   // Cart amount remains exact on rapid changes; action stays above bottom dock.
-  await button("كل المنتجات").click();
+  await openAllProducts(page);
   await button("كريم مرطّب").click();
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)", exact: true }).fill("1000");
   await button("أضيفي إلى السلة").click();

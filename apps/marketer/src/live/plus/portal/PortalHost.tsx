@@ -21,6 +21,7 @@ import { DEFAULT_MEMORY, portalKey, readMemory, withSeen, type PortalMemory } fr
 import { portalCapsule } from "./events";
 import { PlusPortal, type PortalHandle, type PortalWord } from "./PlusPortal";
 import { onPortalScene, onPortalToss } from "../../preview/portalScenes";
+import { useCartFlying } from "../../storefront/cartFlight";
 
 /** The room the four main lists leave for the resting mark (portalInset), read by their scroll containers. */
 export const PortalInset = createContext({ top: 0, bottom: 0 });
@@ -80,6 +81,8 @@ export type PortalHostHandle = {
 
 export const PortalHost = React.forwardRef<PortalHostHandle, {
   area: Size | null;
+  /** Parts of the area the mark rests clear of (the products entry's taller brand bar, in the area's coordinates). */
+  reserved?: readonly Rect[];
   surface: PortalSurface;
   overlay: boolean;
   masked: boolean;
@@ -91,7 +94,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   /** Opens Plus from the mark's rectangle (the area's coordinates), at a destination when an event asked for one; `word`
    * is where «PLUS» is drawn at that moment (a tap mid-scene), so the flight starts from it. */
   open: (origin: Rect, target: PlusTarget | null, notice: string | null, word?: PortalWord) => void;
-}>(function PortalHost({ area, surface, overlay, masked, memory, ready, update, notices, programme, open }, ref) {
+}>(function PortalHost({ area, reserved = NO_ZONES, surface, overlay, masked, memory, ready, update, notices, programme, open }, ref) {
   const reduced = useReducedMotionSetting();
   const impact = useImpact();
   const portal = useRef<PortalHandle>(null);
@@ -133,7 +136,10 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
     play: (id) => portal.current?.play(id),
   }), []);
 
-  const visibility = ready ? portalVisibility({ surface, keyboard, overlay, locked: false, interacting }) : "hidden";
+  // The cart's flight is over the tabs too: the mark steps aside while it is on (read here, not passed from Shell, so a
+  // flight never re-renders the app's root).
+  const flying = useCartFlying();
+  const visibility = ready ? portalVisibility({ surface, keyboard, overlay: overlay || flying, locked: false, interacting }) : "hidden";
   useEffect(() => { live.current = { introShown: introPending && visibility === "shown" && !masked, update }; });
   const spot = memory.spot ?? DEFAULT_SPOT;
 
@@ -160,7 +166,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   }, [update]);
 
   return (
-    <PlusPortal ref={portal} area={area} visibility={visibility} masked={masked} personality={memory.personality} reduced={reduced} spot={spot} reserved={NO_ZONES}
+    <PlusPortal ref={portal} area={area} visibility={visibility} masked={masked} personality={memory.personality} reduced={reduced} spot={spot} reserved={reserved}
       capsule={capsule ? {
         key: capsule.key, label: capsule.label,
         onPress: () => {
@@ -189,5 +195,5 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   );
 });
 
-/** No reserved zone inside the area today: the order button and the navigation bar sit below it, the top bar above it. */
+/** No reserved zone by default: the order button and the navigation bar sit below the area, the top bar above it. */
 const NO_ZONES: readonly Rect[] = [];
