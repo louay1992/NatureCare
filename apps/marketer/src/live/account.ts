@@ -42,7 +42,7 @@ export async function loadActivity(): Promise<Activity | undefined> {
   return data as Activity;
 }
 
-// «قراءة الجميع» sends the newest notice on her screen, so one arriving meanwhile stays unread (server 20261206140000).
+// «قراءة الجميع» sends the newest notice on her screen, so one arriving meanwhile stays unread (server 20261206170000).
 export const readNotice = (id: string | null, until?: string) =>
   rpc<void>("marketer_read_notice", until && !id ? { p_notice: null, p_until: until } : { p_notice: id });
 export const confirmCustomer = (order: string, attempt: string) =>

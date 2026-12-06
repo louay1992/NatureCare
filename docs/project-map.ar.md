@@ -4,6 +4,28 @@
 
 معاينة APK كابتن مستقلة: [الحزمة والقناة والقبول](captain-quick-preview.ar.md)؛ الحزمة `net.naturecare.delivery.captain.preview` وقناة `captain-preview` ومشروع Expo مستقل. Firebase مؤجل بطلب المالك.
 
+## تسجيل الكابتن لدفعاته ومصاريفه · قسم «تأكيد الدفعات والمصاريف»
+
+- **الطلب (المالك، 6 كانون الأول 2026):** كابتن التوصيل يسجّل نوعين من الطلبات:
+  - تحويلاً للشركة: نقدي مع ملاحظة، أو حوالة بريدية مع صورة الإيصال، أو شام كاش مع صورة الإشعار.
+  - مصاريف عمل تُخصم من رصيده.
+  - تراجع الإدارة كل طلب فتوافق عليه أو ترفضه مع ذكر السبب.
+- **الخادم:** الترحيل `20261206150000_captain_payment_requests.sql`.
+  - جدولان خاصان: `naturecare_private.captain_payment_requests` و`captain_payment_proofs`.
+  - مخزن صور خاص `captain-payment-proofs`.
+  - دوال الكابتن: `captain_payment_proof_intent` / `_confirm` و`captain_payment_request_submit` / `_cancel` و`captain_payment_requests`.
+  - دوال الإدارة: `admin_captain_payment_requests` و`admin_captain_payment_request` و`admin_decide_captain_payment_request`.
+  - الاعتماد يكتب دفعة واحدة في `captain_payments` على الرصيد المختار. يرفض `receive_captain_payment` أي دفعة جديدة من كابتن له طلبات قيد التأكيد.
+- **اللوحة:** `console-captain-requests.js` على `/console#captain-requests`، وهو قسم صلاحيات `captain-requests`، ولمن يملك «التحصيل» أيضاً.
+  - في «التحصيل» وسم «قيد التأكيد» على صف الكابتن.
+  - تعرض «استلام دفعة» طلبات الكابتن المعلقة أولاً.
+- **تطبيق الكابتن:** «حسابي» ← «تسجيل دفعة» (`apps/captain/src/ui/PaymentRequests.tsx` و`src/domain/payment-requests.ts`).
+- **الاختبارات:**
+  - `tests/captain-payment-requests.test.cjs`.
+  - `tests/console-captain-requests-browser.cjs`: مهمة `captain-requests-browser` في `notifications.yml`.
+  - `apps/captain/tests/payment-requests.test.ts`.
+  - صور الأدلة: `apps/captain/tests/payment-shots.cjs`، خارج CI.
+
 ## تمويل الإعلانات داخل NatureCare Plus · مثبت في الإنتاج
 
 مدخل للمسوّقة والمشرفة، وتفويض صفحات، وترويج سريع ومتقدّم، ومراجعة من لوحة التمويل، وحجز وتسوية من دفتر الرصيد، وإسناد الطلبات المسلّمة. ثُبتت الترحيلات الستة من `20261204120000` إلى `20261204120500` في الإنتاج مع تعطيل الميزة. [دليل المعاينة والإقفال](ad-funding-preview.ar.md)
@@ -60,7 +82,7 @@
 
 مرجع واحد لما هو **حي** وما هو **خارج التشغيل**. يُحدَّث مع كل تغيير في البنية. الحالة الموثقة: 30 تشرين الثاني 2026.
 
-ما نُفّذ مؤخراً وما بقي في `docs/agent-handoff.ar.md`، وهو سجل المشروع. يُقرأ قبل البدء ويُحدَّث بعد كل دمج. منذ 1 كانون الأول 2026 يعمل Claude وحده على المشروع مع المالك.
+ما نُفّذ مؤخراً وما بقي في سجل المشروع: ملف لكل مدخل في `docs/handoff/` منذ 6 كانون الأول 2026، وما قبله في أرشيف `docs/agent-handoff.ar.md`. يُقرأ قبل البدء ويُضاف إليه مدخل بعد كل دمج. يعمل Claude وChatGPT على المشروع مع المالك (قرار المالك، 6 كانون الأول 2026).
 
 ## متابعة مراجعة المسوّقة
 

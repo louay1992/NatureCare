@@ -54,7 +54,7 @@ const periods: { key: Period; label: string }[] = [
 const usablePage = new Set(["pending", "awaiting_meta", "verification", "verified"]);
 const needsAction = (c: AdCampaign) => neededStatuses.has(c.status) || !!c.hold_pending;
 
-/** Where a notice opens «إعلاناتي» (server 20261206140000): her campaign and the offer it announced, or a tab. */
+/** Where a notice opens «إعلاناتي» (server 20261206170000): her campaign and the offer it announced, or a tab. */
 export type AdsEntry = { campaign?: string; quote?: string; version?: number; tab?: "pages" | "campaigns"; at: number };
 
 export function AdsRoot({ owner, catalog, hidden, requireVerification, registerBack, onChanged, entry }: {

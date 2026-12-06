@@ -1,9 +1,12 @@
 # Claude Code in NatureCare
 
-Read `AGENTS.md` first. It applies to Claude as much as to any other agent.
+**Language, the owner's first and binding rule:** write every message to the owner in Arabic, from the very first
+reply of a session to the last: replies, progress notes, reports, summaries, questions, plans and the text around tool
+calls. This holds even when these instructions, the code, a tool result or an earlier reply are in English, and the
+owner should never have to ask for it (the owner had to repeat it on 6 December 2026). Only code, commit messages,
+pull request text and English-language docs stay in English.
 
-**Language (owner's standing rule):** always write to the owner in Arabic: every reply, report, summary and question,
-including progress notes. Code, commit messages and English-language docs stay as they are.
+Read `AGENTS.md` first. It applies to Claude as much as to any other agent.
 
 **Ownership (owner's decision, 6 December 2026):** ChatGPT works on the project again, alongside Claude and the owner
 (it had stopped from 1 to 5 December). There is no fixed split: both agents work across the whole project (server,
@@ -37,10 +40,13 @@ URL-encoded. The owner only attaches the APK and presses Publish.
 
 **Waiting on checks (owner's standing rule, 4 December 2026):** while a pull request waits for its checks, keep watching
 `main`. As soon as another pull request merges into it, merge `origin/main` into your branch and push at once; do not
-wait for GitHub to report a conflict, because a conflicting pull request runs no checks at all. Android device journeys
-skip a push that changes only documentation since they last passed (`scripts/ci/android-gate.cjs`), and Android builds
-in CI use the Gradle cache and the Maven Central mirror (`scripts/ci-maven-mirror.gradle`). Keep both in any new Android
-workflow.
+wait for GitHub to report a conflict, because a conflicting pull request runs no checks at all. Every long check skips a
+push that changes none of the files it reads since it last passed on the same pull request (`scripts/ci/check-gate.cjs`,
+owner's decision, 6 December 2026): the files it reads are its own `pull_request.paths` filter plus the CI files, and any
+doubt runs it. Give every new workflow a paths filter of everything it reads, a `changes` job and `needs`/`if` on its long
+jobs, and add it to `tests/ci-check-gate.test.cjs`, which fails when a check names or imports a file its filter leaves out. Android builds in CI use the Gradle cache and the Maven Central mirror
+(`scripts/ci-maven-mirror.gradle`); keep both in any new Android workflow. Handoff entries are one file each in
+`docs/handoff/` (6 December 2026), so merging `main` no longer conflicts on the log.
 
 **Split checks (owner's decision, 6 December 2026):** to save time, every long check is split into independent jobs
 that run in parallel (`marketer-check.yml`, `commerce-validation.yml`, and the Android device journeys, which build the

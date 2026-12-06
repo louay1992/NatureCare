@@ -1,28 +1,40 @@
 // «استثماري المختار»: the gallery of products she can fund, the piece picker, the server's preview with every term
 // stated before she confirms, the confirmation and its receipt (the new participation).
 //
-// - A card shows what decides: the picture, the cost of a piece, the fixed profit of a piece, the minimum and what can
-//   be funded now. The rest (her cap, open pieces, warehouses, terms version) opens inside the card.
+// - Two views, as the rewards store (owner's brief, 6 December 2026), one choice per account («طريقة عرض الاستثمار»,
+//   shared with «الفرص الجماعية»): the moving gallery of cards (the default, the kit's CardGallery) and the list.
+//   Switching keeps the product she was on: the list rings its row, the gallery opens on it.
+// - A card shows what decides: the picture, the cost of a piece, the fixed profit of a piece and what can be funded now.
+//   The rest (the minimum, her cap, open pieces, warehouses, terms version) opens inside the list's card, or in the
+//   sheet «عرض المنتج» opens from the gallery, before the picker.
 // - The picker is a sheet that follows the keyboard: minus and plus, or the figure typed directly. The row never
 //   shifts, the thumbnail answers each change, and the count is exactly what she chose.
 // - Every figure of the preview is the server's: principal, profit per piece, totals at completion, the wallet before
 //   and after, what her cap leaves. Profit at completion is stated as what completes, never as a balance.
 // - A short wallet is answered with an explicit transfer (its own review and confirmation), never one hidden inside.
 // - Terms changed since the preview (NC409): the sheet returns to the picker with a fresh preview and says so.
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { ChevronDown, PackageSearch } from "lucide-react-native";
+import { ChevronDown, CircleCheck, Hourglass, PackageSearch } from "lucide-react-native";
 import { CountStepper, SlideToConfirm, StatePanel } from "@naturecare/ui";
+import { CardGallery, RevealRing, ViewToggle } from "@naturecare/ui/src/CardGallery";
+import { focusIndex } from "@naturecare/ui/src/gallery";
 import { Banner, Button, Txt } from "../../design/kit";
 import { useFeedback, useKitHaptics, useNotify } from "../../design/Feedback";
-import { ReduceMotion, timing } from "../../design/motion";
-import { themedStyles, usePalette } from "../../design/Theme";
+import { EASE_OUT, ReduceMotion, timing, useReducedMotionSetting } from "../../design/motion";
+import { keepUnit } from "../../design/format";
+import { themedStyles, usePalette, useThemeName } from "../../design/Theme";
+import { isDark } from "../../design/palettes";
 import { space, touch } from "../../design/tokens";
+import { safeUrl } from "../parts";
 import { Sheet } from "../storefront/controls";
+import type { InvestLayout } from "../storefront/preferences";
+import { GalleryBackdrop, GalleryBackdropFallback, GalleryPicture, GallerySkeleton, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
 import { investApi } from "./api";
-import { allocationLine, noCancelLine, piecesCount, selfExclusionLine, settlementLine, teamLine, WALLET_NAME } from "./labels";
-import { Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, RowsSkeleton, rtl, Shift, StaleNote, tabular, TermLine, Thumb, useSize } from "./parts";
+import { productStanding } from "./gallery";
+import { allocationLine, noCancelLine, piecesCount, productsCount, selfExclusionLine, settlementLine, teamLine, WALLET_NAME } from "./labels";
+import { Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, ProductMark, RowsSkeleton, rtl, Shift, StaleNote, tabular, TermLine, Thumb, useSize, type PageScroller } from "./parts";
 import { PickHead, PreviewSkeleton, Shortfall, useCloseWhenFree } from "./Picker";
 import { rememberPosition } from "./Positions";
 import { usePreview } from "./preview";
@@ -37,12 +49,22 @@ const validSelected = (v: Record<string, unknown>) => typeof v.product === "stri
 type Write = ReturnType<typeof usePendingWrite<SelectedDraft, Position>>;
 
 export function ProductsScreen() {
-  const { owner, home, hidden, requireVerification, changed, nav } = useInvest();
+  const { owner, home, hidden, requireVerification, changed, nav, layout, setLayout } = useInvest();
   const color = usePalette();
   const notify = useNotify();
+  const feedback = useFeedback();
+  const reduced = useReducedMotionSetting();
   const list = useLoaded(() => investApi.products(), []);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
+  // Where the sheet opens: on the product's details (from the gallery) or straight on the picker (from a list card).
+  const [opening, setOpening] = useState<"details" | "pick">("pick");
+  // The product she was browsing, kept across the two views, the sheet and the screens opened over this one.
+  const [focus, setFocus] = useState<string>();
+  const scroller = useRef<PageScroller | null>(null);
+  const viewport = useCallback<Viewport>((done) => { if (scroller.current) scroller.current.viewport(done); else done({ top: 0, height: 0 }); }, []);
+  const scrollBy = useCallback((dy: number) => scroller.current?.scrollBy(dy), []);
+  const arrival = useRowArrival(viewport, scrollBy);
   const [notice, setNotice] = useState("");
   const write = usePendingWrite<SelectedDraft, Position>({ storageKey: draftKey(owner, "selected"), valid: validSelected,
     call: (draft) => investApi.selectedConfirm(draft.id, draft.product, draft.pieces, draft.terms), verify: requireVerification ? "تأكيد المشاركة" : null,
@@ -52,6 +74,14 @@ export function ProductsScreen() {
   const currency = list.data?.currency || home.currency;
   const rows = list.data?.rows ?? [];
   const product = picking ? rows.find((row) => row.product_id === picking) ?? null : null;
+  const open = (id: string, at: "details" | "pick") => { setNotice(""); write.setError(""); setFocus(id); setOpening(at); setPicking(id); };
+  function change(next: InvestLayout) {
+    // To the list: the row of the product she was on, unless it is the first (already under the toggle). To the cards:
+    // the gallery opens on the product she was on.
+    const ids = rows.map((row) => row.product_id);
+    arrival.arrive(next === "list" && focus && ids.includes(focus) && focusIndex(ids, focus) > 0 ? focus : undefined);
+    setLayout(next);
+  }
   const finish = (position: Position) => { notify(true); changed(); nav.push({ k: "position", id: rememberPosition(position).id, fresh: true }); };
   // A lost reply: first a read by the same id; sending again only on her explicit «نفّذيها الآن».
   async function settle(run: boolean) {
@@ -71,7 +101,7 @@ export function ProductsScreen() {
     </Page>
   );
   return (
-    <Page testID="invest-products" refreshing={list.refreshing} onRefresh={() => void list.reload()}>
+    <Page testID="invest-products" refreshing={list.refreshing} onRefresh={() => void list.reload()} scrollerRef={scroller}>
       {!home.features.selected && (
         <StatePanel testID="invest-products-off" icon={<PackageSearch size={28} color={color.brand} strokeWidth={1.8} />} title="استثماري المختار غير متاح الآن"
           body="أوقفت الإدارة المشاركات الجديدة مؤقتاً. مشاركاتكِ القائمة مستمرة كما هي." action={<Button small variant="secondary" title="مشاركاتي" onPress={() => nav.replace({ k: "positions" })} />} />
@@ -80,7 +110,9 @@ export function ProductsScreen() {
         <>
           {!!notice && <Banner tone="warning" message={notice} />}
           {!!write.error && !picking && <Banner tone="danger" message={write.error} />}
-          {list.loading && <GallerySkeleton />}
+          {(list.loading || (!!rows.length && !layout)) && (layout === "list"
+            ? <RowsSkeleton count={3} testID="invest-products-skeleton" />
+            : <GallerySkeleton testID="invest-products-skeleton" bleed={space.lg} />)}
           {!list.loading && !list.data && <LoadProblem connection={list.connection} message={list.error} onRetry={() => void list.reload()} />}
           {!!list.data && !!list.error && <StaleNote message={list.error} onRetry={() => void list.reload()} />}
           {!!list.data && !rows.length && (
@@ -88,26 +120,34 @@ export function ProductsScreen() {
               body="تضيف الإدارة المنتجات وشروطها. اسحبي للأسفل للتحديث، أو تابعي مشاركاتكِ القائمة."
               action={<Button small variant="secondary" title="مشاركاتي" onPress={() => nav.push({ k: "positions" })} />} />
           )}
-          {!!rows.length && <Txt kind="small" tone="soft">اختاري منتجاً وعدد القطع التي تموّلينها. ربح القطعة ثابت، ويُصرف مع أصلها بعد بيعها وتسليمها وتحصيل ثمنها.</Txt>}
-          {rows.map((row, index) => (
-            <ProductCard key={row.product_id} index={index} product={row} currency={currency} hidden={hidden} open={expanded === row.product_id}
-              onToggle={() => setExpanded((current) => (current === row.product_id ? null : row.product_id))}
-              onPick={() => { setNotice(""); write.setError(""); setPicking(row.product_id); }} />
-          ))}
+          {!!rows.length && !!layout && <Txt kind="small" tone="soft">اختاري منتجاً وعدد القطع التي تموّلينها. ربح القطعة ثابت، ويُصرف مع أصلها بعد بيعها وتسليمها وتحصيل ثمنها.</Txt>}
+          {!!rows.length && !!layout && (
+            <ViewToggle label="طريقة عرض الاستثمار" testID="invest-view-toggle" options={layoutOptions} value={layout} onChange={change}
+              aside={productsCount(rows.length)} onTick={feedback} />
+          )}
+          {!!rows.length && !!layout && (
+            <Animated.View key={layout} entering={FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }}>
+              {layout === "cards"
+                ? <ProductGallery rows={rows} currency={currency} hidden={hidden} focus={focus} onFocus={setFocus} onOpen={(row) => open(row.product_id, "details")} />
+                : rows.map((row, index) => (
+                  <View key={row.product_id} ref={arrival.register(row.product_id)} onLayout={() => arrival.laidOut(row.product_id)}>
+                    <ProductCard index={index} product={row} currency={currency} hidden={hidden} open={expanded === row.product_id}
+                      onToggle={() => { setFocus(row.product_id); setExpanded((current) => (current === row.product_id ? null : row.product_id)); }}
+                      onPick={() => open(row.product_id, "pick")} />
+                    {row.product_id === arrival.arrived && <RevealRing reduced={reduced} />}
+                  </View>
+                ))}
+            </Animated.View>
+          )}
         </>
       )}
       {!!product && (
-        <PieceSheet product={product} currency={currency} write={write} onClose={() => setPicking(null)} onDone={finish}
+        <PieceSheet product={product} start={opening} currency={currency} write={write} onClose={() => setPicking(null)} onDone={finish}
           onMoved={(message) => { setNotice(message); changed(); void list.reload(); }}
           go={(route: InvestRoute) => { setPicking(null); nav.push(route); }} />
       )}
     </Page>
   );
-}
-
-/** The gallery while it loads: cards shaped like the products (a picture, two lines, two figures). */
-function GallerySkeleton() {
-  return <RowsSkeleton count={3} testID="invest-products-skeleton" />;
 }
 
 function ProductCard({ product, currency, hidden, open, onToggle, onPick, index }: {
@@ -151,14 +191,7 @@ function ProductCard({ product, currency, hidden, open, onToggle, onPick, index 
       {open && (
         <Animated.View testID={`invest-product-details-${index}`} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={{ gap: space.sm }}>
           <Divider dashed />
-          <Line label="الحد الأدنى للمشاركة" value={piecesCount(product.min_pieces)} />
-          <Line label="حدّكِ الأقصى لهذا المنتج" value={piecesCount(product.max_pieces)} />
-          <Line label="قطعكِ المفتوحة فيه" value={product.my_open_pieces ? piecesCount(product.my_open_pieces) : "لا شيء"} />
-          <Line label="المتبقي من حدّكِ" value={piecesCount(Math.max(0, product.cap_remaining))} />
-          <Line label="المتاح للتمويل الآن" value={piecesCount(Math.max(0, product.fundable))} note="بحسب المخزون والحدود لحظة العرض؛ يتأكد عند المعاينة." />
-          {!!product.warehouses?.length && <Line label="مبيعات محتسبة من" value={product.warehouses.join("، ")} />}
-          <Line label="إصدار الشروط" value={String(product.terms_version)} />
-          <TermLine text={selfExclusionLine} />
+          <ProductDetails product={product} />
         </Animated.View>
       )}
       <View style={[rtl, { gap: space.sm }]}>
@@ -175,6 +208,76 @@ function ProductCard({ product, currency, hidden, open, onToggle, onPick, index 
   );
 }
 
+/** What opens under a product: its limits, her share of them, where its sales count and its terms. The same in the list's
+ * card and in the sheet «عرض المنتج» opens from the gallery. */
+function ProductDetails({ product }: { product: InvestProduct }) {
+  return (
+    <>
+      <Line label="الحد الأدنى للمشاركة" value={piecesCount(product.min_pieces)} />
+      <Line label="حدّكِ الأقصى لهذا المنتج" value={piecesCount(product.max_pieces)} />
+      <Line label="قطعكِ المفتوحة فيه" value={product.my_open_pieces ? piecesCount(product.my_open_pieces) : "لا شيء"} />
+      <Line label="المتبقي من حدّكِ" value={piecesCount(Math.max(0, product.cap_remaining))} />
+      <Line label="المتاح للتمويل الآن" value={piecesCount(Math.max(0, product.fundable))} note="بحسب المخزون والحدود لحظة العرض؛ يتأكد عند المعاينة." />
+      {!!product.warehouses?.length && <Line label="مبيعات محتسبة من" value={product.warehouses.join("، ")} />}
+      <Line label="إصدار الشروط" value={String(product.terms_version)} />
+      <TermLine text={selfExclusionLine} />
+    </>
+  );
+}
+
+const productKey = (product: InvestProduct) => product.product_id;
+const standingIcon = { success: CircleCheck, warning: Hourglass, gold: CircleCheck, soft: Hourglass } as const;
+
+/** The products as the moving gallery (the kit's CardGallery, as the rewards store): each card shows the picture, the
+ * name, the cost and the fixed profit of a piece and what can be funded now; «عرض المنتج» under it opens the product in
+ * the middle (its details, then the picker). */
+function ProductGallery({ rows, currency, hidden, focus, onFocus, onOpen }: {
+  rows: InvestProduct[]; currency: string; hidden: boolean; focus?: string; onFocus: (id: string) => void; onOpen: (product: InvestProduct) => void;
+}) {
+  const color = usePalette();
+  const tick = useFeedback();
+  const reduced = useReducedMotionSetting();
+  const dark = isDark(useThemeName());
+  const prefetch = useCallback((items: readonly InvestProduct[]) => prefetchPictures(items.map((row) => (safeUrl(row.image) ? row.image : null))), []);
+  return (
+    <CardGallery testID="invest-products-gallery" items={rows} keyOf={productKey} focus={focus} onFocus={onFocus} reduced={reduced} dim={dark} page={color.ivory} bleed={space.lg}
+      prefetch={prefetch} onStep={tick} onOpen={onOpen}
+      steps={{ next: "المنتج التالي", previous: "المنتج السابق" }}
+      hint={{ one: "يفتح تفاصيل المنتج", many: "يفتح تفاصيل المنتج. المنتج التالي والسابق في إجراءات البطاقة" }}
+      labelOf={(row, place) => `${row.name}، تكلفة القطعة ${hidden ? "مخفية" : money(row.unit_cost, currency)}، ربح القطعة الثابت ${hidden ? "مخفي" : money(row.unit_profit, currency)}، ${productStanding(row).text}${place ? `، المنتج ${place}` : ""}`}
+      renderBackdrop={(row) => (safeUrl(row.image) ? <GalleryBackdrop uri={row.image} /> : null)} backdropFallback={<GalleryBackdropFallback />}
+      renderCard={(row, { inner }) => <ProductCardBody product={row} inner={inner} currency={currency} hidden={hidden} />}
+      footer={(row) => <Button title="عرض المنتج" testID="invest-products-open" hint={`يفتح تفاصيل ${row.name}، ${keepUnit(productStanding(row).text)}`} onPress={() => onOpen(row)} />} />
+  );
+}
+
+/** A product's card: the picture, the category and the name at the top; the cost of a piece (the figure that decides), its
+ * fixed profit and what can be funded now pinned to the bottom, so every card of the gallery lines its figures up. Stacked,
+ * not side by side: on a card 62% of a 320 px screen two amounts would not fit on one line. */
+function ProductCardBody({ product, inner, currency, hidden }: { product: InvestProduct; inner: number; currency: string; hidden: boolean }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const standing = productStanding(product);
+  const muted = standing.tone !== "success";
+  return (
+    <>
+      <GalleryPicture uri={safeUrl(product.image) ? product.image : null} inner={inner} tile={color.surfaceAlt} faded={muted} fallback={<ProductMark size={inner * 0.5} />} />
+      <View style={styles.cardText}>
+        <View style={styles.cardGroup}>
+          {!!product.category && <Txt kind="caption" tone="soft" numberOfLines={1} style={styles.centred}>{product.category}</Txt>}
+          <Txt kind="body" tone={muted ? "soft" : "ink"} numberOfLines={2} style={[styles.centred, { fontFamily: "ArabicBold" }]}>{product.name}</Txt>
+        </View>
+        <View style={styles.cardGroup}>
+          <Txt kind="caption" tone="soft" style={styles.centred}>تكلفة القطعة</Txt>
+          <Txt kind="heading" tone={muted ? "soft" : "brand"} style={styles.centred}>{keepUnit(money(product.unit_cost, currency, hidden))}</Txt>
+          <Txt kind="caption" tone="gold" style={[styles.centred, { fontFamily: "ArabicBold" }]}>ربح القطعة الثابت {keepUnit(money(product.unit_profit, currency, hidden))}</Txt>
+          <StatusChip text={keepUnit(standing.text)} tone={standing.tone} icon={standingIcon[standing.tone]} span />
+        </View>
+      </View>
+    </>
+  );
+}
+
 /** The bounds as the latest preview knows them (fresher than the gallery's row). */
 const previewBounds = (preview: SelectedPreview): Bounds => {
   const min = Math.max(1, Math.floor(preview.terms.min_pieces || 1));
@@ -182,14 +285,16 @@ const previewBounds = (preview: SelectedPreview): Bounds => {
   return { min, max, possible: max >= min };
 };
 
-function PieceSheet({ product, currency, write, onClose, onDone, onMoved, go }: {
-  product: InvestProduct; currency: string; write: Write; onClose: () => void; onDone: (position: Position) => void; onMoved: (message: string) => void; go: (route: InvestRoute) => void;
+function PieceSheet({ product, start, currency, write, onClose, onDone, onMoved, go }: {
+  product: InvestProduct; start: "details" | "pick"; currency: string; write: Write; onClose: () => void; onDone: (position: Position) => void; onMoved: (message: string) => void; go: (route: InvestRoute) => void;
 }) {
   const { hidden } = useInvest();
   const haptic = useKitHaptics();
   const [pieces, setPieces] = useState<number | null>(() => pieceBounds(product).min);
   const [touched, setTouched] = useState(false);
-  const [step, setStep] = useState<"pick" | "review">("pick");
+  // From the gallery the sheet opens on the product's details («اختيار القطع» then turns it into the picker, and Back
+  // from the picker returns to them); from a list card, whose details are already open in it, on the picker.
+  const [step, setStep] = useState<"details" | "pick" | "review">(start);
   const [done, setDone] = useState(false);
   // Set when the sheet is closed by the flow itself (confirmed, or a lost reply): Back then closes instead of stepping back.
   const [leaving, setLeaving] = useState(false);
@@ -198,7 +303,8 @@ function PieceSheet({ product, currency, write, onClose, onDone, onMoved, go }: 
   const [seen, setSeen] = useState<SelectedPreview | null>(null);
   const bounds = seen ? previewBounds(seen) : pieceBounds(product);
   const problem = countProblem(pieces, bounds, "pieces");
-  const question = pieces != null && pieces >= 1 && !problem ? `${product.product_id}:${pieces}` : null;
+  // Nothing is asked of the server while she reads the details: the preview starts with the picker.
+  const question = step !== "details" && pieces != null && pieces >= 1 && !problem ? `${product.product_id}:${pieces}` : null;
   const preview = usePreview(question, () => investApi.selectedPreview(product.product_id, pieces!));
   // The freshest answer keeps the bounds current (her cap and the fundable quantity can move while the sheet is open).
   const latest = preview.data ?? preview.last;
@@ -223,10 +329,21 @@ function PieceSheet({ product, currency, write, onClose, onDone, onMoved, go }: 
   }
 
   const reviewing = step === "review" && !!current;
+  const reading = step === "details";
+  const standing = productStanding(product);
   return (
-    <Sheet title={reviewing ? "مراجعة المشاركة" : "اختيار القطع"} busy={write.busy} onClose={onClose} closeRef={closer}
-      holdClose={() => { if (step === "review" && !leaving) { setStep("pick"); write.setError(""); return true; } return false; }}
-      footer={reviewing ? (
+    <Sheet title={reviewing ? "مراجعة المشاركة" : reading ? "تفاصيل المنتج" : "اختيار القطع"} busy={write.busy} onClose={onClose} closeRef={closer}
+      holdClose={(via) => {
+        if (leaving) return false;
+        if (step === "review") { setStep("pick"); write.setError(""); return true; }
+        // From the gallery the picker sits over the details: the system's Back returns to them, «إغلاق» closes.
+        if (step === "pick" && start === "details" && via === "back") { setStep("details"); return true; }
+        return false;
+      }}
+      footer={reading ? (
+        <Button title="اختيار القطع" testID="invest-product-pick" disabled={!bounds.possible} hint={bounds.possible ? "يفتح اختيار عدد القطع" : standing.text}
+          onPress={() => { write.setError(""); setStep("pick"); }} />
+      ) : reviewing ? (
         <>
           <SlideToConfirm testID="invest-selected-slide" thumbTestID="invest-selected-thumb" label="اسحبي للتأكيد" busyLabel="جارٍ تأكيد المشاركة…" doneLabel="تأكدت المشاركة"
             failedLabel="لم تُنفَّذ، اسحبي مرة أخرى" accessibilityLabel={`تأكيد تمويل ${piecesCount(current.pieces)} من ${product.name} بمبلغ ${money(current.principal, currency)}`}
@@ -234,9 +351,30 @@ function PieceSheet({ product, currency, write, onClose, onDone, onMoved, go }: 
           <Button variant="ghost" title="تعديل العدد" disabled={write.busy || done} onPress={() => { setStep("pick"); write.setError(""); }} />
         </>
       ) : (
-        <Button title="مراجعة المشاركة" disabled={!allowed} hint={allowed ? undefined : "اختاري عدداً تسمح به المعاينة أولاً"} onPress={() => { write.setError(""); setMoved(""); setStep("review"); }} />
+        <>
+          <Button title="مراجعة المشاركة" disabled={!allowed} hint={allowed ? undefined : "اختاري عدداً تسمح به المعاينة أولاً"} onPress={() => { write.setError(""); setMoved(""); setStep("review"); }} />
+          {start === "details" && <Button variant="ghost" title="تفاصيل المنتج" testID="invest-product-details" disabled={write.busy} onPress={() => { write.setError(""); setStep("details"); }} />}
+        </>
       )}>
-      {!reviewing ? (
+      {reading ? (
+        <Animated.View testID="invest-product-sheet" entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }}>
+          <View style={[rtl, { gap: space.md, alignItems: "flex-start" }]}>
+            <Thumb uri={product.image} name={product.name} size={72} />
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <Txt style={{ fontFamily: "ArabicBold" }} numberOfLines={3} accessibilityRole="header">{product.name}</Txt>
+              {!!product.category && <Txt kind="caption" tone="soft" numberOfLines={1}>{product.category}</Txt>}
+              <View style={{ alignSelf: "flex-end" }}><StatusChip text={keepUnit(standing.text)} tone={standing.tone} icon={standingIcon[standing.tone]} /></View>
+            </View>
+          </View>
+          <Panel tone="soft" style={{ gap: space.sm, padding: space.md }}>
+            <Line label="تكلفة القطعة" value={amount(product.unit_cost)} strong />
+            <Line label="ربح القطعة الثابت" value={amount(product.unit_profit)} tone="gold" note="يُصرف مع أصل القطعة بعد بيعها وتسليمها وتحصيل ثمنها." />
+          </Panel>
+          <Panel style={{ gap: space.sm, padding: space.md }}>
+            <ProductDetails product={product} />
+          </Panel>
+        </Animated.View>
+      ) : !reviewing ? (
         <View testID="invest-selected-pick" style={{ gap: space.md }}>
           <PickHead image={product.image} name={product.name} caption={`تكلفة القطعة ${amount(current?.terms.unit_cost ?? product.unit_cost)}`} count={pieces}
             countLabel={pieces == null ? "اكتبي العدد" : piecesCount(pieces)} />
@@ -303,4 +441,8 @@ const useStyles = themedStyles((color, corners) => ({
   figureRule: { width: 1, backgroundColor: color.line },
   figureValue: { fontFamily: "ArabicBold", fontSize: 17, lineHeight: 26 },
   more: { flexDirection: "row-reverse" as const, alignItems: "center" as const, gap: 4, minHeight: touch, paddingHorizontal: space.md, borderRadius: corners.md },
+  cardText: { flex: 1, alignSelf: "stretch" as const, justifyContent: "space-between" as const, gap: space.sm },
+  // Lines span the card (their text centred) and the chip centres itself: a line sized to its own text breaks on Android.
+  cardGroup: { alignItems: "stretch" as const, gap: 6 },
+  centred: { textAlign: "center" as const },
 }));

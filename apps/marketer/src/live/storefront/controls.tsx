@@ -120,8 +120,9 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   expanded?: boolean;
   footer?: React.ReactNode;
   /** Asked before the scrim, the close button or Back closes the sheet; returning true keeps it open (unsaved changes).
-   *  The sheet's content can still close it with `useSheetClose()`. */
-  holdClose?: () => boolean;
+   *  `via`: the system's Back («back») or the close button and the scrim («close»), so a step can go back on Back while
+   *  «إغلاق» still closes. The sheet's content can still close it with `useSheetClose()`. */
+  holdClose?: (via: "back" | "close") => boolean;
   /** Receives the sheet's own animated close (skipping `holdClose`), for a parent that closes it after a save. */
   closeRef?: React.MutableRefObject<(() => void) | null>;
   /** Keeps the height the sheet opened at (a review): taking a row back never shrinks it, so the footer stays put and
@@ -201,9 +202,9 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     setClosed(true);
     onCloseRef.current();
   }, []);
-  const close = useCallback((force: boolean) => {
+  const close = useCallback((force: boolean, via: "back" | "close" = "close") => {
     if (busy || closing.current || !mounted.current) return;
-    if (!force && holdRef.current?.()) return;
+    if (!force && holdRef.current?.(via)) return;
     closing.current = true;
     setIsClosing(true);
     clearTimeout(timer.current);
@@ -215,6 +216,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     }));
   }, [busy, finishClose, progress]);
   const requestClose = useCallback(() => close(false), [close]);
+  const requestBack = useCallback(() => close(false, "back"), [close]);
   const closeNow = useCallback(() => close(true), [close]);
   useEffect(() => {
     if (!closeRef) return;
@@ -224,7 +226,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   if (closed) return null;
   const frame = keyboardOpen || keyboardHold ? undefined : frameTransition;
   return (
-    <Modal animationType="none" transparent onRequestClose={requestClose} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing}>
+    <Modal animationType="none" transparent onRequestClose={requestBack} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing}>
       <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal
         pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} accessibilityElementsHidden={isClosing}
         importantForAccessibility={isClosing ? "no-hide-descendants" : "auto"}>

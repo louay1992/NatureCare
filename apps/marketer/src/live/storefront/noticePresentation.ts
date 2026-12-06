@@ -18,7 +18,7 @@ export function noticeStatus(notice: Notice) {
 }
 
 // The ad notices written by ads_member_notice (20261204120000 and later). Older rows carry no destination; the server
-// marks them once (20261206140000) and an app on an older server still recognises them by their title.
+// marks them once (20261206170000) and an app on an older server still recognises them by their title.
 const adPageTitles = new Set(["صفحتكِ بانتظار الموافقة", "صفحتكِ جاهزة للإعلان", "تعذّر تفعيل صفحتكِ", "تم سحب تفويض الصفحة"]);
 const adCampaignTitles = new Set(["تعديل مطلوب لإعلانكِ", "تعذّر قبول الإعلان", "عرض إعلانكِ جاهز", "تم تشغيل إعلانكِ",
   "تم إيقاف الإعلان مؤقتًا", "انتهى التشغيل", "إيصال تسوية الإعلان جاهز", "رد على استفسار الإعلان", "حُجز تمويل إعلانكِ",

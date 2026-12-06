@@ -161,16 +161,18 @@ const http = require("node:http");
   let stockHolds = null;
   const supplyRequests = [];
   // Noon tomorrow in Damascus: the app counts Damascus calendar days, so "now + 26 h" read «خلال يومين» late at night there.
-  const tomorrow = new Date(Math.floor((Date.now() + 3 * 3600_000) / 86400_000) * 86400_000 - 3 * 3600_000 + 36 * 3600_000).toISOString();
+  // Read when each answer is served, not when the journey starts: a run that crosses midnight there would otherwise
+  // show «متوقع اليوم» for an estimate the journey checks as «متوقع غداً».
+  const tomorrow = () => new Date(Math.floor((Date.now() + 3 * 3600_000) / 86400_000) * 86400_000 - 3 * 3600_000 + 36 * 3600_000).toISOString();
   const heldOrder = { ...base, id: "00000000-0000-0000-0000-000000000077", order_no: 1277, status: "assigned", order_source: "marketer_app",
     customer_name: "ريم سعيد", note: null, order_items: [{ ...base.order_items[0], id: "i77", product_id: "p2", qty: 2, products: { name: "منتج نفد" } }] };
-  const heldLine = { product_id: "p2", name: "منتج نفد", needed: 2, short: 2, state: "out", eta: tomorrow, eta_basis: "transit", incoming: 5, since: new Date().toISOString(),
+  const heldLine = { product_id: "p2", name: "منتج نفد", needed: 2, short: 2, state: "out", get eta() { return tomorrow(); }, eta_basis: "transit", incoming: 5, since: new Date().toISOString(),
     transfer: { id: "transfer-42", transfer_no: 42, dispatched_at: new Date().toISOString(), status: "in_transit", remaining: 5 } };
   const supplyReport = () => ({ schema: 1, generated_at: now(), captain: "محمد التجريبي", warehouse: "المزة", low: 3,
     counts: { out: 1, low: 1, urgent: 1, held_orders: stockHolds?.length || 0 },
     rows: [
       { product_id: "p2", name: "منتج نفد", on_hand: 0, reserved: 0, available: 0, pending_qty: 2, pending_orders: 1, held_orders: 1, short: 2, state: "out", urgent: true,
-        incoming: 5, transfer: { ...heldLine.transfer, reference: "SHIP-42" }, eta: tomorrow, suggested: 5 },
+        incoming: 5, transfer: { ...heldLine.transfer, reference: "SHIP-42" }, eta: tomorrow(), suggested: 5 },
       { product_id: "p3", name: "زيت منخفض", on_hand: 4, reserved: 2, available: 2, pending_qty: 0, pending_orders: 0, held_orders: 0, short: 0, state: "low", urgent: false,
         incoming: 0, transfer: null, eta: null, suggested: 2 },
     ],
@@ -2875,7 +2877,7 @@ const http = require("node:http");
     // Stock holds: a held new order carries «بحاجة إجراء توفر»; the first confirmation finds a transfer on its way and
     // links to receiving it; the supply request is recorded with urgent rows first; the next confirmation clears it.
     orders = [...orders, heldOrder];
-    stockHolds = [{ order_id: heldOrder.id, order_no: 1277, status: "assigned", customer_name: "ريم سعيد", since: now(), eta: tomorrow, lines: [heldLine] }];
+    stockHolds = [{ order_id: heldOrder.id, order_no: 1277, status: "assigned", customer_name: "ريم سعيد", since: now(), get eta() { return tomorrow(); }, lines: [heldLine] }];
     await page.getByTestId("tab-home").click();
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
     await page.getByTestId("tab-orders").click();

@@ -97,6 +97,20 @@ jobs:
         if: always()
         with: { name: owner-dashboard-screenshots, path: test-results/owner-dashboard/, if-no-files-found: ignore }
 
+  # «تأكيد الدفعات والمصاريف»: a short job of its own, beside the long browser job.
+  captain-requests-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build && node tests/console-captain-requests-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captain-requests-screenshots, path: test-results/captain-requests/, if-no-files-found: ignore }
+
   owner-recovery:
     runs-on: ubuntu-24.04
     services:

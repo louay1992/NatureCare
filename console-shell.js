@@ -8,7 +8,7 @@ import {icon} from './console-views.js';
 // The phone's main destinations; everything else is under «المزيد» (the sidebar, raised as a bottom sheet).
 export const TAB_ROUTES=[['home','الرئيسية','squares-four'],['orders','الطلبات','package'],['followups','المؤجلة','calendar-blank'],['finance','التحصيل','wallet']];
 // Routes whose records open beside the list on desktop.
-export const SPLIT_ROUTES=new Set(['orders','followups','transfers','finance']);
+export const SPLIT_ROUTES=new Set(['orders','followups','transfers','finance','captain-requests']);
 export const desktop=()=>matchMedia('(min-width:1100px)').matches;
 export const phone=()=>matchMedia('(max-width:760px)').matches;
 export const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -101,13 +101,13 @@ export function watchViewport(){
 }
 
 // Records in a list: the row or card that opens each one, in order.
-const RECORD_OPENERS='#page [data-row-order] [data-action="order"],#page .order-card[data-action="order"],#page [data-ops-followup] [data-action="ops-followup"],#page .record-card[data-action="ops-followup"],#page [data-transfer-row] [data-action="transfer-view"],#page [data-finance-row] [data-action="finance-captain"],#page .record-card[data-action="finance-captain"]';
+const RECORD_OPENERS='#page [data-row-order] [data-action="order"],#page .order-card[data-action="order"],#page [data-ops-followup] [data-action="ops-followup"],#page .record-card[data-action="ops-followup"],#page [data-transfer-row] [data-action="transfer-view"],#page [data-finance-row] [data-action="finance-captain"],#page .record-card[data-action="finance-captain"],#page [data-creq-row] [data-action="creq-open"],#page .record-card[data-action="creq-open"]';
 export function recordOpeners(){return [...document.querySelectorAll(RECORD_OPENERS)].filter(el=>el.getClientRects().length);}
 // Marks the open record in its list (aria-current for assistive technology, data-current for the style).
 export function markCurrent(record){
  for(const el of document.querySelectorAll('#page [data-current]')){el.removeAttribute('data-current');el.removeAttribute('aria-current');}
  if(!record)return;
- const attr={order:'data-row-order',followup:'data-ops-followup',transfer:'data-transfer-row',captain:'data-finance-row'}[record.kind];if(!attr)return;
+ const attr={order:'data-row-order',followup:'data-ops-followup',transfer:'data-transfer-row',captain:'data-finance-row',creq:'data-creq-row'}[record.kind];if(!attr)return;
  const sel=`[${attr}="${CSS.escape(record.id)}"]`;
  for(const el of document.querySelectorAll('#page '+sel)){el.setAttribute('data-current','');el.setAttribute('aria-current','true');}
 }

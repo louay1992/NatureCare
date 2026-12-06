@@ -125,7 +125,7 @@ node tests/captain-peer-preview-server.cjs
 
 افتح `http://127.0.0.1:8787` على الجهاز نفسه. تتاح حسابات المرسل والمستلم والثيم والكثافة والخط والحركة وإخفاء المبالغ. هذا الخادم أداة مراجعة محلية، وليس خدمة مصادقة قابلة للنشر.
 
-اختبارات القاعدة في `tests/captain-peer-transfers.test.cjs` و`tests/captain-peer-collaboration.test.cjs` و`tests/captain-peer-proofs.test.cjs`، والتزامن متعدد الاتصالات في `tests/captain-peer-concurrency.cjs`، والواجهة الأصلية في `tests/captain-peer-ui-browser.cjs`، واللوحة في `tests/console-peer-transfers-browser.cjs` و`tests/console-peer-collaboration-browser.cjs`. يجمع سير `captain-peer-validation.yml` الاختبارات والأدلة.
+اختبارات القاعدة في `tests/captain-peer-transfers.test.cjs` و`tests/captain-peer-collaboration.test.cjs` و`tests/captain-peer-proofs.test.cjs`، والتزامن متعدد الاتصالات في `tests/captain-peer-concurrency.cjs`، والواجهة الأصلية في `tests/captain-peer-ui-browser.cjs`، واللوحة في `tests/console-peer-transfers-browser.cjs` و`tests/console-peer-collaboration-browser.cjs`. يشغّل سير `captain-peer-validation.yml` اختبارات القاعدة والتزامن وفحوص تطبيق الكابتن خلف البوابة، ويشغّل سير `captain-peer-browser.yml` بناء الموقع واللوحة واختبارات المتصفح ويجمع الأدلة.
 
 نجحت محلياً اختبارات الحجز والقبض الحقيقي والمخزون المشترك ومنع التكرار والصلاحيات والعملات والعكس والدفتر والجولة والتصدير؛ وسباقات PostgreSQL17.12 الحقيقية. القبول البصري شمل 375/360، والليل والخط الكبير والكثافة وتقليل الحركة وإخفاء المبالغ والأفقية، مع صور وفيديو. تُسجّل الأعداد والرأس النهائي والأدلة في ملف التحقق المصاحب بعد تثبيت المصدر.
 

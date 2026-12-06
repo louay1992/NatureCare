@@ -188,6 +188,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const animatedIcons = useIconStyle() === "animated";
   const [draftSaveFailed, setDraftSaveFailed] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>({ favorites: [], hideAmounts: false, storefront: readStorefrontOptions() });
+  // The account's saved preferences have been read from this phone (or found absent): the rewards store waits for it, so
+  // a saved «قائمة» never flashes the default cards first.
+  const [prefsRead, setPrefsRead] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmationId, setConfirmationId] = useState<string>();
@@ -478,7 +481,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       catalogue: p.catalogue && (p.catalogue.view === "grid" || p.catalogue.view === "list") &&
         sorts.some(({ key }) => key === p.catalogue?.sort) ? p.catalogue : defaultDisplay,
       storefront: readStorefrontOptions(p.storefront),
-    })).catch(() => {});
+    })).catch(() => {}).finally(() => { if (current) setPrefsRead(prefKey); });
     return () => { current = false; };
   }, [prefKey]);
   useEffect(() => {
@@ -986,9 +989,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "settings" && <AccountSettings protection={protection} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
               onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} onAds={openAdsRoute}
-              arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess} />}
+              arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess}
+              rewardsLayout={prefsRead === prefKey ? prefs.storefront.rewardsLayout : null}
+              onRewardsLayout={(rewardsLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, rewardsLayout } })} />}
             {top.k === "invest" && <InvestRoot owner={owner} initial={top.route} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout}
-              onExit={exitInvest} registerBack={registerInvestBack} homeTitle={top.from === "wallet" ? "العودة إلى الرصيد المالي" : undefined} />}
+              onExit={exitInvest} registerBack={registerInvestBack} homeTitle={top.from === "wallet" ? "العودة إلى الرصيد المالي" : undefined}
+              layout={prefsRead === prefKey ? prefs.storefront.investLayout : null}
+              onLayout={(investLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, investLayout } })} />}
 
             {top.k === "ads" && <AdsRoot owner={owner} catalog={catalog} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout} entry={top.entry}
               preserveMetaOnBackground={protection.locks.app || protection.locks.wallet}
