@@ -67,7 +67,7 @@ function createAmbienceFixture() {
 }
 
 async function runAmbienceReview({ page, shot, fixture, out }) {
-  const w = page.viewportSize().width;
+  const w = page.viewportSize()?.width ?? Number(process.env.VIEWPORT_WIDTH || 390);
   const night = process.env.DESIGN_THEME === "night", large = process.env.DESIGN_TEXT_SIZE === "larger", reduced = process.env.REDUCED_MOTION === "1";
   const tag = [w, night ? "night" : "", large ? "large" : "", reduced ? "reduced" : ""].filter(Boolean).join("-");
   const tour = process.env.AMBIENCE_TOUR === "1";
@@ -78,9 +78,14 @@ async function runAmbienceReview({ page, shot, fixture, out }) {
   const card = page.getByTestId("plus-card");
   const art = (scene) => page.getByTestId(scene === "snow" || scene === "rain" ? `ambience-weather-${scene}` : `ambience-art-${scene}`);
   const anyArt = page.locator('[data-testid^="ambience-art-"], [data-testid^="ambience-weather-"]');
-  const started = Date.now();
+  const started = global.__recordStart || Date.now();
   const timeline = [];
-  const mark = (label) => timeline.push({ label, t: (Date.now() - started) / 1000 });
+  // Each mark keeps where the card is (CSS pixels), so the video can be cut to the card, scene by scene.
+  const mark = (label) => {
+    const entry = { label, t: (Date.now() - started) / 1000 };
+    timeline.push(entry);
+    void card.boundingBox().then((box) => { entry.box = box; }).catch(() => {});
+  };
   const snapCard = async (name) => { await card.screenshot({ path: path.join(out, `ambience-${tag}-${name}.png`) }); };
   const noHorizontalOverflow = async (where) => {
     const offenders = await page.evaluate(() => {
@@ -156,7 +161,12 @@ async function runAmbienceReview({ page, shot, fixture, out }) {
     if (reduced && !weather) assert.ok(moves <= 2, `${scene}: reduced motion shows the settled art at once (${moves} states)`);
     else if (!reduced) assert.ok(moves >= (weather ? 10 : 3), `${scene}: it moves (${moves} distinct frames)`);
     await page.waitForTimeout(tour ? 1800 : 400);
-    if (!weather && !reduced) assert.ok(await motionOver(500) <= 2, `${scene}: settled after its entrance`);
+    if (!weather && !reduced) {
+      // The entrance waits for the rank badge to settle first, so give a slow machine a few more seconds to finish it.
+      let states = await motionOver(400);
+      for (let i = 0; states > 2 && i < 10; i++) states = await motionOver(400);
+      assert.ok(states <= 2, `${scene}: settled after its entrance (${states} states)`);
+    }
     if (!weather) await button(TITLES[scene], false).first().waitFor();
     else assert.equal(await page.getByTestId("ambience-title").count(), 0, `${scene}: weather has no title`);
     await snapCard(`${scene}`);

@@ -115,6 +115,8 @@ const server = http.createServer((q, r) => {
     ...(process.env.RECORD_MOTION === "1" ? { recordVideo: { dir: path.join(out, "motion"), size: scale ? { width: width * scale, height: height * scale } : { width: 390, height: 800 } } } : {}),
   });
   const page = await ctx.newPage();
+  // When the recording starts, so a review can cut its video by its own timeline (review-ambience).
+  global.__recordStart = Date.now();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("https://img.test/**", (r) => r.fulfill({ body: png, contentType: "image/png" }));
