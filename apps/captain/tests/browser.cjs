@@ -2676,6 +2676,10 @@ const http = require("node:http");
     assert.match(invLedgerRow, /استلام إيداع محفظة · ريم العلي[\s\S]*إيداع #31[\s\S]*زيادة العهدة[\s\S]*\+200,000 ل\.س[\s\S]*قبل 350,000 ل\.س[\s\S]*بعد 550,000 ل\.س/);
     assert.equal(await page.getByTestId("ledger-row-12").count(), 0);
     await page.getByTestId("ledger-row-17").waitFor();
+    // The kind it opened on is said above the list as a chip that removes itself (the shared FilterChips), even when
+    // its place in the sideways kind rail is out of view.
+    const ledgerChip = page.getByTestId("ledger-active-filters").getByRole("button", { name: "إزالة فلتر النوع: إيداعات المحفظة", exact: true });
+    assert.equal(inorm(await ledgerChip.innerText()), "إيداعات المحفظة");
     await page.screenshot({ path: path.join(out, "invest-ledger.png") });
     await page.getByTestId("ledger-row-14").click();
     await page.getByTestId("entry-receipt").getByText("NC-DEP-31", { exact: true }).waitFor();
@@ -2683,9 +2687,12 @@ const http = require("node:http");
     await page.screenshot({ path: path.join(out, "invest-ledger-receipt.png") });
     await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
     await page.getByTestId("entry-receipt").waitFor({ state: "detached" });
-    // «كل الأنواع» also shows the administration's correction as an entry that took the amount out again.
-    await page.getByTestId("ledger-screen").getByRole("radio", { name: "كل الأنواع", exact: true }).click();
+    // Removing the chip shows every kind again, with the administration's correction as an entry that took the amount
+    // out again.
+    await ledgerChip.click();
+    await page.getByTestId("ledger-active-filters").waitFor({ state: "detached" });
     await page.getByTestId("ledger-row-10").waitFor();
+    assert.equal(invCalls("captain_custody_log").at(-1).body.p_kind ?? null, null);
     assert.match(inorm(await page.getByTestId("ledger-row-10").innerText()), /تصحيح إيداع محفظة · دانا الخطيب[\s\S]*إيداع #20[\s\S]*نقص العهدة[\s\S]*−120,000 ل\.س/);
     await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     // The round's money lists the deposits (net of the correction) and still adds up to what he owes.

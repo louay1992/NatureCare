@@ -40,4 +40,6 @@ Always, for every change you merge or publish (not only when asked):
 - Merge `origin/main` into your branch before merging and run the tests again.
 - While a pull request waits for checks, merge `origin/main` into it as soon as another pull request lands, without
   waiting for GitHub to report a conflict (a conflicting pull request runs no checks).
+- Keep checks split into short parallel jobs (owner's decision, 6 December 2026; `docs/working-rules.ar.md` section 2):
+  a new journey or test joins a short group or a new one, and a failed check re-runs only its failed jobs.
 - Never reuse a version or build number. Reserve each new one in the log first.
