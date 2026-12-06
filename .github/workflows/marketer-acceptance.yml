@@ -137,6 +137,8 @@ jobs:
           cat acceptance-report/device/report.md >> "$GITHUB_STEP_SUMMARY" || true
           cat acceptance-report/diagnostics/report.md >> "$GITHUB_STEP_SUMMARY" || true
           mkdir -p acceptance-report/device
+          # The emulator's own log, so a journey cut short by the emulator going offline shows why.
+          tail -n 400 "$RUNNER_TEMP/emulator.log" > acceptance-report/device/emulator-log.txt 2>/dev/null || true
           adb_state="$(timeout --kill-after=2s 5s adb get-state 2>/dev/null || true)"
           if [[ "$adb_state" == device ]]; then
             if ! timeout --kill-after=2s 15s adb logcat -d -v threadtime AndroidRuntime:E ActivityManager:I ActivityTaskManager:I Sentry:E '*:S' 2>/dev/null | python3 tests/acceptance/android_diagnostics.py --redact-logcat > acceptance-report/device/logcat.txt; then

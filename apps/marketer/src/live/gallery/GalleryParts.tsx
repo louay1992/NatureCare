@@ -3,7 +3,7 @@
 // 2026). The toggle's two views, the square picture of a card, the blurred backdrop, the status chip under a card's
 // figure, and the arrival on a row when she switches from the cards to the list.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { GalleryHorizontalEnd, LayoutList, type LucideIcon } from "lucide-react-native";
@@ -58,6 +58,12 @@ export type ChipTone = "success" | "warning" | "gold" | "soft";
 /** The decision line of a card as a chip: green when it is within reach, amber for what is missing or running out, gold
  * for what is already hers, grey for what is only information. Rounded as the sheets' rows (12), not a pill: with large
  * text on a narrow card it wraps to two lines. */
+/** The chip hugs its text, and Android draws a line that mixes Arabic with a figure a little wider than it measured it:
+ * «ينقصكِ 1,700 نقطة» wrapped onto two lines in a chip measured for one (the emulator's captures; the web and the card's
+ * other lines, which span the card, are fine). Two trailing spaces are measured but hang at the line's end, so they give
+ * the line that room without moving the text. */
+const CHIP_SLACK = Platform.OS === "android" ? "  " : "";
+
 export function StatusChip({ text, tone, icon: Icon }: { text: string; tone: ChipTone; icon: LucideIcon }) {
   const c = usePalette();
   const colours = {
@@ -69,7 +75,7 @@ export function StatusChip({ text, tone, icon: Icon }: { text: string; tone: Chi
   return (
     <View style={[rtlRow, styles.chip, { backgroundColor: colours.fill }]}>
       <Icon size={14} color={colours.ink} strokeWidth={2} aria-hidden />
-      <Txt kind="caption" tone={colours.tone} numberOfLines={2} textBreakStrategy="simple" style={styles.chipText}>{text}</Txt>
+      <Txt kind="caption" tone={colours.tone} numberOfLines={2} style={styles.chipText}>{text}{CHIP_SLACK}</Txt>
     </View>
   );
 }
@@ -158,8 +164,6 @@ export function useRowArrival(viewport: Viewport, scrollBy: (dy: number) => void
 const styles = StyleSheet.create({
   picture: { overflow: "hidden", borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
   chip: { gap: 6, alignSelf: "center", maxWidth: "100%", paddingHorizontal: space.sm + 2, paddingVertical: 3, borderRadius: 12, borderCurve: "continuous" },
-  // The chip hugs its text. On Android the figure in it with tabular digits and the default high-quality line breaking
-  // wrapped «ينقصكِ 1,700 نقطة» onto two lines in a chip measured for one; a single figure needs no tabular digits.
   chipText: { flexShrink: 1, textAlign: "center", fontFamily: "ArabicBold" },
   skeleton: { gap: space.md },
   skeletonIntro: { gap: 6, alignItems: "flex-end" },
