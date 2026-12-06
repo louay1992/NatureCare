@@ -38,6 +38,10 @@ test("each theme keeps the main text, surfaces, and accent controls at 4.5:1 or 
     const p = schemes[name].palette;
     assert.ok(contrast(p.inkSoft, p.ivory) >= 4.5, name + " text on screen");
     assert.ok(contrast(p.brand, p.brandSoft) >= 4.5, name + " tinted control");
+    // The notification centre's alerts line (on warningSoft, or surfaceAlt when muted in the app): its action sits on
+    // its own surface pill, so its brand words read whatever the line's tint (cerulean's surfaceAlt gives brand 4.29).
+    assert.ok(contrast(p.brand, p.surface) >= 4.5, name + " alerts action on its pill");
+    assert.ok(contrast(p.warning, p.warningSoft) >= 4.5 && contrast(p.inkSoft, p.surfaceAlt) >= 4.5, name + " alerts line");
     assert.ok(contrast(p.onBrand, p.brand) >= 4.5, name + " primary action");
     assert.ok(contrast(p.surface, p.danger) >= 4.5, name + " unread notification badge");
     assert.ok(contrast(accentInk(name), p.gold) >= 4.5, name + " accent control");

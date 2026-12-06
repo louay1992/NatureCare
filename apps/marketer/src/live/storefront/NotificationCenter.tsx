@@ -120,8 +120,8 @@ export function NotificationCenter({ origin, unread, close, openAlerts, children
             <BellOff size={16} color={problem === "muted" ? color.inkSoft : color.warning} aria-hidden />
             <Txt kind="caption" tone={problem === "muted" ? "soft" : "warning"} style={styles.fill} testID="bell-mode-note">
               {problems[problem].line} تبقى الإشعارات هنا متاحة.</Txt>
-            <Pressable accessibilityRole="button" accessibilityLabel={problems[problem].action} onPress={settings} testID="alerts-settings"
-              style={({ pressed }) => [styles.alertsAction, { borderColor: color.brand, opacity: pressed ? 0.7 : 1 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={problems[problem].action} onPress={settings} testID="alerts-settings" hitSlop={4}
+              style={({ pressed }) => [styles.alertsAction, { borderColor: color.brand, backgroundColor: color.surface, opacity: pressed ? 0.7 : 1 }]}>
               <Txt kind="caption" tone="brand" style={styles.bold}>{problems[problem].action}</Txt>
             </Pressable>
           </View>}
