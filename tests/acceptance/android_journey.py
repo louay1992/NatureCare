@@ -918,6 +918,11 @@ def open_store():
     tap("حسابي", exact=True)
     scroll_to("NatureCare Plus")
     tap("NatureCare Plus")
+    # The points the rewards steps seed earn her a new tier: Plus celebrates it once, over the screen, when it opens.
+    if visible("أزهر مستوى جديد", timeout=10):
+        shot("21-tier-celebration")
+        tap("متابعة", exact=True)
+        wait_gone("شاركي إنجازك")
     find("NatureCare Plus", exact=True, timeout=30)
     if not visible("المتجر", timeout=3):
         tap("مكافآتي", exact=True)
@@ -948,6 +953,10 @@ def _():
     psql("insert into naturecare_private.marketer_point_lots(order_id,member_id,earned,remaining,earned_at) values('%s','%s',3300,3300,now()) "
          "on conflict(order_id) do update set member_id=excluded.member_id, earned=greatest(naturecare_private.marketer_point_lots.earned,3300), "
          "remaining=3300, reversed_at=null, expires_at=null" % (order, member))
+    # The pickup step ends on its receipt, over a screen without the bottom bar: start from home, as she would.
+    adb("shell", "am force-stop " + PKG)
+    launch()
+    find_home()
     if visible("تسعير إضافات طلب", timeout=2):
         tap("إغلاق", exact=True)
     rec = record_start("21-rewards-store")
