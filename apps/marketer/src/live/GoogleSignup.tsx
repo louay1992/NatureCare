@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeIn, ReduceMotion, useReducedMotion } from "react-native-reanimated";
+import { Hourglass } from "lucide-react-native";
 import { Banner, Txt } from "../design/kit";
 import { font, radius, space, touch } from "../design/tokens";
 import { AuthLink } from "./AuthFrame";
@@ -12,7 +13,11 @@ export function GoogleAuthButton({ title, onPress, disabled = false, loading = f
   disabled?: boolean;
   loading?: boolean;
 }) {
+  const reducedMotion = useReducedMotion();
   const label = loading ? "جارٍ ربط حساب Google…" : title;
+  const waitingIcon = reducedMotion
+    ? <Hourglass size={20} color="#1f1f1f" aria-hidden />
+    : <ActivityIndicator size="small" color="#1f1f1f" style={styles.logo} />;
   return (
     <Pressable
       accessibilityRole="button"
@@ -23,7 +28,7 @@ export function GoogleAuthButton({ title, onPress, disabled = false, loading = f
       style={({ pressed }) => [styles.button, (disabled || loading) && styles.disabled, pressed && styles.pressed]}
     >
       {loading
-        ? <ActivityIndicator size="small" color="#1f1f1f" style={styles.logo} />
+        ? waitingIcon
         : <Image source={require("../../assets/google-g.png")} style={styles.logo} resizeMode="contain" accessible={false} />}
       <Txt style={styles.label}>{label}</Txt>
     </Pressable>
@@ -94,7 +99,7 @@ export function GoogleSignup({ approved, onContinue }: { approved: boolean; onCo
         linked
           ? <View style={styles.section}>
               <Banner tone="success" message="تم ربط حساب Google" />
-              {!!state.email && <Txt tone="soft" style={styles.email}>{state.email}</Txt>}
+              {!!state.email && <Txt kind="small" tone="soft" style={styles.email}>{state.email}</Txt>}
             </View>
           : <GoogleAuthButton title={message ? "إعادة محاولة ربط Google" : "المتابعة باستخدام Google"} onPress={() => void connect()} loading={busy} />
       )}
