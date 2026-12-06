@@ -6,7 +6,7 @@
 // - wide (98 pt, tablets and foldables): the title fits on the chips row (y 58–88), so the grid reaches the card's top and
 //   the rank pill (x 16–98, up to x 164 for a long tier) sits right above the art.
 // Each scene shows eight moments of its entrance on the phone card, then its settled frame on both cards. The settled
-// envelope of core.js is drawn (x ≤ 54, y ≥ 56, y ≥ 46 in the strip x < 14) and the drawn art is measured from its
+// envelope of core.js is drawn (y ≥ 56, or ≥ 46 in the strip x < 14; x ≤ 54 beside the title, x ≤ 58 below y 92) and the drawn art is measured from its
 // pixels: a settled pixel outside the envelope, or a moving one under the rank pill of either card, is reported and
 // its cell outlined in red. For authoring and review only; the apps never load it.
 //   node scripts/ambience-contact-sheet.mjs <out.png> [scene ...] [--evening] [--night] [--theme=nature] [--radius=28]
@@ -80,7 +80,8 @@ function card(kind, svg, label, id) {
   ${zone(rl, rt, rr - rl, rb - rt, 'rank')}${zone(rr, rt, c.rankWide - rr, rb - rt, 'long tier', 'soft')}
   ${zone(c.chips[0], c.chips[1], CARD_W - 16 - c.chips[0], c.chips[2] - c.chips[1], 'chips')}
   ${zone(c.title[0], c.title[1], CARD_W - 16 - c.title[0], c.title[2] - c.title[1], 'title', 'title')}
-  <div class="env" style="left:0;top:${(top + 56) * U}px;width:${54 * U}px;height:${44 * U}px"></div>
+  <div class="env" style="left:0;top:${(top + 56) * U}px;width:${54 * U}px;height:${36 * U}px"></div>
+  <div class="env" style="left:0;top:${(top + 92) * U}px;width:${58 * U}px;height:${8 * U}px"></div>
   <div class="env" style="left:0;top:${(top + 46) * U}px;width:${14 * U}px;height:${10 * U}px"></div>
   <svg style="position:absolute;left:0;top:${top * U}px" width="${128 * U}" height="${100 * U}" viewBox="0 0 128 100">${svg}</svg>
 </div></div>`;
@@ -124,16 +125,17 @@ async function measure(page) {
       g.drawImage(await load(svg), 0, 0);
       const data = g.getImageData(0, 0, canvas.width, canvas.height).data;
       const top = new Float64Array(canvas.width).fill(Infinity);
-      let right = -Infinity, left = Infinity, bottom = -Infinity;
+      let right = -Infinity, left = Infinity, bottom = -Infinity, beside = -Infinity;
       for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
         if (data[(y * canvas.width + x) * 4 + 3] < alpha * 255) continue;
         const gx = x / S - 6, gy = y / S - 24;
         if (gy < top[x]) top[x] = gy;
         if (gx + 1 / S > right) right = gx + 1 / S;
+        if (gy < 92 && gx + 1 / S > beside) beside = gx + 1 / S;
         if (gx < left) left = gx;
         if (gy > bottom) bottom = gy;
       }
-      return { top, right, left, bottom };
+      return { top, right, left, bottom, beside };
     };
     const topIn = (top, from, to) => {
       let m = Infinity;
@@ -143,8 +145,7 @@ async function measure(page) {
     const result = [];
     for (const job of list) {
       const s = await columns(job.settled, 0.05);
-      const r = { id: job.id, left: s.left, right: s.right, bottom: s.bottom, topStrip: topIn(s.top, -6, 14), topMain: topIn(s.top, 14, 140),
-        topUnderTitle: topIn(s.top, 54, 140) };
+      const r = { id: job.id, left: s.left, right: s.right, beside: s.beside, bottom: s.bottom, topStrip: topIn(s.top, -6, 14), topMain: topIn(s.top, 14, 140) };
       // While it moves: the highest pixel under the rank pill (x 16–164), and when.
       let worst = Infinity, at = null;
       for (let i = 0; i < job.moving.length; i++) {
@@ -170,12 +171,13 @@ for (const r of found) {
   const problems = [];
   if (r.topMain < 56) problems.push(`settled art at y ${n(r.topMain)} where x ≥ 14 (envelope y ≥ 56)`);
   if (r.topStrip < 46) problems.push(`settled art at y ${n(r.topStrip)} in the strip x < 14 (envelope y ≥ 46)`);
-  if (r.right > 54) problems.push(`settled art reaches x ${n(r.right)} (envelope x ≤ 54)`);
+  if (r.beside > 54) problems.push(`settled art reaches x ${n(r.beside)} beside the title (envelope x ≤ 54 above y 92)`);
+  if (r.right > 58) problems.push(`settled art reaches x ${n(r.right)} (envelope x ≤ 58)`);
   // The rank pill's bottom, in grid units: card y 46 is grid 48 on the wide card and grid 10 on the phone card.
   const notes = [];
   if (r.movingTop < 10 + 2) notes.push(`moving art at y ${n(r.movingTop)} behind the rank pill of the phone card too (p ${r.movingAt?.toFixed(3)})`);
   else if (r.movingTop < 48 + 2) notes.push(`moving art at y ${n(r.movingTop)} behind the rank pill of the wide card (p ${r.movingAt?.toFixed(3)})`);
-  console.log(`${r.id.padEnd(15)} settled x ${n(r.left)}–${n(r.right)}, top ${n(r.topMain)} (strip ${n(r.topStrip)}), bottom ${n(r.bottom)}; ` +
+  console.log(`${r.id.padEnd(15)} settled x ${n(r.left)}–${n(r.right)} (${n(r.beside)} beside the title), top ${n(r.topMain)} (strip ${n(r.topStrip)}), bottom ${n(r.bottom)}; ` +
     `highest while moving under the rank pill: ${n(r.movingTop)}${problems.length ? '\n    ✗ ' + problems.join('\n    ✗ ') : ' ✓'}` +
     (notes.length ? '\n    ! ' + notes.join('\n    ! ') : ''));
   if (problems.length) bad.push(r.id);
