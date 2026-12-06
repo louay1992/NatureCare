@@ -351,9 +351,14 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   // 6. A product and back: the category and the place stay. The heart changes the favourite only.
   const scroller = () => page.evaluate(`(() => { ${list} return list ? Math.round(list.scrollTop) : -1; })()`);
   await page.evaluate(`(() => { ${list} if (list) list.scrollTop = 220; })()`);
+  // Playwright scrolls a control into view before it clicks; when the card sits partly below the fold (card heights
+  // follow when the font and pictures arrive) that scroll moves the list after the place was read (220 → 415 on CI).
+  // Bring the product into view first, let the list report that scroll, then read the place she leaves.
+  const product = visible(page.getByRole("button", { name: "كريم الترطيب العميق", exact: true }));
+  await product.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   const before = await scroller();
-  await visible(page.getByRole("button", { name: "كريم الترطيب العميق", exact: true })).click();
+  await product.click();
   await heading("تفاصيل المنتج").waitFor();
   await visible(button("رجوع")).click();
   await visible(testId("products-band")).waitFor();
