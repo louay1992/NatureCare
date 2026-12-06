@@ -349,6 +349,11 @@ export async function parseImport(Excel,buffer,d){
  }
  return orders;
 }
+// The key of an imported file is its bytes: a copy downloaded or saved again (another name, another modification time,
+// or a browser that cannot read the modification time) is still the same file.
+export async function importSignature(bytes){
+ return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
 // A stable request id per order of this file, so importing the same file again never creates the order twice.
 export async function importRequestId(signature,ref){
  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature+'|'+ref)));
