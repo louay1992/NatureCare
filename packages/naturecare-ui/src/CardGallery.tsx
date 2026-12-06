@@ -201,12 +201,13 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
   return (
     <View style={{ gap: GAP }} testID={testID}>
       <Animated.View style={[styles.stage, { marginHorizontal: -bleed, height: stageHeight }, stageIn]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} {...drag.panHandlers}>
-        <View pointerEvents="none" accessible={false} style={[styles.backdrop, { height: Math.round(stageHeight * 0.86), opacity: dim ? 0.5 : 1 }]}>
+        {/* EXPERIMENT (to be reverted): no backdrop on Android, to see whether the CI emulator survives the gallery. */}
+        {Platform.OS !== "android" && <View pointerEvents="none" accessible={false} style={[styles.backdrop, { height: Math.round(stageHeight * 0.86), opacity: dim ? 0.5 : 1 }]}>
           {shown.map((item, k) => (
             <Backdrop key={ids[from + k]} index={from + k} position={position} reduced={reduced}>{renderBackdrop(item)}</Backdrop>
           ))}
           <LinearGradient pointerEvents="none" colors={[page, `${page}00`, `${page}00`, page]} locations={[0, 0.08, 0.5, 1]} style={StyleSheet.absoluteFill} />
-        </View>
+        </View>}
         {width > 0 && shown.map((item, k) => {
           const at = from + k;
           const active = at === index;
