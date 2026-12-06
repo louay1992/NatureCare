@@ -2,7 +2,7 @@
 // flower and «PLUS» take the theme's colour as one material; the green themes keep the company's own greens.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FLOWER_RELIEF, markRelief } from "../../../packages/naturecare-ui/src/flower.ts";
+import { FLOWER_RELIEF, flushRelief, markRelief } from "../../../packages/naturecare-ui/src/flower.ts";
 
 const hsl = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -54,4 +54,16 @@ test("the Plus mark follows the chosen appearance: the green themes keep the log
   const { readFileSync } = await import("node:fs");
   const read = (path: string) => readFileSync(new URL(`../src/live/plus/${path}`, import.meta.url), "utf8");
   for (const path of ["portal/PlusPortal.tsx", "portal/PortalFlight.tsx", "PlusMark.tsx"]) assert.match(read(path), /usePlusRelief\(\)/, `${path} wears it`);
+});
+
+test("the angry flush of a throw is the theme's danger red, saturated and lit at its crest, never a faded leaf", () => {
+  // The light theme's danger and the night theme's (lighter): the same deep, saturated steps either way.
+  for (const danger of ["#a8321f", "#FF9580"]) {
+    const f = flushRelief(danger);
+    const body = hsl(f.body);
+    assert.ok(hueGap(body.h, hsl(danger).h) < 4, `${danger}: the danger hue`);
+    for (const step of [f.crest, f.body, f.edge, f.side]) assert.ok(hsl(step).s >= 0.6, `${danger}: ${step} is saturated`);
+    assert.ok(body.l <= 0.56, `${danger}: deep enough to read as red, not as a tan leaf (${body.l.toFixed(2)})`);
+    assert.ok(hsl(f.crest).l > body.l && body.l > hsl(f.edge).l && hsl(f.edge).l > hsl(f.side).l, `${danger}: lit at the crest, deep at the side`);
+  }
 });

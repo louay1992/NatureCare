@@ -19,8 +19,13 @@
 //   where it is; a tap opens Plus from there; a long press (350 ms) picks it up there and it follows her finger 1:1 while
 //   «PLUS» trails by the speed and direction of her hand (and swings round when she turns back); the drop place is kept.
 //   A scene, a press without a drag and the way back from Plus all return to the kept place without changing it.
-// - Reduced motion (the system), or «ثابتة», and TalkBack: no scene and no idle turn (one already playing stops at once);
-//   with reduced motion «PLUS» stays exactly above the flower, a drag still moves it and the drop is final at once.
+// - Her throw (owner, 6 December 2026): a drag let go fast enough throws the flower (toss.ts plans the whole story at the
+//   release and the word's frame callback plays it): it flies and spins, hits the walls and falls, «PLUS» flies off
+//   farther by the force of the throw, and the flower lies dazed, gets up, gets angry, marches to its word, lifts it back
+//   onto its head with a leaf and goes home to its kept place (a throw never moves it). A touch on the thrown flower
+//   catches it: held at once, «PLUS» flies back to its head, and a drop sends it home (or a fast one throws it again).
+// - Reduced motion (the system), or «ثابتة», and TalkBack: no scene, no idle turn and no throw (one already playing stops
+//   at once); with reduced motion «PLUS» stays exactly above the flower, a drag still moves it and the drop is final.
 //
 // Threads: the drag writes shared values from the touch responder (no React render per move, and nothing that renders
 // the shell until the drop); every curve and the word's spring run on the UI thread (Reanimated). The word's frame
@@ -35,11 +40,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { Gift, X } from "lucide-react-native";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
-import {
-  FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, boundsOf, buildScene, clampPoint, followStep, isLight, nearestFree, nextSeat, pickScene, pointOf, portalStep,
-  sceneGap, sceneRoom, settleMs, spotOf, tiltOf, wordAnchor, FlowerShade, FlowerSide, NatureCareFlower, PlusWord, type Bounds, type Personality, type PortalEffect,
-  type PortalEvent, type PortalPhase, type PortalSpot, type PortalVisibility, type Rect, type SceneEase, type SceneId, type Size, type TrackName,
-} from "@naturecare/ui";
+import { type Bounds, boundsOf, buildScene, clampPoint, CUE_STRIDE, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, FlowerShade, FlowerSide, flushRelief, followStep, groundOf, isLight, isThrow, NatureCareFlower, nearestFree, nextSeat, type Personality, pickScene, planToss, PlusWord, type PointerSample, pointOf, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, type PortalEffect, type PortalEvent, type PortalPhase, type PortalSpot, portalStep, type PortalVisibility, type Rect, releaseVelocity, type Relief, sampleRows, type SceneEase, sceneGap, type SceneId, sceneRoom, settleMs, type Size, spotOf, tiltOf, type TossPlan, type TossPoint, type TrackName, WORD_STRIDE, wordAnchor } from "@naturecare/ui";
 import { Txt } from "../../../design/kit";
 import { usePalette } from "../../../design/Theme";
 import { EASE_IN_OUT, EASE_OUT } from "../../../design/motion";
@@ -64,7 +65,7 @@ const EASES: Record<SceneEase, Parameters<typeof withTiming>[1] extends infer C 
 /** How far the word swings round with the flower's turn (degrees at the turn's widest), so it moves with a spin or a
  * flip and never goes round under it. */
 const SWING = 26;
-const HINT_W = 150;
+const HINT_W = 196;
 const SHADOW_W = LOGO * 0.8;
 const SHADOW_INK = "#0b1a10";
 const TRACKS: readonly TrackName[] = ["x", "y", "rotate", "scaleX", "scaleY", "wr", "gy", "wx", "wy", "arm"];
@@ -80,6 +81,42 @@ const SEAT_MS = 520;
 const SLEEP_AFTER = 12;
 /** How far her finger moves (dp) while a flower caught outside its area (at a jump's peak) eases back inside. */
 const CATCH_UP = 48;
+/** A caught throw: «PLUS» flies back to the flower's head in this long (ms), from wherever it was lying or flying. */
+const RECALL_MS = 360;
+/** The anger mark (the four strokes of a vein) and the daze stars, in dp. */
+const VEIN = 16;
+const STAR = 9;
+// The anger mark: four short strokes, each curving round the middle, as comics draw a throbbing vein.
+const VEIN_PATHS = ["M6 1.5Q6.4 5.6 1.5 6", "M10 1.5Q9.6 5.6 14.5 6", "M1.5 10Q5.6 10.4 6 14.5", "M14.5 10Q10.4 10.4 10 14.5"];
+// A small four-point star.
+const STAR_PATH = "M4.5 0Q5.1 3.9 9 4.5Q5.1 5.1 4.5 9Q3.9 5.1 0 4.5Q3.9 3.9 4.5 0Z";
+/** The gallery's throws (preview builds and the web journeys), toward the side with more room. */
+const GALLERY_TOSS: Record<"soft" | "hard", TossPoint> = { soft: { x: 1300, y: -900 }, hard: { x: 3000, y: -1500 } };
+/** Nothing to play: the shape the word's frame callback reads before the first throw. */
+const NO_TOSS = { f: [] as number[], w: [] as number[], c: [] as number[], b: [] as number[], total: 0, floor: 0 };
+
+/** The touch's own time (ms) when the platform gives one, so a busy JS thread never squeezes her moves together. */
+function stampOf(e: GestureResponderEvent) {
+  const t = e.nativeEvent.timestamp;
+  return typeof t === "number" && t > 0 ? t : Date.now();
+}
+
+/** The leaf the flower reaches out with, in the flower's material (`relief`); `id` names its gradient, unique per drawing. */
+function ArmLeaf({ id, relief }: { id: string; relief: Relief }) {
+  return (
+    <Svg width={ARM_W} height={ARM_H} viewBox={`0 0 ${ARM_W} ${ARM_H}`}>
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor={relief.crest} />
+          <Stop offset="0.55" stopColor={relief.body} />
+          <Stop offset="1" stopColor={relief.edge} />
+        </LinearGradient>
+      </Defs>
+      <Path d={ARM_LEAF} fill={`url(#${id})`} stroke={relief.side} strokeOpacity={0.5} strokeWidth={0.6} />
+      <Path d={ARM_RIB} fill="none" stroke={relief.side} strokeOpacity={0.35} strokeWidth={0.8} />
+    </Svg>
+  );
+}
 
 /** The scenes played this app session (the process), so remounting never resets the rotation. Never stored. */
 const sessionHistory: SceneId[] = [];
@@ -92,6 +129,8 @@ export type PortalWord = Rect & { tilt: number };
 export type PortalHandle = {
   /** Plays one scene now (the preview's scene gallery). */
   play(id: SceneId): void;
+  /** Throws the flower from its place toward the side with more room (the preview's gallery and the web journeys). */
+  toss(kind: "soft" | "hard"): void;
   /** The logo's rectangle at its kept place, in the area's coordinates (where Plus closes back to). */
   restRect(): Rect | null;
 };
@@ -110,13 +149,16 @@ export type PlusPortalProps = {
   capsule: { key: string; label: string; onPress: () => void } | null;
   /** The first-time introduction, until answered. */
   intro: { onEnter: () => void; onLater: () => void } | null;
-  /** The first drag shows «اسحبي لتغيير المكان» once. */
+  /** The first drag shows «اسحبي لتغيير المكان أو ارميه» once. */
   dragHint: boolean;
   onDragHintShown: () => void;
   onOpen: (origin: Rect, word: PortalWord) => void;
   /** Keeps the dropped place; a rejection leaves the mark where it is and the parent says so. */
   onMove: (spot: PortalSpot) => void;
   onLift: () => void;
+  /** A moment of the throw to feel (an impact, a stamp, the catch of its word, a landing): a light haptic, governed by
+   * the preference; `strong` for the hardest impact. */
+  onBeat: (strong: boolean) => void;
   onMoveBy: (action: "left" | "right" | "reset") => void;
 };
 
@@ -152,6 +194,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const seat = useSharedValue(0);
   const seatNow = useRef(0);
   const relief = usePlusRelief();
+  /** The flower flushed with anger (a throw's story): the logo's relief in the appearance's warning red. */
+  const angry = useMemo(() => flushRelief(c.danger), [c.danger]);
   // The word's spring (its centre, velocity and lean) and the logo's last height, for the push.
   const wx = useSharedValue(0);
   const wy = useSharedValue(0);
@@ -172,18 +216,53 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   /** The word's frame callback: 1 while it runs, and the count of frames in a row with nothing moving. */
   const awake = useSharedValue(0);
   const calm = useSharedValue(0);
+  // The throw (toss.ts): its rows, played by the word's frame callback from its first frame (`tossT0`), and where each
+  // read got to. `tossTurn` is the flower's own turn from throws: a whole number of leaves at rest, so it is the same
+  // picture, and the next throw spins on from it.
+  const tossOn = useSharedValue(0);
+  const tossT0 = useSharedValue(-1);
+  const tossRows = useSharedValue(NO_TOSS);
+  const fRow = useSharedValue(0);
+  const wRow = useSharedValue(0);
+  const cRow = useSharedValue(0);
+  const bRow = useSharedValue(0);
+  const tossTurn = useSharedValue(0);
+  /** 1 while «PLUS» is off its spring: thrown, lying on the floor, or lifted back by the leaf. */
+  const free = useSharedValue(0);
+  const anger = useSharedValue(0);
+  const daze = useSharedValue(0);
+  const vein = useSharedValue(0);
+  /** The throw's clock (ms), for the stars' orbit and the vein's throb. */
+  const clock = useSharedValue(0);
+  // A caught throw calls «PLUS» back: from where it was (and its turn) to its seat, over RECALL_MS from its first frame.
+  const recalling = useSharedValue(0);
+  const recallT0 = useSharedValue(-1);
+  const recallX = useSharedValue(0);
+  const recallY = useSharedValue(0);
+  const recallTilt = useSharedValue(0);
 
   const phase = useRef<PortalPhase>("rest");
   const placed = useRef(false);
   const wasMasked = useRef(masked);
   const sceneToken = useRef(0);
-  const timers = useRef<{ scene?: ReturnType<typeof setTimeout>; long?: ReturnType<typeof setTimeout>; settle?: ReturnType<typeof setTimeout>; fallback?: ReturnType<typeof setTimeout> }>({});
+  const timers = useRef<{ scene?: ReturnType<typeof setTimeout>; long?: ReturnType<typeof setTimeout>; settle?: ReturnType<typeof setTimeout>; fallback?: ReturnType<typeof setTimeout>;
+    toss?: ReturnType<typeof setTimeout> }>({});
   const grab = useRef({ id: "", x0: 0, y0: 0, bx: 0, by: 0, ox: 0, oy: 0, t: 0, lx: 0, ly: 0, speed: 0, hinted: false });
+  /** Her finger's last moves while she drags (for the release velocity), and the velocity of the release that throws. */
+  const trail = useRef<PointerSample[]>([]);
+  const fling = useRef<TossPoint>({ x: 0, y: 0 });
+  /** The throw playing now (its plan), and whether the overlays it needs (the angry flush, the vein, the stars) are on. */
+  const tossPlan = useRef<TossPlan | null>(null);
+  const [tossing, setTossing] = React.useState(false);
   const appActive = useRef(AppState.currentState === "active");
   const screenReader = useRef(false);
   const [hinting, setHinting] = React.useState(false);
 
   const home = useCallback(() => (boundsRef.current ? pointOf(live.current.spot, boundsRef.current) : null), []);
+  // Called from the UI thread during a throw (stable, so the frame callback captures them once).
+  const onBeatNow = useCallback((strong: boolean) => live.current.onBeat(strong), []);
+  const tossDoneRef = useRef<() => void>(() => {});
+  const tossDone = useCallback(() => tossDoneRef.current(), []);
 
   // ------------------------------------------------------------------------------------------------- the word
   // Every frame while something moves: the word's place above the logo (swung a little by the logo's turn), then one
@@ -191,6 +270,30 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   // reaction below wakes it on the next movement.
   const step = useCallback((frame: FrameInfo) => {
     "worklet";
+    // A throw playing: the flower, the word (while it is off its spring) and the cues come from its rows.
+    const throwing = tossOn.get() === 1;
+    if (throwing) {
+      const plan = tossRows.get();
+      if (tossT0.get() < 0) tossT0.set(frame.timestamp);
+      const t = Math.min(frame.timestamp - tossT0.get(), plan.total);
+      const fo = [0, 0, 0, 0, 0];
+      fRow.set(sampleRows(plan.f, FLOWER_STRIDE, t, fRow.get(), fo));
+      bx.set(fo[0]); by.set(fo[1]); tossTurn.set(fo[2]); v.scaleX.set(fo[3]); v.scaleY.set(fo[4]);
+      v.gy.set(plan.floor - fo[1]);
+      const co = [0, 0, 0, 0];
+      cRow.set(sampleRows(plan.c, CUE_STRIDE, t, cRow.get(), co));
+      v.arm.set(co[0]); anger.set(co[1]); daze.set(co[2]); vein.set(co[3]);
+      clock.set(t);
+      const wo = [0, 0, 0, 0];
+      wRow.set(sampleRows(plan.w, WORD_STRIDE, t, wRow.get(), wo));
+      free.set(wo[3] > 0.5 ? 1 : 0);
+      if (wo[3] > 0.5) { wx.set(wo[0]); wy.set(wo[1]); tilt.set(wo[2] - seat.get()); wvx.set(0); wvy.set(0); }
+      // Its haptics on the frame they happen (impacts, stamps, the catch, the landings).
+      let beat = bRow.get();
+      while (beat * 2 < plan.b.length && plan.b[beat * 2] <= t) { scheduleOnRN(onBeatNow, plan.b[beat * 2 + 1] === 1); beat++; }
+      bRow.set(beat);
+      if (t >= plan.total) { tossOn.set(0); scheduleOnRN(tossDone); }
+    }
     const cx = bx.get() + v.x.get();
     const cy = by.get() + v.y.get() - lift.get() * 3;
     const swing = Math.sin((v.rotate.get() * Math.PI) / 180) * SWING;
@@ -201,8 +304,22 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const logoVy = dt > 0 ? (cy - lastY.get()) / dt : 0;
     const moved = cy !== lastY.get();
     lastY.set(cy);
-    let resting = !moved;
-    if (snap.get() || reset.get()) {
+    let resting = !moved && !throwing;
+    if (recalling.get() === 1) {
+      // Caught mid-throw: «PLUS» flies back to its seat over the flower wherever she holds it, then rides its spring.
+      if (recallT0.get() < 0) recallT0.set(frame.timestamp);
+      const p = Math.min(1, (frame.timestamp - recallT0.get()) / RECALL_MS);
+      const e = 1 - (1 - p) * (1 - p) * (1 - p);
+      wx.set(recallX.get() + (target.x - recallX.get()) * e);
+      wy.set(recallY.get() + (target.y - recallY.get()) * e - Math.sin(p * Math.PI) * 14);
+      tilt.set(recallTilt.get() * (1 - e));
+      wvx.set(0); wvy.set(0);
+      if (p >= 1) recalling.set(0);
+      resting = false;
+    } else if (free.get() === 1) {
+      // Off its spring (written above from the throw's rows).
+      resting = false;
+    } else if (snap.get() || reset.get()) {
       reset.set(0);
       if (wx.get() !== target.x || wy.get() !== target.y) { wx.set(target.x); wy.set(target.y); resting = false; }
       if (wvx.get() !== 0) wvx.set(0);
@@ -242,7 +359,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   // Any movement of the logo (a scene, a drag, a lift, a placement) wakes the word: one call when it was asleep.
   useAnimatedReaction(
     () => bx.get() + by.get() * 3 + v.x.get() * 5 + v.y.get() * 7 + v.rotate.get() * 11 + v.scaleY.get() * 13 + lift.get() * 17 + reset.get() * 19
-      + seat.get() * 23 + v.wx.get() * 29 + v.wy.get() * 31,
+      + seat.get() * 23 + v.wx.get() * 29 + v.wy.get() * 31 + tossOn.get() * 37 + recalling.get() * 41,
     (now, before) => {
       if (before === null || now === before || awake.get() || shown.get() === 0) return;
       awake.set(1);
@@ -311,6 +428,106 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     bx.set(at.x); by.set(at.y);
     reset.set(1);
   }, [home, bx, by, reset]);
+
+  // ---------------------------------------------------------------------------------------------------- throws
+  /** Whether a fast release may throw now: never with reduced motion, «ثابتة» or TalkBack, nor away from the app. */
+  const canThrow = () => {
+    const p = live.current;
+    return !p.reduced && p.personality !== "still" && !screenReader.current && appActive.current && p.visibility !== "hidden" && !p.masked
+      && !!p.area && !!boundsRef.current;
+  };
+
+  /** Plans the throw from where the flower and «PLUS» are drawn now and plays it on the UI thread. */
+  const startToss = useCallback((velocity: TossPoint) => {
+    const area = live.current.area;
+    const at = home();
+    if (!area || !at) { dispatch({ type: "tossEnd" }); return; }
+    sceneToken.current += 1;
+    clearTimer("fallback"); clearTimer("scene"); clearTimer("settle"); clearTimer("long"); clearTimer("toss");
+    const plan = planToss({
+      world: area,
+      flower: { x: bx.get() + v.x.get(), y: by.get() + v.y.get(), r: tossTurn.get() + v.rotate.get() },
+      word: { x: wx.get(), y: wy.get(), vx: wvx.get(), vy: wvy.get(), r: tilt.get() + v.wr.get() + seat.get() },
+      velocity, home: at, seat: seatNow.current, wordRadius: WORD_ARC,
+    });
+    tossPlan.current = plan;
+    const rows = { f: plan.flower, w: plan.word, c: plan.cues, b: plan.beats, total: plan.total, floor: groundOf(area).floor };
+    setTossing(true);
+    scheduleOnUI(() => {
+      "worklet";
+      for (const name of TRACKS) cancelAnimation(v[name]);
+      cancelAnimation(bx); cancelAnimation(by); cancelAnimation(tossTurn);
+      // Its first row is where it is drawn now: the scene's offsets fold into the throw.
+      v.x.set(0); v.y.set(0); v.rotate.set(0); v.wr.set(0); v.wx.set(0); v.wy.set(0);
+      tossRows.set(rows);
+      fRow.set(0); wRow.set(0); cRow.set(0); bRow.set(0);
+      recalling.set(0);
+      free.set(1);
+      tossT0.set(-1);
+      tossOn.set(1);
+      airborne.set(withTiming(1, { duration: 120, easing: EASE_OUT, reduceMotion: NEVER }));
+    });
+    wakeWord();
+    // The UI thread ends it on its last frame; this covers a lost callback.
+    timers.current.toss = setTimeout(() => { tossOn.set(0); tossDoneRef.current(); }, plan.total + 1000);
+  }, [dispatch, home, wakeWord]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** The throw stops where it is: the flower's turn folds into whole leaves (the rest eases out unless `instant`), its
+   * squash and the cues ease away, and «PLUS» flies back to its head (or is put there at once). */
+  const haltToss = useCallback((instant: boolean) => {
+    clearTimer("toss");
+    tossPlan.current = null;
+    setTossing(false);
+    scheduleOnUI(() => {
+      "worklet";
+      tossOn.set(0);
+      const turnNow = tossTurn.get();
+      const whole = Math.round(turnNow / 45) * 45;
+      tossTurn.set(((whole % 360) + 360) % 360);
+      const fade = (to: number, ms: number) => (instant ? to : withTiming(to, { duration: ms, easing: EASE_OUT, reduceMotion: NEVER }));
+      v.rotate.set(turnNow - whole);
+      v.rotate.set(fade(0, 160));
+      v.scaleX.set(fade(1, 140)); v.scaleY.set(fade(1, 140)); v.gy.set(fade(0, 160));
+      v.arm.set(fade(0, 160)); anger.set(fade(0, 200)); daze.set(fade(0, 160)); vein.set(fade(0, 160));
+      if (free.get() === 1 && !instant) {
+        recallX.set(wx.get()); recallY.set(wy.get()); recallTilt.set(tilt.get());
+        recallT0.set(-1);
+        recalling.set(1);
+      } else recalling.set(0);
+      free.set(0);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Stops a throw at once and puts the mark back at its kept place (hidden, the app left, the area changed). */
+  const stopToss = useCallback(() => {
+    if (phase.current !== "tossed") return;
+    haltToss(true);
+    dispatch({ type: "tossEnd" });
+    airborne.set(0);
+    placeNow();
+  }, [dispatch, haltToss, placeNow, airborne]);
+
+  // Its last frame: exact at its kept place, upright on a whole leaf, «PLUS» on its spring, then back to its life.
+  tossDoneRef.current = () => {
+    clearTimer("toss");
+    const plan = tossPlan.current;
+    if (phase.current !== "tossed" || !plan) return;
+    tossPlan.current = null;
+    dispatch({ type: "tossEnd" });
+    setTossing(false);
+    const upright = ((plan.upright % 360) + 360) % 360;
+    scheduleOnUI(() => {
+      "worklet";
+      tossTurn.set(upright);
+      v.scaleX.set(1); v.scaleY.set(1); v.gy.set(0); v.arm.set(0);
+      anger.set(0); daze.set(0); vein.set(0); free.set(0);
+      airborne.set(withTiming(0, { duration: 200, easing: EASE_OUT, reduceMotion: NEVER }));
+    });
+    // The kept place may have changed while it was away (the side buttons): it goes there from where it landed.
+    const at = home();
+    if (at && Math.hypot(at.x - bx.get(), at.y - by.get()) > 0.5) goHome(260);
+    schedule(false);
+  };
 
   // --------------------------------------------------------------------------------------------------- scenes
   const canPlay = () => {
@@ -392,19 +609,32 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       if (phase.current === "scene") restScene(true);
       if (phase.current === "rest") playScene(id);
     },
+    toss(kind) {
+      if (!canThrow() || (phase.current !== "rest" && phase.current !== "scene")) return;
+      const at = { x: bx.get() + v.x.get() };
+      const dir = at.x < (live.current.area?.width ?? 0) / 2 ? 1 : -1;
+      const effects = dispatch({ type: "throw" });
+      if (effects.includes("toss")) startToss({ x: GALLERY_TOSS[kind].x * dir, y: GALLERY_TOSS[kind].y });
+    },
     // (A scene always starts from the kept place: playScene reads it, never a folded one.)
     restRect() {
       const at = home();
       return at ? { x: at.x - LOGO / 2, y: at.y - LOGO / 2, width: LOGO, height: LOGO } : null;
     },
-  }), [home, playScene, restScene]);
+  }), [home, playScene, restScene, startToss, dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------------------------------------------------------------------------------------------- place and presence
   // The kept place, fitted to the area: at once the first time, while hidden and before it has appeared (so it never
   // slides in from the default place to hers), with a short move otherwise (a rotation, the side buttons). Never while
   // she holds it.
+  const boundsKey = bounds ? `${bounds.minX},${bounds.maxX},${bounds.minY},${bounds.maxY}` : "";
+  const lastBounds = useRef(boundsKey);
   useEffect(() => {
     if (!bounds) return;
+    // A throw is planned for this area: a new area (a rotation) stops it at home; a new kept place waits for its end.
+    const areaChanged = lastBounds.current !== boundsKey;
+    lastBounds.current = boundsKey;
+    if (phase.current === "tossed") { if (areaChanged) stopToss(); return; }
     if (phase.current === "pressed" || phase.current === "armed" || phase.current === "dragging") return;
     if (!placed.current || visibility === "hidden" || masked || shown.get() < 0.01) {
       placed.current = true;
@@ -427,6 +657,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       shown.set(masked || reduced ? 0 : withTiming(0, { duration: 120, easing: EASE_OUT }));
       clearTimer("scene");
       clearTimer("long");
+      stopToss();
       if (phase.current === "dragging" || phase.current === "armed" || phase.current === "pressed") cancelGesture();
       restScene(true);
       placeNow();
@@ -438,10 +669,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     // Back from Plus the flight has drawn the mark onto its place: it is simply there (no fade from nothing).
     if (unmasked) { placeNow(); cancelAnimation(shown); shown.set(1); }
     else shown.set(reduced ? 1 : withTiming(1, { duration: 200, easing: EASE_OUT }));
-    // «ثابتة» or reduced motion switched on while a scene plays: it stops now (and the leaf turn with it).
+    // «ثابتة» or reduced motion switched on while a scene or a throw plays: it stops now (and the leaf turn with it).
     if (personality === "still" || reduced) {
       stopTurn();
       if (phase.current === "scene") restScene(reduced);
+      stopToss();
     }
     if (visibility === "quiet") {
       clearTimer("scene");
@@ -459,7 +691,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     let alive = true;
     const apply = (on: boolean) => {
       screenReader.current = on;
-      if (on) { clearTimer("scene"); if (phase.current === "scene") restScene(true); stopTurn(); }
+      if (on) { clearTimer("scene"); if (phase.current === "scene") restScene(true); stopTurn(); stopToss(); }
       else schedule(false);
     };
     AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (alive) apply(on); }).catch(() => {});
@@ -475,6 +707,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       // while it is away.
       clearTimer("scene");
       if (phase.current === "dragging" || phase.current === "armed" || phase.current === "pressed") cancelGesture();
+      stopToss();
       restScene(true);
       stopTurn();
       awake.set(0);
@@ -519,6 +752,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       }
       if (effect === "commit") commitDrop();
       if (effect === "revert") { putDown(); goHome(260); finishSettle(280); }
+      if (effect === "toss") { putDown(160); startToss(fling.current); }
+      if (effect === "catch") haltToss(false);
     }
   }
 
@@ -557,14 +792,18 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     clearTimer("scene");
     clearTimer("settle");
     if (phase.current === "settling") { cancelAnimation(bx); cancelAnimation(by); }
+    const caught = phase.current === "tossed";
+    const { pageX, pageY, identifier } = e.nativeEvent;
+    // (Set before the effects: a catch lifts it at once, and the lift remembers whether it showed the hint.)
+    grab.current = { id: String(identifier), x0: pageX, y0: pageY, bx: bx.get(), by: by.get(), ox: 0, oy: 0, t: Date.now(), lx: pageX, ly: pageY, speed: 0, hinted: false };
+    trail.current = [];
     const effects = dispatch({ type: "pressIn" });
     apply(effects);
-    if (phase.current !== "pressed") return;
-    const { pageX, pageY, identifier } = e.nativeEvent;
-    grab.current = { id: String(identifier), x0: pageX, y0: pageY, bx: bx.get(), by: by.get(), ox: 0, oy: 0, t: Date.now(), lx: pageX, ly: pageY, speed: 0, hinted: false };
+    if (phase.current !== "pressed" && !(caught && phase.current === "armed")) return;
     press.set(withTiming(1, { duration: PORTAL_MOTION.press, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
     clearTimer("long");
-    timers.current.long = setTimeout(() => apply(dispatch({ type: "longPress" })), PORTAL_MOTION.longPress);
+    // A caught throw is held already; only a press from rest waits for the long press.
+    if (!caught) timers.current.long = setTimeout(() => apply(dispatch({ type: "longPress" })), PORTAL_MOTION.longPress);
   };
 
   const onMove = (e: GestureResponderEvent) => {
@@ -588,6 +827,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       g.x0 = pageX; g.y0 = pageY;
     }
     if (phase.current !== "dragging" || !boundsRef.current) return;
+    trail.current.push({ t: stampOf(e), x: pageX, y: pageY });
+    if (trail.current.length > 16) trail.current.shift();
     const now = Date.now();
     const dt = Math.max(1, now - g.t);
     g.speed = g.speed * 0.6 + (Math.hypot(pageX - g.lx, pageY - g.ly) / dt) * 1000 * 0.4;
@@ -599,9 +840,16 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     by.set(next.y + g.oy * outside);
   };
 
-  const onRelease = () => {
+  const onRelease = (e: GestureResponderEvent) => {
     clearTimer("long");
-    const effects = dispatch({ type: "release" });
+    // A drag let go while still moving fast is a throw (when one may play); a drag that ends still keeps its place.
+    let toss = false;
+    if (phase.current === "dragging") {
+      fling.current = releaseVelocity(trail.current, stampOf(e));
+      toss = isThrow(fling.current) && canThrow();
+    }
+    trail.current = [];
+    const effects = dispatch({ type: "release", toss });
     if (!effects.length) { putDown(); return; }
     apply(effects);
   };
@@ -625,10 +873,30 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       ],
     };
   });
-  const turnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get()}deg` }] }));
-  const shadeTurnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get()}deg` }] }));
+  const turnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get() + tossTurn.get()}deg` }] }));
+  const shadeTurnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get() + tossTurn.get()}deg` }] }));
   // The leaves' thickness turns with the flower but stays dropped below it on the screen, like the shadow.
-  const sideTurnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get()}deg` }] }));
+  const sideTurnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get() + tossTurn.get()}deg` }] }));
+  // The angry flush: the same flower in red over it, turning with it, as strong as the anger.
+  const angryStyle = useAnimatedStyle(() => ({
+    opacity: anger.get() * 0.78,
+    transform: [{ rotate: `${v.rotate.get() + turn.get() + tossTurn.get()}deg` }],
+  }));
+  // The leaves' thickness and the reaching leaf flush with it.
+  const angrySideStyle = useAnimatedStyle(() => ({
+    opacity: anger.get() * 0.78,
+    transform: [{ rotate: `${v.rotate.get() + turn.get() + tossTurn.get()}deg` }],
+  }));
+  const angryArmStyle = useAnimatedStyle(() => ({ opacity: anger.get() * 0.78 }));
+  // The vein over the flower's top right (it does not turn with it), popping in and throbbing while it is angry.
+  const veinStyle = useAnimatedStyle(() => {
+    const top = by.get() + LOGO / 2 - LOGO * v.scaleY.get();
+    const throb = 1 + 0.14 * Math.max(0, Math.sin((clock.get() / 1000) * Math.PI * 2 * 2.4));
+    return {
+      opacity: shown.get() * Math.min(1, vein.get() * 3),
+      transform: [{ translateX: bx.get() + LOGO * 0.34 - VEIN / 2 }, { translateY: top - 2 - VEIN / 2 }, { scale: Math.max(0.01, vein.get() * throb) }],
+    };
+  });
 
   // The ground shadow exists only while the flower is in play (lifted by her finger, or in a scene): it stays on the
   // ground under the flower (the step a tour lands on included), shrinks and fades as it rises and is darkest as it
@@ -678,6 +946,26 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     return { transform: [{ translateY: ARM_H / 2 }, { scaleY: Math.max(0.01, reach / ARM_H) }, { translateY: -ARM_H / 2 }] };
   });
 
+  // Three stars circling over the dazed flower, on a flat ellipse over its (flattened) top: bigger and brighter in front.
+  // Each style reads the shared values itself and hands them to the helper: a style runs again only for the values its
+  // own function captures (tests/worklets.test.ts).
+  const starAt = (index: number, t: number, dazed: number, x: number, top: number, seen: number) => {
+    "worklet";
+    const a = (t / 1000) * Math.PI * 2 * 0.9 + (index * Math.PI * 2) / 3;
+    const front = (Math.sin(a) + 1) / 2;
+    return {
+      opacity: seen * dazed * (0.45 + 0.55 * front),
+      transform: [
+        { translateX: x + Math.cos(a) * 20 - STAR / 2 },
+        { translateY: top - 8 + Math.sin(a) * 5 - STAR / 2 },
+        { scale: (0.7 + 0.35 * front) * (0.6 + 0.4 * dazed) },
+      ],
+    };
+  };
+  const star0 = useAnimatedStyle(() => starAt(0, clock.get(), daze.get(), bx.get(), by.get() + LOGO / 2 - LOGO * v.scaleY.get(), shown.get()));
+  const star1 = useAnimatedStyle(() => starAt(1, clock.get(), daze.get(), bx.get(), by.get() + LOGO / 2 - LOGO * v.scaleY.get(), shown.get()));
+  const star2 = useAnimatedStyle(() => starAt(2, clock.get(), daze.get(), bx.get(), by.get() + LOGO / 2 - LOGO * v.scaleY.get(), shown.get()));
+
   // The drag hint rides above the word (or the flower, whichever is higher) where they are now, kept on screen.
   const areaWidth = area?.width ?? 0;
   const hintStyle = useAnimatedStyle(() => ({
@@ -707,17 +995,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       {/* The leaf the flower reaches out with in the fetch scene, behind the word it holds and the flower it grows from. */}
       <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.armRoot, armTurnStyle]}>
         <Animated.View style={[styles.arm, armReachStyle]}>
-          <Svg width={ARM_W} height={ARM_H} viewBox={`0 0 ${ARM_W} ${ARM_H}`}>
-            <Defs>
-              <LinearGradient id="portalArm" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0" stopColor={relief.flower.crest} />
-                <Stop offset="0.55" stopColor={relief.flower.body} />
-                <Stop offset="1" stopColor={relief.flower.edge} />
-              </LinearGradient>
-            </Defs>
-            <Path d={ARM_LEAF} fill="url(#portalArm)" stroke={relief.flower.side} strokeOpacity={0.5} strokeWidth={0.6} />
-            <Path d={ARM_RIB} fill="none" stroke={relief.flower.side} strokeOpacity={0.35} strokeWidth={0.8} />
-          </Svg>
+          <ArmLeaf id="portalArm" relief={relief.flower} />
+          {tossing && <Animated.View style={[StyleSheet.absoluteFill, angryArmStyle]}><ArmLeaf id="portalArmAngry" relief={angry} /></Animated.View>}
         </Animated.View>
       </Animated.View>
       {/* «PLUS» is part of the button's name, so TalkBack never stops on it alone. */}
@@ -744,18 +1023,35 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         style={[styles.logo, logoStyle]}>
         <Animated.View style={[styles.shade, shadeTurnStyle]}><FlowerShade size={LOGO} strength={dark ? 1.4 : 1} /></Animated.View>
         <Animated.View style={[styles.side, sideTurnStyle]}><FlowerSide size={LOGO} color={relief.flower.side} /></Animated.View>
+        {tossing && <Animated.View pointerEvents="none" style={[styles.side, angrySideStyle]}><FlowerSide size={LOGO} color={angry.side} /></Animated.View>}
         <Animated.View style={turnStyle}><NatureCareFlower size={LOGO} side={false} relief={relief.flower} /></Animated.View>
+        {tossing && <Animated.View pointerEvents="none" style={[styles.flush, angryStyle]}><NatureCareFlower size={LOGO} side={false} relief={angry} /></Animated.View>}
       </Animated.View>
+      {/* A throw's cues: the daze stars over the fallen flower and the anger vein (they never take a touch). */}
+      {tossing && (
+        <>
+          {[star0, star1, star2].map((style, index) => (
+            <Animated.View key={index} testID={`portal-star-${index}`} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.cue, style]}>
+              <Svg width={STAR} height={STAR} viewBox="0 0 9 9"><Path d={STAR_PATH} fill={c.gold} /></Svg>
+            </Animated.View>
+          ))}
+          <Animated.View testID="portal-vein" pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.cue, veinStyle]}>
+            <Svg width={VEIN} height={VEIN} viewBox="0 0 16 16">
+              {VEIN_PATHS.map((d) => <Path key={d} d={d} fill="none" stroke={c.danger} strokeWidth={2.2} strokeLinecap="round" />)}
+            </Svg>
+          </Animated.View>
+        </>
+      )}
       {/* The drag hint rides above the mark (it never takes touches). The capsule and the introduction are laid out in the
           area itself, beside the kept place (they only show while the mark rests there), so Android delivers their taps. */}
-      {!hidden && hinting && (
+      {!hidden && hinting && !tossing && (
         <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.beside, hintStyle]}>
           <View style={[styles.hint, { backgroundColor: c.ink }]}>
-            <Txt kind="caption" maxFontSizeMultiplier={1.3} style={{ color: c.surface }}>اسحبي لتغيير المكان</Txt>
+            <Txt kind="caption" maxFontSizeMultiplier={1.3} style={{ color: c.surface, textAlign: "center" }}>اسحبي لتغيير المكان أو ارميه</Txt>
           </View>
         </Animated.View>
       )}
-      {!hidden && !hinting && !!props.capsule && (
+      {!hidden && !hinting && !tossing && !!props.capsule && (
         <Animated.View pointerEvents="box-none" style={[styles.besideBox, { top: at.y - 30, height: 60, justifyContent: "center" }, besideBox,
           { alignItems: onLeft ? "flex-start" : "flex-end" }, fadeStyle]}>
           <Pressable key={props.capsule.key} testID="portal-capsule" accessibilityRole="button" accessibilityLabel={`${props.capsule.label}، في NatureCare Plus`}
@@ -768,7 +1064,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       )}
       {/* The first-time introduction: one line beside the flower, like a capsule, so it never covers the page. A tap on it
           enters; × (or any touch on the page, or a few seconds in view: PortalHost) answers it. */}
-      {!hidden && !hinting && !props.capsule && !!props.intro && (
+      {!hidden && !hinting && !tossing && !props.capsule && !!props.intro && (
         <Animated.View pointerEvents="box-none" testID="portal-intro" accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.besideBox, { top: at.y - 40, height: 80, justifyContent: "center" }, besideBox,
           { alignItems: onLeft ? "flex-start" : "flex-end" }, fadeStyle]}>
           <View style={[styles.capsule, styles.introBubble, { backgroundColor: c.surface, borderColor: c.gold }]}>
@@ -799,6 +1095,8 @@ const styles = StyleSheet.create({
   arm: { position: "absolute", left: -ARM_W / 2, top: -ARM_H, width: ARM_W, height: ARM_H },
   besideBox: { position: "absolute" },
   hint: { position: "absolute", left: 0, bottom: 0, width: HINT_W, alignItems: "center", paddingVertical: 4, paddingHorizontal: space.sm, borderRadius: radius.pill },
+  flush: { position: "absolute", left: INSET, top: INSET, width: LOGO, height: LOGO },
+  cue: { position: "absolute", left: 0, top: 0 },
   shade: { position: "absolute", left: INSET, top: INSET + (FLOWER_SHADE_DROP * LOGO) / 56, width: LOGO, height: LOGO },
   side: { position: "absolute", left: INSET, top: INSET + (FLOWER_SIDE_DROP * LOGO) / 56, width: LOGO, height: LOGO },
   capsule: {

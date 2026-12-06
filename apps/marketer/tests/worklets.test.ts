@@ -98,15 +98,22 @@ function functionOf(declaration: ts.Declaration): ts.FunctionLikeDeclaration | n
   return ts.isArrowFunction(init) || ts.isFunctionExpression(init) ? init : null;
 }
 
-test("a worklet calls only worklets (a plain function throws on the UI runtime)", () => {
-  // The marketer app and the shared kit, resolved together so an imported helper is checked where it is declared.
+/** The marketer app and the shared kit, resolved together so an imported helper is checked where it is declared. */
+let resolved: { names: string[]; program: ts.Program; checker: ts.TypeChecker } | null = null;
+function marketerProgram() {
+  if (resolved) return resolved;
   const names = [...files(join(root, "packages/naturecare-ui/src")), ...files(join(root, "apps/marketer/src"))];
   const program = ts.createProgram(names, {
     noEmit: true, jsx: ts.JsxEmit.Preserve, allowImportingTsExtensions: true, skipLibCheck: true, allowJs: false, target: ts.ScriptTarget.ESNext,
     module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, types: [],
     baseUrl: join(root, "apps/marketer"), paths: { "@naturecare/ui": ["../../packages/naturecare-ui/src/index.ts"] },
   });
-  const checker = program.getTypeChecker();
+  resolved = { names, program, checker: program.getTypeChecker() };
+  return resolved;
+}
+
+test("a worklet calls only worklets (a plain function throws on the UI runtime)", () => {
+  const { names, program, checker } = marketerProgram();
   const offenders: string[] = [];
   let calls = 0;
   for (const name of names) {
@@ -135,5 +142,71 @@ test("a worklet calls only worklets (a plain function throws on the UI runtime)"
     walk(file, null);
   }
   assert.ok(calls > 10, `expected worklets calling helpers, found ${calls}`);
+  assert.deepEqual(offenders, []);
+});
+
+// An animated style (and a derived value or a reaction's input) runs again only when a shared value its own function
+// captures changes: Reanimated finds those values in the function's closure and never looks inside a worklet it calls.
+// A helper that reads shared values itself therefore leaves the style frozen at its first frame, on the web and on a
+// device alike (the throw's daze stars stayed invisible this way, 6 December 2026). A helper takes those values as
+// arguments instead, read by the style itself.
+const TRACKING_HOOKS = new Set(["useAnimatedStyle", "useAnimatedProps", "useDerivedValue", "useAnimatedReaction"]);
+
+/** The first shared value (`x.get()` or `x.value`) a function reads from outside itself, if any. */
+function outerRead(fn: ts.FunctionLikeDeclaration, checker: ts.TypeChecker): string | null {
+  let found: string | null = null;
+  const visit = (node: ts.Node) => {
+    if (found) return;
+    let target: ts.Expression | null = null;
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "get" && node.arguments.length === 0) target = node.expression.expression;
+    else if (ts.isPropertyAccessExpression(node) && node.name.text === "value") target = node.expression;
+    if (target) {
+      let base: ts.Expression = target;
+      while (ts.isPropertyAccessExpression(base)) base = base.expression;
+      const declaration = ts.isIdentifier(base) ? checker.getSymbolAtLocation(base)?.declarations?.[0] : undefined;
+      if (declaration && !(declaration.getStart() >= fn.getStart() && declaration.getEnd() <= fn.getEnd())) found = target.getText();
+    }
+    ts.forEachChild(node, visit);
+  };
+  if (fn.body) visit(fn.body);
+  return found;
+}
+
+test("an animated style reads its shared values itself (a helper's own reads never make it run again)", () => {
+  const { names, program, checker } = marketerProgram();
+  const offenders: string[] = [];
+  let styles = 0;
+  for (const name of names) {
+    const file = program.getSourceFile(name);
+    if (!file || !file.text.includes("react-native-reanimated")) continue;
+    const walk = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && TRACKING_HOOKS.has(node.expression.text)) {
+        const updater = node.arguments[0], hook = node.expression.text;
+        if (updater && (ts.isArrowFunction(updater) || ts.isFunctionExpression(updater))) {
+          styles++;
+          const calls = (inner: ts.Node) => {
+            if (ts.isCallExpression(inner) && ts.isIdentifier(inner.expression)) {
+              let symbol = checker.getSymbolAtLocation(inner.expression);
+              if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+              const declaration = symbol?.declarations?.[0];
+              const outside = declaration && !declaration.getSourceFile().fileName.includes("node_modules")
+                && !(declaration.getStart() >= updater.getStart() && declaration.getEnd() <= updater.getEnd());
+              const fn = outside ? functionOf(declaration) : null;
+              const read = fn && isWorklet(fn) ? outerRead(fn, checker) : null;
+              if (read) {
+                const line = file.getLineAndCharacterOfPosition(inner.getStart()).line + 1;
+                offenders.push(`${relative(root, name)}:${line} ${hook} calls ${inner.expression.text}, which reads ${read} itself`);
+              }
+            }
+            ts.forEachChild(inner, calls);
+          };
+          calls(updater);
+        }
+      }
+      ts.forEachChild(node, walk);
+    };
+    walk(file);
+  }
+  assert.ok(styles > 20, `expected to find the animated styles, found ${styles}`);
   assert.deepEqual(offenders, []);
 });

@@ -3,6 +3,7 @@
 //  1. It rests at the bottom left and introduces itself once, in one line beside it; a touch on the page answers that.
 //  2. It is alive on its own (a scene plays and ends where it started), and quiet with reduced motion.
 //  3. A long press lifts it and it follows the pointer; the drop place is kept for the account, across a reload.
+//     A fling throws it: it bounces, falls, gets up angry, fetches «PLUS» and walks home; a touch catches it.
 //  4. A tap opens Plus: the header is the flower and «PLUS», nothing else; Back closes onto the flower.
 //  5. Its two preferences in «تفضيلات NatureCare Plus» («حركة الشعار», «مكان الشعار») wait in the changes bar and apply.
 //  6. It hides under the notification centre and shows again after it.
@@ -10,6 +11,7 @@
 // Optional: VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1.
 // PORTAL_TOUR=1: no assertions after the theme; records the way into Plus and back out frame by frame (the browser's
 // screencast, each frame named by its milliseconds since the tap) into <evidence directory>/tour, for the motion review.
+// PORTAL_TOUR=toss: the same for a throw, from the moment it is let go until it is home again, into <evidence directory>/toss.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -121,6 +123,38 @@ async function runPortalReview({ page, shot, out }) {
     return;
   }
 
+  if (process.env.PORTAL_TOUR === "toss") {
+    // A throw, frame by frame from the moment it is let go, for the motion review: a long press, a flick up and to the
+    // right, then the whole story until it rests at home again.
+    if (await intro.count()) { await heading("أهلاً ليلى").click(); await intro.waitFor({ state: "detached" }); }
+    const from = await settled();
+    const rec = await screencast(page, path.join(out, "toss"));
+    await page.evaluate(() => {
+      window.__track = [];
+      const f = document.querySelector('[data-testid="portal-logo"]'), wd = document.querySelector('[data-testid="portal-word"]');
+      const tick = () => {
+        const a = f.getBoundingClientRect(), b = wd.getBoundingClientRect();
+        window.__track.push([performance.timeOrigin + performance.now(), a.x + a.width / 2, a.y + a.height / 2, a.width, a.height, b.x + b.width / 2, b.y + b.height / 2]);
+        if (window.__track.length < 1200) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.waitForTimeout(520);
+    await rec.mark("toss");
+    const zero = await page.evaluate(() => performance.timeOrigin + performance.now());
+    for (let i = 1; i <= 8; i++) { await page.mouse.move(from.x + 16 * i, from.y - 11 * i); await page.waitForTimeout(8); }
+    await page.mouse.up();
+    await page.waitForTimeout(11000);
+    console.log("toss frames:", (await rec.stop()).length);
+    // Where the flower and «PLUS» were at each painted frame (centres and the flower's box, in px), beside the frames.
+    const track = await page.evaluate(() => window.__track);
+    fs.writeFileSync(path.join(out, "toss", "track.csv"), ["ms,flower_x,flower_y,flower_w,flower_h,word_x,word_y",
+      ...track.filter((r) => r[0] >= zero).map((r) => [Math.round(r[0] - zero), ...r.slice(1).map((v) => v.toFixed(1))].join(","))].join("\n"));
+    return;
+  }
+
   // 2. Alive on its own: within a few seconds of quiet a scene moves it, and it comes back to its place. With reduced
   //    motion it stays still.
   await page.evaluate(() => {
@@ -181,6 +215,108 @@ async function runPortalReview({ page, shot, out }) {
   const kept = await settled();
   assert.ok(Math.abs(kept.x - dropped.x) <= 3 && Math.abs(kept.y - dropped.y) <= 3, `its place is kept for her (${Math.round(kept.x)},${Math.round(kept.y)})`);
   assert.equal(await intro.count(), 0, "the introduction, answered, does not come back");
+
+  // 3b. A throw (owner, 6 December 2026): a long press, a quick fling, let go. The flower flies off, bounces off the edges
+  //     and falls; «PLUS» flies on its own, further; the flower gets up, crosses to the word, picks it up and walks back to
+  //     its kept place with the word on its seat. A touch on the fallen flower catches it. With reduced motion a fling is
+  //     only a drag.
+  const record = () => page.evaluate(() => {
+    window.__toss = [];
+    const f = document.querySelector('[data-testid="portal-logo"]'), wd = document.querySelector('[data-testid="portal-word"]');
+    const t0 = performance.now();
+    const cue = (id) => { const el = document.querySelector(`[data-testid="${id}"]`); return el ? Number(getComputedStyle(el).opacity) : 0; };
+    const tick = () => {
+      const a = f.getBoundingClientRect(), b = wd.getBoundingClientRect();
+      window.__toss.push([performance.now() - t0, a.x + a.width / 2, a.y + a.height / 2, b.x + b.width / 2, b.y + b.height / 2, Number(getComputedStyle(f).opacity),
+        cue("portal-star-0"), cue("portal-vein")]);
+      if (!window.__tossStop) requestAnimationFrame(tick);
+    };
+    window.__tossStop = false;
+    requestAnimationFrame(tick);
+  });
+  const recorded = () => page.evaluate(() => { window.__tossStop = true; return window.__toss; });
+  /** A long press, then a flick of `steps` moves `dx`, `dy` apart, about 8 ms between them, and let go at once. */
+  const fling = async (from, dx, dy, steps = 8) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.waitForTimeout(520);
+    for (let i = 1; i <= steps; i++) { await page.mouse.move(from.x + dx * i, from.y + dy * i); await page.waitForTimeout(8); }
+    await page.mouse.up();
+  };
+  /** «PLUS» on one of its seats over the flower at `at` (the checks of step 1; held, the flower is lifted and a little
+   *  larger, so the word rides a few dp further out). */
+  const seated = async (at, held = false) => {
+    const b = await word.boundingBox();
+    const ox = b.x + b.width / 2 - at.x, oy = b.y + b.height / 2 - at.y;
+    const angle = (Math.atan2(ox, -oy) * 180) / Math.PI, off = Math.hypot(ox, oy) - 22 - 6;
+    return { ok: [0, 35, 50].some((a) => Math.abs(angle - a) <= 4) && off >= 2 && off <= (held ? 12 : 7), angle: Math.round(angle), off: Math.round(off) };
+  };
+  /** Waits (up to 15 s) until it has rested at `at` for half a second: a throw has still moments of its own. */
+  const restsAt = async (at) => {
+    let now = await centre();
+    for (let i = 0, still = 0; i < 150 && still < 5; i++) {
+      await page.waitForTimeout(100);
+      now = await centre();
+      still = Math.abs(now.x - at.x) <= 2 && Math.abs(now.y - at.y) <= 2 ? still + 1 : 0;
+    }
+    return now;
+  };
+  const tossFrom = await settled();
+  await record();
+  await fling(tossFrom, -16, -9);
+  if (!reduced) {
+    await page.waitForTimeout(1300);
+    await snap("07-toss-fallen");
+    await page.waitForTimeout(1900);
+    await snap("08-toss-angry");
+    await page.waitForTimeout(1900);
+    await snap("09-toss-carrying");
+    const back = await restsAt(tossFrom);
+    const seen = await recorded();
+    const out = seen.filter(([, fx, fy, wx, wy]) => fx < 0 || fx > w || fy < 0 || fy > h || wx < 0 || wx > w || wy < 0 || wy > h);
+    assert.equal(out.length, 0, `the flower and «PLUS» stay on the screen (${out.slice(0, 4).map((r) => r.map(Math.round).join(",")).join(" ")})`);
+    const away = Math.max(...seen.map(([, fx, fy]) => Math.hypot(fx - tossFrom.x, fy - tossFrom.y)));
+    assert.ok(away > 120, `the flower is thrown away from its place (${Math.round(away)} px)`);
+    const apart = Math.max(...seen.map(([, fx, fy, wx, wy]) => Math.hypot(wx - fx, wy - fy)));
+    assert.ok(apart > 60, `«PLUS» lands apart from the flower (${Math.round(apart)} px)`);
+    assert.ok(seen.every(([, , , , , o]) => o > 0.9), "it stays in sight the whole time");
+    // Dazed, stars circle over it; angry, the vein throbs over its head (each one lit for a while, not a single frame).
+    const lit = (k) => seen.filter((r) => r[k] > 0.5).length;
+    assert.ok(lit(6) >= 15, `the daze stars show (${lit(6)} frames)`);
+    assert.ok(lit(7) >= 15, `the anger vein shows (${lit(7)} frames)`);
+    assert.equal(seen.at(-1)[6] + seen.at(-1)[7], 0, "and both are gone once it is home");
+    const story = seen.findLast(([, fx, fy]) => Math.hypot(fx - tossFrom.x, fy - tossFrom.y) > 2);
+    assert.ok(story && story[0] > 4000 && story[0] < 12000, `the whole story takes a few seconds (${story && Math.round(story[0])} ms)`);
+    assert.ok(Math.abs(back.x - tossFrom.x) <= 2 && Math.abs(back.y - tossFrom.y) <= 2, `back at its kept place (${Math.round(back.x)},${Math.round(back.y)} vs ${Math.round(tossFrom.x)},${Math.round(tossFrom.y)})`);
+    const seat = await seated(back);
+    assert.ok(seat.ok, `with «PLUS» back on its seat (${seat.angle}°, gap ${seat.off})`);
+    await snap("10-toss-home");
+
+    // Caught on the ground: it stays under the pointer, «PLUS» flies back onto it, and let go it walks home.
+    await record();
+    await fling(back, 18, -6);
+    await page.waitForTimeout(1500);
+    const lying = await settled();
+    assert.ok(Math.hypot(lying.x - back.x, lying.y - back.y) > 40, `fallen away from its place (${Math.round(lying.x)},${Math.round(lying.y)})`);
+    await page.mouse.move(lying.x, lying.y);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    const held = await centre();
+    assert.ok(Math.hypot(held.x - lying.x, held.y - lying.y) < 14, `caught where it lay (${Math.round(held.x)},${Math.round(held.y)})`);
+    const recalled = await seated(held, true);
+    assert.ok(recalled.ok, `«PLUS» is back on it at once (${recalled.angle}°, gap ${recalled.off})`);
+    await snap("11-toss-caught");
+    await page.mouse.up();
+    const after = await restsAt(back);
+    await recorded();
+    assert.ok(Math.abs(after.x - back.x) <= 2 && Math.abs(after.y - back.y) <= 2, `let go, it returns to its kept place (${Math.round(after.x)},${Math.round(after.y)})`);
+  } else {
+    const dropped2 = await settled();
+    const seen = await recorded();
+    const apart = Math.max(...seen.map(([, fx, fy, wx, wy]) => Math.hypot(wx - fx, wy - fy)));
+    assert.ok(apart < 45, `reduced motion: «PLUS» never leaves the flower (${Math.round(apart)} px)`);
+    assert.ok(Math.hypot(dropped2.x - (tossFrom.x - 128), dropped2.y - (tossFrom.y - 72)) < 30, `reduced motion: a fling only moves it (${Math.round(dropped2.x)},${Math.round(dropped2.y)})`);
+  }
 
   // 4. A tap opens Plus: the flower and «PLUS» in the header, nothing else. Tapped in the middle of a hop, the flower
   //    stays exactly where it was tapped until the flight covers it (it never jumps home first).
