@@ -110,7 +110,7 @@ export function RewardGallery({ offers, available, favourites, club, busy, hidde
   );
 }
 
-/** A reward's card: the picture, the tag and the name at the top; the cost and her standing pinned to the bottom, so a
+/** A reward's card: the picture with its tag, and the name at the top; the cost and her standing pinned to the bottom, so a
  * short name never leaves an empty band under the standing of a card as tall as the tallest one. */
 function RewardCardBody({ reward: r, inner, available, hidden }: { reward: Reward; inner: number; available: number; hidden: boolean }) {
   const c = usePalette();
@@ -120,11 +120,15 @@ function RewardCardBody({ reward: r, inner, available, hidden }: { reward: Rewar
   const featured = badge === "featured" && !soldOut;
   return (
     <>
-      <GalleryPicture uri={r.image_url} inner={inner} tile={featured ? c.goldSoft : c.surfaceAlt} faded={soldOut}
-        fallback={<Gift color={featured ? c.goldInk : c.brand} size={56} strokeWidth={1.4} aria-hidden />} />
+      {/* The tag sits on the picture's top-right corner, opposite the heart, as the campaign's state does in «الفرص
+          الجماعية»: the text under the picture stays one centred column. */}
+      <View>
+        <GalleryPicture uri={r.image_url} inner={inner} tile={featured ? c.goldSoft : c.surfaceAlt} faded={soldOut}
+          fallback={<Gift color={featured ? c.goldInk : c.brand} size={56} strokeWidth={1.4} aria-hidden />} />
+        {!soldOut && !!badge && <View style={s.tag}><RewardTag badge={badge} /></View>}
+      </View>
       <View style={s.cardText}>
         <View style={s.cardGroup}>
-          {!soldOut && !!badge && <RewardTag badge={badge} />}
           <Txt kind="body" tone={soldOut ? "soft" : "ink"} numberOfLines={2} style={s.centred}>{rewardLabel(r.name, r.kind, hidden)}</Txt>
         </View>
         <View style={s.cardGroup}>
@@ -184,6 +188,7 @@ const useStyles = themedStyles((c) => StyleSheet.create({
   cardText: { flex: 1, alignSelf: "stretch", justifyContent: "space-between", gap: space.sm },
   cardGroup: { alignItems: "center", gap: 4 },
   centred: { textAlign: "center", fontFamily: "ArabicBold" },
+  tag: { position: "absolute", top: space.sm, right: space.sm },
   heart: { position: "absolute", top: space.md + 6, left: space.md + 6, width: 40, height: 40, borderRadius: radius.pill, alignItems: "center", justifyContent: "center",
     backgroundColor: c.surface, borderWidth: 1, borderColor: c.line },
 }));

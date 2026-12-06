@@ -93,10 +93,11 @@ export function GallerySkeleton({ testID, bleed, embedded = false }: { testID: s
       {!embedded && <View style={styles.skeletonIntro}><SkeletonBlock width="92%" height={12} /><SkeletonBlock width="58%" height={12} /></View>}
       <View style={[rtlRow, styles.skeletonToggle]}><SkeletonBlock width={196} height={44} radius={22} /><SkeletonBlock width={56} height={12} /></View>
       {width > 0 && (
-        // Wider than the stage and centred: the neighbours are cut at the screen's edges, as in the gallery.
+        // Wider than the stage and centred: the neighbours are cut at the screen's edges, as in the gallery. The gallery
+        // opens on the first item, which has no card on its right (RTL), so only the next one's edge waits on the left.
         <View style={[rtlRow, styles.skeletonStage, { marginHorizontal: -bleed, gap: Math.max(12, Math.round((stage - card) / 2 - card * 0.22)) }]}>
           {[0, 1, 2].map((k) => (
-            <View key={k} style={[frame, k !== 1 && styles.skeletonEdge]}>
+            <View key={k} style={[frame, k !== 1 && styles.skeletonEdge, k === 0 && styles.skeletonNone]}>
               <SkeletonBlock width={card - space.md * 2} height={card - space.md * 2} radius={corners.md} />
               <SkeletonBlock width="72%" height={14} />
               <SkeletonBlock width="46%" height={20} />
@@ -162,6 +163,7 @@ const styles = StyleSheet.create({
   skeletonIntro: { gap: 6, alignItems: "flex-end" },
   skeletonToggle: { justifyContent: "space-between", alignItems: "center" },
   skeletonStage: { justifyContent: "center", alignItems: "flex-start", overflow: "hidden", paddingTop: 40, paddingBottom: 22 },
+  skeletonNone: { opacity: 0 },
   skeletonEdge: { opacity: 0.6, marginTop: 14 },
   skeletonAction: { alignItems: "center", gap: space.sm },
 });
