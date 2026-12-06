@@ -35,17 +35,18 @@
 import React, { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, {
-  cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useSharedValue, withSequence, withTiming, type FrameInfo,
+  cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withSequence, withTiming, type FrameInfo,
   type SharedValue,
 } from "react-native-reanimated";
 import { Gift, X } from "lucide-react-native";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import {
-  CUE_STRIDE, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, WORD_STRIDE, boundsOf, buildScene, clampPoint, flushRelief, followStep,
-  isLight, isThrow, nearestFree, nextSeat, pickScene, planToss, portalStep, releaseVelocity, restingPoint, sampleRows, sceneGap, sceneRoom, settleMs, spotOf, tiltOf, wordAnchor,
+  CUE_STRIDE, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, NO_TOSS_ROWS, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, WORD_STRIDE, boundsOf, buildScene, clampPoint,
+  cueStart, flushRelief, followStep, isLight, isThrow, nearestFree, nextSeat, pickScene, planToss, portalStep, releaseVelocity, restingPoint, sampleRows, sceneGap, sceneRoom,
+  settleMs, spotOf, tiltOf, tossRows as typedRows, wordAnchor,
   FlowerShade as FlowerShadeDrawing, FlowerSide as FlowerSideDrawing, NatureCareFlower as FlowerDrawing, PlusWord as PlusWordDrawing, type Bounds, type Personality,
   type PointerSample, type PortalEffect, type PortalEvent, type PortalPhase, type PortalSpot, type PortalVisibility, type Rect, type Relief, type SceneEase, type SceneId,
-  type Size, type TossPlan, type TossPoint, type TrackName,
+  type Size, type TossPlan, type TossPoint, type TossRows, type TrackName,
 } from "@naturecare/ui";
 import { Txt } from "../../../design/kit";
 import { usePalette } from "../../../design/Theme";
@@ -54,6 +55,7 @@ import { font, radius, space } from "../../../design/tokens";
 // «PLUS»'s capitals and the arc they ride round the flower (the flight flies the same word).
 import { WORD_ARC, WORD_CAP } from "./PortalFlight";
 import { usePlusRelief } from "./usePlusRelief";
+import { dragHintText } from "./hint";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 
 // The mark's drawing (the flower, its side and shade, the «PLUS» word) only changes with the theme. Memoized, it is not
@@ -67,6 +69,12 @@ const PlusWord = memo(PlusWordDrawing);
 const LOGO = PORTAL_FRAME.logo;
 /** The mark's touch box: the flower is drawn smaller than a comfortable target, so the box keeps 56 dp round it. */
 const TOUCH = 56;
+/** The throw's overlays (flush, stars, vein, reaching leaf) mount this long before their first cue shows, and never
+ * sooner than CUE_MIN after the release, so mounting them never lands on the launch frames. */
+const CUE_LEAD = 350;
+const CUE_MIN = 250;
+/** The throw's first frames ease from where the flower and «PLUS» were drawn onto the plan over this long. */
+const FIX_MS = 120;
 const INSET = (TOUCH - LOGO) / 2;
 const WORD_H = PORTAL_FRAME.word;
 const WORD_W = PORTAL_FRAME.wordWidth;
@@ -108,8 +116,6 @@ const VEIN_PATHS = ["M6 1.5Q6.4 5.6 1.5 6", "M10 1.5Q9.6 5.6 14.5 6", "M1.5 10Q5
 const STAR_PATH = "M4.5 0Q5.1 3.9 9 4.5Q5.1 5.1 4.5 9Q3.9 5.1 0 4.5Q3.9 3.9 4.5 0Z";
 /** The gallery's throws (preview builds and the web journeys), toward the side with more room. */
 const GALLERY_TOSS: Record<"soft" | "hard", TossPoint> = { soft: { x: 1300, y: -900 }, hard: { x: 3000, y: -1500 } };
-/** Nothing to play: the shape the word's frame callback reads before the first throw. */
-const NO_TOSS = { f: [] as number[], w: [] as number[], c: [] as number[], b: [] as number[], total: 0 };
 
 /** The touch's own time (ms) when the platform gives one, so a busy JS thread never squeezes her moves together. */
 function stampOf(e: GestureResponderEvent) {
@@ -165,7 +171,7 @@ export type PlusPortalProps = {
   capsule: { key: string; label: string; onPress: () => void } | null;
   /** The first-time introduction, until answered. */
   intro: { onEnter: () => void; onLater: () => void } | null;
-  /** The first drag shows «اسحبي لتغيير المكان أو ارميه» once. */
+  /** The first drag shows its hint once («اسحبي لتغيير المكان»، و«أو ارميه» when a throw can happen: hint.ts). */
   dragHint: boolean;
   onDragHintShown: () => void;
   onOpen: (origin: Rect, word: PortalWord) => void;
@@ -225,7 +231,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const press = useSharedValue(0);
   const shown = useSharedValue(0);
   const turn = useSharedValue(0);
-  /** 1 while a scene plays: the ground shadow exists only then (and while she lifts it). */
+  /** 1 while a scene or a throw plays: the floor shadow exists only then (the hand shadow follows `lift`). */
   const airborne = useSharedValue(0);
   const snap = useSharedValue(reduced ? 1 : 0);
   useEffect(() => { snap.set(reduced ? 1 : 0); }, [reduced, snap]);
@@ -239,7 +245,14 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   /** The number of the throw playing (its beats and its end name it, so a stopped throw sends nothing). */
   const tossId = useSharedValue(0);
   const tossT0 = useSharedValue(-1);
-  const tossRows = useSharedValue(NO_TOSS);
+  const tossRows = useSharedValue<TossRows>(NO_TOSS_ROWS);
+  // Where the flower and «PLUS» were drawn when the throw started, less the plan's first row (their first frames ease
+  // from there onto the plan, so the word that kept moving while the plan was made never jumps back).
+  const fixFx = useSharedValue(0);
+  const fixFy = useSharedValue(0);
+  const fixWx = useSharedValue(0);
+  const fixWy = useSharedValue(0);
+  const fixWr = useSharedValue(0);
   const fRow = useSharedValue(0);
   const wRow = useSharedValue(0);
   const cRow = useSharedValue(0);
@@ -264,7 +277,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const wasMasked = useRef(masked);
   const sceneToken = useRef(0);
   const timers = useRef<{ scene?: ReturnType<typeof setTimeout>; long?: ReturnType<typeof setTimeout>; settle?: ReturnType<typeof setTimeout>; fallback?: ReturnType<typeof setTimeout>;
-    toss?: ReturnType<typeof setTimeout>; tossFade?: ReturnType<typeof setTimeout> }>({});
+    toss?: ReturnType<typeof setTimeout>; tossFade?: ReturnType<typeof setTimeout>; cues?: ReturnType<typeof setTimeout> }>({});
   // px, py: where her drag last put the flower (NaN before it moves), kept here because a write from this thread reaches
   // the UI thread a moment later, so reading the shared value back at the release may still give the move before.
   const grab = useRef({ id: "", x0: 0, y0: 0, bx: 0, by: 0, ox: 0, oy: 0, t: 0, lx: 0, ly: 0, speed: 0, hinted: false, px: NaN, py: NaN });
@@ -274,9 +287,13 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   /** The throw playing now (its plan), and whether the overlays it needs (the angry flush, the vein, the stars) are on. */
   const tossPlan = useRef<TossPlan | null>(null);
   const [tossing, setTossing] = React.useState(false);
+  /** The throw's overlays are mounted (a while after the release, just before their first cue: `cueStart`). */
+  const [cues, setCues] = React.useState(false);
   const appActive = useRef(AppState.currentState === "active");
   const screenReader = useRef(false);
   const [hinting, setHinting] = React.useState(false);
+  /** Whether the hint on screen offers the throw (decided at the lift: `canThrow`). */
+  const [hintToss, setHintToss] = React.useState(false);
 
   // Her kept place, or the nearest place out of a reserved zone when the area has one there (the products entry's taller
   // brand bar over a place she chose on another tab).
@@ -304,19 +321,23 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       const plan = tossRows.get();
       if (tossT0.get() < 0) tossT0.set(frame.timestamp);
       const t = Math.min(frame.timestamp - tossT0.get(), plan.total);
+      // Its first frames ease from where it was drawn when the throw started onto the plan (the share left: (1 − p)³).
+      const fp = Math.min(1, t / FIX_MS);
+      const fix = (1 - fp) * (1 - fp) * (1 - fp);
       const fo = [0, 0, 0, 0, 0];
       fRow.set(sampleRows(plan.f, FLOWER_STRIDE, t, fRow.get(), fo));
-      bx.set(fo[0]); by.set(fo[1]); tossTurn.set(fo[2]); v.scaleX.set(fo[3]); v.scaleY.set(fo[4]);
+      const fy = fo[1] + fixFy.get() * fix;
+      bx.set(fo[0] + fixFx.get() * fix); by.set(fy); tossTurn.set(fo[2]); v.scaleX.set(fo[3]); v.scaleY.set(fo[4]);
       const co = [0, 0, 0, 0, 0];
       cRow.set(sampleRows(plan.c, CUE_STRIDE, t, cRow.get(), co));
       v.arm.set(co[0]); anger.set(co[1]); daze.set(co[2]); vein.set(co[3]);
       // Its shadow lies on the floor through the story and rises to the kept place with the last hop.
-      v.gy.set(co[4] - fo[1]);
+      v.gy.set(co[4] - fy);
       clock.set(t);
       const wo = [0, 0, 0, 0];
       wRow.set(sampleRows(plan.w, WORD_STRIDE, t, wRow.get(), wo));
       free.set(wo[3] > 0.5 ? 1 : 0);
-      if (wo[3] > 0.5) { wx.set(wo[0]); wy.set(wo[1]); tilt.set(wo[2] - seat.get()); wvx.set(0); wvy.set(0); }
+      if (wo[3] > 0.5) { wx.set(wo[0] + fixWx.get() * fix); wy.set(wo[1] + fixWy.get() * fix); tilt.set(wo[2] + fixWr.get() * fix - seat.get()); wvx.set(0); wvy.set(0); }
       // Its haptics on the frame they happen (impacts, stamps, the catch, the landings).
       let beat = bRow.get();
       while (beat * 2 < plan.b.length && plan.b[beat * 2] <= t) { scheduleOnRN(onBeatNow, plan.b[beat * 2 + 1] === 1, tossId.get()); beat++; }
@@ -473,7 +494,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const at = home();
     if (!area || !at) { dispatch({ type: "tossEnd" }); return; }
     sceneToken.current += 1;
-    clearTimer("fallback"); clearTimer("scene"); clearTimer("settle"); clearTimer("long"); clearTimer("toss"); clearTimer("tossFade");
+    clearTimer("fallback"); clearTimer("scene"); clearTimer("settle"); clearTimer("long"); clearTimer("toss"); clearTimer("tossFade"); clearTimer("cues");
     const id = ++tossSeq.current;
     const plan = planToss({
       world: area,
@@ -482,12 +503,16 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       velocity, home: at, seat: seatNow.current, wordRadius: WORD_ARC,
     });
     tossPlan.current = plan;
-    const rows = { f: plan.flower, w: plan.word, c: plan.cues, b: plan.beats, total: plan.total };
+    const rows = typedRows(plan);
     setTossing(true);
+    timers.current.cues = setTimeout(() => { if (mounted.current && tossSeq.current === id) setCues(true); }, Math.max(CUE_MIN, cueStart(plan.cues) - CUE_LEAD));
     scheduleOnUI(() => {
       "worklet";
       for (const name of TRACKS) cancelAnimation(v[name]);
       cancelAnimation(bx); cancelAnimation(by); cancelAnimation(tossTurn);
+      fixFx.set(bx.get() + v.x.get() - rows.f[1]); fixFy.set(by.get() + v.y.get() - rows.f[2]);
+      fixWx.set(wx.get() - rows.w[1]); fixWy.set(wy.get() - rows.w[2]);
+      fixWr.set(tilt.get() + v.wr.get() + seat.get() - rows.w[3]);
       // Its first row is where it is drawn now: the scene's offsets fold into the throw.
       v.x.set(0); v.y.set(0); v.rotate.set(0); v.wr.set(0); v.wx.set(0); v.wy.set(0);
       tossRows.set(rows);
@@ -507,12 +532,12 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   /** The throw stops where it is: the flower's turn folds into whole leaves (the rest eases out unless `instant`), its
    * squash and the cues ease away, and «PLUS» flies back to its head (or is put there at once). */
   const haltToss = useCallback((instant: boolean) => {
-    clearTimer("toss"); clearTimer("tossFade");
+    clearTimer("toss"); clearTimer("tossFade"); clearTimer("cues");
     tossSeq.current += 1;
     tossPlan.current = null;
     // The flush, the stars and the vein fade out before they go (at once when it is put home at once).
-    if (instant) setTossing(false);
-    else timers.current.tossFade = setTimeout(() => setTossing(false), 240);
+    if (instant) { setTossing(false); setCues(false); }
+    else timers.current.tossFade = setTimeout(() => { setTossing(false); setCues(false); }, 240);
     scheduleOnUI(() => {
       "worklet";
       tossOn.set(0);
@@ -522,7 +547,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       const fade = (to: number, ms: number) => (instant ? to : withTiming(to, { duration: ms, easing: EASE_OUT, reduceMotion: NEVER }));
       v.rotate.set(turnNow - whole);
       v.rotate.set(fade(0, 160));
-      v.scaleX.set(fade(1, 140)); v.scaleY.set(fade(1, 140)); v.gy.set(fade(0, 160));
+      // The floor shadow fades where it lies (airborne, 200 ms), and only then does its ground come back under the flower.
+      v.scaleX.set(fade(1, 140)); v.scaleY.set(fade(1, 140)); v.gy.set(instant ? 0 : withDelay(200, withTiming(0, { duration: 0, reduceMotion: NEVER })));
       v.arm.set(fade(0, 160)); anger.set(fade(0, 200)); daze.set(fade(0, 160)); vein.set(fade(0, 160));
       // Its floor shadow goes (held, the lift draws its own).
       airborne.set(fade(0, 200));
@@ -549,12 +575,12 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   // Its last frame: exact at its kept place, upright on a whole leaf, «PLUS» on its spring, then back to its life.
   tossDoneRef.current = (id: number) => {
     if (!mounted.current || id !== tossSeq.current) return;
-    clearTimer("toss");
+    clearTimer("toss"); clearTimer("cues");
     const plan = tossPlan.current;
     if (phase.current !== "tossed" || !plan) return;
     tossPlan.current = null;
     dispatch({ type: "tossEnd" });
-    setTossing(false);
+    setTossing(false); setCues(false);
     const upright = ((plan.upright % 360) + 360) % 360;
     scheduleOnUI(() => {
       "worklet";
@@ -768,7 +794,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     else lift.set(withTiming(1, { duration: PORTAL_MOTION.lift, easing: EASE_OUT, reduceMotion: NEVER }));
     live.current.onLift();
     // The hint shows now; it is remembered on the drop, so nothing renders the whole shell while she holds the mark.
-    if (live.current.dragHint) { setHinting(true); grab.current.hinted = true; }
+    if (live.current.dragHint) { setHintToss(canThrow()); setHinting(true); grab.current.hinted = true; }
   }
 
   function putDown(ms = 200) {
@@ -947,18 +973,28 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     };
   });
 
-  // The ground shadow exists only while the flower is in play (lifted by her finger, or in a scene): it stays on the
-  // ground under the flower (the step a tour lands on included), shrinks and fades as it rises and is darkest as it
-  // lands. A soft dark ellipse whose opacity and scale move (never an animated elevation).
-  const shadowStyle = useAnimatedStyle(() => {
+  // Two shadows, each with one meaning (audit, 6 December 2026), so neither ever jumps or sweeps through the air:
+  // - the one under her hand follows the flower and fades where it is when she puts it down or throws it;
+  // - the floor shadow stays on the ground (the step a tour lands on, the floor of a throw), shrinks and fades as the
+  //   flower rises, and is darkest as it lands.
+  // Each is a soft dark ellipse whose opacity and scale move (never an animated elevation).
+  const handShadowStyle = useAnimatedStyle(() => ({
+    opacity: shown.get() * lift.get() * 0.9,
+    transform: [
+      { translateX: bx.get() + v.x.get() - SHADOW_W / 2 },
+      { translateY: by.get() + v.y.get() + LOGO / 2 - 5 + lift.get() * 3 },
+      { scaleX: (1 + lift.get() * 0.2) * (2 - v.scaleY.get()) },
+    ],
+  }));
+  const floorShadowStyle = useAnimatedStyle(() => {
     const height = Math.max(0, v.gy.get() - v.y.get());
     const far = Math.min(1, height / 80);
     return {
-      opacity: shown.get() * Math.max(lift.get() * 0.9, airborne.get() * (1 - far * 0.6)),
+      opacity: shown.get() * airborne.get() * (1 - far * 0.6),
       transform: [
         { translateX: bx.get() + v.x.get() - SHADOW_W / 2 },
-        { translateY: by.get() + v.gy.get() + LOGO / 2 - 5 + lift.get() * 3 },
-        { scaleX: (1 - far * 0.45) * (1 + lift.get() * 0.2) * (2 - v.scaleY.get()) },
+        { translateY: by.get() + v.gy.get() + LOGO / 2 - 5 },
+        { scaleX: (1 - far * 0.45) * (2 - v.scaleY.get()) },
       ],
     };
   });
@@ -1036,8 +1072,13 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     // Layout-only on purpose: React Native flattens it, so no screen-sized native view ever sits over the content and takes
     // its taps (tests/portal-touch.test.ts). Hiding from TalkBack is done on the mark itself.
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {/* A soft ground shadow: a wide faint ellipse and a narrow darker core (no blur on Android, so two layers). */}
-      <Animated.View pointerEvents="none" style={[styles.shadow, shadowStyle]}>
+      {/* Two soft shadows, each a wide faint ellipse and a narrow darker core (no blur on Android): the floor's, then the
+          one under her hand. */}
+      <Animated.View pointerEvents="none" style={[styles.shadow, floorShadowStyle]}>
+        <View style={[styles.shadowOuter, { backgroundColor: SHADOW_INK }]} />
+        <View style={[styles.shadowCore, { backgroundColor: SHADOW_INK }]} />
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[styles.shadow, handShadowStyle]}>
         <View style={[styles.shadowOuter, { backgroundColor: SHADOW_INK }]} />
         <View style={[styles.shadowCore, { backgroundColor: SHADOW_INK }]} />
       </Animated.View>
@@ -1045,7 +1086,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.armRoot, armTurnStyle]}>
         <Animated.View style={[styles.arm, armReachStyle]}>
           <ArmLeaf id="portalArm" relief={relief.flower} />
-          {tossing && <Animated.View style={[StyleSheet.absoluteFill, angryArmStyle]}><ArmLeaf id="portalArmAngry" relief={angry} /></Animated.View>}
+          {cues && <Animated.View style={[StyleSheet.absoluteFill, angryArmStyle]}><ArmLeaf id="portalArmAngry" relief={angry} /></Animated.View>}
         </Animated.View>
       </Animated.View>
       {/* «PLUS» is part of the button's name, so TalkBack never stops on it alone. */}
@@ -1072,12 +1113,12 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         style={[styles.logo, logoStyle]}>
         <Animated.View style={[styles.shade, shadeTurnStyle]}><FlowerShade size={LOGO} strength={dark ? 1.4 : 1} /></Animated.View>
         <Animated.View style={[styles.side, sideTurnStyle]}><FlowerSide size={LOGO} color={relief.flower.side} /></Animated.View>
-        {tossing && <Animated.View pointerEvents="none" style={[styles.side, angrySideStyle]}><FlowerSide size={LOGO} color={angry.side} /></Animated.View>}
+        {cues && <Animated.View pointerEvents="none" style={[styles.side, angrySideStyle]}><FlowerSide size={LOGO} color={angry.side} /></Animated.View>}
         <Animated.View style={turnStyle}><NatureCareFlower size={LOGO} side={false} relief={relief.flower} /></Animated.View>
-        {tossing && <Animated.View pointerEvents="none" style={[styles.flush, angryStyle]}><NatureCareFlower size={LOGO} side={false} relief={angry} /></Animated.View>}
+        {cues && <Animated.View pointerEvents="none" style={[styles.flush, angryStyle]}><NatureCareFlower size={LOGO} side={false} relief={angry} /></Animated.View>}
       </Animated.View>
       {/* A throw's cues: the daze stars over the fallen flower and the anger vein (they never take a touch). */}
-      {tossing && (
+      {cues && (
         <>
           {[star0, star1, star2].map((style, index) => (
             <Animated.View key={index} testID={`portal-star-${index}`} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.cue, style]}>
@@ -1099,7 +1140,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       {!hidden && hinting && !tossing && (
         <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.beside, hintStyle]}>
           <View style={[styles.hint, { backgroundColor: c.ink }]}>
-            <Txt kind="caption" maxFontSizeMultiplier={1.3} style={{ color: c.surface, textAlign: "center" }}>اسحبي لتغيير المكان أو ارميه</Txt>
+            <Txt kind="caption" maxFontSizeMultiplier={1.3} style={{ color: c.surface, textAlign: "center" }}>{dragHintText(hintToss)}</Txt>
           </View>
         </Animated.View>
       )}

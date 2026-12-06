@@ -407,6 +407,23 @@ export const FLOWER_STRIDE = 6;
 export const WORD_STRIDE = 5;
 export const CUE_STRIDE = 6;
 
+/** A plan's rows as typed arrays: the UI thread receives each one as a single block (react-native-worklets copies a
+ * plain array number by number, about 10,000 calls for one throw). */
+export type TossRows = { f: Float64Array; w: Float64Array; c: Float64Array; b: Float64Array; total: number };
+export const NO_TOSS_ROWS: TossRows = { f: new Float64Array(0), w: new Float64Array(0), c: new Float64Array(0), b: new Float64Array(0), total: 0 };
+export function tossRows(plan: TossPlan): TossRows {
+  return { f: Float64Array.from(plan.flower), w: Float64Array.from(plan.word), c: Float64Array.from(plan.cues), b: Float64Array.from(plan.beats), total: plan.total };
+}
+
+/** When the first cue (the reaching leaf, the flush, the stars or the vein) starts to show, in ms after the release:
+ * the overlays that draw them are mounted a little before, not at the release. */
+export function cueStart(cues: ArrayLike<number>): number {
+  for (let i = 0; i + CUE_STRIDE <= cues.length; i += CUE_STRIDE) {
+    if (cues[i + 1] > 0.001 || cues[i + 2] > 0.001 || cues[i + 3] > 0.001 || cues[i + 4] > 0.001) return i === 0 ? cues[0] : cues[i - CUE_STRIDE];
+  }
+  return cues.length >= CUE_STRIDE ? cues[cues.length - CUE_STRIDE] : 0;
+}
+
 /** Where the word rests on a flower centred at (x, y): turned `seat` degrees about it, `radius` from its centre. */
 function anchorOf(x: number, y: number, seat: number, radius: number): TossPoint {
   const a = seat / DEG;
@@ -656,7 +673,7 @@ export function planToss(start: TossStart): TossPlan {
 
 /** Reads rows at time `t` (linear between rows) into `out` (stride - 1 values), starting the search at row `from`
  * (playback moves forward, so this is one or two steps a frame). Returns the row it found, for the next call. */
-export function sampleRows(rows: readonly number[], stride: number, t: number, from: number, out: number[]): number {
+export function sampleRows(rows: ArrayLike<number>, stride: number, t: number, from: number, out: number[]): number {
   "worklet";
   const n = Math.floor(rows.length / stride);
   if (n === 0) return 0;
