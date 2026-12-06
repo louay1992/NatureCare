@@ -123,7 +123,21 @@ test('both Android device journeys sit behind the gate and keep their own check 
     assert.match(yml,/\n  changes:\n/,file+': gate job');
     assert.ok(yml.includes(`node scripts/ci/android-gate.cjs ${file}`),file+': gate runs against its own workflow');
     assert.match(yml,/actions: read/,file+': the gate reads earlier runs');
-    assert.ok(yml.includes(`\n  ${job}:\n    needs: changes\n    if: needs.changes.outputs.run == 'true'\n`),file+': journey waits on the gate');
+    // The journey keeps its job name; what it waits on (the gate and the APK job) is checked in the split test below.
+    assert.ok(yml.includes(`\n  ${job}:\n    needs: [changes, apk]\n    if: needs.changes.outputs.run == 'true'\n`),file+': journey waits on the gate');
+  }
+});
+
+// Split checks (owner's decision, 6 December 2026): the APK is built once in its own job behind the gate, and the device
+// job waits on it and installs that APK, so «Re-run failed jobs» repeats the device part alone and never the build.
+test('each Android device journey installs an APK built once in its own job', () => {
+  for (const [file,job] of [['.github/workflows/marketer-acceptance.yml','acceptance'],['.github/workflows/captain-transfer-acceptance.yml','android']]) {
+    const yml=read(file);
+    assert.ok(yml.includes(`\n  apk:\n    needs: changes\n    if: needs.changes.outputs.run == 'true'\n`),file+': the build waits on the gate');
+    assert.ok(yml.includes(`\n  ${job}:\n    needs: [changes, apk]\n    if: needs.changes.outputs.run == 'true'\n`),file+': journey waits on the gate and the build');
+    const device=yml.slice(yml.indexOf(`\n  ${job}:\n`));
+    assert.match(device,/actions\/download-artifact@/,file+': the device job installs the APK built once');
+    assert.doesNotMatch(device,/gradlew /,file+': the device job builds nothing');
   }
 });
 

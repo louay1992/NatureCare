@@ -367,8 +367,25 @@ def device_online():
         return False
 
 
+# The journey runs in two independent parts, each on its own emulator in CI (split checks, owner's decision,
+# 6 December 2026): JOURNEY_PART=account is the new account from install to the password sign-in, and
+# JOURNEY_PART=prepared is the prepared marketer's rewards store, pricing and pickup checks, which already start from a
+# clean session. Unset runs both, as before.
+PART = os.environ.get("JOURNEY_PART", "all")
+assert PART in ("all", "account", "prepared"), "JOURNEY_PART must be account, prepared or unset"
+PREPARED_STEPS = (
+    "sign in as the prepared marketer for the independent pricing and pickup checks",
+    "rewards store: cards by default, a slow drag stopped halfway and back, the settle, a reward opened and closed, filters, the list on the same reward",
+    "rewards store: the choice is kept after closing the app; «بطاقات» from the preferences opens the gallery; reduced motion",
+    "captain pricing request: approve on Android and open the revised order",
+    "Android pickup: select area, review net, and show the receipt after captain delivery",
+)
+
+
 def step(name):
     def wrap(fn):
+        if PART != "all" and (name in PREPARED_STEPS) != (PART == "prepared"):
+            return fn
         start = time.time()
         try:
             facts = fn() or {}
@@ -1108,9 +1125,9 @@ def _():
     return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25, "phone_keyboard": phone_keyboard, "amount_keyboard": amount_keyboard}
 
 
-ok = all(r[0] for r in results)
+ok = bool(results) and all(r[0] for r in results)  # a part that ran no step is a failure, not a pass
 with open(os.path.join(OUT, "report.md"), "w") as f:
-    f.write("## Android device journey (emulator, local acceptance stack)\n\n")
+    f.write("## Android device journey (emulator, local acceptance stack)%s\n\n" % ("" if PART == "all" else ", part: " + PART))
     for good, name, facts, secs in results:
         f.write("- %s %s (%ss) %s\n" % ("✅" if good else "❌", name, secs, json.dumps(facts, ensure_ascii=False)))
     f.write("\nNot covered on the emulator: TalkBack itself (the Google APIs image has no TalkBack); the journey drives the app "
