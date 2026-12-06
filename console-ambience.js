@@ -644,17 +644,21 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
   }
 
   // ---- loading and saving ----
-  async function load({ reset = null } = {}) {
+  // keepSetup: an unsaved order or founding date survives the reload (as unsaved scene edits do), until it is saved or reset.
+  async function load({ reset = null, keepSetup = true } = {}) {
     const fresh = await call(backend.client.rpc('admin_ambience'));
     if (!live()) return false;
+    const kept = keepSetup && setupDirty() ? { order: [...order], founded } : null;
     data = fresh;
     skew = data.now ? Date.parse(data.now) - Date.now() : 0;
     for (const s of data.scenes) {
       if (!sceneById[s.scene]) continue;
       if (!work[s.scene] || s.scene === reset || !dirtyOf(s.scene)) work[s.scene] = normal(baseOf(s));
     }
-    order = occasionOrder();
-    founded = data.settings.founded_on || '';
+    const latest = occasionOrder();
+    const same = kept && kept.order.length === latest.length && latest.every((id) => kept.order.includes(id));
+    order = same ? kept.order : latest;
+    founded = kept ? kept.founded : data.settings.founded_on || '';
     if (!sim.at) sim.at = formatLocal(localOf(now()));
     if (!sim.joined) { const l = localOf(now()); sim.joined = plainDate({ ...l, y: l.y - 1 }); }
     return true;
