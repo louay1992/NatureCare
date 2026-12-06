@@ -76,7 +76,7 @@ export async function requestRpc(name: string, args: Record<string, unknown> = {
     clearTimeout(timeout);
   }
 }
-export type Registration = { request: string; code: string; name: string; phone: string; province_id: string; password: string };
+export type Registration = { request: string; code: string; name: string; phone: string; province_id: string; password: string; with_google?: boolean };
 // Self-registration goes through the marketer-register Edge Function; the app holds only the public key.
 async function register(body: Registration): Promise<void> {
   const { data, error } = await client.functions.invoke("marketer-register", { body });

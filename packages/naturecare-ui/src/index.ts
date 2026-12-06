@@ -33,7 +33,7 @@ export { StoreButton } from "./Brand";
 export { FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FlowerShade, FlowerSide, NatureCareFlower } from "./Flower";
 export { PlusLetter, PlusWord, plusWordHeight, plusWordWidth } from "./PlusWord";
 export { PLUS_CAP_UNITS, PLUS_INK, PLUS_LETTERS, plusLayout, type LetterPose } from "./plusWord";
-export { FLOWER_BACKING, FLOWER_GREEN, FLOWER_PETALS, FLOWER_PIECE_CENTRES, FLOWER_PIECES, FLOWER_RELIEF, FLOWER_VIEWBOX, flowerDetail, markRelief, type MarkRelief, type Relief } from "./flower";
+export { FLOWER_BACKING, FLOWER_GREEN, FLOWER_PETALS, FLOWER_PIECE_CENTRES, FLOWER_PIECES, FLOWER_RELIEF, FLOWER_VIEWBOX, flowerDetail, flushRelief, markRelief, type MarkRelief, type Relief } from "./flower";
 export { changesCount, draftChanges, draftErrorMessage, draftProblem, undoChange, fieldChanged, sameSet, sameValue } from "./draft";
 export type { Change, DraftField } from "./draft";
 export { useDraft } from "./useDraft";
@@ -61,6 +61,8 @@ export { PORTAL_FRAME, PLUS_SEATS, nextSeat, PORTAL_MOTION, DEFAULT_SPOT, REST a
   pointOf, spotOf, readSpot, clampPoint, markRect, nearestFree, restingPoint, portalFrame, spotOnSide, sceneRoom, portalInset, portalStep, followStep, wordAnchor, tiltOf, FOLLOW, SCENE_REACH, settleMs, portalVisibility } from "./portal";
 export type { SceneFamily, SceneId, Personality, SceneEase, Segment, TrackName, Scene, SceneRoom, Point, Size, Rect, PortalFrame, Bounds, PortalSpot,
   PortalArea, PortalPhase, PortalEvent, PortalEffect, PortalSurface, PortalVisibility, Follower } from "./portal";
+export { TOSS, TOSS_EASE, FLOWER_STRIDE, WORD_STRIDE, CUE_STRIDE, groundOf, isThrow, planToss, releaseVelocity, sampleRows } from "./toss";
+export type { PointerSample, TossPlan, TossPoint, TossStart, TossWorld } from "./toss";
 // Investment section (3 December 2026): transfers between her own accounts, the states of a funded quantity, a
 // request's events, a code to copy, a balance before and after, a count she chooses, and a subscription bar.
 export { TransferRoute } from "./TransferRoute";
@@ -96,3 +98,6 @@ export type { Channel, ChannelState, ChannelIdentity, ConsentPhase } from "./Cha
 export { CategoryCircles, circleTiming } from "./CategoryCircles";
 export type { CircleItem } from "./CategoryCircles";
 export { PromoBanner } from "./PromoBanner";
+// Repeated orders (server 20261206100000): the card chip and the order's notice, and the words both apps use.
+export { DuplicateMark } from "./DuplicateMark";
+export { duplicateNumbers, duplicateShort, duplicateSentence, duplicateSpoken } from "./duplicate";

@@ -2314,6 +2314,7 @@ function AppContent() {
             onEdit={() => setOverlay({ kind: "edit", order: overlay.order })}
             onHold={() => setOverlay({ kind: "hold", order: overlay.order, hold: holdByOrder.get(overlay.order.id) })}
             onPayment={model.readonly ? undefined : (kind) => setOverlay(kind === "confirm" ? { kind: "payment", order: overlay.order } : { kind: "payment-method", order: overlay.order })}
+            onOpenOrder={(id) => void openOrder(id)}
             onHandoff={() => setOverlay({ kind: "handoff", order: overlay.order })}
             onWithdrawHandoff={(id) => void quiet(() => api.withdrawHandoff(id), "سُحب عرض الإسناد")}
             onWithdrawEdit={(id) => void quiet(() => api.withdrawEdit(id), "سُحب طلب التسعير")}

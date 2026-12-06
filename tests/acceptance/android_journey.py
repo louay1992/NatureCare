@@ -423,7 +423,7 @@ def _():
             raise
         tap("إعادة المحاولة", exact=True)
         tap("دمشق", exact=True, timeout=40)
-    type_into("كلمة المرور", fx["password"])
+    type_into("كلمة مرور NatureCare", fx["password"])
     type_into("تأكيد كلمة المرور", fx["password"])
     type_into("كود الفريق", fx["code"].lower())
     hide_keyboard()

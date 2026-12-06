@@ -2,7 +2,7 @@
 // EXPO_PUBLIC_KIT_GALLERY=1 (index.ts); Metro replaces it with an empty module in every other bundle.
 import React, { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { AnimatedLogo, CategoryCircles, ChangeRow, ChangesBar, ChoiceCards, PromoBanner, MeaningBadge, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
+import { AnimatedLogo, CategoryCircles, ChangeRow, ChangesBar, ChoiceCards, DuplicateMark, PromoBanner, MeaningBadge, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
   type DraftField, type TransitionKind, type UITheme } from "@naturecare/ui";
 import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -24,6 +24,7 @@ function Gallery() {
   const [kind, setKind] = useState<TransitionKind>("forward");
   const [key, setKey] = useState(0);
   const [logoKey, setLogoKey] = useState(0);
+  const [dupKey, setDupKey] = useState(0);
   const [applied, setApplied] = useState<Prefs>({ sound: true, map: "light", zones: ["المزة", "كفرسوسة"] });
   const prefs = useDraft(applied, prefsFields, { save: async (next) => setApplied(next) });
   const button = (label: string, onPress: () => void, testID?: string) => (
@@ -70,6 +71,17 @@ function Gallery() {
         <MeaningBadge label="يحتاج متابعة" meaning="attention" icon />
         <MeaningBadge label="ملغى" meaning="problem" icon />
         <MeaningBadge label="قيد التوصيل" meaning="info" icon />
+      </View>
+      {title("الطلب المكرر")}
+      <View style={{ gap: 10 }}>
+        <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+          <DuplicateMark key={"d1" + dupKey} orders={[202]} testID="kit-duplicate-chip" />
+          <DuplicateMark key={"d2" + dupKey} orders={[202, 205]} testID="kit-duplicate-chip-two" />
+          <DuplicateMark key={"d3" + dupKey} orders={[202, 205, 230]} testID="kit-duplicate-chip-many" />
+        </View>
+        <DuplicateMark key={"d4" + dupKey} variant="notice" orders={[202, 205]} canOpen={(n) => n === 202}
+          onOpen={(n) => toast.show({ title: "فتح الطلب #" + n, meaning: "info" })} testID="kit-duplicate-notice" />
+        {button("إعادة تشغيل العلامة", () => setDupKey(k => k + 1), "kit-replay-duplicate")}
       </View>
       {title("انتقالات الشاشات")}
       <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>

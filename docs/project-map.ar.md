@@ -78,6 +78,8 @@
 
 ## معاينة المسوّقة
 
+[إنشاء حساب مسوّقة مع Google](google-sign-in.ar.md) يعيد استخدام `marketer-register` وكلمة مرور NatureCare المطلوبة، مع أهلية ربط أثناء مراجعة العضوية. تعرض تفاصيل المسوّقة في لوحة الإدارة طريقة التسجيل وحالة الربط والبريد. يتطلب قبول Google الفعلي إعداد مزوّد المصادقة في مشروع المعاينة.
+
 [مسار المعاينة](marketer-preview.ar.md) يستخدم الحزمة والقناة والخادم المستقلين. APK10300 وOTA01a22ea3 المقبولان سابقاً يبقيان دليلاً تاريخياً. [حزمة Uizze الحالية](marketer-uizze-preview.ar.md) مقبولة محلياً عند0b1fcca، مع85 اختبار مسوّقة و272 اختبار مستودع و72 لقطة. خادمhhlxiiflagorbnodmhed مكتمل84 ترحيلاً مطابقاً و11 خدمة بعد إضافة الرصد. تصدير Hermes ناجح؛ بصمةf75b2f79 تحتاج APK معاينة10301 جديدة قبل OTA. رفع الفرع واعتماد جلسة Expo موقوفان بالمراجعة الآلية لحين تفويض صريح. لم تصل حزمة Uizze للهاتف ولم تنشر رسمياً؛ FCM وAndroid والهاتف الفعلي في الانتظار.
 
 ## البيئات
@@ -123,6 +125,7 @@
 - الفرق (`console-teams.js`، `admin_team_directory`/`admin_team_filters`/`admin_team_details`، العمود `sales_teams.team_no`): قائمة فرق مرقّمة تُحمَّل صفحة صفحة مع فلاتر المشرفة ومديرة المبيعات والنائبة.
 - الطلبات (`console-orders.js`، `admin_order_directory`/`admin_order_details`/`admin_order_change_marketer`/`admin_order_reassign`/`admin_order_export`، العمود `orders.cancelled_by`): قائمة من الخادم بفلاتر متكاملة وعدّادات، تفاصيل كاملة، تعديل وتغيير مسوّقة وإسناد قبل التسليم، وتصدير واستيراد Excel. القواعد في `docs/orders-management.ar.md`.
 - المرتجع الجزئي لطلبات البيع والشحن (`console-order-returns.js`، `order_return_context`/`order_return_preview`/`order_return_submit`، جداول `naturecare_private.order_returns`/`order_return_items`/`order_return_shares`): إيصالات مستقلة تعكس حصة كل مستفيدة ومستحق الكابتن أو شركة الشحن والمخزون والنقاط بدقة. ويُبلَّغ كل تأجيل للمسوّقة (`naturecare_private.postpone_notice_marketer`). القواعد في `docs/order-partial-returns.ar.md`.
+- الطلب المكرر (`20261206100000_duplicate_orders.sql`، `order_duplicates`، الحقل `duplicates`، `DuplicateMark` في `@naturecare/ui`): رقم الزبون نفسه والمنتجات نفسها في طلب آخر لم يُلغَ يضع «طلب مكرر على النظام برقم #…» عند الكابتن والمسوّقة واللوحة، مع العرض السريع «طلبات مكررة». يُحسب عند القراءة. القواعد في `docs/orders-management.ar.md`.
 - مركز الكتالوج (`console-catalogue.js`، `admin_catalogue`/`admin_products_bulk`/`admin_save_collection`/`admin_product_history`، جداول `product_collections`/`product_collection_items`/`product_relations`): مجموعات تسويقية، وسوم، محتوى منظم، أدوار الوسائط ومصغراتها، جاهزية، إجراءات جماعية، ومعاينة هاتف.
 - الرئيسية والبحث والسجل وتتبع الأثر (`console-home.js`، `admin_attention`/`admin_search`/`admin_audit`/`admin_order_trace`). التفاصيل في `docs/catalogue-and-operations.ar.md`.
 - Edge Functions في `supabase/functions/`: `admin-set-password`, `native-device` (أجهزة الكابتن والإدارة والمسوّقة)، `owner-invite-admin`, `owner-manage-admin`, `marketer-register` (تسجيل مسوّقة ذاتياً من التطبيق، عام بلا جلسة), `send-push`, `staff-create`, `staff-recover-access` (استعادة وصول بمساعدة الإدارة بكلمة مؤقتة لمرة واحدة), `webpage-text`.

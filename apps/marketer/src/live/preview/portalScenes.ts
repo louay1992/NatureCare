@@ -21,6 +21,12 @@ export const sceneLabels: Record<SceneId, string> = {
 
 export const galleryScenes: readonly SceneId[] = SCENES;
 
+/** The gallery's throws (owner, 6 December 2026: «مسكه ورميه»): the flower thrown from its place toward the side with
+ * more room, gently or hard, so the whole story after it can be judged without throwing it by hand. */
+export type TossKind = "soft" | "hard";
+export const tossLabels: Record<TossKind, string> = { soft: "رمية خفيفة", hard: "رمية قوية" };
+export const galleryTosses: readonly TossKind[] = ["soft", "hard"];
+
 const listeners = new Set<(id: SceneId) => void>();
 
 /** Asks the portal on screen to play a scene now (ignored when no portal is listening). */
@@ -32,4 +38,16 @@ export function playPortalScene(id: SceneId) {
 export function onPortalScene(listener: (id: SceneId) => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
+}
+
+const tossListeners = new Set<(kind: TossKind) => void>();
+
+/** Asks the portal on screen to throw the flower now (ignored when no portal is listening). */
+export function playPortalToss(kind: TossKind) {
+  tossListeners.forEach((listener) => listener(kind));
+}
+
+export function onPortalToss(listener: (kind: TossKind) => void) {
+  tossListeners.add(listener);
+  return () => { tossListeners.delete(listener); };
 }
