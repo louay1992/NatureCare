@@ -11,7 +11,8 @@
 // chips arrive (FilterChips). Presses dim to 74% and settle in 120ms. All of it stops with reduced motion.
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
-import { ArrowDownUp, ChevronLeft, Search, SlidersHorizontal, UsersRound, WalletCards } from "lucide-react-native";
+import { ArrowDownUp, ChevronLeft, Search, SlidersHorizontal, UsersRound, WalletCards, type LucideIcon } from "lucide-react-native";
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { CountBadge, FilterChips, type FilterChipItem } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -85,7 +86,7 @@ export function OrdersSummary({ sort, openSort, openWalletOrders, compact, offli
       <View style={styles.summaryRow}>
         <Pressable accessibilityRole="button" accessibilityLabel={sortLabel(sort)} onPress={openSort} hitSlop={{ top: 2, bottom: 2 }}
           style={({ pressed }) => [styles.sort, pressed && styles.pressed]}>
-          <ArrowDownUp size={15} color={color.brand} strokeWidth={2} />
+          <SortTurn sort={sort}><ArrowDownUp size={15} color={color.brand} strokeWidth={2} /></SortTurn>
           <ValuePulse value={sort}>
             <Txt kind="small" tone="soft" style={styles.bold} numberOfLines={1}>{orderSortLabels[sort]}</Txt>
           </ValuePulse>
@@ -102,6 +103,58 @@ export function OrdersSummary({ sort, openSort, openWalletOrders, compact, offli
       {offline}
     </View>
   );
+}
+
+const settle = Easing.bezier(0.16, 1, 0.3, 1);
+
+/** The sort glyph turns half a turn when the order changes (280ms, ease.out): the list was just re-sorted. Still with
+ *  reduced motion. */
+function SortTurn({ sort, children }: { sort: OrderSort; children: React.ReactNode }) {
+  const reduced = useReducedMotion();
+  const turn = useSharedValue(0);
+  const shown = useRef(sort);
+  useEffect(() => {
+    if (shown.current === sort) return;
+    shown.current = sort;
+    if (reduced) return;
+    turn.set(withTiming(turn.get() + 180, { duration: 280, easing: settle }));
+  }, [sort, reduced, turn]);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get()}deg` }] }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
+/** One status in the rail: its icon, its name and its count in a small pill. A status with no order recedes (soft ink,
+ *  a bare digit beside its name, no pill) without leaving the rail. The name screen readers hear
+ *  is unchanged: «تم التسليم (3)». */
+export function StatusPill({ title, count, Icon, selected, onPress }: {
+  title: string; count: number; Icon?: LucideIcon; selected: boolean; onPress: () => void;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
+  const empty = count === 0 && !selected;
+  const ink = selected ? color.onBrand : empty ? color.inkFaint : color.brand;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${title} (${count})`} accessibilityState={{ selected }} onPress={onPress}
+      style={({ pressed }) => [styles.status, selected && styles.statusSelected, pressed && styles.pressed]}>
+      {Icon && <Icon size={15} color={ink} strokeWidth={selected ? 2.2 : 1.9} />}
+      <Txt kind="small" style={[styles.statusTitle, { color: selected ? color.onBrand : empty ? color.inkSoft : color.brand }, selected && styles.bold]}
+        numberOfLines={1}>{title}</Txt>
+      <View style={[styles.count, selected ? styles.countSelected : empty ? styles.countEmpty : styles.countIdle]}>
+        <Txt kind="caption" style={[styles.countText, { color: selected ? color.brand : empty ? color.inkFaint : color.brand }]}>{count}</Txt>
+      </View>
+    </Pressable>
+  );
+}
+
+/** A hairline under the toolbar and the rail once the list slides beneath them (fades in 180ms; at once with reduced
+ *  motion), so the fixed part reads as a bar only when it needs to. */
+export function ScrollEdge({ raised }: { raised: boolean }) {
+  const styles = useStyles();
+  const reduced = useReducedMotion();
+  const shown = useSharedValue(raised ? 1 : 0);
+  useEffect(() => { shown.set(reduced ? (raised ? 1 : 0) : withTiming(raised ? 1 : 0, { duration: 180 })); }, [raised, reduced, shown]);
+  const style = useAnimatedStyle(() => ({ opacity: shown.get() }));
+  return <Animated.View pointerEvents="none" style={[styles.edge, style]} />;
 }
 
 /** Tells a screen reader how many orders a new search, filter or status leaves (the count is no longer a visible line
@@ -155,6 +208,17 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   wallet: { ...rtlRow, gap: 4, minHeight: touch - 4, flexShrink: 0, paddingRight: space.sm },
   divider: { width: 1, alignSelf: "stretch", marginVertical: space.sm, backgroundColor: color.lineStrong },
   clear: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  status: { ...rtlRow, minHeight: touch, gap: 6, paddingRight: 14, paddingLeft: 8, borderRadius: radius.pill,
+    borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  statusSelected: { backgroundColor: color.brand, borderColor: color.brand },
+  statusTitle: { flexShrink: 1 },
+  count: { minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 8, alignItems: "center", justifyContent: "center" },
+  countIdle: { backgroundColor: color.brandSoft },
+  countSelected: { backgroundColor: color.surface },
+  // No pill for zero: the digit hugs its name, so a quiet status takes no more room than it needs.
+  countEmpty: { backgroundColor: "transparent", minWidth: 0, paddingHorizontal: 0, marginLeft: 6 },
+  countText: { fontFamily: font.bold, fontVariant: ["tabular-nums"], lineHeight: 18 },
+  edge: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth * 2, backgroundColor: color.lineStrong },
   pressed: { opacity: 0.74, transform: [{ scale: 0.98 }] },
   bold: { fontFamily: font.bold },
 }));

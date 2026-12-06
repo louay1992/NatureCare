@@ -113,6 +113,17 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   assert.ok(Math.abs(sortBox.y + sortBox.height / 2 - (walletBox.y + walletBox.height / 2)) < 4, "the sort and «طلباتي من رصيدي» share one line");
   mark("one toolbar row (search, filters), the rail, then one line with the sort and «طلباتي من رصيدي»");
 
+  // Scrolled: the list slides under the fixed toolbar, which gains its hairline edge; back at the top it goes.
+  const listArea = await card(21).boundingBox();
+  await page.mouse.move(listArea.x + listArea.width / 2, listArea.y + 10);
+  await page.mouse.wheel(0, 260);
+  await page.waitForTimeout(400);
+  await shot("orders-toolbar-01b-scrolled");
+  await page.mouse.wheel(0, -2000);
+  await page.waitForTimeout(400);
+  await card(22).waitFor();
+  mark("scrolling slides the list under the toolbar's hairline edge and back");
+
   // 2. The search.
   await search.click();
   await shot("orders-toolbar-02-search-focus");
