@@ -39,6 +39,7 @@ window.supabase={createClient:()=>({
      account:{delivered_total:200000,fees_total:50000,paid_total:0,due:150000,delivered:12},collections:null,open_orders:3,payments:[]});
    const m=marketers.find(x=>x.id===args.p_id);
    return answer({role:'marketer',id:m.id,user_id:m.user_id,name:m.name,phone:m.phone,status:m.status,province_id:uuid(9),province:'دمشق',
+     google_signup:true,google_linked:true,google_email:'marketer@example.test',
      team:m.team?{id:uuid(30),name:m.team,code:m.team_code,active:true,supervisor:'سلمى',supervisor_phone:'0911000003',manager:'هدى',deputy:null}:null,
      balance:m.balance,held:m.held,orders:{total:9,open:2,delivered:6,returned:1,cancelled:0},requested_at:'2026-11-20T10:00:00Z'});
   }
@@ -114,7 +115,7 @@ window.supabase={createClient:()=>({
   await rows.filter({hasText:'رنا'}).locator('[data-action="user-details"]').first().click();
   await sheet.getByText('SHAM2026').waitFor();
   const m=await sheet.textContent();
-  for(const text of ['فريق الشام','سلمى','هدى','مسلّمة 6','مرتجعة 1'])assert.ok(m.includes(text),text);
+  for(const text of ['فريق الشام','سلمى','هدى','مسلّمة 6','مرتجعة 1','طريقة التسجيل','بريد Google','marketer@example.test'])assert.ok(m.includes(text),text);
   assert.equal(await sheet.locator('dd b').count(),0);
   await sheet.getByRole('button',{name:'تعديل'}).click();
   const edit=sheet.locator('#editor');
