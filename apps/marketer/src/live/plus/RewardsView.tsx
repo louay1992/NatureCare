@@ -26,7 +26,7 @@ import type { Reward } from "../programme";
 import { OfferCard, RewardTag } from "../storefront/ClubParts";
 import { offerBadge, rewardLabel } from "../storefront/club";
 import type { RewardsLayout } from "../storefront/preferences";
-import { GalleryBackdrop, GalleryPicture, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
+import { GalleryBackdrop, GalleryBackdropFallback, GalleryPicture, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
 import { offerStanding, rewardsCount, type Standing } from "./rewardGallery";
 
 /** The page's side padding (Programme › page): the gallery bleeds over it to the screen's edges. */
@@ -89,7 +89,7 @@ export function RewardGallery({ offers, available, favourites, club, busy, hidde
       hint={{ one: "يفتح تفاصيل المكافأة", many: "يفتح تفاصيل المكافأة. الجائزة التالية والسابقة في إجراءات البطاقة" }}
       labelOf={(r, place) => `${rewardLabel(r.name, r.kind, hidden)}، ${pointsCount(r.points)}، ${offerStanding(r, available).text}${place ? `، الجائزة ${place}` : ""}`}
       edgeOf={(r) => (offerBadge(r) === "featured" && r.quantity > 0 ? { color: c.gold, width: 1.5 } : undefined)}
-      renderBackdrop={(r) => <GalleryBackdrop uri={r.image_url} />}
+      renderBackdrop={(r) => (r.image_url ? <GalleryBackdrop uri={r.image_url} /> : null)} backdropFallback={<GalleryBackdropFallback />}
       renderCard={(r, { inner }) => <RewardCardBody reward={r} inner={inner} available={available} hidden={hidden} />}
       renderOverlay={club ? (r, active, guard) => {
         const favourite = favourites.has(r.id);
@@ -145,7 +145,7 @@ const standingIcons = { success: CircleCheck, soft: Hourglass, warning: Hourglas
 /** Her standing with the reward, the decision line of the card: green when her balance covers it, amber for what is
  * missing (as in the reward sheet) and for a short stock, with the out-of-stock box when it is gone. */
 function StandingChip({ standing, soldOut }: { standing: Standing; soldOut: boolean }) {
-  return <StatusChip text={keepUnit(standing.text)} tone={standing.tone === "success" ? "success" : "warning"} icon={soldOut ? PackageX : standingIcons[standing.tone]} />;
+  return <StatusChip text={keepUnit(standing.text)} tone={standing.tone === "success" ? "success" : "warning"} icon={soldOut ? PackageX : standingIcons[standing.tone]} span />;
 }
 
 // ─── The store's results in the chosen view ────────────────────────────────────────────────────────────────────────

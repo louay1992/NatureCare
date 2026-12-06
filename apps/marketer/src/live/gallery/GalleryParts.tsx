@@ -45,12 +45,15 @@ export function GalleryPicture({ uri, inner, tile, faded, fallback }: { uri: str
 }
 
 /** The item's picture in the gallery's backdrop, blurred as in the reel: it sets the mood behind the card and never
- * competes with it. Without a picture, the brand's two soft tones. */
+ * competes with it. Nothing without a picture: the gallery shows `GalleryBackdropFallback` under every card then. */
 export function GalleryBackdrop({ uri }: { uri: string | null | undefined }) {
+  return uri ? <Image source={{ uri }} contentFit="cover" blurRadius={22} cachePolicy="memory-disk" transition={150} recyclingKey={uri} style={StyleSheet.absoluteFill} /> : null;
+}
+
+/** The backdrop of an item without a picture: the brand's two soft tones, drawn once under the gallery. */
+export function GalleryBackdropFallback() {
   const c = usePalette();
-  return uri
-    ? <Image source={{ uri }} contentFit="cover" blurRadius={22} cachePolicy="memory-disk" transition={150} recyclingKey={uri} style={StyleSheet.absoluteFill} />
-    : <LinearGradient colors={[c.brandSoft, c.goldSoft]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />;
+  return <LinearGradient colors={[c.brandSoft, c.goldSoft]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />;
 }
 
 export type ChipTone = "success" | "warning" | "gold" | "soft";
@@ -58,13 +61,15 @@ export type ChipTone = "success" | "warning" | "gold" | "soft";
 /** The decision line of a card as a chip: green when it is within reach, amber for what is missing or running out, gold
  * for what is already hers, grey for what is only information. Rounded as the sheets' rows (12), not a pill: with large
  * text on a narrow card it wraps to two lines. */
-/** The chip hugs its text, and Android draws a line that mixes Arabic with a figure a little wider than it measured it:
- * «ينقصكِ 1,700 نقطة» wrapped onto two lines in a chip measured for one (the emulator's captures; the web and the card's
- * other lines, which span the card, are fine). Two trailing spaces are measured but hang at the line's end, so they give
- * the line that room without moving the text. */
-const CHIP_SLACK = Platform.OS === "android" ? "  " : "";
+/** On Android the chip spans the card, its text centred in the room the icon leaves (and as much again on the other side,
+ * so the text stays centred): a line sized to its own text, mixing Arabic with a figure, is drawn a little wider than
+ * Android measured it, and «ينقصكِ 1,700 نقطة» wrapped onto two lines in a chip hugging it (the emulator's captures; two
+ * trailing spaces did not help). The card's other lines span it for the same reason. The web keeps the chip hugging, and
+ * so does a chip outside a gallery card (`span` off). */
+const SPANS = Platform.OS === "android";
 
-export function StatusChip({ text, tone, icon: Icon }: { text: string; tone: ChipTone; icon: LucideIcon }) {
+export function StatusChip({ text, tone, icon: Icon, span = false }: { text: string; tone: ChipTone; icon: LucideIcon; span?: boolean }) {
+  const SPAN = span && SPANS;
   const c = usePalette();
   const colours = {
     success: { ink: c.success, fill: c.successSoft, tone: "success" as const },
@@ -73,9 +78,10 @@ export function StatusChip({ text, tone, icon: Icon }: { text: string; tone: Chi
     soft: { ink: c.inkSoft, fill: c.surfaceAlt, tone: "soft" as const },
   }[tone];
   return (
-    <View style={[rtlRow, styles.chip, { backgroundColor: colours.fill }]}>
+    <View style={[rtlRow, styles.chip, SPAN && styles.chipSpan, { backgroundColor: colours.fill }]}>
       <Icon size={14} color={colours.ink} strokeWidth={2} aria-hidden />
-      <Txt kind="caption" tone={colours.tone} numberOfLines={2} style={styles.chipText}>{text}{CHIP_SLACK}</Txt>
+      <Txt kind="caption" tone={colours.tone} numberOfLines={2} style={[styles.chipText, SPAN && styles.chipTextSpan]}>{text}</Txt>
+      {SPAN && <View style={styles.chipBalance} />}
     </View>
   );
 }
@@ -165,6 +171,9 @@ const styles = StyleSheet.create({
   picture: { overflow: "hidden", borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
   chip: { gap: 6, alignSelf: "center", maxWidth: "100%", paddingHorizontal: space.sm + 2, paddingVertical: 3, borderRadius: 12, borderCurve: "continuous" },
   chipText: { flexShrink: 1, textAlign: "center", fontFamily: "ArabicBold" },
+  chipSpan: { alignSelf: "stretch" },
+  chipTextSpan: { flexGrow: 1, flexBasis: 0 },
+  chipBalance: { width: 14 },
   skeleton: { gap: space.md },
   skeletonIntro: { gap: 6, alignItems: "flex-end" },
   skeletonToggle: { justifyContent: "space-between", alignItems: "center" },

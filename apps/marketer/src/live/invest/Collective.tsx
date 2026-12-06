@@ -26,7 +26,7 @@ import { isDark } from "../../design/palettes";
 import { space } from "../../design/tokens";
 import { safeUrl, StateBadge } from "../parts";
 import type { InvestLayout } from "../storefront/preferences";
-import { GalleryBackdrop, GalleryPicture, GallerySkeleton, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
+import { GalleryBackdrop, GalleryBackdropFallback, GalleryPicture, GallerySkeleton, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
 import { campaignStanding, type CardStanding } from "./gallery";
 import { Sheet } from "../storefront/controls";
 import { investApi } from "./api";
@@ -159,7 +159,7 @@ function CampaignGallery({ rows, currency, hidden, focus, onFocus, onOpen }: {
       hint={{ one: "يفتح تفاصيل الفرصة", many: "يفتح تفاصيل الفرصة. الفرصة التالية والسابقة في إجراءات البطاقة" }}
       labelOf={(campaign, place) => `${campaign.title}، ${campaign.product.name}، ${campaignLabel(campaign.status, campaign.status_label)}، ${progressTexts(campaign).label}، سعر الحصة ${hidden ? "مخفي" : money(campaign.share_price, currency)}، ${campaignStanding(campaign).text}${place ? `، الفرصة ${place}` : ""}`}
       edgeOf={(campaign) => (campaign.my_shares > 0 ? { color: color.gold, width: 1.5 } : undefined)}
-      renderBackdrop={(campaign) => <GalleryBackdrop uri={safeUrl(campaign.product.image) ? campaign.product.image : null} />}
+      renderBackdrop={(campaign) => (safeUrl(campaign.product.image) ? <GalleryBackdrop uri={campaign.product.image} /> : null)} backdropFallback={<GalleryBackdropFallback />}
       renderCard={(campaign, { inner }) => <CampaignCardBody campaign={campaign} inner={inner} currency={currency} hidden={hidden} />}
       footer={(campaign) => <Button title="عرض الفرصة" testID="invest-campaigns-open" hint={`يفتح تفاصيل ${campaign.title}، ${campaignStanding(campaign).text}`} onPress={() => onOpen(campaign)} />} />
   );
@@ -190,7 +190,7 @@ function CampaignCardBody({ campaign, inner, currency, hidden }: { campaign: Cam
           <View style={{ alignSelf: "stretch" }}>
             <ShareBar share={texts.sub.share} mineShare={texts.sub.mineShare} leading={`${texts.sub.taken} من ${texts.sub.total}`} label={texts.label} />
           </View>
-          <StatusChip text={keepUnit(standing.text)} tone={standing.tone} icon={standingIcon[standing.tone]} />
+          <StatusChip text={keepUnit(standing.text)} tone={standing.tone} icon={standingIcon[standing.tone]} span />
         </View>
       </View>
     </>

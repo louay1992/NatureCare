@@ -30,7 +30,7 @@ import { space, touch } from "../../design/tokens";
 import { safeUrl } from "../parts";
 import { Sheet } from "../storefront/controls";
 import type { InvestLayout } from "../storefront/preferences";
-import { GalleryBackdrop, GalleryPicture, GallerySkeleton, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
+import { GalleryBackdrop, GalleryBackdropFallback, GalleryPicture, GallerySkeleton, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
 import { investApi } from "./api";
 import { productStanding } from "./gallery";
 import { allocationLine, noCancelLine, piecesCount, productsCount, selfExclusionLine, settlementLine, teamLine, WALLET_NAME } from "./labels";
@@ -245,7 +245,7 @@ function ProductGallery({ rows, currency, hidden, focus, onFocus, onOpen }: {
       steps={{ next: "المنتج التالي", previous: "المنتج السابق" }}
       hint={{ one: "يفتح تفاصيل المنتج", many: "يفتح تفاصيل المنتج. المنتج التالي والسابق في إجراءات البطاقة" }}
       labelOf={(row, place) => `${row.name}، تكلفة القطعة ${hidden ? "مخفية" : money(row.unit_cost, currency)}، ربح القطعة الثابت ${hidden ? "مخفي" : money(row.unit_profit, currency)}، ${productStanding(row).text}${place ? `، المنتج ${place}` : ""}`}
-      renderBackdrop={(row) => <GalleryBackdrop uri={safeUrl(row.image) ? row.image : null} />}
+      renderBackdrop={(row) => (safeUrl(row.image) ? <GalleryBackdrop uri={row.image} /> : null)} backdropFallback={<GalleryBackdropFallback />}
       renderCard={(row, { inner }) => <ProductCardBody product={row} inner={inner} currency={currency} hidden={hidden} />}
       footer={(row) => <Button title="عرض المنتج" testID="invest-products-open" hint={`يفتح تفاصيل ${row.name}، ${keepUnit(productStanding(row).text)}`} onPress={() => onOpen(row)} />} />
   );
@@ -271,7 +271,7 @@ function ProductCardBody({ product, inner, currency, hidden }: { product: Invest
           <Txt kind="caption" tone="soft" style={styles.centred}>تكلفة القطعة</Txt>
           <Txt kind="heading" tone={muted ? "soft" : "brand"} style={styles.centred}>{keepUnit(money(product.unit_cost, currency, hidden))}</Txt>
           <Txt kind="caption" tone="gold" style={[styles.centred, { fontFamily: "ArabicBold" }]}>ربح القطعة الثابت {keepUnit(money(product.unit_profit, currency, hidden))}</Txt>
-          <StatusChip text={keepUnit(standing.text)} tone={standing.tone} icon={standingIcon[standing.tone]} />
+          <StatusChip text={keepUnit(standing.text)} tone={standing.tone} icon={standingIcon[standing.tone]} span />
         </View>
       </View>
     </>

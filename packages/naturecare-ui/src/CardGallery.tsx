@@ -59,8 +59,12 @@ export type CardGalleryProps<T> = {
   renderCard: (item: T, state: GalleryCardState) => ReactNode;
   /** Over the card's top corner (a favourite heart). `guard` runs a tap unless a drag just ended. */
   renderOverlay?: (item: T, active: boolean, guard: (act: () => void) => void) => ReactNode;
-  /** The item's picture in the backdrop, filling it; the app blurs it. */
-  renderBackdrop: (item: T) => ReactNode;
+  /** The item's picture in the backdrop, filling it (the app blurs it), or null when it has none. */
+  renderBackdrop: (item: T) => ReactNode | null;
+  /** Under the pictures, drawn once and still: what the backdrop shows for an item without a picture. Items without one
+   * all share it, so it never fades with the drag (on Android, several wide layers fading together froze the emulator's
+   * renderer in CI; one still layer did not). */
+  backdropFallback: ReactNode;
   /** A featured item may wear a gold edge. */
   edgeOf?: (item: T) => { color: string; width: number } | undefined;
   /** What a screen reader says for the middle card; `place` is «2 من 5», or null for a lone item. */
@@ -89,7 +93,7 @@ export type CardGalleryProps<T> = {
   testID: string;
 };
 
-export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, renderOverlay, renderBackdrop, edgeOf, labelOf, hint, steps, onOpen, footer,
+export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, renderOverlay, renderBackdrop, backdropFallback, edgeOf, labelOf, hint, steps, onOpen, footer,
   page, dim = false, bleed, reduced: reducedProp, prefetch, onStep, testID }: CardGalleryProps<T>) {
   const theme = useUITheme();
   const kitReduced = useReduceMotion();
@@ -201,13 +205,14 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
   return (
     <View style={{ gap: GAP }} testID={testID}>
       <Animated.View style={[styles.stage, { marginHorizontal: -bleed, height: stageHeight }, stageIn]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} {...drag.panHandlers}>
-        {/* EXPERIMENT (to be reverted): no backdrop on Android, to see whether the CI emulator survives the gallery. */}
-        {Platform.OS !== "android" && <View pointerEvents="none" accessible={false} style={[styles.backdrop, { height: Math.round(stageHeight * 0.86), opacity: dim ? 0.5 : 1 }]}>
-          {shown.map((item, k) => (
-            <Backdrop key={ids[from + k]} index={from + k} position={position} reduced={reduced}>{renderBackdrop(item)}</Backdrop>
-          ))}
+        <View pointerEvents="none" accessible={false} style={[styles.backdrop, { height: Math.round(stageHeight * 0.86), opacity: dim ? 0.5 : 1 }]}>
+          <View style={StyleSheet.absoluteFill}>{backdropFallback}</View>
+          {shown.map((item, k) => {
+            const picture = renderBackdrop(item);
+            return picture == null ? null : <Backdrop key={ids[from + k]} index={from + k} position={position} reduced={reduced}>{picture}</Backdrop>;
+          })}
           <LinearGradient pointerEvents="none" colors={[page, `${page}00`, `${page}00`, page]} locations={[0, 0.08, 0.5, 1]} style={StyleSheet.absoluteFill} />
-        </View>}
+        </View>
         {width > 0 && shown.map((item, k) => {
           const at = from + k;
           const active = at === index;
