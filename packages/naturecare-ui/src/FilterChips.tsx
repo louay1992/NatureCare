@@ -58,12 +58,12 @@ export function FilterChips({ items, onRemove, onEdit, onClearAll, clearLabel = 
         <Arrive key={item.key}>
           {onEdit ? (
             <View style={[rtlRow, { minHeight: 36, maxWidth: 260, borderRadius: 999, backgroundColor: theme.brandSoft, borderWidth: 1, borderColor: ink }]}>
-              <Pressable accessibilityRole="button" accessibilityLabel={item.edit ?? item.label} onPress={() => onEdit(item.key)} hitSlop={{ top: 6, bottom: 6, right: 2 }}
+              <Pressable accessibilityRole="button" accessibilityLabel={item.edit ?? item.label} onPress={() => onEdit(item.key)} hitSlop={{ top: 6, bottom: 6, right: 6 }}
                 style={({ pressed }) => [{ minHeight: 36, justifyContent: "center", paddingRight: 12, paddingLeft: 4, flexShrink: 1, opacity: pressed ? 0.6 : 1 }]}>
                 <T bold size={13} color={ink} numberOfLines={1}>{item.label}</T>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={item.spoken} onPress={() => onRemove(item.key)} hitSlop={{ top: 6, bottom: 6, left: 4 }}
-                style={({ pressed }) => [{ width: 34, minHeight: 36, alignItems: "center", justifyContent: "center", borderTopLeftRadius: 999, borderBottomLeftRadius: 999,
+              <Pressable accessibilityRole="button" accessibilityLabel={item.spoken} onPress={() => onRemove(item.key)} hitSlop={{ top: 6, bottom: 6, left: 8 }}
+                style={({ pressed }) => [{ width: 40, minHeight: 36, alignItems: "center", justifyContent: "center", borderTopLeftRadius: 999, borderBottomLeftRadius: 999,
                   opacity: pressed ? 0.6 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] }]}>
                 <Svg width={16} height={16} viewBox="0 0 24 24" aria-hidden>
                   <Path d="M6 6 L18 18 M18 6 L6 18" stroke={ink} strokeWidth={2.4} strokeLinecap="round" fill="none" />

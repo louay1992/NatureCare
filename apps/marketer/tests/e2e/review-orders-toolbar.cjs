@@ -9,7 +9,7 @@
 //   4. The shortcuts: «العملاء» and «طلباتي من رصيدي» open their screens, and Back returns to the same search and filters.
 //   5. The keyboard: the focused search field stays on screen with the rail beneath it.
 //   6. The final round (owner, «نفذ من ١ ل ٧»): the toolbar tucks away on a deliberate scroll down and returns on a short
-//      scroll up (never with reduced motion); the presets «آخر ٧ أيام» and «متابعة في المزة» apply in one tap; a chip's
+//      scroll up (never with reduced motion); the presets «آخر 7 أيام» and «متابعة في المزة» apply in one tap; a chip's
 //      name opens the sheet on its filter while its × removes it; the empty focused search offers recent searches and
 //      frequent customers; the card's «آخر حالة · date» stays one unbroken phrase.
 //   REVIEW_ORDERS_TOOLBAR=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
@@ -19,7 +19,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-// Days before today (offset 0 is yesterday), so «آخر ٧ أيام» finds the same seven orders whatever day the review runs.
+// Days before today (offset 0 is yesterday), so «آخر 7 أيام» finds the same seven orders whatever day the review runs.
 const today = new Date();
 const day = (offset, hour = 11) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 1 - offset, hour, 0, 0)).toISOString();
 
@@ -122,7 +122,7 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   mark("one toolbar row (search, filters), the rail, then one line with the sort and «طلباتي من رصيدي»");
 
   // The presets: offered in the rail while no filter is on, each a dashed «+» chip that applies in one tap.
-  const weekPreset = button("تطبيق فلتر: آخر ٧ أيام"), followPreset = button("تطبيق فلتر: تحتاج متابعة في المزة");
+  const weekPreset = button("تطبيق فلتر: آخر 7 أيام"), followPreset = button("تطبيق فلتر: تحتاج متابعة في المزة");
   await weekPreset.waitFor();
   await followPreset.waitFor();
   const presetBox = await weekPreset.boundingBox();
@@ -161,6 +161,18 @@ async function runOrdersToolbarReview({ page, shot, out }) {
     await page.waitForTimeout(500);
     assert.ok(Math.abs((await railTop()) - restingRail) < 2, "a short scroll up brings the toolbar back");
     await shot("orders-toolbar-01c-returned");
+    // A new view (here a status from the rail, still in reach while tucked) starts at the top with the toolbar back:
+    // a short result has nothing to scroll back with.
+    await page.mouse.wheel(0, 260);
+    await page.waitForTimeout(500);
+    assert.ok(restingRail - (await railTop()) > searchBar.height * 0.8, "tucked again");
+    await page.getByRole("button", { name: /^ملغاة \(/ }).click();
+    await card(22).waitFor();
+    await page.waitForTimeout(500);
+    assert.ok(Math.abs((await railTop()) - restingRail) < 2, "a new status brings the toolbar back with its results");
+    await search.waitFor();
+    await page.getByRole("button", { name: /^الكل \(/ }).first().click();
+    await card(22).waitFor();
   }
   await page.mouse.wheel(0, -2000);
   await page.waitForTimeout(400);
@@ -265,13 +277,13 @@ async function runOrdersToolbarReview({ page, shot, out }) {
 
   // The presets apply in one tap: the last seven days; then the calls waiting in her busiest area.
   await weekPreset.click();
-  await button("إزالة فلتر التاريخ: آخر ٧ أيام").waitFor();
+  await button("إزالة فلتر التاريخ: آخر 7 أيام").waitFor();
   await total(7).waitFor();
   await button("تصفية وترتيب، فلتر واحد مفعّل").waitFor();
   assert.equal(await weekPreset.count(), 0, "with a filter on, the active chips take the presets' place");
   await shot("orders-toolbar-06c-preset-week");
-  // The dates sit low in the sheet: their chip's name opens it scrolled to them, «آخر ٧ أيام» already chosen.
-  await button("تعديل فلتر التاريخ: آخر ٧ أيام").click();
+  // The dates sit low in the sheet: their chip's name opens it scrolled to them, «آخر 7 أيام» already chosen.
+  await button("تعديل فلتر التاريخ: آخر 7 أيام").click();
   await page.getByRole("heading", { name: "تصفية وترتيب الطلبات", exact: true }).waitFor();
   await page.waitForTimeout(700);
   const until = await visible("حتى تاريخ").last().boundingBox();
@@ -279,7 +291,7 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   await shot("orders-toolbar-06e-chip-edit-dates");
   await button("إغلاق").click();
   await page.getByRole("heading", { name: "تصفية وترتيب الطلبات", exact: true }).waitFor({ state: "hidden" });
-  await button("إزالة فلتر التاريخ: آخر ٧ أيام").click();
+  await button("إزالة فلتر التاريخ: آخر 7 أيام").click();
   await total(12).waitFor();
   await followPreset.click();
   await button("إزالة فلتر المنطقة: المزة").waitFor();
@@ -292,7 +304,7 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   await total(12).waitFor();
   // Oldest first (the sort chosen above): the follow-up order leads again.
   await card(10).waitFor();
-  mark("«آخر ٧ أيام» and «متابعة في المزة» apply in one tap and give way to their chips");
+  mark("«آخر 7 أيام» and «متابعة في المزة» apply in one tap and give way to their chips");
 
   // 4. The shortcuts keep the list as it was.
   await search.fill("ريم");

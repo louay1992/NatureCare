@@ -10,7 +10,7 @@ import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 
 import Animated, { cancelAnimation, Easing, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion } from "../../design/motion";
+import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
 const frameTransition = LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System);
@@ -158,6 +158,10 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   const shade = useAnimatedStyle(() => ({ opacity: progress.get() }));
   const panel = useAnimatedStyle(() => ({ opacity: progress.get(), transform: [{ translateY: (1 - progress.get()) * 36 }] }));
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // With reduced motion the field is brought into view at once.
+  const reduced = useReducedMotionSetting();
+  const still = useRef(reduced);
+  useEffect(() => { still.current = reduced; }, [reduced]);
   const reveal = useCallback((target?: FieldRef) => {
     if (target) field.current = target;
     clearTimeout(timer.current);
@@ -169,13 +173,13 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         windowFrame(list, (_lx, listTop, _lw, listHeight) => windowFrame(node, (_x, top, _w, height) => {
           const below = top + height + space.md - (listTop + listHeight), above = listTop + space.md - top;
           const by = below > 0 ? below : above > 0 ? -above : 0;
-          if (Math.abs(by) > 1) list.scrollTo({ y: Math.max(0, offset.current + by), animated: true });
+          if (Math.abs(by) > 1) list.scrollTo({ y: Math.max(0, offset.current + by), animated: !still.current });
         }));
         return;
       }
       if (Platform.OS === "web" || !Keyboard.isVisible()) return;
       const input = TextInput.State.currentlyFocusedInput();
-      if (input) scroll.current?.scrollResponderScrollNativeHandleToKeyboard(input, 24, true);
+      if (input) scroll.current?.scrollResponderScrollNativeHandleToKeyboard(input, 24, !still.current);
     }, 160);
   }, []);
   useEffect(() => {

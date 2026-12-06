@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
-import { AccessibilityInfo, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
 import Animated, { Easing, FadeIn, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
@@ -152,7 +152,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const [filterError, setFilterError] = useState("");
   // Counts the filters applied from the sheet: the filters glyph tunes its sliders once the sheet has gone.
   const [applied, setApplied] = useState(0);
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const textScale = useTextScale();
   const regions = useMemo(() => [...new Map(orders.flatMap((order) =>
     order.area_id && order.area ? [[order.area_id, order.area] as const] : [])).entries()].sort((a, b) => a[1].localeCompare(b[1], "ar")), [orders]);
@@ -178,7 +178,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const narrowed = !!query.trim() || chips.length > 0 || group !== "all";
   // A filter opened from its chip: the sheet brings that part into view and lights it for a moment.
   const [focus, setFocus] = useState<"area" | "dates">();
-  // One-tap presets in the rail's filter slot while no filter is on: «آخر ٧ أيام», and «متابعة في» her busiest area.
+  // One-tap presets in the rail's filter slot while no filter is on: «آخر 7 أيام», and «متابعة في» her busiest area.
   const busiest = useMemo(() => topArea(orders), [orders]);
   const presets = useMemo(() => orderPresets(filters, busiest, (next, nextGroup) => inGroup(filteredOrders(searched, next), nextGroup ?? group, holds).length),
     [filters, busiest, searched, group, holds]);
@@ -218,6 +218,14 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
     if (query.trim() && list.length) remember(query);
     blurTimer.current = setTimeout(() => setSearching(false), 160);
   }
+  // iOS lays the keyboard over the window (Android resizes it, so the frame already shrinks): the panel ends above it.
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    const shown = Keyboard.addListener("keyboardWillShow", (event) => setKeyboard(event.endCoordinates.height));
+    const hidden = Keyboard.addListener("keyboardWillHide", () => setKeyboard(0));
+    return () => { shown.remove(); hidden.remove(); };
+  }, []);
   const showRecent = searching && !query.trim() && (recent.length > 0 || frequent.length > 0);
   // The toolbar hides after a deliberate scroll down and returns on a short scroll up (toolbarScroll), sliding by its
   // own height (240ms, ease.out); only transform moves, and the list stays a plain scroll view under it. It stays put
@@ -236,7 +244,19 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const [bar, setBar] = useState(0);
   const scrolled = useRef<ToolbarScroll>({ hidden: false, anchor: 0, last: 0, dir: 0 });
   const [tucked, setTucked] = useState(false);
-  const collapsed = tucked && !searching && !draft && !reduced && !reader;
+  // A list with less than the toolbar's height (plus a margin) to scroll never hides it: there is nothing to scroll
+  // back with, and search and filters must stay in reach.
+  const [content, setContent] = useState(0);
+  const [viewport, setViewport] = useState(0);
+  const short = content - viewport <= bar + 24;
+  // A new search, filter, status or sort starts from the top with the toolbar in place (the list remounts or jumps).
+  const view = `${query.trim()}|${group}|${JSON.stringify(filters)}`;
+  const [shownView, setShownView] = useState(view);
+  if (shownView !== view) { setShownView(view); setTucked(false); }
+  const scrolledView = useRef(view);
+  // While the sheet is open the toolbar keeps its place behind the scrim (no slide under it, no slide back after).
+  const canTuck = !reduced && !reader;
+  const collapsed = tucked && canTuck && !searching && !short;
   const barHeight = useSharedValue(0);
   const lift = useSharedValue(0);
   useEffect(() => { barHeight.set(bar); }, [bar, barHeight]);
@@ -244,6 +264,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -barHeight.get() * lift.get() }] }));
   function onListScroll(y: number) {
     setRaised(y > 4);
+    if (scrolledView.current !== view) { scrolledView.current = view; scrolled.current = { hidden: false, anchor: 0, last: 0, dir: 0 }; }
     const next = toolbarScroll(scrolled.current, y, bar);
     scrolled.current = next;
     setTucked(next.hidden);
@@ -282,13 +303,18 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
       {!!error && <View style={orderStyles.heading}><Banner tone="danger" message={error} /></View>}
       <View style={[orderStyles.flex, orderStyles.clip]} onLayout={(event) => setFrame(Math.round(event.nativeEvent.layout.height))}>
         {/* Taller than the window by the toolbar's height, so sliding it away hands that room to the list. */}
-        <Animated.View style={[frame ? { height: frame + bar } : orderStyles.flex, liftStyle]}>
+        <Animated.View style={[frame ? { height: frame + (canTuck ? bar : 0) } : orderStyles.flex, liftStyle]}>
           <View onLayout={(event) => setBar(Math.round(event.nativeEvent.layout.height))} pointerEvents={collapsed ? "none" : "auto"}
             accessibilityElementsHidden={collapsed} importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}>
             <OrdersToolbar query={query} setQuery={setQuery} active={chips.length} choosing={!!draft} applied={applied}
               openFilters={openFilters} openCustomers={openCustomers} onFocusChange={searchFocus} inputRef={searchInput}
               onSubmit={() => { if (list.length) remember(query); }} />
           </View>
+          {/* Right after the field in reading order (it floats over the list, so nothing moves on screen). */}
+          {showRecent && <View style={[orderStyles.recent, { top: bar }]}>
+            <RecentSearches recent={recent} frequent={frequent} clear={forget} maxHeight={Math.max(120, frame - bar - keyboard - space.sm)} rows={height < 500 ? 2 : 3}
+              pick={(text) => { setQuery(text); remember(text); searchInput.current?.focus(); }} />
+          </View>}
           <ResultsAnnouncer count={list.length} view={`${query.trim()}|${group}|${JSON.stringify(filters)}`} />
           <View style={orderStyles.rail}>
             <RtlRail fade={color.ivory} fadingEdgeLength={28} contentContainerStyle={orderStyles.filters}>
@@ -309,10 +335,14 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
               {/* Keeping the first visible card in place across a new search, filter or sort jumped the list to wherever that
                   card landed (a reversed sort put it at the end): new results start from the top instead. */}
               <FlashList ref={listRef} data={list} extraData={holds} maintainVisibleContentPosition={{ disabled: true }}
-                onScroll={(event) => onListScroll(event.nativeEvent.contentOffset.y)} scrollEventThrottle={32} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
+                // The offset inside the content: iOS bounces past either end, and a bounce back from the bottom is not
+                // a scroll up that should bring the toolbar back.
+                onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) =>
+                  onListScroll(Math.max(0, Math.min(contentOffset.y, contentSize.height - layoutMeasurement.height)))} scrollEventThrottle={32}
+                onContentSizeChange={(_w, height) => setContent(Math.round(height))} onLayout={(event) => setViewport(Math.round(event.nativeEvent.layout.height))} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setPulled(true); onRefresh(); }} tintColor={color.brand}
                   title={updatedText ? `آخر تحديث ${updatedText}` : undefined} titleColor={color.inkSoft} />}
-                contentContainerStyle={{ ...orderStyles.records, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom + bar }}
+                contentContainerStyle={{ ...orderStyles.records, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom + (canTuck ? bar : 0) }}
                 ListHeaderComponent={<>
                   <OrdersSummary sort={filters.sort} openSort={openFilters} openWalletOrders={openWalletOrders}
                     compact={(width - 2 * space.lg) / textScale < 300}
@@ -326,10 +356,6 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
             </Animated.View>
             {refreshes > 0 && <RefreshNote key={refreshes} label={`تم التحديث · ${updatedText.split(" · ")[1] ?? updatedText}`} />}
           </View>
-          {showRecent && <View style={[orderStyles.recent, { top: bar }]}>
-            <RecentSearches recent={recent} frequent={frequent} clear={forget}
-              pick={(text) => { setQuery(text); remember(text); searchInput.current?.focus(); }} />
-          </View>}
         </Animated.View>
       </View>
       {draft && <Sheet title="تصفية وترتيب الطلبات" onClose={() => { setDraft(undefined); setFocus(undefined); }}
@@ -347,7 +373,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
         <Txt kind="small" tone="soft">تاريخ حالة الطلب بتوقيت دمشق. للطلب الجاري يُستخدم تاريخ إنشائه.</Txt>
         <View style={orderStyles.options}>
           <Chip title="اليوم" active={draft.from === recentDays(1).from && draft.until === recentDays(1).until} onPress={() => setDraft({ ...draft, ...recentDays(1) })} />
-          <Chip title="آخر ٧ أيام" active={draft.from === recentDays(7).from && draft.until === recentDays(7).until} onPress={() => setDraft({ ...draft, ...recentDays(7) })} />
+          <Chip title="آخر 7 أيام" active={draft.from === recentDays(7).from && draft.until === recentDays(7).until} onPress={() => setDraft({ ...draft, ...recentDays(7) })} />
           <Chip title="كل التواريخ" active={!draft.from && !draft.until} onPress={() => setDraft({ ...draft, from: "", until: "" })} />
         </View>
         <DateField label="من تاريخ" value={draft.from} onChange={(from) => { setDraft({ ...draft, from }); setFilterError(""); }} />

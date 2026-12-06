@@ -10,7 +10,7 @@
 // sliders when filters change and the count pops (CountBadge); the sort pulses once when it changes (ValuePulse); the
 // chips arrive (FilterChips). Presses dim to 74% and settle in 120ms. All of it stops with reduced motion.
 import React, { useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { ArrowDownUp, CheckCircle2, ChevronLeft, History, Plus, Search, SlidersHorizontal, UserRound, UsersRound, WalletCards, type LucideIcon } from "lucide-react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { CountBadge, FilterChips, type FilterChipItem } from "@naturecare/ui";
@@ -246,7 +246,12 @@ export function FocusSection({ active, children }: { active: boolean; children: 
 
 /** Under the focused, empty search field: her last searches and the customers she orders for again and again. A tap
  *  searches at once and the field keeps the focus. It rises 4 points into place as it fades in (180ms); it leaves at once. */
-export function RecentSearches({ recent, frequent, pick, clear }: { recent: string[]; frequent: string[]; pick: (text: string) => void; clear: () => void }) {
+/** `maxHeight`: what is left between the field and the keyboard (the rows scroll inside it); `rows`: per section, fewer
+ *  on a short window. */
+export function RecentSearches({ recent: allRecent, frequent: allFrequent, pick, clear, maxHeight, rows = 3 }: {
+  recent: string[]; frequent: string[]; pick: (text: string) => void; clear: () => void; maxHeight?: number; rows?: number;
+}) {
+  const recent = allRecent.slice(0, rows), frequent = allFrequent.slice(0, rows);
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotion();
@@ -262,7 +267,8 @@ export function RecentSearches({ recent, frequent, pick, clear }: { recent: stri
     </Pressable>
   );
   return (
-    <Animated.View testID="orders-recent-searches" style={[styles.recent, style]}>
+    <Animated.View testID="orders-recent-searches" style={[styles.recent, maxHeight ? { maxHeight } : null, style]}>
+      <ScrollView keyboardShouldPersistTaps="handled" bounces={false} contentContainerStyle={styles.recentList}>
       {!!recent.length && <>
         <View style={styles.recentHead}>
           <Txt kind="caption" tone="soft" style={styles.bold}>عمليات بحث أخيرة</Txt>
@@ -278,6 +284,7 @@ export function RecentSearches({ recent, frequent, pick, clear }: { recent: stri
         </View>
         {frequent.map((text) => row(text, UserRound, "زبونة متكررة"))}
       </>}
+      </ScrollView>
     </Animated.View>
   );
 }
@@ -291,11 +298,13 @@ export function RefreshNote({ label }: { label: string }) {
   const [gone, setGone] = useState(false);
   const shown = useSharedValue(0);
   useEffect(() => {
+    // Android reads the live region; VoiceOver needs the announcement.
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(label);
     shown.set(withTiming(1, { duration: reduced ? 0 : 200, easing: settle }));
     const fade = setTimeout(() => shown.set(withTiming(0, { duration: reduced ? 0 : 180 })), 2600);
     const end = setTimeout(() => setGone(true), 2900);
     return () => { clearTimeout(fade); clearTimeout(end); };
-  }, [reduced, shown]);
+  }, [label, reduced, shown]);
   const style = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateY: reduced ? 0 : (1 - shown.get()) * -6 }] }));
   if (gone) return null;
   return (
@@ -337,8 +346,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
     borderStyle: "dashed", borderColor: color.brand, alignSelf: "center" },
   section: { gap: space.sm, padding: space.sm, marginHorizontal: -space.sm, borderRadius: radius.md },
   wash: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: radius.md, backgroundColor: color.brandSoft },
-  recent: { position: "absolute", left: space.lg, right: space.lg, top: 0, zIndex: 20, paddingVertical: space.xs, borderRadius: radius.lg,
+  recent: { position: "absolute", left: space.lg, right: space.lg, top: 0, zIndex: 20, borderRadius: radius.lg,
     backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, boxShadow: "0 8px 24px rgba(0, 0, 0, 0.12)" },
+  recentList: { paddingVertical: space.xs },
   recentHead: { ...rtlRow, justifyContent: "space-between", paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: 2 },
   recentSplit: { borderTopWidth: 1, borderColor: color.line, marginTop: space.xs },
   recentRow: { ...rtlRow, gap: space.sm, minHeight: touch, paddingHorizontal: space.md },

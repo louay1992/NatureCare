@@ -14,7 +14,7 @@ const day = (key: string) => key.replaceAll("-", "/");
 function datesLabel(from: string, until: string, now: Date) {
   const today = recentDays(1, now), week = recentDays(7, now);
   if (from === today.from && until === today.until) return "اليوم";
-  if (from === week.from && until === week.until) return "آخر ٧ أيام";
+  if (from === week.from && until === week.until) return "آخر 7 أيام";
   if (from && until) return from === until ? day(from) : `${day(from)} – ${day(until)}`;
   return from ? `من ${day(from)}` : `حتى ${day(until)}`;
 }
@@ -90,14 +90,14 @@ export function toolbarScroll(state: ToolbarScroll, y: number, room: number): To
 /** A one-tap filter offered in the rail's filter slot while no filter is on (idea 2). */
 export type OrderPreset = { key: "week" | "area-follow"; label: string; spoken: string; filters: OrderFilters; group?: string };
 
-/** «آخر ٧ أيام», and «متابعة في» her busiest area (the orders needing follow-up there), each only when it finds orders.
+/** «آخر 7 أيام», and «متابعة في» her busiest area (the orders needing follow-up there), each only when it finds orders.
  *  `count` counts what a preset would show (the search applies too). The sort she chose is kept. */
 export function orderPresets(current: OrderFilters, area: readonly [string, string] | undefined,
   count: (filters: OrderFilters, group?: string) => number, now: Date = new Date()): OrderPreset[] {
   if (current.area || current.from || current.until) return [];
   const presets: OrderPreset[] = [];
   const week = { ...current, ...recentDays(7, now) };
-  if (count(week) > 0) presets.push({ key: "week", label: "آخر ٧ أيام", spoken: "تطبيق فلتر: آخر ٧ أيام", filters: week });
+  if (count(week) > 0) presets.push({ key: "week", label: "آخر 7 أيام", spoken: "تطبيق فلتر: آخر 7 أيام", filters: week });
   if (area) {
     const there = { ...current, area: area[0] };
     if (count(there, "follow") > 0) presets.push({ key: "area-follow", label: `متابعة في ${area[1]}`, spoken: `تطبيق فلتر: تحتاج متابعة في ${area[1]}`, filters: there, group: "follow" });

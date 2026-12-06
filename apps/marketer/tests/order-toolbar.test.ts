@@ -29,7 +29,7 @@ test("dates read as the sheet's own shortcuts when they match, else as Damascus 
   const label = (from: string, until: string) => activeOrderFilters({ ...defaultOrderFilters, from, until }, regions, now)[0];
   const today = recentDays(1, now), week = recentDays(7, now);
   assert.deepEqual(label(today.from, today.until), { key: "dates", label: "اليوم", spoken: "إزالة فلتر التاريخ: اليوم", edit: "تعديل فلتر التاريخ: اليوم" });
-  assert.equal(label(week.from, week.until).label, "آخر ٧ أيام");
+  assert.equal(label(week.from, week.until).label, "آخر 7 أيام");
   assert.equal(label("2026-12-01", "2026-12-01").label, "2026/12/01");
   assert.equal(label("2026-12-01", "2026-12-04").label, "2026/12/01 – 2026/12/04");
   assert.equal(label("2026-12-01", "").label, "من 2026/12/01");
@@ -94,12 +94,12 @@ test("the toolbar hides after a deliberate scroll down and returns on a short sc
   assert.equal(run([30, 70, 200, 180, 230]).hidden, true);
 });
 
-test("presets: «آخر ٧ أيام» and «متابعة في» her busiest area, only while no filter is on and only when they find orders", () => {
+test("presets: «آخر 7 أيام» and «متابعة في» her busiest area, only while no filter is on and only when they find orders", () => {
   const count = (filters: { from: string; area: string }, group?: string) => (filters.area === "a1" && group === "follow" ? 2 : filters.from ? 4 : 0);
   const presets = orderPresets(defaultOrderFilters, ["a1", "المزة"], count, now);
   const week = recentDays(7, now);
   assert.deepEqual(presets.map((preset) => [preset.key, preset.label, preset.spoken]), [
-    ["week", "آخر ٧ أيام", "تطبيق فلتر: آخر ٧ أيام"],
+    ["week", "آخر 7 أيام", "تطبيق فلتر: آخر 7 أيام"],
     ["area-follow", "متابعة في المزة", "تطبيق فلتر: تحتاج متابعة في المزة"],
   ]);
   assert.deepEqual(presets[0].filters, { ...defaultOrderFilters, ...week });
