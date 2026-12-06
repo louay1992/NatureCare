@@ -165,7 +165,6 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   // Removing a filter answers with the selection tick (when «الاهتزاز عند التفاعل» is on), like choosing an option.
   const tick = useFeedback();
   // The list has slid under the fixed toolbar: a hairline marks the edge (a re-render only when it crosses 4 points).
-  const [raised, setRaised] = useState(false);
   // What the sheet's button will show: the draft over the same search and status (none while the dates are invalid).
   const draftCount = useMemo(() => {
     if (!draft) return undefined;
@@ -243,17 +242,22 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const [frame, setFrame] = useState(0);
   const [bar, setBar] = useState(0);
   const scrolled = useRef<ToolbarScroll>({ hidden: false, anchor: 0, last: 0, dir: 0 });
-  const [tucked, setTucked] = useState(false);
   // A list with less than the toolbar's height (plus a margin) to scroll never hides it: there is nothing to scroll
   // back with, and search and filters must stay in reach.
   const [content, setContent] = useState(0);
   const [viewport, setViewport] = useState(0);
   const short = content - viewport <= bar + 24;
   // A new search, filter, status or sort starts from the top with the toolbar in place (the list remounts or jumps).
+  // What the scrolling decided is kept with the view it belongs to (a count that only grows, so coming back to «الكل»
+  // is a new view too): an update still pending from the list it replaced (scroll updates run at a lower priority than
+  // her tap) then counts for nothing.
   const view = `${query.trim()}|${group}|${JSON.stringify(filters)}`;
-  const [shownView, setShownView] = useState(view);
-  if (shownView !== view) { setShownView(view); setTucked(false); }
-  const scrolledView = useRef(view);
+  const [views, setViews] = useState({ view, count: 0 });
+  if (views.view !== view) setViews({ view, count: views.count + 1 });
+  const [scrollState, setScrollState] = useState({ view: 0, tucked: false, raised: false });
+  const ownView = scrollState.view === views.count;
+  const tucked = ownView && scrollState.tucked, raised = ownView && scrollState.raised;
+  const scrolledView = useRef(0);
   // While the sheet is open the toolbar keeps its place behind the scrim (no slide under it, no slide back after).
   const canTuck = !reduced && !reader;
   const collapsed = tucked && canTuck && !searching && !short;
@@ -263,11 +267,12 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   useEffect(() => { lift.set(withTiming(collapsed ? 1 : 0, { duration: 240, easing: Easing.bezier(0.16, 1, 0.3, 1) })); }, [collapsed, lift]);
   const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -barHeight.get() * lift.get() }] }));
   function onListScroll(y: number) {
-    setRaised(y > 4);
-    if (scrolledView.current !== view) { scrolledView.current = view; scrolled.current = { hidden: false, anchor: 0, last: 0, dir: 0 }; }
+    // The first event after a new view only sets where scrolling starts from: the list it replaced can still report its
+    // old offset once (the web does), and that jump is not her scrolling down.
+    if (scrolledView.current !== views.count) { scrolledView.current = views.count; scrolled.current = { hidden: false, anchor: y, last: y, dir: 0 }; return; }
     const next = toolbarScroll(scrolled.current, y, bar);
     scrolled.current = next;
-    setTucked(next.hidden);
+    setScrollState({ view: views.count, tucked: next.hidden, raised: y > 4 });
   }
   // The end of a pull to refresh she started: «تم التحديث» floats under the rail (iOS also shows «آخر تحديث» in the pull).
   const [pulled, setPulled] = useState(false);
