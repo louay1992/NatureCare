@@ -428,6 +428,7 @@ async function runAmbienceReview({ page, shot, fixture, out }) {
   const stepFocus = await focused();
   assert.deepEqual([stepFocus.testid, stepFocus.text], ["sheet-title", "شاركي التهنئة"], `the share step's focus is on its title (${JSON.stringify(stepFocus)})`);
   console.log(`ambience-review: share step focus ${JSON.stringify(stepFocus)}`);
+  await shot(`ambience-${tag}-share-step-focus`);
   const signatures = page.getByRole("radiogroup", { name: "التوقيع", exact: true });
   assert.equal(await signatures.getByRole("radio").count(), 3, "the signature choices are one labelled radio group");
   await page.getByRole("radio", { name: "توقيع آخر" }).click();

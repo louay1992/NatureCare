@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
@@ -110,20 +110,25 @@ function windowFrame(target: unknown, done: Frame) {
 }
 
 /** Moves the screen reader (TalkBack, VoiceOver) or, on the web, the browser's focus to the sheet's title. A field that
- *  already holds the focus (typing) keeps it. */
-function focusTitle(node: React.ComponentRef<typeof Text> | null) {
+ *  already holds the focus (typing) keeps it; on opening (`force` false) so does any control inside the sheet that took
+ *  the focus first. */
+function focusTitle(node: React.ComponentRef<typeof Text> | null, force: boolean) {
   if (!node) return;
   if (Platform.OS === "web") {
+    const title = node as unknown as HTMLElement;
     const active = typeof document !== "undefined" ? document.activeElement : null;
     if (active && /^(INPUT|TEXTAREA)$/.test(active.tagName)) return;
-    (node as unknown as HTMLElement).focus?.({ preventScroll: true });
+    if (!force && active && active !== title && title.closest?.('[aria-modal="true"]')?.contains(active)) return;
+    title.focus?.({ preventScroll: true });
     return;
   }
   if (TextInput.State.currentlyFocusedInput()) return;
   void AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (on) AccessibilityInfo.sendAccessibilityEvent(node, "focus"); }).catch(() => {});
 }
-// Only the web takes a programmatic focus on the title without making it a tab stop.
+// Only the web takes a programmatic focus on the title without making it a tab stop. The title is no control, so it
+// draws no focus ring (the browser's ring traced its line boxes as a broken outline); the controls after it keep theirs.
 const titleFocus = Platform.OS === "web" ? ({ tabIndex: -1 } as object) : null;
+const titleRing = Platform.OS === "web" ? ({ outlineStyle: "none" } as unknown as TextStyle) : null;
 
 export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey }: {
   title: string;
@@ -184,7 +189,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   useEffect(() => { still.current = reduced; }, [reduced]);
   // The screen reader starts on the title once the sheet has risen (260ms; at once with reduced motion), not on the scrim.
   useEffect(() => {
-    const t = setTimeout(() => focusTitle(titleRef.current), still.current ? 0 : 280);
+    const t = setTimeout(() => focusTitle(titleRef.current, false), still.current ? 0 : 280);
     return () => clearTimeout(t);
   }, []);
   // A new step: back to the title once its content is laid out.
@@ -192,7 +197,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   useEffect(() => {
     if (focusKey === firstKey.current) return;
     firstKey.current = focusKey;
-    const t = setTimeout(() => focusTitle(titleRef.current), 60);
+    const t = setTimeout(() => focusTitle(titleRef.current, true), 60);
     return () => clearTimeout(t);
   }, [focusKey]);
   const reveal = useCallback((target?: FieldRef) => {
@@ -278,7 +283,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, expanded ? styles.flex : held != null && styles.grow]}>
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
           <View style={styles.sheetHeader}>
-            <Txt ref={titleRef} kind="title" accessibilityRole="header" style={styles.flex} {...titleFocus} testID="sheet-title">{title}</Txt>
+            <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing]} {...titleFocus} testID="sheet-title">{title}</Txt>
             {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
             <IconButton icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
           </View>
