@@ -157,7 +157,7 @@ function shopInfo(product: Product) {
   return summary ? { text: summary, tone: "soft" as const } : undefined;
 }
 
-export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true, variant, aspect = 4 / 3, frame }: {
+export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true, variant, aspect = 4 / 3, frame, actionFrame }: {
   product: Product;
   compact: boolean;
   favorite: boolean;
@@ -177,6 +177,8 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   aspect?: number;
   /** Reports the shop card's picture, where the thumbnail's flight to the cart starts. */
   frame?: (id: string, node: ViewNode | null) => void;
+  /** Reports the shop card's add button (the entry's first row: the Plus mark rests clear of it). */
+  actionFrame?: (id: string, node: ViewNode | null) => void;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -217,7 +219,8 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
               classic={{ draw: () => <MotionIcon icon={Heart} size={18} strokeWidth={1.9} color={favorite ? color.brand : color.ink} pressed={pressed} selected={favorite} fill={favorite ? color.brand : "none"} /> }} />
           </View>}
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${shown ? "تعديل في السلة" : "أضيفي للسلة"}: ${product.name}`} onPress={() => quickAdd(product)}
+        <Pressable ref={actionFrame && ((node) => actionFrame(product.id, node))} collapsable={false}
+          accessibilityRole="button" accessibilityLabel={`${shown ? "تعديل في السلة" : "أضيفي للسلة"}: ${product.name}`} onPress={() => quickAdd(product)}
           hitSlop={{ top: 7, bottom: 7 }} testID="shop-add"
           style={({ pressed }) => [styles.shopAdd, shown && styles.shopAddDone, pressed && styles.shopAddPressed]}>
           {({ pressed }) => <>
