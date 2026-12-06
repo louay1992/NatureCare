@@ -67,6 +67,7 @@ jobs:
       - run: node tests/console-orders-browser.cjs
       - run: node tests/console-duplicate-orders-browser.cjs
       - run: node tests/console-trusted-customer-browser.cjs
+      - run: node tests/console-regular-customers-browser.cjs
       - run: node tests/console-catalogue-browser.cjs
       - run: node tests/console-invest-browser.cjs
       - run: node tests/console-insight-browser.cjs

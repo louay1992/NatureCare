@@ -20,7 +20,7 @@ export const CANCELLED_BY={admin:'ألغته الإدارة',captain:'ألغاه
 
 const STORE='naturecare-console-orders-filters';
 export const blankOrderFilters=()=>({search:'',statuses:[],date:'',from:'',to:'',delivered_from:'',delivered_to:'',source:'',province:'',area:'',captain:'',warehouse:'',
- product:'',team:'',supervisor:'',manager:'',deputy:'',marketer:'',min_total:'',max_total:'',note:'',cancelled_by:'',payment_method:'',payment_status:'',delivery_mode:'',stale:false,duplicate:false,sort:'newest'});
+ product:'',team:'',supervisor:'',manager:'',deputy:'',marketer:'',min_total:'',max_total:'',note:'',cancelled_by:'',payment_method:'',payment_status:'',delivery_mode:'',stale:false,duplicate:false,trusted:false,sort:'newest'});
 export function savedOrderFilters(){try{const v=JSON.parse(localStorage.getItem(STORE)||'null');return v&&typeof v==='object'?{...blankOrderFilters(),...v,statuses:Array.isArray(v.statuses)?v.statuses:[]}:null;}catch{return null;}}
 export function rememberOrderFilters(f){try{localStorage.setItem(STORE,JSON.stringify(f));}catch{}}
 export const blankOrders=()=>({filters:savedOrderFilters()||blankOrderFilters(),offset:0,result:null,loading:false,error:'',popover:null,leaders:null,details:null});
@@ -50,11 +50,12 @@ export function serverFilters(f){
  if(from)out.from=from;if(to)out.to=to;
  if(f.stale)out.stale=true;
  if(f.duplicate)out.duplicate=true;
+ if(f.trusted)out.trusted=true;
  if(f.sort&&f.sort!=='newest')out.sort=f.sort;
  return out;
 }
 export const QUICK_VIEWS=[['waiting','بانتظار الإسناد',{statuses:['waiting']}],['today','طلبات اليوم',{date:'today'}],['stale','متأخرة',{stale:true}],
- ['pricing','تعديل سعر',{statuses:['pricing']}],['duplicate','طلبات مكررة',{duplicate:true}],['admin_cancel','ألغتها الإدارة',{statuses:['cancelled'],cancelled_by:'admin'}],['delivered_month','مسلّمة هذا الشهر',{statuses:['delivered'],date:'month'}]];
+ ['pricing','تعديل سعر',{statuses:['pricing']}],['duplicate','طلبات مكررة',{duplicate:true}],['trusted','زبائن دائمون',{trusted:true}],['admin_cancel','ألغتها الإدارة',{statuses:['cancelled'],cancelled_by:'admin'}],['delivered_month','مسلّمة هذا الشهر',{statuses:['delivered'],date:'month'}]];
 const FACETS=[['waiting','بانتظار الإسناد'],['new','جديد'],['assigned','مسند'],['in_delivery','قيد التوصيل'],['followup','متابعة'],['delivered','تم التسليم'],['cancelled','ملغى'],['returned','مرتجع'],['pricing','تعديل سعر']];
 // The home page also opens the list on parts the facets do not list (moving, postponed, ended); they keep their names.
 const facetLabel=k=>(FACETS.find(x=>x[0]===k)||[,STATUS_META[k]?.[0]||k])[1];
@@ -68,7 +69,7 @@ const OPTIONS={
  sort:[['newest','الأحدث أولاً'],['oldest','الأقدم أولاً'],['updated','آخر تحديث'],['total_desc','الأعلى مبلغاً'],['total_asc','الأقل مبلغاً']]
 };
 const LABELS={search:'بحث',source:'المصدر',province:'المحافظة',area:'المنطقة',captain:'الكابتن',warehouse:'المستودع',product:'المنتج',team:'الفريق',supervisor:'المشرفة',manager:'مديرة المبيعات',
- deputy:'النائبة',marketer:'المسوّقة',min_total:'المبلغ من',max_total:'المبلغ حتى',note:'الملاحظات',cancelled_by:'الإلغاء',payment_method:'الدفع',payment_status:'حالة الدفع',delivery_mode:'التوصيل',delivered_from:'سُلّم من',delivered_to:'سُلّم حتى',date:'التاريخ',stale:'متأخرة',duplicate:'مكررة'};
+ deputy:'النائبة',marketer:'المسوّقة',min_total:'المبلغ من',max_total:'المبلغ حتى',note:'الملاحظات',cancelled_by:'الإلغاء',payment_method:'الدفع',payment_status:'حالة الدفع',delivery_mode:'التوصيل',delivered_from:'سُلّم من',delivered_to:'سُلّم حتى',date:'التاريخ',stale:'متأخرة',duplicate:'مكررة',trusted:'زبائن دائمون'};
 
 function select(key,label,options,value){
  return `<label class="field compact"><span>${E(label)}</span><select data-order-filter="${key}">${options.map(([v,l])=>`<option value="${E(v)}" ${String(v)===String(value??'')?'selected':''}>${E(l)}</option>`).join('')}</select></label>`;
@@ -83,10 +84,11 @@ function valueLabel(key,v,d,leaders){
  if(key==='date')return (DATE_PRESETS.find(p=>p[0]===v)||[,v])[1];
  if(key==='stale')return 'أكثر من 24 ساعة بلا تغيير';
  if(key==='duplicate')return 'الرقم نفسه والمنتجات نفسها';
+ if(key==='trusted')return 'استلموا طلبين أو أكثر';
  return v;
 }
 export function activeFilters(f){
- const keys=Object.keys(LABELS).filter(k=>k==='stale'||k==='duplicate'?!!f[k]:k==='date'?!!f.date:String(f[k]??'').trim());
+ const keys=Object.keys(LABELS).filter(k=>k==='stale'||k==='duplicate'||k==='trusted'?!!f[k]:k==='date'?!!f.date:String(f[k]??'').trim());
  return keys.filter(k=>!(k==='date'&&f.date==='custom'&&!f.from&&!f.to));
 }
 
@@ -149,11 +151,18 @@ export function duplicateBlock(o){
 // the console's icon set; it sits inside the hidden label, so the sprite carries no aria-hidden of its own.
 export const TRUSTED='زبون دائم وموثوق';
 const trustedCheck='<svg class="icon"><use href="/console-assets/icons.svg#check"></use></svg>';
+// The administration also reads how many orders the customer received (20261206120000; the captain and the marketer get
+// the mark alone): «طلبين»، «5 طلبات»، «11 طلباً»، «100 طلب», the club's number agreement. An older server sends no
+// count, so the words stay general.
+const received=o=>{
+ const v=o?.delivered_count;if(!Number.isInteger(v)||v<2)return 'طلبين أو أكثر';
+ const r=v%100;return v===2?'طلبين':`${N(v)} ${r>=3&&r<=10?'طلبات':r>=11?'طلباً':'طلب'}`;
+};
 export function trustedFlag(o){
- return o?.trusted_customer===true?`<span class="flag trusted" title="${TRUSTED}: استلم طلبين أو أكثر من قبل"><span class="sr-only">${TRUSTED}</span><span aria-hidden="true">${trustedCheck}${TRUSTED}</span></span>`:'';
+ return o?.trusted_customer===true?`<span class="flag trusted" title="${TRUSTED}: استلم ${received(o)} من قبل"><span class="sr-only">${TRUSTED}</span><span aria-hidden="true">${trustedCheck}${TRUSTED}</span></span>`:'';
 }
 export function trustedNote(o){
- return o?.trusted_customer===true?`<p class="trusted-note" data-testid="order-trusted"><span class="trusted-seal" aria-hidden="true">${trustedCheck}</span><span><strong>${TRUSTED}</strong> استلم طلبين أو أكثر من قبل.</span></p>`:'';
+ return o?.trusted_customer===true?`<p class="trusted-note" data-testid="order-trusted"><span class="trusted-seal" aria-hidden="true">${trustedCheck}</span><span><strong>${TRUSTED}</strong> استلم ${received(o)} من قبل.</span></p>`:'';
 }
 function statusCell(o,hold){
  const flags=[];
