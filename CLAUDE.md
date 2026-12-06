@@ -47,7 +47,9 @@ that run in parallel (`marketer-check.yml`, `commerce-validation.yml`). Each job
 has `fail-fast: false`, because GitHub re-runs a whole job, never one step. Keep each job under about eight minutes: put
 a new journey or test in a short group or a new group, never in one long job. When a check fails, re-run only the
 failed jobs (`rerun-failed-jobs`), never the whole run. A re-run keeps the workflow file of its first run, so merge
-`main` into the branch when it needs a newer one. Apply the same split to any new or growing workflow.
+`main` into the branch when it needs a newer one. Apply the same split to any new or growing workflow. The account runs at most 20 jobs at once (GitHub Free), so the
+short matrices are capped with `max-parallel` (six marketer journey groups, two commerce test shards) to let the Android
+device journeys, the longest path, start at once; count any new matrix against that limit.
 
 **Console, mobile-first (owner's decision, 4 December 2026):** the console is designed phone-first and must feel like an
 app; the desktop view is designed in parallel. The owner's brief, verbatim:

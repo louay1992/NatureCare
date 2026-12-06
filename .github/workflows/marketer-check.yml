@@ -47,6 +47,11 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # Android first (owner's decision, 6 December 2026): the account runs at most 20 jobs at once (GitHub Free), and
+      # the Android device journeys are the longest path of a pull request (build, then the device parts). Six groups at
+      # a time keep room for their jobs to start at once; the held-back groups queue behind them and this check still
+      # ends well before the device journeys.
+      max-parallel: 6
       matrix:
         include:
           - group: sign-in

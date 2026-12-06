@@ -28,6 +28,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # Android first (owner's decision, 6 December 2026): two shards at a time leave room under the account's 20
+      # concurrent jobs for the Android device journeys, the longest path of a pull request.
+      max-parallel: 2
       matrix:
         shard: [1, 2, 3, 4]
     steps:
