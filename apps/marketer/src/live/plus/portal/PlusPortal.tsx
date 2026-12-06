@@ -55,6 +55,7 @@ import { font, radius, space } from "../../../design/tokens";
 // «PLUS»'s capitals and the arc they ride round the flower (the flight flies the same word).
 import { WORD_ARC, WORD_CAP } from "./PortalFlight";
 import { usePlusRelief } from "./usePlusRelief";
+import { dragHintText } from "./hint";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 
 // The mark's drawing (the flower, its side and shade, the «PLUS» word) only changes with the theme. Memoized, it is not
@@ -170,7 +171,7 @@ export type PlusPortalProps = {
   capsule: { key: string; label: string; onPress: () => void } | null;
   /** The first-time introduction, until answered. */
   intro: { onEnter: () => void; onLater: () => void } | null;
-  /** The first drag shows «اسحبي لتغيير المكان أو ارميه» once. */
+  /** The first drag shows its hint once («اسحبي لتغيير المكان»، و«أو ارميه» when a throw can happen: hint.ts). */
   dragHint: boolean;
   onDragHintShown: () => void;
   onOpen: (origin: Rect, word: PortalWord) => void;
@@ -291,6 +292,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const appActive = useRef(AppState.currentState === "active");
   const screenReader = useRef(false);
   const [hinting, setHinting] = React.useState(false);
+  /** Whether the hint on screen offers the throw (decided at the lift: `canThrow`). */
+  const [hintToss, setHintToss] = React.useState(false);
 
   // Her kept place, or the nearest place out of a reserved zone when the area has one there (the products entry's taller
   // brand bar over a place she chose on another tab).
@@ -791,7 +794,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     else lift.set(withTiming(1, { duration: PORTAL_MOTION.lift, easing: EASE_OUT, reduceMotion: NEVER }));
     live.current.onLift();
     // The hint shows now; it is remembered on the drop, so nothing renders the whole shell while she holds the mark.
-    if (live.current.dragHint) { setHinting(true); grab.current.hinted = true; }
+    if (live.current.dragHint) { setHintToss(canThrow()); setHinting(true); grab.current.hinted = true; }
   }
 
   function putDown(ms = 200) {
@@ -1137,7 +1140,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       {!hidden && hinting && !tossing && (
         <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.beside, hintStyle]}>
           <View style={[styles.hint, { backgroundColor: c.ink }]}>
-            <Txt kind="caption" maxFontSizeMultiplier={1.3} style={{ color: c.surface, textAlign: "center" }}>اسحبي لتغيير المكان أو ارميه</Txt>
+            <Txt kind="caption" maxFontSizeMultiplier={1.3} style={{ color: c.surface, textAlign: "center" }}>{dragHintText(hintToss)}</Txt>
           </View>
         </Animated.View>
       )}
