@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "b6ddbfa79b65811714c8b52258d5a0f3e95b5daf",
-  "generatedAt": "2026-12-04T15:23:15.318Z",
+  "sourceCommit": "c2d4656a3ca9c4e9173b0b6040458cee410ba56d",
+  "generatedAt": "2026-12-06T01:19:25.000Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "3.6.1",
-      "versionCode": 36001,
+      "versionName": "3.7.0",
+      "versionCode": 37000,
       "minSdk": 24,
-      "size": 66391328,
-      "sha256": "91004a3be40b4cede3b2e33167a564382324733fb4da46d3025c03365d05a6ac",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.6.1/Delivery-Captain-3.6.1.apk",
+      "size": 66489632,
+      "sha256": "1ddd03e95cdc78641bedcc412d995c758dab790c11ff31647518539941b8834e",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.7.0/Delivery-Captain-3.7.0.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "يضيف الإصدار تحسينات الجرد وحركة المنتج ومسح الباركود بالكاميرا، وتحديثات واجهات الكابتن وأيقونة التطبيق. يطلب التطبيق إذن الكاميرا عند استخدام الماسح، وتبقى الكتابة اليدوية متاحة."
+      "notes": "يضيف الإصدار قسم «الشحن والتسوية» لطلبات شركات الشحن: تسويات الشركات وكشوفها بصيغة PDF وExcel، وتعليم الطرود الضائعة أو المتنازع عليها، ورصيدين منفصلين للتوصيل وللشحن في «حسابي»."
     }
   }
 }
