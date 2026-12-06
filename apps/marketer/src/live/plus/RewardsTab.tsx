@@ -54,9 +54,9 @@ export type RewardsTabProps = {
   /** How the store shows its rewards (one choice per account), and the reward she is browsing in it. */
   rewardsLayout: RewardsLayout; onRewardsLayout: (next: RewardsLayout) => void;
   rewardFocus?: string; onRewardFocus: (id: string | undefined) => void;
-  /** The visible part of the page, and a way to scroll part of the tab into view, in the tab's own coordinates. */
-  viewport: () => { top: number; height: number };
-  reveal: (y: number, height: number) => void;
+  /** The part of the page she sees, measured on the screen, and a way to scroll the page by an amount. */
+  viewport: (done: (view: { top: number; height: number }) => void) => void;
+  scrollBy: (dy: number) => void;
 };
 
 export function RewardsTab(p: RewardsTabProps) {
@@ -221,7 +221,7 @@ function StoreSection(p: RewardsTabProps) {
       {data.rewards.length > 0 && (
         <RewardsResults offers={offers} available={data.available} favourites={favourites} club={hasClub} busy={busy} hidden={p.hidden}
           onReview={onReview} onFavourite={onFavourite} layout={p.rewardsLayout} onLayoutChange={p.onRewardsLayout}
-          focus={p.rewardFocus} onFocus={p.onRewardFocus} viewport={p.viewport} reveal={p.reveal} />
+          focus={p.rewardFocus} onFocus={p.onRewardFocus} viewport={p.viewport} scrollBy={p.scrollBy} />
       )}
     </>
   );

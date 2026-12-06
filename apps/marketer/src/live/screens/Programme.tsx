@@ -631,9 +631,15 @@ export function ProgrammeScreen({
 
   // The store's two views keep her place: the visible part of the page in the tab's own coordinates (the floating bottom bar
   // covers its last ~110 dp), and a scroll that brings a part of the tab into view.
-  const rewardsViewport = useCallback(() => ({ top: layout.current.y - Math.max(0, layout.current.section), height: Math.max(0, layout.current.view - 110) }), []),
-    revealInTab = useCallback((y: number) => {
-      scroller.current?.scrollTo({ y: Math.max(0, layout.current.section) + y, animated: !reduced });
+  // For the rewards store's views: the part of the page she sees, measured on the screen (the bottom bar covers its last
+  // 110 dp), and a scroll of the page by an amount.
+  const rewardsViewport = useCallback((done: (view: { top: number; height: number }) => void) => {
+      const page = scroller.current;
+      if (!page) { done({ top: 0, height: 0 }); return; }
+      page.measureInWindow((_x, y, _w, height) => done({ top: y, height: Math.max(0, height - 110) }));
+    }, []),
+    scrollPageBy = useCallback((dy: number) => {
+      scroller.current?.scrollTo({ y: Math.max(0, layout.current.y + dy), animated: !reduced });
     }, [reduced]);
 
   // «خطوتكِ الأقرب» and «منذ زيارتكِ», from the server's answer only (never from a copy that is not current).
@@ -734,7 +740,7 @@ export function ProgrammeScreen({
                 filter={filter} setFilter={(next) => { setFilter(next); setRewardFocus(undefined); }}
                 search={search} setSearch={(next) => { setSearch(next); setRewardFocus(undefined); }} searchOpen={searchOpen} setSearchOpen={setSearchOpen}
                 rewardsLayout={rewardsLayout ?? "cards"} onRewardsLayout={(next) => onRewardsLayout?.(next)} rewardFocus={rewardFocus} onRewardFocus={setRewardFocus}
-                viewport={rewardsViewport} reveal={revealInTab}
+                viewport={rewardsViewport} scrollBy={scrollPageBy}
                 historyFilter={historyFilter} setHistoryFilter={setHistoryFilter} offers={offers} favourites={favourites} days={days}
                 fresh={fresh} arrived={arrived} onReview={onReview} onFavourite={onFavourite} onClaim={onClaim} onUseVoucher={onUseVoucher} onArrived={onArrived}
                 onLevel={() => choose("rewards", "level")} onClearTarget={() => void preference("target", null)}

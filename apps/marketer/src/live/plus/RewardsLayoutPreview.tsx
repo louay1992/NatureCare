@@ -1,9 +1,10 @@
 // «طريقة عرض الجوائز» in «تفضيلات العرض»: the two views of the rewards store as two choice tiles, each with a small
 // drawing of what it looks like (owner's brief, 6 December 2026). The cards: a backdrop fading into the surface, a card in
 // the middle and the edges of its neighbours leaning outwards. The list: three rows with a thumbnail, two lines and the
-// heart. Drawn in the palette of the chosen theme, never in pictures, so every theme previews itself. When a tile is
-// chosen its drawing plays its view once (the cards slide one step, the rows settle in); reduced motion keeps it still.
-import React, { useEffect } from "react";
+// heart. Drawn in the palette of the chosen theme, never in pictures, so every theme previews itself. Both drawings rest
+// in their settled pose; when a tile is chosen its drawing plays its view once (the cards slide one step, the rows settle
+// in); reduced motion keeps it still.
+import React, { useEffect, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
@@ -61,12 +62,16 @@ function Tile({ layout, active, disabled, onPress }: { layout: RewardsLayout; ac
   );
 }
 
-/** Plays once each time the tile becomes the chosen one. */
+/** Both drawings rest in their settled pose (each view previews itself before she picks it); a tile plays its view once
+ * when it becomes the chosen one. Reduced motion: no replay. */
 function usePlay(play: boolean) {
-  const t = useSharedValue(0);
+  const t = useSharedValue(1);
+  const was = useRef(play);
   useEffect(() => {
-    if (!play) { t.set(0); return; }
-    t.set(withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: 520, easing: EASE_OUT, reduceMotion: ReduceMotion.System })));
+    if (play && !was.current) {
+      t.set(withSequence(withTiming(0, { duration: 0, reduceMotion: ReduceMotion.System }), withTiming(1, { duration: 520, easing: EASE_OUT, reduceMotion: ReduceMotion.System })));
+    }
+    was.current = play;
   }, [play, t]);
   return t;
 }

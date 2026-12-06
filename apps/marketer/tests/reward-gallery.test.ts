@@ -8,10 +8,9 @@ import {
   galleryTarget,
   galleryWindow,
   offerStanding,
-  revealScroll,
+  revealDelta,
   rewardsCount,
   rewardStanding,
-  rowInView,
 } from "../src/live/plus/rewardGallery.ts";
 import { readStorefrontOptions } from "../src/live/storefront/preferences.ts";
 import { clubRewards, rewardFilters, type RewardFilter } from "../src/live/storefront/club.ts";
@@ -129,18 +128,14 @@ test("counts read in Arabic with Latin digits", () => {
   assert.equal(galleryCounter(2, 7), "3 من 7");
 });
 
-test("switching from the list picks the row she was looking at, and back from the cards shows that row", () => {
-  const rows = [{ id: "a", y: 1000, height: 96 }, { id: "b", y: 1104, height: 96 }, { id: "c", y: 1208, height: 96 }];
-  // The page shows 1050..1800: «a» is half hidden above, «b» is the first row she sees.
-  assert.equal(rowInView(rows, 1070, 750), "b");
-  assert.equal(rowInView(rows, 900, 750), "a");
-  assert.equal(rowInView(rows, 2000, 750), undefined, "rows scrolled away above keep the current reward");
-  assert.equal(rowInView(rows, 0, 500), undefined, "rows still below the screen keep the current reward");
-  // Revealing a row: nothing moves when it is already in full view; otherwise it comes to the top with a margin.
-  assert.equal(revealScroll(1104, 96, 1000, 750, 16), null);
-  assert.equal(revealScroll(1900, 96, 1000, 750, 16), 1884);
-  assert.equal(revealScroll(400, 96, 1000, 750, 16), 384);
-  assert.equal(revealScroll(8, 96, 100, 750, 16), 0);
+test("from the cards, the list shows the same reward's row, scrolling only as much as it needs", () => {
+  // Revealing a row (both measured on the screen): nothing moves when it is already in full view; otherwise the page
+  // scrolls by just what brings it to the top of the view with a margin (down for a row below, up for one above).
+  assert.equal(revealDelta(1104, 96, 1000, 750, 16), null);
+  assert.equal(revealDelta(1000, 750, 1000, 750, 16), null, "a row exactly as tall as the view is in full view");
+  assert.equal(revealDelta(1900, 96, 1000, 750, 16), 884);
+  assert.equal(revealDelta(1700, 96, 1000, 750, 16), 684, "a row cut by the bottom of the view");
+  assert.equal(revealDelta(400, 96, 1000, 750, 16), -616);
 });
 
 test("both views read the same rewards in the same order for every filter and for search", () => {

@@ -855,6 +855,183 @@ def _():
     return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25, "phone_keyboard": phone_keyboard, "amount_keyboard": amount_keyboard}
 
 
+def record_start(name):
+    # The screen as the owner sees it (adb screenrecord, at most 180 s a file), kept with the report.
+    sh("rm -f /sdcard/%s.mp4" % name)
+    return subprocess.Popen(["adb", "shell", "screenrecord", "--bit-rate", "8000000", "--time-limit", "175", "/sdcard/%s.mp4" % name])
+
+
+def record_stop(proc, name):
+    adb("shell", "pkill -INT screenrecord", check=False)
+    try:
+        proc.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+    time.sleep(2)
+    adb("pull", "/sdcard/%s.mp4" % name, os.path.join(OUT, name + ".mp4"), check=False)
+
+
+def box(n):
+    return list(map(int, re.findall(r"\d+", n.get("bounds"))))
+
+
+def gallery_card(timeout=25):
+    # The card in the middle is the only one TalkBack reads: «الاسم، الكلفة، الحالة، الجائزة 2 من 6».
+    return find("، الجائزة ", timeout=timeout)
+
+
+def card_label():
+    return gallery_card().get("content-desc") or ""
+
+
+def drag_at(n):
+    # A point on the visible part of the card (uiautomator reports the bounds clipped to the screen).
+    l, t, r, b = box(n)
+    return l, r, (t + b) // 2
+
+
+def slow_drag(fraction, pause=0.9):
+    """A finger that moves slowly to the right by `fraction` of the card, stops, comes back and lifts."""
+    l, r, y = drag_at(gallery_card())
+    w = r - l
+    x0 = l + w // 5
+    sh("input motionevent DOWN %d %d" % (x0, y))
+    for i in range(1, 13):
+        sh("input motionevent MOVE %d %d" % (x0 + int(w * fraction * i / 12), y))
+    time.sleep(pause)
+    shot("21b-rewards-drag-halfway")
+    for i in range(11, -1, -1):
+        sh("input motionevent MOVE %d %d" % (x0 + int(w * fraction * i / 12), y))
+    sh("input motionevent UP %d %d" % (x0, y))
+    time.sleep(0.8)
+
+
+def swipe_next():
+    # The next reward waits on the left in Arabic: a drag to the right brings it to the middle.
+    l, r, y = drag_at(gallery_card())
+    w = r - l
+    sh("input swipe %d %d %d %d 260" % (l + w // 6, y, r - w // 10, y))
+    time.sleep(0.9)
+
+
+def open_store():
+    tap("حسابي", exact=True)
+    scroll_to("NatureCare Plus")
+    tap("NatureCare Plus")
+    find("NatureCare Plus", exact=True, timeout=30)
+    if not visible("المتجر", timeout=3):
+        tap("مكافآتي", exact=True)
+    tap("المتجر", exact=True)
+    scroll_to("عرض المكافأة" if not visible("قائمة", timeout=1) or visible("عرض المكافأة", timeout=1) else "قائمة", tries=6)
+
+
+def radio_checked(text):
+    n = find(text, exact=True)
+    return n.get("checked") == "true"
+
+
+@step("rewards store: cards by default, a slow drag stopped halfway and back, the settle, a reward opened and closed, filters, the list on the same reward (recorded)")
+def _():
+    member = psql("select id from public.marketer_memberships where auth_user_id='%s'" % fx["deviceUser"])
+    # The store of this journey: six offers in the owner's example (3,300 redeemable points against a 5,000-point reward).
+    psql("update public.marketer_rewards set active=false, archived_at=coalesce(archived_at, now()) where archived_at is null")
+    psql("insert into public.marketer_rewards(name,description,kind,points,cash,quantity,active,category,sort_order,badge) values "
+         "('العرض الاول','بطاقة هدايا من NatureCare','gift',5000,0,20,true,'gift',10,'new'),"
+         "('مجموعة العناية الفاخرة بزيت الأرغان والورد الدمشقي','هدية للعناية اليومية','gift',3000,0,12,true,'gift',20,'featured'),"
+         "('حقيبة عرض المنتجات','أداة بيع للمسوّقة','gift',3600,0,8,true,'sales',30,null),"
+         "('سيروم فيتامين سي','كمية محدودة','gift',4200,0,3,true,'gift',40,'limited'),"
+         "('رصيد للمحفظة','يضاف إلى محفظتكِ','cash',6000,100000,50,true,'cash',50,null),"
+         "('قناع الطين المغربي','بانتظار عودة التوفر','gift',900,0,0,true,'gift',60,null)")
+    order = psql("select id from public.orders where membership_id='%s' order by created_at limit 1" % member)
+    assert order, "the prepared marketer has an order to carry her points"
+    psql("update naturecare_private.marketer_point_lots set remaining=0 where member_id='%s'" % member)
+    psql("insert into naturecare_private.marketer_point_lots(order_id,member_id,earned,remaining,earned_at) values('%s','%s',3300,3300,now()) "
+         "on conflict(order_id) do update set member_id=excluded.member_id, earned=greatest(naturecare_private.marketer_point_lots.earned,3300), "
+         "remaining=3300, reversed_at=null, expires_at=null" % (order, member))
+    if visible("تسعير إضافات طلب", timeout=2):
+        tap("إغلاق", exact=True)
+    rec = record_start("21-rewards-store")
+    try:
+        open_store()
+        first = card_label()
+        assert first.startswith("العرض الاول، 5,000 نقطة، ينقصكِ 1,700 نقطة"), first
+        assert first.endswith("الجائزة 1 من 6"), first
+        assert radio_checked("بطاقات"), "«بطاقات» is the default view"
+        shot("21a-rewards-cards-default")
+        slow_drag(0.45)
+        assert card_label().endswith("الجائزة 1 من 6"), "stopping halfway and turning back stays on the first reward"
+        swipe_next()
+        second = card_label()
+        assert second.startswith("مجموعة العناية الفاخرة") and second.endswith("الجائزة 2 من 6"), second
+        shot("21c-rewards-second")
+        tap("عرض المكافأة", exact=True)
+        find("مكافأتكِ", exact=True)
+        shot("21d-rewards-sheet")
+        tap("إغلاق", exact=True)
+        wait_gone("مكافأتكِ")
+        assert card_label().endswith("الجائزة 2 من 6"), "back from the details on the same reward"
+        tap("قريبة مني", exact=True)
+        find("4 جوائز", exact=True)
+        swipe_next()
+        swipe_next()
+        third = card_label()
+        assert third.startswith("سيروم فيتامين سي") and third.endswith("الجائزة 3 من 4"), third
+        shot("21e-rewards-near-third")
+        tap("قائمة", exact=True)
+        time.sleep(1.2)
+        row = find("سيروم فيتامين سي، 4,200 نقطة")
+        assert on_screen(row) and "الجائزة" not in (row.get("content-desc") or ""), "the list shows the same reward's row"
+        assert visible("4 جوائز"), "the filter is kept"
+        shot("21f-rewards-list-same-reward")
+    finally:
+        record_stop(rec, "21-rewards-store")
+    return {"first": first, "second": second, "near_third": third}
+
+
+@step("rewards store: the choice is kept after closing the app; «بطاقات» from the preferences opens the gallery; reduced motion (recorded)")
+def _():
+    rec = record_start("22-rewards-kept")
+    try:
+        adb("shell", "am force-stop " + PKG)
+        launch()
+        find_home()
+        open_store()
+        assert radio_checked("قائمة"), "«قائمة» is restored after reopening the app"
+        assert not visible("عرض المكافأة", timeout=2), "no gallery in the list view"
+        shot("22a-rewards-list-after-relaunch")
+        adb("shell", "input keyevent KEYCODE_BACK")
+        time.sleep(1)
+        tap("حسابي", exact=True)
+        scroll_to("تفضيلات العرض")
+        tap("تفضيلات العرض", exact=True)
+        scroll_to("طريقة عرض الجوائز")
+        assert radio_checked("قائمة"), "the store's choice shows in the preferences"
+        tap("بطاقات", exact=True)
+        time.sleep(0.8)
+        shot("22b-preferences-cards")
+        tap("مراجعة التغييرات", exact=True)
+        tap("اعتماد التفضيلات", exact=True)
+        wait_gone("اعتماد التفضيلات")
+        open_store()
+        assert card_label().endswith("الجائزة 1 من 6"), "the gallery, from its first reward"
+        shot("22c-rewards-cards-from-preferences")
+        # Reduced motion (Android's animation scales off): the cards only slide with the finger, flat.
+        for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+            sh("settings put global %s 0" % k)
+        adb("shell", "input keyevent KEYCODE_BACK")
+        time.sleep(1)
+        open_store()
+        slow_drag(0.45)
+        swipe_next()
+        assert card_label().endswith("الجائزة 2 من 6"), "reduced motion still moves to the next reward"
+        shot("22d-rewards-reduced-motion")
+    finally:
+        for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+            sh("settings put global %s 1" % k)
+        record_stop(rec, "22-rewards-kept")
+    return {"kept_after_relaunch": True, "cards_from_preferences": True, "reduced_motion": True}
+
+
 ok = all(r[0] for r in results)
 with open(os.path.join(OUT, "report.md"), "w") as f:
     f.write("## Android device journey (emulator, local acceptance stack)\n\n")

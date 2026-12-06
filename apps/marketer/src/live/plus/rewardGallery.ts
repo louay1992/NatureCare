@@ -92,16 +92,9 @@ export function rewardsCount(n: number) {
 /** «3 من 7»: where she is in the gallery. */
 export const galleryCounter = (index: number, count: number) => `${index + 1} من ${count}`;
 
-export type RowPlace = { id: string; y: number; height: number };
-
-/** The row she is looking at in the list (the first whose middle is on screen), to centre the same reward when she
- * switches to the cards. `top` and `height`: the visible part of the page, in the same coordinates as the rows. */
-export function rowInView(rows: readonly RowPlace[], top: number, height: number) {
-  return rows.find((row) => row.y + row.height / 2 >= top && row.y + row.height / 2 <= top + height)?.id;
-}
-
-/** The scroll offset that brings a row fully into view with a margin above it, or null when it already is. */
-export function revealScroll(rowY: number, rowHeight: number, viewTop: number, viewHeight: number, margin: number) {
+/** How far the page scrolls to bring a row fully into view with a margin above it (positive: down), or null when it
+ * already is. The row and the view are measured on the screen, so the page's own layout never enters the sum. */
+export function revealDelta(rowY: number, rowHeight: number, viewTop: number, viewHeight: number, margin: number) {
   if (rowY >= viewTop && rowY + rowHeight <= viewTop + viewHeight) return null;
-  return Math.max(0, rowY - margin);
+  return rowY - viewTop - margin;
 }

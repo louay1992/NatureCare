@@ -225,6 +225,16 @@ async function runGalleryReview({ page, shot, fixture }) {
 
   // 5. Switch to the list on that reward: its row is in view, ringed once; the filter is kept.
   await radio("قائمة").click();
+  // The row she arrives on rings once (a 2 px brand ring, up within about 200 ms, held, then faded).
+  const ring = () => page.evaluate(() => {
+    const list = document.querySelector('[data-testid="rewards-list"]');
+    const rings = list ? [...list.querySelectorAll("div")].filter((e) => getComputedStyle(e).borderTopWidth === "2px" && getComputedStyle(e).position === "absolute") : [];
+    return rings.length ? Number(getComputedStyle(rings[0]).opacity) : 0;
+  });
+  let ringShown = 0;
+  for (let i = 0; i < 10 && ringShown < 0.95; i++) { ringShown = await ring(); if (ringShown < 0.95) await page.waitForTimeout(80); }
+  assert.ok(ringShown >= 0.95, `the row she arrives on rings (${ringShown})`);
+  await snap("08-list-same-reward");
   const row = page.getByRole("button", { name: /^سيروم فيتامين سي، 4,200 نقطة/ });
   await row.waitFor();
   await page.waitForTimeout(500);
@@ -234,8 +244,8 @@ async function runGalleryReview({ page, shot, fixture }) {
   // The filter is kept: the same four rewards of «قريبة مني», now as rows.
   await page.getByText("4 جوائز", { exact: true }).waitFor();
   assert.equal(await page.getByTestId("rewards-list").getByRole("button", { name: /، الجائزة|نقطة،/ }).count(), 4, "the filter is kept");
-  await snap("08-list-same-reward");
   await page.waitForTimeout(1500);
+  assert.equal(await ring(), 0, "the ring leaves after its one glow");
   await snap("08b-list");
 
   // 6. The choice is kept: close and open the app again (a reload in this browser).
@@ -246,6 +256,19 @@ async function runGalleryReview({ page, shot, fixture }) {
   assert.equal(await radio("قائمة").getAttribute("aria-checked"), "true", "«قائمة» restored after reopening the app");
   assert.equal(await gallery.count(), 0);
   await snap("09-list-after-reopen");
+  // From the list back to the cards on the reward she was on: «سيروم فيتامين سي» opened from its row and closed; its row
+  // is still in full view, so the cards open on it.
+  await page.getByRole("button", { name: /^سيروم فيتامين سي، 4,200 نقطة/ }).click();
+  await page.getByText("مكافأتكِ", { exact: true }).waitFor();
+  await button("إغلاق").click();
+  await page.getByText("مكافأتكِ", { exact: true }).waitFor({ state: "hidden" });
+  await radio("بطاقات").click();
+  await gallery.waitFor();
+  await page.waitForTimeout(400);
+  assert.match(await label(), /^سيروم فيتامين سي، 4,200 نقطة، بقيت 3 قطع فقط، الجائزة 4 من 6$/, "the cards open on the reward she was on");
+  await snap("09b-cards-from-list-row");
+  await radio("قائمة").click();
+  await page.getByTestId("rewards-list").waitFor();
 
   // 7. «تفضيلات العرض» shows the same choice; choosing «بطاقات» there opens the store with the gallery.
   await button("رجوع").click();
