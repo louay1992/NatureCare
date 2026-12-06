@@ -80,9 +80,38 @@ test('the same customer phone with the same products marks both orders as duplic
   });
 
   await t.test('asking about orders one cannot see reveals nothing about them',async()=>{
-   const ask=async role=>{await as(role);return (await db.query('select order_id,order_nos from order_duplicates($1::uuid[])',[[a,b]])).rows.map(r=>[r.order_id,r.order_nos.map(Number)]);};
+   const ask=async role=>{await as(role);return (await db.query('select order_id,duplicate_nos,trusted_customer from order_marks($1::uuid[])',[[a,b]])).rows.map(r=>[r.order_id,r.duplicate_nos.map(Number),r.trusted_customer]);};
    assert.deepEqual(await ask('other'),[]);
-   assert.deepEqual(await ask('first'),[[a,[nb]]]);
+   assert.deepEqual(await ask('first'),[[a,[nb],false]]);
+  });
+
+  // The owner, 6 December 2026: the repeat alert is for two or more orders that are not delivered yet.
+  await t.test('once one of the two orders is delivered, neither is a repeat any more',async()=>{
+   await rewrite(`update orders set status='delivered',delivered_at=now() where id='${b}'`);
+   const view=await captainView();
+   assert.deepEqual(view[a],[]);assert.deepEqual(view[b],[]);
+   await rewrite(`update orders set status='assigned',delivered_at=null where id='${b}'`);
+  });
+
+  // The owner, 6 December 2026: a customer whose other orders were delivered (two or more, any products) is marked
+  // «زبون دائم وموثوق».
+  await t.test('a customer who received two other orders is a regular, trusted customer on every view',async()=>{
+   const trusted=async()=>{
+    await as('admin');const console=Object.fromEntries((await one('select admin_order_directory($1::jsonb,50,0)',['{}'])).rows.map(r=>[r.id,r.trusted_customer]));
+    await as('captain');const captain=Object.fromEntries((await one('select working_orders(200,$1)',[id(2)])).map(o=>[o.id,o.trusted_customer]));
+    await as('second');const marketer=Object.fromEntries((await one('select marketer_order_history()')).map(o=>[o.id,o.trusted_customer]));
+    return {console,captain,marketer};
+   };
+   await rewrite(`update orders set status='delivered',delivered_at=now() where id in ('${a}','${c}')`);
+   let seen=await trusted();
+   assert.equal(seen.console[b],true,'two other orders delivered, one of them with other products');
+   assert.equal(seen.captain[b],true);assert.equal(seen.marketer[b],true);
+   assert.equal(seen.console[a],false,'one other delivered order is not enough');
+   assert.equal(seen.console[d],false,'another customer');
+   await rewrite(`update orders set status='assigned',delivered_at=null where id='${c}'`);
+   seen=await trusted();
+   assert.equal(seen.console[b],false);assert.equal(seen.captain[b],false);assert.equal(seen.marketer[b],false);
+   await rewrite(`update orders set status='assigned',delivered_at=null where id='${a}'`);
   });
  }finally{await db.close();}
 });

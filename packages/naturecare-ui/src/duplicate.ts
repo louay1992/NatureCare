@@ -1,6 +1,7 @@
-// A repeated order (server 20261206100000): another order still on the system has the same customer phone and the same
+// A repeated order (server 20261206110000): another order not delivered yet has the same customer phone and the same
 // products. The server sends the other orders' numbers as `duplicates: [{ order_no }]` on every order the captain, the
-// marketer and the console read. These are the words both apps show, so they say it the same way.
+// marketer and the console read, with `trusted_customer` when two or more of the customer's other orders were
+// delivered. These are the words both apps show, so they say it the same way.
 
 type WithDuplicates = { duplicates?: ReadonlyArray<{ order_no?: unknown } | null> | null } | null | undefined;
 
@@ -31,4 +32,13 @@ export function duplicateShort(nos: readonly number[]): string {
 /** What a screen reader says: the sentence with plain numbers (no «#»). */
 export function duplicateSpoken(nos: readonly number[]): string {
   return nos.length ? "طلب مكرر على النظام برقم " + listed(nos, "") : "";
+}
+
+/** The owner's words for a customer who received two or more other orders (the console says the same). */
+export const TRUSTED_CUSTOMER = "زبون دائم وموثوق";
+export const TRUSTED_CUSTOMER_HINT = "استلم طلبين أو أكثر من قبل.";
+
+/** Only the server's `true` counts: anything else, or an older server without the field, is not a trusted customer. */
+export function isTrustedCustomer(order: { trusted_customer?: unknown } | null | undefined): boolean {
+  return order?.trusted_customer === true;
 }
