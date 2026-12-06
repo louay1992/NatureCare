@@ -69,6 +69,7 @@ function productionMigrationPlan(files) {
     fullJournal: throughAds.map(journalEntry),
     releasedJournal: throughAds.filter(file => !laterAdsFiles.includes(file)).map(journalEntry),
     heldFiles,
+    consolePermissionFiles: consolePermissionFiles.filter(file => files.includes(file)),
     waitingJournal: throughAds.filter(file => !heldFiles.includes(file)).map(journalEntry),
   };
 }
