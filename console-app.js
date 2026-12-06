@@ -26,7 +26,7 @@ import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,ADMIN_SCOPES,adminInviteForm} 
 import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES} from './console-catalogue.js';
-import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importRequestId,importSheet} from './console-orders.js';
+import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importSignature,importRequestId,importSheet} from './console-orders.js';
 import {createAdminAi} from './console-admin-ai.js';
 import {blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES} from './console-captain-ops.js';
 import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView} from './console-order-create.js';
@@ -363,8 +363,9 @@ async function readImportFile(file){
  if(!importer)return;
  try{
   if(file.size>5*1024*1024)throw Error('حجم الملف أكبر من 5 ميغابايت.');
-  const Excel=await excelLibrary(),orders=await parseImport(Excel,await file.arrayBuffer(),state.data);
-  Object.assign(importer,{orders,stage:'preview',error:'',results:{},progress:0,signature:[file.name,file.size,file.lastModified].join('|')});
+  const bytes=await file.arrayBuffer(),signature=await importSignature(bytes);
+  const Excel=await excelLibrary(),orders=await parseImport(Excel,bytes,state.data);
+  Object.assign(importer,{orders,stage:'preview',error:'',results:{},progress:0,signature});
  }catch(e){Object.assign(importer,{orders:[],stage:'choose',error:e.message||'تعذر قراءة الملف.'});}
  paintImport();
 }
