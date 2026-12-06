@@ -75,7 +75,11 @@ let goalsAdmin=null;
 const goalsAdminPage=()=>goalsAdmin??=createGoalsAdmin({backend,setBusy:v=>{busy=v;}});
 let adFunding=null,partnerSpace=null;
 const adFundingPage=()=>adFunding??=createAdFunding({backend,setBusy:v=>{busy=v;}});
-const diagnosticWork=diagnosticsController({model:state.diagnostics,rpc:(name,args)=>backend.rpc(name,args),render:()=>render(),active:()=>!!state.user&&state.route==='diagnostics'});
+const diagnosticWork=diagnosticsController({
+ model:state.diagnostics,rpc:(name,args)=>backend.rpc(name,args),render:()=>render(),
+ active:()=>!!state.user&&state.route==='diagnostics'&&!authGate.blocked,
+ isOwner:()=>state.isOwner,verifyOwner:onFailure=>OwnerMfa.ensure(onFailure),
+});
 // Desktop sidebar: full width or an icon rail, kept per browser. Labels fade back in when it expands.
 function toggleRail(){
  const w=document.querySelector('.workspace');if(!w)return;

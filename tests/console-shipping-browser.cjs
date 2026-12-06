@@ -123,7 +123,8 @@ window.supabase={createClient:()=>({
   // shipping balances: each shipping captain's balance, no company settlement, and a payment against his shipping balance
   await page.getByRole('tab',{name:/أرصدة الشحن/}).click();
   await page.getByText('أرصدة الشحن لدى الكباتن').waitFor();
-  assert.ok(await page.getByText('أجور مسؤولي الشحن غير المدفوعة').isVisible());
+  // The shipping fee (the area's fee and the officer's wage) of prepaid orders, which the administration hands to the officer.
+  assert.ok(await page.getByText('أجرة شحن الطلبات المدفوعة مسبقاً').isVisible());
   assert.ok(await page.getByText('تعويض المرتجعات على الشركة').isVisible());
   await page.getByText('كشوف التسوية السابقة').waitFor();
   assert.equal(await page.getByRole('button',{name:'تسجيل تحويل من شركة'}).count(),0,'the administration records no company settlement');

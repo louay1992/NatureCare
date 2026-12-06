@@ -367,6 +367,8 @@ export function SegmentTabs<K extends string>({
   const pos = useAnimatedValue(0);
   const index = Math.max(0, items.findIndex((i) => i.key === value));
   const slot = width / Math.max(1, items.length);
+  // A narrow slot (five tabs on a 320 px phone) keeps the whole label and leaves the count to the screen.
+  const compact = slot > 0 && slot < 72;
   useEffect(() => {
     const to = slot * (items.length - 1 - index);
     if (motion) Animated.spring(pos, { toValue: to, damping: 24, stiffness: 230, useNativeDriver: Platform.OS !== "web" }).start();
@@ -393,13 +395,13 @@ export function SegmentTabs<K extends string>({
             accessibilityLabel={i.label}
             accessibilityState={{ selected: on }}
             onPress={() => onChange(i.key)}
-            style={[s.row, { flex: 1, minHeight: 44, justifyContent: "center", gap: 6 }]}
+            style={[s.row, { flex: 1, minHeight: 44, justifyContent: "center", gap: compact ? 3 : 6 }]}
           >
             {/* Not selectable: a quick double tap on the web would otherwise highlight the label. */}
-            <Text numberOfLines={1} selectable={false} style={{ fontSize: 13, lineHeight: 21, fontWeight: "700", color: on ? colors.primary : colors.muted }}>
+            <Text numberOfLines={1} selectable={false} style={{ fontSize: compact ? 12 : 13, lineHeight: 21, fontWeight: "700", color: on ? colors.primary : colors.muted }}>
               {i.label}
             </Text>
-            {!!i.badge && (
+            {!!i.badge && !compact && (
               <View style={{ minWidth: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.accent }}>
                 <Text style={{ fontSize: 11, lineHeight: 18, color: colors.onAccent, textAlign: "center" }}>{i.badge}</Text>
               </View>
