@@ -86,7 +86,9 @@ test('the reference is the newest passing run of the same pull request for anoth
     {head_sha:'e'.repeat(40),conclusion:null,status:'in_progress',created_at:'2026-12-04T07:00:00Z',pull_requests:ours},
     {head_sha:'8'.repeat(40),conclusion:'cancelled',status:'completed',created_at:'2026-12-04T06:30:00Z',pull_requests:ours},
   ];
-  assert.equal(gate.previousPass(runs,head,148),passed,'another pull request on a reused branch name, or none at all, is not a reference');
+  // Runs of another pull request, or of none (a fork), are not a reference. GitHub lists a reused branch's old runs under
+  // the pull request open on it now, so those can still be one; comparing the trees they tested keeps that sound.
+  assert.equal(gate.previousPass(runs,head,148),passed);
   assert.equal(gate.previousPass(runs.filter(r=>r.head_sha!==passed&&r.head_sha!=='d'.repeat(40)),head,148),null);
 });
 
