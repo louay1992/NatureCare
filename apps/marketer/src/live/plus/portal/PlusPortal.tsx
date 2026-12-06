@@ -634,22 +634,28 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const scene = buildScene(id, roomAt(at, limitsNow), Math.random() < 0.5 ? 1 : -1);
     const token = ++sceneToken.current;
     dispatch({ type: "sceneStart" });
-    airborne.set(withTiming(1, { duration: 120, easing: EASE_OUT, reduceMotion: NEVER }));
     sessionHistory.push(id);
     if (sessionHistory.length > 12) sessionHistory.shift();
     scenesPlayed += 1;
-    let ender = true;
-    for (const [name, segments] of Object.entries(scene.tracks) as [TrackName, { to: number; ms: number; ease: SceneEase }[]][]) {
-      const steps = segments.map((segment, index) => {
-        const last = ender && index === segments.length - 1;
-        return withTiming(segment.to, { duration: segment.ms, easing: EASES[segment.ease], reduceMotion: NEVER }, last ? (finished) => {
-          "worklet";
-          if (finished) scheduleOnRN(endScene, token);
-        } : undefined);
-      });
-      ender = false;
-      v[name].set(steps.length === 1 ? steps[0] : withSequence(...steps));
-    }
+    const tracks = Object.entries(scene.tracks) as [TrackName, { to: number; ms: number; ease: SceneEase }[]][];
+    // Started on the UI thread, in turn after a scene stopped just before it (restScene): set from here, a scene asked
+    // for while another played was cancelled by that stop a frame later on the web, and the flower never moved.
+    scheduleOnUI(() => {
+      "worklet";
+      airborne.set(withTiming(1, { duration: 120, easing: EASE_OUT, reduceMotion: NEVER }));
+      let ender = true;
+      for (const [name, segments] of tracks) {
+        const steps = segments.map((segment, index) => {
+          const last = ender && index === segments.length - 1;
+          return withTiming(segment.to, { duration: segment.ms, easing: EASES[segment.ease], reduceMotion: NEVER }, last ? (finished) => {
+            "worklet";
+            if (finished) scheduleOnRN(endScene, token);
+          } : undefined);
+        });
+        ender = false;
+        v[name].set(steps.length === 1 ? steps[0] : withSequence(...steps));
+      }
+    });
     // The UI thread's callback ends the scene; this covers a lost callback.
     timers.current.fallback = setTimeout(() => endScene(token), scene.total + 500);
   }, [dispatch, endScene, home]); // eslint-disable-line react-hooks/exhaustive-deps
