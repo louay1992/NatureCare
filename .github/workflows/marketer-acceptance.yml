@@ -3,10 +3,39 @@ name: Marketer acceptance (isolated server and Android)
 # (Supabase CLI: PostgreSQL with every migration, Supabase Auth, PostgREST and the Edge Functions), then the
 # marketer acceptance APK on an Android 15 emulator against that server. Synthetic data only; production is never
 # contacted. The acceptance APK is a separate, labelled build (it allows plain HTTP to the emulator host only).
+# Split checks (owner's decision, 6 December 2026): the APK is built once (apk), the HTTP journey runs on its own (http),
+# and the device parts (acceptance: account, prepared, diagnostics) each start their own server and emulator and install
+# that APK, so «Re-run failed jobs» repeats only the part that failed, without the nine-minute build. The local stack's
+# publishable key is the Supabase CLI's fixed default for its pinned version; each device part checks that its server
+# hands out the key the APK was built with.
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['apps/marketer/**', 'supabase/**', 'tests/acceptance/**', '.github/workflows/marketer-acceptance.yml', '!**/*.md', 'packages/naturecare-ui/**']
+    # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
+    # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
+    paths:
+      - 'apps/marketer/**'
+      - 'supabase/**'
+      - 'tests/acceptance/**'
+      - '.github/workflows/marketer-acceptance.yml'
+      - '!**/*.md'
+      - 'packages/naturecare-ui/**'
+      - 'config/shared-preview.public.json'
+      - 'scripts/shared-preview-config.cjs'
+      - 'supabase/functions/_shared/diagnostics-core.js'
+      - 'tests/database-fixture.cjs'
+      - 'tests/goals-fixture.cjs'
+      - 'diagnostics-core.*'
+      - 'packages/diagnostics-native/**'
+      - '.github/workflows/marketer-apk.yml'
+      - '.github/workflows/marketer-preview.yml'
+      - 'apps/captain/app.config.js'
+      - 'apps/captain/preview-project.json'
+      - 'apps/captain/plugins/**'
+      - 'apps/captain/assets/**'
+      - 'index.html'
+      - 'console-assets/marketer-icon-*.png'
+      - 'app-config.js'
   # Nightly on main: keeps this journey's Gradle cache warm for every pull request (GitHub drops a cache unused
   # for 7 days) and checks main itself. Not after each merge: a running check holds back the OTA publish (HTTP 409).
   schedule:
@@ -18,14 +47,16 @@ concurrency:
   group: marketer-acceptance-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  # A push that changes only documentation since this journey last passed on the pull request does not run it again
-  # (owner's decision, 4 December 2026; scripts/ci/android-gate.cjs). The skipped job counts as passed.
+  # A push that changes none of the files this check reads (its paths filter above, plus the CI files) since it last
+  # passed on the pull request does not run it again (owner's decisions, 4 and 6 December 2026; scripts/ci/check-gate.cjs).
+  # The skipped jobs count as passed.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
       actions: read
+      checks: read
     outputs:
       run: ${{ steps.gate.outputs.run }}
     steps:
@@ -33,17 +64,76 @@ jobs:
       - id: gate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/android-gate.cjs .github/workflows/marketer-acceptance.yml
-  acceptance:
+        run: node scripts/ci/check-gate.cjs .github/workflows/marketer-acceptance.yml
+  apk:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 45
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
       EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       SUPABASE_CLI: supabase@2.122.1
+      ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/marketer/package-lock.json
+      - run: npm ci
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;27.1.12297006 cmake;3.22.1'
+          log-accepted-android-sdk-licenses: 'false'
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+        with:
+          cache-read-only: false
+      - name: Build the acceptance APK (talks to the runner's server through the emulator host)
+        working-directory: apps/marketer
+        env:
+          EXPO_PUBLIC_ACCEPTANCE_LOCAL: '1'
+          EXPO_PUBLIC_SUPABASE_URL: http://10.0.2.2:54321
+          NODE_ENV: production
+        run: |
+          set -euo pipefail
+          export EXPO_PUBLIC_SUPABASE_KEY="$ACCEPTANCE_PUBLISHABLE_KEY"
+          npm ci
+          npx --no-install expo prebuild --platform android --no-install
+          # Dependencies come from the Gradle cache and the Maven Central mirror. Only a failed build is retried with
+          # --refresh-dependencies, for a stale "not found" kept in the cache (the Foojay case in
+          # docs/preview-delivery-recovery.ar.md); refreshing on every run is what Maven Central throttled (HTTP 429).
+          (cd android && { ./gradlew --init-script ../../../scripts/ci-maven-mirror.gradle :app:assembleRelease --stacktrace --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64 || ./gradlew --init-script ../../../scripts/ci-maven-mirror.gradle :app:assembleRelease --refresh-dependencies --stacktrace --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64; })
+          mkdir -p ../../acceptance-apk
+          cp android/app/build/outputs/apk/release/app-release.apk ../../acceptance-apk/NatureCare-Marketer-acceptance.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging ../../acceptance-apk/NatureCare-Marketer-acceptance.apk | head -3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: marketer-acceptance-apk
+          path: acceptance-apk/NatureCare-Marketer-acceptance.apk
+          retention-days: 3
+          if-no-files-found: error
+  http:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      SUPABASE_CLI: supabase@2.122.1
+      ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -69,6 +159,10 @@ jobs:
           npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
           npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/stack.env"
           . "$RUNNER_TEMP/stack.env"
+          if [[ "$PUBLISHABLE_KEY" != "$ACCEPTANCE_PUBLISHABLE_KEY" ]]; then
+            echo "::error::The local server's publishable key differs from the one the acceptance APK is built with; update ACCEPTANCE_PUBLISHABLE_KEY in this workflow."
+            exit 1
+          fi
           {
             echo "API_URL=$API_URL"
             echo "PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
@@ -80,41 +174,62 @@ jobs:
         run: python3 -m unittest discover -s tests/acceptance -p 'keyboard_geometry_test.py'
       - name: Shared journey over HTTP (registration, approval, order, console, captain, stock, collection, recovery)
         run: node tests/acceptance/journey.mjs acceptance-report
+      - name: Summary
+        if: always()
+        run: cat acceptance-report/journey.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: marketer-acceptance-http
+          path: acceptance-report/
+          retention-days: 14
+  acceptance:
+    needs: [changes, apk]
+    if: needs.changes.outputs.run == 'true'
+    name: acceptance (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # account: the new account from install to the password sign-in; prepared: the prepared marketer's rewards store,
+        # pricing and pickup; diagnostics: an actual native crash reaches the dashboard after restart.
+        part: [account, prepared, diagnostics]
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      SUPABASE_CLI: supabase@2.122.1
+      ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/marketer/package-lock.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: marketer-acceptance-apk
+          path: acceptance-report
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;27.1.12297006 cmake;3.22.1'
+          packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
-      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
-        with:
-          cache-read-only: false
-      - name: Build the acceptance APK (talks to the runner's server through the emulator host)
-        working-directory: apps/marketer
-        env:
-          EXPO_PUBLIC_ACCEPTANCE_LOCAL: '1'
-          EXPO_PUBLIC_SUPABASE_URL: http://10.0.2.2:54321
-          NODE_ENV: production
-        run: |
-          set -euo pipefail
-          export EXPO_PUBLIC_SUPABASE_KEY="$PUBLISHABLE_KEY"
-          npm ci
-          npx --no-install expo prebuild --platform android --no-install
-          # Dependencies come from the Gradle cache and the Maven Central mirror. Only a failed build is retried with
-          # --refresh-dependencies, for a stale "not found" kept in the cache (the Foojay case in
-          # docs/preview-delivery-recovery.ar.md); refreshing on every run is what Maven Central throttled (HTTP 429).
-          (cd android && { ./gradlew --init-script ../../../scripts/ci-maven-mirror.gradle :app:assembleRelease --stacktrace --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64 || ./gradlew --init-script ../../../scripts/ci-maven-mirror.gradle :app:assembleRelease --refresh-dependencies --stacktrace --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64; })
-          mkdir -p ../../acceptance-report
-          cp android/app/build/outputs/apk/release/app-release.apk ../../acceptance-report/NatureCare-Marketer-acceptance.apk
-          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging ../../acceptance-report/NatureCare-Marketer-acceptance.apk | head -3
+      # The emulator boots while the server starts; the boot is awaited after the server is up.
       - name: Start Android 15 emulator
         run: |
           set -euo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           sudo apt-get install -y postgresql-client >/dev/null
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           manager="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$manager/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' >/dev/null
@@ -122,21 +237,80 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$manager/avdmanager" create avd --name acceptance --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd acceptance -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+      - name: Start the isolated server from this repository
+        run: |
+          set -euo pipefail
+          # Inert sender configuration for binding tests only. It cannot sign a
+          # Google request; no production secret or real FCM delivery is used.
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const account = {project_id:'acceptance-isolated',client_email:'acceptance@example.test',private_key:'-----BEGIN PRIVATE KEY-----\nNOT-A-VALID-KEY\n-----END PRIVATE KEY-----'};
+          fs.writeFileSync('supabase/functions/.env','FCM_PROJECT_ID=acceptance-isolated\nFCM_SERVICE_ACCOUNT_JSON='+JSON.stringify(account)+'\n');
+          NODE
+          printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
+          npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
+          npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/stack.env"
+          . "$RUNNER_TEMP/stack.env"
+          if [[ "$PUBLISHABLE_KEY" != "$ACCEPTANCE_PUBLISHABLE_KEY" ]]; then
+            echo "::error::The local server's publishable key differs from the one the acceptance APK is built with; update ACCEPTANCE_PUBLISHABLE_KEY in this workflow."
+            exit 1
+          fi
+          {
+            echo "API_URL=$API_URL"
+            echo "PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
+            echo "SERVICE_KEY=$SERVICE_ROLE_KEY"
+            echo "DB_URL=$DB_URL"
+          } >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Wait for the emulator to boot
+        run: |
+          set -euo pipefail
           timeout 180 adb wait-for-device
           for attempt in $(seq 1 100); do [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break; sleep 4; done
           adb shell getprop ro.build.version.release
       - name: Actual native crash automatically reaches the dashboard after restart
+        if: matrix.part == 'diagnostics'
         run: python3 tests/acceptance/android_diagnostics.py acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/diagnostics
-      - name: Device journey on the emulator
-        run: python3 tests/acceptance/android_journey.py acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/device-fixture.json acceptance-report/device
+      # The HTTP journey prepares the accounts, the team code and the prepared orders the device journey reads (11 s).
+      - name: Prepare the device fixture through the HTTP journey
+        if: matrix.part != 'diagnostics'
+        run: node tests/acceptance/journey.mjs acceptance-report
+      - name: Device journey on the emulator (${{ matrix.part }})
+        if: matrix.part != 'diagnostics'
+        env:
+          JOURNEY_PART: ${{ matrix.part }}
+        run: |
+          # The runner's memory every 10 s beside the journey, so an emulator that goes offline mid-journey shows whether
+          # memory ran out (kept with the report).
+          ( while sleep 10; do
+              printf '%s ' "$(date -u +%H:%M:%S)"
+              free -m | awk '/Mem:/ {printf "used_mb=%s available_mb=%s ", $3, $7}'
+              ps -eo rss=,comm= | awk '$2 ~ /qemu/ {s += $1} END {printf "emulator_rss_mb=%d\n", s / 1024}'
+            done ) > "$RUNNER_TEMP/host-memory.log" 2>&1 &
+          # The device beside it: frames the app has drawn, its graphics memory and the graphic buffers allocated system
+          # wide, every 10 s; and the device log as it streams, so the moments before the emulator goes offline are kept.
+          ( while sleep 10; do
+              printf '%s ' "$(date -u +%H:%M:%S)"
+              timeout 8 adb shell "dumpsys gfxinfo net.naturecare.marketer | grep -m1 'Total frames rendered'; dumpsys meminfo net.naturecare.marketer | grep -m1 -E '^ +Graphics:'; dumpsys SurfaceFlinger | grep -m1 'Total allocated'" 2>&1 | tr -s ' \r\n' ' '
+              echo
+            done ) > "$RUNNER_TEMP/device-graphics.log" 2>&1 &
+          adb logcat -v threadtime > "$RUNNER_TEMP/logcat-stream.txt" 2>&1 &
+          python3 tests/acceptance/android_journey.py acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/device-fixture.json acceptance-report/device
       - name: Summary
         if: always()
         run: |
           set -o pipefail
-          cat acceptance-report/journey.md >> "$GITHUB_STEP_SUMMARY" || true
           cat acceptance-report/device/report.md >> "$GITHUB_STEP_SUMMARY" || true
           cat acceptance-report/diagnostics/report.md >> "$GITHUB_STEP_SUMMARY" || true
           mkdir -p acceptance-report/device
+          rm -f acceptance-report/NatureCare-Marketer-acceptance.apk
+          # The emulator's own log, so a journey cut short by the emulator going offline shows why.
+          tail -n 400 "$RUNNER_TEMP/emulator.log" > acceptance-report/device/emulator-log.txt 2>/dev/null || true
+          { cat "$RUNNER_TEMP/host-memory.log"; echo; sudo dmesg 2>/dev/null | grep -iE 'out of memory|killed process|segfault|general protection|traps:' | tail -8; } \
+            > acceptance-report/device/host-memory.txt 2>&1 || true
+          cp "$RUNNER_TEMP/device-graphics.log" acceptance-report/device/device-graphics.txt 2>/dev/null || true
+          tail -n 4000 "$RUNNER_TEMP/logcat-stream.txt" 2>/dev/null | python3 tests/acceptance/android_diagnostics.py --redact-logcat \
+            > acceptance-report/device/logcat-stream-tail.txt 2>/dev/null || true
           adb_state="$(timeout --kill-after=2s 5s adb get-state 2>/dev/null || true)"
           if [[ "$adb_state" == device ]]; then
             if ! timeout --kill-after=2s 15s adb logcat -d -v threadtime AndroidRuntime:E ActivityManager:I ActivityTaskManager:I Sentry:E '*:S' 2>/dev/null | python3 tests/acceptance/android_diagnostics.py --redact-logcat > acceptance-report/device/logcat.txt; then
@@ -150,6 +324,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: marketer-acceptance
+          name: marketer-acceptance-${{ matrix.part }}
           path: acceptance-report/
           retention-days: 14

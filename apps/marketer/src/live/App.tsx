@@ -27,6 +27,7 @@ import { AdsEntry } from "./ads/Presentation";
 import { AdsRoot } from "./ads/AdsRoot";
 import { adsMetaHandoff } from "./ads/metaHandoff";
 import { vault } from "./vault";
+import { readStorefrontOptions, type InvestLayout, type StorefrontOptions } from "./storefront/preferences";
 import { color, space } from "../design/tokens";
 import { defaultAppearance, readAppearance, type AppearanceOptions } from "../design/appearance";
 import { CatalogSkeleton } from "./storefront/CatalogSkeleton";
@@ -490,10 +491,27 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
   // The same rules as a marketer's shell: her «hide amounts» setting applies here too, the wallet lock hides the
   // figure on the entry, and under that lock the section closes when the app goes to the background.
   const [hideAmounts, setHideAmounts] = useState(false);
+  // Her «طريقة عرض الاستثمار» is kept with the same preferences, so the section opens on the view she chose last.
+  const [investLayout, setInvestLayout] = useState<InvestLayout | null>(null);
   useEffect(() => {
     let current = true;
-    void vault.get<{ hideAmounts?: boolean }>("prefs." + owner).then((prefs) => { if (current) setHideAmounts(!!prefs?.hideAmounts); }).catch(() => {});
+    void vault.get<{ hideAmounts?: boolean; storefront?: Partial<StorefrontOptions> }>("prefs." + owner).then((prefs) => {
+      if (!current) return;
+      setHideAmounts(!!prefs?.hideAmounts);
+      setInvestLayout(readStorefrontOptions(prefs?.storefront).investLayout);
+    }).catch(() => { if (current) setInvestLayout("cards"); });
     return () => { current = false; };
+  }, [owner]);
+  // One write after the other (each reads, decrypts and encrypts her preferences): two quick changes never land in the
+  // wrong order, so the view she chose last is the one kept.
+  const layoutWrites = useRef<Promise<void>>(Promise.resolve());
+  const saveInvestLayout = useCallback((next: InvestLayout) => {
+    setInvestLayout(next);
+    const key = "prefs." + owner;
+    layoutWrites.current = layoutWrites.current
+      .then(() => vault.get<{ storefront?: Partial<StorefrontOptions> } & Record<string, unknown>>(key))
+      .then((saved) => vault.set(key, { ...saved, storefront: { ...saved?.storefront, investLayout: next } }))
+      .catch(() => {});
   }, [owner]);
   useEffect(() => {
     if (!walletLock) return;
@@ -526,7 +544,8 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
       preserveMetaOnBackground={preserveMetaOnBackground}
       registerBack={registerAdsBack} onChanged={onAdsChanged} />
   </View>;
-  if (investing) return <InvestRoot owner={owner} initial={{ k: "hub" }} hidden={hideAmounts} requireVerification={requireVerification} onExit={leaveInvest} />;
+  if (investing) return <InvestRoot owner={owner} initial={{ k: "hub" }} hidden={hideAmounts} requireVerification={requireVerification} onExit={leaveInvest}
+    layout={investLayout} onLayout={saveInvestLayout} />;
   const shop = access.open === undefined ? <BrandLoading />
     : access.open ? <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />
       : (

@@ -18,7 +18,10 @@ import { radius, shadow, space, touch } from "../../design/tokens";
 import { rtlRow } from "./controls";
 import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import type { Reward } from "../programme";
-import { maskMoney, offerBadge, offerBadges, rewardLabel, stockLine, type OfferBadge } from "./club";
+import { maskMoney, offerBadge, offerBadges, rewardLabel, type OfferBadge } from "./club";
+import { offerStanding } from "../plus/rewardGallery";
+import { GallerySkeleton } from "../gallery/GalleryParts";
+import type { RewardsLayout } from "./preferences";
 import { programmeTime, recordAmountLabel, recordTone, type PointsDay, type PointsRecord } from "./pointsHistory";
 
 export const tabular = { fontVariant: ["tabular-nums" as const] };
@@ -154,12 +157,8 @@ export function RewardTag({ badge }: { badge: OfferBadge }) {
 export const rewardCategory = (r: Reward) =>
   r.category === "sales" ? "أدوات تساعدكِ على البيع" : r.kind === "cash" ? "رصيد مالي" : r.kind === "product" ? "منتج NatureCare" : "هدية أو خدمة";
 
-/** Where she stands with this offer, in one honest line. */
-export function rewardStanding(r: Reward, available: number) {
-  if (r.quantity <= 0) return { text: "بانتظار عودة التوفر", tone: "warning" as const };
-  if (r.points <= available) return { text: "برصيدك الآن", tone: "success" as const };
-  return { text: `ينقصكِ ${pointsCount(r.points - available)}`, tone: "soft" as const };
-}
+/** Where she stands with this offer, in one honest line (shared with the cards gallery: plus/rewardGallery.ts). */
+export { rewardStanding } from "../plus/rewardGallery";
 
 type OfferProps = { reward: Reward; available: number; favourite: boolean; club: boolean; busy: boolean;
   /** Amounts hidden (or the wallet locked): a cash reward is named «رصيد للمحفظة», any amount in a name is masked. */
@@ -186,8 +185,7 @@ export const OfferCard = memo(function OfferCard({ reward: r, available, favouri
   const badge = offerBadge(r);
   const soldOut = r.quantity <= 0;
   const featured = badge === "featured" && !soldOut;
-  const standing = soldOut ? { text: "نفدت الكمية", tone: "warning" as const }
-    : badge === "limited" ? { text: stockLine(r.quantity), tone: "warning" as const } : rewardStanding(r, available);
+  const standing = offerStanding(r, available);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${rewardLabel(r.name, r.kind, hidden)}، ${pointsCount(r.points)}، ${standing.text}`} accessibilityHint="يفتح تفاصيل المكافأة"
       onPress={() => onReview(r)}>
@@ -203,7 +201,8 @@ export const OfferCard = memo(function OfferCard({ reward: r, available, favouri
             <Txt kind="caption" tone="soft" numberOfLines={2} style={tabular}>
               <Txt kind="caption" tone={soldOut ? "soft" : "brand"} style={{ fontFamily: "ArabicBold" }}>{keepUnit(pointsCount(r.points))}</Txt>
               {"  ·  "}
-              <Txt kind="caption" tone={standing.tone}>{keepUnit(standing.text)}</Txt>
+              {/* One unbroken phrase («ينقصكِ 1,700 نقطة»): on a narrow row it moves under the cost whole, never split. */}
+              <Txt kind="caption" tone={standing.tone}>{standing.text.replace(/ /g, "\u00A0")}</Txt>
             </Txt>
           </View>
           {club && (
@@ -222,7 +221,9 @@ export const OfferCard = memo(function OfferCard({ reward: r, available, favouri
 
 /** «مكافآتي» in NatureCare Plus while it loads, shaped like what arrives: the points card, the section row, the filters
  * and the first rewards. */
-export function ClubSkeleton() {
+/** «مكافآتي» while it loads. The rewards in the shape of the view she chose: the moving gallery (the default, and while
+ * her choice is still read) or the rows, so the store never jumps from rows to the tall gallery when it arrives. */
+export function ClubSkeleton({ layout = "cards" }: { layout?: RewardsLayout }) {
   const theme = useUITheme();
   const corners = useCorners();
   const offer = (key: number) => (
@@ -241,9 +242,10 @@ export function ClubSkeleton() {
       <View style={{ backgroundColor: theme.surface, borderRadius: corners.lg, borderWidth: 1, borderColor: theme.line, padding: space.lg, gap: space.md }}>
         <View style={{ ...rtlRow, gap: space.sm }}>
           <SkeletonBlock width={44} height={44} radius={corners.md} />
+          {/* Widths relative to the column: at 320 px it is narrower than the bars, which then ran under the pill. */}
           <View style={{ flex: 1, gap: 6, alignItems: "flex-end" }}>
-            <SkeletonBlock width={90} height={12} />
-            <SkeletonBlock width={110} height={30} radius={radius.sm} />
+            <SkeletonBlock width="65%" height={12} />
+            <SkeletonBlock width="80%" height={30} radius={radius.sm} />
           </View>
           <SkeletonBlock width={112} height={40} radius={999} />
         </View>
@@ -260,7 +262,7 @@ export function ClubSkeleton() {
         <SkeletonBlock width={96} height={40} radius={999} />
         <SkeletonBlock width={84} height={40} radius={999} />
       </View>
-      {[0, 1, 2].map(offer)}
+      {layout === "list" ? [0, 1, 2].map(offer) : <GallerySkeleton testID="rewards-skeleton" bleed={space.lg} embedded />}
     </View>
   );
 }

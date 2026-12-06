@@ -2,25 +2,51 @@ name: Captain transfers on Android
 on:
   pull_request:
     branches: [main]
-    paths: ['apps/captain/**', 'supabase/migrations/**', 'tests/captain-transfer-android.py', '.github/workflows/captain-transfer-acceptance.yml', 'packages/naturecare-ui/**']
+    # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
+    # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
+    paths:
+      - 'apps/captain/**'
+      - 'supabase/migrations/**'
+      - 'tests/captain-transfer-android.py'
+      - '.github/workflows/captain-transfer-acceptance.yml'
+      - 'packages/naturecare-ui/**'
+      - 'config/shared-preview.public.json'
+      - 'scripts/shared-preview-config.cjs'
+      - 'supabase/functions/_shared/diagnostics-core.js'
+      - 'tests/database-fixture.cjs'
+      - 'tests/goals-fixture.cjs'
+      - 'diagnostics-core.*'
+      - 'packages/diagnostics-native/**'
+      - 'supabase/config.toml'
+      - 'tests/acceptance/android_diagnostics.py'
+      - 'index.html'
+      - 'console-assets/captain-icon-*.png'
+      - 'app-config.js'
+      - 'apps/marketer/app.json'
   # Nightly on main: keeps this journey's Gradle cache warm for every pull request (GitHub drops a cache unused
   # for 7 days) and checks main itself. Not after each merge: a running check holds back the OTA publish (HTTP 409).
   schedule:
     - cron: '41 1 * * *'
 permissions:
   contents: read
+# Split checks (owner's decision, 6 December 2026): the APK is built once (apk) and the device job (android) starts its own
+# server and emulator and installs it, so «Re-run failed jobs» repeats the device part without the eight-minute build.
+# The local stack's publishable key is the Supabase CLI's fixed default for its pinned version; the device job checks
+# that its server hands out the key the APK was built with.
 concurrency:
   group: captain-transfer-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  # A push that changes only documentation since this journey last passed on the pull request does not run it again
-  # (owner's decision, 4 December 2026; scripts/ci/android-gate.cjs). The skipped job counts as passed.
+  # A push that changes none of the files this check reads (its paths filter above, plus the CI files) since it last
+  # passed on the pull request does not run it again (owner's decisions, 4 and 6 December 2026; scripts/ci/check-gate.cjs).
+  # The skipped jobs count as passed.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
       actions: read
+      checks: read
     outputs:
       run: ${{ steps.gate.outputs.run }}
     steps:
@@ -28,17 +54,18 @@ jobs:
       - id: gate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/android-gate.cjs .github/workflows/captain-transfer-acceptance.yml
-  android:
+        run: node scripts/ci/check-gate.cjs .github/workflows/captain-transfer-acceptance.yml
+  apk:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 45
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
       EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       SUPABASE_CLI: supabase@2.122.1
+      ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,24 +86,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
-      - name: Start a disposable Supabase stack from the same source
-        run: |
-          set -euo pipefail
-          printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
-          npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
-          npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/captain-stack.env"
-          . "$RUNNER_TEMP/captain-stack.env"
-          {
-            echo "API_URL=$API_URL"
-            echo "PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
-            echo "SERVICE_KEY=$SERVICE_ROLE_KEY"
-            echo "DB_URL=$DB_URL"
-          } >> "$GITHUB_ENV"
-          sudo apt-get install -y postgresql-client >/dev/null
       - name: Build a separate x86_64 acceptance APK
         working-directory: apps/captain
         env:
           CAPTAIN_PREVIEW: '1'
+          PUBLISHABLE_KEY: ${{ env.ACCEPTANCE_PUBLISHABLE_KEY }}
           EXPO_PUBLIC_ACCEPTANCE_LOCAL: '1'
         run: |
           set -euo pipefail
@@ -106,8 +120,8 @@ jobs:
           PY
           (cd android && ./gradlew --init-script ../../../scripts/ci-maven-mirror.gradle :app:assembleRelease --no-daemon --build-cache --max-workers=2 -PreactNativeArchitectures=x86_64)
           mkdir -p ../../captain-android-report
-          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk" > ../../captain-android-report/badging.txt
+          cp android/app/build/outputs/apk/release/app-release.apk ../../captain-android-report/NatureCare-Captain-acceptance.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging ../../captain-android-report/NatureCare-Captain-acceptance.apk > ../../captain-android-report/badging.txt
           node - <<'JS'
           const fs = require('node:fs');
           const config = require('./app.config.js').expo;
@@ -118,7 +132,45 @@ jobs:
           }
           console.log(expected);
           JS
-      - name: Start Android 15
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captain-transfer-apk
+          path: |
+            captain-android-report/NatureCare-Captain-acceptance.apk
+            captain-android-report/badging.txt
+          retention-days: 3
+          if-no-files-found: error
+  android:
+    needs: [changes, apk]
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      SUPABASE_CLI: supabase@2.122.1
+      ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: captain-transfer-apk
+          path: captain-android-report
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Start Android 15 (it boots while the server starts)
         run: |
           set -euo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
@@ -130,6 +182,27 @@ jobs:
           "$manager/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' >/dev/null
           echo no | "$manager/avdmanager" create avd --name captain-transfer --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd captain-transfer -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/captain-emulator.log" 2>&1 &
+      - name: Start a disposable Supabase stack from the same source
+        run: |
+          set -euo pipefail
+          printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
+          npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
+          npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/captain-stack.env"
+          . "$RUNNER_TEMP/captain-stack.env"
+          if [[ "$PUBLISHABLE_KEY" != "$ACCEPTANCE_PUBLISHABLE_KEY" ]]; then
+            echo "::error::The local server's publishable key differs from the one the acceptance APK is built with; update ACCEPTANCE_PUBLISHABLE_KEY in this workflow."
+            exit 1
+          fi
+          {
+            echo "API_URL=$API_URL"
+            echo "PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
+            echo "SERVICE_KEY=$SERVICE_ROLE_KEY"
+            echo "DB_URL=$DB_URL"
+          } >> "$GITHUB_ENV"
+          sudo apt-get install -y postgresql-client >/dev/null
+      - name: Wait for Android 15 to boot
+        run: |
+          set -euo pipefail
           timeout 180 adb wait-for-device
           for attempt in $(seq 1 80); do
             if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then break; fi
@@ -142,13 +215,14 @@ jobs:
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
       - name: Confirm two receipts and the resulting stock on the device
-        run: python3 tests/captain-transfer-android.py "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk" captain-android-report
+        run: python3 tests/captain-transfer-android.py captain-android-report/NatureCare-Captain-acceptance.apk captain-android-report
       - name: Actual captain crash automatically reaches the dashboard after restart
-        run: python3 tests/acceptance/android_diagnostics.py "$RUNNER_TEMP/NatureCare-Captain-acceptance.apk" captain-android-report/diagnostics captain
+        run: python3 tests/acceptance/android_diagnostics.py captain-android-report/NatureCare-Captain-acceptance.apk captain-android-report/diagnostics captain
       - name: Collect device evidence
         if: always()
         run: |
           mkdir -p captain-android-report
+          rm -f captain-android-report/NatureCare-Captain-acceptance.apk
           cat captain-android-report/report.md >> "$GITHUB_STEP_SUMMARY" || true
           cat captain-android-report/diagnostics/report.md >> "$GITHUB_STEP_SUMMARY" || true
           timeout 15 adb logcat -d -s AndroidRuntime ReactNativeJS > captain-android-report/logcat.txt 2>/dev/null || true

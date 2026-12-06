@@ -102,6 +102,7 @@ export { PromoBanner } from "./PromoBanner";
 export { DuplicateMark } from "./DuplicateMark";
 export { duplicateNumbers, duplicateShort, duplicateSentence, duplicateSpoken, isTrustedCustomer, TRUSTED_CUSTOMER, TRUSTED_CUSTOMER_HINT } from "./duplicate";
 export { TrustedMark } from "./TrustedMark";
+export { GradientFill } from "./GradientFill";
 export { FilterChips } from "./FilterChips";
 export type { FilterChipItem } from "./FilterChips";
 export { CountBadge } from "./CountBadge";

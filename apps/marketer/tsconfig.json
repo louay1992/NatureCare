@@ -14,6 +14,15 @@
       "@naturecare/ui/src/ambience": [
         "../../packages/naturecare-ui/src/ambience/index"
       ],
+      "@naturecare/ui/src/*": [
+        "../../packages/naturecare-ui/src/*"
+      ],
+      "react-native-reanimated": [
+        "./node_modules/react-native-reanimated/lib/typescript/index.d.ts"
+      ],
+      "react-native-worklets": [
+        "./node_modules/react-native-worklets/lib/typescript/index.d.ts"
+      ],
       "react": [
         "./node_modules/@types/react"
       ],

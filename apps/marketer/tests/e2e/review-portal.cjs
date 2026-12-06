@@ -189,6 +189,20 @@ async function runPortalReview({ page, shot, out }) {
   assert.ok(Math.abs(rest.x - start.x) <= 2 && Math.abs(rest.y - start.y) <= 2, `back at its place after the scene (${Math.round(rest.x)},${Math.round(rest.y)} vs ${Math.round(start.x)},${Math.round(start.y)})`);
   await snap("02-home");
 
+  // 2a. A scene asked for while another plays takes over at once (a second tap in the preview's scene gallery, or a
+  //     scene asked for just as one starts on its own): the first stops and the second lifts the flower.
+  if (!reduced) {
+    await settled();
+    await page.evaluate(() => window.__ncPortalScene("greet.nod"));
+    await page.waitForTimeout(150);
+    await page.evaluate(() => window.__ncPortalScene("flip.somersault"));
+    await page.waitForTimeout(330);
+    const over = await centre();
+    assert.ok(over.y < start.y - 20, `the second scene took over (${Math.round(start.y - over.y)} dp up)`);
+    const back = await settled();
+    assert.ok(Math.abs(back.x - start.x) <= 2 && Math.abs(back.y - start.y) <= 2, "back at its place after the second scene");
+  }
+
   // 2b. Her hand comes first: in the middle of a somersault a touch stops it where it is and the flower stays under the
   //     pointer; let go without a drag, it returns to its kept place.
   if (!reduced) {

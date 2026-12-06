@@ -1,5 +1,5 @@
 // «الأجواء الموسمية» (seasonal ambience on the NatureCare Plus membership card): the fifteen scenes, their default
-// texts, and the decision the server makes (supabase/migrations/20261206150000_seasonal_ambience.sql,
+// texts, and the decision the server makes (supabase/migrations/20261206160000_seasonal_ambience.sql,
 // naturecare_private.ambience_decide), repeated here so the console can preview any instant and any draft without
 // saving. tests/seasonal-ambience.test.cjs compares both on the same states and instants; change them together.
 // The marketer app keeps its own copy of the texts (apps/marketer/src/live/plus/ambience/catalog.ts), checked against

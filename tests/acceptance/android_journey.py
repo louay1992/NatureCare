@@ -48,11 +48,17 @@ def login(email, password):
     return api("/auth/v1/token?grant_type=password", {"email": email, "password": password})["access_token"]
 
 
+last_dump_error = ""
+
+
 def dump():
+    global last_dump_error
     for _ in range(3):
         # A failed hierarchy dump must never reuse the previous screen.
         adb("shell", "rm -f /sdcard/ui.xml", check=False)
-        adb("shell", "uiautomator dump /sdcard/ui.xml", check=False)
+        said = adb("shell", "uiautomator dump /sdcard/ui.xml", check=False)
+        if "dumped to" not in (said or ""):
+            last_dump_error = (said or "").strip()[-200:]
         xml = adb("exec-out", "cat /sdcard/ui.xml", check=False)
         if xml.strip().startswith("<?xml"):
             return ET.fromstring(xml.encode())
@@ -82,6 +88,7 @@ def on_screen(n):
 
 def find(text, exact=False, timeout=25):
     end = time.time() + timeout
+    swipes = 0
     while time.time() < end:
         root = dump()
         dismiss_anr(root)
@@ -352,20 +359,48 @@ def save_native_state(name):
         f.write(redacted)
 
 
+def device_online():
+    # An emulator that went offline makes every adb call wait for it (two minutes each): ask once, briefly.
+    try:
+        return subprocess.run(["adb", "get-state"], capture_output=True, text=True, timeout=10).stdout.strip() == "device"
+    except subprocess.TimeoutExpired:
+        return False
+
+
+# The journey runs in two independent parts, each on its own emulator in CI (split checks, owner's decision,
+# 6 December 2026): JOURNEY_PART=account is the new account from install to the password sign-in, and
+# JOURNEY_PART=prepared is the prepared marketer's rewards store, pricing and pickup checks, which already start from a
+# clean session. Unset runs both, as before.
+PART = os.environ.get("JOURNEY_PART", "all")
+assert PART in ("all", "account", "prepared"), "JOURNEY_PART must be account, prepared or unset"
+PREPARED_STEPS = (
+    "sign in as the prepared marketer for the independent pricing and pickup checks",
+    "rewards store: cards by default, a slow drag stopped halfway and back, the settle, a reward opened and closed, filters, the list on the same reward",
+    "rewards store: the choice is kept after closing the app; «بطاقات» from the preferences opens the gallery; reduced motion",
+    "captain pricing request: approve on Android and open the revised order",
+    "Android pickup: select area, review net, and show the receipt after captain delivery",
+)
+
+
 def step(name):
     def wrap(fn):
+        if PART != "all" and (name in PREPARED_STEPS) != (PART == "prepared"):
+            return fn
         start = time.time()
         try:
             facts = fn() or {}
             results.append((True, name, facts, round(time.time() - start, 1)))
             print("✓", name, facts, flush=True)
         except Exception as e:  # keep going so one failure does not hide the rest of the report
-            shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
-            save_native_state("FAILED-" + re.sub(r"\W+", "-", name)[:40])
-            if all(r[0] for r in results):
-                save_js_log()
-            save_js_log("FAILED-" + re.sub(r"\W+", "-", name)[:40] + "-js")
-            results.append((False, name, {"error": repr(e)[:300], "traceback": traceback.format_exc()}, round(time.time() - start, 1)))
+            online = device_online()
+            if online:
+                shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
+                save_native_state("FAILED-" + re.sub(r"\W+", "-", name)[:40])
+                if all(r[0] for r in results):
+                    save_js_log()
+                save_js_log("FAILED-" + re.sub(r"\W+", "-", name)[:40] + "-js")
+            error = repr(e)[:300] + ("" if online else " (the emulator was offline after this step)")
+            results.append((False, name, {"error": error, "traceback": traceback.format_exc()}, round(time.time() - start, 1)))
             print("✗", name, repr(e), traceback.format_exc(), flush=True)
         return fn
     return wrap
@@ -740,9 +775,8 @@ def _():
     return {"password_login_with_installed_widget": True}
 
 
-@step("sign in as the prepared marketer for the independent pricing and pickup checks")
-def _():
-    # Start the financial checks from a clean local session even if registration or checkout failed.
+def sign_in_prepared():
+    # A clean local session even if registration or checkout failed.
     assert "Success" in sh("pm clear " + PKG)
     launch()
     find("تسجيل الدخول", timeout=30)
@@ -754,7 +788,234 @@ def _():
     action = next(n for n in nodes(dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and on_screen(n))
     adb("shell", "input tap %d %d" % center(action))
     find("منتجات بانتظار تسعيرك", timeout=60)
+
+
+@step("sign in as the prepared marketer for the independent pricing and pickup checks")
+def _():
+    sign_in_prepared()
     return {"prepared_account": True}
+
+
+def box(n):
+    return list(map(int, re.findall(r"\d+", n.get("bounds"))))
+
+
+waited = []
+
+
+def gallery_card(timeout=25):
+    # The card in the middle is the only one TalkBack reads: «الاسم، الكلفة، الحالة، الجائزة 2 من 6». uiautomator's dump
+    # also lists the edge cards hidden from TalkBack (it includes views not important for accessibility), so the middle
+    # one is told by its id, which only the middle card carries.
+    end = time.time() + timeout
+    swipes = 0
+    while time.time() < end:
+        root = dump()
+        dismiss_anr(root)
+        clipped = False
+        for n in nodes(root):
+            if n.get("resource-id") == "rewards-gallery-card":
+                if on_screen(n):
+                    return n
+                clipped = True
+        if not waited:
+            # What was on screen when the middle card was not, once per journey.
+            waited.append(True)
+            shot("21-waiting-for-gallery-card")
+        # At most two swipes: the emulator froze while the page kept being pulled past its end with the gallery on it.
+        if clipped and swipes < 2:
+            swipes += 1
+            adb("shell", "input swipe 95 1450 95 750 300", check=False)
+        time.sleep(0.5)
+    shown = sorted({n.get("resource-id") for n in nodes(root) if (n.get("resource-id") or "").startswith("rewards-")})
+    raise RuntimeError("no gallery card in the middle (on screen: %s; last dump error: %s)" % (shown or "nothing", last_dump_error or "none"))
+
+
+def card_label():
+    # The card's place in its label follows the settle's end (slower on the CI emulator): read until two reads agree.
+    last = None
+    for _ in range(8):
+        now = gallery_card().get("content-desc") or ""
+        if now == last:
+            return now
+        last = now
+        time.sleep(0.4)
+    return last
+
+
+def drag_at(n):
+    # A point on the visible part of the card (uiautomator reports the bounds clipped to the screen).
+    l, t, r, b = box(n)
+    return l, r, (t + b) // 2
+
+
+def slow_drag(fraction, pause=0.9):
+    """A finger that moves slowly to the right by `fraction` of the card, stops, comes back and lifts."""
+    l, r, y = drag_at(gallery_card())
+    w = r - l
+    x0 = l + w // 5
+    sh("input motionevent DOWN %d %d" % (x0, y))
+    for i in range(1, 13):
+        sh("input motionevent MOVE %d %d" % (x0 + int(w * fraction * i / 12), y))
+    time.sleep(pause)
+    shot("21b-rewards-drag-halfway")
+    for i in range(11, -1, -1):
+        sh("input motionevent MOVE %d %d" % (x0 + int(w * fraction * i / 12), y))
+    sh("input motionevent UP %d %d" % (x0, y))
+    time.sleep(0.8)
+
+
+def swipe_next():
+    # The next reward waits on the left in Arabic: a drag to the right brings it to the middle.
+    l, r, y = drag_at(gallery_card())
+    w = r - l
+    sh("input swipe %d %d %d %d 260" % (l + w // 6, y, r - w // 10, y))
+    time.sleep(0.9)
+
+
+def open_store():
+    tap("حسابي", exact=True)
+    scroll_to("NatureCare Plus")
+    tap("NatureCare Plus")
+    # The points the rewards steps seed earn her a new tier: Plus celebrates it once, over the screen, when it opens.
+    if visible("أزهر مستوى جديد", timeout=10):
+        shot("21-tier-celebration")
+        tap("متابعة", exact=True)
+        wait_gone("شاركي إنجازك")
+    find("NatureCare Plus", exact=True, timeout=30)
+    if not visible("المتجر", timeout=3):
+        tap("مكافآتي", exact=True)
+    tap("المتجر", exact=True)
+    # The view toggle, then in the cards view the page's end: the gallery is the store's last part, so there the whole
+    # card, its counter and «عرض المكافأة» under it are on screen, and «خطوتكِ الأقرب» (which says «عرض المكافأة» too)
+    # has gone above.
+    scroll_to("قائمة", tries=6)
+    if radio_checked("بطاقات"):
+        scroll_to_gallery_end()
+
+
+def scroll_to_gallery_end(tries=6):
+    last = None
+    for _ in range(tries):
+        now = box(gallery_card())
+        if now == last:
+            return
+        last = now
+        adb("shell", "input swipe 95 1450 95 600 300", check=False)
+        time.sleep(0.6)
+
+
+def radio_checked(text):
+    n = find(text, exact=True)
+    return n.get("checked") == "true"
+
+
+@step("rewards store: cards by default, a slow drag stopped halfway and back, the settle, a reward opened and closed, filters, the list on the same reward")
+def _():
+    member = psql("select id from public.marketer_memberships where auth_user_id='%s'" % fx["deviceUser"])
+    # The store of this journey: six offers in the owner's example (3,300 redeemable points against a 5,000-point reward).
+    psql("update public.marketer_rewards set active=false, archived_at=coalesce(archived_at, now()) where archived_at is null")
+    psql("insert into public.marketer_rewards(name,description,kind,points,cash,quantity,active,category,sort_order,badge) values "
+         "('العرض الاول','بطاقة هدايا من NatureCare','gift',5000,0,20,true,'gift',10,'new'),"
+         "('مجموعة العناية الفاخرة بزيت الأرغان والورد الدمشقي','هدية للعناية اليومية','gift',3000,0,12,true,'gift',20,'featured'),"
+         "('حقيبة عرض المنتجات','أداة بيع للمسوّقة','gift',3600,0,8,true,'sales',30,null),"
+         "('سيروم فيتامين سي','كمية محدودة','gift',4200,0,3,true,'gift',40,'limited'),"
+         "('رصيد للمحفظة','يضاف إلى محفظتكِ','cash',6000,100000,50,true,'cash',50,null),"
+         "('قناع الطين المغربي','بانتظار عودة التوفر','gift',900,0,0,true,'gift',60,null)")
+    order = psql("select id from public.orders where membership_id='%s' order by created_at limit 1" % member)
+    assert order, "the prepared marketer has an order to carry her points"
+    psql("update naturecare_private.marketer_point_lots set remaining=0 where member_id='%s'" % member)
+    psql("insert into naturecare_private.marketer_point_lots(order_id,member_id,earned,remaining,earned_at) values('%s','%s',3300,3300,now()) "
+         "on conflict(order_id) do update set member_id=excluded.member_id, earned=greatest(naturecare_private.marketer_point_lots.earned,3300), "
+         "remaining=3300, reversed_at=null, expires_at=null" % (order, member))
+    # The rewards steps come right after the prepared marketer signs in, before the pricing and pickup checks: in every
+    # run where they came last, the emulator's host renderer failed ("bad color buffer handle" with about the same
+    # handle each time) and the guest froze, as if buffers built up over the whole journey. Start from home, as she would.
+    adb("shell", "am force-stop " + PKG)
+    launch()
+    find_home()
+    if visible("تسعير إضافات طلب", timeout=2):
+        tap("إغلاق", exact=True)
+    # No screen recording in the gallery steps: the emulator's host renderer went offline mid-recording in six runs
+    # ("bad color buffer handle" last in its log, the runner's memory mostly free), each time while the page scrolled
+    # with the gallery on screen. The captures below are the evidence.
+    open_store()
+    first = card_label()
+    assert first.startswith("العرض الاول، 5,000 نقطة، ينقصكِ 1,700 نقطة"), first
+    assert first.endswith("الجائزة 1 من 6"), first
+    assert radio_checked("بطاقات"), "«بطاقات» is the default view"
+    shot("21a-rewards-cards-default")
+    slow_drag(0.45)
+    assert card_label().endswith("الجائزة 1 من 6"), "stopping halfway and turning back stays on the first reward"
+    swipe_next()
+    second = card_label()
+    assert second.startswith("مجموعة العناية الفاخرة") and second.endswith("الجائزة 2 من 6"), second
+    shot("21c-rewards-second")
+    tap("عرض المكافأة", exact=True)
+    find("مكافأتكِ", exact=True)
+    shot("21d-rewards-sheet")
+    tap("إغلاق", exact=True)
+    wait_gone("مكافأتكِ")
+    assert card_label().endswith("الجائزة 2 من 6"), "back from the details on the same reward"
+    tap("قريبة مني", exact=True)
+    find("4 جوائز", exact=True)
+    swipe_next()
+    swipe_next()
+    third = card_label()
+    assert third.startswith("سيروم فيتامين سي") and third.endswith("الجائزة 3 من 4"), third
+    shot("21e-rewards-near-third")
+    tap("قائمة", exact=True)
+    time.sleep(1.2)
+    row = find("سيروم فيتامين سي، 4,200 نقطة")
+    assert on_screen(row) and "الجائزة" not in (row.get("content-desc") or ""), "the list shows the same reward's row"
+    assert visible("4 جوائز"), "the filter is kept"
+    shot("21f-rewards-list-same-reward")
+    return {"first": first, "second": second, "near_third": third}
+
+
+@step("rewards store: the choice is kept after closing the app; «بطاقات» from the preferences opens the gallery; reduced motion")
+def _():
+    try:
+        adb("shell", "am force-stop " + PKG)
+        launch()
+        find_home()
+        open_store()
+        assert radio_checked("قائمة"), "«قائمة» is restored after reopening the app"
+        # «خطوتكِ الأقرب» says «عرض المكافأة» too: the gallery is told by its card.
+        assert not visible("، الجائزة ", timeout=2), "no gallery in the list view"
+        shot("22a-rewards-list-after-relaunch")
+        adb("shell", "input keyevent KEYCODE_BACK")
+        time.sleep(1)
+        tap("حسابي", exact=True)
+        scroll_to("تفضيلات العرض")
+        tap("تفضيلات العرض", exact=True)
+        scroll_to("طريقة عرض الجوائز")
+        assert radio_checked("قائمة"), "the store's choice shows in the preferences"
+        tap("بطاقات", exact=True)
+        time.sleep(0.8)
+        shot("22b-preferences-cards")
+        tap("مراجعة التغييرات", exact=True)
+        tap("اعتماد التفضيلات", exact=True)
+        wait_gone("اعتماد التفضيلات")
+        open_store()
+        assert card_label().endswith("الجائزة 1 من 6"), "the gallery, from its first reward"
+        shot("22c-rewards-cards-from-preferences")
+        # Reduced motion (Android's animation scales off): the cards only slide with the finger, flat.
+        for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+            sh("settings put global %s 0" % k)
+        adb("shell", "input keyevent KEYCODE_BACK")
+        time.sleep(1)
+        open_store()
+        slow_drag(0.45)
+        swipe_next()
+        assert card_label().endswith("الجائزة 2 من 6"), "reduced motion still moves to the next reward"
+        shot("22d-rewards-reduced-motion")
+    finally:
+        for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+            sh("settings put global %s 1" % k)
+        # The pricing and pickup checks after these steps start from a fresh sign-in, as they would without them.
+        sign_in_prepared()
+    return {"kept_after_relaunch": True, "cards_from_preferences": True, "reduced_motion": True}
 
 
 @step("captain pricing request: approve on Android and open the revised order")
@@ -864,12 +1125,13 @@ def _():
     return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25, "phone_keyboard": phone_keyboard, "amount_keyboard": amount_keyboard}
 
 
-ok = all(r[0] for r in results)
+ok = bool(results) and all(r[0] for r in results)  # a part that ran no step is a failure, not a pass
 with open(os.path.join(OUT, "report.md"), "w") as f:
-    f.write("## Android device journey (emulator, local acceptance stack)\n\n")
+    f.write("## Android device journey (emulator, local acceptance stack)%s\n\n" % ("" if PART == "all" else ", part: " + PART))
     for good, name, facts, secs in results:
         f.write("- %s %s (%ss) %s\n" % ("✅" if good else "❌", name, secs, json.dumps(facts, ensure_ascii=False)))
     f.write("\nNot covered on the emulator: TalkBack itself (the Google APIs image has no TalkBack); the journey drives the app "
             "through the same accessibility labels TalkBack reads.\n")
-adb("logcat", "-d", check=False)
+if device_online():
+    adb("logcat", "-d", check=False)
 sys.exit(0 if ok else 1)

@@ -32,7 +32,20 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
 - `PromoBanner`: the catalogue's wide banner: words and a small filled button on the right, the picture on the left over a
   warm accent gradient with a glow and three rays; one button that opens what it shows, settling in once.
 - Haptics: components call `onHaptic(kind)` (`HapticKind`); each app plays it through its own feedback layer.
-- Pure rules, tested in `apps/marketer/tests`: `meter.ts`, `drum.ts`, `slide.ts`, `color.ts` (`withAlpha`).
+- The moving gallery of cards (Reanimated, so imported from its own path, not the index):
+  `@naturecare/ui/src/CardGallery`.
+  - `CardGallery`: a centred card over the item's blurred backdrop, with the neighbours' edges in view. The drag
+    follows the finger, with a lean and a backdrop tied to its progress, then a 300 ms ease-out settle (200 ms with
+    reduced motion). RTL: the next card waits on the left.
+  - Only the middle card is read, with next/previous actions. A tap on a neighbour brings it forward, and the action
+    stays under the gallery.
+  - The app draws the card, the overlay, the backdrop and the footer. It is used by the rewards store,
+    «استثماري المختار» and «الفرص الجماعية».
+  - `ViewToggle` is the «بطاقات / قائمة» switch, with a sliding pill. `RevealRing` rings the row she lands on in the
+    list.
+  - The rules live in `gallery.ts` (position, flick target, card pose, window, counter, reveal) and are tested in
+    `apps/marketer/tests/reward-gallery.test.ts`.
+- Pure rules, tested in `apps/marketer/tests`: `meter.ts`, `drum.ts`, `slide.ts`, `color.ts` (`withAlpha`), `gallery.ts`.
 
 Apps import it as `@naturecare/ui`: `metro.config.js` maps the name and resolves its dependencies from the app, and
 `tsconfig.json` maps the types. Review every component in the captain gallery: `EXPO_PUBLIC_KIT_GALLERY=1`.
