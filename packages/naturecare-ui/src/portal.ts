@@ -440,7 +440,8 @@ export function sceneRoom(point: Point, bounds: Bounds, reserved: readonly Rect[
 
 // --------------------------------------------------------------------------------------------------------------- gesture
 
-export type PortalPhase = "rest" | "scene" | "pressed" | "armed" | "dragging" | "settling" | "opening" | "tossed";
+/** "caught": a touch stopped a throw and holds it (a drag needs the press slop, so a wobbling catch never moves her place). */
+export type PortalPhase = "rest" | "scene" | "pressed" | "armed" | "caught" | "dragging" | "settling" | "opening" | "tossed";
 export type PortalEvent =
   | { type: "sceneStart" } | { type: "sceneEnd" }
   | { type: "pressIn" } | { type: "longPress" } | { type: "move"; distance: number }
@@ -463,21 +464,22 @@ export function portalStep(phase: PortalPhase, event: PortalEvent): { phase: Por
     case "sceneStart": return phase === "rest" ? { phase: "scene", effects: [] } : stay;
     case "sceneEnd": return phase === "scene" ? { phase: "rest", effects: [] } : stay;
     case "pressIn":
-      if (phase === "tossed") return { phase: "armed", effects: ["catch", "lift"] };
+      if (phase === "tossed") return { phase: "caught", effects: ["catch", "lift"] };
       return phase === "rest" || phase === "scene" || phase === "settling" ? { phase: "pressed", effects: phase === "rest" ? [] : ["stopScene"] } : stay;
     case "longPress": return phase === "pressed" ? { phase: "armed", effects: ["lift"] } : stay;
     case "move":
       if (phase === "pressed" && event.distance > PORTAL_MOTION.slop) return { phase: "rest", effects: ["drop"] };
       if (phase === "armed" && event.distance > 2) return { phase: "dragging", effects: [] };
+      if (phase === "caught" && event.distance > PORTAL_MOTION.slop) return { phase: "dragging", effects: [] };
       return stay;
     case "release":
       if (phase === "pressed") return { phase: "opening", effects: ["open"] };
-      if (phase === "armed") return { phase: "rest", effects: ["drop"] };
+      if (phase === "armed" || phase === "caught") return { phase: "rest", effects: ["drop"] };
       if (phase === "dragging") return event.toss ? { phase: "tossed", effects: ["toss"] } : { phase: "settling", effects: ["commit"] };
       return stay;
     case "cancel":
       if (phase === "dragging") return { phase: "settling", effects: ["revert"] };
-      if (phase === "pressed" || phase === "armed") return { phase: "rest", effects: ["drop"] };
+      if (phase === "pressed" || phase === "armed" || phase === "caught") return { phase: "rest", effects: ["drop"] };
       return stay;
     case "settled": return phase === "settling" ? { phase: "rest", effects: [] } : stay;
     case "opened": return phase === "opening" ? { phase: "rest", effects: [] } : stay;

@@ -40,7 +40,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { Gift, X } from "lucide-react-native";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
-import { type Bounds, boundsOf, buildScene, clampPoint, CUE_STRIDE, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, FlowerShade, FlowerSide, flushRelief, followStep, groundOf, isLight, isThrow, NatureCareFlower, nearestFree, nextSeat, type Personality, pickScene, planToss, PlusWord, type PointerSample, pointOf, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, type PortalEffect, type PortalEvent, type PortalPhase, type PortalSpot, portalStep, type PortalVisibility, type Rect, releaseVelocity, type Relief, sampleRows, type SceneEase, sceneGap, type SceneId, sceneRoom, settleMs, type Size, spotOf, tiltOf, type TossPlan, type TossPoint, type TrackName, WORD_STRIDE, wordAnchor } from "@naturecare/ui";
+import { type Bounds, boundsOf, buildScene, clampPoint, CUE_STRIDE, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, FlowerShade, FlowerSide, flushRelief, followStep, isLight, isThrow, NatureCareFlower, nearestFree, nextSeat, type Personality, pickScene, planToss, PlusWord, type PointerSample, pointOf, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, type PortalEffect, type PortalEvent, type PortalPhase, type PortalSpot, portalStep, type PortalVisibility, type Rect, releaseVelocity, type Relief, sampleRows, type SceneEase, sceneGap, type SceneId, sceneRoom, settleMs, type Size, spotOf, tiltOf, type TossPlan, type TossPoint, type TrackName, WORD_STRIDE, wordAnchor } from "@naturecare/ui";
 import { Txt } from "../../../design/kit";
 import { usePalette } from "../../../design/Theme";
 import { EASE_IN_OUT, EASE_OUT } from "../../../design/motion";
@@ -85,7 +85,9 @@ const CATCH_UP = 48;
 const RECALL_MS = 360;
 /** The anger mark (the four strokes of a vein) and the daze stars, in dp. */
 const VEIN = 16;
-const STAR = 9;
+const STAR = 12;
+/** How strongly the red covers the leaves at the height of the anger (a little green still shows through its veins). */
+const FLUSH = 0.9;
 // The anger mark: four short strokes, each curving round the middle, as comics draw a throbbing vein.
 const VEIN_PATHS = ["M6 1.5Q6.4 5.6 1.5 6", "M10 1.5Q9.6 5.6 14.5 6", "M1.5 10Q5.6 10.4 6 14.5", "M14.5 10Q10.4 10.4 10 14.5"];
 // A small four-point star.
@@ -93,7 +95,7 @@ const STAR_PATH = "M4.5 0Q5.1 3.9 9 4.5Q5.1 5.1 4.5 9Q3.9 5.1 0 4.5Q3.9 3.9 4.5 
 /** The gallery's throws (preview builds and the web journeys), toward the side with more room. */
 const GALLERY_TOSS: Record<"soft" | "hard", TossPoint> = { soft: { x: 1300, y: -900 }, hard: { x: 3000, y: -1500 } };
 /** Nothing to play: the shape the word's frame callback reads before the first throw. */
-const NO_TOSS = { f: [] as number[], w: [] as number[], c: [] as number[], b: [] as number[], total: 0, floor: 0 };
+const NO_TOSS = { f: [] as number[], w: [] as number[], c: [] as number[], b: [] as number[], total: 0 };
 
 /** The touch's own time (ms) when the platform gives one, so a busy JS thread never squeezes her moves together. */
 function stampOf(e: GestureResponderEvent) {
@@ -220,6 +222,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   // read got to. `tossTurn` is the flower's own turn from throws: a whole number of leaves at rest, so it is the same
   // picture, and the next throw spins on from it.
   const tossOn = useSharedValue(0);
+  /** The number of the throw playing (its beats and its end name it, so a stopped throw sends nothing). */
+  const tossId = useSharedValue(0);
   const tossT0 = useSharedValue(-1);
   const tossRows = useSharedValue(NO_TOSS);
   const fRow = useSharedValue(0);
@@ -246,8 +250,10 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const wasMasked = useRef(masked);
   const sceneToken = useRef(0);
   const timers = useRef<{ scene?: ReturnType<typeof setTimeout>; long?: ReturnType<typeof setTimeout>; settle?: ReturnType<typeof setTimeout>; fallback?: ReturnType<typeof setTimeout>;
-    toss?: ReturnType<typeof setTimeout> }>({});
-  const grab = useRef({ id: "", x0: 0, y0: 0, bx: 0, by: 0, ox: 0, oy: 0, t: 0, lx: 0, ly: 0, speed: 0, hinted: false });
+    toss?: ReturnType<typeof setTimeout>; tossFade?: ReturnType<typeof setTimeout> }>({});
+  // px, py: where her drag last put the flower (NaN before it moves), kept here because a write from this thread reaches
+  // the UI thread a moment later, so reading the shared value back at the release may still give the move before.
+  const grab = useRef({ id: "", x0: 0, y0: 0, bx: 0, by: 0, ox: 0, oy: 0, t: 0, lx: 0, ly: 0, speed: 0, hinted: false, px: NaN, py: NaN });
   /** Her finger's last moves while she drags (for the release velocity), and the velocity of the release that throws. */
   const trail = useRef<PointerSample[]>([]);
   const fling = useRef<TossPoint>({ x: 0, y: 0 });
@@ -260,9 +266,15 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
 
   const home = useCallback(() => (boundsRef.current ? pointOf(live.current.spot, boundsRef.current) : null), []);
   // Called from the UI thread during a throw (stable, so the frame callback captures them once).
-  const onBeatNow = useCallback((strong: boolean) => live.current.onBeat(strong), []);
-  const tossDoneRef = useRef<() => void>(() => {});
-  const tossDone = useCallback(() => tossDoneRef.current(), []);
+  // Each throw has its own number: a beat or an end that arrives for a throw already caught or stopped (or once the mark
+  // is gone) is dropped.
+  const tossSeq = useRef(0);
+  const mounted = useRef(true);
+  const onBeatNow = useCallback((strong: boolean, id: number) => {
+    if (mounted.current && id === tossSeq.current && phase.current === "tossed") live.current.onBeat(strong);
+  }, []);
+  const tossDoneRef = useRef<(id: number) => void>(() => {});
+  const tossDone = useCallback((id: number) => tossDoneRef.current(id), []);
 
   // ------------------------------------------------------------------------------------------------- the word
   // Every frame while something moves: the word's place above the logo (swung a little by the logo's turn), then one
@@ -279,10 +291,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       const fo = [0, 0, 0, 0, 0];
       fRow.set(sampleRows(plan.f, FLOWER_STRIDE, t, fRow.get(), fo));
       bx.set(fo[0]); by.set(fo[1]); tossTurn.set(fo[2]); v.scaleX.set(fo[3]); v.scaleY.set(fo[4]);
-      v.gy.set(plan.floor - fo[1]);
-      const co = [0, 0, 0, 0];
+      const co = [0, 0, 0, 0, 0];
       cRow.set(sampleRows(plan.c, CUE_STRIDE, t, cRow.get(), co));
       v.arm.set(co[0]); anger.set(co[1]); daze.set(co[2]); vein.set(co[3]);
+      // Its shadow lies on the floor through the story and rises to the kept place with the last hop.
+      v.gy.set(co[4] - fo[1]);
       clock.set(t);
       const wo = [0, 0, 0, 0];
       wRow.set(sampleRows(plan.w, WORD_STRIDE, t, wRow.get(), wo));
@@ -290,9 +303,9 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       if (wo[3] > 0.5) { wx.set(wo[0]); wy.set(wo[1]); tilt.set(wo[2] - seat.get()); wvx.set(0); wvy.set(0); }
       // Its haptics on the frame they happen (impacts, stamps, the catch, the landings).
       let beat = bRow.get();
-      while (beat * 2 < plan.b.length && plan.b[beat * 2] <= t) { scheduleOnRN(onBeatNow, plan.b[beat * 2 + 1] === 1); beat++; }
+      while (beat * 2 < plan.b.length && plan.b[beat * 2] <= t) { scheduleOnRN(onBeatNow, plan.b[beat * 2 + 1] === 1, tossId.get()); beat++; }
       bRow.set(beat);
-      if (t >= plan.total) { tossOn.set(0); scheduleOnRN(tossDone); }
+      if (t >= plan.total) { tossOn.set(0); scheduleOnRN(tossDone, tossId.get()); }
     }
     const cx = bx.get() + v.x.get();
     const cy = by.get() + v.y.get() - lift.get() * 3;
@@ -437,21 +450,23 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       && !!p.area && !!boundsRef.current;
   };
 
-  /** Plans the throw from where the flower and «PLUS» are drawn now and plays it on the UI thread. */
-  const startToss = useCallback((velocity: TossPoint) => {
+  /** Plans the throw from where the flower and «PLUS» are drawn now (the flower from where her drag left it, `from`) and
+   * plays it on the UI thread. */
+  const startToss = useCallback((velocity: TossPoint, from?: TossPoint) => {
     const area = live.current.area;
     const at = home();
     if (!area || !at) { dispatch({ type: "tossEnd" }); return; }
     sceneToken.current += 1;
-    clearTimer("fallback"); clearTimer("scene"); clearTimer("settle"); clearTimer("long"); clearTimer("toss");
+    clearTimer("fallback"); clearTimer("scene"); clearTimer("settle"); clearTimer("long"); clearTimer("toss"); clearTimer("tossFade");
+    const id = ++tossSeq.current;
     const plan = planToss({
       world: area,
-      flower: { x: bx.get() + v.x.get(), y: by.get() + v.y.get(), r: tossTurn.get() + v.rotate.get() },
+      flower: { x: from ? from.x : bx.get() + v.x.get(), y: from ? from.y : by.get() + v.y.get(), r: tossTurn.get() + v.rotate.get() },
       word: { x: wx.get(), y: wy.get(), vx: wvx.get(), vy: wvy.get(), r: tilt.get() + v.wr.get() + seat.get() },
       velocity, home: at, seat: seatNow.current, wordRadius: WORD_ARC,
     });
     tossPlan.current = plan;
-    const rows = { f: plan.flower, w: plan.word, c: plan.cues, b: plan.beats, total: plan.total, floor: groundOf(area).floor };
+    const rows = { f: plan.flower, w: plan.word, c: plan.cues, b: plan.beats, total: plan.total };
     setTossing(true);
     scheduleOnUI(() => {
       "worklet";
@@ -460,6 +475,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       // Its first row is where it is drawn now: the scene's offsets fold into the throw.
       v.x.set(0); v.y.set(0); v.rotate.set(0); v.wr.set(0); v.wx.set(0); v.wy.set(0);
       tossRows.set(rows);
+      tossId.set(id);
       fRow.set(0); wRow.set(0); cRow.set(0); bRow.set(0);
       recalling.set(0);
       free.set(1);
@@ -469,15 +485,18 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     });
     wakeWord();
     // The UI thread ends it on its last frame; this covers a lost callback.
-    timers.current.toss = setTimeout(() => { tossOn.set(0); tossDoneRef.current(); }, plan.total + 1000);
+    timers.current.toss = setTimeout(() => { tossOn.set(0); tossDoneRef.current(id); }, plan.total + 1000);
   }, [dispatch, home, wakeWord]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The throw stops where it is: the flower's turn folds into whole leaves (the rest eases out unless `instant`), its
    * squash and the cues ease away, and «PLUS» flies back to its head (or is put there at once). */
   const haltToss = useCallback((instant: boolean) => {
-    clearTimer("toss");
+    clearTimer("toss"); clearTimer("tossFade");
+    tossSeq.current += 1;
     tossPlan.current = null;
-    setTossing(false);
+    // The flush, the stars and the vein fade out before they go (at once when it is put home at once).
+    if (instant) setTossing(false);
+    else timers.current.tossFade = setTimeout(() => setTossing(false), 240);
     scheduleOnUI(() => {
       "worklet";
       tossOn.set(0);
@@ -489,8 +508,12 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       v.rotate.set(fade(0, 160));
       v.scaleX.set(fade(1, 140)); v.scaleY.set(fade(1, 140)); v.gy.set(fade(0, 160));
       v.arm.set(fade(0, 160)); anger.set(fade(0, 200)); daze.set(fade(0, 160)); vein.set(fade(0, 160));
+      // Its floor shadow goes (held, the lift draws its own).
+      airborne.set(fade(0, 200));
       if (free.get() === 1 && !instant) {
-        recallX.set(wx.get()); recallY.set(wy.get()); recallTilt.set(tilt.get());
+        // Back to its seat the short way, however many turns it took in the air.
+        const turned = tilt.get();
+        recallX.set(wx.get()); recallY.set(wy.get()); recallTilt.set((((turned % 360) + 540) % 360) - 180);
         recallT0.set(-1);
         recalling.set(1);
       } else recalling.set(0);
@@ -508,7 +531,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   }, [dispatch, haltToss, placeNow, airborne]);
 
   // Its last frame: exact at its kept place, upright on a whole leaf, «PLUS» on its spring, then back to its life.
-  tossDoneRef.current = () => {
+  tossDoneRef.current = (id: number) => {
+    if (!mounted.current || id !== tossSeq.current) return;
     clearTimer("toss");
     const plan = tossPlan.current;
     if (phase.current !== "tossed" || !plan) return;
@@ -634,8 +658,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     // A throw is planned for this area: a new area (a rotation) stops it at home; a new kept place waits for its end.
     const areaChanged = lastBounds.current !== boundsKey;
     lastBounds.current = boundsKey;
-    if (phase.current === "tossed") { if (areaChanged) stopToss(); return; }
-    if (phase.current === "pressed" || phase.current === "armed" || phase.current === "dragging") return;
+    if (phase.current === "tossed") { if (areaChanged) { stopToss(); schedule(false); } return; }
+    if (phase.current === "pressed" || phase.current === "armed" || phase.current === "caught" || phase.current === "dragging") return;
     if (!placed.current || visibility === "hidden" || masked || shown.get() < 0.01) {
       placed.current = true;
       placeNow();
@@ -658,7 +682,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       clearTimer("scene");
       clearTimer("long");
       stopToss();
-      if (phase.current === "dragging" || phase.current === "armed" || phase.current === "pressed") cancelGesture();
+      if (phase.current === "dragging" || phase.current === "armed" || phase.current === "caught" || phase.current === "pressed") cancelGesture();
       restScene(true);
       placeNow();
       awake.set(0);
@@ -706,7 +730,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       // Leaving the app: stop at once, never replay missed scenes on return, never keep a half-made drag, and no frames
       // while it is away.
       clearTimer("scene");
-      if (phase.current === "dragging" || phase.current === "armed" || phase.current === "pressed") cancelGesture();
+      if (phase.current === "dragging" || phase.current === "armed" || phase.current === "caught" || phase.current === "pressed") cancelGesture();
       stopToss();
       restScene(true);
       stopTurn();
@@ -717,6 +741,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => {
+    mounted.current = false;
     for (const name of Object.keys(timers.current) as (keyof typeof timers.current)[]) clearTimer(name);
     follower.setActive(false);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -752,7 +777,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       }
       if (effect === "commit") commitDrop();
       if (effect === "revert") { putDown(); goHome(260); finishSettle(280); }
-      if (effect === "toss") { putDown(160); startToss(fling.current); }
+      if (effect === "toss") { putDown(160); startToss(fling.current, dragged() ?? undefined); }
       if (effect === "catch") haltToss(false);
     }
   }
@@ -761,10 +786,16 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     return { x: wx.get() - WORD_W / 2, y: wy.get() - WORD_H / 2, width: WORD_W, height: WORD_H, tilt: tilt.get() + v.wr.get() + seat.get() };
   }
 
+  /** Where her drag last put the flower, if it moved. */
+  function dragged(): TossPoint | null {
+    const g = grab.current;
+    return Number.isFinite(g.px) ? { x: g.px, y: g.py } : null;
+  }
+
   function commitDrop() {
     const limitsNow = boundsRef.current;
     if (!limitsNow) return;
-    const dropped = { x: bx.get(), y: by.get() };
+    const dropped = dragged() ?? { x: bx.get(), y: by.get() };
     const target = nearestFree(dropped, limitsNow, live.current.reserved);
     const moved = Math.hypot(target.x - dropped.x, target.y - dropped.y) > 0.5;
     // No throw: the flower stays where she let go (a short move only out of a reserved zone); the word does the settling.
@@ -795,11 +826,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const caught = phase.current === "tossed";
     const { pageX, pageY, identifier } = e.nativeEvent;
     // (Set before the effects: a catch lifts it at once, and the lift remembers whether it showed the hint.)
-    grab.current = { id: String(identifier), x0: pageX, y0: pageY, bx: bx.get(), by: by.get(), ox: 0, oy: 0, t: Date.now(), lx: pageX, ly: pageY, speed: 0, hinted: false };
+    grab.current = { id: String(identifier), x0: pageX, y0: pageY, bx: bx.get(), by: by.get(), ox: 0, oy: 0, t: Date.now(), lx: pageX, ly: pageY, speed: 0, hinted: false, px: NaN, py: NaN };
     trail.current = [];
     const effects = dispatch({ type: "pressIn" });
     apply(effects);
-    if (phase.current !== "pressed" && !(caught && phase.current === "armed")) return;
+    if (phase.current !== "pressed" && !(caught && phase.current === "caught")) return;
     press.set(withTiming(1, { duration: PORTAL_MOTION.press, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
     clearTimer("long");
     // A caught throw is held already; only a press from rest waits for the long press.
@@ -814,7 +845,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     if (!touch) return;
     const { pageX, pageY } = touch;
     const distance = Math.hypot(pageX - g.x0, pageY - g.y0);
-    if (phase.current === "pressed" || phase.current === "armed") {
+    if (phase.current === "pressed" || phase.current === "armed" || phase.current === "caught") {
       const effects = dispatch({ type: "move", distance });
       if ((phase.current as PortalPhase) !== "dragging") { if (effects.length) { clearTimer("long"); apply(effects); } return; }
       // The drag starts from where she held it: the place the scene stopped at, never the centre under her finger. Caught
@@ -836,8 +867,10 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const travelled = Math.hypot(pageX - g.x0, pageY - g.y0);
     const outside = Math.max(0, 1 - travelled / CATCH_UP);
     const next = clampPoint({ x: g.bx - g.ox + pageX - g.x0, y: g.by - g.oy + pageY - g.y0 }, boundsRef.current);
-    bx.set(next.x + g.ox * outside);
-    by.set(next.y + g.oy * outside);
+    g.px = next.x + g.ox * outside;
+    g.py = next.y + g.oy * outside;
+    bx.set(g.px);
+    by.set(g.py);
   };
 
   const onRelease = (e: GestureResponderEvent) => {
@@ -879,15 +912,15 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const sideTurnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get() + tossTurn.get()}deg` }] }));
   // The angry flush: the same flower in red over it, turning with it, as strong as the anger.
   const angryStyle = useAnimatedStyle(() => ({
-    opacity: anger.get() * 0.78,
+    opacity: anger.get() * FLUSH,
     transform: [{ rotate: `${v.rotate.get() + turn.get() + tossTurn.get()}deg` }],
   }));
   // The leaves' thickness and the reaching leaf flush with it.
   const angrySideStyle = useAnimatedStyle(() => ({
-    opacity: anger.get() * 0.78,
+    opacity: anger.get() * FLUSH,
     transform: [{ rotate: `${v.rotate.get() + turn.get() + tossTurn.get()}deg` }],
   }));
-  const angryArmStyle = useAnimatedStyle(() => ({ opacity: anger.get() * 0.78 }));
+  const angryArmStyle = useAnimatedStyle(() => ({ opacity: anger.get() * FLUSH }));
   // The vein over the flower's top right (it does not turn with it), popping in and throbbing while it is angry.
   const veinStyle = useAnimatedStyle(() => {
     const top = by.get() + LOGO / 2 - LOGO * v.scaleY.get();
@@ -1032,7 +1065,10 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         <>
           {[star0, star1, star2].map((style, index) => (
             <Animated.View key={index} testID={`portal-star-${index}`} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.cue, style]}>
-              <Svg width={STAR} height={STAR} viewBox="0 0 9 9"><Path d={STAR_PATH} fill={c.gold} /></Svg>
+              <Svg width={STAR} height={STAR} viewBox="-0.5 -0.5 10 10">
+                {/* On a light page a fine deeper rim keeps the pale gold readable; on a dark one it reads by itself. */}
+                <Path d={STAR_PATH} fill={c.gold} stroke={dark ? "none" : c.goldInk} strokeWidth={0.7} strokeLinejoin="round" />
+              </Svg>
             </Animated.View>
           ))}
           <Animated.View testID="portal-vein" pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.cue, veinStyle]}>

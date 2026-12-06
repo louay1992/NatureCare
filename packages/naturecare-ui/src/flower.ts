@@ -301,12 +301,12 @@ function shift(hex: string, by: number) {
  * flower's own light material, so it keeps its contrast there. */
 /**
  * The flower flushed with a colour (a throw's anger, from the theme's danger red): that hue in the logo's four steps from
- * its lit crest to its deep side, but saturated and a step deeper than the logo, so a flush over the leaves reads as red
- * and never as a faded, tan leaf. The same on a light and a dark page: it is drawn over the flower, not over the page.
+ * its lit crest to its deep side, but saturated and deeper than the logo (close to the danger red itself), so a flush over
+ * the leaves reads as red and never as a faded, tan or coral leaf. The same on a light and a dark page: it is drawn over the flower, not over the page.
  */
 export function flushRelief(color: string): Relief {
   const { h } = toHsl(color);
-  return { crest: fromHsl(h, 0.78, 0.64), body: fromHsl(h, 0.7, 0.5), edge: fromHsl(h, 0.72, 0.38), side: fromHsl(h, 0.72, 0.26) };
+  return { crest: fromHsl(h, 0.8, 0.56), body: fromHsl(h, 0.72, 0.44), edge: fromHsl(h, 0.74, 0.34), side: fromHsl(h, 0.74, 0.24) };
 }
 
 export function markRelief(brand: string | null, dark = false): MarkRelief {

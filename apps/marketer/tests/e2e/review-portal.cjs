@@ -11,7 +11,8 @@
 // Optional: VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1.
 // PORTAL_TOUR=1: no assertions after the theme; records the way into Plus and back out frame by frame (the browser's
 // screencast, each frame named by its milliseconds since the tap) into <evidence directory>/tour, for the motion review.
-// PORTAL_TOUR=toss: the same for a throw, from the moment it is let go until it is home again, into <evidence directory>/toss.
+// PORTAL_TOUR=toss: the same for a throw, from the moment it is let go until it is home again, then a throw caught where it
+// lies (frames named catch-…), into <evidence directory>/toss, with track.csv (where the flower and «PLUS» were).
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -135,7 +136,7 @@ async function runPortalReview({ page, shot, out }) {
       const tick = () => {
         const a = f.getBoundingClientRect(), b = wd.getBoundingClientRect();
         window.__track.push([performance.timeOrigin + performance.now(), a.x + a.width / 2, a.y + a.height / 2, a.width, a.height, b.x + b.width / 2, b.y + b.height / 2]);
-        if (window.__track.length < 1200) requestAnimationFrame(tick);
+        if (window.__track.length < 1600) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
@@ -144,10 +145,26 @@ async function runPortalReview({ page, shot, out }) {
     await page.waitForTimeout(520);
     await rec.mark("toss");
     const zero = await page.evaluate(() => performance.timeOrigin + performance.now());
-    for (let i = 1; i <= 8; i++) { await page.mouse.move(from.x + 16 * i, from.y - 11 * i); await page.waitForTimeout(8); }
+    for (let i = 1; i <= 6; i++) { await page.mouse.move(from.x + 22 * i, from.y - 15 * i); await page.waitForTimeout(8); }
     await page.mouse.up();
     await page.waitForTimeout(11000);
-    console.log("toss frames:", (await rec.stop()).length);
+    // Then a catch: thrown again, held where it lies, «PLUS» flies back to it, and let go it walks home.
+    const home = await settled();
+    await page.mouse.move(home.x, home.y);
+    await page.mouse.down();
+    await page.waitForTimeout(520);
+    await rec.mark("catch");
+    const catchAt = await page.evaluate(() => performance.timeOrigin + performance.now());
+    for (let i = 1; i <= 6; i++) { await page.mouse.move(home.x + 22 * i, home.y - 15 * i); await page.waitForTimeout(8); }
+    await page.mouse.up();
+    await page.waitForTimeout(1500);
+    const lying = await centre();
+    await page.mouse.move(lying.x, lying.y);
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    await page.waitForTimeout(1500);
+    console.log("toss frames:", (await rec.stop()).length, "catch from", Math.round(catchAt - zero), "ms");
     // Where the flower and «PLUS» were at each painted frame (centres and the flower's box, in px), beside the frames.
     const track = await page.evaluate(() => window.__track);
     fs.writeFileSync(path.join(out, "toss", "track.csv"), ["ms,flower_x,flower_y,flower_w,flower_h,word_x,word_y",
@@ -235,8 +252,9 @@ async function runPortalReview({ page, shot, out }) {
     requestAnimationFrame(tick);
   });
   const recorded = () => page.evaluate(() => { window.__tossStop = true; return window.__toss; });
-  /** A long press, then a flick of `steps` moves `dx`, `dy` apart, about 8 ms between them, and let go at once. */
-  const fling = async (from, dx, dy, steps = 8) => {
+  /** A long press, then a flick of `steps` moves `dx`, `dy` apart, about 8 ms between them, and let go at once. A move
+   *  takes 10 to 25 ms here, so 24 px a move is 1000 to 2400 dp/s: clearly a throw (from 900), even on a busy machine. */
+  const fling = async (from, dx, dy, steps = 6) => {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.waitForTimeout(520);
@@ -263,7 +281,7 @@ async function runPortalReview({ page, shot, out }) {
   };
   const tossFrom = await settled();
   await record();
-  await fling(tossFrom, -16, -9);
+  await fling(tossFrom, -24, -13);
   if (!reduced) {
     await page.waitForTimeout(1300);
     await snap("07-toss-fallen");
@@ -292,9 +310,10 @@ async function runPortalReview({ page, shot, out }) {
     assert.ok(seat.ok, `with «PLUS» back on its seat (${seat.angle}°, gap ${seat.off})`);
     await snap("10-toss-home");
 
-    // Caught on the ground: it stays under the pointer, «PLUS» flies back onto it, and let go it walks home.
+    // Caught on the ground: it stays under the pointer, «PLUS» flies back onto it, and let go it goes home (her place
+    // unchanged, even if her finger wobbled).
     await record();
-    await fling(back, 18, -6);
+    await fling(back, 26, -9);
     await page.waitForTimeout(1500);
     const lying = await settled();
     assert.ok(Math.hypot(lying.x - back.x, lying.y - back.y) > 40, `fallen away from its place (${Math.round(lying.x)},${Math.round(lying.y)})`);
@@ -306,6 +325,9 @@ async function runPortalReview({ page, shot, out }) {
     const recalled = await seated(held, true);
     assert.ok(recalled.ok, `«PLUS» is back on it at once (${recalled.angle}°, gap ${recalled.off})`);
     await snap("11-toss-caught");
+    // A finger that catches it wobbles a little: under the press slop that is still a catch, never a drag to a new place.
+    await page.mouse.move(lying.x + 4, lying.y - 3);
+    await page.mouse.move(lying.x + 6, lying.y - 2);
     await page.mouse.up();
     const after = await restsAt(back);
     await recorded();
@@ -315,7 +337,7 @@ async function runPortalReview({ page, shot, out }) {
     const seen = await recorded();
     const apart = Math.max(...seen.map(([, fx, fy, wx, wy]) => Math.hypot(wx - fx, wy - fy)));
     assert.ok(apart < 45, `reduced motion: «PLUS» never leaves the flower (${Math.round(apart)} px)`);
-    assert.ok(Math.hypot(dropped2.x - (tossFrom.x - 128), dropped2.y - (tossFrom.y - 72)) < 30, `reduced motion: a fling only moves it (${Math.round(dropped2.x)},${Math.round(dropped2.y)})`);
+    assert.ok(Math.hypot(dropped2.x - (tossFrom.x - 144), dropped2.y - (tossFrom.y - 78)) < 30, `reduced motion: a fling only moves it (${Math.round(dropped2.x)},${Math.round(dropped2.y)})`);
   }
 
   // 4. A tap opens Plus: the flower and «PLUS» in the header, nothing else. Tapped in the middle of a hop, the flower
@@ -369,6 +391,15 @@ async function runPortalReview({ page, shot, out }) {
   await page.evaluate(() => { window.__still = new Set(); const el = document.querySelector('[data-testid="portal-logo"]'); const end = performance.now() + 6000; const tick = () => { window.__still.add(getComputedStyle(el).transform); if (performance.now() < end) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   await page.waitForTimeout(6200);
   assert.ok((await page.evaluate(() => window.__still.size)) <= 2, "«ثابتة»: no scene");
+  // «ثابتة»: a fling only moves it (no throw: no story, it stays where it is let go; «PLUS» trails on its spring as in
+  // any drag).
+  const stillFrom = await settled();
+  await record();
+  await fling(stillFrom, 24, -13);
+  const stillTo = await settled();
+  const stillSeen = await recorded();
+  assert.ok(stillSeen.every((r) => r[6] === 0 && r[7] === 0), "«ثابتة»: no throw (no stars, no vein)");
+  assert.ok(Math.hypot(stillTo.x - (stillFrom.x + 144), stillTo.y - (stillFrom.y - 78)) < 30, `«ثابتة»: a fling only moves it (${Math.round(stillTo.x)},${Math.round(stillTo.y)})`);
 
   // 6. Hidden under the notification centre, back after it.
   assert.ok((await opacity()) > 0.9, "shown on «الرئيسية»");

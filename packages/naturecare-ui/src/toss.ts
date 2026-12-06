@@ -21,7 +21,8 @@
 //
 // Coordinates are the area's (dp, y down), the logo centre for the flower and the word's centre for «PLUS»; angles in
 // degrees, clockwise; times in ms from the release. Rows are flat number arrays so the UI thread reads them without
-// copying objects: flower rows [t, x, y, r, sx, sy], word rows [t, x, y, r, free], cue rows [t, arm, anger, daze, vein].
+// copying objects: flower rows [t, x, y, r, sx, sy], word rows [t, x, y, r, free], cue rows [t, arm, anger, daze, vein,
+// ground] (ground: the height the flower's shadow lies at).
 
 export type TossPoint = { x: number; y: number };
 export type TossWorld = { width: number; height: number };
@@ -404,7 +405,7 @@ export type TossPlan = {
 
 export const FLOWER_STRIDE = 6;
 export const WORD_STRIDE = 5;
-export const CUE_STRIDE = 5;
+export const CUE_STRIDE = 6;
 
 /** Where the word rests on a flower centred at (x, y): turned `seat` degrees about it, `radius` from its centre. */
 function anchorOf(x: number, y: number, seat: number, radius: number): TossPoint {
@@ -459,8 +460,8 @@ export function planToss(start: TossStart): TossPlan {
   const upright = 45 * Math.round(flower.rest.r / 45) || 0;
   const squashEnd = squashAt(flower.impacts, tf);
 
-  const names = ["fx", "fy", "fr", "fsx", "fsy", "arm", "anger", "daze", "vein"] as const;
-  const T = new Tracks(names, tf, { fx: F + squashEnd.dx, fy: floor, fr: flower.rest.r, fsx: squashEnd.sx, fsy: squashEnd.sy, arm: 0, anger: 0, daze: 0, vein: 0 });
+  const names = ["fx", "fy", "fr", "fsx", "fsy", "arm", "anger", "daze", "vein", "ground"] as const;
+  const T = new Tracks(names, tf, { fx: F + squashEnd.dx, fy: floor, fr: flower.rest.r, fsx: squashEnd.sx, fsy: squashEnd.sy, arm: 0, anger: 0, daze: 0, vein: 0, ground: floor });
   const wordNames = ["wx", "wy", "wr", "free"] as const;
   const WT = new Tracks(wordNames, tw, { wx: W, wy: w.rest.y, wr: w.rest.r, free: 1 });
   const beats: number[] = [];
@@ -502,7 +503,8 @@ export function planToss(start: TossStart): TossPlan {
   t = ta;
   M("fr", t, t + 160, upright + 6 * dir, "inOut");
   M("fsy", t, t + 180, 1.1, "inOut"); M("fsx", t, t + 180, 0.95, "inOut");
-  M("anger", t, t + 220, 1);
+  // The flush comes on in a beat, with the vein (a cross-fade from green to red shows olive on its way, so never slowly).
+  M("anger", t, t + 80, 1);
   M("vein", t, t + 150, 1.2); M("vein", t + 150, t + 250, 1, "settle");
   for (const at of [t + 260, t + 520]) {
     M("fy", at - 80, at, floor - 9, "rise"); M("fy", at, at + 80, floor, "fall");
@@ -555,8 +557,9 @@ export function planToss(start: TossStart): TossPlan {
   MW("wr", l0, l1, seatTurn, "inOut");
   MW("free", l1, l1 + 1, 0, "linear");
   M("arm", l0 + lift * 0.7, l1 + 20, 0, "inOut");
-  M("anger", tp + 340, tp + 800, 0, "inOut");
-  M("vein", tp + 340, tp + 500, 0);
+  // Angry until it has the word back, then it melts in a beat as the word lands on its seat.
+  M("anger", l1 - 60, l1 + 60, 0, "inOut");
+  M("vein", l1 - 60, l1 + 40, 0);
   M("fsy", l1, l1 + 80, 0.92); M("fsy", l1 + 80, l1 + 240, 1, "settle");
   M("fsx", l1, l1 + 80, 1.06); M("fsx", l1 + 80, l1 + 240, 1, "settle");
   M("fr", l1, l1 + 140, upright, "settle");
@@ -590,6 +593,8 @@ export function planToss(start: TossStart): TossPlan {
     const j = t + 120, land = j + up + down;
     M("fy", j, j + up, peak, "rise"); M("fy", j + up, land, H.y, "fall");
     M("fx", j, land, H.x, "linear");
+    // Its shadow moves to the place's height with it, so it is right under the flower as it lands (and never jumps).
+    M("ground", j, land, Math.min(H.y, floor), "inOut");
     M("fsy", j, j + 90, 1.12); M("fsy", j + 90, j + up, 1, "inOut"); M("fsy", j + up, land, 0.88, "fall");
     M("fsx", j, j + 90, 0.92); M("fsx", j + 90, j + up, 1, "inOut"); M("fsx", j + up, land, 1.08, "fall");
     M("fr", j, j + up * 0.6, upright + back * 5, "inOut"); M("fr", j + up * 0.6, land, upright, "inOut");
@@ -599,7 +604,7 @@ export function planToss(start: TossStart): TossPlan {
   M("fx", t, t + 1, H.x, "linear"); M("fy", t, t + 1, H.y, "linear");
   beats.push(t, 0);
   const total = Math.ceil(Math.max(T.end(), WT.end(), t + 240));
-  for (const name of names) T.key(name, total, name === "fx" ? H.x : name === "fy" ? H.y : name === "fr" ? upright : name === "fsx" || name === "fsy" ? 1 : 0, "linear");
+  for (const name of names) T.key(name, total, name === "fx" ? H.x : name === "fy" || name === "ground" ? H.y : name === "fr" ? upright : name === "fsx" || name === "fsy" ? 1 : 0, "linear");
 
   // Rows: the flight as simulated (squash added for the flower), then the recovery sampled.
   const flowerRows: number[] = [];
@@ -630,10 +635,10 @@ export function planToss(start: TossStart): TossPlan {
     if (at <= tw || (wordRows.length && at <= wordRows[wordRows.length - WORD_STRIDE])) continue;
     wordRows.push(at, WT.at("wx", at), WT.at("wy", at), WT.at("wr", at), WT.at("free", at) >= 0.999 ? 1 : 0);
   }
-  const cueRows: number[] = [0, 0, 0, 0, 0];
+  const cueRows: number[] = [0, 0, 0, 0, 0, floor];
   for (let rt = tf; ; rt += step) {
     const at = Math.min(rt, total);
-    cueRows.push(at, T.at("arm", at), T.at("anger", at), T.at("daze", at), T.at("vein", at));
+    cueRows.push(at, T.at("arm", at), T.at("anger", at), T.at("daze", at), T.at("vein", at), T.at("ground", at));
     if (at >= total) break;
   }
   const beatPairs: [number, number][] = [];

@@ -63,7 +63,7 @@ test("the angry flush of a throw is the theme's danger red, saturated and lit at
     const body = hsl(f.body);
     assert.ok(hueGap(body.h, hsl(danger).h) < 4, `${danger}: the danger hue`);
     for (const step of [f.crest, f.body, f.edge, f.side]) assert.ok(hsl(step).s >= 0.6, `${danger}: ${step} is saturated`);
-    assert.ok(body.l <= 0.56, `${danger}: deep enough to read as red, not as a tan leaf (${body.l.toFixed(2)})`);
+    assert.ok(body.l <= 0.46, `${danger}: deep enough to read as red, not as a tan or coral leaf (${body.l.toFixed(2)})`);
     assert.ok(hsl(f.crest).l > body.l && body.l > hsl(f.edge).l && hsl(f.edge).l > hsl(f.side).l, `${danger}: lit at the crest, deep at the side`);
   }
 });

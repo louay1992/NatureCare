@@ -107,7 +107,8 @@ test("the flower comes home exactly, upright on a whole leaf, and the word is ba
     assert.equal(Math.abs(plan.upright) % 45, 0, `${name}: whole leaf`);
     assert.ok(sx === 1 && sy === 1, `${name}: unsquashed`);
     const cues = rows(plan.cues, CUE_STRIDE);
-    assert.deepEqual(cues[cues.length - 1].slice(1), [0, 0, 0, 0], `${name}: no leaf, anger, daze or vein at the end`);
+    assert.deepEqual(cues[cues.length - 1].slice(1, 5), [0, 0, 0, 0], `${name}: no leaf, anger, daze or vein at the end`);
+    assert.ok(Math.abs(cues[cues.length - 1][5] - start.home.y) < 1e-6, `${name}: its shadow's ground is its place at the end`);
     // The handoff: the frame «PLUS» goes back on its spring it sits exactly on its seat over the flower.
     const word = rows(plan.word, WORD_STRIDE);
     const lastFree = word.filter((row) => row[4] === 1).at(-1)!;
@@ -196,10 +197,10 @@ test("the story after the fall: dazed, up, angry with two stamps, a march, the c
   const dazed = when(3, (v) => v > 0.9), angry = when(2, (v) => v > 0.9), reach = when(1, (v) => v > 0.9);
   assert.ok(dazed > plan.restFlower.t && dazed < angry && angry < reach && reach < plan.handoff && plan.handoff < plan.total, `${dazed} < ${angry} < ${reach} < ${plan.handoff}`);
   // The stars are gone once it is up and angry, and the anger is gone once it has its word back.
-  const out = [0, 0, 0, 0];
+  const out = [0, 0, 0, 0, 0];
   sampleRows(plan.cues, CUE_STRIDE, angry, 0, out);
   assert.equal(out[2], 0, "no stars once angry");
-  sampleRows(plan.cues, CUE_STRIDE, plan.handoff + 50, 0, out);
+  sampleRows(plan.cues, CUE_STRIDE, plan.handoff + 80, 0, out);
   assert.equal(out[1], 0, "calm again with its word");
   // It walks to beside the word (its leaf reaching the rest of the way), never onto it.
   const f = [0, 0, 0, 0, 0];
@@ -211,6 +212,40 @@ test("the story after the fall: dazed, up, angry with two stamps, a march, the c
   let landings = 0;
   for (let i = 1; i < flower.length; i++) if (flower[i - 1][2] < g.floor - 1.5 && flower[i][2] >= g.floor - 0.5) landings++;
   assert.ok(landings >= 2, `stamps and steps (${landings})`);
+});
+
+test("the shadow's ground: the floor through the story, then the kept place by the time it lands there", () => {
+  for (const { world, spot, v, name, seat } of throws()) {
+    const start = startAt(world, spot, v, seat);
+    const plan = planToss(start);
+    const { floor } = groundOf(world);
+    const cues = rows(plan.cues, CUE_STRIDE);
+    const out = [0, 0, 0, 0, 0];
+    for (const [t, , , , , ground] of cues) {
+      sampleRows(plan.flower, FLOWER_STRIDE, t, 0, out);
+      // Never above the flower (its shadow would float over it) and never below the floor.
+      assert.ok(out[1] <= ground + 0.5, `${name}: the flower above its ground at ${t} (${out[1].toFixed(1)} vs ${ground.toFixed(1)})`);
+      assert.ok(ground <= floor + 1e-6 && ground >= Math.min(floor, start.home.y) - 1e-6, `${name}: ground ${ground.toFixed(1)} at ${t}`);
+    }
+    // On the floor until it is home again: only the last hop takes it up to the place.
+    const handoff = cues.find(([t]) => t >= plan.handoff)!;
+    assert.ok(Math.abs(handoff[5] - floor) < 1e-6, `${name}: on the floor when it gets its word`);
+  }
+});
+
+test("the red flush comes on in a beat with the vein and leaves in a beat as the word is seated (no muddy fade held)", () => {
+  for (const { world, spot, v, name, seat } of throws()) {
+    const plan = planToss(startAt(world, spot, v, seat));
+    const cues = rows(plan.cues, CUE_STRIDE);
+    // Rows are 60 per second: a cross-fade between green and red shows olive in between, so it may last a few frames.
+    const between = cues.filter((row) => row[2] > 0.15 && row[2] < 0.8).length;
+    assert.ok(between <= 8, `${name}: ${between} frames half-flushed`);
+    const out = [0, 0, 0, 0, 0];
+    sampleRows(plan.cues, CUE_STRIDE, plan.handoff - 80, 0, out);
+    assert.ok(out[1] >= 0.8, `${name}: still angry while it lifts the word (${out[1].toFixed(2)})`);
+    sampleRows(plan.cues, CUE_STRIDE, plan.handoff + 80, 0, out);
+    assert.ok(out[1] === 0 && out[3] === 0, `${name}: calm, no vein, once the word is on its seat`);
+  }
 });
 
 test("a home well above the floor is reached by a leap, and the place itself never changes", () => {
@@ -243,8 +278,15 @@ test("the gesture machine: a fast release of a drag throws, a touch catches it h
   // Only a drag throws: a tap and a long press without a move never do.
   assert.deepEqual(portalStep("pressed", { type: "release", toss: true }), { phase: "opening", effects: ["open"] });
   assert.deepEqual(portalStep("armed", { type: "release", toss: true }), { phase: "rest", effects: ["drop"] });
-  // Caught mid-throw: held at once (never opens Plus), so a drag carries it and a release drops it home.
-  assert.deepEqual(portalStep("tossed", { type: "pressIn" }), { phase: "armed", effects: ["catch", "lift"] });
+  // Caught mid-throw: held at once (never opens Plus), so a drag carries it and a release drops it home. A finger that
+  // only wobbles while it catches (under the press slop) is still a catch: let go, it goes home and her place stays.
+  assert.deepEqual(portalStep("tossed", { type: "pressIn" }), { phase: "caught", effects: ["catch", "lift"] });
+  assert.deepEqual(portalStep("caught", { type: "move", distance: 5 }), { phase: "caught", effects: [] });
+  assert.deepEqual(portalStep("caught", { type: "release" }), { phase: "rest", effects: ["drop"] });
+  assert.deepEqual(portalStep("caught", { type: "release", toss: true }), { phase: "rest", effects: ["drop"] });
+  assert.deepEqual(portalStep("caught", { type: "cancel" }), { phase: "rest", effects: ["drop"] });
+  assert.deepEqual(portalStep("caught", { type: "longPress" }), { phase: "caught", effects: [] });
+  assert.deepEqual(portalStep("caught", { type: "move", distance: 11 }), { phase: "dragging", effects: [] });
   assert.deepEqual(portalStep("armed", { type: "move", distance: 3 }), { phase: "dragging", effects: [] });
   assert.deepEqual(portalStep("tossed", { type: "tossEnd" }), { phase: "rest", effects: [] });
   // No scene, cancel or settle interrupts a throw.
@@ -255,7 +297,7 @@ test("the gesture machine: a fast release of a drag throws, a touch catches it h
   // The gallery's throw: from rest or a scene, never while she holds it.
   assert.deepEqual(portalStep("rest", { type: "throw" }), { phase: "tossed", effects: ["toss"] });
   assert.deepEqual(portalStep("scene", { type: "throw" }), { phase: "tossed", effects: ["toss"] });
-  for (const phase of ["pressed", "armed", "dragging", "settling", "opening", "tossed"] as const) {
+  for (const phase of ["pressed", "armed", "caught", "dragging", "settling", "opening", "tossed"] as const) {
     assert.deepEqual(portalStep(phase, { type: "throw" }), { phase, effects: [] }, phase);
   }
 });
