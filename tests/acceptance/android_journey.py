@@ -48,11 +48,17 @@ def login(email, password):
     return api("/auth/v1/token?grant_type=password", {"email": email, "password": password})["access_token"]
 
 
+last_dump_error = ""
+
+
 def dump():
+    global last_dump_error
     for _ in range(3):
         # A failed hierarchy dump must never reuse the previous screen.
         adb("shell", "rm -f /sdcard/ui.xml", check=False)
-        adb("shell", "uiautomator dump /sdcard/ui.xml", check=False)
+        said = adb("shell", "uiautomator dump /sdcard/ui.xml", check=False)
+        if "dumped to" not in (said or ""):
+            last_dump_error = (said or "").strip()[-200:]
         xml = adb("exec-out", "cat /sdcard/ui.xml", check=False)
         if xml.strip().startswith("<?xml"):
             return ET.fromstring(xml.encode())
@@ -865,9 +871,11 @@ def _():
 
 
 def record_start(name):
-    # The screen as the owner sees it (adb screenrecord, at most 180 s a file), kept with the report.
+    # The screen as the owner sees it (adb screenrecord, at most 180 s a file), kept with the report. At the captain
+    # journey's size and rate: the emulator went offline mid-recording in four runs at the full 1080×2400 and 8 Mb/s.
     sh("rm -f /sdcard/%s.mp4" % name)
-    return subprocess.Popen(["adb", "shell", "screenrecord", "--bit-rate", "8000000", "--time-limit", "175", "/sdcard/%s.mp4" % name])
+    return subprocess.Popen(["adb", "shell", "screenrecord", "--size", "720x1600", "--bit-rate", "2000000", "--time-limit", "175",
+                             "/sdcard/%s.mp4" % name])
 
 
 def record_stop(proc, name):
@@ -901,7 +909,8 @@ def gallery_card(timeout=25):
         if clipped:
             adb("shell", "input swipe 95 1450 95 750 300", check=False)
         time.sleep(0.5)
-    raise RuntimeError("no gallery card in the middle")
+    shown = sorted({n.get("resource-id") for n in nodes(root) if (n.get("resource-id") or "").startswith("rewards-")})
+    raise RuntimeError("no gallery card in the middle (on screen: %s; last dump error: %s)" % (shown or "nothing", last_dump_error or "none"))
 
 
 def card_label():
