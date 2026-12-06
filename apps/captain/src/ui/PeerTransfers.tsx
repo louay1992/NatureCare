@@ -1,11 +1,13 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Image, Keyboard, Pressable, ScrollView, Share, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
+import { CountBadge, FilterChips } from "@naturecare/ui";
 import { api, client, NetworkError } from "../services/api";
 import { vault } from "../services/vault";
 import { digits } from "../domain/inventory";
 import { money } from "../domain/model";
 import { damascusDay } from "../domain/operations34";
+import { activePeerFilters, clearPeerFilter, filtersButtonLabel, peerPeriodOf, type PeerFilterKey, type PeerPeriodChoice } from "../domain/filter-chips";
 import {
   peerActionLabel, peerActualAmount, peerDraftKey, peerMoneyPreview, peerPayload, peerPeriod, peerRepeatDraft, peerStatus, peerUnits, restorePeerDraft,
   type PeerAction, type PeerCaptain, type PeerContext, type PeerDetails, type PeerDirection, type PeerDraft, type PeerFilters, type PeerKind,
@@ -163,7 +165,9 @@ export function PeerTransfers({ captainId, ownerId, readonly, hidden, initialKin
     setKind(nextKind); setCorrection(undefined); setDetail(undefined); setResult(undefined); setCreating(true);
   }
   const m = (value: number) => hidden ? "••••" : money(value, context?.currency || "ل.س");
-  const extraFilters = !!filters.captain_id || !!filters.from || !!filters.to || (filters.status && filters.status !== "all");
+  // The sheet's filters (status, period, captain) as chips under the kind rail, and their count on the filters button.
+  const chips = activePeerFilters(filters, context?.captains || [], damascusDay());
+  const refilter = (key: PeerFilterKey | "all") => { setFilters(old => clearPeerFilter(old, key)); setOffset(0); };
   return <View style={{ flex: 1 }} testID="peer-transfers-screen">
     <Pull refresh={readonly ? undefined : { refreshing: loading && !!page, onRefresh: () => void load() }}>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
@@ -200,12 +204,17 @@ export function PeerTransfers({ captainId, ownerId, readonly, hidden, initialKin
           { key: "incoming", label: "الواردة", badge: page?.incoming_count }, { key: "outgoing", label: "الصادرة" }, { key: "history", label: "السجل" },
         ]} />
         <View style={s.row}><View style={{ flex: 1 }}><SearchField value={search} set={setSearch} placeholder="رقم العملية أو اسم الكابتن" /></View>
-          <Pressable accessibilityRole="button" accessibilityLabel="فلاتر العمليات" testID="peer-open-filters" onPress={() => setFiltering(true)}
-            style={[s.iconButton, { borderWidth: 1, borderColor: extraFilters ? colors.primary : colors.border, backgroundColor: extraFilters ? colors.soft : colors.card }]}><Icon name="sliders" /></Pressable></View>
+          <View>
+            <Pressable accessibilityRole="button" accessibilityLabel={filtersButtonLabel(chips.length, "فلاتر العمليات")} testID="peer-open-filters" onPress={() => setFiltering(true)}
+              style={[s.iconButton, { borderWidth: 1, borderColor: chips.length ? colors.primary : colors.border, backgroundColor: chips.length ? colors.soft : colors.card }]}><Icon name="sliders" /></Pressable>
+            {/* The count sits on the button's upper left corner (RTL: away from the field). */}
+            <CountBadge count={chips.length} testID="peer-filter-count" style={{ top: -4, left: -4 }} />
+          </View></View>
         <RtlStrip fade={colors.bg} contentContainerStyle={{ flexDirection: "row-reverse", gap: 8 }}>
           {(["all", "cash", "stock"] as const).map(k => <Chip key={k} text={k === "all" ? "الكل" : k === "cash" ? "عهدة نقدية" : "بضاعة"}
             selected={filters.kind === k} press={() => { setFilters(old => ({ ...old, kind: k })); setOffset(0); }} />)}
         </RtlStrip>
+        <FilterChips items={chips} onRemove={key => refilter(key as PeerFilterKey)} onClearAll={() => refilter("all")} testID="peer-active-filters" />
         {readonly ? <Empty title="العمليات تحتاج اتصالاً" detail="تُحفظ مسودتك. اتصل بالإنترنت لعرض أحدث البيانات وتأكيد الاستلام." /> : null}
         {!readonly && !!error && <PeerFailure message={error} onRetry={() => void load()} busy={loading} />}
         {!readonly && loading && !page && <ListLoading label="نحضّر عملياتك" testID="peer-waiting" />}
@@ -272,17 +281,22 @@ function PeerRow({ row, hidden, busy, open }: { row: PeerTransfer; hidden: boole
 
 function FilterSheet({ filters, captains, close, apply }: { filters: PeerFilters; captains: PeerContext["captains"]; close: () => void; apply: (filters: PeerFilters) => void }) {
   const { s } = useTheme();
-  const [next, setNext] = useState(filters), [period, setPeriod] = useState<"all" | "today" | "week" | "month">("all");
+  // The sheet opens on what is applied, the period included; dates applied on another day stay as they are until changed.
+  const [today] = useState(() => damascusDay());
+  const [next, setNext] = useState(filters), [period, setPeriod] = useState<PeerPeriodChoice | "custom">(() => peerPeriodOf(filters, today));
+  const custom = activePeerFilters({ from: filters.from, to: filters.to }, [], today)[0];
   return <Sheet title="تصفية العمليات" onClose={close} footer={<Button label="عرض النتائج" onPress={() => {
+    if (period === "custom") { apply({ ...next, from: filters.from, to: filters.to }); return; }
     const rest = { ...next }; delete rest.from; delete rest.to;
-    apply({ ...rest, ...peerPeriod(period, damascusDay()) });
+    apply({ ...rest, ...peerPeriod(period, today) });
   }} />}>
     <Text style={s.heading}>الحالة</Text>
     <View style={[s.row, { flexWrap: "wrap" }]}>{[["all", "كل الحالات"], ...Object.entries(peerStatus).map(([key, value]) => [key, value.label])].map(([key, value]) =>
       <Chip key={key} text={value} selected={(next.status || "all") === key} press={() => setNext(old => ({ ...old, status: key as PeerStatus | "all" }))} />)}</View>
     <Text style={s.heading}>الفترة بتوقيت دمشق</Text>
     <View style={[s.row, { flexWrap: "wrap" }]}>{([['all', 'كل الفترات'], ['today', 'اليوم'], ['week', 'آخر 7 أيام'], ['month', 'هذا الشهر']] as const).map(([key, value]) =>
-      <Chip key={key} text={value} selected={period === key} press={() => setPeriod(key)} />)}</View>
+      <Chip key={key} text={value} selected={period === key} press={() => setPeriod(key)} />)}
+      {custom && peerPeriodOf(filters, today) === "custom" && <Chip text={custom.label} selected={period === "custom"} press={() => setPeriod("custom")} />}</View>
     <Text style={s.heading}>الكابتن</Text>
     <Chip text="كل الكباتن" selected={!next.captain_id} press={() => setNext(old => ({ ...old, captain_id: undefined }))} />
     {captains.map(c => <Chip key={c.id} text={c.name} selected={next.captain_id === c.id} press={() => setNext(old => ({ ...old, captain_id: c.id }))} />)}
