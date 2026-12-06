@@ -881,7 +881,15 @@ def gallery_card(timeout=25):
 
 
 def card_label():
-    return gallery_card().get("content-desc") or ""
+    # The card's place in its label follows the settle's end (slower on the CI emulator): read until two reads agree.
+    last = None
+    for _ in range(8):
+        now = gallery_card().get("content-desc") or ""
+        if now == last:
+            return now
+        last = now
+        time.sleep(0.4)
+    return last
 
 
 def drag_at(n):
@@ -927,7 +935,23 @@ def open_store():
     if not visible("المتجر", timeout=3):
         tap("مكافآتي", exact=True)
     tap("المتجر", exact=True)
-    scroll_to("عرض المكافأة" if not visible("قائمة", timeout=1) or visible("عرض المكافأة", timeout=1) else "قائمة", tries=6)
+    # The view toggle, then in the cards view the page's end: the gallery is the store's last part, so there the whole
+    # card, its counter and «عرض المكافأة» under it are on screen, and «خطوتكِ الأقرب» (which says «عرض المكافأة» too)
+    # has gone above.
+    scroll_to("قائمة", tries=6)
+    if radio_checked("بطاقات"):
+        scroll_to_gallery_end()
+
+
+def scroll_to_gallery_end(tries=6):
+    last = None
+    for _ in range(tries):
+        now = box(gallery_card())
+        if now == last:
+            return
+        last = now
+        adb("shell", "input swipe 95 1450 95 600 300", check=False)
+        time.sleep(0.6)
 
 
 def radio_checked(text):
@@ -1006,7 +1030,8 @@ def _():
         find_home()
         open_store()
         assert radio_checked("قائمة"), "«قائمة» is restored after reopening the app"
-        assert not visible("عرض المكافأة", timeout=2), "no gallery in the list view"
+        # «خطوتكِ الأقرب» says «عرض المكافأة» too: the gallery is told by its card.
+        assert not visible("، الجائزة ", timeout=2), "no gallery in the list view"
         shot("22a-rewards-list-after-relaunch")
         adb("shell", "input keyevent KEYCODE_BACK")
         time.sleep(1)
