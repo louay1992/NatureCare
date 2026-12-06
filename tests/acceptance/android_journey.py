@@ -876,8 +876,23 @@ def box(n):
 
 
 def gallery_card(timeout=25):
-    # The card in the middle is the only one TalkBack reads: «الاسم، الكلفة، الحالة، الجائزة 2 من 6».
-    return find("، الجائزة ", timeout=timeout)
+    # The card in the middle is the only one TalkBack reads: «الاسم، الكلفة، الحالة، الجائزة 2 من 6». uiautomator's dump
+    # also lists the edge cards hidden from TalkBack (it includes views not important for accessibility), so the middle
+    # one is told by its id, which only the middle card carries.
+    end = time.time() + timeout
+    while time.time() < end:
+        root = dump()
+        dismiss_anr(root)
+        clipped = False
+        for n in nodes(root):
+            if n.get("resource-id") == "rewards-gallery-card":
+                if on_screen(n):
+                    return n
+                clipped = True
+        if clipped:
+            adb("shell", "input swipe 95 1450 95 750 300", check=False)
+        time.sleep(0.5)
+    raise RuntimeError("no gallery card in the middle")
 
 
 def card_label():

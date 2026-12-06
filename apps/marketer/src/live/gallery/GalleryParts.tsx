@@ -69,7 +69,7 @@ export function StatusChip({ text, tone, icon: Icon }: { text: string; tone: Chi
   return (
     <View style={[rtlRow, styles.chip, { backgroundColor: colours.fill }]}>
       <Icon size={14} color={colours.ink} strokeWidth={2} aria-hidden />
-      <Txt kind="caption" tone={colours.tone} numberOfLines={2} style={styles.chipText}>{text}</Txt>
+      <Txt kind="caption" tone={colours.tone} numberOfLines={2} textBreakStrategy="simple" style={styles.chipText}>{text}</Txt>
     </View>
   );
 }
@@ -158,7 +158,9 @@ export function useRowArrival(viewport: Viewport, scrollBy: (dy: number) => void
 const styles = StyleSheet.create({
   picture: { overflow: "hidden", borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
   chip: { gap: 6, alignSelf: "center", maxWidth: "100%", paddingHorizontal: space.sm + 2, paddingVertical: 3, borderRadius: 12, borderCurve: "continuous" },
-  chipText: { flexShrink: 1, textAlign: "center", fontFamily: "ArabicBold", fontVariant: ["tabular-nums"] },
+  // The chip hugs its text. On Android the figure in it with tabular digits and the default high-quality line breaking
+  // wrapped «ينقصكِ 1,700 نقطة» onto two lines in a chip measured for one; a single figure needs no tabular digits.
+  chipText: { flexShrink: 1, textAlign: "center", fontFamily: "ArabicBold" },
   skeleton: { gap: space.md },
   skeletonIntro: { gap: 6, alignItems: "flex-end" },
   skeletonToggle: { justifyContent: "space-between", alignItems: "center" },

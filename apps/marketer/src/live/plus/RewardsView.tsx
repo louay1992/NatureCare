@@ -23,7 +23,7 @@ import { themedStyles, usePalette, useThemeName } from "../../design/Theme";
 import { isDark } from "../../design/palettes";
 import { radius, space } from "../../design/tokens";
 import type { Reward } from "../programme";
-import { OfferCard, RewardTag, tabular } from "../storefront/ClubParts";
+import { OfferCard, RewardTag } from "../storefront/ClubParts";
 import { offerBadge, rewardLabel } from "../storefront/club";
 import type { RewardsLayout } from "../storefront/preferences";
 import { GalleryBackdrop, GalleryPicture, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
@@ -132,7 +132,7 @@ function RewardCardBody({ reward: r, inner, available, hidden }: { reward: Rewar
           <Txt kind="body" tone={soldOut ? "soft" : "ink"} numberOfLines={2} style={s.centred}>{rewardLabel(r.name, r.kind, hidden)}</Txt>
         </View>
         <View style={s.cardGroup}>
-          <Txt kind="heading" tone={soldOut ? "soft" : "brand"} style={[tabular, s.centred]}>{keepUnit(pointsCount(r.points))}</Txt>
+          <Txt kind="heading" tone={soldOut ? "soft" : "brand"} style={s.centred}>{keepUnit(pointsCount(r.points))}</Txt>
           <StandingChip standing={offerStanding(r, available)} soldOut={soldOut} />
         </View>
       </View>
@@ -186,7 +186,9 @@ export function RewardsResults(p: ViewProps & {
 const useStyles = themedStyles((c) => StyleSheet.create({
   list: { gap: space.sm },
   cardText: { flex: 1, alignSelf: "stretch", justifyContent: "space-between", gap: space.sm },
-  cardGroup: { alignItems: "center", gap: 4 },
+  // Each line spans the card and centres its text, the chip centres itself: a line sized to its own text breaks on
+  // Android (it laid «5,000 نقطة» out as «5,000 نق» over «طة» in a box measured for one line).
+  cardGroup: { alignItems: "stretch", gap: 4 },
   centred: { textAlign: "center", fontFamily: "ArabicBold" },
   tag: { position: "absolute", top: space.sm, right: space.sm },
   heart: { position: "absolute", top: space.md + 6, left: space.md + 6, width: 40, height: 40, borderRadius: radius.pill, alignItems: "center", justifyContent: "center",

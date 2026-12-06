@@ -269,8 +269,8 @@ function ProductCardBody({ product, inner, currency, hidden }: { product: Invest
         </View>
         <View style={styles.cardGroup}>
           <Txt kind="caption" tone="soft" style={styles.centred}>تكلفة القطعة</Txt>
-          <Txt kind="heading" tone={muted ? "soft" : "brand"} style={[styles.centred, tabular]}>{keepUnit(money(product.unit_cost, currency, hidden))}</Txt>
-          <Txt kind="caption" tone="gold" style={[styles.centred, tabular, { fontFamily: "ArabicBold" }]}>ربح القطعة الثابت {keepUnit(money(product.unit_profit, currency, hidden))}</Txt>
+          <Txt kind="heading" tone={muted ? "soft" : "brand"} style={styles.centred}>{keepUnit(money(product.unit_cost, currency, hidden))}</Txt>
+          <Txt kind="caption" tone="gold" style={[styles.centred, { fontFamily: "ArabicBold" }]}>ربح القطعة الثابت {keepUnit(money(product.unit_profit, currency, hidden))}</Txt>
           <StatusChip text={keepUnit(standing.text)} tone={standing.tone} icon={standingIcon[standing.tone]} />
         </View>
       </View>
@@ -442,6 +442,7 @@ const useStyles = themedStyles((color, corners) => ({
   figureValue: { fontFamily: "ArabicBold", fontSize: 17, lineHeight: 26 },
   more: { flexDirection: "row-reverse" as const, alignItems: "center" as const, gap: 4, minHeight: touch, paddingHorizontal: space.md, borderRadius: corners.md },
   cardText: { flex: 1, alignSelf: "stretch" as const, justifyContent: "space-between" as const, gap: space.sm },
-  cardGroup: { alignItems: "center" as const, gap: 6 },
+  // Lines span the card (their text centred) and the chip centres itself: a line sized to its own text breaks on Android.
+  cardGroup: { alignItems: "stretch" as const, gap: 6 },
   centred: { textAlign: "center" as const },
 }));

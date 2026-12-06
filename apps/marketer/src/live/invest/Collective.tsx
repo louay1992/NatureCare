@@ -186,7 +186,7 @@ function CampaignCardBody({ campaign, inner, currency, hidden }: { campaign: Cam
         </View>
         <View style={[cardStyles.group, { alignSelf: "stretch" }]}>
           <Txt kind="caption" tone="soft" style={cardStyles.centred}>سعر الحصة</Txt>
-          <Txt kind="heading" tone={closed ? "soft" : "brand"} style={[tabular, cardStyles.centred]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{money(campaign.share_price, currency, hidden)}</Txt>
+          <Txt kind="heading" tone={closed ? "soft" : "brand"} style={cardStyles.centred} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{money(campaign.share_price, currency, hidden)}</Txt>
           <View style={{ alignSelf: "stretch" }}>
             <ShareBar share={texts.sub.share} mineShare={texts.sub.mineShare} leading={`${texts.sub.taken} من ${texts.sub.total}`} label={texts.label} />
           </View>
@@ -200,7 +200,8 @@ function CampaignCardBody({ campaign, inner, currency, hidden }: { campaign: Cam
 const cardStyles = StyleSheet.create({
   badge: { position: "absolute", top: space.sm, right: space.sm },
   text: { flex: 1, alignSelf: "stretch", justifyContent: "space-between", gap: space.sm },
-  group: { alignItems: "center", gap: 4 },
+  // Lines span the card (their text centred) and the chip centres itself: a line sized to its own text breaks on Android.
+  group: { alignItems: "stretch", gap: 4 },
   centred: { textAlign: "center" },
 });
 
