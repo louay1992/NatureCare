@@ -1,5 +1,5 @@
 // «الأجواء الموسمية» (الكتالوج ← واجهة التطبيقات): which seasonal scene shows on the NatureCare Plus membership card of the
-// marketer app, and when. The server decides for each marketer (supabase/migrations/20261206140000_seasonal_ambience.sql);
+// marketer app, and when. The server decides for each marketer (supabase/migrations/20261206150000_seasonal_ambience.sql);
 // this page reads and changes its state (admin_ambience, admin_ambience_save, admin_ambience_pause, admin_ambience_setup)
 // and previews any scene at any Damascus instant with the console's copy of the decision (console-ambience-core.js) and
 // the card drawn from the app's own scene description (console-ambience-art.js). Nothing is published by a preview or a

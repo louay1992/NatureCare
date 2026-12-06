@@ -49,6 +49,7 @@ window.supabase={createClient:()=>({
   const log=(action,scene,after={})=>window.ambience.audit.unshift({id:window.ambience.audit.length+1,at:new Date().toISOString(),actor:'qa@example.test',action,scene,before:{},after});
   if(name==='admin_ambience_save'){
    const s=window.ambience.scenes.find(x=>x.scene===args.p_scene);
+   if(window.conflict||args.p_version!==s.version)return failure('PT409','تغيّر هذا المشهد من جهاز آخر. حدّثي الصفحة ثم أعيدي المحاولة');
    if(args.p_action==='draft')s.draft=args.p_config;
    if(args.p_action==='discard')s.draft=null;
    if(args.p_action==='schedule'){s.config=args.p_config;s.draft=null;s.enabled=true;}
@@ -144,6 +145,18 @@ window.supabase={createClient:()=>({
       assert.match(await scene(page, 'christmas').textContent(), /يظهر الآن/);
       assert.match(await s.locator('.amb-explain').textContent(), /تفعيل يدوي محدد المدة/);
       await shot(page, 'desktop-1440-activated');
+
+      // Changed on another device: the server's exact words and a way to reload.
+      await page.evaluate(() => { window.conflict = true; });
+      await s.locator('.amb-actions [data-amb="schedule"]').click();
+      const problem = s.locator('.amb-result.error');
+      await problem.waitFor({ timeout: 5000 });
+      assert.equal((await problem.locator('p').textContent()).trim(), 'تغيّر هذا المشهد من جهاز آخر. حدّثي الصفحة ثم أعيدي المحاولة');
+      await problem.getByRole('button', { name: 'تحديث البيانات' }).waitFor();
+      await shot(page, 'desktop-1440-conflict');
+      await page.evaluate(() => { window.conflict = false; });
+      await problem.getByRole('button', { name: 'تحديث البيانات' }).click();
+      await s.locator('.amb-result.ok').filter({ hasText: 'حُدّثت البيانات' }).waitFor();
       await context.close();
     }
 
