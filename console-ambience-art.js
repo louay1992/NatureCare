@@ -197,7 +197,8 @@ function paintWeather(ctx2d, w, h, kind, field, clock, alpha, intensity) {
   ctx2d.globalAlpha = 1;
 }
 const fieldOf = (kind, intensity) => (kind === 'rain' ? A.rainDrops(intensity) : A.snowFlakes(intensity));
-const nightShade = (kind) => (kind === 'rain' ? 0.88 : 0.9);
+// The night theme softens the whole field, as the app does (weather.tsx).
+const nightShade = () => 0.9;
 
 /** The weather over a card: one clock in seconds, stopped off screen, in a hidden page, with reduced motion. */
 function weatherLayer(canvas, box) {
@@ -205,8 +206,9 @@ function weatherLayer(canvas, box) {
   let kind = null, intensity = 2, night = false, reduced = false, field = [], clock = A.STILL_AT, fade = 0, w = 0, h = 0;
   let frame = 0, last = 0, onScreen = true, dead = false;
   const size = () => {
-    const rect = box.getBoundingClientRect(), dpr = DPR();
-    w = Math.max(1, Math.round(rect.width)); h = Math.max(1, Math.round(rect.height));
+    // The layout size (a preview scaled to fit keeps its own points), at the screen's pixel density.
+    const dpr = DPR();
+    w = Math.max(1, box.offsetWidth); h = Math.max(1, box.offsetHeight);
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
     ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -253,13 +255,14 @@ const STAR = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"
 const SPROUT = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg>';
 const LEAF = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z" fill="currentColor" opacity=".9"/><path d="M5 19 13 11" stroke="#0b3a20" stroke-width="1.4" stroke-linecap="round"/></svg>';
 const DEFAULTS = { scene: null, kind: 'occasion', title: '', subtitle: '', name: 'سارة الأحمد', rank: 'سفيرة', theme: 'light', reduced: false,
-  intensity: 2, year: null, years: null, at: Date.now(), handoffFrom: null, handoffTitle: '', width: 343, art: null, autoplay: true };
+  intensity: 2, year: null, years: null, at: Date.now(), handoffFrom: null, width: 343, art: null, autoplay: true };
 
 /**
  * The membership card with a scene: mountSceneCard(host, options) → { update(options), play(), destroy(), el }.
  * options: scene, kind ('weather' | 'occasion' | 'membership'), title, subtitle, name, theme ('light' | 'night'), reduced,
- * intensity (1–3), year, years, at (the simulated instant, ms), handoffFrom (a scene id), handoffTitle, width (px),
- * art (a scene description instead of the shipped one, for tests).
+ * intensity (1–3), year, years, at (the simulated instant, ms), handoffFrom (a scene id: its settled art hands over to
+ * this scene's entrance; the title is this scene's throughout, as in the app), width (px), art (a scene description
+ * instead of the shipped one, for tests).
  */
 export function mountSceneCard(host, initial = {}) {
   let o = { ...DEFAULTS, ...initial }, library = null, items = [], leaving = [], anims = [], timers = [], playStart = 0, dead = false;
@@ -276,12 +279,16 @@ export function mountSceneCard(host, initial = {}) {
     </div>`;
   host.append(el);
   const grid = el.querySelector('.amb-grid'), tag = el.querySelector('.amb-tag');
+  // At the end of the chips row, TITLE_INSET from the padding so the art settles beside it (wraps, still at the end).
+  tag.style.marginLeft = A.TITLE_INSET + 'px';
+  tag.style.maxWidth = `calc(100% - ${A.TITLE_INSET}px)`;
   const weather = weatherLayer(el.querySelector('.amb-weather'), el);
   const isWeather = () => o.kind === 'weather';
   const ctx = () => ({ u: 1, evening: A.eveningAt(o.at), night: o.theme === 'night', year: o.year ?? null, years: o.years ?? null });
   const sceneArt = (id) => (o.art && id === o.scene ? o.art : library?.art?.[id]) || null;
 
-  function paintText(title = o.title, subtitle = o.subtitle) {
+  function paintText() {
+    const { title, subtitle } = o;
     el.dataset.theme = o.theme;
     el.style.width = o.width + 'px';
     el.querySelector('.amb-name').textContent = o.name;
@@ -319,13 +326,6 @@ export function mountSceneCard(host, initial = {}) {
     if (elapsed === null) { for (const item of items) still(item, c, 1); return; }
     for (const item of items) { still(item, c, 0); anims.push(...entrance(item, c, delay)); }
     for (const a of anims) a.currentTime = elapsed;
-    if (from && elapsed < delay) {
-      paintText(o.handoffTitle || o.title, '');
-      timers.push(setTimeout(() => {
-        paintText();
-        tag.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' });
-      }, delay - elapsed));
-    }
   }
   const total = () => A.ENTRANCE_MS + (o.handoffFrom && sceneArt(o.handoffFrom) ? A.HANDOFF_MS : 0);
   const playing = () => playStart && performance.now() - playStart < total();
@@ -369,7 +369,8 @@ export function mountSceneCard(host, initial = {}) {
       if (before.scene !== o.scene || before.kind !== o.kind || before.intensity !== o.intensity || before.theme !== o.theme || before.reduced !== o.reduced) paintWeatherLayer();
       const changed = artKey() !== key;
       key = artKey();
-      if (before.scene !== o.scene || before.handoffFrom !== o.handoffFrom) { if (o.autoplay) play(); else build(); return; }
+      // `autoplay` only decides the first showing; another scene or hand-over is always played.
+      if (before.scene !== o.scene || before.handoffFrom !== o.handoffFrom) { play(); return; }
       if (o.reduced && !before.reduced) { playStart = 0; build(); return; }
       if (changed) rebuild();
     },

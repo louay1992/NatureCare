@@ -1,0 +1,111 @@
+// «الأجواء الموسمية» in the console (console-ambience.js, console-ambience-art.js) against a synthetic server (no
+// production, no network). Run after `npm run build`. Screenshots go to AMBIENCE_SHOTS (default: the system temp folder).
+const fs = require('node:fs/promises'), path = require('node:path'), http = require('node:http'), os = require('node:os');
+const { chromium } = require('playwright'), assert = require('node:assert/strict');
+
+const NOW = '2026-12-06T12:00:00Z'; // 15:00 in Damascus
+const shots = process.env.AMBIENCE_SHOTS || path.join(os.tmpdir(), 'ambience-console');
+const fixture = `
+const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example.test'},access_token:'fixture'};
+window.calls=[];window.conflict=false;window.canEdit=true;
+const answer=data=>Promise.resolve({data,error:null});
+const at='2026-12-01T09:00:00Z',by='owner@example.test';
+const scene=(id,kind,rank,extra={})=>({scene:id,kind,rank,enabled:false,config:{},draft:null,manual_since:null,manual_until:null,version:3,updated_at:at,updated_by:by,...extra});
+window.ambience={
+ settings:{paused:false,founded_on:'2019-04-10',version:5,updated_at:at,updated_by:by},
+ scenes:[
+  scene('snow','weather',10,{enabled:true,config:{intensity:2,windows:[]}}),
+  scene('rain','weather',20,{config:{intensity:3,windows:[]}}),
+  scene('eid_fitr','occasion',10,{enabled:true,config:{windows:[{start:'2027-03-09T00:00',end:'2027-03-12T00:00',yearly:false}]}}),
+  scene('eid_adha','occasion',20),
+  scene('liberation_day','occasion',30,{enabled:true,config:{windows:[{start:'2025-12-08T00:00',end:'2025-12-09T00:00',yearly:true,label:'عيد التحرير'}]}}),
+  scene('ramadan','occasion',40,{draft:{title:'رمضان كريم يا {الاسم}',windows:[{start:'2027-02-08T00:00',end:'2027-03-09T00:00',yearly:false}]}}),
+  scene('mawlid','occasion',50),
+  scene('christmas','occasion',60,{enabled:true,config:{windows:[{start:'2025-12-24T18:00',end:'2025-12-26T00:00',yearly:true}]}}),
+  scene('easter','occasion',70),
+  scene('hijri_new_year','occasion',80),
+  scene('new_year','occasion',90),
+  scene('mothers_day','occasion',100),
+  scene('founding','occasion',110),
+  scene('spring','occasion',120),
+  scene('membership','membership',0,{enabled:true,config:{days:3}}),
+ ],
+ audit:[{id:1,at:'2026-12-01T09:00:00Z',actor:by,action:'setup',scene:null,before:{},after:{}}],
+};
+const state=()=>({...JSON.parse(JSON.stringify(window.ambience)),can_edit:window.canEdit,now:new Date().toISOString()});
+window.supabase={createClient:()=>({
+ auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
+ from:()=>{const q={then:(ok,err)=>Promise.resolve({data:[],error:null}).then(ok,err),upsert:async()=>({error:null})};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
+ storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:p=>({data:{publicUrl:'https://assets.example/'+p}})})},
+ rpc:(name,args)=>{
+  window.calls.push([name,args===undefined?null:JSON.parse(JSON.stringify(args))]);
+  if(name==='my_access')return answer({role:'full',perms:[]});
+  if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
+  if(name==='commerce_admin_data')return answer({categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}});
+  if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
+  if(name==='admin_catalogue')return answer({products:[],collections:[],tags:[]});
+  if(name==='admin_ambience')return answer(state());
+  return answer([]);
+ },
+ channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
+})};`;
+
+(async () => {
+  await fs.mkdir(shots, { recursive: true });
+  const root = path.resolve('dist');
+  const server = http.createServer(async (req, res) => {
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    const file = path.join(root, pathname === '/console' ? '/console.html' : pathname);
+    try {
+      const bytes = await fs.readFile(file);
+      res.setHeader('content-type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml'
+        : file.endsWith('.json') ? 'application/json' : file.endsWith('.ttf') ? 'font/ttf' : 'text/html; charset=utf-8');
+      res.end(bytes);
+    } catch { res.statusCode = 404; res.end('not found'); }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  const errors = [];
+  try {
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || process.env.BROWSER_BINARY || undefined, headless: true });
+    async function session({ width, height, mobile = false, reduced = false }) {
+      const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width, height }, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile,
+        reducedMotion: reduced ? 'reduce' : 'no-preference', locale: 'ar' });
+      await context.route('**/*', (r) => r.request().url().endsWith('/vendor/supabase.js') ? r.fulfill({ contentType: 'application/javascript', body: fixture })
+        : r.request().url().startsWith(origin) ? r.continue() : r.abort());
+      const page = await context.newPage();
+      page.on('pageerror', (e) => errors.push(`${width}px: ${e.message}`));
+      await page.clock.setFixedTime(new Date(NOW));
+      await page.goto(origin + '/console#catalogue');
+      await page.locator('[data-popover="cat-apps"] > summary').waitFor();
+      return { context, page };
+    }
+    const shot = (page, name) => page.screenshot({ path: path.join(shots, name + '.png') });
+    const studio = (page) => page.locator('#sheet .amb-studio');
+    async function openStudio(page) {
+      await page.locator('[data-popover="cat-apps"] > summary').click();
+      await page.getByRole('button', { name: 'الأجواء الموسمية' }).click();
+      await studio(page).locator('.amb-scene').first().waitFor({ timeout: 8000 });
+    }
+
+    // 1) Desktop: the entry in «واجهة التطبيقات», the fifteen scenes and what shows now.
+    {
+      const { context, page } = await session({ width: 1440, height: 900 });
+      await openStudio(page);
+      const s = studio(page);
+      assert.equal(await s.locator('.amb-scene').count(), 15, 'two weathers, twelve occasions and the membership anniversary');
+      const now = s.locator('.amb-now');
+      await now.getByText('ما يظهر الآن').waitFor();
+      assert.match(await now.locator('h3').textContent(), /الثلج المتساقط/, 'the snow shows now (weather, always on)');
+      await shot(page, 'desktop-1440-library');
+      await context.close();
+    }
+
+    assert.equal(errors.length, 0, 'no page errors: ' + errors.join('; '));
+    console.log(`Seasonal ambience console passed (screenshots in ${shots}).`);
+  } finally {
+    await browser?.close();
+    server.close();
+  }
+})().catch((e) => { console.error(e); process.exit(1); });

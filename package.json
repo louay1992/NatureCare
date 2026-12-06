@@ -19,7 +19,8 @@
     "test:native-host": "node tests/native-host-browser.cjs",
     "test:refresh": "node tests/refresh-browser.cjs",
     "test:app-updates": "node tests/app-update-browser.cjs",
-    "test:database": "node tests/stock-concurrency.cjs"
+    "test:database": "node tests/stock-concurrency.cjs",
+    "test:ambience": "node tests/ambience-console-browser.cjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.0",

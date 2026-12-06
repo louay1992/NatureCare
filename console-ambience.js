@@ -12,7 +12,7 @@ import { escapeHTML as E } from './console-model.js';
 import { sheetHead } from './console-forms.js';
 import { icon } from './console-views.js';
 import { SCENES, sceneById, LAYERS, INTENSITY, sceneTexts, localOf, instantOf, parseLocal, formatLocal, decide, upcoming, explain } from './console-ambience-core.js';
-import { mountSceneCard, mountThumb } from './console-ambience-art.js';
+import { mountSceneCard, mountThumb, loadSceneArt } from './console-ambience-art.js';
 
 const ZONE = 'Asia/Damascus';
 const DESKTOP = '(min-width:1024px)';
@@ -137,7 +137,8 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
   let data = null, skew = 0, selected = null, saving = false, card = null, thumbs = [], pushed = false, failure = '';
   let order = [], founded = '', folds = { setup: false, audit: false }, activate = { open: false, choice: '1d', until: '' };
   const work = {};
-  const sim = { theme: 'light', reduced: reduceQuery.matches, at: '', width: 343, handoff: true, joined: '', first: 'سارة' };
+  // phone: the width of the phone in points; the card is that less the screen's 16-point margins (375 → 343, as the app).
+  const sim = { theme: 'light', reduced: reduceQuery.matches, at: '', phone: innerWidth < 375 ? 320 : 375, handoff: true, joined: '', first: 'سارة' };
   let note = null, libraryNote = '', lastText = null; // note: {tone: 'ok' | 'error', text, stale}
   const now = () => Date.now() + skew;
   const live = () => sheet.open && !signal.aborted && !!studio()?.isConnected;
@@ -231,9 +232,9 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
         <p>${next ? `<b>${E(sceneById[next.scene].name)}</b> · ${E(when(next.at))}` : 'لا مشهد آخر في المواعيد القادمة.'}</p></div>
       <p class="amb-muted amb-member-note">ذكرى العضوية تظهر لكل مسوّقة في ذكراها فقط، فوق الطقس وتحت المناسبات.</p>
       <p class="amb-inline-note" data-amb-note="library" role="status">${E(libraryNote)}</p>
-      <button type="button" class="amb-pause" role="switch" aria-checked="${paused}" data-amb="pause" ${editable() ? '' : 'disabled'}>
+      <button type="button" class="amb-pause" data-amb="pause" data-paused="${paused}" ${editable() ? '' : 'disabled'}>
         <span class="amb-pause-track" aria-hidden="true"><i></i></span>
-        <span><b>${paused ? 'استئناف الأجواء' : 'إيقاف كل الأجواء'}</b><small>${paused ? 'الأجواء متوقفة الآن' : 'يوقف كل المشاهد فوراً دون أن يمسّ إعداداتها'}</small></span>
+        <span><b>${paused ? 'استئناف الأجواء' : 'إيقاف كل الأجواء'}</b><small>${paused ? 'الأجواء متوقفة الآن: لا يظهر أي مشهد' : 'يوقف كل المشاهد فوراً دون أن يمسّ إعداداتها'}</small></span>
       </button>
     </section>`;
   }
@@ -325,13 +326,11 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     const s = sceneOf(id), f = figures(id);
     const texts = sceneTexts(id, configOf(id, work[id]), { firstName: sim.first, years: f.years });
     const first = sim.first.trim() || 'سارة';
-    const ramadan = sceneOf('ramadan');
     return {
       scene: id, kind: s.kind, title: texts.title, subtitle: id === 'liberation_day' ? texts.subtitle : '',
       name: first + ' الأحمد', theme: sim.theme, reduced: sim.reduced, intensity: Number(work[id].intensity) || 2,
-      year: f.year, years: f.years, at: simAt(), width: sim.width,
+      year: f.year, years: f.years, at: simAt(), width: sim.phone - 32,
       handoffFrom: id === 'eid_fitr' && sim.handoff ? 'ramadan' : null,
-      handoffTitle: ramadan ? sceneTexts('ramadan', configOf('ramadan', work.ramadan || normal(baseOf(ramadan)))).title : '',
     };
   }
   function publishedBlock(s) {
@@ -386,7 +385,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       <div class="amb-window-grid">
         <label class="field"><span>يبدأ (محسوب)</span><input type="datetime-local" data-amb-win="${i}:start" value="${E(w.start)}"></label>
         <label class="field"><span>ينتهي (غير محسوب)</span><input type="datetime-local" data-amb-win="${i}:end" value="${E(w.end)}"></label>
-        <label class="field"><span>اسم الموعد (اختياري)${counter(w.label, 30)}</span><input data-amb-win="${i}:label" maxlength="30" value="${E(w.label)}" placeholder="${id === 'easter' ? 'الفصح الشرقي' : 'مثال: موعد هذه السنة'}"></label>
+        <label class="field amb-text-field"><span>اسم الموعد (اختياري)${counter(w.label, 30)}</span><input data-amb-win="${i}:label" maxlength="30" value="${E(w.label)}" placeholder="${id === 'easter' ? 'الفصح الشرقي' : 'مثال: موعد هذه السنة'}"></label>
         ${yearField ? `<label class="field"><span>${hijri ? 'السنة الهجرية' : 'السنة المعروضة (اختياري)'}</span><input data-amb-win="${i}:year" inputmode="numeric" maxlength="4" value="${E(w.year)}" placeholder="${hijri ? '1449' : 'تُحسب تلقائياً'}" dir="ltr"></label>` : ''}
       </div>
       ${hijri ? '' : `<label class="check-field"><input type="checkbox" data-amb-win="${i}:yearly" ${w.yearly ? 'checked' : ''}><span>يتكرر كل سنة في التاريخ نفسه<small>للتواريخ الميلادية الثابتة فقط</small></span></label>`}
@@ -426,8 +425,8 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
   function storyBlock(w) {
     const rows = w.story.map((s, i) => `<li class="amb-window" data-index="${i}">
       <div class="amb-window-head"><b>المحطة ${i + 1}</b>${btn('إزالة', 'story-remove', { style: 'text', attrs: `data-index="${i}" aria-label="إزالة المحطة ${i + 1}"` })}</div>
-      <label class="field"><span>العنوان${counter(s.title, 40)}</span><input data-amb-story="${i}:title" maxlength="40" value="${E(s.title)}"></label>
-      <label class="field"><span>النص${counter(s.body, 240)}</span><textarea data-amb-story="${i}:body" maxlength="240" rows="3">${E(s.body)}</textarea></label>
+      <label class="field amb-text-field"><span>العنوان${counter(s.title, 40)}</span><input data-amb-story="${i}:title" maxlength="40" value="${E(s.title)}"></label>
+      <label class="field amb-text-field"><span>النص${counter(s.body, 240)}</span><textarea data-amb-story="${i}:body" maxlength="240" rows="3">${E(s.body)}</textarea></label>
       <label class="field"><span>رابط صورة (اختياري)</span><input type="url" data-amb-story="${i}:image_url" maxlength="2048" dir="ltr" placeholder="https://" value="${E(s.image_url)}"></label>
     </li>`).join('');
     return `<section class="amb-block"><h3>«حكايتنا»</h3><p class="amb-muted">حتى ثلاث محطات تظهر في نافذة التهنئة. رابط الصورة يبدأ بـ https://.</p>
@@ -441,7 +440,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
         ${btn('إعادة التشغيل', 'play', { style: 'secondary amb-play', i: 'arrows-clockwise' })}
         ${seg('theme', [['light', 'فاتح', 'sun'], ['night', 'ليلي', 'moon']], 'مظهر التطبيق')}
         <label class="amb-toggle"><input type="checkbox" data-amb-sim="reduced" ${sim.reduced ? 'checked' : ''}><span class="amb-toggle-track" aria-hidden="true"><i></i></span><span>تقليل الحركة</span></label>
-        ${seg('width', [['343', '343'], ['320', '320']], 'عرض الهاتف بالنقاط')}
+        ${seg('phone', [['375', 'هاتف 375'], ['320', 'هاتف 320']], 'عرض الهاتف بالنقاط')}
       </div>
       <div class="amb-sim">
         <label class="field"><span>الوقت المحاكى بتوقيت دمشق</span><span class="amb-sim-at"><input type="datetime-local" data-amb-sim="at" value="${E(sim.at)}">${btn('الآن', 'sim-now', { style: 'text' })}</span></label>
@@ -493,14 +492,15 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     return `<article class="amb-detail" data-scene="${E(id)}" aria-labelledby="amb-detail-title">
       <header class="amb-detail-head">
         <button type="button" class="button icon-button amb-back" data-amb="back" aria-label="رجوع إلى المشاهد">${icon('arrow-right')}</button>
-        <div class="amb-detail-title"><span class="amb-eyebrow">${E(KIND[meta.kind])}${meta.motif ? ' · ' + E(meta.motif) : ''}</span><h2 id="amb-detail-title" tabindex="-1">${E(meta.name)}</h2></div>
-        <span data-amb-status>${chip(statusOf(s, decide(published(), now())))}</span>
+        <div class="amb-detail-title"><span class="amb-eyebrow">${E(KIND[meta.kind])}${meta.motif ? ' · ' + E(meta.motif) : ''}</span><h2 id="amb-detail-title" tabindex="-1">${E(meta.name)}</h2>
+          <span data-amb-status>${chip(statusOf(s, decide(published(), now())))}</span></div>
       </header>
       <div class="amb-scroll" data-amb-scroll="detail">
         <div class="amb-detail-grid">
           <section class="amb-stage" aria-label="معاينة البطاقة">
             <div class="amb-phone"><div class="amb-card-host" data-amb-card></div></div>
-            <p class="amb-caption">بطاقة العضوية كما تراها المسوّقة؛ الاسم واللقب والنقاط للتوضيح. ${E(meta.motion || '')}</p>
+            <p class="amb-caption">بطاقة العضوية كما تراها المسوّقة؛ الاسم واللقب والنقاط للتوضيح. ${E(meta.motion || '')}
+              <span class="amb-pending" data-amb-pending hidden>رسم هذا المشهد قيد الإعداد، فتظهر البطاقة الآن بلا رسم.</span></p>
             ${simBlock(id)}
           </section>
           <div class="amb-settings">
@@ -521,11 +521,36 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
   }
   function paintNote() { const box = sheet.querySelector('[data-amb-note="scene"]'); if (box) box.innerHTML = noteHTML(); }
 
-  function mountCard() {
+  let fitWatch = null;
+  function dropCard() {
+    fitWatch?.disconnect();
     card?.destroy();
-    card = null;
+    card = null; fitWatch = null;
+  }
+  /** The card of the open scene: its entrance plays when the scene is opened; a repaint after a save shows it settled. */
+  function mountCard({ play = true } = {}) {
+    dropCard();
     const host = sheet.querySelector('[data-amb-card]');
-    if (host && selected) card = mountSceneCard(host, cardOptions(selected));
+    if (!host || !selected) return;
+    const id = selected;
+    card = mountSceneCard(host, { ...cardOptions(id), autoplay: play });
+    // The phone is drawn at its real size; a narrower screen shows it scaled down whole, never reflowed.
+    const phone = host.closest('.amb-phone'), mine = card;
+    const fit = () => {
+      if (card !== mine) return;
+      const k = Math.min(1, phone.clientWidth / sim.phone);
+      host.style.transform = k < 1 ? `scale(${k.toFixed(4)})` : '';
+      host.style.marginBottom = k < 1 ? `${(-mine.el.offsetHeight * (1 - k)).toFixed(1)}px` : '';
+    };
+    fitWatch = new ResizeObserver(fit);
+    fitWatch.observe(phone);
+    fitWatch.observe(mine.el);
+    fit();
+    // A scene whose art is still being drawn (its file is not there yet) previews without art, and says so.
+    loadSceneArt().then(({ missing }) => {
+      const box = sheet.querySelector('[data-amb-pending]');
+      if (box && selected === id) box.hidden = !missing.includes(id);
+    });
   }
   const refreshCard = () => card?.update(cardOptions(selected));
   let explainTimer = 0;
@@ -543,15 +568,14 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     const draft = sheet.querySelector('.amb-actions [data-amb="draft"]');
     if (draft && selected && !saving) draft.disabled = !dirtyOf(selected);
   }
-  function paintDetail({ motion = '' } = {}) {
+  function paintDetail({ motion = '', play = true } = {}) {
     const pane = sheet.querySelector('.amb-detail-pane');
     if (!pane) return;
-    card?.destroy();
-    card = null;
+    dropCard();
     if (!data || !selected) { pane.innerHTML = data ? `<div class="amb-empty">${icon('star-four')}<p>اختاري مشهداً لمعاينته وضبطه.</p></div>` : ''; return; }
     pane.innerHTML = detailHTML(selected);
     if (motion) pane.querySelector('.amb-detail').dataset.motion = motion;
-    mountCard();
+    mountCard({ play });
   }
   function keepDetailScroll(fn) {
     const box = sheet.querySelector('[data-amb-scroll="detail"]'), top = box?.scrollTop || 0;
@@ -606,10 +630,12 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
   function showLibrary() {
     if (!live()) return;
     const id = selected;
+    const motion = !reduceQuery.matches;
     setView('library', 'back');
-    card?.destroy();
-    card = null;
-    sheet.querySelector('.amb-detail-pane').innerHTML = '';
+    dropCard();
+    const pane = sheet.querySelector('.amb-detail-pane');
+    const clear = () => { if (studio()?.dataset.view === 'library' && !desktop.matches) pane.innerHTML = ''; };
+    if (motion) setTimeout(clear, 240); else clear();
     // The library kept its scroll (it was only hidden); the focus returns to the scene that was open.
     sheet.querySelector(`.amb-scene[data-scene="${CSS.escape(id || '')}"]`)?.focus({ preventScroll: true });
   }
@@ -661,16 +687,18 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       else if ('was' in b.dataset) { b.disabled = b.dataset.was === '1'; delete b.dataset.was; }
     }
     if (pressed?.isConnected) {
-      pressed.classList.toggle('waiting', on);
+      // A console button waits with the leaf (.is-loading); the pause row keeps its words and says it is working.
+      pressed.classList.toggle(pressed.classList.contains('button') ? 'is-loading' : 'waiting', on);
       pressed.setAttribute('aria-busy', String(on));
-      const label = pressed.querySelector('span:not(.amb-pause-track)');
-      if (label && on) { pressed.dataset.label = label.textContent; label.textContent = pressed.dataset.amb === 'pause' ? 'لحظة…' : 'جارٍ الحفظ…'; }
-      else if (label && pressed.dataset.label) { label.textContent = pressed.dataset.label; delete pressed.dataset.label; }
+      const small = pressed.classList.contains('amb-pause') ? pressed.querySelector('small') : null;
+      if (small && on) { pressed.dataset.label = small.textContent; small.textContent = 'لحظة…'; }
+      else if (small && pressed.dataset.label) { small.textContent = pressed.dataset.label; delete pressed.dataset.label; }
     }
   }
   function afterSave(action, id) {
     const t = now(), winner = decide(published(), t), name = sceneById[id].name;
     const shows = data.settings.paused ? ' الأجواء كلها متوقفة، فلن يظهر شيء حتى تستأنفيها.'
+      : winner.scene === id ? ' ويظهر الآن على بطاقة كل مسوّقة.'
       : winner.scene ? ` يظهر الآن «${sceneById[winner.scene].name}» ${untilText(winner)}.` : ' لا يظهر مشهد الآن.';
     if (action === 'draft') return 'حُفظت المسودة. لا يتغير شيء في تطبيق المسوّقة حتى تجدولي أو تفعّلي.';
     if (action === 'discard') return 'حُذفت المسودة. الإعدادات المنشورة كما هي.';
@@ -709,7 +737,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       note = { tone: 'ok', text: afterSave(action, id) };
       notify?.(note.text);
       paintLibrary();
-      keepDetailScroll(() => paintDetail());
+      keepDetailScroll(() => paintDetail({ play: false }));
       syncDirty();
     } catch (problem) {
       if (!live()) return;
@@ -738,7 +766,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       libraryNote = paused ? 'أُوقفت كل الأجواء. لا يظهر أي مشهد حتى تستأنفيها.' : 'استُؤنفت الأجواء، وتظهر المشاهد حسب مواعيدها.';
       notify?.(libraryNote);
       paintLibrary();
-      if (selected && sheet.querySelector('.amb-detail')) keepDetailScroll(() => paintDetail());
+      if (selected && sheet.querySelector('.amb-detail')) keepDetailScroll(() => paintDetail({ play: false }));
       sheet.querySelector('[data-amb="pause"]')?.focus({ preventScroll: true });
     } catch (problem) {
       if (live()) { libraryNote = problem.message; const box = sheet.querySelector('[data-amb-note="library"]'); if (box) box.textContent = problem.message; }
@@ -759,7 +787,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       await load();
       if (!live()) return;
       paintLibrary();
-      if (selected && sheet.querySelector('.amb-detail')) keepDetailScroll(() => paintDetail());
+      if (selected && sheet.querySelector('.amb-detail')) keepDetailScroll(() => paintDetail({ play: false }));
       box().textContent = 'حُفظ الترتيب وتاريخ التأسيس.';
       notify?.('حُفظ ترتيب المناسبات وتاريخ التأسيس.');
       syncDirty();
@@ -776,7 +804,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       if (!live()) return;
       note = { tone: 'ok', text: 'حُدّثت البيانات. تعديلاتكِ غير المحفوظة باقية: راجعيها ثم احفظي من جديد.' };
       paintLibrary();
-      keepDetailScroll(() => paintDetail());
+      keepDetailScroll(() => paintDetail({ play: false }));
       syncDirty();
     } catch (problem) {
       if (live()) { note = { tone: 'error', text: problem.message, stale: true }; paintNote(); }
@@ -884,7 +912,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       return;
     }
     if (a === 'sim') {
-      sim[b.dataset.key] = b.dataset.key === 'width' ? Number(b.dataset.value) : b.dataset.value;
+      sim[b.dataset.key] = b.dataset.key === 'phone' ? Number(b.dataset.value) : b.dataset.value;
       for (const x of b.parentElement.querySelectorAll('[data-amb="sim"]')) x.setAttribute('aria-pressed', String(x === b));
       refreshCard();
       return;
@@ -980,15 +1008,15 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
   const crossed = () => {
     if (!live() || !data) return;
     setView(studio().dataset.view);
-    if (desktop.matches && selected && !sheet.querySelector('.amb-detail')) paintDetail();
+    if (desktop.matches && selected && !sheet.querySelector('.amb-detail')) paintDetail({ play: false });
   };
   desktop.addEventListener('change', crossed, { signal });
   sheet.addEventListener('close', () => {
     lifecycle.abort();
     clearTimeout(explainTimer);
-    card?.destroy();
+    dropCard();
     for (const t of thumbs) t.destroy();
-    card = null; thumbs = [];
+    thumbs = [];
   }, { once: true, signal });
 
   show(shellHTML());
