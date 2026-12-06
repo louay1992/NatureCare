@@ -577,11 +577,14 @@ const methods = {
         .maybeSingle(),
     ) as Order | null;
     if (!row) return row;
-    // Repeated orders (20261206100000) come with the working list; an order opened from outside it asks for them. An
-    // older server has no such read, and the order then opens without the mark.
-    const { data } = await client.rpc("order_duplicates", { p_orders: [id] });
-    const nos = Array.isArray(data) ? (data as { order_id: string; order_nos: number[] }[]).find((d) => d.order_id === id)?.order_nos : null;
-    return Array.isArray(nos) ? { ...row, duplicates: nos.map((n) => ({ order_no: Number(n) })) } : row;
+    // The repeat and the trusted customer (20261206110000) come with the working list; an order opened from outside it
+    // asks for them. An older server has no such read, and the order then opens without the marks.
+    const { data } = await client.rpc("order_marks", { p_orders: [id] });
+    const marks = Array.isArray(data)
+      ? (data as { order_id: string; duplicate_nos: number[] | null; trusted_customer: boolean | null }[]).find((d) => d.order_id === id)
+      : undefined;
+    if (!marks) return row;
+    return { ...row, duplicates: (marks.duplicate_nos ?? []).map((n) => ({ order_no: Number(n) })), trusted_customer: marks.trusted_customer === true };
   },
   async history(id: string) {
     return unwrap(

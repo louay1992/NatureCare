@@ -143,7 +143,17 @@ export function duplicateBlock(o){
  if(!list.length)return '';
  const open=list.filter(x=>x.id).map(x=>`<button type="button" class="button secondary" data-action="order" data-value="${E(x.id)}">${icon('arrow-up-right')}<span>فتح الطلب ${repeatNos([x],'')}</span></button>`).join('');
  return `<section class="detail-block duplicate-block" role="note" data-testid="order-duplicates"><span class="duplicate-glyph" aria-hidden="true"><i></i><i></i></span>
-  <div><h3>طلب مكرر على النظام برقم ${repeatNos(list,' و')}</h3><p>رقم الزبون نفسه والمنتجات نفسها في طلب آخر لم يُلغَ. تأكّد من الزبون قبل التوصيل، وألغِ الطلب الزائد.</p>${open?`<div class="button-row wrap">${open}</div>`:''}</div></section>`;
+  <div><h3>طلب مكرر على النظام برقم ${repeatNos(list,' و')}</h3><p>رقم الزبون نفسه والمنتجات نفسها في طلب آخر لم يُسلَّم بعد. تأكّد من الزبون قبل التوصيل، وألغِ الطلب الزائد.</p>${open?`<div class="button-row wrap">${open}</div>`:''}</div></section>`;
+}
+// «زبون دائم وموثوق» (20261206110000): two or more of the customer's other orders were delivered. The check comes from
+// the console's icon set; it sits inside the hidden label, so the sprite carries no aria-hidden of its own.
+export const TRUSTED='زبون دائم وموثوق';
+const trustedCheck='<svg class="icon"><use href="/console-assets/icons.svg#check"></use></svg>';
+export function trustedFlag(o){
+ return o?.trusted_customer===true?`<span class="flag trusted" title="${TRUSTED}: استلم طلبين أو أكثر من قبل"><span class="sr-only">${TRUSTED}</span><span aria-hidden="true">${trustedCheck}${TRUSTED}</span></span>`:'';
+}
+export function trustedNote(o){
+ return o?.trusted_customer===true?`<p class="trusted-note" data-testid="order-trusted"><span class="trusted-seal" aria-hidden="true">${trustedCheck}</span><span><strong>${TRUSTED}</strong> استلم طلبين أو أكثر من قبل.</span></p>`:'';
 }
 function statusCell(o,hold){
  const flags=[];
@@ -152,7 +162,7 @@ function statusCell(o,hold){
  if(o.status==='cancelled'&&o.cancelled_by==='admin')flags.push('<span class="flag admin-cancel sr-only">ألغته الإدارة</span>');
  if(o.pricing)flags.push('<span class="flag pricing" title="طلب تعديل سعر بانتظار القرار">سعر</span>');
  if(o.stale)flags.push('<span class="flag stale">متأخر</span>');
- flags.push(duplicateFlag(o),...paymentFlags(o.payment));
+ flags.push(duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
  return `<span class="status-line" title="${E('آخر تغيير: '+date(o.status_at||o.created_at))}">${statusPill(o)}${flags.join('')}</span>`;
 }
 export function orderRow(o,hold){
@@ -172,7 +182,7 @@ export function orderRow(o,hold){
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 export function orderCards(rows,held=new Map()){
  return `<div class="order-cards-list" role="list" aria-label="الطلبات">${rows.map(o=>{const flags=[];const hold=held.get(o.id);
-  if(hold&&['new','assigned'].includes(o.status))flags.push(holdFlag(hold));if(o.stale)flags.push('<span class="flag stale">متأخر</span>');if(o.pricing)flags.push('<span class="flag pricing">سعر</span>');flags.push(duplicateFlag(o),...paymentFlags(o.payment));
+  if(hold&&['new','assigned'].includes(o.status))flags.push(holdFlag(hold));if(o.stale)flags.push('<span class="flag stale">متأخر</span>');if(o.pricing)flags.push('<span class="flag pricing">سعر</span>');flags.push(duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
   return `<button type="button" role="listitem" class="order-card s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-action="order" data-value="${E(o.id)}" data-row-order="${E(o.id)}" aria-label="${E('الطلب #'+o.order_no+' · '+(o.customer_name||''))}">
    <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${statusPill(o)}</span>
    <span class="record-card-title">${E(o.customer_name||'—')}</span>
@@ -284,7 +294,7 @@ export function orderSections(o,d,x){
 // ---- Spreadsheet export ----
 const ORDER_COLUMNS=[['رقم الطلب',10],['تاريخ الإنشاء',20],['الحالة',14],['جهة الإلغاء',14],['الزبون',22],['هاتف الزبون',16],['العنوان',36],['المحافظة',14],['المنطقة',16],
  ['الكابتن',18],['هاتف الكابتن',16],['المستودع',18],['رقم الفريق',10],['الفريق',18],['كود الفريق',14],['المسوّقة',20],['هاتف المسوّقة',16],['المنتجات',44],['عدد القطع',10],
- ['قيمة المنتجات',14],['أجرة التوصيل',12],['المبلغ المطلوب',14],['ملاحظة الطلب',30],['ملاحظة الكابتن',30],['المصدر',14],['تاريخ التسليم',20],['مكرر مع الطلبات',18]];
+ ['قيمة المنتجات',14],['أجرة التوصيل',12],['المبلغ المطلوب',14],['ملاحظة الطلب',30],['ملاحظة الكابتن',30],['المصدر',14],['تاريخ التسليم',20],['مكرر مع الطلبات',18],['زبون دائم وموثوق',16]];
 const ITEM_COLUMNS=[['رقم الطلب',10],['المنتج',28],['الكمية',10],['سعر القطعة',14],['الإجمالي',14],['سعر المنتج',14],['حصة المشرفة',14],['ربح المسوّقة',14],['حصة المديرة',14],['حصة النائبة',14],['التكلفة',12]];
 const stamp=v=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Damascus',hour12:false}):'';
 function styled(book,name,columns){
@@ -299,7 +309,7 @@ export async function buildOrdersFile(Excel,data,filters,d,leaders){
  const orders=styled(book,'الطلبات',ORDER_COLUMNS);
  for(const o of data.orders)orders.addRow([Number(o.order_no),stamp(o.created_at),(STATUS_META[statusKey(o)]||[o.status])[0],CANCELLED_BY[o.cancelled_by]||'',o.customer_name,o.customer_phone||'',o.customer_address||'',o.province||'',o.area||'',
   o.captain||'',o.captain_phone||'',o.warehouse||'',o.team_no?Number(o.team_no):'',o.team||'',o.team_code||'',o.marketer||'',o.marketer_phone||'',(o.products||[]).map(p=>`${p.name} × ${p.qty}`).join('، '),Number(o.items_count||0),
-  Number(o.items_total||0),Number(o.delivery_fee||0),Number(o.total||0),o.note||'',o.captain_note||'',o.order_source==='marketer_app'?'تطبيق المسوّقة':o.order_source==='personal_wallet'?'طلب شخصي من الرصيد':o.order_source==='captain_sale'?'بيع خاص للكابتن':'مباشر',stamp(o.delivered_at),repeats(o).map(x=>'#'+x.order_no).join('، ')]);
+  Number(o.items_total||0),Number(o.delivery_fee||0),Number(o.total||0),o.note||'',o.captain_note||'',o.order_source==='marketer_app'?'تطبيق المسوّقة':o.order_source==='personal_wallet'?'طلب شخصي من الرصيد':o.order_source==='captain_sale'?'بيع خاص للكابتن':'مباشر',stamp(o.delivered_at),repeats(o).map(x=>'#'+x.order_no).join('، '),o.trusted_customer===true?'نعم':'']);
  const items=styled(book,'البنود',ITEM_COLUMNS);
  const n=v=>v==null?'':Number(v);
  for(const i of data.items)items.addRow([Number(i.order_no),i.product,Number(i.qty),n(i.unit_price),n(i.line_total),n(i.admin_price),n(i.supervisor_share),n(i.marketer_profit),n(i.manager_share),n(i.deputy_share),n(i.cost)]);

@@ -3,7 +3,7 @@ import { Animated, Easing, View, TextInput, Pressable, Linking, Share } from "re
 import { useAnimatedValue } from "./animation";
 import { Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge, CopyButton, Accordion } from "./primitives";
 import { HoldStrip } from "./StockHold";
-import { DuplicateMark, duplicateNumbers } from "@naturecare/ui";
+import { DuplicateMark, duplicateNumbers, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
 import {
   date,
   money,
@@ -360,6 +360,7 @@ export function OrderDetails({
         canOpen={(n) => snapshot.orders.some((x) => x.order_no === n)}
         onOpen={onOpenOrder ? (n) => { const other = snapshot.orders.find((x) => x.order_no === n); if (other) onOpenOrder(other.id); } : undefined}
       />
+      <TrustedMark variant="notice" trusted={isTrustedCustomer(o)} testID="order-trusted" />
       <OrderStepper order={o} />
       {(() => { const hold = snapshot.holds?.find((h) => h.order_id === o.id); return hold && onHold ? <HoldStrip hold={hold} onPress={onHold} /> : null; })()}
       <Card style={{ gap: 10 }}>
