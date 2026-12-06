@@ -9,21 +9,22 @@
 // Motion map: the lens answers the field's focus and the × erases (the animated icon style); the filters glyph tunes its
 // sliders when filters change and the count pops (CountBadge); the sort pulses once when it changes (ValuePulse); the
 // chips arrive (FilterChips). Presses dim to 74% and settle in 120ms. All of it stops with reduced motion.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
-import { ArrowDownUp, ChevronLeft, Search, SlidersHorizontal, UsersRound, WalletCards, type LucideIcon } from "lucide-react-native";
+import { ArrowDownUp, CheckCircle2, ChevronLeft, History, Plus, Search, SlidersHorizontal, UserRound, UsersRound, WalletCards, type LucideIcon } from "lucide-react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { CountBadge, FilterChips, type FilterChipItem } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
+import { KeyboardFocus } from "../../design/KeyboardFocus";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
 import { ValuePulse } from "../../design/ValuePulse";
 import { BrandIcon, useIconStyle } from "../../design/icons";
 import { IconButton, SearchClear, rtlRow } from "./controls";
-import { filtersLabel, ordersCount, searchPlaceholder, sortLabel } from "./orderToolbar";
+import { filtersLabel, ordersCount, searchPlaceholder, sortLabel, type OrderPreset } from "./orderToolbar";
 import { orderSortLabels, type OrderSort } from "./orderHistory";
 
-export function OrdersToolbar({ query, setQuery, active, choosing, applied, openFilters, openCustomers, visit }: {
+export function OrdersToolbar({ query, setQuery, active, choosing, applied, openFilters, openCustomers, visit, onFocusChange, onSubmit, inputRef }: {
   query: string;
   setQuery: (value: string) => void;
   /** How many filters are on (the sort is not one). */
@@ -36,6 +37,12 @@ export function OrdersToolbar({ query, setQuery, active, choosing, applied, open
   openCustomers: () => void;
   /** The orders tab's visit, for the icons' entrance. */
   visit?: string;
+  /** The field gained or lost the focus (the recent searches open under it; the toolbar never hides while typing). */
+  onFocusChange?: (focused: boolean) => void;
+  /** The keyboard's search key (remembered as a recent search). */
+  onSubmit?: () => void;
+  /** The field, for a recent search picked from the panel to keep it focused. */
+  inputRef?: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -45,14 +52,16 @@ export function OrdersToolbar({ query, setQuery, active, choosing, applied, open
   const [width, setWidth] = useState(0);
   // The box shows the focus (a 2-point brand edge) instead of the field's own outline inside it.
   const [focused, setFocused] = useState(false);
-  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const own = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const input = inputRef ?? own;
   return (
     <View style={styles.toolbar}>
       <Pressable accessible={false} onPress={() => input.current?.focus()} style={[styles.searchBox, focused && styles.searchFocused]}>
         <BrandIcon name="search" classic={{ draw: () => <Search size={20} color={color.inkSoft} /> }} size={20} color={color.inkSoft} focus={focusCount} visit={visit} />
         <TextInput ref={input} accessibilityLabel="بحث" placeholder={searchPlaceholder(width, scale)} value={query} onChangeText={setQuery} returnKeyType="search"
           onLayout={(event) => { const next = Math.round(event.nativeEvent.layout.width); setWidth((current) => (current === next ? current : next)); }}
-          onFocus={() => { setFocused(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => setFocused(false)} autoCorrect={false}
+          onFocus={() => { setFocused(true); onFocusChange?.(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => { setFocused(false); onFocusChange?.(false); }}
+          onSubmitEditing={onSubmit} autoCorrect={false}
           placeholderTextColor={color.inkFaint} style={[styles.searchInput, { fontSize: Math.round(15 * scale) }]} maxLength={80} />
         {/* A fixed slot: the × appearing never changes the field's height. */}
         <View style={styles.clear}><SearchClear query={query} clear={() => setQuery("")} /></View>
@@ -179,16 +188,121 @@ export function ResultsAnnouncer({ count, view }: { count: number; view: string 
 
 const hidden = { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" } as const;
 
-/** The active filters inside the status rail, between dividers: after the chosen status, before the others. */
-export function RailFilters({ chips, removeChip, clearChips }: { chips: FilterChipItem[]; removeChip: (key: string) => void; clearChips: () => void }) {
+/** The filter slot of the status rail, between dividers, after the chosen status: the active filters as chips (the name
+ *  reopens the filter, the × removes it), or, while none is on, the one-tap presets. */
+export function RailFilters({ chips, removeChip, clearChips, editChip, presets = [], applyPreset }: {
+  chips: FilterChipItem[]; removeChip: (key: string) => void; clearChips: () => void; editChip?: (key: string) => void;
+  presets?: OrderPreset[]; applyPreset?: (preset: OrderPreset) => void;
+}) {
   const styles = useStyles();
-  if (!chips.length) return null;
+  if (!chips.length && !(presets.length && applyPreset)) return null;
   return (
     <>
       <View style={styles.divider} />
-      <FilterChips items={chips} onRemove={removeChip} onClearAll={clearChips} inline testID="orders-active-filters" />
+      {chips.length ? <FilterChips items={chips} onRemove={removeChip} onEdit={editChip} onClearAll={clearChips} inline testID="orders-active-filters" />
+        : <View style={styles.presets} testID="orders-presets">{presets.map((preset) => <PresetChip key={preset.key} preset={preset} onPress={() => applyPreset?.(preset)} />)}</View>}
       <View style={styles.divider} />
     </>
+  );
+}
+
+/** A suggested filter: a dashed outline and a plus, so it reads as an offer rather than something already on. Pressing it
+ *  applies the filter, and it comes back as an active chip in the same place. */
+function PresetChip({ preset, onPress }: { preset: OrderPreset; onPress: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={preset.spoken} onPress={onPress} hitSlop={{ top: 6, bottom: 6 }}
+      style={({ pressed }) => [styles.preset, pressed && styles.pressed]}>
+      <Plus size={14} color={color.brand} strokeWidth={2.2} />
+      <Txt kind="small" tone="brand" style={styles.bold} numberOfLines={1}>{preset.label}</Txt>
+    </Pressable>
+  );
+}
+
+/** A part of the filters sheet opened from its chip: brought into view once the sheet has risen, and lit for a moment
+ *  (a soft brand wash that fades over 1.2s), so the eye lands on the filter being edited. */
+export function FocusSection({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const styles = useStyles();
+  const reveal = useContext(KeyboardFocus);
+  const whole = useRef<React.ComponentRef<typeof View>>(null);
+  const wash = useSharedValue(active ? 1 : 0);
+  useEffect(() => {
+    if (!active) return;
+    const timer = setTimeout(() => {
+      reveal(whole);
+      wash.set(withTiming(0, { duration: 1200, easing: Easing.in(Easing.quad) }));
+    }, 320);
+    return () => clearTimeout(timer);
+  }, [active, reveal, wash]);
+  const style = useAnimatedStyle(() => ({ opacity: wash.get() }));
+  return (
+    <View ref={whole} style={styles.section}>
+      <Animated.View pointerEvents="none" style={[styles.wash, style]} />
+      {children}
+    </View>
+  );
+}
+
+/** Under the focused, empty search field: her last searches and the customers she orders for again and again. A tap
+ *  searches at once and the field keeps the focus. It rises 4 points into place as it fades in (180ms); it leaves at once. */
+export function RecentSearches({ recent, frequent, pick, clear }: { recent: string[]; frequent: string[]; pick: (text: string) => void; clear: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const reduced = useReducedMotion();
+  const shown = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => { if (!reduced) shown.set(withTiming(1, { duration: 180, easing: settle })); }, [reduced, shown]);
+  const style = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateY: (1 - shown.get()) * -4 }] }));
+  if (!recent.length && !frequent.length) return null;
+  const row = (text: string, Icon: LucideIcon, label: string) => (
+    <Pressable key={label + text} accessibilityRole="button" accessibilityLabel={`${label}: ${text}`} onPress={() => pick(text)}
+      style={({ pressed }) => [styles.recentRow, pressed && styles.recentPressed]}>
+      <Icon size={17} color={color.inkSoft} strokeWidth={1.9} />
+      <Txt kind="body" numberOfLines={1} style={styles.recentText}>{text}</Txt>
+    </Pressable>
+  );
+  return (
+    <Animated.View testID="orders-recent-searches" style={[styles.recent, style]}>
+      {!!recent.length && <>
+        <View style={styles.recentHead}>
+          <Txt kind="caption" tone="soft" style={styles.bold}>عمليات بحث أخيرة</Txt>
+          <Pressable accessibilityRole="button" accessibilityLabel="مسح عمليات البحث الأخيرة" onPress={clear} hitSlop={12}>
+            <Txt kind="caption" tone="brand" style={styles.bold}>مسح</Txt>
+          </Pressable>
+        </View>
+        {recent.map((text) => row(text, History, "بحث سابق"))}
+      </>}
+      {!!frequent.length && <>
+        <View style={[styles.recentHead, !!recent.length && styles.recentSplit]}>
+          <Txt kind="caption" tone="soft" style={styles.bold}>زبائن متكررون</Txt>
+        </View>
+        {frequent.map((text) => row(text, UserRound, "زبونة متكررة"))}
+      </>}
+    </Animated.View>
+  );
+}
+
+/** After a pull to refresh succeeds: «تم التحديث · …» floats under the rail for 2.6s (fades in rising 6 points, fades
+ *  out), the end of the refresh she started. Read politely by screen readers. Mounted afresh (a new key) each time. */
+export function RefreshNote({ label }: { label: string }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const reduced = useReducedMotion();
+  const [gone, setGone] = useState(false);
+  const shown = useSharedValue(0);
+  useEffect(() => {
+    shown.set(withTiming(1, { duration: reduced ? 0 : 200, easing: settle }));
+    const fade = setTimeout(() => shown.set(withTiming(0, { duration: reduced ? 0 : 180 })), 2600);
+    const end = setTimeout(() => setGone(true), 2900);
+    return () => { clearTimeout(fade); clearTimeout(end); };
+  }, [reduced, shown]);
+  const style = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateY: reduced ? 0 : (1 - shown.get()) * -6 }] }));
+  if (gone) return null;
+  return (
+    <Animated.View pointerEvents="none" style={[styles.note, style]} testID="orders-refresh-note">
+      <CheckCircle2 size={15} color={color.brand} strokeWidth={2.2} />
+      <Txt kind="caption" tone="brand" style={styles.bold} accessibilityLiveRegion="polite" aria-live="polite">{label}</Txt>
+    </Animated.View>
   );
 }
 
@@ -218,6 +332,20 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   // No pill for zero: the digit hugs its name, so a quiet status takes no more room than it needs.
   countEmpty: { backgroundColor: "transparent", minWidth: 0, paddingHorizontal: 0, marginLeft: 6 },
   countText: { fontFamily: font.bold, fontVariant: ["tabular-nums"], lineHeight: 18 },
+  presets: { ...rtlRow, gap: 8 },
+  preset: { ...rtlRow, gap: 4, minHeight: 36, paddingRight: 12, paddingLeft: 10, borderRadius: radius.pill, borderWidth: 1.5,
+    borderStyle: "dashed", borderColor: color.brand, alignSelf: "center" },
+  section: { gap: space.sm, padding: space.sm, marginHorizontal: -space.sm, borderRadius: radius.md },
+  wash: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: radius.md, backgroundColor: color.brandSoft },
+  recent: { position: "absolute", left: space.lg, right: space.lg, top: 0, zIndex: 20, paddingVertical: space.xs, borderRadius: radius.lg,
+    backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, boxShadow: "0 8px 24px rgba(0, 0, 0, 0.12)" },
+  recentHead: { ...rtlRow, justifyContent: "space-between", paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: 2 },
+  recentSplit: { borderTopWidth: 1, borderColor: color.line, marginTop: space.xs },
+  recentRow: { ...rtlRow, gap: space.sm, minHeight: touch, paddingHorizontal: space.md },
+  recentPressed: { backgroundColor: color.surfaceAlt },
+  recentText: { flex: 1, textAlign: "right" },
+  note: { ...rtlRow, gap: 6, position: "absolute", top: space.sm, alignSelf: "center", zIndex: 10, paddingHorizontal: space.md, minHeight: 32,
+    borderRadius: radius.pill, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, boxShadow: "0 4px 14px rgba(0, 0, 0, 0.10)" },
   edge: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth * 2, backgroundColor: color.lineStrong },
   pressed: { opacity: 0.74, transform: [{ scale: 0.98 }] },
   bold: { fontFamily: font.bold },

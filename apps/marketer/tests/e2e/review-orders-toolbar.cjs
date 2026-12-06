@@ -8,6 +8,10 @@
 //      applying shows the removable chips and the button's count; removing a chip or «مسح الكل» brings every order back.
 //   4. The shortcuts: «العملاء» and «طلباتي من رصيدي» open their screens, and Back returns to the same search and filters.
 //   5. The keyboard: the focused search field stays on screen with the rail beneath it.
+//   6. The final round (owner, «نفذ من ١ ل ٧»): the toolbar tucks away on a deliberate scroll down and returns on a short
+//      scroll up (never with reduced motion); the presets «آخر ٧ أيام» and «متابعة في المزة» apply in one tap; a chip's
+//      name opens the sheet on its filter while its × removes it; the empty focused search offers recent searches and
+//      frequent customers; the card's «آخر حالة · date» stays one unbroken phrase.
 //   REVIEW_ORDERS_TOOLBAR=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 // Optional: VIEWPORT_WIDTH/HEIGHT, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1,
 // ORDERS_TOOLBAR_CAPTURE=1 (only the composition shots, for comparing builds).
@@ -15,9 +19,12 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const day = (offset, hour = 11) => new Date(Date.UTC(2026, 11, 5 - offset, hour, 0, 0)).toISOString();
+// Days before today (offset 0 is yesterday), so «آخر ٧ أيام» finds the same seven orders whatever day the review runs.
+const today = new Date();
+const day = (offset, hour = 11) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 1 - offset, hour, 0, 0)).toISOString();
 
-/** Eleven orders shaped like the owner's own list: most delivered, a few cancelled or returned, long Arabic names. */
+/** Twelve orders shaped like the owner's own list: most delivered, a few cancelled or returned, one waiting on a call back
+ * in her busiest area (المزة), long Arabic names, and one customer who ordered twice (نور). */
 function createOrdersToolbarFixture(orders) {
   const item = (name, qty, unit_price, profit, points_per_unit) => ({ name, qty, unit_price, profit, points_per_unit });
   const order = (order_no, status, customer_name, offset, area, total, items, extra = {}) => ({
@@ -37,6 +44,7 @@ function createOrdersToolbarFixture(orders) {
     order(13, "cancelled", "رنا", 7, "باب توما", 23000, [item("معجون أسنان بالأعشاب", 1, 18000, 3000)]),
     order(12, "delivered", "ديما", 8, "كفرسوسة", 32500, [item("فيتامين د3", 1, 27500, 5000, 10)]),
     order(11, "delivered", "جنى", 9, "المزة", 29000, [item("مقشر القهوة للجسم", 1, 24000, 4000, 10)]),
+    order(10, "no_answer", "نور", 10, "المزة", 47000, [item("كريم الترطيب العميق", 1, 42000, 9000, 30)]),
   ];
   orders.splice(0, orders.length, ...list);
   return {
@@ -106,35 +114,83 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   if (viewport.width >= 360 && viewport.height >= 800 && report.text === "normal") {
     assert.ok(report.measures.firstCardShare < 0.4, `the first card starts within the top 40% (${report.measures.firstCardShare})`);
   }
-  await total(11).waitFor();
+  await total(12).waitFor();
   await visible("الأحدث أولاً").waitFor();
   const sortBox = await button("الترتيب: الأحدث أولاً").boundingBox();
   const walletBox = await button("طلباتي من رصيدي").boundingBox();
   assert.ok(Math.abs(sortBox.y + sortBox.height / 2 - (walletBox.y + walletBox.height / 2)) < 4, "the sort and «طلباتي من رصيدي» share one line");
   mark("one toolbar row (search, filters), the rail, then one line with the sort and «طلباتي من رصيدي»");
 
-  // Scrolled: the list slides under the fixed toolbar, which gains its hairline edge; back at the top it goes.
-  const listArea = await card(21).boundingBox();
+  // The presets: offered in the rail while no filter is on, each a dashed «+» chip that applies in one tap.
+  const weekPreset = button("تطبيق فلتر: آخر ٧ أيام"), followPreset = button("تطبيق فلتر: تحتاج متابعة في المزة");
+  await weekPreset.waitFor();
+  await followPreset.waitFor();
+  const presetBox = await weekPreset.boundingBox();
+  const allRail = await total(12).boundingBox();
+  assert.ok(Math.abs(presetBox.y + presetBox.height / 2 - (allRail.y + allRail.height / 2)) < 4, "the presets sit in the status rail");
+  assert.ok(presetBox.height >= 36, "a preset keeps a comfortable target");
+  // The card's «آخر حالة · date»: one phrase, glued, never a date wrapped under its label.
+  const moment = page.getByTestId("order-moment-t22");
+  assert.match(await moment.innerText(), /^آخر\u00A0حالة\u00A0·\u00A0\d{4}\/\d{2}\/\d{2}$/, "the card's date line is glued with no-break spaces");
+  const momentBox = await moment.boundingBox(), cardBox = await card(22).boundingBox();
+  const lineHeight = await moment.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight) || parseFloat(getComputedStyle(node).fontSize) * 1.5);
+  assert.ok(momentBox.height < lineHeight * 1.5, `the card's date line stays on one line (${momentBox.height} for a ${lineHeight} line)`);
+  assert.ok(momentBox.x >= cardBox.x && momentBox.x + momentBox.width <= cardBox.x + cardBox.width + 0.5, "the date line stays inside its card");
+  report.measures.momentBelowName = viewport.width / (report.text === "larger" ? 1.24 : 1) < 340;
+  mark("the presets sit in the rail; the card's date line is one unbroken phrase");
+
+  // Scrolled: the toolbar tucks away on a deliberate scroll down (the rail rises into its place) and comes back on a
+  // short scroll up; with reduced motion it stays put. Back at the top the hairline edge goes.
+  const railTop = async () => (await total(12).boundingBox()).y;
+  const restingRail = await railTop();
+  const searchBar = await search.boundingBox();
+  // The wheel goes over the first card: in landscape the second one sits behind the tab bar.
+  const listArea = await card(22).boundingBox();
   await page.mouse.move(listArea.x + listArea.width / 2, listArea.y + 10);
   await page.mouse.wheel(0, 260);
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(500);
   await shot("orders-toolbar-01b-scrolled");
+  if (report.reducedMotion) {
+    assert.ok(Math.abs((await railTop()) - restingRail) < 2, "with reduced motion the toolbar stays put while scrolling");
+  } else {
+    const tucked = await railTop();
+    assert.ok(restingRail - tucked > searchBar.height * 0.8, `scrolling down tucks the toolbar away (the rail rose ${Math.round(restingRail - tucked)})`);
+    assert.equal(await search.getAttribute("aria-hidden"), null, "the field itself keeps its name");
+    report.measures.railRise = Math.round(restingRail - tucked);
+    await page.mouse.wheel(0, -40);
+    await page.waitForTimeout(500);
+    assert.ok(Math.abs((await railTop()) - restingRail) < 2, "a short scroll up brings the toolbar back");
+    await shot("orders-toolbar-01c-returned");
+  }
   await page.mouse.wheel(0, -2000);
   await page.waitForTimeout(400);
   await card(22).waitFor();
-  mark("scrolling slides the list under the toolbar's hairline edge and back");
+  assert.ok(Math.abs((await railTop()) - restingRail) < 2, "back at the top the toolbar rests in place");
+  mark(report.reducedMotion ? "with reduced motion the toolbar stays put while the list scrolls" : "the toolbar tucks away on a scroll down and returns on a short scroll up");
 
-  // 2. The search.
+  // 2. The search. Focused and empty, it offers her frequent customers (two orders or more) under the field.
   await search.click();
+  const recent = page.getByTestId("orders-recent-searches");
+  await recent.waitFor();
+  await button("زبونة متكررة: نور").waitFor();
+  await page.waitForTimeout(250);
   await shot("orders-toolbar-02-search-focus");
   const field = await search.boundingBox();
   assert.ok(field.y >= 0 && field.y + field.height <= viewport.height, "the focused search field stays on screen");
+  const recentBox = await recent.boundingBox();
+  assert.ok(recentBox.y >= field.y + field.height - 1 && recentBox.x >= 0 && recentBox.x + recentBox.width <= viewport.width + 0.5, "the suggestions open under the field, inside the window");
+  await button("زبونة متكررة: نور").click();
+  assert.equal(await search.inputValue(), "نور", "a frequent customer fills the search");
+  await total(2).waitFor();
+  await recent.waitFor({ state: "hidden" });
   await search.fill("سلمى");
   await card(17).waitFor();
   assert.equal(await card(21).count(), 0, "the search narrows the list");
   await total(1).waitFor();
   // The count is spoken, not shown: a polite live region says it once typing pauses.
   await page.waitForFunction(() => document.querySelector('[data-testid="orders-results-status"]')?.textContent === "طلب واحد");
+  // The keyboard's search key keeps what found orders among the recent searches.
+  await search.press("Enter");
   await shot("orders-toolbar-03-search-result");
   await search.fill("لا يوجد هذا الاسم");
   await visible("لا توجد طلبات مطابقة").waitFor();
@@ -142,7 +198,26 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   await button("عرض كل الطلبات").click();
   assert.equal(await search.inputValue(), "", "clearing from the empty state empties the search");
   await card(22).waitFor();
-  mark("search narrows the list and the counts; no result offers to clear everything");
+  // Back in the empty field, the recent searches lead (a search kept from the keyboard, a customer picked), newest first.
+  await page.getByRole("tab", { name: "طلباتي", exact: true }).focus();
+  await search.click();
+  await recent.waitFor();
+  await button("بحث سابق: سلمى").waitFor();
+  await button("بحث سابق: نور").waitFor();
+  assert.ok((await button("بحث سابق: سلمى").boundingBox()).y < (await button("بحث سابق: نور").boundingBox()).y, "the newest search comes first");
+  assert.equal(await button("زبونة متكررة: نور").count(), 0, "a frequent customer already in the recent searches is not offered twice");
+  await page.waitForTimeout(250);
+  await shot("orders-toolbar-04b-recent-searches");
+  await button("بحث سابق: سلمى").click();
+  assert.equal(await search.inputValue(), "سلمى", "a recent search runs again in one tap");
+  await total(1).waitFor();
+  await search.fill("");
+  await search.click();
+  await button("مسح عمليات البحث الأخيرة").click();
+  assert.equal(await button("بحث سابق: سلمى").count(), 0, "«مسح» forgets the recent searches");
+  await page.getByRole("tab", { name: "طلباتي", exact: true }).focus();
+  await recent.waitFor({ state: "hidden" });
+  mark("search narrows the list and the counts; no result offers to clear everything; recent searches and frequent customers wait under the empty field");
 
   // 3. The filters, from the button and from the summary's sort.
   await button("تصفية وترتيب").click();
@@ -153,7 +228,7 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   await page.getByRole("radio", { name: "المزة", exact: true }).click();
   await page.getByRole("heading", { name: "منطقة التوصيل", exact: true }).waitFor({ state: "hidden" });
   const apply = page.getByTestId("orders-apply-filters");
-  assert.equal(await apply.innerText(), "عرض 5 طلبات", "the sheet's button shows the live count");
+  assert.equal(await apply.innerText(), "عرض 6 طلبات", "the sheet's button shows the live count");
   await shot("orders-toolbar-05-sheet-live-count");
   await apply.click();
   await page.getByRole("heading", { name: "تصفية وترتيب الطلبات", exact: true }).waitFor({ state: "hidden" });
@@ -161,21 +236,63 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   await visible("الأقدم أولاً").waitFor();
   await button("إزالة فلتر المنطقة: المزة").waitFor();
   const chipBox = await button("إزالة فلتر المنطقة: المزة").boundingBox();
-  const allBox = await total(5).boundingBox();
+  const allBox = await total(6).boundingBox();
   assert.ok(Math.abs(chipBox.y + chipBox.height / 2 - (allBox.y + allBox.height / 2)) < 4, "the active filter sits in the status rail");
   assert.ok(chipBox.x < allBox.x, "RTL: the chosen status stays first in the rail, the active filter right after it");
-  await total(5).waitFor();
+  await total(6).waitFor();
   assert.equal(await card(18).count(), 0, "the area filter leaves other areas out");
   await shot("orders-toolbar-06-filters-applied");
   await button("الترتيب: الأقدم أولاً").click();
   await page.getByRole("heading", { name: "تصفية وترتيب الطلبات", exact: true }).waitFor();
   await button("إغلاق").click();
   await page.getByRole("heading", { name: "تصفية وترتيب الطلبات", exact: true }).waitFor({ state: "hidden" });
+  // The chip's name opens the sheet on its own filter; its × removes it.
+  await button("تعديل فلتر المنطقة: المزة").click();
+  await page.getByRole("heading", { name: "تصفية وترتيب الطلبات", exact: true }).waitFor();
+  const areaField = button("اختاري منطقة التوصيل");
+  await page.waitForTimeout(500);
+  const areaBox = await areaField.boundingBox();
+  assert.ok(areaBox && areaBox.y >= 0 && areaBox.y + areaBox.height <= viewport.height, "the sheet opens with the area filter in view");
+  await shot("orders-toolbar-06b-chip-edit");
+  await button("إغلاق").click();
+  await page.getByRole("heading", { name: "تصفية وترتيب الطلبات", exact: true }).waitFor({ state: "hidden" });
   await button("إزالة فلتر المنطقة: المزة").click();
   await button("تصفية وترتيب").waitFor();
-  await total(11).waitFor();
+  await total(12).waitFor();
   assert.equal(await button("إزالة فلتر المنطقة: المزة").count(), 0, "the removed chip is gone");
-  mark("the sheet shows the live count; applied filters become removable chips and the button's count");
+  await weekPreset.waitFor();
+  mark("the sheet shows the live count; applied filters become chips whose name edits and whose × removes; the presets come back");
+
+  // The presets apply in one tap: the last seven days; then the calls waiting in her busiest area.
+  await weekPreset.click();
+  await button("إزالة فلتر التاريخ: آخر ٧ أيام").waitFor();
+  await total(7).waitFor();
+  await button("تصفية وترتيب، فلتر واحد مفعّل").waitFor();
+  assert.equal(await weekPreset.count(), 0, "with a filter on, the active chips take the presets' place");
+  await shot("orders-toolbar-06c-preset-week");
+  // The dates sit low in the sheet: their chip's name opens it scrolled to them, «آخر ٧ أيام» already chosen.
+  await button("تعديل فلتر التاريخ: آخر ٧ أيام").click();
+  await page.getByRole("heading", { name: "تصفية وترتيب الطلبات", exact: true }).waitFor();
+  await page.waitForTimeout(700);
+  const until = await visible("حتى تاريخ").last().boundingBox();
+  assert.ok(until && until.y >= 0 && until.y + until.height <= viewport.height, "the sheet opens with the dates in view");
+  await shot("orders-toolbar-06e-chip-edit-dates");
+  await button("إغلاق").click();
+  await page.getByRole("heading", { name: "تصفية وترتيب الطلبات", exact: true }).waitFor({ state: "hidden" });
+  await button("إزالة فلتر التاريخ: آخر ٧ أيام").click();
+  await total(12).waitFor();
+  await followPreset.click();
+  await button("إزالة فلتر المنطقة: المزة").waitFor();
+  await card(10).waitFor();
+  assert.equal(await card(21).count(), 0, "«متابعة في المزة» shows only the orders waiting on her there");
+  await page.getByRole("button", { name: "تحتاج متابعة (1)", exact: true }).waitFor();
+  await shot("orders-toolbar-06d-preset-follow");
+  await button("إزالة فلتر المنطقة: المزة").click();
+  await page.getByRole("button", { name: /^الكل \(/ }).first().click();
+  await total(12).waitFor();
+  // Oldest first (the sort chosen above): the follow-up order leads again.
+  await card(10).waitFor();
+  mark("«آخر ٧ أيام» and «متابعة في المزة» apply in one tap and give way to their chips");
 
   // 4. The shortcuts keep the list as it was.
   await search.fill("ريم");
@@ -208,7 +325,7 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   await shot("orders-toolbar-08-today-empty");
   await button("مسح الكل").click();
   // The filters go, the sort chosen earlier stays: every order, oldest first.
-  await total(11).waitFor();
+  await total(12).waitFor();
   await card(11).waitFor();
   await visible("الأقدم أولاً").waitFor();
   await button("تصفية وترتيب").waitFor();

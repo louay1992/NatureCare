@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activeOrderFilters, applyLabel, clearOrderFilter, filtersLabel, ordersCount, searchPlaceholder, sortLabel } from "../src/live/storefront/orderToolbar.ts";
+import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, filtersLabel, frequentCustomers, orderPresets, ordersCount, rememberSearch, searchPlaceholder, sortLabel, toolbarScroll, topArea, type ToolbarScroll } from "../src/live/storefront/orderToolbar.ts";
 import { defaultOrderFilters } from "../src/live/storefront/orderHistory.ts";
 import { recentDays } from "../src/live/storefront/calendar.ts";
 
@@ -20,7 +20,7 @@ test("the sort alone is not a filter: it shows in the summary, never as a chip o
 
 test("an area becomes one removable chip with its name", () => {
   const chips = activeOrderFilters({ ...defaultOrderFilters, area: "a2" }, regions, now);
-  assert.deepEqual(chips, [{ key: "area", label: "كفرسوسة", spoken: "إزالة فلتر المنطقة: كفرسوسة" }]);
+  assert.deepEqual(chips, [{ key: "area", label: "كفرسوسة", spoken: "إزالة فلتر المنطقة: كفرسوسة", edit: "تعديل فلتر المنطقة: كفرسوسة" }]);
   // An area no longer in the loaded history still reads as a filter (never an empty chip).
   assert.equal(activeOrderFilters({ ...defaultOrderFilters, area: "gone" }, regions, now)[0].label, "منطقة محفوظة");
 });
@@ -28,7 +28,7 @@ test("an area becomes one removable chip with its name", () => {
 test("dates read as the sheet's own shortcuts when they match, else as Damascus days", () => {
   const label = (from: string, until: string) => activeOrderFilters({ ...defaultOrderFilters, from, until }, regions, now)[0];
   const today = recentDays(1, now), week = recentDays(7, now);
-  assert.deepEqual(label(today.from, today.until), { key: "dates", label: "اليوم", spoken: "إزالة فلتر التاريخ: اليوم" });
+  assert.deepEqual(label(today.from, today.until), { key: "dates", label: "اليوم", spoken: "إزالة فلتر التاريخ: اليوم", edit: "تعديل فلتر التاريخ: اليوم" });
   assert.equal(label(week.from, week.until).label, "آخر ٧ أيام");
   assert.equal(label("2026-12-01", "2026-12-01").label, "2026/12/01");
   assert.equal(label("2026-12-01", "2026-12-04").label, "2026/12/01 – 2026/12/04");
@@ -76,4 +76,83 @@ test("the placeholder fits the field: the full hint when there is room, shorter 
   assert.equal(searchPlaceholder(92, 1.24), "ابحثي");
   // Before the first layout the field has no width yet: the short hint, never a clipped long one.
   assert.equal(searchPlaceholder(0, 1), "ابحثي عن طلب");
+});
+
+test("the toolbar hides after a deliberate scroll down and returns on a short scroll up, never near the top", () => {
+  const start: ToolbarScroll = { hidden: false, anchor: 0, last: 0, dir: 0 };
+  const run = (ys: number[], room = 60) => ys.reduce((state, y) => toolbarScroll(state, y, room), start);
+  // A small drift down keeps it; a deliberate 24-point scroll past its own height hides it.
+  assert.equal(run([30, 70, 80]).hidden, false);
+  assert.equal(run([30, 70, 100]).hidden, true);
+  // Up by more than 12 points brings it back; less does not.
+  assert.equal(run([30, 70, 120, 110]).hidden, true);
+  assert.equal(run([30, 70, 120, 100]).hidden, false);
+  // Back within its own height it always shows (a scroll to the top, a new search).
+  assert.equal(run([30, 70, 200, 40]).hidden, false);
+  assert.equal(run([30, 70, 200, 0]).hidden, false);
+  // A long scroll down after showing again hides it again.
+  assert.equal(run([30, 70, 200, 180, 230]).hidden, true);
+});
+
+test("presets: «آخر ٧ أيام» and «متابعة في» her busiest area, only while no filter is on and only when they find orders", () => {
+  const count = (filters: { from: string; area: string }, group?: string) => (filters.area === "a1" && group === "follow" ? 2 : filters.from ? 4 : 0);
+  const presets = orderPresets(defaultOrderFilters, ["a1", "المزة"], count, now);
+  const week = recentDays(7, now);
+  assert.deepEqual(presets.map((preset) => [preset.key, preset.label, preset.spoken]), [
+    ["week", "آخر ٧ أيام", "تطبيق فلتر: آخر ٧ أيام"],
+    ["area-follow", "متابعة في المزة", "تطبيق فلتر: تحتاج متابعة في المزة"],
+  ]);
+  assert.deepEqual(presets[0].filters, { ...defaultOrderFilters, ...week });
+  assert.equal(presets[0].group, undefined);
+  assert.deepEqual(presets[1].filters, { ...defaultOrderFilters, area: "a1" });
+  assert.equal(presets[1].group, "follow");
+  // The sort she chose stays.
+  assert.equal(orderPresets({ ...defaultOrderFilters, sort: "oldest" }, ["a1", "المزة"], count, now)[0].filters.sort, "oldest");
+  // A filter already on: the slot belongs to the active chips.
+  assert.deepEqual(orderPresets({ ...defaultOrderFilters, area: "a2" }, ["a1", "المزة"], count, now), []);
+  assert.deepEqual(orderPresets({ ...defaultOrderFilters, ...week }, ["a1", "المزة"], count, now), []);
+  // Nothing to find, or no area in her history: that preset is not offered.
+  assert.deepEqual(orderPresets(defaultOrderFilters, ["a2", "كفرسوسة"], count, now).map((preset) => preset.key), ["week"]);
+  assert.deepEqual(orderPresets(defaultOrderFilters, undefined, () => 0, now), []);
+});
+
+test("her busiest area is the one most of her orders go to (ties: the newest order)", () => {
+  const order = (area_id: string | null, area: string | null, created_at: string) => ({ area_id, area, created_at });
+  assert.deepEqual(topArea([order("a1", "المزة", "2026-12-01"), order("a2", "كفرسوسة", "2026-12-02"), order("a1", "المزة", "2026-11-30")]), ["a1", "المزة"]);
+  assert.deepEqual(topArea([order("a1", "المزة", "2026-12-01"), order("a2", "كفرسوسة", "2026-12-03")]), ["a2", "كفرسوسة"]);
+  assert.equal(topArea([order(null, null, "2026-12-01")]), undefined);
+});
+
+test("recent searches: newest first, three at most, no repeats or fragments", () => {
+  assert.deepEqual(rememberSearch([], "  سلمى "), ["سلمى"]);
+  assert.deepEqual(rememberSearch(["ريم", "سلمى"], "سلمى"), ["سلمى", "ريم"]);
+  assert.deepEqual(rememberSearch(["ريم", "سلمى", "جنى"], "لمى"), ["لمى", "ريم", "سلمى"]);
+  // One letter is a fragment of typing, not a search.
+  assert.deepEqual(rememberSearch(["ريم"], "س"), ["ريم"]);
+  // Arabic letter forms and Latin case count as the same search.
+  assert.deepEqual(rememberSearch(["أحمد"], "احمد"), ["احمد"]);
+  assert.deepEqual(rememberSearch(["Louay"], "louay"), ["louay"]);
+});
+
+test("frequent customers: names with two orders or more, busiest first, not repeating a recent search", () => {
+  const order = (customer_name: string, created_at: string) => ({ customer_name, created_at });
+  const orders = [order("ريم", "2026-12-01"), order("سلمى", "2026-12-02"), order("ريم", "2026-12-03"), order("سلمى", "2026-12-04"),
+    order("سلمى", "2026-12-05"), order("جنى", "2026-12-05"), order("لمى", "2026-12-01"), order("لمى", "2026-11-01")];
+  assert.deepEqual(frequentCustomers(orders, []), ["سلمى", "ريم", "لمى"]);
+  assert.deepEqual(frequentCustomers(orders, ["ريم"]), ["سلمى", "لمى"]);
+  assert.deepEqual(frequentCustomers(orders, [], 1), ["سلمى"]);
+});
+
+test("the card's «آخر حالة · date» never breaks apart: glued, and on its own line when the badge column has no room", () => {
+  const moment = { label: "آخر حالة", date: "2026-12-03T10:00:00Z" };
+  // Room beside the name: one glued phrase in the badge column.
+  assert.deepEqual(cardMoment(moment, 390, 1), { text: "آخر\u00A0حالة\u00A0·\u00A02026/12/03", below: false });
+  // Larger text or a narrow phone: the same phrase moves under the name, where the whole line is its own.
+  assert.equal(cardMoment(moment, 390, 1.24).below, true);
+  assert.equal(cardMoment(moment, 320, 1).below, true);
+  assert.equal(cardMoment(moment, 430, 1.24).below, false);
+  // Before the first layout (no width yet): under the name, never a phrase cut in two.
+  assert.equal(cardMoment(moment, 0, 1).below, true);
+  // No date: the label says so, glued the same way.
+  assert.equal(cardMoment({ label: "إنشاء الطلب" }, 390, 1).text, "إنشاء\u00A0الطلب\u00A0·\u00A0غير\u00A0متاح");
 });

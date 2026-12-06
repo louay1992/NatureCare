@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { Banner, Button, Card, Chip, Empty, Row, Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { useFeedback } from "../../design/Feedback";
-import { formatDate, formatDay, formatMoney, formatPhone, isolateLtr } from "../../design/format";
+import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { orderProfit, orderStatusLabel, type Order, type OrderEvent } from "../model";
 import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
@@ -29,8 +29,9 @@ import { useHeldOrders, useOrderHolds, waitingTag, type OrderHold } from "../sto
 import { PaymentRows, PaymentTags, PrepaidCodeCard } from "../storefront/CheckoutChoices";
 import { totalLabel } from "../storefront/checkoutOptions";
 import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
-import { OrdersSummary, OrdersToolbar, RailFilters, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
-import { activeOrderFilters, applyLabel, clearOrderFilter } from "../storefront/orderToolbar";
+import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches, RefreshNote, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
+import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, rememberSearch, toolbarScroll, topArea, type OrderPreset, type ToolbarScroll } from "../storefront/orderToolbar";
+import { vault } from "../vault";
 import { DuplicateMark, duplicateNumbers, duplicateSpoken, isTrustedCustomer, TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
 
 const groups = [
@@ -57,6 +58,9 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   const color = usePalette();
   const orderStyles = useOrderStyles();
   const moment = latestOrderMoment(order);
+  const { width } = useWindowDimensions();
+  const line = cardMoment(moment, width, useTextScale());
+  const compactMoment = <Txt kind="caption" tone="soft" testID={`order-moment-${order.id}`} accessibilityLabel={`${moment.label}، ${moment.date ? formatDate(moment.date) : "غير متاح"}`}>{line.text}</Txt>;
   const points = deliveredPoints(order);
   const outcome = isShippingOutcome(shipping);
   const ended = !outcome && (order.status === "cancelled" || order.status === "returned");
@@ -74,11 +78,10 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
         </View>
         <View style={{ alignItems: "flex-start", gap: space.xs, maxWidth: "48%" }}>
           {shipping ? <ShippingBadge shipping={shipping} /> : <StatusBadge status={order.status} />}
-          {density === "compact" && <Txt kind="caption" tone="soft" accessibilityLabel={`${moment.label}، ${moment.date ? formatDate(moment.date) : "غير متاح"}`}>
-            {moment.label} · {moment.date ? formatDay(moment.date) : "غير متاح"}
-          </Txt>}
+          {density === "compact" && !line.below && compactMoment}
         </View>
       </View>
+      {density === "compact" && line.below && compactMoment}
       {density === "detailed" && <View style={orderStyles.date}>
         <CalendarDays size={14} color={color.inkSoft} />
         <Txt kind="caption" tone="soft">{moment.label}{moment.date ? ` · ${formatDate(moment.date)}` : " غير متاح"}</Txt>
@@ -116,7 +119,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   );
 }
 
-export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt, shipping }: {
+export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt, shipping, owner }: {
   orders: Order[];
   /** Her shipping orders by order id; an order found here is marked and shows its shipping block. */
   shipping?: Map<string, ShippingOrder>;
@@ -133,6 +136,8 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   outbox?: React.ReactNode;
   offline?: boolean;
   syncedAt?: number;
+  /** The signed-in account: her recent searches are kept per account, encrypted on the phone. */
+  owner?: string;
 }) {
   // Room for the floating NatureCare Plus mark at rest, so it never covers the first or last row (plus/portal).
   const inset = usePortalInset();
@@ -171,12 +176,94 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
     } catch { return undefined; }
   }, [draft, searched, group, holds]);
   const narrowed = !!query.trim() || chips.length > 0 || group !== "all";
+  // A filter opened from its chip: the sheet brings that part into view and lights it for a moment.
+  const [focus, setFocus] = useState<"area" | "dates">();
+  // One-tap presets in the rail's filter slot while no filter is on: «آخر ٧ أيام», and «متابعة في» her busiest area.
+  const busiest = useMemo(() => topArea(orders), [orders]);
+  const presets = useMemo(() => orderPresets(filters, busiest, (next, nextGroup) => inGroup(filteredOrders(searched, next), nextGroup ?? group, holds).length),
+    [filters, busiest, searched, group, holds]);
+  function applyPreset(preset: OrderPreset) {
+    tick();
+    setFilters(preset.filters);
+    if (preset.group) setGroup(preset.group);
+    setApplied((count) => count + 1);
+  }
+  // Her recent searches (kept per account in the phone's encrypted storage) and her frequent customers, offered under
+  // the focused empty field. A search counts once it found orders and she left the field, pressed search or opened one.
+  const searchKey = owner ? `orders.searches.${owner}` : undefined;
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => {
+    if (!searchKey) return;
+    let current = true;
+    void vault.get<unknown>(searchKey).then((saved) => {
+      if (current && Array.isArray(saved)) setRecent(saved.filter((item): item is string => typeof item === "string").slice(0, 3));
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [searchKey]);
+  const remember = (text: string) => setRecent((current) => {
+    const next = rememberSearch(current, text);
+    if (searchKey && next.join("\n") !== current.join("\n")) void vault.set(searchKey, next).catch(() => {});
+    return next;
+  });
+  const forget = () => { setRecent([]); if (searchKey) void vault.remove(searchKey).catch(() => {}); };
+  const frequent = useMemo(() => frequentCustomers(orders, recent), [orders, recent]);
+  const searchInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  // The field's focus, kept a moment after it goes: a tap on the panel blurs the field on the web before it lands.
+  const [searching, setSearching] = useState(false);
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(blurTimer.current), []);
+  function searchFocus(focused: boolean) {
+    clearTimeout(blurTimer.current);
+    if (focused) { setSearching(true); return; }
+    if (query.trim() && list.length) remember(query);
+    blurTimer.current = setTimeout(() => setSearching(false), 160);
+  }
+  const showRecent = searching && !query.trim() && (recent.length > 0 || frequent.length > 0);
+  // The toolbar hides after a deliberate scroll down and returns on a short scroll up (toolbarScroll), sliding by its
+  // own height (240ms, ease.out); only transform moves, and the list stays a plain scroll view under it. It stays put
+  // while the field has the focus, while the sheet is open, with reduced motion, and while a screen reader is on.
+  const reduced = useReducedMotion();
+  const [reader, setReader] = useState(false);
+  useEffect(() => {
+    // The web cannot tell (react-native-web always answers «on»); there a focused field brings the toolbar back.
+    if (Platform.OS === "web") return;
+    let current = true;
+    void AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (current) setReader(on); }).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener("screenReaderChanged", setReader);
+    return () => { current = false; subscription.remove(); };
+  }, []);
+  const [frame, setFrame] = useState(0);
+  const [bar, setBar] = useState(0);
+  const scrolled = useRef<ToolbarScroll>({ hidden: false, anchor: 0, last: 0, dir: 0 });
+  const [tucked, setTucked] = useState(false);
+  const collapsed = tucked && !searching && !draft && !reduced && !reader;
+  const barHeight = useSharedValue(0);
+  const lift = useSharedValue(0);
+  useEffect(() => { barHeight.set(bar); }, [bar, barHeight]);
+  useEffect(() => { lift.set(withTiming(collapsed ? 1 : 0, { duration: 240, easing: Easing.bezier(0.16, 1, 0.3, 1) })); }, [collapsed, lift]);
+  const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -barHeight.get() * lift.get() }] }));
+  function onListScroll(y: number) {
+    setRaised(y > 4);
+    const next = toolbarScroll(scrolled.current, y, bar);
+    scrolled.current = next;
+    setTucked(next.hidden);
+  }
+  // The end of a pull to refresh she started: «تم التحديث» floats under the rail (iOS also shows «آخر تحديث» in the pull).
+  const [pulled, setPulled] = useState(false);
+  const [wasRefreshing, setWasRefreshing] = useState(refreshing);
+  const [refreshes, setRefreshes] = useState(0);
+  if (wasRefreshing !== refreshing) {
+    setWasRefreshing(refreshing);
+    if (wasRefreshing && !refreshing && pulled) { setPulled(false); if (!error) setRefreshes((count) => count + 1); }
+  }
+  const updatedText = shownAt ? formatDate(new Date(shownAt).toISOString()) : "";
   // A new search, filter or sort starts its results from the top (a status chip remounts the list on its own).
   const listRef = useRef<FlashListRef<Order>>(null);
   useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [query, filters]);
   // «بانتظار المخزون» joins the filters only while an order waits.
   const shownGroups = counts.stock || group === "stock" ? [...groups.slice(0, 2), { key: "stock", title: "بانتظار المخزون", matches: () => false, Icon: Hourglass }, ...groups.slice(2)] : groups;
-  const openFilters = () => { setDraft({ ...filters }); setFilterError(""); };
+  const openFilters = () => { setDraft({ ...filters }); setFocus(undefined); setFilterError(""); };
+  const editFilter = (key: string) => { setDraft({ ...filters }); setFocus(key === "area" ? "area" : "dates"); setFilterError(""); };
   function applyFilters() {
     if (!draft) return;
     try {
@@ -188,56 +275,75 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
       setApplied((count) => count + 1);
     } catch (problem) { setFilterError((problem as Error).message); }
   }
-  const updatedLine = <Txt kind="caption" tone={offline ? "warning" : "faint"} style={offline ? undefined : orderStyles.updated}>
-    {offline ? "نسخة محفوظة على الهاتف · " : ""}آخر تحديث {shownAt ? formatDate(new Date(shownAt).toISOString()) : ""}</Txt>;
+  const updatedLine = <Txt kind="caption" tone="warning">نسخة محفوظة على الهاتف · آخر تحديث {updatedText}</Txt>;
   const showAll = () => { setQuery(""); setFilters((current) => clearOrderFilter(current, "all")); setGroup("all"); };
   return (
     <View style={orderStyles.flex}>
       {!!error && <View style={orderStyles.heading}><Banner tone="danger" message={error} /></View>}
-      <OrdersToolbar query={query} setQuery={setQuery} active={chips.length} choosing={!!draft} applied={applied}
-        openFilters={openFilters} openCustomers={openCustomers} />
-      <ResultsAnnouncer count={list.length} view={`${query.trim()}|${group}|${JSON.stringify(filters)}`} />
-      <View>
-        <RtlRail fade={color.ivory} fadingEdgeLength={28} contentContainerStyle={orderStyles.filters}>
-          {/* With filters on, the chosen status stays first (its count is the result), then the filters, then the rest. */}
-          {(chips.length ? railOrder(shownGroups, group) : shownGroups).map(({ key, title, Icon }, index) => (
-            <React.Fragment key={key}>
-              <StatusPill title={title} count={counts[key]} Icon={Icon} selected={key === group} onPress={() => setGroup(key)} />
-              {index === 0 && <RailFilters chips={chips} removeChip={(chip) => { tick(); setFilters((current) => clearOrderFilter(current, chip as "area" | "dates")); }}
-                clearChips={() => { tick(); setFilters((current) => clearOrderFilter(current, "all")); }} />}
-            </React.Fragment>
-          ))}
-        </RtlRail>
-        <ScrollEdge raised={raised} />
+      <View style={[orderStyles.flex, orderStyles.clip]} onLayout={(event) => setFrame(Math.round(event.nativeEvent.layout.height))}>
+        {/* Taller than the window by the toolbar's height, so sliding it away hands that room to the list. */}
+        <Animated.View style={[frame ? { height: frame + bar } : orderStyles.flex, liftStyle]}>
+          <View onLayout={(event) => setBar(Math.round(event.nativeEvent.layout.height))} pointerEvents={collapsed ? "none" : "auto"}
+            accessibilityElementsHidden={collapsed} importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}>
+            <OrdersToolbar query={query} setQuery={setQuery} active={chips.length} choosing={!!draft} applied={applied}
+              openFilters={openFilters} openCustomers={openCustomers} onFocusChange={searchFocus} inputRef={searchInput}
+              onSubmit={() => { if (list.length) remember(query); }} />
+          </View>
+          <ResultsAnnouncer count={list.length} view={`${query.trim()}|${group}|${JSON.stringify(filters)}`} />
+          <View style={orderStyles.rail}>
+            <RtlRail fade={color.ivory} fadingEdgeLength={28} contentContainerStyle={orderStyles.filters}>
+              {/* With a filter or a preset, the chosen status stays first (its count is the result), then that slot, then the rest. */}
+              {(chips.length || presets.length ? railOrder(shownGroups, group) : shownGroups).map(({ key, title, Icon }, index) => (
+                <React.Fragment key={key}>
+                  <StatusPill title={title} count={counts[key]} Icon={Icon} selected={key === group} onPress={() => setGroup(key)} />
+                  {index === 0 && <RailFilters chips={chips} removeChip={(chip) => { tick(); setFilters((current) => clearOrderFilter(current, chip as "area" | "dates")); }}
+                    clearChips={() => { tick(); setFilters((current) => clearOrderFilter(current, "all")); }} editChip={editFilter}
+                    presets={presets} applyPreset={applyPreset} />}
+                </React.Fragment>
+              ))}
+            </RtlRail>
+            <ScrollEdge raised={raised} />
+          </View>
+          <View style={orderStyles.flex}>
+            <Animated.View key={group} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={orderStyles.flex}>
+              {/* Keeping the first visible card in place across a new search, filter or sort jumped the list to wherever that
+                  card landed (a reversed sort put it at the end): new results start from the top instead. */}
+              <FlashList ref={listRef} data={list} extraData={holds} maintainVisibleContentPosition={{ disabled: true }}
+                onScroll={(event) => onListScroll(event.nativeEvent.contentOffset.y)} scrollEventThrottle={32} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setPulled(true); onRefresh(); }} tintColor={color.brand}
+                  title={updatedText ? `آخر تحديث ${updatedText}` : undefined} titleColor={color.inkSoft} />}
+                contentContainerStyle={{ ...orderStyles.records, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom + bar }}
+                ListHeaderComponent={<>
+                  <OrdersSummary sort={filters.sort} openSort={openFilters} openWalletOrders={openWalletOrders}
+                    compact={(width - 2 * space.lg) / textScale < 300}
+                    offline={offline && shownAt ? updatedLine : undefined} />
+                  {outbox}
+                </>}
+                ListEmptyComponent={<Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."}
+                  action={orders.length && narrowed ? { title: "عرض كل الطلبات", onPress: showAll } : undefined} />}
+                renderItem={({ item, target }) => <OrderCard order={item} shipping={shipping?.get(item.id)} density={density} hideAmounts={hideAmounts} refreshRevision={updatedAt} hold={holds[item.id]}
+                  loadFollowup={target !== "Measurement"} open={() => { if (query.trim()) remember(query); open(item.id); }} />} />
+            </Animated.View>
+            {refreshes > 0 && <RefreshNote key={refreshes} label={`تم التحديث · ${updatedText.split(" · ")[1] ?? updatedText}`} />}
+          </View>
+          {showRecent && <View style={[orderStyles.recent, { top: bar }]}>
+            <RecentSearches recent={recent} frequent={frequent} clear={forget}
+              pick={(text) => { setQuery(text); remember(text); searchInput.current?.focus(); }} />
+          </View>}
+        </Animated.View>
       </View>
-      <Animated.View key={group} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={orderStyles.flex}>
-        {/* Keeping the first visible card in place across a new search, filter or sort jumped the list to wherever that
-            card landed (a reversed sort put it at the end): new results start from the top instead. */}
-        <FlashList ref={listRef} data={list} extraData={holds} maintainVisibleContentPosition={{ disabled: true }}
-          onScroll={(event) => setRaised(event.nativeEvent.contentOffset.y > 4)} scrollEventThrottle={32} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brand} />}
-          contentContainerStyle={{ ...orderStyles.records, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom }}
-          ListHeaderComponent={<>
-            <OrdersSummary sort={filters.sort} openSort={openFilters} openWalletOrders={openWalletOrders}
-              compact={(width - 2 * space.lg) / textScale < 300}
-              offline={offline && shownAt ? updatedLine : undefined} />
-            {outbox}
-          </>}
-          ListFooterComponent={!offline && shownAt && list.length ? updatedLine : undefined}
-          ListEmptyComponent={<Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."}
-            action={orders.length && narrowed ? { title: "عرض كل الطلبات", onPress: showAll } : undefined} />}
-          renderItem={({ item, target }) => <OrderCard order={item} shipping={shipping?.get(item.id)} density={density} hideAmounts={hideAmounts} refreshRevision={updatedAt} hold={holds[item.id]}
-            loadFollowup={target !== "Measurement"} open={() => open(item.id)} />} />
-      </Animated.View>
-      {draft && <Sheet title="تصفية وترتيب الطلبات" onClose={() => setDraft(undefined)}
+      {draft && <Sheet title="تصفية وترتيب الطلبات" onClose={() => { setDraft(undefined); setFocus(undefined); }}
         footer={<Button testID="orders-apply-filters" title={draftCount == null ? "تطبيق التصفية" : applyLabel(draftCount)} onPress={applyFilters} />}>
         <Txt kind="heading">الترتيب</Txt>
         <View style={orderStyles.options}>
           {(Object.entries(orderSortLabels) as [OrderSort, string][]).map(([sort, title]) =>
             <Chip key={sort} title={title} active={draft.sort === sort} onPress={() => setDraft({ ...draft, sort })} />)}
         </View>
-        <SearchSelect label="منطقة التوصيل" options={[{ id: "", name: "كل المناطق" }, ...regions.map(([id, name]) => ({ id, name }))]} value={draft.area} onChange={(area) => setDraft({ ...draft, area })} />
-        {!regions.length && <Txt kind="small" tone="soft">تتوفر تصفية المنطقة بعد تحميل سجل يحتوي على مناطق الطلبات.</Txt>}
+        <FocusSection active={focus === "area"}>
+          <SearchSelect label="منطقة التوصيل" options={[{ id: "", name: "كل المناطق" }, ...regions.map(([id, name]) => ({ id, name }))]} value={draft.area} onChange={(area) => setDraft({ ...draft, area })} />
+          {!regions.length && <Txt kind="small" tone="soft">تتوفر تصفية المنطقة بعد تحميل سجل يحتوي على مناطق الطلبات.</Txt>}
+        </FocusSection>
+        <FocusSection active={focus === "dates"}>
         <Txt kind="small" tone="soft">تاريخ حالة الطلب بتوقيت دمشق. للطلب الجاري يُستخدم تاريخ إنشائه.</Txt>
         <View style={orderStyles.options}>
           <Chip title="اليوم" active={draft.from === recentDays(1).from && draft.until === recentDays(1).until} onPress={() => setDraft({ ...draft, ...recentDays(1) })} />
@@ -246,6 +352,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
         </View>
         <DateField label="من تاريخ" value={draft.from} onChange={(from) => { setDraft({ ...draft, from }); setFilterError(""); }} />
         <DateField label="حتى تاريخ" value={draft.until} onChange={(until) => { setDraft({ ...draft, until }); setFilterError(""); }} />
+        </FocusSection>
         {!!filterError && <Banner tone="danger" message={filterError} />}
         <Button title="إعادة ضبط التصفية" variant="ghost" onPress={() => { setDraft({ ...defaultOrderFilters }); setFilterError(""); }} />
       </Sheet>}
@@ -282,7 +389,9 @@ const useOrderStyles = themedStyles((color, corners) => StyleSheet.create({
   rtlScroll: { direction: "rtl" },
   filters: { paddingHorizontal: space.lg, paddingBottom: 6, gap: space.xs },
   records: { paddingHorizontal: space.lg, paddingBottom: space.lg },
-  updated: { textAlign: "center", marginTop: space.xs },
+  clip: { overflow: "hidden" },
+  rail: { zIndex: 1 },
+  recent: { position: "absolute", left: 0, right: 0, zIndex: 20 },
   line: { borderBottomWidth: 1, borderColor: color.line, paddingBottom: space.sm, gap: space.xs },
 }));
 
