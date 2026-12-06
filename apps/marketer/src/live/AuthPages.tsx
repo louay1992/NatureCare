@@ -10,7 +10,7 @@ export function AuthPages({ busy, error, environment, onLogin, onRegistered, onG
   busy: boolean; error: string; environment?: string;
   onLogin: (phone: string, password: string) => void;
   onGoogle?: () => void;
-  onRegistered: (phone: string, password: string) => Promise<void>;
+  onRegistered: (phone: string, password: string, withGoogle: boolean) => Promise<boolean>;
 }) {
   const [register, setRegister] = useState(false);
   const [turning, setTurning] = useState(false);
@@ -35,7 +35,7 @@ export function AuthPages({ busy, error, environment, onLogin, onRegistered, onG
   }
   return <View style={{flex:1}} testID="auth-pages">
     <Animated.View style={[{flex:1,backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
-      {register ? <RegisterScreen onBack={()=>flip(false)} onRegistered={async(phone,password)=>{setRegister(false);await onRegistered(phone,password);}} /> :
+      {register ? <RegisterScreen googleEnabled={!!onGoogle} onBack={()=>flip(false)} onRegistered={onRegistered} /> :
         <AuthScreen onRegister={()=>flip(true)} busy={busy} error={error} environment={environment} onLogin={onLogin} onGoogle={onGoogle} />}
     </Animated.View>
   </View>;

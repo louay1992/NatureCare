@@ -158,9 +158,55 @@ test('a marketer registers herself with the team code and waits for her supervis
   // Addresses are stored hashed, never in clear.
   assert.equal(Number(await one("select count(*) from naturecare_private.registration_attempts where client_key like '10.%'")),0);
 
-  // Console and self-registered accounts use one identity scheme and appear together in the staff list.
+  // The Google option uses the same phone/password account and a single pending request.
+  const googleRequest={...req(71),phone:'0933000666',with_google:true};
+  r=await call({...googleRequest,password:''},{ip:'10.0.0.11'});
+  assert.equal(r.status,400,'Google cannot bypass password validation');
+  r=await call(googleRequest,{ip:'10.0.0.12'});
+  assert.deepEqual(r.body,{created:true});
+  const email=googleRequest.phone+'@sales.naturecare.local';
+  const account=(await db.query('select id,encrypted_password from auth.users where email=$1',[email])).rows[0];
+  assert.equal(account.encrypted_password,'hash:'+googleRequest.password);
+  const pending=await one('select id from marketer_memberships where auth_user_id=$1',[account.id]);
+  await as(email,account.id);
+  assert.deepEqual(await one('select marketer_google_signup_status()'),{available:true,eligible:true});
+  await assert.rejects(db.query("select admin_user_details('marketer',$1)",[pending]),/يلزم حساب الإدارة الكامل/);
+  await assert.rejects(db.query('select commerce_catalog()'),/عضوية/);
+  await db.exec('reset role');
+  await db.query("insert into auth.identities(provider_id,user_id,identity_data,provider,created_at,updated_at) values($1,$2,$3,'google',now(),now())",
+    ['google-enrollment-1',account.id,{email:'signup@example.test',email_verified:true}]);
+  r=await call(googleRequest,{ip:'10.0.0.12'});
+  assert.deepEqual(r.body,{created:true});
+  assert.equal(Number(await one('select count(*) from marketer_memberships where auth_user_id=$1',[account.id])),1);
+
+  // The PostgREST staff route grants the ordinary directory details, not the Google identity.
+  const READER='reg-staff-reader@test';
+  await seedAccount(db,READER);
+  await db.query('insert into admins(email,auth_user_id,perms) values($1,$2,$3)',[READER,userId(READER),['console:staff:read']]);
+  await as(READER,userId(READER));
+  await db.exec("select set_config('request.path','/rpc/admin_user_details',false), set_config('request.method','POST',false)");
+  const delegated=await one("select admin_user_details('marketer',$1)",[pending]);
+  assert.equal(delegated.user_id,account.id);
+  for(const field of ['google_signup','google_linked','google_email']) assert.equal(Object.hasOwn(delegated,field),false,field);
+  await db.exec("select set_config('request.path','',false), set_config('request.method','',false)");
+
   await as(ADMIN,userId(ADMIN));
+  const details=await one("select admin_user_details('marketer',$1)",[pending]);
+  assert.equal(details.user_id,account.id);
+  assert.equal(details.google_signup,true);
+  assert.equal(details.google_linked,true);
+  assert.equal(details.google_email,'signup@example.test');
+  assert.equal(details.status,'pending');
+  await db.exec('reset role');
+  await db.query("delete from auth.identities where user_id=$1 and provider='google'",[account.id]);
+  await as(ADMIN,userId(ADMIN));
+  const afterUnlink=await one("select admin_user_details('marketer',$1)",[pending]);
+  assert.equal(afterUnlink.google_signup,true);
+  assert.equal(afterUnlink.google_linked,false);
+  assert.equal(afterUnlink.google_email,null);
+
+  // Console and self-registered accounts use one identity scheme and appear together in the staff list.
   const staff=(await db.query('select role,phone from staff_directory()')).rows.filter(x=>x.role==='marketer').map(x=>x.phone).sort();
-  assert.deepEqual(staff,['0933000111','0933000444','0933000555','0944000222']);
+  assert.deepEqual(staff,['0933000111','0933000444','0933000555','0933000666','0944000222']);
  }finally{diagnostics.restore();await db.close();}
 });

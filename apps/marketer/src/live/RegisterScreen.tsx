@@ -7,14 +7,21 @@ import { localPhone, registerProblems, type RegisterForm } from "./model";
 import { service, ServerError } from "./api";
 import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
+import { GoogleAuthButton } from "./GoogleSignup";
+import { googleSignupStatus } from "./google";
 
-export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; onRegistered: (phone: string, password: string) => Promise<void> }) {
+export function RegisterScreen({ googleEnabled, onBack, onRegistered }: {
+  googleEnabled: boolean;
+  onBack: () => void;
+  onRegistered: (phone: string, password: string, withGoogle: boolean) => Promise<boolean>;
+}) {
   const [f, setF] = useState<RegisterForm>({ name: "", phone: "", province: "", password: "", confirm: "", code: "" });
   const [touched, setTouched] = useState(false);
   const [provinces, setProvinces] = useState<{ id: string; name: string }[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [googleSignup, setGoogleSignup] = useState(false);
   // One request id per attempt: a retry after a lost reply reuses it and the server answers "created" again.
   const request = useRef(randomUUID());
   const sending = useRef(false);
@@ -28,6 +35,14 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
     service.provinces().then((p) => active && setProvinces(p)).catch(() => active && setLoadError("تعذّر تحميل المحافظات. تحققي من الإنترنت."));
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    if (!googleEnabled) return;
+    let active = true;
+    void googleSignupStatus().then(({ available }) => {
+      if (active) setGoogleSignup(available);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [googleEnabled]);
   // Android back returns to sign-in instead of leaving the app.
   useEffect(() => {
     const h = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -38,7 +53,7 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
   }, [onBack]);
   const problems = touched ? registerProblems(f) : {};
   const set = (k: keyof RegisterForm) => (v: string) => { setF((x) => ({ ...x, [k]: v })); setError(""); };
-  async function submit() {
+  async function submit(withGoogle = false) {
     setTouched(true);
     const errors = registerProblems(f);
     const first = Object.keys(errors)[0] as keyof RegisterForm | undefined;
@@ -49,8 +64,12 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
     setError("");
     const phone = localPhone(f.phone);
     try {
-      await service.register({ request: request.current, code: f.code.trim().toUpperCase(), name: f.name.trim(), phone, province_id: f.province, password: f.password });
-      await onRegistered(phone, f.password);
+      await service.register({
+        request: request.current, code: f.code.trim().toUpperCase(), name: f.name.trim(), phone,
+        province_id: f.province, password: f.password, ...(withGoogle ? { with_google: true } : {}),
+      });
+      if (!(await onRegistered(phone, f.password, withGoogle)))
+        setError("تم حفظ طلب الانضمام. تعذّر تسجيل الدخول، حاولي مجددًا أو ادخلي برقم موبايلك وكلمة المرور.");
     } catch (e) {
       setError((e as Error).message);
       // A refusal (wrong code, existing account) is final for this attempt; a network failure keeps the same id.
@@ -79,11 +98,14 @@ export function RegisterScreen({ onBack, onRegistered }: { onBack: () => void; o
               )}
               {!!problems.province && <Txt kind="small" tone="danger">{problems.province}</Txt>}
             </View>
-            <Field editable={!busy} label="كلمة المرور" inputRef={(input) => { inputs.current.password = input ?? undefined; }} password value={f.password} onChangeText={set("password")} error={problems.password} autoComplete="new-password" textContentType="newPassword" />
+            <Field editable={!busy} label="كلمة مرور NatureCare" hint="استخدميها للدخول برقم موبايلك." inputRef={(input) => { inputs.current.password = input ?? undefined; }} password value={f.password} onChangeText={set("password")} error={problems.password} autoComplete="new-password" textContentType="newPassword" />
             <Field editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword" />
             <Field editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقك." maxLength={24} returnKeyType="go" onSubmitEditing={() => void submit()} />
             {!!error && <Banner tone="danger" message={error} />}
             <AuthAction register loading={busy} onPress={() => void submit()} />
+            {googleEnabled && googleSignup && (
+              <GoogleAuthButton title="إنشاء الحساب والمتابعة إلى Google" disabled={busy} onPress={() => void submit(true)} />
+            )}
             <AuthLink publicAuth title="لديّ حساب — تسجيل الدخول" disabled={busy} onPress={onBack} />
     </AuthFrame>
   );

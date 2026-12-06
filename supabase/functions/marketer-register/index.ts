@@ -36,7 +36,8 @@ serveWithDiagnostics("marketer-register", async req => {
     const v = JSON.parse(raw);
     if (!v || typeof v !== "object" || typeof v.request !== "string" || !uuid.test(v.request)
       || typeof v.code !== "string" || typeof v.name !== "string" || typeof v.phone !== "string"
-      || typeof v.province_id !== "string" || !uuid.test(v.province_id) || typeof v.password !== "string")
+      || typeof v.province_id !== "string" || !uuid.test(v.province_id) || typeof v.password !== "string"
+      || (v.with_google !== undefined && typeof v.with_google !== "boolean"))
       return reply({error: "أكملي كل الحقول."}, 400);
     const problem = passwordProblem(v.password);
     if (problem) return reply({error: problem}, 400);
@@ -50,8 +51,10 @@ serveWithDiagnostics("marketer-register", async req => {
     const {data, error} = await admin.rpc("marketer_register_prepare", fields);
     if (error) return reply({error: "تعذر إكمال التسجيل الآن. أعيدي المحاولة."}, 503);
     if (!data?.ok) return reply({error: data?.error || "تعذر التسجيل."}, data?.error?.includes("محاولات") ? 429 : 400);
+    const appMetadata = {nc_self_registration: v.request, sales_role: "marketer",
+      ...(v.with_google === true ? {nc_google_registration: true} : {})};
     const result = await admin.auth.admin.createUser({email: data.email, password: v.password, email_confirm: true,
-      user_metadata: {name: v.name.trim()}, app_metadata: {nc_self_registration: v.request, sales_role: "marketer"}});
+      user_metadata: {name: v.name.trim()}, app_metadata: appMetadata});
     if (result.error) {
       const again = await status();
       if (again.data?.created) return reply({created: true});

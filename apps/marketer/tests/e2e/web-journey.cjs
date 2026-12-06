@@ -62,6 +62,7 @@ const iconsReview = process.env.REVIEW_ICONS === "1" ? require("./review-icons.c
 const accountIconsReview = process.env.REVIEW_ICONS_ACCOUNT === "1" ? require("./review-icons-account.cjs").createAccountIconsFixture() : null;
 const placeReview = process.env.REVIEW_PLACE === "1" ? require("./review-place.cjs").createPlaceFixture() : null;
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
+let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
   preferences:{target_reward:null,account_target:false,garden:"compact",expiry_reminders:true,remind_days:7}, favourites:[],target:null,
@@ -144,7 +145,15 @@ const server = http.createServer((q, r) => {
     }
     if (u.pathname.endsWith("/auth/v1/token")) {
       const body = JSON.parse(r.request().postData() || "{}");
+      if (body.password) lastPasswordLogin = body.email;
       return body.password === "good" || body.password === "Secret-pass1" ? j({ access_token: jwt, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user }) : j({ error_description: "Invalid login credentials", error: "invalid_grant" }, 400);
+    }
+    if (u.pathname.endsWith("/auth/v1/settings")) return j({ external: { google: true }, disable_signup: true });
+    if (u.pathname.endsWith("/marketer_google_signup_status")) return j({ available: true, eligible: membership === "pending" && registered?.with_google === true });
+    if (u.pathname.endsWith("/auth/v1/user/identities/authorize")) {
+      googleLinkAttempts++;
+      assert.equal(r.request().headers().authorization, "Bearer " + jwt, "Google is linked only in the signed-in app session");
+      return j({ code: "identity_already_exists", msg: "Identity is already linked to another user" }, 422);
     }
     if (u.pathname.endsWith("/functions/v1/marketer-register")) {
       const b = JSON.parse(r.request().postData());
@@ -153,6 +162,7 @@ const server = http.createServer((q, r) => {
     }
     if (u.pathname.endsWith("/marketer_register_provinces")) return j([{ id: "pr1", name: "دمشق" }, { id: "pr2", name: "حلب" }]);
     if (u.pathname.endsWith("/auth/v1/user") && r.request().method() === "PUT") { changedTo = JSON.parse(r.request().postData()).password; return j(user); }
+    if (u.pathname.endsWith("/auth/v1/user")) return j({ ...user, identities: [] });
     if (u.pathname.endsWith("/staff_password_changed")) { mustChange = !changedTo; return j({ must_change_password: mustChange }); }
     if (u.pathname.endsWith("/staff_my_profile")) return j({ name: registered ? registered.name : memberName, role: "marketer", team: "فريق دمشق", membership, province: "دمشق", must_change_password: mustChange });
     if (u.pathname.endsWith("/marketer_home_card_feed")) return j([campaign]);
@@ -480,7 +490,12 @@ const server = http.createServer((q, r) => {
   await page.fill('input[aria-label="الاسم الكامل"]', "سلمى محمد");
   await page.fill('input[aria-label="رقم الموبايل"]', "0933000111");
   await page.getByRole("button", { name: "حلب", exact: true }).click();
-  await page.fill('input[aria-label="كلمة المرور"]', "Secret-pass1");
+  await page.fill('input[aria-label="كود الفريق"]', "dam2026");
+  const googleSignup = page.getByRole("button", { name: "إنشاء الحساب والمتابعة إلى Google", exact: true });
+  await googleSignup.click();
+  assert.equal(registered, null, "Google enrollment also validates the NatureCare password");
+  assert.equal(googleLinkAttempts, 0, "Google cannot open before a valid NatureCare account exists");
+  await page.fill('input[aria-label="كلمة مرور NatureCare"]', "Secret-pass1");
   await page.fill('input[aria-label="تأكيد كلمة المرور"]', "Secret-pass1");
   await page.fill('input[aria-label="كود الفريق"]', "wrong99");
   await page.click('[aria-label="إنشاء الحساب"]');
@@ -488,10 +503,19 @@ const server = http.createServer((q, r) => {
   await page.waitForTimeout(300); await shot("00-register-error");
   await page.fill('input[aria-label="كود الفريق"]', "dam2026");
   membership = "pending";
-  await page.click('[aria-label="إنشاء الحساب"]');
+  await googleSignup.click();
   await page.waitForSelector("text=بانتظار موافقة المشرفة");
-  assert.deepEqual([registered.phone, registered.code, registered.province_id], ["0933000111", "DAM2026", "pr2"]);
+  assert.deepEqual([registered.phone, registered.code, registered.province_id, registered.with_google], ["0933000111", "DAM2026", "pr2", true]);
   assert.match(registered.request, /^[0-9a-f-]{36}$/);
+  assert.equal(lastPasswordLogin, "0933000111@sales.naturecare.local");
+  await page.getByText("الفريق: فريق دمشق").waitFor();
+  await page.getByRole("button", { name: "المتابعة باستخدام Google", exact: true }).click();
+  await page.getByText("حساب Google هذا مربوط بحساب آخر.").waitFor();
+  assert.equal(googleLinkAttempts, 1);
+  await page.getByRole("button", { name: "إعادة محاولة ربط Google", exact: true }).waitFor();
+  await page.getByRole("button", { name: "المتابعة برقم الموبايل", exact: true }).click();
+  await page.getByText("حساب Google هذا مربوط بحساب آخر.").waitFor({ state: "hidden" });
+  assert.equal(await page.getByRole("button", { name: "المتابعة برقم الموبايل", exact: true }).count(), 0);
   await page.waitForTimeout(300); await shot("00-register-pending");
   await page.click('[aria-label="تسجيل الخروج"]');
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
