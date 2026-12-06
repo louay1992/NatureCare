@@ -6,14 +6,53 @@ name: Check marketer app
 # minutes: add a new journey to a short group, or a new group, never to one long job.
 on:
   pull_request:
-    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'app-config.js', 'docs/marketer-audit-*', 'scripts/verify-marketer-design-gate.cjs', 'tests/marketer-design-gate.test.cjs', '.github/workflows/marketer-*.yml', 'packages/naturecare-ui/**']
+    # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
+    # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
+    paths:
+      - 'packages/diagnostics-native/**'
+      - 'diagnostics-core.*'
+      - 'apps/marketer/**'
+      - 'app-config.js'
+      - 'docs/marketer-audit-*'
+      - 'scripts/verify-marketer-design-gate.cjs'
+      - 'tests/marketer-design-gate.test.cjs'
+      - '.github/workflows/marketer-*.yml'
+      - 'packages/naturecare-ui/**'
+      - 'config/shared-preview.public.json'
+      - 'scripts/shared-preview-config.cjs'
+      - 'supabase/functions/_shared/diagnostics-core.js'
+      - 'tests/database-fixture.cjs'
+      - 'tests/goals-fixture.cjs'
+      - 'supabase/migrations/20261203020000_club_tier_push.sql'
+      - 'index.html'
+      - 'console-assets/marketer-icon-default.png'
 permissions:
   contents: read
 concurrency:
   group: marketer-check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # A push that changes none of the files this check reads (its paths filter above, plus the CI files) since it last
+  # passed on the pull request does not run it again (owner's decision, 6 December 2026; scripts/ci/check-gate.cjs).
+  # The skipped jobs count as passed.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/check-gate.cjs .github/workflows/marketer-check.yml
   static:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: static
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -42,6 +81,8 @@ jobs:
       - name: The app bundles for Android
         run: npm run export:android
   journeys:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: journeys (${{ matrix.group }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30

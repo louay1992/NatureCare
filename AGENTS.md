@@ -2,15 +2,16 @@
 
 Claude and ChatGPT both work on this repository with the owner (owner's decision, 6 December 2026; ChatGPT had stopped
 from 1 to 5 December). There is no fixed split: each agent does what the owner asks it. Each agent works on its own
-branches and pull requests, records every merge or deployment in `docs/agent-handoff.ar.md`, picks migration numbers
+branches and pull requests, records every merge or deployment in `docs/handoff/` (one file per entry), picks migration numbers
 above those on `main` and in open pull requests, and never pushes to the other agent's branches. Claude reviews and
 merges ChatGPT's pull requests once every check is green and there is no conflict, and applies their migrations to
 production and preview with the merge (owner's decision, 6 December 2026). Before starting, read:
 
 1. `docs/working-rules.ar.md`: the working rules (one source of truth, no red checks, migrations, releases).
 2. `docs/project-map.ar.md`: what is live and where.
-3. `docs/agent-handoff.ar.md`: the project log. It records what changed recently, what touched production and what is
-   left.
+3. `docs/handoff/`: the project log, one file per entry since 6 December 2026 (`docs/handoff/README.ar.md`); the newest
+   sort last (`ls docs/handoff | sort | tail -15`). It records what changed recently, what touched production and what
+   is left. Entries before that date are in the archive, `docs/agent-handoff.ar.md`, newest first.
 4. `docs/naturecare-apps-design-reference.ar.md`: the owner's unified design and development reference for all apps
    (ideas, flows, acceptance scenarios, open decisions). Check it before designing a screen or a flow.
 5. `docs/ui-ux-reference-adoption.ar.md`: which design references each app already follows and the spec of each
@@ -30,7 +31,9 @@ sheets of frames and the caption. Plain page fetches of Facebook only return an 
 
 Always, for every change you merge or publish (not only when asked):
 
-- Add an entry at the top of `docs/agent-handoff.ar.md`:
+- Add an entry as a new file in `docs/handoff/`, named `YYYY-MM-DD-HHMM-<agent>-<slug>.ar.md` in UTC (owner's decision,
+  6 December 2026: a shared top of one file conflicted on every merge into `main`). Never add to the archive
+  `docs/agent-handoff.ar.md`. The entry says:
   - what changed
   - what touched production
   - what is left
