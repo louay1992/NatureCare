@@ -138,7 +138,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
   let order = [], founded = '', folds = { setup: false, audit: false }, activate = { open: false, choice: '1d', until: '' };
   const work = {};
   const sim = { theme: 'light', reduced: reduceQuery.matches, at: '', width: 343, handoff: true, joined: '', first: 'سارة' };
-  let note = null; // {tone: 'ok' | 'error', text, stale}
+  let note = null, libraryNote = '', lastText = null; // note: {tone: 'ok' | 'error', text, stale}
   const now = () => Date.now() + skew;
   const live = () => sheet.open && !signal.aborted && !!studio()?.isConnected;
   const studio = () => sheet.querySelector('.amb-studio');
@@ -147,7 +147,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
   const published = () => ({ paused: !!data.settings.paused, founded_on: data.settings.founded_on, scenes: data.scenes });
   const ordered = () => [
     ...data.scenes.filter((s) => s.kind === 'weather').sort((a, b) => a.rank - b.rank),
-    ...order.map(sceneOf).filter(Boolean),
+    ...occasionOrder().map(sceneOf).filter(Boolean),
     ...data.scenes.filter((s) => s.kind === 'membership'),
   ];
   const dirtyOf = (id) => { const s = sceneOf(id); return !!s && JSON.stringify(configOf(id, work[id])) !== JSON.stringify(configOf(id, normal(baseOf(s)))); };
@@ -230,6 +230,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       <div class="amb-next"><span class="amb-eyebrow">المشهد التالي وموعده</span>
         <p>${next ? `<b>${E(sceneById[next.scene].name)}</b> · ${E(when(next.at))}` : 'لا مشهد آخر في المواعيد القادمة.'}</p></div>
       <p class="amb-muted amb-member-note">ذكرى العضوية تظهر لكل مسوّقة في ذكراها فقط، فوق الطقس وتحت المناسبات.</p>
+      <p class="amb-inline-note" data-amb-note="library" role="status">${E(libraryNote)}</p>
       <button type="button" class="amb-pause" role="switch" aria-checked="${paused}" data-amb="pause" ${editable() ? '' : 'disabled'}>
         <span class="amb-pause-track" aria-hidden="true"><i></i></span>
         <span><b>${paused ? 'استئناف الأجواء' : 'إيقاف كل الأجواء'}</b><small>${paused ? 'الأجواء متوقفة الآن' : 'يوقف كل المشاهد فوراً دون أن يمسّ إعداداتها'}</small></span>
@@ -248,7 +249,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
   function setupBlock() {
     const names = order.map((id, i) => `<li data-scene="${E(id)}"><span class="amb-rank-no">${i + 1}</span><b>${E(sceneById[id].name)}</b>
       <span class="amb-order-moves">
-        <button type="button" class="button icon-button" data-amb="up" data-scene="${E(id)}" ${i === 0 || !editable() ? 'disabled' : ''} aria-label="تقديم ${E(sceneById[id].name)}">${icon('caret-down')}</button>
+        <button type="button" class="button icon-button amb-up" data-amb="up" data-scene="${E(id)}" ${i === 0 || !editable() ? 'disabled' : ''} aria-label="تقديم ${E(sceneById[id].name)}">${icon('caret-down')}</button>
         <button type="button" class="button icon-button" data-amb="down" data-scene="${E(id)}" ${i === order.length - 1 || !editable() ? 'disabled' : ''} aria-label="تأخير ${E(sceneById[id].name)}">${icon('caret-down')}</button>
       </span></li>`).join('');
     const today = plainDate(localOf(now()));
@@ -405,7 +406,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     if (meta.kind === 'membership') {
       return `<section class="amb-block"><h3>مدة الذكرى</h3>
         <label class="field amb-days"><span>عدد الأيام بعد تاريخ الانضمام</span>
-        <span class="amb-stepper">${btn('', 'days-down', { style: 'icon-button', i: 'caret-down', attrs: 'aria-label="يوم أقل"' })}<input type="number" min="1" max="14" data-amb-field="days" value="${E(w.days)}" inputmode="numeric">${btn('', 'days-up', { style: 'icon-button', i: 'caret-down', attrs: 'aria-label="يوم أكثر"' })}</span>
+        <span class="amb-stepper"><button type="button" class="button secondary" data-amb="days-down" aria-label="يوم أقل">−</button><input type="number" min="1" max="14" data-amb-field="days" value="${E(w.days)}" inputmode="numeric"><button type="button" class="button secondary" data-amb="days-up" aria-label="يوم أكثر">+</button></span>
         <small class="field-help">من يوم إلى 14 يوماً. تظهر الذكرى لصاحبة الحساب وحدها بعد كل سنة كاملة.</small></label></section>`;
     }
     const preset = PRESETS[id];
@@ -539,11 +540,8 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     if (soon) explainTimer = setTimeout(run, 160); else run();
   }
   function refreshActions() {
-    const s = sceneOf(selected), bar = sheet.querySelector('.amb-actions');
-    if (!s || !bar) return;
-    const focusAmb = document.activeElement?.closest?.('.amb-actions [data-amb]')?.dataset.amb;
-    bar.outerHTML = actionsBlock(s);
-    if (focusAmb) sheet.querySelector(`.amb-actions [data-amb="${focusAmb}"]`)?.focus({ preventScroll: true });
+    const draft = sheet.querySelector('.amb-actions [data-amb="draft"]');
+    if (draft && selected && !saving) draft.disabled = !dirtyOf(selected);
   }
   function paintDetail({ motion = '' } = {}) {
     const pane = sheet.querySelector('.amb-detail-pane');
@@ -583,7 +581,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     const phone = !desktop.matches;
     library.inert = phone && view === 'detail';
     pane.inert = phone && view === 'library';
-    if (motion && phone && !sim.reducedUI) {
+    if (motion && phone && !reduceQuery.matches) {
       root.dataset.motion = motion;
       clearTimeout(setView.timer);
       setView.timer = setTimeout(() => { delete root.dataset.motion; }, 320);
@@ -653,13 +651,22 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     }
     syncDirty();
   }
+  const SAVING = ['draft', 'discard', 'stop', 'activate', 'activate-confirm', 'schedule', 'pause', 'setup', 'reload'];
   function busy(on, pressed) {
     saving = on;
     setBusy(on);
     for (const b of sheet.querySelectorAll('[data-amb]')) {
-      if (['draft', 'discard', 'stop', 'activate', 'activate-confirm', 'schedule', 'pause', 'setup', 'reload'].includes(b.dataset.amb)) b.toggleAttribute('data-wait', on);
+      if (!SAVING.includes(b.dataset.amb)) continue;
+      if (on) { b.dataset.was = b.disabled ? '1' : ''; b.disabled = true; }
+      else if ('was' in b.dataset) { b.disabled = b.dataset.was === '1'; delete b.dataset.was; }
     }
-    if (pressed) { pressed.classList.toggle('waiting', on); pressed.setAttribute('aria-busy', String(on)); }
+    if (pressed?.isConnected) {
+      pressed.classList.toggle('waiting', on);
+      pressed.setAttribute('aria-busy', String(on));
+      const label = pressed.querySelector('span:not(.amb-pause-track)');
+      if (label && on) { pressed.dataset.label = label.textContent; label.textContent = pressed.dataset.amb === 'pause' ? 'لحظة…' : 'جارٍ الحفظ…'; }
+      else if (label && pressed.dataset.label) { label.textContent = pressed.dataset.label; delete pressed.dataset.label; }
+    }
   }
   function afterSave(action, id) {
     const t = now(), winner = decide(published(), t), name = sceneById[id].name;
@@ -728,12 +735,13 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       if (!live()) return;
       await load();
       if (!live()) return;
-      notify?.(paused ? 'أُوقفت كل الأجواء. لا يظهر أي مشهد حتى تستأنفيها.' : 'استُؤنفت الأجواء.');
+      libraryNote = paused ? 'أُوقفت كل الأجواء. لا يظهر أي مشهد حتى تستأنفيها.' : 'استُؤنفت الأجواء، وتظهر المشاهد حسب مواعيدها.';
+      notify?.(libraryNote);
       paintLibrary();
       if (selected && sheet.querySelector('.amb-detail')) keepDetailScroll(() => paintDetail());
       sheet.querySelector('[data-amb="pause"]')?.focus({ preventScroll: true });
     } catch (problem) {
-      if (live()) notify?.(problem.message);
+      if (live()) { libraryNote = problem.message; const box = sheet.querySelector('[data-amb-note="library"]'); if (box) box.textContent = problem.message; }
     } finally {
       if (live()) busy(false, pressed); else setBusy(false);
       saving = false;
@@ -889,10 +897,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       return;
     }
     if (a === 'insert-name') {
-      const field = sheet.querySelector('[data-amb-field="title"]');
-      const target = document.activeElement?.dataset?.ambField && document.activeElement !== b ? document.activeElement : field;
-      const input = sheet.querySelector('[data-amb-field="greeting"]:focus') || field;
-      const el = target?.dataset?.ambField ? target : input;
+      const el = (lastText?.isConnected && lastText) || sheet.querySelector('[data-amb-field="title"]');
       if (!el) return;
       const at = el.selectionStart ?? el.value.length, token = '{الاسم}';
       if ([...el.value].length + token.length > el.maxLength) return;
@@ -947,6 +952,9 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     if (a === 'up' || a === 'down') { moveOccasion(b.dataset.scene, a === 'up' ? -1 : 1); return; }
     if (a === 'setup') { void saveSetup(b); return; }
     if (a === 'setup-reset') { order = occasionOrder(); founded = data.settings.founded_on || ''; folds.setup = true; paintLibrary(); syncDirty(); sheet.querySelector('[data-amb-fold="setup"] summary')?.focus(); }
+  }, { signal });
+  sheet.addEventListener('focusin', (event) => {
+    if (event.target.matches?.('[data-amb-field="title"], [data-amb-field="greeting"], [data-amb-field="subtitle"]')) lastText = event.target;
   }, { signal });
   sheet.addEventListener('toggle', (event) => {
     const fold = event.target.closest?.('[data-amb-fold]');
