@@ -1,1 +1,40 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>NatureCare · مركز أخطاء التطبيقات</title><link rel="stylesheet" href="/console.css"><script src="/app-config.js" defer></script><script src="/vendor/supabase.js" defer></script><script src="/diagnostics-bootstrap.js" defer></script><script src="/diagnostics-page.js" type="module"></script></head><body><main style="padding:clamp(16px,4vw,48px);max-width:1600px;margin:auto"><a class="button text" href="/owner">العودة إلى لوحة المالك</a><div id="diagnostic-page" aria-live="polite"></div></main></body></html>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>NatureCare · مركز أخطاء التطبيقات</title>
+  <link rel="stylesheet" href="/console.css">
+  <script src="/app-config.js" defer></script>
+  <script src="/vendor/supabase.js" defer></script>
+  <script src="/diagnostics-bootstrap.js" defer></script>
+  <script src="/auth-session.js" defer></script>
+  <script src="/owner-mfa.js" defer></script>
+  <script src="/diagnostics-page.js" type="module"></script>
+</head>
+<body>
+  <main class="diagnostic-standalone">
+    <a class="button text" id="diagnostic-back" href="/owner">العودة إلى لوحة المالك</a>
+    <div id="diagnostic-page" aria-live="polite"></div>
+  </main>
+  <dialog id="owner-mfa-dialog" class="console-owner-mfa" aria-labelledby="owner-mfa-title">
+    <form id="owner-mfa-form">
+      <div class="sheet-body">
+        <h2 id="owner-mfa-title">تأكيد هوية المالك</h2>
+        <p id="owner-mfa-message" role="status" aria-live="polite"></p>
+        <div id="owner-mfa-enrollment" hidden>
+          <img id="owner-mfa-qr" width="176" height="176" alt="رمز ربط تطبيق المصادقة">
+          <p>مفتاح الربط اليدوي <code id="owner-mfa-secret" dir="ltr"></code></p>
+        </div>
+        <label id="owner-mfa-code-field" class="field" hidden><span>رمز المصادقة</span><input id="owner-mfa-code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" dir="ltr"></label>
+      </div>
+      <div class="sheet-footer">
+        <button class="button secondary" id="owner-mfa-cancel" type="button">إلغاء</button>
+        <button class="button primary" id="owner-mfa-enroll" type="button" hidden>ربط تطبيق المصادقة</button>
+        <button class="button primary" id="owner-mfa-verify" type="submit" hidden>تحقق ومتابعة</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
