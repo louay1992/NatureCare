@@ -773,10 +773,33 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       if (selected && sheet.querySelector('.amb-detail')) keepDetailScroll(() => paintDetail({ play: false }));
       sheet.querySelector('[data-amb="pause"]')?.focus({ preventScroll: true });
     } catch (problem) {
-      if (live()) { libraryNote = problem.message; const box = sheet.querySelector('[data-amb-note="library"]'); if (box) box.textContent = problem.message; }
+      if (!live()) return;
+      libraryNote = problem.message;
+      if (problem.code === 'PT409') {
+        const fresh = await settingsChanged(problem);
+        if (!live()) return;
+        libraryNote = fresh;
+        paintLibrary();
+        if (selected && sheet.querySelector('.amb-detail')) keepDetailScroll(() => paintDetail({ play: false }));
+        sheet.querySelector('[data-amb="pause"]')?.focus({ preventScroll: true });
+        return;
+      }
+      const box = sheet.querySelector('[data-amb-note="library"]');
+      if (box) box.textContent = problem.message;
     } finally {
       if (live()) busy(false, pressed); else setBusy(false);
       saving = false;
+    }
+  }
+  /** The global settings changed on another device (PT409): reload them so the next try sends their fresh version.
+   * Unsaved scene edits, order and founding date stay (see load). Returns the server's words and what happened. */
+  async function settingsChanged(problem) {
+    const said = problem.message.trim(), joined = (more) => (/[.!؟?]$/.test(said) ? `${said} ${more}` : `${said}. ${more}`);
+    try {
+      await load();
+      return joined('حُدّثت البيانات: راجعيها ثم أعيدي المحاولة.');
+    } catch (again) {
+      return joined(`وتعذّر تحديث البيانات (${again.message}). أغلقي الصفحة وافتحيها من جديد.`);
     }
   }
   async function saveSetup(pressed) {
@@ -788,7 +811,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     try {
       await call(backend.client.rpc('admin_ambience_setup', { p_founded_on: founded || null, p_order: [...order], p_version: data.settings.version }));
       if (!live()) return;
-      await load();
+      await load({ keepSetup: false });
       if (!live()) return;
       paintLibrary();
       if (selected && sheet.querySelector('.amb-detail')) keepDetailScroll(() => paintDetail({ play: false }));
@@ -796,7 +819,21 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       notify?.('حُفظ ترتيب المناسبات وتاريخ التأسيس.');
       syncDirty();
     } catch (problem) {
-      if (live()) box().textContent = problem.message;
+      if (!live()) return;
+      if (problem.code === 'PT409') {
+        // The admin's order and date are kept (load keeps unsaved setup edits), so a second press retries them.
+        let text = await settingsChanged(problem);
+        if (!live()) return;
+        if (setupDirty()) text = text.replace('راجعيها ثم أعيدي المحاولة.', 'بقي ترتيبكِ وتاريخكِ غير المحفوظين كما هما: راجعيهما ثم أعيدي الحفظ.');
+        folds.setup = true;
+        paintLibrary();
+        if (selected && sheet.querySelector('.amb-detail')) keepDetailScroll(() => paintDetail({ play: false }));
+        box().textContent = text;
+        (sheet.querySelector('[data-amb="setup"]:not([disabled])') || sheet.querySelector('[data-amb-fold="setup"] summary'))?.focus({ preventScroll: true });
+        syncDirty();
+        return;
+      }
+      box().textContent = problem.message;
     } finally {
       if (live()) busy(false, pressed); else setBusy(false);
       saving = false;
