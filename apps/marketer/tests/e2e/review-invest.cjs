@@ -27,7 +27,9 @@ async function runInvestReview(context) {
 }
 
 async function journey({ page, shot, fixture }) {
-  const w = page.viewportSize().width;
+  // A recording (RECORD_SCALE) runs without a fixed viewport, so `viewportSize()` is null there: read the window instead.
+  const screen = page.viewportSize() ?? await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const w = screen.width;
   const theme = process.env.DESIGN_THEME || "";
   const supervisor = process.env.INVEST_ROLE === "supervisor";
   const tag = [w, theme, process.env.DESIGN_TEXT_SIZE === "larger" ? "large" : "", process.env.REDUCED_MOTION === "1" ? "reduced" : "", supervisor ? "supervisor" : ""].filter(Boolean).join("-");
@@ -103,7 +105,7 @@ async function journey({ page, shot, fixture }) {
     const gallery = await seen(galleryId);
     await gallery.scrollIntoViewIfNeeded();
     const box = await gallery.locator(":scope > div").first().boundingBox();
-    const cy = Math.max(box.y + 40, Math.min(box.y + box.height * 0.45, box.y + box.height - 24, page.viewportSize().height - 80));
+    const cy = Math.max(box.y + 40, Math.min(box.y + box.height * 0.45, box.y + box.height - 24, screen.height - 80));
     await page.mouse.move(box.x + box.width * from, cy); await page.mouse.down();
     await page.mouse.move(box.x + box.width * to, cy, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(450);
   };
@@ -156,7 +158,7 @@ async function journey({ page, shot, fixture }) {
     const gallery = await seen("invest-products-gallery");
     await gallery.scrollIntoViewIfNeeded();
     const box = await gallery.locator(":scope > div").first().boundingBox();
-    const cy = Math.max(box.y + 40, Math.min(box.y + box.height * 0.45, page.viewportSize().height - 80));
+    const cy = Math.max(box.y + 40, Math.min(box.y + box.height * 0.45, screen.height - 80));
     const x0 = box.x + box.width * 0.3;
     await page.mouse.move(x0, cy); await page.mouse.down();
     for (let k = 1; k <= 14; k++) { await page.mouse.move(x0 + (box.width * 0.24 * k) / 14, cy); await page.waitForTimeout(40); }
