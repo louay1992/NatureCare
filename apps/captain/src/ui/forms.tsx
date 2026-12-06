@@ -3,6 +3,7 @@ import { Animated, Easing, View, TextInput, Pressable, Linking, Share } from "re
 import { useAnimatedValue } from "./animation";
 import { Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge, CopyButton, Accordion } from "./primitives";
 import { HoldStrip } from "./StockHold";
+import { DuplicateMark, duplicateNumbers } from "@naturecare/ui";
 import {
   date,
   money,
@@ -290,9 +291,12 @@ export function OrderDetails({
   onError,
   onHold,
   onPayment,
+  onOpenOrder,
 }: {
   order: Order;
   snapshot: Snapshot;
+  /** Opens another of his orders (the repeat of this one, when it is also his). */
+  onOpenOrder?: (id: string) => void;
   /** Opens the stock-hold actions when this order waits for stock. */
   onHold?: () => void;
   /** Sham Cash (20261202150000): confirm a prepaid payment or change the method. */
@@ -349,6 +353,13 @@ export function OrderDetails({
         <Text style={{ fontWeight: "700", fontSize: 20 }}>{o.customer_name}</Text>
         <Text style={s.muted}>آخر تغيير للحالة {date(o.status_at)}</Text>
       </View>
+      <DuplicateMark
+        variant="notice"
+        orders={duplicateNumbers(o)}
+        testID="order-duplicates"
+        canOpen={(n) => snapshot.orders.some((x) => x.order_no === n)}
+        onOpen={onOpenOrder ? (n) => { const other = snapshot.orders.find((x) => x.order_no === n); if (other) onOpenOrder(other.id); } : undefined}
+      />
       <OrderStepper order={o} />
       {(() => { const hold = snapshot.holds?.find((h) => h.order_id === o.id); return hold && onHold ? <HoldStrip hold={hold} onPress={onHold} /> : null; })()}
       <Card style={{ gap: 10 }}>
