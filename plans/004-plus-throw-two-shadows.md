@@ -1,7 +1,7 @@
 # 004 — Give the Plus flower two shadows: one under her hand, one on the floor
 
-- **Status**: TODO
-- **Commit**: 8c6ef6c (main)
+- **Status**: DONE
+- **Commit**: 029b84f (written against 8c6ef6c on main)
 - **Severity**: LOW
 - **Category**: Physicality (a jarring change)
 - **Estimated scope**: 1 file (`PlusPortal.tsx`), about 35 changed lines

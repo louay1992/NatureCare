@@ -1,7 +1,7 @@
 # 003 — Make the Plus throw leave the finger without a freeze or a jump back
 
-- **Status**: TODO
-- **Commit**: 8c6ef6c (main)
+- **Status**: DONE
+- **Commit**: 0dec55c (written against 8c6ef6c on main)
 - **Severity**: HIGH (needs a device to confirm the size of the gain)
 - **Category**: Performance · Interruptibility (velocity handoff)
 - **Estimated scope**: 3 files plus 1 test file; about 60 changed lines

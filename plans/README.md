@@ -8,9 +8,9 @@ Each plan is self-contained: hand it to any agent, or run `improve-animations ex
 | --- | --- | --- | --- |
 | 001 | [Move the FlashFrame highlight off the JS thread](001-flashframe-native-driver.md) | MEDIUM | DONE |
 | 002 | [Use the kit's ease-out curve instead of the built-in cubic](002-kit-ease-out.md) | LOW | DONE |
-| 003 | [Make the Plus throw leave the finger without a freeze or a jump back](003-plus-throw-release-handoff.md) | HIGH | TODO |
-| 004 | [Give the Plus flower two shadows: one under her hand, one on the floor](004-plus-throw-two-shadows.md) | LOW | TODO |
-| 005 | [Offer «أو ارميه» in the drag hint only when a throw can happen](005-plus-drag-hint-offers-throw-only-when-possible.md) | LOW | TODO |
+| 003 | [Make the Plus throw leave the finger without a freeze or a jump back](003-plus-throw-release-handoff.md) | HIGH | DONE |
+| 004 | [Give the Plus flower two shadows: one under her hand, one on the floor](004-plus-throw-two-shadows.md) | LOW | DONE |
+| 005 | [Offer «أو ارميه» in the drag hint only when a throw can happen](005-plus-drag-hint-offers-throw-only-when-possible.md) | LOW | DONE |
 
 **Order:** 001 first (it removes JS-thread work right after navigation), then 002. They do not depend on each other.
 Both touch `apps/captain/src/ui/motion.tsx`, but different lines; if run in parallel, merge carefully.

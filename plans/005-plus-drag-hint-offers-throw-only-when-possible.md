@@ -1,7 +1,7 @@
 # 005 — Offer «أو ارميه» in the drag hint only when a throw can happen
 
-- **Status**: TODO
-- **Commit**: 8c6ef6c (main)
+- **Status**: DONE
+- **Commit**: 6d74caf (written against 8c6ef6c on main)
 - **Severity**: LOW
 - **Category**: Accessibility (honest feedback under reduced motion / «ثابتة» / TalkBack)
 - **Estimated scope**: 1 new module, 1 new test file, 2 edits in `PlusPortal.tsx`, 1 edit in the design reference
