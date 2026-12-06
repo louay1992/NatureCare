@@ -179,6 +179,17 @@ test('a marketer registers herself with the team code and waits for her supervis
   assert.deepEqual(r.body,{created:true});
   assert.equal(Number(await one('select count(*) from marketer_memberships where auth_user_id=$1',[account.id])),1);
 
+  // The PostgREST staff route grants the ordinary directory details, not the Google identity.
+  const READER='reg-staff-reader@test';
+  await seedAccount(db,READER);
+  await db.query('insert into admins(email,auth_user_id,perms) values($1,$2,$3)',[READER,userId(READER),['console:staff:read']]);
+  await as(READER,userId(READER));
+  await db.exec("select set_config('request.path','/rpc/admin_user_details',false), set_config('request.method','POST',false)");
+  const delegated=await one("select admin_user_details('marketer',$1)",[pending]);
+  assert.equal(delegated.user_id,account.id);
+  for(const field of ['google_signup','google_linked','google_email']) assert.equal(Object.hasOwn(delegated,field),false,field);
+  await db.exec("select set_config('request.path','',false), set_config('request.method','',false)");
+
   await as(ADMIN,userId(ADMIN));
   const details=await one("select admin_user_details('marketer',$1)",[pending]);
   assert.equal(details.user_id,account.id);

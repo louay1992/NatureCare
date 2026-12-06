@@ -102,8 +102,9 @@ test('a new database runs the whole chain: the agent at 20261205030000, then the
 
 test('production upgrades from its current state with the Facebook app consent alone, to the schema of a new database', async () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);
-  const db = await database(sourceMigrationFiles.filter(file => file !== consent));
-  const fresh = await database(sourceMigrationFiles);
+  const rolloutFiles = sourceMigrationFiles.filter(file => !plan.consolePermissionFiles.includes(file));
+  const db = await database(rolloutFiles.filter(file => file !== consent));
+  const fresh = await database(rolloutFiles);
   try {
     assert.deepEqual(productionReleaseState(identity(await journal(db)), plan), { adsState: 'applied', ownerAccessState: 'applied' });
     const before = await schema(db);
@@ -125,9 +126,11 @@ test('production upgrades from its current state with the Facebook app consent a
 test('the preview journal is re-keyed in place: the consent moves to 20261205040000 without running again, and the agent can follow', async () => {
   // The preview today: the chain up to the consent without the owner-access or agent migrations, and the consent
   // recorded under 20261205030000.
-  const files = sourceMigrationFiles.filter(file => file <= consent && file !== agent && !ownerAccessFiles.includes(file));
+  const plan = productionMigrationPlan(sourceMigrationFiles);
+  const rolloutFiles = sourceMigrationFiles.filter(file => !plan.consolePermissionFiles.includes(file));
+  const files = rolloutFiles.filter(file => file <= consent && file !== agent && !ownerAccessFiles.includes(file));
   const db = await database(files, file => file === consent ? '20261205030000' : file.slice(0, 14));
-  const fresh = await database(sourceMigrationFiles);
+  const fresh = await database(rolloutFiles);
   try {
     const before = await schema(db, { rows: true });
     const sql = metaJournalReconcileSql();
@@ -141,7 +144,7 @@ test('the preview journal is re-keyed in place: the consent moves to 20261205040
     await db.exec(sql);
     assert.deepEqual(await tail(), [{ version: '20261205040000', name: 'ads_meta_app_connect', md5: md5(source(consent)) }]);
     // The agent's migrations then take their own numbers on the preview, in order, and both match a new database.
-    const following = sourceMigrationFiles.filter(file => file === agent || file > consent);
+    const following = rolloutFiles.filter(file => file === agent || file > consent);
     for (const file of following) {
       await db.exec(source(file));
       await db.query('insert into supabase_migrations.schema_migrations values ($1, $2, $3)', [file.slice(0, 14), file.slice(15, -4), [source(file)]]);
