@@ -42,6 +42,13 @@ skip a push that changes only documentation since they last passed (`scripts/ci/
 in CI use the Gradle cache and the Maven Central mirror (`scripts/ci-maven-mirror.gradle`). Keep both in any new Android
 workflow.
 
+**Split checks (owner's decision, 6 December 2026):** to save time, every long check is split into independent jobs
+that run in parallel (`marketer-check.yml`, `commerce-validation.yml`). Each job builds what it needs and every matrix
+has `fail-fast: false`, because GitHub re-runs a whole job, never one step. Keep each job under about eight minutes: put
+a new journey or test in a short group or a new group, never in one long job. When a check fails, re-run only the
+failed jobs (`rerun-failed-jobs`), never the whole run. A re-run keeps the workflow file of its first run, so merge
+`main` into the branch when it needs a newer one. Apply the same split to any new or growing workflow.
+
 **Console, mobile-first (owner's decision, 4 December 2026):** the console is designed phone-first and must feel like an
 app; the desktop view is designed in parallel. The owner's brief, verbatim:
 
