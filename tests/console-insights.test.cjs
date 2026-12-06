@@ -118,7 +118,8 @@ test('console insights: pickup filters, home trends and low-stock transfer draft
    for(const clock of ['00:00:20','12:00:00','23:59:40'])await atDamascus(clock,async()=>{
     const before=await figures();
     const inside=[yesterdayStart,`${yesterdayStart}+(now()-interval '1 day'-${yesterdayStart})/2`,"now()-interval '1 day'"];
-    const outside=[`${yesterdayStart}-interval '1 second'`,"now()-interval '1 day'+interval '1 second'"];
+    // A minute after this time yesterday: still outside when the query comes a few seconds later on a slow machine.
+    const outside=[`${yesterdayStart}-interval '1 second'`,"now()-interval '1 day'+interval '1 minute'"];
     const order=at=>`('${id(n)}','ع','09330009${String(n++).slice(-2)}','delivered',${at},${at})`;
     // Each payment has its own amount: the same captain paying the same amount twice within seconds is refused.
     const paid=(at,amount)=>`('${id(2)}',${amount},'payment',${at})`,amounts=inside.map((_,i)=>1000*n+i);

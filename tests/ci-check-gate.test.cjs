@@ -345,14 +345,18 @@ test('every job of a gated workflow waits on the gate', () => {
 
 // The gate is only as safe as the filters: a file a check reads but its filter leaves out would be skipped. The scan
 // starts from every tracked file in the filter and every file the workflow names, follows imports, requires, workspace
-// packages (@naturecare/…), the package scripts the workflow runs, globs, relative paths in strings and strings that
-// name a tracked file from the root (a build script's list of files to copy), and lists what it reaches outside the filter.
+// packages (@naturecare/…), the package scripts the workflow runs, globs, relative paths in strings, paths built in
+// template literals (`console-assets/captain-icon-${id}.png`) and strings that name a tracked file from the root (a build
+// script's list of files to copy), and lists what it reaches outside the filter.
 test('the reads scan follows names, imports, requires, workspace packages and relative paths out of the filter', () => {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nc-check-reads-'));
   try {
     const files={
       '.github/workflows/w.yml':"on:\n  pull_request:\n    paths: ['app/**', '!**/*.md']\njobs:\n  t:\n    defaults:\n      run:\n        working-directory: app\n    steps:\n      - run: node ../tools/run.cjs && python3 tests/check.py && npm run check && node ../lib/*.cjs\n",
       'app/main.ts':"import x from '../lib/x';\nimport { Card } from '@naturecare/kit';\nexport default x;\n",
+      // A path built in a template literal names every tracked file its fixed parts match.
+      'app/icons.ts':"const icon=(id)=>`../assets/icon-${id}.png`;\nconst root=(id)=>`vendor/v-${id}.js`;\nconst any=(a,b)=>`${a}/${b}`;\n",
+      'assets/icon-a.png':'\n','assets/icon-b.png':'\n','vendor/v-x.js':'\n',
       'app/build.gradle':"apply from: '../gradle/shared.gradle'\n",
       'app/README.md':"See ../notes/ignored.ts\n",
       'app/tests/check.py':"open('../../config/c.toml')\nimport helper\n",
@@ -373,7 +377,7 @@ test('the reads scan follows names, imports, requires, workspace packages and re
     for (const [name,text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir,name)),{recursive:true}); fs.writeFileSync(path.join(dir,name),text); }
     git(dir,'init','-q'); git(dir,'add','.');
     assert.deepEqual(reads.missingReads(dir,'.github/workflows/w.yml'),
-      ['config/c.json','config/c.toml','gradle/shared.gradle','lib/x.ts','lib/y.cjs','packages/kit/package.json','scripts/check.cjs','scripts/inner.cjs','tools/helper.cjs','tools/run.cjs','vendor/lib.js']);
+      ['assets/icon-a.png','assets/icon-b.png','config/c.json','config/c.toml','gradle/shared.gradle','lib/x.ts','lib/y.cjs','packages/kit/package.json','scripts/check.cjs','scripts/inner.cjs','tools/helper.cjs','tools/run.cjs','vendor/lib.js','vendor/v-x.js']);
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
 

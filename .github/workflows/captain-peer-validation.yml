@@ -19,7 +19,7 @@ on:
       - 'supabase/functions/_shared/diagnostics-core.js'
       - 'packages/diagnostics-native/**'
       - 'index.html'
-      - 'console-assets/captain-icon-default.png'
+      - 'console-assets/captain-icon-*.png'
 permissions:
   contents: read
 concurrency:

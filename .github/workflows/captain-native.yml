@@ -16,7 +16,7 @@ on:
       - 'tests/database-fixture.cjs'
       - 'tests/goals-fixture.cjs'
       - 'index.html'
-      - 'console-assets/captain-icon-default.png'
+      - 'console-assets/captain-icon-*.png'
   workflow_dispatch:
 permissions:
   contents: read

@@ -20,7 +20,7 @@ on:
       - 'supabase/config.toml'
       - 'tests/acceptance/android_diagnostics.py'
       - 'index.html'
-      - 'console-assets/captain-icon-default.png'
+      - 'console-assets/captain-icon-*.png'
       - 'app-config.js'
       - 'apps/marketer/app.json'
   # Nightly on main: keeps this journey's Gradle cache warm for every pull request (GitHub drops a cache unused

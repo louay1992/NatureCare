@@ -21,7 +21,7 @@ on:
       - 'supabase/migrations/20261203020000_club_tier_push.sql'
       - '.github/workflows/marketer-preview.yml'
       - 'index.html'
-      - 'console-assets/marketer-icon-default.png'
+      - 'console-assets/marketer-icon-*.png'
   push:
     branches: [main]
     paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'app-config.js', '.github/workflows/marketer-apk.yml', 'packages/naturecare-ui/**']
