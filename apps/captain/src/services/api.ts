@@ -7,6 +7,7 @@ import { config } from "./config";
 import {guardPreviewApi} from "../domain/preview";
 import {previewOperations} from "./previewOperations";
 import { authStorage } from "./vault";
+import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
 import type {
   Captain,
   Order,
@@ -28,6 +29,7 @@ import type {
 import { loginId, validatePriceRequest } from "../domain/model";
 import type { MethodQuote } from "../domain/shipping";
 import { validStockPage, type MovementPage, type StockFilters, type StockPage } from "../domain/stock";
+import { validPack, type PackAction, type PackState } from "../domain/packs";
 import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload } from "../domain/inventory";
 import type { TransferRow, TransferDetails, receiptPayload } from "../domain/transfers";
 import type { PeerContext, PeerPage, PeerDetails, PeerFilters, PeerKind, PeerPreferences, StockRequestContext, StockRequestPage, StockRequestDetails } from "../domain/peer-transfers";
@@ -474,6 +476,18 @@ const methods = {
     const page = optional<MovementPage>(await client.rpc("captain_stock_movements", { p_product: product, p_offset: offset }));
     return page && Array.isArray(page.rows) ? page : undefined;
   },
+  /** A box and its sachets in his warehouse (docs/packs.ar.md): the pair's numbers now. */
+  async packState(product: string) {
+    const pack = unwrap<PackState>(await client.rpc("captain_pack_state", { p_product: product }));
+    if (!validPack(pack)) throw new Error("ردّ الخادم على حالة العلب غير مفهوم");
+    return pack;
+  },
+  /** Opens or assembles 1 to 1000 boxes in his warehouse; answers with the pair's new numbers (Arabic errors). */
+  async packAction(product: string, action: PackAction, boxes: number) {
+    const pack = unwrap<PackState>(await client.rpc("captain_pack_action", { p_product: product, p_action: action, p_boxes: boxes }));
+    if (!validPack(pack)) throw new Error("ردّ الخادم على حالة العلب غير مفهوم");
+    return pack;
+  },
   async inventoryInvoiceProducts(search: string) {
     return unwrap<InvoiceProduct[]>(await client.rpc("inventory_invoice_products", { p_search: search }));
   },
@@ -611,7 +625,9 @@ const methods = {
       await client
         .from("orders")
         .select(
-          "*,order_items(id,product_id,qty,unit_price,list_price,products(name))",
+          // offer: the line's time-limited discount as sold (20261207020000); pack_of and pack_size: a sachet's box
+          // (20261207090000).
+          "*,order_items(id,product_id,qty,unit_price,list_price,offer,products(name,pack_of,pack_size))",
         )
         .eq("id", id)
         .eq("captain_id", captain)
@@ -713,9 +729,17 @@ const methods = {
     if (r?.schema !== 1 || !Array.isArray(r.products)) throw Error("تعذّر تحميل المنتجات");
     return r.products;
   },
-  async editOrder(order: string, items: { product_id: string; qty: number }[], note: string) {
-    return unwrap<{ changed: boolean; total: number; request: string | null }>(
-      await client.rpc("captain_edit_order", { p_order: order, p_items: items, p_note: note.trim() || null }),
+  /** The private sale's catalogue with the live basket gift tiers (phase 6; an older server sends none). */
+  async saleCatalog() {
+    const r = unwrap<{ schema: number; products: CatalogProduct[]; basket_offers?: unknown }>(await client.rpc("captain_catalog", { p_order: null }));
+    if (r?.schema !== 1 || !Array.isArray(r.products)) throw Error("تعذّر تحميل المنتجات");
+    return { products: r.products, basket_offers: r.basket_offers };
+  },
+  // «إزالة الهدية» (server 20261207110000): p_drop_gifts removes every free piece of the order with the edit; sent only
+  // when asked, so an edit without it reaches an older server unchanged.
+  async editOrder(order: string, items: { product_id: string; qty: number }[], note: string, dropGifts = false) {
+    return unwrap<{ changed: boolean; total: number; request: string | null; gifts_removed?: string[] }>(
+      await client.rpc("captain_edit_order", { p_order: order, p_items: items, p_note: note.trim() || null, ...(dropGifts ? { p_drop_gifts: true } : {}) }),
     );
   },
   async withdrawEdit(id: string) {
@@ -746,9 +770,11 @@ const methods = {
         : client.rpc("captain_deliver_withdrawal", expected)),
     );
   },
-  async submitSale(request: string, items: { product_id: string; qty: number; profit: number }[], note: string) {
-    return unwrap<{ order_id: string; order_no: number; total: number; owed: number; profit: number }>(
-      await client.rpc("captain_sale_submit", { p_request: request, p_items: items, p_note: note.trim() || null }),
+  async submitSale(request: string, items: { product_id: string; qty: number; profit: number }[], note: string, gift?: string | null) {
+    // basket: where the sale stood toward a basket gift tier (phase 6), only while a tier is live. The basket gift he
+    // picked joins the items as {"basket_gift": product id}, as on every channel; without one no gift is added.
+    return unwrap<{ order_id: string; order_no: number; total: number; owed: number; profit: number; basket?: unknown }>(
+      await client.rpc("captain_sale_submit", { p_request: request, p_items: withBasketGift(items, gift), p_note: note.trim() || null }),
     );
   },
   async salesSummary(days: number) {

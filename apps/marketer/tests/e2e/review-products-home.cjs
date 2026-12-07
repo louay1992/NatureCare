@@ -15,6 +15,9 @@
 //   6. Going to a product and back keeps the category and the place in the list. The heart changes the favourite only.
 //   7. States (PRODUCTS_HOME_STATE): empty → «الكتالوج فارغ حالياً», its refresh fails → «تعذّر تحميل الكتالوج», retry
 //      shows the skeleton then the entry.
+//   R. The automatic rankings (docs/offers-variants-plan.ar.md, phase 1): the rails «وصل حديثاً» and «الأكثر طلباً» above
+//      the grid, right to left, each card leaving out its rail's own tag; their «عرض الكل» opens the full list in its sort;
+//      a category steps them aside; the product page shows both tags; a compact list row shows one and is no taller.
 //   REVIEW_PRODUCTS_HOME=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 // Optional: VIEWPORT_WIDTH/HEIGHT, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1, PRODUCTS_HOME_STATE=empty,
 // PRODUCTS_HOME_TOUR=1 (a paced walk for the recording, RECORD_MOTION=1), PRODUCTS_HOME_CATALOG=<dir> (a catalog.json and
@@ -47,8 +50,13 @@ const art = {
 function createProductsHomeFixture(catalog) {
   const state = process.env.PRODUCTS_HOME_STATE || "";
   const real = process.env.PRODUCTS_HOME_CATALOG;
+  // The rankings as commerce_catalog sends them (20261207010000): a place among the most ordered and a «new» flag. h6 and h8
+  // carry both; h4, the product the journey opens by its exact name, carries neither.
+  const ranks = { h1: 1, h3: 2, h5: 3, h6: 4, h8: 5, h12: 6 };
+  const fresh = new Set(["h6", "h8", "h9", "h11", "h13", "h14"]);
   const product = (id, name, category, picture, price, extra = {}) => ({ id, name, category_id: category, description: `وصف ${name}`,
-    price, max_profit: Math.round(price * 0.25 / 100) * 100, max_order_qty: 10, media: picture ? [{ kind: "image", url: img(picture), width: 600, height: 800 }] : [], ...extra });
+    price, max_profit: Math.round(price * 0.25 / 100) * 100, max_order_qty: 10, media: picture ? [{ kind: "image", url: img(picture), width: 600, height: 800 }] : [],
+    popular_rank: ranks[id] ?? null, fresh: fresh.has(id), ...extra });
   const full = real ? JSON.parse(fs.readFileSync(path.join(real, "catalog.json"), "utf8")) : {
     categories: [{ id: "slim", name: "التنحيف" }, { id: "skin", name: "العناية بالبشرة" }, { id: "hair", name: "العناية بالشعر" },
       { id: "teeth", name: "العناية بصحة الفم والأسنان" }, { id: "sun", name: "الواقي الشمسي" }, { id: "food", name: "المتممات الغذائية" }],
@@ -67,6 +75,7 @@ function createProductsHomeFixture(catalog) {
         product(`h${11 + index}`, title, "skin", index % 2 ? "cream" : "serum", 21000 + index * 4500)),
     ],
     collections: [{ id: "winter", name: "مختارات الشتاء", description: "عناية دافئة للبشرة والشعر في البرد", kind: "campaign", cover: img("set"), product_ids: ["h4", "h2", "h5", "h3"] }],
+    rankings: { new_days: 30, popular_days: 30, popular_count: 12 },
   };
   let refreshes = 0;
   return {
@@ -74,7 +83,8 @@ function createProductsHomeFixture(catalog) {
     real: Boolean(real),
     full,
     install(target) {
-      Object.assign(target, { categories: full.categories, products: state === "empty" ? [] : full.products, collections: state === "empty" ? [] : full.collections ?? [] });
+      Object.assign(target, { categories: full.categories, products: state === "empty" ? [] : full.products, collections: state === "empty" ? [] : full.collections ?? [],
+        ...(full.rankings ? { rankings: full.rankings } : {}) });
     },
     async images(page) {
       await page.route("https://img.test/home/**", (route) => {
@@ -127,6 +137,16 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   }
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
   await visible(testId("products-band")).waitFor();
+  // The rails' first wave plays the first time the entry is on screen: one frame of it, and with reduced motion none at all.
+  if (fixture.state !== "empty" && !fixture.real) {
+    const railCard = () => page.locator('[data-testid="rail-new"] [data-testid^="shop-card-"]').first();
+    await railCard().waitFor({ state: "attached" });
+    if (!reduced) await page.screenshot({ path: path.join(out, name("00-rails-wave") + ".png") });
+    else {
+      const opacity = await railCard().evaluate((node) => getComputedStyle(node.parentElement).opacity);
+      assert.equal(opacity, "1", "reduced motion: the rails are in place at once");
+    }
+  }
 
   if (fixture.state === "empty") {
     await visible(page.getByText("الكتالوج فارغ حالياً", { exact: true })).waitFor();
@@ -178,6 +198,8 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     for (const card of cards) assert.ok(card.add.bottom <= nav.y + 1, `a first-row button ends above the bottom bar (${card.add.bottom} ≤ ${nav.y})`);
     mark(`390 × 844: banner ${report.geometry.banner.join("→")}%, pictures ${report.geometry.firstPictures}%, bottom bar ${report.geometry.bottomBar}%; both first cards with price and button above the bar`);
   }
+
+  if (!fixture.real) await reviewRails({ page, shot, name, fixture, visible, button, heading, testId, box, mark });
 
   if (fixture.real || process.env.PRODUCTS_HOME_TOUR === "1") {
     await walkthrough({ page, shot, name, fixture, reduced, visible, button, heading, testId });
@@ -376,6 +398,112 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   await shot(name("11-back"));
 
   fs.writeFileSync(path.join(out, name("report") + ".json"), JSON.stringify(report, null, 2));
+}
+
+/** R. The automatic rankings: the two rails, their tags and «عرض الكل», the product page, a compact row. */
+async function reviewRails({ page, shot, name, fixture, visible, button, heading, testId, box, mark }) {
+  const ranked = fixture.full.products.filter((item) => item.popular_rank).sort((a, b) => a.popular_rank - b.popular_rank).map((item) => item.id);
+  const newest = fixture.full.products.filter((item) => item.fresh).map((item) => item.id);
+  const railIds = (key) => page.locator(`[data-testid="rail-${key}"] [data-testid^="shop-card-"]`).evaluateAll((nodes) => nodes.map((node) => node.dataset.testid.replace("shop-card-", "")));
+  assert.deepEqual(await railIds("new"), newest.slice(0, 10), "«وصل حديثاً» holds the new products in catalogue order");
+  assert.deepEqual(await railIds("popular"), ranked.slice(0, 10), "«الأكثر طلباً» holds the ranked products by place");
+  assert.equal(await visible(testId("rail-title-new")).textContent(), "وصل حديثاً");
+  assert.equal(await visible(testId("rail-title-popular")).textContent(), "الأكثر طلباً");
+  // Right to left: the first product of a rail is at its right edge.
+  const [first, second] = await page.locator('[data-testid="rail-popular"] [data-testid^="shop-card-"]').evaluateAll((nodes) => nodes.slice(0, 2).map((node) => node.getBoundingClientRect().left));
+  assert.ok(first > second, `the rail starts at the right (${first} > ${second})`);
+  // Above the grid, under the circles.
+  const circles = await box(testId("category-circles"));
+  const rail = await box(testId("rail-new"));
+  const section = await box(testId("section-title"));
+  assert.ok(rail.y >= circles.y + circles.height - 1 && rail.y < section.y, "the rails sit between the circles and the grid's title");
+  // A rail's card leaves out the tag its title already says; the other ranking still shows.
+  const tagsOf = (scope, id) => page.locator(`${scope} [data-testid="shop-card-${id}"] [data-testid^="tag-"]`).evaluateAll((nodes) => nodes.map((node) => node.dataset.testid));
+  assert.deepEqual(await tagsOf('[data-testid="rail-new"]', "h6"), ["tag-popular"], "in «وصل حديثاً» a best seller keeps its gold tag only");
+  assert.deepEqual(await tagsOf('[data-testid="rail-popular"]', "h6"), ["tag-new"], "in «الأكثر طلباً» a new product keeps «جديد» only");
+  assert.deepEqual(await tagsOf('[data-testid="rail-popular"]', "h1"), [], "the first best seller needs no tag in its own rail");
+  // In the grid the third best seller shows its place, and its name for a screen reader says it.
+  assert.deepEqual(await tagsOf("", "h5").then((tags) => [...new Set(tags)]), ["tag-popular"]);
+  await visible(page.getByRole("button", { name: "شامبو الأعشاب للشعر الجاف، الأكثر طلباً، المرتبة الثالثة", exact: true })).waitFor();
+  // Both rails in view for the record.
+  await visible(testId("rail-popular")).evaluate((node) => node.scrollIntoView({ block: "end" }));
+  await page.waitForTimeout(250);
+  await shot(name("01b-rails"));
+  const windowShown = await page.locator('[data-testid="rail-new"]').getByText("آخر 30 يوماً", { exact: true }).filter({ visible: true }).count();
+  mark(`both rails above the grid, right to left, each card without its rail's tag; the window ${windowShown ? "named" : "in the title's label (one column)"}`);
+
+  // «عرض الكل» of each rail opens the full list in its sort, first the rail's first product.
+  for (const [key, label, top] of [["popular", "الأكثر طلباً", ranked[0]], ["new", "الأحدث", newest[0]]]) {
+    await visible(testId(`see-all-${key}`)).click();
+    await page.locator('input[aria-label="بحث"]').filter({ visible: true }).first().waitFor();
+    await visible(testId("catalogue-sort")).waitFor();
+    assert.equal(await visible(testId("catalogue-sort")).textContent(), label, `the list opens sorted by «${label}»`);
+    const order = await page.evaluate(() => [...document.querySelectorAll('[role="button"][aria-label]')].filter((node) => node.getBoundingClientRect().height > 0)
+      .map((node) => node.getAttribute("aria-label")));
+    const topName = fixture.full.products.find((item) => item.id === top).name;
+    const firstProduct = order.find((labelText) => fixture.full.products.some((item) => labelText.startsWith(item.name)));
+    assert.ok(firstProduct?.startsWith(topName), `the first product listed is the rail's first (${firstProduct})`);
+    if (key === "popular") await shot(name("01c-see-all-popular"));
+    await visible(button("رجوع")).click();
+    await visible(testId("rail-popular")).waitFor();
+  }
+  mark("«عرض الكل» of «الأكثر طلباً» and «وصل حديثاً» opens the full list in its sort, the rail's first product first");
+
+  // The product page shows both tags.
+  const both = fixture.full.products.find((item) => item.id === "h6");
+  await visible(page.locator('[data-testid="rail-new"] [data-testid="shop-card-h6"]').getByRole("button", { name: new RegExp(`^${both.name}`) })).click();
+  await heading("تفاصيل المنتج").waitFor().catch(() => undefined);
+  await visible(page.getByText(both.name, { exact: true })).waitFor();
+  assert.equal(await page.locator('[data-testid="tag-popular"]').filter({ visible: true }).count(), 1, "the page shows the gold tag");
+  assert.equal(await page.locator('[data-testid="tag-new"]').filter({ visible: true }).count(), 1, "and «جديد»");
+  await shot(name("01d-product-tags"));
+  await visible(button("رجوع")).click();
+  await visible(testId("rail-popular")).waitFor();
+  mark("the product page shows both tags of a new best seller");
+
+  // A category steps the rails aside; clearing it brings them back.
+  const firstCategory = fixture.full.categories[0].id;
+  await visible(testId(`category-${firstCategory}`)).click();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('[data-testid="rail-new"]').filter({ visible: true }).count(), 0, "a category steps the rails aside");
+  await visible(testId(`category-${firstCategory}`)).click();
+  await visible(testId("rail-new")).waitFor();
+  mark("a category steps the rails aside and clearing it brings them back");
+
+  // A compact list row (the full list in «قائمة»): one tag, the best seller's, and the row is no taller than an untagged one.
+  await visible(testId("see-all-popular")).click();
+  await page.locator('input[aria-label="بحث"]').filter({ visible: true }).first().waitFor();
+  await visible(button("عرض القائمة")).click();
+  await page.waitForTimeout(300);
+  // Each row is brought into view before it is read (the list draws only the rows near the screen).
+  const rowFacts = async (productName) => {
+    await visible(page.getByRole("button", { name: new RegExp(`^${productName}`) })).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
+    return page.evaluate((wanted) => {
+      const open = [...document.querySelectorAll('[role="button"][aria-label]')].find((node) => node.getBoundingClientRect().height > 0 && node.getAttribute("aria-label").startsWith(wanted));
+      if (!open) return null;
+      const row = open.parentElement;
+      return { height: Math.round(row.getBoundingClientRect().height), tags: [...row.querySelectorAll('[data-testid^="tag-"]')].map((node) => node.dataset.testid) };
+    }, productName);
+  };
+  const rows = [await rowFacts("واقي الشمس SPF 50"), await rowFacts("زيت الأرغان المغربي النقي")];
+  await visible(page.getByRole("button", { name: /^واقي الشمس SPF 50/ })).scrollIntoViewIfNeeded();
+  assert.ok(rows[0] && rows[1], "both rows are drawn");
+  assert.deepEqual(rows[0].tags, ["tag-popular"], "a compact row shows one tag, the best seller's");
+  assert.ok(rows[0].height <= rows[1].height + 1, `a tagged row is no taller (${rows[0].height} vs ${rows[1].height})`);
+  await shot(name("01e-list-tags"));
+  await visible(button("عرض الشبكة")).click();
+  await visible(button("رجوع")).click();
+  await visible(testId("rail-popular")).waitFor();
+  mark(`a compact row shows the best seller's tag alone and stays ${rows[0].height}px high, as an untagged row`);
+  // Back to the top of the entry, where the steps after this one start. (On the web export any scroll of the list, even
+  // the browser clamping it when a search makes the content shorter, blurs the search field: keyboardDismissMode.)
+  await page.evaluate(() => {
+    const list = [...document.querySelectorAll("div")].find((node) => node.scrollHeight > node.clientHeight + 40 && getComputedStyle(node).overflowY !== "visible"
+      && node.offsetParent && node.querySelector('[data-testid^="shop-card-"]'));
+    if (list) list.scrollTop = 0;
+  });
+  await page.waitForTimeout(200);
 }
 
 /** The paced walk for the recording (PRODUCTS_HOME_TOUR=1) and the pass over a real catalogue (PRODUCTS_HOME_CATALOG): open

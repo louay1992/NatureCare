@@ -7,20 +7,24 @@
 // the row in reading direction, a ✓ is drawn, the sheet goes down and the value lands in its field. Every step stays
 // under 300 ms because the choice is made many times a day; reduced motion keeps crossfades and the ✓ only. Nothing is
 // chosen for her: an empty order shows «اختاري المحافظة» and «اختاري المنطقة». The sheet follows the finger from its
-// header and closes when pulled down.
+// header and closes when pulled down: by where the release would carry it (sheet.ts), so a quick flick closes from a
+// short pull, a slow one must pass half the panel, and a pull that ends moving back up stays.
 import React, { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Animated, Easing, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, SectionList, Text, TextInput, View, useWindowDimensions,
-  type LayoutRectangle } from "react-native";
+  type GestureResponderEvent, type LayoutRectangle } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { isLight, withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
 import { Chevron, T, rtlRow, touch, useType } from "./internal";
 import { useLayerBack } from "./layerBack";
 import { ease, native } from "./motion";
+import { sheetDrag, sheetExit, sheetRelease, sheetRules } from "./sheet";
+import { releaseVelocity, type PointerSample } from "./toss";
 import { areaCountLabel, groupByLetter, placeSuggestions, provinceCountLabel, resultsLabel, searchPlaces, sortPlaces,
   type PlaceArea, type PlaceProvince, type PlaceSuggestion } from "./place";
 import { useReduceMotion, useUITheme } from "./theme";
 import { KeyboardRoom } from "./KeyboardRoom";
+import { ToastLayer } from "./Toast";
 import { dragSurface } from "./webTouch";
 
 export type PlaceLabels = {
@@ -161,6 +165,12 @@ function PlaceField({ label, placeholder, value, error, onPress, delay, area = f
   );
 }
 
+// When a touch event happened (ms): the platform's own stamp, so the moves and the lift share one clock.
+const stampOf = (e: GestureResponderEvent) => {
+  const t = e.nativeEvent.timestamp;
+  return typeof t === "number" && t > 0 ? t : Date.now();
+};
+
 type Pane = { kind: "home" } | { kind: "province"; id: string } | { kind: "search"; query: string; scope?: string };
 type Move = "forward" | "back" | "fade";
 type Flight = { id: string; name: string; from: LayoutRectangle; panel: number; nameTop?: number; to?: LayoutRectangle };
@@ -194,7 +204,11 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   const [leaving, setLeaving] = useState<{ pane: Pane; move: Move } | null>(null);
   const [move, setMove] = useState<Move>("fade");
   const [bodyTop, setBodyTop] = useState(0);
+  // `show` is the sheet's presence (the scrim, and the fade under reduced motion); `rise` is the panel's own way up from
+  // the bottom edge and back. They move together, except when she pulls the sheet away: the panel then leaves with her
+  // drag alone (`drag`), and a `rise` going down at the same time would add its own speed to hers.
   const show = useRef(new Animated.Value(0)).current;
+  const rise = useRef(new Animated.Value(0)).current;
   const drag = useRef(new Animated.Value(0)).current;
   const swap = useRef(new Animated.Value(1)).current;
   const fly = useRef(new Animated.Value(0)).current;
@@ -203,39 +217,106 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   // Where each tile's name sits (a long one takes two lines), so the flying name starts on its first line.
   const nameTops = useRef(new Map<string, number>());
   const closing = useRef(false);
+  // The panel's measured height, for the release decision and the gesture close (0 until its first layout). A ref, so
+  // the memoised responder below always reads the current one.
+  const panelHeight = useRef(0);
+  // Before the first layout, the panel's own "92%" of the window. A ref too: as a dependency of the responder's memo,
+  // a window that changes size mid-drag (rotation, split screen, a foldable) would make a new responder whose gesture
+  // was never granted, its dy counting from 0 again.
+  const fallbackHeight = useRef(height * 0.92);
+  useEffect(() => { fallbackHeight.current = height * 0.92; }, [height]);
+  // Where the panel was when her finger took it (null until the UI thread has said: a native value is read back
+  // asynchronously), which grab that answer belongs to, and her finger's recent positions for its speed on release.
+  const grabbed = useRef<number | null>(0);
+  const grabs = useRef(0);
+  const trail = useRef<PointerSample[]>([]);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const later = (fn: () => void, ms: number) => { timers.current.push(setTimeout(fn, ms)); };
   const scope = mode.kind === "province" ? mode.id : undefined;
   const pane: Pane = query.trim() ? { kind: "search", query, scope } : mode;
 
   useEffect(() => {
-    Animated.timing(show, { toValue: 1, duration: reduced ? 150 : 320, easing: drawer, useNativeDriver: native }).start();
+    const open = { toValue: 1, duration: reduced ? 150 : 320, easing: drawer, useNativeDriver: native };
+    Animated.timing(show, open).start();
+    Animated.timing(rise, open).start();
     const pending = timers.current;
     return () => { pending.forEach(clearTimeout); };
-  }, [show, reduced]);
+  }, [show, rise, reduced]);
 
-  const close = (after?: () => void) => {
+  // `release` comes only from a drag let go to close: where the panel was (dp) and how fast her finger was moving down
+  // (dp per ms). The panel then leaves with `drag` alone, along the curve sheetExit plans: it starts at her speed, so
+  // nothing jumps at the hand-off, and a hard flick goes sooner than a slow pull (which gathers speed over 260 ms at
+  // most). `rise` stays put meanwhile, so no second motion adds to hers, the scrim fades along the same curve, and the
+  // sheet is unmounted when the panel is gone, not after a fixed time. Reduced motion keeps the fade alone, with the
+  // panel left where she let go. ✕, the scrim, Back and a pick pass no release and close as before.
+  const close = (after?: () => void, release?: { offset: number; velocity: number }) => {
     if (closing.current) return;
     closing.current = true;
     Keyboard.dismiss();
     let done = false;
     const finish = () => { if (done) return; done = true; after?.(); onClose(); };
+    if (release && !reduced) {
+      const height = panelHeight.current || fallbackHeight.current;
+      const exit = sheetExit({ ...release, height });
+      const curve = (x: number) => exit.start * x + (1 - exit.start) * x * x;
+      later(finish, exit.duration + 160);
+      drag.stopAnimation();
+      Animated.timing(drag, { toValue: height, duration: exit.duration, easing: curve, useNativeDriver: native }).start(finish);
+      Animated.timing(show, { toValue: 0, duration: exit.duration, easing: curve, useNativeDriver: native }).start();
+      return;
+    }
     later(finish, (reduced ? 150 : placeTiming.close) + 160);
-    Animated.timing(show, { toValue: 0, duration: reduced ? 150 : placeTiming.close, easing: drawer, useNativeDriver: native }).start(finish);
+    const away = { toValue: 0, duration: reduced ? 150 : placeTiming.close, easing: drawer, useNativeDriver: native };
+    Animated.timing(rise, away).start();
+    Animated.timing(show, away).start(finish);
   };
   const closeRef = useRef(close);
   closeRef.current = close;
-  const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-    onPanResponderGrant: () => drag.stopAnimation(),
-    // Down follows the finger one to one; up gives a little and comes back.
-    onPanResponderMove: (_, g) => drag.setValue(g.dy > 0 ? g.dy : g.dy * 0.2),
-    onPanResponderRelease: (_, g) => {
-      if (g.dy > 110 || g.vy > 0.9) closeRef.current();
-      else Animated.spring(drag, { toValue: 0, speed: 18, bounciness: 4, useNativeDriver: native }).start();
-    },
-    onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, speed: 18, bounciness: 4, useNativeDriver: native }).start(),
-  }), [drag]);
+  const pan = useMemo(() => {
+    const note = (e: GestureResponderEvent) => {
+      trail.current.push({ t: stampOf(e), x: 0, y: e.nativeEvent.pageY });
+      if (trail.current.length > 16) trail.current.shift();
+    };
+    // Until the caught position has come back (a frame at most), the release counts from the open position.
+    const at = (g: { dy: number }) => sheetDrag({ grabbed: grabbed.current ?? 0, dy: g.dy });
+    return PanResponder.create({
+      // A sheet already on its way down is not caught: a release then would spring the panel back against the close.
+      onMoveShouldSetPanResponder: (_, g) => !closing.current && Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+      // Caught mid-spring, it stops where it is and follows the finger from there: the moves count from the position it
+      // was caught at (sheetDrag), not from the open position, or a sheet caught at 150 dp would jump up to the pull.
+      onPanResponderGrant: (e) => {
+        trail.current = [];
+        note(e);
+        grabbed.current = null;
+        const grab = ++grabs.current;
+        drag.stopAnimation((value) => { if (grabs.current === grab) grabbed.current = value; });
+      },
+      // Down follows the finger one to one; up gives a little and comes back. No move is drawn before the caught
+      // position is known: drawn from 0, the panel would flash to the top for a frame.
+      onPanResponderMove: (e, g) => {
+        note(e);
+        if (grabbed.current !== null) drag.setValue(at(g).translate);
+      },
+      // Decided by where the release would carry the panel (sheetRelease), not by a fixed distance or speed. The speed is
+      // her finger's over its last moments (releaseVelocity), not PanResponder's `vy`: that one is the last two moves
+      // only (one 8-16 ms step, so a 3 dp jitter reads as a fling) and is not updated on lift, so a pull that stopped
+      // before she let go would still carry its old speed. A finger that stopped lets go with none. The way back starts
+      // at the panel's own speed: the finger's below the open position, `give` of it above (dp per ms here, dp per
+      // second for the spring).
+      onPanResponderRelease: (e, g) => {
+        const { offset } = at(g);
+        const velocity = releaseVelocity(trail.current, stampOf(e)).y / 1000;
+        if (sheetRelease({ offset: Math.max(0, offset), velocity, height: panelHeight.current || fallbackHeight.current }) === "close") {
+          closeRef.current(undefined, { offset, velocity });
+          return;
+        }
+        const speed = offset > 0 ? velocity : velocity * sheetRules.give;
+        Animated.spring(drag, { toValue: 0, velocity: speed * 1000, speed: 18, bounciness: 4, useNativeDriver: native }).start();
+      },
+      // Another view took the touch: its last speed is not hers to keep, so the panel comes back from rest.
+      onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, speed: 18, bounciness: 4, useNativeDriver: native }).start(),
+    });
+  }, [drag]);
 
   // The swap runs once both panes are mounted: unmounting the old pane leaves `swap` with no view for a moment, and a
   // value without views stops its animation (AnimatedValue.__detach), which would leave the old pane on screen.
@@ -371,17 +452,20 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   const leaveStyle = leaving ? { opacity: swap.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), transform: [
     { translateX: swap.interpolate({ inputRange: [0, 1], outputRange: [0, moveX(leaving.move, false)] }) }] } : null;
   const placeholder = mode.kind === "province" ? words.searchIn(provinces.find((p) => p.id === mode.id)?.name ?? "") : words.search;
-  const lift = show.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : height, 0] });
+  const lift = rise.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : height, 0] });
+  // The scrim follows the panel: derived from the same values that move it (its opening and her drag), so it is always
+  // exactly as faded as the panel is down, while she drags, when she reverses and as it closes.
+  const scrim = Animated.multiply(show, drag.interpolate({ inputRange: [0, height], outputRange: [1, 0.35], extrapolate: "clamp" }));
   // The browser's Back steps back exactly like Android's (the search, then the governorate, then the sheet).
   useLayerBack(true, back);
 
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={back}>
       <KeyboardRoom behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center" }}>
-        <Animated.View style={[abs, { opacity: show }]}>
+        <Animated.View style={[abs, { opacity: scrim }]}>
           <Pressable style={{ flex: 1, backgroundColor: theme.scrim }} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" onPress={() => close()} />
         </Animated.View>
-        <Animated.View ref={panel} accessibilityViewIsModal aria-modal
+        <Animated.View ref={panel} accessibilityViewIsModal aria-modal onLayout={(e) => { panelHeight.current = e.nativeEvent.layout.height; }}
           style={{ width: "100%", maxWidth: 580, height: "92%", backgroundColor: theme.surface, borderTopLeftRadius: theme.radius.xl ?? theme.radius.lg, borderTopRightRadius: theme.radius.xl ?? theme.radius.lg,
             opacity: reduced ? show : 1, transform: [{ translateY: Animated.add(drag, lift) }] }}>
           <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: theme.surface }} />
@@ -404,7 +488,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
               style={[{ flex: 1, minWidth: 0, paddingVertical: 10, color: theme.ink, fontSize: px(16), fontFamily: theme.font.regular, textAlign: "right", writingDirection: "rtl" },
                 Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]} />
             {!!query && <Pressable accessibilityRole="button" accessibilityLabel="مسح البحث" onPress={() => type("")} hitSlop={10}
-              style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceAlt }}>
+              style={({ pressed }) => ({ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? theme.line : theme.surfaceAlt })}>
               <CloseGlyph color={theme.inkSoft} size={16} />
             </Pressable>}
           </View>}
@@ -418,6 +502,8 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
           {flight?.to && <FlyingTile flight={flight as Flight & { to: LayoutRectangle }} fly={fly} fill={fill} />}
         </Animated.View>
       </KeyboardRoom>
+      {/* Outside the keyboard room, so a toast stays below the status bar while the panel rises with the keyboard. */}
+      <ToastLayer />
     </Modal>
   );
 }

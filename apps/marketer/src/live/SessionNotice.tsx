@@ -20,7 +20,7 @@ export function SessionNotice({ notice, onDone, after = 6500 }: { notice: AuthNo
     entering={FadeInUp.duration(240).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
     <View style={[styles.card, { backgroundColor: color.surface, borderColor: color.line }]}>
       <View style={styles.message}><Banner tone={notice.tone} message={notice.message} animate={false} /></View>
-      <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onDone} hitSlop={8} style={styles.close}>
+      <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onDone} hitSlop={8} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
         <X size={18} color={color.inkSoft} aria-hidden />
       </Pressable>
     </View>
@@ -32,5 +32,6 @@ const styles = StyleSheet.create({
   card: { width: "100%", maxWidth: 520, flexDirection: "row-reverse", alignItems: "center", gap: space.xs, padding: space.xs,
     borderRadius: 18, borderWidth: 1, boxShadow: "0 10px 28px rgba(10,40,24,0.14)" },
   message: { flex: 1, minWidth: 0 },
-  close: { width: touch, height: touch, alignItems: "center", justifyContent: "center" },
+  close: { width: touch, height: touch, alignItems: "center", justifyContent: "center", borderRadius: touch / 2 },
+  pressed: { opacity: 0.6 },
 });

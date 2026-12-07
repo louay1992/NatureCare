@@ -1,0 +1,39 @@
+// An order line's offer, under the line in the order card, the delivery sheet and the order's details:
+// - a time-limited discount (offers phase 2, server 20261207020000): the offer's tag by its title and the unit price with
+//   the regular one struck;
+// - a free-piece offer (phase 5, server 20261207050000), by the line's role: the paid pieces of a bundle «1+1 · العنوان»
+//   (a normal sale at the line's price, owner 7 December 2026), the product that brings a gift «يجلب هدية · العنوان», a free piece «مجاناً» with what
+//   brought it («هدية مع زيت الأرغان»).
+// Nothing for a line without an offer, or from an older read. Still: it is read with its line.
+import React from "react";
+import { View } from "react-native";
+import { FreeLineTag, OfferLineTag, OfferPrice } from "@naturecare/ui";
+import { Text, useTheme } from "./primitives";
+import { money } from "../domain/model";
+import { freeItemNote, itemFree, itemOffer } from "../domain/offers";
+import type { Item, Order } from "../domain/types";
+
+export function OfferLine({ item, currency, order }: { item: Item; currency: string; order?: Pick<Order, "order_items"> }) {
+  const { colors } = useTheme();
+  const offer = itemOffer(item);
+  const free = offer ? undefined : itemFree(item);
+  if (!offer && !free) return null;
+  const unit = Number(item.unit_price);
+  if (free?.role === "free") {
+    const note = order ? freeItemNote(order, item) : "";
+    return (
+      <View testID={"free-line-" + item.id} style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: 6, paddingBottom: 6 }}>
+        <FreeLineTag offer={free} />
+        {!!note && <Text style={{ color: colors.muted, fontSize: 12, flexShrink: 1 }}>{note}</Text>}
+      </View>
+    );
+  }
+  const base = (offer ?? free)?.regular_unit_price;
+  const regular = base != null && base > unit ? money(base, "") : undefined;
+  return (
+    <View testID={(offer ? "offer-line-" : `${free?.role}-line-`) + item.id} style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6, paddingBottom: 6 }}>
+      {offer ? <OfferLineTag offer={offer} /> : free && <FreeLineTag offer={free} />}
+      <OfferPrice size="compact" label="للقطعة" color={colors.muted} amount={money(unit, currency)} regular={regular} />
+    </View>
+  );
+}

@@ -11,9 +11,10 @@ import { MotionIcon } from "../../design/MotionIcon";
 import { StateReveal } from "../../design/StateReveal";
 import { ease, motionDuration, ReduceMotion } from "../../design/motion";
 import { profitChoices } from "./pricing";
+import { liveOffer } from "./offers";
 import { rtlRow } from "./controls";
 
-export function ProfitInput({ product, value, onChange, amount, problem, remembered, hideAmounts, autoFocus }: {
+export function ProfitInput({ product, value, onChange, amount, problem, remembered, hideAmounts, autoFocus, note }: {
   product: Product;
   value: string;
   onChange: (value: string) => void;
@@ -22,6 +23,8 @@ export function ProfitInput({ product, value, onChange, amount, problem, remembe
   remembered?: number;
   hideAmounts: boolean;
   autoFocus?: boolean;
+  /** Why the field starts lower than her saved profit (an offer's lower cap), shown until she changes it. */
+  note?: string;
 }) {
   const colors = usePalette();
   const styles = useStyles();
@@ -31,12 +34,15 @@ export function ProfitInput({ product, value, onChange, amount, problem, remembe
     duration: motionDuration.feedback, easing: ease, reduceMotion: ReduceMotion.System,
   }) }] }), [expanded]);
   const choices = profitChoices(product.max_profit, remembered);
+  // On a time-limited discount the cap is lower, from the discounted price (the server's rule): say so.
+  const deal = !!liveOffer(product);
   return (
     <View style={styles.group}>
       <Field label="ربحك لكل قطعة (ل.س)" value={value} onChangeText={(text) => { setSelected(""); onChange(text); }} ltr
         keyboardType="decimal-pad" maxLength={26} autoFocus={autoFocus}
-        hint={hideAmounts ? undefined : `حتى ${formatMoney(product.max_profit)}`}
+        hint={hideAmounts ? undefined : deal ? `سقف ربحك بسعر العرض ${formatMoney(product.max_profit)}` : `حتى ${formatMoney(product.max_profit)}`}
         error={value.trim() ? problem : undefined} />
+      {!!note && !hideAmounts && <Txt kind="caption" tone="warning" testID="profit-clamped" accessibilityLiveRegion="polite">{note}</Txt>}
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => setExpanded(!expanded)}
         style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}>
         {({ pressed }) => <><MotionIcon icon={Sparkles} size={16} color={colors.brand} pressed={pressed} selected={expanded} />
@@ -55,7 +61,7 @@ export function ProfitInput({ product, value, onChange, amount, problem, remembe
             ))}
           </View>
           {remembered != null && remembered > product.max_profit && (
-            <Txt kind="caption" tone="warning">ربحك المحفوظ أعلى من السقف الحالي.</Txt>
+            <Txt kind="caption" tone="warning">{deal ? "ربحك المحفوظ أعلى من سقف العرض." : "ربحك المحفوظ أعلى من السقف الحالي."}</Txt>
           )}
         </StateReveal>
       )}

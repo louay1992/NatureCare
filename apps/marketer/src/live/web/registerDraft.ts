@@ -37,3 +37,13 @@ export function readDraft(raw: string | null | undefined): RegisterDraft | null 
     return Object.values(draft).some(Boolean) ? draft : null;
   } catch { return null; }
 }
+
+/**
+ * The auth pages' drafts (authDrafts.ts) seeded from a draft this tab kept: the phone is the one both pages share, the
+ * rest belongs to sign-up. Passwords and the «pressed submit» state start empty, as on a first visit.
+ */
+export function withSavedDraft<T extends { phone: string; register: { name: string; province: string; code: string } }>(drafts: T, saved: RegisterDraft | null): T {
+  if (!saved) return drafts;
+  return { ...drafts, phone: saved.phone || drafts.phone,
+    register: { ...drafts.register, name: saved.name, province: saved.province, code: saved.code } };
+}

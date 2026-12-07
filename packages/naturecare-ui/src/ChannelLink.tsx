@@ -5,14 +5,15 @@
 // a check replaces the dots once the server confirmed. The dots stand for waiting only and stop off screen (`active`).
 // ChannelPairCard is one Page in the picker: the Page row, and under it the linked Instagram account joined by a short line
 // that draws in when the card is chosen (one confirmation saves both); while saving, dots run down the line; after saving,
-// each row carries its own state. Reduced motion: lines are simply there, dots stand still, checks appear without drawing.
+// each row carries its own state. Reduced motion: lines are simply there, dots stand still, checks appear without drawing,
+// and a card pressed dips at once (pressTo).
 import React, { useEffect, useRef } from "react";
 import { Animated, Image, Pressable, View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { NatureCareFlower } from "./Flower";
 import { StateGlyph } from "./StateGlyph";
 import { T, rtlRow, touch } from "./internal";
-import { duration, ease, native } from "./motion";
+import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
 export type Channel = "facebook" | "instagram";
@@ -189,8 +190,8 @@ export function ChannelPairCard({ page, instagram, selected, onPress, disabled, 
   if (result) return <View testID={testID} accessible accessibilityLabel={resultLabel || label}>{card}</View>;
   return <Pressable testID={testID} onPress={onPress} disabled={disabled || !onPress} accessibilityRole="radio"
     accessibilityState={{ checked: selected, disabled: !!disabled }} aria-checked={selected} accessibilityLabel={label}
-    onPressIn={() => { if (!reduced) Animated.timing(press, { toValue: 0.98, duration: duration.press, useNativeDriver: native }).start(); }}
-    onPressOut={() => { Animated.timing(press, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}>
+    onPressIn={() => pressTo(press, 0.98, duration.press, reduced)}
+    onPressOut={() => pressTo(press, 1, duration.feedback, reduced)}>
     {card}
   </Pressable>;
 }

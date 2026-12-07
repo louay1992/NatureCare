@@ -6,7 +6,8 @@ export type { AnimatedLogoProps } from "./AnimatedLogo";
 export { StateGlyph } from "./StateGlyph";
 export { GlowNote } from "./GlowNote";
 export type { GlowTone } from "./GlowNote";
-export { ToastProvider, useToast } from "./Toast";
+export { ToastProvider, ToastLayer, useToast } from "./Toast";
+export { TOAST_GAP, toastTop } from "./toast";
 export type { ToastInput } from "./Toast";
 export { Tooltip } from "./Tooltip";
 export { WebForm, WebFormSubmit, useWebFormSubmit } from "./WebForm";
@@ -18,7 +19,8 @@ export { provideLayerBack, useLayerBack } from "./layerBack";
 export type { LayerBackHook } from "./layerBack";
 export type { TransitionKind } from "./ScreenTransition";
 export { OfferTag } from "./OfferTag";
-export type { OfferTagTone } from "./OfferTag";
+export { offerTagColors } from "./OfferTag";
+export type { OfferTagSize, OfferTagTone } from "./OfferTag";
 export { Arrival, arrivalTiming } from "./Arrival";
 export { Celebration, celebrationTiming } from "./Celebration";
 export type { CelebrationProps, CelebrationAction, CelebrationArtState } from "./Celebration";
@@ -57,6 +59,7 @@ export { pumpMeterModel, meterCrossing } from "./meter";
 export type { MeterMark, PumpMeterModel } from "./meter";
 export { pumpFigure } from "./drum";
 export { slideRules } from "./slide";
+export { projectRelease, sheetRelease, sheetRules, sheetSnap } from "./sheet";
 export { PlacePicker, placeTiming } from "./PlacePicker";
 export type { PlacePickerProps, PlaceLabels, PlacePickerHandle } from "./PlacePicker";
 export { searchPlaces, sortPlaces, groupByLetter, placeSuggestions, areaCountLabel, provinceCountLabel, resultsLabel, foldArabic, comparePlaceNames } from "./place";
@@ -121,3 +124,34 @@ export { PULL_MIN_SPIN } from "./pull";
 // The «add to the home screen» invitation of the marketer web (7 December 2026).
 export { InstallHero, InstallBanner, InstallChips, InstallBenefits, InstallSteps, PointerArrow, ShareGlyph, AddToHomeGlyph, MoreGlyph, MenuGlyph, WordGlyph, installGuideTiming } from "./InstallGuide";
 export type { InstallStep } from "./InstallGuide";
+// Time-limited discounts (offers phase 2, server 20261207020000): the price with its regular price struck, the discount
+// tag, how long the offer lasts, the pieces left, an order line's offer, the product page's block, the customer's saving,
+// and the pure rules both apps read the server's offers with.
+export { OfferPrice, offerPriceSpoken } from "./OfferPrice";
+export type { OfferPriceSize } from "./OfferPrice";
+export { DiscountTag, OfferCountdown, OfferStock, OfferLineTag, OfferPanel, OfferSavings, useOfferCountdown } from "./Offer";
+export { discountLabel, discountSpoken, readOffer, readLineOffer, offerCountdown, countdownTick, remainingHint, perOrderLabel, offerQtyLimit, offerSavings,
+  clampSavedProfit, endedOffers, endedMessage, readableInk } from "./offer";
+export type { DiscountType, OfferDiscount, PublicOffer, LineOffer, Countdown, EndedOffer } from "./offer";
+// Free-piece offers (offers phase 5, server 20261207050000): «1+1», «2+1» and «هدية», a line's role (paid, free,
+// trigger), the free pieces as their own line with the message that they arrived, the hint below the condition, and the
+// pure rules both apps count and word them with.
+export { FreeOfferTag, FreeLineTag, FreeBadge, FreeOfferPanel, FreeLine, FreeHint, freeLineTiming } from "./FreeOffer";
+// The gift window (owner, 7 December 2026): «… مؤهل للحصول على منتج … بشكل مجاني» with «إضافة للسلة» and «تجاهل العرض».
+export { GiftPrompt, GiftBoxArt, giftPromptTiming } from "./GiftPrompt";
+export type { GiftPromptCopy } from "./GiftPrompt";
+export { readFreeOffer, liveFreeOffer, readFreeLineOffer, isFreeLine, soldLines, freeOfferLabel, freeTerms, freeOfferSpoken, freePieces, freeCap, freeNext,
+  freeHint, freeAddedMessage, freeLimitNote, freeRemainingHint, freePerOrderLabel, freeRoleTag, freeLineNote, freeLinesOf, freeEditMin, giftPromptCopy } from "./freeOffer";
+export type { FreeOffer, FreeOfferKind, FreeLineOffer, FreeRole, FreeVoice, FreeRoleTag } from "./freeOffer";
+// Basket-value gifts (phase 6): the bar toward the next tier, its celebration, and the tiers before any quote.
+export { BasketBar, BasketTiers, basketTiming } from "./Basket";
+export { BasketGiftOffer, BasketGiftList, GiftStack, basketGiftTiming } from "./BasketGift";
+export type { BasketOfferCopy } from "./BasketGift";
+export { readBasketTiers, readBasket, basketProgressFor, basketChoices, withBasketGift, basketChosen, basketShare, basketGift, basketGiftsText,
+  basketMissingText, basketEligibleText, basketReachedText, basketHeadline, basketNudge, basketOfferCopy, basketOfferLine,
+  basketCountedText, basketNote, basketTierText, basketGiftImage, basketSpoken, basketEditNote } from "./basket";
+export type { BasketTier, BasketStep, BasketProgress, BasketVoice, BasketGift, BasketChoice } from "./basket";
+export { OptionPicker, OptionSwatches, pickerTiming } from "./OptionPicker";
+export type { PickerOption } from "./OptionPicker";
+export { PackPair, packPairTiming } from "./PackPair";
+export type { PackPairSide, PackFlow } from "./PackPair";

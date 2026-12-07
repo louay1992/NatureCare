@@ -3,23 +3,37 @@
 // before saving and the list of changes in her review. Pure, so it is tested without React Native.
 import type { Customer, Order } from "../model";
 import type { Change } from "./changes";
+import { freeEditMin, freeLinesOf, soldLines } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
 
 /** Statuses in which she may still change the order: waiting for a captain, or assigned but not out for delivery. */
 export const editableStatuses = ["new", "assigned"] as const;
 export const canChangeOrder = (o: Pick<Order, "status">) => (editableStatuses as readonly string[]).includes(o.status);
 
-export type EditLine = { product_id: string; name: string; qty: number; unit_price: number; profit: number; max: number; removed: boolean };
+// Free-piece offers (phase 5): the free lines are never part of the draft. They are shown read-only (freeEditLines) and
+// the server makes them follow the paid quantity; the paid pieces of an offer never go below its condition (`min`): to
+// drop the offer she removes the product.
+export type EditLine = { product_id: string; name: string; qty: number; unit_price: number; profit: number; min: number; max: number; removed: boolean };
 export type EditDraft = { lines: EditLine[]; customer: Customer };
+
+/** The order's lines an edit names: every line but the free pieces. */
+const sold = (o: Pick<Order, "items">) => soldLines(o.items);
 
 export function editDraft(o: Order, maxOf: (productId: string) => number | null | undefined = () => null): EditDraft {
   return {
-    lines: o.items.filter((i) => !!i.product_id).map((i) => ({
+    lines: sold(o).filter((i) => !!i.product_id).map((i) => ({
       product_id: i.product_id as string, name: i.name, qty: i.qty, unit_price: Number(i.unit_price), profit: Number(i.profit),
+      min: freeEditMin(i),
       // The server allows keeping a quantity above a lowered maximum, never raising past it.
       max: Math.max(i.qty, maxOf(i.product_id as string) ?? 10000), removed: false,
     })),
     customer: { name: o.customer_name, phone: o.customer_phone, address: o.customer_address, note: o.customer_note ?? "" },
   };
+}
+
+/** The free pieces of the order, read-only in the edit: name, quantity and what brought them. */
+export function freeEditLines(o: Pick<Order, "items">) {
+  return freeLinesOf(o.items).map(({ line, note, offer }) => ({ key: `${offer.id}:${offer.for_product ?? line.product_id ?? line.name}`, product_id: line.product_id,
+    name: line.name, qty: line.qty, note, offer }));
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -35,7 +49,7 @@ const clean = (s: string) => s.trim().replace(/\s+/g, " ");
 export function editChanges(o: Order, d: EditDraft): Change[] {
   const out: Change[] = [];
   for (const line of d.lines) {
-    const before = o.items.find((i) => i.product_id === line.product_id);
+    const before = sold(o).find((i) => i.product_id === line.product_id);
     if (!before) continue;
     if (line.removed) out.push({ key: "line:" + line.product_id, label: line.name, before: `× ${before.qty}`, after: "أُزيل" });
     else if (line.qty !== before.qty) out.push({ key: "line:" + line.product_id, label: line.name, before: `× ${before.qty}`, after: `× ${line.qty}` });
@@ -55,7 +69,7 @@ export function editChanges(o: Order, d: EditDraft): Change[] {
 export function undoEdit(o: Order, d: EditDraft, key: string): EditDraft {
   if (key.startsWith("line:")) {
     const id = key.slice(5);
-    const before = o.items.find((i) => i.product_id === id);
+    const before = sold(o).find((i) => i.product_id === id);
     if (!before) return d;
     return { ...d, lines: d.lines.map((l) => (l.product_id === id ? { ...l, qty: before.qty, removed: false } : l)) };
   }

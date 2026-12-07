@@ -7,6 +7,7 @@ import { Bell, BellOff, X } from "lucide-react-native";
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
 import { timing } from "../../design/motion";
 import { Txt } from "../../design/kit";
+import { ToastLayer } from "@naturecare/ui";
 import { ValuePulse } from "../../design/ValuePulse";
 import { usePalette } from "../../design/Theme";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -152,6 +153,8 @@ export function NotificationCenter({ origin, unread, close, openAlerts, children
         </Animated.View>
       </Animated.View>
     </View>
+    {/* A toast fired while the centre is open shows above it, below the status bar, not behind its window. */}
+    <ToastLayer />
   </Modal>;
 }
 const styles = StyleSheet.create({

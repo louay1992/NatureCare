@@ -1,1 +1,1 @@
-{"platforms":["android"],"android":{"modules":["net.naturecare.captain.installer.CaptainInstallerModule"]}}
+{"platforms":["android"],"android":{"modules":["net.naturecare.captain.installer.CaptainInstallerModule","net.naturecare.captain.installer.CaptainScanKeysModule"]}}

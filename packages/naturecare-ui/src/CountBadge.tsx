@@ -12,7 +12,8 @@ import { T, digits } from "./internal";
 
 const pop = Easing.bezier(0.34, 1.56, 0.64, 1);
 
-export function CountBadge({ count, style, testID }: { count: number; style?: StyleProp<ViewStyle>; testID?: string }) {
+/** `tone` "gold" sits on a filled brand surface (a count on the main button), where a brand badge would vanish. */
+export function CountBadge({ count, style, testID, tone = "brand" }: { count: number; style?: StyleProp<ViewStyle>; testID?: string; tone?: "brand" | "gold" }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const scale = useSharedValue(1);
@@ -26,13 +27,14 @@ export function CountBadge({ count, style, testID }: { count: number; style?: St
   }, [count, reduced, scale]);
   const style2 = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   if (count <= 0) return null;
-  const fill = theme.brandFill ?? theme.brand;
+  const fill = tone === "gold" ? theme.gold : theme.brandFill ?? theme.brand;
+  const ink = tone === "gold" ? theme.onGold ?? "#14301f" : theme.onBrand;
   return (
     <Animated.View testID={testID} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={[{ position: "absolute", minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center",
         backgroundColor: fill, borderWidth: 1.5, borderColor: theme.surface }, style, style2]}>
       <View>
-        <T bold fixed size={11} center color={theme.onBrand} style={{ lineHeight: 14 }}>{digits(count)}</T>
+        <T bold fixed size={11} center color={ink} style={{ lineHeight: 14 }}>{digits(count)}</T>
       </View>
     </Animated.View>
   );

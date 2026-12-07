@@ -581,7 +581,7 @@ export function cards(st) {
   return `<section class="panel club-panel"><div class="club-panel-head"><div><h2>أداء إعلانات الرئيسية</h2><p>مرات الفتح والنقر لكل إعلان في تطبيق المسوّقة.</p></div><button type="button" class="button secondary" data-action="marketer-home-cards">${icon("image")}<span>إدارة الإعلانات</span></button></div>
     ${st.cards.length ? `<ul class="club-rows flat">${st.cards.map((c) => { const n = counts.find((x) => x.card_id === c.id); return `<li class="club-row"><div class="grow"><h3>${E(c.name)}</h3><small class="club-meta">${E(c.starts_at ? fullDate(c.starts_at) : "دون بداية محددة")} · ${E(c.ends_at ? fullDate(c.ends_at) : "دون نهاية محددة")}</small></div><b class="club-row-figure">${E(N(n?.opens ?? 0))}<small>فتح</small></b><b class="club-row-figure">${E(N(n?.clicks ?? 0))}<small>نقرة</small></b></li>`; }).join("")}</ul>` : `<p class="club-quiet">لا إعلانات بعد.</p>`}</section>`;
 }
-// One row per installation: the Android app or the marketer web (20261207130000_marketer_web_installations.sql). A web
+// One row per installation: the Android app or the marketer web (20261207160000_marketer_web_installations.sql). A web
 // marketer is no longer lumped with «الإصدار غير معروف», which now means only an installation that never reported.
 const DEVICE_FILTERS = {
   manual: (d) => d.platform !== "web" && d.version === "1.1.0",

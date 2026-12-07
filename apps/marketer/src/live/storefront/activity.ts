@@ -1,5 +1,6 @@
 import type { Customer, Item, Catalog, Order } from "../model.ts";
 import { lineFor, localPhone } from "../model.ts";
+import { productIndex } from "./options.ts";
 
 export type NoticeKind = "order" | "pickup" | "points" | "offer" | "update" | "system";
 export type Notice = {
@@ -15,7 +16,7 @@ export type RepeatOrder = { province: string | null; area: string | null; custom
 export function repeatDraft(order: RepeatOrder, catalog: Catalog, saved: Record<string, number>) {
   const issues: string[] = [];
   const items = order.items.flatMap((previous) => {
-    const product = catalog.products.find(({ id }) => id === previous.product_id);
+    const product = productIndex(catalog).get(previous.product_id);
     if (!product) {
       issues.push("أُزيل منتج لم يعد متاحاً في الكتالوج.");
       return [];

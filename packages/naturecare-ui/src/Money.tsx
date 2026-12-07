@@ -12,7 +12,7 @@
 // Layout is right-to-left by hand (row-reverse, right-aligned text), as in both apps.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, View } from "react-native";
-import { duration, ease, native } from "./motion";
+import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { digits, rtlRow, T, touch } from "./internal";
 
@@ -148,8 +148,8 @@ function QuickAction({ item }: { item: QuickActionItem }) {
   return (
     <Pressable testID={item.testID} accessibilityRole="button" accessibilityLabel={item.label + (item.badge ? `، ${digits(item.badge)}` : "") + (item.caption ? `، ${item.caption}` : "")}
       accessibilityHint={item.hint} accessibilityState={{ disabled: !!item.disabled }} disabled={item.disabled} onPress={item.onPress}
-      onPressIn={() => { if (!reduced) Animated.timing(press, { toValue: 0.96, duration: duration.press, useNativeDriver: native }).start(); }}
-      onPressOut={() => { Animated.timing(press, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}
+      onPressIn={() => pressTo(press, 0.96, duration.press, reduced)}
+      onPressOut={() => pressTo(press, 1, duration.feedback, reduced)}
       style={{ flex: 1, minWidth: 0, alignItems: "center", gap: 6, minHeight: touch + 24, opacity: item.disabled ? 0.45 : 1 }}>
       <Animated.View style={{ width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: fill,
         borderWidth: item.accent ? 0 : 1, borderColor: theme.line, transform: [{ scale: press }],

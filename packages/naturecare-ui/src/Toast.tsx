@@ -1,62 +1,130 @@
 // Toasts: short confirmations and warnings that do not interrupt. They drop in from the top under the status bar,
 // stack up to three, carry an animated state icon, an optional action (e.g. «تراجع») and leave faster than they came.
 // Tap to dismiss; screen readers hear them politely. Problems stay until dismissed when they carry an action.
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+//
+// Where they are drawn: the host passes the status bar's height as `topInset` (the kit has no safe-area dependency),
+// and the stack sits `toastTop(topInset)` from the top of its layer. The provider draws it in the root window. A React
+// Native Modal is a window of its own on Android and a fixed portal above #root on the web, so every Modal that can be
+// open while a toast fires mounts a `ToastLayer` as its last child: the most recently mounted layer draws the stack and
+// the root steps aside, and when that Modal closes the root (or the Modal under it) takes the stack back. The items
+// live in the provider, so a toast shown inside a sheet outlives the sheet, and a card that changes host keeps its
+// clock (toast.ts): no second drop-in, no fresh timer.
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
 import { StateGlyph } from "./StateGlyph";
 import { duration, ease, native } from "./motion";
 import { meaningColors, useReduceMotion, useUITheme, type Meaning } from "./theme";
+import { activeLayer, addLayer, removeLayer, toastClock, toastTop, type ToastHost } from "./toast";
 
 export type ToastInput = { title: string; message?: string; meaning?: Meaning; action?: { label: string; onPress: () => void }; durationMs?: number;
   /** Drops the notice this far below the top (a hint about the screen, kept under its header's Back and title). */
   below?: number };
-type Item = ToastInput & { id: number };
+type Item = ToastInput & { id: number; shownAt: number };
 type Api = { show: (toast: ToastInput) => number; dismiss: (id: number) => void };
+/** What a card has been through, across the hosts it is drawn in: drawn once (no second entrance), or on its way out. */
+type Marks = Map<number, "drawn" | "leaving">;
+type Host = { items: Item[]; dismiss: (id: number) => void; topInset: number; marks: Marks; active: ToastHost;
+  register: (id: number) => void; unregister: (id: number) => void };
 
 const ToastContext = createContext<Api>({ show: () => 0, dismiss: () => {} });
 export const useToast = () => useContext(ToastContext);
+// Internal: the layers inside Modals read the provider's items and inset from here. Not exported from the kit.
+const ToastHostContext = createContext<Host | null>(null);
 
 export function ToastProvider({ children, topInset = 0 }: { children: ReactNode; topInset?: number }) {
   const [items, setItems] = useState<Item[]>([]);
+  const [layers, setLayers] = useState<number[]>([]);
   const next = useRef(1);
+  const marks = useRef<Marks>(new Map()).current;
   const dismiss = useCallback((id: number) => setItems(list => list.filter(item => item.id !== id)), []);
   const show = useCallback((toast: ToastInput) => {
     const id = next.current++;
-    setItems(list => [...list.slice(-2), { ...toast, id }]);
+    setItems(list => [...list.slice(-2), { ...toast, id, shownAt: Date.now() }]);
     return id;
   }, []);
+  // A card pushed out of the stack of three, or dismissed, forgets its marks.
+  useEffect(() => { for (const id of marks.keys()) if (!items.some(item => item.id === id)) marks.delete(id); }, [items, marks]);
+  const register = useCallback((id: number) => setLayers(list => addLayer(list, id)), []);
+  const unregister = useCallback((id: number) => setLayers(list => removeLayer(list, id)), []);
+  const active = activeLayer(layers);
   const api = useMemo(() => ({ show, dismiss }), [show, dismiss]);
+  const host = useMemo<Host>(() => ({ items, dismiss, topInset, marks, active, register, unregister }), [items, dismiss, topInset, marks, active, register, unregister]);
   return (
     <ToastContext.Provider value={api}>
-      {children}
-      <View pointerEvents="box-none" style={{ position: "absolute", top: topInset + 8, left: 12, right: 12, gap: 8, zIndex: 1000, elevation: 1000 }}>
-        {items.map(item => <View key={item.id} pointerEvents="box-none" style={item.below ? { marginTop: item.below } : undefined}><ToastCard item={item} onDone={() => dismiss(item.id)} /></View>)}
-      </View>
+      <ToastHostContext.Provider value={host}>
+        {children}
+        {active === "root" && <ToastStack host={host} />}
+      </ToastHostContext.Provider>
     </ToastContext.Provider>
   );
 }
 
-function ToastCard({ item, onDone }: { item: Item; onDone: () => void }) {
+let nextLayer = 1;
+
+/**
+ * Draws the toasts inside a Modal, above its content. Mount it as the last child of every Modal that can be open while
+ * a toast fires (a sheet, a full-screen viewer, a celebration). It uses the provider's own `topInset`: Modals start at
+ * the top of the screen as the root does (Android edge-to-edge in React Native 0.88, `statusBarTranslucent` where it
+ * is set, a full-screen presentation on iOS, a fixed portal on the web), so the same status bar height applies. Outside
+ * a ToastProvider it draws nothing.
+ */
+export function ToastLayer() {
+  const host = useContext(ToastHostContext);
+  const [id] = useState(() => nextLayer++);
+  const register = host?.register, unregister = host?.unregister;
+  // A layout effect, so the root steps aside in the same frame the Modal first paints: no toast flickers behind it.
+  useLayoutEffect(() => {
+    if (!register || !unregister) return;
+    register(id);
+    return () => unregister(id);
+  }, [id, register, unregister]);
+  if (!host || host.active !== id) return null;
+  return <ToastStack host={host} />;
+}
+
+function ToastStack({ host }: { host: Host }) {
+  return (
+    <View pointerEvents="box-none" style={{ position: "absolute", top: toastTop(host.topInset), left: 12, right: 12, gap: 8, zIndex: 1000, elevation: 1000 }}>
+      {host.items.map(item => (
+        <View key={item.id} pointerEvents="box-none" style={item.below ? { marginTop: item.below } : undefined}>
+          <ToastCard item={item} marks={host.marks} dismiss={host.dismiss} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function ToastCard({ item, marks, dismiss }: { item: Item; marks: Marks; dismiss: (id: number) => void }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const meaning = item.meaning || "done";
   const colors = meaningColors(theme, meaning);
-  const enter = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  const sticky = meaning === "problem" && !!item.action;
+  // Read once per mount: a card drawn before (in another layer) arrives already in place and finishes its own time.
+  const [clock] = useState(() => toastClock({ shownAt: item.shownAt, total: sticky ? null : item.durationMs ?? duration.toast, now: Date.now(),
+    drawn: marks.has(item.id) }));
+  const enter = useRef(new Animated.Value(reduced || clock.entered ? 1 : 0)).current;
   const leaving = useRef(false);
+  // Stable across the stack's re-renders, so a new toast arriving never restarts the timers of the ones above it.
+  const onDone = useCallback(() => dismiss(item.id), [dismiss, item.id]);
   const leave = useCallback(() => {
     if (leaving.current) return;
     leaving.current = true;
+    marks.set(item.id, "leaving");
     if (reduced) { onDone(); return; }
     Animated.timing(enter, { toValue: 0, duration: duration.exit, easing: ease.out, useNativeDriver: native }).start(() => onDone());
-  }, [enter, onDone, reduced]);
+  }, [enter, onDone, reduced, marks, item.id]);
   useEffect(() => {
-    if (!reduced) Animated.timing(enter, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();
-    const sticky = meaning === "problem" && item.action;
-    const timer = sticky ? undefined : setTimeout(leave, item.durationMs ?? duration.toast);
+    // It was tapped away just as its host changed: finish leaving rather than come back.
+    if (marks.get(item.id) === "leaving") { onDone(); return; }
+    marks.set(item.id, "drawn");
+    if (!reduced && !clock.entered) Animated.timing(enter, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();
+    const timer = clock.remaining == null ? undefined : setTimeout(leave, clock.remaining);
     return () => { if (timer) clearTimeout(timer); };
-  }, [enter, leave, reduced, meaning, item.action, item.durationMs]);
+  }, [enter, leave, reduced, clock, marks, item.id, onDone]);
   return (
-    <Animated.View accessibilityLiveRegion="polite" accessibilityRole="alert" style={{
+    // Announced once: a card that only changed host (a sheet opened or closed) is not read out a second time.
+    <Animated.View accessibilityLiveRegion={clock.entered ? "none" : "polite"} accessibilityRole={clock.entered ? undefined : "alert"} style={{
       opacity: enter,
       transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) },
         { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }],

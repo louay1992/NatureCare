@@ -267,7 +267,7 @@ export function UpdateNotice({ settings = false }: { settings?: boolean }) {
     : pwaEnabled && ready ? "نسخة أحدث جاهزة · اضغطي للتحديث" : ready ? "التحديث جاهز للتثبيت" :
     updates.phase === "downloading" ? "جارٍ تنزيل التحديث" : `تحديث ${updates.offer?.version ?? ""} متاح`;
   return (
-    <Pressable accessibilityRole="button" onPress={updates.open} style={styles.notice} testID={settings ? "update-notice-settings" : "update-notice"}>
+    <Pressable accessibilityRole="button" onPress={updates.open} style={({ pressed }) => [styles.notice, pressed && styles.pressed]} testID={settings ? "update-notice-settings" : "update-notice"}>
       {ready ? <ArrowUpCircle size={19} color={color.brand} /> : <ArrowDownToLine size={19} color={color.brand} />}
       <Txt kind="small" tone="brand" style={styles.noticeText}>{label}</Txt>
     </Pressable>
@@ -284,4 +284,5 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   webHero: { ...rtlRow, gap: space.md, backgroundColor: color.ivory, padding: space.md, borderRadius: radius.md },
   webBadge: { width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: color.brandSoft },
   webBadgeReady: { backgroundColor: color.brand },
+  pressed: { opacity: 0.74 },
 }));

@@ -10,6 +10,7 @@ import { dragSurface, swipeSurface } from "@naturecare/ui";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReducedMotion } from "react-native-reanimated";
 import { Button, Txt } from "../../design/kit";
+import { ToastLayer } from "@naturecare/ui";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import type { Product } from "../model";
@@ -43,7 +44,9 @@ function Picture({ url, label, fallback, onOpen }: { url: string; label: string;
             cachePolicy="memory-disk" transition={reduced ? 0 : 120} recyclingKey={url}
             onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} style={StyleSheet.absoluteFill} />
           <NightDim />
-          {status === "ready" && onOpen && <Pressable style={StyleSheet.absoluteFill}
+          {/* The zoom layer is clear, so a dim would show nothing: the touch lays a faint veil over the photo instead. A swipe
+              to the next photo takes the touch away from it, so a swipe shows at most a flash. */}
+          {status === "ready" && onOpen && <Pressable style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.veil]}
             accessibilityRole="button" accessibilityLabel={`تكبير صورة ${label}`} onPress={onOpen} />}
         </>
       )}
@@ -226,7 +229,7 @@ function Film({ url, cover }: { url: string; cover?: string }) {
   return (
     <View style={styles.fill}>
       {cover && <Image source={cover} contentFit="contain" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />}
-      <Pressable style={styles.state} accessibilityRole="button" accessibilityLabel="تشغيل الفيديو" onPress={() => setPlaying(true)}>
+      <Pressable style={({ pressed }) => [styles.state, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="تشغيل الفيديو" onPress={() => setPlaying(true)}>
         <View style={styles.play}><Play color={color.onHero} size={21} fill={color.onHero} /></View>
         <Txt kind="small" tone="onHero" style={styles.playLabel}>تشغيل الفيديو</Txt>
       </Pressable>
@@ -273,7 +276,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
         {entry && (
           <>
             {entry.kind !== "image" && (
-              <Pressable style={styles.overlayCenter} accessibilityRole="button" accessibilityLabel={`فتح ${mediaInfo[entry.kind].label}`}
+              <Pressable style={({ pressed }) => [styles.overlayCenter, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`فتح ${mediaInfo[entry.kind].label}`}
                 onPress={() => setFull(true)}>
                 <View style={styles.play}><PreviewIcon size={23} color={color.onHero} /></View>
               </Pressable>
@@ -293,7 +296,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
             return (
               <Pressable key={i} onPress={() => setSelected(i)} accessibilityRole="button"
                 accessibilityLabel={`${label} ${i + 1} من ${media.length}`} accessibilityState={{ selected: i === index }}
-                style={[styles.thumb, index === i && styles.thumbActive]}>
+                style={({ pressed }) => [styles.thumb, index === i && styles.thumbActive, pressed && styles.pressed]}>
                 {image && <Image source={image} cachePolicy="memory-disk" recyclingKey={image} contentFit="contain" style={styles.thumbImage} />}
                 <Icon size={15} color={color.brand} />
                 <Txt kind="caption" tone="brand" style={index === i && styles.bold}>{label}</Txt>
@@ -319,6 +322,8 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
               <IconButton dark icon={ChevronLeft} label="الوسيط التالي" disabled={index === media.length - 1} onPress={() => go(1)} />
             </View>}
           </SafeAreaView>
+          {/* A toast fired while the full-screen viewer is open shows above it, not behind its window. */}
+          <ToastLayer />
         </Modal>
       )}
     </View>
@@ -332,6 +337,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   stage: { backgroundColor: color.surfaceAlt, borderRadius: radius.xl, overflow: "hidden" },
   state: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: space.sm },
   overlayCenter: { position: "absolute", top: "50%", left: "50%", marginTop: -26, marginLeft: -26 },
+  pressed: { opacity: 0.78 },
+  veil: { backgroundColor: color.scrim, opacity: 0.18 },
   play: { width: 52, height: 52, borderRadius: 26, backgroundColor: color.heroFrom, alignItems: "center", justifyContent: "center" },
   playLabel: { paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: color.scrim, borderRadius: radius.pill },
   counter: { ...rtlRow, gap: space.xs, backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6 },

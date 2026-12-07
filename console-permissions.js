@@ -82,7 +82,7 @@ export function paintPermissions(form) {
 const READ_ACTIONS = new Set([
  'appearance','ambience','close','search','search-close','search-result','route','refresh','logout','profile','menu','sidebar-toggle',
  'popover-close','record-back','order','order-status','order-view','order-stale','order-filters-reset','order-filter-clear',
- 'orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view',
+ 'orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-family',
  'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
  'teams-page','teams-reload','users-marketers','user-details','users-role','users-page','users-reload','earn-statement',
  'finance-captain','pickup-details','pickup-status','pickups-clear','pickups-refresh','ops-followup','ops-round',
@@ -93,11 +93,17 @@ const READ_ACTIONS = new Set([
  'peer-details','peer-request-details','peer-page','peer-status','peer-mode','peer-route','peer-scope-all',
  'peer-detail-back','peer-detail-refresh','peer-proof-open','peer-proofs','peer-retry','peer-export','peer-export-format',
  'supply-tab','supply-open',
+ // Offers: reading staff open an offer and its preview, filter and reload the list; creating, saving and the actions stay
+ // write controls.
+ 'offer-open','offer-status','offer-reload','offer-filters-reset',
+ // The offers cost report reads only: its reload and the empty period's «كل الفترة». The view switch, the period, the
+ // delivered switch and the custom days are form inputs (data-ofr), which never count as write controls.
+ 'offer-report-reload','offer-report-period',
 ]);
 
 export function isSectionWriteControl(control) {
  const action = control.dataset.action;
  if (action) return !READ_ACTIONS.has(action) && !(action === 'edit' && /^product:[^:]+$/.test(control.dataset.value));
  if (control.form?.id === 'appearance-form') return false;
- return control.matches('button[type="submit"], [data-cat-bulk], [data-select-all], [data-select-product], [data-toggle-practice]');
+ return control.matches('button[type="submit"], [data-cat-bulk], [data-select-all], [data-select-product], [data-select-family], [data-toggle-practice]');
 }

@@ -658,7 +658,9 @@ function ShamSubmit({ deposit, answering, onDone, reload }: { deposit: Deposit; 
             <View testID="invest-proof-ready" style={[styles.proof, rtl]}>
               {proof.uri ? <Image source={{ uri: proof.uri }} style={styles.proofThumb} contentFit="cover" /> : <FileCheck2 size={22} color={color.success} strokeWidth={1.8} aria-hidden />}
               <View style={{ flex: 1 }}><Txt kind="small" tone="success" style={{ fontFamily: "ArabicBold" }}>رُفعت الصورة</Txt><Txt kind="caption" tone="faint">خاصة بكِ وبالإدارة فقط. تُرفق بالطلب عند الإرسال. إزالتها هنا تلغي إرفاقها ولا تحذف الملف المرفوع.</Txt></View>
-              <Pressable accessibilityRole="button" accessibilityLabel="عدم إرفاق هذه الصورة" accessibilityHint="لا تُرفق بالطلب، ويبقى الملف المرفوع في ملفاتكِ الخاصة؛ يمكنكِ اختيار صورة أخرى" hitSlop={8} onPress={() => setProof({ state: "none" })} style={{ width: touch, height: touch, alignItems: "center", justifyContent: "center" }}>
+              <Pressable accessibilityRole="button" accessibilityLabel="عدم إرفاق هذه الصورة" accessibilityHint="لا تُرفق بالطلب، ويبقى الملف المرفوع في ملفاتكِ الخاصة؛ يمكنكِ اختيار صورة أخرى" hitSlop={8} onPress={() => setProof({ state: "none" })}
+                // A lone icon barely changes when dimmed, so the press lays a soft round fill under it instead.
+                style={({ pressed }) => [{ width: touch, height: touch, borderRadius: touch / 2, alignItems: "center", justifyContent: "center" }, pressed && { backgroundColor: color.surfaceAlt }]}>
                 <Trash2 size={20} color={color.inkSoft} strokeWidth={1.8} />
               </Pressable>
             </View>

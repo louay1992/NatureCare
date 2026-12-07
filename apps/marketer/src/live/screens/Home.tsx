@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { NightDim } from "../../design/NightDim";
 import { LinearGradient } from "expo-linear-gradient";
@@ -26,6 +26,7 @@ import { HomeTrackingCard } from "../storefront/HomeTrackingCard";
 import type { OrderTracking } from "../storefront/orderTracking";
 import type { PriceDisplay } from "../storefront/pricing";
 import { RtlRail } from "../storefront/RtlRail";
+import { railEdges, type RailEdges } from "../storefront/productsHome";
 import { BrandIcon } from "../../design/icons";
 import { snapItem, snapRail } from "@naturecare/ui";
 
@@ -94,8 +95,16 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
   const todayProfit = todays
     .filter((order) => !["cancelled", "returned"].includes(order.status))
     .reduce((total, order) => total + deliveredProfit(order), 0);
-  const [railSize, setRailSize] = useState({ width: 0, content: 0 });
-  const [railOffset, setRailOffset] = useState(0);
+  // The catalogue rail's measurements and offset live in refs; only its two edge fades are state, and they change only
+  // when an edge flips. As state, the offset re-rendered this whole screen on every 32ms scroll event while she swiped
+  // the rail (railEdges).
+  const railSize = useRef({ width: 0, content: 0 });
+  const railOffset = useRef(0);
+  const [railFades, setRailFades] = useState<RailEdges>({ moved: false, more: false });
+  const measureRail = () => {
+    const { width, content } = railSize.current, offset = railOffset.current;
+    setRailFades((prev) => railEdges(prev, offset, width, content));
+  };
   const [selectedTask, setSelectedTask] = useState<string>();
   const taskCards = [
     ...React.Children.toArray(actionCards),
@@ -194,10 +203,10 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
             <Txt kind="heading" accessibilityRole="header">من الكتالوج</Txt>
             <HomeLink label="عرض الكل" onPress={() => browse("")} />
           </View>
-          <View style={styles.productRailWrap} onLayout={({ nativeEvent }) => setRailSize((size) => ({ ...size, width: nativeEvent.layout.width }))}>
+          <View style={styles.productRailWrap} onLayout={({ nativeEvent }) => { railSize.current = { ...railSize.current, width: nativeEvent.layout.width }; measureRail(); }}>
           {/* The web lands each card on the rail's right edge too (CSS scroll snap; snapToInterval is the phones'). */}
-          <ScrollView horizontal style={[styles.rtlScroll, railSnap]} onContentSizeChange={(content) => setRailSize((size) => ({ ...size, content }))}
-            onScroll={({ nativeEvent }) => setRailOffset(Math.abs(nativeEvent.contentOffset.x))} scrollEventThrottle={32} contentContainerStyle={styles.productRail} showsHorizontalScrollIndicator={false} snapToInterval={productWidth + space.sm} decelerationRate="fast" disableIntervalMomentum>
+          <ScrollView horizontal style={[styles.rtlScroll, railSnap]} onContentSizeChange={(content) => { railSize.current = { ...railSize.current, content }; measureRail(); }}
+            onScroll={({ nativeEvent }) => { railOffset.current = nativeEvent.contentOffset.x; measureRail(); }} scrollEventThrottle={32} contentContainerStyle={styles.productRail} showsHorizontalScrollIndicator={false} snapToInterval={productWidth + space.sm} decelerationRate="fast" disableIntervalMomentum>
             {catalog.products.slice(0, 8).map((product) => {
               const uri = coverOf(product);
               return (
@@ -215,9 +224,9 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
               );
             })}
           </ScrollView>
-          {railSize.content > railSize.width + 1 && railOffset < railSize.content - railSize.width - 1 && <LinearGradient pointerEvents="none" colors={[color.ivory, "transparent"]}
+          {railFades.more && <LinearGradient pointerEvents="none" colors={[color.ivory, "transparent"]}
             start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.railFade, { left: 0 }]} />}
-          {railOffset > 1 && <LinearGradient pointerEvents="none" colors={["transparent", color.ivory]}
+          {railFades.moved && <LinearGradient pointerEvents="none" colors={["transparent", color.ivory]}
             start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.railFade, { right: 0 }]} />}
           </View>
         </View>

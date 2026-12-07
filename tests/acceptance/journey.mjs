@@ -453,6 +453,68 @@ try {
     return { request_no: paid.request_no, cash_delivered: paid.net, custody_debit: 100, recipient_snapshot:true, edit_and_cancel_once:true };
   });
 
+  // docs/offers-variants-plan.ar.md, phase 7: a 1+1 offer from the console to the return, on a product of its own so the
+  // later steps (and the device journeys) see the catalogue they expect; the offer ends and the product leaves the app at
+  // the end of the step.
+  await step("an offer reaches the apps, is sent, reserved and delivered with its free piece, and returns only whole", async () => {
+    ids.offerProduct = randomUUID();
+    await sql("insert into public.products(id,name,price,cost) values($1,'ماء ورد',50,20)", [ids.offerProduct]);
+    await sql("insert into public.stock(warehouse_id,product_id,qty) values($1,$2,10)", [ids.wh, ids.offerProduct]);
+    const product = { category_id: ids.category, profit_cap: 20, published: true, description: "ماء ورد للاختبار", media: [] };
+    await rpc(ids.admin, "commerce_save", { p_kind: "product", p_id: ids.offerProduct, p_data: product });
+    const offer = await rpc(ids.admin, "admin_save_offer", { p_id: null, p: { title: "1+1 ماء الورد", kind: "bundle", scope: "products",
+      product_ids: [ids.offerProduct], buy_qty: 1, get_qty: 1, starts_at: new Date(Date.now() - 3600e3).toISOString(), active: true } });
+    assert.equal(offer.status, "active");
+    const listed = (await rpc(ids.marketer, "commerce_catalog")).products.find((p) => p.id === ids.offerProduct);
+    assert.deepEqual([listed?.free_offer?.id, listed?.free_offer?.kind, listed?.free_offer?.buy_qty, listed?.free_offer?.get_qty], [offer.id, "bundle", 1, 1], "the marketer app's catalogue carries the offer");
+    const captainListed = (await rpc(ids.captainToken, "captain_catalog", { p_order: null })).products.find((p) => p.id === ids.offerProduct);
+    assert.equal(captainListed?.free_offer?.id, offer.id, "so does the captain's");
+
+    const items = [{ product_id: ids.offerProduct, qty: 1, profit: 0 }];
+    const q = await rpc(ids.marketer, "commerce_quote_order", { p_province: ids.province, p_area: ids.area, p_items: items });
+    const free = q.items.find((i) => i.offer?.role === "free");
+    assert.deepEqual([free?.product_id, free?.qty, Number(free?.unit_price)], [ids.offerProduct, 1, 0], "the quote adds the free piece at price zero");
+    assert.ok(!("regular_admin_price" in free.offer) && !("admin_price" in free.offer), "the administration's price never reaches the marketer");
+    const order = await rpc(ids.marketer, "commerce_submit_order", { p_request: randomUUID(), p_revision: q.revision, p_province: ids.province,
+      p_area: ids.area, p_customer: { ...customer, phone: "0944000791" }, p_items: items });
+    const history = (await rpc(ids.marketer, "marketer_order_history")).find((o) => o.id === order);
+    assert.deepEqual(history.items.map((i) => i.offer?.role).sort(), ["free", "paid"], "her order shows the paid piece and the free one");
+
+    // The captain's app reads the order lines with this very query (apps/captain/src/services/api.ts).
+    const seen = await http(`/rest/v1/orders?id=eq.${order}&select=order_no,order_items(id,product_id,qty,unit_price,list_price,offer,products(name))`, { method: "GET", token: ids.captainToken });
+    assert.equal(seen.status, 200, JSON.stringify(seen.data));
+    const lines = seen.data[0].order_items.map((i) => [i.offer?.role, i.qty, Number(i.unit_price), i.products?.name]).sort();
+    assert.deepEqual(lines.map(([role, qty, , name]) => [role, qty, name]), [["free", 1, "ماء ورد"], ["paid", 1, "ماء ورد"]]);
+    assert.equal(lines[0][2], 0, "the free piece is delivered at price zero");
+
+    await rpc(ids.captainToken, "set_order_status", { p_order: order, p_status: "in_delivery", p_note: null });
+    const inv = async () => (await rpc(ids.admin, "warehouse_inventory", { p_warehouse: ids.wh })).find((r) => r.product_id === ids.offerProduct);
+    let row = await inv();
+    assert.deepEqual([row.qty, Number(row.reserved)], [10, 2], "in delivery holds the paid piece and the free one");
+    await rpc(ids.captainToken, "deliver_order", { p_order: order, p_note: null });
+    row = await inv();
+    assert.deepEqual([row.qty, Number(row.reserved)], [8, 0], "delivery issues both");
+    const report = async () => (await rpc(ids.admin, "admin_offer_report", { p: {} })).offers.find((x) => x.id === offer.id);
+    const used = await report();
+    assert.deepEqual(["orders", "sold_units", "free_units", "free_value", "free_cost"].map((k) => Number(used?.[k])), [1, 1, 1, 50, 20], "the console's cost report counts the free piece");
+
+    const rows = await sql("select id, offer->>'role' role from public.order_items where order_id=$1", [order]);
+    const ctx = await rpc(ids.admin, "order_return_context", { p_order: order });
+    const back = (picked) => ({ p_request: randomUUID(), p_order: order, p_revision: ctx.revision, p_items: picked, p_note: "مرتجع عرض القبول", p_restock: true });
+    await rpcFails(ids.admin, "order_return_submit", back([{ item_id: rows.find((r) => r.role === "paid").id, qty: 1 }]), /تُسترجع معاً/);
+    await rpcFails(ids.admin, "order_return_submit", back([{ item_id: rows.find((r) => r.role === "free").id, qty: 1 }]), /تُسترجع معاً/);
+    await rpc(ids.admin, "order_return_submit", back(rows.map((r) => ({ item_id: r.id, qty: 1 }))));
+    row = await inv();
+    assert.deepEqual([row.qty, Number(row.reserved)], [10, 0], "the whole offer came back to the shelf");
+    assert.equal(await report(), undefined, "a returned offer costs nothing in the report");
+
+    const ended = await rpc(ids.admin, "admin_offer_action", { p_id: offer.id, p_action: "end" });
+    assert.equal(ended.status, "ended");
+    assert.equal((await rpc(ids.marketer, "commerce_catalog")).products.find((p) => p.id === ids.offerProduct)?.free_offer, undefined, "an ended offer leaves the app");
+    await rpc(ids.admin, "commerce_save", { p_kind: "product", p_id: ids.offerProduct, p_data: { ...product, published: false } });
+    return { offer: offer.id, reserved: 2, issued: 2, partial_return_refused: true, returned_whole: true };
+  });
+
   await step("recovery: one-time password, old session revoked, forced change proven by the server", async () => {
     const [{ user_id }] = await sql("select user_id from naturecare_private.staff_accounts where phone='0933000111'");
     const r = await fn("staff-recover-access", { request: randomUUID(), user_id, reason: "فقدت الهاتف — قبول" }, { token: ids.admin, origin: CONSOLE });

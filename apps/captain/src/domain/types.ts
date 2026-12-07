@@ -1,3 +1,5 @@
+import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
+import type { FreeOffer } from "../../../../packages/naturecare-ui/src/freeOffer.ts";
 export type Status =
   | "new"
   | "assigned"
@@ -14,7 +16,12 @@ export interface Item {
   qty: number;
   unit_price: number;
   list_price: number;
-  products: { name: string };
+  /** pack_of and pack_size (20261207090000): a sachet names its box and how many sachets the box holds; null for any
+   *  other product, absent from older reads. */
+  products: { name: string; pack_of?: string | null; pack_size?: number | null };
+  /** The line's offer as sold: a time-limited discount (20261207020000), or a free-piece offer's role (paid, free,
+   *  trigger; 20261207050000); null without one; absent from older reads. */
+  offer?: LineOffer | null;
 }
 /** The shipping journey, in order: awaiting_confirmation (officer contacts the customer) -> awaiting_handoff (customer confirmed
  *  details and amount) -> handed_to_carrier -> in_transit -> arrived -> delivered_by_carrier. Side paths: delivery_failed,
@@ -270,11 +277,22 @@ export interface CatalogProduct {
   barcode?: string | null;
   unit?: string | null;
   image?: string | null;
+  /** On a time-limited discount (20261207020000) admin_price is the discounted price, regular_admin_price the price
+   *  without it; read through domain/offers.ts (productOffer). */
   admin_price: number;
+  regular_admin_price?: number | null;
+  offer?: PublicOffer | null;
   max_order_qty?: number | null;
   profit_cap?: number | null;
+  /** A sachet (20261207040000): what its free boxes would open is counted in `available`. */
   available: number;
-  marketer?: { price: number; max_profit: number; saved_profit: number | null } | null;
+  pack?: { box_id: string; size: number } | null;
+  /** A free-piece offer (20261207050000): «1+1», «2+1» or «هدية». captain_catalog sends it since 20261207070000; the
+   *  private sale reads it (domain/offers.ts, saleFree), and the server adds the free pieces on submit either way. */
+  free_offer?: FreeOffer | null;
+  /** A marketer's product: on an offer, price is discounted, regular_price the price without it, max_profit the lower
+   *  cap, and saved_profit null when her saved profit is above that cap. */
+  marketer?: { price: number; regular_price?: number | null; max_profit: number; saved_profit: number | null } | null;
 }
 export interface Withdrawal {
   id: string;

@@ -1,6 +1,6 @@
 // What an installation reports to the console's device panel (marketer_report_installation). Android keeps the call its
 // released versions make; the web reports its platform and the source commit of its deploy, with the build derived from
-// the version (supabase/migrations/20261207130000_marketer_web_installations.sql).
+// the version (supabase/migrations/20261207160000_marketer_web_installations.sql).
 type Config = { version?: string; android?: { versionCode?: number }; extra?: { sourceCommit?: string | null } } | null | undefined;
 
 const versionCode = (version: string) => {

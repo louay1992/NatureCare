@@ -51,12 +51,14 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
   const moneyWidth = (overview.wallet ? formatMoney(overview.wallet.balance) : pending).replace(/[\u202a\u202c]/g, "").length * scale.heading.size * 0.6 * effectiveScale + space.md * 2;
   const stacked = (effectiveScale > 1.1 && width < 500) || columnWidth < moneyWidth;
   const metrics = <View style={[styles.metrics, stacked && styles.stackedMetrics]}>
-    {options.balance && <Pressable accessibilityRole="button" accessibilityLabel="فتح كشف الرصيد من بطاقتي" accessibilityValue={{ text: money(overview.wallet?.balance) }} disabled={preview} accessibilityState={{ disabled: preview }} onPress={wallet} style={[styles.metric, stacked && styles.stackedMetric]}>
+    {options.balance && <Pressable accessibilityRole="button" accessibilityLabel="فتح كشف الرصيد من بطاقتي" accessibilityValue={{ text: money(overview.wallet?.balance) }} disabled={preview} accessibilityState={{ disabled: preview }} onPress={wallet}
+      style={({ pressed }) => [styles.metric, stacked && styles.stackedMetric, pressed && styles.pressed]}>
       <View style={styles.label}><Wallet color={color.heroMuted} size={16} aria-hidden /><Txt kind="caption" tone="onHero" style={styles.flex}>الرصيد المتاح</Txt><ArrowLeft size={14} color={color.heroMuted} aria-hidden /></View>
       {overview.wallet && !mask ? <RollingAmount value={overview.wallet.balance} kind="heading" tone="onHero" /> : <Txt kind="heading" tone="onHero">{money(overview.wallet?.balance)}</Txt>}
       {(overview.walletError || locked) && <Txt kind="caption" tone="onHero">{overview.walletError ? "تعذّر تحديث الرصيد" : "محمي بقفل المحفظة"}</Txt>}
     </Pressable>}
-    {options.points && <Pressable accessibilityRole="button" accessibilityLabel="رصيد النقاط والمكافآت" disabled={preview} accessibilityState={{ disabled: preview }} onPress={points} style={[styles.metric, stacked && styles.stackedMetric]}>
+    {options.points && <Pressable accessibilityRole="button" accessibilityLabel="رصيد النقاط والمكافآت" disabled={preview} accessibilityState={{ disabled: preview }} onPress={points}
+      style={({ pressed }) => [styles.metric, stacked && styles.stackedMetric, pressed && styles.pressed]}>
       <View style={stacked ? styles.compactPoints : undefined}>
       <View style={[styles.label, stacked && styles.flex]}><Coins color={color.heroMuted} size={16} aria-hidden /><Txt kind="caption" tone="onHero" style={styles.flex}>رصيد النقاط</Txt>{!stacked && <ArrowLeft size={14} color={color.heroMuted} aria-hidden />}</View>
       <ValuePulse value={mask ? "hidden" : overview.programme?.available ?? pending}><Txt kind="heading" tone="onHero">{mask ? "••••" : overview.programme?.available ?? pending}</Txt></ValuePulse>
@@ -90,7 +92,8 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
         <ToggleIcon first={Eye} second={EyeOff} active={mask} size={17} color={color.onHero} aria-hidden />
       </Pressable>}
     </View>}
-    {!detailed && options.balance && <Pressable accessibilityRole="button" accessibilityLabel="فتح كشف الرصيد من بطاقتي" accessibilityValue={{ text: money(overview.wallet?.balance) }} disabled={preview} accessibilityState={{ disabled: preview }} onPress={wallet} style={styles.heading}><Txt kind="small" tone="onHero" style={styles.flex}>رصيدك {money(overview.wallet?.balance)}</Txt><ArrowLeft color={color.onHero} size={18} /></Pressable>}
+    {!detailed && options.balance && <Pressable accessibilityRole="button" accessibilityLabel="فتح كشف الرصيد من بطاقتي" accessibilityValue={{ text: money(overview.wallet?.balance) }} disabled={preview} accessibilityState={{ disabled: preview }} onPress={wallet}
+      style={({ pressed }) => [styles.heading, pressed && styles.pressed]}><Txt kind="small" tone="onHero" style={styles.flex}>رصيدك {money(overview.wallet?.balance)}</Txt><ArrowLeft color={color.onHero} size={18} /></Pressable>}
   </LinearGradient></Animated.View>;
 }
 const useStyles = themedStyles((color, corners) => StyleSheet.create({

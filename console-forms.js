@@ -152,34 +152,6 @@ export function editForm(kind,id,d){
    +field('fee','أجرة توصيل طلب القبض للكابتن (ل.س)',r.fee??0,'number','required min="0" step="0.01"');
   note='يُفعّل شراء الرصيد بعد تحديث تطبيقات الكباتن إلى نسخة تعرض التحصيل النقدي صفراً وتوضح تسوية أجرتهم. تنعكس إعدادات السحب على التطبيقات فوراً. حصتا المديرة والنائبة تُحفظان مع كل طلب جديد، ولا تغيّران الطلبات السابقة. أجرة القبض تُحفظ مع كل طلب عند تقديمه: تغييرها لا يمس الطلبات السابقة، ويرى الكابتن المبلغ الكامل والمستحق للدفع.';
  }
- if(kind==='personal-offers'){
-  const all=d.earnings?.settings?.personal_offers||[];
-  const orderOffers=all.filter(o=>(o.scope||'order')==='order'),productOffers=all.filter(o=>o.scope==='product');
-  title='عروض التسوق من الرصيد';
-  const kinds=[['amount','خصم مبلغ ثابت'],['percent','خصم بنسبة مئوية (%)'],['none','توصيل مجاني فقط']];
-  const kindSelect=(name,value,amountLabel)=>`<label class="field"><span>نوع العرض</span><select name="${name}">${kinds.map(([k,l])=>`<option value="${k}" ${(value||'amount')===k?'selected':''}>${k==='amount'?amountLabel:l}</option>`).join('')}</select></label>`;
-  const orderRows=Array.from({length:8},(_,i)=>{
-   const o=orderOffers[i]||{};
-   return `<fieldset class="wide offer-row"><legend>عرض على المبلغ ${N(i+1)}${o.min?'':' (فارغ)'}</legend>`
-    +field('offer_min_'+i,'عند شراء (ل.س) فأكثر',o.min??'','number','min="1" step="1" inputmode="numeric"')
-    +kindSelect('offer_kind_'+i,o.kind,'خصم مبلغ ثابت (ل.س)')
-    +field('offer_value_'+i,'قيمة الخصم (مبلغ أو نسبة)',o.kind==='none'?'':o.value??'','number','min="0" step="0.01" inputmode="decimal"')
-    +check('offer_free_'+i,'مع توصيل مجاني',!!o.free_delivery)
-    +field('offer_label_'+i,'اسم العرض (يظهر للجميع، اختياري)',o.label||'','text','maxlength="60"')+`</fieldset>`;
-  }).join('');
-  const productRows=Array.from({length:8},(_,i)=>{
-   const o=productOffers[i]||{};
-   return `<fieldset class="wide offer-row"><legend>عرض على منتج ${N(i+1)}${o.product_id?'':' (فارغ)'}</legend>`
-    +`<label class="field"><span>المنتج</span><select name="poffer_product_${i}">${productOptions(d,o.product_id)}</select></label>`
-    +field('poffer_qty_'+i,'عند شراء (قطعة) فأكثر',o.min_qty??'','number','min="1" step="1" inputmode="numeric"')
-    +kindSelect('poffer_kind_'+i,o.kind,'خصم مبلغ ثابت عن كل قطعة (ل.س)')
-    +field('poffer_value_'+i,'قيمة الخصم (مبلغ للقطعة أو نسبة)',o.kind==='none'?'':o.value??'','number','min="0" step="0.01" inputmode="decimal"')
-    +check('poffer_free_'+i,'مع توصيل مجاني',!!o.free_delivery)
-    +field('poffer_label_'+i,'اسم العرض (يظهر للجميع، اختياري)',o.label||'','text','maxlength="60"')+`</fieldset>`;
-  }).join('');
-  body=`<h3 class="wide">عروض على مبلغ الشراء</h3>${orderRows}<h3 class="wide">عروض على منتج معيّن</h3>${productRows}`;
-  note='اترك العرض فارغاً ليُحذف. العرض على المبلغ يُحسب على قيمة المنتجات قبل التوصيل، ويُطبَّق أفضل عرض تبلغه السلة (مثال: 100,000 ← خصم 5,000؛ 500,000 ← 50,000؛ 1,000,000 ← توصيل مجاني). العرض على منتج يُطبَّق على ذلك المنتج عند بلوغ الكمية، ويُجمع مع عرض المبلغ. يظهر الجميع للمسوّقات والمشرفات ومديرات المبيعات في قسم «عروض التسوق من الرصيد». تتحمل الشركة الخصم، ولا تتغير حصص القيادات ولا أجرة الكابتن، ويعود المرتجع بقيمة القطع بعد حصتها من الخصم.';
- }
  if(kind==='earn-assign'){
   const w=d.pickupDirectory?.requests.find(x=>x.id===id)||(d.earnings?.withdrawals||[]).find(x=>x.id===id)||{};
   title='إسناد طلب القبض '+(w.request_no?'#'+w.request_no:'')+' — '+(w.name||'');
@@ -265,9 +237,27 @@ export function orderSheet(o,d,detail,adminAi=false){
 }
 const productOptions=(d,selected)=>'<option value="">اختر المنتج</option>'+d.products.map(p=>`<option value="${E(p.id)}" ${p.id===selected?'selected':''}>${E(p.name)}</option>`).join('');
 export function orderEditLine(d,item){
+ // A free piece (offers, 20261207050000): its own row, never edited, tagged «هدية» with its value 0 like every free piece
+ // (owner, 7 December 2026); it follows its paid pieces when saved, and its
+ // remove button takes it out alone (20261207110000). Sent back with its line id so the same product may also be sold.
+ if(item?.offer?.role==='free'){
+  const o=item.offer,name=item.name||lookup(d.products,item.product_id,'منتج');
+  // Which offer brought it, as the apps' note says it (freeLineNote): a bundle always names its 1+1 or 2+1.
+  const label=o.buy_qty+'+'+o.get_qty;
+  const why=o.kind==='basket'?'هدية السلة «'+o.title+'»':o.kind==='gift'?'هدية بعرض «'+o.title+'»':String(o.title).includes(label)?'بعرض «'+o.title+'»':'بعرض '+label+' · «'+o.title+'»';
+  return `<div class="oe-line oe-free" data-free="1" data-item="${E(item.id||'')}"><div class="field compact"><span class="oe-free-name">${icon('gift')}<b>${E(name)} × ${N(item.qty)}</b><span class="offer-tag" data-free-tag>هدية</span><small class="oe-free-zero" data-free-zero>${M(0)}</small></span><small aria-live="polite" data-free-note data-keep="${E(why)} · تتبع كمية القطع المدفوعة عند الحفظ">${E(why)} · تتبع كمية القطع المدفوعة عند الحفظ</small><input type="hidden" name="oe_product" value="${E(item.product_id)}"><input type="hidden" name="oe_qty" value="${E(item.qty)}"><input type="hidden" name="oe_price" value="0"></div>${button('إزالة الهدية','oe-free-toggle','','text','x')}</div>`;
+ }
  const fixed=!!item?.product_id&&item.unit_price!=null;
  return `<div class="oe-line">${fixed?`<div class="field compact"><span>المنتج</span><b>${E(item.name||lookup(d.products,item.product_id,'منتج'))}</b><small>${M(item.unit_price)} للقطعة · سعر محفوظ</small><input type="hidden" name="oe_product" value="${E(item.product_id)}"><input type="hidden" name="oe_price" value="${E(item.unit_price)}"></div>`
   :`<label class="field compact"><span>المنتج</span><select name="oe_product" required>${productOptions(d,'')}</select></label>`}<label class="field compact"><span>الكمية</span><input name="oe_qty" type="number" min="1" max="1000" step="1" required value="${E(item?.qty??1)}" inputmode="numeric"></label>${button('حذف البند','oe-line-remove','','text','x')}</div>`;
 }
 
-export function productSheet(p,d,index=0){const media=d.media.filter(m=>m.product_id===p.id),m=media[index];return sheetHead(p.name,lookup(d.categories,p.category_id,'ملف المنتج'))+`<div class="sheet-body"><div class="product-gallery">${!m?`<span class="product-placeholder">${icon('leaf')}</span>`:m.kind==='video'?`<video src="${E(m.url)}" controls preload="metadata" aria-label="${E(m.alt||p.name)}"></video>`:m.kind==='spin360'?`<img id="spin-image" src="${E(m.frames?.[0])}" alt="${E(m.alt||'عرض 360 درجة '+p.name)}" referrerpolicy="no-referrer"><label class="spin-control">اسحب لتدوير المنتج<input type="range" min="0" max="${(m.frames?.length||1)-1}" value="0" data-spin="${m.id}" aria-label="زاوية المنتج"></label>`:`<img src="${E(m.url)}" alt="${E(m.alt||p.name)}" referrerpolicy="no-referrer">`}</div>${m?.kind==='panorama'?'<p class="info-note">صورة بانوراما كاملة. العرض الكروي التفاعلي لم يُضف إلى لوحة الإدارة بعد.</p>':''}<div class="gallery-selector">${media.map((x,i)=>button((x.kind==='image'?'صورة':x.kind==='video'?'فيديو':x.kind==='spin360'?'360°':'بانوراما')+' '+(i+1),'gallery',p.id+':'+i,index===i?'selected':'secondary')).join('')}</div><h3>${M(p.price)}</h3><p class="product-description">${E(p.description||'لا يوجد وصف بعد.')}</p><div class="button-row">${button('تعديل ملف المنتج','replace-editor','product:'+p.id,'primary','pencil-simple')}</div></div>`;}
+// Product options and boxes (docs/product-options.ar.md, docs/packs.ar.md), for staff who read the catalogue.
+function familyLine(p,d){
+ const list=d.products||[],box=p.pack_of?list.find(x=>x.id===p.pack_of):null,sachet=list.find(x=>x.pack_of===p.id),lines=[];
+ if(p.option_value!=null)lines.push(icon('swatches')+' '+(p.family_id?'خيار «'+E(p.option_value)+'» من «'+E(p.family_name)+'»؛ السعر والمحتوى من المنتج الرئيسي.':'المنتج الرئيسي لـ«'+E(p.family_name)+'» · '+E(p.option_name)+': '+E(p.option_value)));
+ if(p.pack_of)lines.push(icon('box-arrow-up')+' ظرف من العلبة «'+E(box?.name||'')+'»، '+E(p.pack_size)+' في كل علبة.');
+ if(sachet)lines.push(icon('package')+' علبة تُفتح إلى '+E(sachet.pack_size)+' من «'+E(sachet.name)+'».');
+ return lines.map(l=>'<p class="info-note fam-sheet-note">'+l+'</p>').join('');
+}
+export function productSheet(p,d,index=0){const media=d.media.filter(m=>m.product_id===p.id),m=media[index];return sheetHead(p.name,lookup(d.categories,p.category_id,'ملف المنتج'))+`<div class="sheet-body"><div class="product-gallery">${!m?`<span class="product-placeholder">${icon('leaf')}</span>`:m.kind==='video'?`<video src="${E(m.url)}" controls preload="metadata" aria-label="${E(m.alt||p.name)}"></video>`:m.kind==='spin360'?`<img id="spin-image" src="${E(m.frames?.[0])}" alt="${E(m.alt||'عرض 360 درجة '+p.name)}" referrerpolicy="no-referrer"><label class="spin-control">اسحب لتدوير المنتج<input type="range" min="0" max="${(m.frames?.length||1)-1}" value="0" data-spin="${m.id}" aria-label="زاوية المنتج"></label>`:`<img src="${E(m.url)}" alt="${E(m.alt||p.name)}" referrerpolicy="no-referrer">`}</div>${m?.kind==='panorama'?'<p class="info-note">صورة بانوراما كاملة. العرض الكروي التفاعلي لم يُضف إلى لوحة الإدارة بعد.</p>':''}<div class="gallery-selector">${media.map((x,i)=>button((x.kind==='image'?'صورة':x.kind==='video'?'فيديو':x.kind==='spin360'?'360°':'بانوراما')+' '+(i+1),'gallery',p.id+':'+i,index===i?'selected':'secondary')).join('')}</div><h3>${M(p.price)}</h3>${familyLine(p,d)}<p class="product-description">${E(p.description||'لا يوجد وصف بعد.')}</p><div class="button-row">${button('تعديل ملف المنتج','replace-editor','product:'+p.id,'primary','pencil-simple')}</div></div>`;}

@@ -8,6 +8,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Hand, Play, SkipForward, TrendingUp, X } from "lucide-react-native";
 import { Button, Chip, Txt } from "../../design/kit";
+import { ToastLayer } from "@naturecare/ui";
 import { ThemeProvider, usePalette, useTextScale } from "../../design/Theme";
 import { radius, space } from "../../design/tokens";
 import type { AppearanceOptions } from "../../design/appearance";
@@ -114,6 +115,8 @@ export function RankGallery({ onClose }: { onClose: () => void }) {
         </View>
       </ScrollView>
     </SafeAreaView>
+    {/* A toast fired while the gallery is open shows above it, not behind its window. */}
+    <ToastLayer />
   </Modal>;
 }
 

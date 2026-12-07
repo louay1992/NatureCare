@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { authPageHref, draftOf, readDraft, readsRegister } from "../src/live/web/registerDraft.ts";
+import { authPageHref, draftOf, readDraft, readsRegister, withSavedDraft } from "../src/live/web/registerDraft.ts";
+import { emptyAuthDrafts, registerFormOf } from "../src/live/authDrafts.ts";
 import { routeHref } from "../src/live/web/routes.ts";
 
 test("the address names the registration page and loses it when she goes back to sign-in", () => {
@@ -28,4 +29,12 @@ test("a stored draft is read back only when it is a draft", () => {
 
 test("once signed in, the shell's address drops the registration page", () => {
   assert.equal(routeHref("https://web.nature-care.net/?auth=register", { tab: "orders", productsView: "home", layers: [] }), "/?s=orders");
+});
+
+test("a reload seeds the auth pages' drafts: the shared phone and the sign-up fields, never a password", () => {
+  const seeded = withSavedDraft(emptyAuthDrafts(), { name: "سلمى", phone: "0933000111", province: "pr2", code: "DAM2026" });
+  assert.deepEqual(registerFormOf(seeded), { name: "سلمى", phone: "0933000111", province: "pr2", password: "", confirm: "", code: "DAM2026" });
+  assert.equal(seeded.loginPassword, "");
+  assert.equal(seeded.register.touched, false);
+  assert.deepEqual(withSavedDraft(emptyAuthDrafts(), null), emptyAuthDrafts());
 });

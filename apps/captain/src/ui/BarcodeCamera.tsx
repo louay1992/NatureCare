@@ -21,11 +21,14 @@ export function useCameraAccess(): { access: CameraAccess; request: () => Promis
   };
 }
 
+/** Where a code sits in the preview, in the preview's own points (empty when the camera cannot say). */
+export interface CodeBox { x: number; y: number; width: number; height: number }
+
 /** Fills its parent. `paused` stops reading (the preview stays) while a code is being looked up or shown. */
 export function BarcodeCamera({ paused, torch, onCode, onError }: {
   paused: boolean;
   torch: boolean;
-  onCode: (code: string) => void;
+  onCode: (code: string, box?: CodeBox) => void;
   onError: () => void;
 }) {
   return (
@@ -34,7 +37,11 @@ export function BarcodeCamera({ paused, torch, onCode, onError }: {
       facing="back"
       enableTorch={torch}
       barcodeScannerSettings={{ barcodeTypes: TYPES }}
-      onBarcodeScanned={paused ? undefined : (result) => { if (result?.data) onCode(result.data); }}
+      onBarcodeScanned={paused ? undefined : (result) => {
+        if (!result?.data) return;
+        const b = result.bounds;
+        onCode(result.data, b?.origin && b.size ? { x: b.origin.x, y: b.origin.y, width: b.size.width, height: b.size.height } : undefined);
+      }}
       onMountError={onError}
     />
   );

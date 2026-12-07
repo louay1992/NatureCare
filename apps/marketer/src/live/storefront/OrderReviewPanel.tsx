@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ChevronDown, History } from "lucide-react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { SkeletonBlock } from "@naturecare/ui";
 import { Banner, Button, Card, Txt } from "../../design/kit";
 import { StateBadge } from "../parts";
 import { postponedMeaning } from "./meaning";
@@ -91,6 +92,23 @@ function RevisionEntry({ revision, hideAmounts }: { revision: OrderRevision; hid
   </View>;
 }
 
+/** Two entries shaped like RevisionEntry (top rule, a touch-tall row, the chevron's place), so the card opens at the
+ *  size it will keep instead of a text line that the real entries then replace and push down. */
+function RevisionsSkeleton() {
+  const styles = useStyles();
+  return <View accessible accessibilityLabel="جارٍ تحميل سجل التعديلات" accessibilityState={{ busy: true }}>
+    {[0, 1].map((row) => <View key={row} style={styles.entry}>
+      <View style={styles.entryButton}>
+        <View style={[styles.flex, styles.skeletonLines]}>
+          <SkeletonBlock width="56%" height={14} />
+          <SkeletonBlock width="34%" height={11} />
+        </View>
+        <SkeletonBlock width={16} height={16} radius={8} />
+      </View>
+    </View>)}
+  </View>;
+}
+
 export function OrderRevisionsView({ order, hideAmounts, revision = 0, shipping = false }: { order: Order; hideAmounts: boolean; revision?: number; shipping?: boolean }) {
   const color = usePalette();
   const styles = useStyles();
@@ -103,7 +121,7 @@ export function OrderRevisionsView({ order, hideAmounts, revision = 0, shipping 
       <History size={20} color={color.brand} accessible={false} />
       <Txt kind="heading" accessibilityRole="header" style={styles.flex}>سجل التعديلات</Txt>
     </View>
-    {result.loading && <Txt kind="small" tone="soft">جارٍ تحميل سجل التعديلات…</Txt>}
+    {result.loading && <RevisionsSkeleton />}
     {result.failed && <Banner tone="warning" message="تعذّر تحميل سجل التعديلات."
       action={{ title: "إعادة تحميل التعديلات", onPress: result.retry }} />}
     {!!result.value && !rows.length && <Txt kind="small" tone="soft">{shipping ? "لا توجد تعديلات مسجلة بعد تأكيد الطلب مع الزبون." : "لا توجد تعديلات مسجلة بعد خروج الطلب للتوصيل."}</Txt>}
@@ -121,6 +139,7 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   entry: { borderTopWidth: 1, borderColor: color.line },
   entryButton: { ...rtlRow, minHeight: touch, paddingVertical: space.sm, gap: space.sm },
   pressed: { opacity: 0.7 },
+  skeletonLines: { gap: space.xs, alignItems: "flex-end" },
   changes: { gap: space.md, paddingBottom: space.sm },
   change: { gap: space.xs },
   before: { padding: space.sm, borderRadius: corners.md, backgroundColor: color.surfaceAlt, gap: space.xs },

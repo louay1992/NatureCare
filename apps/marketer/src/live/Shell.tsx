@@ -13,10 +13,12 @@ import { gateRestored, navDirection, readRoute, routeHref, type Layer, type Prod
 import { commitNow } from "./web/flush";
 import Constants from "expo-constants";
 import { CartFlightLayer, pulseCart } from "./storefront/CartFly";
+import { GiftAskLayer, giftAsks } from "./storefront/GiftAsk";
 import { useStableCallback } from "./stable";
 import { TabPane } from "./TabPane";
 import { cartFlight, useCartBeat } from "./storefront/cartFlight";
 import { useOrderHoldsRefresh } from "./storefront/stockAvailability";
+import { productViewKey } from "./storefront/viewMemory";
 import type { CartOrigin, ProductViewMemory } from "./screens/Product";
 import { FeedbackProvider } from "../design/Feedback";
 import { useOverview } from "./overview";
@@ -82,7 +84,7 @@ import { isDark, schemes } from "../design/palettes";
 
 import { type AppearanceOptions } from "../design/appearance";
 
-import { defaultDisplay, sorts, type CatalogueDisplay } from "./storefront/catalogue";
+import { defaultDisplay, sorts, type CatalogueDisplay, type Sort } from "./storefront/catalogue";
 import { IconButton, rtlRow, Sheet } from "./storefront/controls";
 import { BottomNav, tabLabels, type Tab } from "./storefront/BottomNav";
 import type { HomeDestination } from "./storefront/homeCards";
@@ -96,6 +98,7 @@ import { outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
 import { OrderChangesCard } from "./screens/OrderChanges";
 import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
+import { cardOf } from "./storefront/options";
 
 // The layers over the tabs (web/routes.ts, which also writes them into the web address).
 // Web: React Native's BackHandler joins the browser's Back (web/history.ts), so the notification centre, the investment
@@ -196,7 +199,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     setProductsViewState(next);
   }, [moveAs]);
   const [homeQuery, setHomeQuery] = useState("");
-  const [catalogStart, setCatalogStart] = useState<{ collection?: string; query?: string; favorites?: boolean }>({});
+  const [catalogStart, setCatalogStart] = useState<{ collection?: string; query?: string; favorites?: boolean; sort?: Sort }>({});
   const [optionsOpen, setOptionsOpen] = useState(false);
   const optionsClose = useRef<(() => void) | null>(null);
   const optionChoice = useRef<(() => void) | null>(null);
@@ -238,8 +241,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [activity, setActivity] = useState<Activity>();
   const [activityLoading, setActivityLoading] = useState(true);
   const [activityError, setActivityError] = useState("");
-  const [customerList, setCustomerList] = useState<CustomerListState>({ query: "", offset: 0 });
-  const [productViews, setProductViews] = useState<Record<string, ProductViewMemory>>({});
+  // Kept in a ref like the inbox's: the customers list writes its search and offset as she scrolls, and only the next
+  // visit to the list reads them (to come back to the same customers at the same place).
+  const customerList = useRef<CustomerListState>({ query: "", offset: 0 });
+  // The same for each product page she opened: it writes its offset as she scrolls (and its «عرض المزيد» state), and only
+  // the next visit to that product reads it. As state, every scroll event set a new record and re-rendered the whole
+  // shell about ten times a second while she read a product page (viewMemory.ts).
+  const productViews = useRef<Record<string, ProductViewMemory>>({});
   const [repeat, setRepeat] = useState<Order>();
   const [repeatNotes, setRepeatNotes] = useState<string[]>([]);
   const [personal, setPersonal] = useState(defaultHomeLayout);
@@ -409,7 +417,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   /** «عرض الكل», the banner's collection, the search in every product, the options: the full list, opened where asked. */
   const openAll = (scope: HomeScope & { favorites?: boolean }) => {
     setCategory(scope.category);
-    setCatalogStart({ collection: scope.collection, query: scope.query, favorites: scope.favorites });
+    setCatalogStart({ collection: scope.collection, query: scope.query, favorites: scope.favorites, sort: scope.sort });
     setCatalogueVisit((visit) => visit + 1);
     setProductsView("catalog");
   };
@@ -832,7 +840,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return portalInset({ x: at.x, y: at.y - (columnArea.y - portalFramed.area.y) }, columnArea);
   }, [portalFramed, columnArea, portal.ready, portalSpot]);
 
-  const product = top?.k === "product" ? catalog.products.find((p) => p.id === top.id) : undefined;
+  // An option's id (a notice, an order line) opens its family's card (options.ts).
+  const product = top?.k === "product" ? cardOf(catalog, top.id) : undefined;
   const paneEnter = tabEntrance(prefs.storefront.transition, motion);
   // «المنتجات»: one of its two inner views (homeShown, above, is its entry).
   const productsSub = !top && tab === "products" && productsView !== "home";
@@ -896,9 +905,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     }
     // The animated bag waits for the landing before it receives the product.
     if (later) bagHints.emit({ type: "flight", at: Date.now() });
+    const before = sales.cart.find((item) => item.product_id === line.product_id);
     sales.upsert(line);
     if (!later) animateCart(origin);
     setEmptyCartHint(false);
+    // A gift offer's product just reached its gift: the window asks once it has landed (GiftAsk.tsx).
+    giftAsks.check(before, line, later ? "later" : origin ? "flight" : "tap");
   };
   /** After an add from the entry: the card's picture flies on an arc into the cart, which pulses once on landing. A card
    *  that is no longer on screen (or a picture not laid out) gives the pulse alone; reduced motion skips the flight. */
@@ -906,7 +918,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     AccessibilityInfo.announceForAccessibility(`أُضيف إلى السلة: ${added.name}، الكمية ${added.qty}`);
     const pulse = pulseCart;
     const node = cardFrames.get(added.id);
-    const product = catalog.products.find((item) => item.id === added.id);
+    const product = cardOf(catalog, added.id);
     if (!node || !product || motionReduced || !contentArea || !rootView.current) { pulse(); return; }
     node.measureInWindow((x, y, width, height) => {
       rootView.current?.measureInWindow((left, top) => {
@@ -928,13 +940,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // in their own personal shop.
   function pickOffer(offer: Offer) {
     if (!personalMarketer) { push({ k: "personalShop" }); return; }
-    const product = isProductOffer(offer) ? catalog.products.find((item) => item.id === offer.product_id) : undefined;
+    const product = isProductOffer(offer) ? cardOf(catalog, offer.product_id ?? "") : undefined;
     if (product) openProduct(product); else browse("");
   }
   const offersEntry = personalOffers.length ? <OffersEntry offers={personalOffers} onPress={() => push({ k: "offers" })} /> : undefined;
   function openPromotion(destination: HomeDestination) {
     if (destination.type === "product") {
-      const item = catalog.products.find((candidate) => candidate.id === destination.value);
+      const item = cardOf(catalog, destination.value);
       if (item) openProduct(item);
     } else if (destination.type === "category" || (destination.type === "section" && destination.value === "products")) {
       setCatalogueVisit((visit) => visit + 1);
@@ -964,7 +976,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   /** The banner opens exactly what it shows: the collection's products, or the product itself. */
   function openBanner(banner: HomeBanner) {
     if (banner.kind === "collection") { openAll({ category: "", collection: banner.id }); return; }
-    const item = catalog.products.find((candidate) => candidate.id === banner.id);
+    const item = cardOf(catalog, banner.id);
     if (item) openProduct(item);
   }
   // The catalogue's entry is memoized: everything it is handed keeps its identity between renders.
@@ -1091,7 +1103,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <CatalogScreen key={catalogueVisit} here={tab === "products" && !top && productsView === "catalog" && !quick} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
             quickAdd={quickFromCatalog} profits={profits} category={category} setCategory={setCategory} openCategories={() => setProductsView("directory")} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
-            initialCollection={catalogStart.collection} initialQuery={catalogStart.query} initialFavorites={catalogStart.favorites}
+            initialCollection={catalogStart.collection} initialQuery={catalogStart.query} initialFavorites={catalogStart.favorites} initialSort={catalogStart.sort}
             setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />
         </TabPane>
         <TabPane shown={tab === "orders" && !top} enter={paneEnter}>
@@ -1121,8 +1133,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)}
             entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea)}
             exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} testID="shell-layer">
-            {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
-              memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
+            {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
+              memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
               priceDisplay={prefs.storefront.priceDisplay}
               remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
               category={catalog.categories.find((place) => place.id === product.category_id)?.name}
@@ -1152,13 +1164,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
               receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())}
               openInvestReceipt={openInvestReceipt} />}
-            {top.k === "customers" && <CustomersScreen listState={customerList} onListStateChange={setCustomerList} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
+            {top.k === "customers" && <CustomersScreen listState={customerList.current} onListStateChange={(state) => { customerList.current = state; }} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <>
               {!!repeatNotes.length && <View style={styles.toast}><Banner tone="warning" message={repeatNotes.join(" ")}
                 action={{ title: "حسناً", onPress: () => setRepeatNotes([]) }} /></View>}
               <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} profits={profits}
-                browse={() => browse(category)} checkout={openCheckout} />
+                browse={() => browse(category)} checkout={openCheckout} onLine={(before, after) => giftAsks.check(before, after, "tap")} />
             </>}
             {top.k === "checkout" && <CheckoutScreen cartShape={prefs.storefront.cartIcon} queued={outbox.entries.find((entry) => entry.id === queuedId)} keepOffline={keepOffline}
               outboxActions={outboxActions} newOrder={() => { setQueuedId(undefined); browse(""); }} sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
@@ -1205,10 +1217,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           markAll={async (until) => { await readNotice(null, until); await refreshActivity(); }} />
       </NotificationCenter>}
       <CartFlightLayer />
+      <GiftAskLayer catalog={catalog} cart={sales.cart} upsert={sales.upsert} />
       {plusFlight && <PortalFlight key={plusFlight.id} ref={plusFlightRef} plan={plusFlight} onCovered={plusCovered} onLanded={plusLanded} />}
       {quick && (
-        <QuickProduct key={quick.id} product={catalog.products.find((item) => item.id === quick.id) ?? quick}
-          current={sales.cart.find((item) => item.product_id === quick.id)}
+        <QuickProduct key={quick.id} product={cardOf(catalog, quick.id) ?? quick}
+          current={sales.cart.find((item) => item.product_id === quick.id)} cart={sales.cart}
           hideAmounts={prefs.hideAmounts} priceDisplay={prefs.storefront.priceDisplay}
           remembered={profits[quick.id]} remember={(amount) => rememberProfit(quick.id, amount)}
           closeRef={quickClose}
@@ -1217,10 +1230,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             const landed = homeAdd.current;
             homeAdd.current = null;
             if (landed) landFromCard(landed);
+            giftAsks.release();
           }}
           openCart={() => { setQuick(null); push({ k: "cart" }); }}
           save={(line, origin) => {
-            if (!catalog.products.some((item) => item.id === quick.id)) {
+            if (!cardOf(catalog, quick.id)) {
               bagHints.emit({ type: "reject", at: Date.now() });
               throw Error("لم يعد هذا المنتج متاحاً في الكتالوج.");
             }

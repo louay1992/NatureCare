@@ -2,10 +2,14 @@
 // takes her price and saved profit, or waits for her approval. The server re-checks prices, stock and status.
 // Since 2 December 2026 (owner) the changes collect in the shared «N تغييرات · تجاهل · مراجعة» bar: «مراجعة» lists
 // each product before ← after with its own undo, then the reason and «حفظ التعديل». Closing with changes asks first.
+// «إزالة الهدية» (owner, 7 December 2026; server 20261207110000) is one more change of the same bar: every free piece of
+// the order is marked «تُزال», reviewed and undone like the others, and leaves with the save (p_drop_gifts); the paid
+// lines keep their price and the offer's condition no longer binds them.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Reanimated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_IN_OUT, EASE_OUT } from "./easing";
-import { ChangeRow, ChangesBar, changesCount } from "@naturecare/ui";
+import { ChangeRow, ChangesBar, DiscountTag, FreeLine, FreeLineTag, OfferLineTag, OfferPrice, basketEditNote, changesCount, perOrderLabel } from "@naturecare/ui";
+import { addedOfferPrice, editQtyMax, freeItemNote, isFreeItem, itemFree, itemOffer, productOffer } from "../domain/offers";
 import { Image, Pressable, TextInput, View } from "react-native";
 import { Button, Icon, Sheet, Text, useMotion, useTheme } from "./primitives";
 import { api } from "../services/api";
@@ -30,7 +34,7 @@ export function EditItemsForm({
   order: Order;
   currency: string;
   readonly: boolean;
-  onSave: (items: { product_id: string; qty: number }[], note: string) => Promise<void>;
+  onSave: (items: { product_id: string; qty: number }[], note: string, dropGifts: boolean) => Promise<void>;
   title: string;
   onClose: () => void;
 }) {
@@ -44,9 +48,13 @@ export function EditItemsForm({
     [note, setNote] = useState(""),
     [saving, setSaving] = useState(false),
     [step, setStep] = useState<"edit" | "review">("edit"),
-    [leaving, setLeaving] = useState(false);
+    [dropGifts, setDropGifts] = useState(false),
+    [leaving, setLeaving] = useState(false),
+    // The server's refusal, in its own words, by the save button (an offer's condition, for one).
+    [saveError, setSaveError] = useState("");
+  // The catalogue for this order loads with the sheet: a live offer's limits cap «+» on its lines (editQtyMax).
   useEffect(() => {
-    if (!picking || catalog || readonly) return;
+    if (catalog || readonly) return;
     let live = true;
     api
       .catalog(order.id)
@@ -55,24 +63,52 @@ export function EditItemsForm({
     return () => {
       live = false;
     };
-  }, [picking, catalog, order.id, readonly]);
+  }, [catalog, order.id, readonly]);
+  const own = useMemo(() => new Map(editLines(order).map((l) => [l.product_id, l.qty])), [order]);
+  const byId = useMemo(() => new Map((catalog || []).map((p) => [p.id, p])), [catalog]);
+  const capOf = (id: string) => editQtyMax(byId.get(id), own.get(id) ?? 0);
   const summary = useMemo(() => editSummary(order, draft), [order, draft]);
-  const changes = useMemo(() => editChangeList(order, draft), [order, draft]);
-  const discard = () => { setDraft(editLines(order)); setStep("edit"); setLeaving(false); };
+  const changes = useMemo(() => editChangeList(order, draft, dropGifts), [order, draft, dropGifts]);
+  const discard = () => { setDraft(editLines(order)); setDropGifts(false); setStep("edit"); setLeaving(false); setSaveError(""); };
   const undo = (key: string) => {
+    setSaveError("");
+    if (key === "gifts") {
+      setDropGifts(false);
+      if (!editChangeList(order, draft).length) setStep("edit");
+      return;
+    }
     const next = undoEditLine(order, draft, key);
     setDraft(next);
-    if (!editChangeList(order, next).length) setStep("edit");
+    if (!editChangeList(order, next, dropGifts).length) setStep("edit");
   };
+  // With the gifts removed no offer condition binds the paid lines any more.
+  const minOf = (min?: number) => (dropGifts ? undefined : min);
   const problem = editProblem(draft);
+  // A line already in the order that was sold on a time-limited discount keeps its offer's tag (as sold).
+  const soldOffer = useMemo(() => {
+    const byProduct = new Map<string, NonNullable<ReturnType<typeof itemOffer>>>();
+    for (const i of order.order_items) { const o = itemOffer(i); if (o && i.product_id) byProduct.set(i.product_id, o); }
+    return byProduct;
+  }, [order]);
+  // Free-piece offers (phase 5): the paid pieces and the product that brings a gift keep their tag; the free pieces are
+  // shown read-only under the lines and never sent (the server makes them follow the paid quantity).
+  const soldFree = useMemo(() => {
+    const byProduct = new Map<string, NonNullable<ReturnType<typeof itemFree>>>();
+    for (const i of order.order_items) { const o = itemFree(i); if (o && o.role !== "free" && i.product_id) byProduct.set(i.product_id, o); }
+    return byProduct;
+  }, [order]);
+  const freeItems = useMemo(() => order.order_items.filter(isFreeItem), [order]);
   const set = (id: string, qty: number) => {
     setLeaving(false);
-    setDraft((d) => (qty <= 0 ? d.filter((l) => l.product_id !== id) : d.map((l) => (l.product_id === id ? { ...l, qty } : l))));
+    setSaveError("");
+    const cap = capOf(id);
+    const next = cap == null ? qty : Math.min(qty, cap);
+    setDraft((d) => (next <= 0 ? d.filter((l) => l.product_id !== id) : d.map((l) => (l.product_id === id ? { ...l, qty: next } : l))));
   };
   const add = (p: CatalogProduct) => {
     setDraft((d) =>
       d.some((l) => l.product_id === p.id)
-        ? d.map((l) => (l.product_id === p.id ? { ...l, qty: l.qty + 1 } : l))
+        ? d.map((l) => (l.product_id === p.id ? { ...l, qty: Math.min(l.qty + 1, capOf(p.id) ?? Infinity) } : l))
         : [...d, { product_id: p.id, name: p.name, qty: 1, unit_price: addedUnitPrice(order, p), existing: false }],
     );
     setPicking(false);
@@ -86,10 +122,12 @@ export function EditItemsForm({
   const asking = leaving && changes.length > 0;
   const save = () => {
     setSaving(true);
+    setSaveError("");
     void onSave(
       draft.map((l) => ({ product_id: l.product_id, qty: l.qty })),
       note,
-    ).finally(() => setSaving(false));
+      dropGifts,
+    ).catch((e) => setSaveError((e as Error).message)).finally(() => setSaving(false));
   };
   // The bar, the review's buttons and the leave question sit in the sheet's footer, always in view. The question rises
   // in (220ms) and fades out (150ms); the steps cross-fade (150ms) and the sheet's frame carries the height change.
@@ -111,8 +149,11 @@ export function EditItemsForm({
     </Reanimated.View>
   ) : (
     <Reanimated.View key="save" entering={fadeIn} exiting={fadeOut} style={{ gap: 8 }}>
+      {!!saveError && <Reanimated.View entering={fadeIn} exiting={fadeOut}>
+        <Text style={{ color: colors.red, fontWeight: "700" }} testID="edit-error" accessibilityRole="alert" accessibilityLiveRegion="assertive">{saveError}</Text>
+      </Reanimated.View>}
       <Button label="حفظ التعديل" icon="check" testID="edit-save" disabled={readonly || saving || !!problem || !changes.length} onPress={save} />
-      <Button label="رجوع للتعديل" outline disabled={saving} onPress={() => setStep("edit")} />
+      <Button label="رجوع للتعديل" outline disabled={saving} onPress={() => { setSaveError(""); setStep("edit"); }} />
     </Reanimated.View>
   );
   return (
@@ -133,13 +174,51 @@ export function EditItemsForm({
                 </Pressable>
               </View>
               <View style={s.row}>
-                <Stepper value={l.qty} onChange={(q) => set(l.product_id, q)} label={l.name} />
+                <Stepper value={l.qty} onChange={(q) => set(l.product_id, q)} label={l.name} max={capOf(l.product_id) ?? undefined} min={minOf(l.min)} />
                 <Text style={[s.muted, { flex: 1 }]}>
                   {l.unit_price == null ? "بانتظار تسعير المسوّقة" : money(l.unit_price, currency) + " للقطعة"}
                 </Text>
               </View>
+              {l.existing && soldOffer.has(l.product_id) && <OfferLineTag offer={soldOffer.get(l.product_id)!} style={{ alignSelf: "flex-end" }} />}
+              {l.existing && soldFree.has(l.product_id) && <FreeLineTag offer={soldFree.get(l.product_id)!} style={{ alignSelf: "flex-end" }} />}
+              {(() => {
+                const least = minOf(l.min);
+                return least != null && l.qty <= least ? <Text style={{ color: colors.muted, fontSize: 13 }} testID={"edit-offer-min-" + l.product_id}>
+                  {`لا تنزل الكمية عن شرط العرض (${least === 2 ? "قطعتان" : least <= 10 ? least + " قطع" : least + " قطعة"} على الأقل)؛ لإزالة العرض أزل المنتج كله أو أزل الهدية.`}
+                </Text> : null;
+              })()}
+              {(() => {
+                const cap = capOf(l.product_id);
+                return cap != null && l.qty >= cap
+                  ? <Text style={{ color: colors.warning, fontSize: 13 }} testID={"edit-offer-limit-" + l.product_id}>{`حد العرض: ${perOrderLabel(cap)}`}</Text> : null;
+              })()}
             </View>
           ))}
+          {freeItems.length > 0 && (
+            <View style={{ gap: 8 }} testID="edit-free-lines">
+              {freeItems.map((i) => (
+                <FreeLine key={i.id} name={i.products?.name || "منتج"} qty={Number(i.qty)} note={freeItemNote(order, i)} zero={money(0, currency)} testID={"edit-free-" + i.id}
+                  removed={dropGifts} icon={(ink) => <Icon name="gift" size={17} color={ink} />} />
+              ))}
+              {dropGifts ? (
+                <Reanimated.View key="gone" entering={fadeIn} exiting={fadeOut}>
+                  <Text style={s.muted} testID="edit-gifts-note" accessibilityLiveRegion="polite">
+                    تُزال كل القطع المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.
+                  </Text>
+                </Reanimated.View>
+              ) : (
+                <Reanimated.View key="kept" entering={fadeIn} exiting={fadeOut} style={{ gap: 8 }}>
+                  {freeItems.some((i) => itemFree(i)?.kind !== "basket") &&
+                    <Text style={s.muted}>القطع المجانية يعيد النظام حسابها مع كمية القطع المدفوعة عند الحفظ، ولا تُعدَّل وحدها. إزالة المنتج تزيل قطعه المجانية معه.</Text>}
+                  {freeItems.filter((i) => itemFree(i)?.kind === "basket").slice(0, 1).map((i) =>
+                    <Text key="basket" style={s.muted} testID="edit-basket-note">{basketEditNote(itemFree(i)?.min_total, (n) => money(n, currency), "him")}</Text>)}
+                </Reanimated.View>
+              )}
+              <Button label={dropGifts ? "إعادة الهدية" : "إزالة الهدية"} icon={dropGifts ? "undo" : "gift"} outline disabled={readonly}
+                testID="edit-drop-gifts"
+                onPress={() => { setLeaving(false); setSaveError(""); setDropGifts((v) => !v); }} />
+            </View>
+          )}
           {picking ? (
             <View style={{ gap: 8 }}>
               <TextInput
@@ -158,6 +237,9 @@ export function EditItemsForm({
               ) : (
                 shown.slice(0, 40).map((p) => {
                   const price = addedUnitPrice(order, p);
+                  // A time-limited discount: the price with the regular one struck, the tag, and why her profit waits.
+                  const deal = productOffer(p);
+                  const offerPrice = deal ? addedOfferPrice(order, p) : null;
                   return (
                     <Pressable
                       key={p.id}
@@ -172,11 +254,19 @@ export function EditItemsForm({
                       ) : (
                         <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.soft }} />
                       )}
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, gap: 2 }}>
                         <Text style={{ fontWeight: "700" }}>{p.name}</Text>
+                        {deal && offerPrice?.unit != null ? (
+                          <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                            <OfferPrice size="compact" color={colors.text} amount={money(offerPrice.unit, currency)} drawKey={`edit:${p.id}:${deal.offer.id}`}
+                              regular={offerPrice.regular == null ? undefined : money(offerPrice.regular, "")} />
+                            <DiscountTag offer={deal.offer} size="small" />
+                          </View>
+                        ) : deal ? <DiscountTag offer={deal.offer} size="small" /> : null}
                         <Text style={s.muted}>
-                          {price == null ? "يحتاج موافقة المسوّقة على ربحها" : money(price, currency)} · المتاح {p.available}
+                          {deal && price != null ? "" : price == null ? "يحتاج موافقة المسوّقة على ربحها · " : money(price, currency) + " · "}المتاح {p.available}
                         </Text>
+                        {!!offerPrice?.note && <Text style={{ color: colors.warning, fontSize: 12 }}>{offerPrice.note}</Text>}
                       </View>
                       <Icon name="plus" size={20} />
                     </Pressable>
@@ -227,18 +317,24 @@ export function EditItemsForm({
   );
 }
 
-export function Stepper({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+/** `max`: the most this line can take (an offer's limit, the stock); «+» rests there. `min`: the least it may keep (an
+ *  offer's condition); «−» rests there, and the line's own remove button takes the whole product out. */
+export function Stepper({ value, onChange, label, max, min }: { value: number; onChange: (v: number) => void; label: string; max?: number; min?: number }) {
   const { colors, s } = useTheme();
   const box = { minWidth: 44, minHeight: 44, borderRadius: 22, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: colors.soft };
+  const full = max != null && value >= max;
+  const least = min != null && value <= min;
   return (
     <View style={[s.row, { gap: 6 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={"زيادة " + label} onPress={() => onChange(value + 1)} style={box}>
+      <Pressable accessibilityRole="button" accessibilityLabel={"زيادة " + label} accessibilityState={{ disabled: full }} disabled={full}
+        onPress={() => onChange(value + 1)} style={[box, full && { opacity: 0.4 }]}>
         <Icon name="plus" size={18} />
       </Pressable>
       <Text style={{ fontWeight: "700", minWidth: 28, textAlign: "center", fontVariant: ["tabular-nums"] }} accessibilityLabel={`الكمية ${value}`}>
         {value}
       </Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={"إنقاص " + label} onPress={() => onChange(value - 1)} style={box}>
+      <Pressable accessibilityRole="button" accessibilityLabel={"إنقاص " + label} accessibilityState={{ disabled: least }} disabled={least}
+        onPress={() => onChange(value - 1)} style={[box, least && { opacity: 0.4 }]}>
         <Icon name="minus" size={18} />
       </Pressable>
     </View>

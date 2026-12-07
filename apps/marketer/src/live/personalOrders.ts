@@ -1,3 +1,5 @@
+import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
+import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
 import { rpc, ServerError } from "./api";
 import { personalMissing, personalUnavailable } from "./personalAccess";
 import type { Offer } from "./balance";
@@ -10,7 +12,8 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
     throw e;
   }
 }
-export type PersonalItem = { product_id: string; qty: number };
+// `offer: false`: she removed a free-piece offer from the line in the cart (phase 5); the balance quote sells it normally.
+export type PersonalItem = { product_id: string; qty: number; offer?: false };
 export type PersonalContext = {
   enabled: boolean;
   name: string;
@@ -21,6 +24,8 @@ export type PersonalContext = {
   offers?: Offer[];
   team_id: string | null;
   teams: { id: string; name: string }[];
+  // The live basket gift tiers, lowest first (20261207060000).
+  basket_offers?: unknown;
   areas: {
     id: string;
     name: string;
@@ -34,6 +39,9 @@ export type PersonalContext = {
     price: number;
     image: string | null;
     max_order_qty: number | null;
+    // A time-limited discount (20261207020000): price is then the discounted price, regular_price the price without it.
+    regular_price?: number | null;
+    offer?: PublicOffer | null;
   }[];
 };
 export type PersonalQuote = {
@@ -43,6 +51,8 @@ export type PersonalQuote = {
     name: string;
     qty: number;
     unit_price: number;
+    // The line's time-limited discount, with its regular unit price (20261207020000).
+    offer?: LineOffer | null;
   }[];
   items_total: number;
   delivery_fee: number;
@@ -53,6 +63,8 @@ export type PersonalQuote = {
   total: number;
   available: number;
   remaining: number;
+  // Where the basket stands toward a gift tier, in console prices (20261207060000; only while a tier is live).
+  basket?: unknown;
 };
 export type PersonalPacket = {
   p_request: string;
@@ -61,6 +73,8 @@ export type PersonalPacket = {
   p_area: string;
   p_customer: { name: string; phone: string; address: string; note: string };
   p_items: PersonalItem[];
+  /** The basket gift she picked (20261207130000): sent inside p_items as {"basket_gift": product}. */
+  basket_gift?: string;
 };
 export type PersonalOrder = {
   id: string;
@@ -92,14 +106,14 @@ export const personalOrders = {
       "personal_order_context",
       team ? { p_team: team } : {},
     ),
-  quote: (team: string, area: string, items: PersonalItem[]) =>
+  quote: (team: string, area: string, items: PersonalItem[], gift?: string | null) =>
     call<PersonalQuote>("personal_order_quote", {
       p_team: team,
       p_area: area,
-      p_items: items,
+      p_items: withBasketGift(items, gift),
     }),
-  submit: (packet: PersonalPacket) =>
-    call<string>("personal_order_submit", packet),
+  submit: ({ basket_gift: gift, ...packet }: PersonalPacket) =>
+    call<string>("personal_order_submit", { ...packet, p_items: withBasketGift(packet.p_items, gift) }),
   list: () => call<PersonalOrder[]>("personal_order_list"),
   cancel: (order: string) =>
     call<void>("personal_order_cancel", { p_order: order }),

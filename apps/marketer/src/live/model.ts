@@ -1,5 +1,10 @@
 import type { OptionsPacket, OrderPayment } from "./storefront/checkoutOptions";
-export type Item = { product_id: string; qty: number; profit: number };
+import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
+import type { FreeOffer } from "../../../../packages/naturecare-ui/src/freeOffer.ts";
+import { liveOffer } from "./storefront/offers.ts";
+// `offer: false` asks the server to sell the line at its regular price, outside every offer (offers phase 2). The cart
+// sends it when she removes a free-piece offer («إزالة العرض», phase 5, storefront/freeOffers.ts); «إعادة العرض» drops it.
+export type Item = { product_id: string; qty: number; profit: number; offer?: false };
 export type Customer = {
   name: string;
   phone: string;
@@ -24,7 +29,29 @@ export type Product = {
   complements?: string[];
   alternatives?: string[];
   media: { kind: string; url: string; alt?: string; frames?: string[]; role?: string; thumb?: string | null; width?: number | null; height?: number | null }[];
+  // The automatic rankings (20261207010000): the place among «الأكثر طلباً» (1 = the most ordered; only the first
+  // popular_count products have one) and whether it was first published within new_days («وصل حديثاً»). No sales
+  // figures are sent. An older cached catalogue has neither: treat a missing one as no ranking (storefront/catalogue.ts).
+  popular_rank?: number | null;
+  fresh?: boolean;
+  // A time-limited discount (20261207020000): `price` is then the discounted price, `regular_price` the price without
+  // it, `max_profit` the lower cap at the discounted price, and the product earns no points (marketer_points 0, no point
+  // campaigns). Read through storefront/offers.ts (liveOffer), never directly: an older server sends neither.
+  regular_price?: number | null;
+  offer?: PublicOffer | null;
+  // Product options (20261207030000): a family's card (id = the family's first product, name = the family's title)
+  // carries `family` and `options`, each option a full product document with its value, colour and whether it is in
+  // stock. One price for every option. Read through storefront/options.ts, never directly.
+  family?: { id: string; name: string; option_name: string } | null;
+  options?: ProductOption[] | null;
+  // A free-piece offer (20261207050000): «1+1», «2+1» or «هدية». The paid pieces are a normal sale at her price with her
+  // profit and points (20261207120000); only the free pieces earn nothing. The discount, if any, stays in `offer` and
+  // applies below the condition. Read through storefront/freeOffers.ts (productFree), never directly: an older server
+  // sends none.
+  free_offer?: FreeOffer | null;
 };
+/** One option of a family: its own product (id, composed name «العنوان · القيمة», images, stock). */
+export type ProductOption = Product & { option_value: string; option_swatch?: string | null; available?: boolean | number | null };
 // A marketing collection chosen by the administration (its picks or a campaign in its window).
 export type Collection = { id: string; name: string; description?: string; kind: "curated" | "campaign"; cover?: string | null; ends_at?: string | null; product_ids: string[] };
 export type Place = {
@@ -34,12 +61,17 @@ export type Place = {
   delivery_fee?: number;
   image_url?: string | null;
 };
+// The windows behind the rankings, as the administration set them (days, and how many products are ranked).
+export type Rankings = { new_days: number; popular_days: number; popular_count: number };
 export type Catalog = {
   products: Product[];
   collections?: Collection[];
+  rankings?: Rankings;
   categories: Place[];
   provinces: Place[];
   areas: Place[];
+  // The live basket gift tiers, lowest first (20261207060000): read through the kit's readBasketTiers, never directly.
+  basket_offers?: unknown;
 };
 export type Order = {
   id: string;
@@ -61,7 +93,8 @@ export type Order = {
   province?: string | null;
   // returned_qty: pieces of a delivered order taken back by a partial return; qty stays as invoiced
   // (absent on a server before 20261205194500).
-  items: { product_id?: string; name: string; qty: number; returned_qty?: number; unit_price: number; profit: number; points_per_unit?: number | null }[];
+  // offer: the line's time-limited discount as sold (20261207020000), null without one.
+  items: { product_id?: string; name: string; qty: number; returned_qty?: number; unit_price: number; profit: number; points_per_unit?: number | null; offer?: LineOffer | null }[];
   // The customer's money for the returned pieces, and each return receipt with her own reversed share (20261205194500).
   refunded_total?: number;
   returns?: OrderReturn[];
@@ -102,7 +135,11 @@ export type Quote = {
   // 20261202210000: a cash shipping order adds the company's collection fee (on products and shipping) to its total;
   // 0 when paid in advance, null when the company has no fee bands.
   collection_fee?: number | null;
-  items: { name: string; qty: number; unit_price: number; profit: number }[];
+  // product_id and offer since 20261207020000: the line's discount, with its regular unit price (her profit included).
+  items: { product_id?: string; name: string; qty: number; unit_price: number; profit: number; price?: number; offer?: LineOffer | null }[];
+  // Where the basket stands toward a gift tier, in console prices (20261207060000; only while a tier is live): read
+  // through the kit's readBasket.
+  basket?: unknown;
 };
 export type Submission = {
   p_request: string;
@@ -113,6 +150,8 @@ export type Submission = {
   p_items: Item[];
   /** Delivery and payment choice; present only when the server offers it (sent through the v2 functions). */
   p_options?: OptionsPacket;
+  /** The basket gift she picked in the review (20261207130000): sent inside p_items as {"basket_gift": product}. */
+  basket_gift?: string;
 };
 export const statuses: Record<string, string> = {
   new: "بانتظار الإسناد",
@@ -138,17 +177,21 @@ export function localPhone(s: string) {
     .replace(/[ ()-]/g, "")
     .replace(/^(?:\+963|00963|963|(?=9\d{8}$))/, "0");
 }
-export function lineFor(product: Product, qty: string, profit: string): Item {
+export function lineFor(product: Product, qty: string, profit: string, now = Date.now()): Item {
   const q = Number(digits(qty));
   if (!Number.isInteger(q) || q < 1 || q > (product.max_order_qty ?? 10000))
     throw Error("راجعي الكمية المسموحة لهذا المنتج.");
+  // An offer's limits, in the words the server would use (commerce_quote_order).
+  const deal = liveOffer(product, now)?.offer;
+  if (deal?.max_per_order != null && q > deal.max_per_order) throw Error(`حد العرض «${deal.title}» ${deal.max_per_order} قطع في الطلب الواحد`);
+  if (deal?.remaining != null && q > deal.remaining) throw Error(`بقي من العرض «${deal.title}» ${deal.remaining} قطع فقط`);
   const amount = digits(profit.trim()).replaceAll("٬", ",");
   if (!amount) throw Error("أدخلي مبلغ الربح، أو اختاري بلا ربح.");
   if (!/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?|\.\d{1,2})$/.test(amount))
     throw Error("أدخلي مبلغ ربح صالحاً بخانتين عشريتين على الأكثر.");
   const value = Number(amount.replaceAll(",", ""));
   if (!Number.isFinite(value) || value > product.max_profit)
-    throw Error("مبلغ الربح يتجاوز السقف المسموح لهذا المنتج.");
+    throw Error(deal ? "مبلغ الربح يتجاوز السقف المسموح لهذا المنتج بسعر العرض." : "مبلغ الربح يتجاوز السقف المسموح لهذا المنتج.");
   return { product_id: product.id, qty: q, profit: value };
 }
 /** The customer as the server receives her. A shipping order needs no street address: the customer collects it from the

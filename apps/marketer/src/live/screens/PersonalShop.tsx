@@ -20,7 +20,11 @@ import {
 } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
 import { BrandLoading } from "../../design/BrandLoading";
-import { formatDate, formatMoney } from "../../design/format";
+import { formatAmount, formatDate, formatMoney } from "../../design/format";
+import { DiscountTag, FreeLineTag, OfferLineTag, OfferPrice, basketOfferCopy, offerQtyLimit, readBasket, readBasketTiers, readFreeLineOffer, readLineOffer, soldLines } from "@naturecare/ui";
+import { CartBasketTiers, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
+import { liveOffer } from "../storefront/offers";
+import { personalProductsEmpty } from "../storefront/listStates";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
 import { Sheet } from "../storefront/controls";
@@ -81,6 +85,10 @@ export function PersonalShop({
     [ready, setReady] = useState(false);
   const [quote, setQuote] = useState<PersonalQuote>(),
     [pending, setPending] = useState<PersonalPacket | null>(null);
+  // The basket gift she picked (20261207130000): only a suggestion until she picks it; a quote that no longer offers it
+  // drops it and says so.
+  const [basketGift, setBasketGift] = useState<string | null>(null),
+    [giftNotice, setGiftNotice] = useState("");
   const [view, setView] = useState<"shop" | "checkout" | "history">(initialView ?? "shop"),
     [confirmation, setConfirmation] = useState<string>();
   const [busy, setBusy] = useState(false),
@@ -197,12 +205,22 @@ export function PersonalShop({
           : [...current, { product_id: product, qty }],
     );
   }
-  async function review() {
+  async function review(gift: string | null = basketGift) {
     checkoutCustomer(customer);
     if (!team || !area || !items.length)
       throw Error("اختاري المنتجات والفريق ومنطقة التوصيل.");
-    const q = await personalOrders.quote(team, area, items);
+    const q = await personalOrders.quote(team, area, items, gift);
     setQuote(q);
+    const kept = readBasket(q.basket)?.chosen ?? null;
+    if (gift && kept !== gift) {
+      setBasketGift(null);
+      setGiftNotice(basketOfferCopy("her").dropped);
+    } else setGiftNotice("");
+  }
+  function pickGift(gift: string | null) {
+    setBasketGift(gift);
+    setGiftNotice("");
+    void run(() => review(gift));
   }
   async function send() {
     if (
@@ -222,6 +240,8 @@ export function PersonalShop({
         p_area: area,
         p_customer: checkoutCustomer(customer),
         p_items: items,
+        // Only the gift the reviewed quote holds, so the order matches the price she saw.
+        ...(readBasket(quote.basket)?.chosen ? { basket_gift: readBasket(quote.basket)!.chosen! } : {}),
       };
       await writes.current;
       await vault.set(key + ".pending", packet);
@@ -249,6 +269,7 @@ export function PersonalShop({
     setConfirmation(id);
     setPending(null);
     setItems([]);
+    setBasketGift(null);
     setQuote(undefined);
     setView("history");
     onChanged?.();
@@ -295,6 +316,18 @@ export function PersonalShop({
     0,
   );
   const receipt = orders.find((o) => o.id === confirmation);
+  // Filtered once with the same matching as before, so the empty state can tell "no products" from "no match": a
+  // search that hid every product used to leave a blank list under the field, with no message and no way back.
+  // Computed for every view, the history included, so a context without the shop's lists (the history needs neither,
+  // and an answer may leave them out) must not throw here: before, they were read only inside the shop view.
+  const products = context.products ?? [];
+  const shownProducts = products.filter((p) => p.name.includes(search.trim()));
+  const noProducts = personalProductsEmpty({
+    total: products.length,
+    shown: shownProducts.length,
+    query: search,
+    hasTeams: (context.teams ?? []).length > 0,
+  });
   return (
     <KeyboardRoom
       reveal
@@ -416,18 +449,18 @@ export function PersonalShop({
               value={search}
               onChangeText={setSearch}
             />
-            {!context.products.length && (
+            {noProducts && (
               <Empty
-                title="لا منتجات متاحة"
-                body={
-                  context.teams.length
-                    ? "ستظهر المنتجات المنشورة هنا."
-                    : "راجعي الإدارة لربط حسابك بفريق فعّال."
+                title={noProducts.title}
+                body={noProducts.body}
+                action={
+                  noProducts.clear
+                    ? { title: "مسح البحث", onPress: () => setSearch("") }
+                    : undefined
                 }
               />
             )}
-            {context.products
-              .filter((p) => p.name.includes(search.trim()))
+            {shownProducts
               .map((p, index) => {
                 const qty = items.find((i) => i.product_id === p.id)?.qty ?? 0;
                 return (
@@ -465,7 +498,7 @@ export function PersonalShop({
                         </View>
                         <View style={{ flex: 1 }}>
                           <Txt kind="heading">{p.name}</Txt>
-                          <Txt tone="brand">{formatMoney(p.price)}</Txt>
+                          <PersonalPrice product={p} />
                         </View>
                       </View>
                       {qty ? (
@@ -474,7 +507,7 @@ export function PersonalShop({
                             label={p.name}
                             value={qty}
                             min={1}
-                            max={p.max_order_qty ?? 10000}
+                            max={personalLimit(p)}
                             onChange={(q) => {
                               if (!busy) change(p.id, q);
                             }}
@@ -593,12 +626,13 @@ export function PersonalShop({
                     setQuote(undefined);
                   }}
                 />
+                {!quote && items.length > 0 && <CartBasketTiers tiers={readBasketTiers(context.basket_offers)} />}
                 {!quote ? (
                   <Button
                     title="مراجعة السعر والرصيد"
                     disabled={!items.length || context.enabled === false}
                     loading={busy}
-                    onPress={() => void run(review)}
+                    onPress={() => void run(() => review())}
                   />
                 ) : (
                   <Animated.View
@@ -606,13 +640,10 @@ export function PersonalShop({
                       ReduceMotion.System,
                     )}
                   >
-                    {quote.items.map((i) => (
-                      <Row
-                        key={i.product_id}
-                        label={`${i.name} × ${i.qty}`}
-                        value={formatMoney(i.unit_price * i.qty)}
-                      />
+                    {soldLines(quote.items).map((i) => (
+                      <PersonalQuoteLine key={i.product_id} line={i} />
                     ))}
+                    <QuoteFreeLines lines={quote.items} arrive tiers={readBasketTiers(context.basket_offers)} testID="personal-free-lines" />
                     <Row
                       label="قيمة المنتجات"
                       value={formatMoney(quote.items_total)}
@@ -659,6 +690,10 @@ export function PersonalShop({
                       لا تدفعي أي مبلغ للكابتن؛ المنتجات والتوصيل من رصيدك. يُحجز
                       الإجمالي الآن ويُثبت الدفع عند التسليم.
                     </Txt>
+                    {/* Basket gifts, just before she confirms (owner, 7 December 2026). */}
+                    <QuoteBasket basket={quote.basket} tiers={readBasketTiers(context.basket_offers)} arrive testID="personal-basket" />
+                    <QuoteBasketGift basket={quote.basket} busy={busy} testID="personal-basket-gift" onPick={pickGift} />
+                    {!!giftNotice && <Banner tone="warning" message={giftNotice} />}
                     <Button
                       title="تأكيد الطلب والدفع من رصيدي"
                       send
@@ -814,5 +849,42 @@ export function PersonalShop({
         </Sheet>
       )}
     </KeyboardRoom>
+  );
+}
+
+type PersonalProduct = PersonalContext["products"][number];
+/** The most one order may take of a product: its own limit, and an offer's per-order limit and pieces left. */
+const personalLimit = (product: PersonalProduct) => offerQtyLimit({ max_order_qty: product.max_order_qty, offer: liveOffer(product)?.offer }).max;
+
+/** A product's price in the personal shop: on an offer, the offer's price with the regular price struck and the tag. */
+function PersonalPrice({ product }: { product: PersonalProduct }) {
+  const color = usePalette();
+  const deal = liveOffer(product);
+  if (!deal) return <Txt tone="brand">{formatMoney(product.price)}</Txt>;
+  return (
+    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+      <OfferPrice size="compact" color={color.brand} amount={formatMoney(product.price)} drawKey={`personal:${product.id}:${deal.offer.id}`}
+        regular={deal.regular == null ? undefined : formatAmount(deal.regular)} />
+      <DiscountTag offer={deal.offer} size="small" />
+    </View>
+  );
+}
+
+/** A quoted line of the personal shop, with its offer's tag and the regular unit price struck when it has one. */
+function PersonalQuoteLine({ line }: { line: PersonalQuote["items"][number] }) {
+  const color = usePalette();
+  const offer = readLineOffer(line.offer);
+  // The paid pieces of a bundle (at her buying price, owner 7 December 2026) or the product that brings a gift (phase 5).
+  const free = offer ? undefined : readFreeLineOffer(line.offer);
+  const regular = (offer ?? free)?.regular_unit_price;
+  return (
+    <View style={{ gap: 2 }}>
+      <Row label={`${line.name} × ${line.qty}`} value={formatMoney(line.unit_price * line.qty)} />
+      {(offer || free) && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+        {offer ? <OfferLineTag offer={offer} /> : free && <FreeLineTag offer={free} />}
+        <OfferPrice size="compact" label="للقطعة" color={color.brand} amount={formatAmount(line.unit_price)}
+          regular={regular != null && regular > line.unit_price ? formatAmount(regular) : undefined} />
+      </View>}
+    </View>
   );
 }

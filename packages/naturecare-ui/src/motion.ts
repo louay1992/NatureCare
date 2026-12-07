@@ -1,6 +1,6 @@
 // Shared motion vocabulary (development plan §8). Durations follow purpose: feedback is fast, arrivals are calm,
 // exits are faster than entrances, and nothing loops unless it represents waiting.
-import { Easing, Platform } from "react-native";
+import { Animated, Easing, Platform } from "react-native";
 
 export const native = Platform.OS !== "web";
 
@@ -27,3 +27,16 @@ export const ease = {
   pop: Easing.bezier(0.34, 1.56, 0.64, 1),
   breathe: Easing.inOut(Easing.sin),
 } as const;
+
+/**
+ * The kit's press dip on an Animated.Value (a scale): eased toward `toValue` over `ms` on the native driver, or, under
+ * Reduce Motion, set at once. Reduce Motion asks for no movement, not for no answer: the controls that once skipped
+ * their dip when it was on (`if (!reduced) Animated.timing(...)`) showed nothing at all under the finger, so a marketer
+ * with it on could not tell that the copy button, a +/- or a payment card had taken her touch (review, 7 December
+ * 2026). The instant step is the same press state as a `pressed ? 0.96 : 1` style, the house idiom elsewhere in the
+ * kit, and the release lands the same way.
+ */
+export function pressTo(value: Animated.Value, toValue: number, ms: number, reduced: boolean) {
+  if (reduced) { value.stopAnimation(); value.setValue(toValue); return; }
+  Animated.timing(value, { toValue, duration: ms, easing: ease.out, useNativeDriver: native }).start();
+}

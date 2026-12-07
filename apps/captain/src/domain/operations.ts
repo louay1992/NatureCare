@@ -1,6 +1,8 @@
 // Pure rules for the captain 3.x operations: restored orders, private sales, line edits and cash withdrawals.
 // The server stays the authority; these helpers only shape what the screens show before a request is sent.
 import type { CatalogProduct, Order, Withdrawal } from "./types";
+import { money } from "./model.ts";
+import { editMin, isFreeItem, productOffer, saleLine } from "./offers.ts";
 
 export const PRIVATE_SOURCE = "captain_sale";
 const open = ["assigned", "in_delivery", "no_answer", "closed", "other"];
@@ -38,17 +40,26 @@ export interface CartLine {
   qty: number;
   profit: number;
 }
-export function cartProblem(lines: CartLine[], withProfit: boolean): string | null {
+export function cartProblem(lines: CartLine[], withProfit: boolean, now = Date.now()): string | null {
   if (!lines.length) return "أضف منتجًا واحدًا على الأقل";
   for (const l of lines) {
     if (!Number.isInteger(l.qty) || l.qty < 1) return `راجع كمية ${l.product.name}`;
     if (l.qty > l.product.available) return `المتاح من ${l.product.name} ${l.product.available} فقط`;
     if (l.product.max_order_qty && l.qty > l.product.max_order_qty)
       return `الحد الأعلى لـ ${l.product.name} في الطلب ${l.product.max_order_qty}`;
+    // A bundle at its condition (phase 5) takes no discount: the discount's limits skip it, and his profit's cap is the
+    // regular console price's (captain_sale_submit).
+    const sale = saleLine(l.product, l.qty, 0, now);
+    // A time-limited discount's limits, in the server's words (offer_check_qty).
+    const deal = sale.bundle ? undefined : productOffer(l.product, now)?.offer;
+    if (deal?.max_per_order != null && l.qty > deal.max_per_order) return `حد العرض «${deal.title}» ${deal.max_per_order} قطع في الطلب الواحد`;
+    if (deal?.remaining != null && l.qty > deal.remaining) return `بقي من العرض «${deal.title}» ${deal.remaining} قطع فقط`;
     const profit = withProfit ? l.profit : 0;
     if (!Number.isFinite(profit) || profit < 0 || Math.round(profit * 100) !== profit * 100)
       return `راجع ربح ${l.product.name}`;
-    if (profit > privateMaxProfit(l.product)) return `ربحك يتجاوز سقف ${l.product.name}`;
+    const max = privateMaxProfit(sale.bundle ? { admin_price: sale.unit, profit_cap: l.product.profit_cap } : l.product);
+    if (profit > max)
+      return deal ? `ربحك يتجاوز سقف ${l.product.name} بسعر العرض (${money(max, "")})` : `ربحك يتجاوز سقف ${l.product.name}`;
   }
   return null;
 }
@@ -58,10 +69,11 @@ export function cartTotals(lines: CartLine[], withProfit: boolean) {
     profit = 0,
     pieces = 0;
   for (const l of lines) {
-    const gain = withProfit ? l.profit : 0;
-    total += (Number(l.product.admin_price) + gain) * l.qty;
-    owed += Number(l.product.admin_price) * l.qty;
-    profit += gain * l.qty;
+    // A bundle at its condition (phase 5): the regular console price with his profit; the free pieces cost nothing.
+    const sale = saleLine(l.product, l.qty, withProfit ? l.profit : 0);
+    total += (sale.unit + sale.profit) * l.qty;
+    owed += sale.unit * l.qty;
+    profit += sale.profit * l.qty;
     pieces += l.qty;
   }
   return { total, owed, profit, pieces };
@@ -85,10 +97,15 @@ export interface EditLine {
   qty: number;
   unit_price: number | null;
   existing: boolean;
+  /** The least the line may keep: an offer's condition when it brings free pieces (phase 5); absent: 1. */
+  min?: number;
 }
+/** The order's sold lines as an edit names them. Free pieces (phase 5) are never part of it: the server makes them
+ *  follow the paid quantity, and they are shown read-only. */
 export function editLines(order: Order): EditLine[] {
   const byProduct = new Map<string, EditLine>();
   for (const i of order.order_items) {
+    if (isFreeItem(i)) continue;
     const key = i.product_id || i.id;
     const prev = byProduct.get(key);
     if (prev) prev.qty += Number(i.qty);
@@ -99,6 +116,7 @@ export function editLines(order: Order): EditLine[] {
         qty: Number(i.qty),
         unit_price: Number(i.unit_price),
         existing: true,
+        ...(editMin(i) > 1 ? { min: editMin(i) } : {}),
       });
   }
   return [...byProduct.values()];
@@ -118,8 +136,13 @@ export function editSummary(order: Order, draft: EditLine[]) {
   const known = draft.reduce((sum, l) => sum + (l.unit_price == null ? 0 : l.unit_price * l.qty), 0);
   return { changes, pending, itemsTotal: known, total: known + Number(order.delivery_fee || 0) };
 }
-/** The same changes as rows for «مراجعة التعديل» (before ← after), each one keyed so it can be undone on its own. */
-export function editChangeList(order: Order, draft: EditLine[]): { key: string; label: string; before: string; after: string }[] {
+/** The order's free pieces in a few words: «ماء الورد ×2، زيت الأرغان ×1». */
+export function freeItemsLabel(order: Order) {
+  return order.order_items.filter(isFreeItem).map((i) => `${i.products?.name || "منتج"} ×${Number(i.qty)}`).join("، ");
+}
+/** The same changes as rows for «مراجعة التعديل» (before ← after), each one keyed so it can be undone on its own.
+ *  `dropGifts`: the captain's «إزالة الهدية» (server 20261207110000), one row for every free piece of the order. */
+export function editChangeList(order: Order, draft: EditLine[], dropGifts = false): { key: string; label: string; before: string; after: string }[] {
   const before = editLines(order);
   const out: { key: string; label: string; before: string; after: string }[] = [];
   for (const b of before) {
@@ -128,6 +151,8 @@ export function editChangeList(order: Order, draft: EditLine[]): { key: string; 
     else if (now.qty !== b.qty) out.push({ key: "line:" + b.product_id, label: b.name, before: `× ${b.qty}`, after: `× ${now.qty}` });
   }
   for (const l of draft) if (!before.some((b) => b.product_id === l.product_id)) out.push({ key: "line:" + l.product_id, label: l.name, before: "غير موجود", after: `جديد × ${l.qty}` });
+  const gifts = dropGifts ? freeItemsLabel(order) : "";
+  if (gifts) out.push({ key: "gifts", label: "القطع المجانية", before: gifts, after: "تُزال" });
   return out;
 }
 /** The draft with one reviewed change taken back: a product's quantity restored, a removed one returned, an added one dropped. */

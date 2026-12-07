@@ -75,6 +75,15 @@ const placeReview = process.env.REVIEW_PLACE === "1" ? require("./review-place.c
 // «المنتجات», the tab's entry (owner's catalogue brief, 5 December 2026): review-products-home.cjs.
 const productsHomeReview = process.env.REVIEW_PRODUCTS_HOME === "1" ? require("./review-products-home.cjs").createProductsHomeFixture(catalog) : null;
 productsHomeReview?.install(catalog);
+// Time-limited discounts (offers phase 2, 7 December 2026): review-offers.cjs, on top of the products entry's fixture.
+const offersReview = process.env.REVIEW_OFFERS === "1" ? require("./review-offers.cjs").createOffersFixture(catalog, orders, savedProfit) : null;
+offersReview?.install(catalog);
+// Product options (phase 3, 7 December 2026): review-options.cjs, on top of the products entry's fixture.
+const optionsReview = process.env.REVIEW_OPTIONS === "1" ? require("./review-options.cjs").createOptionsFixture(catalog) : null;
+optionsReview?.install(catalog);
+// Free-piece offers (phase 5) and basket gifts (phase 6, FREE_OFFERS_PHASE=6), 7 December 2026: review-free-offers.cjs.
+const freeOffersReview = process.env.REVIEW_FREE_OFFERS === "1" ? require("./review-free-offers.cjs").createFreeOffersFixture(catalog, orders) : null;
+freeOffersReview?.install(catalog);
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
@@ -149,6 +158,9 @@ const server = http.createServer((q, r) => {
   // Registered later, so it wins for the console logo: the launcher icon file stands in for an occasion logo.
   await page.route("https://img.test/occasion-logo.png", (r) => r.fulfill({ path: path.join(__dirname, "../../assets/marketer-icon.png"), contentType: "image/png" }));
   if (productsHomeReview) await productsHomeReview.images(page);
+  if (offersReview) await offersReview.images(page);
+  if (optionsReview) await optionsReview.images(page);
+  if (freeOffersReview) await freeOffersReview.images(page);
   const fixtureServer = (process.env.TEST_SERVER_URL || "https://kppfaheorfkpifihjcpw.supabase.co").replace(/\/$/, "");
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
@@ -350,6 +362,8 @@ const server = http.createServer((q, r) => {
       memberName = JSON.parse(r.request().postData()).p_name;
       return j({id:"u1",name:memberName,phone:"0912345678",avatar_path:null});
     }
+    if (offersReview && offersReview.route(r, u, j)) return;
+    if (freeOffersReview && freeOffersReview.route(r, u, j)) return;
     if (u.pathname.endsWith("/commerce_catalog") && productsHomeReview && await productsHomeReview.catalog(r, j)) return;
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
     if (u.pathname.endsWith("/commerce_my_orders") || u.pathname.endsWith("/marketer_order_history")) return j(orders);
@@ -522,6 +536,21 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "account icons review has no browser runtime errors");
     return;
   }
+  if (optionsReview) {
+    await require("./review-options.cjs").runOptionsReview({ page, shot, out, fixture: optionsReview });
+    assert.deepEqual(errors, [], "the options review has no browser runtime errors");
+    return;
+  }
+  if (freeOffersReview) {
+    await require("./review-free-offers.cjs").runFreeOffersReview({ page, shot, out, fixture: freeOffersReview });
+    assert.deepEqual(errors, [], "the free offers review has no browser runtime errors");
+    return;
+  }
+  if (offersReview) {
+    await require("./review-offers.cjs").runOffersReview({ page, shot, out, fixture: offersReview });
+    assert.deepEqual(errors, [], "the offers review has no browser runtime errors");
+    return;
+  }
   if (productsHomeReview) {
     await require("./review-products-home.cjs").runProductsHomeReview({ page, shot, out, fixture: productsHomeReview });
     assert.deepEqual(errors, [], "the products entry review has no browser runtime errors");
@@ -561,6 +590,16 @@ const server = http.createServer((q, r) => {
   await page.fill('input[aria-label="رقم الموبايل"]', "0933000111");
   await page.getByRole("button", { name: "حلب", exact: true }).click();
   await page.fill('input[aria-label="كود الفريق"]', "dam2026");
+  // Turning to sign-in and back keeps what she typed (authDrafts.ts): the phone is shared with sign-in, and the
+  // sign-up fields and chosen province are still there when she returns.
+  await page.getByRole("button",{name:"لديّ حساب — تسجيل الدخول",exact:true}).click();
+  await page.getByRole("heading",{name:"تسجيل الدخول",exact:true}).waitFor();
+  assert.equal(await page.inputValue('input[aria-label="رقم الموبايل"]'), "0933000111", "sign-in shows the phone typed on sign-up");
+  await page.getByRole("button",{name:"مسوّقة جديدة؟ أنشئي حساباً",exact:true}).click();
+  await page.getByRole("heading",{name:"إنشاء حساب مسوّقة",exact:true}).waitFor();
+  assert.equal(await page.inputValue('input[aria-label="الاسم الكامل"]'), "سلمى محمد", "a page turn keeps the name");
+  assert.equal(await page.inputValue('input[aria-label="كود الفريق"]'), "dam2026", "a page turn keeps the team code");
+  // حلب is not tapped again: the registration payload below (province_id "pr2") proves the choice survived the turn.
   const googleSignup = page.getByRole("button", { name: "إنشاء الحساب والمتابعة إلى Google", exact: true });
   await googleSignup.click();
   assert.equal(registered, null, "Google enrollment also validates the NatureCare password");

@@ -2,13 +2,14 @@
 // as a box she can type in. The box has a fixed width and tabular figures, so the row never shifts as the number grows
 // or shrinks; a step makes the figure tick a few pixels in the direction of the change (120 ms) and never changes the
 // value itself. Typing is reported as typed (the app decides what is allowed and says why); the buttons stay inside
-// the bounds and switch off at each end. Reduced motion: the figure changes with no tick.
+// the bounds and switch off at each end. Reduced motion: the figure changes with no tick, and
+// a +/- dips at once under the finger instead of easing there (pressTo).
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, TextInput, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import type { HapticHandler } from "./haptics";
 import { T, rtlRow, touch, useType } from "./internal";
-import { duration, ease, native } from "./motion";
+import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion } from "./theme";
 
 export type CountStepperProps = {
@@ -88,8 +89,8 @@ function StepButton({ kind, enabled, label, onPress, testID }: { kind: "less" | 
   const press = useRef(new Animated.Value(1)).current;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !enabled }} disabled={!enabled} onPress={onPress} hitSlop={6}
-      onPressIn={() => { if (!reduced) Animated.timing(press, { toValue: 0.95, duration: duration.press, useNativeDriver: native }).start(); }}
-      onPressOut={() => { Animated.timing(press, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}>
+      onPressIn={() => pressTo(press, 0.95, duration.press, reduced)}
+      onPressOut={() => pressTo(press, 1, duration.feedback, reduced)}>
       <Animated.View style={{ width: touch + 8, height: touch + 8, borderRadius: (touch + 8) / 2, alignItems: "center", justifyContent: "center",
         backgroundColor: kind === "more" ? theme.brandFill ?? theme.brand : theme.brandSoft, opacity: enabled ? 1 : 0.4, transform: [{ scale: press }] }}>
         <Svg width={22} height={22} viewBox="0 0 24 24">

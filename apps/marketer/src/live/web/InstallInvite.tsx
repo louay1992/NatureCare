@@ -244,7 +244,7 @@ function ShareCoach({ onDone }: { onDone: () => void }) {
   return (
     <Animated.View pointerEvents="box-none" style={[styles.coachLayer, top ? styles.coachTop : styles.coachBottom, { opacity: enter,
       transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [top ? -12 : 12, 0] }) }] }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel="إخفاء التلميح" onPress={leave} style={styles.coach} testID="install-coach">
+      <Pressable accessibilityRole="button" accessibilityLabel="إخفاء التلميح" onPress={leave} style={({ pressed }) => [styles.coach, pressed && styles.coachPressed]} testID="install-coach">
         {top && <PointerArrow direction="up" label="" />}
         <View style={styles.coachRow}>
           {platform.moreFirst ? <MoreGlyph size={22} /> : <ShareGlyph size={22} />}
@@ -291,6 +291,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   coachTop: { top: space.lg },
   coach: { maxWidth: 420, alignItems: "center", gap: space.xs, paddingHorizontal: space.lg, paddingVertical: space.md, borderRadius: radius.lg,
     backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } },
+  coachPressed: { opacity: 0.82, transform: [{ scale: 0.98 }] },
   coachRow: { ...rtlRow, gap: space.sm },
   coachText: { flexShrink: 1 },
 }));

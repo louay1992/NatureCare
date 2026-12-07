@@ -5,7 +5,7 @@ import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, useWindow
 import { FlexSwitch } from "../../design/FlexSwitch";
 import Animated, { FadeInUp, FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, ZoomIn } from "react-native-reanimated";
 import { shareText, textShareNotice } from "../share/shareText";
-import { ArrowLeft, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
+import { ArrowLeft, Gift, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
 import { Banner, Button, Card, Field, Row, Txt } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
 import { radius, space, touch } from "../../design/tokens";
@@ -16,7 +16,9 @@ import { MotionIcon } from "../../design/MotionIcon";
 import { BagGlyph, bagHints, useIconStyle, type OrderSend } from "../../design/icons";
 import type { BagShape } from "../../design/icons/bag";
 import { Sheet } from "../storefront/controls";
-import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
+import { useKeyboardReveal } from "../storefront/useKeyboardReveal";
+import { KeyboardFocus } from "../../design/KeyboardFocus";
+import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { checkoutCustomer, localPhone, type Catalog, type Item, type Order, type Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
 import { timing } from "../../design/motion";
@@ -29,7 +31,12 @@ import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
-import { KeyboardRoom, PlacePicker, StateGlyph, Stepper as StepTrack, type PlaceSuggestion } from "@naturecare/ui";
+import { DiscountTag, FreeLineTag, FreeOfferTag, KeyboardRoom, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerSavings, offerTagColors,
+  readBasketTiers, readFreeLineOffer, readLineOffer, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
+import { liveOffer, offerQty } from "../storefront/offers";
+import { cartSavings, keepOfferChoice, linePreview, productFree, removeOffer, restoreOffer } from "../storefront/freeOffers";
+import { CartBasketTiers, FreeOfferBlock, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
+import { priceMoved } from "../storefront/outboxModel";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKitHaptics } from "../../design/Feedback";
 import { service } from "../api";
@@ -40,6 +47,7 @@ import { allowedChoice, allowedMethods, doorProblems, doorSentence, hasChoices, 
 import { OutboxCard, type OutboxActions } from "../storefront/OutboxPanel";
 import type { OutboxEntry } from "../storefront/outboxModel";
 import { AlternativesGallery, StockLineNote, StockReviewCard, useCartStock } from "../storefront/StockNotice";
+import { productIndex } from "../storefront/options";
 
 function DeleteButton({ label, remove }: { label: string; remove: () => void }) {
   const color = usePalette();
@@ -74,8 +82,10 @@ function EmptyCart({ browse }: { browse: () => void }) {
   </View>;
 }
 
-export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout }: {
+export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout, onLine }: {
   sales: Sales; catalog: Catalog; hideAmounts: boolean; profits: Record<string, number>; browse: () => void; checkout: () => void;
+  /** A line she changed here (its quantity, its offer): the host asks about a gift it has just reached. */
+  onLine?: (before: Item | undefined, after: Item) => void;
 }) {
   const color = usePalette();
   const corners = useCorners();
@@ -87,17 +97,34 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const [undoError, setUndoError] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  // She changed a quantity here: free pieces that appear now play their arrival (not those already in the cart on open).
+  const [touched, setTouched] = useState(false);
   // Availability in the warehouse of the captain serving the chosen area (shown once an area is chosen).
   const stock = useCartStock(sales);
+  const basketTiers = useMemo(() => readBasketTiers(catalog.basket_offers), [catalog.basket_offers]);
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
+  // A family's option is its own product, named «العنوان · القيمة» (options.ts).
+  const index = productIndex(catalog);
+  // A free-piece offer (phase 5): the paid pieces of a bundle at its condition, like a line sold without the offer, sell
+  // at the regular price with her profit (owner, 7 December 2026; storefront/freeOffers.ts); the free pieces are predicted
+  // until the quote.
   const lines = sales.cart.map((i) => {
-    const p = catalog.products.find((product) => product.id === i.product_id);
-    return { i, p, preview: p ? purchasePreview(p, i.qty, String(i.profit)) : undefined };
+    const p = index.get(i.product_id);
+    return { i, p, preview: p ? linePreview(p, i.qty, String(i.profit), i.offer === false) : undefined };
   });
   const estimate = lines.reduce((a, { preview }) => a + (preview?.total ?? 0), 0);
-  const profit = lines.reduce((a, { i }) => a + i.profit * i.qty, 0);
+  const profit = lines.reduce((a, { i, preview }) => a + (preview?.profit ?? i.profit) * i.qty, 0);
   const stale = lines.filter((l) => !l.p).length;
   const needsReview = lines.some(({ p, preview }) => p && !preview?.line);
+  // What the customer saves on the offers, estimated from the catalogue until the server quotes it.
+  const saving = cartSavings(sales.cart, catalog);
+  // Each change by her hand: the host asks about a gift the line has just reached (GiftAsk.tsx).
+  const change = (item: Item) => {
+    const before = sales.cart.find((line) => line.product_id === item.product_id);
+    setTouched(true);
+    sales.upsert(item);
+    onLine?.(before, item);
+  };
   const total = stale || needsReview ? "—" : formatMoney(estimate);
   const longAmount = total.length > 20;
   const stack = compactWidth || longAmount;
@@ -115,12 +142,12 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   }
   function restore() {
     if (!undo) return;
-    const product = catalog.products.find((p) => p.id === undo.product_id);
+    const product = productIndex(catalog).get(undo.product_id);
     const valid = product && purchasePreview(product, undo.qty, String(undo.profit)).line;
     if (valid && !sales.cart.some((item) => item.product_id === undo.product_id)) {
-      // The animated bag receives it back with the real count.
+      // The animated bag receives it back with the real count (and her choice about the offer).
       bagHints.emit({ type: "undo", at: Date.now() });
-      sales.upsert(valid);
+      sales.upsert(keepOfferChoice(undo, valid));
     }
     else setUndoError("تعذّر استرجاع البند. راجعي توفر المنتج وحدود الكمية والربح في الكتالوج.");
     setUndo(null);
@@ -139,12 +166,12 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         <Animated.View key={i.product_id} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}
           exiting={FadeOutRight.duration(220).reduceMotion(ReduceMotion.System)}>
           <Card style={{ padding: space.md, gap: space.sm }}>
-{p&&<PointCampaign product={p} qty={i.qty} compact/>}
+{p && !liveOffer(p) && !productFree(p) && <PointCampaign product={p} qty={i.qty} compact />}
           <View style={{ flexDirection: "row-reverse", gap: space.md }}>
             <View style={{ width: touch }}>{p && (coverOf(p) ? <Photo uri={coverOf(p)} label={p.name} height={touch} /> : <View accessible accessibilityLabel="صورة المنتج غير متاحة" style={{ height: touch, borderRadius: corners.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>)}</View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Txt style={{ fontFamily: "ArabicBold" }}>{p?.name || "منتج خارج الكتالوج"}</Txt>
-              {p && <Txt tone="soft" kind="small">سعر القطعة {formatMoney(p.price)}</Txt>}
+              {p && <CartUnit product={p} unit={preview?.free?.bundle ? preview.unit : undefined} removed={i.offer === false} />}
             </View>
             {/* A small icon (with undo) instead of a full-width red button under every product. */}
             <DeleteButton label={`إزالة ${p?.name || "المنتج"} من السلة`} remove={() => remove(i)} />
@@ -152,16 +179,19 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
           {p && (
             <>
               <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm, justifyContent: "space-between", alignItems: "center" }}>
-                <Stepper label={p.name} value={i.qty} min={1} max={p.max_order_qty ?? 10000} onChange={(q) => sales.upsert({ ...i, qty: q })} />
+                <Stepper label={p.name} value={i.qty} min={1} max={offerQty(p).max} onChange={(q) => change({ ...i, qty: q })} />
                 <View style={{ alignItems: "flex-start" }}><ValuePulse value={preview?.total ?? "—"}><Txt kind="heading" tone="brand">{preview?.total == null ? "—" : formatMoney(preview.total)}</Txt></ValuePulse></View>
               </View>
               {!!preview?.problem && <Txt kind="small" tone="warning" accessibilityLiveRegion="polite">{preview.problem}</Txt>}
+              {preview?.free && <FreeOfferBlock free={preview.free} arrive={touched} testID={`cart-free-${i.product_id}`}
+                toggle={(off) => change(off ? removeOffer(i) : restoreOffer(i))} />}
                 <Pressable accessibilityRole="button" accessibilityLabel={`تعديل ربحك للقطعة، الحالي ${hideAmounts ? "مخفي" : formatMoney(i.profit)}`}
                   onPress={() => setEditing(i.product_id)} style={({ pressed }) => ({ flexDirection: "row-reverse", flexWrap: "wrap",
                     backgroundColor: color.surfaceAlt, borderRadius: corners.sm, paddingHorizontal: space.md,
-                    alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: touch, opacity: pressed ? 0.7 : 1 })}>
+                    alignItems: "center", alignContent: "center", justifyContent: "space-between", gap: space.sm, minHeight: touch, opacity: pressed ? 0.7 : 1 })}>
                   {({ pressed }) => <>
-                  <Txt kind="small" tone="soft">ربحك للقطعة <Txt kind="small" tone="success">{hide(i.profit)}</Txt></Txt>
+                  {/* The paid pieces of a bundle are a normal sale with her profit (owner, 7 December 2026). */}
+                  <Txt kind="small" tone="soft" testID={`cart-profit-${i.product_id}`}>ربحك للقطعة <Txt kind="small" tone="success">{hide(i.profit)}</Txt></Txt>
                   <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.xs }}><MotionIcon icon={Pencil} size={16} color={color.brand} pressed={pressed} /><Txt kind="small" tone="brand">تعديل</Txt></View>
                   </>}
                 </Pressable>
@@ -171,9 +201,12 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
           </Card>
         </Animated.View>
       ))}
+      {/* Basket gifts (phase 6): the tiers before any quote; the progress comes with the review's quote. */}
+      <CartBasketTiers tiers={basketTiers} hideAmounts={hideAmounts} />
       <Card>
         <Row label="قيمة المنتجات (تقدير)" value={total} />
         <Row label="ربحك المتوقع" value={needsReview || stale ? "—" : hide(profit)} tone="success" />
+        {!stale && !needsReview && <OfferSavings amount={saving} label="توفير الزبونة بالعروض (تقدير)" testID="cart-savings" />}
         <Txt kind="caption" tone="faint">أجرة التوصيل أو الشحن والإجمالي النهائي يحسبهما النظام في خطوة المراجعة.</Txt>
         {!!sales.area && stock.check?.covered && <Txt kind="caption" tone="faint" testID="stock-area-note">التوفر محسوب لمستودع كابتن {catalog.areas.find((a) => a.id === sales.area)?.name || "المنطقة المختارة"}.</Txt>}
         <Button icon={Plus} variant="secondary" title="إضافة منتج آخر" onPress={browse} />
@@ -197,23 +230,83 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   );
 }
 
+/** A cart line's piece price: on an offer, the offer's price with the regular price struck and the discount. A bundle at
+ *  its condition shows the paid piece's regular price with her profit (`unit`) with its tag; a line sold without the
+ *  offer, its regular price. */
+function CartUnit({ product, unit, removed }: { product: Product; unit?: number; removed?: boolean }) {
+  const color = usePalette();
+  const theme = useUITheme();
+  const deal = liveOffer(product);
+  const free = productFree(product);
+  const freeTag = free && !removed ? <FreeOfferTag offer={free} size="small" icon={<Gift size={11} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />} /> : null;
+  if (unit != null) {
+    return (
+      <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+        <Txt tone="soft" kind="small">سعر القطعة بالعرض {formatMoney(unit)}</Txt>
+        {freeTag}
+      </View>
+    );
+  }
+  if (!deal || removed) {
+    const regular = removed ? deal?.regular ?? product.price : product.price;
+    return <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+      <Txt tone="soft" kind="small">سعر القطعة {formatMoney(regular)}</Txt>{freeTag}
+    </View>;
+  }
+  return (
+    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+      <OfferPrice size="compact" label="سعر القطعة" color={color.brand} amount={formatMoney(product.price)} drawKey={`${product.id}:${deal.offer.id}`}
+        regular={deal.regular == null ? undefined : formatAmount(deal.regular)} />
+      <DiscountTag offer={deal.offer} size="small" />
+      {freeTag}
+    </View>
+  );
+}
+
+/** A quoted line: name × quantity and its amount (emphasised when a new quote changes it); on an offer, the offer's tag
+ *  and the unit price with the regular unit price struck (the server's own figures). */
+function QuoteLine({ line }: { line: { product_id?: string; name: string; qty: number; unit_price: number; offer?: unknown } }) {
+  const color = usePalette();
+  const offer = readLineOffer(line.offer);
+  // A free-piece offer's line (phase 5): the paid pieces of a bundle (a normal sale with her profit, owner 7 December 2026)
+  // or the product that brings a gift; the free pieces themselves follow the sold lines (QuoteFreeLines).
+  const free = readFreeLineOffer(line.offer);
+  const regular = (offer ?? free)?.regular_unit_price;
+  return (
+    <View style={{ gap: 2 }} testID={offer ? "quote-offer-line" : free ? `quote-${free.role}-line` : undefined}>
+      <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: space.md }}>
+        <Txt style={{ flexShrink: 1 }}>{`${line.name} × ${line.qty}`}</Txt>
+        {/* The amount keeps its width; a long name wraps instead. */}
+        <OfferPrice size="compact" color={color.ink} amount={formatMoney(line.unit_price * line.qty)} emphasize style={{ flexShrink: 0 }} />
+      </View>
+      {(offer || free) && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+        {offer ? <OfferLineTag offer={offer} /> : free && <FreeLineTag offer={free} />}
+        <OfferPrice size="compact" label="للقطعة" color={color.brand} amount={formatAmount(line.unit_price)}
+          regular={regular != null && regular > line.unit_price ? formatAmount(regular) : undefined} />
+      </View>}
+      {free?.role === "paid" && <Txt kind="caption" tone="soft">القطع المدفوعة بيع عادي بربحك، والمجانية بلا ربح.</Txt>}
+    </View>
+  );
+}
+
 function ProfitEdit({ item, product, remembered, onSave, close, hidden }: {
   item: Item; product: Product; remembered?: number; onSave: (i: Item) => void; close: () => void; hidden: boolean;
 }) {
   const [value, setValue] = useState(String(item.profit));
-  const { line, problem, total } = purchasePreview(product, item.qty, value);
+  const { line, problem, total, free } = linePreview(product, item.qty, value, item.offer === false);
   return (
     <Sheet title="تعديل ربحك" onClose={() => { Keyboard.dismiss(); close(); }} footer={
       <View style={{ gap: space.sm }}>
         <Button title="حفظ التعديل في السلة" disabled={!line} onPress={() => {
           if (!line) return;
-          onSave(line); Keyboard.dismiss(); close();
+          onSave(keepOfferChoice(item, line)); Keyboard.dismiss(); close();
         }} />
         <Button variant="ghost" title="إلغاء التعديل" onPress={() => { Keyboard.dismiss(); close(); }} />
       </View>
     }>
       <Txt kind="heading">{product.name}</Txt>
       <Txt kind="small" tone="soft">تعدّلين ربح هذا البند في سلّتك قبل إرسال الطلب.</Txt>
+      {free?.bundle && <Banner tone="info" message={`في عرض «${free.offer.title}» تُباع القطع المدفوعة بسعرها العادي مع ربحك هذا، والقطع المجانية بلا ربح.`} />}
       <ProfitInput product={product} value={value} onChange={setValue} amount={line?.profit} problem={problem}
         remembered={remembered} hideAmounts={hidden} autoFocus />
       <Row label="إجمالي الزبون لهذا البند" value={total == null ? "—" : formatMoney(total)} />
@@ -281,6 +374,11 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const c = sales.customer;
   const insets = useSafeAreaInsets();
   const kitHaptic = useKitHaptics();
+  // ---- Keyboard ------------------------------------------------------------------------------------------------
+  // The customer and place steps type into fields with «التالي» right under them. The page makes its own room for the
+  // keyboard (edge-to-edge Android and iOS keep its full height: useKeyboardReveal) and keeps the field and that button
+  // above it. Called before the early returns below, which have no fields and do not use it.
+  const { frame: keyboardFrame, scroll: keyboardList, action: keyboardAction, inset: keyboardInset, reveal, onScroll: keyboardScrolled, settle: keyboardSettle } = useKeyboardReveal(useReduceMotion());
   // Offered in the place picker, never chosen for her (owner, 3 December 2026): this customer's area, then her recent ones
   // (four, so the row stays full when the customer's area is also a recent one; the picker shows four at most).
   const placeIdeas = useMemo<PlaceSuggestion[]>(() => {
@@ -357,6 +455,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const set = (k: keyof typeof c, v: string) => { setFieldError(""); sales.editCustomer({ ...c, [k]: v }); };
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const q = sales.quote;
+  // The live basket gift tiers (phase 6): their pictures for the gift line and the bar (a quote sends none).
+  const tiers = useMemo(() => readBasketTiers(wallet ? context?.basket_offers ?? catalog.basket_offers : catalog.basket_offers),
+    [wallet, context?.basket_offers, catalog.basket_offers]);
   const shipped = q?.fulfillment === "shipping";
   const stages: Stage[] = choices ? ["customer", "place", "payment", "review"] : ["customer", "place", "review"];
   const stageTitles: Record<Stage, string> = { customer: "الزبون", place: shipping ? "الشحن" : choices ? "التوصيل" : "العنوان", payment: "الدفع", review: "المراجعة" };
@@ -367,6 +468,10 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const door = choices && !shipping && choice.mode === "door";
   function review() {
     void run(async () => { await sales.review(catalog, sendOptions); setStage("review"); });
+  }
+  /** Picks the basket gift (null removes it) and prices the order again: the gift adds nothing to its totals. */
+  function pickGift(gift: string | null) {
+    void run(async () => { await sales.pickBasketGift(gift, catalog, sendOptions); });
   }
   function next() {
     setFieldError("");
@@ -461,16 +566,27 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       {backToOrders && <Button title="العودة إلى طلباتي" variant="ghost" onPress={backToOrders} />}
     </ScrollView>;
   }
-  return (
-    // The web: the steps' fields (the customer's phone, the address, the note) and the step's action stay above the
-    // on-screen keyboard (KeyboardRoom); the phones keep a plain frame, as before.
-    <KeyboardRoom reveal style={{ flex: 1 }}>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
+  // The foot is padded by the part of the page the keyboard covers, so the list ends on the keyboard and everything in
+  // it, «التالي» included, can be scrolled above it. The padding sits inside this frame, whose outer box (what the
+  // keyboard is measured against) never changes. The web has no keyboard events: KeyboardRoom measures the browser's
+  // on-screen keyboard (visualViewport) instead and keeps the field and the step's action above it (reveal).
+  const checkoutFrame = (children: React.ReactNode) => Platform.OS === "web"
+    ? <KeyboardRoom reveal style={{ flex: 1 }}>{children}</KeyboardRoom>
+    : <View ref={keyboardFrame} collapsable={false} style={{ flex: 1, paddingBottom: keyboardInset }}>{children}</View>;
+  return checkoutFrame(<>
+    <ScrollView ref={keyboardList} style={{ flex: 1 }} contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled"
+      scrollEventThrottle={32} onScroll={keyboardScrolled} onScrollEndDrag={keyboardScrolled} onMomentumScrollEnd={keyboardScrolled}
+      onLayout={(event) => keyboardSettle(event.nativeEvent.layout.height)}>
+      {/* The kit Fields ask to be revealed on focus and when an error arrives: this page answers with the field and the
+          step's primary action (wrapped below in keyboardAction) kept above the keyboard. On the web KeyboardRoom does
+          that (checkoutFrame) and useKeyboardReveal's own answer stands aside. */}
+      <KeyboardFocus.Provider value={reveal}>
       <StepTrack steps={steps} current={stepIndex} onStep={sales.pending ? undefined : (index) => {
         if (index >= stepIndex) return;
         setFieldError(""); if (stage === "review") sales.setQuote(null); setStage(stages[index]);
       }} />
-      {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error} />}
+      {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error}
+        action={stage === "review" && !wallet && !sales.pending && !!q && !fieldError && priceMoved(error) ? { title: "مراجعة السعر الجديد", onPress: () => void run(async () => { await sales.review(catalog, sendOptions); }) } : undefined} />}
       {stage === "review" && !wallet && !recovering && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, sendOptions); })} />}
       {stage === "customer" && (
         <Card style={{ gap: space.md }}>
@@ -501,7 +617,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           {selectedCustomer && <Txt kind="small" tone="brand">رقم الزبون المختار {isolateLtr(formatPhone(c.phone))}</Txt>}
           <Field error={fieldError && c.name.trim().length < 2 ? "اكتبي اسم الزبون" : undefined} label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
           <Field error={fieldError && localPhone(c.phone).length !== 10 ? "راجعي رقم الموبايل" : undefined} label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
-          <Button title="التالي" disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
+          <View ref={keyboardAction} collapsable={false}>
+            <Button title="التالي" disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
+          </View>
         </Card>
       )}
       {stage === "place" && (
@@ -517,7 +635,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           <Field label={shipping ? "ملاحظة للطلب (اختياري)" : "ملاحظة للكابتن (اختياري)"} multiline maxLength={1000} value={c.note} onChangeText={(v) => set("note", v)} />
           {estimate && <OffersCard offers={context?.offers} items={estimate.items} applied={estimate.applied} hidden={hideAmounts} />}
           {estimate?.short && <Banner tone="danger" message={balanceShort} />}
-          <Button title={choices ? "التالي: طريقة الدفع" : shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} disabled={!!estimate?.short || (options === undefined || optionsFor !== (sales.area || "")) && !wallet} onPress={next} />
+          <View ref={keyboardAction} collapsable={false}>
+            <Button title={choices ? "التالي: طريقة الدفع" : shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} disabled={!!estimate?.short || (options === undefined || optionsFor !== (sales.area || "")) && !wallet} onPress={next} />
+          </View>
           <Button variant="ghost" title="رجوع" onPress={() => setStage("customer")} />
         </Card>
       )}
@@ -540,7 +660,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 <Banner tone="info" message={balanceNotice} />
                 <Txt>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
                 <Txt tone="soft">{c.address}</Txt>
-                {sales.balanceQuote.items.map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
+                {soldLines(sales.balanceQuote.items).map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
+                <QuoteFreeLines lines={sales.balanceQuote.items} arrive tiers={tiers} testID="balance-free-lines" />
                 <Row label="قيمة المنتجات (بسعر الكلفة)" value={hide(sales.balanceQuote.items_total)} />
                 <Row label="أجرة التوصيل" value={hide(sales.balanceQuote.delivery_fee)} />
                 {(sales.balanceQuote.offers_applied ?? []).filter((a) => Number(a.discount) > 0).map((a, n) => <Row key={n}
@@ -550,6 +671,10 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 <Row label="رصيدك المتاح" value={hide(sales.balanceQuote.available)} />
                 <Row label="المتبقي بعد الطلب" value={hide(sales.balanceQuote.remaining)} />
                 {sales.balanceQuote.remaining < 0 && <Banner tone="danger" message={balanceShort} />}
+                {/* Basket gifts, just before she confirms (owner, 7 December 2026): what still reaches a gift, or the
+                    suggestion once the basket reaches one. */}
+                <QuoteBasket basket={sales.balanceQuote.basket} tiers={tiers} arrive hideAmounts={hideAmounts} testID="balance-basket" />
+                <QuoteBasketGift basket={sales.balanceQuote.basket} busy={busy} testID="balance-basket-gift" onPick={pickGift} />
               </>
             )
           ) : sales.estimate && !q ? (
@@ -558,7 +683,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
               <Banner tone="warning" message={`لا يوجد اتصال بالنظام. الأسعار تقديرية من النسخة المحفوظة على ${Platform.OS === "web" ? "هذا الجهاز" : "الهاتف"}، ويتحقق منها النظام عند الإرسال؛ إن تغيّرت نطلب موافقتك قبل الإرسال.`} />
               <Txt>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
               <Txt tone="soft">{[sales.estimate.place, shipping ? shippingLine(options) : c.address].filter(Boolean).join(" · ")}</Txt>
-              {sales.estimate.lines.map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
+              {soldLines(sales.estimate.lines).map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
+              <QuoteFreeLines lines={sales.estimate.lines} testID="estimate-free-lines" />
               <Row label="قيمة المنتجات" value={hide(sales.estimate.items_total)} />
               <Row label={shipping ? "أجرة الشحن" : "أجرة التوصيل"} value={sales.estimate.delivery_fee == null ? "تُحسب عند الإرسال" : hide(sales.estimate.delivery_fee)} />
               {door && <Row label="منها توصيل لباب المنزل" value={options ? hide(options.door_fee) : "—"} tone="soft" />}
@@ -579,8 +705,11 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                   : "يستلم الزبون الطلب من فرع شركة الشحن ويدفع المبلغ نقداً للشركة، ومعه رسوم التحصيل."}</Txt>}
                 {q.payment_method && <PaymentTags payment={{ delivery_mode: q.delivery_mode ?? "street", door_fee: q.door_fee ?? 0, method: q.payment_method,
                   status: q.payment_method === "shamcash_prepaid" ? "awaiting" : "due" }} />}
-                {q.items.map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={formatMoney(i.unit_price * i.qty)} />)}
+                {!!sales.offerNotice && <Banner tone="warning" message={sales.offerNotice} />}
+                {soldLines(q.items).map((i, n) => <QuoteLine key={i.product_id ?? n} line={i} />)}
+                <QuoteFreeLines lines={q.items} arrive tiers={tiers} testID="quote-free-lines" />
                 <Row label="قيمة المنتجات" value={formatMoney(q.items_total)} />
+                <OfferSavings amount={offerSavings(q.items.map((i) => ({ qty: i.qty, unit_price: i.unit_price, offer: readLineOffer(i.offer) })))} testID="quote-savings" />
                 {q.delivery_mode === "door" && q.area_fee != null ? <>
                   <Row label="أجرة المنطقة" value={formatMoney(q.area_fee)} />
                   <Row label="توصيل لباب المنزل" value={plusMoney(q.door_fee ?? 0)} />
@@ -589,9 +718,14 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 {q.payment_method && <Row label="طريقة الدفع" value={methodLabel(q.payment_method, shipped)} />}
                 <Row label="ربحك المتوقع" value={hide(q.items.reduce((a, i) => a + i.profit * i.qty, 0))} tone="success" />
                 <Row label={totalLabel(q.payment_method, shipped)} value={formatMoney(q.total)} strong tone="brand" />
+                {/* Basket gifts, just before she confirms (owner, 7 December 2026): what still reaches a gift, or the
+                    suggestion once the basket reaches one. */}
+                <QuoteBasket basket={q.basket} tiers={tiers} arrive testID="quote-basket" />
+                <QuoteBasketGift basket={q.basket} busy={busy} onPick={pickGift} />
               </>
             )
           )}
+          {!!sales.giftNotice && !sales.pending && <Banner tone="warning" message={sales.giftNotice} />}
           {duplicate && <Card tone="gold">
             <Txt kind="heading">للزبون طلب سابق اليوم</Txt>
             <Txt>طلب {duplicate.order_no}</Txt>
@@ -612,7 +746,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           {!recovering && <Button variant="ghost" title="تعديل البيانات" disabled={phase === "sending"} onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
         </Card>
       )}
+      </KeyboardFocus.Provider>
     </ScrollView>
-    </KeyboardRoom>
-  );
+  </>);
 }

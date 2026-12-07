@@ -9,7 +9,7 @@ import { font, space } from "../../design/tokens";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { watchScreenReader } from "../../design/screenReader";
 import { useFeedback } from "../../design/Feedback";
-import { formatDate, formatMoney, formatPhone, isolateLtr, unbroken } from "../../design/format";
+import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr, unbroken } from "../../design/format";
 import { orderProfit, orderStatusLabel, type Order, type OrderEvent } from "../model";
 import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
@@ -32,9 +32,10 @@ import { totalLabel } from "../storefront/checkoutOptions";
 import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
 import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches, RefreshNote, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
 import { WebRefreshButton } from "../storefront/WebRefresh";
-import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, rememberSearch, toolbarScroll, topArea, type OrderPreset, type ToolbarScroll } from "../storefront/orderToolbar";
+import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, rememberSearch, toolbarFlags, toolbarScroll, topArea, type OrderPreset, type ToolbarFlags, type ToolbarScroll } from "../storefront/orderToolbar";
 import { vault } from "../vault";
-import { DuplicateMark, duplicateNumbers, duplicateSpoken, isTrustedCustomer, RefreshControl, TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
+import { DuplicateMark, FreeLineTag, OfferLineTag, OfferPrice, RefreshControl, SkeletonBlock, duplicateNumbers, duplicateSpoken, freeLineNote, isTrustedCustomer, readFreeLineOffer, readLineOffer,
+  TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
 
 const groups = [
   { key: "all", title: "الكل", matches: () => true },
@@ -121,6 +122,10 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   );
 }
 
+// Where every orders screen starts: the toolbar in place and no hairline. One object for the state and the ref beside it,
+// so the first scroll event that changes nothing is recognised as nothing.
+const initialFlags: ToolbarFlags = { view: 0, tucked: false, raised: false };
+
 export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt, shipping, owner }: {
   orders: Order[];
   /** Her shipping orders by order id; an order found here is marked and shows its shipping block. */
@@ -166,7 +171,6 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const chips = useMemo(() => activeOrderFilters(filters, regions), [filters, regions]);
   // Removing a filter answers with the selection tick (when «الاهتزاز عند التفاعل» is on), like choosing an option.
   const tick = useFeedback();
-  // The list has slid under the fixed toolbar: a hairline marks the edge (a re-render only when it crosses 4 points).
   // What the sheet's button will show: the draft over the same search and status (none while the dates are invalid).
   const draftCount = useMemo(() => {
     if (!draft) return undefined;
@@ -253,7 +257,12 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const view = `${query.trim()}|${group}|${JSON.stringify(filters)}`;
   const [views, setViews] = useState({ view, count: 0 });
   if (views.view !== view) setViews({ view, count: views.count + 1 });
-  const [scrollState, setScrollState] = useState({ view: 0, tucked: false, raised: false });
+  // The list has slid under the fixed toolbar: a hairline marks the edge (a re-render only when it crosses 4 points).
+  // `shownFlags` remembers what was last asked of React: the list reports its offset every 32ms, and a scroll event that
+  // changes nothing on screen (nearly all of them) then renders nothing, where a fresh object every time re-rendered the
+  // whole screen and every visible card about 30 times a second (toolbarFlags).
+  const [scrollState, setScrollState] = useState<ToolbarFlags>(initialFlags);
+  const shownFlags = useRef<ToolbarFlags>(initialFlags);
   const ownView = scrollState.view === views.count;
   const tucked = ownView && scrollState.tucked, raised = ownView && scrollState.raised;
   const scrolledView = useRef(0);
@@ -271,7 +280,8 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
     if (scrolledView.current !== views.count) { scrolledView.current = views.count; scrolled.current = { hidden: false, anchor: y, last: y, dir: 0 }; return; }
     const next = toolbarScroll(scrolled.current, y, bar);
     scrolled.current = next;
-    setScrollState({ view: views.count, tucked: next.hidden, raised: y > 4 });
+    const shown = toolbarFlags(shownFlags.current, views.count, next, y);
+    if (shown !== shownFlags.current) { shownFlags.current = shown; setScrollState(shown); }
   }
   // The end of a pull to refresh she started: «تم التحديث» floats under the rail (iOS also shows «آخر تحديث» in the pull).
   const [pulled, setPulled] = useState(false);
@@ -426,6 +436,26 @@ const useOrderStyles = themedStyles((color, corners) => StyleSheet.create({
   line: { borderBottomWidth: 1, borderColor: color.line, paddingBottom: space.sm, gap: space.xs },
 }));
 
+/** Two stages shaped like the real rows (a dot in the rail, a label and a date), so the card keeps its height and
+ *  layout while the stages load, instead of a lone «جارٍ التحميل…» line that the rows then push down. */
+function TimelineSkeleton() {
+  return (
+    <View accessible accessibilityLabel="جارٍ تحميل مراحل الطلب" accessibilityState={{ busy: true }} style={{ gap: space.md }}>
+      {[0, 1].map((row) => (
+        <View key={row} style={{ flexDirection: "row-reverse", gap: space.md, alignItems: "flex-start" }}>
+          <View style={{ alignItems: "center", width: 14, paddingTop: 8 }}>
+            <SkeletonBlock width={10} height={10} radius={5} />
+          </View>
+          <View style={{ flex: 1, gap: space.xs, alignItems: "flex-end" }}>
+            <SkeletonBlock width="48%" height={14} />
+            <SkeletonBlock width="30%" height={11} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function Timeline({ order, shipping }: { order: Order; shipping?: ShippingOrder }) {
   const color = usePalette();
   const [events, setEvents] = useState<OrderEvent[] | null>(null);
@@ -444,7 +474,7 @@ function Timeline({ order, shipping }: { order: Order; shipping?: ShippingOrder 
       <Txt kind="heading">مراحل الطلب</Txt>
       {failed && <Banner tone="warning" message={events ? "تعذّر تحديث المراحل. تظهر آخر نسخة محمّلة." : "تعذّر تحميل مراحل الطلب."}
         action={{ title: "إعادة تحميل المراحل", onPress: () => { setFailed(false); setRetry((attempt) => attempt + 1); } }} />}
-      {!events && !failed && <Txt tone="faint" kind="small">جارٍ التحميل…</Txt>}
+      {!events && !failed && <TimelineSkeleton />}
       {events?.length === 0 && <Txt tone="soft" kind="small">لا توجد مراحل مسجلة لهذا الطلب حتى الآن.</Txt>}
       {(expanded ? events : events?.slice(-2))?.map((e, index) => {
         const n = expanded ? index : Math.max(0, (events?.length ?? 0) - 2) + index;
@@ -530,15 +560,25 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
       <OrderRevisionsView order={o} hideAmounts={hideAmounts} shipping={!!shipping} />
       <Card>
         <Txt kind="heading">البنود</Txt>
-        {o.items.map((i, n) => (
-          <View key={n} style={orderStyles.line}>
-            <Row label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} strong />
-            <Row label="سعر القطعة للزبون" value={hide(i.unit_price)} tone="soft" />
-            <Row label="ربح القطعة المسجّل" value={hide(i.profit)} tone="soft" />
+        {o.items.map((i, n) => {
+          // A free piece (phase 5): its value 0, the «هدية» tag, what brought it, and no price or profit rows.
+          const free = readFreeLineOffer(i.offer);
+          const gift = free?.role === "free";
+          return (
+          <View key={n} style={orderStyles.line} testID={gift ? "order-free-line" : undefined}>
+            <Row label={`${i.name} × ${i.qty}`} value={hide(gift ? 0 : i.unit_price * i.qty)} strong tone={gift ? "brand" : undefined} />
+            {gift && free ? <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+              <FreeLineTag offer={free} />
+              <Txt kind="caption" tone="soft">{freeLineNote(free, o.items.find((x) => x.product_id === free.for_product && readFreeLineOffer(x.offer)?.role !== "free")?.name)}</Txt>
+            </View> : <OfferLineRow offer={i.offer} unit={i.unit_price} hidden={hideAmounts} />}
+            {!readLineOffer(i.offer) && !free && <Row label="سعر القطعة للزبون" value={hide(i.unit_price)} tone="soft" />}
+            {!gift && <Row label="ربح القطعة المسجّل" value={hide(i.profit)} tone="soft" />}
+            {free?.role === "paid" && <Txt kind="caption" tone="soft">قطع عرض {free.title} المدفوعة: بيع عادي بربحك ونقاطها.</Txt>}
             {Number(i.returned_qty ?? 0) > 0 && <Row label="عاد منه" value={`${i.returned_qty} من ${i.qty} · ${hide(i.unit_price * Number(i.returned_qty))}`} tone="danger" />}
             {o.status === "delivered" && i.points_per_unit != null && <Row label="نقاط هذا البند" value={String(i.points_per_unit * (i.qty - Number(i.returned_qty ?? 0)))} tone="success" />}
           </View>
-        ))}
+          );
+        })}
         {o.items_total != null && <Row label="قيمة المنتجات" value={hide(o.items_total)} /> }
         {!!back?.value && <Row label="قيمة القطع المعادة للزبون" value={hideAmounts ? "••••" : minus(formatMoney(back.value))} tone="danger" />}
         {!!back?.value && o.items_total != null && <Row label="صافي المنتجات بعد المرتجع" value={hide(o.items_total - back.value)} />}
@@ -563,5 +603,24 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
       </Card>}
       <Button variant="ghost" title="تحديث الحالة" loading={busy} onPress={onRefresh} />
     </ScrollView>
+  );
+}
+
+/** An order line sold on a time-limited discount: the offer's tag by its title, and the customer's unit price with the
+ *  regular one struck (as sold; null on a line without an offer, and on an older server). */
+function OfferLineRow({ offer: raw, unit, hidden }: { offer: unknown; unit: number; hidden: boolean }) {
+  const color = usePalette();
+  const offer = readLineOffer(raw);
+  // The paid pieces of a bundle, or the product that brings a gift (phase 5).
+  const free = offer ? undefined : readFreeLineOffer(raw);
+  if (!offer && !free) return null;
+  const base = (offer ?? free)?.regular_unit_price;
+  const regular = base != null && base > unit ? formatAmount(base) : undefined;
+  return (
+    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.xs }} testID={offer ? "order-offer-line" : `order-${free?.role}-line`}>
+      {offer ? <OfferLineTag offer={offer} /> : free && <FreeLineTag offer={free} />}
+      {hidden ? <Txt kind="small" tone="soft">سعر القطعة ••••</Txt>
+        : <OfferPrice size="compact" label="سعر القطعة للزبون" color={color.inkSoft} amount={formatMoney(unit)} regular={regular} />}
+    </View>
   );
 }

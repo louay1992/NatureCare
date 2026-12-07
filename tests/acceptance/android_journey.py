@@ -275,6 +275,41 @@ def focused_above_ime(field_label):
     return {"field": field_label, "top": top, "bottom": bottom, "keyboard_top": keyboard_top}
 
 
+def product_room_above_ime(field_label, action):
+    """The product page (edge-to-edge, so the window keeps its height): with the keyboard open, the field being typed in
+    and the page's action button both end above the keyboard's visible top."""
+    end = time.time() + 5
+    while not keyboard_shown() and time.time() < end:
+        time.sleep(0.2)
+    # The page pads itself at keyboardDidShow, then scrolls the field into view: let both settle.
+    time.sleep(0.8)
+    field = focused_above_ime(field_label)
+    button = find(action, exact=True)
+    l, top, r, bottom = map(int, re.findall(r"\d+", button.get("bounds")))
+    keyboard_top = field["keyboard_top"]
+    assert top >= 0 and bottom > top and bottom <= keyboard_top, (action, top, bottom, keyboard_top)
+    return {"field_bottom": field["bottom"], "action_bottom": bottom, "keyboard_top": keyboard_top}
+
+
+def checkout_room_above_ime(field_label, action, exact=True):
+    """Checkout (edge-to-edge, so the window keeps its height): with the keyboard still open, the field being typed in and
+    the step's primary action under it both end above the keyboard's visible top, without any swipe from the journey.
+    One dump for the action, so a button only reachable by scrolling (the bug: it could not be) fails here."""
+    end = time.time() + 5
+    while not keyboard_shown() and time.time() < end:
+        time.sleep(0.2)
+    # The page pads itself at keyboardDidShow, then scrolls the field and the action into view: let both settle.
+    time.sleep(0.8)
+    field = focused_above_ime(field_label)
+    keyboard_top = field["keyboard_top"]
+    button = next((n for n in nodes(dump()) if (action in (n.get("content-desc"), n.get("text")) if exact else action in label(n))
+                   and on_screen(n)), None)
+    assert button is not None, ("the checkout action is not on screen with the keyboard open", action)
+    l, top, r, bottom = map(int, re.findall(r"\d+", button.get("bounds")))
+    assert top >= 0 and bottom > top and bottom + 4 <= keyboard_top, (action, top, bottom, keyboard_top)
+    return {"field_bottom": field["bottom"], "action_bottom": bottom, "keyboard_top": keyboard_top}
+
+
 def scroll_above_ime(text, keyboard_top):
     for _ in range(8):
         root = dump()
@@ -509,8 +544,17 @@ def _():
     tap("بلا ربح", exact=True)
     assert find("أضيفي إلى السلة", exact=True).get("enabled") == "true"
     sh("input swipe 95 600 95 1200 320")
+    # The step runs as it is defined, before box() further down: read the bounds inline.
+    resting = int(re.findall(r"\d+", find("أضيفي إلى السلة", exact=True).get("bounds"))[3])
     type_into("ربحك لكل قطعة (ل.س)", "10")
+    room = product_room_above_ime("ربحك لكل قطعة (ل.س)", "أضيفي إلى السلة")
+    shot("06-product-keyboard")
     hide_keyboard()
+    wait_keyboard_hidden()
+    # No empty band once the keyboard has gone: the action bar is back where it rested before it opened.
+    time.sleep(0.6)
+    returned = int(re.findall(r"\d+", find("أضيفي إلى السلة", exact=True).get("bounds"))[3])
+    assert abs(returned - resting) <= 4, ("the product action bar did not return after the keyboard closed", resting, returned)
     shot("06-product")
     scroll_to("أضيفي إلى السلة")
     tap("أضيفي إلى السلة", exact=True)
@@ -525,7 +569,9 @@ def _():
     tap("إتمام الطلب", exact=True)
     type_into("اسم الزبون", "Device Customer")
     type_into("رقم موبايل الزبون", "0944000222")
-    hide_keyboard()
+    # The keyboard stays open: the phone field and «التالي» under it sit above it, and the tap works as it is.
+    customer_room = checkout_room_above_ime("رقم موبايل الزبون", "التالي")
+    shot("07b-checkout-keyboard")
     tap("التالي", exact=True)
     # The place sheet (3 December 2026): the governorate tile, then the area; it goes down after the pin is planted.
     tap("اختاري المحافظة")
@@ -533,12 +579,13 @@ def _():
     tap("المزة", exact=True)
     wait_gone("أين يصل الطلب؟")
     type_into("العنوان التفصيلي", "Mazza street 5")
-    hide_keyboard()
-    scroll_to("مراجعة السعر وأجرة التوصيل")
+    # The same on the place step, lower on the page: no Back to close the keyboard and no scroll from the journey.
+    place_room = checkout_room_above_ime("العنوان التفصيلي", "مراجعة السعر وأجرة التوصيل", exact=False)
+    shot("07c-checkout-place-keyboard")
     tap("مراجعة السعر وأجرة التوصيل")
     find("المطلوب من الزبون", timeout=30)
     shot("08-review")
-    return {}
+    return {"product_keyboard": room, "checkout_keyboard": {"customer": customer_room, "place": place_room}}
 
 
 @step("connection drops at send: the queued order is sent once automatically after reconnecting")

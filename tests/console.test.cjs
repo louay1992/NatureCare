@@ -170,6 +170,22 @@ test('order drafts validate early, send exactly what was quoted and never trust 
  assert.match(quoteView(quote,d,'a1'),/بانتظار الإسناد/);
  d.captains=[{id:'c1',active:true,warehouse_id:'w1'}];d.warehouses=[{id:'w1'}];d.areas[0].captain_id='c1';
  assert.match(quoteView(quote,d,'a1'),/كابتن المنطقة/);
+ // The basket gift (owner, 7 December 2026): a suggestion once the basket reaches a tier, added only when picked, as one
+ // {basket_gift} item after the lines; at 0, it never changes the total.
+ assert.deepEqual(draftPayload({...base(),gift:'g1'},d).items,[{product_id:'x1',qty:2},{basket_gift:'g1'}],'the gift picked goes as one item after the lines');
+ const gifts=[{tier_id:'t1',title:'هدية 300',min_total:300,get_qty:1,product_id:'g1',name:'زيت <الأرغان>',image:null},{tier_id:'t1',title:'هدية 300',min_total:300,get_qty:1,product_id:'g2',name:'مرطب الشفاه',image:null}];
+ const below=quoteView({...quote,basket:{counted_total:200,reached:null,next:{id:'t1',title:'هدية 300',min_total:300,get_qty:1,missing:100},gifts:[],chosen:null,dropped:false}},d,'a1');
+ assert.match(below,/بقي .*100.* للحصول على هدية مجانية مميزة/);assert.ok(!below.includes('order-gift'),'nothing to pick below the first tier');
+ const offered=quoteView({...quote,basket:{counted_total:300,reached:{id:'t1',title:'هدية 300',min_total:300,get_qty:1},next:null,gifts,chosen:null,dropped:false}},d,'a1');
+ assert.match(offered,/قيمة السلة مؤهلة للحصول على هدية مجانية مميزة/);
+ assert.ok(offered.includes('data-action="order-gift" data-value="g1"')&&offered.includes('data-action="order-gift" data-value="g2"'),'each eligible gift can be picked');
+ assert.ok(offered.includes('زيت &lt;الأرغان&gt;')&&!offered.includes('data-action="order-gift" data-value=""'),'names stay text; no removal before a pick');
+ const picked=quoteView({...quote,items:[...quote.items,{name:'زيت الأرغان',qty:1,unit_price:0,offer:{kind:'basket',role:'free',title:'هدية 300'}}],basket:{counted_total:300,reached:{id:'t1'},next:null,gifts,chosen:'g1',dropped:false}},d,'a1');
+ assert.match(picked,/aria-pressed="true"[^>]*data-value="g1"|data-value="g1"[^>]*aria-pressed="true"/);
+ assert.ok(picked.includes('data-action="order-gift" data-value=""'),'a picked gift can be removed');
+ assert.match(picked,/هدية<\/b>/,'the gift line carries «هدية» and 0');
+ const dropped=quoteView({...quote,basket:{counted_total:300,reached:{id:'t1'},next:null,gifts,chosen:null,dropped:true}},d,'a1');
+ assert.match(dropped,/لم تعد الهدية المختارة ضمن هدايا هذه السلة/);
 });
 test('administrator order creation calls the matching server function with the stored request id',async()=>{
  const {ConsoleBackend}=await import('../console-data.js');

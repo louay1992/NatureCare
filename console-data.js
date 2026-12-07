@@ -72,6 +72,49 @@ export class ConsoleBackend {
     return {...blankData(),...data};
   }
   catalogue(){return this.rpc('admin_catalogue');}
+  // The «وصل حديثاً» and «الأكثر طلباً» windows (20261207010000). The server checks the ranges again and answers with
+  // what it saved; anything else is reported, never taken as saved.
+  async saveRankings(r){
+    const saved=await this.rpc('admin_save_catalogue_rankings',{p:{new_days:r.new_days,popular_days:r.popular_days,popular_count:r.popular_count}});
+    if(!saved||saved.new_days!==r.new_days||saved.popular_days!==r.popular_days||saved.popular_count!==r.popular_count)
+      throw Error('تعذّر تأكيد حفظ إعداد التصنيفات. أعد فتح الإعداد وتحقق من القيم.');
+    return saved;
+  }
+  // Time-limited discounts (20261207020000, section 12). The server checks every field with an Arabic message, derives
+  // each offer's status and usage, and answers a save or an action with the offer as it now stands.
+  async offers(){
+    const r=await this.rpc('admin_offers');
+    if(!r||!Array.isArray(r.offers))throw Error('تعذّر قراءة العروض. أعد المحاولة.');
+    return r.offers;
+  }
+  async saveOffer(id,offer){
+    const saved=await this.rpc('admin_save_offer',{p_id:id||null,p:offer});
+    if(!saved?.id||!saved.status)throw Error('تعذّر تأكيد حفظ العرض. حدّث القائمة وتحقق منه.');
+    return saved;
+  }
+  async offerAction(id,action){
+    const r=await this.rpc('admin_offer_action',{p_id:id,p_action:action});
+    if(!r?.id)throw Error('تعذّر تأكيد العملية على العرض. حدّث القائمة.');
+    return r;
+  }
+  async offerPreview(offer){
+    const r=await this.rpc('admin_offer_preview',{p:offer});
+    if(!r||!Array.isArray(r.products))throw Error('تعذّرت قراءة معاينة العرض.');
+    return r;
+  }
+  // The cost of offers and gifts over a period (admin_offer_report, 20261207080000): what the administration gave off its
+  // price and in free pieces, by kind and by offer, net of returns. p = {from?, to? (exclusive), delivered_only?}.
+  async offerReport(p){
+    const r=await this.rpc('admin_offer_report',{p});
+    if(!r||typeof r!=='object'||!r.totals||typeof r.totals!=='object'||!Array.isArray(r.kinds)||!Array.isArray(r.offers))
+      throw Error('تعذّرت قراءة تقرير تكلفة العروض. أعد المحاولة.');
+    return r;
+  }
+  // Product options (docs/product-options.ar.md) and boxes of sachets (docs/packs.ar.md).
+  productOptions(id){return this.rpc('admin_product_options',{p_product:id});}
+  saveProductOptions(id,options){return this.rpc('admin_save_product_options',{p_product:id,p:options});}
+  saveProductPack(sachet,pack){return this.rpc('admin_save_product_pack',{p_sachet:sachet,p:pack});}
+  packAction(warehouse,product,action,boxes){return this.rpc('admin_pack_action',{p_warehouse:warehouse,p_product:product,p_action:action,p_boxes:boxes});}
   attention(){return this.rpc('admin_attention');}
   // Stock holds and supply requests; null on a server without them.
   async stockAttention(){const r=await this.client.rpc('admin_stock_attention');if(r.error){if(r.error.code==='PGRST202'||r.status===404)return null;throw Error(r.error.message||'تعذر تحميل التوريد');}return r.data&&typeof r.data==='object'&&!Array.isArray(r.data)&&Array.isArray(r.data.requests)?r.data:null;}
