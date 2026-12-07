@@ -153,7 +153,7 @@ test('saving checks the offer; the preview shows the margin; actions; only the a
  const c=await shop('ofadmin');
  try{
   for(const [bad,msg] of [[{title:''},/العنوان/],[{discount_value:95},/النسبة/],[{discount_type:'amount',discount_value:100},/أقل من سعر/],
-   [{ends_at:iso(-2*day)},/النهاية/],[{product_ids:[]},/منتج/],[{kind:'basket'},/نوع/],[{max_per_order:0},/الحد/]])
+   [{ends_at:iso(-2*day)},/النهاية/],[{product_ids:[]},/منتج/],[{kind:'coupon'},/نوع/],[{max_per_order:0},/الحد/]])
    await assert.rejects(c.saveOffer(offer(bad)),msg);
   const preview=await c.call('admin','select admin_offer_preview($1::jsonb)',[JSON.stringify(offer({discount_value:70}))]);
   const row=preview.products.find(p=>p.product_id===ROSE);
