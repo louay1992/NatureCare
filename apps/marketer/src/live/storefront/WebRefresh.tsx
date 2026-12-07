@@ -26,6 +26,8 @@ type Props = {
   quiet?: boolean;
   /** On the hero's dark background. */
   dark?: boolean;
+  /** In a slim row of 40dp controls (the notification centre's filters): 40dp with a 4dp slop (IconButton `slim`). */
+  slim?: boolean;
 };
 
 /** Whether the screens show it: the browser with a fine pointer (a computer). */
@@ -45,7 +47,7 @@ export function WebRefreshBar(props: Props) {
   return <View style={styles.bar} testID="web-refresh-bar"><RefreshButton {...props} /></View>;
 }
 
-function RefreshButton({ refreshing, onRefresh, quiet, dark }: Props) {
+function RefreshButton({ refreshing, onRefresh, quiet, dark, slim }: Props) {
   const color = usePalette();
   const reduced = useReducedMotionSetting();
   const [phase, setPhase] = useState<"idle" | "turning" | "done">("idle");
@@ -89,7 +91,7 @@ function RefreshButton({ refreshing, onRefresh, quiet, dark }: Props) {
   const label = turning ? "جارٍ التحديث" : "تحديث";
   return (
     <View style={styles.row}>
-      <IconButton icon={RefreshCw} label={label} dark={dark} disabled={turning}
+      <IconButton icon={RefreshCw} label={label} dark={dark} slim={slim} disabled={turning}
         onPress={() => { if (turning) return; startedAt.current = Date.now(); setPhase("turning"); onRefresh(); }}
         visual={({ ink: shown }) => phase === "done"
           ? <Check size={20} strokeWidth={2.2} color={dark ? color.onHero : color.brand} aria-hidden />

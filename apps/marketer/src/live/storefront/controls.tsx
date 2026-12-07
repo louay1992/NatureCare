@@ -19,7 +19,7 @@ const frameTransition = LinearTransition.duration(200).easing(EASE_IN_OUT).reduc
 
 type BrandOptions = BrandIconProps extends infer P ? P extends unknown ? Omit<P, "classic" | "pressed"> : never : never;
 
-export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual, brand, ref }: {
+export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual, brand, slim, ref }: {
   icon: LucideIcon;
   label: string;
   onPress: () => void;
@@ -31,6 +31,9 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
   visual?: React.ReactNode | ((state: { pressed: boolean; ink: string }) => React.ReactNode);
   /** The icon in both styles (BrandIcon): «كلاسيكي» keeps exactly the lucide icon below; «متحرّك وتفاعلي» draws the family's. */
   brand?: BrandOptions;
+  /** 40dp with a 4dp slop all round: still a 48dp target, in a slim row of 40dp controls (the notification centre's
+   *  filters), which it must not make taller. */
+  slim?: boolean;
   /** The button itself, for a screen that hands the focus back to it (the bell, when the centre it opened closes). */
   ref?: React.Ref<React.ComponentRef<typeof Pressable>>;
 }) {
@@ -45,8 +48,10 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
       onPress={onPress}
+      hitSlop={slim ? 4 : undefined}
       style={({ pressed }) => [
         styles.icon,
+        slim && styles.iconSlim,
         dark ? styles.iconDark : selected ? styles.iconSelected : styles.iconLight,
         (pressed || disabled) && styles.dimmed,
       ]}
@@ -350,6 +355,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   // change under «اعتماد» (owner's screenshots, 2 December 2026).
   grow: { flexGrow: 1, flexShrink: 1 },
   icon: { width: touch, height: touch, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
+  iconSlim: { width: touch - 8, height: touch - 8 },
   iconLight: { backgroundColor: color.surface },
   iconSelected: { backgroundColor: color.brandSoft },
   iconDark: { backgroundColor: "rgba(255,255,255,0.14)" },
