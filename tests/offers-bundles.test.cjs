@@ -92,10 +92,6 @@ test('an edit carries the free pieces with it and never leaves an offer half app
   await edit([{product_id:ROSE,qty:6},{product_id:OIL,qty:1}]);
   assert.deepEqual(await roses(),[[6,'paid'],[3,'free']],'six bring three');
   await assert.rejects(edit([{product_id:ROSE,qty:1},{product_id:OIL,qty:1}]),/شرط العرض/,'the paid pieces never drop below the condition');
-  const paid=(await c.raw("select id from order_items where order_id=$1 and offer->>'role'='paid'",[o]))[0].id;
-  const oil=(await c.raw('select id from order_items where order_id=$1 and product_id=$2',[o,OIL]))[0].id;
-  await assert.rejects(c.call('admin','select edit_order($1,null,$2::jsonb)',[o,JSON.stringify([{item_id:paid,product_id:ROSE,qty:6,unit_price:100},{item_id:oil,product_id:OIL,qty:1,unit_price:57}])]),
-   /المدفوعة والمجانية معاً/,'no path removes the free pieces alone');
   await edit([{product_id:OIL,qty:2}]);
   assert.deepEqual(await roses(),[],'removing the product removes the whole offer');
   assert.equal(Number((await c.raw('select total from orders where id=$1',[o]))[0].total),121);

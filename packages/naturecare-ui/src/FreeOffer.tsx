@@ -31,7 +31,7 @@ import {
   freeOfferLabel, freeOfferSpoken, freePerOrderLabel, freeRemainingHint, freeRoleTag, freeTerms, type FreeLineOffer, type FreeOffer,
 } from "./freeOffer";
 
-export const freeLineTiming = { rise: duration.enter, popDelay: 80, pop: 320, washIn: 180, washOut: 720 } as const;
+export const freeLineTiming = { rise: duration.enter, popDelay: 80, pop: 320, washIn: 180, washOut: 720, remove: 200 } as const;
 
 export function FreeOfferTag({ offer, size = "regular", icon, testID, style }: {
   offer: Pick<FreeOffer, "kind" | "buy_qty" | "get_qty" | "gift_name">; size?: OfferTagSize; icon?: ReactNode; testID?: string; style?: StyleProp<ViewStyle>;
@@ -90,8 +90,11 @@ export function FreeOfferPanel({ offer, notes = [], icons, onEnd, testID, style 
 
 /** The free pieces as their own line. `arriveOnMount`: the line appeared because of what she just did (or a new quote),
  *  so it plays its arrival; a line already there when the screen opened does not. */
-export function FreeLine({ name, qty, note, message, arriveOnMount = false, icon, image, onHaptic, testID, style }: {
+export function FreeLine({ name, qty, note, message, arriveOnMount = false, removed = false, icon, image, onHaptic, testID, style }: {
   name: string; qty: number;
+  /** Marked for removal (the captain's «إزالة الهدية», saved with the edit): the line dims, its name is struck and its
+   *  badge says «تُزال». Taking it back restores it. */
+  removed?: boolean;
   /** «بعرض «1+1 ماء الورد»» or «هدية مع زيت الأرغان». */
   note?: string;
   /** «أُضيفت قطعة مجانية بعرض 1+1»: announced when it changes. */
@@ -111,7 +114,17 @@ export function FreeLine({ name, qty, note, message, arriveOnMount = false, icon
   const rise = useRef(new Animated.Value(still ? 1 : 0)).current;
   const pop = useRef(new Animated.Value(still ? 1 : 0)).current;
   const wash = useRef(new Animated.Value(0)).current;
+  const gone = useRef(new Animated.Value(removed ? 1 : 0)).current;
   const shown = useRef<number | null>(null);
+  useEffect(() => {
+    const to = removed ? 1 : 0;
+    if (reduced) { gone.setValue(to); return; }
+    const run = Animated.timing(gone, { toValue: to, duration: freeLineTiming.remove, easing: ease.out, useNativeDriver: native });
+    run.start();
+    return () => run.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [removed]);
+  const dim = gone.interpolate({ inputRange: [0, 1], outputRange: [1, 0.5] });
   useEffect(() => {
     const first = shown.current == null;
     const grew = !first && qty > (shown.current ?? 0);
@@ -148,17 +161,17 @@ export function FreeLine({ name, qty, note, message, arriveOnMount = false, icon
       <Animated.View pointerEvents="none" accessible={false} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
         backgroundColor: theme.goldSoft, opacity: wash.interpolate({ inputRange: [0, 1], outputRange: [0, 0.6] }) }} />
       <View style={{ ...rtlRow, gap: 10 }} accessible accessibilityRole="text"
-        accessibilityLabel={[`${name}، ${qty} ${qty === 1 ? "قطعة" : "قطع"}`, "مجاناً", note].filter(Boolean).join("، ")}>
-        <Animated.View aria-hidden style={{ width: disc, height: disc, borderRadius: disc / 2, backgroundColor: theme.brandSoft,
+        accessibilityLabel={[`${name}، ${qty} ${qty === 1 ? "قطعة" : "قطع"}`, "مجاناً", note, removed ? "تُزال عند حفظ التعديل" : ""].filter(Boolean).join("، ")}>
+        <Animated.View aria-hidden style={{ width: disc, height: disc, borderRadius: disc / 2, backgroundColor: theme.brandSoft, opacity: dim,
           alignItems: "center", justifyContent: "center", transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }}>
           {image ? <Image source={{ uri: image }} accessible={false} resizeMode="cover"
             style={{ width: disc - 4, height: disc - 4, borderRadius: (disc - 4) / 2, backgroundColor: theme.surface }} /> : icon?.(theme.brand)}
         </Animated.View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T size={14} bold numberOfLines={2}>{`${name} × ${qty}`}</T>
+        <Animated.View style={{ flex: 1, minWidth: 0, opacity: dim }}>
+          <T size={14} bold numberOfLines={2} style={removed ? { textDecorationLine: "line-through" } : undefined}>{`${name} × ${qty}`}</T>
           {!!note && <T size={12} color={theme.inkSoft} numberOfLines={2}>{note}</T>}
-        </View>
-        <FreeBadge size="regular" />
+        </Animated.View>
+        {removed ? <OfferTag size="regular" tone="attention" label="تُزال" testID={(testID ?? "free-line") + "-removed"} /> : <FreeBadge size="regular" />}
       </View>
       {!!message && (
         <Animated.View accessibilityLiveRegion="polite" testID={(testID ?? "free-line") + "-message"}

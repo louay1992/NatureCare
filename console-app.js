@@ -1498,10 +1498,12 @@ async function saveEditor(form){
      active:form.elements.active.checked,starts_at:iso(data.starts_at),ends_at:iso(data.ends_at),cover_url:coverUrl||null,product_ids:[...form.querySelectorAll('#col-items .col-item')].map(li=>li.dataset.product)}});
    }
    else if(activeEditor.kind==='order-edit'){
-    const lines=[...form.querySelectorAll('.oe-line')].map(r=>({product_id:r.querySelector('[name=oe_product]').value,qty:Number(r.querySelector('[name=oe_qty]').value),unit_price:r.querySelector('[name=oe_price]')?.value?Number(r.querySelector('[name=oe_price]').value):null}));
-    if(!lines.length)throw Error('أبقِ منتجاً واحداً على الأقل.');
+    // A free piece's row goes back with its line id (it stays, and follows its paid pieces); a removed one leaves alone.
+    const lines=[...form.querySelectorAll('.oe-line')].map(r=>({...(r.dataset.free==='1'?{item_id:r.dataset.item}:{}),product_id:r.querySelector('[name=oe_product]').value,qty:Number(r.querySelector('[name=oe_qty]').value),unit_price:r.querySelector('[name=oe_price]')?.value?Number(r.querySelector('[name=oe_price]').value):null}));
+    const sold=lines.filter(l=>!l.item_id);
+    if(!sold.length)throw Error('أبقِ منتجاً واحداً على الأقل.');
     if(lines.some(l=>!l.product_id))throw Error('اختر المنتج في كل بند.');
-    if(new Set(lines.map(l=>l.product_id)).size!==lines.length)throw Error('المنتج مكرر؛ اجمع كمياته في بند واحد.');
+    if(new Set(sold.map(l=>l.product_id)).size!==sold.length)throw Error('المنتج مكرر؛ اجمع كمياته في بند واحد.');
     if(lines.some(l=>!Number.isInteger(l.qty)||l.qty<1||l.qty>1000))throw Error('الكمية عدد صحيح بين 1 و1000.');
     const before=state.data.orderEdit||{};
     const items=lines.map(l=>l.unit_price==null?{product_id:l.product_id,qty:l.qty}:l);

@@ -265,6 +265,13 @@ export function orderSheet(o,d,detail,adminAi=false){
 }
 const productOptions=(d,selected)=>'<option value="">اختر المنتج</option>'+d.products.map(p=>`<option value="${E(p.id)}" ${p.id===selected?'selected':''}>${E(p.name)}</option>`).join('');
 export function orderEditLine(d,item){
+ // A free piece (offers, 20261207050000): its own row, never edited; it follows its paid pieces when saved, and its
+ // remove button takes it out alone (20261207110000). Sent back with its line id so the same product may also be sold.
+ if(item?.offer?.role==='free'){
+  const o=item.offer,name=item.name||lookup(d.products,item.product_id,'منتج');
+  const why=o.kind==='basket'?'هدية السلة «'+o.title+'»':'بعرض «'+o.title+'»';
+  return `<div class="oe-line oe-free" data-free="1" data-item="${E(item.id||'')}"><div class="field compact"><span class="oe-free-name">${icon('gift')}<b>${E(name)} × ${N(item.qty)}</b><span class="offer-tag">مجاناً</span></span><small>${E(why)} · تتبع كمية القطع المدفوعة عند الحفظ</small><input type="hidden" name="oe_product" value="${E(item.product_id)}"><input type="hidden" name="oe_qty" value="${E(item.qty)}"><input type="hidden" name="oe_price" value="0"></div>${button('إزالة الهدية','oe-line-remove','','text','x')}</div>`;
+ }
  const fixed=!!item?.product_id&&item.unit_price!=null;
  return `<div class="oe-line">${fixed?`<div class="field compact"><span>المنتج</span><b>${E(item.name||lookup(d.products,item.product_id,'منتج'))}</b><small>${M(item.unit_price)} للقطعة · سعر محفوظ</small><input type="hidden" name="oe_product" value="${E(item.product_id)}"><input type="hidden" name="oe_price" value="${E(item.unit_price)}"></div>`
   :`<label class="field compact"><span>المنتج</span><select name="oe_product" required>${productOptions(d,'')}</select></label>`}<label class="field compact"><span>الكمية</span><input name="oe_qty" type="number" min="1" max="1000" step="1" required value="${E(item?.qty??1)}" inputmode="numeric"></label>${button('حذف البند','oe-line-remove','','text','x')}</div>`;

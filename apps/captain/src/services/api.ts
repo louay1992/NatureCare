@@ -734,9 +734,11 @@ const methods = {
     if (r?.schema !== 1 || !Array.isArray(r.products)) throw Error("تعذّر تحميل المنتجات");
     return { products: r.products, basket_offers: r.basket_offers };
   },
-  async editOrder(order: string, items: { product_id: string; qty: number }[], note: string) {
-    return unwrap<{ changed: boolean; total: number; request: string | null }>(
-      await client.rpc("captain_edit_order", { p_order: order, p_items: items, p_note: note.trim() || null }),
+  // «إزالة الهدية» (server 20261207110000): p_drop_gifts removes every free piece of the order with the edit; sent only
+  // when asked, so an edit without it reaches an older server unchanged.
+  async editOrder(order: string, items: { product_id: string; qty: number }[], note: string, dropGifts = false) {
+    return unwrap<{ changed: boolean; total: number; request: string | null; gifts_removed?: string[] }>(
+      await client.rpc("captain_edit_order", { p_order: order, p_items: items, p_note: note.trim() || null, ...(dropGifts ? { p_drop_gifts: true } : {}) }),
     );
   },
   async withdrawEdit(id: string) {

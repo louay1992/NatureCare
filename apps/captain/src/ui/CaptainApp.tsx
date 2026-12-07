@@ -1290,10 +1290,12 @@ function AppContent() {
   };
   // A refusal is said inside the sheet, by its save button, in the server's own words (an offer's condition, for one):
   // the sheet throws it back to the form instead of a passing toast.
-  const saveEdit = async (o: Order, items: { product_id: string; qty: number }[], note: string) => {
-    const r = await model.mutate(() => api.editOrder(o.id, items, note));
+  const saveEdit = async (o: Order, items: { product_id: string; qty: number }[], note: string, dropGifts = false) => {
+    const r = await model.mutate(() => api.editOrder(o.id, items, note, dropGifts));
     setOverlay(null);
-    show(r.request ? "حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة" : r.changed ? "حُفظ تعديل المنتجات" : "لا تغييرات على المنتجات");
+    const gifts = !!r.gifts_removed?.length;
+    show(r.request ? `حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة${gifts ? "، وأُزيلت القطع المجانية" : ""}`
+      : gifts ? "حُفظ التعديل وأُزيلت القطع المجانية" : r.changed ? "حُفظ تعديل المنتجات" : "لا تغييرات على المنتجات");
   };
   const nextAfter = (done: Order) =>
     work
@@ -2274,7 +2276,7 @@ function AppContent() {
           order={overlay.order}
           currency={currency}
           readonly={model.readonly}
-          onSave={(items, note) => saveEdit(overlay.order, items, note)}
+          onSave={(items, note, dropGifts) => saveEdit(overlay.order, items, note, dropGifts)}
           onClose={() => setOverlay(null)}
         />
       );

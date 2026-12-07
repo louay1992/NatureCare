@@ -134,8 +134,13 @@ export function editSummary(order: Order, draft: EditLine[]) {
   const known = draft.reduce((sum, l) => sum + (l.unit_price == null ? 0 : l.unit_price * l.qty), 0);
   return { changes, pending, itemsTotal: known, total: known + Number(order.delivery_fee || 0) };
 }
-/** The same changes as rows for «مراجعة التعديل» (before ← after), each one keyed so it can be undone on its own. */
-export function editChangeList(order: Order, draft: EditLine[]): { key: string; label: string; before: string; after: string }[] {
+/** The order's free pieces in a few words: «ماء الورد ×2، زيت الأرغان ×1». */
+export function freeItemsLabel(order: Order) {
+  return order.order_items.filter(isFreeItem).map((i) => `${i.products?.name || "منتج"} ×${Number(i.qty)}`).join("، ");
+}
+/** The same changes as rows for «مراجعة التعديل» (before ← after), each one keyed so it can be undone on its own.
+ *  `dropGifts`: the captain's «إزالة الهدية» (server 20261207110000), one row for every free piece of the order. */
+export function editChangeList(order: Order, draft: EditLine[], dropGifts = false): { key: string; label: string; before: string; after: string }[] {
   const before = editLines(order);
   const out: { key: string; label: string; before: string; after: string }[] = [];
   for (const b of before) {
@@ -144,6 +149,8 @@ export function editChangeList(order: Order, draft: EditLine[]): { key: string; 
     else if (now.qty !== b.qty) out.push({ key: "line:" + b.product_id, label: b.name, before: `× ${b.qty}`, after: `× ${now.qty}` });
   }
   for (const l of draft) if (!before.some((b) => b.product_id === l.product_id)) out.push({ key: "line:" + l.product_id, label: l.name, before: "غير موجود", after: `جديد × ${l.qty}` });
+  const gifts = dropGifts ? freeItemsLabel(order) : "";
+  if (gifts) out.push({ key: "gifts", label: "القطع المجانية", before: gifts, after: "تُزال" });
   return out;
 }
 /** The draft with one reviewed change taken back: a product's quantity restored, a removed one returned, an added one dropped. */
