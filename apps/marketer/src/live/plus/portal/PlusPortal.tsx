@@ -33,7 +33,7 @@
 // drag stays on the touch responder (no gesture library) so the change reaches the owner's preview build by OTA; moving
 // it to react-native-gesture-handler (one more frame of latency saved) waits for the next app build.
 import React, { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
-import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { AppState, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, {
   cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withSequence, withTiming, type FrameInfo,
   type SharedValue,
@@ -51,6 +51,7 @@ import {
 import { Txt } from "../../../design/kit";
 import { usePalette } from "../../../design/Theme";
 import { EASE_IN_OUT, EASE_OUT } from "../../../design/motion";
+import { watchScreenReader } from "../../../design/screenReader";
 import { font, radius, space } from "../../../design/tokens";
 // «PLUS»'s capitals and the arc they ride round the flower (the flight flies the same word).
 import { WORD_ARC, WORD_CAP } from "./PortalFlight";
@@ -759,16 +760,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   // TalkBack on: no scenes (its focus box would sit on a moving button); off again, they come back. (The web build, for
   // the browser journeys only, always answers "on", so it is not asked there.)
   useEffect(() => {
-    if (Platform.OS === "web") return;
-    let alive = true;
-    const apply = (on: boolean) => {
+    return watchScreenReader((on: boolean) => {
       screenReader.current = on;
       if (on) { clearTimer("scene"); if (phase.current === "scene") restScene(true); stopTurn(); stopToss(); }
       else schedule(false);
-    };
-    AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (alive) apply(on); }).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener("screenReaderChanged", apply);
-    return () => { alive = false; sub.remove(); };
+    });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

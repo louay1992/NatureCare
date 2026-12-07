@@ -23,6 +23,8 @@ export { Arrival, arrivalTiming } from "./Arrival";
 export { Celebration, celebrationTiming } from "./Celebration";
 export type { CelebrationProps, CelebrationAction, CelebrationArtState } from "./Celebration";
 export { StatePanel } from "./StatePanel";
+export { PlatformNote } from "./PlatformNote";
+export type { PlatformNoteTone } from "./PlatformNote";
 export type { StatePanelTone } from "./StatePanel";
 export { PrefSections, PrefSectionBody, PrefGroup, PrefRow, PrefAction, PrefChoice, PrefDraftFooter } from "./Preferences";
 export type { PrefSectionItem, PrefOption } from "./Preferences";

@@ -7,16 +7,16 @@
 // that identity. Every ending returns her where she started. The preview's simulated provider stays available.
 import React, { useMemo, useState } from "react";
 import { Linking, Platform, StyleSheet, View } from "react-native";
-import { ExternalLink, RefreshCw, Store } from "lucide-react-native";
-import { ChannelMark, ChannelPairCard, ChoiceCards, ConsentBridge, Stepper, type ChannelState, type ConsentPhase } from "@naturecare/ui";
+import { ExternalLink, Link2, RefreshCw, Store } from "lucide-react-native";
+import { ChannelMark, ChannelPairCard, ChoiceCards, ConsentBridge, PlatformNote, Stepper, type ChannelState, type ConsentPhase } from "@naturecare/ui";
 import { Button, Card, Txt } from "../../design/kit";
 import { usePalette } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { AdButton, AdOutcome, AdScene, AdWait } from "./Motion";
 import type { AdAction } from "./api";
-import { channelState, groupChannels, keepSaved, selectionKeys, type ChannelGroup, type ConnectPlatform } from "./connectFlow";
-import type { MetaAvailability, MetaLink } from "./meta";
+import { channelState, groupChannels, keepSaved, mentionsAndroidApp, selectionKeys, type ChannelGroup, type ConnectPlatform, type ConnectReadiness } from "./connectFlow";
+import type { MetaLink } from "./meta";
 import type { ConnectView } from "./metaConnect";
 import { platformName } from "./model";
 
@@ -45,16 +45,7 @@ const asked = [
 ];
 const facebookStore = { android: "market://details?id=com.facebook.katana", ios: "itms-apps://apps.apple.com/app/id284882215" };
 export type SavedChannel = MetaLink & { key: string };
-/** Why the Facebook app login cannot run here, if it cannot. */
-export type ConnectReadiness = "checking" | "ready" | "server" | "build" | "facebook_missing" | "unavailable";
-
-export function connectReadiness(availability: MetaAvailability | undefined, built: boolean, installed: boolean): ConnectReadiness {
-  if (!availability) return "checking";
-  if (!availability.available) return "unavailable";
-  if (!availability.app) return "server";
-  if (!built) return "build";
-  return installed ? "ready" : "facebook_missing";
-}
+export { connectReadiness, type ConnectReadiness } from "./connectFlow";
 
 export function ConnectSheet({ platform, readiness, view, returnsToDraft, draftSaved, focusKey, simulation, busy, operation, error,
   onBegin, onStop, onSave, onLinkInstagram, onSimulate, onManual, onFinish }: {
@@ -144,10 +135,10 @@ export function ConnectSheet({ platform, readiness, view, returnsToDraft, draftS
           </>
             : <>
               {readiness === "ready" && <AdButton title="المتابعة مع فيسبوك" mark="forward" testID="ads-connect-begin" disabled={busy} onPress={onBegin} />}
-              {simulation && <AdButton title="شغّلي تجربة الربط" mark="identity" variant={readiness === "ready" ? "secondary" : undefined}
+              {simulation && <AdButton title="شغّلي تجربة الربط" mark="identity" variant={readiness === "ready" || readiness === "web" ? "secondary" : undefined}
                 testID="ads-simulate-run" loading={busy && operation === "simulate_connect"}
                 disabled={busy} onPress={async () => { if (await onSimulate(scenario)) onFinish(); }} />}
-              <AdButton title="إضافة بالرابط" mark="identity" variant={readiness === "ready" && simulation ? "ghost" : readiness === "ready" || simulation ? "secondary" : undefined}
+              <AdButton title="إضافة بالرابط" mark="identity" variant={readiness === "web" ? undefined : readiness === "ready" && simulation ? "ghost" : readiness === "ready" || simulation ? "secondary" : undefined}
                 testID="ads-connect-manual" disabled={busy} onPress={onManual} />
             </>}
   </View>;
@@ -197,6 +188,7 @@ function Intro({ platform, readiness, name, onStore }: { platform: ConnectPlatfo
       <Txt kind="caption" tone="soft">ما منحفظ رمز الدخول على هاتفكِ. الخادم بيتحقق من الموافقة مع Meta مرة وحدة.</Txt>
     </Card>
   </>;
+  if (readiness === "web") return <WebIntro platform={platform} />;
   if (readiness === "facebook_missing") return <Card style={styles.group}>
     <AdOutcome meaning="attention" label="تطبيق فيسبوك مو مثبت على هالجهاز" detail="الموافقة بتنفتح داخل تطبيق فيسبوك الرسمي. ثبّتيه وارجعي، أو أضيفي الصفحة بالرابط." />
     {Platform.OS !== "web" && <Button title="ثبّتي فيسبوك من المتجر" icon={Store} small variant="secondary" testID="ads-connect-store" onPress={onStore} />}
@@ -209,6 +201,30 @@ function Intro({ platform, readiness, name, onStore }: { platform: ConnectPlatfo
     <Txt kind="heading">الربط من تطبيق فيسبوك غير متاح هون</Txt>
     <Txt kind="small" tone="soft">{detail}</Txt>
   </Card>;
+}
+
+// The browser (web.nature-care.net): Meta's consent runs only inside the Facebook app, so here adding by link is the way
+// in, not a fallback (owner's decision: never a browser OAuth from these buttons). It leads with that path and its three
+// steps, and names the Android app only to a visitor on Android, who can install it.
+function WebIntro({ platform }: { platform: ConnectPlatform }) {
+  const color = usePalette();
+  const android = mentionsAndroidApp(typeof navigator === "undefined" ? undefined : navigator.userAgent);
+  const what = platform === "facebook" ? "صفحتكِ على فيسبوك" : "حساب إنستغرام المهني";
+  return <PlatformNote testID="ads-connect-web" tone="brand" icon={<Link2 size={22} color={color.brand} aria-hidden />}
+    title={platform === "facebook" ? "أضيفي صفحتكِ بالرابط" : "أضيفي حسابكِ بالرابط"}
+    body={`من المتصفح بتضيفي ${what} بالرابط، والفريق بيراجعه وبيصير جاهز للإعلان متل الربط تماماً.`}
+    steps={[
+      platform === "facebook" ? "افتحي صفحتكِ على فيسبوك وانسخي رابطها." : "افتحي حسابكِ على إنستغرام وانسخي رابطه.",
+      "اضغطي «إضافة بالرابط» والصقي الرابط.",
+      "بيوصلكِ إشعار لما يراجعه الفريق، وبتلاقيه بصفحاتي.",
+    ]}>
+    <View style={[rtlRow, styles.row]}>
+      <ChannelMark channel={platform} size={18} />
+      <Txt kind="caption" tone="soft" style={styles.flex}>{android
+        ? "الربط المباشر بموافقة Meta بيتم من تطبيق NatureCare على أندرويد، داخل تطبيق فيسبوك نفسه."
+        : "الربط المباشر بموافقة Meta بيتم داخل تطبيق فيسبوك، وما منفتحه من المتصفح حفاظاً على حسابكِ."}</Txt>
+    </View>
+  </PlatformNote>;
 }
 
 function Choose({ groups, loose, selected, onSelect, saving }: {

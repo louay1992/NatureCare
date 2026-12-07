@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { ChartNoAxesColumn, CircleHelp, FileText, House, Link2, Megaphone, Wallet } from "lucide-react-native";
 import { RefreshControl, Segmented, useToast } from "@naturecare/ui";
@@ -370,7 +370,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     <AdOutcome {...simulationOutcome[connectResult]} />
   </View>;
   const pageOverlay = pageSheet?.kind === "connect" ? <ConnectSheet platform={pageSheet.platform}
-    readiness={connectReadiness(availability, metaAppBuilt, metaAppBuilt && facebookAppInstalled())} view={connectView}
+    readiness={connectReadiness(availability, metaAppBuilt, metaAppBuilt && facebookAppInstalled(), Platform.OS)} view={connectView}
     returnsToDraft={pageSheet.origin.kind === "compose"} draftSaved={pageSheet.origin.kind === "compose" && !!pageSheet.origin.draftId}
     focusKey={pageSheet.focusKey}
     simulation={simulation} busy={busy} operation={operation} error={error}

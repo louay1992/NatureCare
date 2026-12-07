@@ -14,14 +14,15 @@ import { installWebFontFallback } from "../design/webFontFallback";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { Chrome, ChromeTop } from "../design/Chrome";
-import { ThemeProvider } from "../design/Theme";
+import { ThemeProvider, usePalette } from "../design/Theme";
+import { StatePanel } from "@naturecare/ui";
 import { KitBridge } from "../design/KitBridge";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
 import { type Catalog, type Profile, type Order } from "./model";
 import { Banner, Button, Txt } from "../design/kit";
-import { ChevronRight } from "lucide-react-native";
+import { ChevronRight, ShoppingBag } from "lucide-react-native";
 import { IconButton } from "./storefront/controls";
 import { AdsEntry } from "./ads/Presentation";
 import { AdsRoot } from "./ads/AdsRoot";
@@ -594,6 +595,7 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
   owner: string; canRequestAds: boolean; catalog: Catalog; onAdsChanged: () => void;
   walletLock: boolean; requireVerification: boolean; preserveMetaOnBackground: boolean; logout: () => void;
 }) {
+  const palette = usePalette();
   const [access, setAccess] = useState<{ open?: boolean; error?: string }>({});
   const [attempt, setAttempt] = useState(0);
   const challenges = useResource("challenges", owner, loadChallengesPage);
@@ -671,9 +673,12 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
   const shop = access.open === undefined ? <BrandLoading />
     : access.open ? <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />
       : (
-        <View style={{ flex: 1, justifyContent: "center", padding: space.lg, gap: space.sm }}>
-          <Banner tone="info" message={access.error || personalUnavailable} />
-          <Button title="إعادة المحاولة" variant="ghost" onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />
+        // A designed state (the kit's panel), not a bare banner: what is closed, why, and the one next step.
+        <View style={{ flex: 1, justifyContent: "center", padding: space.lg }}>
+          <StatePanel testID="leader-shop-closed" tone={access.error ? "problem" : "neutral"}
+            icon={<ShoppingBag size={26} color={access.error ? palette.danger : palette.brand} strokeWidth={1.8} aria-hidden />}
+            title={access.error ? "تعذّر فتح مشترياتي" : "الشراء من الرصيد مغلق الآن"} body={access.error || personalUnavailable}
+            action={<Button title="إعادة المحاولة" variant="ghost" onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />} />
         </View>
       );
   // The first answer about challenges decides which of the two she sees; a read that failed leaves her where she was.
@@ -686,7 +691,8 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
       <View style={{ flex: 1 }}>
         {sponsor ? <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop} /> : shop}
       </View>
-      <Button title="تسجيل الخروج" variant="ghost" onPress={logout} />
+      {/* Inside the page's margins and above the bottom edge, like the marketer's own «تسجيل الخروج». */}
+      <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}><Button title="تسجيل الخروج" variant="ghost" onPress={logout} /></View>
     </>
   );
 }

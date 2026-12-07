@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Keyboard, Linking, StyleSheet, View } from "react-native";
+import { Keyboard, Linking, Platform, StyleSheet, View } from "react-native";
 import { Link2 } from "lucide-react-native";
 import { Segmented, StatePanel } from "@naturecare/ui";
 import { Card, Field, Row, Txt } from "../../design/kit";
@@ -58,20 +58,26 @@ export function AdsPages({ pages, enabled, busy, operation, error, onAddPage, on
   const [closing, setClosing] = useState<AdPage>();
   const [disconnectAttempted, setDisconnectAttempted] = useState(false);
   const color = usePalette();
+  // In the browser adding by link is the way in (Meta's consent runs only in the Facebook app, Connect.tsx), so it leads
+  // and the two connect buttons, which open that explanation, follow as secondary ones.
+  const linkFirst = !!onConnect && web;
+  const byLink = <AdButton title={onConnect ? "إضافة بالرابط" : "أضيفي صفحة"} testID="ads-add-page" mark="identity" disabled={busy}
+    variant={onConnect && !linkFirst ? "secondary" : undefined} onPress={onAddPage} />;
   const addPage = enabled && <View style={styles.group}>
+    {linkFirst && byLink}
     {onConnect && <View style={styles.connectRow}>
-      <View style={styles.grow}><AdButton title="اربطي فيسبوك" testID="ads-connect-facebook" mark="identity" disabled={busy} onPress={() => onConnect("facebook")} /></View>
-      <View style={styles.grow}><AdButton title="اربطي إنستغرام" testID="ads-connect-instagram" mark="identity" disabled={busy} onPress={() => onConnect("instagram")} /></View>
+      <View style={styles.grow}><AdButton title="اربطي فيسبوك" testID="ads-connect-facebook" mark="identity" disabled={busy} variant={linkFirst ? "secondary" : undefined} onPress={() => onConnect("facebook")} /></View>
+      <View style={styles.grow}><AdButton title="اربطي إنستغرام" testID="ads-connect-instagram" mark="identity" disabled={busy} variant={linkFirst ? "secondary" : undefined} onPress={() => onConnect("instagram")} /></View>
     </View>}
-    <AdButton title={onConnect ? "إضافة بالرابط" : "أضيفي صفحة"} testID="ads-add-page" mark="identity" disabled={busy}
-      variant={onConnect ? "secondary" : undefined} onPress={onAddPage} />
+    {!linkFirst && byLink}
   </View>;
 
   return <View style={styles.group}>
     <SectionTitle title="صفحاتي وحساباتي" note="الصفحات والحسابات المهنية اللي بيظهر الإعلان باسمها. «متصل» بعد تفويض موثّق، و«جاهز للإعلان» بعد تحقق الخادم من الصلاحيات." />
     {notice && <AdOutcome meaning="attention" label={notice} />}
-    {pages.length ? addPage : <StatePanel title="صفحتكِ أول خطوة" body={onConnect
-      ? "اربطي صفحة فيسبوك أو حساب إنستغرام مهني، أو أضيفيه بالرابط ليراجعه الفريق."
+    {pages.length ? addPage : <StatePanel title="صفحتكِ أول خطوة" body={onConnect && web
+      ? "أضيفي صفحة فيسبوك أو حساب إنستغرام مهني بالرابط، والفريق بيراجعه ليصير جاهز للإعلان."
+      : onConnect ? "اربطي صفحة فيسبوك أو حساب إنستغرام مهني، أو أضيفيه بالرابط ليراجعه الفريق."
       : "أضيفي صفحة فيسبوك أو حساب إنستغرام مهني لطلب التفويض."}
       icon={<Link2 size={26} color={color.brand} strokeWidth={1.8} aria-hidden />}
       action={addPage ? <View style={styles.full}>{addPage}</View> : undefined} />}
@@ -125,11 +131,14 @@ export function AdsPages({ pages, enabled, busy, operation, error, onAddPage, on
   </View>;
 }
 
+const web = Platform.OS === "web";
+
 const styles = StyleSheet.create({
   group: { gap: space.md },
   options: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
   flex: { flex: 1, minWidth: 120 },
   full: { alignSelf: "stretch" },
   connectRow: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
-  grow: { flexGrow: 1, flexBasis: 140 },
+  // Side by side only where each label keeps to one line (about 200 px with its mark); stacked on a phone.
+  grow: { flexGrow: 1, flexBasis: 200 },
 });

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, AppState, Linking, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { AppState, Linking, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { swipeSurface } from "@naturecare/ui";
+import { watchScreenReader } from "../../design/screenReader";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { ArrowLeft, ArrowUpLeft, ChevronLeft, ChevronRight, Leaf, Pause, Play, type LucideIcon } from "lucide-react-native";
@@ -59,12 +60,8 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const [paused, setPaused] = useState(false);
   // Readers can navigate with buttons without automatic changes interrupting focus.
   const [screenReader, setScreenReader] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (active) setScreenReader(on); }).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener("screenReaderChanged", setScreenReader);
-    return () => { active = false; sub.remove(); };
-  }, []);
+  // The web cannot tell, so there the cards keep turning (watchScreenReader); reduced motion still stops them.
+  useEffect(() => watchScreenReader(setScreenReader), []);
   const [holding, setHolding] = useState(false);
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [failedLink, setFailedLink] = useState("");

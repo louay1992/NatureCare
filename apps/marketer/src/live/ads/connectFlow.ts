@@ -1,5 +1,5 @@
 // The rules of the Facebook and Instagram connection, kept free of React Native so they can be tested on their own.
-import type { MetaAsset, MetaPageStatus } from "./meta.ts";
+import type { MetaAsset, MetaAvailability, MetaPageStatus } from "./meta.ts";
 
 export type ConnectPlatform = "facebook" | "instagram";
 /** Where she started, so every ending returns her there. A wizard origin keeps the draft and the step she was on. */
@@ -15,6 +15,25 @@ export type ConnectRecord = {
   focusKey?: string;
 };
 export type ChannelGroup = { page: MetaAsset; instagram?: MetaAsset };
+
+/** Why the Facebook app login cannot run here, if it cannot. «web»: the browser build (web.nature-care.net), where the
+ *  owner's decision is a designed explanation and adding by link, never a browser OAuth. */
+export type ConnectReadiness = "checking" | "ready" | "server" | "build" | "facebook_missing" | "unavailable" | "web";
+
+export function connectReadiness(availability: MetaAvailability | undefined, built: boolean, installed: boolean, os: string): ConnectReadiness {
+  // The browser review journey stands in for the Facebook app there (metaApp.ts), so a built login keeps the phone's path.
+  if (os === "web" && !built) return "web";
+  if (!availability) return "checking";
+  if (!availability.available) return "unavailable";
+  if (!availability.app) return "server";
+  if (!built) return "build";
+  return installed ? "ready" : "facebook_missing";
+}
+
+/** The web explanation names the Android app (where Meta's consent runs) only to someone who can install it. */
+export function mentionsAndroidApp(userAgent: string | undefined): boolean {
+  return !!userAgent && /\bAndroid\b/i.test(userAgent);
+}
 
 /** Server attempts live 15 minutes; the app gives up a little earlier so a resumed screen never acts on a dead attempt. */
 export const recordLifetime = 14 * 60_000;

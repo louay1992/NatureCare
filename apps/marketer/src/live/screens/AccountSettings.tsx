@@ -1,4 +1,4 @@
-import { ProtectionSettings, type Protection } from "./Protection";
+import { ProtectionSettings, type AmountsPreference, type Protection } from "./Protection";
 import { GoogleAccount } from "./GoogleAccount";
 import React, { useEffect, useRef, useState } from "react";
 import { Image } from "expo-image";
@@ -87,7 +87,7 @@ function EditAccount({ field, account, close, saved }: {
   );
 }
 
-export function AccountSettings({ profile, onChanged, protection }: { profile: Profile; onChanged: () => void; protection: Protection }) {
+export function AccountSettings({ profile, onChanged, protection, amounts }: { profile: Profile; onChanged: () => void; protection: Protection; amounts?: AmountsPreference }) {
   const color = usePalette();
   const styles = useStyles();
   const [account, setAccount] = useState<Account | null>(null);
@@ -217,7 +217,7 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
         </Pressable>
       ))}
       <GoogleAccount />
-      <ProtectionSettings protection={protection} />
+      <ProtectionSettings protection={protection} amounts={amounts} />
       {!!message && <Banner tone="success" message={message} />}
       {!!error && <Banner tone="danger" message={error} action={{ title: "تحديث الحساب", onPress: () => { setError(""); setTarget((count) => count + 1); } }} />}
       {cropping && <PhotoCropSheet key={cropping.url} picked={cropping} onSave={saveCropped} onPickAnother={() => void pickOnWeb()} onClose={() => setCropping(null)} />}
