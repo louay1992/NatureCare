@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Linking, Platform, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Sharing from "expo-sharing";
-import { Directory, File } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
+import { Asset, requestPermissionsAsync } from "expo-media-library";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { formatMoney, formatPhone, isolateLtr } from "../../design/format";
@@ -14,6 +15,7 @@ import { type Product } from "../model";
 import { purchasePreview } from "../storefront/pricing";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { Sheet } from "../storefront/controls";
+import { cardSaveDenied, cardSaveRoute } from "../storefront/cardSave";
 
 export function ProductShare({ product, profit, remembered, close }: {
   product: Product; profit: string; remembered?: number; close: () => void;
@@ -26,6 +28,7 @@ export function ProductShare({ product, profit, remembered, close }: {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [settingsHint, setSettingsHint] = useState(false);
   const [retry, setRetry] = useState(0);
   const shot = useRef<React.ComponentRef<typeof View>>(null);
   const running = useRef(false);
@@ -43,6 +46,7 @@ export function ProductShare({ product, profit, remembered, close }: {
     running.current = true;
     setBusy(true);
     setError("");
+    setSettingsHint(false);
     setStatus("");
     let uri: string | undefined;
     let handedToShareSheet = false;
@@ -66,6 +70,23 @@ export function ProductShare({ product, profit, remembered, close }: {
       } else if (share && await Sharing.isAvailableAsync()) {
         handedToShareSheet = true;
         await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "مشاركة بطاقة البيع" });
+      } else if (cardSaveRoute(Platform.OS, Platform.Version) === "gallery") {
+        const permission = await requestPermissionsAsync(true);
+        if (!permission.granted) {
+          const denied = cardSaveDenied(permission.canAskAgain);
+          setSettingsHint(denied.settings);
+          setError(denied.message);
+        } else {
+          // A named copy, so the photo shows as NatureCare in the gallery rather than the capture's temporary name.
+          const named = new File(Paths.cache, `NatureCare-${Date.now()}.png`);
+          try {
+            new File(uri).copy(named);
+            await Asset.create(named.uri);
+          } finally {
+            if (named.exists) named.delete();
+          }
+          setStatus("حُفظت بطاقة البيع في صورك.");
+        }
       } else {
         const folder = await Directory.pickDirectoryAsync();
         if (folder) {
@@ -114,6 +135,8 @@ export function ProductShare({ product, profit, remembered, close }: {
       }} />}
       {!!error && <Banner tone="warning" message={error} action={!account ? {
         title: "إعادة المحاولة", onPress: () => { setError(""); setRetry((value) => value + 1); },
+      } : settingsHint ? {
+        title: "فتح الإعدادات", onPress: () => { void Linking.openSettings().catch(() => {}); },
       } : undefined} />}
       <Button title="مشاركة البطاقة" disabled={!account?.phone || !preview.line || !imageReady} loading={busy} onPress={() => void exportCard(true)} />
       <Button title="حفظ الصورة" variant="ghost" disabled={busy || !account?.phone || !preview.line || !imageReady} onPress={() => void exportCard(false)} />
