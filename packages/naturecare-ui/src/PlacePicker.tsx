@@ -7,7 +7,8 @@
 // the row in reading direction, a ✓ is drawn, the sheet goes down and the value lands in its field. Every step stays
 // under 300 ms because the choice is made many times a day; reduced motion keeps crossfades and the ✓ only. Nothing is
 // chosen for her: an empty order shows «اختاري المحافظة» and «اختاري المنطقة». The sheet follows the finger from its
-// header and closes when pulled down.
+// header and closes when pulled down: by where the release would carry it (sheet.ts), so a quick flick closes from a
+// short pull, a slow one must pass half the panel, and a pull that ends moving back up stays.
 import React, { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, SectionList, Text, TextInput, View, useWindowDimensions,
   type LayoutRectangle } from "react-native";
@@ -16,6 +17,7 @@ import { isLight, withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
 import { Chevron, T, rtlRow, touch, useType } from "./internal";
 import { ease, native } from "./motion";
+import { sheetRelease } from "./sheet";
 import { areaCountLabel, groupByLetter, placeSuggestions, provinceCountLabel, resultsLabel, searchPlaces, sortPlaces,
   type PlaceArea, type PlaceProvince, type PlaceSuggestion } from "./place";
 import { useReduceMotion, useUITheme } from "./theme";
@@ -201,6 +203,9 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   // Where each tile's name sits (a long one takes two lines), so the flying name starts on its first line.
   const nameTops = useRef(new Map<string, number>());
   const closing = useRef(false);
+  // The panel's measured height, for the release decision and the gesture close (0 until its first layout). A ref, so
+  // the memoised responder below always reads the current one.
+  const panelHeight = useRef(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const later = (fn: () => void, ms: number) => { timers.current.push(setTimeout(fn, ms)); };
   const scope = mode.kind === "province" ? mode.id : undefined;
@@ -212,28 +217,46 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
     return () => { pending.forEach(clearTimeout); };
   }, [show, reduced]);
 
-  const close = (after?: () => void) => {
+  // Before the first layout, the panel's own "92%" of the window.
+  const fallbackHeight = height * 0.92;
+  // `velocity` (dp per ms, downward) comes only from a release that closes the sheet: the panel then leaves at the
+  // finger's speed instead of the fixed 220 ms, so a hard flick goes faster than a slow pull. The timing below still
+  // fades the scrim, moves `lift` and owns `finish`; the spring only adds to the panel's translate (drag + lift). Both
+  // only ever grow (the spring is clamped at the panel's height), so the panel starts at least at the finger's speed
+  // and never comes back up. Reduced motion keeps the fade alone, with the panel left where she let go. ✕, the scrim, Back and a pick pass no velocity and are unchanged.
+  const close = (after?: () => void, velocity?: number) => {
     if (closing.current) return;
     closing.current = true;
     Keyboard.dismiss();
     let done = false;
     const finish = () => { if (done) return; done = true; after?.(); onClose(); };
     later(finish, (reduced ? 150 : placeTiming.close) + 160);
+    if (velocity && velocity > 0 && !reduced) {
+      drag.stopAnimation();
+      Animated.spring(drag, { toValue: panelHeight.current || fallbackHeight, velocity: velocity * 1000, overshootClamping: true, stiffness: 420, damping: 42, useNativeDriver: native }).start();
+    }
     Animated.timing(show, { toValue: 0, duration: reduced ? 150 : placeTiming.close, easing: drawer, useNativeDriver: native }).start(finish);
   };
   const closeRef = useRef(close);
   closeRef.current = close;
   const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+    // A sheet already on its way down is not caught: a release then would spring the panel back against the close.
+    onMoveShouldSetPanResponder: (_, g) => !closing.current && Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+    // Caught mid-spring, it stops where it is and follows the finger from there.
     onPanResponderGrant: () => drag.stopAnimation(),
     // Down follows the finger one to one; up gives a little and comes back.
     onPanResponderMove: (_, g) => drag.setValue(g.dy > 0 ? g.dy : g.dy * 0.2),
+    // Decided by where the release would carry the panel (sheetRelease), not by a fixed distance or speed. The way back
+    // starts at the panel's own speed: the finger's below the open position, a fifth of it in the give above it
+    // (PanResponder gives dp per ms, the spring wants dp per second).
     onPanResponderRelease: (_, g) => {
-      if (g.dy > 110 || g.vy > 0.9) closeRef.current();
-      else Animated.spring(drag, { toValue: 0, speed: 18, bounciness: 4, useNativeDriver: native }).start();
+      if (sheetRelease({ offset: Math.max(0, g.dy), velocity: g.vy, height: panelHeight.current || fallbackHeight }) === "close") { closeRef.current(undefined, g.vy); return; }
+      const speed = g.dy > 0 ? g.vy : g.vy * 0.2;
+      Animated.spring(drag, { toValue: 0, velocity: speed * 1000, speed: 18, bounciness: 4, useNativeDriver: native }).start();
     },
+    // Another view took the touch: its last speed is not hers to keep, so the panel comes back from rest.
     onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, speed: 18, bounciness: 4, useNativeDriver: native }).start(),
-  }), [drag]);
+  }), [drag, fallbackHeight]);
 
   // The swap runs once both panes are mounted: unmounting the old pane leaves `swap` with no view for a moment, and a
   // value without views stops its animation (AnimatedValue.__detach), which would leave the old pane on screen.
@@ -370,14 +393,17 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
     { translateX: swap.interpolate({ inputRange: [0, 1], outputRange: [0, moveX(leaving.move, false)] }) }] } : null;
   const placeholder = mode.kind === "province" ? words.searchIn(provinces.find((p) => p.id === mode.id)?.name ?? "") : words.search;
   const lift = show.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : height, 0] });
+  // The scrim follows the panel: derived from the same values that move it (its opening and her drag), so it is always
+  // exactly as faded as the panel is down, while she drags, when she reverses and as it closes.
+  const scrim = Animated.multiply(show, drag.interpolate({ inputRange: [0, height], outputRange: [1, 0.35], extrapolate: "clamp" }));
 
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={back}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center" }}>
-        <Animated.View style={[abs, { opacity: show }]}>
+        <Animated.View style={[abs, { opacity: scrim }]}>
           <Pressable style={{ flex: 1, backgroundColor: theme.scrim }} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" onPress={() => close()} />
         </Animated.View>
-        <Animated.View ref={panel} accessibilityViewIsModal aria-modal
+        <Animated.View ref={panel} accessibilityViewIsModal aria-modal onLayout={(e) => { panelHeight.current = e.nativeEvent.layout.height; }}
           style={{ width: "100%", maxWidth: 580, height: "92%", backgroundColor: theme.surface, borderTopLeftRadius: theme.radius.xl ?? theme.radius.lg, borderTopRightRadius: theme.radius.xl ?? theme.radius.lg,
             opacity: reduced ? show : 1, transform: [{ translateY: Animated.add(drag, lift) }] }}>
           <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: theme.surface }} />

@@ -54,6 +54,7 @@ export { pumpMeterModel, meterCrossing } from "./meter";
 export type { MeterMark, PumpMeterModel } from "./meter";
 export { pumpFigure } from "./drum";
 export { slideRules } from "./slide";
+export { projectRelease, sheetRelease, sheetRules, sheetSnap } from "./sheet";
 export { PlacePicker, placeTiming } from "./PlacePicker";
 export type { PlacePickerProps, PlaceLabels, PlacePickerHandle } from "./PlacePicker";
 export { searchPlaces, sortPlaces, groupByLetter, placeSuggestions, areaCountLabel, provinceCountLabel, resultsLabel, foldArabic, comparePlaceNames } from "./place";
