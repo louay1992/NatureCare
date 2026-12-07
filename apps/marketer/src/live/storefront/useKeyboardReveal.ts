@@ -39,13 +39,16 @@ export function useKeyboardReveal(reduced: boolean) {
   // The list's offset as last scrolled, so a reveal scrolls by a difference rather than to a guessed place.
   const offset = useRef(0);
   const field = useRef<FieldRef | undefined>(undefined);
+  // The page field that asked last, kept when the keyboard closes (field is cleared then): the one field the fallback
+  // below may still place without a new focus event.
+  const last = useRef<FieldRef | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const due = useRef(0);
   const still = useRef(reduced);
   useEffect(() => { still.current = reduced; }, [reduced]);
 
   const reveal = useCallback((target?: FieldRef, delay = 160) => {
-    if (target) field.current = target;
+    if (target) { field.current = target; last.current = target; }
     const at = Math.max(Date.now() + delay, timer.current ? due.current : 0);
     due.current = at;
     clearTimeout(timer.current);
@@ -65,13 +68,23 @@ export function useKeyboardReveal(reduced: boolean) {
       }));
       const asked = field.current?.current;
       if (asked) { place(asked); return; }
-      // No field asked (an input still focused after Back closed the keyboard, then tapped again: no new focus event):
-      // the focused input itself, but only one inside this list (measureLayout fails for any other), so a keyboard opened
-      // by a sheet over the page (the place picker's search) never scrolls it.
+      // No field asked: an input still focused after Back closed the keyboard, then tapped again, opens it with no new
+      // focus event. That input is placed again only when it sits inside the page field that asked last, so a keyboard
+      // opened by a sheet over the page never scrolls the page behind it.
+      // The containment test is the field's own view, not the list's: on Fabric (RN 0.88) measureLayout against the
+      // list's content view SUCCEEDS for an input in a sheet. Checkout renders its sheets inside the list (the place
+      // picker's search Modal, «زبون سابق»'s Sheet), so their inputs are shadow-tree descendants of it, and the
+      // ancestor walk stops at the ModalHostView (a RootNodeKind node) and still returns metrics, relative to the
+      // Modal. On iOS keyboardWillShow is global, so the place picker's search box reached this fallback and the page
+      // behind the sheet scrolled by the distance between that box and «مراجعة السعر…». A kit Field's view holds only
+      // its label, its box and its error line, so measureLayout against it fails for every input but its own, the
+      // sheet's included (no shared ancestor chain: EmptyLayoutMetrics), and placing the whole field matches what its
+      // focus would have asked for.
       if (Platform.OS === "web" || !Keyboard.isVisible()) return;
+      const held = last.current;
+      const box = held?.current;
       const input = focusedInput() as { measureLayout?: (to: unknown, ok: () => void, fail: () => void) => void } | null;
-      const inner = list.getInnerViewRef?.();
-      if (input?.measureLayout && inner) input.measureLayout(inner, () => place(input), () => {});
+      if (held && box && input?.measureLayout) input.measureLayout(box, () => { if (held.current) place(held.current); }, () => {});
     }, Math.max(0, at - Date.now()));
   }, []);
 
