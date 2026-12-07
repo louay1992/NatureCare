@@ -30,7 +30,17 @@
 
 **ما مسّ الإنتاج:**
 - الترحيلات `20261206160000` و`20261206170000` على الإنتاج والمعاينة، وصف سجل `20261206150000` على القاعدتين.
-- لا دوال خادم. محاولة نشر `webpage-text` توقفت عند طلب أداة Supabase موافقة المالك، ولم يتغير شيء.
+- **دوال الخادم، بموافقة المالك («نعم موافق»):** ثلاث عشرة دالة من `main` `8a06749` على الإنتاج عبر Supabase CLI
+  (`functions deploy --use-api`)، كلها إلا `ads-meta-connect`:
+  - الإصدارات بعد النشر: `admin-ai` v5، و`admin-set-password` v12، و`ads-partner-invite` v4، و`app-diagnostics` v6،
+    و`marketer-change-phone` v6، و`marketer-register` v7، و`native-device` v11، و`owner-invite-admin` v13،
+    و`owner-manage-admin` v11، و`send-push` v16، و`staff-create` v7، و`staff-recover-access` v6، و`webpage-text` v10.
+  - `verify_jwt` كما كان: مفعّل في `admin-ai` وحدها، ومعطّل في البقية.
+  - أُعيد تنزيل كل دالة بعد النشر: ملفات الثلاث عشرة مطابقة لـ`main` بايتاً ببايت.
+  - `node scripts/verify-production.mjs`: الأربعة ناجحة (مفتاح Web Push، ورفض `native-device` بلا تفويض، ورفض أصل أجنبي،
+    وأصول لوحة الإدارة).
+  - `OPTIONS` من `dashboard.nature-care.net` يُقبل، ومن `captain.nature-care.net` يُرفض (403) في كل دالة جُرّبت، و`POST` بلا
+    دخول يعيد 401.
 
 **فحص جاهزية الإنتاج (7 كانون الأول، 01:10 UTC، `main` `abe74d6`، والدوال أعيدت مقارنتها بـ`8a06749`):**
 - **قاعدة البيانات:** كل ملف في `supabase/migrations/` له صف في سجل الإنتاج، إلا `20261205040000_ads_meta_app_connect` المحجوز
@@ -59,7 +69,8 @@
   - التطبيقان الرسميان يقرآن مشروع الإنتاج افتراضياً (`apps/marketer/src/live/config.ts` و`app-config.js`).
 
 **ما بقي:**
-- نشر الدوال الثلاث عشرة على الإنتاج من `main` بموافقة المالك (كلها إلا `ads-meta-connect`)، ثم إعادة تنزيلها ومقارنتها بالمستودع.
+- `ads-meta-connect` على الإنتاج ما زالت النسخة السابقة، فتقبل `captain.nature-care.net` في CORS حتى تُنشر مع ربط Meta بعد موافقة Meta.
+- تجربة «إعدادات الوكيل والاستهلاك» و«الاستشارة والبحث» في لوحة الإنتاج بحساب المالك.
 - النسختان لم تُجرّبا على هاتف حقيقي.
 - `rls_auto_enable` على المعاينة وحدها (فرق قديم معروف من #188).
 
