@@ -3,7 +3,7 @@ name: Marketer web navigation
 # with the site's CSP from netlify.toml, against a fake NatureCare server: the browser's Back (the Android gesture and
 # the iOS edge swipe go through the same history) closes the topmost layer first (a sheet, a sheet with unsaved changes,
 # a push-opened pickup, an order, a tab) and only then leaves; the address restores the screen; push links open their
-# screen once. Chromium for Android Chrome and the installed app, WebKit for iPhone Safari, plus 320 px and desktop.
+# screen once; and the edges (tests/e2e/web-hardening.cjs). Chromium for Android Chrome and the installed app, WebKit for iPhone Safari, plus 320 px and desktop.
 # Split by device (owner's decision, 6 December 2026): each job builds what it needs and fail-fast is off, so «Re-run
 # failed jobs» repeats only the device that failed.
 on:
@@ -96,6 +96,15 @@ jobs:
           DEVICE: ${{ matrix.device }}
           ENGINE: ${{ matrix.engine }}
         run: node tests/e2e/web-navigation.cjs ../../dist/marketer out/shots/navigation ../../netlify.toml
+      # The edges: 320 px and a page zoomed to 260 px (header and tab names never cut), a finger on the Plus badge and on a
+      # sheet's backdrop (nothing under them pressed), a failed refresh that keeps the screen, a slow first send, an order
+      # that is not hers, and registration across a reload.
+      - name: Small screens, touch and slow answers (${{ matrix.device }}, ${{ matrix.engine }})
+        working-directory: apps/marketer
+        env:
+          DEVICE: ${{ matrix.device }}
+          ENGINE: ${{ matrix.engine }}
+        run: node tests/e2e/web-hardening.cjs ../../dist/marketer out/shots/navigation/hardening ../../netlify.toml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
