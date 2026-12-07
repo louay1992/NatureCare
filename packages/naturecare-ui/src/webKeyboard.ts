@@ -102,13 +102,15 @@ function actionAfter(input: Element, field: Box, within: Element, scroller: Elem
  * Brings the focused field into the part of its list above the keyboard, with the action that follows it when both fit
  * (the form's «إنشاء الحساب», «حفظ التغيير»). `field`: the whole field (label, box, error line) when the caller knows it;
  * otherwise the input with room for its label. Web only: a no-op when nothing editable inside `within` has the focus.
+ * Answers whether it took the reveal on (a focused field inside `within`), so a caller can bring a whole section into
+ * view itself when nothing is being typed (a filter sheet opened on its dates).
  */
-export function revealFocusedField(within: Element | null | undefined, { smooth = true, field }: { smooth?: boolean; field?: Element | null } = {}) {
-  if (Platform.OS !== "web" || !within || typeof document === "undefined") return;
+export function revealFocusedField(within: Element | null | undefined, { smooth = true, field }: { smooth?: boolean; field?: Element | null } = {}): boolean {
+  if (Platform.OS !== "web" || !within || typeof document === "undefined") return false;
   const input = document.activeElement;
-  if (!input || !isEditable(input as HTMLInputElement) || !within.contains(input)) return;
+  if (!input || !isEditable(input as HTMLInputElement) || !within.contains(input)) return false;
   const scroller = scrollParent(input, within);
-  if (!scroller) return;
+  if (!scroller) return false;
   const view = scroller.getBoundingClientRect();
   const keyboard = webKeyboard()?.current();
   const viewBottom = Math.min(view.bottom, keyboard?.open ? keyboard.top : Infinity);
@@ -118,6 +120,7 @@ export function revealFocusedField(within: Element | null | undefined, { smooth 
   const action = actionAfter(input, box, within, scroller);
   const by = revealOffset({ top: box.top, bottom: box.bottom, actionBottom: action?.bottom, viewTop: view.top, viewBottom, margin: MARGIN });
   if (Math.abs(by) > 1) scroller.scrollBy({ top: by, behavior: smooth ? "smooth" : "auto" });
+  return true;
 }
 
 /**

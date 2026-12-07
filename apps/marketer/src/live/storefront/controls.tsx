@@ -227,12 +227,12 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const list = scroll.current, node = field.current?.current;
-      // The web: the field (its label and error line when the kit's Field asked) and, when both fit, the action that
-      // follows it (a form's «حفظ التغيير» in the body), above the keyboard that now ends the sheet (KeyboardRoom).
+      // The web, while a field has the focus: the field (its label and error line when the kit's Field asked) and, when
+      // both fit, the action that follows it (a form's «حفظ التغيير» in the body), above the keyboard that now ends the
+      // sheet (KeyboardRoom). With nothing being typed (a section the sheet opened on: the orders' dates) it goes on below.
       if (Platform.OS === "web") {
         const element = list as unknown as { getScrollableNode?: () => Element } | null;
-        revealFocusedField(element?.getScrollableNode?.() ?? (list as unknown as Element | null), { smooth: !still.current, field: node as unknown as Element | null });
-        return;
+        if (revealFocusedField(element?.getScrollableNode?.() ?? (list as unknown as Element | null), { smooth: !still.current, field: node as unknown as Element | null })) return;
       }
       if (list && node) {
         // The whole field, its error line included, inside the visible list with a margin: the list ends where the
@@ -244,7 +244,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         }));
         return;
       }
-      if (!Keyboard.isVisible()) return;
+      if (Platform.OS === "web" || !Keyboard.isVisible()) return;
       const input = TextInput.State.currentlyFocusedInput();
       if (input) scroll.current?.scrollResponderScrollNativeHandleToKeyboard(input, 24, !still.current);
     }, 160);
