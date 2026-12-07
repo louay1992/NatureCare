@@ -118,7 +118,7 @@ export function revealFocusedField(within: Element | null | undefined, { smooth 
   const whole = field?.contains(input) ? field.getBoundingClientRect() : null;
   const box: Box = whole ?? { top: own.top - LABEL_ROOM, bottom: own.bottom, height: own.height + LABEL_ROOM };
   const action = actionAfter(input, box, within, scroller);
-  const by = revealOffset({ top: box.top, bottom: box.bottom, actionBottom: action?.bottom, viewTop: view.top, viewBottom, margin: MARGIN });
+  const by = revealOffset({ top: box.top, inputTop: own.top, bottom: box.bottom, actionBottom: action?.bottom, viewTop: view.top, viewBottom, margin: MARGIN });
   if (Math.abs(by) > 1) scroller.scrollBy({ top: by, behavior: smooth ? "smooth" : "auto" });
   return true;
 }

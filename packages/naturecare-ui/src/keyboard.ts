@@ -74,13 +74,16 @@ export function isEditable(element: FocusLike): boolean {
 /**
  * How far to scroll a list (positive: down) so that the focused field, and the action that follows it when both fit
  * (a form's «إنشاء الحساب» under «كود الفريق»), sit inside the part of the list above the keyboard.
+ * `inputTop`: where the field's own box starts below its label. When label, box and error line together are taller than
+ * the room (a multiline field over a short window), the label gives way first: the box and its error line stay in view.
  * All values in the same coordinates (getBoundingClientRect).
  */
-export function revealOffset({ top, bottom, actionBottom, viewTop, viewBottom, margin }: {
-  top: number; bottom: number; actionBottom?: number | null; viewTop: number; viewBottom: number; margin: number;
+export function revealOffset({ top: wholeTop, inputTop, bottom, actionBottom, viewTop, viewBottom, margin }: {
+  top: number; inputTop?: number | null; bottom: number; actionBottom?: number | null; viewTop: number; viewBottom: number; margin: number;
 }): number {
   const room = viewBottom - viewTop - 2 * margin;
   if (room <= 0) return 0;
+  const top = inputTop != null && inputTop > wholeTop && bottom - wholeTop > room ? inputTop : wholeTop;
   const end = actionBottom != null && actionBottom > bottom && actionBottom - top <= room ? actionBottom : bottom;
   const lowest = viewBottom - margin, highest = viewTop + margin;
   if (end > lowest) return Math.round(Math.max(0, Math.min(end - lowest, top - highest)));

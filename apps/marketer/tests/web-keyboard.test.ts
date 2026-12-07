@@ -54,6 +54,18 @@ test("reveal: the field and the action under it when both fit above the keyboard
   assert.equal(revealOffset({ ...view, top: 200, bottom: 260 }), 0);
 });
 
+test("a whole field too tall for the room above the keyboard gives up its label first, never its error line", () => {
+  // A sheet's list 168 px tall over a short window (the redeem form with the larger text): the field's label at 131, its
+  // box from 163 and its error line to 295, under the footer at 287. Label, box and line do not fit in 144 px; the box
+  // and its line do, so they come in and the label goes up under the title.
+  const view = { viewTop: 119, viewBottom: 287, margin: 12 };
+  assert.equal(revealOffset({ ...view, top: 131, inputTop: 163, bottom: 295 }), 20);
+  // When the whole field fits, its label stays in view as before.
+  assert.equal(revealOffset({ ...view, top: 150, inputTop: 182, bottom: 280 }), 5);
+  // Even the box and its line too tall: the box's top (where the text starts) stays in view.
+  assert.equal(revealOffset({ ...view, top: 100, inputTop: 140, bottom: 400 }), 9);
+});
+
 class Target {
   listeners = new Map<string, Set<(event: never) => void>>();
   addEventListener(type: string, listener: (event: never) => void) { (this.listeners.get(type) ?? this.listeners.set(type, new Set()).get(type)!).add(listener); }
