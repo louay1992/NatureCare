@@ -59,6 +59,12 @@ function bounded<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
     .finally(() => clearTimeout(timer));
 }
 
+/** No worker for the whole origin here: the app is the site's root only on the marketer web (/marketer/boot.js); the raw
+ *  web export and a deploy preview under /marketer/ have none. */
+function workerless(): boolean {
+  return !pwaEnabled || typeof window === "undefined" || window.location.pathname.startsWith("/marketer/");
+}
+
 /** What this browser can do with notifications. */
 export function support(): WebPushSupport {
   if (Platform.OS !== "web" || typeof window === "undefined" || typeof navigator === "undefined") return { kind: "unsupported" };
@@ -69,8 +75,7 @@ export function support(): WebPushSupport {
     pushManager: "PushManager" in window,
     notification: "Notification" in window,
     secure: window.isSecureContext !== false,
-    // The worker covers the whole origin only where the app is the site's root (/marketer/boot.js).
-    workerless: !pwaEnabled || window.location.pathname.startsWith("/marketer/"),
+    workerless: workerless(),
   });
 }
 
@@ -159,6 +164,9 @@ export const webPush = {
   support,
   place,
   async status() {
+    // A build without web push is the build's lack, not the browser's: plain, like a phone build without Firebase (no
+    // `web`, so the bell is not muted and the centre names no browser problem).
+    if (workerless()) return { configured: false, bound: false, permission: "unavailable" };
     const can = support();
     if (can.kind !== "ready") return { configured: false, bound: false, permission: can.kind === "install" ? "undetermined" : "unavailable", web: can.kind };
     const permission = permissionNow();

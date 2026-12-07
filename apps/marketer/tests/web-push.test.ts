@@ -77,7 +77,7 @@ function load<T>(file: string, mocks: Record<string, unknown>, globals: Record<s
   return exports as T;
 }
 
-function browser({ permission = "default", answer = "granted", standalone = false, ua = ANDROID } = {}) {
+function browser({ permission = "default", answer = "granted", standalone = false, ua = ANDROID, pwa = true, pathname = "/" } = {}) {
   const log: string[] = [];
   const state = { permission, owner: "marketer-a" as string | null, endpoint: 0, subscription: null as null | { endpoint: string }, saved: new Map<string, unknown>(),
     rpcs: [] as { name: string; args: Record<string, unknown> }[], online: true, cache: new Map<string, string>(), binding: 0 };
@@ -114,7 +114,7 @@ function browser({ permission = "default", answer = "granted", standalone = fals
     serviceWorker: { getRegistration: async () => registration, register: async () => registration, ready: Promise.resolve(registration),
       addEventListener: () => {}, removeEventListener: () => {} },
   };
-  const window = { PushManager: {}, Notification, isSecureContext: true, location: { pathname: "/" } };
+  const window = { PushManager: {}, Notification, isSecureContext: true, location: { pathname } };
   const client = {
     auth: { getSession: async () => ({ data: { session: state.owner ? { user: { id: state.owner } } : null } }) },
     rpc: async (name: string, args: Record<string, unknown>) => {
@@ -139,7 +139,7 @@ function browser({ permission = "default", answer = "granted", standalone = fals
   const { webPush } = load<{ webPush: WebPush }>("web/webPush.ts", {
     "react-native": { Platform: { OS: "web" } }, "../api": { client, server: { url: "https://isolated.test", key: "public-key" } }, "../vault": { vault },
     "../storefront/notificationDestination": load<object>("storefront/notificationDestination.ts", {}, {}),
-    "./install": install, "./pwa": { pwaEnabled: true, standalone: () => standalone }, "./pushSupport": pushSupport,
+    "./install": install, "./pwa": { pwaEnabled: pwa, standalone: () => standalone }, "./pushSupport": pushSupport,
   }, { window, navigator, Notification, caches, fetch,
     // The browser's question waits up to a minute: here that minute passes at once.
     setTimeout: (run: () => void, ms: number) => setTimeout(run, ms >= 30000 ? 0 : ms) });
@@ -167,6 +167,16 @@ test("a refusal and an iPhone tab are told apart, and nothing is subscribed", as
   await assert.rejects(tab.webPush.enable(), /الشاشة الرئيسية/);
   assert.deepEqual(tab.log, [], "Safari is never asked from a tab");
   assert.deepEqual(plain(await tab.webPush.status()), { configured: false, bound: false, permission: "undetermined", web: "install" });
+});
+
+test("a build without web push (the raw web export, a deploy preview under /marketer/) is plain, like a build without Firebase", async () => {
+  // No worker for the origin is this build's lack, not the browser's: the bell stays plain and the centre names no browser
+  // problem (bellMode, NotificationCenter), on any device, an iPhone tab included.
+  for (const build of [{ pwa: false }, { pathname: "/marketer/" }, { pwa: false, ua: IPHONE }]) {
+    const { webPush, log } = browser(build);
+    assert.deepEqual(plain(await webPush.status()), { configured: false, bound: false, permission: "unavailable" }, JSON.stringify(build));
+    assert.deepEqual(log, [], "nothing is asked or subscribed");
+  }
 });
 
 test("a subscription the browser dropped is made again quietly on the next look, and the old one removed", async () => {
