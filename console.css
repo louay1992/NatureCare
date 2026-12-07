@@ -3630,6 +3630,8 @@ small.offer-was{display:block;font-size:11px}
 .offer-title-cell small .icon{width:13px;height:13px;flex:none;color:#7c8a76}
 .offer-table td>small{font-size:11px;color:#66706a;line-height:1.6}
 .offer-table td:nth-child(2)>small{white-space:nowrap}
+/* A long terms line (a tier's benefits, a gift's name) wraps inside its column instead of running into the dates. */
+.offer-table td:nth-child(2)>small.offer-free-terms{white-space:normal;max-width:34ch}
 .offer-date{display:block;font-size:12px;color:var(--ink);white-space:nowrap}
 .offer-when{font-weight:700;color:var(--st,#56606a)!important}
 .offer-usage b{font-size:12px}
@@ -4087,6 +4089,42 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 .obt-gift .icon{width:13px;height:13px;flex:none;margin-top:3px;color:#a8853f}
 .obt-meta{font-size:11px;color:#66706a;overflow-wrap:anywhere}
 .obt-meta b{color:#7a5a1c}
+/* Where an offer applies (20261207140000): both channels, customer orders or the balance purchase. An option held while a
+   balance-only benefit is on reads as unavailable, and the announced help line under it says why. */
+.offer-seg-opt:has(input:disabled){opacity:.45;cursor:not-allowed}
+.offer-seg-opt:has(input:disabled) input{cursor:not-allowed}
+.offer-seg-opt:has(input:disabled):hover{color:#4f5f55}
+.offer-channel-help{margin:0;transition:color .2s var(--ease-out)}
+.offer-channel-help.moved{color:#7a5a1c}
+.offer-title-cell small.offer-channel{color:#6b5320}
+.offer-title-cell small.offer-channel .icon,.offer-card-line.offer-channel .icon{color:#a8853f}
+.offer-min-qty{max-width:280px}
+/* A tier's balance benefits under its gifts: the order discount (none, a percent, an amount) and free delivery. */
+.offer-perks{display:grid;gap:10px;min-width:0;padding:12px;border:1px dashed #dccf9f;border-radius:12px;background:#fffdf6}
+.offer-perks>.field-label{display:flex;align-items:center;gap:6px;color:#5f4614}
+.offer-perks>.field-label .icon{width:16px;height:16px;flex:none;color:#a8853f}
+.offer-perk{display:grid;gap:8px;min-width:0}
+.offer-perk-label{font-weight:600;font-size:12px;color:#4f5d54}
+.offer-perk [data-bk-field]{max-width:280px}
+.offer-perk [data-bk-field].swap{animation:offer-swap .22s var(--ease-out)}
+.offer-perk-toggle{min-height:52px}
+.offer-perk-toggle b{display:flex;align-items:center;gap:6px}
+.offer-perk-toggle b .icon{width:16px;height:16px;flex:none;color:var(--brand)}
+.offer-perk-note{display:flex;align-items:flex-start;gap:6px;margin:0;font-size:12px;line-height:1.7;color:#62705e}
+.offer-perk-note .icon{width:15px;height:15px;flex:none;margin-top:3px;color:#a8853f}
+.offer-basket-perk{display:flex;align-items:flex-start;gap:6px;margin:0;font-size:12px;line-height:1.7;color:#3f5546}
+.offer-basket-perk .icon{width:15px;height:15px;flex:none;margin-top:3px;color:var(--brand)}
+.obt-percent .icon,.obt-truck .icon,.obt-stack .icon{color:var(--brand)}
+:root[data-type=large] :is(.offer-perk-note,.offer-basket-perk,.offer-perk-label){font-size:14px}
+@media(max-width:760px){
+ .offer-channel-section .offer-seg{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:1fr}
+ .offer-channel-section .offer-seg-opt{justify-content:flex-start;min-height:48px;padding-inline:14px}
+ .offer-min-qty,.offer-perk [data-bk-field]{max-width:none}
+ .offer-perks{padding:10px}
+}
+@media(prefers-reduced-motion:reduce){.offer-perk [data-bk-field].swap{animation:none}.offer-channel-help{transition:none}}
+:root[data-motion=reduced] .offer-perk [data-bk-field].swap{animation:none}
+:root[data-motion=reduced] .offer-channel-help{transition:none}
 .offer-tag.line.soft{background:#f2f5ee;color:#3f5546;font-weight:600}
 .offer-tag.line.soft .icon{color:var(--brand)}
 .offer-tag.line.removed{background:#f8efdd;color:#7d5a1d;font-weight:600}

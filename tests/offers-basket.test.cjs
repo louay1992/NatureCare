@@ -120,11 +120,14 @@ test('the personal balance order adds the basket gift she picks, and the balance
  const c=await shop('bkself');
  try{
   await c.saveOffer(basket({title:'هدية 300',min_total:300}));
-  await c.call('admin','select earnings_save_settings($1::jsonb)',[JSON.stringify({personal_orders_enabled:true,personal_offers:[{min:200,kind:'amount',value:10}]})]);
+  await c.call('admin','select earnings_save_settings($1::jsonb)',[JSON.stringify({personal_orders_enabled:true})]);
+  // The balance tier lives in the offers engine (20261207140000): a basket tier of the balance channel with an order discount.
+  await c.saveOffer({title:'حد 200',kind:'basket',min_total:200,discount_type:'amount',discount_value:10,channels:['personal'],starts_at:iso(-day),active:true});
   await c.call('admin',"select earnings_admin_adjust($1,$2,'reward',1000,'رصيد للتجربة')",[id(300),c.who('Mira').uid]);
   const quote=items=>c.call('Mira','select personal_order_quote($1,$2,$3::jsonb)',[c.teams.A,c.area,JSON.stringify(items)]);
   const below=await quote([{product_id:ROSE,qty:2}]);
-  assert.deepEqual([below.items.length,Number(below.discount),Number(below.total),Number(below.basket.next.missing)],[1,10,217,100],'below the tier the balance tier applies');
+  assert.deepEqual([below.items.length,Number(below.discount),Number(below.total),Number(below.basket.next.missing)],[1,10,217,80],
+   'below the tier the balance tier applies; the balance purchase counts at her price (220 of 300)');
   const plain=await quote([{product_id:ROSE,qty:3}]);
   assert.deepEqual([plain.items.length,Number(plain.discount),Number(plain.total),plain.basket.gifts.map(g=>g.product_id)],[1,10,327,[OIL]],
    'without a pick the balance tier stays and the gift is only offered');
@@ -241,8 +244,9 @@ test('the administration saves and previews basket tiers with Arabic checks, and
  try{
   await assert.rejects(c.saveOffer(basket({min_total:0})),/حد قيمة السلة/);
   await assert.rejects(c.saveOffer(basket({get_qty:0})),/قطع الهدية من 1 إلى 100/);
-  await assert.rejects(c.saveOffer(basket({gift_product_id:null})),/منتج الهدية/);
-  await assert.rejects(c.saveOffer(basket({gift_product_id:null,gift_product_ids:[]})),/منتج الهدية/);
+  await assert.rejects(c.saveOffer(basket({gift_product_id:null})),/هدية أو خصماً أو توصيلاً مجانياً/,'a tier gives a gift, a discount or free delivery (20261207140000)');
+  await assert.rejects(c.saveOffer(basket({gift_product_id:null,gift_product_ids:[]})),/هدية أو خصماً أو توصيلاً مجانياً/);
+  await assert.rejects(c.saveOffer(basket({gift_product_ids:[id(9)]})),/منتج الهدية/,'a gift must be a product on sale');
   await assert.rejects(c.saveOffer(basket({gift_product_ids:[OIL,id(9)]})),/منتج الهدية/,'every gift must be a product on sale');
   await assert.rejects(c.saveOffer(basket({gift_product_ids:Array.from({length:13},(_,n)=>id(100+n))})),/من هدية إلى 12 هدية/);
   const saved=await c.saveOffer(basket({max_per_order:3}));

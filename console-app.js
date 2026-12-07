@@ -28,7 +28,7 @@ import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteContro
 import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
- offerForm,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
+ offerForm,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
 import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importSignature,importRequestId,importSheet} from './console-orders.js';
 import {createAdminAi} from './console-admin-ai.js';
 import {blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES} from './console-captain-ops.js';
@@ -717,9 +717,8 @@ function offerChanged(offer,{remove=false}={}){
 function revealOffer(id){
  setTimeout(()=>{const row=[...document.querySelectorAll(`#page [data-offer-row="${CSS.escape(id)}"]`)].find(el=>el.getClientRects().length);row?.scrollIntoView({block:'nearest',behavior:calm()?'instant':'smooth'});},60);
 }
-// What a live offer now does, by kind (a basket tier adds its gift to each order that reaches it).
-const OFFER_EFFECT={bundle:'تُضاف القطع المجانية تلقائياً',gift:'تُضاف القطع المجانية تلقائياً',basket:'تُقترح الهدية على كل طلب يبلغ الحد'};
-const OFFER_SAVED={active:(t,kind)=>`حُفظ العرض «${t}» وهو فعّال الآن؛ ${OFFER_EFFECT[kind]||'يظهر السعر المشطوب'} في كل طرق البيع.`,scheduled:t=>`حُفظ العرض «${t}» مجدولاً؛ يبدأ في موعده.`,
+// What a live offer now does, by kind and channel (offerEffect, offerWhere: a tier proposes its gift or applies its benefits).
+const OFFER_SAVED={active:(t,o)=>`حُفظ العرض «${t}» وهو فعّال الآن؛ ${offerEffect(o)} ${offerWhere(o)}.`,scheduled:t=>`حُفظ العرض «${t}» مجدولاً؛ يبدأ في موعده.`,
  draft:t=>`حُفظ العرض «${t}» مسودة؛ لا يراه أحد حتى تفعّله.`,ended:t=>`حُفظ العرض «${t}»؛ موعده مضى فلن يظهر لأحد.`};
 async function saveOffer(form){
  if(busy||!canEdit())return;
@@ -739,7 +738,7 @@ async function saveOffer(form){
   paintCatalogue();
   if(phone()&&!calm()){sheet.dataset.motion='leave';await new Promise(r=>setTimeout(r,200));delete sheet.dataset.motion;}
   sheet.close();
-  notify((OFFER_SAVED[result.status]||OFFER_SAVED.draft)(result.title,result.kind));
+  notify((OFFER_SAVED[result.status]||OFFER_SAVED.draft)(result.title,result));
   revealOffer(result.id);
   void loadCatalogue();
  }catch(e){
@@ -753,8 +752,8 @@ async function offerAct(action,id){
  const o=state.catalogue.offers,offer=o.list?.find(x=>x.id===id);if(!offer||busy||!canEdit())return;
  const menu=document.querySelector(`#page details.popover[open][data-popover$="-${CSS.escape(id)}"] summary`);
  closePopovers();
- const freeOffer=offer.kind==='bundle'||offer.kind==='gift'||offer.kind==='basket',gifts=offer.kind==='basket'?'هدية السلة':'القطع المجانية';
- if(action==='end'&&!await confirmAction(`إنهاء العرض «${offer.title}» الآن؟`,`${freeOffer?`تتوقف ${gifts}`:'تعود الأسعار العادية'} فوراً في كل طرق البيع. يبقى أثره في الطلبات والتقارير، ويمكن نسخه لاحقاً.`,'إنهاء العرض'))return menu?.focus({preventScroll:true});
+ const freeOffer=offer.kind==='bundle'||offer.kind==='gift'||offer.kind==='basket',gifts=offerGiven(offer),where=offerWhere(offer);
+ if(action==='end'&&!await confirmAction(`إنهاء العرض «${offer.title}» الآن؟`,`${freeOffer?`تتوقف ${gifts}`:'تعود الأسعار العادية'} فوراً ${where}. يبقى أثره في الطلبات والتقارير، ويمكن نسخه لاحقاً.`,'إنهاء العرض'))return menu?.focus({preventScroll:true});
  if(action==='delete'&&!await confirmAction(`حذف العرض «${offer.title}»؟`,'لم يُستخدم في أي طلب، فيُحذف نهائياً ولا يمكن استرجاعه.','حذف العرض'))return menu?.focus({preventScroll:true});
  const snapshot=generation;busy=true;
  for(const row of document.querySelectorAll(`#page [data-offer-row="${CSS.escape(id)}"]`))row.setAttribute('aria-busy','true');
@@ -767,7 +766,7 @@ async function offerAct(action,id){
   const focusId=action==='delete'?null:r.id,target=focusId&&findByKey({action:'offer-open',value:focusId});
   (target||document.querySelector('#page [data-cat-filter="offerSearch"]'))?.focus({preventScroll:true});
   if(focusId)revealOffer(focusId);
-  notify(action==='activate'?(r.status==='scheduled'?`فُعّل العرض «${t}»؛ يبدأ في موعده.`:`فُعّل العرض «${t}»؛ ${freeOffer?`تُضاف ${gifts} الآن`:'السعر المشطوب ظاهر الآن'} في كل طرق البيع.`)
+  notify(action==='activate'?(r.status==='scheduled'?`فُعّل العرض «${t}»؛ يبدأ في موعده.`:`فُعّل العرض «${t}»؛ ${freeOffer?`${offer.kind==='basket'&&gifts==='مزايا الدرجة'?'تسري':'تُضاف'} ${gifts} الآن`:'السعر المشطوب ظاهر الآن'} ${where}.`)
    :action==='pause'?`أُوقف العرض «${t}» وعاد مسودة؛ ${freeOffer?`توقفت ${gifts}`:'عادت الأسعار العادية'}.`
    :action==='end'?`انتهى العرض «${t}»؛ ${freeOffer?`توقفت ${gifts}`:'عادت الأسعار العادية'}.`
    :action==='duplicate'?`نُسخ العرض مسودةً باسم «${r.title}». عدّلها ثم فعّلها.`:`حُذف العرض «${t}».`);
@@ -1524,20 +1523,6 @@ async function saveEditor(form){
    else if(activeEditor.kind==='captain-password'){if(data.password!==data.confirm)throw Error('كلمتا المرور غير متطابقتين.');await backend.captainPassword(activeEditor.id,data.password);}
    else if(activeEditor.kind==='earn-adjust')await backend.earningsAdjust(activeEditor.createId,activeEditor.id,data.kind,Number(data.amount),data.reason);
    else if(activeEditor.kind==='earn-settings')await backend.earningsSettings({personal_orders_enabled:form.elements.personal_orders_enabled.checked,enabled:form.elements.enabled.checked,min:Number(data.min),note:data.note,manager_rate:Number(data.manager_rate),deputy_rate:Number(data.deputy_rate),fee:Number(data.fee)});
-   else if(activeEditor.kind==='personal-offers'){
-    const offers=[];
-    for(let i=0;i<8;i++){
-     const min=form.elements['offer_min_'+i].value.trim();if(!min)continue;
-     const kind=form.elements['offer_kind_'+i].value;
-     offers.push({scope:'order',min:Number(min),kind,value:kind==='none'?0:Number(form.elements['offer_value_'+i].value||0),free_delivery:form.elements['offer_free_'+i].checked||kind==='none',label:form.elements['offer_label_'+i].value.trim()});
-    }
-    for(let i=0;i<8;i++){
-     const product=form.elements['poffer_product_'+i].value;if(!product)continue;
-     const kind=form.elements['poffer_kind_'+i].value;
-     offers.push({scope:'product',product_id:product,min_qty:Number(form.elements['poffer_qty_'+i].value||0),kind,value:kind==='none'?0:Number(form.elements['poffer_value_'+i].value||0),free_delivery:form.elements['poffer_free_'+i].checked||kind==='none',label:form.elements['poffer_label_'+i].value.trim()});
-    }
-    await backend.earningsSettings({personal_offers:offers});
-   }
    else if(activeEditor.kind==='stock-hold-settings')await backend.stockHoldSettings(Number(data.lead_days),Number(data.transit_hours));
    else if(activeEditor.kind==='supply-cancel'){if(!(data.reason||'').trim())throw Error('اكتب سبب الإلغاء ليصل للكابتن.');await backend.supplyAction(activeEditor.id,'cancel',data.reason.trim());}
    else if(activeEditor.kind==='earn-assign')await backend.earningsAssign(activeEditor.id,data.captain_id||null);
@@ -2142,6 +2127,8 @@ document.addEventListener('click',async e=>{
  if(a==='studio-fix'){const [tab,f]=v.split(':');studioTab(tab,f);}
  if(a==='preview-mode'){studioMode=v;for(const x of sheet.querySelectorAll('[data-action="preview-mode"]'))x.className='button '+(x.dataset.value===v?'selected':'plain');studioRefresh();}
  if(a==='media-remove'||a==='media-up'||a==='media-down')setTimeout(studioRefresh,0);
+ // From the balance settings to the offers page, where the balance-purchase offers now live (20261207140000).
+ if(a==='open-offers'){const c=state.catalogue;c.tab='offers';c.selected=[];navigate('catalogue');if(!c.offers.list&&!c.offers.loading)void loadOffers();return;}
  if(a==='cat-tab'){const c=state.catalogue;if(v==='offers'&&c.tab!=='offers'&&c.offers.list)c.offers.enter=true;c.tab=v;c.selected=[];paintCatalogue();if(v==='offers'&&!c.offers.list&&!c.offers.loading)void loadOffers();if(v==='offers'&&c.offerView==='report'&&!c.report.data&&!c.report.loading)void loadOfferReport();}
  if(a==='offer-new'||a==='offer-open'){await openOffer(a==='offer-open'?v:'');return;}
  if(a==='offer-status'){const d=b.closest('details.popover');state.catalogue.filters.offerStatus=v;closePopovers();paintCatalogue();(d&&document.querySelector(`[data-popover="${d.dataset.popover}"] summary`))?.focus({preventScroll:true});return;}
@@ -2268,7 +2255,7 @@ document.addEventListener('input',e=>{
   if(!canEdit())return;
   dirty=true;
   // Latin digits whatever the keyboard typed, keeping the caret where it was.
-  if(e.target.matches('[name=discount_value],[name=max_per_order],[name=total_limit],[name=buy_qty],[name=get_qty],[name=min_total]')){const fixed=latinDigits(e.target.value);if(fixed!==e.target.value){const at=e.target.selectionStart;e.target.value=fixed;try{e.target.setSelectionRange(at,at);}catch{}}}
+  if(e.target.matches('[name=discount_value],[name=max_per_order],[name=total_limit],[name=buy_qty],[name=get_qty],[name=min_total],[name=bk_value],[name=min_qty]')){const fixed=latinDigits(e.target.value);if(fixed!==e.target.value){const at=e.target.selectionStart;e.target.value=fixed;try{e.target.setSelectionRange(at,at);}catch{}}}
   showOfferProblem(offer,'','');offerSync(offer,e.target);offerPreview(offer);return;
  }
  if(e.target.matches('[data-audit-filter]')&&e.target.type==='search'){state.audit.filters.search=e.target.value;state.audit.offset=0;clearTimeout(auditTimer);auditTimer=setTimeout(()=>void loadAudit(),300);return;}
