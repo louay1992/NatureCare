@@ -239,7 +239,9 @@ const files = http.createServer((q, r) => {
     await add.waitFor();
     await tap(add);
     await button("أُضيف إلى السلة").waitFor();
-    await page.goto(base + "/?s=home/cart");
+    // Into the cart from the page itself: a reload a moment after the add could land before the sealed cart is written.
+    await tap(button("عرض السلة"));
+    await button("إتمام الطلب").waitFor();
     await tap(button("إتمام الطلب"));
     await page.fill('input[aria-label="اسم الزبون"]', "سلمى");
     await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944000111");
