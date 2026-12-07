@@ -8,6 +8,7 @@ import { BrandIcon, useIconMotion, useIconStyle, type BrandIconProps } from "../
 import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
+import { useWebBack } from "../web/history";
 
 import Animated, { cancelAnimation, Easing, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
@@ -256,6 +257,11 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   const requestClose = useCallback(() => close(false), [close]);
   const requestBack = useCallback(() => close(false, "back"), [close]);
   const closeNow = useCallback(() => close(true), [close]);
+  // The browser's Back, the Android back gesture and the iOS edge swipe reach the sheet before the screen under it, and
+  // go through the same path as Android's Back (holdClose asks about unsaved changes; busy keeps it open). Answered until
+  // the sheet is gone, so a second Back during its exit never reaches the screen under it either; once the exit has
+  // finished (before React has unregistered it) Back passes on.
+  useWebBack(!closed, () => (closeFinished.current ? false : requestBack()));
   useEffect(() => {
     if (!closeRef) return;
     closeRef.current = closeNow;

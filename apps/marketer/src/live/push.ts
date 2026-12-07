@@ -5,6 +5,7 @@ import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
 import { client, server } from "./api";
 import { notificationDestination, type NotificationDestination } from "./storefront/notificationDestination";
+import { cleanDeepLink } from "./web/routes";
 import { tracking } from "./tracking";
 import { vault } from "./vault";
 
@@ -17,24 +18,28 @@ const KEY = "device";
 // Taps already opened in this run: the last response is read again whenever the listener is set up, and must not reopen it.
 const opened = new Set<string>();
 
-// The web app opens a tier push's link (/marketer.html?club=goals&celebrate=…). Only the club destination is taken from
-// the address (it shows nothing private and the celebration still follows her own programme), and the address is cleaned
-// so a reload or Back never replays it.
+// The web app opens a push's link (/marketer.html?order=…, ?pickup=…, ?club=goals&celebrate=…, ?notification=1,
+// ?invest=1) once, when the page is opened on it: the same destinations as a tap on the phone, through the same strict
+// parser. Each is safe to open from an address: the order screen shows only her own orders, a pickup and the investment
+// hub go through the wallet lock (openWallet, openInvest), the club celebration still follows her own programme. The
+// link's parameters are taken out of the address first (web/routes.ts cleanDeepLink), so a reload or Back never replays
+// it; the screen it opened is then written into the address like any other (Shell, web/routes.ts).
 function listenWebLink(onOpen: (target: NotificationDestination) => void, onReceived?: () => void) {
   const web = globalThis as unknown as { location?: Location; history?: History; addEventListener?: Window["addEventListener"]; removeEventListener?: Window["removeEventListener"] };
+  let active = true;
   const read = () => {
     const location = web.location;
-    if (!location?.search) return;
-    const target = notificationDestination("/marketer" + location.search);
-    if (target?.kind !== "club") return;
-    try {
-      const url = new URL(location.href);
-      for (const name of ["club", "celebrate", "notification"]) url.searchParams.delete(name);
-      web.history?.replaceState(web.history.state, "", url.pathname + url.search + url.hash);
-    } catch { /* the address stays; the once-only memory still holds */ }
-    onOpen(target);
+    const cleaned = location?.href ? cleanDeepLink(location.href) : null;
+    if (cleaned == null) return;
+    const target = notificationDestination("/marketer" + location!.search);
+    try { web.history?.replaceState(web.history.state, "", cleaned); } catch { /* the address stays; the once-only memory still holds */ }
+    // Opened after the subscribing effect has finished, as a tap on the phone would arrive.
+    if (target) queueMicrotask(() => { if (active) onOpen(target); });
   };
   read();
+  // A link reached inside the open page (a same-document navigation to it) opens the same way. Back never reaches one:
+  // every entry's link was taken out of the address when it was read. The Back keeper (web/history.ts) writes the
+  // screen's own address over the entry only after the page's listeners have run.
   web.addEventListener?.("popstate", read);
   // The browser has no notification taps: reviews stand one in with this event (like SIMULATED_KEYBOARD_EVENT), with the
   // link a push carries. It goes through the same parser, so only the app's own destinations open.
@@ -47,6 +52,7 @@ function listenWebLink(onOpen: (target: NotificationDestination) => void, onRece
   const received = () => onReceived?.();
   web.addEventListener?.(SIMULATED_NOTIFICATION_RECEIVED, received);
   return () => {
+    active = false;
     web.removeEventListener?.("popstate", read);
     web.removeEventListener?.(SIMULATED_NOTIFICATION_TAP, tap);
     web.removeEventListener?.(SIMULATED_NOTIFICATION_RECEIVED, received);

@@ -14,6 +14,8 @@ export { Stepper } from "./Stepper";
 export { SkeletonBlock, SkeletonCard, SkeletonList } from "./Skeleton";
 export { MeaningBadge } from "./Badge";
 export { ScreenTransition } from "./ScreenTransition";
+export { provideLayerBack, useLayerBack } from "./layerBack";
+export type { LayerBackHook } from "./layerBack";
 export type { TransitionKind } from "./ScreenTransition";
 export { OfferTag } from "./OfferTag";
 export type { OfferTagTone } from "./OfferTag";

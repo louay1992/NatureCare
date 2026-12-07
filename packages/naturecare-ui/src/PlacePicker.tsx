@@ -15,6 +15,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { isLight, withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
 import { Chevron, T, rtlRow, touch, useType } from "./internal";
+import { useLayerBack } from "./layerBack";
 import { ease, native } from "./motion";
 import { areaCountLabel, groupByLetter, placeSuggestions, provinceCountLabel, resultsLabel, searchPlaces, sortPlaces,
   type PlaceArea, type PlaceProvince, type PlaceSuggestion } from "./place";
@@ -369,6 +370,8 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
     { translateX: swap.interpolate({ inputRange: [0, 1], outputRange: [0, moveX(leaving.move, false)] }) }] } : null;
   const placeholder = mode.kind === "province" ? words.searchIn(provinces.find((p) => p.id === mode.id)?.name ?? "") : words.search;
   const lift = show.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : height, 0] });
+  // The browser's Back steps back exactly like Android's (the search, then the governorate, then the sheet).
+  useLayerBack(true, back);
 
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={back}>

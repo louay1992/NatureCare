@@ -20,6 +20,7 @@ import { StateBadge } from "../parts";
 import { IconButton, rtlRow, Sheet } from "./controls";
 import { Zoomable } from "./Gallery";
 import { whatsappLink } from "./contact";
+import { useWebBack } from "../web/history";
 import { isolateLtr } from "../../design/format";
 import { currentReceipt, isShippingOutcome, noticeUpdatingText, receiptExpired, receiptFileName, receiptProblemText, ReceiptError,
   shippingById, shippingMeaning, shippingMessage, shippingOutcomeText, shippingStageLabel, shippingBadgeLabel, type ShippingNotice, type ShippingOrder, type SignedReceipt } from "./shipping";
@@ -197,6 +198,8 @@ function ReceiptViewer({ ensure, initial, onClose }: { ensure: (force?: boolean)
   const styles = useStyles(), reduced = useReducedMotion();
   const [url, setUrl] = useState(initial);
   useEffect(() => { void ensure().then(setUrl).catch(() => {}); }, [ensure]);
+  // The browser's Back closes the receipt first, like Android's Back.
+  useWebBack(true, onClose);
   return <Modal visible onRequestClose={onClose} animationType={reduced ? "none" : "fade"}>
     <SafeAreaView style={styles.full} accessibilityViewIsModal>
       <StatusBar style="light" />
