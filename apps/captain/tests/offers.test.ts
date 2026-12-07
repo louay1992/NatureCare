@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cartProblem, cartTotals } from "../src/domain/operations.ts";
-import { addedOfferPrice, cartSavings, itemOffer, privateQtyMax, productOffer } from "../src/domain/offers.ts";
+import { addedOfferPrice, cartSavings, editQtyMax, itemOffer, privateQtyMax, productOffer } from "../src/domain/offers.ts";
 import { discountLabel, offerCountdown } from "../../../packages/naturecare-ui/src/offer.ts";
 import type { CatalogProduct, Item, Order } from "../src/domain/types.ts";
 
@@ -68,4 +68,22 @@ test("an order line keeps the offer it was sold with", () => {
     offer: { id: "of1", kind: "discount", role: "discount", title: "عرض الشتاء", discount_type: "percent", discount_value: 20, ends_at: null, regular_unit_price: 105000 } };
   assert.equal(itemOffer(item)?.regular_unit_price, 105000);
   assert.equal(itemOffer({ ...item, offer: null }), undefined);
+});
+
+test("editing an order, an offer line reaches min(max per order, live remaining + its own pieces); a line without an offer is not capped here", () => {
+  // The server's limit for an existing offer line leaves that line's own pieces out of «remaining».
+  const live = (extra: Record<string, unknown>) => product({ max_order_qty: null, offer: offer(extra) as CatalogProduct["offer"] });
+  assert.equal(editQtyMax(live({ max_per_order: 3, remaining: 10 }), 2, NOW), 3);
+  assert.equal(editQtyMax(live({ max_per_order: 5, remaining: 1 }), 2, NOW), 3);
+  assert.equal(editQtyMax(live({ max_per_order: null, remaining: 0 }), 2, NOW), 2);
+  assert.equal(editQtyMax(live({ max_per_order: 4, remaining: null }), 0, NOW), 4);
+  // A product added in the edit has no pieces of its own yet.
+  assert.equal(editQtyMax(live({ max_per_order: null, remaining: 2 }), 0, NOW), 2);
+  // The product's own limit still applies.
+  assert.equal(editQtyMax(product({ max_order_qty: 2, offer: offer({ max_per_order: 5, remaining: 9 }) as CatalogProduct["offer"] }), 1, NOW), 2);
+  // No live offer (none, ended, or an offer without limits): no cap from the offer.
+  assert.equal(editQtyMax(product({ max_order_qty: null, offer: null }), 2, NOW), null);
+  assert.equal(editQtyMax(live({ max_per_order: 3, ends_at: hours(-1) }), 2, NOW), null);
+  assert.equal(editQtyMax(live({ max_per_order: null, remaining: null }), 2, NOW), null);
+  assert.equal(editQtyMax(undefined, 2, NOW), null);
 });

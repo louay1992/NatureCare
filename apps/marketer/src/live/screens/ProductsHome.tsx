@@ -1,3 +1,4 @@
+import { inCartIds } from "../storefront/options";
 // «المنتجات»: the tab's entry (owner's catalogue brief, 5 December 2026). Under the brand bar and its search pill come one
 // banner close to both edges, one row of category circles, a named section with «عرض الكل», and a two-column grid of shop
 // cards. Everything comes from the catalogue as the server sends it (productsHome.ts). Choosing a category keeps the row
@@ -282,7 +283,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
     return result;
   }, [items, layout.columns]);
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
-  const inCart = useMemo(() => new Set(cart.map((item) => item.product_id)), [cart]);
+  const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
   const rails = useMemo(() => homeRails(catalog), [catalog]);
   // The rails belong to the entry itself: a category or a search steps them aside, as it does the banner.
   const railsShown = !category && !search && rails.length > 0;

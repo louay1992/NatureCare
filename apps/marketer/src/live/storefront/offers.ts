@@ -5,6 +5,7 @@
 import type { Catalog, Item, Product } from "../model.ts";
 import { clampSavedProfit, offerQtyLimit, perOrderLabel, readOffer, remainingHint, type PublicOffer } from "../../../../../packages/naturecare-ui/src/offer.ts";
 import { formatMoney } from "../../design/format.ts";
+import { productIndex } from "./options.ts";
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
@@ -68,7 +69,8 @@ export function offerPrefill(product: Product, remembered: number | undefined, n
 
 /** The cart's estimate of what the customer saves before the server quotes: Σ (regular − offer price) × quantity. */
 export function cartOfferSavings(items: readonly Pick<Item, "product_id" | "qty">[], catalog: Catalog, now = Date.now()) {
-  const byId = new Map(catalog.products.map((product) => [product.id, product]));
+  // A family's option is its own product (options.ts).
+  const byId = productIndex(catalog);
   let total = 0;
   for (const item of items) {
     const product = byId.get(item.product_id);

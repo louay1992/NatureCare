@@ -116,3 +116,7 @@ export { DiscountTag, OfferCountdown, OfferStock, OfferLineTag, OfferPanel, Offe
 export { discountLabel, discountSpoken, readOffer, readLineOffer, offerCountdown, countdownTick, remainingHint, perOrderLabel, offerQtyLimit, offerSavings,
   clampSavedProfit, endedOffers, endedMessage, readableInk } from "./offer";
 export type { DiscountType, OfferDiscount, PublicOffer, LineOffer, Countdown, EndedOffer } from "./offer";
+export { OptionPicker, OptionSwatches, pickerTiming } from "./OptionPicker";
+export type { PickerOption } from "./OptionPicker";
+export { PackPair, packPairTiming } from "./PackPair";
+export type { PackPairSide, PackFlow } from "./PackPair";

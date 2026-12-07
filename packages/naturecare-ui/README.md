@@ -18,6 +18,20 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
     (the product page's offer box) and `OfferSavings` (the customer's saving, rolling digits).
   - Pure rules in `offer.ts` (labels, reading the server's offer, countdown, limits, savings, ended offers), tested in
     `apps/marketer/tests/offers.test.ts` and `apps/captain/tests/offers.test.ts`.
+- Product options (phase 3, server `20261207030000`, `docs/product-options.ar.md`):
+  - `OptionPicker`: a family's options as colour circles (when they have colours) or text chips, one radio group. The
+    choice is one indicator that glides between options (220ms, Reanimated); reduced motion moves it at once. An option
+    out of stock stays in place, dimmed (a slash across its circle, its chip's word struck), cannot be chosen, and says
+    why in its spoken name and in the `note` line.
+  - `OptionSwatches`: a catalogue card's still hint of a family: «6 خيارات», up to a few colour dots, then «+N».
+  - The rules (which option opens, names, counts, lookups by option id) live in the marketer app,
+    `apps/marketer/src/live/storefront/options.ts`, tested in `apps/marketer/tests/product-options.test.ts`.
+- Boxes and sachets (phase 4, server `20261207040000`, `docs/packs.ar.md`):
+  - `PackPair`: closed boxes on the right, open sachets on the left, each a tile with its figure, name and what is
+    held; a side can open its product. After an action the figures settle (up arrives from below) and one dot travels
+    the way the stock went while the receiving tile glows once (420ms); reduced motion changes the figures only.
+  - The captain's stock section builds its card and sheet on it with `CountStepper` and `BalanceShift`; the rules
+    live in `apps/captain/src/domain/packs.ts`, tested in `apps/captain/tests/packs.test.ts`.
 - `StatePanel`: empty and error states with an icon tile, a title, one line of help and one action.
 - `Arrival`: the rare entrance of something earned (a new voucher): the card rises and a gold ring breathes out once.
 - Pending changes, one pattern for every setting that waits for a confirmation:

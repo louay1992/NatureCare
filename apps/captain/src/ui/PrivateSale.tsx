@@ -22,6 +22,7 @@ import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
 import { cartSavings, privateQtyMax, productOffer } from "../domain/offers";
+import { saleOpensBox } from "../domain/packs";
 import { DiscountTag, OfferCountdown, OfferPrice, OfferSavings, discountSpoken, offerQtyLimit, perOrderLabel, remainingHint } from "@naturecare/ui";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
 import { ListLoading, SummaryLoading } from "./Loading";
@@ -118,7 +119,8 @@ export function SaleGallery({
       }
       ListEmptyComponent={products ? <Empty title="لا منتجات مطابقة" detail="جرّب اسمًا آخر أو صنفًا آخر." /> : undefined}
       renderItem={({ item }) => (
-        <GalleryCard p={item} size={tile} withProfit={withProfit} currency={currency} count={inCart(item.id)} onAdd={onAdd} />
+        <GalleryCard p={item} size={tile} withProfit={withProfit} currency={currency} count={inCart(item.id)} onAdd={onAdd}
+          opensBox={saleOpensBox(item, products ?? [], inCart(item.id) + 1)} />
       )}
     />
   );
@@ -131,6 +133,7 @@ function GalleryCard({
   currency,
   count,
   onAdd,
+  opensBox = false,
 }: {
   p: CatalogProduct;
   size: number;
@@ -138,6 +141,8 @@ function GalleryCard({
   currency: string;
   count: number;
   onAdd: (p: CatalogProduct, from: Rect | null) => void;
+  /** A sachet whose next piece is opened from a closed box (docs/packs.ar.md): said quietly under the price. */
+  opensBox?: boolean;
 }) {
   const { colors, s } = useTheme();
   const image = useRef<any>(null);
@@ -153,7 +158,7 @@ function GalleryCard({
       <Pressable
         testID={"sale-product-" + p.id}
         accessibilityRole="button"
-        accessibilityLabel={`${p.name}، ${deal ? `عرض «${deal.offer.title}»، ${discountSpoken(deal.offer)}، ` : ""}${deal?.regular != null ? `السعر قبل العرض ${money(deal.regular, currency)}، السعر الآن ` : ""}${money(p.admin_price, currency)}، المتاح ${p.available}`}
+        accessibilityLabel={`${p.name}، ${deal ? `عرض «${deal.offer.title}»، ${discountSpoken(deal.offer)}، ` : ""}${deal?.regular != null ? `السعر قبل العرض ${money(deal.regular, currency)}، السعر الآن ` : ""}${money(p.admin_price, currency)}، المتاح ${p.available}${opensBox && !out ? "، يُفتح من علبة" : ""}`}
         accessibilityHint={out ? "لا كمية متاحة" : "يضيف قطعة إلى السلة"}
         disabled={out}
         onPressIn={() => motion && Animated.spring(press, { toValue: 0.95, useNativeDriver: native, speed: 40, bounciness: 0 }).start()}
@@ -191,6 +196,12 @@ function GalleryCard({
         ) : (
           <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(p.admin_price, currency)}</Text>
         )}
+        {opensBox && !out ? (
+          <View testID={"sale-opens-box-" + p.id} style={[s.row, { gap: 4 }]}>
+            <Icon name="unpack" size={13} color={colors.muted} />
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.muted, fontSize: 12 }}>يُفتح من علبة</Text>
+          </View>
+        ) : null}
         <View style={[s.row, { justifyContent: "space-between", marginTop: "auto" }]}>
           <Text style={[s.muted, { fontSize: 12 }]}>{out ? (p.available && max < p.available ? "بلغت حد العرض" : p.available ? "كلها في السلة" : "نفد") : "المتاح " + (max - count)}</Text>
           {withProfit && cap > 0 && <Text style={[s.muted, { fontSize: 12 }]}>{deal ? "سقف العرض " : "ربح حتى "}{money(cap, "")}</Text>}

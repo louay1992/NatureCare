@@ -280,7 +280,9 @@ export interface CatalogProduct {
   offer?: PublicOffer | null;
   max_order_qty?: number | null;
   profit_cap?: number | null;
+  /** A sachet (20261207040000): what its free boxes would open is counted in `available`. */
   available: number;
+  pack?: { box_id: string; size: number } | null;
   /** A marketer's product: on an offer, price is discounted, regular_price the price without it, max_profit the lower
    *  cap, and saved_profit null when her saved profit is above that cap. */
   marketer?: { price: number; regular_price?: number | null; max_profit: number; saved_profit: number | null } | null;

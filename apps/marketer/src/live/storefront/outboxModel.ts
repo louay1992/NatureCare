@@ -5,6 +5,7 @@
 import type { Catalog, Customer, Item, Quote } from "../model";
 import type { Meaning } from "./meaning";
 import type { OptionsPacket } from "./checkoutOptions";
+import { productIndex } from "./options.ts";
 
 export type OutboxState = "queued" | "sending" | "sent" | "failed" | "review";
 export type OutboxPacket = {
@@ -43,7 +44,7 @@ const cents = (n: number) => Math.round(n * 100) / 100;
 
 /** What the order would cost from the catalogue saved on the phone (prices may have changed since). */
 export function offlineEstimate(catalog: Catalog, cart: Item[], province: string, area: string, doorFee: number | null = 0): OfflineEstimate {
-  const byId = new Map(catalog.products.map((p) => [p.id, p]));
+  const byId = productIndex(catalog);
   const missing: string[] = [];
   const lines: OfflineEstimate["lines"] = [];
   let itemsTotal = 0;

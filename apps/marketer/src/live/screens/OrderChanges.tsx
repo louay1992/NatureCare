@@ -15,6 +15,7 @@ import { rtlRow, Sheet } from "../storefront/controls";
 import { cancelReasons, canChangeOrder, editChanges, editDraft, editPayload, editTotals, otherReason, undoEdit, type EditDraft } from "../storefront/orderEdit";
 import { ChangeList, LeavePrompt } from "../storefront/DraftSheet";
 import { EASE_IN_OUT } from "../../design/motion";
+import { productIndex } from "../storefront/options";
 
 // Edit or cancel her own ordinary order while it waits for a captain or is assigned but not yet out for delivery
 // (owner batch, 2 December 2026). The server re-checks everything; a stale screen gets the order's real status back.
@@ -91,7 +92,7 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
   const styles = useStyles();
   const color = usePalette();
   const toast = useToast();
-  const maxOf = (id: string) => catalog.products.find((p) => p.id === id)?.max_order_qty;
+  const maxOf = (id: string) => productIndex(catalog).get(id)?.max_order_qty;
   const [draft, setDraft] = useState<EditDraft>(() => editDraft(order, maxOf));
   const [step, setStep] = useState<"edit" | "review">("edit");
   // The draft she tried to close with: any new change answers the question by staying.

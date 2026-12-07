@@ -40,6 +40,7 @@ import { allowedChoice, allowedMethods, doorProblems, doorSentence, hasChoices, 
 import { OutboxCard, type OutboxActions } from "../storefront/OutboxPanel";
 import type { OutboxEntry } from "../storefront/outboxModel";
 import { AlternativesGallery, StockLineNote, StockReviewCard, useCartStock } from "../storefront/StockNotice";
+import { productIndex } from "../storefront/options";
 
 function DeleteButton({ label, remove }: { label: string; remove: () => void }) {
   const color = usePalette();
@@ -71,8 +72,10 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   // Availability in the warehouse of the captain serving the chosen area (shown once an area is chosen).
   const stock = useCartStock(sales);
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
+  // A family's option is its own product, named «العنوان · القيمة» (options.ts).
+  const index = productIndex(catalog);
   const lines = sales.cart.map((i) => {
-    const p = catalog.products.find((product) => product.id === i.product_id);
+    const p = index.get(i.product_id);
     return { i, p, preview: p ? purchasePreview(p, i.qty, String(i.profit)) : undefined };
   });
   const estimate = lines.reduce((a, { preview }) => a + (preview?.total ?? 0), 0);
@@ -98,7 +101,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   }
   function restore() {
     if (!undo) return;
-    const product = catalog.products.find((p) => p.id === undo.product_id);
+    const product = productIndex(catalog).get(undo.product_id);
     const valid = product && purchasePreview(product, undo.qty, String(undo.profit)).line;
     if (valid && !sales.cart.some((item) => item.product_id === undo.product_id)) {
       // The animated bag receives it back with the real count.

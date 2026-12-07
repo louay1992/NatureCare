@@ -5,8 +5,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Reanimated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_IN_OUT, EASE_OUT } from "./easing";
-import { ChangeRow, ChangesBar, DiscountTag, OfferLineTag, OfferPrice, changesCount } from "@naturecare/ui";
-import { addedOfferPrice, itemOffer, productOffer } from "../domain/offers";
+import { ChangeRow, ChangesBar, DiscountTag, OfferLineTag, OfferPrice, changesCount, perOrderLabel } from "@naturecare/ui";
+import { addedOfferPrice, editQtyMax, itemOffer, productOffer } from "../domain/offers";
 import { Image, Pressable, TextInput, View } from "react-native";
 import { Button, Icon, Sheet, Text, useMotion, useTheme } from "./primitives";
 import { api } from "../services/api";
@@ -46,8 +46,9 @@ export function EditItemsForm({
     [saving, setSaving] = useState(false),
     [step, setStep] = useState<"edit" | "review">("edit"),
     [leaving, setLeaving] = useState(false);
+  // The catalogue for this order loads with the sheet: a live offer's limits cap «+» on its lines (editQtyMax).
   useEffect(() => {
-    if (!picking || catalog || readonly) return;
+    if (catalog || readonly) return;
     let live = true;
     api
       .catalog(order.id)
@@ -56,7 +57,10 @@ export function EditItemsForm({
     return () => {
       live = false;
     };
-  }, [picking, catalog, order.id, readonly]);
+  }, [catalog, order.id, readonly]);
+  const own = useMemo(() => new Map(editLines(order).map((l) => [l.product_id, l.qty])), [order]);
+  const byId = useMemo(() => new Map((catalog || []).map((p) => [p.id, p])), [catalog]);
+  const capOf = (id: string) => editQtyMax(byId.get(id), own.get(id) ?? 0);
   const summary = useMemo(() => editSummary(order, draft), [order, draft]);
   const changes = useMemo(() => editChangeList(order, draft), [order, draft]);
   const discard = () => { setDraft(editLines(order)); setStep("edit"); setLeaving(false); };
@@ -74,12 +78,14 @@ export function EditItemsForm({
   }, [order]);
   const set = (id: string, qty: number) => {
     setLeaving(false);
-    setDraft((d) => (qty <= 0 ? d.filter((l) => l.product_id !== id) : d.map((l) => (l.product_id === id ? { ...l, qty } : l))));
+    const cap = capOf(id);
+    const next = cap == null ? qty : Math.min(qty, cap);
+    setDraft((d) => (next <= 0 ? d.filter((l) => l.product_id !== id) : d.map((l) => (l.product_id === id ? { ...l, qty: next } : l))));
   };
   const add = (p: CatalogProduct) => {
     setDraft((d) =>
       d.some((l) => l.product_id === p.id)
-        ? d.map((l) => (l.product_id === p.id ? { ...l, qty: l.qty + 1 } : l))
+        ? d.map((l) => (l.product_id === p.id ? { ...l, qty: Math.min(l.qty + 1, capOf(p.id) ?? Infinity) } : l))
         : [...d, { product_id: p.id, name: p.name, qty: 1, unit_price: addedUnitPrice(order, p), existing: false }],
     );
     setPicking(false);
@@ -140,12 +146,17 @@ export function EditItemsForm({
                 </Pressable>
               </View>
               <View style={s.row}>
-                <Stepper value={l.qty} onChange={(q) => set(l.product_id, q)} label={l.name} />
+                <Stepper value={l.qty} onChange={(q) => set(l.product_id, q)} label={l.name} max={capOf(l.product_id) ?? undefined} />
                 <Text style={[s.muted, { flex: 1 }]}>
                   {l.unit_price == null ? "بانتظار تسعير المسوّقة" : money(l.unit_price, currency) + " للقطعة"}
                 </Text>
               </View>
               {l.existing && soldOffer.has(l.product_id) && <OfferLineTag offer={soldOffer.get(l.product_id)!} style={{ alignSelf: "flex-end" }} />}
+              {(() => {
+                const cap = capOf(l.product_id);
+                return cap != null && l.qty >= cap
+                  ? <Text style={{ color: colors.warning, fontSize: 13 }} testID={"edit-offer-limit-" + l.product_id}>{`حد العرض: ${perOrderLabel(cap)}`}</Text> : null;
+              })()}
             </View>
           ))}
           {picking ? (

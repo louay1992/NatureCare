@@ -156,6 +156,14 @@ const variants = {
       await page.getByTestId("context-menu").getByRole("menuitem", { name: "تعديل المنتجات" }).click();
       await page.getByTestId("edit-line-p1").waitFor();
       await shot("02-edit-items"); await fits("edit items");
+      // The offer's limit on an existing line: 2 pieces of p1 under «3 per order»; one press reaches it, «+» switches
+      // off and the line says why (the server excludes the line's own pieces from the remaining count).
+      const line = page.getByTestId("edit-line-p1");
+      await line.getByRole("button", { name: /^زيادة / }).first().click();
+      await page.getByTestId("edit-offer-limit-p1").waitFor();
+      assert.ok(await line.getByRole("button", { name: /^زيادة / }).first().isDisabled(), "«+» stops at the offer's limit");
+      await line.scrollIntoViewIfNeeded();
+      await shot("02b-edit-cap");
       await page.getByTestId("edit-add").click();
       await page.getByTestId("add-p5").waitFor();
       await shot("03-edit-picker"); await fits("edit picker");

@@ -1,7 +1,8 @@
 import {PointCampaign} from "../storefront/PointCampaign";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Heart, PackageCheck, PackageMinus, Timer } from "lucide-react-native";
-import { DiscountTag, OfferPanel, OfferPrice } from "@naturecare/ui";
+import { DiscountTag, OfferPanel, OfferPrice, OptionPicker, useReduceMotion } from "@naturecare/ui";
+import Animated, { Easing, FadeIn } from "react-native-reanimated";
 import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -17,11 +18,12 @@ import { Gallery } from "../storefront/Gallery";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { customerPriceRange, purchasePreview, type PriceDisplay } from "../storefront/pricing";
 import { liveOffer, offerLimitNote, offerPrefill, offerQty } from "../storefront/offers";
+import { familyOptions, initialOption, optionAvailable, optionDoc, optionSwatch, outNotice, unavailableNote } from "../storefront/options";
 
 export type CartOrigin = { x: number; y: number; size: number; uri?: string };
 export type ProductViewMemory = { expanded: boolean; offset: number };
 
-function usePurchase(product: Product, current: Item | undefined, remembered: number | undefined, save: (item: Item, origin?: CartOrigin) => void) {
+function usePurchase(product: Product, current: Item | undefined, remembered: number | undefined, save: (item: Item, origin?: CartOrigin) => void, out = false) {
   const [qty, setQty] = useState(current?.qty ?? 1);
   const [entered, setProfit] = useState<string>();
   // On an offer, a saved profit above the offer's lower cap starts at the cap, and the field says why (offers.ts).
@@ -32,9 +34,18 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
   const source = useRef<React.ComponentRef<typeof View>>(null);
   const [submitError, setSubmitError] = useState("");
   const [saved, setSaved] = useState("");
+  // Another option chosen (same price, same caps): the typed profit stays; the quantity follows that option's cart line.
+  // Adjusted while rendering (React's pattern for state that follows a prop), not in an effect.
+  const [shownId, setShownId] = useState(product.id);
+  if (shownId !== product.id) {
+    setShownId(product.id);
+    setSubmitError(""); setSaved("");
+    if (current) setQty(current.qty);
+  }
+  useEffect(() => { submitted.current = false; }, [product.id]);
   const preview = purchasePreview(product, qty, profit);
   function submit() {
-    if (!preview.line || submitted.current) return;
+    if (!preview.line || submitted.current || out) return;
     submitted.current = true;
     const item = preview.line;
     function finish(origin?: CartOrigin) {
@@ -62,9 +73,37 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
 }
 
 type Purchase = Omit<ReturnType<typeof usePurchase>, "source">;
+
+/** A family's option (product options, phase 3): the one chosen drives the images, the stock and the cart line (the
+ *  option's own id, «العنوان · القيمة»). A single product is its own «option». */
+function useOption(card: Product, cart: Item[] | undefined, current: Item | undefined) {
+  const options = familyOptions(card);
+  const [chosen, setChosen] = useState(() => initialOption(card, new Set((cart ?? []).map((i) => i.product_id)))?.id);
+  const changed = useRef(false);
+  const option = options.find((o) => o.id === chosen);
+  const active = option ? optionDoc(card, option) : card;
+  return {
+    options, chosen, active, changed,
+    line: option ? cart?.find((i) => i.product_id === option.id) : current,
+    out: !!option && !optionAvailable(option),
+    choose: (id: string) => { changed.current = true; setChosen(id); },
+  };
+}
+
+/** The picker itself: colours when the options have them, else words; the dimmed ones say why. */
+function OptionChoice({ card, pick }: { card: Product; pick: ReturnType<typeof useOption> }) {
+  if (pick.options.length < 2 || !card.family) return null;
+  return (
+    <OptionPicker testID="product-options" name={card.family.option_name} value={pick.chosen} onChange={pick.choose} note={unavailableNote(pick.options)}
+      options={pick.options.map((o) => ({ id: o.id, label: o.option_value, swatch: optionSwatch(o), disabled: !optionAvailable(o) }))} />
+  );
+}
+
 type SalesProps = {
   product: Product;
   current?: Item;
+  /** The cart, so a family's screen finds the chosen option's line. */
+  cart?: Item[];
   save: (item: Item, origin?: CartOrigin) => void;
   hideAmounts: boolean;
   priceDisplay: PriceDisplay;
@@ -142,23 +181,32 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
   );
 }
 
-export function QuickProduct({ product, current, save, hideAmounts, priceDisplay, remembered, remember, close, openCart, closeRef }: SalesProps & { close: () => void; openCart: () => void;
+export function QuickProduct({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, close, openCart, closeRef }: SalesProps & { close: () => void; openCart: () => void;
   /** Receives the sheet's animated close: the catalogue's entry closes it after a save, then flies the card to the cart. */
   closeRef?: React.MutableRefObject<(() => void) | null> }) {
   const styles = useStyles();
   const color = usePalette();
-  const { source, ...purchase } = usePurchase(product, current, remembered, save);
+  const reduced = useReduceMotion();
+  const pick = useOption(card, cart, cardLine);
+  const product = pick.active, current = pick.line;
+  const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out);
   const deal = liveOffer(product);
   return (
     <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close} closeRef={closeRef} footer={<>
       <Row label="إجمالي الزبون" value={purchase.preview.total == null ? "—" : formatMoney(purchase.preview.total)} strong />
-      <Button title={purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved} disabled={!purchase.preview.line} onPress={purchase.submit} />
+      <Button title={pick.out ? "نفد حالياً" : purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved}
+        disabled={!purchase.preview.line || pick.out} onPress={purchase.submit} />
       {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}
     </>}>
       <View style={styles.quickTitle}>
-        <View ref={source} collapsable={false} style={styles.quickImage}><Photo uri={coverOf(product)} label={product.name} height={64} /></View>
+        <View ref={source} collapsable={false} style={styles.quickImage}>
+          {/* The chosen option's picture fades in over the last one's place (220ms; at once with reduced motion). */}
+          <Animated.View key={product.id} entering={pick.changed.current && !reduced ? FadeIn.duration(220).easing(Easing.bezier(0.23, 1, 0.32, 1)) : undefined}>
+            <Photo uri={coverOf(product)} label={product.name} height={64} />
+          </Animated.View>
+        </View>
         <View style={styles.flex}>
-          <Txt kind="heading" numberOfLines={2}>{product.name}</Txt>
+          <Txt kind="heading" numberOfLines={2}>{card.name}</Txt>
           {deal ? <View style={styles.quickDeal}>
             <OfferPrice size="compact" color={color.brand} drawKey={`${product.id}:${deal.offer.id}`}
               label={priceDisplay === "customer" && !hideAmounts ? "سعر الزبون" : "سعر القطعة"}
@@ -171,13 +219,14 @@ export function QuickProduct({ product, current, save, hideAmounts, priceDisplay
             : `سعر القطعة ${formatMoney(product.price)}`}</Txt>}
         </View>
       </View>
+      <OptionChoice card={card} pick={pick} />
       <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
       {!!purchase.submitError && <Banner tone="danger" message={purchase.submitError} />}
     </Sheet>
   );
 }
 
-export function ProductScreen({ product, current, save, hideAmounts, priceDisplay, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart }: SalesProps & {
+export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart }: SalesProps & {
   memory?: ProductViewMemory;
   rememberView?: (value: ProductViewMemory) => void;
   openCart: () => void;
@@ -190,7 +239,11 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
 }) {
   const styles = useStyles();
   const color = usePalette();
-  const { source, ...purchase } = usePurchase(product, current, remembered, save);
+  const reduced = useReduceMotion();
+  // A family: the chosen option is the product shown and sold; the card keeps the title, the favourite and the links.
+  const pick = useOption(card, cart, cardLine);
+  const product = pick.active, current = pick.line;
+  const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out);
   const [expanded, setExpanded] = useState(memory?.expanded ?? false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const lastView = useRef<ProductViewMemory>(memory ?? { expanded: false, offset: 0 });
@@ -220,19 +273,24 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
             scroll.current?.scrollTo({ y: lastView.current.offset, animated: false });
           }
         }}>
-        <Gallery product={product} height={height} originRef={source} />
+        {/* The chosen option's pictures fade in over the last one's (220ms ease-out; at once with reduced motion). */}
+        <Animated.View key={product.id} entering={pick.changed.current && !reduced ? FadeIn.duration(220).easing(Easing.bezier(0.23, 1, 0.32, 1)) : undefined}>
+          <Gallery product={product} height={height} originRef={source} />
+        </Animated.View>
         <View style={styles.productTitle}>
           <View style={styles.flex}>
             {!!category && <Txt kind="small" tone="brand">{category}</Txt>}
             {/* Both rankings, when both apply: the page has room for what a compact row keeps to one. */}
             <RankingTags tags={rankingTags(product)} size="regular" style={styles.tags} />
-            <Txt kind="title" accessibilityRole="header">{product.name}</Txt>{!deal && <PointCampaign product={product} />}
+            <Txt kind="title" accessibilityRole="header">{card.name}</Txt>{!deal && <PointCampaign product={product} />}
             {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
             {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
           </View>
           <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite}
-            brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: product.id }} />
+            brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: card.id }} />
         </View>
+        <OptionChoice card={card} pick={pick} />
+        {pick.out && <Banner tone="warning" message={outNotice(pick.options)} />}
         {!!deal && <OfferPanel offer={deal.offer} onEnd={() => setEnded(`انتهى عرض «${deal.offer.title}»؛ يعود السعر العادي عند مراجعة الطلب.`)}
           icons={{
             clock: (ink) => <Timer size={15} color={ink} strokeWidth={2} aria-hidden />,
@@ -303,7 +361,7 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
           </View>
         ))}
       </ScrollView>
-      {sharing && <ProductShare product={product} profit={purchase.profit} remembered={remembered} close={() => setSharing(false)} />}
+      {sharing && <ProductShare product={card} profit={purchase.profit} remembered={remembered} close={() => setSharing(false)} />}
       {!!purchase.submitError && <Txt accessibilityRole="alert" accessibilityLiveRegion="polite" tone="danger" kind="small" style={styles.error}>{purchase.submitError}</Txt>}
       <View style={[styles.action, stackedAction && styles.stackedAction]}>
         <View style={!stackedAction && styles.actionTotal}>
@@ -311,7 +369,8 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
           <Txt kind="heading" tone="brand">{total == null ? "—" : formatMoney(total)}</Txt>
         </View>
         <View style={!stackedAction && styles.actionButton}>
-          <Button title={purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved} disabled={!purchase.preview.line} onPress={purchase.submit} />
+          <Button title={pick.out ? "نفد حالياً" : purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved}
+            disabled={!purchase.preview.line || pick.out} onPress={purchase.submit} />
           {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}
         </View>
       </View>

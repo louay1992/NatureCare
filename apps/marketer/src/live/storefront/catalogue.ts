@@ -1,5 +1,6 @@
 import { digits, type Catalog, type Place, type Product } from "../model.ts";
 import { byOffer, liveOffer } from "./offers.ts";
+import { optionWords } from "./options.ts";
 
 export type Sort = "default" | "new" | "popular" | "offers" | "low" | "high" | "name";
 export type CatalogueDisplay = { view: "grid" | "list"; sort: Sort };
@@ -75,7 +76,8 @@ export function catalogueResults(catalog: Catalog, category: string, query: stri
   const terms = fold(query).split(/\s+/).filter(Boolean);
   function matches(product: Product) {
     if (!terms.length) return true;
-    const haystack = fold([product.name, product.description, product.summary, ...(product.tags ?? [])].filter(Boolean).join(" "));
+    // A family is found by its options' values too («500 مل», «وردي»).
+    const haystack = fold([product.name, product.description, product.summary, ...(product.tags ?? []), ...optionWords(product)].filter(Boolean).join(" "));
     return terms.every((term) => haystack.includes(term));
   }
   const matching = catalog.products.filter((product) =>
