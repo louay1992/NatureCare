@@ -28,7 +28,7 @@ import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteContro
 import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
- offerForm,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,studioSideController,famOf} from './console-catalogue.js';
+ offerForm,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
 import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importSignature,importRequestId,importSheet} from './console-orders.js';
 import {createAdminAi} from './console-admin-ai.js';
 import {blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES} from './console-captain-ops.js';
@@ -387,6 +387,7 @@ document.addEventListener('click',e=>{for(const d of document.querySelectorAll('
 for(const type of ['click','change','input'])document.addEventListener(type,e=>{const open=document.querySelector('#page details.popover[open]');if(open&&open.contains(e.target)){state.orders.popover=open.dataset.popover;state.catalogue.popover=open.dataset.popover;}},true);
 // A click anywhere on an order row opens it (the order number stays the keyboard entry point).
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-row-product]');if(!row||e.target.closest('button,a,input,select,summary,label'))return;void edit('product:'+row.dataset.rowProduct);});
+document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-report-offer]');if(!row||e.target.closest('button,a,input,select,summary,label,details'))return;if(getSelection()?.toString())return;row.querySelector('[data-action="offer-open"]')?.focus({preventScroll:true});void openOffer(row.dataset.reportOffer);});
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-offer-row]');if(!row||e.target.closest('button,a,input,select,summary,label,details'))return;if(getSelection()?.toString())return;void openOffer(row.dataset.offerRow);});
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-row-order]');if(!row||e.target.closest('button,a,input,select,summary,label'))return;if(getSelection()?.toString())return;void showOrder(row.dataset.rowOrder);});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('details.popover[open]');if(d){d.open=false;state.orders.popover=null;state.catalogue.popover=null;d.querySelector('summary')?.focus();}});
@@ -492,6 +493,8 @@ async function checkProgramme(){
 async function loadCatalogue(){
  const c=state.catalogue,read=++catalogueRead,snapshot=generation;c.loading=true;c.error='';paintCatalogue();
  void checkProgramme();void loadOffers();
+ // The cost report on screen is read again with the catalogue (a refresh, an offer saved or changed).
+ if(c.tab==='offers'&&c.offerView==='report')void loadOfferReport();
  try{const data=await backend.catalogue();if(read===catalogueRead&&snapshot===generation){c.data=data&&Array.isArray(data.products)?data:{products:[],collections:[],tags:[]};if(state.scoped&&state.route==='catalogue')state.data.products=c.data.products;}}
  catch(e){if(read===catalogueRead&&snapshot===generation)c.error=e.message||'تعذر تحميل الكتالوج.';}
  finally{if(read===catalogueRead&&snapshot===generation){c.loading=false;c.selected=c.selected.filter(id=>c.data?.products.some(p=>p.id===id));if(state.route==='catalogue')paintCatalogue();c.rankPulse=false;}
@@ -503,10 +506,13 @@ function paintCatalogue(){
  // Any other control of the page keeps the focus across the repaint (a tab, an offer's title after its action).
  const control=!key&&active?.closest?.('#page [data-action]'),held=control?focusKey(control):null;
  // A ticked row (a product, or a family's options) keeps the focus on its box.
+ // The report's controls (the view switch, the period, the delivered switch, the days) keep the focus by their name.
+ const ofr=!key&&active?.dataset?.ofr&&active.name&&active.closest('#page')?`#page [name="${CSS.escape(active.name)}"]${active.type==='radio'?`[value="${CSS.escape(active.value)}"]`:''}`:'';
  const box=!key&&active?.matches?.('#page [data-select-product],#page [data-select-family]')?(active.dataset.selectFamily?'[data-select-family="'+active.dataset.selectFamily+'"]':'[data-select-product="'+active.dataset.selectProduct+'"]'):'';
  render();
  if(held)findByKey(held)?.focus({preventScroll:true});
  if(box)document.querySelector('#page '+box)?.focus({preventScroll:true});
+ if(ofr)document.querySelector(ofr)?.focus({preventScroll:true});
  // The offers list arrives with a short movement once (the tab opened, or its first answer), never on later repaints.
  state.catalogue.offers.enter=false;
  // On phones the tabs slide sideways: the chosen one stays in view after a repaint (without moving the page).
@@ -584,14 +590,83 @@ async function loadOffers(){
   if(read===offersRead&&snapshot===generation){o.loading=false;if(state.route==='catalogue')paintCatalogue();}
  }
 }
+// ---- «تكلفة العروض»: the offers cost report (console-catalogue.js draws it; admin_offer_report counts) ----
+// Each read has its number, so an answer for a period left behind never replaces a newer one; the last answer stays on
+// screen (dimmed, aria-busy) while the next period is read.
+let reportRead=0,reportTimer;
+// Redraws the report's own area when it is on screen, so the period controls keep the focus and the day being typed;
+// otherwise (or when `full`) the whole catalogue.
+function paintReport(full=false){
+ const c=state.catalogue,slot=!full&&state.route==='catalogue'&&c.tab==='offers'&&c.offerView==='report'&&document.querySelector('#page [data-ofr-slot]');
+ if(!slot)return paintCatalogue();
+ const held=slot.contains(document.activeElement)?focusKey(document.activeElement.closest('[data-action]')):null;
+ slot.innerHTML=reportBody(c);
+ if(held)findByKey(held)?.focus({preventScroll:true});
+ // The period's name on the phones' button and the custom days' message follow without redrawing the controls.
+ const r=c.report,label=reportRange(r).label;
+ for(const el of document.querySelectorAll('#page [data-ofr-label]'))el.textContent=label;
+ for(const el of document.querySelectorAll('#page [data-ofr-problem]'))el.textContent=r.problem;
+ for(const el of document.querySelectorAll('#page [data-ofr="from"],#page [data-ofr="to"]'))r.problem?el.setAttribute('aria-invalid','true'):el.removeAttribute('aria-invalid');
+}
+async function loadOfferReport({full=false}={}){
+ const r=state.catalogue.report,range=reportRange(r),read=++reportRead,snapshot=generation;
+ clearTimeout(reportTimer);
+ r.problem=range.problem;r.error='';
+ // A custom period without a usable day asks for one (beside the days) and reads nothing.
+ if(!range.params){r.loading=false;paintReport(full);return;}
+ const key=JSON.stringify(range.params);
+ r.loading=true;paintReport(full);
+ try{
+  const data=await backend.offerReport(range.params);
+  if(read!==reportRead||snapshot!==generation)return;
+  // The numbers enter with a short movement the first time and for a new period, never when the same period is read again.
+  if(r.shown?.key!==key)r.enterAt=performance.now();
+  r.data=data;r.shown={key,label:range.label,range:range.range,delivered:!!range.params.delivered_only};
+ }catch(e){
+  if(read!==reportRead||snapshot!==generation)return;
+  r.error=reportMessage(e?.message);
+ }finally{
+  if(read===reportRead&&snapshot===generation){r.loading=false;if(state.route==='catalogue')paintReport();}
+ }
+}
+// The list or the report: the switch crossfades between them (console.css), and the report is read the first time it
+// is opened.
+function setOfferView(view){
+ const c=state.catalogue;if(c.offerView===view)return;
+ c.offerView=view;c.offerSwap={dir:view==='report'?'fwd':'back',at:performance.now()};
+ closePopovers();
+ if(view==='report'&&!c.report.data&&!c.report.loading)void loadOfferReport({full:true});
+ else{paintCatalogue();if(view==='list'&&!c.offers.list&&!c.offers.loading)void loadOffers();}
+}
+// A period, the delivered switch or a custom day changed (data-ofr inputs, drawn in the bar and in the phones' sheet).
+function reportControl(el){
+ const r=state.catalogue.report,kind=el.dataset.ofr;
+ if(kind==='view')return setOfferView(el.value);
+ if(kind==='from'||kind==='to'){
+  // A day reads a moment after the last change (typing a date changes it digit by digit); the other copy follows.
+  r[kind]=el.value;for(const other of document.querySelectorAll(`#page [data-ofr="${kind}"]`))if(other!==el)other.value=el.value;
+  clearTimeout(reportTimer);reportTimer=setTimeout(()=>void loadOfferReport(),350);return;
+ }
+ if(kind==='period'){
+  r.period=el.value;
+  // A custom period starts as this month so far; the days are then the owner's.
+  if(r.period==='custom'&&!r.from&&!r.to){const today=damascusToday();r.from=dayKey({...today,d:1});r.to=dayKey(today);}
+ }
+ if(kind==='delivered')r.delivered=el.checked;
+ void loadOfferReport({full:true});
+}
 // The editor's product picker needs the catalogue: an offer opened while it is still loading waits for it.
 const catalogueReady=()=>state.catalogue.data||!state.catalogue.loading?Promise.resolve():new Promise(r=>catalogueWaiters.push(r));
 async function openOffer(id){
  if(busy)return;
  const snapshot=generation;
  await catalogueReady();
+ // An offer opened from the cost report may not be in the list yet (still loading, or its read failed): read it first.
+ if(id&&snapshot===generation&&!state.catalogue.offers.list?.some(x=>x.id===id))await loadOffers();
  const c=state.catalogue,offer=id?c.offers.list?.find(x=>x.id===id):null;
- if(snapshot!==generation||state.route!=='catalogue'||(id&&!offer))return;
+ if(snapshot!==generation||state.route!=='catalogue')return;
+ // The report also lists offers deleted after use (the order lines keep their stamp): those cannot open.
+ if(id&&!offer){notify(c.offers.error?'تعذّر فتح العرض: لم تصل قائمة العروض. أعد المحاولة.':'هذا العرض لم يعد في قائمة العروض: حُذف بعد استخدامه، وتبقى أرقامه في التقرير.');return;}
  // Closing returns to the row it came from: a menu's button, or the offer's title when the row itself was clicked.
  const menu=document.activeElement?.closest?.('details.popover')?.querySelector('summary');
  closePopovers();
@@ -1942,6 +2017,7 @@ async function inventoryFile(id,file){
 }
 document.addEventListener('change',e=>{
  if(e.target.matches('[data-audit-filter]')&&e.target.type!=='search'){state.audit.filters[e.target.dataset.auditFilter]=e.target.value;state.audit.offset=0;void loadAudit();return;}
+ if(e.target.matches('#page [data-ofr]')){reportControl(e.target);return;}
  if(e.target.matches('[data-cat-filter]')&&(e.target.tagName==='SELECT'||e.target.type==='radio')){state.catalogue.filters[e.target.dataset.catFilter]=e.target.value;paintCatalogue();return;}
  if(e.target.matches('[data-select-product]')){const c=state.catalogue,id=e.target.dataset.selectProduct;c.selected=e.target.checked?[...new Set([...c.selected,id])]:c.selected.filter(x=>x!==id);paintCatalogue();return;}
  if(e.target.matches('[data-select-family]')){const c=state.catalogue,fam=e.target.dataset.selectFamily,ids=c.data.products.filter(p=>famOf(p)===fam).map(p=>p.id);c.selected=e.target.checked?[...new Set([...c.selected,...ids])]:c.selected.filter(x=>!ids.includes(x));paintCatalogue();return;}
@@ -2056,11 +2132,14 @@ document.addEventListener('click',async e=>{
  if(a==='studio-fix'){const [tab,f]=v.split(':');studioTab(tab,f);}
  if(a==='preview-mode'){studioMode=v;for(const x of sheet.querySelectorAll('[data-action="preview-mode"]'))x.className='button '+(x.dataset.value===v?'selected':'plain');studioRefresh();}
  if(a==='media-remove'||a==='media-up'||a==='media-down')setTimeout(studioRefresh,0);
- if(a==='cat-tab'){const c=state.catalogue;if(v==='offers'&&c.tab!=='offers'&&c.offers.list)c.offers.enter=true;c.tab=v;c.selected=[];paintCatalogue();if(v==='offers'&&!c.offers.list&&!c.offers.loading)void loadOffers();}
+ if(a==='cat-tab'){const c=state.catalogue;if(v==='offers'&&c.tab!=='offers'&&c.offers.list)c.offers.enter=true;c.tab=v;c.selected=[];paintCatalogue();if(v==='offers'&&!c.offers.list&&!c.offers.loading)void loadOffers();if(v==='offers'&&c.offerView==='report'&&!c.report.data&&!c.report.loading)void loadOfferReport();}
  if(a==='offer-new'||a==='offer-open'){await openOffer(a==='offer-open'?v:'');return;}
  if(a==='offer-status'){const d=b.closest('details.popover');state.catalogue.filters.offerStatus=v;closePopovers();paintCatalogue();(d&&document.querySelector(`[data-popover="${d.dataset.popover}"] summary`))?.focus({preventScroll:true});return;}
  if(a==='offer-filters-reset'){state.catalogue.filters.offerStatus='';state.catalogue.filters.offerSearch='';paintCatalogue();document.querySelector('#page [data-cat-filter="offerSearch"]')?.focus({preventScroll:true});return;}
  if(a==='offer-reload'){await loadOffers();return;}
+ if(a==='offer-report-reload'){await loadOfferReport();return;}
+ // The empty period's way out: the whole period, then the keyboard on the chosen period (or the phones' period button).
+ if(a==='offer-report-period'){state.catalogue.report.period=v||'all';void loadOfferReport({full:true});([...document.querySelectorAll('#page [data-ofr="period"]:checked')].find(el=>el.getClientRects().length)||document.querySelector('#page [data-popover="ofr-period"] summary'))?.focus({preventScroll:true});return;}
  if(a==='offer-toggle'){const [id,act]=v.split(':');await offerAct(act,id);return;}
  if(a==='offer-end'||a==='offer-duplicate'||a==='offer-delete'){await offerAct(a.slice(6),v);return;}
  if(a==='offer-quick-value'||a==='offer-span'){

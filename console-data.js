@@ -102,6 +102,14 @@ export class ConsoleBackend {
     if(!r||!Array.isArray(r.products))throw Error('تعذّرت قراءة معاينة العرض.');
     return r;
   }
+  // The cost of offers and gifts over a period (admin_offer_report, 20261207080000): what the administration gave off its
+  // price and in free pieces, by kind and by offer, net of returns. p = {from?, to? (exclusive), delivered_only?}.
+  async offerReport(p){
+    const r=await this.rpc('admin_offer_report',{p});
+    if(!r||typeof r!=='object'||!r.totals||typeof r.totals!=='object'||!Array.isArray(r.kinds)||!Array.isArray(r.offers))
+      throw Error('تعذّرت قراءة تقرير تكلفة العروض. أعد المحاولة.');
+    return r;
+  }
   // Product options (docs/product-options.ar.md) and boxes of sachets (docs/packs.ar.md).
   productOptions(id){return this.rpc('admin_product_options',{p_product:id});}
   saveProductOptions(id,options){return this.rpc('admin_save_product_options',{p_product:id,p:options});}

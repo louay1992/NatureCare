@@ -96,6 +96,9 @@ const READ_ACTIONS = new Set([
  // Offers: reading staff open an offer and its preview, filter and reload the list; creating, saving and the actions stay
  // write controls.
  'offer-open','offer-status','offer-reload','offer-filters-reset',
+ // The offers cost report reads only: its reload and the empty period's «كل الفترة». The view switch, the period, the
+ // delivered switch and the custom days are form inputs (data-ofr), which never count as write controls.
+ 'offer-report-reload','offer-report-period',
 ]);
 
 export function isSectionWriteControl(control) {

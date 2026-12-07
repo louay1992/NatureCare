@@ -90,6 +90,8 @@ jobs:
         run: node tests/console-packs-browser.cjs
       - name: Verify 1+1, gift and basket-gift offers in the offers tab, their preview and the order's offer lines
         run: node tests/console-free-offers-browser.cjs
+      - name: Verify the offers cost report, its periods and states, its phone cards and sheet, and reading staff
+        run: node tests/console-offer-report-browser.cjs
   ad-funding:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
