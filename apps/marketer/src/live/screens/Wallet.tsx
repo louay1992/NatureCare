@@ -33,6 +33,7 @@ import { WithdrawalForm, type PendingPickup } from "./WithdrawalForm";
 import { vault } from "../vault";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { WebRefreshButton } from "../storefront/WebRefresh";
+import { walletHintBelow } from "../../design/webLayout";
 import { pickupRecords, walletFilterKeys, walletFilters, walletRecords, type WalletFilter, type WalletRecord, type WalletStatement, type Withdrawal } from "../storefront/walletRecords";
 
 const pickupEventLabels: Record<string, string> = {
@@ -126,8 +127,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const hint = useCallback(() => {
     if (!canPull || selected || pullHints.shown >= 3) return;
     pullHints.shown += 1;
-    // Under the screen's header (64 px): Back and «طلبات القبض» stay in reach while it shows.
-    hintToast.current = toasts.show({ title: pending ? "اسحبي الزر الذهبي للتحقق من طلبك" : "اسحبي لطلب قبض جديد", meaning: "info", durationMs: 3800, below: 64 });
+    // The web: under the screen's header (64 px), so Back and «طلبات القبض» stay in reach while it shows.
+    hintToast.current = toasts.show({ title: pending ? "اسحبي الزر الذهبي للتحقق من طلبك" : "اسحبي لطلب قبض جديد", meaning: "info", durationMs: 3800, below: walletHintBelow(Platform.OS) });
   }, [canPull, selected, pending, toasts]);
   useEffect(() => { if (!canPull || selected) dismissHint(); }, [canPull, selected, dismissHint]);
   useEffect(() => dismissHint, [dismissHint]);

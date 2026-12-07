@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
-import { keepTimes, keepUnit } from "./format";
+import { rowLayout } from "./webLayout";
 import { KeyboardFocus } from "./KeyboardFocus";
 import {
   ActivityIndicator,
@@ -523,18 +523,18 @@ export function Row({ label, value, strong = false, tone = "ink", ltr = false, s
       <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ writingDirection: ltr ? "ltr" : "rtl" }}>{value}</Txt>
     </View>
   );
-  // An amount («80,000 ل.س») or a short figure never wraps or shrinks: the label gives the room and wraps between words,
-  // its «× الكمية» kept together. A long value (a sentence) still wraps beside the label.
-  const figure = keepUnit(value);
-  const short = figure.length <= 18;
+  // The web: an amount («80,000 ل.س») or a short figure never wraps or shrinks: the label gives the room and wraps between
+  // words, its «× الكمية» kept together. A long value (a sentence) still wraps beside the label. The phones keep the row
+  // as it was (webLayout.ts rowLayout).
+  const layout = rowLayout(label, value, Platform.OS);
   return (
     <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "baseline", gap: space.md }}>
-      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" ? "soft" : "ink"} style={{ flex: 1, flexShrink: 1, minWidth: 0 }}>
-        {keepTimes(label)}
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" ? "soft" : "ink"} style={layout.labelFill ? { flex: 1, flexShrink: 1, minWidth: 0 } : { flexShrink: 1 }}>
+        {layout.label}
       </Txt>
-      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} numberOfLines={short ? 1 : undefined}
-        style={{ textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: short ? 0 : 1 }}>
-        {figure}
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} numberOfLines={layout.valueLines}
+        style={{ textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: layout.valueShrink }}>
+        {layout.value}
       </Txt>
     </View>
   );

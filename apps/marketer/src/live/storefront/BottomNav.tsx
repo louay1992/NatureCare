@@ -294,7 +294,9 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
               {index === 2 && <View style={styles.gap} />}
               <NavTab name={key} play={tabPlay(tabMotion, key)} wait={key === selected ? travel.wait : 0} pill={animatedIcons && layout.width > 0 ? pill : null}
                 center={navigationCenter(layout.width, index)} Icon={Icon} label={tabLabels[key]} active={key === selected} disabled={disabled}
-                floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => select(key)} cell={cell} />
+                floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => select(key)}
+                  /* The browser (a 320 px page, a zoomed page) fits the labels to the cell; the phones keep theirs. */
+                  cell={Platform.OS === "web" ? cell : undefined} />
             </Fragment>
           ))}
         </View>

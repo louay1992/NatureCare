@@ -13,6 +13,7 @@ import {
 } from "@naturecare/ui";
 import { useReducedMotionSetting } from "../../../design/motion";
 import { useTextScale } from "../../../design/Theme";
+import { portalIntro } from "../../../design/webLayout";
 import { useImpact } from "../../../design/Feedback";
 import { vault } from "../../vault";
 import type { Notice } from "../../storefront/activity";
@@ -31,11 +32,10 @@ export const usePortalInset = () => useContext(PortalInset);
 /** How long a capsule stays beside the mark before it counts as announced (a tap announces it at once). */
 const CAPSULE_SHOWN = 7000;
 /** How long the first-time introduction stays in view before it counts as answered (a touch on the page answers it at
- * once: it is a passing word beside the flower, never something she has to deal with first). */
-const INTRO_SHOWN = 6000;
-/** The introduction's bubble needs this much width beside the flower: on a narrower screen, or with the larger text, it
- *  would cover a heading, an amount or a badge, so it is not drawn (it still counts as answered after its time). */
-const INTRO_ROOM = 360;
+ * once: it is a passing word beside the flower, never something she has to deal with first), and whether its bubble has
+ * room beside the flower. The web: 6 s, and not drawn on a screen narrower than 360 px or with the larger text (it would
+ * cover a heading, an amount or a badge; it still counts as answered after its time). The phones: 9 s at every width
+ * (design/webLayout.ts portalIntro). */
 
 /** The portal's memory for this account on this phone: read once (the mark waits for it, so it never jumps from the
  * default place to hers), written in order, and a failed write reported once so the shell can say so. */
@@ -161,15 +161,16 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   // Its time adds up across tabs and screens (a tab switch hides the mark for a moment): it is shown once, for a few
   // seconds in all, never again from the start on every screen.
   const introSeen = useRef(0);
+  const { width: screenWidth } = useWindowDimensions();
+  const textScale = useTextScale();
+  const intro = portalIntro(screenWidth, textScale, Platform.OS);
   useEffect(() => {
     if (!introPending || visibility !== "shown" || masked) return;
     const started = Date.now();
-    const timer = setTimeout(() => update((m) => (m.intro ? m : { ...m, intro: true })), Math.max(0, INTRO_SHOWN - introSeen.current));
+    const timer = setTimeout(() => update((m) => (m.intro ? m : { ...m, intro: true })), Math.max(0, intro.shownMs - introSeen.current));
     return () => { clearTimeout(timer); introSeen.current += Date.now() - started; };
-  }, [introPending, visibility, masked, update]);
-  const { width: screenWidth } = useWindowDimensions();
-  const textScale = useTextScale();
-  const introRoom = screenWidth >= INTRO_ROOM && textScale <= 1.15;
+  }, [introPending, visibility, masked, update, intro.shownMs]);
+  const introRoom = intro.room;
 
   const moveBy = useCallback((action: "left" | "right" | "reset") => {
     update((m) => ({ ...m, spot: action === "reset" ? null : spotOnSide(m.spot ?? DEFAULT_SPOT, action) }));

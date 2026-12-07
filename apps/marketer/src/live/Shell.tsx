@@ -31,6 +31,7 @@ import { NotificationBell, type NoticeOrigin } from "./storefront/NotificationBe
 import { Banner, Button, Txt } from "../design/kit";
 import { font, radius, shadow, space } from "../design/tokens";
 import { WEB_COLUMN, columnSpan, columnWidth } from "../design/webColumn";
+import { shellHeader } from "../design/webLayout";
 import { ThemeProvider, usePalette, themedStyles } from "../design/Theme";
 import { useChrome, useChromeTop } from "../design/Chrome";
 import { vault } from "./vault";
@@ -142,8 +143,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const styles = useStyles();
   const { width: viewportWidth, height: viewportHeight, fontScale } = useWindowDimensions();
   // The smallest phones (320 px) and a zoomed page (Safari's aA, Android's text size narrow the web's viewport).
-  const narrowHeader = viewportWidth < 360;
-  const tinyHeader = viewportWidth < 300;
+  // The phones keep their header at every width (design/webLayout.ts).
+  const header = shellHeader(viewportWidth, Platform.OS);
+  const narrowHeader = header.narrow;
+  const tinyHeader = header.tiny;
   const sales = useSales(owner);
   // Web: the screen named in the address (a reload, an iOS tab the browser discarded, a shared window). The money screens
   // are not restored while the wallet lock is on, so a reload never skips the device check (web/routes.ts).
@@ -1034,13 +1037,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               {/* The wordmark never shows cut: below 300 px (a zoomed page) the mark and the caption carry the name. */}
               <View style={[styles.flex, { minWidth: 0 }]} accessible={tinyHeader} accessibilityRole={tinyHeader ? "header" : undefined} accessibilityLabel={tinyHeader ? "NatureCare، المسوّقة" : undefined}>
                 {!tinyHeader && <Txt kind="heading" accessibilityRole="header" maxFontSizeMultiplier={1.2} style={[styles.brandName, viewportWidth < 380 && { fontSize: 17 }]} numberOfLines={1}>NatureCare</Txt>}
-                <Txt kind="caption" tone="soft" numberOfLines={1} maxFontSizeMultiplier={1.2} style={styles.noLetterWrap}>المسوّقة</Txt>
+                <Txt kind="caption" tone="soft" {...(web ? { numberOfLines: 1, maxFontSizeMultiplier: 1.2 } : {})} style={styles.noLetterWrap}>المسوّقة</Txt>
               </View>
             </Animated.View>
           ) : top?.k === "programme" ? (
             // NatureCare Plus: its mark (Plus above the original logo) is the screen's title.
             <View style={styles.flex}><PlusMark compact={viewportWidth < 380} veiled={plusFlying} onPlaced={placePlusMark} /></View>
-          ) : <Animated.View key={title} entering={headerEnter} style={styles.flex}><Txt kind="title" numberOfLines={top?.k === "ads" ? undefined : 2} style={[styles.flex, styles.screenTitle]} accessibilityRole="header" testID="shell-title">
+          ) : <Animated.View key={title} entering={headerEnter} style={styles.flex}><Txt kind="title" numberOfLines={top?.k === "ads" ? undefined : header.titleLines} style={[styles.flex, styles.screenTitle]} accessibilityRole="header" testID="shell-title">
             {top?.k === "product" ? "تفاصيل المنتج" : title}
           </Txt></Animated.View>}
         </View>
@@ -1054,7 +1057,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           accessibilityLabel={`السلة، ${cartCount} قطعة`} style={[styles.cartState, { backgroundColor: color.brandSoft }]}>
           <CartStateMark icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length} visit={cartVisit ? `cart:${cartVisit}` : undefined} /><Txt kind="small" tone="brand">{cartCount}</Txt>
         </View>}
-        {top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={(!top && tab === "home") || viewportWidth < 380} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
+        {top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={(!top && tab === "home") || header.compactCart} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           visit={!top && tab === "home" ? homeKey : undefined} delay={headerDelay("bag")} onPress={() => push({ k: "cart" })} /></View>}
       </View>}
       <WebColumn>

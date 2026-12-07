@@ -5,6 +5,7 @@ import { DiscountTag, FreeOfferPanel, FreeOfferTag, KeyboardRoom, OfferPanel, Of
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
+import { productStackedAction } from "../../design/webLayout";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { formatMoney, formatAmount } from "../../design/format";
@@ -289,7 +290,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const base = product.description?.trim();
   const total = purchase.preview.total;
   const showRange = priceDisplay === "customer" && !hideAmounts;
-  const stackedAction = width <= 360 || fontScale > 1.25;
+  const stackedAction = productStackedAction(width, fontScale, Platform.OS);
   // A time-limited discount: its block under the name, the regular price struck in the price bar, the lower cap.
   const deal = liveOffer(product);
   // A free-piece offer: its block (terms, her profit, the points) before the discount's.
