@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, View, type KeyboardAvoidingViewProps, type ViewProps } from "react-native";
 import { useReduceMotion } from "./theme";
-import { revealFocusedField, useWebKeyboard } from "./webKeyboard";
+import { revealFocusedField, useHoldKeyboardRoom, useWebKeyboard } from "./webKeyboard";
 
 export type KeyboardRoomProps = ViewProps & {
   /** The phones' KeyboardAvoidingView behaviour; none: a plain View there. */
@@ -36,6 +36,9 @@ function WebKeyboardRoom({ behavior: _behavior, keyboardVerticalOffset: _offset,
     setRoom(Math.max(0, Math.round(bottom - keyboard.top)));
   }, [keyboard.open, keyboard.inset, keyboard.top]);
   useLayoutEffect(measure, [measure]);
+  // While the keyboard is up this frame makes room for it and its fields are kept in view here (reveal) or by the frame
+  // inside (a sheet, the ads wizard): Safari's pan only hides the frame's top, so it goes (and the room follows).
+  useHoldKeyboardRoom(node, keyboard.open);
   // After the room is laid out (the next frame), the focused field and its action come into view above the keyboard.
   const show = useCallback(() => {
     if (!reveal) return;

@@ -4,19 +4,23 @@
 // real backend.
 //
 //   node tests/e2e/web-keyboard.cjs <dist/marketer> <screenshots dir> <the site's netlify.toml>
-//   ENGINE=webkit DEVICE=iphone | DEVICE=android (default) | DEVICE=narrow (320 × 568)
+//   ENGINE=webkit DEVICE=iphone | DEVICE=android (default) | DEVICE=narrow (320 × 568) | DEVICE=desktop (1280 × 800)
 //
 // No browser engine here raises a real on-screen keyboard, so each device stands in for its own:
 // - iphone (WebKit, Safari's engine): the layout keeps its height and the visual viewport shrinks by the keyboard's
-//   height while a text field has the focus (a stand-in visualViewport, as iOS Safari reports it).
+//   height while a text field has the focus, and pans down as Safari does so the focused field clears the keyboard
+//   (a stand-in visualViewport, as iOS Safari reports it; window.scrollTo(0, 0) undoes the pan, as in Safari).
 // - android (Chromium): the layout itself shrinks (interactive-widget=resizes-content), by resizing the window while a
 //   text field has the focus.
 // - narrow: the iPhone stand-in on a 320 × 568 screen.
+// - desktop (Chromium, mouse): no keyboard; a shorter window while typing is not taken for one, and the lists that a
+//   phone pulls show a refresh button.
 // Checks: sign-in, registration, the phone-change sheet, the product page and the pickup composer keep the focused
 // field and their action above the keyboard; the sheet shows «إخفاء لوحة المفاتيح», which closes it; the bottom bar
 // steps aside; every text field is at least 16 px (no Safari focus zoom); pull to refresh on the orders list refreshes
-// (a real touch drag on Chromium); drag surfaces own their touch (touch-action), controls are not selectable, and the
-// home rail snaps.
+// (a real touch drag on Chromium, synthetic touch events on WebKit); dragging the wallet's gold cord moves the cord, not the
+// list, and refreshes nothing; drag surfaces own their touch (touch-action), controls are not selectable, and the home
+// rail snaps; the checkout's place step keeps its note and its action above the keyboard.
 // PLAYWRIGHT_PATH: a Playwright install whose browsers are present (default: this app's).
 const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const http = require("http");
@@ -48,6 +52,8 @@ const orders = Array.from({ length: 6 }, (_, i) => ({ id: i ? ORDER.slice(0, -1)
 // No delivery fee: the pickup composer opens on its amount step.
 const statement = { balance: 120000, held: 0, settings: { enabled: true, min: 100, note: "", fee: null }, entries: [], withdrawals: [] };
 const calls = {};
+// Reading the orders list (the history, or the older endpoint when the history is not there).
+const orderReads = () => (calls.marketer_order_history || 0) + (calls.commerce_my_orders || 0);
 
 function answer(u, method, body) {
   const name = u.pathname.split("/").pop();
@@ -73,17 +79,33 @@ function answer(u, method, body) {
   return [{ message: "not in this fixture: " + u.pathname }, 404];
 }
 
-// iPhone Safari's keyboard, as the page sees it: the visual viewport shrinks while a text field has the focus.
+// iPhone Safari's keyboard, as the page sees it: the visual viewport shrinks while a text field has the focus, and pans
+// down (offsetTop) when the focused field would end under the keyboard, as Safari does; scrollTo(0, 0) undoes the pan.
 function iphoneKeyboard(height) {
   const target = new EventTarget();
   const viewport = Object.assign(target, { height: innerHeight, width: innerWidth, offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, scale: 1 });
   Object.defineProperty(window, "visualViewport", { configurable: true, get: () => viewport });
   const editable = (el) => !!el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !/^(checkbox|radio|range|button|submit|file|hidden)$/i.test(el.type)));
+  window.__pans = 0;
+  window.__panResets = 0;
   const set = (open) => {
     const next = open ? innerHeight - height : innerHeight;
-    if (viewport.height === next) return;
+    let pan = 0;
+    if (open) {
+      const box = document.activeElement.getBoundingClientRect();
+      pan = Math.max(0, Math.min(height, Math.round(box.bottom + 12 - next)));
+    }
+    if (viewport.height === next && (!open || viewport.offsetTop >= pan)) return;
     viewport.height = next;
+    if (pan > viewport.offsetTop) { viewport.offsetTop = pan; window.__pans++; viewport.dispatchEvent(new Event("scroll")); }
+    if (!open) viewport.offsetTop = 0;
     viewport.dispatchEvent(new Event("resize"));
+  };
+  const scrollTo = window.scrollTo.bind(window);
+  window.scrollTo = (...args) => {
+    const y = typeof args[0] === "object" ? args[0].top : args[1];
+    if (y === 0 && viewport.offsetTop) { viewport.offsetTop = 0; window.__panResets++; viewport.dispatchEvent(new Event("scroll")); }
+    return scrollTo(...args);
   };
   window.__keyboardHeight = height;
   document.addEventListener("focusin", (event) => { if (editable(event.target)) setTimeout(() => set(true), 60); }, true);
@@ -104,11 +126,13 @@ const server = http.createServer((q, r) => {
     android: { viewport: { width: 412, height: 915 }, isMobile: engine === "chromium", hasTouch: true, userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Mobile Safari/537.36" },
     iphone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: engine !== "firefox", userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1" },
     narrow: { viewport: { width: 320, height: 568 }, hasTouch: true },
+    desktop: { viewport: { width: 1280, height: 800 } },
   };
   const size = sizes[device];
   const keyboardHeight = device === "android" ? 330 : device === "iphone" ? 336 : 260;
   const ctx = await browser.newContext({ ...size, deviceScaleFactor: 1, locale: "ar" });
-  if (device !== "android") await ctx.addInitScript(iphoneKeyboard, keyboardHeight);
+  if (device === "iphone" || device === "narrow") await ctx.addInitScript(iphoneKeyboard, keyboardHeight);
+  const desktop = device === "desktop";
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => { if (!(engine === "webkit" && /due to access control checks/.test(e.message))) errors.push(e.message); });
@@ -125,7 +149,7 @@ const server = http.createServer((q, r) => {
   });
   const tag = `${device}-${engine}`;
   const shot = async (name) => { await page.waitForTimeout(350); await page.screenshot({ path: path.join(out, `${tag}-${name}.png`) }); console.log("capture:", name); };
-  const tap = (locator) => locator.tap();
+  const tap = (locator) => (desktop ? locator.click() : locator.tap());
   // Android's stand-in: the window shrinks while a text field has the focus (resizes-content), and grows back after.
   const androidKeyboard = async (open) => {
     if (device !== "android") return;
@@ -134,17 +158,26 @@ const server = http.createServer((q, r) => {
   const focus = async (locator) => { await tap(locator); await androidKeyboard(true); await page.waitForTimeout(450); };
   const blur = async () => { await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur()); await androidKeyboard(false); await page.waitForTimeout(350); };
   // Where the keyboard starts, in the page's coordinates: everything that must stay reachable ends above it.
-  const keyboardTop = () => page.evaluate(() => { const vv = window.visualViewport; return vv ? vv.offsetTop + vv.height : innerHeight; });
+  // What she sees: from the top of Safari's pan (0 when the page is not panned) down to the keyboard.
+  const visibleArea = () => page.evaluate(() => { const vv = window.visualViewport; return vv ? { from: vv.offsetTop, to: vv.offsetTop + vv.height } : { from: 0, to: innerHeight }; });
+  const keyboardTop = async () => (await visibleArea()).to;
   const above = async (locator, what) => {
     const box = await locator.boundingBox();
     assert.ok(box, `${what}: on screen`);
-    const top = await keyboardTop();
-    assert.ok(box.y >= -1 && box.y + box.height <= top + 1, `${what} sits above the keyboard (${Math.round(box.y)}–${Math.round(box.y + box.height)}, keyboard at ${Math.round(top)})`);
+    const { from, to } = await visibleArea();
+    assert.ok(box.y >= from - 1 && box.y + box.height <= to + 1, `${what} sits in view above the keyboard (${Math.round(box.y)}–${Math.round(box.y + box.height)}, seen ${Math.round(from)}–${Math.round(to)})`);
   };
   const focusedAbove = async (what) => {
     const box = await page.evaluate(() => { const el = document.activeElement; const r = el.getBoundingClientRect(); return { y: r.top, height: r.height, name: el.tagName + " " + (el.getAttribute("aria-label") || "") }; });
-    const top = await keyboardTop();
-    assert.ok(box.y >= -1 && box.y + box.height <= top + 1, `${what}: the focused field (${box.name}) is above the keyboard (${Math.round(box.y)}–${Math.round(box.y + box.height)}, keyboard at ${Math.round(top)})`);
+    const { from, to } = await visibleArea();
+    assert.ok(box.y >= from - 1 && box.y + box.height <= to + 1, `${what}: the focused field (${box.name}) is in view above the keyboard (${Math.round(box.y)}–${Math.round(box.y + box.height)}, seen ${Math.round(from)}–${Math.round(to)})`);
+  };
+  // A frame that made room keeps the top of the screen in view: Safari's pan is undone there (and only there).
+  const notPanned = async (what) => {
+    if (device !== "iphone" && device !== "narrow") return;
+    await page.waitForTimeout(200);
+    const top = await page.evaluate(() => window.visualViewport.offsetTop);
+    assert.equal(top, 0, `${what}: the page is not left panned (the frame made room itself)`);
   };
   // The action that follows the focused field shows with it whenever both fit between the top of the field's scroller
   // and the keyboard; when they do not (320x568 with its keyboard leaves 308 px), the field wins and the action is one
@@ -188,6 +221,7 @@ const server = http.createServer((q, r) => {
     await focus(page.locator('input[aria-label="كلمة المرور"]'));
     await focusedAbove("sign-in password");
     await above(page.locator('[aria-label="تسجيل الدخول"]').last(), "«تسجيل الدخول»");
+    await notPanned("sign-in");
     await shot("01-sign-in-keyboard");
     await blur();
 
@@ -211,6 +245,47 @@ const server = http.createServer((q, r) => {
     await blur();
     await tap(page.locator('[aria-label="تسجيل الدخول"]').last());
     await page.waitForSelector("text=أهلاً ليلى");
+
+    if (desktop) {
+      // A computer cannot pull: the orders list shows «تحديث», which turns, refreshes and says so.
+      await tap(page.getByRole("tab", { name: "طلباتي", exact: true }));
+      await page.getByRole("button", { name: /^طلب 101،/ }).waitFor();
+      const refresh = page.getByRole("button", { name: "تحديث", exact: true });
+      await refresh.waitFor();
+      const before = orderReads();
+      await refresh.click();
+      await page.getByText(/تم التحديث/).first().waitFor({ timeout: 4000 });
+      assert.ok(orderReads() > before, "the button refreshed the orders");
+      await shot("d1-orders-refreshed");
+      // The keyboard reaches it too: Enter on the focused button refreshes again.
+      await refresh.focus();
+      const again = orderReads();
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(1400);
+      assert.ok(orderReads() > again, "Enter on «تحديث» refreshes");
+      // A shorter window while typing (a resize, a docked DevTools) is not an on-screen keyboard: the bar stays.
+      await page.locator('input[aria-label="بحث"]:visible').first().click();
+      await page.setViewportSize({ width: 1280, height: 600 });
+      await page.waitForTimeout(500);
+      assert.equal(await page.locator('[data-testid="bottom-navigation"]').isVisible(), true, "a computer's shorter window keeps the bottom bar");
+      await shot("d2-orders-short-window-typing");
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await blur();
+      // The wallet: «تحديث» beside the list's title, and «تم التحديث» once it is done.
+      await tap(page.getByRole("tab", { name: "حسابي", exact: true }));
+      await tap(page.getByRole("button", { name: "الرصيد وكشف الحركات" }).first());
+      const walletRefresh = page.getByRole("button", { name: "تحديث", exact: true }).first();
+      await walletRefresh.waitFor();
+      await page.waitForTimeout(600);
+      const statements = calls.earnings_my_statement || 0;
+      await walletRefresh.click();
+      await page.getByText("تم التحديث", { exact: true }).first().waitFor({ timeout: 4000 });
+      assert.ok((calls.earnings_my_statement || 0) > statements, "the wallet's «تحديث» read the statement again");
+      await shot("d3-wallet-refreshed");
+      assert.deepEqual(errors, [], "no runtime errors");
+      console.log("web keyboard journey passed:", tag);
+      return;
+    }
 
     // Home: the catalogue rail snaps on the web too; controls are not selectable on a long press.
     const snap = await page.evaluate(() => {
@@ -246,16 +321,45 @@ const server = http.createServer((q, r) => {
     await focusedAbove("product profit");
     await above(page.getByRole("button", { name: /أضيفي إلى السلة|تحديث السلة/ }).last(), "«أضيفي إلى السلة»");
     await shot("05-product-profit-keyboard");
+    await page.keyboard.type("5000");
     await blur();
-    await page.goBack({ waitUntil: "commit" }).catch(() => {});
+
+    // The checkout: the place step's note focused keeps the note and its action above the keyboard, and the page is not
+    // left panned (its frame made room). Before, only Safari's own pan showed the note, and the app took it away.
+    await tap(page.getByRole("button", { name: /أضيفي إلى السلة|تحديث السلة/ }).last());
+    await page.waitForTimeout(800);
+    await tap(page.getByRole("button", { name: /السلة/ }).first());
+    await tap(page.getByRole("button", { name: "إتمام الطلب" }).last());
+    const customerName = page.locator('input[aria-label="اسم الزبون"]').first();
+    await customerName.waitFor();
+    await customerName.fill("ريم أحمد");
+    await page.locator('input[aria-label="رقم موبايل الزبون"]').first().fill("0933111222");
+    await blur();
+    await tap(page.getByRole("button", { name: "التالي" }).last());
+    const note = page.locator('textarea[aria-label^="ملاحظة"], input[aria-label^="ملاحظة"]').first();
+    await note.waitFor();
+    await page.waitForTimeout(600);
+    await fieldsAtLeast16("checkout");
+    await focus(note);
     await page.waitForTimeout(500);
+    await focusedAbove("checkout note");
+    await notPanned("checkout note");
+    await aboveWhenRoom(page.getByRole("button", { name: /مراجعة السعر|التالي: طريقة الدفع/ }).last(), "the place step's action");
+    await shot("05b-checkout-note-keyboard");
+    await blur();
+    // Back to the tabs: the header's «رجوع» walks the steps and the layers (the cart, the product) until none is left.
+    for (let step = 0; step < 8 && await page.getByTestId("shell-layer").count(); step++) {
+      await tap(page.getByRole("button", { name: "رجوع", exact: true }).first());
+      await page.waitForTimeout(700);
+    }
+    await page.getByTestId("shell-layer").waitFor({ state: "detached" });
 
     // The orders search is 16 px; pull to refresh at the top of the list refreshes it (a real touch drag on Chromium).
     await tap(page.getByRole("tab", { name: "طلباتي", exact: true }));
     await page.getByRole("button", { name: /^طلب 101،/ }).waitFor();
     await fieldsAtLeast16("orders");
     if (engine === "chromium") {
-      const before = calls.commerce_my_orders || 0;
+      const before = orderReads();
       const card = await page.getByRole("button", { name: /^طلب 102،/ }).boundingBox();
       const cdp = await ctx.newCDPSession(page);
       const x = Math.round(card.x + card.width / 2), y = Math.round(card.y + 10);
@@ -275,10 +379,39 @@ const server = http.createServer((q, r) => {
       console.log("capture: 07-orders-refreshing");
       await page.waitForFunction((n) => true, before);
       await page.waitForTimeout(900);
-      assert.ok((calls.commerce_my_orders || 0) > before || (calls.marketer_live_orders || 0) > 0, "the pull refreshed the orders");
+      assert.ok(orderReads() > before, "the pull refreshed the orders");
+      await page.getByText(/تم التحديث/).first().waitFor({ timeout: 4000 });
+      await shot("08-orders-refreshed");
+    } else {
+      // WebKit: Playwright cannot drive a real touch drag (and WebKit's Touch has no constructor here), so the same pull is
+      // made of touch events carrying the finger's place, dispatched on the card under it.
+      const before = orderReads();
+      const card = await page.getByRole("button", { name: /^طلب 102،/ }).boundingBox();
+      const result = await page.evaluate(async ({ x, y }) => {
+        const target = document.elementFromPoint(x, y);
+        const touch = (at) => ({ identifier: 1, target, clientX: x, clientY: at, pageX: x, pageY: at });
+        const fire = (type, at) => {
+          const event = new Event(type, { bubbles: true, cancelable: true, composed: true });
+          const list = at == null ? [] : [touch(at)];
+          Object.defineProperties(event, { touches: { value: list }, targetTouches: { value: list }, changedTouches: { value: [touch(at ?? y)] } });
+          target.dispatchEvent(event);
+        };
+        fire("touchstart", y);
+        for (let step = 1; step <= 14; step++) { fire("touchmove", y + step * 16); await new Promise((done) => setTimeout(done, 16)); }
+        await new Promise((done) => setTimeout(done, 120));
+        const mark = document.querySelector('[data-testid="pull-refresh"]');
+        const shown = mark ? getComputedStyle(mark).opacity : "none";
+        fire("touchend");
+        return shown;
+      }, { x: Math.round(card.x + card.width / 2), y: Math.round(card.y + 10) });
+      assert.equal(result, "1", "the pull mark comes down with the touches (WebKit)");
+      await page.waitForTimeout(1100);
+      assert.ok(orderReads() > before, "the pull refreshed the orders (WebKit)");
       await page.getByText(/تم التحديث/).first().waitFor({ timeout: 4000 });
       await shot("08-orders-refreshed");
     }
+    // No refresh button on a phone (the list pulls).
+    assert.equal(await page.getByRole("button", { name: "تحديث", exact: true }).count(), 0, "a touch screen pulls; it shows no refresh button");
 
     // The phone-change sheet: the field focused, «حفظ التغيير» and the sheet's title stay on screen, «إخفاء لوحة
     // المفاتيح» appears and puts the keyboard away.
@@ -294,8 +427,10 @@ const server = http.createServer((q, r) => {
     await focus(sheetField);
     await page.waitForTimeout(300);
     await focusedAbove("phone sheet field");
-    await aboveWhenRoom(page.getByRole("button", { name: "حفظ التغيير" }).last(), "«حفظ التغيير»");
+    // «حفظ التغيير» is the sheet's footer, which rides on the keyboard: reachable at every size, 320 × 568 included.
+    await above(page.getByRole("button", { name: "حفظ التغيير" }).last(), "«حفظ التغيير»");
     await above(page.getByTestId("sheet-title"), "the sheet's title");
+    await notPanned("phone sheet");
     const hide = page.getByRole("button", { name: "إخفاء لوحة المفاتيح" });
     await hide.waitFor();
     await shot("09-phone-sheet-keyboard");
@@ -315,18 +450,49 @@ const server = http.createServer((q, r) => {
     await page.getByRole("heading", { name: "سجل طلبات القبض", exact: true }).waitFor();
     await page.waitForTimeout(2500); // the tag falls, bounces and settles
     await shot("11-wallet-pickups");
-    const drags = await page.evaluate(() => [...document.querySelectorAll("*")].filter((el) => getComputedStyle(el).touchAction === "none").length);
-    assert.ok(drags >= 1, "the cord's weight owns its touch (touch-action: none)");
     const open = page.getByRole("button", { name: "طلب قبض جديد" }).first();
-    await tap(open);
+    const cordOwns = await open.evaluate((button) => { for (let node = button; node; node = node.parentElement) if (getComputedStyle(node).touchAction === "none") return true; return false; });
+    assert.ok(cordOwns, "the cord's weight owns its touch (touch-action: none on the weight)");
     const amount = page.locator('input[aria-label^="المبلغ"]').first();
-    await amount.waitFor({ timeout: 6000 });
+    if (engine === "chromium") {
+      // Dragging the weight down: the cord stretches and opens the composer; the list under it neither moves nor
+      // refreshes (the list's pull leaves a drag surface alone).
+      const statements = calls.earnings_my_statement || 0;
+      const box = await open.boundingBox();
+      const cdp = await ctx.newCDPSession(page);
+      const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let step = 1; step <= 16; step++) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + step * 12 }] });
+        await page.waitForTimeout(20);
+      }
+      await page.waitForTimeout(150);
+      const lists = await page.evaluate(() => [...document.querySelectorAll('[data-testid="pull-refresh"]')].map((mark) => {
+        const moved = getComputedStyle(mark.previousElementSibling).transform;
+        const shift = moved === "none" ? 0 : Number(moved.replace(/^matrix\(|\)$/g, "").split(",")[5]);
+        return { shift, opacity: Number(getComputedStyle(mark).opacity) };
+      }));
+      assert.ok(lists.length >= 1, "the wallet's lists pull");
+      for (const list of lists) {
+        assert.equal(list.shift, 0, "the list stays put under the cord");
+        assert.equal(list.opacity, 0, "no pull mark under the cord");
+      }
+      await shot("11b-wallet-cord-pulled");
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await amount.waitFor({ timeout: 6000 });
+      await page.waitForTimeout(600);
+      assert.equal(calls.earnings_my_statement || 0, statements, "the cord opens the composer and refreshes nothing");
+    } else {
+      await tap(open);
+      await amount.waitFor({ timeout: 6000 });
+    }
     await page.waitForTimeout(800);
     await focus(amount);
     await page.keyboard.type("50000");
     await page.waitForTimeout(400);
     await focusedAbove("pickup amount");
     await clearOfFooter("pickup amount");
+    await notPanned("pickup amount");
     await above(page.getByRole("button", { name: "مراجعة وتأكيد" }).last(), "«مراجعة وتأكيد»");
     await shot("12-composer-amount-keyboard");
     await tap(page.getByRole("button", { name: "مراجعة وتأكيد" }).last());
@@ -347,6 +513,12 @@ const server = http.createServer((q, r) => {
     await shot("13-composer-edit-amount-focused");
     await blur();
 
+    if (device === "iphone" || device === "narrow") {
+      // The stand-in did pan like Safari, and the frames that made room undid it.
+      const [pans, resets] = await page.evaluate(() => [window.__pans, window.__panResets]);
+      console.log(`Safari stand-in: ${pans} pans, ${resets} undone by a frame that made room`);
+      assert.ok(pans > 0 && resets > 0, "the journey exercised Safari's pan and its reset");
+    }
     assert.deepEqual(errors, [], "no runtime errors");
     console.log("web keyboard journey passed:", tag);
   } finally {

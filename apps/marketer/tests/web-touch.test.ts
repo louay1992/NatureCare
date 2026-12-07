@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
-import { PULL_MAX, PULL_SLOP, PULL_TRIGGER, pullDistance, pullProgress, startsPull } from "../../../packages/naturecare-ui/src/pull.ts";
+import { PULL_MAX, PULL_SLOP, PULL_TRIGGER, ownsVerticalDrag, pullDistance, pullProgress, startsPull } from "../../../packages/naturecare-ui/src/pull.ts";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const src = path.join(here, "../src");
@@ -61,4 +61,31 @@ test("no text field is drawn under 16 px on the web (Safari on iPhone zooms the 
 test("keyboard-avoiding frames use the kit's KeyboardRoom, which also makes room for the keyboard in the browser", () => {
   const users = [...files(src), ...files(kit)].filter((file) => /<KeyboardAvoidingView\b/.test(read(file)));
   assert.deepEqual(users.map((file) => path.basename(file)), ["KeyboardRoom.tsx"]);
+});
+
+test("a pull never starts on a surface that owns its vertical drag (the wallet's gold cord, a slide to confirm)", () => {
+  for (const owned of ["none", "pan-x", "pinch-zoom", "pan-x pinch-zoom", "pan-left"]) assert.equal(ownsVerticalDrag(owned), true, owned);
+  for (const free of ["auto", "", "manipulation", "pan-y", "pan-x pan-y", "pan-down", "pan-y pinch-zoom"]) assert.equal(ownsVerticalDrag(free), false, free);
+  const control = read(path.join(kit, "RefreshControl.web.tsx"));
+  assert.match(control, /ownsVerticalDrag\(getComputedStyle\(node\)\.touchAction\)/, "the list checks every element under the finger");
+});
+
+test("the composer's short-screen fold is web behaviour: the phones' composer keeps its strip as before", () => {
+  const frame = read(path.join(src, "live/screens/wallet/ComposerFrame.tsx"));
+  assert.match(frame, /const tight = Platform\.OS === "web" && compact/);
+});
+
+test("every list a phone pulls to refresh also refreshes on a computer (a refresh button where the pointer is fine)", () => {
+  const pulled = files(src).filter((file) => /<RefreshControl\b/.test(read(file)));
+  assert.ok(pulled.length >= 7, pulled.join(", "));
+  for (const file of pulled) assert.match(read(file), /<WebRefresh(Button|Bar)\b/, path.relative(src, file));
+  const button = read(path.join(src, "live/storefront/WebRefresh.tsx"));
+  assert.match(button, /Platform\.OS === "web" && !coarsePointer\(\)/, "only a computer's browser shows it");
+});
+
+test("the bottom bar steps aside for the web's keyboard with motion, and comes back after it", () => {
+  const bar = read(path.join(src, "live/storefront/BottomNav.tsx"));
+  assert.match(bar, /useStepAside\(keyboard\.open\)/);
+  assert.match(bar, /withTiming\(1, \{ duration: reduced \? 0 : ASIDE_MS/);
+  assert.match(bar, /BACK_AFTER_MS/);
 });

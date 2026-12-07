@@ -24,7 +24,7 @@ import { IconButton, SearchClear, rtlRow } from "./controls";
 import { filtersLabel, ordersCount, searchPlaceholder, sortLabel, type OrderPreset } from "./orderToolbar";
 import { orderSortLabels, type OrderSort } from "./orderHistory";
 
-export function OrdersToolbar({ query, setQuery, active, choosing, applied, openFilters, openCustomers, visit, onFocusChange, onSubmit, inputRef }: {
+export function OrdersToolbar({ query, setQuery, active, choosing, applied, openFilters, openCustomers, visit, onFocusChange, onSubmit, inputRef, refresh }: {
   query: string;
   setQuery: (value: string) => void;
   /** How many filters are on (the sort is not one). */
@@ -43,6 +43,8 @@ export function OrdersToolbar({ query, setQuery, active, choosing, applied, open
   onSubmit?: () => void;
   /** The field, for a recent search picked from the panel to keep it focused. */
   inputRef?: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
+  /** A computer's refresh (WebRefreshButton), at the row's end; nothing on a phone, which pulls the list. */
+  refresh?: React.ReactNode;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -75,6 +77,7 @@ export function OrdersToolbar({ query, setQuery, active, choosing, applied, open
       </View>
       <IconButton icon={UsersRound} label="العملاء" onPress={openCustomers}
         brand={{ name: "customers", size: 20, color: color.ink, visit }} />
+      {refresh}
     </View>
   );
 }

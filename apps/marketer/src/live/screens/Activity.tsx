@@ -21,6 +21,7 @@ import { ContactButtons } from "../storefront/ContactButtons";
 import { inboxEmpty, maskAmounts, noticeActionLabel, noticeCount, noticeKinds, noticeTarget, noticeTime, presentNotice, restoreRow,
   type NoticeTarget, type NoticeViewMemory } from "../storefront/noticePresentation";
 import { IconButton, rtlRow, Sheet, useSheetClose } from "../storefront/controls";
+import { WebRefreshButton } from "../storefront/WebRefresh";
 
 function noticeDay(value: string): string {
   const date = new Date(value);
@@ -213,6 +214,8 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
         onPress={() => void act(readAll)} style={({ pressed }) => [styles.readAll, pressed && { opacity: 0.7 }]}>
         <Txt kind="small" tone="brand" style={styles.bold}>قراءة الجميع</Txt>
       </Pressable>}
+      {/* A computer refreshes here (a phone pulls the list); the row's own mark shows the refresh. */}
+      <WebRefreshButton quiet refreshing={pulling} onRefresh={() => void pull()} />
     </View>
     {!!kind && !!unread && <Txt kind="caption" tone="faint" numberOfLines={1}>«قراءة الجميع» تشمل كل الأنواع، لا هذا النوع وحده.</Txt>}
     {failed && !!activity && <Banner tone="warning" message={error || loadError} action={{ title: "إعادة المحاولة", onPress: () => void act(refreshInbox) }} />}

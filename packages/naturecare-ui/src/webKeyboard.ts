@@ -1,7 +1,7 @@
 // The on-screen keyboard on the web, for React: the page's one keyboard source (keyboard.ts), a hook that reads it, the
 // bridge that gives React Native's Keyboard real events in the browser, and the reveal that keeps the focused field and
 // its action above the keyboard. On the phones every export is inert: the hook answers «closed», the rest does nothing.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { Keyboard, Platform, TextInput } from "react-native";
 import { closedKeyboard, createWebKeyboard, guardScrollDismiss, installKeyboardBridge, isEditable, revealOffset, type KeyboardWindow, type WebKeyboard, type WebKeyboardState } from "./keyboard";
 
@@ -28,6 +28,20 @@ export function useWebKeyboard(): WebKeyboardState {
     return source.subscribe(setState);
   }, []);
   return state;
+}
+
+/**
+ * While `active` (the frame makes room above the keyboard and keeps its focused field in view itself), tells the
+ * page's keyboard that the frame holds the fields inside it: Safari's own pan, which would only hide the frame's top
+ * (a sheet's title), is then put back. Any other screen keeps Safari's pan, which is what shows its field. Web only.
+ */
+export function useHoldKeyboardRoom(frame: RefObject<unknown>, active: boolean) {
+  useEffect(() => {
+    const element = frame.current as { contains?: (node: unknown) => boolean } | null;
+    const source = webKeyboard();
+    if (!active || !source || !element?.contains) return;
+    return source.holdRoom((node) => !!node && element.contains!(node));
+  }, [frame, active]);
 }
 
 /** How much of the bottom of the page the on-screen keyboard covers in the browser (0 on the phones, on Android's

@@ -26,3 +26,12 @@ export function startsPull(dx: number, dy: number): "pull" | "wait" | "never" {
   if (dy < -4 || Math.abs(dx) > 10 && Math.abs(dx) > dy) return "never";
   return dy > PULL_SLOP && dy > Math.abs(dx) * 1.2 ? "pull" : "wait";
 }
+
+/** Whether an element with this CSS touch-action keeps a vertical drag for itself (a drag surface: the wallet's gold
+ *  cord, a slide to confirm, a zoomed photo), so a pull to refresh must not start from a touch on it. A swipe surface
+ *  (pan-y) leaves vertical drags to the page, and so to the pull. */
+export function ownsVerticalDrag(touchAction: string): boolean {
+  const value = touchAction.trim().toLowerCase();
+  if (!value || value === "auto" || value === "manipulation") return false;
+  return !/(^|\s)pan-(y|down)(\s|$)/.test(value);
+}

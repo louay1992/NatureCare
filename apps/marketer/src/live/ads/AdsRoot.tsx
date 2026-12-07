@@ -21,6 +21,7 @@ import { beginConnect, cancelConnect, clearConnect, closeConnect, connectRunning
 import { AdsDetails, AdMetrics, money, resultsCsv, shareText } from "./Details";
 import { AdsPageRequestSheet, AdsPages } from "./Pages";
 import { AdsWizard, type WizardApproval, type WizardIntent } from "./Wizard";
+import { WebRefreshBar } from "../storefront/WebRefresh";
 import {
   activeStatuses, campaignTracks, closedStatuses, neededStatuses,
   type AdCampaign, type AdDraft, type AdPlatform, type AdsWorkspace,
@@ -399,6 +400,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   </Card>;
   return <><AdScroll contentContainerStyle={styles.page}
     refreshControl={<RefreshControl refreshing={refreshing} tintColor={color.brand} onRefresh={() => { if (!guard.current) void refresh(); }} />}>
+    <WebRefreshBar refreshing={refreshing} onRefresh={() => { if (!guard.current) void refresh(); }} />
     {mainTab && <PlusTabs label="أقسام إعلاناتي" items={tabs} value={mainTab} onChange={go} disabled={busy} />}
     {adsRootBanner}
     {resultBanner}

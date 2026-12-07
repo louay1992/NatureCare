@@ -8,8 +8,12 @@ const phone = { width: 390, height: 844, viewportHeight: 844, viewportTop: 0, sc
 test("iPhone: the layout keeps its height and the visual viewport shrinks, so the keyboard covers the difference", () => {
   const state = readKeyboard({ ...phone, viewportHeight: 508 }, 844);
   assert.deepEqual(state, { open: true, inset: 336, height: 336, top: 508 });
-  // Safari panned the page up by 120 px: the keyboard starts at the visual viewport's foot, in layout coordinates.
-  assert.deepEqual(readKeyboard({ ...phone, viewportHeight: 508, viewportTop: 120 }, 844), { open: true, inset: 216, height: 216, top: 628 });
+  // Safari panned the page up by 120 px: the keyboard starts at the visual viewport's foot, in layout coordinates, and
+  // covers 216 px of the layout; it is still 336 px tall.
+  assert.deepEqual(readKeyboard({ ...phone, viewportHeight: 508, viewportTop: 120 }, 844), { open: true, inset: 216, height: 336, top: 628 });
+  // A field low on the page: Safari pans by the keyboard's whole height, so the keyboard covers nothing of the layout. It
+  // is open all the same (a frame that makes room undoes the pan, and then it covers its height).
+  assert.deepEqual(readKeyboard({ ...phone, viewportHeight: 508, viewportTop: 336 }, 844), { open: true, inset: 0, height: 336, top: 844 });
 });
 
 test("Android with resizes-content: the layout itself shrinks, so the keyboard covers nothing but is still open", () => {
@@ -73,9 +77,13 @@ function fakeWindow() {
 test("the source follows focus and the viewport, coalesced to one reading a frame, and puts Safari's pan back", () => {
   const { win, viewport, document, flush, scrolls } = fakeWindow();
   const keyboard = createWebKeyboard(win as unknown as KeyboardWindow);
+  // A frame that has made room above the keyboard holds the field (a sheet, a form in KeyboardRoom).
+  const field = { tagName: "INPUT", type: "text" };
+  const other = { tagName: "TEXTAREA" };
+  keyboard.holdRoom((node) => node === field || node === other);
   const seen: boolean[] = [];
   keyboard.subscribe((state) => seen.push(state.open));
-  document.activeElement = { tagName: "INPUT", type: "text" };
+  document.activeElement = field;
   document.fire("focusin");
   flush();
   assert.deepEqual(seen, []);
@@ -92,7 +100,7 @@ test("the source follows focus and the viewport, coalesced to one reading a fram
   // Moving to the next field (nothing focused for a moment) keeps it open: one reading after both events.
   document.activeElement = { tagName: "BODY" };
   document.fire("focusout");
-  document.activeElement = { tagName: "TEXTAREA" };
+  document.activeElement = other;
   document.fire("focusin");
   flush();
   assert.deepEqual(seen, [true, true]);
@@ -102,6 +110,72 @@ test("the source follows focus and the viewport, coalesced to one reading a fram
   flush();
   assert.deepEqual(seen, [true, true, false]);
   keyboard.dispose();
+});
+
+test("Safari's own pan stays unless a frame that holds the focused field has made room for it (a plain screen keeps it)", () => {
+  const { win, viewport, document, flush, scrolls } = fakeWindow();
+  const keyboard = createWebKeyboard(win as unknown as KeyboardWindow);
+  const field = { tagName: "INPUT", type: "text" };
+  document.activeElement = field;
+  viewport.height = 508; viewport.offsetTop = 98; win.scrollY = 0;
+  viewport.fire("resize"); viewport.fire("scroll");
+  flush();
+  assert.equal(keyboard.current().open, true);
+  // No frame holds this field (the checkout before it was wrapped): the pan is what keeps the field in view.
+  assert.deepEqual(scrolls, []);
+  assert.equal(viewport.offsetTop, 98);
+  // A frame elsewhere on the page does not count either.
+  const release = keyboard.holdRoom((node) => node === "another field");
+  flush();
+  assert.deepEqual(scrolls, []);
+  release();
+  // The frame that holds it makes room (KeyboardRoom with room, the composer): now the pan only hides the top, so it goes.
+  const hold = keyboard.holdRoom((node) => node === field);
+  flush();
+  assert.deepEqual(scrolls, [[0, 0]]);
+  hold();
+  viewport.offsetTop = 98; viewport.fire("scroll");
+  flush();
+  assert.deepEqual(scrolls, [[0, 0]], "released: Safari's pan stays again");
+  // A field low on the page: Safari pans by the keyboard's whole height (it covers nothing of the layout). A frame that
+  // holds the field still undoes it, and then makes its room.
+  keyboard.holdRoom((node) => node === field);
+  viewport.offsetTop = 336; viewport.fire("scroll");
+  flush();
+  assert.deepEqual(scrolls, [[0, 0], [0, 0]]);
+  viewport.fire("scroll");
+  flush();
+  assert.deepEqual(keyboard.current(), { open: true, inset: 336, height: 336, top: 508 });
+  keyboard.dispose();
+});
+
+test("a computer: a shorter window while a field has the focus (a resize, a docked DevTools) is not a keyboard", () => {
+  assert.equal(readKeyboard({ ...phone, height: 600, viewportHeight: 600, touch: false }, 800).open, false);
+  // Covered by a visual viewport still counts (the iPhone's way; a computer's visual viewport matches its layout).
+  assert.equal(readKeyboard({ ...phone, viewportHeight: 508, touch: false }, 844).open, true);
+  const { win, document, flush } = fakeWindow();
+  const desk = Object.assign(win, { innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false }), navigator: { maxTouchPoints: 0 } });
+  desk.visualViewport.height = 800;
+  const keyboard = createWebKeyboard(desk as unknown as KeyboardWindow);
+  document.activeElement = { tagName: "INPUT", type: "search" };
+  document.fire("focusin");
+  desk.innerHeight = 600; desk.visualViewport.height = 600; desk.fire("resize");
+  flush();
+  assert.equal(keyboard.current().open, false);
+  // Grown back and shrunk again: still nothing (the baseline follows the window on a computer).
+  desk.innerHeight = 800; desk.visualViewport.height = 800; desk.fire("resize"); flush();
+  desk.innerHeight = 640; desk.visualViewport.height = 640; desk.fire("resize"); flush();
+  assert.equal(keyboard.current().open, false);
+  keyboard.dispose();
+  // A touch screen (a phone's Chrome) still reads the shrink as the keyboard.
+  const touch = fakeWindow();
+  const phoneWin = Object.assign(touch.win, { matchMedia: (query: string) => ({ matches: query === "(pointer: coarse)" }), navigator: { maxTouchPoints: 5 } });
+  const onPhone = createWebKeyboard(phoneWin as unknown as KeyboardWindow);
+  touch.document.activeElement = { tagName: "INPUT", type: "text" };
+  phoneWin.innerHeight = 520; phoneWin.visualViewport.height = 520; phoneWin.fire("resize");
+  touch.flush();
+  assert.equal(onPhone.current().open, true);
+  onPhone.dispose();
 });
 
 test("Android: a field focused, then the layout shrinks; turning the phone starts a new baseline", () => {

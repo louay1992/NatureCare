@@ -31,6 +31,7 @@ import type { PickupPreference } from "../storefront/fulfilment";
 import { WithdrawalForm, type PendingPickup } from "./WithdrawalForm";
 import { vault } from "../vault";
 import { rtlRow, Sheet } from "../storefront/controls";
+import { WebRefreshButton } from "../storefront/WebRefresh";
 import { pickupRecords, walletFilterKeys, walletFilters, walletRecords, type WalletFilter, type WalletRecord, type WalletStatement, type Withdrawal } from "../storefront/walletRecords";
 
 const pickupEventLabels: Record<string, string> = {
@@ -213,14 +214,20 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
           </View>
         </>}
         {forPickups && statement && <>
-          <Txt kind="title" accessibilityRole="header">سجل طلبات القبض</Txt>
+          <View style={styles.sectionHead}>
+            <Txt kind="title" accessibilityRole="header" style={styles.sectionTitle}>سجل طلبات القبض</Txt>
+            <WebRefreshButton refreshing={loading && !!statement} onRefresh={reload} />
+          </View>
           {statement.withdrawals.length >= 50 && <Txt kind="caption" tone="soft">يعرض السجل أحدث 50 طلب قبض.</Txt>}
           <RtlRail contentContainerStyle={styles.filters} testID="pickup-filter-strip">
             {pickupFilterKeys.map((status) => <Chip key={status} title={pickupFilters[status]} active={pickupFilter === status} onPress={() => setPickupFilter(status)} />)}
           </RtlRail>
         </>}
         {!forPickups && statement && <>
-          <Txt kind="title" accessibilityRole="header">كشف الحركات</Txt>
+          <View style={styles.sectionHead}>
+            <Txt kind="title" accessibilityRole="header" style={styles.sectionTitle}>كشف الحركات</Txt>
+            <WebRefreshButton refreshing={loading && !!statement} onRefresh={reload} />
+          </View>
           <RtlRail contentContainerStyle={styles.filters}>
             {walletFilterKeys(statement).map((category) => (
               <Pressable key={category} accessibilityRole="button" accessibilityLabel={walletFilters[category]}
@@ -388,6 +395,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   tabPill: { position: "absolute", top: 4, bottom: 4, right: 4, borderRadius: radius.pill, backgroundColor: color.brand },
   tabLabel: { fontFamily: font.bold, zIndex: 1 },
   titleRow: { ...rtlRow, gap: space.sm },
+  sectionHead: { ...rtlRow, gap: space.sm },
+  sectionTitle: { flex: 1, minWidth: 0 },
   filters: { gap: space.sm, alignItems: "center" },
   rtlScroll: { direction: "rtl" },
   filter: { minHeight: touch, justifyContent: "center", paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: color.brandSoft },

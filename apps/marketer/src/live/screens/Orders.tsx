@@ -30,6 +30,7 @@ import { PaymentRows, PaymentTags, PrepaidCodeCard } from "../storefront/Checkou
 import { totalLabel } from "../storefront/checkoutOptions";
 import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
 import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches, RefreshNote, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
+import { WebRefreshButton } from "../storefront/WebRefresh";
 import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, rememberSearch, toolbarScroll, topArea, type OrderPreset, type ToolbarScroll } from "../storefront/orderToolbar";
 import { vault } from "../vault";
 import { DuplicateMark, duplicateNumbers, duplicateSpoken, isTrustedCustomer, RefreshControl, TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
@@ -312,7 +313,8 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
         <Animated.View style={[frame ? { height: frame + (canTuck ? bar : 0) } : orderStyles.flex, liftStyle]}>
           <View onLayout={(event) => setBar(Math.round(event.nativeEvent.layout.height))} pointerEvents={collapsed ? "none" : "auto"}
             accessibilityElementsHidden={collapsed} importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}>
-            <OrdersToolbar query={query} setQuery={setQuery} active={chips.length} choosing={!!draft} applied={applied}
+            <OrdersToolbar refresh={<WebRefreshButton quiet refreshing={refreshing} onRefresh={() => { setPulled(true); onRefresh(); }} />}
+              query={query} setQuery={setQuery} active={chips.length} choosing={!!draft} applied={applied}
               openFilters={openFilters} openCustomers={openCustomers} onFocusChange={searchFocus} inputRef={searchInput}
               onSubmit={() => { if (list.length) remember(query); }} />
           </View>

@@ -27,7 +27,7 @@ import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
-import { PlacePicker, StateGlyph, Stepper as StepTrack, type PlaceSuggestion } from "@naturecare/ui";
+import { KeyboardRoom, PlacePicker, StateGlyph, Stepper as StepTrack, type PlaceSuggestion } from "@naturecare/ui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKitHaptics } from "../../design/Feedback";
 import { service } from "../api";
@@ -430,7 +430,10 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     </ScrollView>;
   }
   return (
-    <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
+    // The web: the steps' fields (the customer's phone, the address, the note) and the step's action stay above the
+    // on-screen keyboard (KeyboardRoom); the phones keep a plain frame, as before.
+    <KeyboardRoom reveal style={{ flex: 1 }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
       <StepTrack steps={steps} current={stepIndex} onStep={sales.pending ? undefined : (index) => {
         if (index >= stepIndex) return;
         setFieldError(""); if (stage === "review") sales.setQuote(null); setStage(stages[index]);
@@ -573,5 +576,6 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
         </Card>
       )}
     </ScrollView>
+    </KeyboardRoom>
   );
 }

@@ -58,6 +58,7 @@ import type { GardenTier } from "../storefront/garden";
 import { VoucherSheet } from "../storefront/GoalVouchers";
 import { ClubSettings } from "../storefront/ClubSettings";
 import { ClubSkeleton } from "../storefront/ClubParts";
+import { WebRefreshBar } from "../storefront/WebRefresh";
 import { freshVoucherIds, voucherCredit } from "../storefront/vouchers";
 import { clubLevel, clubRewards, goalClaimAction, rewardProgress, type RewardFilter } from "../storefront/club";
 import { historyDays, pointsHistory, type PointsFilter } from "../storefront/pointsHistory";
@@ -722,6 +723,7 @@ export function ProgrammeScreen({
       onLayout={(e) => { layout.current.view = e.nativeEvent.layout.height; revealGarden(); }}
       refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} tintColor={c.brand} />}
     >
+      <WebRefreshBar refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} />
       <Animated.View entering={enter(0)} layout={reduced ? undefined : glide}>
         <PlusHeader owner={owner} name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
           onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={leadId != null || !!party}

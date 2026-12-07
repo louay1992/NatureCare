@@ -2,13 +2,16 @@
 //
 // react-native-web has no keyboard: Keyboard.addListener never fires, Keyboard.isVisible() is always false and
 // KeyboardAvoidingView is a plain View. Browsers do tell, in two ways:
-// - iPhone (Safari tab and home-screen app): the layout never shrinks. The visual viewport does: the keyboard covers
-//   innerHeight - (visualViewport.offsetTop + visualViewport.height) of the bottom of the page.
+// - iPhone (Safari tab and home-screen app): the layout never shrinks. The visual viewport does, by the keyboard's height
+//   (innerHeight - visualViewport.height), and Safari may pan it down (offsetTop) to show the field: the keyboard then
+//   covers innerHeight - (visualViewport.offsetTop + visualViewport.height) of the bottom of the layout, nothing at all
+//   when the pan is the keyboard's whole height (a field low on the page).
 // - Android Chrome (tab and installed app): with interactive-widget=resizes-content in the viewport meta (the build
 //   writes it), the layout itself shrinks, like Android's adjustResize: innerHeight drops and every full-height layout,
 //   fixed sheets included, already ends above the keyboard. Nothing is covered; the keyboard is only seen as the drop.
 // A change only counts as the keyboard while a text field has the focus and when it is large (the browser's own bars
-// move by less than KEYBOARD_MIN), and never while the page is pinch-zoomed.
+// move by less than KEYBOARD_MIN), and never while the page is pinch-zoomed. A layout that shrinks counts only on a
+// touch screen: on a computer it is the window made shorter (a resize, a docked DevTools panel), not a keyboard.
 //
 // Pure: no React and no React Native, so tests/web-keyboard.test.ts drives it with a fake browser.
 
@@ -22,6 +25,9 @@ export type KeyboardSample = {
   scale: number;
   /** A text field has the focus. */
   editing: boolean;
+  /** A touch screen (the on-screen keyboard can exist). False on a computer: a layout that shrinks is never the keyboard
+   *  there. Unknown counts as touch. */
+  touch?: boolean;
 };
 
 export type WebKeyboardState = {
@@ -41,12 +47,13 @@ export const closedKeyboard = (height: number): WebKeyboardState => ({ open: fal
 
 /** The keyboard as one sample shows it. `baseline`: the layout's height without the keyboard (see createWebKeyboard). */
 export function readKeyboard(sample: KeyboardSample, baseline: number): WebKeyboardState {
-  const { height, viewportHeight, viewportTop, scale, editing } = sample;
+  const { height, viewportHeight, viewportTop, scale, editing, touch = true } = sample;
   if (!editing || !(viewportHeight > 0) || scale > 1.05) return closedKeyboard(height);
-  const covered = Math.max(0, Math.round(height - (viewportHeight + Math.max(0, viewportTop))));
-  const shrunk = Math.max(0, Math.round(baseline - height));
-  if (covered + shrunk < KEYBOARD_MIN) return closedKeyboard(height);
-  return { open: true, inset: covered, height: covered + shrunk, top: height - covered };
+  const visual = Math.max(0, Math.round(height - viewportHeight));
+  const covered = Math.min(visual, Math.max(0, Math.round(height - (viewportHeight + Math.max(0, viewportTop)))));
+  const shrunk = touch ? Math.max(0, Math.round(baseline - height)) : 0;
+  if (visual + shrunk < KEYBOARD_MIN) return closedKeyboard(height);
+  return { open: true, inset: covered, height: visual + shrunk, top: height - covered };
 }
 
 export const sameKeyboard = (a: WebKeyboardState, b: WebKeyboardState) =>
@@ -91,7 +98,11 @@ export type KeyboardWindow = {
   removeEventListener: (type: string, listener: Listener) => void;
   requestAnimationFrame: (run: () => void) => number;
   scrollTo?: (x: number, y: number) => void;
+  matchMedia?: (query: string) => { matches: boolean };
+  navigator?: { maxTouchPoints?: number };
 };
+/** Whether a frame that has made room above the keyboard holds this element (the focused field). */
+export type RoomHolder = (element: unknown) => boolean;
 export type WebKeyboard = ReturnType<typeof createWebKeyboard>;
 
 /**
@@ -99,8 +110,10 @@ export type WebKeyboard = ReturnType<typeof createWebKeyboard>;
  * phone starts a new one), so a focus moving from field to field, which can leave nothing focused for a moment while
  * the keyboard stays up, never takes the keyboard's own height for the page's.
  *
- * On iPhone, Safari pans the page up to show the field as the keyboard rises. Once the app has made room above the
- * keyboard (the state below), the pan only hides the top of the screen (a sheet's title), so it is put back (scrollTo 0).
+ * On iPhone, Safari pans the page up to show the field as the keyboard rises. Once a frame that holds the focused field
+ * has made room above the keyboard and keeps the field in view itself (KeyboardRoom with room, a sheet, the pickup
+ * composer: holdRoom), the pan only hides the top of the screen (a sheet's title), so it is put back (scrollTo 0). On any
+ * other screen the pan is what shows the field, and it stays.
  */
 export function createWebKeyboard(win: KeyboardWindow) {
   let width = win.innerWidth;
@@ -108,21 +121,27 @@ export function createWebKeyboard(win: KeyboardWindow) {
   let state = closedKeyboard(win.innerHeight);
   let scheduled = false;
   const listeners = new Set<(state: WebKeyboardState) => void>();
+  const rooms = new Set<RoomHolder>();
+  // Read once: a phone stays a touch screen. Unknown (no matchMedia) counts as touch.
+  const touch = !win.matchMedia ? true : !!win.matchMedia("(pointer: coarse)")?.matches || (win.navigator?.maxTouchPoints ?? 0) > 0;
 
   const sample = (): KeyboardSample => {
     const vv = win.visualViewport;
     return { width: win.innerWidth, height: win.innerHeight, viewportHeight: vv ? vv.height : win.innerHeight,
-      viewportTop: vv ? vv.offsetTop : 0, scale: vv?.scale ?? 1, editing: isEditable(win.document.activeElement as FocusLike) };
+      viewportTop: vv ? vv.offsetTop : 0, scale: vv?.scale ?? 1, editing: isEditable(win.document.activeElement as FocusLike), touch };
   };
+  const held = (element: unknown) => { for (const room of rooms) if (room(element)) return true; return false; };
   function update() {
     scheduled = false;
     const now = sample();
-    if (now.width !== width) { width = now.width; baseline = now.height; }
+    // A computer: the window's height is the page's, whatever has the focus.
+    if (now.width !== width || !touch) { width = now.width; baseline = now.height; }
     if (now.height > baseline) baseline = now.height;
     const next = readKeyboard(now, baseline);
-    // The pan back once the room is made (the next frame, after the app has laid itself out above the keyboard).
-    if (next.open && next.inset > 0 && ((win.scrollY ?? 0) > 0 || now.viewportTop > 0) && win.scrollTo)
-      win.requestAnimationFrame(() => { win.scrollTo?.(0, 0); });
+    // The pan back once the room is made (the next frame, after the app has laid itself out above the keyboard), and
+    // only when the frame that made it holds the focused field.
+    if (next.open && ((win.scrollY ?? 0) > 0 || now.viewportTop > 0) && win.scrollTo && held(win.document.activeElement))
+      win.requestAnimationFrame(() => { if (held(win.document.activeElement)) win.scrollTo?.(0, 0); });
     if (sameKeyboard(next, state)) return;
     state = next;
     for (const listener of [...listeners]) listener(state);
@@ -147,6 +166,13 @@ export function createWebKeyboard(win: KeyboardWindow) {
     },
     /** Reads the browser now (tests, and a screen that must know before the next frame). */
     update,
+    /** A frame has made room above the keyboard for the elements `holds` answers for (and keeps them in view itself),
+     *  until the returned release. Read again at once: Safari's pan can go now. */
+    holdRoom(holds: RoomHolder) {
+      rooms.add(holds);
+      schedule();
+      return () => { rooms.delete(holds); };
+    },
     dispose() {
       vv?.removeEventListener("resize", schedule as Listener);
       vv?.removeEventListener("scroll", schedule as Listener);
@@ -154,6 +180,7 @@ export function createWebKeyboard(win: KeyboardWindow) {
       win.document.removeEventListener("focusin", schedule as Listener, true);
       win.document.removeEventListener("focusout", schedule as Listener, true);
       listeners.clear();
+      rooms.clear();
     },
   };
 }

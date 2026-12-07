@@ -5,7 +5,7 @@ import Animated, { Easing, FadeInLeft, FadeInRight, FadeOut, ReduceMotion, inter
 import { scheduleOnRN } from "react-native-worklets";
 import { LinearGradient } from "expo-linear-gradient";
 import { Check, ChevronDown, X } from "lucide-react-native";
-import { PumpCounter, coarsePointer, withAlpha } from "@naturecare/ui";
+import { PumpCounter, coarsePointer, useHoldKeyboardRoom, withAlpha } from "@naturecare/ui";
 import { Txt } from "../../../design/kit";
 import { formatMoney } from "../../../design/format";
 import { font, radius, space, touch } from "../../../design/tokens";
@@ -248,6 +248,9 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
     };
   }, [shown, hidden]);
   useEffect(() => () => { clearTimeout(placeTimer.current); clearTimeout(graceTimer.current); clearTimeout(hideTimer.current); }, []);
+  // The web: while the keyboard is up the composer makes room above it and keeps the field in view itself, so Safari's
+  // pan, which would only hide the title bar, is put back (webKeyboard.ts, useHoldKeyboardRoom).
+  useHoldKeyboardRoom(frame, keyboard.open);
   const hideKeyboard = useCallback(() => {
     Keyboard.dismiss();
     if (simulated.current) { simulated.current = false; hidden(); }
@@ -276,10 +279,11 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
   }, [heroAway, away]);
   const heroShown = useDerivedValue(() => (1 - fold.get()) * (1 - away.get()));
   // A very short screen while typing (320 × 568 with its keyboard up): the strip folds away too when the room left
-  // between the title bar and the footer would be thinner than the focused field and its label (stripFits).
+  // between the title bar and the footer would be thinner than the focused field and its label (stripFits). The web's
+  // only: the phones' composer keeps its strip as it always has.
   const [barHeight, setBarHeight] = useState(0);
   const [stripHeight, setStripHeight] = useState(0);
-  const tight = compact && !!strip && !stripFits({
+  const tight = Platform.OS === "web" && compact && !!strip && !stripFits({
     body: size.h - keyboard.inset, bar: barHeight, strip: stripHeight, footer: footerHeight - (docked ? dockCost : 0),
     field: Math.round(21 * textScale) + space.xs + 10 + Math.round(64 * textScale),
   });

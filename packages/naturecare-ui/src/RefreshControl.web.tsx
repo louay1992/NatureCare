@@ -12,7 +12,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, View, type RefreshControlProps } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { PULL_MAX, PULL_MIN_SPIN, PULL_REST, PULL_TRIGGER, pullDistance, pullProgress, startsPull } from "./pull";
+import { PULL_MAX, PULL_MIN_SPIN, PULL_REST, PULL_TRIGGER, ownsVerticalDrag, pullDistance, pullProgress, startsPull } from "./pull";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T } from "./internal";
 import { ease } from "./motion";
@@ -45,11 +45,18 @@ export function RefreshControl({ refreshing, onRefresh, enabled = true, tintColo
         if (node.scrollTop > 0) return false;
       return true;
     };
+    // A touch on a drag surface inside the list (the wallet's gold cord in its header, a slide to confirm) belongs to
+    // that surface: its own gesture runs and the list stays put.
+    const onDragSurface = (target: EventTarget | null) => {
+      for (let node = target as HTMLElement | null; node && node !== element; node = node.parentElement)
+        if (node.nodeType === 1 && ownsVerticalDrag(getComputedStyle(node).touchAction)) return true;
+      return false;
+    };
     const down = (event: TouchEvent) => {
       const state = live.current;
       pulling = false;
       start = null;
-      if (!state.enabled || state.spinning || state.refreshing || event.touches.length !== 1 || !atTop(event.target)) return;
+      if (!state.enabled || state.spinning || state.refreshing || event.touches.length !== 1 || !atTop(event.target) || onDragSurface(event.target)) return;
       start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
     };
     const move = (event: TouchEvent) => {

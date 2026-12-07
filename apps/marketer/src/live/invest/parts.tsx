@@ -19,6 +19,7 @@ import { Photo, safeUrl } from "../parts";
 import { amountTyping, formatAmountText, rawAmountText } from "../screens/wallet/amountInput";
 import { absentNote, lostReplyNote, oldDraftNote, uncheckableNote } from "./rules";
 import { MASK } from "./view";
+import { WebRefreshBar } from "../storefront/WebRefresh";
 
 export const rtl = { flexDirection: "row-reverse", alignItems: "center" } as const;
 export const tabular = { fontVariant: ["tabular-nums" as const] };
@@ -73,6 +74,7 @@ export function Page({ children, footer, refreshing = false, onRefresh, testID, 
       <ScrollView ref={scrollerRef ? own : (scrollRef as React.Ref<React.ComponentRef<typeof ScrollView>>)} style={styles.flex} contentContainerStyle={[styles.page, contentStyle]} keyboardShouldPersistTaps="handled"
         onScroll={scrollerRef ? (e) => { offset.current = e.nativeEvent.contentOffset.y; } : undefined} scrollEventThrottle={scrollerRef ? 32 : undefined}
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brand} /> : undefined}>
+        {onRefresh && <WebRefreshBar refreshing={refreshing} onRefresh={onRefresh} />}
         {children}
       </ScrollView>
       {!!footer && <View style={styles.footer}>{footer}</View>}
