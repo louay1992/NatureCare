@@ -121,6 +121,16 @@ test('Marketer web push',async t=>{
    await assert.rejects(raw(`insert into push_subscriptions(app_scope,captain_id,endpoint,p256dh,auth,auth_user_id) values('marketer','${id(2)}','https://fcm.googleapis.com/x','a','b','${managed.Mira.uid}')`),/push_sub_owner/);
   });
 
+  await t.test('a marketer never takes a captain or admin browser subscription over, even with its keys',async()=>{
+   await assert.rejects(subscribe('Mira','https://fcm.googleapis.com/fcm/send/captain'),/مرتبط بحساب آخر/);
+   await assert.rejects(subscribe('Mira','https://fcm.googleapis.com/fcm/send/admin'),/مرتبط بحساب آخر/);
+   const rows=Object.fromEntries((await raw('select endpoint,app_scope,auth_user_id from push_subscriptions')).map(r=>[r.endpoint.split('/').pop(),[r.app_scope,r.auth_user_id]]));
+   assert.equal(rows.captain[0],'captain');assert.equal(rows.admin[0],'admin');
+   assert.deepEqual((await raw('select endpoint from web_push_targets(false,$1)',[id(2)])).map(r=>r.endpoint.split('/').pop()),['captain']);
+   assert.deepEqual((await raw('select endpoint from web_push_targets(true,null)')).map(r=>r.endpoint.split('/').pop()),['admin']);
+   await as('cap1');await one('select save_push_subscription($1,$2,$3)',['https://fcm.googleapis.com/fcm/send/captain',keys.p256dh,keys.auth]);
+  });
+
   await t.test('every marketer sender reaches send-push with only a browser subscription',async()=>{
    await db.exec('reset role;delete from net.calls');
    const order=await place('Mira',id(40));
