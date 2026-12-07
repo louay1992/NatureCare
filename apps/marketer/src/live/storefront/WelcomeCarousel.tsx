@@ -55,6 +55,8 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const textScale = useTextScale();
   const showArtwork = width >= 360 && fontScale * textScale <= 1.25;
   const [cards, setCards] = useState(blankCards);
+  // Until the campaigns' feed has answered once, the list can still shrink and grow under her (carouselSettle).
+  const [feedAnswered, setFeedAnswered] = useState(false);
   const [time, setTime] = useState(Date.now);
   // The tracking card first when it is offered; a card that leaves while the home loads keeps her place (carouselPosition).
   const [place, setPlace] = useState<CarouselPlace>({ id: "personal:tracking", at: 0, waits: true });
@@ -88,8 +90,10 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
       return response;
     };
     void feed().then(({ data, error }) => {
-      if (!controller.signal.aborted && !error) { setTime(Date.now()); setCards(readHomeCards(data)); }
-    }).then(undefined, () => {});
+      if (controller.signal.aborted) return;
+      setFeedAnswered(true);
+      if (!error) { setTime(Date.now()); setCards(readHomeCards(data)); }
+    }).then(undefined, () => { if (!controller.signal.aborted) setFeedAnswered(true); });
     return () => controller.abort();
   }, [active, foreground, revised]);
 
@@ -133,7 +137,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const ids = useMemo(() => slides.map((item) => item.id), [slides]);
   const index = carouselIndex(ids, place);
   // Her card left the list: the card shown takes its place now, while rendering (React's adjust-on-change pattern).
-  const settled = carouselSettle(ids, place);
+  const settled = carouselSettle(ids, place, !feedAnswered);
   if (settled !== place) setPlace(settled);
   const slide: Slide = slides[index];
   const personalVisible = !!slide.personal;

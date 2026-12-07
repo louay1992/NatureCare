@@ -19,9 +19,12 @@ export function carouselStep(ids: readonly string[], place: CarouselPlace, by: n
 }
 
 /** The place to keep once the list has changed: the card now shown when hers has gone (later changes then follow that
- *  card), otherwise the same place, the same object, so there is nothing to store. */
-export function carouselSettle(ids: readonly string[], place: CarouselPlace): CarouselPlace {
+ *  card), otherwise the same place, the same object, so there is nothing to store. While the home is `loading`, a list
+ *  too short to reach her place is only a list in between (her saved layout removed the provisional cards before the
+ *  campaigns arrived): her place is kept, and the list that follows puts her back on the card at that place. */
+export function carouselSettle(ids: readonly string[], place: CarouselPlace, loading = false): CarouselPlace {
   if (place.waits || !ids.length || ids.includes(place.id)) return place;
+  if (loading && place.at >= ids.length) return place;
   const at = carouselIndex(ids, place);
   return { id: ids[at], at };
 }

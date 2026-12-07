@@ -18,6 +18,7 @@ import { ProductPrice } from "../storefront/cards";
 import { IconButton, rtlRow } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
 import { WelcomeCarousel } from "../storefront/WelcomeCarousel";
+import { SteadyWhilePressed, usePressHeld } from "../SteadyWhilePressed";
 import type { HomeDestination } from "../storefront/homeCards";
 import { PersonalHomeCard } from "../storefront/PersonalHomeCards";
 import type { HomeLayout } from "../storefront/personalHome";
@@ -127,8 +128,12 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
     const next = (taskIndex + by + taskCards.length) % taskCards.length;
     setSelectedTask(taskKey(taskCards[next], next));
   }
+  const pressHeld = usePressHeld();
   return (
     <ScrollView contentContainerStyle={[styles.page, { paddingTop: inset.top, paddingBottom: space.xl + inset.bottom }]} showsVerticalScrollIndicator={false}>
+      {/* What sits above the carousel arrives with late answers (the offers, the tasks, a pickup to follow): while she is
+          pressing, it waits until her press is delivered, so «البطاقة التالية» never moves away under her finger. */}
+      <SteadyWhilePressed held={pressHeld}>
       {offersEntry}
       {taskCount > 0 && <View style={styles.actionSection}>
         <View style={styles.titleLine}>
@@ -153,6 +158,7 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
         <View style={styles.flex}><Txt kind="body" style={styles.bold}>طلبات القبض</Txt><Txt kind="caption" tone="soft">طلب جديد، متابعة وإيصالات</Txt></View>
         <ArrowLeft size={19} color={color.brand} />
       </Pressable>}
+      </SteadyWhilePressed>
       <WelcomeCarousel owner={owner} profile={profile} catalog={catalog} cartCount={cartCount} active={active}
         revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout} pausePromotions={pausePromotions}
         trackingAvailable={trackingRows.length > 0}

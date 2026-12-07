@@ -45,3 +45,24 @@ test("once the list has settled, the card shown becomes her place, so later chan
   assert.equal(carouselIndex(["welcome", "personal:tracking", "campaign:a"], opening), 1);
   assert.equal(carouselSettle([], { id: "product:1", at: 1 }).id, "product:1");
 });
+
+test("while the home loads, a shorter list in between never takes back a step made on the provisional list", () => {
+  // «التالية» on the provisional list (the default personal card and the products): her place is the second card.
+  const step = carouselStep(["welcome", "personal:goal", "product:1"], { id: "welcome", at: 0 }, 1);
+  assert.deepEqual(step, { id: "personal:goal", at: 1 });
+  // Her saved layout arrives before the campaigns and removes the provisional cards: only the welcome is left. While
+  // the feeds are loading, her place is kept (the welcome is drawn meanwhile) instead of becoming the welcome.
+  const between = ["welcome"];
+  assert.equal(carouselIndex(between, step), 0);
+  const kept = carouselSettle(between, step, true);
+  assert.equal(kept, step);
+  // The campaign arrives: she is on it, the second card, as she asked.
+  const final = ["welcome", "campaign:a"];
+  assert.equal(carouselIndex(final, kept), 1);
+  assert.deepEqual(carouselSettle(final, kept, true), { id: "campaign:a", at: 1 });
+  // Once the home has loaded, a shorter list is final: the card shown there becomes her place, as before.
+  assert.deepEqual(carouselSettle(between, step, false), { id: "welcome", at: 0 });
+  assert.deepEqual(carouselSettle(between, step), { id: "welcome", at: 0 });
+  // While loading, a list that still reaches her place settles on the card there.
+  assert.deepEqual(carouselSettle(["welcome", "product:1", "product:2"], step, true), { id: "product:1", at: 1 });
+});
