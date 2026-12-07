@@ -47,6 +47,8 @@ alter table public.product_offers enable row level security;
 revoke all on public.product_offers from public, anon, authenticated;
 create policy subscription_required on public.product_offers as restrictive for all to authenticated
   using ((select public.subscription_is_current())) with check ((select public.subscription_is_current()));
+create policy owner_runtime_required on public.product_offers as restrictive for all to authenticated
+  using ((select public.owner_runtime_available())) with check ((select public.owner_runtime_available()));
 create trigger commerce_audit after insert or update or delete on public.product_offers
   for each row execute function naturecare_private.audit_commerce_change();
 
