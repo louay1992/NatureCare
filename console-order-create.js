@@ -8,7 +8,7 @@ import {sheetHead} from './console-forms.js';
 export const newLine=()=>({product:'',qty:'1',profit:'0'});
 export const newOrderDraft=(request=globalThis.crypto?.randomUUID?.()||'')=>({
   mode:'direct',member:'',province:'',area:'',name:'',phone:'',address:'',note:'',
-  lines:[newLine()],quote:null,quoted:'',request,error:''
+  lines:[newLine()],gift:'',quote:null,quoted:'',request,error:''
 });
 
 // Reads the visible form into a draft without losing structural state (quote, request id).
@@ -53,6 +53,8 @@ export function draftPayload(draft,d){
     }
     items.push(item);
   }
+  // The basket gift picked from the quote's suggestion travels as one item after the lines (every channel does).
+  if(draft.gift)items.push({basket_gift:draft.gift});
   return {mode:draft.mode,member:draft.mode==='member'?draft.member:null,province:draft.province,area:draft.area,customer,items};
 }
 
@@ -67,18 +69,36 @@ function lineRow(line,index,d,mode){
     +button('حذف','order-line-remove',String(index),'text','x')+`</div>`;
 }
 
+// The basket gift (owner, 7 December 2026): how far the basket is from a tier, then «قيمة السلة مؤهلة…» with the gifts of
+// every tier it reaches. None is added until one is picked; it joins at 0 and never changes the total.
+const GIFT_COUNTS=['هدية واحدة','هديتين','هدايا','هدية','هدية'];
+function basketView(b){
+  if(!b||typeof b!=='object')return '';
+  const gifts=Array.isArray(b.gifts)?b.gifts:[];
+  const dropped=b.dropped?`<p class="info-note warn">${icon('warning-circle')} لم تعد الهدية المختارة ضمن هدايا هذه السلة، فأُزيلت. اختر هدية أخرى.</p>`:'';
+  if(!gifts.length)return b.next&&!b.reached?`<p class="quote-basket-next">${icon('gift')}<span>بقي ${M(b.next.missing)} للحصول على هدية مجانية مميزة</span></p>${dropped}`:dropped;
+  const tiers=new Set(gifts.map(g=>g.tier_id)).size;
+  const pick=g=>{const on=g.product_id===b.chosen;return `<button type="button" class="quote-gift${on?' on':''}" data-action="order-gift" data-value="${E(g.product_id)}" aria-pressed="${on}">${icon(on?'check-circle':'gift')}<span><b>${E(g.name)}</b><small>${Number(g.get_qty)>1?N(g.get_qty)+' قطع · ':''}${tiers>1?'من هدايا '+M(g.min_total)+' · ':''}بقيمة ${M(0)}</small></span></button>`;};
+  const n=gifts.length,count=n===1?GIFT_COUNTS[0]:n===2?GIFT_COUNTS[1]:n<=10?N(n)+' '+GIFT_COUNTS[2]:N(n)+' '+GIFT_COUNTS[3];
+  return `<section class="quote-basket" aria-label="هدية السلة"><h4>${icon('gift')}<span>قيمة السلة مؤهلة للحصول على هدية مجانية مميزة</span></h4>
+    <p class="field-help">${b.chosen?'هدية واحدة للطلب، بقيمة 0 ولا تغيّر سعره.':`اختر هدية من ${count}، بقيمة 0 ولا تغيّر سعر الطلب. لا تُضاف إلا إن اخترتها.`}</p>
+    <div class="quote-gifts" role="group" aria-label="الهدايا المؤهلة">${gifts.map(pick).join('')}</div>
+    ${b.chosen?button('إزالة الهدية','order-gift','','text','x'):''}${dropped}</section>`;
+}
+const quoteLine=i=>{const free=i.offer?.role==='free';
+  return `<div class="line-item${free?' quote-free':''}"><div><b>${E(i.name)}</b><small>${free?`<b class="quote-free-tag">${icon('gift')}هدية</b> `:''}${N(i.qty)} × ${M(i.unit_price)}</small></div><strong>${M(Number(i.qty)*Number(i.unit_price))}</strong></div>`;};
 export function quoteView(quote,d,areaId){
   if(!quote)return '';
   const area=d.areas.find(a=>a.id===areaId);
   const shipping=(quote.fulfillment ?? area?.fulfillment_mode)==='shipping';
   const ready='captain_id' in quote ? Boolean(quote.captain_id) : Boolean(area && areaReady(area,d));
   const captain=quote.captain_name ? ' إلى '+E(quote.captain_name) : shipping ? ' إلى الكابتن المسؤول عن الشحن' : ' إلى كابتن المنطقة';
-  return `<div class="quote-box"><h3>ملخص الطلب من الخادم</h3>${quote.items.map(i=>`<div class="line-item"><div><b>${E(i.name)}</b><small>${N(i.qty)} × ${M(i.unit_price)}</small></div><strong>${M(Number(i.qty)*Number(i.unit_price))}</strong></div>`).join('')}`
+  return `<div class="quote-box"><h3>ملخص الطلب من الخادم</h3>${quote.items.map(quoteLine).join('')}`
     +`${shipping && quote.shipping_company ? `<div class="line-item"><span>شركة الشحن</span><b>${E(quote.shipping_company)}</b></div>` : ''}
       ${shipping && quote.payment_method === 'shamcash_prepaid' ? '<div class="line-item"><span>طريقة الدفع</span><b>شام كاش مسبقاً</b></div>' : ''}
       <div class="line-item"><span>${shipping ? 'أجرة الشحن' : 'أجرة التوصيل'}</span><b>${M(quote.delivery_fee)}</b></div>
       ${shipping ? `<div class="line-item"><span>رسوم التحصيل</span><b>${quote.collection_fee==null ? 'بحاجة إلى شرائح' : M(quote.collection_fee)}</b></div>` : ''}
-      <div class="line-item total"><b>المبلغ الإجمالي</b><strong>${M(quote.total)}</strong></div>`
+      <div class="line-item total"><b>المبلغ الإجمالي</b><strong>${M(quote.total)}</strong></div>${basketView(quote.basket)}`
     +`<p class="info-note">${icon(ready?'check-circle':'warning-circle')} ${ready?'يُسند الطلب فور إنشائه'+captain+'.':'سيبقى الطلب بانتظار الإسناد حتى ربط كابتن فعّال ومستودع للمنطقة.'}</p></div>`;
 }
 

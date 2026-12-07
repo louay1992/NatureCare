@@ -130,7 +130,8 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- What a basket tier costs before it is saved, counted on its dearest gift (the worst case): the console value and the
--- cost of its pieces, each as a share of the threshold; every gift with its own value and cost; the other tiers.
+-- cost of its pieces, each as a share of the threshold; every gift with its own value and cost; the other tiers, each with
+-- its first gift and how many gifts it offers.
 create or replace function public.admin_offer_preview(p jsonb) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare f public.product_offers; gifts jsonb; top public.products;
@@ -153,7 +154,8 @@ begin
     'value_rate', round((select max((e ->> 'value')::numeric) from jsonb_array_elements(gifts) e) * 100 / f.min_total, 2),
     'cost_rate', round((select max((e ->> 'cost')::numeric) from jsonb_array_elements(gifts) e) * 100 / f.min_total, 2),
     'tiers', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'title', o.title, 'status', naturecare_private.offer_status(o),
-        'min_total', o.min_total, 'get_qty', o.get_qty, 'gift_name', x.name) order by o.min_total, o.position, o.created_at)
+        'min_total', o.min_total, 'get_qty', o.get_qty, 'gift_name', x.name,
+        'gift_count', (select count(*) from naturecare_private.basket_gift_list(o.id, o.gift_product_id))) order by o.min_total, o.position, o.created_at)
       from public.product_offers o join public.products x on x.id = o.gift_product_id
       where o.kind = 'basket' and o.id <> f.id and naturecare_private.offer_status(o) in ('active', 'scheduled')), '[]'::jsonb)));
 end $$;

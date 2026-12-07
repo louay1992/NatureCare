@@ -257,7 +257,7 @@ test('the administration saves and previews basket tiers with Arabic checks, and
   assert.deepEqual([preview.status,preview.basket.gift.name,Number(preview.basket.gift_value),Number(preview.basket.gift_cost),Number(preview.basket.cost_rate)],
    ['draft','Rose',200,80,8],'the dearest gift leads the preview: two roses worth 200 at console prices cost 80, 8% of the threshold');
   assert.deepEqual(preview.basket.gifts.map(g=>[g.name,Number(g.value),Number(g.cost)]),[['Oil',100,40],['Rose',200,80]],'each gift with its value and cost');
-  assert.deepEqual(preview.basket.tiers.map(t=>[t.title,Number(t.min_total),t.status]),[['هدية 500',500,'active']],'the other tiers of the ladder');
+  assert.deepEqual(preview.basket.tiers.map(t=>[t.title,Number(t.min_total),t.status,t.gift_name,Number(t.gift_count)]),[['هدية 500',500,'active','Oil',1]],'the other tiers of the ladder, each with its first gift and how many it offers');
   assert.deepEqual(preview.products,[]);
  }finally{await c.db.close();}
 });

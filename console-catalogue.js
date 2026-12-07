@@ -311,6 +311,8 @@ const ORDERS=['طلب واحد','طلبان','طلبات','طلباً','طلب']
 // The same count as an object or after a preposition («تجلب قطعتين»، «حتى قطعتين»), and after «كل» («كل قطعة»، «كل قطعتين»).
 const PIECES_ACC=['قطعة واحدة','قطعتين','قطع','قطعة','قطعة'],PIECES_EACH=['قطعة','قطعتين','قطع','قطعة','قطعة'];
 const PRODUCTS=['منتج واحد','منتجان','منتجات','منتجاً','منتج'];
+// Gifts after «من» («من هديتين»، «من 3 هدايا»), and as a subject («3 هدايا تختار المسوّقة واحدة»).
+const GIFTS_ACC=['هدية واحدة','هديتين','هدايا','هدية','هدية'],GIFTS=['هدية واحدة','هديتان','هدايا','هدية','هدية'];
 const span=ms=>{const h=ms/36e5;return h<1?'أقل من ساعة':h<24?count(Math.round(h),HOURS):count(Math.max(1,Math.round(ms/DAY_MS)),DAYS);};
 // «−15%» or «خصم 5,000»: as text (titles, toasts, the screen reader) and as markup that keeps the minus in front.
 // The free-piece offers (docs/offers-free-pieces.ar.md) read as what they give: «2+1» in one run, or «هدية». A kind this
@@ -329,10 +331,14 @@ export const discountText=o=>o?.kind==='bundle'?`${N(o.buy_qty)}+${N(o.get_qty)}
 const discountHtml=o=>o?.kind==='bundle'?`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi>`:o?.kind==='gift'?`<span>${icon('gift')}هدية</span>`:basketKind(o)?`<span>${icon('basket')}هدية السلة</span>`:foreignKind(o)?'<span>عرض</span>':o?.discount_type==='percent'?`<bdi dir="ltr">−${N(o.discount_value)}%</bdi>`:`<span>خصم <bdi dir="ltr">${N(o?.discount_value)}</bdi></span>`;
 const discountSpoken=o=>freePieces(o)?`اشترِ ${N(o.buy_qty)} واحصل على ${N(o.get_qty)} ${o.kind==='bundle'?'مجاناً':'هدية'}`:basketKind(o)?`هدية عند سلة ${N(o.min_total)} ليرة`:foreignKind(o)?'عرض':o?.discount_type==='percent'?`خصم ${N(o.discount_value)} بالمئة`:`خصم ${N(o?.discount_value)} ليرة`;
 const giftName=(o,c)=>(c?.products||[]).find(p=>p.id===o?.gift_product_id)?.name||o?.gift?.name||o?.gift_name||(basketKind(o)?'منتج الهدية':'المنتج المجاني');
+// A basket tier's gifts in order (owner, 7 December 2026: several per tier, the marketer picks one); an older read has one.
+const basketGifts=o=>Array.isArray(o?.gifts)&&o.gifts.length?o.gifts:o?.gift_product_id?[{id:o.gift_product_id,name:o?.gift?.name||o?.gift_name}]:[];
+// «من «زيت الأرغان»» for one gift, «من هدية تختارها المسوّقة من 3 هدايا» for several.
+const giftsWords=(o,c)=>{const n=basketGifts(o).length;return n>1?`من هدية تختارها المسوّقة من ${count(n,GIFTS_ACC)}`:`من «${giftName(o,c)}»`;};
 // What a free-piece offer gives, in words: «اشترِ 2 وخذ 1 مجاناً» or «قطعة واحدة من «X» مع كل قطعتين».
 function freeTerms(o,c){
  const buy=Number(o?.buy_qty),get=Number(o?.get_qty);
- if(basketKind(o))return get>0&&Number(o.min_total)>0?`${count(get,PIECES)} من «${giftName(o,c)}» لكل طلب تبلغ سلته ${M(o.min_total)}`:'';
+ if(basketKind(o))return get>0&&Number(o.min_total)>0?`${count(get,PIECES)} ${giftsWords(o,c)} لكل طلب تبلغ سلته ${M(o.min_total)}`:'';
  if(!(buy>0&&get>0))return '';
  return o.kind==='bundle'?`اشترِ ${N(buy)} وخذ ${N(get)} مجاناً من المنتج نفسه`:`${count(get,PIECES)} من «${giftName(o,c)}» مع كل ${count(buy,PIECES_EACH)}`;
 }
@@ -595,8 +601,10 @@ const fromInput=v=>{if(!v)return null;const t=new Date(v).getTime();return Numbe
 export const latinDigits=s=>String(s??'').replace(/[٠-٩]/g,c=>c.charCodeAt(0)-0x660).replace(/[۰-۹]/g,c=>c.charCodeAt(0)-0x6f0).replace(/٫/g,'.').replace(/[٬،]/g,',');
 const QUICK_PERCENT=[10,15,20,25,30],SPANS=[['7','أسبوع'],['14','أسبوعان'],['30','شهر'],['none','بلا نهاية']];
 const fieldErr=(id)=>`<small class="field-error" id="of-${id}-error" role="alert"></small>`;
+const getHelp=kind=>kind==='basket'?'من 1 إلى 100، تُضاف حين تختار المسوّقة الهدية.':'من 1 إلى 100، تُضاف إلى الطلب تلقائياً.';
+const GIFTS_LABEL='هدايا السلة',GIFTS_HELP='اختر من هدية إلى 12 هدية. تختار المسوّقة واحدة منها حين تبلغ السلة الحد، ولا تُضاف الهدية إلا إن اختارتها.';
 // The rules a free kind follows, under its fields.
-const freeRules=kind=>kind==='basket'?'هدية واحدة لكل طلب من أعلى درجة يبلغها، سطر بسعر صفر من المخزون نفسه، بلا ربح ولا حصص ولا نقاط. لا تُجمع مع أي عرض آخر، وتُسترجع مع المنتجات المحسوبة كاملة.'
+const freeRules=kind=>kind==='basket'?'هدية واحدة لكل طلب تختارها المسوّقة من هدايا كل درجة يبلغها، سطر بسعر صفر من المخزون نفسه، بلا ربح ولا حصص ولا نقاط. لا تُجمع مع أي عرض آخر، وتُسترجع مع المنتجات المحسوبة كاملة.'
  :'القطع المجانية من المخزون نفسه وتُضاف تلقائياً، بلا ربح ولا حصص ولا نقاط. القطع المدفوعة بيع عادي بربح المسوّقة وحصص المشرفة والمديرات ونقاطها، والعروض المجانية لا تُجمع على المنتج الواحد.';
 export function offerForm(o,c,d,canSave,now=Date.now()){
  const x=o||{title:'',description:'',kind:'discount',scope:'products',product_ids:[],category_id:'',collection_id:'',discount_type:'percent',discount_value:'',buy_qty:null,get_qty:null,gift_product_id:'',min_total:null,starts_at:now,ends_at:null,active:false,max_per_order:null,total_limit:null,position:0};
@@ -609,8 +617,11 @@ export function offerForm(o,c,d,canSave,now=Date.now()){
  const ordered=[...listed.filter(p=>chosen.has(p.id)),...listed.filter(p=>!chosen.has(p.id))];
  const pick=p=>`<label class="offer-pick" data-pick-name="${E(String(p.name||'').toLowerCase())}"><input type="checkbox" name="product_ids" value="${E(p.id)}" ${chosen.has(p.id)?'checked':''}><span class="offer-pick-text"><b>${E(p.name)}</b><small>${M(p.price)}${p.archived_at||p.missing?' · لم يعد متاحاً؛ أزله لتحفظ':p.active===false?' · موقوف البيع':p.app_published===false?' · غير منشور':''}</small></span><span class="offer-pick-mark" aria-hidden="true">${icon('check')}</span></label>`;
  const seg=(name,label,options,value)=>`<div class="offer-seg" role="radiogroup" aria-label="${E(label)}">${options.map(([v,l,i])=>`<label class="offer-seg-opt"><input type="radio" name="${name}" value="${v}" ${value===v?'checked':''}>${i?icon(i):''}<span>${E(l)}</span></label>`).join('')}</div>`;
- const giftChoices=catalogue.filter(p=>(p.active!==false&&!p.archived_at)||p.id===x.gift_product_id);
- const giftPick=p=>`<label class="offer-gift-pick" data-pick-name="${E(String(p.name||'').toLowerCase())}"><input type="radio" name="gift_product_id" value="${E(p.id)}" ${p.id===x.gift_product_id?'checked':''}><span class="offer-pick-text"><b>${E(p.name)}</b><small>${M(p.price)}${p.cost!=null?' · التكلفة '+M(p.cost):' · بلا تكلفة مسجلة'}${p.active===false||p.archived_at?' · لم يعد متاحاً؛ اختر غيره':''}</small></span><span class="offer-pick-mark round" aria-hidden="true">${icon('check')}</span></label>`;
+ // A gift offer gives one product (radio); a basket tier offers up to 12, the marketer picks one (boxes, saved in order).
+ const giftIds=basket?basketGifts(x).map(g=>g.id):x.gift_product_id?[x.gift_product_id]:[],giftSet=new Set(giftIds);
+ const giftAll=catalogue.filter(p=>(p.active!==false&&!p.archived_at)||giftSet.has(p.id));
+ const giftChoices=[...giftIds.map(id=>giftAll.find(p=>p.id===id)).filter(Boolean),...giftAll.filter(p=>!giftSet.has(p.id))];
+ const giftPick=p=>`<label class="offer-gift-pick" data-pick-name="${E(String(p.name||'').toLowerCase())}"><input type="${basket?'checkbox':'radio'}" name="gift_product_id" value="${E(p.id)}" ${giftSet.has(p.id)?'checked':''}><span class="offer-pick-text"><b>${E(p.name)}</b><small>${M(p.price)}${p.cost!=null?' · التكلفة '+M(p.cost):' · بلا تكلفة مسجلة'}${p.active===false||p.archived_at?' · لم يعد متاحاً؛ اختر غيره':''}</small></span><span class="offer-pick-mark${basket?'':' round'}" aria-hidden="true">${icon('check')}</span></label>`;
  const percent=x.discount_type!=='amount',used=o?.used,u=o?.usage||{};
  const head=o?`${pill(OFFER_STATUS,o.status)} <span>${used?(gives?`${count(Number(u.orders)||0,ORDERS)} · ${count(Number(u.units)||0,PIECES)} ${basket?'هدية':'مجاناً'} · قيمتها ${M(u.discount_total||0)}`:`${count(Number(u.orders)||0,ORDERS)} · ${count(Number(u.units)||0,PIECES)} · خصم ${M(u.discount_total||0)}`):'لم يُستخدم بعد'}</span>`:'خصم لفترة محددة، أو قطع مجانية مع الشراء (1+1 أو هدية من منتج آخر)، أو هدية عند بلوغ قيمة السلة.';
  return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE · العروض</span><h2 id="sheet-title" tabindex="-1">${o?'تعديل العرض':'عرض جديد'}</h2><p class="offer-head-note">${head}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
@@ -650,14 +661,15 @@ export function offerForm(o,c,d,canSave,now=Date.now()){
     <label class="field offer-basket-total" data-kind-only="basket"${basket?'':' hidden'}><span>حد قيمة السلة</span><span class="offer-input"><input name="min_total" type="text" inputmode="decimal" dir="ltr" autocomplete="off" enterkeyhint="next" value="${E(x.min_total??'')}" aria-describedby="of-total-help of-min_total-error"><b class="offer-unit" aria-hidden="true">ل.س</b></span><small class="field-help" id="of-total-help">بأسعار اللوحة، مبلغ موجب.</small>${fieldErr('min_total')}</label>
     <label class="field" data-kind-only="bundle gift"${basket?' hidden':''}><span>تشتري (قطعة)</span><span class="offer-input"><input name="buy_qty" type="text" inputmode="numeric" dir="ltr" autocomplete="off" enterkeyhint="next" value="${E(x.buy_qty??'')}" aria-describedby="of-buy-help of-buy_qty-error"><b class="offer-unit" aria-hidden="true">قطعة</b></span><small class="field-help" id="of-buy-help">من 1 إلى 100 من منتج في العرض.</small>${fieldErr('buy_qty')}</label>
     <span class="offer-free-plus" aria-hidden="true">${icon('plus')}</span>
-    <label class="field"><span data-get-label>${basket?'قطع الهدية':'تأخذ مجاناً (قطعة)'}</span><span class="offer-input"><input name="get_qty" type="text" inputmode="numeric" dir="ltr" autocomplete="off" enterkeyhint="next" value="${E(x.get_qty??'')}" aria-describedby="of-get-help of-get_qty-error"><b class="offer-unit" aria-hidden="true" data-get-unit>${basket?'قطعة':'مجاناً'}</b></span><small class="field-help" id="of-get-help">من 1 إلى 100، تُضاف إلى الطلب تلقائياً.</small>${fieldErr('get_qty')}</label>
+    <label class="field"><span data-get-label>${basket?'قطع الهدية':'تأخذ مجاناً (قطعة)'}</span><span class="offer-input"><input name="get_qty" type="text" inputmode="numeric" dir="ltr" autocomplete="off" enterkeyhint="next" value="${E(x.get_qty??'')}" aria-describedby="of-get-help of-get_qty-error"><b class="offer-unit" aria-hidden="true" data-get-unit>${basket?'قطعة':'مجاناً'}</b></span><small class="field-help" id="of-get-help">${E(getHelp(kind))}</small>${fieldErr('get_qty')}</label>
    </div>
    <div class="offer-quick" data-free-quick role="group" aria-label="صيغ سريعة"${kind==='bundle'?'':' hidden'}>${[[1,1],[2,1],[3,1],[3,2]].map(([b,g])=>`<button type="button" class="offer-chip-btn" data-action="offer-free-quick" data-value="${b}:${g}" aria-pressed="${String(Number(x.buy_qty)===b&&Number(x.get_qty)===g)}"><bdi dir="ltr">${b}+${g}</bdi></button>`).join('')}</div>
    <div class="offer-gift" data-kind-only="gift basket"${kind==='gift'||basket?'':' hidden'}>
-    <span class="field-label" id="of-gift-label">${basket?'منتج الهدية':'المنتج المجاني'}</span>
+    <span class="field-label" id="of-gift-label">${basket?GIFTS_LABEL:'المنتج المجاني'}</span>
+    <small class="field-help" data-kind-only="basket"${basket?'':' hidden'}>${E(GIFTS_HELP)}</small>
     <div class="offer-gift-chosen" data-gift-chosen aria-live="polite"></div>
     <label class="page-search offer-pick-search">${icon('magnifying-glass')}<input type="search" data-offer-gift-search placeholder="ابحث عن المنتج المجاني…" aria-label="ابحث عن المنتج المجاني" aria-controls="of-gift-list" aria-describedby="of-gift_product_id-error" enterkeyhint="search"></label>
-    <div class="offer-pick-list" id="of-gift-list" role="radiogroup" aria-labelledby="of-gift-label">${giftChoices.map(giftPick).join('')||'<p class="muted">لا منتجات متاحة بعد.</p>'}<p class="offer-pick-none" hidden>لا منتج بهذا الاسم.</p></div>
+    <div class="offer-pick-list" id="of-gift-list" role="${basket?'group':'radiogroup'}" aria-labelledby="of-gift-label" data-order="${E(giftIds.join(','))}">${giftChoices.map(giftPick).join('')||'<p class="muted">لا منتجات متاحة بعد.</p>'}<p class="offer-pick-none" hidden>لا منتج بهذا الاسم.</p></div>
     ${fieldErr('gift_product_id')}
    </div>
    <p class="offer-free-line" data-offer-free-line></p>
@@ -694,7 +706,13 @@ export function offerValues(form){
   starts_at:fromInput(v('starts_at')),ends_at:fromInput(v('ends_at')),active:!!el.active?.checked,
   max_per_order:num('max_per_order'),total_limit:num('total_limit'),position:Number(form.dataset.position)||0};
  // Each kind sends its own terms only (the server keeps the kind an offer was created with).
- if(kind==='basket')return {...shared,scope:'all',product_ids:[],category_id:null,collection_id:null,max_per_order:null,min_total:num('min_total'),get_qty:num('get_qty'),gift_product_id:form.querySelector('[name=gift_product_id]:checked')?.value||null};
+ if(kind==='basket'){
+  // Every gift ticked, in the order it was ticked (the saved ones first): the server keeps that order, the first leads.
+  const order=(form.querySelector('#of-gift-list')?.dataset.order||'').split(',').filter(Boolean);
+  const ticked=[...form.querySelectorAll('[name=gift_product_id]:checked')].map(i=>i.value);
+  const gifts=[...order.filter(id=>ticked.includes(id)),...ticked.filter(id=>!order.includes(id))];
+  return {...shared,scope:'all',product_ids:[],category_id:null,collection_id:null,max_per_order:null,min_total:num('min_total'),get_qty:num('get_qty'),gift_product_id:gifts[0]||null,gift_product_ids:gifts};
+ }
  return kind==='discount'?{...shared,discount_type:form.querySelector('[name=discount_type]:checked')?.value==='amount'?'amount':'percent',discount_value:num('discount_value')}
   :{...shared,buy_qty:num('buy_qty'),get_qty:num('get_qty'),gift_product_id:kind==='gift'?form.querySelector('[name=gift_product_id]:checked')?.value||null:null};
 }
@@ -703,7 +721,7 @@ export function offerPending(v){
  if(v.kind==='basket'){
   if(v.min_total==null)return 'اكتب حد قيمة السلة لترى أثر الهدية.';
   if(v.get_qty==null)return 'اكتب عدد قطع الهدية لترى أثرها.';
-  if(!v.gift_product_id)return 'اختر منتج الهدية لترى أثرها.';
+  if(!v.gift_product_id)return 'اختر هدية واحدة على الأقل لترى أثرها.';
   return '';
  }
  if(v.scope==='products'&&!v.product_ids.length)return 'اختر منتجاً واحداً على الأقل لترى أثر العرض عليه.';
@@ -728,6 +746,7 @@ export function offerProblem(v,{preview=false}={}){
   if(t==null||!Number.isFinite(t)||t<=0||t>1e9||Math.abs(t*100-Math.round(t*100))>1e-6)return {field:'min_total',message:'حد قيمة السلة مبلغ موجب بأسعار اللوحة'};
   if(v.get_qty==null||!whole(v.get_qty,100))return {field:'get_qty',message:'عدد قطع الهدية من 1 إلى 100'};
   if(!v.gift_product_id)return {field:'gift_product_id',message:'اختر منتج الهدية من المنتجات المتاحة'};
+  if((v.gift_product_ids||[]).length>12)return {field:'gift_product_id',message:'اختر من هدية إلى 12 هدية لكل حد'};
  }
  else if(v.scope==='products'&&!v.product_ids.length)return {field:'products',message:'اختر منتجاً واحداً على الأقل من المنتجات المتاحة'};
  if(v.scope==='category'&&!v.category_id)return {field:'category_id',message:'اختر صنف العرض'};
@@ -749,7 +768,7 @@ export function offerProblem(v,{preview=false}={}){
  return null;
 }
 // The field a server message is about, or '' for the whole form.
-export const offerField=m=>/نوع العرض/.test(m)?'kind':/حد قيمة السلة/.test(m)?'min_total':/القطع المدفوعة/.test(m)?'buy_qty':/عدد القطع المجانية|عدد قطع الهدية/.test(m)?'get_qty':/المنتج المجاني|منتج الهدية/.test(m)?'gift_product_id':/العنوان/.test(m)?'title':/الوصف/.test(m)?'description':/اختر منتجاً|500 منتج/.test(m)?'products':/صنف العرض/.test(m)?'category_id'
+export const offerField=m=>/نوع العرض/.test(m)?'kind':/حد قيمة السلة/.test(m)?'min_total':/القطع المدفوعة/.test(m)?'buy_qty':/عدد القطع المجانية|عدد قطع الهدية/.test(m)?'get_qty':/المنتج المجاني|منتج الهدية|هدية إلى 12 هدية/.test(m)?'gift_product_id':/العنوان/.test(m)?'title':/الوصف/.test(m)?'description':/اختر منتجاً|500 منتج/.test(m)?'products':/صنف العرض/.test(m)?'category_id'
  :/مجموعة العرض/.test(m)?'collection_id':/نطاق العرض|لا منتجات متاحة في نطاق/.test(m)?'scope':/النسبة|مبلغ الخصم|قيمة الخصم|نوع الخصم/.test(m)?'discount_value'
  :/تاريخ النهاية|انتهى موعد العرض/.test(m)?'ends_at':/الحد لكل طلب/.test(m)?'max_per_order':/الحد الكلي/.test(m)?'total_limit':'';
 const FIELD_INPUT={title:'[name=title]',description:'[name=description]',products:'[data-offer-pick-search]',category_id:'[name=category_id]',collection_id:'[name=collection_id]',
@@ -786,7 +805,15 @@ export function offerSync(form,changed){
  text('[data-free-title]',basket?'هدية السلة':'القطع المجانية');
  text('[data-get-label]',basket?'قطع الهدية':'تأخذ مجاناً (قطعة)');
  text('[data-get-unit]',basket?'قطعة':'مجاناً');
- text('#of-gift-label',basket?'منتج الهدية':'المنتج المجاني');
+ text('#of-get-help',getHelp(v.kind));
+ text('#of-gift-label',basket?GIFTS_LABEL:'المنتج المجاني');
+ // A new offer may switch between a gift (one product) and a basket tier (several): the same list changes its boxes.
+ const giftList=form.querySelector('#of-gift-list');
+ if(giftList&&giftList.getAttribute('role')!==(basket?'group':'radiogroup')){
+  giftList.setAttribute('role',basket?'group':'radiogroup');
+  let kept=false;
+  for(const i of giftList.querySelectorAll('[name=gift_product_id]')){const on=i.checked&&!kept;if(on)kept=true;i.type=basket?'checkbox':'radio';i.checked=on;i.closest('.offer-gift-pick').querySelector('.offer-pick-mark').classList.toggle('round',!basket);}
+ }
  text('[data-free-rules]',freeRules(v.kind));
  const giftSearch=form.querySelector('[data-offer-gift-search]');
  if(giftSearch){const label=basket?'ابحث عن منتج الهدية':'ابحث عن المنتج المجاني';giftSearch.placeholder=label+'…';giftSearch.setAttribute('aria-label',label);}
@@ -794,13 +821,21 @@ export function offerSync(form,changed){
  if(kindHelp)kindHelp.textContent=basket?'كل طلب تبلغ بنوده المحسوبة حداً بأسعار اللوحة يأخذ هدية. أنشئ درجة لكل حد (500 ألف، مليون…)، وتُطبَّق أعلى درجة يبلغها الطلب.':v.kind==='bundle'?`تشتري المسوّقة عدداً من المنتج فتأخذ منه قطعاً مجانية، مثل ${ltr('1+1')} أو ${ltr('2+1')}.`:v.kind==='gift'?'تشتري المسوّقة عدداً من منتج في العرض فتأخذ قطعاً من منتج آخر مجاناً.':'يخفض سعر الإدارة لفترة محددة، ويُحسب منه سعر المسوّقة وحصص الفريق.';
  form.querySelector('[data-free-quick]').hidden=v.kind!=='bundle';
  for(const b of form.querySelectorAll('[data-action="offer-free-quick"]'))b.setAttribute('aria-pressed',String(b.dataset.value===`${v.buy_qty}:${v.get_qty}`));
- const gift=form.querySelector('[name=gift_product_id]:checked'),chosen=form.querySelector('[data-gift-chosen]');
- const giftHtml=gift?`<span class="offer-chip${changed?.name==='gift_product_id'?' pop':''}">${icon('gift')}<span class="clip">${E(gift.closest('.offer-gift-pick').querySelector('b').textContent)}</span></span>`:`<small class="muted">${basket?'لم تختر منتج الهدية بعد.':'لم تختر المنتج المجاني بعد.'}</small>`;
- const drawn=(gift?.value||'')+'|'+basket;
- if(chosen&&chosen.dataset.drawn!==drawn){chosen.innerHTML=giftHtml;chosen.dataset.drawn=drawn;}
+ // The tick order the list remembers (a box ticked joins the end, one unticked leaves it); the chips follow it.
+ if(giftList){const ids=basket?v.gift_product_ids:[];if(giftList.dataset.order!==ids.join(','))giftList.dataset.order=ids.join(',');}
+ const giftTicked=[...form.querySelectorAll('[name=gift_product_id]:checked')];
+ const gifts=basket?v.gift_product_ids.map(id=>giftTicked.find(i=>i.value===id)).filter(Boolean):giftTicked.slice(0,1),gift=gifts[0],chosen=form.querySelector('[data-gift-chosen]');
+ const giftLabelOf=i=>i.closest('.offer-gift-pick').querySelector('b').textContent;
+ // One chip per gift; on a basket tier each has its own remove button, and the one just ticked arrives with a pop.
+ const freshGift=changed?.name==='gift_product_id'&&changed.checked?changed.value:'';
+ const giftHtml=gifts.length?gifts.map(i=>`<span class="offer-chip${i.value===freshGift?' pop':''}">${icon('gift')}<span class="clip">${E(giftLabelOf(i))}</span>${basket?`<button type="button" class="offer-chip-x" data-action="offer-gift-remove" data-value="${E(i.value)}" aria-label="${E('إزالة '+giftLabelOf(i))}">${icon('x')}</button>`:''}</span>`).join('')
+  :`<small class="muted">${basket?'لم تختر هدية بعد.':'لم تختر المنتج المجاني بعد.'}</small>`;
+ const drawn=gifts.map(i=>i.value).join(',')+'|'+basket;
+ if(chosen&&(chosen.dataset.drawn!==drawn||freshGift)){chosen.innerHTML=giftHtml;chosen.dataset.drawn=drawn;}
  const line=form.querySelector('[data-offer-free-line]');
- if(line){const giftLabel=gift?gift.closest('.offer-gift-pick').querySelector('b').textContent:'';const ok=basket?Number.isInteger(v.get_qty)&&v.get_qty>0&&Number(v.min_total)>0:Number.isInteger(v.buy_qty)&&Number.isInteger(v.get_qty)&&v.buy_qty>0&&v.get_qty>0;
-  line.innerHTML=!ok?'':basket?`${icon('basket')}<span>كل طلب تبلغ بنوده المحسوبة <b>${E(M(v.min_total))}</b> بأسعار اللوحة يأخذ <b>${E(count(v.get_qty,PIECES_ACC))}</b> من «${E(giftLabel||'منتج الهدية')}» مجاناً.</span>`:v.kind==='bundle'?`${icon('copy')}<span>كل <b>${E(count(v.buy_qty,PIECES_EACH))}</b> من منتج في العرض تجلب <b>${E(count(v.get_qty,PIECES_ACC))}</b> منه مجاناً. مثال: ${E(count(v.buy_qty*2,PIECES))} تجلب ${E(count(v.get_qty*2,PIECES_ACC))}.</span>`
+ if(line){const giftLabel=gift?giftLabelOf(gift):'';const ok=basket?Number.isInteger(v.get_qty)&&v.get_qty>0&&Number(v.min_total)>0:Number.isInteger(v.buy_qty)&&Number.isInteger(v.get_qty)&&v.buy_qty>0&&v.get_qty>0;
+  const what=gifts.length>1?`من هدية تختارها المسوّقة من <b>${E(count(gifts.length,GIFTS_ACC))}</b>`:`من «${E(giftLabel||'منتج الهدية')}»`;
+  line.innerHTML=!ok?'':basket?`${icon('basket')}<span>كل طلب تبلغ بنوده المحسوبة <b>${E(M(v.min_total))}</b> بأسعار اللوحة يُعرض عليه <b>${E(count(v.get_qty,PIECES_ACC))}</b> ${what} مجاناً.</span>`:v.kind==='bundle'?`${icon('copy')}<span>كل <b>${E(count(v.buy_qty,PIECES_EACH))}</b> من منتج في العرض تجلب <b>${E(count(v.get_qty,PIECES_ACC))}</b> منه مجاناً. مثال: ${E(count(v.buy_qty*2,PIECES))} تجلب ${E(count(v.get_qty*2,PIECES_ACC))}.</span>`
    :`${icon('gift')}<span>كل <b>${E(count(v.buy_qty,PIECES_EACH))}</b> من منتج في العرض تجلب <b>${E(count(v.get_qty,PIECES_ACC))}</b> من «${E(giftLabel||'المنتج المجاني')}» مجاناً.</span>`;}
  const maxLabel=form.querySelector('[data-limit-label="max"]'),totalLabel=form.querySelector('[data-limit-label="total"]');
  if(maxLabel)maxLabel.textContent=free?'أقصى قطع مجانية في الطلب':'الحد لكل طلب (قطعة)';
@@ -824,7 +859,7 @@ export function offerSync(form,changed){
   :`${icon('clock-counter-clockwise')}<span>من ${E(localStamp(start))} <b>· بلا نهاية</b></span>`;
  for(const b of form.querySelectorAll('[data-action="offer-span"]'))b.setAttribute('aria-pressed',String(b.dataset.value==='none'?!Number.isFinite(end):days!=null&&String(days)===b.dataset.value));
  form.querySelector('[data-offer-limits]').textContent=offerLimits({kind:v.kind,max_per_order:Number.isInteger(v.max_per_order)?v.max_per_order:null,total_limit:Number.isInteger(v.total_limit)?v.total_limit:null})||'بلا حدود';
- form.querySelector('[data-offer-active-help]').textContent=v.active?(basket?'يبدأ في موعده، وتُضاف الهدية تلقائياً لكل طلب يبلغ الحد في كل طرق البيع.':free?'يبدأ في موعده، وتُضاف القطع المجانية تلقائياً في كل طرق البيع.':'يبدأ في موعده، ويظهر السعر المشطوب في كل طرق البيع.'):'يُحفظ مسودة لا يراها أحد حتى تفعّله.';
+ form.querySelector('[data-offer-active-help]').textContent=v.active?(basket?'يبدأ في موعده، وتُقترح الهدية على كل طلب يبلغ الحد في كل طرق البيع، وتُضاف حين تختارها المسوّقة.':free?'يبدأ في موعده، وتُضاف القطع المجانية تلقائياً في كل طرق البيع.':'يبدأ في موعده، ويظهر السعر المشطوب في كل طرق البيع.'):'يُحفظ مسودة لا يراها أحد حتى تفعّله.';
  const submit=form.querySelector('[data-offer-submit]');
  if(submit&&form.dataset.new)submit.textContent=v.active?'حفظ وتفعيل':'حفظ كمسودة';
  return v;
@@ -912,19 +947,24 @@ function basketPreviewView(p,v){
  const line=r.status==='scheduled'?`مجدول: يبدأ ${localStamp(start)}.`:r.status==='active'?'يبدأ فور الحفظ: تُضاف الهدية الآن لكل طلب يبلغ الحد في كل طرق البيع.':STATUS_LINE[r.status]||'';
  const rate=x=>x==null?'':` <bdi dir="ltr">(${N(Number(x))}%)</bdi>`;
  const costKnown=gift.cost!=null&&b.gift_cost!=null;
- const self={id:'self',title:v.title||'هذه الدرجة',status:r.status,min_total:b.min_total,get_qty:b.get_qty,gift_name:gift.name,self:true};
+ const gifts=Array.isArray(b.gifts)?b.gifts:[],several=gifts.length>1;
+ const self={id:'self',title:v.title||'هذه الدرجة',status:r.status,min_total:b.min_total,get_qty:b.get_qty,gift_name:several?gifts[0].name:gift.name,gift_count:gifts.length||1,self:true};
  const ladder=[...(b.tiers||[]),self].sort((a,c)=>Number(a.min_total)-Number(c.min_total)||(a.self?1:0)-(c.self?1:0));
  const same=(b.tiers||[]).filter(t=>Number(t.min_total)===Number(b.min_total));
- const step=t=>`<li class="obt${t.self?' self':''}"><span class="obt-total">${M(t.min_total)}</span><span class="obt-gift">${icon('gift')}<span>${E(count(Number(t.get_qty)||0,PIECES))} من «${E(t.gift_name||'منتج الهدية')}»</span></span><span class="obt-meta">${t.self?'<b>هذه الدرجة</b>':`«${E(t.title)}»`} · ${E(OFFER_STATUS[t.status]?.[0]||t.status)}</span></li>`;
+ const tierGift=t=>Number(t.gift_count)>1?`من هدية تُختار من ${count(Number(t.gift_count),GIFTS_ACC)}`:`من «${t.gift_name||'منتج الهدية'}»`;
+ const step=t=>`<li class="obt${t.self?' self':''}"><span class="obt-total">${M(t.min_total)}</span><span class="obt-gift">${icon('gift')}<span>${E(count(Number(t.get_qty)||0,PIECES))} ${E(tierGift(t))}</span></span><span class="obt-meta">${t.self?'<b>هذه الدرجة</b>':`«${E(t.title)}»`} · ${E(OFFER_STATUS[t.status]?.[0]||t.status)}</span></li>`;
  const html=`<header class="offer-preview-head"><h3>${icon('basket')} أثر الدرجة</h3>${pill(OFFER_STATUS,r.status)}</header>
   <p class="offer-preview-status">${E(line)}</p>
-  <dl class="offer-preview-sum"><div><dt>حد السلة</dt><dd>${M(b.min_total)}</dd></div><div><dt>قيمة الهدية</dt><dd>${M(b.gift_value)}${rate(b.value_rate)}</dd></div><div class="${costKnown?'':'bad'}"><dt>كلفة الهدية</dt><dd>${costKnown?`${M(b.gift_cost)}${rate(b.cost_rate)}`:'—'}</dd></div></dl>
-  <p class="offer-basket-gift">${icon('gift')}<span>${E(count(Number(b.get_qty)||0,PIECES))} من «${E(gift.name||'منتج الهدية')}» بسعر اللوحة ${M(gift.price)}${costKnown?` وكلفة ${M(gift.cost)} للقطعة`:' · لا تكلفة مسجلة لها'}.</span></p>
+  <dl class="offer-preview-sum"><div><dt>حد السلة</dt><dd>${M(b.min_total)}</dd></div><div><dt>${several?'أعلى قيمة هدية':'قيمة الهدية'}</dt><dd>${M(b.gift_value)}${rate(b.value_rate)}</dd></div><div class="${costKnown?'':'bad'}"><dt>${several?'أعلى كلفة هدية':'كلفة الهدية'}</dt><dd>${costKnown?`${M(b.gift_cost)}${rate(b.cost_rate)}`:'—'}</dd></div></dl>
+  ${several?`<section class="offer-basket-gifts" aria-label="هدايا الدرجة"><h4>${icon('gift')} ${E(count(gifts.length,GIFTS))} تختار المسوّقة واحدة <small>${E(count(Number(b.get_qty)||0,PIECES))} لكل طلب</small></h4>
+   <ul class="offer-basket-gift-list">${gifts.map(g=>`<li><b class="clip">${E(g.name)}</b><span>${M(g.value)}${g.cost!=null?` · كلفة ${M(g.cost)}`:' · <em class="bad">بلا تكلفة مسجلة</em>'}</span></li>`).join('')}</ul>
+   <p class="opr-other">${icon('info')}<span>يُحسب الأثر على أغلى هدية، «${E(gift.name||'')}»، لأنها أسوأ حالة على الشركة.</span></p></section>`
+  :`<p class="offer-basket-gift">${icon('gift')}<span>${E(count(Number(b.get_qty)||0,PIECES))} من «${E(gift.name||'منتج الهدية')}» بسعر اللوحة ${M(gift.price)}${costKnown?` وكلفة ${M(gift.cost)} للقطعة`:' · لا تكلفة مسجلة لها'}.</span></p>`}
   ${costKnown?'':`<p class="offer-preview-problem">${icon('warning-circle')}<b>لا تكلفة مسجلة لمنتج الهدية؛ سجّلها في بطاقته ليظهر ما تتحمّله الشركة.</b></p>`}
   <section class="offer-basket-ladder" aria-label="درجات هدية السلة"><h4>${icon('stack')} درجات السلة ${ladder.length>1?`<small>${N(ladder.length)} درجات · تُطبَّق أعلى درجة يبلغها الطلب</small>`:'<small>لا درجة أخرى فعّالة أو مجدولة</small>'}</h4>
    <ol class="offer-basket-steps">${ladder.map(step).join('')}</ol>
    ${same.length?`<p class="opr-other">${icon('info')}<span>حدّها مساوٍ لـ«${E(same[0].title)}»: إذا تساوى حدّان يُطبَّق الأول في ترتيب العروض.</span></p>`:''}</section>
-  <p class="offer-preview-note">${icon('shield-check')} الحد بأسعار اللوحة على البنود التي ليس عليها عرض آخر. الهدية بلا ربح ولا حصص ولا نقاط، وللطلب هدية واحدة.</p>`;
+  <p class="offer-preview-note">${icon('shield-check')} الحد بأسعار اللوحة على البنود التي ليس عليها عرض آخر. الهدية بلا ربح ولا حصص ولا نقاط، وللطلب هدية واحدة تختارها المسوّقة.</p>`;
  const impact=`<span>هدية ${M(b.gift_value)}${rate(b.value_rate)} من حد ${M(b.min_total)}</span>${costKnown?`<span>كلفتها ${M(b.gift_cost)}${rate(b.cost_rate)}</span>`:'<span class="bad">لا تكلفة مسجلة للهدية</span>'}`;
  return {html,impact};
 }
