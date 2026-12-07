@@ -22,6 +22,10 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   React.useEffect(() => {
     if (webPage) webBack()?.setUrl(authPageHref(location.href, register));
   }, [register]);
+  // Leaving the sign-in pages (registered, pending or signed in) drops the name, so signing out opens the login page.
+  React.useEffect(() => () => {
+    if (webPage) webBack()?.setUrl(authPageHref(location.href, false));
+  }, []);
   const [turning, setTurning] = useState(false);
   const running = useRef(false);
   const phase = useSharedValue(0);
