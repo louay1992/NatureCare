@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
@@ -112,7 +112,28 @@ function windowFrame(target: unknown, done: Frame) {
   if (typeof t?.getBoundingClientRect === "function") { const b = t.getBoundingClientRect(); done(b.left, b.top, b.width, b.height); }
 }
 
-export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false }: {
+/** Moves the screen reader (TalkBack, VoiceOver) or, on the web, the browser's focus to the sheet's title. A field that
+ *  already holds the focus (typing) keeps it; on opening (`force` false) so does any control inside the sheet that took
+ *  the focus first. */
+function focusTitle(node: React.ComponentRef<typeof Text> | null, force: boolean) {
+  if (!node) return;
+  if (Platform.OS === "web") {
+    const title = node as unknown as HTMLElement;
+    const active = typeof document !== "undefined" ? document.activeElement : null;
+    if (active && /^(INPUT|TEXTAREA)$/.test(active.tagName)) return;
+    if (!force && active && active !== title && title.closest?.('[aria-modal="true"]')?.contains(active)) return;
+    title.focus?.({ preventScroll: true });
+    return;
+  }
+  if (TextInput.State.currentlyFocusedInput()) return;
+  void AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (on) AccessibilityInfo.sendAccessibilityEvent(node, "focus"); }).catch(() => {});
+}
+// Only the web takes a programmatic focus on the title without making it a tab stop. The title is no control, so it
+// draws no focus ring (the browser's ring traced its line boxes as a broken outline); the controls after it keep theirs.
+const titleFocus = Platform.OS === "web" ? ({ tabIndex: -1 } as object) : null;
+const titleRing = Platform.OS === "web" ? ({ outlineStyle: "none" } as unknown as TextStyle) : null;
+
+export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
@@ -128,8 +149,12 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   /** Keeps the height the sheet opened at (a review): taking a row back never shrinks it, so the footer stays put and
    *  only the rows glide. It can still grow (an error above the buttons). */
   holdHeight?: boolean;
+  /** A step inside the sheet (its content and footer change in place): when it changes, the focus returns to the title,
+   *  which names the step, instead of staying on whatever replaced the pressed button. */
+  focusKey?: string | number;
 }) {
   const styles = useStyles();
+  const titleRef = useRef<React.ComponentRef<typeof Text>>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   // The field asking to be in view, and how far the list is scrolled (the reveal moves it by the difference).
   const field = useRef<FieldRef | undefined>(undefined);
@@ -166,6 +191,19 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   const reduced = useReducedMotionSetting();
   const still = useRef(reduced);
   useEffect(() => { still.current = reduced; }, [reduced]);
+  // The screen reader starts on the title once the sheet has risen (260ms; at once with reduced motion), not on the scrim.
+  useEffect(() => {
+    const t = setTimeout(() => focusTitle(titleRef.current, false), still.current ? 0 : 280);
+    return () => clearTimeout(t);
+  }, []);
+  // A new step: back to the title once its content is laid out.
+  const firstKey = useRef(focusKey);
+  useEffect(() => {
+    if (focusKey === firstKey.current) return;
+    firstKey.current = focusKey;
+    const t = setTimeout(() => focusTitle(titleRef.current, true), 60);
+    return () => clearTimeout(t);
+  }, [focusKey]);
   const reveal = useCallback((target?: FieldRef) => {
     if (target) field.current = target;
     clearTimeout(timer.current);
@@ -226,11 +264,18 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   if (closed) return null;
   const frame = keyboardOpen || keyboardHold ? undefined : frameTransition;
   return (
-    <Modal animationType="none" transparent onRequestClose={requestBack} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing}>
+    // The dialog is named by its title (the web's role="dialog"; on the phones the title takes the focus).
+    <Modal animationType="none" transparent onRequestClose={requestBack} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} aria-label={title}>
       <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal
         pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} accessibilityElementsHidden={isClosing}
-        importantForAccessibility={isClosing ? "no-hide-descendants" : "auto"}>
-        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[StyleSheet.absoluteFill, shade]}><Pressable style={styles.scrim} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" disabled={busy || isClosing} onPress={requestClose} /></Animated.View>
+        importantForAccessibility={isClosing ? "no-hide-descendants" : "auto"} onAccessibilityEscape={requestClose}>
+        {/* The scrim closes on a tap but is not a control for the screen reader or the keyboard (it would be the first stop
+            and one double tap would close the sheet): ✕, Back, Escape and VoiceOver's escape gesture close it there. A plain
+            touch responder, not a Pressable, so the web's focus trap never lands on it. */}
+        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[StyleSheet.absoluteFill, shade]} accessible={false}
+          importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
+          <View style={styles.scrim} onStartShouldSetResponder={() => !busy && !isClosing} onResponderRelease={requestClose} testID="sheet-scrim" />
+        </Animated.View>
         {/* The frame carries any change of height (a review row undone, the footer swapping to the leave question) over
             200ms, so the sheet's top edge glides instead of jumping. The panel's background runs on below its foot, so the
             bottom never opens while the frame shrinks. */}
@@ -243,7 +288,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, expanded ? styles.flex : held != null && styles.grow]}>
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
           <View style={styles.sheetHeader}>
-            <Txt kind="title" accessibilityRole="header" style={styles.flex}>{title}</Txt>
+            <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing]} {...titleFocus} testID="sheet-title">{title}</Txt>
             {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
             <IconButton icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
           </View>

@@ -4,7 +4,7 @@ export type Palette = { [Key in keyof typeof color]: string };
 type Scheme = { label: string; swatches: [string, string, string]; palette: Palette };
 
 // Light themes take their hero surfaces from their own brand colours (identical to before the hero tokens).
-const light = (p: Palette): Palette => ({ ...p, heroFrom: p.brandDeep, heroTo: p.brand, heroMuted: p.brandSoft, onHero: p.onBrand });
+const light = (p: Palette): Palette => ({ ...p, heroFrom: p.brandDeep, heroTo: p.brand, heroMuted: p.brandSoft, onHero: p.onBrand, heroAccent: p.goldSoft });
 
 export const schemes = {
   nature: {
@@ -27,9 +27,10 @@ export const schemes = {
   cerulean: {
     label: "أزرق وغرافيت",
     swatches: ["#D7D7D7", "#00698C", "#292823"],
-    palette: light({ ...color, ivory: "#EFEFEF", surface: "#FBFBFB", surfaceAlt: "#D7D7D7", brand: "#00698C",
+    // Its light grey (goldSoft) gives 4.29:1 on the hero's lighter end: the hero accent takes a lighter grey (5.00:1).
+    palette: { ...light({ ...color, ivory: "#EFEFEF", surface: "#FBFBFB", surfaceAlt: "#D7D7D7", brand: "#00698C",
       brandDeep: "#00495F", brandSoft: "#D9EDF4", gold: "#292823", goldSoft: "#D7D7D7",
-      line: "#DFDFDF", lineStrong: "#ADADAD", fieldLine: "#888888" }),
+      line: "#DFDFDF", lineStrong: "#ADADAD", fieldLine: "#888888" }), heroAccent: "#E7E7E7" },
   },
   aubergine: {
     label: "باذنجاني وضبابي",
@@ -52,7 +53,7 @@ export const schemes = {
       ink: "#E8F0EA", inkSoft: "#B4C3B8", inkFaint: "#97A79C", onBrand: "#08200F", brand: "#92D4A6", brandDeep: "#0C2A18", brandSoft: "#1B3A26",
       gold: "#DDB86E", goldSoft: "#3A3020", goldInk: "#E7C988", success: "#78D6A3", successSoft: "#173A2A", warning: "#F2B860", warningSoft: "#3B2D14",
       danger: "#FF9580", dangerSoft: "#3E1F19", info: "#86C7E8", infoSoft: "#14303E", scrim: "rgba(0,0,0,0.70)",
-      heroFrom: "#0A2614", heroTo: "#174428", heroMuted: "#C2E3CB", onHero: "#EEF7F0" },
+      heroFrom: "#0A2614", heroTo: "#174428", heroMuted: "#C2E3CB", onHero: "#EEF7F0", heroAccent: "#DDB86E" },
   },
 } satisfies Record<string, Scheme>;
 

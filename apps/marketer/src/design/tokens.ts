@@ -37,6 +37,9 @@ export const color = {
   heroTo: "#0f4a2b",
   heroMuted: "#e3efe2",
   onHero: "#fffaf0",
+  // The accent text and icons on a hero band (the occasion's title on the membership card, its chips' icons): the light
+  // gold where it reads, at least 4.5:1 on heroFrom and heroTo in every theme (tests/plus-card-a11y.test.ts).
+  heroAccent: "#f7ecd3",
   authGlass: "rgba(10, 26, 17, 0.85)",
 } as const;
 // wordmark is Playfair Display Bold (SIL OFL, assets/fonts/LICENSE-PlayfairDisplay.txt), only for the Latin

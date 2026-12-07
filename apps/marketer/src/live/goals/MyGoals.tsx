@@ -23,6 +23,7 @@ import { rtlRow, Sheet, useSheetClose } from "../storefront/controls";
 import { goalAction, loadGoalsHome, markGoalSeen } from "./api";
 import { ArchivedRow, GoalCard, GoalRow } from "./GoalCard";
 import { GoalDetailsSheet } from "./GoalDetails";
+import { useCoversScene } from "../plus/ambience/screen";
 import { GoalEditor, type EditorStart } from "./GoalEditor";
 import { GoalStorySheet } from "./GoalStory";
 import { PlansSheet, RhythmSheet, SupportSheet, ToolsCard, type Tool } from "./GoalTools";
@@ -75,6 +76,8 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
   const [resuming, setResuming] = useState("");
   const [scene, setScene] = useState<{ arrival: Arrival; icon: string; goal: string; visible: boolean } | null>(null);
   const storyAfterScene = useRef("");
+  // Her sheets and the arrival hold the seasonal scene on the Plus card behind them.
+  useCoversScene(!!sheet || !!scene);
 
   const home = data && data.enabled ? data : null;
   const closeSheet = useCallback(() => { setSheet(after.current); after.current = null; }, []);
