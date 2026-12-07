@@ -144,7 +144,7 @@ export function userSheet(d,{loading=false,error=''}={}){
   extra=`<h3>الفرق (${N(d.teams.length)})</h3>${d.teams.length?`<div class="table-scroll"><table><thead><tr><th>الفريق</th><th>الرمز</th><th>المشرفة</th><th>المسوّقات</th><th>بانتظار الموافقة</th></tr></thead><tbody>${d.teams.map(t=>`<tr><td>${E(t.name)}${t.active?'':' · موقوف'}</td><td dir="ltr">${E(t.code)}</td><td>${E(t.supervisor)}</td><td>${N(t.marketers)}</td><td>${N(t.pending)}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد فرق مرتبطة.</p>'}`;
  }
  if(sales){
-  actions=edit+(d.user_id?button('كشف الحساب','earn-statement',d.user_id,'secondary')+button('حسم أو مكافأة','edit','earn-adjust:'+d.user_id,'secondary')+button('استعادة الوصول','staff-recover',d.user_id,'secondary'):'')
+  actions=edit+(d.user_id?button('كشف الحساب','earn-statement',d.user_id,'secondary')+button('حسم أو مكافأة','edit','earn-adjust:'+d.user_id,'secondary')+button('استعادة الوصول','staff-recover',d.user_id,'secondary')+button('طريقة الدخول للتطبيق','mk-invite-user',d.user_id,'secondary','share-network'):'')
    +(d.status==='no_team'?button('تحديد الفريق','edit','staff-team:'+d.user_id,'secondary'):'');
  }
  return `<div class="sheet-body user-details"><p>${badge(ROLE_ONE[role]||role,'blue')}</p><dl class="detail-grid">${facts}</dl>${extra}<div class="button-row wrap">${actions}</div></div>`;

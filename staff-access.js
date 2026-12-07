@@ -1,5 +1,10 @@
 import {localPhone,staffRoles} from './staff-fields.js';
 import {escapeHTML as E,MEMBER_STATES} from './console-model.js';
+import {appWays,SALES_ROLES} from './marketer-app-links.js';
+
+const icon=name=>`<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#${E(name)}"></use></svg>`;
+// Sales accounts work in the marketer app; this page only points them there (and keeps the supervisor's team tools).
+const getApp=()=>`<section class="mk-get-app" aria-labelledby="get-app-title"><h2 id="get-app-title">عملكِ اليومي في تطبيق المسوّقات</h2><p>الطلبات والمتجر والأرباح والإشعارات كلها في التطبيق. ادخلي فيه بالرقم وكلمة المرور نفسيهما.</p>${appWays(icon)}</section>`;
 
 const screen=document.getElementById('screen'), message=document.getElementById('message');
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:'naturecare-sales-auth'}});
@@ -24,7 +29,7 @@ async function profile(){
   if(error||!p)throw Error('تعذر فتح حساب المبيعات. تحقق من الحساب والاشتراك.');
   const team=p.role==='marketer'?'<p>'+E(p.team?p.team+' · '+(MEMBER_STATES[p.membership]||''):'بانتظار تحديد الفريق')+'</p>':'';
   const forms=p.role==='supervisor'?(await Promise.all(p.teams.map(teamPanel))).join(''):'';
-  screen.innerHTML=`<span class="badge green">${E(staffRoles[p.role])}</span><h1>${E(p.name)}</h1>${p.province?'<p>'+E(p.province)+'</p>':''}${team}${forms}<button id="logout" class="button secondary">خروج</button>`;
+  screen.innerHTML=`<span class="badge green">${E(staffRoles[p.role])}</span><h1>${E(p.name)}</h1>${p.province?'<p>'+E(p.province)+'</p>':''}${team}${SALES_ROLES.includes(p.role)?getApp():''}${forms}<button id="logout" class="button secondary">خروج</button>`;
 }
 screen.addEventListener('submit',async event=>{
   event.preventDefault();

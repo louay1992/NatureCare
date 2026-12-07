@@ -2,6 +2,8 @@
 // sales manager and deputy, sized for thousands of teams. Editing reuses the team form (save_sales_team).
 import {escapeHTML as E,number as N,MEMBER_STATES,date,lookup} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
+// The invitation sheet itself lives in marketer-app-links.js; the team row and sheet open it (console-app.js).
+export {inviteSheet} from './marketer-app-links.js';
 
 export const TEAM_PAGE=50;
 export const blankTeams=()=>({filters:{search:'',supervisor:'',manager:'',deputy:'',status:'all'},offset:0,result:null,options:null,loading:false,error:''});
@@ -15,7 +17,7 @@ function leaderFilter(name,label,all,none,rows,value){
 function teamRow(t){
  return `<tr><td class="order-number">#${E(t.team_no)}</td><td><button type="button" class="record-link" data-action="team-details" data-value="${E(t.id)}"><b>${E(t.name)}</b></button></td><td dir="ltr">${E(t.code)}</td>
   <td>${person(t.supervisor)}</td><td>${person(t.manager)}</td><td>${person(t.deputy)}</td><td>${N(t.marketers||0)}</td><td>${Number(t.pending)?badge(N(t.pending),'amber'):'0'}</td>
-  <td>${t.active?badge('فعال','green'):badge('موقوف','gray')}</td><td class="row-actions">${button('التفاصيل','team-details',t.id,'text')}${button('تعديل','edit','team:'+t.id,'text')}</td></tr>`;
+  <td>${t.active?badge('فعال','green'):badge('موقوف','gray')}</td><td class="row-actions">${button('التفاصيل','team-details',t.id,'text')}${t.active?button('دعوة مسوّقة','team-invite',t.id,'text'):''}${button('تعديل','edit','team:'+t.id,'text')}</td></tr>`;
 }
 function practiceTeams(d){
  const dir=d.teamDirectories?.practice;if(!dir?.teams?.length)return '';
@@ -60,5 +62,5 @@ export function teamSheet(d,{loading=false,error=''}={}){
   ${line('نسبة المشرفة الافتراضية',E(d.margin)+'%')}${line('نسب منتجات خاصة',N(d.product_margins||0))}
   ${line('المسوّقات',`معتمدة ${N(m.approved||0)} · بانتظار ${N(m.pending||0)} · موقوفة ${N(m.suspended||0)} · مرفوضة ${N(m.rejected||0)}`)}
   ${line('الطلبات',`مفتوحة ${N(o.open||0)} · مسلّمة ${N(o.delivered||0)} · مرتجعة ${N(o.returned||0)}`)}</dl>
-  <div class="button-row wrap">${button('تعديل الفريق','edit','team:'+d.id,'secondary','pencil-simple')}${button('مسوّقات الفريق','team-members',d.code,'secondary','users-three')}</div></div>`;
+  <div class="button-row wrap">${d.active?button('دعوة مسوّقة','team-invite',d.id,'primary','share-network'):''}${button('تعديل الفريق','edit','team:'+d.id,'secondary','pencil-simple')}${button('مسوّقات الفريق','team-members',d.code,'secondary','users-three')}</div></div>`;
 }

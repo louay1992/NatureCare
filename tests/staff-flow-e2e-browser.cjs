@@ -139,7 +139,11 @@ window.supabase={createClient:()=>({
   const sql=async(q,a)=>exclusive(async()=>{await db.exec('reset role');return (await db.query(q,a)).rows;});
   await page.goto(origin+'/console#staff');
   const sheet=page.locator('#sheet');
-  const openCreate=async()=>{await page.locator('[data-action="edit"][data-value="staff"]').first().click();await sheet.locator('#editor').waitFor();};
+  // The staff e2e failed (TimeoutError in openCreate): a new sales account now hands over with the marketer app
+  // invitation (marketer-app-links.js) instead of closing the sheet, so the journey closes it before the next account.
+  const openCreate=async()=>{
+   if(await sheet.locator('[data-mk-invite]').count()){await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});}
+   await page.locator('[data-action="edit"][data-value="staff"]').first().click();await sheet.locator('#editor').waitFor();};
   const create=async fields=>{
    await openCreate();const form=sheet.locator('#editor');
    await form.locator('[name=role]').selectOption(fields.role);
