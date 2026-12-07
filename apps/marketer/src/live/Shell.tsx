@@ -6,7 +6,7 @@ import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AccessibilityInfo, AppState, BackHandler, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { ArrowLeft, ChevronRight, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
-import Animated, { FadeIn, FadeInUp, FadeOut, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn, useReducedMotion } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, FadeInUp, FadeOut, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn, useReducedMotion } from "react-native-reanimated";
 import Constants from "expo-constants";
 import { CartFlightLayer, pulseCart } from "./storefront/CartFly";
 import { GiftAskLayer, giftAsks } from "./storefront/GiftAsk";
@@ -215,6 +215,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // entry's brand bar that replaces it.
   const [contentArea, setContentArea] = useState<{ width: number; height: number; y: number } | null>(null);
   const [topBars, setTopBars] = useState({ header: 0, band: 0 });
+  // The product page's name has scrolled under the header: the header shows it in place of «تفاصيل المنتج».
+  const [productNamed, setProductNamed] = useState(false);
   const [plusFlight, setPlusFlightState] = useState<FlightPlan>();
   const plusFlightRef = useRef<FlightHandle>(null);
   const plusFlightNow = useRef<{ plan: FlightPlan; covered: boolean; focus?: ClubFocus } | null>(null);
@@ -904,8 +906,17 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           ) : top?.k === "programme" ? (
             // NatureCare Plus: its mark (Plus above the original logo) is the screen's title.
             <View style={styles.flex}><PlusMark compact={viewportWidth < 380} veiled={plusFlying} onPlaced={placePlusMark} /></View>
+          ) : top?.k === "product" ? (
+            // The name, once it has scrolled away from the page (one line; the page keeps it whole), faded in over
+            // «تفاصيل المنتج» in 160ms ease-out, and back. Reduced motion keeps the fade: it explains the change.
+            <Animated.View key={productNamed ? "name" : "screen"} style={styles.flex}
+              entering={FadeIn.duration(160).easing(Easing.bezier(0.23, 1, 0.32, 1)).reduceMotion(ReduceMotion.Never)}>
+              <Txt kind={productNamed ? "heading" : "title"} numberOfLines={1} accessibilityRole="header" testID="product-header-title">
+                {productNamed && product ? product.name : "تفاصيل المنتج"}
+              </Txt>
+            </Animated.View>
           ) : <Txt kind="title" numberOfLines={top?.k === "ads" ? undefined : 1} style={styles.flex} accessibilityRole="header">
-            {top?.k === "product" ? "تفاصيل المنتج" : title}
+            {title}
           </Txt>}
         </View>
         {/* The settings entry includes the separate home-card customisation screen. */}
@@ -993,7 +1004,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               priceDisplay={prefs.storefront.priceDisplay}
               remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
               category={catalog.categories.find((place) => place.id === product.category_id)?.name}
-              favorite={prefs.favorites.includes(product.id)} toggleFavorite={() => toggleFav(product.id)}
+              favorite={prefs.favorites.includes(product.id)} toggleFavorite={() => toggleFav(product.id)} nameShown={setProductNamed}
               related={relatedOf(catalog, product)}
               sameCategory={catalog.products.filter((item) => item.category_id === product.category_id && item.id !== product.id).slice(0, 3)}
               open={openProduct}

@@ -16,6 +16,7 @@ import { IconButton, Sheet, rtlRow, windowFrame } from "../storefront/controls";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 import { restingScroll, revealTarget } from "../storefront/keyboardRoom";
 import { restingOffset } from "../storefront/viewMemory";
+import { nameKind, nameUnderHeader } from "../storefront/productName";
 import { measureList, useKeyboardRoom } from "../storefront/useKeyboardRoom";
 import { RankingTags } from "../storefront/cards";
 import { rankingTags } from "../storefront/catalogue";
@@ -276,7 +277,7 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   );
 }
 
-export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart }: SalesProps & {
+export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart, nameShown }: SalesProps & {
   memory?: ProductViewMemory;
   rememberView?: (value: ProductViewMemory) => void;
   openCart: () => void;
@@ -286,6 +287,8 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   related: { complements: Product[]; alternatives: Product[] };
   sameCategory: Product[];
   open: (product: Product) => void;
+  /** Told when the page's name scrolls under the header (true) or back into view (false): the header then carries it. */
+  nameShown?: (shown: boolean) => void;
 }) {
   const styles = useStyles();
   const color = usePalette();
@@ -391,11 +394,24 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
       if (y != null) list.scrollTo({ y, animated: !still.current });
     });
   }, []);
+  // The name's bottom edge in the scrolled content (the title block's top + the name's bottom within it), and whether
+  // the header carries it now. Told only when that changes, so scrolling redraws nothing.
+  const titleTop = useRef(0), nameEnd = useRef(0), nameAway = useRef(false);
+  const passName = (at: number) => {
+    const away = nameUnderHeader(at, titleTop.current + nameEnd.current);
+    if (away === nameAway.current) return;
+    nameAway.current = away;
+    nameShown?.(away);
+  };
+  // Another product (an option or a related one) starts with its name in the page; leaving the page gives the header back.
+  useEffect(() => { nameAway.current = false; nameShown?.(false); }, [card.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => nameShown?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
   // Every place the list reports where it stands: a throttled scroll event, and the end of a drag and of a fling, which
   // Android reports only there (it drops scroll events within the throttle and sends no trailing one), so both the
   // fallback offset and the place remembered for Back are where the list really stopped.
   const tracked = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     offset.current = event.nativeEvent.contentOffset.y;
+    passName(offset.current);
     if (!restored.current) return;
     // Shell keeps this in a ref (viewMemory.ts), so reporting each event redraws nothing; the offset kept is never above
     // the top, so a bounce she leaves on is not restored as a page pulled down.
@@ -404,7 +420,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   };
 
   const titleActions = (
-    <View style={[styles.titleActions, stackedAction && styles.titleActionsRow]}>
+    <View style={styles.titleActions}>
       <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite}
         brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: card.id }} />
       <IconButton icon={Share2} label="مشاركة المنتج" onPress={() => setSharing(true)} />
@@ -428,19 +444,20 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         <Animated.View key={product.id} entering={pick.changed.current && !reduced ? FadeIn.duration(220).easing(Easing.bezier(0.23, 1, 0.32, 1)) : undefined}>
           <Gallery product={product} height={height} originRef={source} />
         </Animated.View>
-        <View style={styles.productTitle}>
-          <View style={styles.flex}>
-            {/* Narrow or large text: the two actions sit beside the category, so the name keeps the full width and one line. */}
-            {stackedAction ? <View style={styles.categoryRow}>
-              {category ? <Txt kind="small" tone="brand" style={styles.flex} numberOfLines={1}>{category}</Txt> : <View style={styles.flex} />}{titleActions}
-            </View> : !!category && <Txt kind="small" tone="brand">{category}</Txt>}
-            {/* Both rankings, when both apply: the page has room for what a compact row keeps to one. */}
-            <RankingTags tags={rankingTags(product)} size="regular" style={styles.tags} />
-            <Txt kind="title" accessibilityRole="header">{card.name}</Txt>{!deal && !free && <PointCampaign product={product} />}
-            {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
-            {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
+        <View style={styles.productTitle} onLayout={(e) => { titleTop.current = e.nativeEvent.layout.y; }}>
+          {/* The category and the two actions share one line above the name, so the name has the full width: a long
+              one wraps across the page instead of a narrow column beside the buttons. */}
+          <View style={styles.categoryRow}>
+            {category ? <Txt kind="small" tone="brand" style={styles.flex} numberOfLines={1}>{category}</Txt> : <View style={styles.flex} />}{titleActions}
           </View>
-          {!stackedAction && titleActions}
+          {/* Both rankings, when both apply: the page has room for what a compact row keeps to one. */}
+          <RankingTags tags={rankingTags(product)} size="regular" style={styles.tags} />
+          {/* A long name takes the heading size, so it keeps to about two lines (productName.ts). */}
+          <Txt kind={nameKind(card.name)} accessibilityRole="header" testID="product-name" selectable
+            onLayout={(e) => { nameEnd.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height; passName(offset.current); }}>{card.name}</Txt>
+          {!deal && !free && <PointCampaign product={product} />}
+          {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
+          {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
         </View>
         <OptionChoice card={card} pick={pick} />
         {pick.out && <Banner tone="warning" message={outNotice(pick.options)} />}
@@ -524,9 +541,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   page: { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" },
   preference: { gap: space.sm },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
-  productTitle: { ...rtlRow, gap: space.sm, alignItems: "flex-start" },
-  titleActions: { gap: space.xs, alignItems: "center" },
-  titleActionsRow: { ...rtlRow },
+  productTitle: { gap: 2 },
+  titleActions: { ...rtlRow, gap: space.xs, alignItems: "center" },
   categoryRow: { ...rtlRow, alignItems: "center", gap: space.sm },
   tags: { ...rtlRow, flexWrap: "wrap", gap: 6, marginVertical: 2 },
   priceBar: { ...rtlRow, gap: space.sm },

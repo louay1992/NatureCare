@@ -23,6 +23,8 @@ const { openAllProducts } = require("./products-entry.cjs");
 const media = (name) => `https://img.test/pd/${name}`;
 const ARGAN = "زيت الأرغان المغربي";
 const DEVICE = "جهاز العناية بالبشرة";
+// The owner's example of a long name (7 December 2026).
+const LONG = "غاميز خل التفاح و b12 لروتين الرشاقة المتوازن - 60 غاميز";
 
 function createProductDetailsFixture(catalog) {
   const description = "زيت أرغان مغربي معصور على البارد، يرطّب البشرة والشعر ويمنحهما لمعاناً طبيعياً من دون ملمس دهني. "
@@ -41,6 +43,8 @@ function createProductDetailsFixture(catalog) {
       ] },
     { id: "pd2", name: DEVICE, category_id: "c1", description: "جهاز تنظيف وتدليك للبشرة بثلاث سرعات.", price: 105000, max_profit: 5000,
       max_order_qty: 5, media: [{ kind: "image", url: media("device-1.png") }] },
+    { id: "pd3", name: LONG, category_id: "c1", description: "غاميز بطعم التفاح الأخضر.", price: 95000, max_profit: 10000,
+      max_order_qty: 5, media: [{ kind: "image", url: media("argan-2.png") }] },
   ];
   return {
     install(target = catalog) { target.products.unshift(...products); },
@@ -323,6 +327,33 @@ async function runProductDetailsReview({ page, shot, out }) {
   // 7. The narrowest layout keeps the add in reach: the action bar's button is inside the window.
   const addBox = await add.boundingBox();
   assert.ok(addBox && addBox.y + addBox.height <= viewport.height + 1 && addBox.x >= 0 && addBox.x + addBox.width <= viewport.width + 1, "the add stays in the window");
+
+  // 8. A long name: the heading size (20) across the full width, beside no buttons; once it scrolls under the header,
+  // the header carries it in place of «تفاصيل المنتج», and gives it back when it returns.
+  await button("رجوع").click();
+  await search.waitFor();
+  await search.fill("خل التفاح");
+  await button(LONG).click();
+  const name = testId("product-name");
+  await name.waitFor();
+  await page.waitForTimeout(400);
+  await snap("11-long-name");
+  const nameSize = await name.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const scaleOf = { normal: 1, large: 1.12, larger: 1.24 }[process.env.DESIGN_TEXT_SIZE || "normal"] || 1;
+  assert.ok(Math.abs(nameSize - 20 * scaleOf) < 0.6, `a long name takes the heading size (got ${nameSize})`);
+  const nameBox = await name.boundingBox();
+  assert.ok(nameBox && nameBox.width >= viewport.width - 48, `the name has the page's full width (got ${nameBox && nameBox.width})`);
+  const headerTitle = testId("product-header-title");
+  assert.equal((await headerTitle.textContent()).trim(), "تفاصيل المنتج");
+  await page.mouse.move(viewport.width / 2, viewport.height / 2);
+  await page.mouse.wheel(0, 700);
+  await page.waitForTimeout(600);
+  assert.equal((await testId("product-header-title").textContent()).trim(), LONG, "the header takes the name once it scrolls away");
+  await snap("12-long-name-in-header");
+  await page.mouse.wheel(0, -2000);
+  await page.waitForTimeout(600);
+  assert.equal((await testId("product-header-title").textContent()).trim(), "تفاصيل المنتج", "the header gives the name back to the page");
+  mark("a long name takes the heading size across the full width; the header carries it while it is scrolled away");
   await stopFrames();
   fs.writeFileSync(path.join(out, `product-details-${tag}-report.json`), JSON.stringify(report, null, 2));
   return report;

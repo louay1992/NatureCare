@@ -7,6 +7,7 @@ import { axisLock, deckDrag, deckPose, deckRelease, deckStep, releaseSpeed, DECK
 import { priceEquation, equationLabel } from "../src/live/storefront/priceEquation.ts";
 import { cartView } from "../src/live/storefront/cartView.ts";
 import { mediaKinds, firstOfKind } from "../src/live/storefront/media.ts";
+import { nameKind, nameUnderHeader } from "../src/live/storefront/productName.ts";
 import type { Product } from "../src/live/model.ts";
 
 const product = (fields: Partial<Product> = {}): Product => ({
@@ -176,4 +177,22 @@ test("the empty scene shows only once the cart is known to be empty", () => {
   assert.equal(cartView({ ready: true, storageError: "", lines: 0, pending: false }), "empty");
   assert.equal(cartView({ ready: true, storageError: "", lines: 2, pending: false }), "items");
   assert.equal(cartView({ ready: true, storageError: "", lines: 0, pending: true }), "pending");
+});
+
+// ---- The product name ------------------------------------------------------------------------------------------
+
+test("a long product name drops to the heading size so it keeps to about two lines; a short one stays a title", () => {
+  assert.equal(nameKind("زيت الأرغان المغربي"), "title");
+  assert.equal(nameKind("غاميز خل التفاح و b12 لروتين الرشاقة المتوازن - 60 غاميز"), "heading");
+  // Spaces around the name do not make it long.
+  assert.equal(nameKind(`   ${"ا".repeat(32)}   `), "title");
+  assert.equal(nameKind("ا".repeat(33)), "heading");
+});
+
+test("the header carries the name once the page's name has scrolled under it, and not before it was measured", () => {
+  assert.equal(nameUnderHeader(0, 420), false);
+  assert.equal(nameUnderHeader(380, 420), false);
+  assert.equal(nameUnderHeader(412, 420), true);
+  assert.equal(nameUnderHeader(900, 420), true);
+  assert.equal(nameUnderHeader(500, 0), false);
 });
