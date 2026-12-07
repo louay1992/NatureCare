@@ -17,12 +17,12 @@ test('CORS accepts the deployment origin and isolates previews and the original 
   assert.equal(headers.vary, 'Origin');
   assert.equal(headers['x-content-type-options'], 'nosniff');
   assert.match(headers['access-control-allow-headers'], /authorization/);
-  for (const foreign of ['https://applications.nature-care.net', 'https://hhyyw.netlify.app', 'http://naturecare-operations.netlify.app', 'null', 'https://naturecare-operations.netlify.app.example.test',
+  for (const foreign of ['https://applications.nature-care.net', 'https://captain.nature-care.net', 'https://hhyyw.netlify.app', 'http://naturecare-operations.netlify.app', 'null', 'https://naturecare-operations.netlify.app.example.test',
     'https://naturecare-operations.netlify.app:8443', 'https://naturecare-operations.netlify.app/']) {
     assert.equal(businessRequestOrigin(foreign, origin), null, foreign);
   }
   assert.equal(businessRequestOrigin(origin, origin), origin);
-  for (const production of ['https://dashboard.nature-care.net', 'https://captain.nature-care.net', 'https://control.nature-care.net']) {
+  for (const production of ['https://dashboard.nature-care.net', 'https://control.nature-care.net']) {
     assert.equal(businessRequestOrigin(production, origin), production);
     assert.equal(businessRequestOrigin(production + '.attacker.test', origin), null);
     assert.equal(businessRequestOrigin(production, 'https://preview.example.test'), null);

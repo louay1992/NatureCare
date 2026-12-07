@@ -2,7 +2,7 @@ export const DEFAULT_BUSINESS_APP_ORIGIN = "https://naturecare-operations.netlif
 export const BUSINESS_APP_ORIGINS = Object.freeze([
   DEFAULT_BUSINESS_APP_ORIGIN,
   "https://dashboard.nature-care.net",
-  "https://captain.nature-care.net",
+  // captain.nature-care.net belongs to another project (owner, 7 December 2026) and is not trusted here.
   "https://control.nature-care.net",
 ]);
 

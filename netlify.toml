@@ -36,12 +36,6 @@ status = 302
 force = true
 
 [[redirects]]
-from = "https://captain.nature-care.net/"
-to = "/captain"
-status = 302
-force = true
-
-[[redirects]]
 from = "https://control.nature-care.net/"
 to = "/owner"
 status = 302
