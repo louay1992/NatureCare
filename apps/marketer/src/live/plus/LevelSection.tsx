@@ -65,7 +65,8 @@ export function LevelSection(p: LevelSectionProps) {
                   </View>
                 </>
               )}
-              <Pressable accessibilityRole="button" accessibilityLabel="تفضيلات NatureCare Plus" style={s.iconButton} onPress={p.onSettings}>
+              <Pressable accessibilityRole="button" accessibilityLabel="تفضيلات NatureCare Plus" onPress={p.onSettings}
+                style={({ pressed }) => [s.iconButton, pressed && { backgroundColor: c.surfaceAlt }]}>
                 <Settings2 color={c.brand} size={22} />
               </Pressable>
             </View>

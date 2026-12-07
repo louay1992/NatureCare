@@ -326,7 +326,8 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
             <BarButton label="اعتماد والخروج" kind="primary" busy={busy} onPress={(event) => void run(event)} testID="prefs-leave-apply" />
             <BarButton label="الخروج دون حفظ" kind="outline" disabled={busy} onPress={() => onLeft(false)} testID="prefs-leave-discard" />
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="متابعة التعديل" disabled={busy} onPress={onStay} style={{ alignSelf: "center", minHeight: touch, justifyContent: "center", paddingHorizontal: 12 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="متابعة التعديل" disabled={busy} onPress={onStay}
+            style={({ pressed }) => ({ alignSelf: "center", minHeight: touch, justifyContent: "center", paddingHorizontal: 12, opacity: pressed ? 0.6 : 1 })}>
             <T size={13} bold color={theme.brand} style={{ textDecorationLine: "underline" }}>متابعة التعديل</T>
           </Pressable>
         </Animated.View>

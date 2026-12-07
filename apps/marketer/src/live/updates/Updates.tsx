@@ -178,7 +178,7 @@ export function UpdateNotice({ settings = false }: { settings?: boolean }) {
   const label = settings ? "تحديثات التطبيق" : ready ? "التحديث جاهز للتثبيت" :
     updates.phase === "downloading" ? "جارٍ تنزيل التحديث" : `تحديث ${updates.offer?.version ?? ""} متاح`;
   return (
-    <Pressable accessibilityRole="button" onPress={updates.open} style={styles.notice}>
+    <Pressable accessibilityRole="button" onPress={updates.open} style={({ pressed }) => [styles.notice, pressed && styles.pressed]}>
       {ready ? <ArrowUpCircle size={19} color={color.brand} /> : <ArrowDownToLine size={19} color={color.brand} />}
       <Txt kind="small" tone="brand" style={styles.noticeText}>{label}</Txt>
     </Pressable>
@@ -192,4 +192,5 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   progress: { backgroundColor: color.brand, height: "100%" },
   notice: { ...rtlRow, gap: space.sm, minHeight: touch, paddingHorizontal: space.md, marginHorizontal: space.lg, marginBottom: space.sm, borderRadius: radius.md, backgroundColor: color.brandSoft },
   noticeText: { fontFamily: font.bold },
+  pressed: { opacity: 0.74 },
 }));

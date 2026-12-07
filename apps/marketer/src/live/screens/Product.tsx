@@ -441,7 +441,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
                 setExpanded(!expanded);
                 lastView.current = { ...lastView.current, expanded: !expanded };
                 rememberView?.(lastView.current);
-              }} style={styles.more}>
+              }} style={({ pressed }) => [styles.more, pressed && styles.pressed]}>
                 <Txt tone="brand" kind="small" style={styles.bold}>{expanded ? "عرض أقل" : "عرض المزيد"}</Txt>
               </Pressable>
             )}
@@ -463,7 +463,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           <View key={title} style={styles.related}>
             <Txt kind="heading" accessibilityRole="header">{title}</Txt>
             {items.map((item) => (
-              <Pressable key={item.id} accessibilityRole="button" onPress={() => open(item)} style={styles.quickTitle}>
+              <Pressable key={item.id} accessibilityRole="button" onPress={() => open(item)} style={({ pressed }) => [styles.quickTitle, pressed && styles.pressed]}>
                 <View style={styles.quickImage}><Photo uri={coverOf(item)} label={item.name} height={64} /></View>
                 <View style={styles.flex}>
                   <Txt kind="small" style={styles.bold} numberOfLines={2}>{item.name}</Txt>
@@ -518,6 +518,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   more: { minHeight: touch, alignSelf: "flex-end", justifyContent: "center" },
   related: { gap: space.sm },
   quickTitle: { ...rtlRow, gap: space.md, padding: space.sm, backgroundColor: color.ivory, borderRadius: radius.md },
+  // «عرض المزيد» and a related product answer the touch at once: the text grows, or the next product opens, a beat later.
+  pressed: { opacity: 0.74 },
   quickImage: { width: 64 },
   error: { paddingHorizontal: space.lg, paddingVertical: space.xs, backgroundColor: color.dangerSoft },
   action: { ...rtlRow, padding: space.md, paddingHorizontal: space.lg, gap: space.md, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface },

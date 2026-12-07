@@ -174,7 +174,7 @@ function NoticePanel({ order, shipping, notice }: { order: Order; shipping: Ship
   return <View style={styles.notice}>
     <Txt kind="small" style={styles.bold}>إشعار الشحن</Txt>
     <Pressable accessibilityRole="button" accessibilityLabel="تكبير صورة إشعار الشحن" disabled={!url || imageFailed}
-      onPress={() => setViewer(url)} style={styles.photo}>
+      onPress={() => setViewer(url)} style={({ pressed }) => [styles.photo, pressed && { opacity: 0.85 }]}>
       {url && !imageFailed ? <Image key={retries} source={{ uri: url }} contentFit="cover" cachePolicy="none" transition={reduced ? 0 : 180}
         recyclingKey={receipt.id} accessibilityLabel="صورة إشعار الشحن" style={StyleSheet.absoluteFill}
         onError={() => { if (retries === 0) { setRetries(1); ensure(true).catch(() => setImageFailed(true)); } else setImageFailed(true); }} />

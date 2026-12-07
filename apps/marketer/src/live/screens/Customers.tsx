@@ -85,7 +85,8 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
         contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
         ListEmptyComponent={<Empty title={customers.length ? "لا يوجد زبائن مطابقون" : "لا يوجد زبائن بعد"} body="تظهر هنا قائمة الزبائن الذين استلموا طلباً منكِ." />}
         renderItem={({ item }) => (
-          <Pressable accessibilityRole="button" accessibilityLabel={`طلبات ${item.name}`} style={styles.customer} onPress={() => openCustomer(item.phone)}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`طلبات ${item.name}`} onPress={() => openCustomer(item.phone)}
+            style={({ pressed }) => [styles.customer, pressed && styles.pressed]}>
             <View style={styles.avatar}><UserRound size={22} color={color.brand} /></View>
             <View style={styles.flex}>
               <Txt kind="heading" numberOfLines={2}>{item.name}</Txt>
@@ -109,4 +110,6 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   avatar: { width: touch, height: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
   customer: { ...rtlRow, minHeight: touch + 15, gap: space.md, padding: space.md, backgroundColor: color.surface,
     borderWidth: 1, borderColor: color.line, borderRadius: corners.lg, marginBottom: space.sm },
+  // The same touch dim as the order cards, so a customer row answers the finger before her orders open.
+  pressed: { opacity: 0.74 },
 }));

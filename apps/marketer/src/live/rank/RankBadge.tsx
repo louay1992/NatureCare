@@ -461,7 +461,10 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     return <View ref={root} collapsable={false} testID={testID} style={[size === "compact" ? styles.compactRoot : styles.root, style]}>
       <Pressable disabled={!canOpen} accessibilityRole={canOpen ? "button" : "text"} accessibilityLabel={label}
         onPress={canOpen ? () => stage!.open(press) : undefined} ref={press} hitSlop={size === "compact" ? { top: 8, bottom: 8 } : undefined}
-        style={size === "compact" ? [styles.pill, { backgroundColor: colors.frameFill, borderColor: alphaLine(colors) }] : styles.largeRow}>
+        // The placeholder has no touch animation of its own, so a press that can open dims it as the badge does with
+        // reduced motion. A disabled Pressable never reports pressed, so while loading it stays still.
+        style={({ pressed }) => [size === "compact" ? [styles.pill, { backgroundColor: colors.frameFill, borderColor: alphaLine(colors) }] : styles.largeRow,
+          pressed ? { opacity: 0.82 } : null]}>
         <View style={{ width: disc, height: disc, borderRadius: disc / 2, backgroundColor: colors.disc }} />
         {loading
           ? <View style={{ width: size === "compact" ? 56 : 120, height: Math.round(typeRole.size * textScale * 0.7), marginVertical: Math.round(typeRole.size * textScale * 0.25), borderRadius: radius.sm, backgroundColor: colors.disc }} />

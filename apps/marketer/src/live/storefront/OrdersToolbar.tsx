@@ -272,7 +272,8 @@ export function RecentSearches({ recent: allRecent, frequent: allFrequent, pick,
       {!!recent.length && <>
         <View style={styles.recentHead}>
           <Txt kind="caption" tone="soft" style={styles.bold}>عمليات بحث أخيرة</Txt>
-          <Pressable accessibilityRole="button" accessibilityLabel="مسح عمليات البحث الأخيرة" onPress={clear} hitSlop={12}>
+          <Pressable accessibilityRole="button" accessibilityLabel="مسح عمليات البحث الأخيرة" onPress={clear} hitSlop={12}
+            style={({ pressed }) => pressed && styles.pressed}>
             <Txt kind="caption" tone="brand" style={styles.bold}>مسح</Txt>
           </Pressable>
         </View>

@@ -646,7 +646,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     title={form.headline || form.title} body={form.body} post={form.post} />;
   const summary = <Card style={styles.group}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: summaryOpen }} testID="ads-summary-toggle" onPress={() => setSummaryOpen((open) => !open)}
-      style={styles.summaryHead}>
+      style={({ pressed }) => [styles.summaryHead, pressed && styles.pressed]}>
       <Txt kind="heading">ملخص الطلب</Txt>
       <Txt kind="small" tone="brand">{summaryOpen ? "إخفاء" : "عرض وتعديل"}</Txt>
     </Pressable>
@@ -1037,6 +1037,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   statusRow: { ...rtlRow, gap: space.sm, minHeight: 32 },
   summaryHead: { ...rtlRow, justifyContent: "space-between", minHeight: 44 },
+  pressed: { opacity: 0.74 },
   summaryRow: { ...rtlRow, gap: space.sm, alignItems: "flex-start" },
   capLine: { gap: 2 },
   stale: { opacity: 0.6 },

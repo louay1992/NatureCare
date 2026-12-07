@@ -426,7 +426,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
               style={[{ flex: 1, minWidth: 0, paddingVertical: 10, color: theme.ink, fontSize: px(16), fontFamily: theme.font.regular, textAlign: "right", writingDirection: "rtl" },
                 Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]} />
             {!!query && <Pressable accessibilityRole="button" accessibilityLabel="مسح البحث" onPress={() => type("")} hitSlop={10}
-              style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceAlt }}>
+              style={({ pressed }) => ({ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? theme.line : theme.surfaceAlt })}>
               <CloseGlyph color={theme.inkSoft} size={16} />
             </Pressable>}
           </View>}

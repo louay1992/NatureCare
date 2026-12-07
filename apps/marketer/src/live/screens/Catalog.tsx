@@ -192,13 +192,13 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
       {!!current?.description && <Txt tone="soft" kind="small" style={styles.collectionDescription}>{current.description}</Txt>}
       <View style={styles.resultsBar}>
         <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{items.length} منتج</Txt>
-        <Pressable accessibilityRole="button" onPress={openCategories} style={styles.sortInfo}><Txt kind="small" tone="brand">التصنيفات</Txt></Pressable>
+        <Pressable accessibilityRole="button" onPress={openCategories} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]}><Txt kind="small" tone="brand">التصنيفات</Txt></Pressable>
         {(active > 0 || shown.sort !== "default") && (
-          <Pressable accessibilityRole="button" onPress={() => setChoosing(true)} style={styles.sortInfo} testID="catalogue-sort">
+          <Pressable accessibilityRole="button" onPress={() => setChoosing(true)} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]} testID="catalogue-sort">
             <Txt kind="caption" tone="brand" numberOfLines={1}>{active ? `${active} فلتر` : sorts.find((sort) => sort.key === shown.sort)?.label}</Txt>
           </Pressable>
         )}
-        {hasFilters && <Pressable accessibilityRole="button" onPress={reset} style={styles.sortInfo}><Txt kind="caption" tone="brand">مسح الفلاتر</Txt></Pressable>}
+        {hasFilters && <Pressable accessibilityRole="button" onPress={reset} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]}><Txt kind="caption" tone="brand">مسح الفلاتر</Txt></Pressable>}
       </View>
     </View>
   );
