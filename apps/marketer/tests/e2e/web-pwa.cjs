@@ -3,7 +3,7 @@
 // browser colour that follows the screen, and the install invitation on the first visit on every kind of browser.
 // Served like web.nature-care.net (every path the page, /marketer/* as files, the site's [[headers]] from netlify.toml:
 // the CSP for "/*" and the /marketer caching and Service-Worker-Allowed headers), against a fake NatureCare server:
-// nothing reaches the real backend.
+// nothing reaches the real backend (the browser's proxy refuses every host but this machine, see run()).
 //
 //   node tests/e2e/web-pwa.cjs <dist/marketer> <screenshots dir> <the site's netlify.toml>
 //   DEVICE=android (default, Chromium 412 px) | DEVICE=iphone (WebKit: iPhone 375/390/430, iOS 26, iPad, the home-screen
@@ -123,7 +123,10 @@ const UA = {
 
 async function run() {
   const base = "http://localhost:" + server.address().port;
-  const browser = await playwright[engine].launch();
+  // Nothing may reach the real backend. Once the worker controls the page, WebKit sends the page's requests through it
+  // and neither page.route nor context.route sees them, so every browser runs behind a proxy that refuses all but this
+  // machine: a request the fake server below does not answer fails instead of reaching production.
+  const browser = await playwright[engine].launch({ proxy: { server: "http://127.0.0.1:9", bypass: "localhost,127.0.0.1" } });
   const problems = [];
   // pageRoutes: the fake server is routed on the page rather than the context. Context routing turns the browser's HTTP
   // cache off for the service worker too, which would hide whether the worker reuses the files the page downloaded.
