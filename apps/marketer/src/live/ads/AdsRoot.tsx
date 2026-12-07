@@ -28,11 +28,14 @@ import {
 } from "./model";
 import { AdsHero, StatusBadge } from "./Presentation";
 import { AdButton, AdOutcome, AdScene, AdScroll, AdWait, type AdDirection } from "./Motion";
-import { arrivalOffset, recordPlace, restoreStep, type ListPlaces } from "./listPlace";
+import { arrivalOffset, recordPlace, restoreStep, wizardOrigin, wizardReturn, type ListPlaces, type ListRoute } from "./listPlace";
 
+/** How long a list has to lay out after a route change before an unfinished restore is clamped and ended (listPlace.ts). */
+const RESTORE_SETTLE_MS = 500;
 type MainTab = "home" | "pages" | "campaigns";
 type Tab = MainTab | "results" | "statement" | "help";
-type Route = { tab: Tab } | { id: string; from: Tab } | { compose: string | null; key: string };
+/** The wizard keeps where it was opened from (a tab, or a campaign's details), so closing it returns her there. */
+type Route = ListRoute<Tab> | { compose: string | null; key: string; from: ListRoute<Tab> };
 type Filter = "all" | "drafts" | "action" | "active" | "closed";
 type Channel = "all" | "facebook" | "instagram";
 type Period = "all" | "week" | "month";
@@ -139,13 +142,25 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   const here = useRef<Tab | null>("tab" in route ? route.tab : null);
   const restoreTo = useRef<number | null>(null);
   const size = useRef({ content: 0, viewport: 0 });
-  const applyPlace = useCallback(() => {
-    if (restoreTo.current === null || !listScroll.current) return;
-    const step = restoreStep(restoreTo.current, size.current.content, size.current.viewport);
+  // A restore lasts only while the list lays out after the route change. Left pending, an unreachable place (the card
+  // she archived from its details was the last one) would ignore every scroll she made and pull the list back on the
+  // next filter or search; and her own scroll cannot always end it (react-native-web never emits onScrollBeginDrag,
+  // and a wheel, keyboard or programmatic scroll is no drag). The settle timer makes the last, clamped attempt.
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const endRestore = useCallback(() => { clearTimeout(settle.current); restoreTo.current = null; }, []);
+  const applyPlace = useCallback((settled = false) => {
+    const target = restoreTo.current;
+    const list = listScroll.current;
+    if (target === null || !list && !settled) return;
+    const step = restoreStep(target, size.current.content, size.current.viewport, settled);
     // A return, not motion: no animation (reduced motion needs nothing more); the AdScene arrival still plays.
-    listScroll.current.scrollTo({ y: step.y, animated: false });
-    if (step.done) restoreTo.current = null;
-  }, []);
+    list?.scrollTo({ y: step.y, animated: false });
+    // A clamped landing is her place now: the next Back from a card she opens without scrolling returns here, not to
+    // the place the list can no longer reach.
+    if (settled && list) places.current = recordPlace(places.current, here.current, step.y, false);
+    if (step.done) endRestore();
+  }, [endRestore]);
+  useEffect(() => () => clearTimeout(settle.current), []);
   /** Every route change carries its movement: the AdScene plays it, and it decides whether the list's place returns.
    * `arrival` differs only for Back from a peer tab to home, which settles in place but still returns her place. */
   const move = useCallback((next: Route, movement: AdDirection, arrival: AdDirection = movement) => {
@@ -153,10 +168,23 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     // Set before the commit: the clamped offsets the shared ScrollView reports once a campaign replaces the list must
     // not be recorded as the list's place.
     here.current = "tab" in next ? next.tab : null;
+    clearTimeout(settle.current);
     restoreTo.current = arrivalOffset(places.current, next, arrival);
     setDirection(movement);
     setRoute(next);
   }, []);
+  // A draft she deleted from inside the wizard: its details are no place to return to.
+  const deleted = useRef<string | null>(null);
+  /** Every way out of the wizard (its first step's Back, «العودة لإعلاناتي», a deleted draft) returns to where it was
+   * opened from, with the arrival that brings back that list's place: home's resume card returns to home, «أنشئي
+   * إعلاناً» in «حملاتي» to «حملاتي», «تعديل» to the campaign's details (and their Back to the tab they came from). */
+  const closeWizard = useCallback(() => {
+    if (guard.current || !("compose" in route)) return;
+    setError("");
+    setConnectResult(undefined);
+    setSelectIdentity(undefined);
+    move(wizardReturn(route.from, (id) => id === deleted.current || !campaigns.some((campaign) => campaign.id === id)), "back");
+  }, [route, campaigns, move]);
   // A new ad whose save never reached the server waits on the phone (localDrafts.ts): home offers it back, as it offers
   // the last server draft. Read on every arrival at home, which includes closing the wizard (the chain in localDrafts
   // orders this read after the copy the closing wizard writes).
@@ -176,7 +204,11 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
       const record = view && "record" in view ? view.record : undefined;
       if (!current || !view || !record) return;
       setConnectView(view);
-      move(record.origin.kind === "compose" ? { compose: record.origin.draftId, key: record.origin.key } : { tab: record.origin.tab }, "peer");
+      // The wallet lock unmounted «إعلاناتي» with the route in it, so where the wizard was opened from is not known: a saved
+      // draft lives in «حملاتي», a new one began at home.
+      move(record.origin.kind === "compose"
+        ? { compose: record.origin.draftId, key: record.origin.key, from: { tab: record.origin.draftId ? "campaigns" : "home" } }
+        : { tab: record.origin.tab }, "peer");
       setPageSheet({ kind: "connect", platform: record.platform, origin: record.origin, focusKey: record.focusKey });
       void metaAvailability().then((value) => { if (current) setAvailability(value); });
     });
@@ -189,18 +221,26 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
       if (pageSheet) { closeFromBack(); return true; }
       if (composing && wizardBack.current?.()) return true;
       if (viaNotice.current && !composing) return false;
-      if (composing || detail) { move({ tab: returnTab }, "back"); setError(""); return true; }
+      if (composing) { closeWizard(); return true; }
+      if (detail) { move({ tab: returnTab }, "back"); setError(""); return true; }
       if (tab && tab !== "home") { move({ tab: "home" }, mainTab ? "peer" : "back", "back"); setError(""); return true; }
       return false;
     });
     return () => registerBack(null);
-  }, [registerBack, tab, mainTab, detail, composing, returnTab, pageSheet, move]);
+  }, [registerBack, tab, mainTab, detail, composing, returnTab, pageSheet, move, closeWizard]);
   // The list's ScrollView is gone while the wizard (or a loading or unavailable screen) shows: its measures are stale,
   // and a fresh one must be measured again before a restore can count as done.
   const listShown = !!workspace && (enabled || campaigns.length > 0) && !composing;
   useLayoutEffect(() => { if (!listShown) size.current = { content: 0, viewport: 0 }; }, [listShown]);
-  // Each route lands at its offset; onContentSizeChange and onLayout retry until the content is tall enough.
-  useLayoutEffect(() => { applyPlace(); }, [route, listShown, applyPlace]);
+  // Each route lands at its offset; onContentSizeChange and onLayout retry until the content is tall enough, and the
+  // settle timer ends whatever is still pending once the list has had time to lay out (the timer starts only once the
+  // list is on screen: a Back from the wizard waits for the remounted list, a load for the workspace).
+  useLayoutEffect(() => {
+    applyPlace();
+    if (restoreTo.current === null || !listShown) return;
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => applyPlace(true), RESTORE_SETTLE_MS);
+  }, [route, listShown, applyPlace]);
 
   async function act(action: AdAction, id: string | null, payload: Record<string, unknown> = {}, success?: string) {
     if (guard.current) return undefined;
@@ -270,6 +310,8 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   }
   async function deleteDraft(id: string) {
     if (!await act("cancel", id)) return false;
+    // Closing follows at once, before the workspace without the draft has rendered: closeWizard reads this instead.
+    deleted.current = id;
     await act("archive", id, {}, "حُذفت المسودة");
     return true;
   }
@@ -291,7 +333,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     setError("");
     setConnectResult(undefined);
     setSelectIdentity(undefined);
-    move({ compose: id, key: id ?? randomUUID() }, "forward");
+    move({ compose: id, key: id ?? randomUUID(), from: wizardOrigin(route) }, "forward");
   }
   function create() {
     if (identities.length) compose(null);
@@ -428,7 +470,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
       <AdsWizard owner={owner} campaign={draft} pages={pages} catalog={catalog} settings={workspace.settings} wallet={workspace.wallet}
         busy={busy} operation={operation} error={error} hidden={hidden} onSave={saveWizard} onDelete={deleteDraft}
         onConnect={openConnect} select={selectIdentity && "key" in route && selectIdentity.key === route.key ? selectIdentity.pageId : undefined}
-        onSelected={() => setSelectIdentity(undefined)} onClose={() => go(draft ? "campaigns" : "home", "back")} registerBack={registerWizardBack} />
+        onSelected={() => setSelectIdentity(undefined)} onClose={closeWizard} registerBack={registerWizardBack} />
     </AdScene>
     {pageOverlay}
   </>;
@@ -440,8 +482,10 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     onLayout={(e) => { size.current.viewport = e.nativeEvent.layout.height; applyPlace(); }}
     onContentSizeChange={(_w, h) => { size.current.content = h; applyPlace(); }}
     onScroll={(e) => { places.current = recordPlace(places.current, here.current, e.nativeEvent.contentOffset.y, restoreTo.current !== null); }}
-    // Her finger always wins over an unfinished restore (a refresh may have shortened the list).
-    onScrollBeginDrag={() => { restoreTo.current = null; }}
+    // Her finger always wins over an unfinished restore: a touch on native and on a touch screen on the web (where
+    // onScrollBeginDrag never comes), a drag on native. A wheel or keyboard scroll waits at most for the settle timer.
+    onTouchStart={endRestore}
+    onScrollBeginDrag={endRestore}
     refreshControl={<RefreshControl refreshing={refreshing} tintColor={color.brand} onRefresh={() => { if (!guard.current) void refresh(); }} />}>
     {mainTab && <PlusTabs label="أقسام إعلاناتي" items={tabs} value={mainTab} onChange={go} disabled={busy} />}
     {adsRootBanner}

@@ -31,17 +31,48 @@ export function arrivalOffset(places: ListPlaces, next: { tab: string } | { id: 
 }
 
 /**
+ * How far past the reachable bottom a place may sit and still count as reached. Android reports the offset as float32
+ * DIPs converted from pixels while the content and viewport arrive as layout floats, so the place she left at the very
+ * bottom can come back a hair beyond content - viewport; an exact comparison would never let that restore finish.
+ */
+const REACH_SLACK = 1;
+
+/**
  * One attempt at a restore. Right after the route changes the list may not be laid out yet (the details' height is
  * still the one measured, or the remounted list has no content yet), so scrolling to the target would be clamped short.
  * Scroll as far as can be reached now and keep the restore pending until the content is tall enough; until the
  * viewport is measured the target cannot be confirmed reachable, except the top, which always is.
+ *
+ * `settled` is the last attempt, once the list has had time to lay out after the route change: the place may never be
+ * reachable again (she archived or cancelled the last card from its details, a refresh shortened the list, or the list
+ * is now shorter than the screen), and a restore left pending would ignore every scroll she makes and pull the list
+ * back to the stale place on the next content change. So it lands as close as the list allows and ends.
  */
-export function restoreStep(target: number, contentHeight: number, viewportHeight: number): { y: number; done: boolean } {
+export function restoreStep(target: number, contentHeight: number, viewportHeight: number, settled = false): { y: number; done: boolean } {
   const goal = measure(target);
   if (goal === 0) return { y: 0, done: true };
   const viewport = measure(viewportHeight);
   const reachable = Math.max(0, measure(contentHeight) - viewport);
-  return { y: Math.min(goal, reachable), done: viewport > 0 && goal <= reachable };
+  return { y: Math.min(goal, reachable), done: settled || viewport > 0 && goal <= reachable + REACH_SLACK };
+}
+
+/** Where a list route stands: a tab, or a campaign's details opened from a tab. */
+export type ListRoute<T extends string = string> = { tab: T } | { id: string; from: T };
+
+/**
+ * Where the wizard is opened from, so closing it returns there (home's resume card, «حملاتي», or the details she pressed
+ * «تعديل» or «إرسال» in), with the arrival "back" that brings back that list's place. Never the wizard itself.
+ */
+export function wizardOrigin<T extends string>(current: ListRoute<T> | { compose: unknown; key: string; from: ListRoute<T> }): ListRoute<T> {
+  return "compose" in current ? current.from : current;
+}
+
+/**
+ * Where closing the wizard lands: its origin, unless that origin is a campaign's details and the campaign is gone (she
+ * deleted the draft from inside the wizard): then the tab those details were opened from.
+ */
+export function wizardReturn<T extends string>(from: ListRoute<T>, gone: (id: string) => boolean): ListRoute<T> {
+  return "id" in from && gone(from.id) ? { tab: from.from } : from;
 }
 
 /**
