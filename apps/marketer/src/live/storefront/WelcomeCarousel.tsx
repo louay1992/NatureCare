@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, AppState, Linking, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { swipeSurface } from "@naturecare/ui";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { ArrowLeft, ArrowUpLeft, ChevronLeft, ChevronRight, Leaf, Pause, Play, type LucideIcon } from "lucide-react-native";
@@ -185,7 +186,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
     <View style={[styles.hero, styles.fullCard]}>
       {/* One gradient behind the slide and its controls, so the controls do not read as a separate dark band. */}
       <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Animated.View key={slide.id} entering={transition.duration(310).reduceMotion(ReduceMotion.System)} {...swipe.panHandlers}>
+      <Animated.View key={slide.id} entering={transition.duration(310).reduceMotion(ReduceMotion.System)} style={swipeSurface} {...swipe.panHandlers}>
         <Animated.View style={dragStyle}>
         {slide.personal ? renderPersonal(slide.personal,trackingNavigation) : <Pressable
           accessible={!!slide.action}

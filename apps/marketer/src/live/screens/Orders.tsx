@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
-import { AccessibilityInfo, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
 import Animated, { Easing, FadeIn, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
@@ -32,7 +32,7 @@ import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, ret
 import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches, RefreshNote, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
 import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, rememberSearch, toolbarScroll, topArea, type OrderPreset, type ToolbarScroll } from "../storefront/orderToolbar";
 import { vault } from "../vault";
-import { DuplicateMark, duplicateNumbers, duplicateSpoken, isTrustedCustomer, TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
+import { DuplicateMark, duplicateNumbers, duplicateSpoken, isTrustedCustomer, RefreshControl, TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
 
 const groups = [
   { key: "all", title: "الكل", matches: () => true },
@@ -218,9 +218,10 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
     blurTimer.current = setTimeout(() => setSearching(false), 160);
   }
   // iOS lays the keyboard over the window (Android resizes it, so the frame already shrinks): the panel ends above it.
+  // So does Safari on iPhone; on the web the bridged Keyboard reports only the part it covers (0 on Android's browser).
   const [keyboard, setKeyboard] = useState(0);
   useEffect(() => {
-    if (Platform.OS !== "ios") return;
+    if (Platform.OS !== "ios" && Platform.OS !== "web") return;
     const shown = Keyboard.addListener("keyboardWillShow", (event) => setKeyboard(event.endCoordinates.height));
     const hidden = Keyboard.addListener("keyboardWillHide", () => setKeyboard(0));
     return () => { shown.remove(); hidden.remove(); };

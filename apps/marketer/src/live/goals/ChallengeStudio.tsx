@@ -3,9 +3,9 @@
 // follows who joined and what each added, and takes back a challenge nobody joined. Money moves only on the server:
 // every figure here is what it answered (motion map rows 10, 11, 13, 14, 16, 18 and 20).
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { CircleCheck, Flag, Info, Trophy, UsersRound } from "lucide-react-native";
-import { MeaningBadge, PartsBar, SkeletonBlock, StatePanel, useToast, type Meaning } from "@naturecare/ui";
+import { MeaningBadge, PartsBar, RefreshControl, SkeletonBlock, StatePanel, useToast, type Meaning } from "@naturecare/ui";
 import { Banner, Button, Card, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
 import { formatMoney } from "../../design/format";

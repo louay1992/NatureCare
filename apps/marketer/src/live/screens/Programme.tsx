@@ -15,9 +15,9 @@
 //   charged twice); vouchers, favourites and the next reward go through the existing contracts; preferences are saved
 //   atomically (ClubSettings); money is masked when amounts are hidden or the wallet is locked.
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import { ScrollView, StyleSheet, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { CloudOff, Gift, Megaphone, Star, Target, TrendingUp } from "lucide-react-native";
-import { PORTAL_MOTION, StatePanel, useToast } from "@naturecare/ui";
+import { PORTAL_MOTION, RefreshControl, StatePanel, useToast } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
 import Animated, { FadeInUp, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";

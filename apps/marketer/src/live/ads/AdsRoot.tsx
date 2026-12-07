@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { RefreshControl, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { ChartNoAxesColumn, CircleHelp, FileText, House, Link2, Megaphone, Wallet } from "lucide-react-native";
-import { Segmented, useToast } from "@naturecare/ui";
+import { RefreshControl, Segmented, useToast } from "@naturecare/ui";
 import { Banner, Button, Card, Empty, Field, Row, Skeleton, Txt } from "../../design/kit";
 import { formatDate } from "../../design/format";
 import { usePalette } from "../../design/Theme";

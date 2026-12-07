@@ -15,6 +15,10 @@ import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
 import { fold } from "../storefront/catalogue";
 import { rtlRow } from "../storefront/controls";
 import { BrandIcon, useIconStyle } from "../../design/icons";
+import { snapItem } from "@naturecare/ui";
+
+// The web: each card of the rail lands on the rail's edge, as snapToInterval does on the phones (RtlRail).
+const railSnap = snapItem("end");
 
 function CategoryPhoto({ image, fallback, label, style }: { image?: string; fallback?: string; label: string; style?: StyleProp<ViewStyle> }) {
   const color = usePalette();
@@ -61,7 +65,7 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
   const items = visible.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.name}، ${item.count} منتجات`}
     onPress={() => browse(item.id)}
     style={({ pressed }) => [
-      styles.tile, layout === "list" ? styles.listTile : layout === "rail" ? { width: railWidth } : single ? styles.wide : styles.grid,
+      styles.tile, layout === "list" ? styles.listTile : layout === "rail" ? [{ width: railWidth }, railSnap] : single ? styles.wide : styles.grid,
       pressed && styles.pressed,
     ]}>
     {({ pressed }) => <>

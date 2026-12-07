@@ -26,6 +26,11 @@ import type { OrderTracking } from "../storefront/orderTracking";
 import type { PriceDisplay } from "../storefront/pricing";
 import { RtlRail } from "../storefront/RtlRail";
 import { BrandIcon } from "../../design/icons";
+import { snapItem, snapRail } from "@naturecare/ui";
+
+// A right-to-left rail: its first card sits at the start edge, behind the content's gutter.
+const railSnap = snapRail(space.lg);
+const cardSnap = snapItem("start");
 
 function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   const color = usePalette();
@@ -187,13 +192,14 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
             <HomeLink label="عرض الكل" onPress={() => browse("")} />
           </View>
           <View style={styles.productRailWrap} onLayout={({ nativeEvent }) => setRailSize((size) => ({ ...size, width: nativeEvent.layout.width }))}>
-          <ScrollView horizontal style={styles.rtlScroll} onContentSizeChange={(content) => setRailSize((size) => ({ ...size, content }))}
+          {/* The web lands each card on the rail's right edge too (CSS scroll snap; snapToInterval is the phones'). */}
+          <ScrollView horizontal style={[styles.rtlScroll, railSnap]} onContentSizeChange={(content) => setRailSize((size) => ({ ...size, content }))}
             onScroll={({ nativeEvent }) => setRailOffset(Math.abs(nativeEvent.contentOffset.x))} scrollEventThrottle={32} contentContainerStyle={styles.productRail} showsHorizontalScrollIndicator={false} snapToInterval={productWidth + space.sm} decelerationRate="fast" disableIntervalMomentum>
             {catalog.products.slice(0, 8).map((product) => {
               const uri = coverOf(product);
               return (
                 <Pressable key={product.id} accessibilityRole="button" accessibilityLabel={product.name} onPress={() => openProduct(product)}
-                  style={({ pressed }) => [styles.railProduct, { width: productWidth }, pressed && styles.pressed]}>
+                  style={({ pressed }) => [styles.railProduct, { width: productWidth }, cardSnap, pressed && styles.pressed]}>
                   <View style={styles.railImage}>
                     {uri ? (
                       <Image source={uri} contentFit="cover" cachePolicy="memory-disk" transition={140} style={StyleSheet.absoluteFill} />

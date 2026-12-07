@@ -5,6 +5,7 @@
 // an adjustable control with increment and decrement steps.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, PanResponder, View, type GestureResponderEvent } from "react-native";
+import { dragSurface } from "./webTouch";
 import type { HapticHandler } from "./haptics";
 import { T, rtlRow } from "./internal";
 import { duration, ease, native } from "./motion";
@@ -83,7 +84,7 @@ export function RangeSlider({ value, min, max, step = 1, onChange, label, format
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={(event) => { if (!disabled) adjust(event.nativeEvent.actionName === "increment" ? 1 : -1); }}
         onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}
-        style={{ height: 44, justifyContent: "center" }} {...responder.panHandlers}>
+        style={[{ height: 44, justifyContent: "center" }, dragSurface]} {...responder.panHandlers}>
         <View pointerEvents="none" style={{ height: 6, marginHorizontal: THUMB / 2, borderRadius: 3, backgroundColor: theme.line }} />
         <View pointerEvents="none" style={{ position: "absolute", right: THUMB / 2, width: Math.max(filled - THUMB / 2, 0), height: 6, borderRadius: 3,
           backgroundColor: theme.brandFill ?? theme.brand }} />

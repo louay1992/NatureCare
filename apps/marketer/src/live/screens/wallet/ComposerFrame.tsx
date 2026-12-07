@@ -5,13 +5,13 @@ import Animated, { Easing, FadeInLeft, FadeInRight, FadeOut, ReduceMotion, inter
 import { scheduleOnRN } from "react-native-worklets";
 import { LinearGradient } from "expo-linear-gradient";
 import { Check, ChevronDown, X } from "lucide-react-native";
-import { PumpCounter, withAlpha } from "@naturecare/ui";
+import { PumpCounter, coarsePointer, withAlpha } from "@naturecare/ui";
 import { Txt } from "../../../design/kit";
 import { formatMoney } from "../../../design/format";
 import { font, radius, space, touch } from "../../../design/tokens";
 import { themedStyles, usePalette, useTextScale } from "../../../design/Theme";
 import { rtlRow } from "../../storefront/controls";
-import { SIMULATED_KEYBOARD_EVENT, focusScrollTarget, keepVisibleTarget, keyboardOverlap, stepCaption, type ComposerStripModel } from "./composerKeyboard";
+import { SIMULATED_KEYBOARD_EVENT, focusScrollTarget, keepVisibleTarget, keyboardOverlap, stepCaption, stripFits, type ComposerStripModel } from "./composerKeyboard";
 
 // The balance card turns over and grows into the pickup composer: the front (the card as it was) rotates away to 90°,
 // the composer arrives from 90° while scaling from the card's frame to the full screen. Closing plays it backwards and
@@ -164,7 +164,7 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
     clearTimeout(placeTimer.current);
     placeTimer.current = setTimeout(() => {
       if (after === "focus") {
-        if (!compactRef.current) return; // nothing to make room for (the web, or a closed keyboard)
+        if (!compactRef.current) return; // nothing to make room for (a closed keyboard, or a computer's keyboard)
         // Read the focus now: react-native-web records the focused input only after its onFocus has run.
         const input = focusedInput();
         if (input) target.current = { node: input, align: "field" };
@@ -211,11 +211,13 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
     }, HIDE_SETTLE_MS);
   }, [place]);
 
-  // A field asks for room as soon as it is focused: compact mode starts with the keyboard rather than after it.
+  // A field asks for room as soon as it is focused: compact mode starts with the keyboard rather than after it. In the
+  // browser only on a touch screen, where the on-screen keyboard follows (the bridged Keyboard events, webKeyboard.ts,
+  // then confirm it); a computer's keyboard never comes up, so its composer keeps its hero.
   const reveal = useCallback(() => {
     const input = focusedInput();
     if (input) target.current = { node: input, align: "field" };
-    if (Platform.OS !== "web" && !open.current) {
+    if ((Platform.OS !== "web" || coarsePointer()) && !open.current) {
       clearTimeout(hideTimer.current);
       setExpecting(true);
       clearTimeout(graceTimer.current);
@@ -262,6 +264,7 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
   // 0 expanded → 1 compact. One value drives the hero, the rail, the strip and the folded rail, so reversing midway
   // (the keyboard closed while still opening) carries on from where it is.
   const fold = useSharedValue(0);
+  const [footerHeight, setFooterHeight] = useState(0);
   useEffect(() => {
     fold.set(withTiming(compact ? 1 : 0, { duration: compact ? FOLD_MS : UNFOLD_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
   }, [compact, fold]);
@@ -272,6 +275,19 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
     away.set(withTiming(heroAway ? 1 : 0, { duration: heroAway ? HERO_AWAY_MS : HERO_BACK_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
   }, [heroAway, away]);
   const heroShown = useDerivedValue(() => (1 - fold.get()) * (1 - away.get()));
+  // A very short screen while typing (320 × 568 with its keyboard up): the strip folds away too when the room left
+  // between the title bar and the footer would be thinner than the focused field and its label (stripFits).
+  const [barHeight, setBarHeight] = useState(0);
+  const [stripHeight, setStripHeight] = useState(0);
+  const tight = compact && !!strip && !stripFits({
+    body: size.h - keyboard.inset, bar: barHeight, strip: stripHeight, footer: footerHeight - (docked ? dockCost : 0),
+    field: Math.round(21 * textScale) + space.xs + 10 + Math.round(64 * textScale),
+  });
+  const squeezed = useSharedValue(0);
+  useEffect(() => {
+    squeezed.set(withTiming(tight ? 1 : 0, { duration: tight ? FOLD_MS : UNFOLD_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+  }, [tight, squeezed]);
+  const stripShown = useDerivedValue(() => fold.get() * (1 - squeezed.get()));
   const railShown = useDerivedValue(() => 1 - fold.get());
   const mode = React.useMemo(() => ({ compact, expanded: railShown }), [compact, railShown]);
 
@@ -279,7 +295,6 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
   // background under it, and room at the foot of the content so its last line is never hidden. The surface of the
   // other steps' footer fades away and back rather than popping. While typing it stays a plain footer on the keyboard.
   const floating = floatFooter && !compact;
-  const [footerHeight, setFooterHeight] = useState(0);
   useEffect(() => { covered.current = floating ? footerHeight : 0; }, [floating, footerHeight]);
   const surface = useSharedValue(floating ? 0 : 1);
   useEffect(() => {
@@ -340,7 +355,8 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
           {/* Only the title bar (with close) and the footer stay fixed. The counter, the amounts and the steps scroll with
               the fields, so on a short screen or with large text the fields never get squeezed out. While typing they
               fold into the strip and the thin rail below the title bar. */}
-          <LinearGradient colors={[color.heroFrom, color.heroFrom]} style={styles.bar}>
+          <LinearGradient colors={[color.heroFrom, color.heroFrom]} style={styles.bar}
+            onLayout={(event) => { const height = Math.round(event.nativeEvent.layout.height); setBarHeight((current) => (current === height ? current : height)); }}>
             <View style={styles.titleRow}>
               <View accessible accessibilityRole="header" accessibilityLabel={compact && steps.length > 1 ? `${title}، ${stepCaption(step, steps)}` : title} style={styles.flex}>
                 <Animated.View style={titleFace}><Txt kind="heading" tone="onHero" numberOfLines={1}>{title}</Txt></Animated.View>
@@ -358,8 +374,10 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
               </Pressable>
             </View>
           </LinearGradient>
-          {!!strip && <Fold shown={fold} open={compact} testID="composer-strip">
-            <ComposerStrip strip={strip} labels={steps} current={step} still={!compact} />
+          {!!strip && <Fold shown={stripShown} open={compact && !tight} testID="composer-strip">
+            <View onLayout={(event) => { const height = Math.round(event.nativeEvent.layout.height); setStripHeight((current) => (current === height ? current : height)); }}>
+              <ComposerStrip strip={strip} labels={steps} current={step} still={!compact || tight} />
+            </View>
           </Fold>}
           <KeyboardFocus.Provider value={reveal}>
           <ComposerMode.Provider value={mode}>

@@ -1,0 +1,157 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { KEYBOARD_MIN, createWebKeyboard, installKeyboardBridge, isEditable, readKeyboard, revealOffset, type KeyboardWindow }
+  from "../../../packages/naturecare-ui/src/keyboard.ts";
+
+const phone = { width: 390, height: 844, viewportHeight: 844, viewportTop: 0, scale: 1, editing: true };
+
+test("iPhone: the layout keeps its height and the visual viewport shrinks, so the keyboard covers the difference", () => {
+  const state = readKeyboard({ ...phone, viewportHeight: 508 }, 844);
+  assert.deepEqual(state, { open: true, inset: 336, height: 336, top: 508 });
+  // Safari panned the page up by 120 px: the keyboard starts at the visual viewport's foot, in layout coordinates.
+  assert.deepEqual(readKeyboard({ ...phone, viewportHeight: 508, viewportTop: 120 }, 844), { open: true, inset: 216, height: 216, top: 628 });
+});
+
+test("Android with resizes-content: the layout itself shrinks, so the keyboard covers nothing but is still open", () => {
+  assert.deepEqual(readKeyboard({ ...phone, height: 520, viewportHeight: 520 }, 844), { open: true, inset: 0, height: 324, top: 520 });
+});
+
+test("the browser's own bars, a focus without a keyboard (a hardware keyboard) and pinch zoom are not the keyboard", () => {
+  assert.equal(readKeyboard({ ...phone, viewportHeight: 844 - 56 }, 844).open, false);
+  assert.equal(readKeyboard({ ...phone, viewportHeight: 844 - KEYBOARD_MIN + 1 }, 844).open, false);
+  assert.equal(readKeyboard({ ...phone, viewportHeight: 508, editing: false }, 844).open, false);
+  assert.equal(readKeyboard({ ...phone, viewportHeight: 422, scale: 2 }, 844).open, false);
+  assert.deepEqual(readKeyboard({ ...phone, editing: false }, 844), { open: false, inset: 0, height: 0, top: 844 });
+});
+
+test("only text fields raise the keyboard", () => {
+  assert.equal(isEditable({ tagName: "INPUT", type: "text" }), true);
+  assert.equal(isEditable({ tagName: "input", type: "tel" }), true);
+  assert.equal(isEditable({ tagName: "TEXTAREA" }), true);
+  assert.equal(isEditable({ tagName: "DIV", isContentEditable: true }), true);
+  for (const type of ["checkbox", "radio", "range", "submit", "button", "file"]) assert.equal(isEditable({ tagName: "INPUT", type }), false, type);
+  assert.equal(isEditable({ tagName: "INPUT", type: "text", readOnly: true }), false);
+  assert.equal(isEditable({ tagName: "DIV" }), false);
+  assert.equal(isEditable(null), false);
+});
+
+test("reveal: the field and the action under it when both fit above the keyboard, else the field alone", () => {
+  const view = { viewTop: 0, viewBottom: 500, margin: 12 };
+  // The field is visible but its button is under the keyboard: scroll the button into view.
+  assert.equal(revealOffset({ ...view, top: 300, bottom: 360, actionBottom: 560 }), 72);
+  // Field and button too tall together: only the field is brought in (here it is already in view).
+  assert.equal(revealOffset({ ...view, top: 100, bottom: 160, actionBottom: 700 }), 0);
+  // The field itself is under the keyboard.
+  assert.equal(revealOffset({ ...view, top: 600, bottom: 660 }), 172);
+  // Never so far that the field's top leaves the view.
+  assert.equal(revealOffset({ ...view, top: 40, bottom: 520 }), 28);
+  // Above the view: back down to it.
+  assert.equal(revealOffset({ ...view, top: -80, bottom: -20 }), -92);
+  assert.equal(revealOffset({ ...view, top: 200, bottom: 260 }), 0);
+});
+
+class Target {
+  listeners = new Map<string, Set<(event: never) => void>>();
+  addEventListener(type: string, listener: (event: never) => void) { (this.listeners.get(type) ?? this.listeners.set(type, new Set()).get(type)!).add(listener); }
+  removeEventListener(type: string, listener: (event: never) => void) { this.listeners.get(type)?.delete(listener); }
+  fire(type: string) { for (const listener of this.listeners.get(type) ?? []) listener(undefined as never); }
+}
+function fakeWindow() {
+  const frames: (() => void)[] = [];
+  const viewport = Object.assign(new Target(), { height: 844, offsetTop: 0, scale: 1 });
+  const document = Object.assign(new Target(), { activeElement: { tagName: "BODY" } as unknown });
+  const scrolls: [number, number][] = [];
+  const win = Object.assign(new Target(), {
+    innerWidth: 390, innerHeight: 844, scrollY: 0, visualViewport: viewport, document,
+    requestAnimationFrame: (run: () => void) => { frames.push(run); return frames.length; },
+    scrollTo: (x: number, y: number) => { scrolls.push([x, y]); win.scrollY = y; viewport.offsetTop = 0; },
+  });
+  const flush = () => { while (frames.length) frames.shift()!(); };
+  return { win, viewport, document, flush, scrolls };
+}
+
+test("the source follows focus and the viewport, coalesced to one reading a frame, and puts Safari's pan back", () => {
+  const { win, viewport, document, flush, scrolls } = fakeWindow();
+  const keyboard = createWebKeyboard(win as unknown as KeyboardWindow);
+  const seen: boolean[] = [];
+  keyboard.subscribe((state) => seen.push(state.open));
+  document.activeElement = { tagName: "INPUT", type: "text" };
+  document.fire("focusin");
+  flush();
+  assert.deepEqual(seen, []);
+  viewport.height = 508; viewport.offsetTop = 140; win.scrollY = 140;
+  viewport.fire("resize"); viewport.fire("scroll");
+  flush();
+  assert.deepEqual(seen, [true]);
+  assert.deepEqual(scrolls, [[0, 0]]);
+  viewport.fire("scroll");
+  flush();
+  // The pan put back: the keyboard now covers the whole difference (a second reading, still open).
+  assert.equal(keyboard.current().inset, 336);
+  assert.deepEqual(seen, [true, true]);
+  // Moving to the next field (nothing focused for a moment) keeps it open: one reading after both events.
+  document.activeElement = { tagName: "BODY" };
+  document.fire("focusout");
+  document.activeElement = { tagName: "TEXTAREA" };
+  document.fire("focusin");
+  flush();
+  assert.deepEqual(seen, [true, true]);
+  document.activeElement = { tagName: "BODY" };
+  document.fire("focusout");
+  viewport.height = 844; viewport.fire("resize");
+  flush();
+  assert.deepEqual(seen, [true, true, false]);
+  keyboard.dispose();
+});
+
+test("Android: a field focused, then the layout shrinks; turning the phone starts a new baseline", () => {
+  const { win, document, flush } = fakeWindow();
+  const keyboard = createWebKeyboard(win as unknown as KeyboardWindow);
+  document.activeElement = { tagName: "INPUT", type: "tel" };
+  win.innerHeight = 520; win.visualViewport.height = 520; win.fire("resize");
+  flush();
+  assert.deepEqual(keyboard.current(), { open: true, inset: 0, height: 324, top: 520 });
+  document.activeElement = { tagName: "BODY" };
+  win.innerWidth = 844; win.innerHeight = 390; win.visualViewport.height = 390; win.fire("resize");
+  flush();
+  assert.equal(keyboard.current().open, false);
+  document.activeElement = { tagName: "INPUT", type: "text" };
+  win.innerHeight = 200; win.visualViewport.height = 200; win.fire("resize");
+  flush();
+  assert.equal(keyboard.current().height, 190);
+});
+
+test("the bridge gives React Native's Keyboard its events, isVisible, metrics and a dismiss that blurs a plain field", () => {
+  const { win, viewport, document, flush } = fakeWindow();
+  const source = createWebKeyboard(win as unknown as KeyboardWindow);
+  let dismissed = 0;
+  const Keyboard: Record<string, unknown> & { addListener: unknown } = { addListener: () => ({ remove() {} }), isVisible: () => false, dismiss: () => { dismissed++; } };
+  installKeyboardBridge(Keyboard, source, win);
+  installKeyboardBridge(Keyboard, source, win); // once only
+  const events: string[] = [];
+  const add = Keyboard.addListener as (name: string, listener: (event: { endCoordinates: { screenY: number; height: number } }) => void) => { remove: () => void };
+  for (const name of ["keyboardWillShow", "keyboardDidShow", "keyboardWillHide", "keyboardDidHide", "keyboardDidChangeFrame"])
+    add(name, (event) => events.push(`${name}:${event.endCoordinates.screenY}/${event.endCoordinates.height}`));
+  const gone = add("keyboardDidShow", () => events.push("removed listener"));
+  gone.remove();
+  let blurred = 0;
+  document.activeElement = { tagName: "INPUT", type: "text", blur: () => { blurred++; } };
+  viewport.height = 500; viewport.fire("resize");
+  flush();
+  assert.deepEqual(events, ["keyboardDidChangeFrame:500/344", "keyboardWillShow:500/344", "keyboardDidShow:500/344"]);
+  assert.equal((Keyboard.isVisible as () => boolean)(), true);
+  assert.deepEqual((Keyboard.metrics as () => unknown)(), { screenX: 0, screenY: 500, width: 390, height: 344 });
+  events.length = 0;
+  viewport.height = 460; viewport.fire("resize");
+  flush();
+  assert.deepEqual(events, ["keyboardDidChangeFrame:460/384", "keyboardWillShow:460/384", "keyboardDidShow:460/384"]);
+  (Keyboard.dismiss as () => void)();
+  assert.equal(dismissed, 1);
+  assert.equal(blurred, 1);
+  events.length = 0;
+  document.activeElement = { tagName: "BODY" };
+  viewport.height = 844; viewport.fire("resize");
+  flush();
+  assert.deepEqual(events, ["keyboardDidChangeFrame:844/0", "keyboardWillHide:844/0", "keyboardDidHide:844/0"]);
+  assert.equal((Keyboard.metrics as () => unknown)(), undefined);
+});

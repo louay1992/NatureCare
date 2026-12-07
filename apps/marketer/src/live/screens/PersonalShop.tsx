@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   View,
@@ -25,6 +24,7 @@ import { formatDate, formatMoney } from "../../design/format";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
 import { Sheet } from "../storefront/controls";
+import { KeyboardRoom } from "@naturecare/ui";
 import { Photo, StatusBadge, Stepper } from "../parts";
 import { confirmOnDevice } from "../authProtection";
 import { checkoutCustomer, type Customer } from "../model";
@@ -296,7 +296,8 @@ export function PersonalShop({
   );
   const receipt = orders.find((o) => o.id === confirmation);
   return (
-    <KeyboardAvoidingView
+    <KeyboardRoom
+      reveal
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
@@ -812,6 +813,6 @@ export function PersonalShop({
           />
         </Sheet>
       )}
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
 }

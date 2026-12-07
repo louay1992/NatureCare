@@ -55,11 +55,25 @@ const HEAD = [
   '<link rel="icon" type="image/png" sizes="192x192" href="/marketer/icons/icon-192.png">',
 ].join('');
 
+// Touch as in the phone app: no browser pull-to-refresh or rubber band behind the app (its lists refresh themselves,
+// packages/naturecare-ui/src/RefreshControl.web.tsx), no «Save image» callout on a long press, and a long press on a
+// control selects nothing (a control that holds a text field is left alone: Safari would not let her type in it).
+const TOUCH_STYLE = '<style id="naturecare-touch">'
+  + 'html,body{overscroll-behavior:none}'
+  + 'img{-webkit-touch-callout:none;-webkit-user-drag:none}'
+  + '[role="button"]:not(:has(input,textarea)),[role="tab"],[role="switch"],[role="checkbox"],[role="radio"]'
+  + '{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}'
+  + 'input,textarea{-webkit-user-select:text;user-select:text}'
+  + '</style>';
+
 // Arabic and right-to-left from the first paint, the safe areas of a notched phone, and the home-screen identity.
 function finishPage(html, commit) {
   let page = html.replace(/<html lang="[^"]*">/, '<html lang="ar" dir="rtl">');
-  page = page.replace(/<meta name="viewport" content="[^"]*"\s*\/?>/, '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">');
-  page = page.replace('</head>', HEAD + '<meta name="source-commit" content="' + commit + '"></head>');
+  // interactive-widget=resizes-content: Android Chrome shrinks the layout for the on-screen keyboard (like adjustResize),
+  // so sheets and footers end above it; iPhone Safari ignores it and the app reads the visual viewport instead
+  // (packages/naturecare-ui/src/keyboard.ts). Zoom stays available: the fields are 16 px, so Safari never zooms on focus.
+  page = page.replace(/<meta name="viewport" content="[^"]*"\s*\/?>/, '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">');
+  page = page.replace('</head>', HEAD + TOUCH_STYLE + '<meta name="source-commit" content="' + commit + '"></head>');
   if (!page.includes('dir="rtl"') || !page.includes('viewport-fit=cover') || !page.includes('rel="manifest"'))
     throw Error('Unexpected marketer web page: the Expo template changed');
   return page;

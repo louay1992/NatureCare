@@ -63,6 +63,9 @@ export function Txt({
   return (
     <Text
       maxFontSizeMultiplier={1.6}
+      // Not selectable unless asked, as on the phones: on the web a long press on a card or a button otherwise selects
+      // its Arabic label and opens the browser's callout. Codes, receipts and problem details pass `selectable`.
+      selectable={false}
       {...rest}
       style={[
         {

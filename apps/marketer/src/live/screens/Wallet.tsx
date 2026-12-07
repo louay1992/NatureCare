@@ -2,10 +2,10 @@ import { damascusDay, recentDays } from "../storefront/calendar";
 import { fold } from "../storefront/catalogue";
 import { RtlRail } from "../storefront/RtlRail";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, RefreshControl, Share, StyleSheet, View } from "react-native";
+import { AppState, Platform, Pressable, Share, StyleSheet, View } from "react-native";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { BalanceCard, BalanceFace, CardPin } from "./wallet/BalanceCard";
-import { useToast } from "@naturecare/ui";
+import { RefreshControl, useToast } from "@naturecare/ui";
 import type { Rect } from "./wallet/ComposerFrame";
 import { randomUUID } from "expo-crypto";
 import { FlashList } from "@shopify/flash-list";
@@ -130,6 +130,18 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   useEffect(() => dismissHint, [dismissHint]);
   const money = (amount: number) => hidden ? "••••" : formatMoney(amount);
   const reload = () => { setLoading(true); setRetries((value) => value + 1); };
+  // The web app returning to the screen after a while (another tab, the home screen): the statement is read again, so a
+  // pickup a captain paid meanwhile is not shown in its old state. The phones keep their pull and their reopen.
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    let away = 0;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") { away = away || Date.now(); return; }
+      if (away && Date.now() - away > 20_000) { setLoading(true); setRetries((value) => value + 1); }
+      away = 0;
+    });
+    return () => subscription.remove();
+  }, []);
 
   async function cancelSelected() {
     if (!selected?.withdrawal || cancelRunning.current) return;

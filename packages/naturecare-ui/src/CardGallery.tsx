@@ -16,6 +16,7 @@
 // (`@naturecare/ui/src/CardGallery`), like SwipeConfirm, so the kit's index keeps to core Animated.
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { swipeSurface } from "./webTouch";
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useReduceMotion, useUITheme } from "./theme";
@@ -204,7 +205,7 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
   const guard = (act: () => void) => unlessJustDragged(draggedAt, act);
   return (
     <View style={{ gap: GAP }} testID={testID}>
-      <Animated.View style={[styles.stage, { marginHorizontal: -bleed, height: stageHeight }, stageIn]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} {...drag.panHandlers}>
+      <Animated.View style={[styles.stage, { marginHorizontal: -bleed, height: stageHeight }, swipeSurface, stageIn]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} {...drag.panHandlers}>
         <View pointerEvents="none" accessible={false} style={[styles.backdrop, { height: Math.round(stageHeight * 0.86), opacity: dim ? 0.5 : 1 }]}>
           <View style={StyleSheet.absoluteFill}>{backdropFallback}</View>
           {shown.map((item, k) => {

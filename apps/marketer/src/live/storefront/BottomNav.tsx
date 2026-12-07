@@ -1,5 +1,6 @@
 import React, { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { swipeSurface, useWebKeyboard } from "@naturecare/ui";
 import { ClipboardList, House, Plus, ShoppingBasket, UserRound, type LucideIcon } from "lucide-react-native";
 import Animated, { Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, type SharedValue } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
@@ -221,9 +222,12 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
     transform: animatedIcons ? [{ scale: 1 - press.get() * 0.06 + rebound.get() * 0.03 }] : [{ scale: 1 - press.get() * 0.09 }, { rotate: `${press.get() * 10}deg` }],
   }));
 
+  // In the browser, while the on-screen keyboard is up, the bar steps aside: Android's resized layout would otherwise
+  // carry it on top of the keyboard, taking the room of the field being typed in (the phones keep it under the keyboard).
+  const keyboard = useWebKeyboard();
   return (
-    <View style={styles.container}>
-      <View ref={dock} testID="bottom-navigation" style={[styles.dock, mode === "compact" && styles.compactDock]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {
+    <View style={[styles.container, keyboard.open && hiddenBar]}>
+      <View ref={dock} testID="bottom-navigation" style={[styles.dock, mode === "compact" && styles.compactDock, swipeSurface]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {
         const { width, height } = nativeEvent.layout;
         setLayout((value) => value.width === width && value.height === height ? value : { width, height });
         // «متحرّك وتفاعلي»: list icons behind the bar are not seen (the catalogue's placeholders measure against it).
@@ -274,6 +278,8 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
     </View>
   );
 }
+
+const hiddenBar = { display: "none" } as const;
 
 const useStyles = themedStyles((color) => StyleSheet.create({
   container: { alignItems: "center", paddingHorizontal: space.md, paddingBottom: space.sm },

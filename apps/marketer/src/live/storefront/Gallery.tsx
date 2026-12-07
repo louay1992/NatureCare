@@ -6,6 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { ChevronLeft, ChevronRight, ImageIcon, Maximize, Play, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react-native";
 import { ActivityIndicator, AppState, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { dragSurface, swipeSurface } from "@naturecare/ui";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReducedMotion } from "react-native-reanimated";
 import { Button, Txt } from "../../design/kit";
@@ -117,7 +118,8 @@ export function Zoomable({ url, label, flat, slide }: { url: string; label: stri
       <View style={[styles.fill, { transform: [{ translateX: view.x }, { translateY: view.y }, { scale: view.scale }] }]}>
         <Picture url={url} label={label} />
       </View>
-      <View pointerEvents="box-only" style={StyleSheet.absoluteFill} {...gestures.panHandlers} />
+      {/* On the web the pinch, the pan and the double tap belong to the image, never to the page's zoom or scroll. */}
+      <View pointerEvents="box-only" style={[StyleSheet.absoluteFill, dragSurface]} {...gestures.panHandlers} />
       {flat && <Txt kind="caption" tone="onHero" style={styles.overlayLabel}>عرض مسطّح</Txt>}
       <View style={styles.toolbar}>
         <IconButton dark icon={ZoomIn} label="تكبير الصورة" disabled={view.scale >= 4} onPress={() => update(view.scale * 1.5, view.x, view.y)} />
@@ -160,7 +162,7 @@ function Spin({ frames, label, cover }: { frames: string[]; label: string; cover
       <Image key={retry} source={uri} accessibilityLabel={label} contentFit="contain" cachePolicy="memory-disk"
         recyclingKey={uri} allowDownscaling onLoad={() => setShown(uri)} onError={() => setFailed(uri)}
         style={[StyleSheet.absoluteFill, { opacity: shown === uri ? 1 : 0 }]} />
-      <View style={StyleSheet.absoluteFill} {...drag.panHandlers} />
+      <View style={[StyleSheet.absoluteFill, dragSurface]} {...drag.panHandlers} />
       <Txt kind="caption" tone="onHero" style={styles.overlayLabel}>اسحبي لتدوير المنتج · {frame + 1}/{frames.length}</Txt>
       {shown !== uri && (
         <View style={styles.state} pointerEvents="box-none">
@@ -256,7 +258,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
 
   return (
     <View style={styles.gallery}>
-      <View ref={originRef} collapsable={false} style={[styles.stage, { height }]} {...swipe.panHandlers}>
+      <View ref={originRef} collapsable={false} style={[styles.stage, { height }, swipeSurface]} {...swipe.panHandlers}>
         {previewUrl
           ? <Picture key={previewUrl} url={previewUrl} label={entry?.alt || product.name} fallback={cover} onOpen={entry?.kind === "image" ? () => setFull(true) : undefined} />
           : <View style={styles.state}><ImageIcon size={42} strokeWidth={1.2} color={color.inkFaint} />{!entry && <Txt tone="soft" kind="small">لا توجد صور لهذا المنتج</Txt>}</View>}

@@ -1,10 +1,10 @@
 import { damascusDay } from "../storefront/calendar";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Bell, CalendarClock, ChevronDown, ChevronLeft, CircleCheck, Link2, Megaphone, PackageCheck, ReceiptText, Tag, Undo2, Wallet, X, type LucideIcon } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { FlashList, type ViewToken } from "@shopify/flash-list";
-import { Segmented } from "@naturecare/ui";
+import { RefreshControl, Segmented } from "@naturecare/ui";
 import { Banner, Button, Card, Empty, Txt } from "../../design/kit";
 import { BrandLoading } from "../../design/BrandLoading";
 import { useFeedback } from "../../design/Feedback";
