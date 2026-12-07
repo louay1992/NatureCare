@@ -1,5 +1,5 @@
 // The marketer web reports its installation too, so the console's device panel tells a web marketer apart from a phone
-// that stopped reporting (supabase/migrations/20261207160000_marketer_web_installations.sql).
+// that stopped reporting (supabase/migrations/20261207170000_marketer_web_installations.sql).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {bootstrap,id,claims,seedAccount,seedSession,userId}=require('./database-fixture.cjs');
