@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Gift, Heart, PackageCheck, PackageMinus, Timer } from "lucide-react-native";
 import { DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, OptionPicker, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -12,9 +12,9 @@ import type { Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
 import { IconButton, Sheet, rtlRow, windowFrame } from "../storefront/controls";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
-import { nextScroll, revealScrollBy } from "../storefront/keyboardRoom";
+import { restingScroll, revealTarget } from "../storefront/keyboardRoom";
 import { restingOffset } from "../storefront/viewMemory";
-import { useKeyboardRoom } from "../storefront/useKeyboardRoom";
+import { measureList, useKeyboardRoom } from "../storefront/useKeyboardRoom";
 import { RankingTags } from "../storefront/cards";
 import { rankingTags } from "../storefront/catalogue";
 import { ProductShare } from "./ProductShare";
@@ -299,8 +299,11 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   // keyboard; then the field being typed in is scrolled just enough to stay above it. Not a KeyboardAvoidingView: on a
   // page it froze its height at the first layout and left an empty band once the keyboard closed (ComposerFrame).
   const frame = useRef<React.ComponentRef<typeof View>>(null);
-  // The list's offset as last scrolled, so a reveal scrolls by a difference rather than to a guessed place.
+  // The list's offset as last reported (scroll, drag end, momentum end): only a fallback where the list's content view
+  // cannot be measured (measureList); the reveal and the resting scroll read the offset from their own measurement.
   const offset = useRef(0);
+  // The list's height as last laid out, to tell when it grew (the keyboard's room given back).
+  const listHeight = useRef(0);
   // The whole field that asked on focus (label, box, error line): what must stay in view, not only its input.
   const field = useRef<FieldRef | undefined>(undefined);
   const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -318,10 +321,10 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
       revealTimer.current = undefined;
       const list = scroll.current;
       if (!list) return;
-      const place = (node: unknown) => windowFrame(list, (_lx, viewTop, _lw, viewHeight) => windowFrame(node, (_x, top, _w, height) => {
-        const by = revealScrollBy({ viewTop, viewHeight, top, height, margin: space.md });
+      const place = (node: unknown) => measureList(list, offset.current, (view) => windowFrame(node, (_x, top, _w, height) => {
+        const y = revealTarget({ ...view, top, height, margin: space.md });
         // With reduced motion the field is brought into view at once.
-        if (Math.abs(by) > 1) list.scrollTo({ y: nextScroll(offset.current, by), animated: !still.current });
+        if (y != null) list.scrollTo({ y, animated: !still.current });
       }));
       const asked = field.current?.current;
       if (asked) { place(asked); return; }
@@ -336,28 +339,48 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   }, []);
   const room = useCallback((delay: number, open: boolean) => {
     if (open) { reveal(undefined, delay); return; }
-    // Closed: no scroll (the list grows and the native list clamps its own offset). The field asks again on its next
-    // focus, so a keyboard opened later by something else never brings this one back.
+    // Closed: nothing to reveal. The list growing back is handled where it is laid out (settle, below), since only iOS
+    // needs it. The field asks again on its next focus, so a keyboard opened later by something else never brings this
+    // one back.
     clearTimeout(revealTimer.current);
     revealTimer.current = undefined;
     field.current = undefined;
   }, [reveal]);
   const { inset } = useKeyboardRoom(frame, room);
   useEffect(() => () => clearTimeout(revealTimer.current), []);
+  // The list grew (the keyboard closed and the padding went back to 0, or the error line under it went away): a list
+  // left at its foot is pulled back to its new end, or iOS would keep showing an empty band where the keyboard was
+  // (restingScroll; Android clamps by itself, so there this finds nothing to do). Run from the list's own onLayout, at
+  // the commit that grows it, so on iOS the scroll glides alongside the keyboard's LayoutAnimation instead of after it.
+  const settle = useCallback((height: number) => {
+    const grew = listHeight.current > 0 && height > listHeight.current + 1;
+    listHeight.current = height;
+    const list = scroll.current;
+    if (!grew || !list) return;
+    measureList(list, offset.current, (view) => {
+      const y = restingScroll(view);
+      if (y != null) list.scrollTo({ y, animated: !still.current });
+    });
+  }, []);
+  // Every place the list reports where it stands: a throttled scroll event, and the end of a drag and of a fling, which
+  // Android reports only there (it drops scroll events within the throttle and sends no trailing one), so both the
+  // fallback offset and the place remembered for Back are where the list really stopped.
+  const tracked = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = event.nativeEvent.contentOffset.y;
+    if (!restored.current) return;
+    // Shell keeps this in a ref (viewMemory.ts), so reporting each event redraws nothing; the offset kept is never above
+    // the top, so a bounce she leaves on is not restored as a page pulled down.
+    lastView.current = { ...lastView.current, offset: restingOffset(event.nativeEvent.contentOffset.y) };
+    rememberView?.(lastView.current);
+  };
 
   return (
     // The page's foot is padded by the part of it the keyboard covers: the list and the action bar end on the keyboard.
     // The padding sits inside this frame, so its outer box (what the keyboard is measured against) never changes.
     <View ref={frame} collapsable={false} style={[styles.page, { paddingBottom: inset }]}>
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
-        scrollEventThrottle={100} onScroll={(event) => {
-          offset.current = event.nativeEvent.contentOffset.y;
-          if (!restored.current) return;
-          // Shell keeps this in a ref (viewMemory.ts), so reporting each throttled event redraws nothing; the offset
-          // kept is never above the top, so a bounce she leaves on is not restored as a page pulled down.
-          lastView.current = { ...lastView.current, offset: restingOffset(event.nativeEvent.contentOffset.y) };
-          rememberView?.(lastView.current);
-        }} onContentSizeChange={(_, height) => {
+        scrollEventThrottle={100} onScroll={tracked} onScrollEndDrag={tracked} onMomentumScrollEnd={tracked}
+        onLayout={(event) => settle(event.nativeEvent.layout.height)} onContentSizeChange={(_, height) => {
           if (!restored.current && height >= lastView.current.offset) {
             restored.current = true;
             scroll.current?.scrollTo({ y: lastView.current.offset, animated: false });

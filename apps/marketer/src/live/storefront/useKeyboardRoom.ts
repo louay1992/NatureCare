@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ComponentRef, type RefObject } from "react";
-import { Keyboard, LayoutAnimation, Platform, type KeyboardEvent, type View } from "react-native";
+import { Keyboard, LayoutAnimation, Platform, type KeyboardEvent, type ScrollView, type View } from "react-native";
 import { SIMULATED_KEYBOARD_EVENT } from "../screens/wallet/composerKeyboard";
-import { keyboardOverlap } from "./keyboardRoom";
+import { windowFrame } from "./controls";
+import { keyboardOverlap, roomChange, type ListFrame, type Room } from "./keyboardRoom";
 
 /** How long a screen's entrance (Shell's screenTransition, 190ms) may still move the frame: a frame measured mid-zoom or
  *  mid-rise would give the wrong overlap, so a keyboard already open on arrival is measured once the screen has landed. */
@@ -22,7 +23,10 @@ const ARRIVAL_MS = 220;
  * full-screen frame, so it never froze the way a KeyboardAvoidingView on a page did (ComposerFrame).
  */
 export function useKeyboardRoom(frame: RefObject<ComponentRef<typeof View> | null>, onRoom?: (delay: number, open: boolean) => void) {
-  const [room, setRoom] = useState({ inset: 0, open: false });
+  const [room, setRoom] = useState<Room>({ inset: 0, open: false });
+  // The room as last committed. Only this hook sets it, so the ref is the state: a change is decided against it before
+  // any LayoutAnimation is configured (roomChange).
+  const shownRoom = useRef<Room>({ inset: 0, open: false });
   // The latest callback, so the listeners are added once and never miss an event while being swapped.
   const notify = useRef(onRoom);
   useEffect(() => { notify.current = onRoom; }, [onRoom]);
@@ -39,26 +43,29 @@ export function useKeyboardRoom(frame: RefObject<ComponentRef<typeof View> | nul
     };
     // iOS: the action bar rides up and down with the keyboard, on the keyboard's own curve and duration. Android only
     // reports the keyboard once it is up (keyboardDidShow), so the padding lands then, as in the composer.
-    const animate = (duration?: number) => {
+    // Configured only for a room that really changes, right before the update that consumes it (roomChange: an
+    // unconsumed one would play on the next unrelated commit).
+    const commit = (next: Room, duration?: number) => {
+      const change = roomChange(shownRoom.current, next);
+      if (!change) return;
+      shownRoom.current = change;
       if (ios && duration) LayoutAnimation.configureNext({ duration, update: { duration, type: LayoutAnimation.Types.keyboard } });
+      setRoom(change);
     };
     const shown = (keyboardTop: number, duration?: number, settle = ios ? (duration ?? 250) + 30 : 60) => {
       const mine = ++turn;
       const node = frame.current;
-      if (!node) { setRoom({ inset: 0, open: true }); notify.current?.(settle, true); return; }
+      if (!node) { commit({ inset: 0, open: true }); notify.current?.(settle, true); return; }
       node.measureInWindow((_x, y, _w, h) => {
         if (!alive || mine !== turn) return;
-        const inset = keyboardOverlap(y, h, keyboardTop);
-        animate(duration);
-        setRoom((current) => (current.open && current.inset === inset ? current : { inset, open: true }));
+        commit({ inset: keyboardOverlap(y, h, keyboardTop), open: true }, duration);
         notify.current?.(settle, true);
       });
     };
     // Back to no padding at once, so the page never keeps an empty band where the keyboard was.
     const hidden = (duration?: number) => {
       turn++;
-      animate(duration);
-      setRoom((current) => (!current.open && current.inset === 0 ? current : { inset: 0, open: false }));
+      commit({ inset: 0, open: false }, duration);
       notify.current?.(ios ? (duration ?? 250) + 30 : 60, false);
     };
 
@@ -92,4 +99,18 @@ export function useKeyboardRoom(frame: RefObject<ComponentRef<typeof View> | nul
   }, [frame]);
 
   return room;
+}
+
+/**
+ * Measures a page's list for the keyboard reveal and the resting scroll (keyboardRoom.ts): the visible list and its
+ * content view, both in window dp, so the list's offset comes from the same measurement as anything inside it rather
+ * than from its last (throttled, possibly dropped) scroll event. `fallback` is the last reported offset, used only where
+ * the content view cannot be reached (the web's list has no inner view ref), with no end to clamp to.
+ */
+export function measureList(list: ComponentRef<typeof ScrollView>, fallback: number, done: (frame: ListFrame) => void) {
+  windowFrame(list, (_lx, viewTop, _lw, viewHeight) => {
+    const inner = list.getInnerViewRef?.();
+    if (!inner) { done({ viewTop, viewHeight, contentTop: viewTop - fallback, contentHeight: Number.POSITIVE_INFINITY }); return; }
+    windowFrame(inner, (_cx, contentTop, _cw, contentHeight) => done({ viewTop, viewHeight, contentTop, contentHeight }));
+  });
 }

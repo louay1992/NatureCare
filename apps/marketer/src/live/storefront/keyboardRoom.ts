@@ -46,3 +46,57 @@ export function revealWithActionBy({ viewTop, viewHeight, field, action, margin 
   }
   return revealScrollBy({ viewTop, viewHeight, top: field.top, height: field.height, margin });
 }
+
+/** Where a page's list stands and what it holds, all in window dp: the visible list [viewTop, viewTop + viewHeight] and
+ *  its content view, whose top moves up as the list scrolls (so the offset is viewTop - contentTop). */
+export type ListFrame = { viewTop: number; viewHeight: number; contentTop: number; contentHeight: number };
+
+/** The list's furthest offset: its content's foot on the visible list's foot (0 when everything fits). */
+function maxScroll({ viewHeight, contentHeight }: ListFrame): number {
+  return Math.max(0, Math.floor(contentHeight - viewHeight));
+}
+
+/**
+ * The offset that keeps the whole field [top, top + height] (window dp) in view by revealScrollBy's rule, or null when
+ * the list may stay where it is. The current offset is read from the same measurement as the field (viewTop -
+ * contentTop), never from the list's last scroll event: Android drops every scroll event within the throttle of the one
+ * before and sends no trailing one (RN 0.88, ReactScrollViewHelper.emitScrollEvent), so after a drag that stops without
+ * a fling, or after this reveal's own animated scroll, a remembered offset lags behind the list and the reveal went
+ * short (the field's hint or error line under the action bar). Measured together, the field's window top and the
+ * content's share any error, so the target depends only on where the field sits inside the content. Never past either
+ * end of the list.
+ */
+export function revealTarget(list: ListFrame & { top: number; height: number; margin: number }): number | null {
+  const offset = list.viewTop - list.contentTop;
+  const by = revealScrollBy({ viewTop: list.viewTop, viewHeight: list.viewHeight, top: list.top, height: list.height, margin: list.margin });
+  if (Math.abs(by) <= 1) return null;
+  const target = Math.min(maxScroll(list), nextScroll(offset, by));
+  return Math.abs(target - offset) > 1 ? target : null;
+}
+
+/**
+ * Where the list must go once it has grown (the keyboard closed and the page's padding went back to 0), or null when it
+ * is fine where it is. Android clamps its own offset when the list's layout changes (ReactScrollView.onLayout scrolls to
+ * where it stands, which clamps); iOS does not: UIScrollView keeps a contentOffset past the new end when its bounds grow,
+ * so a list left at its foot with the keyboard up showed an empty band, up to the keyboard's height, between its last
+ * content and the action bar until she touched it. Only ever pulls the list back to its new end, never anywhere else.
+ */
+export function restingScroll(list: ListFrame): number | null {
+  const offset = list.viewTop - list.contentTop;
+  const end = maxScroll(list);
+  return offset > end + 1 ? end : null;
+}
+
+export type Room = { inset: number; open: boolean };
+
+/**
+ * The keyboard room to commit, or null when it is the one already shown. On iOS the change rides on a LayoutAnimation
+ * configured just before it, so a repeated keyboardWillShow with the same frame (back from the background with the
+ * keyboard up, another field taking the focus while it is shown) or a keyboardWillHide while already closed must neither
+ * configure one nor set state: React skips an unchanged update, nothing is committed, and the pending animation played
+ * on the next unrelated commit anywhere in the app (a keystroke updating the profit rows, which then moved on the
+ * keyboard's curve).
+ */
+export function roomChange(current: Room, next: Room): Room | null {
+  return current.open === next.open && current.inset === next.inset ? null : next;
+}
