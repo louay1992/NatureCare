@@ -17,6 +17,7 @@ import { Chrome, ChromeTop } from "../design/Chrome";
 import { ThemeProvider } from "../design/Theme";
 import { KitBridge } from "../design/KitBridge";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
 import { type Catalog, type Profile, type Order } from "./model";
@@ -445,7 +446,9 @@ export default function App() {
   const [top, setTop] = useState<string>();
   const reportTop = useCallback((value?: string) => setTop(value), []);
   return (
-    <DiagnosticBoundary><SafeAreaProvider>
+    // Gesture Handler's root (owner's decision, 7 December 2026: drags that follow the finger on the UI thread). A
+    // gesture inside a React Native Modal needs a root of its own there too, because a Modal is a separate window.
+    <DiagnosticBoundary><GestureHandlerRootView style={{ flex: 1 }}><SafeAreaProvider>
       <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
         <TopInset color={top ?? chrome.page} />
         <StatusBar style={chrome.dark || top ? "light" : "dark"} />
@@ -454,7 +457,7 @@ export default function App() {
           {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <BrandLoading />}
         </ChromeTop.Provider></Chrome.Provider></KitBridge></ThemeProvider>
       </SafeAreaView>
-    </SafeAreaProvider></DiagnosticBoundary>
+    </SafeAreaProvider></GestureHandlerRootView></DiagnosticBoundary>
   );
 }
 
