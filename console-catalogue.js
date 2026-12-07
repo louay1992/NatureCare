@@ -87,11 +87,13 @@ export function rankingsSheet(c,canSave){
  return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE · الكتالوج</span><h2 id="sheet-title">إعداد التصنيفات</h2><p>صفّان يملؤهما النظام تلقائياً في رئيسية المنتجات بتطبيق المسوّقة.</p></div>${button('إغلاق','close','','icon-button','x')}</header>
  <form id="rankings-form" class="rankings-form" novalidate aria-busy="false"><div class="sheet-body">
   <fieldset class="rank-group fresh"><legend>${icon('star-four')}<span>«وصل حديثاً»</span></legend>
-   ${num('new_days','مدة شارة «جديد» بعد أول نشر، بالأيام','من 1 إلى 365. تاريخ أول نشر ثابت: لا يتغير بالإخفاء وإعادة النشر.')}
+   <p class="rank-group-note">تاريخ أول نشر ثابت: لا يتغير بالإخفاء وإعادة النشر.</p>
+   <div class="rank-fields">${num('new_days','مدة شارة «جديد» بالأيام','من 1 إلى 365 يوماً.')}</div>
    <output class="rank-preview" data-rank-preview="fresh" for="new_days"></output></fieldset>
   <fieldset class="rank-group popular"><legend>${icon('chart-line-up')}<span>«الأكثر طلباً»</span></legend>
-   ${num('popular_days','فترة احتساب الطلب، بالأيام','من 1 إلى 365. القطع المسلّمة بعد خصم المرتجع؛ الملغى وغير المسلّم لا يُحسب.')}
-   ${num('popular_count','عدد المنتجات في القائمة','من 2 إلى 50 منتجاً من المعروضة للبيع.')}
+   <p class="rank-group-note">من المنتجات المعروضة للبيع، بالقطع المسلّمة بعد خصم المرتجع؛ الملغى وغير المسلّم لا يُحسب.</p>
+   <div class="rank-fields">${num('popular_days','فترة الاحتساب بالأيام','من 1 إلى 365 يوماً.')}
+   ${num('popular_count','عدد المنتجات','من 2 إلى 50 منتجاً.')}</div>
    <output class="rank-preview" data-rank-preview="popular" for="popular_days popular_count"></output></fieldset>
   <p class="info-note">${icon('shield-check')} ترى المسوّقة المرتبة وشارة «جديد» فقط، ولا ترى أرقام المبيعات ولا التواريخ.</p>
   ${canSave?'':`<p class="info-note">${icon('eye')} للاطلاع فقط: حسابك يقرأ الكتالوج ولا يعدّله.</p>`}

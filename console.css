@@ -3480,11 +3480,14 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 #rankings-form{display:flex;flex-direction:column;flex:1 0 auto}
 #rankings-form .sheet-body{display:grid;gap:16px;align-content:start}
 #rankings-form .sheet-footer{margin-top:auto}
-.rank-group{display:grid;gap:14px;margin:0;padding:14px 16px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.rank-group{display:grid;gap:12px;margin:0;padding:12px 16px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .rank-group legend{display:flex;align-items:center;gap:6px;padding:0 6px;font-size:14px;font-weight:700;color:var(--forest)}
 .rank-group legend .icon{width:18px;height:18px;color:var(--brand)}
 .rank-group.popular legend .icon{color:#a8853f}
-.rank-field input{max-width:160px;font:600 18px/1.4 Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums;scroll-margin-block:96px}
+.rank-group-note{margin:-4px 0 0;font-size:12px;line-height:1.7;color:#62705e}
+.rank-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.rank-field{min-width:0}
+.rank-field input{width:100%;font:600 18px/1.4 Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums;scroll-margin-block:96px}
 .rank-field input[aria-invalid=true]{border-color:#c0634f;box-shadow:0 0 0 3px #f7e3dd}
 .rank-field input[readonly]{background:#f6f7f2;color:#4f5f55}
 .field-error{font-size:12px;line-height:1.6;color:#a63a2b}.field-error:empty{display:none}
@@ -3515,6 +3518,8 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .phone-detail>.phone-rank{margin:10px 14px 0}
 
 @media(min-width:761px) and (max-width:1100px){.rank-note{flex-basis:100%;order:3}}
+/* Two short numbers sit side by side down to the narrowest phones, where they stack. */
+@media(max-width:359px){.rank-fields{grid-template-columns:1fr}}
 @media(max-width:760px){
  .rank-bar{display:none}
  .count-wide{display:none}.count-narrow{display:inline}
@@ -3537,11 +3542,11 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
  .rank-tag{font-size:12px}
  /* The settings sheet sits on the keyboard: its height follows the visible part of the screen and its save stays on the
     bottom edge, so the field being typed and the action are both in view. */
- #sheet:has(#rankings-form){inset-block:auto var(--kb,0px);height:auto;max-height:calc(var(--vvh,100dvh) - 8px - var(--safe-t));border-radius:24px 24px 0 0}
+ #sheet:has(#rankings-form){inset-block:auto var(--kb,0px);width:100%;height:auto;max-height:calc(var(--vvh,100dvh) - 8px - var(--safe-t));border-radius:24px 24px 0 0}
  #rankings-form .sheet-body{padding:16px}
  #rankings-form .sheet-footer{position:sticky;bottom:0;padding-bottom:calc(12px + var(--safe-b))}
  #rankings-form .sheet-footer>.button{flex:1 1 0;min-height:48px}
- .rank-field input{max-width:none;min-height:48px}
+ .rank-field input{min-height:48px}
  .rank-facts dl{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){.rank-tags.pulse .rank-tag,.rank-preview.tick,#rankings-form[aria-busy=true] .button.primary>.icon{animation:none}.rank-option{transition:none}}
