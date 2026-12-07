@@ -395,6 +395,8 @@ const strip=t=>t.replace(/[⁦-⁩]/g,'');
      await settle(page);await shot(page,`p08-${label}-stock-rows`);
      await row(page,BOX).getByRole('button',{name:'فتح علبة'}).click();
      const form=page.locator('#pack-form');await form.waitFor();
+     // The sheet rises from the bottom: measure where it rests, once its finite entrance animations end.
+     await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming?.().iterations!==Infinity).map(a=>a.finished.catch(()=>null))));
      assert.notEqual(await page.evaluate(()=>document.activeElement?.id),'pack-boxes','no keyboard pops up on its own on phones');
      await noOverflow(page,label+' sheet');
      for(const b of await form.locator('.pack-step,[data-pack-submit]').all()){const box=await b.boundingBox();assert.ok(box.height>=44,`${label}: a control is ${box.height}px tall`);}
