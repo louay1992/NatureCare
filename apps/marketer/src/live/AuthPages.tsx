@@ -2,12 +2,13 @@ import React, { useRef, useState } from "react";
 import { Keyboard, View, useWindowDimensions } from "react-native";
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, ease, ReduceMotion } from "../design/motion";
-import { AuthScreen } from "./AuthScreen";
+import { AuthScreen, type AuthNotice } from "./AuthScreen";
 import { RegisterScreen } from "./RegisterScreen";
+import { turnPhases } from "./authTurn";
 
 /** Turn the visible page at its edge; only the visible form can receive focus or submit. */
-export function AuthPages({ busy, error, environment, onLogin, onRegistered, onGoogle }: {
-  busy: boolean; error: string; environment?: string;
+export function AuthPages({ busy, error, notice, googleOpening, environment, onLogin, onRegistered, onGoogle }: {
+  busy: boolean; error: string; notice?: AuthNotice | null; googleOpening?: boolean; environment?: string;
   onLogin: (phone: string, password: string) => void;
   onGoogle?: () => void;
   onRegistered: (phone: string, password: string, withGoogle: boolean) => Promise<boolean>;
@@ -23,7 +24,7 @@ export function AuthPages({ busy, error, environment, onLogin, onRegistered, onG
   function finish() { running.current = false; setTurning(false); }
   function reveal(next: boolean) {
     setRegister(next);
-    phase.set(next ? 1 : -1);
+    phase.set(turnPhases(next).enter);
     phase.set(withTiming(0,{duration:350,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(finish)();}));
   }
   function flip(next: boolean) {
@@ -31,12 +32,12 @@ export function AuthPages({ busy, error, environment, onLogin, onRegistered, onG
     Keyboard.dismiss();
     if (reduced) { setRegister(next); return; }
     running.current=true;setTurning(true);
-    phase.set(withTiming(next ? -1 : 1,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(reveal)(next);}));
+    phase.set(withTiming(turnPhases(next).leave,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(reveal)(next);}));
   }
   return <View style={{flex:1}} testID="auth-pages">
     <Animated.View style={[{flex:1,backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
       {register ? <RegisterScreen googleEnabled={!!onGoogle} onBack={()=>flip(false)} onRegistered={onRegistered} /> :
-        <AuthScreen onRegister={()=>flip(true)} busy={busy} error={error} environment={environment} onLogin={onLogin} onGoogle={onGoogle} />}
+        <AuthScreen onRegister={()=>flip(true)} busy={busy} error={error} notice={notice} googleOpening={googleOpening} environment={environment} onLogin={onLogin} onGoogle={onGoogle} />}
     </Animated.View>
   </View>;
 }

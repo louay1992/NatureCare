@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { BackHandler, TextInput, View } from "react-native";
+import { BackHandler, Platform, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
+import { WebForm, WebFormSubmit } from "@naturecare/ui";
 import { Banner, Chip, Field, Txt } from "../design/kit";
 import { space } from "../design/tokens";
 import { localPhone, registerProblems, type RegisterForm } from "./model";
@@ -81,10 +82,13 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered }: {
   }
   return (
     <AuthFrame publicAuth title="إنشاء حساب مسوّقة" subtitle="انضمّي إلى فريق مبيعات" alternate>
+      {/* A real form in the browser: the password manager saves the new account under her phone. */}
+      <WebForm onSubmit={() => void submit()}>
+        <WebFormSubmit fallback={() => void submit()}>{(send) => <>
             {touched && Object.keys(problems).length > 0 && <Banner tone="warning" message="راجعي الحقول المعلّمة قبل إرسال طلب الانضمام." />}
             <Banner tone="info" message="بعد التسجيل يصل طلبك إلى مشرفة الفريق. تظهر المنتجات والأسعار بعد موافقتها." />
             <Field editable={!busy} label="الاسم الكامل" inputRef={(input) => { inputs.current.name = input ?? undefined; }} value={f.name} onChangeText={set("name")} error={problems.name} autoComplete="name" textContentType="name" maxLength={120} />
-            <Field editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="09xx xxx xxx" />
+            <Field editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete={Platform.OS === "web" ? "username" : "tel"} textContentType="telephoneNumber" placeholder="09xx xxx xxx" />
             <View style={{ gap: space.sm }}>
               <Txt kind="small" tone="soft">المحافظة</Txt>
               {provinces ? (
@@ -100,13 +104,15 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered }: {
             </View>
             <Field editable={!busy} label="كلمة مرور NatureCare" hint="استخدميها للدخول برقم موبايلك." inputRef={(input) => { inputs.current.password = input ?? undefined; }} password value={f.password} onChangeText={set("password")} error={problems.password} autoComplete="new-password" textContentType="newPassword" />
             <Field editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword" />
-            <Field editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقك." maxLength={24} returnKeyType="go" onSubmitEditing={() => void submit()} />
+            <Field editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقك." maxLength={24} returnKeyType="go" onSubmitEditing={send} />
             {!!error && <Banner tone="danger" message={error} />}
-            <AuthAction register loading={busy} onPress={() => void submit()} />
+            <AuthAction register loading={busy} onPress={send} />
             {googleEnabled && googleSignup && (
               <GoogleAuthButton title="إنشاء الحساب والمتابعة إلى Google" disabled={busy} onPress={() => void submit(true)} />
             )}
             <AuthLink publicAuth title="لديّ حساب — تسجيل الدخول" disabled={busy} onPress={onBack} />
+        </>}</WebFormSubmit>
+      </WebForm>
     </AuthFrame>
   );
 }

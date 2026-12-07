@@ -10,6 +10,9 @@ export function googleError(message: string) {
   if (/google_marketers_only|database error (saving|updating|granting)/i.test(message))
     return "ربط Google متاح لحسابات المسوّقات المعتمدات أو لمن اختارت Google عند التسجيل وطلبها قيد المراجعة.";
   if (/manual linking/i.test(message)) return "ربط Google غير مفعّل على الخادم بعد. أبلغي الإدارة.";
-  if (/network|fetch|timeout/i.test(message)) return "تعذّر الاتصال. تأكدي من الإنترنت وأعيدي المحاولة.";
+  if (/network|fetch|timeout|load failed|offline/i.test(message)) return "تعذّر الاتصال. تأكدي من الإنترنت وأعيدي المحاولة.";
+  // The browser came back from Google's page without a choice (Back, or «إلغاء» on Google's screen).
+  if (/access_denied|cancel/i.test(message)) return "أُلغي الدخول بحساب Google قبل اكتماله. يمكنك المحاولة مجدداً.";
+  if (/google_return_expired/i.test(message)) return "انتهت مهلة العودة من Google. أعيدي المحاولة.";
   return "تعذّر إكمال الدخول بحساب Google. أعيدي المحاولة.";
 }

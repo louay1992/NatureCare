@@ -39,6 +39,8 @@
 2. أضف عنوان التطبيق المطابق للمشروع في **URL Configuration ← Redirect URLs**.
    - `naturecare-marketer-preview://auth-callback` لمشروع المعاينة.
    - `naturecare-marketer://auth-callback` لمشروع الإنتاج.
+   - `https://web.nature-care.net/` لمشروع الإنتاج أيضاً: تطبيق المسوّقة على الويب يعود إلى صفحته نفسها بعد Google.
+     بدونه يعيد Supabase المتصفح إلى Site URL ولا يكتمل الدخول ولا الربط على الويب.
 3. **Settings:**
    - فعّل «Allow manual linking».
    - أوقف «Allow new users to sign up». كل الحسابات تُنشأ من الخادم (`marketer-register` و`staff-create`)، فلا يتأثر التسجيل الذاتي ولا إنشاء الموظفين.
@@ -56,5 +58,10 @@
   - الربط: `linkIdentity`.
   - فك الربط: `unlinkIdentity`.
 - مسار العودة: `naturecare-marketer://auth-callback`.
+- على الويب (نسخة الإنتاج `web.nature-care.net`، `extra.marketerWeb`) تنتقل الصفحة نفسها إلى Google وتعود إلى
+  `origin + "/"` بالرمز `?code=`. يُحفظ ما بدأته المسوّقة (دخول، أو ربط من التسجيل أو من «حسابي») في `localStorage`
+  لمدة 15 دقيقة (`googleWeb.ts`)، ويُكمل `completeGoogleReturn` الرمز عند الإقلاع ثم ينظّف العنوان. مُتحقِّق PKCE
+  ينتظر في الخزنة المشفّرة (`vault.web.ts`، مفتاح WebCrypto غير قابل للتصدير في IndexedDB). المعاينات على الويب تبقى
+  على المسار السابق.
 - إتاحة المزوّد والتسجيل العام تُقرأ من `GET /auth/v1/settings` في `external.google` و`disable_signup`. استعلام `marketer_google_signup_status` يحدد جاهزية الترحيل وأهلية الجلسة.
 - رمز Google الرسمي في واجهة المصادقة من [إرشادات Google](https://developers.google.com/identity/branding-guidelines).

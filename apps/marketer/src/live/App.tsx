@@ -26,7 +26,7 @@ import { IconButton } from "./storefront/controls";
 import { AdsEntry } from "./ads/Presentation";
 import { AdsRoot } from "./ads/AdsRoot";
 import { adsMetaHandoff } from "./ads/metaHandoff";
-import { vault } from "./vault";
+import { legacyVaultCleared, requestDurableStorage, vault } from "./vault";
 import { readStorefrontOptions, type InvestLayout, type StorefrontOptions } from "./storefront/preferences";
 import { color, space } from "../design/tokens";
 import { defaultAppearance, readAppearance, type AppearanceOptions } from "../design/appearance";
@@ -50,8 +50,16 @@ import { reportInstallation, syncCampaigns } from "./programme";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { PreviewTools } from "./preview/PreviewTools";
 import { clearUnlock, confirmOnDevice, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin, noLocks, unlockBiometricLogin, webReviewLocks, type LocalLocks } from "./authProtection";
-import { googleAvailable, googleError, GoogleCancelled, signInWithGoogle } from "./google";
+import { completeGoogleReturn, googleAvailable, googleError, GoogleCancelled, GoogleReturnError, googleReturnPending, signInWithGoogle } from "./google";
+import { loginError, sessionError } from "./authErrors";
+import type { AuthNotice } from "./AuthScreen";
+import { SessionNotice } from "./SessionNotice";
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+/** Shown once on the sign-in page of a browser that had a session in the earlier vault (vault.web.ts). */
+const VAULT_UPDATED = "حدّثنا طريقة حفظ دخولك على هذا المتصفح لتبقي مسجّلة بعد إغلاقه وفي كل نافذة. ادخلي مرة واحدة الآن، ولن نطلب ذلك مجدداً على هذا الجهاز.";
+const GOOGLE_LINKED = "رُبط حساب Google. يمكنك الدخول به من شاشة تسجيل الدخول.";
+/** Her phone, the name she signs in with (accounts are <phone>@sales.naturecare.local), for the password manager. */
+const phoneOf = (session: Session | null) => session?.user.email?.split("@")[0] ?? "";
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
 type CachedWorkspace = { at: number; snapshot: Snapshot };
 const cacheKey = (owner: string) => "workspace." + owner;
@@ -61,13 +69,6 @@ const empty: Catalog = {
   provinces: [],
   areas: [],
 };
-function loginError(message: string) {
-  return /invalid login|invalid credential/i.test(message)
-    ? "رقم الموبايل أو كلمة المرور غير صحيحة."
-    : /fetch|network|timeout/i.test(message)
-      ? "تعذر الاتصال بالنظام. تحققي من الإنترنت."
-      : message;
-}
 function Home() {
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(false),
@@ -86,6 +87,17 @@ function Home() {
   const lockRef = useRef(noLocks);
   const [error, fail] = useState(""),
     [busy, setBusy] = useState(false);
+  // A message for the sign-in page that is not about her last attempt (the session ended, Google came back, the
+  // browser's vault was updated); a message in the signed-in app (Google linked from «حسابي»).
+  const [notice, setNotice] = useState<AuthNotice | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<AuthNotice | null>(null);
+  const [googleOpening, setGoogleOpening] = useState(false);
+  const [googleReturning, setGoogleReturning] = useState(googleReturnPending);
+  const [signupGoogleNotice, setSignupGoogleNotice] = useState("");
+  const signupLink = useRef<string | null>(null);
+  // «تحديث الحالة» on the approval waiting screen: its own waiting state and the time of the last answer.
+  const [refreshing, setRefreshing] = useState(false);
+  const [checkedAt, setCheckedAt] = useState<number>();
   const owner = useRef(""),
     version = useRef(0),
     signing = useRef(false);
@@ -148,9 +160,11 @@ function Home() {
         if (owner.current) tracking.clear();
         version.current++;
         owner.current = id;
-        setGoogleSignupUser(null);
+        // Back from linking Google during registration (browser): the waiting screen keeps the Google step.
+        setGoogleSignupUser(id && signupLink.current === id ? id : null);
         setSnapshot(null);
         setCachedAt(undefined);
+        setCheckedAt(undefined);
         setLocks(null);
         setGateAppearance(defaultAppearance);
         setLocked(false);
@@ -158,24 +172,49 @@ function Home() {
         fail("");
       }
       if (id && passwordLogin.current) biometricOwner.current = id;
+      if (id) setNotice(null);
       sessionRef.current = next;
       setSession(next);
       setAuthReady(true);
     });
+    // A saved session that cannot be restored is told on the sign-in page itself, not only after a new attempt.
     client.auth
       .getSession()
       .then(({ error }) => {
         if (error && active) {
-          fail(loginError(error.message));
+          setNotice({ tone: "warning", message: sessionError(error) });
           setAuthReady(true);
         }
       })
       .catch((e) => {
         if (active) {
-          fail(e.message);
+          setNotice({ tone: "warning", message: sessionError(e) });
           setAuthReady(true);
         }
       });
+    // The browser's earlier vault could not keep a session after the tab closed: she is asked once, with a reason.
+    void legacyVaultCleared().then((names) => {
+      if (active && names.includes(server.sessionKey) && !sessionRef.current) setNotice({ tone: "info", message: VAULT_UPDATED });
+    }).catch(() => {});
+    // Back from Google's page (production web): finish what she started there.
+    void completeGoogleReturn().then((started) => {
+      if (!active || !started) return;
+      void requestDurableStorage();
+      if (started.purpose === "link" && started.from === "signup") {
+        signupLink.current = started.account;
+        if (owner.current === started.account) setGoogleSignupUser(started.account);
+      } else if (started.purpose === "link") setSessionNotice({ tone: "success", message: GOOGLE_LINKED });
+    }).catch((problem: unknown) => {
+      if (!active) return;
+      const started = problem instanceof GoogleReturnError ? problem.intent : null;
+      const message = googleError((problem as Error).message || "");
+      if (started?.purpose === "link" && started.from === "signup") {
+        signupLink.current = started.account;
+        if (owner.current === started.account) setGoogleSignupUser(started.account);
+        setSignupGoogleNotice(message);
+      } else if (started?.purpose === "link" && sessionRef.current) setSessionNotice({ tone: "warning", message });
+      else setNotice({ tone: /أُلغي/.test(message) ? "info" : "danger", message });
+    }).finally(() => { if (active) setGoogleReturning(false); });
     client.auth.startAutoRefresh();
     const sub = AppState.addEventListener("change", (st) => {
       if (st === "active") {
@@ -235,18 +274,21 @@ function Home() {
           auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "nc-marketer-verify" },
         });
         const { data, error } = await verifier.auth.signInWithPassword(credentials);
-        if (error || !data.session) throw Error(loginError(error?.message || "تعذّر تسجيل الدخول."));
+        if (error || !data.session) throw Error(loginError(error ?? "تعذّر تسجيل الدخول."));
         await disableBiometricLogin(server.sessionKey);
         setSavedLogin(false);
         const restored = await client.auth.setSession(data.session);
-        if (restored.error) throw Error(loginError(restored.error.message));
+        if (restored.error) throw Error(loginError(restored.error));
         return restored.data.session?.user.id ?? null;
       }
+      // The error object, not only its text: Safari words a lost connection "Load failed" (authErrors.ts).
       const { data, error } = await client.auth.signInWithPassword(credentials);
-      if (error) throw Error(loginError(error.message));
+      if (error) throw Error(loginError(error));
+      // The browser is asked to keep the saved session under storage pressure (Safari's 7-day purge).
+      void requestDurableStorage();
       return data.session?.user.id ?? null;
     } catch (e) {
-      fail((e as Error).message);
+      fail(loginError(e as Error));
       return null;
     } finally {
       signing.current = false;
@@ -271,13 +313,18 @@ function Home() {
     if (signing.current) return;
     signing.current = true;
     setBusy(true);
+    setGoogleOpening(true);
     fail("");
+    setNotice(null);
     try {
       await signInWithGoogle();
+      void requestDurableStorage();
     } catch (e) {
-      if (!(e instanceof GoogleCancelled)) fail(googleError((e as Error).message || ""));
+      // Shown on the page itself: the form's error banner belongs to her last password attempt.
+      if (!(e instanceof GoogleCancelled)) setNotice({ tone: "danger", message: googleError((e as Error).message || "") });
     } finally {
       signing.current = false;
+      setGoogleOpening(false);
       setBusy(false);
     }
   }
@@ -297,7 +344,7 @@ function Home() {
       // Nothing of this account's investment wallet stays in memory for the next account on this phone.
       if (current) forgetInvest(current);
     } catch (e) {
-      throw Error(loginError((e as Error).message));
+      throw Error(loginError(e as Error));
     }
   }
   async function loginWithBiometric() {
@@ -340,9 +387,16 @@ function Home() {
     setLocks(updated);
   }
   const leaveGate = () => { void logout().catch((problem: Error) => fail(problem.message)); };
+  // «تحديث الحالة»: the button waits for the answer, then the screen says what it found and when.
+  const refreshStatus = () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    void reload().then(() => setCheckedAt(Date.now())).catch(() => {}).finally(() => setRefreshing(false));
+  };
+  if (googleReturning) return <BrandLoading label="جارٍ إكمال الدخول بحساب Google…" />;
   if (!authReady || !biometricReady) return <BrandLoading />;
   if (session && snapshot?.profile.must_change_password)
-    return <ChangePasswordScreen name={snapshot.profile.name} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
+    return <ChangePasswordScreen name={snapshot.profile.name} phone={phoneOf(session)} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
   const membership = snapshot?.profile.membership;
   const finishingGoogleSignup = !!session && session.user.id === googleSignupUser
     && (membership === "pending" || membership === "approved");
@@ -353,11 +407,13 @@ function Home() {
         name={snapshot.profile.name}
         team={snapshot.profile.team ?? null}
         membership={membership ?? null}
-        busy={false}
+        busy={refreshing}
         error={error}
-        onRefresh={() => void reload().catch(() => {})}
+        checkedAt={checkedAt}
+        googleNotice={signupGoogleNotice}
+        onRefresh={refreshStatus}
         onLogout={leaveGate}
-        onGoogleContinue={finishingGoogleSignup ? () => setGoogleSignupUser(null) : undefined}
+        onGoogleContinue={finishingGoogleSignup ? () => { signupLink.current = null; setSignupGoogleNotice(""); setGoogleSignupUser(null); } : undefined}
       />
     );
   }
@@ -384,6 +440,7 @@ function Home() {
     return (
       <View style={{ flex: 1 }}>
         {!!error && <Banner tone="danger" message={error} />}
+        {!!sessionNotice && <SessionNotice notice={sessionNotice} onDone={() => setSessionNotice(null)} />}
         <SessionEntry><Shell
           key={session.user.id}
           owner={session.user.id}
@@ -410,9 +467,10 @@ function Home() {
         name={snapshot?.profile.name || ""}
         team={snapshot?.profile.team ?? null}
         membership={membership ?? null}
-        busy={!snapshot && !error}
+        busy={(!snapshot && !error) || refreshing}
         error={error}
-        onRefresh={() => void reload().catch(() => {})}
+        checkedAt={checkedAt}
+        onRefresh={refreshStatus}
         onLogout={leaveGate}
       />
     );
@@ -420,7 +478,7 @@ function Home() {
     unlock={() => void loginWithBiometric()} password={() => { fail(""); setPreferPassword(true); }} />;
   return <View style={{flex:1}}>
     <UpdateNotice />
-    <AuthPages busy={busy} error={error} environment={server.label}
+    <AuthPages busy={busy} error={error} notice={notice} googleOpening={googleOpening} environment={server.label}
       onLogin={(phone,password)=>void login(phone,password)} onRegistered={loginAfterRegistration}
       onGoogle={google ? () => void loginWithGoogle() : undefined} />
   </View>;

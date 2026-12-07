@@ -7,7 +7,8 @@ import { Banner, Button, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { rtlRow, Sheet } from "../storefront/controls";
-import { GoogleCancelled, googleAvailable, googleError, googleIdentity, linkGoogle, unlinkGoogle } from "../google";
+import { GoogleCancelled, googleAvailable, googleError, googleIdentity, googleLeavesPage, linkGoogle, unlinkGoogle } from "../google";
+import { GOOGLE_ROUND_TRIP } from "../GoogleSignup";
 
 type State = { email: string | null } | "loading" | "hidden";
 
@@ -33,7 +34,8 @@ export function GoogleAccount() {
   async function link() {
     setBusy(true); setError(""); setMessage("");
     try {
-      await linkGoogle();
+      // In the browser the page leaves for Google here; the result is shown when it comes back (App.tsx).
+      await linkGoogle("account");
       await read();
       setMessage("رُبط حساب Google. يمكنك الدخول به من شاشة تسجيل الدخول.");
     } catch (e) {
@@ -59,10 +61,11 @@ export function GoogleAccount() {
         onPress={() => (linked ? setConfirm(true) : void link())} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
         <Icon size={21} color={color.brand} />
         <View style={styles.flex}>
-          <Txt style={styles.bold}>{busy && !linked ? "جارٍ الربط…" : "حساب Google"}</Txt>
+          <Txt style={styles.bold}>{busy && !linked ? (googleLeavesPage ? "جارٍ فتح صفحة Google…" : "جارٍ الربط…") : "حساب Google"}</Txt>
           <Txt kind="caption" tone="soft">{linked ? state.email : "اربطيه لتدخلي به دون كلمة المرور"}</Txt>
         </View>
       </Pressable>
+      {!linked && googleLeavesPage && <Txt kind="caption" tone="soft">{GOOGLE_ROUND_TRIP}</Txt>}
       {!!message && <Banner tone="success" message={message} />}
       {!!error && <Banner tone="danger" message={error} />}
       {confirm && (

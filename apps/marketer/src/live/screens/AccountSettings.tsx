@@ -4,7 +4,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Camera, KeyRound, PencilLine, Smartphone, UserRound } from "lucide-react-native";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { WebForm, WebFormSubmit } from "@naturecare/ui";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { formatPhone, isolateLtr } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -60,17 +61,20 @@ function EditAccount({ field, account, close, saved }: {
   }
   return (
     <Sheet title={headings[field]} busy={busy} onClose={() => { if (!busy) close(); }}>
-      {field !== "name" && <Field label="كلمة المرور الحالية" ltr password value={password} onChangeText={setPassword} maxLength={256} />}
-      {field === "name" && <Field label="الاسم الكامل" value={value} onChangeText={setValue} maxLength={120} />}
-      {field === "phone" && <Field label="رقم الموبايل الجديد" value={value} onChangeText={setValue} keyboardType="phone-pad" maxLength={24} ltr />}
+      {/* Password managers update the saved entry: her phone (the new one when it changes) and the new password. */}
+      <WebForm onSubmit={() => void submit()} username={field === "password" ? account.phone : undefined}>
+      {field !== "name" && <Field label="كلمة المرور الحالية" ltr password value={password} onChangeText={setPassword} maxLength={256} autoComplete="current-password" textContentType="password" />}
+      {field === "name" && <Field label="الاسم الكامل" value={value} onChangeText={setValue} maxLength={120} autoComplete="name" />}
+      {field === "phone" && <Field label="رقم الموبايل الجديد" value={value} onChangeText={setValue} keyboardType="phone-pad" maxLength={24} ltr autoComplete={Platform.OS === "web" ? "username" : "tel"} />}
       {field === "password" && (
         <>
-          <Field label="كلمة المرور الجديدة" ltr password value={value} onChangeText={setValue} maxLength={256} />
-          <Field label="تأكيد كلمة المرور" ltr password value={confirm} onChangeText={setConfirm} maxLength={256} />
+          <Field label="كلمة المرور الجديدة" ltr password value={value} onChangeText={setValue} maxLength={256} autoComplete="new-password" textContentType="newPassword" />
+          <Field label="تأكيد كلمة المرور" ltr password value={confirm} onChangeText={setConfirm} maxLength={256} autoComplete="new-password" textContentType="newPassword" />
         </>
       )}
       {!!error && <Banner tone="danger" message={error} />}
-      <Button title="حفظ التغيير" loading={busy} onPress={() => void submit()} />
+      <WebFormSubmit fallback={() => void submit()}>{(send) => <Button title="حفظ التغيير" loading={busy} onPress={send} />}</WebFormSubmit>
+      </WebForm>
     </Sheet>
   );
 }
