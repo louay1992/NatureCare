@@ -80,14 +80,17 @@ const server = http.createServer((q, r) => {
   fs.createReadStream(file).pipe(r);
 }).listen(Number(process.env.PORT || 0), async () => {
   const base = "http://localhost:" + server.address().port;
-  const browser = await playwright[engine].launch();
+  // Nothing may reach the real backend: the worker (web/sw.js, tests/e2e/web-pwa.cjs) is kept out, because once it
+  // controls the page WebKit sends the page's requests through it past every route, and the browser's proxy refuses
+  // every host but this machine.
+  const browser = await playwright[engine].launch({ proxy: { server: "http://127.0.0.1:9", bypass: "localhost,127.0.0.1" } });
   const sizes = {
     android: { viewport: { width: 412, height: 915 }, isMobile: engine === "chromium", hasTouch: true, userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Mobile Safari/537.36" },
     iphone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: engine !== "firefox", userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1" },
     narrow: { viewport: { width: 320, height: 640 }, hasTouch: true },
     desktop: { viewport: { width: 1280, height: 800 } },
   };
-  const ctx = await browser.newContext({ ...sizes[device], deviceScaleFactor: 1, locale: "ar" });
+  const ctx = await browser.newContext({ ...sizes[device], deviceScaleFactor: 1, locale: "ar", serviceWorkers: "block" });
   // The install invitation (src/live/web/InstallInvite.tsx) opens by itself on a first visit; these journeys are about
   // other things, so it is marked as already installed (tests/e2e/web-pwa.cjs covers it).
   await ctx.addInitScript(() => { try { localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })); } catch { /* storage refused */ } });

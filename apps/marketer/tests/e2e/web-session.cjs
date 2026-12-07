@@ -102,7 +102,10 @@ async function mock(context) {
 // other things, so it is marked as already installed (tests/e2e/web-pwa.cjs covers it).
 const skipInstallInvite = () => { try { localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })); } catch { /* storage refused */ } };
 async function launch(dir) {
-  const context = await playwright[engine].launchPersistentContext(dir, { ...device, locale: "ar", reducedMotion: process.env.REDUCED_MOTION === "1" ? "reduce" : "no-preference" });
+  // Nothing may reach the real backend: the worker (web/sw.js, tests/e2e/web-pwa.cjs) is kept out, because once it
+  // controls the page WebKit sends the page's requests through it past every route, and the browser's proxy refuses
+  // every host but this machine.
+  const context = await playwright[engine].launchPersistentContext(dir, { ...device, locale: "ar", serviceWorkers: "block", proxy: { server: "http://127.0.0.1:9", bypass: "localhost,127.0.0.1" }, reducedMotion: process.env.REDUCED_MOTION === "1" ? "reduce" : "no-preference" });
   await mock(context);
   await context.addInitScript(skipInstallInvite);
   return context;
