@@ -12,6 +12,12 @@
 //   return to the foreground (the screens read status() then).
 // - disable() (her switch, and sign-out): the browser unsubscribes first, so nothing more arrives even offline; then the
 //   server removes it (retried before the next enable when offline).
+// - forget() (the account changed or her session ended without «تسجيل الخروج»: revoked by the server, the Google link's
+//   other account): the worker forgets the binding at once, then as disable(), so nothing of the earlier account is shown
+//   or arrives on this browser.
+// - enable() asks with a time limit (PERMISSION_WAIT): a question the browser leaves open (Firefox's dismissed doorhanger,
+//   Chrome's quiet chip) ends as not allowed; `answered` tells the sheet that the question is over (until then she can
+//   still close it).
 // - listen(): a tap on a notification (the worker focuses the app and posts it) opens its destination only when its
 //   binding is this browser's for the signed-in account; a message received while the app is open refreshes the lists.
 import { Platform } from "react-native";
@@ -20,7 +26,7 @@ import { vault } from "../vault";
 import { notificationDestination, type NotificationDestination } from "../storefront/notificationDestination";
 import { installPlatform } from "./install";
 import { pwaEnabled, standalone } from "./pwa";
-import { applicationServerKey, permissionState, sameServerKey, webLinkDestination, webPushSupport, type WebPushSupport } from "./pushSupport";
+import { applicationServerKey, permissionState, pushPlace, sameServerKey, webLinkDestination, webPushSupport, type PushPlace, type WebPushSupport } from "./pushSupport";
 
 type Saved = { endpoint: string; owner: string; binding: string };
 const RECORD = "web-push";
@@ -44,6 +50,9 @@ export const WEB_PUSH_ERRORS = {
   signIn: "سجّلي الدخول أولاً.",
 } as const;
 
+/** How long the browser's question may stay open before it counts as not allowed. */
+export const PERMISSION_WAIT = 60000;
+
 function bounded<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(Error(message)), ms); })])
@@ -63,6 +72,12 @@ export function support(): WebPushSupport {
     // The worker covers the whole origin only where the app is the site's root (/marketer/boot.js).
     workerless: !pwaEnabled || window.location.pathname.startsWith("/marketer/"),
   });
+}
+
+/** Where the notifications arrive, in her words: a tab is «هذا المتصفح»; the home-screen or installed app is the device. */
+export function place(): PushPlace {
+  if (typeof navigator === "undefined") return { here: "هذا المتصفح", asker: "المتصفح" };
+  return pushPlace(installPlatform(navigator.userAgent, navigator.maxTouchPoints ?? 0), standalone());
 }
 
 const owner = async () => (await client.auth.getSession()).data.session?.user.id ?? null;
@@ -134,13 +149,15 @@ function renew(account: string, saved: Saved, reg: ServiceWorkerRegistration, cu
   if (renewing) return renewing;
   renewing = (async () => {
     const next = await subscribeAndSave(account, reg);
-    if (current?.endpoint !== next.endpoint && saved.endpoint !== next.endpoint) await removeOnServer(saved.endpoint).catch(() => {});
+    // Dropped (made again here) or renewed by the worker (pushsubscriptionchange in sw.js): the saved row is the old one.
+    if (saved.endpoint !== next.endpoint) await removeOnServer(saved.endpoint).catch(() => {});
   })().catch(() => { /* tried again on the next launch or return */ }).finally(() => { renewing = null; });
   return renewing;
 }
 
 export const webPush = {
   support,
+  place,
   async status() {
     const can = support();
     if (can.kind !== "ready") return { configured: false, bound: false, permission: can.kind === "install" ? "undetermined" : "unavailable", web: can.kind };
@@ -161,13 +178,14 @@ export const webPush = {
     return { configured: true, bound, permission, web: can.kind };
   },
   /** From her tap: nothing is awaited before the browser's question. */
-  enable(): Promise<void> {
+  enable(answered?: () => void): Promise<void> {
     const can = support();
     if (can.kind !== "ready") return Promise.reject(Error(can.kind === "install" ? WEB_PUSH_ERRORS.install : WEB_PUSH_ERRORS.unsupported));
     const asked = Notification.permission === "granted" ? Promise.resolve("granted" as NotificationPermission) : Promise.resolve(Notification.requestPermission());
     return (async () => {
-      const answer = await asked;
+      const answer = await bounded(asked, PERMISSION_WAIT, WEB_PUSH_ERRORS.dismissed);
       if (answer !== "granted") throw Error(answer === "denied" ? WEB_PUSH_ERRORS.denied : WEB_PUSH_ERRORS.dismissed);
+      answered?.();
       const account = await owner();
       if (!account) throw Error(WEB_PUSH_ERRORS.signIn);
       await flushPending();
@@ -198,6 +216,12 @@ export const webPush = {
     } catch {
       await vault.set(PENDING, { endpoint }).catch(() => {});
     }
+  },
+  /** The account changed or her session ended without «تسجيل الخروج»: the worker forgets the binding first (a message
+   *  still queued for her is shown without its text), then the browser unsubscribes and her messages leave the screen. */
+  async forget() {
+    await tellWorker(null);
+    await webPush.disable().catch(() => {});
   },
   /** A message's destination, only for this browser's binding of the signed-in account. */
   async accepted(data: unknown): Promise<NotificationDestination | null> {

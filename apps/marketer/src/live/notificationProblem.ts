@@ -1,11 +1,15 @@
 // Native exception details belong in diagnostics, not in the account screen.
-export function notificationProblem(problem: unknown): string {
+// `place` (web/pushSupport.ts pushPlace): in the home-screen app and the installed app the permission is the device's,
+// not a browser's.
+export function notificationProblem(problem: unknown, place?: { here: string; asker: string }): string {
   const message = problem instanceof Error ? problem.message : "";
+  const tab = !place || place.asker === "المتصفح";
   // The web app (web/webPush.ts): the browser's permission, the home screen, the browser itself.
   if (/رفض المتصفح إذن الإشعارات/.test(message))
-    return "إذن الإشعارات مرفوض في هذا المتصفح. اسمحي بها من إعدادات المتصفح بالخطوات الظاهرة ثم أعيدي الفحص.";
+    return tab ? "إذن الإشعارات مرفوض في هذا المتصفح. اسمحي بها من إعدادات المتصفح بالخطوات الظاهرة ثم أعيدي الفحص."
+      : `إذن الإشعارات مرفوض على ${place.here}. اسمحي بها من الإعدادات بالخطوات الظاهرة ثم أعيدي الفحص.`;
   if (/لم يُمنح إذن الإشعارات/.test(message))
-    return "لم يكتمل السماح بالإشعارات. اضغطي «السماح بالإشعارات» ثم اختاري «سماح» في سؤال المتصفح.";
+    return `لم يكتمل السماح بالإشعارات. اضغطي «السماح بالإشعارات» ثم اختاري «سماح» في سؤال ${tab ? "المتصفح" : place.asker}.`;
   if (/الشاشة الرئيسية/.test(message))
     return "على iPhone تصل الإشعارات بعد إضافة NatureCare إلى الشاشة الرئيسية وفتحه منها.";
   if (/لا يدعم الإشعارات/.test(message))

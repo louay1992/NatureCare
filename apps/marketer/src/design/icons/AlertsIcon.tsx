@@ -9,6 +9,8 @@
 //   refused         → a small recoil and a red edge for a moment; the mark goes back to the real state; the screen
 //                     shows the reason and «إعادة المحاولة».
 //   reduced motion  → still marks; waiting is a dimmed bell.
+//   a fast answer   → the answer wins: a motion still waiting for its turn (the row unseen, the entrance running) when a
+//                     later one arrives is dropped, so a "wait" never plays after the ring and leaves the slash drawn.
 // The motion never turns notifications on or off; the screen does, and the bell only shows what the phone answered.
 import React, { useEffect } from "react";
 import { Circle, Path } from "react-native-svg";
@@ -67,7 +69,10 @@ export function AlertsIcon(props: RowIconProps & { state: AlertState }) {
       else alarm.set(0);
       return;
     }
+    const seq = state.seq;
     when(() => {
+      // A later state arrived while this one waited for its turn: only the latest plays.
+      if (stateNow.current.seq !== seq) return;
       timers.clear();
       switch (motion) {
         case "wait":

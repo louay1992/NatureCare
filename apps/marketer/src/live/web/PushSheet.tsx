@@ -4,11 +4,15 @@
 //   iPhone or iPad in a tab   → why it needs the home-screen app, the three steps, and the install guide (InstallInvite).
 //   ready                     → what she will receive (order number and status only), then the browser's question,
 //                               asked from her tap.
-//   waiting                   → the bell tips and breathes while the browser and the server answer.
+//   waiting                   → the bell tips and breathes while the browser and the server answer. While the browser's
+//                               question is open she can still close the sheet («لاحقًا», ×, the scrim); once it is
+//                               answered the sheet holds until the server has saved it. A question the browser leaves
+//                               open ends after a minute as not allowed (web/webPush.ts PERMISSION_WAIT).
 //   on (success)              → the bell rings once; «تم». Opened again: on, with «إيقاف الإشعارات».
 //   refused                   → this browser's steps to allow them, and «أعيدي الفحص» (also when she comes back).
 //   failed                    → the reason and «إعادة المحاولة».
 //   an older iOS, an in-app browser, an unsupported browser → what to do instead.
+// A tab speaks of «المتصفح»; the home-screen app and the installed app speak of the device (pushSupport.ts pushPlace).
 // Nothing of this exists on the phones: the phone's row keeps its switch.
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, AppState, Platform, StyleSheet, View } from "react-native";
@@ -27,6 +31,7 @@ import { push, type PushState } from "../push";
 import { installPlatform } from "./install";
 import { copyAppLink, openInChrome, standalone } from "./pwa";
 import { deniedSteps } from "./pushSupport";
+import { place as pushPlace } from "./webPush";
 import { openInstallSheet } from "./InstallInvite";
 
 // One sheet for the whole app.
@@ -70,6 +75,9 @@ function PushSheet({ onClose }: { onClose: () => void }) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [error, setError] = useState("");
   const [stopping, setStopping] = useState(false);
+  // The browser's question is still open (her tap asked it): the sheet can still be closed.
+  const [asking, setAsking] = useState(false);
+  const place = usePlace();
   const [alerts, dispatch] = useReducer(alertsReducer, undefined, () => initialAlerts());
   const running = useRef(false);
   const read = useCallback(async (keep?: Phase) => {
@@ -93,11 +101,13 @@ function PushSheet({ onClose }: { onClose: () => void }) {
     running.current = true;
     setError("");
     setPhase("waiting");
+    setAsking(true);
     dispatch({ type: "start", enable: true });
     let ok = true;
-    void push.enable().catch((problem) => { ok = false; setError(notificationProblem(problem)); }).finally(async () => {
+    void push.enable(() => setAsking(false)).catch((problem) => { ok = false; setError(notificationProblem(problem, place)); }).finally(async () => {
       const next = await push.status().catch(() => null);
       running.current = false;
+      setAsking(false);
       if (next) { setStatus(next); pushStatus.set(next); }
       const mode = next ? alertMode(next) : "unknown";
       dispatch({ type: "end", ok: ok && mode === "on", mode });
@@ -111,7 +121,7 @@ function PushSheet({ onClose }: { onClose: () => void }) {
     setError("");
     dispatch({ type: "start", enable: false });
     let ok = true;
-    void push.disable().catch((problem) => { ok = false; setError(notificationProblem(problem)); }).finally(async () => {
+    void push.disable().catch((problem) => { ok = false; setError(notificationProblem(problem, place)); }).finally(async () => {
       const next = await push.status().catch(() => null);
       running.current = false;
       setStopping(false);
@@ -121,7 +131,7 @@ function PushSheet({ onClose }: { onClose: () => void }) {
     });
   };
 
-  const busy = phase === "waiting" || stopping;
+  const busy = (phase === "waiting" && !asking) || stopping;
   return (
     <Sheet title={TITLES[phase]} focusKey={phase} busy={busy} onClose={onClose}
       footer={<Footer phase={phase} stopping={stopping} status={status} onEnable={enable} onDisable={disable} onCheck={() => void read()} />}>
@@ -162,9 +172,16 @@ function Hero({ alerts, phase }: { alerts: ReturnType<typeof initialAlerts>; pha
   </View>;
 }
 
+/** Where the notifications arrive, in her words (a tab: the browser; the home-screen or installed app: the device). */
+function usePlace() {
+  return useMemo(pushPlace, []);
+}
+
 function Body({ phase, status }: { phase: Phase; status: PushState | null }) {
   const color = usePalette();
   const platform = useMemo(() => installPlatform(navigator.userAgent, navigator.maxTouchPoints ?? 0), []);
+  const place = usePlace();
+  const app = place.asker !== "المتصفح";
   const device = platform.kind === "ios" || platform.kind === "open-safari" ? (platform.device === "ipad" ? "iPad" : "iPhone") : "الجهاز";
   const receive = useMemo(() => [
     { icon: <Package size={20} color={color.brand} />, title: "تحديثات طلباتك", body: "رقم الطلب وحالته فقط، دون اسم الزبون أو رقمه." },
@@ -173,7 +190,7 @@ function Body({ phase, status }: { phase: Phase; status: PushState | null }) {
   ], [color.brand]);
   switch (phase) {
     case "loading":
-      return <Txt tone="soft" style={styles.center}>جارٍ التحقق من إشعارات هذا المتصفح…</Txt>;
+      return <Txt tone="soft" style={styles.center}>{`جارٍ التحقق من الإشعارات على ${place.here}…`}</Txt>;
     case "install": {
       const steps: InstallStep[] = [
         { text: "أضيفي NatureCare: زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»", glyph: <ShareGlyph />, testID: "push-step-add" },
@@ -203,21 +220,24 @@ function Body({ phase, status }: { phase: Phase; status: PushState | null }) {
       return <>
         <InstallBenefits items={receive} />
         <Txt kind="small" tone="soft" testID="push-ready-note">{status?.permission === "granted"
-          ? "الإذن ممنوح لهذا المتصفح؛ يكفي التفعيل لهذا الحساب."
-          : "سيسألكِ المتصفح مرة واحدة: اختاري «سماح». يمكنكِ إيقافها من هنا متى شئتِ."}</Txt>
+          ? `الإذن ممنوح على ${place.here}؛ يكفي التفعيل لهذا الحساب.`
+          : `سيسألكِ ${place.asker} مرة واحدة: اختاري «سماح». يمكنكِ إيقافها من هنا متى شئتِ.`}</Txt>
       </>;
     case "done":
-      return <Txt style={styles.center} accessibilityLiveRegion="polite" testID="push-done">{`ستصلكِ تحديثات طلباتكِ على هذا ${device === "الجهاز" ? "الجهاز" : device} حتى لو كان التطبيق مغلقًا. رقم الطلب وحالته فقط.`}</Txt>;
+      return <Txt style={styles.center} accessibilityLiveRegion="polite" testID="push-done">{`ستصلكِ تحديثات طلباتكِ على ${app ? place.here : "هذا " + device} حتى لو كان التطبيق مغلقًا. رقم الطلب وحالته فقط.`}</Txt>;
     case "on":
       return <>
-        <Txt style={styles.center}>{"تصل تحديثات طلباتكِ إلى هذا المتصفح لهذا الحساب، وتتوقف عند تسجيل الخروج."}</Txt>
+        <Txt style={styles.center} testID="push-on-reason">{app
+          ? `تصل تحديثات طلباتكِ إلى NatureCare على ${place.here} لهذا الحساب، وتتوقف عند تسجيل الخروج.`
+          : "تصل تحديثات طلباتكِ إلى هذا المتصفح لهذا الحساب، وتتوقف عند تسجيل الخروج."}</Txt>
         <InstallBenefits items={receive} />
       </>;
     case "denied":
       return <>
         <Txt testID="push-denied-reason">{platform.kind === "ios" || platform.kind === "open-safari"
           ? `رفض ${device} إذن الإشعارات لـ NatureCare. اسمحي بها من الإعدادات ثم ارجعي هنا.`
-          : "رُفض إذن الإشعارات في هذا المتصفح، فلا يستطيع التطبيق أن يسأل مجددًا. اسمحي بها من إعدادات الموقع:"}</Txt>
+          : app ? `رُفض إذن الإشعارات لـ NatureCare على ${place.here}، فلا يستطيع التطبيق أن يسأل مجددًا. اسمحي بها من إعداداته:`
+            : "رُفض إذن الإشعارات في هذا المتصفح، فلا يستطيع التطبيق أن يسأل مجددًا. اسمحي بها من إعدادات الموقع:"}</Txt>
         <InstallSteps testID="push-denied-steps" steps={deniedSteps(platform, standalone()).map((text, i) => ({ text,
           glyph: i === 0 ? <Settings size={20} color={color.ink} /> : i === 1 ? <BellRing size={20} color={color.ink} /> : <Smartphone size={20} color={color.ink} /> }))} />
       </>;

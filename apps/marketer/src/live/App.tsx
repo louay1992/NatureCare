@@ -185,7 +185,9 @@ function Home() {
       const id = next?.user.id || "";
       if (owner.current !== id) {
         adsMetaHandoff.clear(owner.current);
-        if (owner.current) tracking.clear();
+        // Left without «تسجيل الخروج» (a revoked session, the Google link's other account): the web's notifications of
+        // the earlier account stop here too (push.ts forget; nothing changes on the phone).
+        if (owner.current) { tracking.clear(); void push.forget(); }
         version.current++;
         owner.current = id;
         // Back from linking Google during registration (browser): the waiting screen keeps the Google step.

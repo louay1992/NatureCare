@@ -44,6 +44,15 @@ export function permissionState(value: unknown): "granted" | "denied" | "undeter
   return value === "granted" ? "granted" : value === "denied" ? "denied" : value === "default" ? "undetermined" : "unavailable";
 }
 
+/** Where the notifications arrive and who asks for the permission, in her words: a tab is the browser; the home-screen
+ *  app (iOS asks itself) and the installed app on Android have no browser in view, so they are the device. */
+export type PushPlace = { here: string; asker: string };
+export function pushPlace(platform: InstallPlatform, standalone: boolean): PushPlace {
+  if (!standalone) return { here: "هذا المتصفح", asker: "المتصفح" };
+  const device = platform.kind === "ios" || platform.kind === "open-safari" ? (platform.device === "ipad" ? "iPad" : "iPhone") : null;
+  return device ? { here: "هذا " + device, asker: device } : { here: "هذا الجهاز", asker: "الجهاز" };
+}
+
 /** Where she turns notifications back on after refusing them, for this browser. */
 export function deniedSteps(platform: InstallPlatform, standalone: boolean): string[] {
   if (platform.kind === "ios" || platform.kind === "open-safari")

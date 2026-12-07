@@ -109,3 +109,15 @@ test("explicit account cleanup still discards the previous account's configurati
   assert.equal(state.configuration,undefined);
   assert.equal(calls.filter(c=>c.name==="marketer_enable_tracking_notes").at(-1)?.args.p_enabled,false);
 });
+
+test("an account left without «تسجيل الخروج» changes nothing on the phone (the web's forget is web-only)",async()=>{
+  const {state,push,calls}=setup();
+  await push.enable();
+  const binding=state.nativeBinding;
+  const before=calls.length;
+  await push.forget();
+  assert.equal(state.nativeBinding,binding,"the phone's binding is untouched");
+  assert.equal(state.bound,true);
+  assert.equal(state.dismissed,0);
+  assert.equal(calls.length,before,"no server call");
+});

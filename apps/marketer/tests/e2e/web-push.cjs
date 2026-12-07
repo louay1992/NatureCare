@@ -1,7 +1,9 @@
 // Web push of the marketer web (owner, 7 December 2026): the notifications row in «حسابي», the notifications sheet in every
 // state, the browser's question from her tap, the subscription saved for her account and removed by the switch, a
 // notification's tap opening its order (and never another account's), the worker showing a pushed message, and the
-// iPhone tab sent to the home-screen app first. Served like web.nature-care.net (the site's [[headers]] from
+// iPhone tab sent to the home-screen app first, the home-screen app's whole path (the question still closable, then
+// saved), a cold open from a notification (this browser's binding only), and both ways out of the account (a session
+// the server revoked, and «تسجيل الخروج») after which a delivered message shows no text. Served like web.nature-care.net (the site's [[headers]] from
 // netlify.toml), against a fake NatureCare server: nothing reaches the real backend (the browser's proxy refuses every
 // host but this machine). The browser's push service is replaced in the page (headless browsers have none), so the
 // subscription is a fake one; delivery itself is the worker's real push handler, driven through the DevTools protocol.
@@ -39,10 +41,15 @@ const orders = [{ id: ORDER, order_no: 101, status: "delivering", customer_name:
 
 /** What the fake server was asked (per browser context). */
 function fixture() {
-  const calls = { key: 0, saved: [], removed: [] };
+  // `expiresIn`: a short session is refreshed often; `revoked`: the server refuses the refresh (an admin's password reset).
+  const calls = { key: 0, saved: [], removed: [], expiresIn: 3600, revoked: false };
   const answer = (u, body, method) => {
     const name = u.pathname.split("/").pop();
-    if (u.pathname.endsWith("/auth/v1/token")) return { access_token: jwt, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user };
+    if (u.pathname.endsWith("/auth/v1/token")) {
+      if (u.searchParams.get("grant_type") === "refresh_token" && calls.revoked)
+        return [{ code: "refresh_token_not_found", error: "invalid_grant", error_description: "Invalid Refresh Token: Refresh Token Not Found" }, 400];
+      return { access_token: jwt, refresh_token: "r", token_type: "bearer", expires_in: calls.expiresIn, expires_at: Math.floor(Date.now() / 1000) + calls.expiresIn, user };
+    }
     if (u.pathname.endsWith("/auth/v1/settings")) return { external: { google: false }, disable_signup: true };
     if (u.pathname.endsWith("/auth/v1/user")) return { ...user, identities: [] };
     if (u.pathname.endsWith("/auth/v1/logout")) return [null, 204];
@@ -86,23 +93,31 @@ const UA = {
   desktop: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36",
 };
 
-/** The browser's push service, replaced in the page: a subscription with real-looking keys, kept for the page's life. */
+/** The browser's push service, replaced in the page: a subscription with real-looking keys that outlives a reload (as a
+ *  real one does), kept in this origin's storage with the counts the checks read. */
 function fakePushService() {
   const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  window.__push = { subscribed: 0, unsubscribed: 0, current: null };
-  const make = (options) => {
-    const endpoint = "https://fcm.googleapis.com/fcm/send/e2e-" + (++window.__push.subscribed);
+  const kept = JSON.parse(localStorage.getItem("__push") || "null") || { subscribed: 0, unsubscribed: 0, endpoint: null, key: null };
+  const save = () => localStorage.setItem("__push", JSON.stringify({ subscribed: window.__push.subscribed, unsubscribed: window.__push.unsubscribed,
+    endpoint: window.__push.current?.endpoint ?? null, key: window.__push.current ? kept.key : null }));
+  window.__push = { subscribed: kept.subscribed, unsubscribed: kept.unsubscribed, current: null };
+  const make = (endpoint, key) => {
     const p256dh = b64url([4, ...Array.from({ length: 64 }, (_, i) => (i * 7 + 3) % 256)]);
     const auth = b64url(Array.from({ length: 16 }, (_, i) => (i * 13 + 1) % 256));
-    const subscription = { endpoint, expirationTime: null, options: { userVisibleOnly: true, applicationServerKey: options.applicationServerKey.buffer || options.applicationServerKey },
+    const subscription = { endpoint, expirationTime: null, options: { userVisibleOnly: true, applicationServerKey: new Uint8Array(key).buffer },
       toJSON: () => ({ endpoint, expirationTime: null, keys: { p256dh, auth } }),
-      unsubscribe: async () => { window.__push.unsubscribed++; window.__push.current = null; return true; } };
+      unsubscribe: async () => { window.__push.unsubscribed++; window.__push.current = null; save(); return true; } };
+    kept.key = key;
     window.__push.current = subscription;
+    save();
     return subscription;
   };
+  if (kept.endpoint && kept.key) make(kept.endpoint, kept.key);
   if (typeof PushManager !== "undefined") {
     PushManager.prototype.getSubscription = async function () { return window.__push.current; };
-    PushManager.prototype.subscribe = async function (options) { return make(options); };
+    PushManager.prototype.subscribe = async function (options) {
+      return make("https://fcm.googleapis.com/fcm/send/e2e-" + (++window.__push.subscribed), [...new Uint8Array(options.applicationServerKey.buffer || options.applicationServerKey)]);
+    };
   }
 }
 
@@ -165,7 +180,32 @@ async function run() {
       assert.ok(box && box.y >= 0 && box.y + box.height <= view.height + 1 && box.x >= 0 && box.x + box.width <= view.width + 1, `${where}: «${id}» is on the screen`);
     }
   };
-  const h = { signIn, account, fits };
+  /** The sheet's bell shows no slash (on): the slash path is undrawn or transparent. */
+  const slashHidden = async (page, where) => {
+    let marks = [];
+    for (let i = 0; i < 20; i++) {
+      marks = await page.evaluate(() => [...document.querySelectorAll('[data-testid="push-sheet-bell"] path[d="M4.4 4.2 19.8 19.6"]')]
+        .map((e) => ({ offset: parseFloat(e.getAttribute("stroke-dashoffset") ?? e.style.strokeDashoffset ?? "0"), opacity: parseFloat(e.getAttribute("opacity") ?? (e.style.opacity || "1")) })));
+      if (marks.length && marks.every((m) => m.opacity === 0 || m.offset > 1)) return;
+      await page.waitForTimeout(150);
+    }
+    assert.fail(`${where}: the bell's slash is gone once notifications are on: ${JSON.stringify(marks)}`);
+  };
+  const signOut = async (page, tap) => {
+    await h.account(page, tap);
+    const button = page.getByRole("button", { name: "تسجيل الخروج", exact: true }).first();
+    await button.scrollIntoViewIfNeeded();
+    await tap(button);
+    const field = page.locator('input[aria-label="رقم الموبايل"]');
+    // The confirmation, when the app asks for one.
+    for (let i = 0; i < 20 && !(await field.count()); i++) {
+      const confirm = page.getByRole("button", { name: "تسجيل الخروج", exact: true });
+      if ((await confirm.count()) > 1) { await confirm.last().click().catch(() => {}); break; }
+      await page.waitForTimeout(150);
+    }
+    await field.waitFor({ timeout: 20000 });
+  };
+  const h = { signIn, account, fits, slashHidden, signOut };
   try {
     if (device === "android") await android(base, open, h);
     else if (device === "iphone") await iphone(base, open, h);
@@ -212,9 +252,9 @@ async function android(base, open, h) {
     const { ctx, page, calls, shot, tap, csp } = await open("enable", phone, { before: async (c) => {
       await c.grantPermissions(["notifications"], { origin: base });
       await c.addInitScript(() => {
-        let answer = "default";
+        let answer = localStorage.getItem("__permission") || "default"; // the answer outlives a reload, as the browser's does
         Object.defineProperty(Notification, "permission", { get: () => answer, configurable: true });
-        Notification.requestPermission = () => { window.__asked = (window.__asked || 0) + 1; window.__askedInTap = navigator.userActivation?.isActive ?? null; answer = "granted"; return Promise.resolve(answer); };
+        Notification.requestPermission = () => { window.__asked = (window.__asked || 0) + 1; window.__askedInTap = navigator.userActivation?.isActive ?? null; answer = "granted"; localStorage.setItem("__permission", answer); return Promise.resolve(answer); };
       });
     } });
     await h.signIn(page);
@@ -239,7 +279,10 @@ async function android(base, open, h) {
     assert.equal(calls.saved[0].p_auth.length, 22, "the browser's auth secret");
     assert.equal(await page.evaluate(async () => (await (await caches.open("naturecare-push")).match("/marketer/push-binding"))?.json()).then((v) => v?.binding), BINDING,
       "the worker can read this browser's binding");
-    await page.waitForTimeout(1500); // past the bell's ring, the slash retracted
+    // The browser answered at once (inside the bell's first beat): the answer wins, the slash retracts.
+    await h.slashHidden(page, "done at once");
+    await page.waitForTimeout(1500);
+    await h.slashHidden(page, "done, after the ring");
     await shot("03-sheet-done");
     await tap(page.getByTestId("push-finish"));
     await page.getByTestId("push-sheet-done").waitFor({ state: "hidden" });
@@ -265,10 +308,22 @@ async function android(base, open, h) {
     await post({ app_scope: "marketer", binding_id: BINDING, url: "/?order=" + ORDER + "&notification=1" });
     await page.getByRole("heading", { name: "طلب 101", exact: true }).waitFor({ timeout: 10000 });
     await shot("05-tap-opens-order");
-
-    // The switch stops it at once: the browser unsubscribes, the server forgets it, and the sheet does not open.
     await page.goBack();
     await page.getByRole("heading", { name: "طلب 101", exact: true }).waitFor({ state: "hidden" });
+
+    // A cold open from a notification (the app was closed: the worker opens /?order=…&binding_id=…): this browser's
+    // binding opens the order and the address keeps no binding; another binding opens nothing.
+    await page.goto(base + "/?order=" + ORDER + "&notification=1&binding_id=" + BINDING + "&app_scope=marketer");
+    await page.getByRole("heading", { name: "طلب 101", exact: true }).waitFor({ timeout: 20000 });
+    assert.doesNotMatch(page.url(), /binding_id|app_scope/, "the address keeps no binding");
+    await shot("05b-cold-link-opens-order");
+    await page.goto(base + "/?order=" + ORDER + "&notification=1&binding_id=0000&app_scope=marketer");
+    await page.getByRole("tab", { name: "الرئيسية", exact: true }).waitFor({ timeout: 20000 });
+    await page.waitForTimeout(3000);
+    assert.equal(await page.getByRole("heading", { name: "طلب 101", exact: true }).count(), 0, "another binding's link opens nothing");
+    assert.doesNotMatch(page.url(), /binding_id|order=/, "and leaves nothing in the address");
+
+    // The switch stops it at once: the browser unsubscribes, the server forgets it, and the sheet does not open.
     await h.account(page, tap);
     await tap(page.getByRole("switch", { name: "إشعارات الطلبات" }));
     await page.getByText("عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه").waitFor({ timeout: 10000 });
@@ -311,6 +366,53 @@ async function android(base, open, h) {
     await ctx.close();
     void row;
   }
+  // 3. Ways out of the account. A session the server revoked (the refresh is refused): the worker forgets the binding and
+  //    the browser unsubscribes, so a message still queued for her shows no text. Then «تسجيل الخروج»: the same, and the
+  //    server removes the subscription.
+  {
+    const { ctx, page, calls, shot, tap } = await open("leave", phone, { before: async (c) => {
+      await c.grantPermissions(["notifications"], { origin: base });
+    } });
+    calls.expiresIn = 4; // a session that runs out within seconds (refreshed on every look while the server allows it)
+    const enable = async () => {
+      const row = await h.account(page, tap);
+      await tap(row);
+      await page.getByTestId("push-allow").waitFor();
+      await tap(page.getByTestId("push-allow"));
+      await page.getByTestId("push-done").waitFor({ timeout: 15000 });
+      await tap(page.getByTestId("push-finish"));
+      await page.getByText("مفعّلة على هذا المتصفح: رقم الطلب وحالته فقط").waitFor();
+    };
+    const left = async (label) => {
+      assert.equal(await page.evaluate(async () => !!(await (await caches.open("naturecare-push")).match("/marketer/push-binding"))), false, `${label}: the worker forgets the binding`);
+      assert.equal(await page.evaluate(() => window.__push.current), null, `${label}: the browser unsubscribes`);
+      await deliver(ctx, page, base, { title: "تحديث طلبك رقم 101", body: "خرج الطلب للتوصيل " + label, tag: "m-" + label, app_scope: "marketer", binding_id: BINDING, url: "/?order=" + ORDER });
+      const [message] = await showing(page, 1);
+      assert.equal(message.title, "NatureCare", `${label}: a message after leaving is shown without its text`);
+      assert.doesNotMatch(JSON.stringify(message), /101|خرج الطلب/);
+      await page.evaluate(async () => (await (await navigator.serviceWorker.getRegistration("/")).getNotifications()).forEach((n) => n.close()));
+    };
+    await h.signIn(page);
+    await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
+    await enable();
+    calls.revoked = true;
+    // Her access token runs out, then she comes back to the app: the refresh is refused and the session ends.
+    await page.waitForTimeout(calls.expiresIn * 1000 + 500);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.locator('input[aria-label="رقم الموبايل"]').waitFor({ timeout: 40000 });
+    await left("revoked");
+    await shot("10-revoked-signed-out");
+    calls.revoked = false;
+    calls.removed.length = 0;
+    await h.signIn(page);
+    await h.account(page, tap);
+    await page.getByText("عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه").waitFor({ timeout: 10000 });
+    await enable();
+    await h.signOut(page, tap);
+    assert.deepEqual(calls.removed.map((r) => r.p_endpoint), ["https://fcm.googleapis.com/fcm/send/e2e-2"], "«تسجيل الخروج» removes it on the server");
+    await left("sign-out");
+    await ctx.close();
+  }
 }
 
 async function iphone(base, open, h) {
@@ -340,7 +442,85 @@ async function iphone(base, open, h) {
     await csp();
     await ctx.close();
   }
-  // 2. The home-screen app with notifications refused in Settings: iOS's own steps.
+  // 2. The home-screen app, not asked yet: the sheet says iPhone will ask; while the question is open the sheet can still
+  //    be closed; then «سماح», a web.push.apple.com subscription saved for her account, done (no slash), and the row and
+  //    the sheet speak of this iPhone, not a browser. The worker is a stand-in registration (see noWorker).
+  {
+    const { ctx, page, calls, shot, tap, csp } = await open("standalone enable", phone, { before: (c) => c.addInitScript(() => {
+      Object.defineProperty(navigator, "standalone", { value: true });
+      let answer = "default";
+      let latest = null;
+      const fake = function Notification() {};
+      Object.defineProperty(fake, "permission", { get: () => answer });
+      // iOS answers when she taps «سماح»: each question waits for window.__answer (only the latest one is answered).
+      fake.requestPermission = () => { window.__asked = (window.__asked || 0) + 1; return new Promise((ok) => { latest = ok; }); };
+      window.__answer = (value) => { answer = value; latest?.(value); };
+      window.Notification = fake;
+      if (typeof window.PushManager === "undefined") window.PushManager = function PushManager() {};
+      const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      window.__push = { subscribed: 0, unsubscribed: 0, current: null };
+      const pushManager = {
+        getSubscription: async () => window.__push.current,
+        subscribe: async (options) => {
+          const endpoint = "https://web.push.apple.com/e2e-" + (++window.__push.subscribed);
+          const p256dh = b64url([4, ...Array.from({ length: 64 }, (_, i) => (i * 7 + 3) % 256)]);
+          const auth = b64url(Array.from({ length: 16 }, (_, i) => (i * 13 + 1) % 256));
+          const subscription = { endpoint, options: { applicationServerKey: options.applicationServerKey.buffer || options.applicationServerKey },
+            toJSON: () => ({ endpoint, keys: { p256dh, auth } }), unsubscribe: async () => { window.__push.unsubscribed++; window.__push.current = null; return true; } };
+          window.__push.current = subscription;
+          return subscription;
+        },
+      };
+      const registration = { active: {}, installing: null, waiting: null, scope: location.origin + "/", pushManager, getNotifications: async () => [],
+        addEventListener() {}, removeEventListener() {}, update: async () => undefined };
+      if (navigator.serviceWorker) {
+        navigator.serviceWorker.register = async () => registration;
+        navigator.serviceWorker.getRegistration = async () => registration;
+        Object.defineProperty(navigator.serviceWorker, "ready", { get: () => Promise.resolve(registration) });
+      }
+    }) });
+    await h.signIn(page);
+    const row = await h.account(page, tap);
+    await page.getByText("عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه").waitFor();
+    await tap(row);
+    await page.getByTestId("push-sheet-ready").waitFor();
+    assert.match(await page.getByTestId("push-ready-note").innerText(), /سيسألكِ iPhone مرة واحدة/, "iOS asks, not a browser");
+    await h.fits(page, "standalone ready");
+    await shot("04-standalone-ready");
+    // The question is open: «لاحقًا» and × still close the sheet.
+    await tap(page.getByTestId("push-allow"));
+    await page.getByTestId("push-sheet-waiting").waitFor();
+    assert.equal(await page.evaluate(() => window.__asked), 1);
+    assert.equal(await page.getByRole("button", { name: "إغلاق", exact: true }).isEnabled(), true, "× works while iPhone asks");
+    await shot("05-standalone-asking");
+    await tap(page.getByTestId("push-later"));
+    await page.getByTestId("push-sheet-waiting").waitFor({ state: "hidden" });
+    assert.equal(calls.saved.length, 0, "nothing saved without her «سماح»");
+    // Again, and «سماح».
+    await tap(row);
+    await page.getByTestId("push-allow").waitFor();
+    await tap(page.getByTestId("push-allow"));
+    await page.getByTestId("push-sheet-waiting").waitFor();
+    await page.evaluate(() => window.__answer("granted"));
+    await page.getByTestId("push-done").waitFor({ timeout: 15000 });
+    assert.match(await page.getByTestId("push-done").innerText(), /على هذا iPhone/);
+    assert.equal(calls.saved.length, 1, "saved once");
+    assert.match(calls.saved[0].p_endpoint, /^https:\/\/web\.push\.apple\.com\/e2e-1$/);
+    await h.slashHidden(page, "standalone done");
+    await page.waitForTimeout(1200);
+    await shot("06-standalone-done");
+    await tap(page.getByTestId("push-finish"));
+    await page.getByText("مفعّلة على هذا iPhone: رقم الطلب وحالته فقط").waitFor();
+    await shot("07-standalone-row-on");
+    await tap(row);
+    await page.getByTestId("push-sheet-on").waitFor();
+    assert.match(await page.getByTestId("push-on-reason").innerText(), /إلى NatureCare على هذا iPhone/);
+    assert.doesNotMatch(await page.getByTestId("push-sheet-on").innerText(), /المتصفح/, "no browser in the home-screen app");
+    await shot("08-standalone-sheet-on");
+    await csp();
+    await ctx.close();
+  }
+  // 3. The home-screen app with notifications refused in Settings: iOS's own steps.
   {
     const { ctx, page, shot, tap } = await open("standalone denied", phone, { before: async (c) => { await noWorker(c); await c.addInitScript(() => {
       Object.defineProperty(navigator, "standalone", { value: true });
@@ -353,12 +533,13 @@ async function iphone(base, open, h) {
     await h.signIn(page);
     const row = await h.account(page, tap);
     await page.getByText("مرفوضة", { exact: true }).waitFor();
-    await shot("04-standalone-row-denied");
+    await page.getByText("مرفوضة في إعدادات iPhone: اضغطي لخطوات السماح").waitFor();
+    await shot("09-standalone-row-denied");
     await tap(row);
     await page.getByTestId("push-sheet-denied").waitFor();
     await page.getByTestId("push-denied-steps").waitFor();
     await h.fits(page, "standalone denied");
-    await shot("05-standalone-sheet-denied");
+    await shot("10-standalone-sheet-denied");
     await ctx.close();
   }
 }

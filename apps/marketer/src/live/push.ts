@@ -127,11 +127,12 @@ export const push = {
     return { configured: pushConfigured, bound: !!d?.binding && d.owner === owner, permission: permission?.status ?? "unavailable" } as PushState;
   },
   // Asks for permission (with the explanation already on screen), then binds this phone to the current account.
-  async enable() {
+  // `answered` (the web sheet): the browser's question is over; until then she can still close the sheet.
+  async enable(answered?: () => void) {
     const review = webReview();
-    if (review) return reviewAnswer(review, true);
+    if (review) { answered?.(); return reviewAnswer(review, true); }
     // The web app asks the browser inside her tap: nothing is awaited before it (web/webPush.ts).
-    if (Platform.OS === "web") return webPush.enable();
+    if (Platform.OS === "web") return webPush.enable(answered);
     if (!pushConfigured) throw Error("الإشعارات غير مهيأة في هذا الإصدار من التطبيق.");
     await Notifications.setNotificationChannelAsync("order_updates", {
       name: "تحديثات الطلبات",
@@ -177,6 +178,11 @@ export const push = {
     } catch {
       /* retried on the next enable */
     }
+  },
+  // The account changed or her session ended without «تسجيل الخروج» (revoked, the Google link's other account): on the
+  // web the worker forgets the binding and the browser unsubscribes (web/webPush.ts). The phone is unchanged.
+  async forget() {
+    if (Platform.OS === "web" && !webReview()) await webPush.forget().catch(() => {});
   },
   // Compatibility for callers interested only in order updates.
   async accepted(data: unknown): Promise<string | null> {

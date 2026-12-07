@@ -23,3 +23,12 @@ test("the web app's failures speak of the browser and the home screen, never of 
   assert.match(notificationProblem(new Error("تعذّر الاتصال لحفظ الإشعارات")), /الإنترنت/);
   assert.match(notificationProblem(new Error("اشتراك الإشعارات مرتبط بحساب آخر على هذا المتصفح")), /حساب آخر/);
 });
+
+test("in the home-screen app the web's permission texts speak of the device, not a browser", () => {
+  const iphone = { here: "هذا iPhone", asker: "iPhone" };
+  assert.match(notificationProblem(new Error("لم يُمنح إذن الإشعارات"), iphone), /سؤال iPhone/);
+  assert.doesNotMatch(notificationProblem(new Error("لم يُمنح إذن الإشعارات"), iphone), /المتصفح/);
+  assert.match(notificationProblem(new Error("رفض المتصفح إذن الإشعارات"), iphone), /على هذا iPhone/);
+  assert.doesNotMatch(notificationProblem(new Error("رفض المتصفح إذن الإشعارات"), iphone), /المتصفح/);
+  assert.match(notificationProblem(new Error("لم يُمنح إذن الإشعارات")), /سؤال المتصفح/, "a tab keeps the browser");
+});

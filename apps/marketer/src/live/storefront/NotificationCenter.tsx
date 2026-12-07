@@ -15,6 +15,7 @@ import type { NoticeOrigin } from "./NotificationBell";
 import { bellMode, pushStatus, useSignal } from "../../design/icons";
 import { push } from "../push";
 import { openPushSheet } from "../web/PushSheet";
+import { place as pushPlace } from "../web/webPush";
 
 // Why order alerts do not reach this phone, in words, and the setting that brings them back. The inbox itself stays
 // open whatever the cause.
@@ -29,6 +30,13 @@ const problems = {
   webUnavailable: { line: "هذا المتصفح لا يستقبل التنبيهات خارج التطبيق.", action: "ماذا أفعل" },
 } as const;
 type Problem = keyof typeof problems;
+/** The problem's line; in the home-screen app and the installed app the web's lines speak of the device, not a browser. */
+function problemLine(problem: Problem): string {
+  if (Platform.OS !== "web" || (problem !== "webMuted" && problem !== "webDenied")) return problems[problem].line;
+  const { here, asker } = pushPlace();
+  if (asker === "المتصفح") return problems[problem].line;
+  return problem === "webMuted" ? `تنبيهات الطلبات غير مفعّلة على ${here}.` : `إذن الإشعارات مرفوض في إعدادات ${asker}، فلا تصلك التنبيهات خارج التطبيق.`;
+}
 
 /** The phone's alert state, read again when she comes back from the settings. */
 function useAlertProblem(): Problem | undefined {
@@ -134,7 +142,7 @@ export function NotificationCenter({ origin, unread, close, openAlerts, children
           {problem && <View style={[styles.alerts, { backgroundColor: quiet ? color.surfaceAlt : color.warningSoft, borderColor: color.line }]}>
             <BellOff size={16} color={quiet ? color.inkSoft : color.warning} aria-hidden />
             <Txt kind="caption" tone={quiet ? "soft" : "warning"} style={styles.fill} testID="bell-mode-note">
-              {problems[problem].line} تبقى الإشعارات هنا متاحة.</Txt>
+              {problemLine(problem)} تبقى الإشعارات هنا متاحة.</Txt>
             <Pressable accessibilityRole="button" accessibilityLabel={problems[problem].action} onPress={settings} testID="alerts-settings" hitSlop={4}
               style={({ pressed }) => [styles.alertsAction, { borderColor: color.brand, backgroundColor: color.surface, opacity: pressed ? 0.7 : 1 }]}>
               <Txt kind="caption" tone="brand" style={styles.bold}>{problems[problem].action}</Txt>

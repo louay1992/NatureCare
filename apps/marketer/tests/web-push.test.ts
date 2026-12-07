@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { applicationServerKey, deniedSteps, permissionState, sameServerKey, webLinkDestination, webPushSupport, type SupportProbe } from "../src/live/web/pushSupport.ts";
+import { applicationServerKey, deniedSteps, permissionState, pushPlace, sameServerKey, webLinkDestination, webPushSupport, type SupportProbe } from "../src/live/web/pushSupport.ts";
 import { installPlatform } from "../src/live/web/install.ts";
 
 // Web push of the marketer web: what each browser can do (pushSupport.ts) and the subscription's whole life
@@ -40,6 +40,13 @@ test("the browser's permission in the app's words, and each browser's way back a
     assert.doesNotMatch(steps.join(" "), /إعدادات الهاتف ثم/);
 });
 
+test("a tab speaks of the browser; the home-screen app and the installed app speak of the device", () => {
+  assert.deepEqual(pushPlace(installPlatform(ANDROID), false), { here: "هذا المتصفح", asker: "المتصفح" });
+  assert.deepEqual(pushPlace(installPlatform(IPHONE), false), { here: "هذا المتصفح", asker: "المتصفح" });
+  assert.deepEqual(pushPlace(installPlatform(IPHONE), true), { here: "هذا iPhone", asker: "iPhone" }, "iOS asks itself, not Safari");
+  assert.deepEqual(pushPlace(installPlatform(ANDROID), true), { here: "هذا الجهاز", asker: "الجهاز" }, "the installed app has no browser in view");
+});
+
 test("a notification's web link becomes the app's own destination; nothing else does", () => {
   assert.equal(webLinkDestination("/?order=6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b&notification=1"), "/marketer?order=6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b&notification=1");
   assert.equal(webLinkDestination("//evil.test/?order=1"), null);
@@ -72,7 +79,7 @@ function load<T>(file: string, mocks: Record<string, unknown>, globals: Record<s
 
 function browser({ permission = "default", answer = "granted", standalone = false, ua = ANDROID } = {}) {
   const log: string[] = [];
-  const state = { permission, owner: "marketer-a", endpoint: 0, subscription: null as null | { endpoint: string }, saved: new Map<string, unknown>(),
+  const state = { permission, owner: "marketer-a" as string | null, endpoint: 0, subscription: null as null | { endpoint: string }, saved: new Map<string, unknown>(),
     rpcs: [] as { name: string; args: Record<string, unknown> }[], online: true, cache: new Map<string, string>(), binding: 0 };
   const subscription = (endpoint: string) => ({
     endpoint, options: { applicationServerKey: applicationServerKey("BAEC_w-A").buffer },
@@ -94,7 +101,13 @@ function browser({ permission = "default", answer = "granted", standalone = fals
   };
   const Notification = {
     get permission() { return state.permission; },
-    requestPermission: () => { log.push("ask"); state.permission = answer; return Promise.resolve(answer); },
+    requestPermission: () => {
+      log.push("ask");
+      // "pending": the browser never answers (Firefox's dismissed doorhanger, Chrome's quiet chip).
+      if (answer === "pending") return new Promise<string>(() => {});
+      state.permission = answer;
+      return Promise.resolve(answer);
+    },
   };
   const navigator = {
     userAgent: ua, maxTouchPoints: 0,
@@ -103,7 +116,7 @@ function browser({ permission = "default", answer = "granted", standalone = fals
   };
   const window = { PushManager: {}, Notification, isSecureContext: true, location: { pathname: "/" } };
   const client = {
-    auth: { getSession: async () => ({ data: { session: { user: { id: state.owner } } } }) },
+    auth: { getSession: async () => ({ data: { session: state.owner ? { user: { id: state.owner } } : null } }) },
     rpc: async (name: string, args: Record<string, unknown>) => {
       log.push("rpc " + name);
       if (!state.online) throw Error("Network request failed");
@@ -127,8 +140,10 @@ function browser({ permission = "default", answer = "granted", standalone = fals
     "react-native": { Platform: { OS: "web" } }, "../api": { client, server: { url: "https://isolated.test", key: "public-key" } }, "../vault": { vault },
     "../storefront/notificationDestination": load<object>("storefront/notificationDestination.ts", {}, {}),
     "./install": install, "./pwa": { pwaEnabled: true, standalone: () => standalone }, "./pushSupport": pushSupport,
-  }, { window, navigator, Notification, caches, fetch });
-  return { webPush, state, log };
+  }, { window, navigator, Notification, caches, fetch,
+    // The browser's question waits up to a minute: here that minute passes at once.
+    setTimeout: (run: () => void, ms: number) => setTimeout(run, ms >= 30000 ? 0 : ms) });
+  return { webPush, state, log, subscription };
 }
 
 test("enable asks the browser first, before anything is awaited, then subscribes and saves for her account", async () => {
@@ -202,4 +217,47 @@ test("sign-out unsubscribes in the browser first, even offline, and retries the 
   assert.deepEqual(log.slice(0, 2), ["rpc remove_marketer_push_subscription", "fetch functions/v1/send-push"], "the permission is hers: no question, the old removal first");
   assert.equal(state.rpcs.find((r) => r.name === "remove_marketer_push_subscription")?.args.p_endpoint, "https://fcm.googleapis.com/fcm/send/e1");
   assert.equal(state.saved.get("web-push-removal"), undefined);
+});
+
+test("a subscription the worker already renewed is saved, and the old one removed on the server", async () => {
+  const { webPush, state, log, subscription } = browser();
+  await webPush.enable();
+  // pushsubscriptionchange in sw.js (Chromium, Firefox) made the new one before the app looked.
+  state.subscription = subscription("https://fcm.googleapis.com/fcm/send/renewed");
+  log.length = 0;
+  const status = await webPush.status();
+  assert.equal(status.bound, true);
+  assert.deepEqual(log.filter((l) => l !== "fetch functions/v1/send-push"), ["rpc save_marketer_push_subscription", "rpc remove_marketer_push_subscription"], "kept, saved, the old row removed");
+  assert.equal(state.rpcs.at(-1)?.args.p_endpoint, "https://fcm.googleapis.com/fcm/send/e1");
+  assert.equal((state.saved.get("web-push") as { endpoint: string }).endpoint, "https://fcm.googleapis.com/fcm/send/renewed");
+  assert.equal(state.cache.get("/marketer/push-binding"), JSON.stringify({ binding: "binding-2" }));
+});
+
+test("an account left without «تسجيل الخروج» (a revoked session, another account) is forgotten by the worker and the browser", async () => {
+  const { webPush, state, log } = browser();
+  await webPush.enable();
+  state.owner = null; // the server ended the session: the refresh failed.
+  log.length = 0;
+  await webPush.forget();
+  assert.equal(state.cache.has("/marketer/push-binding"), false, "a message still queued for her is shown without its text");
+  assert.ok(log.includes("unsubscribe https://fcm.googleapis.com/fcm/send/e1"), "nothing more arrives for the earlier account");
+  assert.ok(log.includes("close notification"), "her messages leave the lock screen");
+  assert.equal(state.saved.get("web-push"), undefined);
+  assert.equal(await webPush.accepted({ app_scope: "marketer", binding_id: "binding-1", url: "/?order=6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b" }), null);
+  // Nothing saved and nothing subscribed: only the worker's binding goes.
+  const quiet = browser();
+  await quiet.webPush.forget();
+  assert.deepEqual(quiet.log.filter((l) => l.startsWith("rpc") || l.startsWith("ask") || l.startsWith("subscribe")), [], "no question, no subscription, no server");
+});
+
+test("enable says when the browser has answered, and a question the browser leaves open ends as not allowed", async () => {
+  const answered: string[] = [];
+  const { webPush, log } = browser();
+  await webPush.enable(() => answered.push(log.join(",")));
+  assert.deepEqual(answered, ["ask"], "told once, right after the answer and before the subscription");
+  const open = browser({ answer: "pending" });
+  const told: number[] = [];
+  await assert.rejects(open.webPush.enable(() => told.push(1)), /لم يُمنح/);
+  assert.deepEqual(told, []);
+  assert.deepEqual(open.log, ["ask"]);
 });

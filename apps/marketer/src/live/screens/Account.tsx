@@ -10,6 +10,7 @@ import { formatMoney } from "../../design/format";
 import { orderProfit, type Order, type Profile } from "../model";
 import { push, type PushState } from "../push";
 import { openPushSheet } from "../web/PushSheet";
+import { place as pushPlace } from "../web/webPush";
 import { pushStatus } from "../../design/icons/signals";
 import { avatarUrl, marketerAccount } from "../account";
 import { ProfileCard, type RankView } from "../storefront/ProfileCard";
@@ -340,12 +341,15 @@ function WebNotifications({ state, alerts, busy, error, turnOff, retry }: {
   const color = usePalette();
   const styles = useStyles();
   const ready = state.configured && state.permission !== "denied";
+  // A tab: «هذا المتصفح»; the home-screen app and the installed app: the device (iOS asks itself).
+  const place = useMemo(pushPlace, []);
+  const tab = place.asker === "المتصفح";
   const detail = state.web === "install" ? "على iPhone تصل بعد إضافة التطبيق إلى الشاشة الرئيسية"
     : state.web === "update" ? "تحتاج iOS 16.4 أو أحدث"
       : state.web === "inapp" ? "افتحي التطبيق في المتصفح لتفعيلها"
         : !state.configured ? "هذا المتصفح لا يستقبل الإشعارات"
-          : state.permission === "denied" ? "مرفوضة في إعدادات المتصفح: اضغطي لخطوات السماح"
-            : state.bound ? "مفعّلة على هذا المتصفح: رقم الطلب وحالته فقط" : "عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه";
+          : state.permission === "denied" ? `مرفوضة في إعدادات ${tab ? "المتصفح" : place.asker}: اضغطي لخطوات السماح`
+            : state.bound ? `مفعّلة على ${place.here}: رقم الطلب وحالته فقط` : "عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه";
   const badge = state.web === "install" ? "تحتاج الإضافة" : state.permission === "denied" ? "مرفوضة" : !state.configured ? "غير متاحة" : null;
   const tone = state.permission === "denied" ? { ink: color.warning, fill: color.warningSoft } : { ink: color.brand, fill: color.brandSoft };
   return (
