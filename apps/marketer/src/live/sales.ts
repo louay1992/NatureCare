@@ -10,6 +10,10 @@ import { personalOrders, type PersonalPacket, type PersonalQuote } from "./perso
 import { balanceShort } from "./balance";
 import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, isShipping, optionsPacket, type CheckoutChoice, type CheckoutOptions } from "./storefront/checkoutOptions";
 import { productIndex } from "./storefront/options";
+import { discountLines, endedFree } from "./storefront/freeOffers";
+
+/** A cart line as the balance functions take it: no profit; a line sold without its offer says so. */
+const personalItem = (item: Item) => ({ product_id: item.product_id, qty: item.qty, ...(item.offer === false ? { offer: false as const } : {}) });
 
 export const blankCustomer = (): Customer => ({ name: "", phone: "", address: "", note: "" });
 type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string; choice?: CheckoutChoice };
@@ -155,7 +159,7 @@ export function useSales(owner: string) {
       const context = await personalOrders.context();
       if (!context.enabled) throw Error("الشراء من الرصيد غير متاح حالياً.");
       if (!context.team_id) throw Error("لا يوجد فريق مرتبط بحسابك لإتمام الطلب من الرصيد.");
-      const q = await personalOrders.quote(context.team_id, area, cart.map((item) => ({ product_id: item.product_id, qty: item.qty })));
+      const q = await personalOrders.quote(context.team_id, area, cart.map(personalItem));
       setBalanceTeam(context.team_id);
       setBalanceQuote(q);
       if (q.remaining < 0) throw Error(balanceShort);
@@ -169,9 +173,11 @@ export function useSales(owner: string) {
     if (chosen && (chosen.mode !== choice.mode || chosen.payment !== choice.payment)) setChoiceState(chosen);
     try {
       const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined);
-      // Before: the previous quote, else what the saved catalogue promised (an offer stopped since it was loaded).
-      const before = lastLines.current ?? (catalog ? predictedLines(catalog, cart) : null);
-      setOfferNotice(endedMessage(endedOffers(before, q.items ?? [])));
+      // Before: the previous quote, else what the saved catalogue promised (an offer stopped since it was loaded). A free
+      // offer below its condition or removed by her did not end; one the catalogue promised and the quote dropped did.
+      const promised: { product_id?: string; name: string; offer?: unknown }[] | null = lastLines.current ?? (catalog ? predictedLines(catalog, cart) : null);
+      const before = discountLines(promised, cart) as Parameters<typeof endedOffers>[0];
+      setOfferNotice(endedMessage([...endedOffers(before, q.items ?? []), ...(catalog ? endedFree(cart, catalog, q.items ?? []) : [])]));
       lastLines.current = q.items ?? null;
       setQuote(q);
       return q;
@@ -233,7 +239,7 @@ export function useSales(owner: string) {
           p_team: balanceTeam,
           p_area: area,
           p_customer: checkoutCustomer(customer),
-          p_items: cart.map((item) => ({ product_id: item.product_id, qty: item.qty })),
+          p_items: cart.map(personalItem),
         };
       } else {
         if (!quote) throw Error("راجعي تفاصيل الطلب أولاً.");
@@ -294,6 +300,6 @@ function predictedLines(catalog: Catalog, cart: Item[]) {
   const byId = productIndex(catalog);
   return cart.flatMap((item) => {
     const product = byId.get(item.product_id);
-    return product ? [{ product_id: product.id, name: product.name, offer: liveOffer(product)?.offer ?? null }] : [];
+    return product ? [{ product_id: product.id, name: product.name, offer: item.offer === false ? null : liveOffer(product)?.offer ?? null }] : [];
   });
 }

@@ -6,6 +6,7 @@ import type { Catalog, Customer, Item, Quote } from "../model";
 import type { Meaning } from "./meaning";
 import type { OptionsPacket } from "./checkoutOptions";
 import { productIndex } from "./options.ts";
+import { linePreview } from "./freeOffers.ts";
 
 export type OutboxState = "queued" | "sending" | "sent" | "failed" | "review";
 export type OutboxPacket = {
@@ -38,7 +39,8 @@ export type OutboxEntry = {
   sentAt?: number;
 };
 
-export type OfflineEstimate = OutboxTotals & { lines: { name: string; qty: number; unit_price: number }[]; missing: string[]; place: string };
+// A line's `offer` is only set on a predicted free line (role «free», phase 5), so the review shows it as the quote would.
+export type OfflineEstimate = OutboxTotals & { lines: { name: string; qty: number; unit_price: number; offer?: unknown }[]; missing: string[]; place: string };
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
@@ -49,14 +51,26 @@ export function offlineEstimate(catalog: Catalog, cart: Item[], province: string
   const lines: OfflineEstimate["lines"] = [];
   let itemsTotal = 0;
   let profit = 0;
+  const free: OfflineEstimate["lines"] = [];
   for (const item of cart) {
     const product = byId.get(item.product_id);
     if (!product) { missing.push(item.product_id); continue; }
-    const unit = cents(Number(product.price) + Number(item.profit));
+    // A free-piece offer (phase 5): a bundle's console price with no profit, a removed offer's regular price, and the
+    // free pieces after the lines, as the server will add them.
+    const priced = linePreview(product, item.qty, String(item.profit), item.offer === false);
+    const unit = priced.line ? priced.unit : cents(Number(product.price) + Number(item.profit));
+    const each = priced.line ? priced.profit : Number(item.profit);
     lines.push({ name: product.name, qty: item.qty, unit_price: unit });
     itemsTotal += unit * item.qty;
-    profit += Number(item.profit) * item.qty;
+    profit += each * item.qty;
+    const extra = priced.free?.line;
+    if (extra && priced.free) {
+      const o = priced.free.offer;
+      free.push({ name: extra.name, qty: extra.qty, unit_price: 0, offer: { id: o.id, kind: o.kind, role: "free", title: o.title, buy_qty: o.buy_qty, get_qty: o.get_qty,
+        gift_product_id: o.gift_product_id, gift_name: o.gift_name, ends_at: o.ends_at, for_product: product.id } });
+    }
   }
+  lines.push(...free);
   const place = catalog.areas.find((a) => a.id === area);
   // The door fee comes from the options read when the checkout opened; unknown (null) leaves the fee to the server.
   const fee = place?.delivery_fee == null || doorFee == null ? null : Number(place.delivery_fee) + Number(doorFee);

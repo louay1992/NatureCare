@@ -32,6 +32,32 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
     the way the stock went while the receiving tile glows once (420ms); reduced motion changes the figures only.
   - The captain's stock section builds its card and sheet on it with `CountStepper` and `BalanceShift`; the rules
     live in `apps/captain/src/domain/packs.ts`, tested in `apps/captain/tests/packs.test.ts`.
+- Free-piece offers (phase 5, server `20261207050000`, `docs/offers-free-pieces.ar.md`): «1+1», «2+1» and «هدية».
+  - `FreeOfferTag`: the solid gold «1+1» / «2+1» / «هدية» tag on a card and a page; `FreeOfferPanel`: the page's box
+    (terms, how long, free pieces left, per-order limit, and the app's own notes such as «لا ربح لكِ على قطع 1+1»).
+  - `FreeLineTag`: a line's role (paid «1+1 · العنوان», trigger «يجلب هدية · العنوان», free «مجاناً»); `FreeBadge`.
+  - `FreeLine`: the free pieces as their own line with «أُضيفت قطعة مجانية بعرض 1+1». Arriving, it rises and fades in
+    (280ms), its gift disc pops (ease.pop, 320ms) and a gold wash lights it once; more pieces pop the disc again. Only
+    when it appears after her own change or a new quote (`arriveOnMount`); reduced motion shows it in place.
+  - `FreeHint`: below the condition, «أضيفي قطعة لتحصل الزبونة على قطعة مجانية بعرض 1+1» (still).
+  - Pure rules in `freeOffer.ts` (reading the catalogue's and a line's offer, the tag's words, terms, free pieces, the
+    next set, limits, the hint in her words or his, the arrival message, a line's role, free and sold lines), tested
+    in `apps/marketer/tests/free-offers.test.ts` and `apps/captain/tests/free-offers.test.ts`.
+  - `FreeLine` takes the gift's picture (`image`) for a basket gift; `freeEditMin` holds a paid line at its condition
+    in «تعديل المنتجات».
+- Basket-value gifts (phase 6, server `20261207060000`, `docs/offers-basket.ar.md`): a gift once the counted products
+  reach a tier at the console prices; offer products are not counted.
+  - `BasketBar`: the bar toward the next tier from the server's `basket` («بقي 46,000 ل.س لتحصلي على هدية: تونر ماء
+    الورد», his voice «… ليحصل الزبون على هدية: …»), the counted value at the console prices and the rule. It grows
+    from empty with a new quote (GoalBar, 360ms). A tier reached runs the fill to the end and names the gift with its
+    picture; as it lands (200ms) the disc swells 1 → 1.16 → 1, a gold ring breathes out, six sparks fly and a gold
+    wash lights the card once, with a «success» haptic; with a higher tier ahead the words toward it fade in (220ms)
+    and the fill sets out from its new share (after 680ms). Reduced motion draws the value, the haptic remains.
+  - `BasketTiers`: before any quote (the cart), the live tiers, lowest first, each gift with its picture and threshold.
+  - Pure rules in `basket.ts` (live tiers, the server's `basket`, the captain's prediction `basketProgressFor`, the
+    words in her voice or his, the gift's picture, the edit note), tested in `apps/marketer/tests/basket.test.ts`
+    and `apps/captain/tests/basket.test.ts`. Amounts come from the server; the apps never price the gift themselves,
+    except the captain's private sale, which predicts from the catalogue's console prices until his sale is sent.
 - `StatePanel`: empty and error states with an icon tile, a title, one line of help and one action.
 - `Arrival`: the rare entrance of something earned (a new voucher): the card rises and a gold ring breathes out once.
 - Pending changes, one pattern for every setting that waits for a confirmation:

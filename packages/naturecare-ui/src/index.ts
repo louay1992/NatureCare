@@ -116,6 +116,18 @@ export { DiscountTag, OfferCountdown, OfferStock, OfferLineTag, OfferPanel, Offe
 export { discountLabel, discountSpoken, readOffer, readLineOffer, offerCountdown, countdownTick, remainingHint, perOrderLabel, offerQtyLimit, offerSavings,
   clampSavedProfit, endedOffers, endedMessage, readableInk } from "./offer";
 export type { DiscountType, OfferDiscount, PublicOffer, LineOffer, Countdown, EndedOffer } from "./offer";
+// Free-piece offers (offers phase 5, server 20261207050000): «1+1», «2+1» and «هدية», a line's role (paid, free,
+// trigger), the free pieces as their own line with the message that they arrived, the hint below the condition, and the
+// pure rules both apps count and word them with.
+export { FreeOfferTag, FreeLineTag, FreeBadge, FreeOfferPanel, FreeLine, FreeHint, freeLineTiming } from "./FreeOffer";
+export { readFreeOffer, liveFreeOffer, readFreeLineOffer, isFreeLine, soldLines, freeOfferLabel, freeTerms, freeOfferSpoken, freePieces, freeCap, freeNext,
+  freeHint, freeAddedMessage, freeLimitNote, freeRemainingHint, freePerOrderLabel, freeRoleTag, freeLineNote, freeLinesOf, freeEditMin } from "./freeOffer";
+export type { FreeOffer, FreeOfferKind, FreeLineOffer, FreeRole, FreeVoice, FreeRoleTag } from "./freeOffer";
+// Basket-value gifts (phase 6): the bar toward the next tier, its celebration, and the tiers before any quote.
+export { BasketBar, BasketTiers, basketTiming } from "./Basket";
+export { readBasketTiers, readBasket, basketProgressFor, basketShare, basketGift, basketMissingText, basketReachedText, basketHeadline,
+  basketCountedText, basketNote, basketTierText, basketGiftImage, basketSpoken, basketEditNote } from "./basket";
+export type { BasketTier, BasketStep, BasketProgress, BasketVoice } from "./basket";
 export { OptionPicker, OptionSwatches, pickerTiming } from "./OptionPicker";
 export type { PickerOption } from "./OptionPicker";
 export { PackPair, packPairTiming } from "./PackPair";

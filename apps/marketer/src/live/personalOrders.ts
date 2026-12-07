@@ -11,7 +11,8 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
     throw e;
   }
 }
-export type PersonalItem = { product_id: string; qty: number };
+// `offer: false`: she removed a free-piece offer from the line in the cart (phase 5); the balance quote sells it normally.
+export type PersonalItem = { product_id: string; qty: number; offer?: false };
 export type PersonalContext = {
   enabled: boolean;
   name: string;
@@ -22,6 +23,8 @@ export type PersonalContext = {
   offers?: Offer[];
   team_id: string | null;
   teams: { id: string; name: string }[];
+  // The live basket gift tiers, lowest first (20261207060000).
+  basket_offers?: unknown;
   areas: {
     id: string;
     name: string;
@@ -59,6 +62,8 @@ export type PersonalQuote = {
   total: number;
   available: number;
   remaining: number;
+  // Where the basket stands toward a gift tier, in console prices (20261207060000; only while a tier is live).
+  basket?: unknown;
 };
 export type PersonalPacket = {
   p_request: string;

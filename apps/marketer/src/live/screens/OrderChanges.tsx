@@ -1,9 +1,9 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { Ban, PencilLine, RotateCcw, Trash2 } from "lucide-react-native";
+import { Ban, Gift, PencilLine, RotateCcw, Trash2 } from "lucide-react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { randomUUID } from "expo-crypto";
-import { ChangesBar, StateGlyph, useToast } from "@naturecare/ui";
+import { ChangesBar, FreeLine, StateGlyph, basketEditNote, basketGiftImage, readBasketTiers, useToast } from "@naturecare/ui";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { font, space, touch } from "../../design/tokens";
@@ -12,7 +12,7 @@ import { isMovedOn, service, ServerError } from "../api";
 import { checkoutCustomer, orderStatusLabel, type Catalog, type Order } from "../model";
 import { Stepper } from "../parts";
 import { rtlRow, Sheet } from "../storefront/controls";
-import { cancelReasons, canChangeOrder, editChanges, editDraft, editPayload, editTotals, otherReason, undoEdit, type EditDraft } from "../storefront/orderEdit";
+import { cancelReasons, canChangeOrder, editChanges, editDraft, editPayload, editTotals, freeEditLines, otherReason, undoEdit, type EditDraft } from "../storefront/orderEdit";
 import { ChangeList, LeavePrompt } from "../storefront/DraftSheet";
 import { EASE_IN_OUT } from "../../design/motion";
 import { productIndex } from "../storefront/options";
@@ -106,6 +106,10 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
   const before = editTotals(order, editDraft(order));
   const after = editTotals(order, draft);
   const kept = draft.lines.filter((l) => !l.removed).length;
+  // Free pieces (phase 5): read-only; the server makes them follow the paid quantity, and only sold lines are sent.
+  const freeLines = useMemo(() => freeEditLines(order), [order]);
+  // A basket gift's picture, from the catalogue's tiers (the order's lines carry none).
+  const tiers = useMemo(() => readBasketTiers(catalog.basket_offers), [catalog.basket_offers]);
   const money = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const setLine = (id: string, change: Partial<EditDraft["lines"][number]>) =>
     setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.product_id === id ? { ...l, ...change } : l)) }));
@@ -179,9 +183,19 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
                   style={({ pressed }) => [styles.icon, { backgroundColor: pressed ? color.dangerSoft : color.surface, opacity: kept <= 1 ? 0.4 : 1 }]}>
                   <Trash2 size={19} color={color.danger} strokeWidth={1.8} /></Pressable>}
             </View>
-            {!line.removed && <Stepper label={`كمية ${line.name}`} value={line.qty} min={1} max={line.max} onChange={(qty) => setLine(line.product_id, { qty })} />}
+            {!line.removed && <Stepper label={`كمية ${line.name}`} value={line.qty} min={line.min} max={line.max} onChange={(qty) => setLine(line.product_id, { qty })} />}
+            {!line.removed && line.min > 1 && <Txt kind="caption" tone="soft">لا تنزل الكمية عن شرط العرض ({line.min === 2 ? "قطعتان" : line.min <= 10 ? `${line.min} قطع` : `${line.min} قطعة`} على الأقل). لإزالة العرض أزيلي المنتج كله.</Txt>}
           </Animated.View>
         ))}
+        {freeLines.length > 0 && <View style={styles.freeLines} testID="edit-free-lines">
+          {freeLines.map((free) => <FreeLine key={free.key} name={free.name} qty={free.qty} note={free.note}
+            image={free.offer.kind === "basket" ? basketGiftImage(tiers, { id: free.offer.id, gift_product_id: free.offer.gift_product_id ?? free.product_id ?? "" }) : undefined}
+            icon={(ink) => <Gift size={17} color={ink} strokeWidth={2} aria-hidden />} testID={`edit-free-${free.key}`} />)}
+          {freeLines.some((free) => free.offer.kind !== "basket") &&
+            <Txt kind="caption" tone="soft">القطع المجانية يضيفها النظام ويعيد حسابها مع كمية القطع المدفوعة، ولا تُعدَّل وحدها. لإزالة العرض أزيلي المنتج الذي جلبها.</Txt>}
+          {freeLines.filter((free) => free.offer.kind === "basket").slice(0, 1).map((free) =>
+            <Txt key="basket" kind="caption" tone="soft" testID="edit-basket-note">{basketEditNote(free.offer.min_total, money)}</Txt>)}
+        </View>}
         {kept <= 1 && <Txt kind="caption" tone="soft">يبقى منتج واحد على الأقل. لإزالة كل المنتجات ألغي الطلب.</Txt>}
         <Txt kind="heading" accessibilityRole="header">بيانات الزبون</Txt>
         <Field label="اسم الزبون" value={draft.customer.name} maxLength={120} onChangeText={(v) => setCustomer("name", v)} />
@@ -259,6 +273,7 @@ function CancelOrderSheet({ order, close, onChanged }: { order: Order; close: ()
 
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
   actions: { ...rtlRow, gap: space.sm },
+  freeLines: { gap: space.sm },
   flex: { flex: 1, minWidth: 0 },
   flexShrink: { flexShrink: 1 },
   bold: { fontFamily: font.bold },

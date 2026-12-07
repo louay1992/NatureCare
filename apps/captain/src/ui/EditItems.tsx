@@ -5,8 +5,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Reanimated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_IN_OUT, EASE_OUT } from "./easing";
-import { ChangeRow, ChangesBar, DiscountTag, OfferLineTag, OfferPrice, changesCount, perOrderLabel } from "@naturecare/ui";
-import { addedOfferPrice, editQtyMax, itemOffer, productOffer } from "../domain/offers";
+import { ChangeRow, ChangesBar, DiscountTag, FreeLine, FreeLineTag, OfferLineTag, OfferPrice, basketEditNote, changesCount, perOrderLabel } from "@naturecare/ui";
+import { addedOfferPrice, editQtyMax, freeItemNote, isFreeItem, itemFree, itemOffer, productOffer } from "../domain/offers";
 import { Image, Pressable, TextInput, View } from "react-native";
 import { Button, Icon, Sheet, Text, useMotion, useTheme } from "./primitives";
 import { api } from "../services/api";
@@ -45,7 +45,9 @@ export function EditItemsForm({
     [note, setNote] = useState(""),
     [saving, setSaving] = useState(false),
     [step, setStep] = useState<"edit" | "review">("edit"),
-    [leaving, setLeaving] = useState(false);
+    [leaving, setLeaving] = useState(false),
+    // The server's refusal, in its own words, by the save button (an offer's condition, for one).
+    [saveError, setSaveError] = useState("");
   // The catalogue for this order loads with the sheet: a live offer's limits cap «+» on its lines (editQtyMax).
   useEffect(() => {
     if (catalog || readonly) return;
@@ -63,9 +65,10 @@ export function EditItemsForm({
   const capOf = (id: string) => editQtyMax(byId.get(id), own.get(id) ?? 0);
   const summary = useMemo(() => editSummary(order, draft), [order, draft]);
   const changes = useMemo(() => editChangeList(order, draft), [order, draft]);
-  const discard = () => { setDraft(editLines(order)); setStep("edit"); setLeaving(false); };
+  const discard = () => { setDraft(editLines(order)); setStep("edit"); setLeaving(false); setSaveError(""); };
   const undo = (key: string) => {
     const next = undoEditLine(order, draft, key);
+    setSaveError("");
     setDraft(next);
     if (!editChangeList(order, next).length) setStep("edit");
   };
@@ -76,8 +79,17 @@ export function EditItemsForm({
     for (const i of order.order_items) { const o = itemOffer(i); if (o && i.product_id) byProduct.set(i.product_id, o); }
     return byProduct;
   }, [order]);
+  // Free-piece offers (phase 5): the paid pieces and the product that brings a gift keep their tag; the free pieces are
+  // shown read-only under the lines and never sent (the server makes them follow the paid quantity).
+  const soldFree = useMemo(() => {
+    const byProduct = new Map<string, NonNullable<ReturnType<typeof itemFree>>>();
+    for (const i of order.order_items) { const o = itemFree(i); if (o && o.role !== "free" && i.product_id) byProduct.set(i.product_id, o); }
+    return byProduct;
+  }, [order]);
+  const freeItems = useMemo(() => order.order_items.filter(isFreeItem), [order]);
   const set = (id: string, qty: number) => {
     setLeaving(false);
+    setSaveError("");
     const cap = capOf(id);
     const next = cap == null ? qty : Math.min(qty, cap);
     setDraft((d) => (next <= 0 ? d.filter((l) => l.product_id !== id) : d.map((l) => (l.product_id === id ? { ...l, qty: next } : l))));
@@ -99,10 +111,11 @@ export function EditItemsForm({
   const asking = leaving && changes.length > 0;
   const save = () => {
     setSaving(true);
+    setSaveError("");
     void onSave(
       draft.map((l) => ({ product_id: l.product_id, qty: l.qty })),
       note,
-    ).finally(() => setSaving(false));
+    ).catch((e) => setSaveError((e as Error).message)).finally(() => setSaving(false));
   };
   // The bar, the review's buttons and the leave question sit in the sheet's footer, always in view. The question rises
   // in (220ms) and fades out (150ms); the steps cross-fade (150ms) and the sheet's frame carries the height change.
@@ -124,8 +137,11 @@ export function EditItemsForm({
     </Reanimated.View>
   ) : (
     <Reanimated.View key="save" entering={fadeIn} exiting={fadeOut} style={{ gap: 8 }}>
+      {!!saveError && <Reanimated.View entering={fadeIn} exiting={fadeOut}>
+        <Text style={{ color: colors.red, fontWeight: "700" }} testID="edit-error" accessibilityRole="alert" accessibilityLiveRegion="assertive">{saveError}</Text>
+      </Reanimated.View>}
       <Button label="حفظ التعديل" icon="check" testID="edit-save" disabled={readonly || saving || !!problem || !changes.length} onPress={save} />
-      <Button label="رجوع للتعديل" outline disabled={saving} onPress={() => setStep("edit")} />
+      <Button label="رجوع للتعديل" outline disabled={saving} onPress={() => { setSaveError(""); setStep("edit"); }} />
     </Reanimated.View>
   );
   return (
@@ -146,12 +162,16 @@ export function EditItemsForm({
                 </Pressable>
               </View>
               <View style={s.row}>
-                <Stepper value={l.qty} onChange={(q) => set(l.product_id, q)} label={l.name} max={capOf(l.product_id) ?? undefined} />
+                <Stepper value={l.qty} onChange={(q) => set(l.product_id, q)} label={l.name} max={capOf(l.product_id) ?? undefined} min={l.min} />
                 <Text style={[s.muted, { flex: 1 }]}>
                   {l.unit_price == null ? "بانتظار تسعير المسوّقة" : money(l.unit_price, currency) + " للقطعة"}
                 </Text>
               </View>
               {l.existing && soldOffer.has(l.product_id) && <OfferLineTag offer={soldOffer.get(l.product_id)!} style={{ alignSelf: "flex-end" }} />}
+              {l.existing && soldFree.has(l.product_id) && <FreeLineTag offer={soldFree.get(l.product_id)!} style={{ alignSelf: "flex-end" }} />}
+              {l.min != null && l.qty <= l.min && <Text style={{ color: colors.muted, fontSize: 13 }} testID={"edit-offer-min-" + l.product_id}>
+                {`لا تنزل الكمية عن شرط العرض (${l.min === 2 ? "قطعتان" : l.min <= 10 ? l.min + " قطع" : l.min + " قطعة"} على الأقل)؛ لإزالة العرض أزل المنتج كله.`}
+              </Text>}
               {(() => {
                 const cap = capOf(l.product_id);
                 return cap != null && l.qty >= cap
@@ -159,6 +179,18 @@ export function EditItemsForm({
               })()}
             </View>
           ))}
+          {freeItems.length > 0 && (
+            <View style={{ gap: 8 }} testID="edit-free-lines">
+              {freeItems.map((i) => (
+                <FreeLine key={i.id} name={i.products?.name || "منتج"} qty={Number(i.qty)} note={freeItemNote(order, i)} testID={"edit-free-" + i.id}
+                  icon={(ink) => <Icon name="gift" size={17} color={ink} />} />
+              ))}
+              {freeItems.some((i) => itemFree(i)?.kind !== "basket") &&
+                <Text style={s.muted}>القطع المجانية يعيد النظام حسابها مع كمية القطع المدفوعة عند الحفظ، ولا تُعدَّل وحدها. إزالة المنتج تزيل قطعه المجانية معه.</Text>}
+              {freeItems.filter((i) => itemFree(i)?.kind === "basket").slice(0, 1).map((i) =>
+                <Text key="basket" style={s.muted} testID="edit-basket-note">{basketEditNote(itemFree(i)?.min_total, (n) => money(n, currency), "him")}</Text>)}
+            </View>
+          )}
           {picking ? (
             <View style={{ gap: 8 }}>
               <TextInput
@@ -257,11 +289,13 @@ export function EditItemsForm({
   );
 }
 
-/** `max`: the most this line can take (an offer's limit, the stock); «+» rests there. */
-export function Stepper({ value, onChange, label, max }: { value: number; onChange: (v: number) => void; label: string; max?: number }) {
+/** `max`: the most this line can take (an offer's limit, the stock); «+» rests there. `min`: the least it may keep (an
+ *  offer's condition); «−» rests there, and the line's own remove button takes the whole product out. */
+export function Stepper({ value, onChange, label, max, min }: { value: number; onChange: (v: number) => void; label: string; max?: number; min?: number }) {
   const { colors, s } = useTheme();
   const box = { minWidth: 44, minHeight: 44, borderRadius: 22, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: colors.soft };
   const full = max != null && value >= max;
+  const least = min != null && value <= min;
   return (
     <View style={[s.row, { gap: 6 }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={"زيادة " + label} accessibilityState={{ disabled: full }} disabled={full}
@@ -271,7 +305,8 @@ export function Stepper({ value, onChange, label, max }: { value: number; onChan
       <Text style={{ fontWeight: "700", minWidth: 28, textAlign: "center", fontVariant: ["tabular-nums"] }} accessibilityLabel={`الكمية ${value}`}>
         {value}
       </Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={"إنقاص " + label} onPress={() => onChange(value - 1)} style={box}>
+      <Pressable accessibilityRole="button" accessibilityLabel={"إنقاص " + label} accessibilityState={{ disabled: least }} disabled={least}
+        onPress={() => onChange(value - 1)} style={[box, least && { opacity: 0.4 }]}>
         <Icon name="minus" size={18} />
       </Pressable>
     </View>

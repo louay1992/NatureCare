@@ -727,6 +727,12 @@ const methods = {
     if (r?.schema !== 1 || !Array.isArray(r.products)) throw Error("تعذّر تحميل المنتجات");
     return r.products;
   },
+  /** The private sale's catalogue with the live basket gift tiers (phase 6; an older server sends none). */
+  async saleCatalog() {
+    const r = unwrap<{ schema: number; products: CatalogProduct[]; basket_offers?: unknown }>(await client.rpc("captain_catalog", { p_order: null }));
+    if (r?.schema !== 1 || !Array.isArray(r.products)) throw Error("تعذّر تحميل المنتجات");
+    return { products: r.products, basket_offers: r.basket_offers };
+  },
   async editOrder(order: string, items: { product_id: string; qty: number }[], note: string) {
     return unwrap<{ changed: boolean; total: number; request: string | null }>(
       await client.rpc("captain_edit_order", { p_order: order, p_items: items, p_note: note.trim() || null }),
@@ -761,7 +767,8 @@ const methods = {
     );
   },
   async submitSale(request: string, items: { product_id: string; qty: number; profit: number }[], note: string) {
-    return unwrap<{ order_id: string; order_no: number; total: number; owed: number; profit: number }>(
+    // basket: where the sale stood toward a basket gift tier (phase 6), only while a tier is live.
+    return unwrap<{ order_id: string; order_no: number; total: number; owed: number; profit: number; basket?: unknown }>(
       await client.rpc("captain_sale_submit", { p_request: request, p_items: items, p_note: note.trim() || null }),
     );
   },

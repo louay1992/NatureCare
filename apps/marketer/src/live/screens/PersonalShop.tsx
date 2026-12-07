@@ -22,7 +22,8 @@ import {
 import { Receipt } from "../../design/Receipt";
 import { BrandLoading } from "../../design/BrandLoading";
 import { formatAmount, formatDate, formatMoney } from "../../design/format";
-import { DiscountTag, OfferLineTag, OfferPrice, offerQtyLimit, readLineOffer } from "@naturecare/ui";
+import { DiscountTag, FreeLineTag, OfferLineTag, OfferPrice, offerQtyLimit, readBasketTiers, readFreeLineOffer, readLineOffer, soldLines } from "@naturecare/ui";
+import { CartBasketTiers, QuoteBasket, QuoteFreeLines } from "../storefront/FreeOfferParts";
 import { liveOffer } from "../storefront/offers";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
@@ -594,6 +595,7 @@ export function PersonalShop({
                     setQuote(undefined);
                   }}
                 />
+                {!quote && items.length > 0 && <CartBasketTiers tiers={readBasketTiers(context.basket_offers)} />}
                 {!quote ? (
                   <Button
                     title="مراجعة السعر والرصيد"
@@ -607,9 +609,11 @@ export function PersonalShop({
                       ReduceMotion.System,
                     )}
                   >
-                    {quote.items.map((i) => (
+                    {soldLines(quote.items).map((i) => (
                       <PersonalQuoteLine key={i.product_id} line={i} />
                     ))}
+                    <QuoteFreeLines lines={quote.items} arrive tiers={readBasketTiers(context.basket_offers)} testID="personal-free-lines" />
+                    <QuoteBasket basket={quote.basket} tiers={readBasketTiers(context.basket_offers)} arrive testID="personal-basket" />
                     <Row
                       label="قيمة المنتجات"
                       value={formatMoney(quote.items_total)}
@@ -836,13 +840,16 @@ function PersonalPrice({ product }: { product: PersonalProduct }) {
 function PersonalQuoteLine({ line }: { line: PersonalQuote["items"][number] }) {
   const color = usePalette();
   const offer = readLineOffer(line.offer);
+  // The paid pieces of a bundle (console price) or the product that brings a gift (phase 5).
+  const free = offer ? undefined : readFreeLineOffer(line.offer);
+  const regular = (offer ?? free)?.regular_unit_price;
   return (
     <View style={{ gap: 2 }}>
       <Row label={`${line.name} × ${line.qty}`} value={formatMoney(line.unit_price * line.qty)} />
-      {offer && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
-        <OfferLineTag offer={offer} />
+      {(offer || free) && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+        {offer ? <OfferLineTag offer={offer} /> : free && <FreeLineTag offer={free} />}
         <OfferPrice size="compact" label="للقطعة" color={color.brand} amount={formatAmount(line.unit_price)}
-          regular={offer.regular_unit_price != null && offer.regular_unit_price > line.unit_price ? formatAmount(offer.regular_unit_price) : undefined} />
+          regular={regular != null && regular > line.unit_price ? formatAmount(regular) : undefined} />
       </View>}
     </View>
   );

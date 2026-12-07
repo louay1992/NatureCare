@@ -1,7 +1,7 @@
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useRef, useState } from "react";
-import { Heart, PackageCheck, PackageMinus, Timer } from "lucide-react-native";
-import { DiscountTag, OfferPanel, OfferPrice, OptionPicker, useReduceMotion } from "@naturecare/ui";
+import { Gift, Heart, PackageCheck, PackageMinus, Timer } from "lucide-react-native";
+import { DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, OptionPicker, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
 import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
@@ -16,8 +16,10 @@ import { rankingTags } from "../storefront/catalogue";
 import { ProductShare } from "./ProductShare";
 import { Gallery } from "../storefront/Gallery";
 import { ProfitInput } from "../storefront/ProfitInput";
-import { customerPriceRange, purchasePreview, type PriceDisplay } from "../storefront/pricing";
+import { customerPriceRange, type PriceDisplay } from "../storefront/pricing";
 import { liveOffer, offerLimitNote, offerPrefill, offerQty } from "../storefront/offers";
+import { keepOfferChoice, linePreview, productFree } from "../storefront/freeOffers";
+import { FreeOfferBlock, freeNotes } from "../storefront/FreeOfferParts";
 import { familyOptions, initialOption, optionAvailable, optionDoc, optionSwatch, outNotice, unavailableNote } from "../storefront/options";
 
 export type CartOrigin = { x: number; y: number; size: number; uri?: string };
@@ -34,6 +36,8 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
   const source = useRef<React.ComponentRef<typeof View>>(null);
   const [submitError, setSubmitError] = useState("");
   const [saved, setSaved] = useState("");
+  // She changed the quantity here: free pieces that appear now play their arrival (not those already there on open).
+  const [touched, setTouched] = useState(false);
   // Another option chosen (same price, same caps): the typed profit stays; the quantity follows that option's cart line.
   // Adjusted while rendering (React's pattern for state that follows a prop), not in an effect.
   const [shownId, setShownId] = useState(product.id);
@@ -43,11 +47,13 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
     if (current) setQty(current.qty);
   }
   useEffect(() => { submitted.current = false; }, [product.id]);
-  const preview = purchasePreview(product, qty, profit);
+  // A free-piece offer (phase 5) prices a bundle at the console price with no profit; a line she sells without the offer
+  // in the cart keeps that choice when saved again here.
+  const preview = linePreview(product, qty, profit, current?.offer === false);
   function submit() {
     if (!preview.line || submitted.current || out) return;
     submitted.current = true;
-    const item = preview.line;
+    const item = keepOfferChoice(current, preview.line);
     function finish(origin?: CartOrigin) {
       try {
         save(item, origin);
@@ -66,8 +72,8 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
     });
   }
   return {
-    qty, profit, preview, submitError, submit, source, saved, clampNote,
-    setQty: (value: number) => { submitted.current = false; setQty(value); setSubmitError(""); setSaved(""); },
+    qty, profit, preview, submitError, submit, source, saved, clampNote, touched,
+    setQty: (value: number) => { submitted.current = false; setQty(value); setTouched(true); setSubmitError(""); setSaved(""); },
     setProfit: (value: string) => { submitted.current = false; setProfit(value); setSubmitError(""); setSaved(""); },
   };
 }
@@ -155,7 +161,8 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
   const limit = offerQty(product);
   const max = limit.max;
   const deal = liveOffer(product);
-  const { line, unit, problem } = purchase.preview;
+  const { line, unit, problem, free } = purchase.preview;
+  const bundle = !!free?.bundle;
   const quantityInvalid = purchase.qty > max;
   return (
     <>
@@ -168,14 +175,16 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
         </View>
         <Stepper label="الكمية" value={purchase.qty} min={1} max={max} onChange={purchase.setQty} />
       </View>
+      {free && <FreeOfferBlock free={free} arrive={purchase.touched} testID="product-free" />}
       <ProfitInput product={product} value={purchase.profit} onChange={purchase.setProfit}
         amount={line?.profit} problem={quantityInvalid ? "" : problem} remembered={remembered} hideAmounts={hideAmounts} note={purchase.clampNote} />
       <View style={styles.estimate}>
-        <Row label="سعر الزبون للقطعة" value={unit == null ? "—" : formatMoney(unit)} />
-        <Row label="ربحك الكلي (تقدير)" value={!line ? "—" : hideAmounts ? "••••" : formatMoney(line.profit * line.qty)}
+        <Row label={bundle ? "سعر الزبون للقطعة المدفوعة" : "سعر الزبون للقطعة"} value={unit == null ? "—" : formatMoney(unit)} />
+        <Row label="ربحك الكلي (تقدير)" value={!line ? "—" : hideAmounts ? "••••" : formatMoney((purchase.preview.profit ?? line.profit) * line.qty)}
           tone="success" strong />
+        {bundle && <Txt kind="caption" tone="soft" testID="free-no-profit">لا ربح لكِ على قطع العرض: القطعة المدفوعة بسعر العرض والمجانية بلا ربح. ربحك يُطبَّق إن قلّت الكمية عن الشرط.</Txt>}
       </View>
-      {!!deal && <Txt kind="caption" tone="soft" testID="offer-no-points">لا نقاط على منتجات العروض.</Txt>}
+      {!!(deal || free) && <Txt kind="caption" tone="soft" testID="offer-no-points">لا نقاط على منتجات العروض.</Txt>}
       <ProfitPreference purchase={purchase} remembered={remembered} remember={remember} max={product.max_profit} deal={!!deal} />
     </>
   );
@@ -191,6 +200,8 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   const product = pick.active, current = pick.line;
   const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out);
   const deal = liveOffer(product);
+  const free = productFree(product);
+  const theme = useUITheme();
   return (
     <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close} closeRef={closeRef} footer={<>
       <Row label="إجمالي الزبون" value={purchase.preview.total == null ? "—" : formatMoney(purchase.preview.total)} strong />
@@ -213,10 +224,14 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
               amount={priceDisplay === "customer" && !hideAmounts ? customerPriceRange(product) : formatMoney(product.price)}
               regular={priceDisplay === "customer" && !hideAmounts || deal.regular == null ? undefined : formatAmount(deal.regular)} />
             <DiscountTag offer={deal.offer} size="small" />
+            {!!free && <FreeOfferTag offer={free} size="small" icon={<Gift size={11} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />} />}
           </View>
-          : <Txt kind="small" tone="brand">{priceDisplay === "customer" && !hideAmounts
-            ? `سعر الزبون ${customerPriceRange(product)}`
-            : `سعر القطعة ${formatMoney(product.price)}`}</Txt>}
+          : <View style={styles.quickDeal}>
+            <Txt kind="small" tone="brand">{priceDisplay === "customer" && !hideAmounts
+              ? `سعر الزبون ${customerPriceRange(product)}`
+              : `سعر القطعة ${formatMoney(product.price)}`}</Txt>
+            {!!free && <FreeOfferTag offer={free} size="small" icon={<Gift size={11} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />} />}
+          </View>}
         </View>
       </View>
       <OptionChoice card={card} pick={pick} />
@@ -258,7 +273,14 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const stackedAction = width < 360 || fontScale > 1.25;
   // A time-limited discount: its block under the name, the regular price struck in the price bar, the lower cap.
   const deal = liveOffer(product);
+  // A free-piece offer: its block (terms, her profit, the points) before the discount's.
+  const free = productFree(product);
   const [ended, setEnded] = useState("");
+  const offerIcons = {
+    clock: (ink: string) => <Timer size={15} color={ink} strokeWidth={2} aria-hidden />,
+    stock: (ink: string) => <PackageMinus size={15} color={ink} strokeWidth={2} aria-hidden />,
+    limit: (ink: string) => <PackageCheck size={15} color={ink} strokeWidth={2} aria-hidden />,
+  };
 
   return (
     <View style={styles.page}>
@@ -282,7 +304,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
             {!!category && <Txt kind="small" tone="brand">{category}</Txt>}
             {/* Both rankings, when both apply: the page has room for what a compact row keeps to one. */}
             <RankingTags tags={rankingTags(product)} size="regular" style={styles.tags} />
-            <Txt kind="title" accessibilityRole="header">{card.name}</Txt>{!deal && <PointCampaign product={product} />}
+            <Txt kind="title" accessibilityRole="header">{card.name}</Txt>{!deal && !free && <PointCampaign product={product} />}
             {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
             {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
           </View>
@@ -291,12 +313,10 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         </View>
         <OptionChoice card={card} pick={pick} />
         {pick.out && <Banner tone="warning" message={outNotice(pick.options)} />}
+        {!!free && <FreeOfferPanel offer={free} notes={freeNotes(free, hideAmounts, !!deal)} icons={offerIcons}
+          onEnd={() => setEnded(`انتهى عرض «${free.title}»؛ لا قطع مجانية عند مراجعة الطلب.`)} />}
         {!!deal && <OfferPanel offer={deal.offer} onEnd={() => setEnded(`انتهى عرض «${deal.offer.title}»؛ يعود السعر العادي عند مراجعة الطلب.`)}
-          icons={{
-            clock: (ink) => <Timer size={15} color={ink} strokeWidth={2} aria-hidden />,
-            stock: (ink) => <PackageMinus size={15} color={ink} strokeWidth={2} aria-hidden />,
-            limit: (ink) => <PackageCheck size={15} color={ink} strokeWidth={2} aria-hidden />,
-          }} />}
+          icons={offerIcons} />}
         {!!ended && <Banner tone="warning" message={ended} />}
         <View style={styles.priceBar}>
           <View style={styles.flex}>

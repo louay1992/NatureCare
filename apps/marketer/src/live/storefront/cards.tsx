@@ -2,9 +2,9 @@ import {PointCampaign} from "./PointCampaign";
 import React, { memo, useState } from "react";
 import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
-import { Box, Check, Flame, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw, Sprout, Timer } from "lucide-react-native";
+import { Box, Check, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw, Sprout, Timer } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { DiscountTag, OfferCountdown, OfferPrice, OfferTag, OptionSwatches, offerTagColors, useUITheme, type OfferTagSize } from "@naturecare/ui";
+import { DiscountTag, FreeOfferTag, OfferCountdown, OfferPrice, OfferTag, OptionSwatches, offerTagColors, useUITheme, type FreeOffer, type OfferTagSize } from "@naturecare/ui";
 import { useReducedMotion } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
@@ -20,6 +20,12 @@ import { liveOffer, type LiveOffer } from "./offers";
 import { imageFit } from "./productsHome";
 import { MotionIcon } from "../../design/MotionIcon";
 import { cardSwatches, familyLine, familyOptions } from "./options";
+import { productFree } from "./freeOffers";
+
+/** A card's free-piece offer (phase 5): the product's own, else the first option's that has one (a family's card). */
+export function cardFree(product: Product): FreeOffer | undefined {
+  return productFree(product) ?? familyOptions(product).map((option) => productFree(option)).find(Boolean);
+}
 
 /** A laid-out view (measureInWindow). */
 export type ViewNode = React.ComponentRef<typeof View>;
@@ -107,22 +113,27 @@ function RankMark({ rank, size }: { rank: number; size: OfferTagSize }) {
  *  further down, then «جديد» in green with a sprout. Laid over a card's picture they are `small`; on the product page
  *  `regular`. `bare` drops the marks, for the narrow pill under a compact row's thumbnail. Tags never animate: the card
  *  is what arrives. */
-export function RankingTags({ tags, size = "small", bare = false, lifted = false, deal, style }: {
+export function RankingTags({ tags, size = "small", bare = false, lifted = false, deal, free, style }: {
   tags: RankingTag[]; size?: OfferTagSize; bare?: boolean;
   /** Laid over a photo: each tag is lifted off it by a soft shadow. */
   lifted?: boolean;
   /** A time-limited discount (phase 2): its tag comes first, and alone in a compact row's one place. */
   deal?: LiveOffer;
+  /** A free-piece offer (phase 5): «1+1», «2+1» or «هدية», before the discount, and the one tag of a compact row. */
+  free?: FreeOffer;
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useUITheme();
   const styles = useStyles();
-  if (!tags.length && !deal) return null;
+  if (!tags.length && !deal && !free) return null;
   const mark = size === "small" ? 11 : 13;
-  const shown = deal && bare ? [] : tags;
+  const shown = (deal || free) && bare ? [] : tags;
+  const ink = offerTagColors(theme, "deal").ink;
   return (
     <View style={style} pointerEvents="none">
-      {!!deal && <DiscountTag offer={deal.offer} size={size} short={bare} style={[lifted && shadow.card, bare && styles.centred]} />}
+      {!!free && <FreeOfferTag offer={free} size={size} style={[lifted && shadow.card, bare && styles.centred]}
+        icon={bare ? undefined : <Gift size={mark} color={ink} strokeWidth={2.2} aria-hidden />} />}
+      {!!deal && !(free && bare) && <DiscountTag offer={deal.offer} size={size} short={bare} style={[lifted && shadow.card, bare && styles.centred]} />}
       {shown.map((tag) => {
         const ink = offerTagColors(theme, tag.tone).ink;
         const icon = bare ? undefined : tag.rank != null ? <RankMark rank={tag.rank} size={size} />
@@ -134,8 +145,8 @@ export function RankingTags({ tags, size = "small", bare = false, lifted = false
   );
 }
 /** The card's name for a screen reader: the product's name, then what its tags say. */
-const taggedName = (name: string, tags: RankingTag[], deal?: LiveOffer) =>
-  [name, ...(deal ? [`عرض «${deal.offer.title}»`] : []), ...tags.map((tag) => tag.accessibilityLabel)].join("، ");
+const taggedName = (name: string, tags: RankingTag[], deal?: LiveOffer, free?: FreeOffer) =>
+  [name, ...(free ? [`عرض «${free.title}»`] : []), ...(deal ? [`عرض «${deal.offer.title}»`] : []), ...tags.map((tag) => tag.accessibilityLabel)].join("، ");
 
 // Price and profit in two lines: the base amount, then what she can add on top (priceLines). The catalogue's shop card
 // («shop») draws the amount alone, large, with its label folded into the line under it.
@@ -209,8 +220,8 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
 
 /** The shop card's picture: packaging is contained over a soft, blurred copy of itself so its label is never cut; a
  *  clearly wide photo fills the frame (imageFit). A picture that fails shows the product mark. */
-function ShopImage({ product, uri, name, aspect, visit, frame, tags, deal }: {
-  product: Product; uri?: string; name: string; aspect: number; visit?: string; frame?: (node: ViewNode | null) => void; tags: RankingTag[]; deal?: LiveOffer;
+function ShopImage({ product, uri, name, aspect, visit, frame, tags, deal, free }: {
+  product: Product; uri?: string; name: string; aspect: number; visit?: string; frame?: (node: ViewNode | null) => void; tags: RankingTag[]; deal?: LiveOffer; free?: FreeOffer;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -230,7 +241,7 @@ function ShopImage({ product, uri, name, aspect, visit, frame, tags, deal }: {
           item={product.id} visit={visit} />
       )}
       <NightDim />
-      <RankingTags tags={tags} deal={deal} lifted style={styles.cornerTags} />
+      <RankingTags tags={tags} deal={deal} free={free} lifted style={styles.cornerTags} />
     </View>
   );
 }
@@ -244,15 +255,18 @@ function shopInfo(product: Product) {
   return summary ? { text: summary, tone: "soft" as const } : undefined;
 }
 
-/** Under a card's name: how long the offer lasts, else its title (an offer without an end). One line, never taller. */
-function OfferLine({ deal }: { deal: LiveOffer }) {
+/** Under a card's name: how long the offer lasts, else its title (an offer without an end). One line, never taller. A
+ *  free-piece offer comes first when both run (it is the one that changes the order). */
+function OfferLine({ deal, free }: { deal?: LiveOffer; free?: FreeOffer }) {
   const color = usePalette();
   const styles = useStyles();
-  if (deal.offer.ends_at) {
-    return <OfferCountdown short endsAt={deal.offer.ends_at} size={11.5} color={color.goldInk} style={styles.offerLine}
+  const offer = free ?? deal?.offer;
+  if (!offer) return null;
+  if (offer.ends_at) {
+    return <OfferCountdown short endsAt={offer.ends_at} size={11.5} color={color.goldInk} style={styles.offerLine}
       icon={(ink) => <Timer size={12} color={ink} strokeWidth={2.2} aria-hidden />} />;
   }
-  return <Txt kind="caption" numberOfLines={1} style={[styles.shopNote, styles.offerTitle, { color: color.goldInk }]}>{deal.offer.title}</Txt>;
+  return <Txt kind="caption" numberOfLines={1} style={[styles.shopNote, styles.offerTitle, { color: color.goldInk }]}>{offer.title}</Txt>;
 }
 
 /** A family's card under its name: «3 خيارات» and the first colours (docs/product-options.ar.md). One line. */
@@ -293,7 +307,9 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const tags = rankingTags(product, { compact: compact && variant !== "shop", omit: omitTag });
   // A time-limited discount: its tag, the struck price, and no points (the server sends none on an offer product).
   const deal = liveOffer(product);
-  const label = taggedName(product.name, tags, deal);
+  // A free-piece offer (phase 5): «1+1», «2+1» or «هدية» on the picture, and no points either.
+  const free = cardFree(product);
+  const label = taggedName(product.name, tags, deal, free);
   const media = new Set(product.media.map((entry) => entry.kind));
   const QuickIcon = inCart ? Check : PackagePlus;
   const quickLabel = `${inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
@@ -313,15 +329,15 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   if (variant === "shop") {
     const family = familyOptions(product).length > 1;
     // A family's line takes the summary's place: the card stays one line taller at most.
-    const info = deal || family ? undefined : shopInfo(product);
+    const info = deal || free || family ? undefined : shopInfo(product);
     return (
       <View style={styles.shop} testID={`shop-card-${product.id}`}>
         <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="يفتح تفاصيل المنتج" onPress={() => open(product)}
           style={({ pressed }) => [styles.shopOpen, pressed && styles.shopPressed]}>
-          <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} />
+          <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} />
           <View style={styles.shopCopy}>
             <Txt kind="small" numberOfLines={2} style={[styles.bold, styles.shopName]}>{product.name}</Txt>
-            {!!deal && <OfferLine deal={deal} />}
+            {!!(deal || free) && <OfferLine deal={deal} free={free} />}
             {family && <FamilyLine product={product} />}
             {!!info && <Txt kind="caption" tone={info.tone} numberOfLines={1} style={styles.shopNote}>{info.text}</Txt>}
             <ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact layout="shop" />
@@ -355,12 +371,12 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           {/* The one tag sits across the thumbnail's lower edge, inside the row's own padding: the row is no taller. */}
           <View style={styles.rowThumb}>
             <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact item={product.id} visit={visit} />
-            <RankingTags tags={tags} deal={deal} bare lifted style={styles.rowTag} />
+            <RankingTags tags={tags} deal={deal} free={free} bare lifted style={styles.rowTag} />
           </View>
           <View style={styles.rowCopy}>
             <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
             <FamilyLine product={product} />
-            {!deal && <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
+            {!deal && !free && <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
             {(product.media.length > 1 || media.has("video") || media.has("spin360") || media.has("panorama")) && <View accessible accessibilityLabel={`وسائط المنتج: ${Object.entries(mediaInfo).filter(([kind]) => media.has(kind)).map(([, info]) => info.label).join("، ")}`} style={styles.formats}>{Object.entries(mediaInfo).map(([key, { icon: Icon }]) => media.has(key) && <Icon key={key} size={13} color={color.inkSoft} />)}{product.media.length > 1 && <Txt kind="caption" tone="soft">{product.media.length}</Txt>}</View>}
           </View>
         </Pressable>
@@ -376,12 +392,12 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => open(product)}
         style={({ pressed }) => [styles.tileOpen, pressed && styles.pressed]}>
         <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact={false} item={product.id} visit={visit}>
-          <RankingTags tags={tags} deal={deal} lifted style={styles.cornerTags} />
+          <RankingTags tags={tags} deal={deal} free={free} lifted style={styles.cornerTags} />
         </TileImage>
         <View style={styles.tileCopy}>
           <Txt kind="body" numberOfLines={2} style={[styles.bold, styles.name]}>{product.name}</Txt>
           <FamilyLine product={product} />
-          {deal ? <OfferLine deal={deal} /> : <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
+          {deal || free ? <OfferLine deal={deal} free={free} /> : <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
         </View>
       </Pressable>
       <View style={styles.tileFavorite}>{favoriteButton}</View>
