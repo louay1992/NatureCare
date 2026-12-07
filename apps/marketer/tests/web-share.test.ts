@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activationActive, canShareFiles, dataUriParts, dataUriToFile, isIOS, saveMode, shareFailure, shareFilesNow, shareTextOnWeb,
+import { activationActive, canShareFiles, dataUriParts, dataUriToFile, isIOS, isTextEntry, saveMode, shareFailure, shareFilesNow, shareTextOnWeb,
   textShareNotice, type ShareNavigator } from "../src/live/share/webShare.ts";
 
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==";
@@ -23,6 +23,8 @@ test("a dismissed share sheet is a cancel, a lost tap asks for a second tap, any
   assert.equal(shareFailure(Error("Share canceled")), "cancelled");
   assert.equal(shareFailure(named("NotAllowedError")), "blocked");
   assert.equal(shareFailure(named("DataError")), "failed");
+  // A second tap while the share sheet is still opening or open: the earlier share is working, so nothing is said.
+  assert.equal(shareFailure(named("InvalidStateError")), "busy");
   assert.equal(shareFailure(undefined), "failed");
 });
 
@@ -44,6 +46,43 @@ test("files are shared only where the browser says it can, and navigator.share i
   assert.equal(await shareFilesNow({ canShare: () => true, share: () => Promise.reject(named("NotAllowedError")) }, [file], {}), "blocked");
   assert.equal(await shareFilesNow({ canShare: () => true, share: () => { throw named("TypeError"); } }, [file], {}), "failed");
   assert.equal(canShareFiles({ canShare: () => { throw Error("x"); } }, [file]), false);
+});
+
+test("a share made while an earlier one is still open is ignored, never shown as a failure", async () => {
+  const file = dataUriToFile(PNG, "card.png");
+  // The spec's behaviour: a call while a share is pending rejects with InvalidStateError.
+  let pending: Promise<void> | null = null;
+  const calls: number[] = [];
+  const nav: ShareNavigator = {
+    canShare: () => true,
+    share: () => {
+      calls.push(calls.length);
+      if (pending) return Promise.reject(named("InvalidStateError"));
+      pending = new Promise((resolve) => setTimeout(() => { pending = null; resolve(); }, 20));
+      return pending;
+    },
+  };
+  const first = shareFilesNow(nav, [file], {});
+  const second = shareFilesNow(nav, [file], {});
+  assert.equal(await second, "busy");
+  assert.equal(await first, "shared");
+  assert.equal(calls.length, 2);
+  const copied: string[] = [];
+  const clipboard = { writeText: async (t: string) => { copied.push(t); } };
+  assert.equal(await shareTextOnWeb({ share: () => Promise.reject(named("InvalidStateError")), clipboard }, { text: "x" }), "cancelled");
+  assert.deepEqual(copied, [], "an open share sheet is not replaced by a copy");
+});
+
+test("a text field counts as typing (the card is not captured under her fingers)", () => {
+  assert.equal(isTextEntry({ tagName: "INPUT", type: "text" }), true);
+  assert.equal(isTextEntry({ tagName: "INPUT", type: "tel" }), true);
+  assert.equal(isTextEntry({ tagName: "input" }), true);
+  assert.equal(isTextEntry({ tagName: "TEXTAREA" }), true);
+  assert.equal(isTextEntry({ tagName: "DIV", isContentEditable: true }), true);
+  assert.equal(isTextEntry({ tagName: "INPUT", type: "checkbox" }), false);
+  assert.equal(isTextEntry({ tagName: "INPUT", type: "radio" }), false);
+  assert.equal(isTextEntry({ tagName: "DIV" }), false);
+  assert.equal(isTextEntry(null), false);
 });
 
 test("text: shared, cancelled quietly, or copied where the browser has no share", async () => {

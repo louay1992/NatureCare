@@ -1,8 +1,10 @@
 // Web build: where the browser cannot hand a picture to another app (desktop browsers, some in-app browsers, or a share
 // that failed), the picture opens here to be kept and sent by hand. On iPhone and iPad it is kept from a long press on the
 // picture itself (a download link would open a viewer with no way back in the home-screen app); elsewhere «تنزيل الصورة»
-// downloads it. The text that goes with it can be copied. The picture is a real <img>, so the browser's own menu works.
-import React, { useEffect, useMemo, useState } from "react";
+// downloads it. The text that goes with it is shown as selectable text and can be copied; where the browser refuses the
+// copy, the text is selected for her to copy from the browser's own menu. The picture is a real <img>, so the browser's
+// own menu works.
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Copy, Download, Hand } from "lucide-react-native";
@@ -45,6 +47,7 @@ export function ImageSaveSheet({ file, label, message, reason, onClose }: {
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
   const [downloaded, setDownloaded] = useState(false);
   const [copied, setCopied] = useState<"" | "done" | "failed">("");
+  const messageBox = useRef<React.ComponentRef<typeof View>>(null);
   // The confirmation stays on the button for a moment, then it can be pressed again.
   useEffect(() => { if (!downloaded) return; const t = setTimeout(() => setDownloaded(false), 2500); return () => clearTimeout(t); }, [downloaded]);
   useEffect(() => { if (copied !== "done") return; const t = setTimeout(() => setCopied(""), 2500); return () => clearTimeout(t); }, [copied]);
@@ -52,10 +55,22 @@ export function ImageSaveSheet({ file, label, message, reason, onClose }: {
   const shown = useSharedValue(reduced ? 1 : 0);
   useEffect(() => { if (!reduced) shown.set(withTiming(1, { duration: 240, easing: EASE_OUT })); }, [reduced, shown]);
   const enter = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateY: (1 - shown.get()) * 10 }, { scale: 0.97 + shown.get() * 0.03 }] }));
+  /** The copy was refused (Safari without permission, an in-app browser): the message is selected and brought into
+   *  view, so a long press (or the keyboard's copy) takes it from there. */
+  const copyFailed = () => {
+    setCopied("failed");
+    const node = messageBox.current as unknown as HTMLElement | null;
+    if (!node || typeof window === "undefined") return;
+    try {
+      // Centred: the scroll area runs under the sheet's buttons, so "nearest" could leave it behind them.
+      node.scrollIntoView?.({ block: "center", behavior: reduced ? "auto" : "smooth" });
+      window.getSelection()?.selectAllChildren(node);
+    } catch { /* the line above the message still says what to do */ }
+  };
   const copy = () => {
     const clipboard = nav().clipboard;
-    if (!message || !clipboard) { setCopied("failed"); return; }
-    clipboard.writeText(message).then(() => setCopied("done"), () => setCopied("failed"));
+    if (!message || !clipboard) { copyFailed(); return; }
+    clipboard.writeText(message).then(() => setCopied("done"), copyFailed);
   };
   if (Platform.OS !== "web") return null;
   const footer = (
@@ -85,7 +100,17 @@ export function ImageSaveSheet({ file, label, message, reason, onClose }: {
             : "نزّلي الصورة ثم أرسليها من واتساب أو أي تطبيق."}
         </Txt>
       </View>
-      {copied === "failed" && <Txt kind="small" tone="danger" accessibilityLiveRegion="polite">تعذّر النسخ. حدّدي النص بالضغط المطوّل وانسخيه.</Txt>}
+      {!!message && (
+        <View style={{ gap: space.xs }}>
+          <Txt kind="small" tone="soft">الرسالة المرافقة</Txt>
+          {copied === "failed" && <Txt kind="small" tone="danger" accessibilityLiveRegion="polite" testID="image-save-copy-failed">
+            تعذّر النسخ. حدّدنا الرسالة هنا، فاضغطي عليها مطوّلاً واختاري «نسخ».</Txt>}
+          <View ref={messageBox} style={[styles.message, { backgroundColor: c.surfaceAlt, borderColor: copied === "failed" ? c.brand : c.line }]}
+            testID="image-save-message">
+            <Txt selectable style={styles.messageText}>{message}</Txt>
+          </View>
+        </View>
+      )}
     </Sheet>
   );
 }
@@ -94,4 +119,6 @@ const styles = StyleSheet.create({
   frame: { borderRadius: radius.lg, borderWidth: 1, padding: space.sm, alignItems: "center", overflow: "hidden" },
   hint: { ...rtlRow, gap: space.sm, alignItems: "center", padding: space.md, borderRadius: radius.md },
   hintText: { flex: 1, minWidth: 0 },
+  message: { padding: space.md, borderRadius: radius.md, borderWidth: 1 },
+  messageText: { userSelect: "text" } as never,
 });

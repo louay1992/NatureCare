@@ -7,8 +7,9 @@
 //  2. navigator.share is called synchronously from the tap. iOS Safari refuses it with NotAllowedError once the tap's
 //     user activation has passed (any await before it may cost it). The file is prepared before the tap instead.
 //  3. A dismissed share sheet (AbortError) is a cancel, never an error. NotAllowedError means «tap again», not «failed».
+//     InvalidStateError means an earlier share is still opening or open (a double tap): it is ignored, never «failed».
 
-export type ShareResult = "shared" | "cancelled" | "blocked" | "unsupported" | "failed";
+export type ShareResult = "shared" | "cancelled" | "busy" | "blocked" | "unsupported" | "failed";
 export type TextShareResult = "shared" | "cancelled" | "copied" | "unavailable" | "failed";
 export type ShareNavigator = {
   share?: (data?: ShareData) => Promise<void>;
@@ -40,9 +41,10 @@ export function dataUriToFile(uri: string, name: string): File {
 }
 
 /** What a rejected navigator.share means for her. */
-export function shareFailure(error: unknown): "cancelled" | "blocked" | "failed" {
+export function shareFailure(error: unknown): "cancelled" | "busy" | "blocked" | "failed" {
   const e = error as { name?: string; message?: string } | undefined;
   if (e?.name === "AbortError" || /cancel/i.test(e?.message ?? "")) return "cancelled";
+  if (e?.name === "InvalidStateError") return "busy";
   if (e?.name === "NotAllowedError") return "blocked";
   return "failed";
 }
@@ -70,7 +72,8 @@ export function shareTextOnWeb(nav: ShareNavigator, data: { text: string; title?
   try { pending = nav.share(data.title ? { text: data.text, title: data.title } : { text: data.text }); } catch { return copy(); }
   return pending.then(() => "shared" as const, (error) => {
     const outcome = shareFailure(error);
-    return outcome === "cancelled" ? "cancelled" as const : copy();
+    // An earlier share still open (a double tap) is left alone: no copy behind the sheet she is using.
+    return outcome === "cancelled" || outcome === "busy" ? "cancelled" as const : copy();
   });
 }
 
@@ -98,4 +101,14 @@ export function saveMode(nav: ShareNavigator): "longPress" | "download" {
 /** Whether the tap that started an async preparation still allows opening the share sheet. Unknown counts as no. */
 export function activationActive(nav: ShareNavigator): boolean {
   return nav.userActivation?.isActive === true;
+}
+
+/** Whether a focused element takes typed text (the screen holds off heavy work, such as capturing a card, meanwhile). */
+export function isTextEntry(el: { tagName?: string; type?: string; isContentEditable?: boolean } | null | undefined): boolean {
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  const tag = (el.tagName ?? "").toUpperCase();
+  if (tag === "TEXTAREA") return true;
+  if (tag !== "INPUT") return false;
+  return !/^(checkbox|radio|button|submit|reset|file|range|color|image|hidden)$/i.test(el.type ?? "text");
 }

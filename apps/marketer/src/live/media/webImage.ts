@@ -3,6 +3,7 @@
 // The picture is read through a blob: address (allowed by the production CSP's img-src) and never fetched.
 import { dataUriParts } from "../share/webShare";
 import { fitWithin, type Crop, type Size } from "./imagePrep";
+import { corsCheck, type CorsAnswer, type CorsImage } from "./corsCheck";
 
 export type Picked = { image: HTMLImageElement; url: string; size: Size };
 
@@ -67,18 +68,9 @@ export async function compressPhoto(file: Blob, maxSide = 1600, quality = 0.82):
   }
 }
 
-/** Whether a picture from another host can be drawn into a captured card: html2canvas needs it served with CORS, or it
- *  leaves the picture out. Same-origin, blob: and data: pictures always can. Resolves false on error or after 8 s. */
-export function corsReadable(url: string): Promise<boolean> {
-  if (typeof window === "undefined") return Promise.resolve(false);
-  if (/^(blob:|data:)/.test(url)) return Promise.resolve(true);
-  try { if (new URL(url, window.location.href).origin === window.location.origin) return Promise.resolve(true); } catch { return Promise.resolve(false); }
-  return new Promise((resolve) => {
-    const image = new Image();
-    const timer = setTimeout(() => { image.src = ""; resolve(false); }, 8000);
-    image.crossOrigin = "anonymous";
-    image.onload = () => { clearTimeout(timer); resolve(true); };
-    image.onerror = () => { clearTimeout(timer); resolve(false); };
-    image.src = url;
-  });
+/** Whether a picture from another host can be drawn into a captured card (see corsCheck): "ok" or "blocked", never a
+ *  guess from a timeout. `onSlow` is called once if the answer takes longer than `slowMs`. */
+export function corsReadable(url: string, onSlow?: () => void, slowMs = 6000): Promise<CorsAnswer> {
+  if (typeof window === "undefined") return Promise.resolve("blocked");
+  return corsCheck(url, { origin: window.location.origin, Image: window.Image as unknown as new () => CorsImage, onSlow, slowMs });
 }

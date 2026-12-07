@@ -24,6 +24,7 @@ import { isolateLtr } from "../../design/format";
 import { canShareFiles, shareFilesNow } from "../share/webShare";
 import { shareText, textShareNotice } from "../share/shareText";
 import { ImageSaveSheet } from "../share/ImageSaveSheet";
+import { usePendingShare } from "../share/preparedImage";
 import { currentReceipt, isShippingOutcome, noticeUpdatingText, receiptExpired, receiptFileName, receiptProblemText, ReceiptError,
   shippingById, shippingMeaning, shippingMessage, shippingOutcomeText, shippingStageLabel, shippingBadgeLabel, type ShippingNotice, type ShippingOrder, type SignedReceipt } from "./shipping";
 
@@ -240,6 +241,8 @@ function ShareSheet({ order, message, ensure, onClose }: { order: Order; message
   const receipt = useReceiptFile(order.order_no, ensure);
   const [tapAgain, setTapAgain] = useState(false);
   const [save, setSave] = useState<{ file: globalThis.File; reason?: string } | null>(null);
+  // Web: the browser's share sheet is open; the button is busy and further taps are ignored until it closes.
+  const sharing = usePendingShare();
   const web = Platform.OS === "web";
   const filesShare = web && !!receipt.file && canShareFiles(navigator, [receipt.file]);
   async function run(task: () => Promise<void>) {
@@ -260,11 +263,12 @@ function ShareSheet({ order, message, ensure, onClose }: { order: Order; message
   // browser cannot share pictures it opens to be saved (a long press on iPhone, a download elsewhere).
   const sharePhotoOnWeb = () => {
     const file = receipt.file;
+    if (sharing.pending) return;
     if (!file) { if (receipt.phase === "failed") receipt.retry(); return; }
     setStatus(undefined);
     setTapAgain(false);
     if (!filesShare) { setSave({ file }); return; }
-    void shareFilesNow(navigator, [file], { text: message }).then((result) => {
+    void sharing.run(() => shareFilesNow(navigator, [file], { text: message }))?.then((result) => {
       if (result === "shared") setStatus({ tone: "success", text: "فُتحت قائمة المشاركة. أرسلي الرسالة المرافقة أيضاً." });
       else if (result === "blocked") setTapAgain(true);
       else if (result === "unsupported" || result === "failed") setSave({ file, reason: "تعذّر فتح المشاركة، فاحفظي الصورة وأرسليها مع الرسالة." });
@@ -278,16 +282,17 @@ function ShareSheet({ order, message, ensure, onClose }: { order: Order; message
       if (notice) setStatus({ tone: result === "copied" ? "success" : "danger", text: notice });
     });
   };
-  const photoTitle = !web ? "مشاركة الصورة" : tapAgain ? "اضغطي للمشاركة" : receipt.phase === "ready" && !filesShare ? "حفظ الصورة" : "مشاركة الصورة";
+  const photoTitle = !web ? "مشاركة الصورة" : sharing.pending ? "المشاركة مفتوحة" : tapAgain ? "اضغطي للمشاركة" : receipt.phase === "ready" && !filesShare ? "حفظ الصورة" : "مشاركة الصورة";
   return <Sheet title="مشاركة إشعار الشحن مع الزبون" busy={busy} onClose={onClose}>
     <Txt kind="small" tone="soft">الرسالة الجاهزة، يمكنك نسخها أو إرسالها كما هي:</Txt>
     <View style={styles.message}><Txt selectable testID="shipping-message">{message}</Txt></View>
     {web && receipt.phase === "failed" && <Banner tone="warning" message="تعذّر تجهيز صورة الإشعار للمشاركة." action={{ title: "إعادة المحاولة", onPress: receipt.retry }} />}
     {tapAgain && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite" testID="shipping-share-again">الصورة جاهزة. اضغطي الزر مرة أخرى لتفتح قائمة المشاركة.</Txt>}
-    <Button title={photoTitle} icon={web && receipt.phase === "ready" && !filesShare ? Download : Send} accent={tapAgain}
-      loading={busy || (web && receipt.phase === "loading")} hint={web && receipt.phase === "loading" ? "نجهّز صورة الإشعار" : undefined}
+    <Button title={photoTitle} icon={web && receipt.phase === "ready" && !filesShare ? Download : Send} accent={tapAgain && !sharing.pending}
+      loading={busy || sharing.pending || (web && receipt.phase === "loading")}
+      hint={sharing.pending ? "قائمة المشاركة مفتوحة" : web && receipt.phase === "loading" ? "نجهّز صورة الإشعار" : undefined}
       onPress={() => { if (web) sharePhotoOnWeb(); else void sharePhoto(); }} testID="shipping-share-photo" />
-    <Button title="مشاركة الرسالة" variant="secondary" disabled={busy} onPress={shareMessage} testID="shipping-share-text" />
+    <Button title="مشاركة الرسالة" variant="secondary" disabled={busy || sharing.pending} onPress={shareMessage} testID="shipping-share-text" />
     {status && <Banner tone={status.tone} message={status.text} />}
     {save && <ImageSaveSheet file={save.file} label={`إشعار شحن الطلب ${order.order_no ?? ""}`.trim()} message={message} reason={save.reason} onClose={() => setSave(null)} />}
   </Sheet>;

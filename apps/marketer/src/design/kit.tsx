@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import { KeyboardFocus } from "./KeyboardFocus";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -165,6 +166,8 @@ export function Button({
         accessibilityLabel={title}
         accessibilityHint={hint}
         accessibilityState={{ disabled: off, busy: loading }}
+        // The web build does not pass accessibilityState on: the browser's screen reader (and the journeys) read these.
+        {...(Platform.OS === "web" ? { "aria-busy": loading, "aria-disabled": off } : {})}
         disabled={off}
         onPressIn={() => { scale.set(timing(0.97, 90)); depth.set(timing(2, 90)); }}
         onPressOut={() => { scale.set(timing(1, 140)); depth.set(timing(0, 140)); }}

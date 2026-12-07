@@ -24,13 +24,15 @@ import { sceneEntry, type SceneTexts } from "./catalog";
 import type { Ambience } from "./model";
 import { useEvening } from "./AmbienceLayer";
 import { SceneArt } from "./SceneArt";
-import { captureFile, usePreparedImage } from "../../share/preparedImage";
-import { shareFilesNow } from "../../share/webShare";
+import { captureFile, useCardPreparation, usePendingShare } from "../../share/preparedImage";
+import { activationActive, shareFilesNow } from "../../share/webShare";
 import { ImageSaveSheet } from "../../share/ImageSaveSheet";
 import { DEDICATION_MAX, RECIPIENT_MAX, SIGNATURE_MAX, shareCopy, shareProblems, shareReady, type Recipient, type ShareCopy, type Signature } from "./share";
 
-const SHARE = { width: 360, height: 450, scale: 3 } as const;
 const web = Platform.OS === "web";
+// The phone sends the card at 3x; the web build at 2x (720 x 900, sharp in a chat), since html2canvas draws it on the main
+// thread and 3x holds the page up about twice as long on a mid-range phone.
+const SHARE = { width: 360, height: 450, scale: web ? 2 : 3 } as const;
 /** Milliseconds since a moment (Date.now() for 0), read in event handlers only. */
 const msSince = (t: number) => Date.now() - t;
 type Step = "greeting" | "story" | "share";
@@ -143,32 +145,30 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
   const copy = shareCopy(input);
   const story = ambience.story;
 
-  // Web: the card is captured while she looks at the preview (after each change, once it has been still a moment), so
-  // «مشاركة» opens the browser's share sheet straight from the tap (iOS Safari allows it only within the tap).
-  const prepared = usePreparedImage();
+  // Web: the card is captured while she looks at the preview (after each change, once it has been still a moment, and
+  // never while she types her signature or dedication: it waits for the field to lose focus), so «مشاركة» opens the
+  // browser's share sheet straight from the tap (iOS Safari allows it only within the tap). A tap straight from the field
+  // captures, then shares if the browser still counts the tap, else asks for one more tap.
+  const sharing = usePendingShare();
   const [tapAgainFor, setTapAgainFor] = useState("");
   const [save, setSave] = useState<{ file: globalThis.File; reason: string } | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const cardKey = `${copy.filename}|${copy.message}|${attempt}`;
-  const webFile = web ? prepared.fileFor(cardKey) : null;
-  const webFailed = web && prepared.phase === "failed" && prepared.key === cardKey;
-  const webPreparing = web && step === "share" && shareReady(problems) && !webFile && !webFailed;
+  const cardKey = `${copy.filename}|${copy.message}`;
+  const card = useCardPreparation({ key: cardKey, settled: step === "share" && shareReady(problems), settleMs: 650, render: () => {
+    if (!shot.current) return Promise.reject(Error("card not ready"));
+    return captureFile(shot.current, copy.filename, { width: SHARE.width * SHARE.scale, height: SHARE.height * SHARE.scale });
+  } });
+  const webFile = card.file;
+  const webFailed = card.failed;
+  const webPreparing = card.waiting;
   const tapAgain = web && tapAgainFor === cardKey;
-  useEffect(() => {
-    if (!web || step !== "share" || !shareReady(problems)) return;
-    const t = setTimeout(() => {
-      if (shot.current) void prepared.prepare(cardKey, () => captureFile(shot.current!, copy.filename,
-        { width: SHARE.width * SHARE.scale, height: SHARE.height * SHARE.scale }));
-    }, 650);
-    return () => clearTimeout(t);
-  }, [cardKey, step, problems.signature, problems.recipient, problems.dedication]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function shareOnWeb(file: globalThis.File) {
     const shared = cardKey;
     setTapAgainFor("");
     setProblem("");
-    // Inside the tap: navigator.share runs before anything is awaited.
-    void shareFilesNow(navigator, [file], { text: copy.message }).then((result) => {
+    // Inside the tap: navigator.share runs before anything is awaited. A tap while the sheet is open is ignored.
+    const started = sharing.run(() => shareFilesNow(navigator, [file], { text: copy.message }));
+    void started?.then((result) => {
       if (result === "blocked") setTapAgainFor(shared);
       else if (result === "unsupported") setSave({ file, reason: "هذا المتصفح لا يرسل الصور إلى التطبيقات مباشرة، فاحفظي صورة التهنئة وأرسليها بنفسك." });
       else if (result === "failed") setSave({ file, reason: "تعذّر فتح المشاركة، فاحفظي صورة التهنئة وأرسليها بنفسك." });
@@ -178,8 +178,15 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
   async function share() {
     if (busy || !shareReady(problems) || msSince(shareShown.current) < 400) return;
     if (web) {
-      if (webFile) shareOnWeb(webFile);
-      else if (webFailed) { setProblem(""); setAttempt((n) => n + 1); }
+      if (sharing.pending) return;
+      if (webFile) { shareOnWeb(webFile); return; }
+      // Not captured yet (she tapped straight from a field) or a failed capture: captured now, from the tap.
+      setProblem("");
+      const shared = cardKey;
+      const file = await card.ensure();
+      if (!file) return;
+      if (activationActive(navigator)) shareOnWeb(file);
+      else setTapAgainFor(shared);
       return;
     }
     setBusy(true);
@@ -217,9 +224,11 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
     </View>
   ) : step === "share" ? (
     <View key="share" style={styles.footer}>
-      <Button title={tapAgain ? "اضغطي للمشاركة" : "مشاركة"} icon={Share2} loading={busy || webPreparing} accent={tapAgain}
+      <Button title={sharing.pending ? "المشاركة مفتوحة" : tapAgain ? "اضغطي للمشاركة" : "مشاركة"} icon={Share2}
+        loading={busy || webPreparing || sharing.pending} accent={tapAgain && !sharing.pending}
         disabled={!shareReady(problems)} onPress={() => void share()}
-        hint={webPreparing ? "نجهّز صورة التهنئة" : "يجهّز صورة التهنئة ويفتح المشاركة في الهاتف"} testID="ambience-share-send" />
+        hint={sharing.pending ? "قائمة المشاركة مفتوحة" : webPreparing ? "نجهّز صورة التهنئة" : "يجهّز صورة التهنئة ويفتح المشاركة في الهاتف"}
+        testID="ambience-share-send" />
       {/* With the keyboard open the field and «مشاركة» keep the room; the way back returns with the keyboard's close. */}
       {!keyboard && <Button title="رجوع إلى التهنئة" variant="ghost" onPress={() => setStep("greeting")} testID="ambience-share-back" />}
     </View>

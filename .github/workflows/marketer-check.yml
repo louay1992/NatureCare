@@ -171,6 +171,8 @@ jobs:
               PRODUCTION_CSP=../../netlify.toml REVIEW_SHARE=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-share-320
               # The occasion greeting on the Plus card, prepared while she composes
               PRODUCTION_CSP=../../netlify.toml REVIEW_SHARE=1 SHARE_PART=ambience VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-share-ambience
+              # An iPhone's user agent on a phone screen: pictures are kept by a long press (Safari's engine runs in the marketer web workflow)
+              PRODUCTION_CSP=../../netlify.toml REVIEW_SHARE=1 IS_MOBILE=1 USER_AGENT="Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1" VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-share-iphone-ua
           - group: notifications
             title: 'Notification centre: pinned filters, the ad offer of its campaign, back to the row, read-all, empty states'
             runs: |

@@ -15,7 +15,7 @@ import { purchasePreview } from "../storefront/pricing";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { Sheet } from "../storefront/controls";
 import { corsReadable } from "../media/webImage";
-import { captureFile, usePreparedImage } from "../share/preparedImage";
+import { captureFile, useCardPreparation, usePendingShare } from "../share/preparedImage";
 import { activationActive, saveMode, shareFilesNow } from "../share/webShare";
 import { downloadFile, ImageSaveSheet } from "../share/ImageSaveSheet";
 
@@ -28,9 +28,13 @@ const SETTLE_MS = 450;
 // On the phone: «مشاركة البطاقة» captures the card and opens the system share sheet; «حفظ الصورة» saves it in a folder.
 // On the web: the card is captured as soon as it is settled (the photo loaded, her name and number, the price) and again
 // after each change, so «مشاركة البطاقة» opens the browser's share sheet straight from the tap (iOS Safari allows it only
-// within the tap). While it is being prepared the button waits; a share the browser no longer allows turns the button into
-// «اضغطي للمشاركة»; where pictures cannot be shared, the card opens to be saved (ImageSaveSheet). A product photo from a
-// host that refuses CORS cannot be drawn into the capture: the card shows the NatureCare mark in its place, and says so.
+// within the tap). The capture never runs while she types her profit (it would hold up the field): it runs when the field
+// loses focus, and a tap straight from the field captures then shares. While it is being prepared the button waits; while
+// the share sheet is open it is busy («المشاركة مفتوحة») and further taps are ignored; a share the browser no longer allows
+// turns the button into «اضغطي للمشاركة»; where pictures cannot be shared, the card opens to be saved (ImageSaveSheet).
+// A product photo from a host that refuses CORS cannot be drawn into the capture: the card shows the NatureCare mark in
+// its place, and says so. A slow photo host is not a refusal: she is told the photo is still loading, and may send the
+// card with the mark instead.
 export function ProductShare({ product, profit, remembered, close }: {
   product: Product; profit: string; remembered?: number; close: () => void;
 }) {
@@ -47,12 +51,12 @@ export function ProductShare({ product, profit, remembered, close }: {
   const running = useRef(false);
   const cover = coverOf(product);
   const preview = purchasePreview(product, 1, value);
-  // Web: whether the photo can be drawn into the capture ("checking" until known; always true without a photo).
-  const [cors, setCors] = useState<"checking" | "ok" | "blocked">(web && cover ? "checking" : "ok");
-  const prepared = usePreparedImage();
+  // Web: whether the photo can be drawn into the capture ("checking" until known, "slow" while it still is after a few
+  // seconds, "skipped" when she chose to send the mark instead; always "ok" without a photo).
+  const [cors, setCors] = useState<"checking" | "slow" | "ok" | "blocked" | "skipped">(web && cover ? "checking" : "ok");
+  const share = usePendingShare();
   // The capture the browser refused to share after the tap (NotAllowedError): «اضغطي للمشاركة» until the card changes.
   const [againFor, setAgainFor] = useState("");
-  const [rendered, setRendered] = useState(0);
   const [save, setSave] = useState<{ file: globalThis.File; reason?: string } | null>(null);
   useEffect(() => {
     let active = true;
@@ -63,43 +67,48 @@ export function ProductShare({ product, profit, remembered, close }: {
   useEffect(() => {
     if (!web || !cover) return;
     let active = true;
-    void corsReadable(cover).then((ok) => {
+    void corsReadable(cover, () => { if (active) setCors((now) => now === "checking" ? "slow" : now); }).then((answer) => {
       if (!active) return;
-      setCors(ok ? "ok" : "blocked");
+      setCors((now) => now === "skipped" ? now : answer);
       // The NatureCare mark stands in: nothing to wait for.
-      if (!ok) { setImageReady(true); setImageFailed(false); }
+      if (answer === "blocked") { setImageReady(true); setImageFailed(false); }
     });
     return () => { active = false; };
   }, [cover]);
 
-  const settled = !!preview.line && !!account?.phone && imageReady && cors !== "checking";
-  const key = `${value}|${account?.name ?? ""}|${account?.phone ?? ""}|${imageAttempt}|${cors}|${rendered}`;
-  const webFile = web ? prepared.fileFor(key) : null;
-  const preparing = web && settled && !webFile && !(prepared.phase === "failed" && prepared.key === key);
-  const prepareFailed = web && settled && prepared.phase === "failed" && prepared.key === key;
+  const standIn = !!cover && (cors === "blocked" || cors === "skipped");
+  const corsPending = web && !!cover && (cors === "checking" || cors === "slow");
+  const slow = web && !!cover && cors === "slow";
+  const ready = !!account?.phone && !!preview.line && imageReady;
+  const settled = ready && !corsPending;
+  const key = `${value}|${account?.name ?? ""}|${account?.phone ?? ""}|${imageAttempt}|${cors}`;
+  const card = useCardPreparation({ key, settled, settleMs: SETTLE_MS, render: () => {
+    if (!shot.current) return Promise.reject(Error("card not ready"));
+    return captureFile(shot.current, FILENAME);
+  } });
+  const webFile = card.file;
+  const prepareFailed = card.failed;
+  // The button waits for the photo check and the capture (never for the field: a tap from it captures then shares).
+  const preparing = web && ready && !webFile && !prepareFailed && (corsPending || card.waiting);
   const again = againFor === key;
-  useEffect(() => {
-    if (!web || !settled) return;
-    const t = setTimeout(() => { if (shot.current) void prepared.prepare(key, () => captureFile(shot.current!, FILENAME)); }, SETTLE_MS);
-    return () => clearTimeout(t);
-  }, [key, settled]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function shareOnWeb(file: globalThis.File) {
     const shared = key;
     setAgainFor("");
     setStatus("");
     setError("");
-    // Called inside the tap: navigator.share runs before anything is awaited.
-    void shareFilesNow(navigator, [file], { title: product.name }).then((result) => {
+    // Called inside the tap: navigator.share runs before anything is awaited. A tap while the sheet is open is ignored.
+    const started = share.run(() => shareFilesNow(navigator, [file], { title: product.name }));
+    void started?.then((result) => {
       if (result === "blocked") setAgainFor(shared);
       else if (result === "unsupported") setSave({ file, reason: "هذا المتصفح لا يرسل الصور إلى التطبيقات مباشرة، فاحفظي البطاقة وأرسليها بنفسك." });
       else if (result === "failed") setSave({ file, reason: "تعذّر فتح المشاركة، فاحفظي البطاقة وأرسليها بنفسك." });
     });
   }
-  /** A failed capture tried again from the tap: shared at once if the browser still counts the tap, else «اضغطي للمشاركة». */
+  /** The card captured from the tap (not prepared yet, or a failed capture tried again): shared at once if the browser
+   *  still counts the tap, else «اضغطي للمشاركة». */
   async function prepareFromTap() {
-    if (!shot.current) return;
-    const file = await prepared.prepare(key, () => captureFile(shot.current!, FILENAME));
+    const file = await card.ensure();
     if (!file) return;
     if (activationActive(navigator)) shareOnWeb(file);
     else setAgainFor(key);
@@ -142,22 +151,33 @@ export function ProductShare({ product, profit, remembered, close }: {
     }
   }
 
-  const ready = !!account?.phone && !!preview.line && imageReady;
   const onShare = () => {
     if (!web) { void exportCard(true); return; }
+    if (share.pending) return;
     if (webFile) shareOnWeb(webFile);
-    else if (prepareFailed) void prepareFromTap();
+    else if (settled) void prepareFromTap();
   };
-  const shareTitle = web && again ? "اضغطي للمشاركة" : "مشاركة البطاقة";
+  const onSave = () => {
+    if (!web) { void exportCard(false); return; }
+    if (webFile) saveOnWeb(webFile);
+    else if (settled) void card.ensure().then((file) => { if (file) saveOnWeb(file); });
+  };
+  const shareTitle = web && share.pending ? "المشاركة مفتوحة" : web && again ? "اضغطي للمشاركة" : "مشاركة البطاقة";
   // The actions stay at the sheet's foot, in reach with the keyboard open and on a 320 px screen.
   const footer = (
     <View style={styles.footer}>
       {web && again && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite" testID="product-share-again">
         البطاقة جاهزة. اضغطي الزر مرة أخرى لتفتح قائمة المشاركة.</Txt>}
-      <Button title={shareTitle} disabled={!ready} loading={busy || preparing} accent={web && again}
-        hint={preparing ? "نجهّز صورة البطاقة للمشاركة" : undefined} onPress={onShare} testID="product-share-send" />
-      <Button title="حفظ الصورة" variant="ghost" disabled={busy || !ready || (web && !webFile)}
-        onPress={() => { if (!web) void exportCard(false); else if (webFile) saveOnWeb(webFile); }} />
+      {slow && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite" testID="product-share-slow">
+        صورة المنتج تتحمّل ببطء، نجهّز البطاقة حين تكتمل.</Txt>}
+      <Button title={shareTitle} disabled={!ready} loading={busy || preparing || share.pending} accent={web && again && !share.pending}
+        hint={share.pending ? "قائمة المشاركة مفتوحة" : preparing ? "نجهّز صورة البطاقة للمشاركة" : undefined} onPress={onShare} testID="product-share-send" />
+      {/* A slow photo: saving waits with the share, so its place offers the card with the mark instead (in reach at 320 px). */}
+      {slow
+        ? <Button title="المشاركة بشعار NatureCare" variant="ghost" onPress={() => { setCors("skipped"); setImageReady(true); setImageFailed(false); }}
+            hint="ترسل البطاقة بشعار NatureCare مكان صورة المنتج" testID="product-share-skip" />
+        : <Button title="حفظ الصورة" variant="ghost" disabled={busy || !ready || (web && (!settled || preparing || share.pending))}
+            onPress={onSave} testID="product-share-save" />}
     </View>
   );
   return (
@@ -166,13 +186,14 @@ export function ProductShare({ product, profit, remembered, close }: {
           <LinearGradient colors={["#123c33", "#1e5445"]} style={styles.hero}>
             <Txt kind="heading" style={styles.brand}>NatureCare</Txt>
           </LinearGradient>
-          {cover && cors === "blocked" && (
-            // The photo's host refuses CORS: the mark takes its place in the card she sees and in the one she sends.
+          {standIn && (
+            // The photo's host refuses CORS (or is slow and she chose the mark): the mark takes its place in the card she
+            // sees and in the one she sends.
             <View style={[styles.photo, styles.stand]} accessibilityLabel={product.name} testID="product-share-stand-in">
               <RNImage source={mark} style={styles.mark} accessibilityIgnoresInvertColors />
             </View>
           )}
-          {cover && cors !== "blocked" && <Image key={imageAttempt} source={cover} contentFit="contain" style={styles.photo}
+          {cover && !standIn && <Image key={imageAttempt} source={cover} contentFit="contain" style={styles.photo}
             accessibilityLabel={product.name} onLoad={() => { setImageReady(true); setImageFailed(false); }} onError={() => {
               setImageReady(false); setImageFailed(true);
             }} />}
@@ -188,6 +209,8 @@ export function ProductShare({ product, profit, remembered, close }: {
       </View>
       {cors === "blocked" && <Txt kind="small" tone="soft" testID="product-share-cors">
         صورة هذا المنتج محفوظة على موقع لا يسمح بنسخها، فتظهر البطاقة بشعار NatureCare مكانها.</Txt>}
+      {cors === "skipped" && <Txt kind="small" tone="soft" testID="product-share-skipped">
+        تُرسل البطاقة بشعار NatureCare مكان صورة المنتج.</Txt>}
       <ProfitInput product={product} value={value} onChange={setValue} amount={preview.line?.profit}
         remembered={remembered} problem={preview.problem} hideAmounts={false} />
       <Row label="سعر البيع للقطعة" value={preview.unit == null ? "—" : formatMoney(preview.unit)} strong />
@@ -199,7 +222,7 @@ export function ProductShare({ product, profit, remembered, close }: {
         title: "إعادة المحاولة", onPress: () => { setError(""); setRetry((value) => value + 1); },
       } : undefined} />}
       {prepareFailed && <Banner tone="warning" message="تعذّر تجهيز صورة البطاقة. أعيدي المحاولة." action={{
-        title: "إعادة المحاولة", onPress: () => setRendered((n) => n + 1),
+        title: "إعادة المحاولة", onPress: () => { void card.ensure(); },
       }} />}
       {save && <ImageSaveSheet file={save.file} label={`بطاقة منتج ${product.name}`} reason={save.reason} onClose={() => setSave(null)} />}
     </Sheet>

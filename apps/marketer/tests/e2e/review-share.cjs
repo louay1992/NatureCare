@@ -1,14 +1,19 @@
 // Sharing and media on the web build, served with the production Content-Security-Policy (PRODUCTION_CSP) and synthetic
 // server answers only. The browser's share sheet is replaced by a recorder that behaves like iOS Safari: it refuses a
-// share that does not come straight from a tap (NotAllowedError when navigator.userActivation is no longer active).
+// share that does not come straight from a tap (NotAllowedError when navigator.userActivation is no longer active), and
+// like the Web Share spec it refuses a share made while an earlier one is still open (InvalidStateError).
 //  1. «مشاركة البطاقة» (product card): the PNG is prepared before the tap and handed to navigator.share inside the tap.
-//     A refused share turns the button into «اضغطي للمشاركة»; where pictures cannot be shared, «حفظ الصورة» opens.
-//     A product photo on a host without CORS shows the NatureCare mark in the card, and says so.
+//     A double tap opens one share and says nothing false («المشاركة مفتوحة» while it is open). The card is not captured
+//     while she types her profit, and a tap straight from the field still shares. A refused share turns the button into
+//     «اضغطي للمشاركة»; where pictures cannot be shared, «حفظ الصورة» opens.
+//     A product photo on a host without CORS shows the NatureCare mark in the card, and says so. A slow photo host keeps
+//     the button waiting, then offers to send the card with the mark (never the CORS sentence).
 //  2. «عرض المزيد» appears for a short description that still wraps past three lines.
 //  3. The shipping receipt: the photo is fetched when the sheet opens and shared from the tap with the message; the
 //     message alone is copied where the browser has no share sheet.
-//  4. «شاركي إنجازك» (a new tier): the card is captured after the tap; when the browser no longer counts that tap the
-//     button turns into «شاركي الصورة الآن» and the next tap shares it.
+//  4. «شاركي إنجازك» (a new tier): the card is captured after the tap; when the browser no longer counts that tap
+//     (navigator.userActivation inactive, or a refused share) the button turns into «شاركي الصورة الآن» and the next tap
+//     shares it. Where pictures cannot be shared, the save sheet shows the message to select when copying is refused.
 //  5. The profile photo: the picked photo opens in «ضبط الصورة الشخصية» (drag, zoom), is saved as a 512 px JPEG under
 //     the server's 2 MB limit, and shows on the account.
 // SHARE_PART=ambience instead: the occasion greeting on the Plus card, prepared while she composes and shared in the tap.
@@ -31,6 +36,8 @@ function createShareFixture(orders, catalog) {
   // A short description that still wraps past three lines (line breaks), and a product whose photo host sends no CORS.
   catalog.products[2].description = "سيروم خفيف\nيرطّب البشرة\nيوحّد اللون\nمناسب للبشرة الحساسة";
   catalog.products[1].media = [{ kind: "image", url: "https://nocors.test/photo.png" }];
+  // A photo host that sends CORS but answers the card's CORS check slowly (a slow network).
+  catalog.products[2].media = [{ kind: "image", url: "https://img.test/slow-photo.png" }];
   const state = { uploads: [], avatar: null, celebration, ambience };
   return {
     state,
@@ -82,6 +89,8 @@ async function makePhoto(page, file) {
 async function runShareReview({ page, ctx, shot, out, fixture }) {
   const { width: w, height: h } = page.viewportSize();
   const webkit = ctx.browser().browserType().name() === "webkit";
+  // An iPhone: Safari's engine, or Chromium with an iPhone user agent (the CI pass): pictures are kept by a long press.
+  const iphone = webkit || /iPhone|iPad/.test(await page.evaluate(() => navigator.userAgent));
   const tag = `${webkit ? "iphone" : "chromium"}-${w}`;
   const snap = (n) => shot(`share-${tag}-${n}`);
   const button = (name) => page.getByRole("button", { name, exact: true }).filter({ visible: true });
@@ -90,7 +99,15 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
   // Product photos with CORS (as Supabase storage serves them); nocors.test sends none.
   const icon = path.join(__dirname, "../../assets/marketer-icon.png");
-  await page.route("https://img.test/**", (r) => r.fulfill({ path: icon, contentType: "image/png", headers: { "access-control-allow-origin": "*" } }));
+  // The slow photo: the picture itself comes at once, the CORS-mode request for it after 8 s (past the 6 s «slow» line).
+  const slowCors = { delay: 8000 };
+  await page.route("https://img.test/**", async (r) => {
+    if (r.request().url().includes("slow-photo")) {
+      const headers = await r.request().allHeaders();
+      if (headers["sec-fetch-mode"] === "cors" || headers.origin) await new Promise((resolve) => setTimeout(resolve, slowCors.delay));
+    }
+    await r.fulfill({ path: icon, contentType: "image/png", headers: { "access-control-allow-origin": "*" } }).catch(() => {});
+  });
   // Another site's origin in the header (Playwright would add a matching one to a fulfilled CORS request otherwise).
   await page.route("https://nocors.test/**", (r) => r.fulfill({ path: icon, contentType: "image/png", headers: { "access-control-allow-origin": "https://elsewhere.example" } }));
   const csp = [];
@@ -100,20 +117,58 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
   const recorder = () => page.evaluate(() => {
     window.__shares = [];
     window.__shareMode = "ok";
+    window.__shareOpen = null;
+    window.__captures = 0;
+    // Every finished card capture (html2canvas hands its canvas over as a data: URI).
+    const toDataURL = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function (...args) { if (this.width >= 100) window.__captures++; return toDataURL.apply(this, args); };
+    // The tap's activation as the browser reports it; __activationOff makes it inactive (a capture that took too long).
+    const real = Object.getOwnPropertyDescriptor(Navigator.prototype, "userActivation");
+    Object.defineProperty(navigator, "userActivation", { configurable: true, get: () => window.__activationOff
+      ? { isActive: false, hasBeenActive: true } : real ? real.get.call(navigator) : undefined });
     Object.defineProperty(navigator, "canShare", { configurable: true, value: (d) => window.__shareMode === "nofiles" ? !(d && d.files && d.files.length) : true });
     Object.defineProperty(navigator, "share", { configurable: true, get: () => window.__shareMode === "none" ? undefined : (d) => {
       const active = navigator.userActivation ? navigator.userActivation.isActive : "unknown";
       const entry = { active, text: d.text, title: d.title, files: (d.files || []).map((f) => ({ name: f.name, type: f.type, size: f.size })) };
       window.__shares.push(entry);
       if (d.files && d.files[0]) { const reader = new FileReader(); reader.onload = () => { entry.data = reader.result; }; reader.readAsDataURL(d.files[0]); }
+      // The spec: one share at a time.
+      if (window.__shareOpen) { entry.refused = "InvalidStateError"; return Promise.reject(new DOMException("An earlier share has not yet completed.", "InvalidStateError")); }
       if (active === false) return Promise.reject(new DOMException("The request is not allowed by the user agent", "NotAllowedError"));
       if (window.__shareMode === "blocked") return Promise.reject(new DOMException("The request is not allowed by the user agent", "NotAllowedError"));
       if (window.__shareMode === "cancel") return Promise.reject(new DOMException("Share canceled", "AbortError"));
-      return new Promise((resolve) => setTimeout(resolve, 200));
+      // The share sheet stays open a moment (1.5 s in "slow" mode, as a person reading it).
+      window.__shareOpen = new Promise((resolve) => setTimeout(() => { window.__shareOpen = null; resolve(); }, window.__shareMode === "slow" ? 1500 : 200));
+      return window.__shareOpen;
     } });
   });
   const mode = (m) => page.evaluate((m) => { window.__shareMode = m; }, m);
   const shares = () => page.evaluate(() => window.__shares);
+  const captures = () => page.evaluate(() => window.__captures);
+  // Chromium: the main thread's long tasks while she types into the focused field, the CPU slowed 4x (a mid-range
+  // phone). A capture (html2canvas) under her fingers cost 0.4 to 0.65 s per pause; none may run now.
+  const slowLongTasks = async (label, action) => {
+    if (webkit) return null;
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await page.evaluate(() => {
+      window.__long = [];
+      window.__longObserver = new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__long.push(Math.round(e.duration)); });
+      window.__longObserver.observe({ type: "longtask" });
+    });
+    await action();
+    const long = await page.evaluate(() => { window.__longObserver.disconnect(); return window.__long; });
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    await cdp.detach();
+    console.log(`long tasks ${label} (CPU 4x): ${JSON.stringify(long)}`);
+    return long;
+  };
+  const typingLongTasks = (keys) => slowLongTasks("while typing", async () => {
+    for (const part of keys) { await page.keyboard.type(part); await page.waitForTimeout(700); }
+    await page.waitForTimeout(1500);
+  });
+  const isBusy = (testId) => page.evaluate((id) => document.querySelector(`[data-testid="${id}"]`)?.getAttribute("aria-busy") === "true", testId);
+  const waitIdle = (testId) => page.waitForFunction((id) => { const b = document.querySelector(`[data-testid="${id}"]`); return b && b.getAttribute("aria-disabled") !== "true" && b.getAttribute("aria-busy") !== "true"; }, testId, { timeout: 20000 });
   const lastShare = async () => {
     await page.waitForFunction(() => window.__shares.length && (!window.__shares.at(-1).files.length || window.__shares.at(-1).data));
     return (await shares()).at(-1);
@@ -144,16 +199,51 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
     assert.ok(first.active === true || first.active === "unknown", "the greeting is shared inside the tap");
     assert.equal(first.files[0].type, "image/png");
     keep(first, "greeting.png");
-    // A new signature: the card is prepared again while she looks at it, then shared in one tap.
+    // A new signature: once she leaves the field the card is prepared again while she looks at it, then shared in one
+    // tap (navigator.share runs in the click itself, with no capture between).
     await page.getByRole("radio", { name: "توقيع آخر" }).click();
     await page.getByRole("textbox", { name: "اسم التوقيع", exact: true }).fill("ليلى وعائلتها");
-    await page.waitForTimeout(100);
+    const beforeLeave = await captures();
+    await page.getByText("هكذا تصل التهنئة", { exact: true }).click();
+    await page.waitForFunction((n) => window.__captures > n, beforeLeave, { timeout: 15000 });
     await greetReady();
+    const sharedBefore = (await shares()).length;
     await greet.click();
+    assert.equal((await shares()).length, sharedBefore + 1, "shared straight from the tap, the card already prepared");
     const second = await lastShare();
     assert.match(second.text, /ليلى وعائلتها/);
     keep(second, "greeting-signed.png");
     await snap("a3-greeting-shared");
+    // A double tap while the share sheet is open: one share, the button busy, no false failure.
+    await mode("slow");
+    await greetReady();
+    const before = (await shares()).length;
+    await greet.dblclick();
+    await page.waitForTimeout(250);
+    await page.getByRole("button", { name: "المشاركة مفتوحة", exact: true }).filter({ visible: true }).waitFor();
+    await snap("a3b-greeting-sharing");
+    await page.waitForTimeout(1600);
+    assert.ok((await shares()).length - before <= 2, "at most the one share (and a refused second call)");
+    assert.equal(await page.getByTestId("image-save-picture").count(), 0, "a double tap opens no save sheet");
+    assert.equal(await page.getByText("تعذّر", { exact: false }).filter({ visible: true }).count(), 0, "a double tap says nothing false");
+    await mode("ok");
+    // Typing the signature: no capture while the field has the focus; a tap straight from it captures and shares.
+    const signatureField = page.getByRole("textbox", { name: "اسم التوقيع", exact: true });
+    await signatureField.click();
+    await greetReady();
+    const captured = await captures();
+    await page.keyboard.type(" الكرام");
+    await page.waitForTimeout(1500);
+    assert.equal(await captures(), captured, "the greeting is not captured while she types");
+    const greetingLong = await typingLongTasks(["ا", "ب"]);
+    assert.ok(!greetingLong || greetingLong.every((ms) => ms < 150), `no long task holds the field up: ${greetingLong}`);
+    if (greetingLong) for (let i = 0; i < 2; i++) await page.keyboard.press("Backspace");
+    assert.equal(await captures(), captured, "the greeting is not captured while she types (slow CPU)");
+    const fromField = (await shares()).length;
+    await greet.click();
+    await page.waitForFunction((n) => window.__shares.length > n || !!document.querySelector('[data-testid="ambience-share-again"]'), fromField, { timeout: 20000 });
+    if ((await shares()).length > fromField) assert.match((await lastShare()).text, /الكرام/, "the card shared from the field carries what she typed");
+    await greetReady();
     await mode("nofiles");
     await greet.click();
     await page.getByTestId("image-save-picture").waitFor();
@@ -184,6 +274,59 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
   keep(card, "product-card.png");
   const pngBytes = fs.readFileSync(path.join(evidence, "product-card.png"));
   assert.equal(pngBytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  // A double tap (or a tap while the share sheet is still open): one share, «المشاركة مفتوحة», no false failure.
+  await mode("slow");
+  await waitIdle("product-share-send");
+  const beforeDouble = (await shares()).length;
+  await send.dblclick();
+  await page.waitForTimeout(250);
+  assert.equal(await isBusy("product-share-send"), true, "the button is busy while the share sheet is open");
+  await button("المشاركة مفتوحة").waitFor();
+  await snap("02b-card-sharing");
+  await page.waitForTimeout(1600);
+  const doubled = (await shares()).slice(beforeDouble);
+  assert.ok(doubled.length >= 1 && doubled.length <= 2, "one share opened");
+  assert.equal(await page.getByTestId("image-save-picture").count(), 0, "a double tap opens no save sheet");
+  assert.equal(await page.getByText("تعذّر", { exact: false }).filter({ visible: true }).count(), 0, "a double tap says nothing false");
+  await mode("ok");
+  await waitIdle("product-share-send");
+  // Typing the profit: the card is not captured under her fingers (it would hold up the field); it is captured once
+  // the field loses focus, or from a tap straight from the field.
+  const profit = page.getByRole("dialog").getByRole("textbox").first();
+  await profit.click();
+  const capturedBefore = await captures();
+  await profit.fill("");
+  await page.keyboard.type("40");
+  await page.waitForTimeout(400);
+  await page.keyboard.type("00");
+  await page.waitForTimeout(1500);
+  assert.equal(await captures(), capturedBefore, "no capture while she types");
+  const productLong = await typingLongTasks(["5", "0"]);
+  assert.ok(!productLong || productLong.every((ms) => ms < 150), `no long task holds the field up: ${productLong}`);
+  await profit.fill("4000");
+  assert.equal(await captures(), capturedBefore, "no capture while she types (slow CPU)");
+  assert.equal(await isBusy("product-share-send"), false, "the button stays ready to take a tap from the field");
+  await snap("02c-card-typing");
+  const fromField = (await shares()).length;
+  await send.click();
+  await page.waitForFunction((n) => window.__shares.length > n || !!document.querySelector('[data-testid="product-share-again"]'), fromField, { timeout: 20000 });
+  assert.ok(await captures() > capturedBefore, "captured from the tap");
+  if ((await shares()).length > fromField) {
+    const typed = await lastShare();
+    assert.notEqual(typed.active, false, "shared inside the tap from the field");
+  } else await button("اضغطي للمشاركة").waitFor();
+  await waitIdle("product-share-send");
+  // Leaving the field (the keyboard closes) prepares the card again before the next tap. Measured the same way as the
+  // typing above, the capture itself shows as long tasks: the observer sees them, so the empty list above is real.
+  await profit.click();
+  await page.keyboard.press("Backspace");
+  const beforeBlur = await captures();
+  const blurLong = await slowLongTasks("capturing after the field", async () => {
+    await page.getByRole("dialog").getByText("سعر البيع للقطعة", { exact: true }).click();
+    await page.waitForFunction((n) => window.__captures > n, beforeBlur, { timeout: 20000 });
+  });
+  assert.ok(!blurLong || blurLong.length > 0, "the long-task observer sees a capture");
+  await waitIdle("product-share-send");
   // A cancelled share sheet says nothing.
   await mode("cancel");
   await send.click();
@@ -206,7 +349,7 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
   await page.waitForTimeout(400);
   await snap("04-card-save-sheet");
   const hint = await page.getByTestId("image-save-hint").innerText();
-  if (webkit) assert.match(hint, /اضغطي مطوّلاً/, "iPhone keeps the picture from a long press");
+  if (iphone) assert.match(hint, /اضغطي مطوّلاً/, "iPhone keeps the picture from a long press");
   else {
     assert.match(hint, /نزّلي الصورة/);
     const download = page.waitForEvent("download");
@@ -232,9 +375,37 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
   await button("إغلاق").last().click();
   await page.getByTestId("product-share-send").waitFor({ state: "detached" });
 
-  // 2. «عرض المزيد» for a short description of four lines.
+  // 1c. A slow photo host (CORS sent, but the check answers late): the button waits, then she is told it is slow and may
+  // send the card with the mark; the CORS sentence is never shown.
   await button("رجوع").first().click().catch(() => {});
   await openProduct("سيروم فيتامين سي");
+  await button("مشاركة المنتج").click();
+  await page.getByTestId("product-share-send").waitFor();
+  await page.waitForTimeout(1500);
+  assert.equal(await isBusy("product-share-send"), true, "the button waits while the photo check is pending");
+  const sharesBeforeSlow = (await shares()).length;
+  await page.getByTestId("product-share-send").click({ force: true });
+  await page.waitForTimeout(300);
+  assert.equal((await shares()).length, sharesBeforeSlow, "a tap on the waiting button does nothing");
+  await snap("05b-card-slow-waiting");
+  const skip = button("المشاركة بشعار NatureCare");
+  await skip.waitFor({ timeout: 12000 });
+  await page.getByTestId("product-share-slow").waitFor();
+  const skipBox = await skip.boundingBox();
+  assert.ok(skipBox && skipBox.y + skipBox.height <= h, "the way out is in the sheet's foot, in reach on a small screen");
+  assert.equal(await page.getByTestId("product-share-cors").count(), 0, "a slow host is not called a refusal");
+  await snap("05c-card-slow");
+  await skip.click();
+  await page.getByTestId("product-share-skipped").waitFor();
+  await page.getByTestId("product-share-stand-in").waitFor();
+  await waitIdle("product-share-send");
+  await page.getByTestId("product-share-send").click();
+  keep(await lastShare(), "product-card-slow-mark.png");
+  await snap("05d-card-slow-mark");
+  await button("إغلاق").last().click();
+  await page.getByTestId("product-share-send").waitFor({ state: "detached" });
+
+  // 2. «عرض المزيد» for a short description of four lines.
   const more = button("عرض المزيد");
   await more.scrollIntoViewIfNeeded();
   await more.waitFor({ timeout: 8000 });
@@ -285,23 +456,53 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
   const party = page.getByTestId("tier-celebration");
   await party.waitFor({ timeout: 20000 });
   await page.waitForTimeout(1200);
-  // The browser no longer counts the tap by the time the card is captured (an iPhone with a slow capture): the
-  // first share is refused, the button turns into «شاركي الصورة الآن», and the second tap shares the kept picture.
-  await mode("blocked");
+  // The browser no longer counts the tap by the time the card is captured (an iPhone with a slow capture): no share is
+  // attempted, the button turns into «شاركي الصورة الآن», and the second tap shares the kept picture.
+  await page.evaluate(() => { window.__activationOff = true; });
   const count = (await shares()).length;
   await page.getByTestId("celebration-share").click();
   const nowButton = party.getByRole("button", { name: "شاركي الصورة الآن", exact: true });
   await nowButton.waitFor({ timeout: 20000 });
-  assert.equal((await shares()).length, count + 1, "the first attempt reached the share sheet");
+  assert.equal((await shares()).length, count, "no share is attempted once the browser no longer counts the tap");
   await snap("14-tier-tap-again");
-  await mode("ok");
+  await page.evaluate(() => { window.__activationOff = false; });
   await nowButton.click();
-  await page.waitForFunction((n) => window.__shares.length > n, count + 1);
+  await page.waitForFunction((n) => window.__shares.length > n, count);
   const tierCard = await lastShare();
   assert.notEqual(tierCard.active, false, "the tier card is shared inside the second tap");
   assert.equal(tierCard.files[0].type, "image/png");
   keep(tierCard, "tier-card.png");
   await snap("15-tier-shared");
+  // The share attempted but refused by the browser: the same «شاركي الصورة الآن».
+  await mode("blocked");
+  await party.getByRole("button", { name: "شاركي إنجازك", exact: true }).waitFor();
+  const refusedAt = (await shares()).length;
+  await party.getByRole("button", { name: "شاركي إنجازك", exact: true }).click();
+  await nowButton.waitFor({ timeout: 20000 });
+  assert.equal((await shares()).length, refusedAt + 1, "the refused attempt reached the share sheet");
+  // Pictures cannot be shared here: the save sheet, with the message shown to select when copying is refused.
+  await mode("nofiles");
+  await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new DOMException("denied", "NotAllowedError")) } }); });
+  await nowButton.click();
+  await page.getByTestId("image-save-picture").waitFor();
+  const saveMessage = page.getByTestId("image-save-message");
+  await saveMessage.waitFor();
+  assert.match(await saveMessage.innerText(), /NatureCare Plus/, "the message is in the save sheet");
+  await page.getByTestId("image-save-copy").click();
+  await page.getByTestId("image-save-copy-failed").waitFor();
+  assert.ok(await saveMessage.isVisible(), "the message to select is in view");
+  const selected = await page.evaluate(() => String(window.getSelection()));
+  assert.match(selected, /NatureCare Plus/, "the message is selected for her to copy");
+  await page.waitForTimeout(500);
+  const lineInView = await page.getByTestId("image-save-copy-failed").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  });
+  assert.ok(lineInView, "what to do is in view, not under the sheet's buttons");
+  await snap("15b-tier-save-copy-failed");
+  await page.getByTestId("image-save-done").click();
+  await page.getByTestId("image-save-picture").waitFor({ state: "detached" });
+  await mode("ok");
   await party.getByRole("button", { name: "متابعة", exact: true }).click();
   await party.waitFor({ state: "detached", timeout: 8000 });
 
