@@ -19,6 +19,7 @@ import { ease, native } from "./motion";
 import { areaCountLabel, groupByLetter, placeSuggestions, provinceCountLabel, resultsLabel, searchPlaces, sortPlaces,
   type PlaceArea, type PlaceProvince, type PlaceSuggestion } from "./place";
 import { useReduceMotion, useUITheme } from "./theme";
+import { ToastLayer } from "./Toast";
 
 export type PlaceLabels = {
   province: string; area: string; chooseProvince: string; chooseArea: string; title: string;
@@ -413,6 +414,8 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
           {flight?.to && <FlyingTile flight={flight as Flight & { to: LayoutRectangle }} fly={fly} fill={fill} />}
         </Animated.View>
       </KeyboardAvoidingView>
+      {/* Outside the keyboard avoidance, so a toast stays below the status bar while the panel rises with the keyboard. */}
+      <ToastLayer />
     </Modal>
   );
 }

@@ -10,6 +10,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ExternalLink, ImageOff, MessageCircle, RefreshCw, Send, Truck, X } from "lucide-react-native";
 import Animated, { cancelAnimation, Easing, FadeIn, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { Banner, Button, Card, Txt } from "../../design/kit";
+import { ToastLayer } from "@naturecare/ui";
 import { NightDim } from "../../design/NightDim";
 import { StateReveal } from "../../design/StateReveal";
 import { radius, space, touch } from "../../design/tokens";
@@ -206,6 +207,8 @@ function ReceiptViewer({ ensure, initial, onClose }: { ensure: (force?: boolean)
       </View>
       <Zoomable url={url} label="صورة إشعار الشحن" slide={() => {}} />
     </SafeAreaView>
+    {/* A toast fired while the receipt is open full screen shows above it, not behind its window. */}
+    <ToastLayer />
   </Modal>;
 }
 

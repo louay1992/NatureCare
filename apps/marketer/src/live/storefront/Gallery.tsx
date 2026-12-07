@@ -9,6 +9,7 @@ import { ActivityIndicator, AppState, Modal, PanResponder, Pressable, ScrollView
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReducedMotion } from "react-native-reanimated";
 import { Button, Txt } from "../../design/kit";
+import { ToastLayer } from "@naturecare/ui";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import type { Product } from "../model";
@@ -306,6 +307,8 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
               <IconButton dark icon={ChevronLeft} label="الوسيط التالي" disabled={index === media.length - 1} onPress={() => go(1)} />
             </View>}
           </SafeAreaView>
+          {/* A toast fired while the full-screen viewer is open shows above it, not behind its window. */}
+          <ToastLayer />
         </Modal>
       )}
     </View>
