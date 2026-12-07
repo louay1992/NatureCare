@@ -11,7 +11,11 @@ export const googleRedirect = scheme + "://auth-callback";
 type GoogleSettings = { enabled: boolean; signupDisabled: boolean };
 let settings: Promise<GoogleSettings> | undefined;
 
+// The production web build cannot finish this flow: the browser never returns to the app's own scheme.
+const webBuild = Constants.expoConfig?.extra?.marketerWeb === true;
+
 function googleSettings(): Promise<GoogleSettings> {
+  if (webBuild) return Promise.resolve({ enabled: false, signupDisabled: false });
   settings ??= fetch(server.url + "/auth/v1/settings", { headers: { apikey: server.key } })
     .then(async (response) => {
       const data = response.ok ? await response.json() : null;
