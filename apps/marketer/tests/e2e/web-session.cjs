@@ -294,6 +294,9 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
   await page.getByText("تنتقلين إلى صفحة Google", { exact: false }).first().waitFor();
   await shot(page, "08-link-explained");
   // A link that fails on Google's side: back on the same row of «الملف والأمان», the reason shown there.
+  // Nothing of Google's answer stays in the address (a reload never sends it twice); the address may name the screen
+  // she is on (web/routes.ts writes «?s=…»).
+  const googleLeftovers = (url) => /(^|[?&#])(code|error|error_code|error_description|state)=/.test(url.search + url.hash);
   const landedOnSecurity = async () => {
     await page.getByTestId("google-account").waitFor({ timeout: 30000 })
       .catch(async (problem) => { await page.screenshot({ path: path.join(out, `${engine}-failed.png`) }).catch(() => {}); throw problem; });
@@ -310,10 +313,11 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
   await linkRow.click();
   // No code to exchange: the launch finishes at once (no «جارٍ إكمال…» to wait for).
   await page.waitForURL(/fake-google/, { waitUntil: "commit", timeout: 30000 });
-  await page.waitForURL((url) => url.origin === base && !url.search, { timeout: 30000 });
+  await page.waitForURL((url) => url.origin === base && !googleLeftovers(url), { timeout: 30000 });
   await landedOnSecurity();
   await page.getByTestId("google-account").getByText("حساب Google هذا مربوط بحساب آخر.", { exact: true }).waitFor();
-  assert.equal(new URL(page.url()).search, "", "the error leaves the address");
+  assert.equal(googleLeftovers(new URL(page.url())), false, "the error leaves the address");
+  assert.equal(new URL(page.url()).search, "?s=account/settings", "the address names «الملف والأمان» (web/routes.ts)");
   await page.waitForTimeout(500); await shot(page, "09a-google-link-failed");
   state.googleError = null;
   await page.getByRole("button", { name: "ربط حساب Google", exact: true }).click();
@@ -323,7 +327,8 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
   const linkedRow = page.getByTestId("google-account");
   await linkedRow.getByText("رُبط حساب Google", { exact: false }).waitFor();
   await linkedRow.getByText("layla@gmail.com", { exact: true }).waitFor();
-  assert.equal(new URL(page.url()).search, "", "the code leaves the address");
+  assert.equal(googleLeftovers(new URL(page.url())), false, "the code leaves the address");
+  assert.equal(new URL(page.url()).search, "?s=account/settings", "the address names «الملف والأمان» (web/routes.ts)");
   assert.equal(state.linkAuthorize, 3, "registration, the failed link and the link");
   assert.ok(state.pkce.at(-1).code_verifier, "the PKCE verifier survived the round trip in the vault");
   await page.waitForTimeout(500); await shot(page, "10-google-linked");
