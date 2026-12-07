@@ -348,7 +348,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   // The customer and place steps type into fields with «التالي» right under them. The page makes its own room for the
   // keyboard (edge-to-edge Android and iOS keep its full height: useKeyboardReveal) and keeps the field and that button
   // above it. Called before the early returns below, which have no fields and do not use it.
-  const { frame: keyboardFrame, scroll: keyboardList, action: keyboardAction, inset: keyboardInset, reveal, onScroll: keyboardScrolled } = useKeyboardReveal(useReduceMotion());
+  const { frame: keyboardFrame, scroll: keyboardList, action: keyboardAction, inset: keyboardInset, reveal, onScroll: keyboardScrolled, settle: keyboardSettle } = useKeyboardReveal(useReduceMotion());
   // Offered in the place picker, never chosen for her (owner, 3 December 2026): this customer's area, then her recent ones
   // (four, so the row stays full when the customer's area is also a recent one; the picker shows four at most).
   const placeIdeas = useMemo<PlaceSuggestion[]>(() => {
@@ -528,7 +528,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     // keyboard is measured against) never changes.
     <View ref={keyboardFrame} collapsable={false} style={{ flex: 1, paddingBottom: keyboardInset }}>
     <ScrollView ref={keyboardList} contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled"
-      scrollEventThrottle={32} onScroll={keyboardScrolled}>
+      scrollEventThrottle={32} onScroll={keyboardScrolled} onScrollEndDrag={keyboardScrolled} onMomentumScrollEnd={keyboardScrolled}
+      onLayout={(event) => keyboardSettle(event.nativeEvent.layout.height)}>
       {/* The kit Fields ask to be revealed on focus and when an error arrives: this page answers with the field and the
           step's primary action (wrapped below in keyboardAction) kept above the keyboard. */}
       <KeyboardFocus.Provider value={reveal}>

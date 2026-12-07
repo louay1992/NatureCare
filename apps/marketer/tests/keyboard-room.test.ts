@@ -196,3 +196,25 @@ test("the product page pads its frame by the keyboard's inset and reveals and se
   assert.match(page, /onLayout=\{\(event\) => settle\(event\.nativeEvent\.layout\.height\)\}/, "the list settles when it grows");
   assert.match(page, /onScroll=\{tracked\} onScrollEndDrag=\{tracked\} onMomentumScrollEnd=\{tracked\}/, "drag and fling ends are tracked");
 });
+
+test("checkout's reveal is measured too: field and «التالي» from the content view, never from a stale scroll event", () => {
+  // Android reported 230 last, the list really stands at 286: field 300..380, «التالي» 400..456, visible 80..400.
+  const list = { viewTop: 80, viewHeight: 320, contentTop: 80 - 286, contentHeight: 1200 };
+  const action = { top: 400, height: 56 };
+  assert.equal(revealTarget({ ...list, top: 300, height: 80, margin: 16, action }), 286 + 72);
+  // The span does not fit: the field alone, as revealWithActionBy decides.
+  assert.equal(revealTarget({ ...list, top: 100, height: 200, margin: 16, action: { top: 321, height: 68 } }), null);
+  // Near the end the button's margin cannot be had: never aim past the list's end.
+  assert.equal(revealTarget({ viewTop: 80, viewHeight: 320, contentTop: 80 - 870, contentHeight: 1200, top: 300, height: 80, margin: 16, action }), 880);
+});
+
+test("checkout wires the measured reveal and the resting scroll, and reports every place the list stops", () => {
+  const hook = source("storefront/useKeyboardReveal.ts");
+  assert.match(hook, /measureList\(/);
+  assert.match(hook, /restingScroll\(/);
+  assert.doesNotMatch(hook, /nextScroll\(offset\.current/);
+  const cart = source("screens/Cart.tsx");
+  assert.match(cart, /onScrollEndDrag=\{keyboardScrolled\}/);
+  assert.match(cart, /onMomentumScrollEnd=\{keyboardScrolled\}/);
+  assert.match(cart, /onLayout=\{\(event\) => keyboardSettle\(event\.nativeEvent\.layout\.height\)\}/);
+});

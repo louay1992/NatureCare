@@ -3,8 +3,8 @@ import { Keyboard, Platform, TextInput, type NativeScrollEvent, type NativeSynth
 import type { FieldRef } from "../../design/KeyboardFocus";
 import { space } from "../../design/tokens";
 import { windowFrame } from "./controls";
-import { nextScroll, revealWithActionBy } from "./keyboardRoom";
-import { useKeyboardRoom } from "./useKeyboardRoom";
+import { restingScroll, revealTarget } from "./keyboardRoom";
+import { measureList, useKeyboardRoom } from "./useKeyboardRoom";
 
 /** The input being typed in. React Native has currentlyFocusedInput; react-native-web only currentlyFocusedField. */
 function focusedInput(): unknown {
@@ -21,8 +21,9 @@ type Measured = { top: number; height: number };
  * could not be scrolled above it, and the kit Field's reveal-on-focus went nowhere (no KeyboardFocus provider). The
  * Android journey had to close the keyboard before every tap on «التالي».
  *
- * The page wires four things: `frame` on its outer view, padded at the foot by `inset` (useKeyboardRoom: the list then
- * ends on the keyboard's top, not under it); `scroll` and `onScroll` on the list; `reveal` as the KeyboardFocus value
+ * The page wires these: `frame` on its outer view, padded at the foot by `inset` (useKeyboardRoom: the list then
+ * ends on the keyboard's top, not under it); `scroll` on the list, `onScroll` on its scroll, drag-end and fling-end
+ * events and `settle` on its onLayout; `reveal` as the KeyboardFocus value
  * around the fields; and `action` on a view around the step's primary button, when the step has one. The list is then
  * scrolled by the smallest distance that shows the whole field (label, box, error line) and, when both fit, the action
  * under it (revealWithActionBy), so a tap on «التالي» works with the keyboard still open (keyboardShouldPersistTaps).
@@ -56,10 +57,14 @@ export function useKeyboardReveal(reduced: boolean) {
       timer.current = undefined;
       const list = scroll.current;
       if (!list) return;
-      const place = (node: unknown) => windowFrame(list, (_lx, viewTop, _lw, viewHeight) => windowFrame(node, (_x, top, _w, height) => {
+      // The list's offset is read from the same measurement as the field (measureList, revealTarget), never from its
+      // last scroll event: Android drops scroll events within the throttle and sends no trailing one, so after a drag
+      // that stops without a fling, or after this reveal's own animated scroll (a second ask when an error line
+      // appears), a remembered offset lagged behind the list and the field's foot or «التالي» stayed under the keyboard.
+      const place = (node: unknown) => measureList(list, offset.current, (view) => windowFrame(node, (_x, top, _w, height) => {
         const go = (button?: Measured) => {
-          const by = revealWithActionBy({ viewTop, viewHeight, field: { top, height }, action: button, margin: space.md });
-          if (Math.abs(by) > 1) list.scrollTo({ y: nextScroll(offset.current, by), animated: !still.current });
+          const y = revealTarget({ ...view, top, height, action: button, margin: space.md });
+          if (y != null) list.scrollTo({ y, animated: !still.current });
         };
         // The step's primary action, when this step wrapped one (the stages without fields have none).
         const button = action.current;
@@ -90,7 +95,8 @@ export function useKeyboardReveal(reduced: boolean) {
 
   const room = useCallback((delay: number, open: boolean) => {
     if (open) { reveal(undefined, delay); return; }
-    // Closed: no scroll (the list grows and clamps its own offset). The field asks again on its next focus.
+    // Closed: nothing to reveal (the list growing back is settled where it is laid out, below). The field asks again on
+    // its next focus.
     clearTimeout(timer.current);
     timer.current = undefined;
     field.current = undefined;
@@ -98,6 +104,25 @@ export function useKeyboardReveal(reduced: boolean) {
   const { inset } = useKeyboardRoom(frame, room);
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  // The list grew (the keyboard closed and the padding went back to 0, or an error line went away): a list left at its
+  // foot is pulled back to its new end. Android clamps its own offset when the list's layout changes; iOS keeps a
+  // contentOffset past the new end, so a step scrolled to its foot with the keyboard up showed an empty band, up to the
+  // keyboard's height, above «التالي» until she touched the list (restingScroll). Wired to the list's own onLayout, at
+  // the commit that grows it, so on iOS the scroll rides alongside the keyboard's LayoutAnimation, not after it.
+  const listHeight = useRef(0);
+  const settle = useCallback((height: number) => {
+    const grew = listHeight.current > 0 && height > listHeight.current + 1;
+    listHeight.current = height;
+    const list = scroll.current;
+    if (!grew || !list) return;
+    measureList(list, offset.current, (view) => {
+      const y = restingScroll(view);
+      if (y != null) list.scrollTo({ y, animated: !still.current });
+    });
+  }, []);
+
+  // Wire it to onScroll, onScrollEndDrag and onMomentumScrollEnd: Android reports where a drag or a fling stopped only
+  // through the last two. The offset is only a fallback where the list's content view cannot be measured (the web).
   const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => { offset.current = event.nativeEvent.contentOffset.y; }, []);
-  return { frame, scroll, action, inset, reveal, onScroll };
+  return { frame, scroll, action, inset, reveal, onScroll, settle };
 }

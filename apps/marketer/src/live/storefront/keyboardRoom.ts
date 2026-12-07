@@ -64,11 +64,13 @@ function maxScroll({ viewHeight, contentHeight }: ListFrame): number {
  * a fling, or after this reveal's own animated scroll, a remembered offset lags behind the list and the reveal went
  * short (the field's hint or error line under the action bar). Measured together, the field's window top and the
  * content's share any error, so the target depends only on where the field sits inside the content. Never past either
- * end of the list.
+ * end of the list. Checkout passes its step's primary action as well (useKeyboardReveal).
  */
-export function revealTarget(list: ListFrame & { top: number; height: number; margin: number }): number | null {
+export function revealTarget(list: ListFrame & { top: number; height: number; margin: number; action?: { top: number; height: number } }): number | null {
   const offset = list.viewTop - list.contentTop;
-  const by = revealScrollBy({ viewTop: list.viewTop, viewHeight: list.viewHeight, top: list.top, height: list.height, margin: list.margin });
+  // With checkout's primary action, the field and the button under it when both fit (revealWithActionBy); without one
+  // this is revealScrollBy's rule for the field alone.
+  const by = revealWithActionBy({ viewTop: list.viewTop, viewHeight: list.viewHeight, field: { top: list.top, height: list.height }, action: list.action, margin: list.margin });
   if (Math.abs(by) <= 1) return null;
   const target = Math.min(maxScroll(list), nextScroll(offset, by));
   return Math.abs(target - offset) > 1 ? target : null;
