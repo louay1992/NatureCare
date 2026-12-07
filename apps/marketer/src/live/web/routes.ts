@@ -60,7 +60,8 @@ export function routeToParam(route: ShellRoute): string {
  *  (already opened by then: it must never come back into the address with a later history entry). */
 export function routeHref(href: string, route: ShellRoute): string {
   const url = new URL(href);
-  const others = [...url.searchParams].filter(([name]) => name !== ROUTE_PARAM && !(DEEP_LINK_PARAMS as readonly string[]).includes(name))
+  // «auth» names the sign-in pages (web/registerDraft.ts): the signed-in app never keeps it.
+  const others = [...url.searchParams].filter(([name]) => name !== ROUTE_PARAM && name !== "auth" && !(DEEP_LINK_PARAMS as readonly string[]).includes(name))
     .map(([name, value]) => encodeURIComponent(name) + "=" + encodeURIComponent(value));
   const param = routeToParam(route);
   // Written by hand: «/» and «:» stay readable (URLSearchParams would escape them).

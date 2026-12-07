@@ -10,13 +10,34 @@ import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 import { GoogleAuthButton } from "./GoogleSignup";
 import { googleSignupStatus } from "./google";
+import { draftOf, readDraft, REGISTER_DRAFT_KEY } from "./web/registerDraft";
+
+// Web only: the fields that are not secret wait in this tab while she is away (web/registerDraft.ts).
+const tabStore = (): Storage | null => {
+  if (Platform.OS !== "web") return null;
+  try { return typeof sessionStorage === "undefined" ? null : sessionStorage; } catch { return null; }
+};
 
 export function RegisterScreen({ googleEnabled, onBack, onRegistered }: {
   googleEnabled: boolean;
   onBack: () => void;
   onRegistered: (phone: string, password: string, withGoogle: boolean) => Promise<boolean>;
 }) {
-  const [f, setF] = useState<RegisterForm>({ name: "", phone: "", province: "", password: "", confirm: "", code: "" });
+  const [f, setF] = useState<RegisterForm>(() => {
+    let saved = null;
+    try { saved = readDraft(tabStore()?.getItem(REGISTER_DRAFT_KEY)); } catch { /* storage refused */ }
+    return { name: "", phone: "", province: "", code: "", ...saved, password: "", confirm: "" };
+  });
+  const { name, phone, province, code } = f;
+  useEffect(() => {
+    const store = tabStore();
+    if (!store) return;
+    try {
+      const draft = draftOf({ name, phone, province, code });
+      if (Object.values(draft).some(Boolean)) store.setItem(REGISTER_DRAFT_KEY, JSON.stringify(draft));
+      else store.removeItem(REGISTER_DRAFT_KEY);
+    } catch { /* storage refused: the form still works */ }
+  }, [name, phone, province, code]);
   const [touched, setTouched] = useState(false);
   const [provinces, setProvinces] = useState<{ id: string; name: string }[] | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -69,6 +90,7 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered }: {
         request: request.current, code: f.code.trim().toUpperCase(), name: f.name.trim(), phone,
         province_id: f.province, password: f.password, ...(withGoogle ? { with_google: true } : {}),
       });
+      try { tabStore()?.removeItem(REGISTER_DRAFT_KEY); } catch { /* storage refused */ }
       if (!(await onRegistered(phone, f.password, withGoogle)))
         setError("تم حفظ طلب الانضمام. تعذّر تسجيل الدخول، حاولي مجددًا أو ادخلي برقم موبايلك وكلمة المرور.");
     } catch (e) {

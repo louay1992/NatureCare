@@ -1,10 +1,14 @@
 import React, { useRef, useState } from "react";
-import { Keyboard, View, useWindowDimensions } from "react-native";
+import { Keyboard, Platform, View, useWindowDimensions } from "react-native";
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, ease, ReduceMotion } from "../design/motion";
 import { AuthScreen, type AuthNotice } from "./AuthScreen";
 import { RegisterScreen } from "./RegisterScreen";
 import { turnPhases } from "./authTurn";
+import { authPageHref, readsRegister } from "./web/registerDraft";
+import { webBack } from "./web/history";
+
+const webPage = Platform.OS === "web" && typeof location !== "undefined";
 
 /** Turn the visible page at its edge; only the visible form can receive focus or submit. */
 export function AuthPages({ busy, error, notice, googleOpening, environment, onLogin, onRegistered, onGoogle }: {
@@ -13,7 +17,11 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   onGoogle?: () => void;
   onRegistered: (phone: string, password: string, withGoogle: boolean) => Promise<boolean>;
 }) {
-  const [register, setRegister] = useState(false);
+  // Web: the address names the registration page (?auth=register), so a reload or a discarded Safari tab reopens it.
+  const [register, setRegister] = useState(() => webPage && readsRegister(location.search));
+  React.useEffect(() => {
+    if (webPage) webBack()?.setUrl(authPageHref(location.href, register));
+  }, [register]);
   const [turning, setTurning] = useState(false);
   const running = useRef(false);
   const phase = useSharedValue(0);
