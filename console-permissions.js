@@ -93,6 +93,9 @@ const READ_ACTIONS = new Set([
  'peer-details','peer-request-details','peer-page','peer-status','peer-mode','peer-route','peer-scope-all',
  'peer-detail-back','peer-detail-refresh','peer-proof-open','peer-proofs','peer-retry','peer-export','peer-export-format',
  'supply-tab','supply-open',
+ // Offers: reading staff open an offer and its preview, filter and reload the list; creating, saving and the actions stay
+ // write controls.
+ 'offer-open','offer-status','offer-reload','offer-filters-reset',
 ]);
 
 export function isSectionWriteControl(control) {

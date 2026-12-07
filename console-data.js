@@ -80,6 +80,28 @@ export class ConsoleBackend {
       throw Error('تعذّر تأكيد حفظ إعداد التصنيفات. أعد فتح الإعداد وتحقق من القيم.');
     return saved;
   }
+  // Time-limited discounts (20261207020000, section 12). The server checks every field with an Arabic message, derives
+  // each offer's status and usage, and answers a save or an action with the offer as it now stands.
+  async offers(){
+    const r=await this.rpc('admin_offers');
+    if(!r||!Array.isArray(r.offers))throw Error('تعذّر قراءة العروض. أعد المحاولة.');
+    return r.offers;
+  }
+  async saveOffer(id,offer){
+    const saved=await this.rpc('admin_save_offer',{p_id:id||null,p:offer});
+    if(!saved?.id||!saved.status)throw Error('تعذّر تأكيد حفظ العرض. حدّث القائمة وتحقق منه.');
+    return saved;
+  }
+  async offerAction(id,action){
+    const r=await this.rpc('admin_offer_action',{p_id:id,p_action:action});
+    if(!r?.id)throw Error('تعذّر تأكيد العملية على العرض. حدّث القائمة.');
+    return r;
+  }
+  async offerPreview(offer){
+    const r=await this.rpc('admin_offer_preview',{p:offer});
+    if(!r||!Array.isArray(r.products))throw Error('تعذّرت قراءة معاينة العرض.');
+    return r;
+  }
   attention(){return this.rpc('admin_attention');}
   // Stock holds and supply requests; null on a server without them.
   async stockAttention(){const r=await this.client.rpc('admin_stock_attention');if(r.error){if(r.error.code==='PGRST202'||r.status===404)return null;throw Error(r.error.message||'تعذر تحميل التوريد');}return r.data&&typeof r.data==='object'&&!Array.isArray(r.data)&&Array.isArray(r.data.requests)?r.data:null;}
