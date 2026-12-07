@@ -120,9 +120,10 @@
 | النطاق | يفتح |
 | --- | --- |
 | `dashboard.nature-care.net` | لوحة الإدارة `/console` |
-| `captain.nature-care.net` | الكابتن على الويب `/captain` |
 | `control.nature-care.net` | لوحة المالك `/owner` |
 | `naturecare-operations.netlify.app` | الأصل الافتراضي، ويخدم أيضًا `/downloads` وخدمة التدريب |
+
+`captain.nature-care.net` تابع لمشروع آخر وليس لـ NatureCare (المالك، 7 كانون الأول 2026): لا تحويل له في `netlify.toml`، ولا يقبله `BUSINESS_APP_ORIGINS` في `supabase/functions/_shared/app-origins.ts`.
 
 ## مرشّح التتبّع المباشر
 
@@ -136,7 +137,7 @@
 | لوحة المالك | `owner.html` و`owner-*.js` | ويب |
 | دخول الموظفات | `staff-access.html` | ويب |
 | الكابتن (أصلي) | `apps/captain/` | `net.naturecare.delivery.captain`، [3.5.3](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.5.3) (بناء 35003) |
-| الكابتن (ويب) | `captain.html` و`captain-app.js` | ويب، وجسر التطبيق القديم (`native-push.js` و`app-updates.js`) باقٍ لتثبيتات 1.x إن وُجدت |
+| الكابتن (ويب) | `captain.html` و`captain-app.js` | ويب على المسار `/captain` في أصل النشر فقط، بلا نطاق خاص. جسر التطبيق القديم (`native-push.js` و`app-updates.js`) باقٍ لتثبيتات 1.x إن وُجدت |
 | المسوّقة | `apps/marketer/` | `net.naturecare.marketer`، [الإصدار المنشور 1.3.1](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.3.1) (بناء 10301) |
 
 ## الخادم
