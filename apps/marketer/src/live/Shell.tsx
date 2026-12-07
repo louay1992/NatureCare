@@ -97,7 +97,9 @@ type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | 
   // «back to …» leads when it was opened from the financial wallet (a transfer receipt).
   | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "ads"; entry?: AdsEntry };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
-type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void };
+type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
+  /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الملف والأمان» after Google came back from linking. */
+  landing?: "settings" };
 
 export function Shell(props: ShellProps) {
   // Her appearance for this account (Shell is keyed by the account): a preview while the sheet is open, else what is saved.
@@ -118,15 +120,15 @@ export function Shell(props: ShellProps) {
   </IconRuntime></ThemeProvider>;
 }
 
-function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, protection, appearance, previewAppearance, saveAppearance }: ShellProps & {
+function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
   appearance: AppearanceOptions; previewAppearance: (value?: AppearanceOptions) => void; saveAppearance: (value: AppearanceOptions) => Promise<void>;
 }) {
   const color = usePalette();
   const styles = useStyles();
   const { width: viewportWidth, height: viewportHeight, fontScale } = useWindowDimensions();
   const sales = useSales(owner);
-  const [tab, setTab] = useState<Tab>("home");
-  const [layers, setLayers] = useState<Layer[]>([]);
+  const [tab, setTab] = useState<Tab>(landing === "settings" ? "account" : "home");
+  const [layers, setLayers] = useState<Layer[]>(landing === "settings" ? [{ k: "settings" }] : []);
   useEffect(()=>diagnosticContext("screen_"+(layers.at(-1)?.k||tab),"navigation"),[layers,tab]);
   const [category, setCategory] = useState("");
   // «المنتجات»: its entry (banner, circles, grid), the full list («عرض الكل», with filters and sort), or the directory.

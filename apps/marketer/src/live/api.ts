@@ -1,7 +1,8 @@
 import { diagnostics, attachDiagnosticClient, diagnosticContext, diagnosticFetch } from "../diagnostics";
 import { markDiagnosticReported, shouldReportRpcFailure, wasDiagnosticReported } from "../diagnosticPolicy";
 import "react-native-url-polyfill/auto";
-import { createClient, processLock } from "@supabase/supabase-js";
+import { createClient, navigatorLock, processLock } from "@supabase/supabase-js";
+import { Platform } from "react-native";
 import { authStorage } from "./authProtection";
 import { resolveServer } from "./config";
 import type { Catalog, Customer, Item, Order, OrderEvent, Profile, Quote, Submission } from "./model";
@@ -16,6 +17,7 @@ export const server = resolveServer({
   EXPO_PUBLIC_ACCEPTANCE_LOCAL: process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL,
   EXPO_PUBLIC_MARKETER_PREVIEW: process.env.EXPO_PUBLIC_MARKETER_PREVIEW,
 });
+const webLocks = Platform.OS === "web" && typeof navigator !== "undefined" && !!(navigator as { locks?: unknown }).locks;
 export const client = createClient(server.url, server.key, {
   global: {fetch:diagnosticFetch},
   auth: {
@@ -25,7 +27,9 @@ export const client = createClient(server.url, server.key, {
     detectSessionInUrl: false,
     // PKCE for the Google browser flow (google.ts); password sign-in is unaffected.
     flowType: "pkce",
-    lock: processLock,
+    // In the browser every tab shares one saved session (vault.web.ts): the Web Locks API serialises token refreshes
+    // across tabs and the home-screen app. processLock only orders calls inside one JavaScript context.
+    lock: webLocks ? navigatorLock : processLock,
     storage: authStorage,
   },
 });

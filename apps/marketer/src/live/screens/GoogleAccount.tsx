@@ -1,13 +1,15 @@
 // «حساب Google» in the account settings: link Google so the marketer can sign in with it, or unlink it. Hidden until
 // the server offers Google (docs/google-sign-in.ar.md). Linking opens the system browser and returns to the app.
-import React, { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { Link2, Link2Off } from "lucide-react-native";
 import { Banner, Button, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { rtlRow, Sheet } from "../storefront/controls";
-import { GoogleCancelled, googleAvailable, googleError, googleIdentity, linkGoogle, unlinkGoogle } from "../google";
+import { GoogleCancelled, googleAvailable, googleError, googleIdentity, googleLeavesPage, linkGoogle, takeGoogleLinkResult, unlinkGoogle } from "../google";
+import { GOOGLE_ROUND_TRIP } from "../GoogleSignup";
 
 type State = { email: string | null } | "loading" | "hidden";
 
@@ -19,21 +21,36 @@ export function GoogleAccount() {
   const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  // Back from Google's page in the browser (App.tsx opens «الملف والأمان» again): the result is shown on this row, which
+  // is brought into view, the email of the linked account in its caption.
+  const [returned, setReturned] = useState(false);
+  const frame = useRef<React.ComponentRef<typeof View>>(null);
+  const reduced = useReducedMotion();
   const read = useCallback(async () => {
     if (!(await googleAvailable())) { setState("hidden"); return; }
     const linked = await googleIdentity().catch(() => null);
     setState({ email: linked ? linked.email || "مربوط" : null });
+    const result = takeGoogleLinkResult();
+    if (result) {
+      setReturned(true);
+      if (result.tone === "success") setMessage(result.message); else setError(result.message);
+    }
   }, []);
   useEffect(() => {
     void Promise.resolve().then(read);
   }, [read]);
+  useEffect(() => {
+    if (!returned || Platform.OS !== "web") return;
+    revealInScroller(frame.current as unknown as HTMLElement | null, reduced);
+  }, [returned, reduced]);
   if (state === "hidden" || state === "loading") return null;
   const linked = state.email !== null;
 
   async function link() {
     setBusy(true); setError(""); setMessage("");
     try {
-      await linkGoogle();
+      // In the browser the page leaves for Google here; the result is shown when it comes back (App.tsx).
+      await linkGoogle("account");
       await read();
       setMessage("رُبط حساب Google. يمكنك الدخول به من شاشة تسجيل الدخول.");
     } catch (e) {
@@ -53,16 +70,17 @@ export function GoogleAccount() {
   }
   const Icon = linked ? Link2 : Link2Off;
   return (
-    <View style={{ gap: space.sm }}>
+    <View ref={frame} style={{ gap: space.sm }} testID="google-account">
       <Pressable accessibilityRole="button" accessibilityLabel={linked ? "حساب Google مربوط، فك الربط" : "ربط حساب Google"}
         accessibilityState={{ busy, disabled: busy }} disabled={busy}
         onPress={() => (linked ? setConfirm(true) : void link())} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
         <Icon size={21} color={color.brand} />
         <View style={styles.flex}>
-          <Txt style={styles.bold}>{busy && !linked ? "جارٍ الربط…" : "حساب Google"}</Txt>
+          <Txt style={styles.bold}>{busy && !linked ? (googleLeavesPage ? "جارٍ فتح صفحة Google…" : "جارٍ الربط…") : "حساب Google"}</Txt>
           <Txt kind="caption" tone="soft">{linked ? state.email : "اربطيه لتدخلي به دون كلمة المرور"}</Txt>
         </View>
       </Pressable>
+      {!linked && googleLeavesPage && <Txt kind="caption" tone="soft">{GOOGLE_ROUND_TRIP}</Txt>}
       {!!message && <Banner tone="success" message={message} />}
       {!!error && <Banner tone="danger" message={error} />}
       {confirm && (
@@ -75,6 +93,19 @@ export function GoogleAccount() {
       )}
     </View>
   );
+}
+
+/** Brings the row into view inside the screen's own scroller only (never the page itself, which would move the whole
+ *  app under the browser's bars, as Element.scrollIntoView does). */
+function revealInScroller(node: HTMLElement | null, reduced: boolean) {
+  let scroller = node?.parentElement ?? null;
+  while (scroller && !(/(auto|scroll)/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight))
+    scroller = scroller.parentElement;
+  if (!node || !scroller) return;
+  const box = node.getBoundingClientRect(), view = scroller.getBoundingClientRect();
+  if (box.top >= view.top && box.bottom <= view.bottom) return;
+  const top = scroller.scrollTop + box.top - view.top - (view.height - Math.min(box.height, view.height)) / 2;
+  scroller.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : "smooth" });
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({

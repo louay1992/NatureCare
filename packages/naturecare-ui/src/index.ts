@@ -9,6 +9,7 @@ export type { GlowTone } from "./GlowNote";
 export { ToastProvider, useToast } from "./Toast";
 export type { ToastInput } from "./Toast";
 export { Tooltip } from "./Tooltip";
+export { WebForm, WebFormSubmit, useWebFormSubmit } from "./WebForm";
 export { Stepper } from "./Stepper";
 export { SkeletonBlock, SkeletonCard, SkeletonList } from "./Skeleton";
 export { MeaningBadge } from "./Badge";

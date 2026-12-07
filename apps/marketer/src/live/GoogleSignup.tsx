@@ -5,16 +5,20 @@ import { Hourglass } from "lucide-react-native";
 import { Banner, Txt } from "../design/kit";
 import { font, radius, space, touch } from "../design/tokens";
 import { AuthLink } from "./AuthFrame";
-import { GoogleCancelled, googleAvailable, googleError, googleIdentity, googleSignupStatus, linkGoogle } from "./google";
+import { GoogleCancelled, googleAvailable, googleError, googleIdentity, googleLeavesPage, googleSignupStatus, linkGoogle } from "./google";
 
-export function GoogleAuthButton({ title, onPress, disabled = false, loading = false }: {
+/** In the browser Google opens in this page: she is told before she leaves that she comes back here. */
+export const GOOGLE_ROUND_TRIP = "تنتقلين إلى صفحة Google لاختيار حسابك، ثم تعودين إلى NatureCare تلقائياً.";
+
+export function GoogleAuthButton({ title, onPress, disabled = false, loading = false, loadingLabel }: {
   title: string;
   onPress: () => void;
   disabled?: boolean;
   loading?: boolean;
+  loadingLabel?: string;
 }) {
   const reducedMotion = useReducedMotion();
-  const label = loading ? "جارٍ ربط حساب Google…" : title;
+  const label = loading ? loadingLabel ?? (googleLeavesPage ? "جارٍ فتح صفحة Google…" : "جارٍ ربط حساب Google…") : title;
   const waitingIcon = reducedMotion
     ? <Hourglass size={20} color="#1f1f1f" aria-hidden />
     : <ActivityIndicator size="small" color="#1f1f1f" style={styles.logo} />;
@@ -37,9 +41,10 @@ export function GoogleAuthButton({ title, onPress, disabled = false, loading = f
 
 type LinkState = "loading" | "unavailable" | { email: string | null };
 
-export function GoogleSignup({ approved, onContinue }: { approved: boolean; onContinue?: () => void }) {
+/** `notice` is what came back from Google in the browser (google.ts completeGoogleReturn) when the link did not finish. */
+export function GoogleSignup({ approved, onContinue, notice = "" }: { approved: boolean; onContinue?: () => void; notice?: string }) {
   const [state, setState] = useState<LinkState>("loading");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(notice);
   const [cancelled, setCancelled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [check, setCheck] = useState(0);
@@ -49,10 +54,13 @@ export function GoogleSignup({ approved, onContinue }: { approved: boolean; onCo
     mounted.current = true;
     let active = true;
     async function read() {
-      if (!(await googleAvailable()) || (!approved && !(await googleSignupStatus()).eligible))
-        return "unavailable" as const;
+      if (!(await googleAvailable())) return "unavailable" as const;
+      // A link that already finished (she came back from Google in the browser) shows as linked whatever the
+      // eligibility answer says now.
       const current = await googleIdentity();
-      return { email: current?.email ?? null };
+      if (current) return { email: current.email };
+      if (!approved && !(await googleSignupStatus()).eligible) return "unavailable" as const;
+      return { email: null };
     }
     void read().then((next) => {
       if (active) setState(next);
@@ -69,7 +77,7 @@ export function GoogleSignup({ approved, onContinue }: { approved: boolean; onCo
     setMessage("");
     setCancelled(false);
     try {
-      await linkGoogle();
+      await linkGoogle("signup");
       const current = await googleIdentity();
       if (!current) throw Error("Google identity not confirmed");
       if (mounted.current) setState({ email: current.email });
@@ -101,7 +109,10 @@ export function GoogleSignup({ approved, onContinue }: { approved: boolean; onCo
               <Banner tone="success" message="تم ربط حساب Google" />
               {!!state.email && <Txt kind="small" tone="soft" style={styles.email}>{state.email}</Txt>}
             </View>
-          : <GoogleAuthButton title={message ? "إعادة محاولة ربط Google" : "المتابعة باستخدام Google"} onPress={() => void connect()} loading={busy} />
+          : <View style={styles.section}>
+              <GoogleAuthButton title={message ? "إعادة محاولة ربط Google" : "المتابعة باستخدام Google"} onPress={() => void connect()} loading={busy} />
+              {googleLeavesPage && <Txt kind="caption" tone="soft" style={styles.hint}>{GOOGLE_ROUND_TRIP}</Txt>}
+            </View>
       )}
       {onContinue && <AuthLink publicAuth title={linked ? "متابعة" : "المتابعة برقم الموبايل"} disabled={busy} onPress={() => {
         setMessage("");
@@ -130,4 +141,5 @@ const styles = StyleSheet.create({
   logo: { width: 20, height: 20 },
   section: { gap: space.sm },
   email: { writingDirection: "ltr", textAlign: "right" },
+  hint: { textAlign: "center" },
 });
