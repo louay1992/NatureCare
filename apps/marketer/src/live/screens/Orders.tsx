@@ -561,19 +561,19 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
       <Card>
         <Txt kind="heading">البنود</Txt>
         {o.items.map((i, n) => {
-          // A free piece (phase 5): «مجاناً», what brought it, and no price or profit rows.
+          // A free piece (phase 5): its value 0, the «هدية» tag, what brought it, and no price or profit rows.
           const free = readFreeLineOffer(i.offer);
           const gift = free?.role === "free";
           return (
           <View key={n} style={orderStyles.line} testID={gift ? "order-free-line" : undefined}>
-            <Row label={`${i.name} × ${i.qty}`} value={gift ? "مجاناً" : hide(i.unit_price * i.qty)} strong tone={gift ? "brand" : undefined} />
+            <Row label={`${i.name} × ${i.qty}`} value={hide(gift ? 0 : i.unit_price * i.qty)} strong tone={gift ? "brand" : undefined} />
             {gift && free ? <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
               <FreeLineTag offer={free} />
               <Txt kind="caption" tone="soft">{freeLineNote(free, o.items.find((x) => x.product_id === free.for_product && readFreeLineOffer(x.offer)?.role !== "free")?.name)}</Txt>
             </View> : <OfferLineRow offer={i.offer} unit={i.unit_price} hidden={hideAmounts} />}
             {!readLineOffer(i.offer) && !free && <Row label="سعر القطعة للزبون" value={hide(i.unit_price)} tone="soft" />}
             {!gift && <Row label="ربح القطعة المسجّل" value={hide(i.profit)} tone="soft" />}
-            {free?.role === "paid" && <Txt kind="caption" tone="soft">قطع عرض {free.title}: بسعر العرض بلا ربح لكِ.</Txt>}
+            {free?.role === "paid" && <Txt kind="caption" tone="soft">قطع عرض {free.title} المدفوعة: بيع عادي بربحك ونقاطها.</Txt>}
             {Number(i.returned_qty ?? 0) > 0 && <Row label="عاد منه" value={`${i.returned_qty} من ${i.qty} · ${hide(i.unit_price * Number(i.returned_qty))}`} tone="danger" />}
             {o.status === "delivered" && i.points_per_unit != null && <Row label="نقاط هذا البند" value={String(i.points_per_unit * (i.qty - Number(i.returned_qty ?? 0)))} tone="success" />}
           </View>

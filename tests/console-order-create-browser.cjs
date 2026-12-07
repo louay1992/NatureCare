@@ -6,10 +6,22 @@ const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example
 const orders=[];window.calls=[];window.failNextSubmit=false;
 const answer=data=>Promise.resolve({data,error:null}),failure=message=>Promise.resolve({data:null,error:{message}});
 const rows={captains:[{id:'c1',name:'كابتن',active:true,warehouse_id:'w1'}],warehouses:[{id:'w1',name:'مستودع'}]};
+// A basket gift tier at 300 with two gifts (20261207130000): the pick is an item {basket_gift}, taken out before pricing;
+// a pick the basket does not reach is dropped. Only the direct order's fixture counts toward it.
+window.basketTier=false;
+const GIFTS=[{tier_id:'t1',title:'هدية 300',min_total:300,get_qty:1,product_id:'g1',name:'زيت الأرغان',image:null},{tier_id:'t1',title:'هدية 300',min_total:300,get_qty:1,product_id:'g2',name:'مرطّب الشفاه',image:null}];
 const quote=(a,mode)=>{
- const price=100,items=a.p_items.map(i=>({product_id:i.product_id,name:'وردة',qty:i.qty,unit_price:mode==='member'?price+10+i.profit:price}));
+ const price=100,lines=a.p_items.filter(i=>i.product_id),choice=a.p_items.find(i=>i.basket_gift)?.basket_gift||null;
+ const items=lines.map(i=>({product_id:i.product_id,name:'وردة',qty:i.qty,unit_price:mode==='member'?price+10+i.profit:price}));
  const itemsTotal=items.reduce((s,i)=>s+i.qty*i.unit_price,0);
- return {items,items_total:itemsTotal,delivery_fee:7,total:itemsTotal+7,revision:mode+':'+itemsTotal};
+ let basket;
+ if(window.basketTier&&mode==='direct'){
+  const gifts=itemsTotal>=300?GIFTS:[],gift=gifts.find(g=>g.product_id===choice);
+  if(gift)items.push({product_id:gift.product_id,name:gift.name,qty:1,unit_price:0,offer:{kind:'basket',role:'free',title:'هدية 300'}});
+  basket={counted_total:itemsTotal,reached:gifts.length?{id:'t1',title:'هدية 300',min_total:300,get_qty:1}:null,next:gifts.length?null:{id:'t1',title:'هدية 300',min_total:300,get_qty:1,missing:300-itemsTotal},
+   gifts,chosen:gift?gift.product_id:null,dropped:!!choice&&!gift};
+ }
+ return {items,items_total:itemsTotal,delivery_fee:7,total:itemsTotal+7,revision:mode+':'+itemsTotal+(basket?.chosen?':'+basket.chosen:''),...(basket?{basket}:{})};
 };
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
@@ -113,7 +125,50 @@ window.supabase={createClient:()=>({
   const memberCalls=await calls('commerce_admin_submit_order');
   assert.equal(memberCalls.length,2);assert.notEqual(memberCalls[0].p_request,memberCalls[1].p_request,'a refreshed quote uses a new request id');
   assert.equal(memberCalls[1].p_member,'m1');
+  await sheet.getByRole('button',{name:'إغلاق'}).click();
+
+  // 5) The basket gift (owner, 7 December 2026): what is left to the tier, then a suggestion; a gift is added only when
+  //    picked, at 0, never changing the total; removing it leaves the order as it was; a pick the basket no longer
+  //    reaches is dropped and said; the order goes with the pick as one {basket_gift} item.
+  await page.evaluate(()=>{window.basketTier=true;});
+  await page.locator('[data-action="order-new"]').click();await form.waitFor();
+  await fill();
+  await form.locator('[name=product]').selectOption('x1');await form.locator('[name=qty]').fill('2');
+  await form.getByRole('button',{name:'احتساب الملخص'}).click();await sheet.locator('.quote-box').waitFor();
+  assert.match(await sheet.locator('.quote-basket-next').textContent(),/بقي .*100.* للحصول على هدية مجانية مميزة/);
+  assert.equal(await sheet.locator('.quote-gift').count(),0,'nothing to pick below the tier');
+  await form.locator('[name=qty]').fill('3');
+  await form.getByRole('button',{name:'احتساب الملخص'}).click();await sheet.locator('.quote-basket').waitFor();
+  assert.match(await sheet.locator('.quote-basket h4').textContent(),/قيمة السلة مؤهلة للحصول على هدية مجانية مميزة/);
+  assert.equal(await sheet.locator('.quote-gift').count(),2);
+  assert.equal(await sheet.locator('.quote-free').count(),0,'no gift is added on its own');
+  const totalText=async()=>(await sheet.locator('.quote-box .line-item.total strong').textContent()).trim();
+  const plainTotal=await totalText();
+  await sheet.locator('.quote-gift',{hasText:'مرطّب الشفاه'}).click();
+  await sheet.locator('.quote-free').waitFor();
+  assert.deepEqual((await calls('commerce_admin_quote_direct_order')).pop().p_items,[{product_id:'x1',qty:3},{basket_gift:'g2'}],'the pick is priced by the server');
+  assert.match(await sheet.locator('.quote-free').textContent(),/مرطّب الشفاه.*هدية/);
+  assert.equal(await sheet.locator('.quote-gift',{hasText:'مرطّب الشفاه'}).getAttribute('aria-pressed'),'true');
+  assert.equal(await totalText(),plainTotal,'the gift never changes the total');
+  assert.equal(await submit.isDisabled(),false);
+  await sheet.getByRole('button',{name:'إزالة الهدية'}).click();
+  await page.waitForFunction(()=>!document.querySelector('#sheet .quote-free')&&document.querySelector('#sheet .quote-basket'));
+  assert.equal(await totalText(),plainTotal,'removing it changes nothing either');
+  await sheet.locator('.quote-gift',{hasText:'زيت الأرغان'}).click();await sheet.locator('.quote-free').waitFor();
+  // Fewer pieces: the tier is out of reach, the pick is dropped, said, and the order is priced without it.
+  await form.locator('[name=qty]').fill('2');
+  await form.getByRole('button',{name:'احتساب الملخص'}).click();
+  await sheet.getByText('لم تعد الهدية المختارة ضمن هدايا هذه السلة').waitFor();
+  assert.deepEqual((await calls('commerce_admin_quote_direct_order')).pop().p_items,[{product_id:'x1',qty:2}]);
+  await form.locator('[name=qty]').fill('3');
+  await form.getByRole('button',{name:'احتساب الملخص'}).click();await sheet.locator('.quote-basket').waitFor();
+  assert.equal(await sheet.locator('.quote-free').count(),0,'a dropped pick stays dropped');
+  await sheet.locator('.quote-gift',{hasText:'زيت الأرغان'}).click();await sheet.locator('.quote-free').waitFor();
+  await submit.click();
+  await sheet.getByRole('heading',{name:'الطلب #50'}).waitFor();
+  const withGift=(await calls('commerce_admin_submit_direct_order')).pop();
+  assert.deepEqual(withGift.p_items,[{product_id:'x1',qty:3},{basket_gift:'g1'}]);assert.equal(withGift.p_revision,'direct:300:g1');
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
-  console.log('Console order creation passed: validation, direct quote, stale quote, direct and marketer submission.');
+  console.log('Console order creation passed: validation, direct quote, stale quote, direct and marketer submission, the basket gift.');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

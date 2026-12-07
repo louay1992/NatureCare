@@ -47,17 +47,19 @@ export function cartProblem(lines: CartLine[], withProfit: boolean, now = Date.n
     if (l.qty > l.product.available) return `المتاح من ${l.product.name} ${l.product.available} فقط`;
     if (l.product.max_order_qty && l.qty > l.product.max_order_qty)
       return `الحد الأعلى لـ ${l.product.name} في الطلب ${l.product.max_order_qty}`;
-    // A bundle at its condition (phase 5) takes no discount and no profit: neither limit applies to it.
-    if (saleLine(l.product, l.qty, 0, now).bundle) continue;
+    // A bundle at its condition (phase 5) takes no discount: the discount's limits skip it, and his profit's cap is the
+    // regular console price's (captain_sale_submit).
+    const sale = saleLine(l.product, l.qty, 0, now);
     // A time-limited discount's limits, in the server's words (offer_check_qty).
-    const deal = productOffer(l.product, now)?.offer;
+    const deal = sale.bundle ? undefined : productOffer(l.product, now)?.offer;
     if (deal?.max_per_order != null && l.qty > deal.max_per_order) return `حد العرض «${deal.title}» ${deal.max_per_order} قطع في الطلب الواحد`;
     if (deal?.remaining != null && l.qty > deal.remaining) return `بقي من العرض «${deal.title}» ${deal.remaining} قطع فقط`;
     const profit = withProfit ? l.profit : 0;
     if (!Number.isFinite(profit) || profit < 0 || Math.round(profit * 100) !== profit * 100)
       return `راجع ربح ${l.product.name}`;
-    if (profit > privateMaxProfit(l.product))
-      return deal ? `ربحك يتجاوز سقف ${l.product.name} بسعر العرض (${money(privateMaxProfit(l.product), "")})` : `ربحك يتجاوز سقف ${l.product.name}`;
+    const max = privateMaxProfit(sale.bundle ? { admin_price: sale.unit, profit_cap: l.product.profit_cap } : l.product);
+    if (profit > max)
+      return deal ? `ربحك يتجاوز سقف ${l.product.name} بسعر العرض (${money(max, "")})` : `ربحك يتجاوز سقف ${l.product.name}`;
   }
   return null;
 }
@@ -67,7 +69,7 @@ export function cartTotals(lines: CartLine[], withProfit: boolean) {
     profit = 0,
     pieces = 0;
   for (const l of lines) {
-    // A bundle at its condition (phase 5): the regular console price, no profit; the free pieces cost nothing.
+    // A bundle at its condition (phase 5): the regular console price with his profit; the free pieces cost nothing.
     const sale = saleLine(l.product, l.qty, withProfit ? l.profit : 0);
     total += (sale.unit + sale.profit) * l.qty;
     owed += sale.unit * l.qty;
@@ -134,8 +136,13 @@ export function editSummary(order: Order, draft: EditLine[]) {
   const known = draft.reduce((sum, l) => sum + (l.unit_price == null ? 0 : l.unit_price * l.qty), 0);
   return { changes, pending, itemsTotal: known, total: known + Number(order.delivery_fee || 0) };
 }
-/** The same changes as rows for «مراجعة التعديل» (before ← after), each one keyed so it can be undone on its own. */
-export function editChangeList(order: Order, draft: EditLine[]): { key: string; label: string; before: string; after: string }[] {
+/** The order's free pieces in a few words: «ماء الورد ×2، زيت الأرغان ×1». */
+export function freeItemsLabel(order: Order) {
+  return order.order_items.filter(isFreeItem).map((i) => `${i.products?.name || "منتج"} ×${Number(i.qty)}`).join("، ");
+}
+/** The same changes as rows for «مراجعة التعديل» (before ← after), each one keyed so it can be undone on its own.
+ *  `dropGifts`: the captain's «إزالة الهدية» (server 20261207110000), one row for every free piece of the order. */
+export function editChangeList(order: Order, draft: EditLine[], dropGifts = false): { key: string; label: string; before: string; after: string }[] {
   const before = editLines(order);
   const out: { key: string; label: string; before: string; after: string }[] = [];
   for (const b of before) {
@@ -144,6 +151,8 @@ export function editChangeList(order: Order, draft: EditLine[]): { key: string; 
     else if (now.qty !== b.qty) out.push({ key: "line:" + b.product_id, label: b.name, before: `× ${b.qty}`, after: `× ${now.qty}` });
   }
   for (const l of draft) if (!before.some((b) => b.product_id === l.product_id)) out.push({ key: "line:" + l.product_id, label: l.name, before: "غير موجود", after: `جديد × ${l.qty}` });
+  const gifts = dropGifts ? freeItemsLabel(order) : "";
+  if (gifts) out.push({ key: "gifts", label: "القطع المجانية", before: gifts, after: "تُزال" });
   return out;
 }
 /** The draft with one reviewed change taken back: a product's quantity restored, a removed one returned, an added one dropped. */

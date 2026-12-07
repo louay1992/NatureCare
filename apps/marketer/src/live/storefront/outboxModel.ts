@@ -55,8 +55,8 @@ export function offlineEstimate(catalog: Catalog, cart: Item[], province: string
   for (const item of cart) {
     const product = byId.get(item.product_id);
     if (!product) { missing.push(item.product_id); continue; }
-    // A free-piece offer (phase 5): a bundle's console price with no profit, a removed offer's regular price, and the
-    // free pieces after the lines, as the server will add them.
+    // A free-piece offer (phase 5): a bundle's paid pieces and a removed offer at the regular price with her profit, and
+    // the free pieces after the lines, as the server will add them.
     const priced = linePreview(product, item.qty, String(item.profit), item.offer === false);
     const unit = priced.line ? priced.unit : cents(Number(product.price) + Number(item.profit));
     const each = priced.line ? priced.profit : Number(item.profit);

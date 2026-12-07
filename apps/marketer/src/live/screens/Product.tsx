@@ -57,8 +57,8 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
     if (current) setQty(current.qty);
   }
   useEffect(() => { submitted.current = false; }, [product.id]);
-  // A free-piece offer (phase 5) prices a bundle at the console price with no profit; a line she sells without the offer
-  // in the cart keeps that choice when saved again here.
+  // A free-piece offer (phase 5): the paid pieces of a bundle are a normal sale with her profit (owner, 7 December 2026);
+  // a line she sells without the offer in the cart keeps that choice when saved again here.
   const preview = linePreview(product, qty, profit, current?.offer === false);
   function submit() {
     if (!preview.line || submitted.current || out) return;
@@ -192,9 +192,9 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
         <Row label={bundle ? "سعر الزبون للقطعة المدفوعة" : "سعر الزبون للقطعة"} value={unit == null ? "—" : formatMoney(unit)} />
         <Row label="ربحك الكلي (تقدير)" value={!line ? "—" : hideAmounts ? "••••" : formatMoney((purchase.preview.profit ?? line.profit) * line.qty)}
           tone="success" strong />
-        {bundle && <Txt kind="caption" tone="soft" testID="free-no-profit">لا ربح لكِ على قطع العرض: القطعة المدفوعة بسعر العرض والمجانية بلا ربح. ربحك يُطبَّق إن قلّت الكمية عن الشرط.</Txt>}
+        {bundle && <Txt kind="caption" tone="soft" testID="free-normal-sale">القطع المدفوعة بيع عادي بربحك ونقاطها، والقطع المجانية بلا ربح.</Txt>}
       </View>
-      {!!(deal || free) && <Txt kind="caption" tone="soft" testID="offer-no-points">لا نقاط على منتجات العروض.</Txt>}
+      {!!deal && !bundle && <Txt kind="caption" tone="soft" testID="offer-no-points">لا نقاط على منتجات العروض.</Txt>}
       <ProfitPreference purchase={purchase} remembered={remembered} remember={remember} max={product.max_profit} deal={!!deal} />
     </>
   );
@@ -406,7 +406,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         </View>
         <OptionChoice card={card} pick={pick} />
         {pick.out && <Banner tone="warning" message={outNotice(pick.options)} />}
-        {!!free && <FreeOfferPanel offer={free} notes={freeNotes(free, hideAmounts, !!deal)} icons={offerIcons}
+        {!!free && <FreeOfferPanel offer={free} notes={freeNotes(free, !!deal)} icons={offerIcons}
           onEnd={() => setEnded(`انتهى عرض «${free.title}»؛ لا قطع مجانية عند مراجعة الطلب.`)} />}
         {!!deal && <OfferPanel offer={deal.offer} onEnd={() => setEnded(`انتهى عرض «${deal.offer.title}»؛ يعود السعر العادي عند مراجعة الطلب.`)}
           icons={offerIcons} />}

@@ -2,7 +2,7 @@
 // - a time-limited discount (offers phase 2, server 20261207020000): the offer's tag by its title and the unit price with
 //   the regular one struck;
 // - a free-piece offer (phase 5, server 20261207050000), by the line's role: the paid pieces of a bundle «1+1 · العنوان»
-//   (console price, no profit), the product that brings a gift «يجلب هدية · العنوان», a free piece «مجاناً» with what
+//   (a normal sale at the line's price, owner 7 December 2026), the product that brings a gift «يجلب هدية · العنوان», a free piece «مجاناً» with what
 //   brought it («هدية مع زيت الأرغان»).
 // Nothing for a line without an offer, or from an older read. Still: it is read with its line.
 import React from "react";

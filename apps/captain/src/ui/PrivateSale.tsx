@@ -23,8 +23,8 @@ import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
 import { cartSavings, isFreeItem, privateQtyMax, productOffer, saleBasket, saleFree, saleLine } from "../domain/offers";
 import { sachetMark, saleOpensBox } from "../domain/packs";
-import { BasketBar, DiscountTag, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, discountSpoken, freeOfferSpoken, offerQtyLimit, perOrderLabel,
-  remainingHint, type BasketTier } from "@naturecare/ui";
+import { BasketBar, BasketGiftList, BasketGiftOffer, DiscountTag, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
+  freeLineNote, freeOfferSpoken, offerQtyLimit, perOrderLabel, remainingHint, type BasketChoice, type BasketTier } from "@naturecare/ui";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
 import { ListLoading, SummaryLoading } from "./Loading";
 
@@ -327,10 +327,13 @@ export function CartForm({
   currency: string;
   readonly: boolean;
   onChange: (lines: CartLine[]) => void;
-  onSubmit: (note: string) => Promise<void>;
+  /** Sends the sale with the basket gift he picked (its product id), if any. */
+  onSubmit: (note: string, gift: string | null) => Promise<void>;
 }) {
   const { colors, s } = useTheme();
   const [note, setNote] = useState(""),
+    [giftId, setGiftId] = useState<string | null>(null),
+    [giftDropped, setGiftDropped] = useState(false),
     [saving, setSaving] = useState(false),
     [texts, setTexts] = useState<Record<string, string>>({});
   const totals = cartTotals(lines, withProfit);
@@ -339,19 +342,27 @@ export function CartForm({
   const saved = cartSavings(lines);
   // Basket gifts (phase 6): the cart's lines without an offer, at the console price, toward the next tier.
   const basket = saleBasket(lines, tiers);
-  const gift = basket?.reached ?? null;
+  // The basket gift is a suggestion (owner, 7 December 2026): none is added until he picks one of the gifts of every tier
+  // the cart reaches. A pick the cart no longer reaches is dropped, and said.
+  const choices = basket?.gifts ?? [];
+  const gift = giftId ? choices.find((g) => g.product_id === giftId) ?? null : null;
+  if (giftId && !gift) {
+    setGiftId(null);
+    setGiftDropped(true);
+  }
   const update = (id: string, patch: Partial<CartLine>) =>
     onChange(lines.map((l) => (l.product.id === id ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
   return (
     <View style={{ gap: 12 }}>
       {lines.map((l) => {
-        const max = privateMaxProfit(l.product);
-        const deal = productOffer(l.product);
         const most = privateQtyMax(l.product);
         // A free-piece offer: the free pieces the line brings now, the hint below the condition, and at a bundle's
-        // condition the paid pieces sell at the regular console price with no profit (the server's rule).
+        // condition the paid pieces sell normally: the regular console price (no discount) with his profit, within the
+        // cap of that price (the server's rule, owner 7 December 2026).
         const sale = saleLine(l.product, l.qty, l.profit);
-        const gain = withProfit && Number.isFinite(l.profit) && !sale.bundle ? l.profit : 0;
+        const deal = sale.bundle ? undefined : productOffer(l.product);
+        const max = privateMaxProfit(sale.bundle ? { admin_price: sale.unit, profit_cap: l.product.profit_cap } : l.product);
+        const gain = withProfit && Number.isFinite(l.profit) ? l.profit : 0;
         // The offer's own limits, said under the stepper when they are what stops it.
         const limit = deal ? offerQtyLimit({ max_order_qty: l.product.max_order_qty || null, offer: deal.offer }) : null;
         const limitNote = limit && limit.max < l.product.available && limit.by !== "product"
@@ -360,7 +371,7 @@ export function CartForm({
           <View key={l.product.id} style={[s.card, { padding: 12, gap: 8 }]} testID={"cart-line-" + l.product.id}>
             <View style={s.row}>
               <Text style={{ fontWeight: "700", flex: 1 }}>{l.product.name}</Text>
-              {sale.bundle ? <Text style={{ fontVariant: ["tabular-nums"] }} testID={"cart-free-unit-" + l.product.id}>{money(sale.unit, currency)}</Text>
+              {sale.bundle ? <Text style={{ fontVariant: ["tabular-nums"] }} testID={"cart-free-unit-" + l.product.id}>{money(sale.unit + gain, currency)}</Text>
                 : deal ? <OfferPrice size="compact" color={colors.text} amount={money(Number(l.product.admin_price) + gain, currency)} drawKey={`sale:${l.product.id}:${deal.offer.id}`}
                 regular={deal.regular == null ? undefined : money(deal.regular + gain, "")} />
                 : <Text style={{ fontVariant: ["tabular-nums"] }}>{money(Number(l.product.admin_price) + (withProfit ? l.profit : 0), currency)}</Text>}
@@ -372,14 +383,14 @@ export function CartForm({
               <Text style={[s.muted, { flex: 1 }]}>المتاح {l.product.available}</Text>
             </View>
             {!!limitNote && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-offer-limit-" + l.product.id}>{limitNote}</Text>}
-            {sale.line && <FreeLine name={sale.line.name} qty={sale.line.qty} message={sale.message} arriveOnMount testID={"cart-free-line-" + l.product.id}
+            {sale.line && sale.offer && <FreeLine name={sale.line.name} qty={sale.line.qty} note={freeLineNote(sale.offer)} zero={money(0, currency)} message={sale.message} arriveOnMount testID={"cart-free-line-" + l.product.id}
               icon={(ink) => <Icon name="gift" size={17} color={ink} />} />}
             {sale.hint && <FreeHint text={sale.hint} testID={"cart-free-hint-" + l.product.id} icon={(ink) => <Icon name="gift" size={15} color={ink} />} />}
             {!!sale.limit && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-free-limit-" + l.product.id}>{sale.limit}</Text>}
             {withProfit && sale.bundle && (
-              <Text style={s.muted} testID={"cart-free-profit-" + l.product.id}>قطع عرض {l.product.name.length > 24 ? "المنتج" : `«${l.product.name}»`} المدفوعة بسعر الإدارة العادي بلا ربح لك عليها، والمجانية بلا مقابل.</Text>
+              <Text style={s.muted} testID={"cart-free-profit-" + l.product.id}>قطع عرض {l.product.name.length > 24 ? "المنتج" : `«${l.product.name}»`} المدفوعة بسعر الإدارة العادي مع ربحك، والمجانية بلا مقابل ولا ربح.</Text>
             )}
-            {withProfit && max > 0 && !sale.bundle && (
+            {withProfit && max > 0 && (
               <View style={{ gap: 4 }}>
                 <Text style={s.muted}>{deal ? `ربحك للقطعة (سقف ربحك بسعر العرض ${money(max, currency)})` : `ربحك للقطعة (حتى ${money(max, currency)})`}</Text>
                 <TextInput
@@ -401,11 +412,14 @@ export function CartForm({
           </View>
         );
       })}
-      {gift && <FreeLine name={gift.gift_name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} message={`أُضيفت هدية السلة: ${gift.gift_name}`} arriveOnMount
-        image={basketGiftImage(tiers, gift)} icon={(ink) => <Icon name="gift" size={17} color={ink} />} testID="cart-basket-gift" />}
+      {gift && <FreeLine key={gift.product_id} name={gift.name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} zero={money(0, currency)} message={`أُضيفت هدية السلة: ${gift.name}`} arriveOnMount
+        image={gift.image} icon={(ink) => <Icon name="gift" size={17} color={ink} />} testID="cart-basket-gift" />}
       {basket && <BasketBar progress={basket} money={(n) => money(n, currency)} voice="him" arriveOnMount testID="cart-basket"
         image={basketGiftImage(tiers, basket.next ?? basket.reached)} reachedImage={basketGiftImage(tiers, basket.reached)} icon={(ink) => <Icon name="gift" size={20} color={ink} />}
         note={`منتجات العروض لا تُحسب في الحد. ${gift ? "الهدية مجانية بلا ربح، وتُحجز من مستودعك. " : ""}يؤكد النظام الهدية عند إتمام الطلب.`} />}
+      <SaleBasketGift choices={choices} chosen={gift} currency={currency}
+        onPick={(id) => { setGiftId(id); setGiftDropped(false); }} />
+      {giftDropped && <Text style={{ color: colors.warning, fontSize: 13 }} accessibilityLiveRegion="polite" testID="cart-basket-gift-dropped">{basketOfferCopy("him").dropped}</Text>}
       <View style={[s.notice, { gap: 4 }]}>
         <View style={s.row}>
           <Text style={{ flex: 1 }}>المبلغ من الزبون</Text>
@@ -432,11 +446,52 @@ export function CartForm({
         disabled={readonly || saving || !!problem}
         onPress={() => {
           setSaving(true);
-          void onSubmit(note).finally(() => setSaving(false));
+          void onSubmit(note, gift?.product_id ?? null).finally(() => setSaving(false));
         }}
       />
     </View>
   );
+}
+
+/** Once the cart reaches a basket tier: «قيمة السلة مؤهلة للحصول على هدية مجانية مميزة» with «أضف هدية», which opens the
+ *  eligible gifts right under it (the cart is already a sheet). A pick joins at 0 and never changes the total; removing it
+ *  leaves the order as it was. */
+function SaleBasketGift({ choices, chosen, currency, onPick }: {
+  choices: readonly BasketChoice[];
+  chosen: BasketChoice | null;
+  currency: string;
+  onPick: (id: string | null) => void;
+}) {
+  const motion = useMotion();
+  const [open, setOpen] = useState(false);
+  const copy = useMemo(() => basketOfferCopy("him"), []);
+  if (!choices.length) return null;
+  return (
+    <View style={{ gap: 8 }}>
+      <BasketGiftOffer gifts={choices} chosen={chosen} copy={copy} zero={money(0, currency)} voice="him" arriveOnMount={motion}
+        icon={(ink) => <Icon name="gift" size={18} color={ink} />} testID="cart-basket-offer"
+        onAdd={() => setOpen((o) => !o)} onRemove={() => { setOpen(false); onPick(null); }} />
+      {open && (
+        <GiftListIn>
+          <BasketGiftList gifts={choices} chosen={chosen?.product_id ?? null} copy={copy} zero={money(0, currency)} money={(n) => money(n, currency)}
+            icon={(ink) => <Icon name="gift" size={22} color={ink} />} testID="cart-basket-gifts"
+            onPick={(id) => { setOpen(false); onPick(id); }} />
+        </GiftListIn>
+      )}
+    </View>
+  );
+}
+/** The gift list opening under its card: a short rise and fade (200 ms, ease-out); instant with reduced motion. */
+function GiftListIn({ children }: { children: React.ReactNode }) {
+  const motion = useMotion();
+  const v = useAnimatedValue(motion ? 0 : 1);
+  useEffect(() => {
+    if (!motion) return;
+    const a = Animated.timing(v, { toValue: 1, duration: 200, easing: ease.out, useNativeDriver: native });
+    a.start();
+    return () => a.stop();
+  }, [motion, v]);
+  return <Animated.View style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>{children}</Animated.View>;
 }
 
 /* ---------- "my private orders" section ---------- */
@@ -610,7 +665,7 @@ function PrivateCard({
           <Text style={{ fontWeight: "700", flex: 1 }}>طلب خاص #{o.order_no}</Text>
           <StatusBadge label={leaving ? "سُلّم" : "معك"} color={leaving ? colors.green : colors.accent} icon={leaving ? "checkc" : "cart"} />
         </View>
-        <Text numberOfLines={2}>{o.order_items.map((i) => i.products.name + sachetMark(i.products) + " ×" + i.qty + (isFreeItem(i) ? " (مجاناً)" : "")).join("، ")}</Text>
+        <Text numberOfLines={2}>{o.order_items.map((i) => i.products.name + sachetMark(i.products) + " ×" + i.qty + (isFreeItem(i) ? " (هدية)" : "")).join("، ")}</Text>
         <View style={s.row}>
           <Text style={[s.muted, { flex: 1 }]}>
             {pieces} قطعة · {date(o.created_at)}

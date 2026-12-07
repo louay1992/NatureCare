@@ -1,12 +1,13 @@
-// Basket-value gifts in the marketer app (docs/offers-basket.ar.md, phase 6; server 20261207060000): the catalogue's
-// live tiers, the quote's `basket` as the bar says it (in the server's console-price amounts, never worked out here),
+// Basket-value gifts in the marketer app (docs/offers-basket.ar.md, phase 6; server 20261207060000, 20261207130000): the
+// catalogue's live tiers and their gifts, the quote's `basket` as the bar says it (in the server's console-price amounts,
+// never worked out here), the gifts she may pick and the one she picked (the gift is her choice since 7 December 2026),
 // the gift line among the free lines, the counted lines' tag, and the edit that keeps the gift read-only.
 // Figures follow the document's example and tests/offers-basket.test.cjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  basketCountedText, basketEditNote, basketGift, basketGiftImage, basketHeadline, basketMissingText, basketProgressFor, basketReachedText, basketShare, basketSpoken,
-  basketTierText, readBasket, readBasketTiers,
+  basketChoices, basketChosen, basketCountedText, basketEditNote, basketGift, basketGiftImage, basketGiftsText, basketHeadline, basketMissingText, basketNudge,
+  basketOfferCopy, basketOfferLine, basketProgressFor, basketReachedText, basketShare, basketSpoken, basketTierText, readBasket, readBasketTiers, withBasketGift,
 } from "../../../packages/naturecare-ui/src/basket.ts";
 import { freeEditMin, freeLineNote, freeLinesOf, freeRoleTag, isFreeLine, readFreeLineOffer, soldLines } from "../../../packages/naturecare-ui/src/freeOffer.ts";
 import { editDraft, editPayload, freeEditLines } from "../src/live/storefront/orderEdit.ts";
@@ -33,7 +34,20 @@ test("the catalogue's tiers: live ones only, lowest first, whole or left out", (
     ["t300", 300000, 1, "https://img.test/t300.png", 12], ["t500", 500000, 2, null, null]]);
   assert.deepEqual(readBasketTiers(undefined), [], "an older server sends none");
   assert.deepEqual(readBasketTiers({}), []);
+  assert.deepEqual(tiers[1].gifts, [{ product_id: "oil", name: "زيت الأرغان", image: null }], "an older server's single gift is the list");
   assert.equal(basketTierText(tiers[1], money), "قطعتان من زيت الأرغان هدية عند بلوغ المنتجات 500,000 ل.س بأسعار اللوحة");
+});
+
+test("a tier lists its gifts in the administration's order, and the cart says it is a choice", () => {
+  const [t] = readBasketTiers([tier("t300", 300000, { gift_product_id: "rose", gift_name: "ماء الورد", gifts: [
+    { product_id: "rose", name: "ماء الورد", image: "https://img.test/rose.png" }, { product_id: "oil", name: "زيت الأرغان", image: null },
+    { product_id: "", name: "بلا معرّف" }, { product_id: "soap", name: "صابون الغار", image: "https://img.test/soap.png" }] })], NOW);
+  assert.deepEqual(t.gifts.map((g) => [g.product_id, g.image]), [["rose", "https://img.test/rose.png"], ["oil", null], ["soap", "https://img.test/soap.png"]]);
+  assert.equal(basketGiftsText(t), "هدية تُختار من 3 هدايا");
+  assert.equal(basketGiftsText({ ...t, get_qty: 2, gifts: t.gifts.slice(0, 2) }), "قطعتان من هدية تُختار من هديتين");
+  assert.equal(basketTierText(t, money), "هدية تُختار من 3 هدايا عند بلوغ المنتجات 300,000 ل.س بأسعار اللوحة");
+  assert.equal(basketGiftImage([t], { id: "other", gift_product_id: "soap" }), "https://img.test/soap.png", "each gift has its own picture");
+  assert.equal(basketGiftImage([t], { id: "t300", gift_product_id: "oil" }), null, "never another gift's picture");
 });
 
 // The document's example: counted 350, the 300 tier reached, the 500 tier next with 150 missing.
@@ -49,23 +63,59 @@ test("the quote's basket is read as sent, and the bar says it in the server's am
   assert.equal(progress.reached?.id, "t300");
   assert.equal(progress.next?.missing, 150, "the missing amount is the server's, not worked out");
   assert.equal(basketShare(progress), 0.7);
-  assert.equal(basketHeadline(progress, money), "بقي 150 ل.س لهدية أكبر: قطعتان من Oil", "a tier reached, a higher one ahead");
+  assert.equal(basketHeadline(progress, money), "بقي 150 ل.س لهدية مجانية أكبر", "a tier reached, a higher one ahead");
   assert.equal(basketCountedText(progress, money), "350 ل.س من 500 ل.س بأسعار اللوحة");
-  assert.equal(basketSpoken(progress, money), "بقي 150 ل.س لهدية أكبر: قطعتان من Oil، 350 ل.س من 500 ل.س بأسعار اللوحة، منتجات العروض لا تُحسب في الحد.");
+  assert.equal(basketSpoken(progress, money), "بقي 150 ل.س لهدية مجانية أكبر، 350 ل.س من 500 ل.س بأسعار اللوحة، منتجات العروض لا تُحسب في الحد.");
   const below = readBasket({ ...quoteBasket, counted_total: 120, reached: null, next: { ...quoteBasket.reached, missing: 180 } })!;
-  assert.equal(basketHeadline(below, money), "بقي 180 ل.س لتحصلي على هدية: Oil");
+  assert.equal(basketHeadline(below, money), "بقي 180 ل.س للحصول على هدية مجانية مميزة", "the owner's words");
   assert.equal(basketShare(below), 0.4);
-  assert.equal(basketMissingText({ ...quoteBasket.next }, money, "him"), "بقي 150 ل.س ليحصل الزبون على هدية: قطعتان من Oil");
+  assert.equal(basketMissingText({ ...quoteBasket.next }, money, "him"), "بقي 150 ل.س للحصول على هدية مجانية مميزة");
   const top = readBasket({ counted_total: 620, reached: quoteBasket.next, next: null })!;
-  assert.equal(basketHeadline(top, money), "بلغتِ هدية السلة: قطعتان من Oil");
+  assert.equal(basketHeadline(top, money), "قيمة السلة مؤهلة للحصول على هدية مجانية مميزة");
   assert.equal(basketShare(top), 1);
   assert.equal(basketCountedText(top, money), "620 ل.س من 500 ل.س بأسعار اللوحة");
-  assert.equal(basketReachedText(quoteBasket.reached, "him"), "بلغ الطلب هدية السلة: Oil");
+  assert.equal(basketReachedText(quoteBasket.reached, "him"), "قيمة السلة مؤهلة للحصول على هدية مجانية مميزة");
   assert.equal(readBasket(undefined), undefined, "no live tier, or an edit's quote");
   assert.equal(readBasket({ counted_total: 10, reached: null, next: null }), undefined);
   assert.equal(readBasket({ counted_total: "x" }), undefined);
   assert.equal(basketGift({ get_qty: 11, gift_name: "زيت" }), "11 قطعة من زيت");
   assert.equal(basketGift({ get_qty: 4, gift_name: "زيت" }), "4 قطع من زيت");
+});
+
+test("the quote offers the gifts of every tier reached; she picks one or none; the pick travels as an item", () => {
+  const gifts = [
+    { tier_id: "t500", title: "هدية 500", min_total: 500, get_qty: 2, product_id: "oil", name: "Oil", image: "https://img.test/oil.png" },
+    { tier_id: "t300", title: "هدية 300", min_total: 300, get_qty: 1, product_id: "rose", name: "Rose" },
+    { tier_id: "t300", min_total: 0, get_qty: 1, product_id: "bad", name: "Bad" },
+  ];
+  const open = readBasket({ counted_total: 520, reached: quoteBasket.next, next: null, gifts, chosen: null })!;
+  assert.deepEqual(open.gifts.map((g) => [g.tier_id, g.product_id, g.get_qty, g.image]), [["t500", "oil", 2, "https://img.test/oil.png"], ["t300", "rose", 1, null]]);
+  assert.deepEqual([open.chosen, open.dropped, basketChosen(open)], [null, false, null]);
+  const picked = readBasket({ counted_total: 520, reached: quoteBasket.next, next: null, gifts, chosen: "rose" })!;
+  assert.equal(basketChosen(picked)?.tier_id, "t300", "a lower tier's gift");
+  const dropped = readBasket({ counted_total: 120, reached: null, next: { ...quoteBasket.reached, missing: 180 }, gifts: [], chosen: null, dropped: true })!;
+  assert.deepEqual([dropped.gifts, dropped.dropped], [[], true]);
+  assert.deepEqual(readBasket({ ...quoteBasket })!.gifts, [], "an older server offers no list");
+  const items = [{ product_id: "cream", qty: 2, profit: 1 }];
+  assert.deepEqual(withBasketGift(items, "rose"), [...items, { basket_gift: "rose" }]);
+  assert.deepEqual(withBasketGift(items, null), items);
+  assert.notEqual(withBasketGift(items, null), items, "a copy, never the cart itself");
+});
+
+test("the suggestion's words, the gift list's, and the nudge before an order with no free piece", () => {
+  const her = basketOfferCopy("her"), him = basketOfferCopy("him");
+  assert.equal(her.title, "قيمة السلة مؤهلة للحصول على هدية مجانية مميزة", "the owner's words");
+  assert.deepEqual([her.add, him.add, her.pickerTitle, him.pickerTitle, her.change, her.remove], ["أضيفي هدية", "أضف هدية", "اختاري هدية", "اختر هدية", "تغيير الهدية", "إزالة الهدية"]);
+  const rose = { name: "ماء الورد", get_qty: 1 }, oil = { name: "زيت الأرغان", get_qty: 2 };
+  assert.equal(basketOfferLine([rose, oil], null, "0 ل.س"), "اختاري هدية من هديتين، بقيمة 0 ل.س");
+  assert.equal(basketOfferLine([rose, oil, rose], null, "0 ل.س", "him"), "اختر هدية من 3 هدايا، بقيمة 0 ل.س");
+  assert.equal(basketOfferLine([oil], null, "0 ل.س"), "قطعتان من زيت الأرغان بقيمة 0 ل.س");
+  assert.equal(basketOfferLine([rose, oil], rose, "0 ل.س"), "هديتك: ماء الورد بقيمة 0 ل.س");
+  const below = readBasket({ counted_total: 120, reached: null, next: { ...quoteBasket.reached, missing: 100000 } })!;
+  assert.equal(basketMissingText(basketNudge(below, false)!, money), "بقي 100,000 ل.س للحصول على هدية مجانية مميزة");
+  assert.equal(basketNudge(below, true), null, "an order holding a free piece is not nudged");
+  assert.equal(basketNudge(readBasket(quoteBasket), false), null, "a tier reached: the suggestion speaks instead");
+  assert.equal(basketNudge(undefined, false), null);
 });
 
 test("the gift's picture comes from the catalogue's tier of the same id, else of the same gift", () => {
@@ -83,6 +133,18 @@ test("the server's own prediction rule (for a sale without a quote): the highest
   assert.equal(basketProgressFor(tiers, 800)?.reached?.id, "t500");
   assert.equal(basketProgressFor(tiers, 800)?.next, null);
   assert.equal(basketProgressFor([], 800), undefined);
+  assert.deepEqual(basketProgressFor(tiers, 299.99)?.gifts, [], "below every tier there is nothing to pick");
+});
+
+test("the gifts a basket may pick, as the server lists them: every tier reached, each gift from the highest, the highest first", () => {
+  const tiers = readBasketTiers([
+    tier("t300", 300, { gift_product_id: "oil", gifts: [{ product_id: "oil", name: "Oil" }, { product_id: "rose", name: "Rose" }] }),
+    tier("t500", 500, { get_qty: 2, gifts: [{ product_id: "oil", name: "Oil" }] }),
+  ], NOW);
+  assert.deepEqual(basketChoices(tiers, 400).map((g) => [g.tier_id, g.product_id, g.get_qty]), [["t300", "oil", 1], ["t300", "rose", 1]]);
+  assert.deepEqual(basketChoices(tiers, 500).map((g) => [g.tier_id, g.product_id, g.get_qty]), [["t500", "oil", 2], ["t300", "rose", 1]]);
+  assert.deepEqual(basketChoices(tiers, 299), []);
+  assert.deepEqual(basketProgressFor(tiers, 500)?.gifts.map((g) => g.product_id), ["oil", "rose"]);
 });
 
 // An order with a basket tier reached: two counted lines, one on a discount (not counted), then the gift.
@@ -109,7 +171,7 @@ test("an order's basket lines: the gift is a free line without a product behind 
   assert.equal(isFreeLine(order.items[3]), true);
   assert.equal(isFreeLine(order.items[0]), false);
   assert.deepEqual(soldLines(order.items).map((i) => i.product_id), ["cream", "serum", "sun"]);
-  assert.deepEqual(freeRoleTag(gift), { label: "هدية السلة", spoken: "هدية السلة «هدية 300»، مجاناً", tone: "gold" });
+  assert.deepEqual(freeRoleTag(gift), { label: "هدية", spoken: "هدية السلة «هدية 300»، مجاناً", tone: "gold" }, "the same «هدية» tag as every free piece");
   assert.deepEqual(freeRoleTag(line), { label: "ضمن هدية السلة", spoken: "محسوب في حد هدية السلة «هدية 300»", tone: "brand" });
   assert.equal(freeLineNote(gift), "هدية السلة «هدية 300»");
   const lines = freeLinesOf(order.items);

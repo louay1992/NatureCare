@@ -259,7 +259,7 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
 }
 
 /** Three dots breathing in turn while an action prepares (a real wait, so it loops); still with reduced motion. */
-function WaitingDots({ color, reduced }: { color: string; reduced: boolean }) {
+export function WaitingDots({ color, reduced }: { color: string; reduced: boolean }) {
   const dots = useRef([0, 1, 2].map(() => new Animated.Value(reduced ? 1 : 0.35))).current;
   useEffect(() => {
     if (reduced) return;

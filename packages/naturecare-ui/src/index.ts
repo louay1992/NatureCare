@@ -122,14 +122,20 @@ export type { DiscountType, OfferDiscount, PublicOffer, LineOffer, Countdown, En
 // trigger), the free pieces as their own line with the message that they arrived, the hint below the condition, and the
 // pure rules both apps count and word them with.
 export { FreeOfferTag, FreeLineTag, FreeBadge, FreeOfferPanel, FreeLine, FreeHint, freeLineTiming } from "./FreeOffer";
+// The gift window (owner, 7 December 2026): «… مؤهل للحصول على منتج … بشكل مجاني» with «إضافة للسلة» and «تجاهل العرض».
+export { GiftPrompt, GiftBoxArt, giftPromptTiming } from "./GiftPrompt";
+export type { GiftPromptCopy } from "./GiftPrompt";
 export { readFreeOffer, liveFreeOffer, readFreeLineOffer, isFreeLine, soldLines, freeOfferLabel, freeTerms, freeOfferSpoken, freePieces, freeCap, freeNext,
-  freeHint, freeAddedMessage, freeLimitNote, freeRemainingHint, freePerOrderLabel, freeRoleTag, freeLineNote, freeLinesOf, freeEditMin } from "./freeOffer";
+  freeHint, freeAddedMessage, freeLimitNote, freeRemainingHint, freePerOrderLabel, freeRoleTag, freeLineNote, freeLinesOf, freeEditMin, giftPromptCopy } from "./freeOffer";
 export type { FreeOffer, FreeOfferKind, FreeLineOffer, FreeRole, FreeVoice, FreeRoleTag } from "./freeOffer";
 // Basket-value gifts (phase 6): the bar toward the next tier, its celebration, and the tiers before any quote.
 export { BasketBar, BasketTiers, basketTiming } from "./Basket";
-export { readBasketTiers, readBasket, basketProgressFor, basketShare, basketGift, basketMissingText, basketReachedText, basketHeadline,
+export { BasketGiftOffer, BasketGiftList, GiftStack, basketGiftTiming } from "./BasketGift";
+export type { BasketOfferCopy } from "./BasketGift";
+export { readBasketTiers, readBasket, basketProgressFor, basketChoices, withBasketGift, basketChosen, basketShare, basketGift, basketGiftsText,
+  basketMissingText, basketEligibleText, basketReachedText, basketHeadline, basketNudge, basketOfferCopy, basketOfferLine,
   basketCountedText, basketNote, basketTierText, basketGiftImage, basketSpoken, basketEditNote } from "./basket";
-export type { BasketTier, BasketStep, BasketProgress, BasketVoice } from "./basket";
+export type { BasketTier, BasketStep, BasketProgress, BasketVoice, BasketGift, BasketChoice } from "./basket";
 export { OptionPicker, OptionSwatches, pickerTiming } from "./OptionPicker";
 export type { PickerOption } from "./OptionPicker";
 export { PackPair, packPairTiming } from "./PackPair";

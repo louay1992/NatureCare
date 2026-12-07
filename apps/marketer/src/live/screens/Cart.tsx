@@ -33,7 +33,7 @@ import { DiscountTag, FreeLineTag, FreeOfferTag, OfferLineTag, OfferPrice, Offer
   readBasketTiers, readFreeLineOffer, readLineOffer, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
 import { liveOffer, offerQty } from "../storefront/offers";
 import { cartSavings, keepOfferChoice, linePreview, productFree, removeOffer, restoreOffer } from "../storefront/freeOffers";
-import { CartBasketTiers, FreeOfferBlock, QuoteBasket, QuoteFreeLines } from "../storefront/FreeOfferParts";
+import { CartBasketTiers, FreeOfferBlock, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
 import { priceMoved } from "../storefront/outboxModel";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKitHaptics } from "../../design/Feedback";
@@ -61,8 +61,10 @@ function DeleteButton({ label, remove }: { label: string; remove: () => void }) 
   </Pressable>;
 }
 
-export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout }: {
+export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout, onLine }: {
   sales: Sales; catalog: Catalog; hideAmounts: boolean; profits: Record<string, number>; browse: () => void; checkout: () => void;
+  /** A line she changed here (its quantity, its offer): the host asks about a gift it has just reached. */
+  onLine?: (before: Item | undefined, after: Item) => void;
 }) {
   const color = usePalette();
   const corners = useCorners();
@@ -82,8 +84,9 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   // A family's option is its own product, named «العنوان · القيمة» (options.ts).
   const index = productIndex(catalog);
-  // A free-piece offer (phase 5): a bundle at its condition sells at the console price with no profit, and a line sold
-  // without the offer at its regular price (storefront/freeOffers.ts); the free pieces are predicted until the quote.
+  // A free-piece offer (phase 5): the paid pieces of a bundle at its condition, like a line sold without the offer, sell
+  // at the regular price with her profit (owner, 7 December 2026; storefront/freeOffers.ts); the free pieces are predicted
+  // until the quote.
   const lines = sales.cart.map((i) => {
     const p = index.get(i.product_id);
     return { i, p, preview: p ? linePreview(p, i.qty, String(i.profit), i.offer === false) : undefined };
@@ -94,7 +97,13 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const needsReview = lines.some(({ p, preview }) => p && !preview?.line);
   // What the customer saves on the offers, estimated from the catalogue until the server quotes it.
   const saving = cartSavings(sales.cart, catalog);
-  const change = (item: Item) => { setTouched(true); sales.upsert(item); };
+  // Each change by her hand: the host asks about a gift the line has just reached (GiftAsk.tsx).
+  const change = (item: Item) => {
+    const before = sales.cart.find((line) => line.product_id === item.product_id);
+    setTouched(true);
+    sales.upsert(item);
+    onLine?.(before, item);
+  };
   const total = stale || needsReview ? "—" : formatMoney(estimate);
   const longAmount = total.length > 20;
   const stack = compactWidth || longAmount;
@@ -160,9 +169,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
                     backgroundColor: color.surfaceAlt, borderRadius: corners.sm, paddingHorizontal: space.md,
                     alignItems: "center", alignContent: "center", justifyContent: "space-between", gap: space.sm, minHeight: touch, opacity: pressed ? 0.7 : 1 })}>
                   {({ pressed }) => <>
-                  {preview?.free?.bundle
-                    ? <Txt kind="small" tone="soft" style={{ flexShrink: 1 }} testID={`cart-free-profit-${i.product_id}`}>ربحك للقطعة <Txt kind="small" tone="success">{hide(0)}</Txt> · لا ربح على قطع العرض</Txt>
-                    : <Txt kind="small" tone="soft">ربحك للقطعة <Txt kind="small" tone="success">{hide(i.profit)}</Txt></Txt>}
+                  {/* The paid pieces of a bundle are a normal sale with her profit (owner, 7 December 2026). */}
+                  <Txt kind="small" tone="soft" testID={`cart-profit-${i.product_id}`}>ربحك للقطعة <Txt kind="small" tone="success">{hide(i.profit)}</Txt></Txt>
                   <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.xs }}><MotionIcon icon={Pencil} size={16} color={color.brand} pressed={pressed} /><Txt kind="small" tone="brand">تعديل</Txt></View>
                   </>}
                 </Pressable>
@@ -202,8 +210,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
 }
 
 /** A cart line's piece price: on an offer, the offer's price with the regular price struck and the discount. A bundle at
- *  its condition shows the paid piece's console price (`unit`) with its tag; a line sold without the offer, its regular
- *  price. */
+ *  its condition shows the paid piece's regular price with her profit (`unit`) with its tag; a line sold without the
+ *  offer, its regular price. */
 function CartUnit({ product, unit, removed }: { product: Product; unit?: number; removed?: boolean }) {
   const color = usePalette();
   const theme = useUITheme();
@@ -239,8 +247,8 @@ function CartUnit({ product, unit, removed }: { product: Product; unit?: number;
 function QuoteLine({ line }: { line: { product_id?: string; name: string; qty: number; unit_price: number; offer?: unknown } }) {
   const color = usePalette();
   const offer = readLineOffer(line.offer);
-  // A free-piece offer's line (phase 5): the paid pieces of a bundle (console price, no profit) or the product that brings
-  // a gift; the free pieces themselves follow the sold lines (QuoteFreeLines).
+  // A free-piece offer's line (phase 5): the paid pieces of a bundle (a normal sale with her profit, owner 7 December 2026)
+  // or the product that brings a gift; the free pieces themselves follow the sold lines (QuoteFreeLines).
   const free = readFreeLineOffer(line.offer);
   const regular = (offer ?? free)?.regular_unit_price;
   return (
@@ -255,7 +263,7 @@ function QuoteLine({ line }: { line: { product_id?: string; name: string; qty: n
         <OfferPrice size="compact" label="للقطعة" color={color.brand} amount={formatAmount(line.unit_price)}
           regular={regular != null && regular > line.unit_price ? formatAmount(regular) : undefined} />
       </View>}
-      {free?.role === "paid" && <Txt kind="caption" tone="soft">القطع المدفوعة بسعر العرض، بلا ربح لكِ.</Txt>}
+      {free?.role === "paid" && <Txt kind="caption" tone="soft">القطع المدفوعة بيع عادي بربحك، والمجانية بلا ربح.</Txt>}
     </View>
   );
 }
@@ -277,7 +285,7 @@ function ProfitEdit({ item, product, remembered, onSave, close, hidden }: {
     }>
       <Txt kind="heading">{product.name}</Txt>
       <Txt kind="small" tone="soft">تعدّلين ربح هذا البند في سلّتك قبل إرسال الطلب.</Txt>
-      {free?.bundle && <Banner tone="info" message={`عرض «${free.offer.title}» يبيع القطع المدفوعة بسعر العرض بلا ربح لكِ. ربحك هنا يُطبَّق إن قلّت الكمية عن الشرط أو أزلتِ العرض.`} />}
+      {free?.bundle && <Banner tone="info" message={`في عرض «${free.offer.title}» تُباع القطع المدفوعة بسعرها العادي مع ربحك هذا، والقطع المجانية بلا ربح.`} />}
       <ProfitInput product={product} value={value} onChange={setValue} amount={line?.profit} problem={problem}
         remembered={remembered} hideAmounts={hidden} autoFocus />
       <Row label="إجمالي الزبون لهذا البند" value={total == null ? "—" : formatMoney(total)} />
@@ -435,6 +443,10 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const door = choices && !shipping && choice.mode === "door";
   function review() {
     void run(async () => { await sales.review(catalog, sendOptions); setStage("review"); });
+  }
+  /** Picks the basket gift (null removes it) and prices the order again: the gift adds nothing to its totals. */
+  function pickGift(gift: string | null) {
+    void run(async () => { await sales.pickBasketGift(gift, catalog, sendOptions); });
   }
   function next() {
     setFieldError("");
@@ -614,7 +626,6 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 <Txt tone="soft">{c.address}</Txt>
                 {soldLines(sales.balanceQuote.items).map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
                 <QuoteFreeLines lines={sales.balanceQuote.items} arrive tiers={tiers} testID="balance-free-lines" />
-                <QuoteBasket basket={sales.balanceQuote.basket} tiers={tiers} arrive hideAmounts={hideAmounts} testID="balance-basket" />
                 <Row label="قيمة المنتجات (بسعر الكلفة)" value={hide(sales.balanceQuote.items_total)} />
                 <Row label="أجرة التوصيل" value={hide(sales.balanceQuote.delivery_fee)} />
                 {(sales.balanceQuote.offers_applied ?? []).filter((a) => Number(a.discount) > 0).map((a, n) => <Row key={n}
@@ -624,6 +635,10 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 <Row label="رصيدك المتاح" value={hide(sales.balanceQuote.available)} />
                 <Row label="المتبقي بعد الطلب" value={hide(sales.balanceQuote.remaining)} />
                 {sales.balanceQuote.remaining < 0 && <Banner tone="danger" message={balanceShort} />}
+                {/* Basket gifts, just before she confirms (owner, 7 December 2026): what still reaches a gift, or the
+                    suggestion once the basket reaches one. */}
+                <QuoteBasket basket={sales.balanceQuote.basket} tiers={tiers} arrive hideAmounts={hideAmounts} testID="balance-basket" />
+                <QuoteBasketGift basket={sales.balanceQuote.basket} busy={busy} testID="balance-basket-gift" onPick={pickGift} />
               </>
             )
           ) : sales.estimate && !q ? (
@@ -657,7 +672,6 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 {!!sales.offerNotice && <Banner tone="warning" message={sales.offerNotice} />}
                 {soldLines(q.items).map((i, n) => <QuoteLine key={i.product_id ?? n} line={i} />)}
                 <QuoteFreeLines lines={q.items} arrive tiers={tiers} testID="quote-free-lines" />
-                <QuoteBasket basket={q.basket} tiers={tiers} arrive testID="quote-basket" />
                 <Row label="قيمة المنتجات" value={formatMoney(q.items_total)} />
                 <OfferSavings amount={offerSavings(q.items.map((i) => ({ qty: i.qty, unit_price: i.unit_price, offer: readLineOffer(i.offer) })))} testID="quote-savings" />
                 {q.delivery_mode === "door" && q.area_fee != null ? <>
@@ -668,9 +682,14 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 {q.payment_method && <Row label="طريقة الدفع" value={methodLabel(q.payment_method, shipped)} />}
                 <Row label="ربحك المتوقع" value={hide(q.items.reduce((a, i) => a + i.profit * i.qty, 0))} tone="success" />
                 <Row label={totalLabel(q.payment_method, shipped)} value={formatMoney(q.total)} strong tone="brand" />
+                {/* Basket gifts, just before she confirms (owner, 7 December 2026): what still reaches a gift, or the
+                    suggestion once the basket reaches one. */}
+                <QuoteBasket basket={q.basket} tiers={tiers} arrive testID="quote-basket" />
+                <QuoteBasketGift basket={q.basket} busy={busy} onPick={pickGift} />
               </>
             )
           )}
+          {!!sales.giftNotice && !sales.pending && <Banner tone="warning" message={sales.giftNotice} />}
           {duplicate && <Card tone="gold">
             <Txt kind="heading">للزبون طلب سابق اليوم</Txt>
             <Txt>طلب {duplicate.order_no}</Txt>

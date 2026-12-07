@@ -4034,6 +4034,44 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 .offer-basket-scope .icon{width:18px;height:18px;flex:none;margin-top:2px;color:var(--brand)}
 .offer-basket-gift{display:flex;align-items:flex-start;gap:6px;margin:0;font-size:12px;line-height:1.7;color:#5f4614}
 .offer-basket-gift .icon{width:15px;height:15px;flex:none;margin-top:3px;color:#a8853f}
+/* Several gifts on a tier (owner, 7 December 2026): each with its value and cost, the dearest leading the impact. */
+.offer-basket-gifts{display:grid;gap:6px;min-width:0}
+.offer-basket-gifts h4{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin:0;font-size:13px;color:#5f4614}
+.offer-basket-gifts h4 .icon{width:16px;height:16px;color:#a8853f}
+.offer-basket-gifts h4 small{font-weight:400;font-size:11px;color:#66706a}
+.offer-basket-gift-list{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.offer-basket-gift-list li{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;padding:6px 10px;border:1px solid #f0e6cc;border-radius:10px;background:#fdf9ee;font-size:12px;line-height:1.6;color:#4f5d54}
+.offer-basket-gift-list b{min-width:0;color:#3d3218;font-weight:600}
+.offer-basket-gift-list span{flex:none;font-variant-numeric:tabular-nums}
+.offer-basket-gift-list em{font-style:normal}
+:root[data-type=large] :is(.offer-basket-gift-list li){font-size:14px}
+.offer-gift-chosen .offer-chip-x{margin-inline-start:2px}
+/* The basket gift in the order summary (owner, 7 December 2026): what is left to a tier, then the eligible gifts; one is
+   added only when picked, at 0. */
+.quote-basket-next{display:flex;align-items:center;gap:6px;margin:12px 0 0;padding:10px 12px;border:1px solid #f0e6cc;border-radius:10px;background:#fdf9ee;color:#5f4614;font-size:12px}
+.quote-basket-next .icon{width:16px;height:16px;flex:none;color:#a8853f}
+.quote-basket{display:grid;gap:8px;margin:12px 0 0;padding:12px;border:1px solid #e9d9a8;border-radius:12px;background:#fdf9ee}
+.quote-basket h4{display:flex;align-items:flex-start;gap:6px;margin:0;font-size:13px;line-height:1.7;color:#5f4614}
+.quote-basket h4 .icon{width:17px;height:17px;flex:none;margin-top:2px;color:#a8853f}
+.quote-basket .field-help{margin:0}
+.quote-gifts{display:grid;gap:6px}
+.quote-gift{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 12px;border:1px solid #eadfc2;border-radius:10px;background:var(--surface);color:var(--forest);text-align:start;cursor:pointer;transition:transform .16s var(--ease-out),background-color .16s var(--ease-out),border-color .16s var(--ease-out)}
+.quote-gift>.icon{width:18px;height:18px;flex:none;color:#a8853f}
+.quote-gift>span{display:grid;min-width:0}
+.quote-gift b{font-weight:600;overflow-wrap:anywhere}
+.quote-gift small{font-size:11px;color:#66706a}
+.quote-gift:active{transform:scale(.98)}
+.quote-gift:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.quote-gift.on{border-color:var(--gold);background:#fff8e6}
+.quote-gift.on>.icon{color:var(--forest)}
+.quote-basket>.button.text{justify-self:start;min-height:44px}
+.quote-free-tag{display:inline-flex;align-items:center;gap:3px;padding:0 6px;border:1px solid #e3cf95;border-radius:999px;background:#fbf3dc;color:#7a5a1c;font:700 10px/1.7 NCArabic,sans-serif}
+.quote-free-tag .icon{width:11px;height:11px}
+:root[data-type=large] :is(.quote-basket h4,.quote-basket-next){font-size:15px}
+:root[data-type=large] .quote-gift small{font-size:13px}
+@media(hover:hover) and (pointer:fine){.quote-gift:hover{background:#fffaf0}}
+@media(prefers-reduced-motion:reduce){.quote-gift{transition:none}.quote-gift:active{transform:none}}
+:root[data-motion=reduced] .quote-gift{transition:none}
 .offer-basket-ladder{display:grid;gap:8px;min-width:0}
 .offer-basket-ladder h4{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin:0;font-size:13px;color:var(--forest)}
 .offer-basket-ladder h4 .icon{width:16px;height:16px;color:var(--brand)}
@@ -4051,6 +4089,27 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 .obt-meta b{color:#7a5a1c}
 .offer-tag.line.soft{background:#f2f5ee;color:#3f5546;font-weight:600}
 .offer-tag.line.soft .icon{color:var(--brand)}
+.offer-tag.line.removed{background:#f8efdd;color:#7d5a1d;font-weight:600}
+.offer-tag.line.removed .icon{color:#8b6522}
+.oe-line.oe-free{grid-template-columns:1fr auto;align-items:center;border-bottom-style:solid;background:#f7f9f4;border-radius:10px;padding:8px 10px;margin-block:4px;animation:oe-free-in .22s var(--curve) both}
+.oe-free .oe-free-name{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.oe-free .oe-free-name .icon{width:16px;height:16px;color:var(--brand)}
+.oe-free small{display:block;color:#5f6b63}
+@keyframes oe-free-in{from{opacity:0;transform:translateY(4px)}}
+.oe-free .button.text{min-height:44px}
+/* The sheet's sticky head and footer never cover the field or button that has the focus (WCAG 2.4.11). */
+#sheet{scroll-padding-block:96px 104px}
+.oe-free,.oe-free .oe-free-name b,.oe-free .oe-free-name .icon,.oe-free [data-free-tag]{transition:background-color .2s var(--curve),color .2s var(--curve)}
+.oe-free[data-removed="1"]{background:#fbf6ec}
+.oe-free[data-removed="1"] .oe-free-name b{text-decoration:line-through;text-decoration-thickness:1.5px;color:#5f6b63}
+.oe-free[data-removed="1"] .oe-free-name .icon{color:#8b6522}
+.oe-free[data-removed="1"] [data-free-tag]{background:#f8efdd;color:#7d5a1d}
+.oe-free[data-removed="1"] small{color:#7d5a1d}
+/* Every free piece: the gold «هدية» tag and its value 0 beside it (owner, 7 December 2026). */
+.oe-free .oe-free-zero{display:inline;color:#3f5546;font-weight:700;font-variant-numeric:tabular-nums}
+.oe-free[data-removed="1"] small.oe-free-zero{color:#5f6b63;text-decoration:line-through}
+@media(prefers-reduced-motion:reduce){.oe-line.oe-free{animation:none}.oe-free,.oe-free *{transition:none}}
+@media(max-width:760px){.oe-line.oe-free{grid-template-columns:1fr auto}}
 :root[data-type=large] :is(.offer-basket-gift,.obt-gift){font-size:14px}
 :root[data-type=large] :is(.obt-meta,.offer-basket-ladder h4 small){font-size:13px}
 @media(prefers-reduced-motion:reduce){.obt{animation:none!important}}

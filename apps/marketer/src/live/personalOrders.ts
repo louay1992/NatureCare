@@ -1,4 +1,5 @@
 import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
+import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
 import { rpc, ServerError } from "./api";
 import { personalMissing, personalUnavailable } from "./personalAccess";
 import type { Offer } from "./balance";
@@ -72,6 +73,8 @@ export type PersonalPacket = {
   p_area: string;
   p_customer: { name: string; phone: string; address: string; note: string };
   p_items: PersonalItem[];
+  /** The basket gift she picked (20261207130000): sent inside p_items as {"basket_gift": product}. */
+  basket_gift?: string;
 };
 export type PersonalOrder = {
   id: string;
@@ -103,14 +106,14 @@ export const personalOrders = {
       "personal_order_context",
       team ? { p_team: team } : {},
     ),
-  quote: (team: string, area: string, items: PersonalItem[]) =>
+  quote: (team: string, area: string, items: PersonalItem[], gift?: string | null) =>
     call<PersonalQuote>("personal_order_quote", {
       p_team: team,
       p_area: area,
-      p_items: items,
+      p_items: withBasketGift(items, gift),
     }),
-  submit: (packet: PersonalPacket) =>
-    call<string>("personal_order_submit", packet),
+  submit: ({ basket_gift: gift, ...packet }: PersonalPacket) =>
+    call<string>("personal_order_submit", { ...packet, p_items: withBasketGift(packet.p_items, gift) }),
   list: () => call<PersonalOrder[]>("personal_order_list"),
   cancel: (order: string) =>
     call<void>("personal_order_cancel", { p_order: order }),

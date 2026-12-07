@@ -1,20 +1,27 @@
 // The storefront's free-piece offer pieces (phase 5), built on the kit's FreeLine, FreeHint and FreeLineTag:
-// - FreeOfferBlock: under a cart line or the product page's quantity: the predicted free line («مجاناً») with the
+// - FreeOfferBlock: under a cart line or the product page's quantity: the predicted free line («هدية», 0) with the
 //   message that it was added, the hint below the condition, the offer's limit, and «إزالة العرض» / «إعادة العرض».
 // - freeNotes: the product page's lines under the offer's terms (her profit, the points).
 // - QuoteFreeLines: the free lines the server added to a quote or an order, each with its message (a basket gift with
 //   its picture from the catalogue's tiers).
 // - QuoteBasket (phase 6): the kit's BasketBar on a quote's `basket`, in the server's console-price amounts.
+// - QuoteBasketGift (owner, 7 December 2026): the kit's BasketGiftOffer once the basket reaches a tier («قيمة السلة مؤهلة
+//   للحصول على هدية مجانية مميزة», «أضيفي هدية»), and the sheet with the eligible gifts (BasketGiftList). The gift is
+//   only a suggestion: nothing joins the order without her pick, and removing it changes no price.
 // - CartBasketTiers (phase 6): the catalogue's gift tiers in the cart, before any quote.
 // Motion: the kit's FreeLine arrival (rise, disc pop, gold wash) when the free pieces appear after her own change; the
 // hint and the removed state come and go with a short fade (Reanimated, reduced motion respected). The toggle's
 // haptic is a «selection»; the arrival's a «success».
-import React from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { Gift, RotateCcw, X } from "lucide-react-native";
-import { BasketBar, BasketTiers, FreeHint, FreeLine, basketGiftImage, freeLinesOf, readBasket, type BasketTier } from "@naturecare/ui";
+import {
+  BasketBar, BasketGiftList, BasketGiftOffer, BasketTiers, FreeHint, FreeLine, basketChosen, basketGiftImage, basketOfferCopy, freeLineNote, freeLinesOf, readBasket,
+  type BasketChoice, type BasketStep, type BasketTier,
+} from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
+import { Sheet, useSheetClose } from "./controls";
 import { space } from "../../design/tokens";
 import { useKitHaptics } from "../../design/Feedback";
 import { formatMoney } from "../../design/format";
@@ -41,7 +48,7 @@ export function FreeOfferBlock({ free, arrive = false, toggle, testID }: {
     <View style={{ gap: space.sm }} testID={id}>
       {free.line && <Animated.View {...fade}>
         <FreeLine name={free.line.name} qty={free.line.qty} message={free.message} arriveOnMount={arrive} icon={giftIcon(17)} onHaptic={haptic}
-          note={free.offer.kind === "gift" ? `هدية بعرض «${free.offer.title}»` : `بعرض «${free.offer.title}»`} testID={`${id}-line`} />
+          note={freeLineNote(free.offer)} testID={`${id}-line`} />
       </Animated.View>}
       {!!free.hint && <Animated.View {...fade}><FreeHint text={free.hint} icon={giftIcon(16)} testID={`${id}-hint`} /></Animated.View>}
       {!!free.limit && <Txt kind="caption" tone="warning" testID={`${id}-limit`}>{free.limit}</Txt>}
@@ -57,13 +64,12 @@ export function FreeOfferBlock({ free, arrive = false, toggle, testID }: {
   );
 }
 
-/** The product page's notes under the terms: her profit on the offer's pieces, the discount below the condition, the points. */
-export function freeNotes(offer: FreeOffer, hideAmounts: boolean, discount: boolean) {
+/** The product page's notes under the terms: the paid pieces are a normal sale (owner, 7 December 2026), only the free
+ *  piece earns nothing, and the discount below the condition. */
+export function freeNotes(offer: FreeOffer, discount: boolean) {
   const notes = offer.kind === "bundle"
-    ? [hideAmounts || offer.unit_price == null ? "عند بلوغ الشرط تُباع القطعة المدفوعة بسعر العرض بلا ربح لكِ."
-      : `عند بلوغ الشرط تُباع القطعة المدفوعة بسعر العرض ${formatMoney(offer.unit_price)} بلا ربح لكِ.`,
-      "لا ربح على القطع المجانية، ولا نقاط على منتجات العروض."]
-    : ["ربحك على هذا المنتج كالمعتاد، والهدية مجانية بلا ربح.", "لا نقاط على منتجات العروض."];
+    ? ["القطع المدفوعة تُباع بسعرها العادي مع ربحك ونقاطها.", "القطع المجانية بلا ربح ولا نقاط."]
+    : ["ربحك ونقاطك على هذا المنتج كالمعتاد.", "الهدية مجانية بلا ربح ولا نقاط."];
   if (discount && offer.kind === "bundle") notes.push("تحت شرط العرض يبقى الخصم على سعر القطعة.");
   return notes;
 }
@@ -100,10 +106,52 @@ export function QuoteBasket({ basket, tiers = [], arrive = false, hideAmounts = 
   const haptic = useKitHaptics();
   const progress = readBasket(basket);
   if (!progress) return null;
+  // A tier with several gifts shows the gift icon: its picture would name one gift of her choice.
+  const picture = (step: BasketStep | null) => {
+    const tier = step ? tiers.find((t) => t.id === step.id) : undefined;
+    return tier && tier.gifts.length > 1 ? null : basketGiftImage(tiers, step);
+  };
   return (
     <BasketBar progress={progress} money={hideAmounts ? () => "••••" : formatMoney} voice="her" arriveOnMount={arrive} onHaptic={haptic} icon={giftIcon(20)}
-      image={basketGiftImage(tiers, progress.next ?? progress.reached)} reachedImage={basketGiftImage(tiers, progress.reached)} testID={testID ?? "quote-basket"}
+      image={picture(progress.next ?? progress.reached)} reachedImage={picture(progress.reached)} testID={testID ?? "quote-basket"}
       note={progress.reached ? "منتجات العروض لا تُحسب في الحد. الهدية سطر مجاني مع الطلب، بلا ربح ولا نقاط." : undefined} />
+  );
+}
+
+// The sheet's list: a pick closes the sheet with its own motion, and the order is priced once it has closed.
+function GiftPicker({ gifts, chosen, onPick }: { gifts: readonly BasketChoice[]; chosen: string | null; onPick: (id: string) => void }) {
+  const close = useSheetClose();
+  const copy = useMemo(() => basketOfferCopy("her"), []);
+  return <BasketGiftList gifts={gifts} chosen={chosen} copy={copy} zero={formatMoney(0)} money={formatMoney} icon={giftIcon(22)} testID="basket-gift-list"
+    onPick={(id) => { onPick(id); close(); }} />;
+}
+
+/** Once the basket reaches a tier: the suggestion and, on «أضيفي هدية», the eligible gifts. `onPick` prices the order with
+ *  the gift (null removes it). */
+export function QuoteBasketGift({ basket, busy = false, onPick, testID = "basket-gift-offer" }: {
+  basket: unknown; busy?: boolean; onPick: (gift: string | null) => void; testID?: string;
+}) {
+  const haptic = useKitHaptics();
+  const progress = readBasket(basket);
+  const [open, setOpen] = useState(false);
+  const picked = useRef<string | null>(null);
+  const copy = useMemo(() => basketOfferCopy("her"), []);
+  if (!progress || (!progress.gifts.length && !progress.chosen)) return null;
+  return (
+    <>
+      <BasketGiftOffer gifts={progress.gifts} chosen={basketChosen(progress)} copy={copy} zero={formatMoney(0)} icon={giftIcon(18)} busy={busy} arriveOnMount
+        onAdd={() => { haptic("selection"); picked.current = null; setOpen(true); }} onRemove={() => { haptic("selection"); onPick(null); }} testID={testID} />
+      {open && (
+        <Sheet title={copy.pickerTitle} onClose={() => {
+          setOpen(false);
+          const id = picked.current;
+          picked.current = null;
+          if (id && id !== progress.chosen) onPick(id);
+        }}>
+          <GiftPicker gifts={progress.gifts} chosen={progress.chosen} onPick={(id) => { haptic("selection"); picked.current = id; }} />
+        </Sheet>
+      )}
+    </>
   );
 }
 
@@ -113,7 +161,7 @@ export function CartBasketTiers({ tiers, hideAmounts = false }: { tiers: readonl
   return (
     <Animated.View {...fade}>
       <BasketTiers tiers={tiers} money={hideAmounts ? () => "••••" : formatMoney} icon={giftIcon(17)} testID="cart-basket-tiers"
-        note="يظهر تقدّمك نحو الهدية في مراجعة الطلب بعد اختيار المنطقة." />
+        note="يظهر تقدّمك نحو الهدية في مراجعة الطلب بعد اختيار المنطقة، وفيها تختارين الهدية." />
     </Animated.View>
   );
 }

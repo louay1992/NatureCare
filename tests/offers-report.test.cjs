@@ -37,7 +37,7 @@ test('the report counts what each offer gave: the discount, and the free pieces 
   const o1=await c.place('Mira',id(501),[{product_id:OIL,qty:2,profit:0}]);
   const o2=await c.place('Mira',id(502),[{product_id:ROSE,qty:2,profit:0}]);
   const o3=await c.place('Mira',id(503),[{product_id:MUSK,qty:2,profit:0}]);
-  const o4=await c.place('Mira',id(504),[{product_id:CEDAR,qty:2,profit:0}]);
+  const o4=await c.place('Mira',id(504),[{product_id:CEDAR,qty:2,profit:0},{basket_gift:OIL}]);
   // An order without an offer, a returned one and a cancelled one never reach the report.
   await c.place('Mira',id(505),[{product_id:CEDAR,qty:1,profit:0}]);
   const gone=await c.place('Mira',id(506),[{product_id:ROSE,qty:3,profit:0}]);

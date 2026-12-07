@@ -718,7 +718,7 @@ function revealOffer(id){
  setTimeout(()=>{const row=[...document.querySelectorAll(`#page [data-offer-row="${CSS.escape(id)}"]`)].find(el=>el.getClientRects().length);row?.scrollIntoView({block:'nearest',behavior:calm()?'instant':'smooth'});},60);
 }
 // What a live offer now does, by kind (a basket tier adds its gift to each order that reaches it).
-const OFFER_EFFECT={bundle:'تُضاف القطع المجانية تلقائياً',gift:'تُضاف القطع المجانية تلقائياً',basket:'تُضاف الهدية لكل طلب يبلغ الحد'};
+const OFFER_EFFECT={bundle:'تُضاف القطع المجانية تلقائياً',gift:'تُضاف القطع المجانية تلقائياً',basket:'تُقترح الهدية على كل طلب يبلغ الحد'};
 const OFFER_SAVED={active:(t,kind)=>`حُفظ العرض «${t}» وهو فعّال الآن؛ ${OFFER_EFFECT[kind]||'يظهر السعر المشطوب'} في كل طرق البيع.`,scheduled:t=>`حُفظ العرض «${t}» مجدولاً؛ يبدأ في موعده.`,
  draft:t=>`حُفظ العرض «${t}» مسودة؛ لا يراه أحد حتى تفعّله.`,ended:t=>`حُفظ العرض «${t}»؛ موعده مضى فلن يظهر لأحد.`};
 async function saveOffer(form){
@@ -1230,9 +1230,17 @@ async function quoteOrder(){
   const snapshot=generation,modalSnapshot=modalGeneration;busy=true;orderError('');
   try{
     if(!await verifyAccess()||snapshot!==generation)return;
-    const quote=await backend.quoteAdminOrder(payload);
+    let quote=await backend.quoteAdminOrder(payload);
     if(snapshot!==generation||modalSnapshot!==modalGeneration||!orderDraft)return;
-    orderDraft={...orderDraft,quote,quoted:JSON.stringify(payload)};
+    // A basket gift the order no longer reaches is dropped: price it again without the pick, and say so.
+    if(quote?.basket?.dropped&&orderDraft.gift){
+      orderDraft={...orderDraft,gift:''};
+      const plain=draftPayload(orderDraft,state.data);
+      quote=await backend.quoteAdminOrder(plain);
+      if(snapshot!==generation||modalSnapshot!==modalGeneration||!orderDraft)return;
+      quote={...quote,basket:quote?.basket?{...quote.basket,dropped:true}:quote?.basket};
+      orderDraft={...orderDraft,quote,quoted:JSON.stringify(plain)};
+    }else orderDraft={...orderDraft,quote,quoted:JSON.stringify(payload)};
     $('order-quote').innerHTML=quoteView(quote,state.data,orderDraft.area);
     orderForm().querySelector('[type="submit"]').disabled=false;
   }catch(e){if(snapshot===generation&&modalSnapshot===modalGeneration)orderError(e.message||'تعذر احتساب الملخص.');}
@@ -1498,10 +1506,12 @@ async function saveEditor(form){
      active:form.elements.active.checked,starts_at:iso(data.starts_at),ends_at:iso(data.ends_at),cover_url:coverUrl||null,product_ids:[...form.querySelectorAll('#col-items .col-item')].map(li=>li.dataset.product)}});
    }
    else if(activeEditor.kind==='order-edit'){
-    const lines=[...form.querySelectorAll('.oe-line')].map(r=>({product_id:r.querySelector('[name=oe_product]').value,qty:Number(r.querySelector('[name=oe_qty]').value),unit_price:r.querySelector('[name=oe_price]')?.value?Number(r.querySelector('[name=oe_price]').value):null}));
-    if(!lines.length)throw Error('أبقِ منتجاً واحداً على الأقل.');
+    // A free piece's row goes back with its line id (it stays, and follows its paid pieces); a removed one leaves alone.
+    const lines=[...form.querySelectorAll('.oe-line:not([data-removed="1"])')].map(r=>({...(r.dataset.free==='1'?{item_id:r.dataset.item}:{}),product_id:r.querySelector('[name=oe_product]').value,qty:Number(r.querySelector('[name=oe_qty]').value),unit_price:r.querySelector('[name=oe_price]')?.value?Number(r.querySelector('[name=oe_price]').value):null}));
+    const sold=lines.filter(l=>!l.item_id);
+    if(!sold.length)throw Error('أبقِ منتجاً واحداً على الأقل.');
     if(lines.some(l=>!l.product_id))throw Error('اختر المنتج في كل بند.');
-    if(new Set(lines.map(l=>l.product_id)).size!==lines.length)throw Error('المنتج مكرر؛ اجمع كمياته في بند واحد.');
+    if(new Set(sold.map(l=>l.product_id)).size!==sold.length)throw Error('المنتج مكرر؛ اجمع كمياته في بند واحد.');
     if(lines.some(l=>!Number.isInteger(l.qty)||l.qty<1||l.qty>1000))throw Error('الكمية عدد صحيح بين 1 و1000.');
     const before=state.data.orderEdit||{};
     const items=lines.map(l=>l.unit_price==null?{product_id:l.product_id,qty:l.qty}:l);
@@ -2159,6 +2169,18 @@ document.addEventListener('click',async e=>{
   box.checked=false;box.dispatchEvent(new Event('input',{bubbles:true}));
   (nextId&&form.querySelector(`[data-chip="${CSS.escape(nextId)}"] button`)||form.querySelector('[data-offer-pick-search]'))?.focus({preventScroll:true});return;
  }
+ if(a==='order-gift'){
+  // The basket gift picked from the summary (or removed): the server prices the order again with it.
+  if(busy||!orderDraft)return;
+  orderSync();if(orderDraft.gift===v)return;
+  orderInvalidate();orderDraft={...orderDraft,gift:v};dirty=true;await quoteOrder();
+  sheet.querySelector(v?`[data-action="order-gift"][data-value="${CSS.escape(v)}"]`:'#order-quote [data-action="order-gift"]')?.focus({preventScroll:true});return;
+ }
+ if(a==='offer-gift-remove'){
+  const form=b.closest('#offer-form'),box=form?.querySelector(`[name=gift_product_id][value="${CSS.escape(v)}"]`);if(!box||!canEdit())return;
+  box.checked=false;box.dispatchEvent(new Event('input',{bubbles:true}));
+  (form.querySelector('[data-gift-chosen] .offer-chip-x')||form.querySelector('[data-offer-gift-search]'))?.focus({preventScroll:true});return;
+ }
  if(a==='cat-status'){state.catalogue.filters.status=v;paintCatalogue();}
  if(a==='cat-view'){state.catalogue.view=v;paintCatalogue();}
  if(a==='cat-filters-reset'){state.catalogue.filters={...state.catalogue.filters,category:'',collection:'',issue:'',tag:'',rank:''};paintCatalogue();}
@@ -2184,6 +2206,12 @@ document.addEventListener('click',async e=>{
  if(a==='orders-import-run')await runImport();
  if(a==='oe-line-add'){dirty=true;$('oe-lines').insertAdjacentHTML('beforeend',orderEditLine(state.data,null));$('oe-lines').lastElementChild.querySelector('select')?.focus();}
  if(a==='oe-line-remove'){dirty=true;b.closest('.oe-line')?.remove();}
+ // «إزالة الهدية» marks the free piece to leave, as in the captain app; the same button brings it back before saving.
+ if(a==='oe-free-toggle'){dirty=true;const row=b.closest('.oe-free'),off=row.dataset.removed!=='1',note=row.querySelector('[data-free-note]');
+  if(off)row.dataset.removed='1';else delete row.dataset.removed;
+  row.querySelector('[data-free-tag]').textContent=off?'تُزال':'هدية';
+  note.textContent=off?'تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.':note.dataset.keep;
+  b.innerHTML=icon(off?'gift':'x')+`<span>${off?'إعادة الهدية':'إزالة الهدية'}</span>`;}
  if(a==='team-details')await showTeam(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details')await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.route==='pickups'?{status:'pending'}:x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
