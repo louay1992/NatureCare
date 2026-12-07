@@ -33,6 +33,7 @@ import { alertMode, alertsReducer, initialAlerts, initialRefresh, refreshReducer
 import { themeNames } from "../../design/palettes";
 import { deliveredCustomers } from "../storefront/orderHistory";
 import { SIMULATED_PUSH_STATUS } from "../storefront/NotificationBell";
+const rowClamp = Platform.OS === "web" ? undefined : 2;
 
 type RowBrand = AccountIconOptions extends infer P ? P extends unknown ? Omit<P, "entrance" | "pre" | "seen"> : never : never;
 
@@ -61,8 +62,10 @@ function SettingsRow({ icon: Icon, brand, item, quietBusy = false, title, label,
             halo={danger ? color.dangerSoft : color.brandSoft} pressed={pressed} />
         : <Icon size={19} color={tint} />}</View>
       <View style={styles.rowText}>
-        <Txt style={danger ? [styles.bold, { color: color.danger }] : styles.bold} numberOfLines={2}>{title}</Txt>
-        {!!detail && <Txt kind="caption" tone="soft" numberOfLines={2}>{detail}</Txt>}
+        {/* Safari's engine misplaces the line-clamp ellipsis in Arabic that carries a Latin run («iPhone», «NatureCare»):
+            on the web these short sentences wrap whole instead. */}
+        <Txt style={danger ? [styles.bold, { color: color.danger }] : styles.bold} numberOfLines={rowClamp}>{title}</Txt>
+        {!!detail && <Txt kind="caption" tone="soft" numberOfLines={rowClamp}>{detail}</Txt>}
       </View>
       {!!value && <Txt kind="small" tone="brand" style={styles.bold} numberOfLines={1}>{value}</Txt>}
       {busy && !(animated && quietBusy) ? <ActivityIndicator color={color.brand} /> : trailing ?? (onPress && (brand

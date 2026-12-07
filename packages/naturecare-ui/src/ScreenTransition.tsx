@@ -19,10 +19,12 @@ import { useReduceMotion } from "./theme";
 export type TransitionKind = "forward" | "back" | "fade" | "expand" | "rise" | "pop";
 
 const web = Platform.OS === "web";
+// A fade in the browser starts from 0.3, not 0: the screen it replaces disappears at once (display: none), and from 0
+// its first frames were an empty ivory page for 40-80 ms, a flicker instead of a crossfade.
 const from: Record<TransitionKind, ViewStyle> = {
   forward: { opacity: 0, transform: [{ translateX: -28 }] },
   back: { opacity: 0, transform: [{ translateX: 28 }] },
-  fade: { opacity: 0 },
+  fade: { opacity: 0.3 },
   expand: { opacity: 0, transform: [{ scale: 0.94 }] },
   rise: { opacity: 0, transform: [{ translateY: 32 }] },
   pop: { opacity: 0, transform: [{ scale: 0.8 }] },

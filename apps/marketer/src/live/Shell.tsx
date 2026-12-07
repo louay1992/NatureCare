@@ -1,4 +1,5 @@
 import { diagnosticContext } from "../diagnostics";
+import { OrderMissing } from "./screens/OrderMissing";
 import type { CheckoutOptions } from "./storefront/checkoutOptions";
 import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen, CatalogScreen, CategoriesScreen, OrderDetail, OrdersScreen, ProductScreen, QuickProduct } from "../workspace/surfaces";
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
@@ -108,7 +109,7 @@ if (Platform.OS === "web") { installBackHandlerBridge(BackHandler); provideLayer
 type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
-type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
+type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: { keepSnapshot?: boolean }) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
   /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الملف والأمان» after Google came back from linking. */
   landing?: "settings" };
 
@@ -137,6 +138,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const color = usePalette();
   const styles = useStyles();
   const { width: viewportWidth, height: viewportHeight, fontScale } = useWindowDimensions();
+  // The smallest phones (320 px) and a zoomed page (Safari's aA, Android's text size narrow the web's viewport).
+  const narrowHeader = viewportWidth < 360;
+  const tinyHeader = viewportWidth < 300;
   const sales = useSales(owner);
   // Web: the screen named in the address (a reload, an iOS tab the browser discarded, a shared window). The money screens
   // are not restored while the wallet lock is on, so a reload never skips the device check (web/routes.ts).
@@ -275,6 +279,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     setPlusFlightState(plan);
   }, []);
   const motionReduced = useReducedMotionSetting();
+  // Web: the header's title crossfades with the screen it names, instead of swapping to the next screen's name while the
+  // leaving screen is still drawn.
+  const headerEnter = Platform.OS === "web" && !motionReduced ? FadeIn.duration(180).easing(EASE_OUT) : undefined;
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
   const overview = useOverview(updatedAt);
   const shippingOrders = useShippingOrders(updatedAt);
@@ -577,7 +584,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }
   const savePrefs = (next: Prefs) => { setPrefs(next); void persistPreferences(next).catch(() => {}); };
   const refresh = useCallback(async () => {
-    try { await reload(); setStale(false); setUpdatedAt(Date.now()); } catch { setStale(true); throw new Error("تعذّر التحديث. تحققي من الاتصال."); }
+    // The screen she is on stays through a failed refresh (a server error included): the stale banner and the message
+    // say it failed. Only an answer that ends the account's access (App.reload's definitive errors) leaves the app.
+    try { await reload({ keepSnapshot: true }); setStale(false); setUpdatedAt(Date.now()); } catch { setStale(true); throw new Error("تعذّر التحديث. تحققي من الاتصال."); }
   }, [reload]);
   // Offline: the copy saved on the phone is shown, the connection is checked every 15 seconds, and orders kept on
   // the phone are sent as soon as the server answers again.
@@ -598,7 +607,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   useEffect(() => {
     if (!offline) return;
     const timer = setInterval(() => { if (AppState.currentState === "active") void check(); }, 15000);
-    return () => clearInterval(timer);
+    // The browser says when the connection is back: check at once instead of waiting for the next 15 s tick.
+    const web = Platform.OS === "web" && typeof window !== "undefined" ? window : undefined;
+    const online = () => void check();
+    web?.addEventListener("online", online);
+    return () => { clearInterval(timer); web?.removeEventListener("online", online); };
   }, [offline, check]);
   const wasOffline = useRef(offline);
   useEffect(() => {
@@ -696,9 +709,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   useWebBack(Platform.OS === "web" && (!!plusFlight || layers.length > 0 || tab !== "home"), handleBack);
   // Web: the address names the screen on screen, so a reload or a discarded iOS tab comes back to it; signing out clears
   // it. (Declared after the push-link listener above, which reads a link's parameters before they are written over.)
+  // A sent (or saved) order's confirmation is written as «طلباتي»: a reload, or Safari restoring a tab it discarded, opens
+  // the orders with the new one at the top, never the emptied cart under the confirmation.
+  const confirming = !!confirmationId || !!queuedId;
   useEffect(() => {
-    if (Platform.OS === "web" && typeof location !== "undefined") webBack()?.setUrl(routeHref(location.href, { tab, productsView, layers }));
-  }, [tab, productsView, layers]);
+    if (Platform.OS !== "web" || typeof location === "undefined") return;
+    webBack()?.setUrl(routeHref(location.href, confirming ? { tab: "orders", productsView: "home", layers: [] } : { tab, productsView, layers }));
+  }, [tab, productsView, layers, confirming]);
   useEffect(() => () => {
     if (Platform.OS === "web" && typeof location !== "undefined") webBack()?.setUrl(routeHref(location.href, { tab: "home", productsView: "home", layers: [] }));
   }, []);
@@ -742,7 +759,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     if (!sales.pending) return;
     const retry = () => {
       if (AppState.currentState === "active" || AppState.currentState == null) {
-        void reload().then(() => confirmPending()).catch(() => {});
+        void reload({ keepSnapshot: true }).then(() => confirmPending()).catch(() => {});
       }
     };
     const timer = setInterval(retry, 12000);
@@ -995,27 +1012,29 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         cart={<View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           onPress={() => push({ k: "cart" })} /></View>} /></View>}
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
-      {!homeShown && <View testID="shell-header" style={[styles.header, web && styles.column, top?.k === "invest" && { display: "none" }]}
+      {!homeShown && <View testID="shell-header" style={[styles.header, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, top?.k === "invest" && { display: "none" }]}
         onLayout={(e) => { const header = Math.round(e.nativeEvent.layout.height); if (!top && header > 0) setTopBars((b) => (b.header === header ? b : { ...b, header })); }}>
         <View style={styles.headerTitle}>
           {(top || productsSub) && <IconButton icon={ChevronRight} label="رجوع" onPress={top ? pop : () => setProductsView("home")} />}
           {!top && tab === "home" ? (
-            <>
-              <LiveBrandMark size={46} />
-              <View style={styles.flex}>
-                <Txt kind="heading" accessibilityRole="header" maxFontSizeMultiplier={1.2} style={[styles.brandName, viewportWidth < 380 && { fontSize: 17 }]} numberOfLines={1}>NatureCare</Txt>
-                <Txt kind="caption" tone="soft">المسوّقة</Txt>
+            <Animated.View entering={headerEnter} style={styles.headerTitle}>
+              <LiveBrandMark size={narrowHeader ? 40 : 46} />
+              {/* The wordmark never shows cut: below 300 px (a zoomed page) the mark and the caption carry the name. */}
+              <View style={[styles.flex, { minWidth: 0 }]} accessible={tinyHeader} accessibilityRole={tinyHeader ? "header" : undefined} accessibilityLabel={tinyHeader ? "NatureCare، المسوّقة" : undefined}>
+                {!tinyHeader && <Txt kind="heading" accessibilityRole="header" maxFontSizeMultiplier={1.2} style={[styles.brandName, viewportWidth < 380 && { fontSize: 17 }]} numberOfLines={1}>NatureCare</Txt>}
+                <Txt kind="caption" tone="soft" numberOfLines={1} maxFontSizeMultiplier={1.2} style={styles.noLetterWrap}>المسوّقة</Txt>
               </View>
-            </>
+            </Animated.View>
           ) : top?.k === "programme" ? (
             // NatureCare Plus: its mark (Plus above the original logo) is the screen's title.
             <View style={styles.flex}><PlusMark compact={viewportWidth < 380} veiled={plusFlying} onPlaced={placePlusMark} /></View>
-          ) : <Txt kind="title" numberOfLines={top?.k === "ads" ? undefined : 1} style={styles.flex} accessibilityRole="header">
+          ) : <Animated.View key={title} entering={headerEnter} style={styles.flex}><Txt kind="title" numberOfLines={top?.k === "ads" ? undefined : 2} style={[styles.flex, styles.screenTitle]} accessibilityRole="header" testID="shell-title">
             {top?.k === "product" ? "تفاصيل المنتج" : title}
-          </Txt>}
+          </Txt></Animated.View>}
         </View>
         {/* The settings entry includes the separate home-card customisation screen. */}
-        {!top && tab === "home" && <IconButton icon={Settings} label="الإعدادات" onPress={() => go("account")}
+        {/* Below 360 px «حسابي» in the tab bar is the settings entry: the wordmark keeps the room. */}
+        {!top && tab === "home" && !narrowHeader && <IconButton icon={Settings} label="الإعدادات" onPress={() => go("account")}
           brand={{ name: "settings", size: 22, color: color.brand, visit: homeKey, delay: headerDelay("gear"), saves: true, recall: true }} />}
         {!top && tab === "home" && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0} visit={homeKey} delay={headerDelay("bell")} expanded={notificationVisible}
           open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />}
@@ -1023,7 +1042,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           accessibilityLabel={`السلة، ${cartCount} قطعة`} style={[styles.cartState, { backgroundColor: color.brandSoft }]}>
           <CartStateMark icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length} visit={cartVisit ? `cart:${cartVisit}` : undefined} /><Txt kind="small" tone="brand">{cartCount}</Txt>
         </View>}
-        {top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={!top && tab === "home"} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
+        {top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={(!top && tab === "home") || viewportWidth < 380} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           visit={!top && tab === "home" ? homeKey : undefined} delay={headerDelay("bag")} onPress={() => push({ k: "cart" })} /></View>}
       </View>}
       <WebColumn>
@@ -1031,9 +1050,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       {offline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} checking={checking} retry={() => void check()}
         openQueue={tab === "orders" && !top ? undefined : () => go("orders")} />}
       {!offline && queueCounts.attention > 0 && !(tab === "orders" && !top) && <View style={{ paddingHorizontal: space.md }}>
-        <Banner tone="warning" message={queueCounts.attention === 1 ? "طلب محفوظ على الهاتف يحتاج مراجعتك قبل إرساله." : `${queueCounts.attention} طلبات محفوظة تحتاج مراجعتك قبل إرسالها.`}
+        <Banner tone="warning" message={queueCounts.attention === 1 ? `طلب محفوظ على ${Platform.OS === "web" ? "هذا الجهاز" : "الهاتف"} يحتاج مراجعتك قبل إرساله.` : `${queueCounts.attention} طلبات محفوظة تحتاج مراجعتك قبل إرسالها.`}
           action={{ title: "عرض", onPress: () => go("orders") }} /></View>}
-      {sales.pending && top?.k !== "checkout" && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لديكِ طلب لم يصلنا تأكيد استلامه. تحققي منه قبل إنشاء طلب جديد." action={{ title: "تحقق الآن", onPress: openCheckout }} /></View>}
+      {sales.pending && !sales.sending && top?.k !== "checkout" && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لديكِ طلب لم يصلنا تأكيد استلامه. تحققي منه قبل إنشاء طلب جديد." action={{ title: "تحقق الآن", onPress: openCheckout }} /></View>}
       {!!sales.storageError && <View style={{ paddingHorizontal: space.md }}><Banner tone="danger" message={sales.storageError} /></View>}
       </WebColumn>
       <View ref={contentView} style={{ flex: 1 }} onLayout={(e) => { contentView.current?.measureInWindow((x, y, width, height) => { const span = columnSpan(width, Platform.OS); contentBox.current = { x: x + span.left, y, width: span.right - span.left, height }; }); const { width, height, y } = e.nativeEvent.layout; setContentArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
@@ -1084,7 +1103,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           {!top && tab === "account" && <UpdateNotice settings />}
           {!top && tab === "account" && <InstallEntry settings />}
           <AccountScreen owner={owner} active={tab === "account" && !top} openGoals={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
-            onRefresh={() => (locked.current ? null : run(refresh))} onLogout={() => { setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); }} busy={busy} version={version}
+            onRefresh={() => (locked.current ? null : run(refresh).then((ok) => {
+              // Her screen stays (the stale banner says what is shown); the toast says the refresh itself failed.
+              if (!ok) toast.show({ title: "تعذّر التحديث", message: "ما ترينه آخر نسخة وصلت. أعيدي المحاولة بعد قليل.", meaning: "problem" });
+              return ok;
+            }))} onLogout={() => { setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); }} busy={busy} version={version}
             secured={protection.locks.app || protection.locks.wallet || protection.locks.payout} appliedTheme={appearance.theme} leaving={leaving}
             openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
             openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
@@ -1147,7 +1170,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               }} />}
             {top.k === "order" && (order ? <OrderDetail order={order} shipping={shippingOrders.get(order.id)} offline={offline}
               manage={<OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={refresh} />}
-              actionCards={<>{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : <View style={{ padding: space.md, gap: space.md }}><Banner tone="info" message="جارٍ تحميل الطلب… إن لم يظهر حدّثي القائمة." /><Button title="تحديث" loading={busy} onPress={() => void run(refresh)} /></View>)}
+              actionCards={<>{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : <OrderMissing key={top.id} refresh={refresh} back={() => go("orders")} />)}
           </Animated.View>
         )}
         {emptyCartHint && !top && tab === "products" && (
@@ -1323,6 +1346,23 @@ const SHRINK_BACK = new Keyframe({
   0: { opacity: 1, transform: [{ scale: 1 }] },
   100: { opacity: 0, transform: [{ scale: 0.94 }], easing: EXIT_EASE },
 });
+// «تلاشي» on the web: a fade that leans 12 px toward the move (half of «انزلاق»'s travel), so a screen still says where
+// it comes from and where it goes in right-to-left: forward enters from the left and pushes the old one to the right,
+// Back the other way. The entrance waits for most of the exit, so two screens never show at half opacity together.
+const leanIn = (from: number) => new Keyframe({
+  0: { opacity: 0, transform: [{ translateX: from }] },
+  100: { opacity: 1, transform: [{ translateX: 0 }], easing: EASE_OUT },
+});
+const leanOut = (to: number) => new Keyframe({
+  0: { opacity: 1, transform: [{ translateX: 0 }] },
+  100: { opacity: 0, transform: [{ translateX: to }], easing: EXIT_EASE },
+});
+const LEAN_IN_FORWARD = leanIn(-12);
+const LEAN_IN_BACK = leanIn(12);
+const LEAN_OUT_FORWARD = leanOut(12);
+const LEAN_OUT_BACK = leanOut(-12);
+/** How long the entering screen waits for the leaving one (exit 110 ms): it passes 40 % opacity only once the old is gone. */
+const LEAN_WAIT = 60;
 
 /** A screen's entrance, by the move and her «حركة التنقل» (development plan §8). In right-to-left, forward enters from
  *  the left and Back from the right; «صعود» rises, «توسّع» grows from the tapped card; a tab or a swap fades. Nothing
@@ -1339,7 +1379,9 @@ function layerEntering(mode: TransitionMode, motion: NavMotion, reduced: boolean
     if (mode === "expand" && motion.origin && area) return expandFrom(motion.origin, area).duration(260).reduceMotion(rm);
   }
   if (motion.dir === "back" && mode === "slide") return FadeInRight.duration(240).easing(EASE_OUT).reduceMotion(rm);
-  return FadeIn.duration(motion.dir === "forward" || motion.dir === "back" ? 200 : 170).easing(EASE_OUT).reduceMotion(rm);
+  if (motion.dir === "forward") return LEAN_IN_FORWARD.duration(220).delay(LEAN_WAIT).reduceMotion(rm);
+  if (motion.dir === "back") return LEAN_IN_BACK.duration(220).delay(LEAN_WAIT).reduceMotion(rm);
+  return FadeIn.duration(170).easing(EASE_OUT).reduceMotion(rm);
 }
 /** A screen's exit, shorter than the entrances. On the web it follows the move (the shell commits the move before the
  *  screen leaves): forward pushes it out to the right, Back to the left, «صعود» sinks back, «توسّع» shrinks away. On the
@@ -1352,6 +1394,8 @@ function layerExiting(mode: TransitionMode, motion: NavMotion, reduced: boolean)
   if (mode === "slide" && motion.dir === "back") return FadeOutLeft.duration(160).easing(EXIT_EASE).reduceMotion(rm);
   if (mode === "lift" && motion.dir === "back") return FadeOutDown.duration(160).easing(EXIT_EASE).reduceMotion(rm);
   if (mode === "expand" && motion.dir === "back") return SHRINK_BACK.duration(160).reduceMotion(rm);
+  if (motion.dir === "forward") return LEAN_OUT_FORWARD.duration(110).reduceMotion(rm);
+  if (motion.dir === "back") return LEAN_OUT_BACK.duration(110).reduceMotion(rm);
   return FadeOut.duration(120).easing(EXIT_EASE).reduceMotion(rm);
 }
 /** The entrance of a tab's screen as it shows again: a fade from another tab, Back from the right, deeper from the left
@@ -1368,6 +1412,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   header: { ...rtlRow, paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.sm, minHeight: 64 },
   headerTitle: { ...rtlRow, flex: 1, minWidth: 0, gap: space.sm },
   brandName: { fontFamily: font.wordmark, fontSize: 19, lineHeight: 26, letterSpacing: 0.2, writingDirection: "ltr" },
+  // A title takes two lines before it is ever cut (an order number, a long Arabic name, the largest text).
+  screenTitle: { minWidth: 0 },
+  noLetterWrap: Platform.OS === "web" ? ({ whiteSpace: "nowrap" } as object) : {},
   cartState: { ...rtlRow, minHeight: 48, borderRadius: radius.pill, gap: space.xs, paddingHorizontal: space.sm },
   cartHint: { ...shadow.card, ...rtlRow, position: "absolute", bottom: space.sm, right: space.lg, left: space.lg,
     backgroundColor: color.brandSoft, borderColor: color.lineStrong, borderWidth: 1, borderRadius: radius.md,

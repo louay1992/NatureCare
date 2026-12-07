@@ -7,7 +7,9 @@ import { StateGlyph } from "./StateGlyph";
 import { duration, ease, native } from "./motion";
 import { meaningColors, useReduceMotion, useUITheme, type Meaning } from "./theme";
 
-export type ToastInput = { title: string; message?: string; meaning?: Meaning; action?: { label: string; onPress: () => void }; durationMs?: number };
+export type ToastInput = { title: string; message?: string; meaning?: Meaning; action?: { label: string; onPress: () => void }; durationMs?: number;
+  /** Drops the notice this far below the top (a hint about the screen, kept under its header's Back and title). */
+  below?: number };
 type Item = ToastInput & { id: number };
 type Api = { show: (toast: ToastInput) => number; dismiss: (id: number) => void };
 
@@ -28,7 +30,7 @@ export function ToastProvider({ children, topInset = 0 }: { children: ReactNode;
     <ToastContext.Provider value={api}>
       {children}
       <View pointerEvents="box-none" style={{ position: "absolute", top: topInset + 8, left: 12, right: 12, gap: 8, zIndex: 1000, elevation: 1000 }}>
-        {items.map(item => <ToastCard key={item.id} item={item} onDone={() => dismiss(item.id)} />)}
+        {items.map(item => <View key={item.id} pointerEvents="box-none" style={item.below ? { marginTop: item.below } : undefined}><ToastCard item={item} onDone={() => dismiss(item.id)} /></View>)}
       </View>
     </ToastContext.Provider>
   );

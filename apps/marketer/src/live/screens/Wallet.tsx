@@ -126,7 +126,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const hint = useCallback(() => {
     if (!canPull || selected || pullHints.shown >= 3) return;
     pullHints.shown += 1;
-    hintToast.current = toasts.show({ title: pending ? "اسحبي الزر الذهبي للتحقق من طلبك" : "اسحبي لطلب قبض جديد", meaning: "info", durationMs: 3800 });
+    // Under the screen's header (64 px): Back and «طلبات القبض» stay in reach while it shows.
+    hintToast.current = toasts.show({ title: pending ? "اسحبي الزر الذهبي للتحقق من طلبك" : "اسحبي لطلب قبض جديد", meaning: "info", durationMs: 3800, below: 64 });
   }, [canPull, selected, pending, toasts]);
   useEffect(() => { if (!canPull || selected) dismissHint(); }, [canPull, selected, dismissHint]);
   useEffect(() => dismissHint, [dismissHint]);

@@ -6,6 +6,7 @@ import Animated, { Extrapolation, interpolate, useAnimatedProps, useAnimatedStyl
 import Svg, { Path } from "react-native-svg";
 import { useFeedback } from "../../design/Feedback";
 import { Txt } from "../../design/kit";
+import { navLabelFit } from "./navLabel";
 import { EASE_OUT, timing, useReducedMotionSetting } from "../../design/motion";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { usePalette, useTextScale, useThemeName, themedStyles } from "../../design/Theme";
@@ -75,7 +76,7 @@ function MarkerInk({ pill, center, children }: { pill: SharedValue<Pill>; center
   return <Animated.View pointerEvents="none" style={[styles.inkWindow, opening]}><Animated.View style={[styles.inkLayer, inside]}>{children}</Animated.View></Animated.View>;
 }
 
-function NavTab({ name, Icon, label, active, disabled, attention, floating, play, wait, pill, center, onPress }: {
+function NavTab({ name, Icon, label, active, disabled, attention, floating, play, wait, pill, center, onPress, cell }: {
   name: Tab;
   /** «متحرّك وتفاعلي»: changes only when this tab is chosen (useTabMotion); the icon plays then, once. */
   play: number;
@@ -91,10 +92,12 @@ function NavTab({ name, Icon, label, active, disabled, attention, floating, play
   attention: boolean;
   floating: boolean;
   onPress: () => void;
+  cell?: number;
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const size = navLabelSize(useTextScale());
+  const fit = navLabelFit(navLabelSize(useTextScale()), cell ?? 0);
+  const size = fit.size;
   const lift = useSharedValue(active ? 1 : 0);
   useEffect(() => { lift.set(timing(active ? 1 : 0, 240)); }, [active, lift]);
   const iconStyle = useAnimatedStyle(() => ({
@@ -124,7 +127,9 @@ function NavTab({ name, Icon, label, active, disabled, attention, floating, play
             classic={{ draw: () => <MotionIcon icon={Icon} pressed={pressed} selected={active} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75} /> }} />}
           {attention && <View style={styles.dot} />}
         </Animated.View>
-        <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, { fontSize: size, lineHeight: Math.round(size * 1.5) }, active && styles.activeLabel]}>{label}</Txt>
+        {/* Only the selected tab named (the narrowest pages): its name may use its neighbours' empty room. */}
+        {(active || fit.inactive) && <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, { fontSize: size, lineHeight: Math.round(size * 1.5) }, active && styles.activeLabel,
+          !fit.inactive && cell ? { width: Math.round(cell * 1.8), maxWidth: Math.round(cell * 1.8), alignSelf: "center" } : null]}>{label}</Txt>}
       </>}
     </Pressable>
   );
@@ -254,7 +259,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
               {index === 2 && <View style={styles.gap} />}
               <NavTab name={key} play={tabPlay(tabMotion, key)} wait={key === selected ? travel.wait : 0} pill={animatedIcons && layout.width > 0 ? pill : null}
                 center={navigationCenter(layout.width, index)} Icon={Icon} label={tabLabels[key]} active={key === selected} disabled={disabled}
-                floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => select(key)} />
+                floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => select(key)} cell={cell} />
             </Fragment>
           ))}
         </View>

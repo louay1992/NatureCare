@@ -11,8 +11,8 @@
 // and only then leaves; a sheet over a tab closes alone (the screen under it stays), a sheet with unsaved changes asks
 // first (as Android's Back does), a pickup opened by its push link closes to the pickups list; the address names the
 // screen, so a reload restores it, and a hand-made address keeps the app's entry gates; push links open their screen
-// once and leave the address; entrances follow the move (forward from the left, Back from the right, a tab fades) and
-// stop at once when reduced motion is turned on while the app is open.
+// once and leave the address; entrances follow the move (forward from the left, Back from the right, a tab fades; the
+// default «تلاشي» leans the same way) and stop at once when reduced motion is turned on while the app is open.
 // PLAYWRIGHT_PATH: a Playwright install whose browsers are present (default: this app's).
 const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const http = require("http");
@@ -149,9 +149,17 @@ const server = http.createServer((q, r) => {
     assert.equal(await page.title(), "طلباتي · مسوّقة NatureCare");
     // An order: forward, and the address names it.
     await tap(page.getByRole("button", { name: /^طلب 101،/ }));
-    // The order enters with an animation of its own (the default «تلاشي»): the control for the reduced-motion check below.
-    const entrance = await page.waitForFunction(() => document.getAnimations().map((a) => a.effect.target.matches("[data-testid=shell-layer]") ? a.animationName : "").find(Boolean), null, { timeout: 2000 });
-    assert.equal(await entrance.jsonValue(), "FadeIn");
+    // The order enters with an animation of its own (the default «تلاشي»: on the web a fade that leans in from the left,
+    // forward in right-to-left): the control for the reduced-motion check below.
+    const entrance = await page.waitForFunction(() => {
+      const run = document.getAnimations().find((a) => a.effect.target.matches("[data-testid=shell-layer]"));
+      if (!run) return null;
+      const first = run.effect.getKeyframes()[0] || {};
+      return { name: run.animationName, from: String(first.transform || "") };
+    }, null, { timeout: 2000 });
+    const { from } = await entrance.jsonValue();
+    const shift = /translateX\((-?[\d.]+)px\)/.exec(from) || /matrix\([^,]+,[^,]+,[^,]+,[^,]+,\s*(-?[\d.]+)/.exec(from);
+    assert.ok(shift && Number(shift[1]) < 0, "forward enters from the left: " + from);
     await page.getByRole("heading", { name: "طلب 101", exact: true }).waitFor();
     await page.waitForFunction(() => location.search.includes("order:"));
     assert.equal(address(), "/?s=orders/order:" + ORDER);
