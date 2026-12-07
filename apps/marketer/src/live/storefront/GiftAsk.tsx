@@ -43,8 +43,9 @@ export function GiftAskLayer({ catalog, cart, upsert }: { catalog: Catalog; cart
   const [visible, setVisible] = useState(false);
   const pending = useRef<GiftAsk | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The listener and the timer read the latest catalogue and cart, kept after each commit (never written during render).
   const latest = useRef({ catalog, cart });
-  latest.current = { catalog, cart };
+  useEffect(() => { latest.current = { catalog, cart }; }, [catalog, cart]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const lineOf = (id: string) => latest.current.cart.find((item) => item.product_id === id);
