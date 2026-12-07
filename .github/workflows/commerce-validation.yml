@@ -67,7 +67,8 @@ jobs:
             apps/marketer/out/shots/ad-accounts-console
             apps/marketer/out/shots/ad-partners-console
           if-no-files-found: ignore
-  # The catalogue's automatic rankings and offers in the console: a short job of its own, so a failure re-runs alone.
+  # The catalogue's automatic rankings, offers, product options and packs in the console: a short job of its own (about
+  # four minutes of journeys), so a failure re-runs alone.
   catalogue-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -83,6 +84,12 @@ jobs:
         run: node tests/console-catalogue-rankings-browser.cjs
       - name: Verify the offers tab, its editor and preview, its actions and the offer badges in the console
         run: node tests/console-offers-browser.cjs
+      - name: Verify product options in the catalogue list, the studio's options editor and the option's own page
+        run: node tests/console-options-browser.cjs
+      - name: Verify boxes and sachets in the stock page, the open and assemble sheet and the studio's box link
+        run: node tests/console-packs-browser.cjs
+      - name: Verify 1+1, gift and basket-gift offers in the offers tab, their preview and the order's offer lines
+        run: node tests/console-free-offers-browser.cjs
   ad-funding:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
