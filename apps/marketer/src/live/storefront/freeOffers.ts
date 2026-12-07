@@ -5,8 +5,9 @@
 //  - the offer is added by itself, with a clear message; below the condition a hint says what is missing;
 //  - she may remove the offer («إزالة العرض»: the item goes with `offer: false`, and the line sells at its regular price
 //    with her profit) and bring it back («إعادة العرض»);
-//  - the paid pieces of a bundle sell at the console price (`free_offer.unit_price`) with no profit for her, and a free
-//    piece never earns a profit; a gift's product keeps its own price and her profit; no points on an offer product;
+//  - the paid pieces of a bundle are a normal sale (owner, 7 December 2026): her price with her profit, shares and
+//    points, without a discount (the bundle takes its place); a gift's product keeps its price, her profit and points;
+//    only a free piece earns nothing;
 //  - free lines are never sent in the order's items: the server makes them.
 import type { Catalog, Item, Product } from "../model.ts";
 import {
@@ -30,7 +31,7 @@ export type CartFree = {
   removed: boolean;
   /** Free pieces the line brings now (0 below the condition or once removed). */
   free: number;
-  /** A bundle at its condition: the paid pieces sell at the console price, with no profit for her. */
+  /** A bundle at its condition: the paid pieces sell normally, at her regular price with her profit (no discount). */
   bundle: boolean;
   /** «أضيفي قطعة لتحصل الزبونة على قطعة مجانية بعرض 1+1», or null. */
   hint: string | null;
@@ -58,18 +59,14 @@ export function cartFree(product: Pick<Product, "id" | "name" | "free_offer">, i
 }
 
 /** A line's estimate with its free offer: purchasePreview's checks, then the price the server will use. At a bundle's
- *  condition the unit is the console price and her profit is 0 (the profit she typed stays on the item, for the day
- *  she removes the offer or goes below the condition). A removed offer sells at the regular price (no discount either). */
+ *  condition, as with a removed offer, the line sells at the regular price with her profit: the bundle takes the
+ *  discount's place, and only the free pieces it brings earn nothing. */
 export function linePreview(product: Product, qty: number, amount: string, removed = false, now = Date.now()) {
   const base = purchasePreview(product, qty, amount);
   if (!base.line) return { problem: base.problem, free: undefined as CartFree | undefined };
   const line: Item = removed ? { ...base.line, offer: false } : base.line;
   const free = cartFree(product, line, now);
-  if (free?.bundle) {
-    const unit = cents(free.offer.unit_price ?? product.price);
-    return { line, unit, total: cents(unit * qty), profit: 0, problem: "", free };
-  }
-  if (removed) {
+  if (free?.bundle || removed) {
     const unit = cents((liveOffer(product, now)?.regular ?? product.price) + base.line.profit);
     return { line, unit, total: cents(unit * qty), profit: base.line.profit, problem: "", free };
   }

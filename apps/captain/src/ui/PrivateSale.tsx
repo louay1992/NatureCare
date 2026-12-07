@@ -345,13 +345,14 @@ export function CartForm({
   return (
     <View style={{ gap: 12 }}>
       {lines.map((l) => {
-        const max = privateMaxProfit(l.product);
-        const deal = productOffer(l.product);
         const most = privateQtyMax(l.product);
         // A free-piece offer: the free pieces the line brings now, the hint below the condition, and at a bundle's
-        // condition the paid pieces sell at the regular console price with no profit (the server's rule).
+        // condition the paid pieces sell normally: the regular console price (no discount) with his profit, within the
+        // cap of that price (the server's rule, owner 7 December 2026).
         const sale = saleLine(l.product, l.qty, l.profit);
-        const gain = withProfit && Number.isFinite(l.profit) && !sale.bundle ? l.profit : 0;
+        const deal = sale.bundle ? undefined : productOffer(l.product);
+        const max = privateMaxProfit(sale.bundle ? { admin_price: sale.unit, profit_cap: l.product.profit_cap } : l.product);
+        const gain = withProfit && Number.isFinite(l.profit) ? l.profit : 0;
         // The offer's own limits, said under the stepper when they are what stops it.
         const limit = deal ? offerQtyLimit({ max_order_qty: l.product.max_order_qty || null, offer: deal.offer }) : null;
         const limitNote = limit && limit.max < l.product.available && limit.by !== "product"
@@ -360,7 +361,7 @@ export function CartForm({
           <View key={l.product.id} style={[s.card, { padding: 12, gap: 8 }]} testID={"cart-line-" + l.product.id}>
             <View style={s.row}>
               <Text style={{ fontWeight: "700", flex: 1 }}>{l.product.name}</Text>
-              {sale.bundle ? <Text style={{ fontVariant: ["tabular-nums"] }} testID={"cart-free-unit-" + l.product.id}>{money(sale.unit, currency)}</Text>
+              {sale.bundle ? <Text style={{ fontVariant: ["tabular-nums"] }} testID={"cart-free-unit-" + l.product.id}>{money(sale.unit + gain, currency)}</Text>
                 : deal ? <OfferPrice size="compact" color={colors.text} amount={money(Number(l.product.admin_price) + gain, currency)} drawKey={`sale:${l.product.id}:${deal.offer.id}`}
                 regular={deal.regular == null ? undefined : money(deal.regular + gain, "")} />
                 : <Text style={{ fontVariant: ["tabular-nums"] }}>{money(Number(l.product.admin_price) + (withProfit ? l.profit : 0), currency)}</Text>}
@@ -377,9 +378,9 @@ export function CartForm({
             {sale.hint && <FreeHint text={sale.hint} testID={"cart-free-hint-" + l.product.id} icon={(ink) => <Icon name="gift" size={15} color={ink} />} />}
             {!!sale.limit && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-free-limit-" + l.product.id}>{sale.limit}</Text>}
             {withProfit && sale.bundle && (
-              <Text style={s.muted} testID={"cart-free-profit-" + l.product.id}>قطع عرض {l.product.name.length > 24 ? "المنتج" : `«${l.product.name}»`} المدفوعة بسعر الإدارة العادي بلا ربح لك عليها، والمجانية بلا مقابل.</Text>
+              <Text style={s.muted} testID={"cart-free-profit-" + l.product.id}>قطع عرض {l.product.name.length > 24 ? "المنتج" : `«${l.product.name}»`} المدفوعة بسعر الإدارة العادي مع ربحك، والمجانية بلا مقابل ولا ربح.</Text>
             )}
-            {withProfit && max > 0 && !sale.bundle && (
+            {withProfit && max > 0 && (
               <View style={{ gap: 4 }}>
                 <Text style={s.muted}>{deal ? `ربحك للقطعة (سقف ربحك بسعر العرض ${money(max, currency)})` : `ربحك للقطعة (حتى ${money(max, currency)})`}</Text>
                 <TextInput

@@ -29,12 +29,12 @@ test('the captain removes every free piece in one edit: the paid lines keep thei
   await c.saveOffer(bundle());
   await c.saveOffer(gift());
   const o=await c.place('Mira',id(701),[{product_id:ROSE,qty:2,profit:0},{product_id:OIL,qty:2,profit:2}]);
-  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,2,100,'paid'],[OIL,2,57,'trigger'],[ROSE,2,0,'free'],[ROSE,1,0,'free']]);
+  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,2,110,'paid'],[OIL,2,57,'trigger'],[ROSE,2,0,'free'],[ROSE,1,0,'free']]);
   const total=await c.total(o);
   const edit=(items,drop,note=null)=>c.call('cap1','select captain_edit_order($1,$2::jsonb,$3,$4)',[o,JSON.stringify(items),note,drop]);
   const r=await edit([{product_id:ROSE,qty:2},{product_id:OIL,qty:2}],true,'الزبونة لا تريد الهدية');
   assert.deepEqual([r.changed,r.gifts_removed.length,Number(r.total)],[true,2,total],'two free lines leave and the total stays');
-  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role,l.removed]),[[ROSE,2,100,'paid','true'],[OIL,2,57,'trigger','true']],
+  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role,l.removed]),[[ROSE,2,110,'paid','true'],[OIL,2,57,'trigger','true']],
    'the paid lines keep their price and are marked');
   const note=(await c.raw("select note from order_events where order_id=$1 and note like 'أزال الكابتن%'",[o])).map(e=>e.note);
   assert.equal(note.length,1);
@@ -83,9 +83,9 @@ test('the administration removes a gift alone when it edits a marketer order, an
   assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.role,l.removed]),[[ROSE,3,'paid',null],[OIL,1,null,null],[ROSE,3,'free',null]],
    'the named free piece stays and follows the paid quantity');
   await edit(o,[{product_id:ROSE,qty:3},{product_id:OIL,qty:1}]);
-  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role,l.removed]),[[ROSE,3,100,'paid','true'],[OIL,1,57,null,null]],
-   'the free piece of the 1+1 leaves alone and its paid pieces keep the console price');
-  assert.equal(await c.total(o),364);
+  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role,l.removed]),[[ROSE,3,110,'paid','true'],[OIL,1,57,null,null]],
+   'the free piece of the 1+1 leaves alone and its paid pieces keep their price');
+  assert.equal(await c.total(o),394);
  }finally{await c.db.close();}
 });
 

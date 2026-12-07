@@ -253,7 +253,7 @@ function QuoteLine({ line }: { line: { product_id?: string; name: string; qty: n
         <OfferPrice size="compact" label="للقطعة" color={color.brand} amount={formatAmount(line.unit_price)}
           regular={regular != null && regular > line.unit_price ? formatAmount(regular) : undefined} />
       </View>}
-      {free?.role === "paid" && <Txt kind="caption" tone="soft">القطع المدفوعة بسعر العرض، بلا ربح لكِ.</Txt>}
+      {free?.role === "paid" && <Txt kind="caption" tone="soft">القطع المدفوعة بيع عادي بربحك، والمجانية بلا ربح.</Txt>}
     </View>
   );
 }
@@ -275,7 +275,7 @@ function ProfitEdit({ item, product, remembered, onSave, close, hidden }: {
     }>
       <Txt kind="heading">{product.name}</Txt>
       <Txt kind="small" tone="soft">تعدّلين ربح هذا البند في سلّتك قبل إرسال الطلب.</Txt>
-      {free?.bundle && <Banner tone="info" message={`عرض «${free.offer.title}» يبيع القطع المدفوعة بسعر العرض بلا ربح لكِ. ربحك هنا يُطبَّق إن قلّت الكمية عن الشرط أو أزلتِ العرض.`} />}
+      {free?.bundle && <Banner tone="info" message={`في عرض «${free.offer.title}» تُباع القطع المدفوعة بسعرها العادي مع ربحك هذا، والقطع المجانية بلا ربح.`} />}
       <ProfitInput product={product} value={value} onChange={setValue} amount={line?.profit} problem={problem}
         remembered={remembered} hideAmounts={hidden} autoFocus />
       <Row label="إجمالي الزبون لهذا البند" value={total == null ? "—" : formatMoney(total)} />

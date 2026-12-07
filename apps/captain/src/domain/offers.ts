@@ -69,8 +69,8 @@ export function editQtyMax(p: CatalogProduct | undefined, ownQty: number, now = 
 
 // ---- Free-piece offers (phase 5, server 20261207050000) -----------------------------------------------------------------
 // The server adds the free pieces to every order as their own lines at price zero (role «free», `for_product` the product
-// that brought them), stamps a bundle's paid pieces «paid» (console price, no profit) and the product that brings a gift
-// «trigger». An edit sends the sold lines only: the server makes the free pieces follow (sync_free_lines).
+// that brought them), stamps a bundle's paid pieces «paid» (a normal sale: no discount, the usual profit, shares and
+// points; owner, 7 December 2026) and the product that brings a gift «trigger». An edit sends the sold lines only: the server makes the free pieces follow (sync_free_lines).
 
 /** A line's free-piece offer (its role), or undefined. */
 export const itemFree = (item: Pick<Item, "offer">): FreeLineOffer | undefined => readFreeLineOffer(item.offer);
@@ -98,8 +98,8 @@ export const lineAmount = (item: Pick<Item, "offer">, amount: string) => (isFree
 export const saleFree = (p: Pick<CatalogProduct, "free_offer">, now = Date.now()): FreeOffer | undefined => liveFreeOffer(p.free_offer, now);
 
 /** A private sale line with its free offer: the free pieces it brings, the hint below the condition, the limit, the
- *  arrival message, and the price: a bundle at its condition sells at the regular console price with no profit (the
- *  server drops the discount and the profit on it). */
+ *  arrival message, and the price: a bundle at its condition sells at the regular console price (the server drops the
+ *  discount on it) with his profit, as a normal sale. */
 export function saleLine(p: CatalogProduct, qty: number, profit: number, now = Date.now()) {
   const offer = saleFree(p, now);
   const pieces = offer ? freePieces(offer, qty) : 0;
@@ -107,7 +107,7 @@ export function saleLine(p: CatalogProduct, qty: number, profit: number, now = D
   const regular = Number(p.regular_admin_price);
   const unit = bundle ? (Number.isFinite(regular) && regular > 0 ? regular : Number(p.admin_price)) : Number(p.admin_price);
   return {
-    offer, pieces, bundle, unit, profit: bundle ? 0 : profit,
+    offer, pieces, bundle, unit, profit,
     hint: offer ? freeHint(offer, qty, "him") : null,
     limit: offer ? freeLimitNote(offer, qty) : "",
     message: offer ? freeAddedMessage(offer, pieces) : "",

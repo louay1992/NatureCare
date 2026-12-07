@@ -1,12 +1,12 @@
 // Free-piece offers (phase 5: 1+1, 2+1, a gift; server 20261207050000) and basket-value gifts (phase 6; 20261207060000),
 // against synthetic server answers only. On top of the products entry's fixture (review-products-home.cjs):
-//   h4 «كريم الترطيب العميق»: 1+1, 3 free pieces per order, 4 left; the paid piece at the console price 46,800.
-//   h2 «زيت الأرغان المغربي النقي»: 2+1, ends in two days; the paid piece at 40,500.
+//   h4 «كريم الترطيب العميق»: 1+1, 3 free pieces per order, 4 left; the paid piece sells normally, at her price.
+//   h2 «زيت الأرغان المغربي النقي»: 2+1, ends in two days; the paid piece sells normally, at her price.
 //   h7 «معجون أسنان بالأعشاب»: a gift, «تونر ماء الورد» with every two, ends in 6 hours.
 //   Phase 6 adds two basket tiers: 100,000 («تونر ماء الورد») and 250,000 (two «زبدة الشيا للجسم»), counted on the console
 //   prices (here 90% of her price) of the lines without an offer, as the server's basket_apply does.
-// The quote answers like the server: the paid pieces of a bundle at the console price with no profit, the product that
-// brings a gift at its own price, the free pieces as their own lines at zero, `offer: false` leaving every offer, and
+// The quote answers like the server: the paid pieces of a bundle at her normal price with her profit (owner, 7 December
+// 2026), the product that brings a gift at its own price, the free pieces as their own lines at zero, `offer: false` leaving every offer, and
 // (phase 6) the counted lines stamped «basket», the gift last and `basket` {counted_total, reached, next}.
 //   REVIEW_FREE_OFFERS=1 FREE_OFFERS_PHASE=5|6 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 // Optional: VIEWPORT_WIDTH/HEIGHT, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1.
@@ -27,11 +27,11 @@ function createFreeOffersFixture(catalog, orders) {
   const consolePrice = (p) => Math.round((p.price * 0.9) / 100) * 100;
   const free = {
     h4: { id: "fo-cream", kind: "bundle", title: "1+1 كريم الترطيب", description: "قطعة ثانية مجاناً مع كل قطعة طوال أسبوع البرد.", buy_qty: 1, get_qty: 1,
-      gift_product_id: null, gift_name: "", starts_at: at(-60), ends_at: null, max_per_order: 3, remaining: 4, unit_price: consolePrice(byId("h4")) },
+      gift_product_id: null, gift_name: "", starts_at: at(-60), ends_at: null, max_per_order: 3, remaining: 4 },
     h2: { id: "fo-argan", kind: "bundle", title: "عرض الأرغان 2+1", description: "", buy_qty: 2, get_qty: 1, gift_product_id: null, gift_name: "",
-      starts_at: at(-60), ends_at: at(2 * 24 * 60), max_per_order: null, remaining: null, unit_price: consolePrice(byId("h2")) },
+      starts_at: at(-60), ends_at: at(2 * 24 * 60), max_per_order: null, remaining: null },
     h7: { id: "fo-paste", kind: "gift", title: "هدية مع المعجون", description: "", buy_qty: 2, get_qty: 1, gift_product_id: "h12", gift_name: "تونر ماء الورد",
-      starts_at: at(-60), ends_at: at(6 * 60), max_per_order: null, remaining: null, unit_price: null },
+      starts_at: at(-60), ends_at: at(6 * 60), max_per_order: null, remaining: null },
   };
   const tiers = phase === 6 ? [
     { id: "bt-100", kind: "basket", title: "هدية 100 ألف", description: "", min_total: 100000, get_qty: 1, gift_product_id: "h12", gift_name: "تونر ماء الورد",
@@ -45,23 +45,23 @@ function createFreeOffersFixture(catalog, orders) {
   const step = (t) => ({ id: t.id, title: t.title, min_total: t.min_total, get_qty: t.get_qty, gift_product_id: t.gift_product_id, gift_name: t.gift_name });
   const pieces = (o, qty) => Math.min(qty >= o.buy_qty ? Math.floor(qty / o.buy_qty) * o.get_qty : 0, o.max_per_order ?? Infinity, o.remaining ?? Infinity);
   // An order sold with them (marketer_order_history): phase 5 the 2+1 and the gift; phase 6 a basket tier reached.
-  const line = (product_id, name, qty, unit_price, profit, offer) => ({ product_id, name, qty, unit_price, profit, points_per_unit: offer ? 0 : 3, offer });
+  const line = (product_id, name, qty, unit_price, profit, offer) => ({ product_id, name, qty, unit_price, profit, points_per_unit: offer?.role === "free" ? 0 : 3, offer });
   if (phase === 5) {
     orders.unshift({ ...orders[0], id: "o-free", order_no: 211, status: "new", customer_name: "ميرا الحسن", created_at: at(-40), assignment_reason: null,
-      items: [line("h2", "زيت الأرغان المغربي النقي", 2, 40500, 0, terms(free.h2, "paid", { regular_unit_price: 47000 })),
+      items: [line("h2", "زيت الأرغان المغربي النقي", 2, 48500, 1500, terms(free.h2, "paid", { regular_unit_price: 48500 })),
         line("h7", "معجون أسنان بالأعشاب", 2, 19000, 1000, terms(free.h7, "trigger", { regular_unit_price: 19000 })),
         line("h5", "شامبو الأعشاب للشعر الجاف", 1, 32000, 2000, null),
         line("h2", "زيت الأرغان المغربي النقي", 1, 0, 0, terms(free.h2, "free", { regular_unit_price: 0, for_product: "h2" })),
         line("h12", "تونر ماء الورد", 1, 0, 0, terms(free.h7, "free", { regular_unit_price: 0, for_product: "h7" }))],
-      items_total: 151000, delivery_fee: 5000, total: 156000 });
+      items_total: 167000, delivery_fee: 5000, total: 172000 });
   } else {
     orders.unshift({ ...orders[0], id: "o-basket", order_no: 212, status: "new", customer_name: "سلمى يوسف", created_at: at(-30), assignment_reason: null,
       items: [line("h1", "كبسولات التنحيف الطبيعية 60 كبسولة", 1, 165700, 4000, tierLine(tiers[0], "basket", 165700)),
         line("h5", "شامبو الأعشاب للشعر الجاف", 2, 32000, 2000, tierLine(tiers[0], "basket", 32000)),
-        line("h4", "كريم الترطيب العميق", 1, 46800, 0, terms(free.h4, "paid", { regular_unit_price: 54000 })),
+        line("h4", "كريم الترطيب العميق", 1, 54000, 0, terms(free.h4, "paid", { regular_unit_price: 54000 })),
         line("h4", "كريم الترطيب العميق", 1, 0, 0, terms(free.h4, "free", { regular_unit_price: 0, for_product: "h4" })),
         line("h12", "تونر ماء الورد", 1, 0, 0, tierLine(tiers[0], "free", 0, { get_qty: 1, gift_product_id: "h12" }))],
-      items_total: 276500, delivery_fee: 5000, total: 281500 });
+      items_total: 283700, delivery_fee: 5000, total: 288700 });
   }
   const quotes = [], edits = [], personal = [];
   /** The server's lines for a cart: offers as basket_apply and quote_order apply them. `personalPrices`: the balance order
@@ -75,7 +75,7 @@ function createFreeOffersFixture(catalog, orders) {
       const o = item.offer === false ? null : free[p.id];
       const n = o ? pieces(o, item.qty) : 0;
       if (o && n > 0 && o.kind === "bundle") {
-        lines.push({ product_id: p.id, name: p.name, qty: item.qty, price: o.unit_price, unit_price: o.unit_price, profit: 0,
+        lines.push({ product_id: p.id, name: p.name, qty: item.qty, price: base, unit_price: base + profit, profit,
           offer: terms(o, "paid", { regular_unit_price: base + profit }) });
         frees.push({ product_id: p.id, name: p.name, qty: n, price: 0, unit_price: 0, profit: 0, offer: terms(o, "free", { regular_unit_price: 0, for_product: p.id }) });
       } else if (o && n > 0) {
@@ -247,8 +247,8 @@ async function runFreeOffersReview({ page, shot, out, fixture }) {
     await moment(name("04a-product-free-arrives"), 140);
     await visible(testId("product-free-line")).scrollIntoViewIfNeeded();
     await shot(name("04b-product-free-settled"));
-    await visible(testId("free-no-profit")).waitFor();
-    mark("the product page explains the 2+1 (terms, the end, no profit and no points on offer pieces), hints below the condition and brings in the free piece with «أُضيفت قطعة مجانية بعرض 2+1»");
+    await visible(testId("free-normal-sale")).waitFor();
+    mark("the product page explains the 2+1 (terms, the end, the paid pieces sold normally with her profit and points, the free piece without), hints below the condition and brings in the free piece with «أُضيفت قطعة مجانية بعرض 2+1»");
     await visible(button("أضيفي إلى السلة")).click();
     await visible(button("أُضيف إلى السلة")).waitFor();
     await button("رجوع").first().click();

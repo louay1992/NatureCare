@@ -44,9 +44,10 @@ export type Product = {
   // stock. One price for every option. Read through storefront/options.ts, never directly.
   family?: { id: string; name: string; option_name: string } | null;
   options?: ProductOption[] | null;
-  // A free-piece offer (20261207050000): «1+1», «2+1» or «هدية», with a bundle's paid piece at the console price
-  // (unit_price, no profit) and no points. The discount, if any, stays in `offer` and applies below the condition. Read
-  // through storefront/freeOffers.ts (productFree), never directly: an older server sends none.
+  // A free-piece offer (20261207050000): «1+1», «2+1» or «هدية». The paid pieces are a normal sale at her price with her
+  // profit and points (20261207120000); only the free pieces earn nothing. The discount, if any, stays in `offer` and
+  // applies below the condition. Read through storefront/freeOffers.ts (productFree), never directly: an older server
+  // sends none.
   free_offer?: FreeOffer | null;
 };
 /** One option of a family: its own product (id, composed name «العنوان · القيمة», images, stock). */

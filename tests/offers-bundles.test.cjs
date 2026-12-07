@@ -1,8 +1,9 @@
 // Free-piece offers (docs/offers-variants-plan.ar.md, phase 5) on the real migration chain. The owner's rules: a 1+1 or
 // 2+1 offer adds its free pieces to the order automatically, from the same stock; a product can come free with another
-// product; no share and no marketer profit on the pieces of a 1+1 or 2+1 offer, nor on a free piece; no points or goals
-// on a product with an offer; free offers never stack with 1+1 or 2+1; the marketer may remove the offer, and the line
-// sells normally again; offer pieces return together or not at all, and an edit never leaves an offer half applied.
+// product; the paid pieces of a 1+1 or 2+1 offer are a normal sale, with the marketer's profit, every share and their
+// points (owner, 7 December 2026), and only the free piece earns nothing; free offers never stack with 1+1 or 2+1; the
+// marketer may remove the offer; offer pieces return together or not at all, and an edit never leaves an offer half
+// applied.
 const assert=require('node:assert/strict');
 const test=require('node:test');
 const {company,id}=require('./goals-fixture.cjs');
@@ -25,29 +26,30 @@ async function shop(prefix){
 const product=(cat,pid)=>cat.products.find(p=>p.id===pid);
 const brief=q=>q.items.map(i=>[i.product_id,i.qty,Number(i.unit_price),Number(i.profit),i.offer?.role??null]);
 
-test('a 1+1 offer adds the free piece to the marketer order, with no profit, share or point on its pieces',async()=>{
+test('a 1+1 offer adds the free piece to the marketer order; the paid pieces sell normally and only the free piece earns nothing',async()=>{
  const c=await shop('bdmark');
  try{
   const saved=await c.saveOffer(bundle());
   assert.deepEqual([saved.status,saved.kind,saved.buy_qty,saved.get_qty],['active','bundle',1,1]);
   const rose=product(await c.catalog(),ROSE);
-  assert.deepEqual([rose.free_offer.kind,rose.free_offer.buy_qty,rose.free_offer.get_qty,Number(rose.free_offer.unit_price)],['bundle',1,1,100],'each paid piece sells at the console price');
-  assert.equal(rose.marketer_points,0);
+  assert.deepEqual([rose.free_offer.kind,rose.free_offer.buy_qty,rose.free_offer.get_qty,rose.free_offer.unit_price??null],['bundle',1,1,null],'each paid piece keeps the product price');
+  assert.equal(rose.marketer_points,5,'and its points');
   const q=await c.quote([{product_id:ROSE,qty:3,profit:5},{product_id:OIL,qty:1,profit:2}]);
-  assert.deepEqual(brief(q),[[ROSE,3,100,0,'paid'],[OIL,1,57,2,null],[ROSE,3,0,0,'free']],'three paid pieces bring three free ones, and the profit is dropped');
+  assert.deepEqual(brief(q),[[ROSE,3,115,5,'paid'],[OIL,1,57,2,null],[ROSE,3,0,0,'free']],'three paid pieces bring three free ones, and keep her profit');
   assert.equal(q.items[2].offer.title,'1+1 ماء الورد');
-  assert.deepEqual([Number(q.items_total),Number(q.total)],[357,364]);
+  assert.deepEqual([Number(q.items_total),Number(q.total)],[402,409]);
   const plain=await c.quote([{product_id:ROSE,qty:3,profit:5,offer:false}]);
   assert.deepEqual(brief(plain),[[ROSE,3,115,5,null]],'without the offer the line sells normally');
   const o=await c.place('Mira',id(501),[{product_id:ROSE,qty:3,profit:5},{product_id:OIL,qty:1,profit:2}]);
-  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,3,100,'paid'],[OIL,1,57,null],[ROSE,3,0,'free']]);
+  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,3,115,'paid'],[OIL,1,57,null],[ROSE,3,0,'free']]);
   await c.deliver(o);
   assert.equal(Number((await c.raw('select qty from stock where product_id=$1',[ROSE]))[0].qty),1994,'the free pieces leave the same stock');
   const shares=await c.raw("select role,sum(amount)::float8 n from naturecare_private.ledger_entries where order_id=$1 group by role order by role",[o]);
-  assert.deepEqual(shares.map(s=>[s.role,s.n]),[['deputy',0.5],['manager',1],['marketer',2],['supervisor',5]],'only the oil line pays shares');
-  assert.equal(await c.count("select coalesce(sum(c.marketer_points),0) n from order_item_capital c join order_items i on i.id=c.item_id where i.order_id=$1 and i.product_id=$2",[o,ROSE]),0);
+  assert.deepEqual(shares.map(s=>[s.role,s.n]),[['deputy',3.5],['manager',7],['marketer',17],['supervisor',35]],'the paid pieces pay every share, the free pieces none');
+  assert.deepEqual((await c.raw("select i.offer->>'role' role,coalesce(c.marketer_points,0)::float8 n from order_items i left join order_item_capital c on c.item_id=i.id where i.order_id=$1 and i.product_id=$2 order by role",[o,ROSE])).map(r=>[r.role,r.n]),
+   [['free',0],['paid',5]],'the paid pieces earn their points, the free pieces none');
   await c.saveOffer(bundle({buy_qty:2,get_qty:1}),saved.id);
-  assert.deepEqual(brief(await c.quote([{product_id:ROSE,qty:5,profit:0}])),[[ROSE,5,100,0,'paid'],[ROSE,2,0,0,'free']],'2+1: five paid pieces bring two');
+  assert.deepEqual(brief(await c.quote([{product_id:ROSE,qty:5,profit:0}])),[[ROSE,5,110,0,'paid'],[ROSE,2,0,0,'free']],'2+1: five paid pieces bring two');
   assert.deepEqual(brief(await c.quote([{product_id:ROSE,qty:1,profit:3}])),[[ROSE,1,113,3,null]],'below the condition the line sells normally');
  }finally{await c.db.close();}
 });
@@ -105,11 +107,12 @@ test('every channel adds the free pieces: administration for a marketer, direct 
   await c.saveOffer(bundle());
   const items=JSON.stringify([{product_id:ROSE,qty:2,profit:0}]);
   const admin=await c.call('admin','select commerce_admin_quote_order($1,$2,$3,$4::jsonb)',[c.members.Mira,c.province,c.area,items]);
-  assert.deepEqual(brief(admin),[[ROSE,2,100,0,'paid'],[ROSE,2,0,0,'free']],'the 1+1 takes the place of the discount');
+  assert.deepEqual(brief(admin),[[ROSE,2,110,0,'paid'],[ROSE,2,0,0,'free']],'the 1+1 takes the place of the discount, at the marketer price');
   const placed=await c.call('admin','select commerce_admin_submit_order($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)',[id(531),admin.revision,c.members.Mira,c.province,c.area,
    JSON.stringify({name:'Adel',phone:'0933111113',address:'Mazza street 3'}),items]);
-  assert.deepEqual((await c.lines(placed)).map(l=>[l.qty,l.unit_price,l.role]),[[2,100,'paid'],[2,0,'free']]);
-  assert.equal(await c.count("select count(*) n from order_price_snapshots s join order_items i on i.id=s.item_id where i.order_id=$1 and (s.manager_share>0 or s.deputy_share>0 or s.marketer_price>s.admin_price)",[placed]),0,'no share on its pieces');
+  assert.deepEqual((await c.lines(placed)).map(l=>[l.qty,l.unit_price,l.role]),[[2,110,'paid'],[2,0,'free']]);
+  assert.deepEqual((await c.raw("select i.offer->>'role' role,s.manager_share>0 m,s.deputy_share>0 d,s.marketer_price>s.admin_price p from order_price_snapshots s join order_items i on i.id=s.item_id where i.order_id=$1 order by role",[placed])).map(r=>[r.role,r.m,r.d,r.p]),
+   [['free',false,false,false],['paid',true,true,true]],'the paid pieces carry every share, the free pieces none');
   const direct=await c.call('admin','select commerce_admin_quote_direct_order($1,$2,$3::jsonb)',[c.province,c.area,JSON.stringify([{product_id:ROSE,qty:3}])]);
   assert.deepEqual(direct.items.map(i=>[i.qty,Number(i.unit_price),i.offer?.role]),[[3,100,'paid'],[3,0,'free']],'a direct order sells the paid pieces at the console price');
   const order=await c.call('admin','select commerce_admin_submit_direct_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(532),direct.revision,c.province,c.area,
@@ -117,11 +120,11 @@ test('every channel adds the free pieces: administration for a marketer, direct 
   assert.deepEqual((await c.lines(order)).map(l=>[l.qty,l.role]),[[3,'paid'],[3,'free']]);
   await c.raw('update commerce_settings set personal_orders_enabled=true where id');
   const personal=await c.call('Mira','select personal_order_quote($1,$2,$3::jsonb)',[c.teams.A,c.area,JSON.stringify([{product_id:ROSE,qty:2}])]);
-  assert.deepEqual(personal.items.map(i=>[i.qty,Number(i.unit_price),i.offer?.role]),[[2,100,'paid'],[2,0,'free']],'the marketer buys the pieces of a 1+1 at the console price');
-  assert.equal(Number(personal.items_total),200);
+  assert.deepEqual(personal.items.map(i=>[i.qty,Number(i.unit_price),i.offer?.role]),[[2,110,'paid'],[2,0,'free']],'the marketer buys the paid pieces of a 1+1 at her supervisor price');
+  assert.equal(Number(personal.items_total),220);
   const sale=await c.call('cap1','select captain_sale_submit($1,$2::jsonb,null)',[id(533),JSON.stringify([{product_id:ROSE,qty:2,profit:4}])]);
-  assert.deepEqual([Number(sale.total),Number(sale.owed),Number(sale.profit)],[200,200,0],'the captain owes the console price of the paid pieces and adds no profit to them');
-  assert.deepEqual((await c.lines(sale.order_id)).map(l=>[l.qty,l.unit_price,l.role]),[[2,100,'paid'],[2,0,'free']]);
+  assert.deepEqual([Number(sale.total),Number(sale.owed),Number(sale.profit)],[208,200,8],'the captain owes the console price of the paid pieces and keeps his profit on them');
+  assert.deepEqual((await c.lines(sale.order_id)).map(l=>[l.qty,l.unit_price,l.role]),[[2,104,'paid'],[2,0,'free']]);
   assert.equal(Number((await c.raw('select qty from stock_reservations where order_id=$1 and product_id=$2',[sale.order_id,ROSE]))[0].qty),4,'the free pieces are held too');
  }finally{await c.db.close();}
 });
@@ -147,5 +150,9 @@ test('the administration saves, previews and counts free-piece offers',async()=>
   await c.saveOffer({title:'زيت هدية',kind:'gift',scope:'products',product_ids:[ROSE],buy_qty:3,get_qty:1,gift_product_id:OIL,starts_at:iso(-day),active:true,position:-1});
   const rose=product(await c.catalog(),ROSE);
   assert.deepEqual([rose.free_offer.kind,rose.free_offer.gift_name,rose.free_offer.unit_price??null],['gift','Oil',null],'the earlier offer by position wins, and a gift keeps the product price');
+  assert.equal(rose.marketer_points,5,'and its points');
+  const g=await c.place('Mira',id(542),[{product_id:ROSE,qty:3,profit:0}]);
+  assert.deepEqual((await c.raw("select i.offer->>'role' role,coalesce(c.marketer_points,0)::float8 n from order_items i left join order_item_capital c on c.item_id=i.id where i.order_id=$1 order by role",[g])).map(r=>[r.role,r.n]),
+   [['free',0],['trigger',5]],'the product that brings a gift earns its points, the gift none');
  }finally{await c.db.close();}
 });
