@@ -15,7 +15,7 @@ import { ToastLayer } from "@naturecare/ui";
 import { DeckDots, SwipeDeck } from "@naturecare/ui/src/SwipeDeck";
 import { deckStep } from "@naturecare/ui/src/deck";
 import { font, radius, space, touch } from "../../design/tokens";
-import { usePalette, themedStyles } from "../../design/Theme";
+import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import type { Product } from "../model";
 import { coverOf } from "../parts";
 import { mediaInfo } from "./cards";
@@ -330,6 +330,8 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
   const styles = useStyles();
   const reduced = useReducedMotion() ?? false;
   const [selected, setSelected] = useState(0);
+  const viewport = useWindowDimensions();
+  const textScale = useTextScale();
   const [viewer, setViewer] = useState<{ index: number; from: Rect | null } | null>(null);
   const stage = useRef<React.ComponentRef<typeof View>>(null);
   const media = productMedia(product);
@@ -347,6 +349,8 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
     node.measureInWindow((x, y, width, h) => setViewer({ index: at, from: width > 0 && h > 0 ? { x, y, width, height: h } : null }));
   };
   const counter = (at: number) => `${mediaInfo[media[at]?.kind ?? "image"].label} ${at + 1} من ${media.length}`;
+  // The keys stay on one row: on a narrow phone or with large text they keep their words and drop the icons.
+  const roomyKeys = viewport.width / textScale >= 360;
   if (!media.length) {
     return (
       <View ref={originRef} collapsable={false} style={[styles.empty, { height: Math.round(height * 0.7) }]}>
@@ -365,18 +369,24 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
         <SwipeDeck testID="product-deck" count={media.length} index={index} onIndex={setSelected} height={height} reduced={reduced}
           renderItem={(at) => <DeckFace item={media[at]} cover={cover} label={product.name} />}
           onOpen={open} labelOf={counter} hint="اضغطي مرتين لفتح المعاينة، واسحبي للتنقل بين الصور"
-          overlay={<View style={styles.stageTools} pointerEvents="box-none">
-            <View style={styles.counter} accessible={false}><FrontIcon size={14} color={color.brand} /><Txt kind="caption" tone="brand" testID="deck-counter">{index + 1} من {media.length}</Txt></View>
-            <IconButton icon={Maximize} label="فتح المعاينة بملء الشاشة" onPress={() => open(index)} />
-          </View>} />
+          overlay={<>
+            <View style={styles.stageTools} pointerEvents="box-none">
+              <View style={styles.counter} accessible={false}><FrontIcon size={14} color={color.brand} /><Txt kind="caption" tone="brand" testID="deck-counter">{index + 1} من {media.length}</Txt></View>
+              <IconButton icon={Maximize} label="فتح المعاينة بملء الشاشة" onPress={() => open(index)} />
+            </View>
+            {/* The way through the pictures sits on the card itself (no row of its own under it), so on a short phone the
+                name and the price card still reach the first screen. */}
+            {media.length > 1 && (
+              <View style={styles.deckNav} pointerEvents="box-none">
+                <IconButton icon={ChevronRight} label="الصورة السابقة" disabled={index === 0} onPress={() => setSelected(deckStep(index, -1, media.length))} />
+                <View style={styles.dotsPill}>
+                  <DeckDots count={media.length} index={index} onPick={setSelected} color={color.brand} idle={color.line} labelOf={(at) => counter(at)} />
+                </View>
+                <IconButton icon={ChevronLeft} label="الصورة التالية" disabled={index === media.length - 1} onPress={() => setSelected(deckStep(index, 1, media.length))} />
+              </View>
+            )}
+          </>} />
       </View>
-      {media.length > 1 && (
-        <View style={styles.deckNav}>
-          <IconButton icon={ChevronRight} label="الصورة السابقة" disabled={index === 0} onPress={() => setSelected(deckStep(index, -1, media.length))} />
-          <DeckDots count={media.length} index={index} onPick={setSelected} color={color.brand} idle={color.line} labelOf={(at) => counter(at)} />
-          <IconButton icon={ChevronLeft} label="الصورة التالية" disabled={index === media.length - 1} onPress={() => setSelected(deckStep(index, 1, media.length))} />
-        </View>
-      )}
       {/* Direct keys for the media she has beyond pictures: each opens the viewer on its media. */}
       {kinds.some((k) => k !== "image") && (
         <View style={styles.keys}>
@@ -385,8 +395,8 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
             return (
               <Pressable key={kind} accessibilityRole="button" accessibilityLabel={`فتح ${mediaInfo[kind].label}`} onPress={() => open(firstOfKind(media, kind))} testID={`media-key-${kind}`}
                 style={({ pressed }) => [styles.key, pressed && styles.pressed]}>
-                <Icon size={15} color={color.brand} />
-                <Txt kind="caption" tone="brand" style={styles.bold}>{KEY_LABEL[kind]}</Txt>
+                {roomyKeys && <Icon size={15} color={color.brand} />}
+                <Txt kind="caption" tone="brand" style={styles.bold} numberOfLines={1}>{KEY_LABEL[kind]}</Txt>
               </Pressable>
             );
           })}
@@ -491,9 +501,10 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   playLabel: { paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: color.scrim, borderRadius: radius.pill, overflow: "hidden" },
   counter: { ...rtlRow, gap: space.xs, backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6 },
   stageTools: { position: "absolute", left: space.sm, right: space.sm, top: space.sm, ...rtlRow, justifyContent: "space-between" },
-  deckNav: { ...rtlRow, justifyContent: "space-between" },
-  keys: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
-  key: { ...rtlRow, minHeight: touch, gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  deckNav: { position: "absolute", left: space.sm, right: space.sm, bottom: space.sm, ...rtlRow, justifyContent: "space-between", alignItems: "center" },
+  dotsPill: { backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
+  keys: { ...rtlRow, gap: space.xs },
+  key: { ...rtlRow, flex: 1, minWidth: 0, minHeight: touch, gap: space.xs, justifyContent: "center", paddingHorizontal: space.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
   bold: { fontFamily: font.bold },
   full: { flex: 1 },
   fullHeader: { ...rtlRow, gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm },

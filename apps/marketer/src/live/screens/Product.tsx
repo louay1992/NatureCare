@@ -202,19 +202,25 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
 }
 
 /** The action bar's figure: the customer's total for every piece, before delivery, rolling with the price card. */
-function ActionTotal({ total, unit, qty }: { total?: number; unit?: number; qty: number }) {
+function ActionTotal({ total, unit, qty, inline }: { total?: number; unit?: number; qty: number;
+  /** Above a full-width add (a narrow phone or large text): the words and the figure share one line. */
+  inline?: boolean }) {
   const color = usePalette();
   const textScale = useTextScale();
+  const figure = total == null
+    ? <Txt kind="heading" tone="brand">—</Txt>
+    : <PumpCounter testID="action-total" value={total} color={color.brand} size={formatAmount(total).length > 9 ? 18 : 21} pace="brisk" accessible={false}
+        style={inline ? undefined : { alignSelf: "flex-end" }} />;
+  const label = <Txt kind="caption" tone="soft" numberOfLines={1}>إجمالي المنتجات للزبون</Txt>;
+  const perPiece = qty > 1 && unit != null
+    ? <Txt kind="caption" tone="soft" testID="action-pieces" numberOfLines={1} style={{ fontSize: Math.round(12 * Math.min(textScale, 1.2)) }}>
+        {qty} × {formatAmount(unit)}</Txt>
+    : null;
   return (
-    <View accessible testID="action-summary" accessibilityLabel={total == null ? "إجمالي المنتجات للزبون غير متاح حتى يصح الربح"
+    <View accessible testID="action-summary" style={inline ? { ...rtlRow, alignItems: "center", justifyContent: "space-between", gap: space.sm } : undefined}
+      accessibilityLabel={total == null ? "إجمالي المنتجات للزبون غير متاح حتى يصح الربح"
       : `إجمالي المنتجات للزبون ${formatMoney(total)}${qty > 1 && unit != null ? `، ${pieces(qty)} بسعر ${formatMoney(unit)} للقطعة` : ""}، قبل أجرة التوصيل`}>
-      <Txt kind="caption" tone="soft" numberOfLines={1}>إجمالي المنتجات للزبون</Txt>
-      {total == null
-        ? <Txt kind="heading" tone="brand">—</Txt>
-        : <PumpCounter testID="action-total" value={total} color={color.brand} size={formatAmount(total).length > 9 ? 18 : 21} pace="brisk" accessible={false}
-            style={{ alignSelf: "flex-end" }} />}
-      {qty > 1 && unit != null && <Txt kind="caption" tone="soft" testID="action-pieces" numberOfLines={1} style={{ fontSize: Math.round(12 * Math.min(textScale, 1.2)) }}>
-        {qty} × {formatAmount(unit)}</Txt>}
+      {inline ? <><View style={{ flexShrink: 1 }}>{label}{perPiece}</View>{figure}</> : <>{label}{figure}{perPiece}</>}
     </View>
   );
 }
@@ -293,8 +299,9 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const lastView = useRef<ProductViewMemory>(memory ?? { expanded: false, offset: 0 });
   const restored = useRef(false);
   const [sharing, setSharing] = useState(false);
-  const { width, fontScale } = useWindowDimensions();
-  const height = Math.min(340, Math.max(216, Math.round(width * 0.62)));
+  const { width, height: windowHeight, fontScale } = useWindowDimensions();
+  // The deck keeps about a third of a short window, so the name and the price card reach the first screen.
+  const height = Math.min(340, Math.max(180, Math.min(Math.round(width * 0.62), Math.round(windowHeight * 0.34))));
   const base = product.description?.trim();
   const total = purchase.preview.total;
   const appTextScale = useTextScale();
@@ -479,7 +486,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
       <View style={styles.action}>
         <View style={[styles.actionRow, stackedAction && styles.stackedAction]}>
           <View style={!stackedAction && styles.actionTotal}>
-            <ActionTotal total={total} unit={purchase.preview.unit} qty={purchase.qty} />
+            <ActionTotal total={total} unit={purchase.preview.unit} qty={purchase.qty} inline={stackedAction} />
           </View>
           <View style={!stackedAction && styles.actionButton}>
             <Button title={pick.out ? "نفد حالياً" : purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved}
