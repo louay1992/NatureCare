@@ -23,8 +23,8 @@ import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
 import { cartSavings, isFreeItem, privateQtyMax, productOffer, saleBasket, saleFree, saleLine } from "../domain/offers";
 import { sachetMark, saleOpensBox } from "../domain/packs";
-import { BasketBar, DiscountTag, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, discountSpoken, freeLineNote, freeOfferSpoken, offerQtyLimit, perOrderLabel,
-  remainingHint, type BasketTier } from "@naturecare/ui";
+import { BasketBar, BasketGiftList, BasketGiftOffer, DiscountTag, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
+  freeLineNote, freeOfferSpoken, offerQtyLimit, perOrderLabel, remainingHint, type BasketChoice, type BasketTier } from "@naturecare/ui";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
 import { ListLoading, SummaryLoading } from "./Loading";
 
@@ -327,10 +327,13 @@ export function CartForm({
   currency: string;
   readonly: boolean;
   onChange: (lines: CartLine[]) => void;
-  onSubmit: (note: string) => Promise<void>;
+  /** Sends the sale with the basket gift he picked (its product id), if any. */
+  onSubmit: (note: string, gift: string | null) => Promise<void>;
 }) {
   const { colors, s } = useTheme();
   const [note, setNote] = useState(""),
+    [giftId, setGiftId] = useState<string | null>(null),
+    [giftDropped, setGiftDropped] = useState(false),
     [saving, setSaving] = useState(false),
     [texts, setTexts] = useState<Record<string, string>>({});
   const totals = cartTotals(lines, withProfit);
@@ -339,7 +342,14 @@ export function CartForm({
   const saved = cartSavings(lines);
   // Basket gifts (phase 6): the cart's lines without an offer, at the console price, toward the next tier.
   const basket = saleBasket(lines, tiers);
-  const gift = basket?.reached ?? null;
+  // The basket gift is a suggestion (owner, 7 December 2026): none is added until he picks one of the gifts of every tier
+  // the cart reaches. A pick the cart no longer reaches is dropped, and said.
+  const choices = basket?.gifts ?? [];
+  const gift = giftId ? choices.find((g) => g.product_id === giftId) ?? null : null;
+  if (giftId && !gift) {
+    setGiftId(null);
+    setGiftDropped(true);
+  }
   const update = (id: string, patch: Partial<CartLine>) =>
     onChange(lines.map((l) => (l.product.id === id ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
   return (
@@ -402,11 +412,14 @@ export function CartForm({
           </View>
         );
       })}
-      {gift && <FreeLine name={gift.gift_name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} zero={money(0, currency)} message={`أُضيفت هدية السلة: ${gift.gift_name}`} arriveOnMount
-        image={basketGiftImage(tiers, gift)} icon={(ink) => <Icon name="gift" size={17} color={ink} />} testID="cart-basket-gift" />}
+      {gift && <FreeLine key={gift.product_id} name={gift.name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} zero={money(0, currency)} message={`أُضيفت هدية السلة: ${gift.name}`} arriveOnMount
+        image={gift.image} icon={(ink) => <Icon name="gift" size={17} color={ink} />} testID="cart-basket-gift" />}
       {basket && <BasketBar progress={basket} money={(n) => money(n, currency)} voice="him" arriveOnMount testID="cart-basket"
         image={basketGiftImage(tiers, basket.next ?? basket.reached)} reachedImage={basketGiftImage(tiers, basket.reached)} icon={(ink) => <Icon name="gift" size={20} color={ink} />}
         note={`منتجات العروض لا تُحسب في الحد. ${gift ? "الهدية مجانية بلا ربح، وتُحجز من مستودعك. " : ""}يؤكد النظام الهدية عند إتمام الطلب.`} />}
+      <SaleBasketGift choices={choices} chosen={gift} currency={currency}
+        onPick={(id) => { setGiftId(id); setGiftDropped(false); }} />
+      {giftDropped && <Text style={{ color: colors.warning, fontSize: 13 }} accessibilityLiveRegion="polite" testID="cart-basket-gift-dropped">{basketOfferCopy("him").dropped}</Text>}
       <View style={[s.notice, { gap: 4 }]}>
         <View style={s.row}>
           <Text style={{ flex: 1 }}>المبلغ من الزبون</Text>
@@ -433,11 +446,52 @@ export function CartForm({
         disabled={readonly || saving || !!problem}
         onPress={() => {
           setSaving(true);
-          void onSubmit(note).finally(() => setSaving(false));
+          void onSubmit(note, gift?.product_id ?? null).finally(() => setSaving(false));
         }}
       />
     </View>
   );
+}
+
+/** Once the cart reaches a basket tier: «قيمة السلة مؤهلة للحصول على هدية مجانية مميزة» with «أضف هدية», which opens the
+ *  eligible gifts right under it (the cart is already a sheet). A pick joins at 0 and never changes the total; removing it
+ *  leaves the order as it was. */
+function SaleBasketGift({ choices, chosen, currency, onPick }: {
+  choices: readonly BasketChoice[];
+  chosen: BasketChoice | null;
+  currency: string;
+  onPick: (id: string | null) => void;
+}) {
+  const motion = useMotion();
+  const [open, setOpen] = useState(false);
+  const copy = useMemo(() => basketOfferCopy("him"), []);
+  if (!choices.length) return null;
+  return (
+    <View style={{ gap: 8 }}>
+      <BasketGiftOffer gifts={choices} chosen={chosen} copy={copy} zero={money(0, currency)} voice="him" arriveOnMount={motion}
+        icon={(ink) => <Icon name="gift" size={18} color={ink} />} testID="cart-basket-offer"
+        onAdd={() => setOpen((o) => !o)} onRemove={() => { setOpen(false); onPick(null); }} />
+      {open && (
+        <GiftListIn>
+          <BasketGiftList gifts={choices} chosen={chosen?.product_id ?? null} copy={copy} zero={money(0, currency)} money={(n) => money(n, currency)}
+            icon={(ink) => <Icon name="gift" size={22} color={ink} />} testID="cart-basket-gifts"
+            onPick={(id) => { setOpen(false); onPick(id); }} />
+        </GiftListIn>
+      )}
+    </View>
+  );
+}
+/** The gift list opening under its card: a short rise and fade (200 ms, ease-out); instant with reduced motion. */
+function GiftListIn({ children }: { children: React.ReactNode }) {
+  const motion = useMotion();
+  const v = useAnimatedValue(motion ? 0 : 1);
+  useEffect(() => {
+    if (!motion) return;
+    const a = Animated.timing(v, { toValue: 1, duration: 200, easing: ease.out, useNativeDriver: native });
+    a.start();
+    return () => a.stop();
+  }, [motion, v]);
+  return <Animated.View style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>{children}</Animated.View>;
 }
 
 /* ---------- "my private orders" section ---------- */

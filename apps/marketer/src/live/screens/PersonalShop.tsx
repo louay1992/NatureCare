@@ -22,8 +22,8 @@ import {
 import { Receipt } from "../../design/Receipt";
 import { BrandLoading } from "../../design/BrandLoading";
 import { formatAmount, formatDate, formatMoney } from "../../design/format";
-import { DiscountTag, FreeLineTag, OfferLineTag, OfferPrice, offerQtyLimit, readBasketTiers, readFreeLineOffer, readLineOffer, soldLines } from "@naturecare/ui";
-import { CartBasketTiers, QuoteBasket, QuoteFreeLines } from "../storefront/FreeOfferParts";
+import { DiscountTag, FreeLineTag, OfferLineTag, OfferPrice, basketOfferCopy, offerQtyLimit, readBasket, readBasketTiers, readFreeLineOffer, readLineOffer, soldLines } from "@naturecare/ui";
+import { CartBasketTiers, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
 import { liveOffer } from "../storefront/offers";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
@@ -84,6 +84,10 @@ export function PersonalShop({
     [ready, setReady] = useState(false);
   const [quote, setQuote] = useState<PersonalQuote>(),
     [pending, setPending] = useState<PersonalPacket | null>(null);
+  // The basket gift she picked (20261207130000): only a suggestion until she picks it; a quote that no longer offers it
+  // drops it and says so.
+  const [basketGift, setBasketGift] = useState<string | null>(null),
+    [giftNotice, setGiftNotice] = useState("");
   const [view, setView] = useState<"shop" | "checkout" | "history">(initialView ?? "shop"),
     [confirmation, setConfirmation] = useState<string>();
   const [busy, setBusy] = useState(false),
@@ -200,12 +204,22 @@ export function PersonalShop({
           : [...current, { product_id: product, qty }],
     );
   }
-  async function review() {
+  async function review(gift: string | null = basketGift) {
     checkoutCustomer(customer);
     if (!team || !area || !items.length)
       throw Error("اختاري المنتجات والفريق ومنطقة التوصيل.");
-    const q = await personalOrders.quote(team, area, items);
+    const q = await personalOrders.quote(team, area, items, gift);
     setQuote(q);
+    const kept = readBasket(q.basket)?.chosen ?? null;
+    if (gift && kept !== gift) {
+      setBasketGift(null);
+      setGiftNotice(basketOfferCopy("her").dropped);
+    } else setGiftNotice("");
+  }
+  function pickGift(gift: string | null) {
+    setBasketGift(gift);
+    setGiftNotice("");
+    void run(() => review(gift));
   }
   async function send() {
     if (
@@ -225,6 +239,8 @@ export function PersonalShop({
         p_area: area,
         p_customer: checkoutCustomer(customer),
         p_items: items,
+        // Only the gift the reviewed quote holds, so the order matches the price she saw.
+        ...(readBasket(quote.basket)?.chosen ? { basket_gift: readBasket(quote.basket)!.chosen! } : {}),
       };
       await writes.current;
       await vault.set(key + ".pending", packet);
@@ -252,6 +268,7 @@ export function PersonalShop({
     setConfirmation(id);
     setPending(null);
     setItems([]);
+    setBasketGift(null);
     setQuote(undefined);
     setView("history");
     onChanged?.();
@@ -601,7 +618,7 @@ export function PersonalShop({
                     title="مراجعة السعر والرصيد"
                     disabled={!items.length || context.enabled === false}
                     loading={busy}
-                    onPress={() => void run(review)}
+                    onPress={() => void run(() => review())}
                   />
                 ) : (
                   <Animated.View
@@ -613,7 +630,6 @@ export function PersonalShop({
                       <PersonalQuoteLine key={i.product_id} line={i} />
                     ))}
                     <QuoteFreeLines lines={quote.items} arrive tiers={readBasketTiers(context.basket_offers)} testID="personal-free-lines" />
-                    <QuoteBasket basket={quote.basket} tiers={readBasketTiers(context.basket_offers)} arrive testID="personal-basket" />
                     <Row
                       label="قيمة المنتجات"
                       value={formatMoney(quote.items_total)}
@@ -660,6 +676,10 @@ export function PersonalShop({
                       لا تدفعي أي مبلغ للكابتن؛ المنتجات والتوصيل من رصيدك. يُحجز
                       الإجمالي الآن ويُثبت الدفع عند التسليم.
                     </Txt>
+                    {/* Basket gifts, just before she confirms (owner, 7 December 2026). */}
+                    <QuoteBasket basket={quote.basket} tiers={readBasketTiers(context.basket_offers)} arrive testID="personal-basket" />
+                    <QuoteBasketGift basket={quote.basket} busy={busy} testID="personal-basket-gift" onPick={pickGift} />
+                    {!!giftNotice && <Banner tone="warning" message={giftNotice} />}
                     <Button
                       title="تأكيد الطلب والدفع من رصيدي"
                       send

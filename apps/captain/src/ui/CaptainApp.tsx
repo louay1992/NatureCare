@@ -76,7 +76,7 @@ import {
   LedgerScreen,
 } from "./screens";
 import { PreferencesScreen } from "./Preferences";
-import { AnimatedLogo as KitLogo, ChangeRow, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, readBasket, readBasketTiers, type BasketTier } from "@naturecare/ui";
+import { AnimatedLogo as KitLogo, ChangeRow, basketChosen, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, readBasket, readBasketTiers, type BasketTier } from "@naturecare/ui";
 import { BrandImage, useBrandSource } from "../services/branding";
 import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
@@ -1269,10 +1269,10 @@ function AppContent() {
     const shift = (r: Rect) => ({ ...r, x: r.x - origin.x, y: r.y - origin.y });
     setFlight({ from: shift(from), to: shift(to), image: p.image, label: p.name, key: Date.now() });
   };
-  const submitSale = async (note: string) => {
+  const submitSale = async (note: string, gift: string | null) => {
     try {
       const from = await measure(cartAnchor);
-      const result = await model.mutate(() => api.submitSale(saleRequest.current, cartPayload(cart, prefs.privateProfit), note));
+      const result = await model.mutate(() => api.submitSale(saleRequest.current, cartPayload(cart, prefs.privateProfit), note, gift));
       saleRequest.current = randomUUID();
       setCart([]);
       setOverlay(null);
@@ -1282,8 +1282,8 @@ function AppContent() {
       navigate("orders");
       list.current?.scrollToOffset({ offset: 0, animated: false });
       // With the basket gift the server gave it (its own word, after the sale).
-      const gift = readBasket(result.basket)?.reached;
-      show(gift ? `أُنشئ الطلب الخاص #${result.order_no} مع هدية السلة: ${basketGift(gift)}` : `أُنشئ الطلب الخاص #${result.order_no}`);
+      const added = basketChosen(readBasket(result.basket));
+      show(added ? `أُنشئ الطلب الخاص #${result.order_no} مع هدية السلة: ${basketGift({ get_qty: added.get_qty, gift_name: added.name })}` : `أُنشئ الطلب الخاص #${result.order_no}`);
     } catch (e) {
       show((e as Error).message, true);
     }

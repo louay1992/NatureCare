@@ -7,6 +7,7 @@ import { config } from "./config";
 import {guardPreviewApi} from "../domain/preview";
 import {previewOperations} from "./previewOperations";
 import { authStorage } from "./vault";
+import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
 import type {
   Captain,
   Order,
@@ -769,10 +770,11 @@ const methods = {
         : client.rpc("captain_deliver_withdrawal", expected)),
     );
   },
-  async submitSale(request: string, items: { product_id: string; qty: number; profit: number }[], note: string) {
-    // basket: where the sale stood toward a basket gift tier (phase 6), only while a tier is live.
+  async submitSale(request: string, items: { product_id: string; qty: number; profit: number }[], note: string, gift?: string | null) {
+    // basket: where the sale stood toward a basket gift tier (phase 6), only while a tier is live. The basket gift he
+    // picked joins the items as {"basket_gift": product id}, as on every channel; without one no gift is added.
     return unwrap<{ order_id: string; order_no: number; total: number; owed: number; profit: number; basket?: unknown }>(
-      await client.rpc("captain_sale_submit", { p_request: request, p_items: items, p_note: note.trim() || null }),
+      await client.rpc("captain_sale_submit", { p_request: request, p_items: withBasketGift(items, gift), p_note: note.trim() || null }),
     );
   },
   async salesSummary(days: number) {
