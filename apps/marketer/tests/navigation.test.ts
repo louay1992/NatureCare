@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dragPosition, liquidOutline, navigationCenter, navigationRelease, navigationTarget } from "../src/live/storefront/navigationGeometry.ts";
+import { dragPosition, liquidOutline, markerDrag, navigationCenter, navigationRelease, navigationTarget } from "../src/live/storefront/navigationGeometry.ts";
 
 test("RTL tab centres select their own destination and leave + independent", () => {
   for (const width of [288, 328, 375, 620]) {
@@ -66,4 +66,56 @@ test("releasing a drag picks the tab under the finger in RTL order and settles o
       }
     }
   }
+});
+
+test("a drag keeps the origin it caught at the grant, with no read back from the UI thread", () => {
+  const width = 375;
+  const height = 82;
+  const centres = [0, 1, 2, 3].map((tab) => navigationCenter(width, tab));
+  // Where the marker was caught, in order: the first drag on the bar, then a second one from another tab. A shared value
+  // written from JS and read back by the next move returned the previous drag's origin (or 0) until the UI thread caught
+  // up; the drag must use what the grant's catch returned, at once.
+  const caught = [centres[0] - 6, centres[2] + 4];
+  let catches = 0;
+  const drag = markerDrag(() => caught[catches++]);
+  assert.equal(drag.grant(), caught[0]);
+  assert.equal(catches, 1);
+  assert.equal(drag.position(0, width), caught[0]);
+  assert.equal(drag.position(-12, width), caught[0] - 12);
+  // A quick flick: released before any move landed, it still chooses from the caught origin.
+  assert.deepEqual(drag.release(width, height, 0, centres[1] - caught[0], 0), { target: 1, settle: centres[1] });
+  assert.equal(catches, 1);
+  // The next drag catches again and never moves from the old origin, not even on its first move.
+  assert.equal(drag.grant(), caught[1]);
+  assert.equal(catches, 2);
+  assert.equal(drag.position(3, width), caught[1] + 3);
+  assert.equal(drag.release(width, height, 1, 0, 0).target, 2);
+});
+
+test("after a swipe chooses a tab, the bar's retarget leaves the settle alone, once", () => {
+  const width = 328;
+  const height = 82;
+  const centres = [0, 1, 2, 3].map((tab) => navigationCenter(width, tab));
+  const drag = markerDrag(() => centres[1]);
+  // Nothing settling yet: a tap's retarget animates as usual.
+  assert.equal(drag.settlingTo(centres[2]), false);
+  drag.grant();
+  drag.release(width, height, 1, centres[3] - centres[1], 0);
+  // The selection lands on tab 3: the marker is already settling there, so the bar does not restart its travel.
+  assert.equal(drag.settlingTo(centres[3]), true);
+  // Asked once only: a later change to the same tab (after a tap elsewhere and back) animates again.
+  assert.equal(drag.settlingTo(centres[3]), false);
+  // Another target (the bar resized, or a different tab) is never skipped.
+  drag.grant();
+  drag.release(width, height, 1, centres[0] - centres[1], 0);
+  assert.equal(drag.settlingTo(centres[2]), false);
+  assert.equal(drag.settlingTo(centres[0]), false);
+  // A release that keeps the current tab, or a new grant before the choice lands, leaves nothing to skip.
+  drag.grant();
+  drag.release(width, height, 1, width / 2 - centres[1], 0);
+  assert.equal(drag.settlingTo(centres[1]), false);
+  drag.grant();
+  drag.release(width, height, 1, centres[2] - centres[1], 0);
+  drag.grant();
+  assert.equal(drag.settlingTo(centres[2]), false);
 });

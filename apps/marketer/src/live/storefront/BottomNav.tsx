@@ -11,7 +11,7 @@ import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { usePalette, useTextScale, useThemeName, themedStyles } from "../../design/Theme";
 import { accentInk } from "../../design/palettes";
 import type { StorefrontOptions } from "./preferences";
-import { dragPosition, liquidOutline, navigationCenter, navigationRelease } from "./navigationGeometry";
+import { liquidOutline, markerDrag, navigationCenter } from "./navigationGeometry";
 import { MotionIcon } from "../../design/MotionIcon";
 import { BrandIcon, OrderPlusGlyph, markerArrival, orderPress, productTiming, tabBarTop, tabPlay, useIconStyle, useTabMotion } from "../../design/icons";
 
@@ -165,7 +165,6 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   const current = tabs.findIndex((tab) => tab.key === selected);
   const cursor = useSharedValue(0);
   const measuredWidth = useRef(0);
-  const dragOrigin = useSharedValue(0);
   const visibility = useSharedValue(current >= 0 ? 1 : 0);
   const press = useSharedValue(0);
   // «متحرّك وتفاعلي»: only the tab being chosen plays; the new-order button rebounds and its plus turns.
@@ -191,6 +190,8 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   // and the release chose from that broken dx. Shell passes `go`, a new function on every render, and Shell re-renders
   // often while a finger is down (polling, toasts, scrolling behind the bar), so rebuilding on `select` did exactly that.
   // PanResponder stores these callbacks and invokes them only during a gesture.
+  // The drag's origin lives in this plain JS object, never in a shared value read back from JS (markerDrag says why).
+  const [drag] = useState(() => markerDrag(() => catchMarker(cursor)));
   // eslint-disable-next-line react-hooks/refs
   const [swipe] = useState(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, gesture) => {
@@ -201,13 +202,14 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
     // Catch the marker where it is. It is often still moving when the drag begins (the 330 ms travel after a tap, the
     // settle after the last swipe): a plain read left that animation running until the first move's write reached the UI
     // thread, and the marker then jumped back to the value read here.
-    onPanResponderGrant: () => { dragOrigin.set(catchMarker(cursor)); },
-    onPanResponderMove: (_, gesture) => { cursor.set(dragPosition(dragOrigin.get(), gesture.dx, live.current.width)); },
+    onPanResponderGrant: () => { drag.grant(); },
+    onPanResponderMove: (_, gesture) => { cursor.set(drag.position(gesture.dx, live.current.width)); },
     onPanResponderRelease: (_, gesture) => {
       const bar = live.current;
-      const { target, settle } = navigationRelease(bar.width, bar.height, bar.current, dragPosition(dragOrigin.get(), gesture.dx, bar.width), gesture.dy);
-      // Straight to the centre the bar will show: no first step back toward the old tab before the selection retargets
-      // it. A new drag can still catch the marker mid-settle (the grant cancels it).
+      const { target, settle } = drag.release(bar.width, bar.height, bar.current, gesture.dx, gesture.dy);
+      // Straight to the centre the bar will show: no first step back toward the old tab, and the bar's retarget below
+      // leaves this settle alone (drag.settlingTo), so it is the only motion after the finger lifts. A new drag can still
+      // catch the marker mid-settle (the grant cancels it).
       cursor.set(timing(settle, 230));
       if (target != null && target !== bar.current) bar.select(tabs[target].key);
     },
@@ -220,11 +222,13 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   useEffect(() => {
     if (current >= 0 && layout.width > 0) {
       const target = navigationCenter(layout.width, current);
-      cursor.set(measuredWidth.current ? timing(target, productTiming.markerTravel) : target);
+      // After a swipe the marker is already settling on this centre: restarting the 330 ms ease-out from mid-settle gave
+      // it a second burst of speed a frame after release. A tap, a resize or a change from elsewhere still travels.
+      if (!drag.settlingTo(target)) cursor.set(measuredWidth.current ? timing(target, productTiming.markerTravel) : target);
       measuredWidth.current = layout.width;
     }
     visibility.set(timing(current >= 0 ? 1 : 0, 180));
-  }, [current, cursor, layout.width, visibility]);
+  }, [current, cursor, drag, layout.width, visibility]);
 
   const cell = Math.max(0, (layout.width - actionWidth) / 4);
   const crossGap = (center: number) => {
