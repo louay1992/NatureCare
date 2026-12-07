@@ -1,12 +1,12 @@
 import { customerArea, recentAreas, recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { FlexSwitch } from "../../design/FlexSwitch";
-import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { FadeInUp, FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, ZoomIn } from "react-native-reanimated";
 import { shareText, textShareNotice } from "../share/shareText";
 import { ArrowLeft, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
-import { Banner, Button, Card, Empty, Field, Row, Txt } from "../../design/kit";
+import { Banner, Button, Card, Field, Row, Txt } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
 import { radius, space, touch } from "../../design/tokens";
 import { useCorners, usePalette, useTextScale } from "../../design/Theme";
@@ -24,6 +24,7 @@ import { SearchSelect } from "../storefront/SearchSelect";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { purchasePreview } from "../storefront/pricing";
 import type { Sales } from "../sales";
+import { sendPhase } from "../sendPhase";
 import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
@@ -54,6 +55,25 @@ function DeleteButton({ label, remove }: { label: string; remove: () => void }) 
   </Pressable>;
 }
 
+// The empty cart: the bag itself, empty, at the screen's optical middle (it springs in), what to do in one line, and the
+// way to the catalogue at the bottom, in reach of her thumb. Reduced motion shows it at once.
+function EmptyCart({ browse }: { browse: () => void }) {
+  const color = usePalette();
+  return <View style={{ flex: 1, padding: space.lg, gap: space.lg }} testID="cart-empty">
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: space.sm, paddingBottom: "8%" }}>
+      <Animated.View entering={ZoomIn.springify().damping(14).reduceMotion(ReduceMotion.System)} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={{ width: 104, height: 104, borderRadius: 52, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", marginBottom: space.sm }}>
+        <BagGlyph state={{ count: 0 }} size={52} color={color.brand} />
+      </Animated.View>
+      <Animated.View entering={FadeInUp.duration(260).delay(80).reduceMotion(ReduceMotion.System)} style={{ alignItems: "center", gap: space.xs }}>
+        <Txt kind="title" accessibilityRole="header" style={{ textAlign: "center" }}>سلّتك فارغة</Txt>
+        <Txt tone="soft" style={{ textAlign: "center", maxWidth: 320 }}>اختاري منتجات من الكتالوج وحدّدي ربحك لكل قطعة.</Txt>
+      </Animated.View>
+    </View>
+    <Button title="تصفّح المنتجات" onPress={browse} />
+  </View>;
+}
+
 export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout }: {
   sales: Sales; catalog: Catalog; hideAmounts: boolean; profits: Record<string, number>; browse: () => void; checkout: () => void;
 }) {
@@ -81,10 +101,10 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const total = stale || needsReview ? "—" : formatMoney(estimate);
   const longAmount = total.length > 20;
   const stack = compactWidth || longAmount;
-  if (sales.pending) return <PendingCard sales={sales} resume={checkout} />;
+  if (sendPhase(sales) === "recovering") return <PendingCard sales={sales} resume={checkout} />;
   if (!sales.ready) return <BrandLoading label="جارٍ استعادة سلّتك…" />;
   if (!lines.length && !undo && !undoError)
-    return <Empty title="سلّتك فارغة" body="اختاري منتجات من الكتالوج وحدّدي ربحك لكل قطعة." action={{ title: "تصفّح المنتجات", onPress: browse }} />;
+    return <EmptyCart browse={browse} />;
   function remove(i: Item) {
     sales.remove(i.product_id);
     if (editing === i.product_id) setEditing(null);
@@ -268,6 +288,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     return [...(own ? [{ area: own, tag: "منطقة الزبون", tone: "gold" as const }] : []), ...recentAreas(orders, 4).map((area) => ({ area, tag: "سابقاً" }))];
   }, [orders, c.phone]);
   const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
+  // A send in flight keeps the summary with a waiting state; only an unconfirmed earlier send shows the recovery card.
+  const phase = sendPhase(sales);
+  const recovering = phase === "recovering";
   // The balance and role prices are read once the checkout opens; the toggle appears only while the administration enables it.
   const [context, setContext] = useState<PersonalContext | null>(null);
   const [contextFailed, setContextFailed] = useState(false);
@@ -392,7 +415,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     return <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
       <View style={{ alignItems: "center", gap: space.sm, paddingTop: space.md }} accessibilityLiveRegion="polite">
         <StateGlyph key={queued.state} meaning={sent ? "done" : queued.state === "failed" ? "problem" : queued.state === "review" ? "attention" : "info"} size={52} />
-        <Txt kind="title" style={{ textAlign: "center" }} accessibilityRole="header">{sent ? "أُرسل الطلب المحفوظ" : "حُفظ الطلب على هذا الهاتف"}</Txt>
+        <Txt kind="title" style={{ textAlign: "center" }} accessibilityRole="header">{sent ? "أُرسل الطلب المحفوظ" : (Platform.OS === "web" ? "حُفظ الطلب على هذا الجهاز" : "حُفظ الطلب على هذا الهاتف")}</Txt>
         <Txt tone="soft" style={{ textAlign: "center" }}>{sent
           ? "عاد الاتصال واستلم النظام الطلب."
           : "يُرسل تلقائياً حين يعود الاتصال، بالمعرّف نفسه فلا يتكرر. إن تغيّر السعر نطلب موافقتك أولاً."}</Txt>
@@ -448,7 +471,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
         setFieldError(""); if (stage === "review") sales.setQuote(null); setStage(stages[index]);
       }} />
       {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error} />}
-      {stage === "review" && !wallet && !sales.pending && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, sendOptions); })} />}
+      {stage === "review" && !wallet && !recovering && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, sendOptions); })} />}
       {stage === "customer" && (
         <Card style={{ gap: space.md }}>
           {(canPayFromBalance || sales.fromBalance) && <View style={{ gap: space.sm }}>
@@ -508,7 +531,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       )}
       {stage === "review" && (
         <Card style={{ gap: space.sm }}>
-          {sales.pending ? (
+          {recovering ? (
             <Banner tone="warning" message="هذا طلب سبق إرساله ولم يصلنا تأكيده. اضغطي للتحقق من نفس الإرسال، ولن يُنشأ طلب ثانٍ." />
           ) : wallet ? (
             sales.balanceQuote && (
@@ -532,7 +555,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           ) : sales.estimate && !q ? (
             <>
               <Txt kind="title">مراجعة الطلب دون اتصال</Txt>
-              <Banner tone="warning" message="لا يوجد اتصال بالنظام. الأسعار تقديرية من النسخة المحفوظة على الهاتف، ويتحقق منها النظام عند الإرسال؛ إن تغيّرت نطلب موافقتك قبل الإرسال." />
+              <Banner tone="warning" message={`لا يوجد اتصال بالنظام. الأسعار تقديرية من النسخة المحفوظة على ${Platform.OS === "web" ? "هذا الجهاز" : "الهاتف"}، ويتحقق منها النظام عند الإرسال؛ إن تغيّرت نطلب موافقتك قبل الإرسال.`} />
               <Txt>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
               <Txt tone="soft">{[sales.estimate.place, shipping ? shippingLine(options) : c.address].filter(Boolean).join(" · ")}</Txt>
               {sales.estimate.lines.map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
@@ -575,13 +598,18 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             {openOrder && <Button title="عرض الطلب السابق" small variant="ghost" onPress={() => openOrder(duplicate.id)} />}
             <Button title="أريد إنشاء طلب ثانٍ" small variant="ghost" onPress={() => setDuplicateApproved(duplicate.id)} />
           </Card>}
+          {phase === "sending" && <View accessibilityLiveRegion="polite" accessible accessibilityRole="text" testID="checkout-sending"
+            style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.xs }}>
+            <ActivityIndicator size="small" color={color.brand} />
+            <Txt kind="small" tone="soft" style={{ flexShrink: 1, textAlign: "center" }}>جارٍ إرسال الطلب… انتظري تأكيد النظام، ولن يُرسل مرتين.</Txt>
+          </View>}
           {sales.estimate && !q && !sales.pending && !wallet && keepOffline ? <>
             <Button send title="حفظ الطلب وإرساله عند الاتصال" loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline(sendOptions)} />
             <Button variant="secondary" title="إعادة المحاولة بالاتصال الآن" disabled={busy} onPress={() => void run(async () => { await sales.review(catalog, sendOptions); })} />
-          </> : <Button send title={sales.pending ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
+          </> : <Button send title={recovering ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
             loadingIcon={sendBag("sending")} glyph={sendBag(sendFailed ? "failed" : undefined)}
             disabled={!sales.ready || !!duplicate || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
-          {!sales.pending && <Button variant="ghost" title="تعديل البيانات" onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
+          {!recovering && <Button variant="ghost" title="تعديل البيانات" disabled={phase === "sending"} onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
         </Card>
       )}
     </ScrollView>

@@ -187,7 +187,7 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
   const base = product.description?.trim();
   const total = purchase.preview.total;
   const showRange = priceDisplay === "customer" && !hideAmounts;
-  const stackedAction = width < 360 || fontScale > 1.25;
+  const stackedAction = width <= 360 || fontScale > 1.25;
 
   return (
     // The web: typing the profit, the action bar («أضيفي إلى السلة») rides on the on-screen keyboard (KeyboardRoom).

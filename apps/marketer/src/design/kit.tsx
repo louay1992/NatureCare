@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
+import { keepTimes, keepUnit } from "./format";
 import { KeyboardFocus } from "./KeyboardFocus";
 import {
   ActivityIndicator,
@@ -521,13 +522,18 @@ export function Row({ label, value, strong = false, tone = "ink", ltr = false, s
       <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ writingDirection: ltr ? "ltr" : "rtl" }}>{value}</Txt>
     </View>
   );
+  // An amount («80,000 ل.س») or a short figure never wraps or shrinks: the label gives the room and wraps between words,
+  // its «× الكمية» kept together. A long value (a sentence) still wraps beside the label.
+  const figure = keepUnit(value);
+  const short = figure.length <= 18;
   return (
     <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "baseline", gap: space.md }}>
-      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" ? "soft" : "ink"} style={{ flexShrink: 1 }}>
-        {label}
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" ? "soft" : "ink"} style={{ flex: 1, flexShrink: 1, minWidth: 0 }}>
+        {keepTimes(label)}
       </Txt>
-      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: 1 }}>
-        {value}
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} numberOfLines={short ? 1 : undefined}
+        style={{ textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: short ? 0 : 1 }}>
+        {figure}
       </Txt>
     </View>
   );

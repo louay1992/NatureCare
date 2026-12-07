@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatAmount, formatDate, formatDay, formatMoney, formatPhone, formatQty } from "../src/design/format.ts";
+import { formatAmount, formatDate, formatDay, formatMoney, formatPhone, formatQty, keepTimes, keepUnit, unbroken } from "../src/design/format.ts";
 import { collectionProducts, localPhone, relatedOf } from "../src/live/model.ts";
 
 test("money uses Latin digits, grouping and the currency suffix", () => {
@@ -73,4 +73,16 @@ test("units stay glued to their figures and signed money keeps its currency afte
   assert.equal(keepUnit("أُضيف 15,000 ل.س · 90 نقطة · بقيت 3 قطع فقط"), "أُضيف 15,000\u00A0ل.س · 90\u00A0نقطة · بقيت 3\u00A0قطع فقط");
   assert.equal(signedMoney(36000), "\u2066+36,000\u2069\u00A0ل.س");
   assert.equal(signedMoney(Number.NaN), "—");
+});
+
+test("an order line keeps its quantity, its amount and a phone number whole on a narrow screen", () => {
+  assert.equal(keepTimes("سيروم فيتامين سي × 1"), "سيروم فيتامين سي\u00A0×\u00A01");
+  assert.equal(keepUnit(formatMoney(80000)), "80,000\u00A0ل.س");
+  assert.equal(unbroken(formatPhone("0933111333")), "0933\u00A0111\u00A0333");
+});
+
+test("dates and times read in Damascus time whatever the device's time zone", () => {
+  assert.equal(formatDate("2026-11-28T10:05:00Z"), "2026/11/28 · 13:05");
+  assert.equal(formatDate("2026-12-07T22:30:00Z"), "2026/12/08 · 01:30");
+  assert.equal(formatDay("2026-12-07T22:30:00Z"), "2026/12/08");
 });

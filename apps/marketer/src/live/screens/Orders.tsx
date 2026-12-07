@@ -9,7 +9,7 @@ import { font, space } from "../../design/tokens";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { watchScreenReader } from "../../design/screenReader";
 import { useFeedback } from "../../design/Feedback";
-import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
+import { formatDate, formatMoney, formatPhone, isolateLtr, unbroken } from "../../design/format";
 import { orderProfit, orderStatusLabel, type Order, type OrderEvent } from "../model";
 import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
@@ -511,7 +511,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         <Row label={moment.label} value={moment.date ? formatDate(moment.date) : "غير متاح"} tone="soft" />
         {moment.date !== o.created_at && <Row label="إنشاء الطلب" value={formatDate(o.created_at)} tone="soft" />}
         <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
-          <Txt style={{ flex: 1 }}>{o.customer_name} · {isolateLtr(formatPhone(o.customer_phone))}</Txt>
+          <Txt style={{ flex: 1 }}>{o.customer_name} · {isolateLtr(unbroken(formatPhone(o.customer_phone)))}</Txt>
           <ContactButtons name={o.customer_name} phone={o.customer_phone} orderNo={o.order_no} />
         </View>
         {(o.area || o.province) && <Row label="المنطقة" value={[o.province, o.area].filter(Boolean).join(" · ")} tone="soft" />}
