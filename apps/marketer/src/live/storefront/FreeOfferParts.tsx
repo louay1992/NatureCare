@@ -1,5 +1,5 @@
 // The storefront's free-piece offer pieces (phase 5), built on the kit's FreeLine, FreeHint and FreeLineTag:
-// - FreeOfferBlock: under a cart line or the product page's quantity: the predicted free line («مجاناً») with the
+// - FreeOfferBlock: under a cart line or the product page's quantity: the predicted free line («هدية», 0) with the
 //   message that it was added, the hint below the condition, the offer's limit, and «إزالة العرض» / «إعادة العرض».
 // - freeNotes: the product page's lines under the offer's terms (her profit, the points).
 // - QuoteFreeLines: the free lines the server added to a quote or an order, each with its message (a basket gift with
@@ -13,7 +13,7 @@ import React from "react";
 import { View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { Gift, RotateCcw, X } from "lucide-react-native";
-import { BasketBar, BasketTiers, FreeHint, FreeLine, basketGiftImage, freeLinesOf, readBasket, type BasketTier } from "@naturecare/ui";
+import { BasketBar, BasketTiers, FreeHint, FreeLine, basketGiftImage, freeLineNote, freeLinesOf, readBasket, type BasketTier } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
 import { space } from "../../design/tokens";
 import { useKitHaptics } from "../../design/Feedback";
@@ -41,7 +41,7 @@ export function FreeOfferBlock({ free, arrive = false, toggle, testID }: {
     <View style={{ gap: space.sm }} testID={id}>
       {free.line && <Animated.View {...fade}>
         <FreeLine name={free.line.name} qty={free.line.qty} message={free.message} arriveOnMount={arrive} icon={giftIcon(17)} onHaptic={haptic}
-          note={free.offer.kind === "gift" ? `هدية بعرض «${free.offer.title}»` : `بعرض «${free.offer.title}»`} testID={`${id}-line`} />
+          note={freeLineNote(free.offer)} testID={`${id}-line`} />
       </Animated.View>}
       {!!free.hint && <Animated.View {...fade}><FreeHint text={free.hint} icon={giftIcon(16)} testID={`${id}-hint`} /></Animated.View>}
       {!!free.limit && <Txt kind="caption" tone="warning" testID={`${id}-limit`}>{free.limit}</Txt>}

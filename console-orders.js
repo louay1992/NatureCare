@@ -259,12 +259,14 @@ const KIND={personal_order_hold:'حجز شراء من الرصيد',personal_ord
 // A line sold with an offer (order_items.offer, 20261207020000): the offer's title in a gold tag on the product, and the
 // regular prices struck under the prices it was sold at. The line keeps what it was sold with; later edits of the offer
 // never change it.
-const lineDeal=o=>o?.role==='free'?(o.kind==='basket'?'هدية السلة':'مجاناً'):o?.kind==='bundle'?`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi>`:o?.kind==='gift'?'هدية':o?.discount_type==='percent'?`<bdi dir="ltr">−${N(o.discount_value)}%</bdi>`:`خصم <bdi dir="ltr">${N(o?.discount_value)}</bdi>`;
+const lineDeal=o=>o?.role==='free'?(o.kind==='basket'?'هدية السلة':o.kind==='bundle'?`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi>`:''):o?.kind==='bundle'?`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi>`:o?.kind==='gift'?'هدية':o?.discount_type==='percent'?`<bdi dir="ltr">−${N(o.discount_value)}%</bdi>`:`خصم <bdi dir="ltr">${N(o?.discount_value)}</bdi>`;
 // A line counted toward a basket gift keeps its price: a light mark says so; the gift itself carries the tier's tag.
 // A line whose gift was removed (the captain's «إزالة الهدية» or an edit, 20261207110000) keeps its price; an amber mark
 // says the gift left the order.
 const lineOffer=i=>!i.offer?'':i.offer.gift_removed?`<span class="offer-tag line removed" title="${E((i.offer.kind==='basket'?'أُزيلت هدية السلة «':'أُزيلت القطع المجانية من عرض «')+i.offer.title+'»')}">${icon('gift')}<span class="clip">${i.offer.kind==='basket'?'أُزيلت هدية السلة':'أُزيلت الهدية · '+E(i.offer.title)}</span></span>`
  :i.offer.role==='basket'?`<span class="offer-tag line soft" title="${E('حُسب في حد هدية السلة «'+i.offer.title+'»')}">${icon('basket')}<span class="clip">محسوب في هدية السلة</span></span>`
+ // Every free piece opens with the same «هدية» word as the apps' tag (owner, 7 December 2026), then its offer.
+ :i.offer.role==='free'?`<span class="offer-tag line free" title="${E((i.offer.kind==='basket'?'هدية السلة «':'هدية مجانية بعرض «')+i.offer.title+'»')}">${icon('gift')}<b data-free-tag>هدية</b> <span class="clip">${E(i.offer.title)}</span> ${i.offer.kind==='bundle'&&String(i.offer.title).includes(i.offer.buy_qty+'+'+i.offer.get_qty)?'':lineDeal(i.offer)}</span>`
  :`<span class="offer-tag line" title="${E((i.offer.kind==='basket'?'هدية السلة «':'بيع بعرض «')+i.offer.title+'»')}">${icon(i.offer.kind==='basket'?'gift':'ticket')}<span class="clip">${E(i.offer.title)}</span> ${lineDeal(i.offer)}</span>`;
 const struck=(regular,now)=>regular!=null&&Number(regular)!==Number(now)?`<small class="offer-was"><s>${M(regular)}</s><span class="sr-only"> قبل العرض</span></small>`:'';
 export function orderSections(o,d,x){

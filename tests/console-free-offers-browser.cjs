@@ -456,7 +456,7 @@ async function newOffer(page,kindLabel){
    }finally{await close();}
   });
 
-  await check('order details: the counted line carries a light «محسوب في هدية السلة», the gift line «هدية السلة»',async()=>{
+  await check('order details: the counted line carries a light «محسوب في هدية السلة», the gift line «هدية» with its tier',async()=>{
    const o=await open({hash:'orders'});
    try{
     await o.page.locator('[data-action="order"][data-value="o1"]').first().click();
@@ -466,6 +466,8 @@ async function newOffer(page,kindLabel){
     assert.equal(await counted.evaluate(r=>r.classList.contains('offer-line')),false,'a counted line keeps its plain row');
     const gift=o.page.locator('#sheet .order-lines tr',{hasText:'كريم اليدين'});
     assert.match(await gift.locator('.offer-tag').innerText(),/هدية سلة مئة ألف/);assert.match(await gift.locator('.offer-tag').innerText(),/هدية السلة/);
+    // Every free piece starts with the same «هدية» word as the apps' tag (owner, 7 December 2026).
+    assert.equal((await gift.locator('.offer-tag [data-free-tag]').innerText()).trim(),'هدية');
     await gift.scrollIntoViewIfNeeded();await settle(o.page);
     await shot(o.page,'c18-desktop-1280-order-basket-lines');
     assert.deepEqual(o.errors,[]);

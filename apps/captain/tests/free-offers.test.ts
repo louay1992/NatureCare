@@ -30,7 +30,7 @@ test("each line says what it sells with: the paid pieces, the free piece, the pr
   assert.equal(isFreeItem(order.order_items[2]), true);
   assert.equal(isFreeItem(order.order_items[1]), false);
   assert.equal(freeRoleTag(itemFree(order.order_items[0])!).label, "2+1 ماء الورد");
-  assert.equal(freeRoleTag(itemFree(order.order_items[2])!).label, "مجاناً");
+  assert.equal(freeRoleTag(itemFree(order.order_items[2])!).label, "هدية");
   assert.equal(freeItemNote(order, order.order_items[2]), "بعرض «2+1 ماء الورد»");
   const gift = { ...order, order_items: [
     item({ id: "t", product_id: "oil", qty: 2, products: { name: "زيت الأرغان · 250 مل" }, offer: { ...terms, kind: "gift", title: "هدية الزيت", role: "trigger" } as never }),

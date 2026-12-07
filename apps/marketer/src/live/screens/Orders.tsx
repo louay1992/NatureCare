@@ -532,12 +532,12 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
       <Card>
         <Txt kind="heading">البنود</Txt>
         {o.items.map((i, n) => {
-          // A free piece (phase 5): «مجاناً», what brought it, and no price or profit rows.
+          // A free piece (phase 5): its value 0, the «هدية» tag, what brought it, and no price or profit rows.
           const free = readFreeLineOffer(i.offer);
           const gift = free?.role === "free";
           return (
           <View key={n} style={orderStyles.line} testID={gift ? "order-free-line" : undefined}>
-            <Row label={`${i.name} × ${i.qty}`} value={gift ? "مجاناً" : hide(i.unit_price * i.qty)} strong tone={gift ? "brand" : undefined} />
+            <Row label={`${i.name} × ${i.qty}`} value={hide(gift ? 0 : i.unit_price * i.qty)} strong tone={gift ? "brand" : undefined} />
             {gift && free ? <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
               <FreeLineTag offer={free} />
               <Txt kind="caption" tone="soft">{freeLineNote(free, o.items.find((x) => x.product_id === free.for_product && readFreeLineOffer(x.offer)?.role !== "free")?.name)}</Txt>

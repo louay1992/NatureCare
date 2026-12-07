@@ -19,7 +19,7 @@ import { useAnimatedValue } from "./animation";
 import { DuplicateMark, duplicateNumbers, ease, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
 import { OfferLine } from "./OfferLine";
 import { PackLine } from "./PackLine";
-import { isFreeItem, lineAmount } from "../domain/offers";
+import { isFreeItem } from "../domain/offers";
 import { sachetMark } from "../domain/packs";
 import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
 import { WalletPaidNote } from "./WalletNote";
@@ -527,7 +527,7 @@ export function OrderCard({
       )}
       {showItems && (
         <Text numberOfLines={comfy ? 3 : 1} style={[styles.caption, { color: colors.text, fontSize: 13, lineHeight: 22 }]}>
-          {o.order_items.map((i) => `${i.qty}× ${i.products.name}${sachetMark(i.products)}${isFreeItem(i) ? " (مجاناً)" : ""}`).join("، ")}
+          {o.order_items.map((i) => `${i.qty}× ${i.products.name}${sachetMark(i.products)}${isFreeItem(i) ? " (هدية)" : ""}`).join("، ")}
         </Text>
       )}
       {full && (
@@ -542,7 +542,7 @@ export function OrderCard({
                   <View style={[s.row, { paddingVertical: 8 }]}>
                     <Text style={{ fontSize: 13, fontWeight: "700", backgroundColor: colors.soft, color: colors.primary, paddingHorizontal: 8, borderRadius: 8 }}>×{i.qty}</Text>
                     <Text style={{ fontSize: 13, flex: 1 }}>{i.products.name}</Text>
-                    <Text style={{ fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"], color: isFreeItem(i) ? colors.primary : undefined }}>{lineAmount(i, money(Number(i.unit_price) * i.qty, currency))}</Text>
+                    <Text style={{ fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"], color: isFreeItem(i) ? colors.primary : undefined }}>{money(Number(i.unit_price) * i.qty, currency)}</Text>
                   </View>
                   <PackLine item={i} />
                   <OfferLine item={i} currency={currency} order={o} />

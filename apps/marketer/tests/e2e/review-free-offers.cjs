@@ -284,7 +284,7 @@ async function runFreeOffersReview({ page, shot, out, fixture }) {
     await visible(testId("cart-free-h4-line")).waitFor();
     await moment(name("08a-cart-restoring"), 140);
     await shot(name("08b-cart-restored"));
-    mark("the cart shows every line's free pieces as their own «مجاناً» line; «إزالة العرض» sells the line at its regular price with her profit and says so; «إعادة العرض» brings the free pieces back with their arrival");
+    mark("the cart shows every line's free pieces as their own line tagged «هدية» with its value 0; «إزالة العرض» sells the line at its regular price with her profit and says so; «إعادة العرض» brings the free pieces back with their arrival");
     // The gift asks in the cart too, when a line reaches it again by her hand; «تجاهل العرض», then «تراجع» in the toast.
     await visible(button("إنقاص معجون أسنان بالأعشاب")).click();
     await visible(testId("cart-free-h7-hint")).waitFor();
@@ -333,7 +333,7 @@ async function runFreeOffersReview({ page, shot, out, fixture }) {
     await text("عرض «عرض الأرغان 2+1» يحتاج قطعه المدفوعة والمجانية معاً؛ أبقِ قطع العرض كاملة أو أزل المنتج كله").waitFor();
     await shot(name("12-edit-refused"));
     assert.deepEqual(fixture.edits.at(-1).p_items.map((i) => i.product_id), ["h2", "h7", "h5"], "the edit names the sold lines only");
-    mark("an order's details show each free line «مجاناً» with what brought it; the edit keeps them read-only, holds the paid pieces at the condition, sends the sold lines only and shows the server's refusal in its own words");
+    mark("an order's details show each free line tagged «هدية» with its value 0 and what brought it; the edit keeps them read-only, holds the paid pieces at the condition, sends the sold lines only and shows the server's refusal in its own words");
   } else {
     // 1. The cart before any quote: the tiers from the catalogue, each gift with its picture.
     await products();
@@ -372,7 +372,7 @@ async function runFreeOffersReview({ page, shot, out, fixture }) {
     await visible(testId("quote-basket-gift")).waitFor();
     await shot(name("03b-review-reached"));
     assert.equal((await visible(testId("quote-basket-headline")).textContent()), "بقي 50,500 ل.س لهدية أكبر: قطعتان من زبدة الشيا للجسم");
-    mark("reaching the 100,000 tier fills the bar to its gold end, celebrates once (disc swell, ring, sparks, wash) and shows the gift line «مجاناً» with its picture; the bar then sets out toward the next tier");
+    mark("reaching the 100,000 tier fills the bar to its gold end, celebrates once (disc swell, ring, sparks, wash) and shows the gift line tagged «هدية» with its value 0 and its picture; the bar then sets out toward the next tier");
 
     // 4. The balance order: the same bar from the personal quote.
     await button("تعديل البيانات").click();
@@ -394,7 +394,8 @@ async function runFreeOffersReview({ page, shot, out, fixture }) {
     await visible(page.getByRole("button", { name: /^طلب 212،/ })).click();
     await visible(testId("order-free-line")).waitFor();
     await visible(page.getByTestId("order-free-line").last()).scrollIntoViewIfNeeded();
-    assert.ok(await page.getByText("هدية السلة", { exact: true }).count(), "the gift reads «هدية السلة»");
+    assert.ok(await page.getByTestId("order-free-line").last().getByText("هدية", { exact: true }).count(), "the gift carries the «هدية» tag");
+    assert.ok(await page.getByTestId("order-free-line").last().getByText(/^هدية السلة «/).count(), "its note names the basket gift");
     await shot(name("05-order-details")); await fits("order details");
     await button("تعديل الطلب").click();
     await visible(testId("edit-basket-note")).waitFor();
@@ -407,7 +408,7 @@ async function runFreeOffersReview({ page, shot, out, fixture }) {
     await text("لا تنزل قيمة المنتجات المحسوبة في هدية السلة «هدية 100 ألف» عن حدها (100000.00 بأسعار اللوحة)؛ لإزالة الهدية أزل منتجاتها كلها").waitFor();
     await shot(name("07-edit-refused"));
     assert.ok(fixture.edits.at(-1).p_items.every((i) => i.product_id !== "h12"), "the gift is never named");
-    mark("an order's details show the counted lines «ضمن هدية السلة» and the gift «هدية السلة»; the edit keeps the gift read-only with the tier's rule and shows the server's refusal in its own words");
+    mark("an order's details show the counted lines «ضمن هدية السلة» and the gift tagged «هدية» at 0 with «هدية السلة» under it; the edit keeps the gift read-only with the tier's rule and shows the server's refusal in its own words");
   }
   fs.writeFileSync(path.join(out, name("report") + ".json"), JSON.stringify(report, null, 2));
 }

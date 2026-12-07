@@ -239,7 +239,7 @@ export function freePerOrderLabel(max: number) {
 export type FreeRoleTag = { label: string; spoken: string; tone: "gold" | "brand" | "attention" };
 
 /** A line's tag by its role: the paid pieces of a bundle «1+1 · العنوان»، the product that brings a gift «يجلب هدية ·
- *  العنوان»، a free piece «مجاناً». */
+ *  العنوان»، a free piece «هدية» (a bundle's, a gift offer's or a basket's). */
 export function freeRoleTag(offer: FreeLineOffer): FreeRoleTag {
   // The gift this line brought was removed (the captain's «إزالة الهدية» or the administration's edit).
   if (offer.gift_removed && offer.role !== "free") {
@@ -248,21 +248,24 @@ export function freeRoleTag(offer: FreeLineOffer): FreeRoleTag {
       : { label: `أُزيلت الهدية · ${offer.title}`, spoken: `أُزيلت القطع المجانية من عرض «${offer.title}»`, tone: "attention" };
   }
   if (offer.kind === "basket") {
-    return offer.role === "free" ? { label: "هدية السلة", spoken: `هدية السلة «${offer.title}»، مجاناً`, tone: "gold" }
+    return offer.role === "free" ? { label: "هدية", spoken: `هدية السلة «${offer.title}»، مجاناً`, tone: "gold" }
       : { label: "ضمن هدية السلة", spoken: `محسوب في حد هدية السلة «${offer.title}»`, tone: "brand" };
   }
-  if (offer.role === "free") return { label: "مجاناً", spoken: `مجاناً بعرض «${offer.title}»`, tone: "brand" };
+  // Every free piece carries the same gold «هدية» tag, whatever the offer (owner, 7 December 2026); its note says which.
+  if (offer.role === "free") return { label: "هدية", spoken: `هدية مجانية بعرض «${offer.title}»`, tone: "gold" };
   if (offer.role === "trigger") return { label: `يجلب هدية · ${offer.title}`, spoken: `يجلب هدية بعرض «${offer.title}»`, tone: "gold" };
   const label = freeOfferLabel({ kind: offer.kind, buy_qty: offer.buy_qty, get_qty: offer.get_qty });
   const plain = label.replace(/[⁦⁩]/g, "");
   return { label: offer.title.includes(plain) ? offer.title : `${label} · ${offer.title}`, spoken: `قطع مدفوعة في عرض «${offer.title}»`, tone: "gold" };
 }
 
-/** Under a free line: «بعرض «1+1 ماء الورد»» or «هدية مع زيت الأرغان». */
-export function freeLineNote(offer: FreeLineOffer, forName?: string) {
+/** Under a free line, which offer brought it: «بعرض «1+1 ماء الورد»», «بعرض 1+1 · «عرض الصيف»» (a bundle always names
+ *  its 1+1 or 2+1), «هدية مع زيت الأرغان» or «هدية السلة «هدية 300»». */
+export function freeLineNote(offer: Pick<FreeLineOffer, "kind" | "title" | "buy_qty" | "get_qty">, forName?: string) {
   if (offer.kind === "basket") return `هدية السلة «${offer.title}»`;
-  if (offer.kind === "gift" && forName) return `هدية مع ${forName}`;
-  return offer.kind === "gift" ? `هدية بعرض «${offer.title}»` : `بعرض «${offer.title}»`;
+  if (offer.kind === "gift") return forName ? `هدية مع ${forName}` : `هدية بعرض «${offer.title}»`;
+  const label = freeOfferLabel({ kind: "bundle", buy_qty: offer.buy_qty, get_qty: offer.get_qty });
+  return offer.title.includes(label.replace(/[⁦⁩]/g, "")) ? `بعرض «${offer.title}»` : `بعرض ${label} · «${offer.title}»`;
 }
 
 /** The free lines of a quote or an order, each with the name of the product that brought it (from the same lines). */

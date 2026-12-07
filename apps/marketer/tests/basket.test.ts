@@ -109,7 +109,7 @@ test("an order's basket lines: the gift is a free line without a product behind 
   assert.equal(isFreeLine(order.items[3]), true);
   assert.equal(isFreeLine(order.items[0]), false);
   assert.deepEqual(soldLines(order.items).map((i) => i.product_id), ["cream", "serum", "sun"]);
-  assert.deepEqual(freeRoleTag(gift), { label: "هدية السلة", spoken: "هدية السلة «هدية 300»، مجاناً", tone: "gold" });
+  assert.deepEqual(freeRoleTag(gift), { label: "هدية", spoken: "هدية السلة «هدية 300»، مجاناً", tone: "gold" }, "the same «هدية» tag as every free piece");
   assert.deepEqual(freeRoleTag(line), { label: "ضمن هدية السلة", spoken: "محسوب في حد هدية السلة «هدية 300»", tone: "brand" });
   assert.equal(freeLineNote(gift), "هدية السلة «هدية 300»");
   const lines = freeLinesOf(order.items);

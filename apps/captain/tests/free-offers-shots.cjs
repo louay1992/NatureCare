@@ -187,7 +187,7 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
       }
 
       // 1. The order card, opened: each line by its role (the paid pieces, the product bringing a gift, the free pieces
-      //    «مجاناً» with what brought them; phase 6: the counted lines and «هدية السلة»).
+      //    «هدية» and 0 with what brought them; phase 6: the counted lines and «هدية السلة»).
       await page.getByTestId("tab-orders").click();
       for (let i = 0; i < 12 && !(await card.count()); i++) { await page.mouse.move(v.width / 2, v.height * 0.6); await page.mouse.wheel(0, 400); await page.waitForTimeout(200); }
       await card.scrollIntoViewIfNeeded();
@@ -206,7 +206,7 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
       await card.getByTestId("free-line-" + freeId).scrollIntoViewIfNeeded();
       await shot("01-order-card"); await fits("order card");
 
-      // 2. The order's details (the delivery sheet's list): the same lines, the free one «مجاناً».
+      // 2. The order's details (the delivery sheet's list): the same lines, the free one tagged «هدية» at 0.
       await card.getByRole("button", { name: "التفاصيل", exact: true }).first().click();
       await page.getByTestId("order-products").waitFor();
       await page.getByTestId("order-products").getByTestId("free-line-" + freeId).scrollIntoViewIfNeeded();

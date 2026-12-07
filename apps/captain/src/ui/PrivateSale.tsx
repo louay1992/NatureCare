@@ -23,7 +23,7 @@ import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
 import { cartSavings, isFreeItem, privateQtyMax, productOffer, saleBasket, saleFree, saleLine } from "../domain/offers";
 import { sachetMark, saleOpensBox } from "../domain/packs";
-import { BasketBar, DiscountTag, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, discountSpoken, freeOfferSpoken, offerQtyLimit, perOrderLabel,
+import { BasketBar, DiscountTag, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, discountSpoken, freeLineNote, freeOfferSpoken, offerQtyLimit, perOrderLabel,
   remainingHint, type BasketTier } from "@naturecare/ui";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
 import { ListLoading, SummaryLoading } from "./Loading";
@@ -373,7 +373,7 @@ export function CartForm({
               <Text style={[s.muted, { flex: 1 }]}>المتاح {l.product.available}</Text>
             </View>
             {!!limitNote && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-offer-limit-" + l.product.id}>{limitNote}</Text>}
-            {sale.line && <FreeLine name={sale.line.name} qty={sale.line.qty} message={sale.message} arriveOnMount testID={"cart-free-line-" + l.product.id}
+            {sale.line && sale.offer && <FreeLine name={sale.line.name} qty={sale.line.qty} note={freeLineNote(sale.offer)} zero={money(0, currency)} message={sale.message} arriveOnMount testID={"cart-free-line-" + l.product.id}
               icon={(ink) => <Icon name="gift" size={17} color={ink} />} />}
             {sale.hint && <FreeHint text={sale.hint} testID={"cart-free-hint-" + l.product.id} icon={(ink) => <Icon name="gift" size={15} color={ink} />} />}
             {!!sale.limit && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-free-limit-" + l.product.id}>{sale.limit}</Text>}
@@ -402,7 +402,7 @@ export function CartForm({
           </View>
         );
       })}
-      {gift && <FreeLine name={gift.gift_name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} message={`أُضيفت هدية السلة: ${gift.gift_name}`} arriveOnMount
+      {gift && <FreeLine name={gift.gift_name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} zero={money(0, currency)} message={`أُضيفت هدية السلة: ${gift.gift_name}`} arriveOnMount
         image={basketGiftImage(tiers, gift)} icon={(ink) => <Icon name="gift" size={17} color={ink} />} testID="cart-basket-gift" />}
       {basket && <BasketBar progress={basket} money={(n) => money(n, currency)} voice="him" arriveOnMount testID="cart-basket"
         image={basketGiftImage(tiers, basket.next ?? basket.reached)} reachedImage={basketGiftImage(tiers, basket.reached)} icon={(ink) => <Icon name="gift" size={20} color={ink} />}
@@ -611,7 +611,7 @@ function PrivateCard({
           <Text style={{ fontWeight: "700", flex: 1 }}>طلب خاص #{o.order_no}</Text>
           <StatusBadge label={leaving ? "سُلّم" : "معك"} color={leaving ? colors.green : colors.accent} icon={leaving ? "checkc" : "cart"} />
         </View>
-        <Text numberOfLines={2}>{o.order_items.map((i) => i.products.name + sachetMark(i.products) + " ×" + i.qty + (isFreeItem(i) ? " (مجاناً)" : "")).join("، ")}</Text>
+        <Text numberOfLines={2}>{o.order_items.map((i) => i.products.name + sachetMark(i.products) + " ×" + i.qty + (isFreeItem(i) ? " (هدية)" : "")).join("، ")}</Text>
         <View style={s.row}>
           <Text style={[s.muted, { flex: 1 }]}>
             {pieces} قطعة · {date(o.created_at)}

@@ -1,6 +1,6 @@
 // Basket-value gifts in the captain app (docs/offers-basket.ar.md, phase 6; server 20261207060000): the private sale
 // counts its lines without an offer at the console price toward captain_catalog's tiers (captain_sale_submit counts the
-// same); an order's gift is a free line with «هدية السلة», never sent in «تعديل المنتجات», and the counted lines are
+// same); an order's gift is a free line tagged «هدية» with the note «هدية السلة», never sent in «تعديل المنتجات», and the counted lines are
 // bound by the tier's value on the server, not by a quantity here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -56,10 +56,10 @@ const order = {
   ],
 } as unknown as Order;
 
-test("an order's basket gift reads «هدية السلة», stays out of «تعديل المنتجات», and binds no counted line to a quantity", () => {
+test("an order's basket gift is tagged «هدية» with its tier in the note, stays out of «تعديل المنتجات», and binds no counted line to a quantity", () => {
   assert.equal(isFreeItem(order.order_items[2]), true);
   assert.equal(isFreeItem(order.order_items[0]), false);
-  assert.equal(freeRoleTag(readFreeLineOffer(order.order_items[2].offer)!).label, "هدية السلة");
+  assert.equal(freeRoleTag(readFreeLineOffer(order.order_items[2].offer)!).label, "هدية");
   assert.equal(freeRoleTag(readFreeLineOffer(order.order_items[0].offer)!).label, "ضمن هدية السلة");
   assert.equal(freeItemNote(order, order.order_items[2]), "هدية السلة «هدية 300»");
   assert.deepEqual(editLines(order).map((l) => [l.product_id, l.qty, l.min ?? 1]), [["cream", 2, 1], ["serum", 1, 1]]);

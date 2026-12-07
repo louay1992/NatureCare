@@ -35,7 +35,7 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
 - Free-piece offers (phase 5, server `20261207050000`, `docs/offers-free-pieces.ar.md`): «1+1», «2+1» and «هدية».
   - `FreeOfferTag`: the solid gold «1+1» / «2+1» / «هدية» tag on a card and a page; `FreeOfferPanel`: the page's box
     (terms, how long, free pieces left, per-order limit, and the app's own notes such as «القطع المجانية بلا ربح ولا نقاط»).
-  - `FreeLineTag`: a line's role (paid «1+1 · العنوان», trigger «يجلب هدية · العنوان», free «مجاناً»); `FreeBadge`.
+  - `FreeLineTag`: a line's role (paid «1+1 · العنوان», trigger «يجلب هدية · العنوان», free «هدية»); `FreeBadge`: «هدية», the gold tag of every free piece (1+1, 2+1, a gift offer or a basket gift), which `FreeLine` shows above the line's value 0 (`zero`).
   - `FreeLine`: the free pieces as their own line with «أُضيفت قطعة مجانية بعرض 1+1». Arriving, it rises and fades in
     (280ms), its gift disc pops (ease.pop, 320ms) and a gold wash lights it once; more pieces pop the disc again. Only
     when it appears after her own change or a new quote (`arriveOnMount`); reduced motion shows it in place.
