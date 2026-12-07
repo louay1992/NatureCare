@@ -6,7 +6,8 @@
 // whose name matches as chips above the results), in a category's products inside it. Going to a product and back finds
 // the same category, search and place in the list.
 import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -26,6 +27,9 @@ import { SearchClear, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
 import { categoryMark, categoryRow, homeBanner, homeLayout, homeProducts, matchCategories, searchScope, sectionTitle,
   type CategoryMark, type HomeBanner } from "../storefront/productsHome";
+
+// A wide browser window: the band stays full width, its row and search read in the centred column like the screen.
+const webColumn = Platform.OS === "web" ? ({ width: "100%", maxWidth: WEB_COLUMN, alignSelf: "center" } as const) : null;
 
 /** What «عرض الكل» (and the search's «في كل المنتجات») opens: the full list with its filters and sort. */
 export type HomeScope = { category: string; collection?: string; query?: string };
@@ -62,7 +66,7 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
     <View testID="products-band">
       <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={styles.band}>
         <View pointerEvents="none" style={styles.bandGlow} />
-        <View style={styles.bandRow}>
+        <View style={[styles.bandRow, webColumn]}>
           <View style={styles.bandSide}>{options}</View>
           <View style={styles.bandTitle} accessible accessibilityRole="header" accessibilityLabel="منتجات NatureCare">
             <LiveBrandMark size={32} animated />
@@ -70,7 +74,7 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
           </View>
           <View style={[styles.bandSide, styles.bandEnd]}>{cart}</View>
         </View>
-        <View style={[styles.pillWrap, { paddingHorizontal: gutter }]}>
+        <View style={[styles.pillWrap, webColumn, { paddingHorizontal: gutter }]}>
           <Pressable accessible={false} onPress={() => inputRef.current?.focus()} style={[styles.pill, focused && styles.pillFocused]}>
             <TextInput ref={inputRef} testID="products-search" accessibilityLabel={placeholder} placeholder={placeholder} value={query} onChangeText={setQuery}
               returnKeyType="search" placeholderTextColor={color.inkFaint} maxLength={140} style={styles.pillInput}
@@ -182,7 +186,9 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotion();
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width: windowWidth, height, fontScale } = useWindowDimensions();
+  // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
+  const width = columnWidth(windowWidth, Platform.OS);
   const layout = homeLayout(width, height, fontScale);
   const aspect = layout.columns === 1 ? 1.9 : 1.45;
   const search = useDeferredValue(query).trim();

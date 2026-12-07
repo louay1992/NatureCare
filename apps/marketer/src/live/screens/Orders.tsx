@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
-import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
 import Animated, { Easing, FadeIn, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { Banner, Button, Card, Chip, Empty, Row, Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
+import { watchScreenReader } from "../../design/screenReader";
 import { useFeedback } from "../../design/Feedback";
 import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { orderProfit, orderStatusLabel, type Order, type OrderEvent } from "../model";
@@ -235,11 +236,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const [reader, setReader] = useState(false);
   useEffect(() => {
     // The web cannot tell (react-native-web always answers «on»); there a focused field brings the toolbar back.
-    if (Platform.OS === "web") return;
-    let current = true;
-    void AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (current) setReader(on); }).catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener("screenReaderChanged", setReader);
-    return () => { current = false; subscription.remove(); };
+    return watchScreenReader(setReader);
   }, []);
   const [frame, setFrame] = useState(0);
   const [bar, setBar] = useState(0);

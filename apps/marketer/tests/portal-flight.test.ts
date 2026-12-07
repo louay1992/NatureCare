@@ -69,8 +69,8 @@ test("closing into the portal, Plus has no fade of its own: the surface covers i
 
 test("the surface covers the header too, so the flower never lands on the old title and never shows twice", () => {
   const shell = source("src/live/Shell.tsx");
-  assert.equal((shell.match(/const veil = \{ x: 0, y: 0, width: portalArea\.width, height: portalArea\.y \+ portalArea\.height \}/g) ?? []).length, 2,
-    "the way in and the way out both cover from the top of the app");
+  assert.equal((shell.match(/const veil = \{ x: columnLeft, y: 0, width: portalArea\.width, height: portalArea\.y \+ portalArea\.height \}/g) ?? []).length, 2,
+    "the way in and the way out both cover from the top of the app (across the column, design/webColumn, on a wide browser window)");
   assert.match(shell, /<PlusMark compact=\{viewportWidth < 380\} veiled=\{plusFlying\}/, "the header's mark is hidden for the whole flight, both ways");
 });
 
@@ -89,7 +89,11 @@ test("before the header has reported its place, the flight aims at the header's 
   const narrow = markEstimate(360, word);
   assert.equal(narrow.logo.width, 36, "the compact header below 380 dp");
   const shell = source("src/live/Shell.tsx");
-  assert.match(shell, /markEstimate\(width, \{ width: plusWordWidth\(cap\), height: plusWordHeight\(cap\) \}\)/);
+  assert.match(shell, /markEstimate\(inner, \{ width: plusWordWidth\(cap\), height: plusWordHeight\(cap\) \}\)/);
+  // A wide web window: the header sits in the centred reading column, so the guess is made in it and moved across
+  // (the first flight once aimed at the window's edge, then swerved when the header reported its place).
+  assert.match(shell, /const inner = columnWidth\(width, Platform\.OS\);/);
+  assert.match(shell, /const left = columnSpan\(width, Platform\.OS\)\.left;/);
 });
 
 test("closing, the flower is home before the surface has shrunk away, so nothing creeps after it", () => {

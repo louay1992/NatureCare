@@ -1,5 +1,6 @@
 import React from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { columnWidth as readingWidth } from "../../design/webColumn";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInUp, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -30,7 +31,9 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
   const color = usePalette();
   const corners = useCorners();
   const styles = useStyles();
-  const { width, fontScale } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
+  const width = readingWidth(windowWidth, Platform.OS);
   const textScale = useTextScale();
   const mask = hidden || locked;
   // The team line gives way to the badge's floating «وصلتِ إلى …» and comes back once it has gone.

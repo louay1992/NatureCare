@@ -91,6 +91,11 @@ function focusedInput(): unknown {
   return state.currentlyFocusedInput?.() ?? state.currentlyFocusedField?.() ?? null;
 }
 
+const web = Platform.OS === "web";
+/** The browser: both faces of the turn on their own compositor layer while they move, so a frame of the turn is a
+ *  transform of a drawn layer rather than a repaint of the composer (the phones' native views already work this way). */
+const layer = web ? ({ willChange: "transform, opacity" } as object) : null;
+
 export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway = false, strip, steps, step, children, footer, floatFooter = false, accessory, onClose, busy, front, handle }: {
   visible: boolean; origin: Rect | null; onExited: () => void; title: string; hero: React.ReactNode; steps: string[]; step: number;
   /** The step has no use for the hero (the amount step shows its own meter, the confirm step its summary): it folds away. */
@@ -332,8 +337,11 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
   const backFace = useAnimatedStyle(() => {
     const q = Math.max(0, Math.min(1, (p.get() - 0.5) * 2));
     const w = Math.max(1, size.w), h = Math.max(1, size.h);
-    // The bottom corners square off as it lands on the screen's foot; the top ones stay round under the header.
-    const foot = radius.xl * (1 - q);
+    // The bottom corners square off as it lands on the screen's foot; the top ones stay round under the header. In the
+    // browser a radius that changes every frame repaints the whole full-screen face on the main thread (Reanimated
+    // runs there on the web), so it stays round through the turn and squares off once, as it lands: the turn itself
+    // only moves transform and opacity, which the compositor draws.
+    const foot = web ? (q < 1 ? radius.xl : 0) : radius.xl * (1 - q);
     return {
       opacity: p.get() >= 0.5 ? 1 : 0,
       borderBottomLeftRadius: foot,
@@ -353,8 +361,8 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
       setSize({ w: event.nativeEvent.layout.width, h: event.nativeEvent.layout.height });
     }}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, backdrop]} />
-      {!!size.w && <Animated.View pointerEvents="none" style={[styles.front, { left: from.x, top: from.y, width: from.w, height: from.h }, frontFace]}>{front}</Animated.View>}
-      {!!size.w && <Animated.View accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.back, backFace]}>
+      {!!size.w && <Animated.View pointerEvents="none" style={[styles.front, { left: from.x, top: from.y, width: from.w, height: from.h }, layer, frontFace]}>{front}</Animated.View>}
+      {!!size.w && <Animated.View testID="composer-face" accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.back, layer, backFace]}>
         <View testID="composer-body" style={[styles.flex, { paddingBottom: keyboard.inset }]}>
           {/* Only the title bar (with close) and the footer stay fixed. The counter, the amounts and the steps scroll with
               the fields, so on a short screen or with large text the fields never get squeezed out. While typing they
