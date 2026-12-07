@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Image as RNImage, Platform, StyleSheet, View } from "react-native";
+import { Image as RNImage, Linking, Platform, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Sharing from "expo-sharing";
-import { Directory, File } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
+import { Asset, requestPermissionsAsync } from "expo-media-library";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { formatMoney, formatPhone, isolateLtr } from "../../design/format";
@@ -14,6 +15,7 @@ import { type Product } from "../model";
 import { purchasePreview } from "../storefront/pricing";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { Sheet } from "../storefront/controls";
+import { cardSaveDenied, cardSaveRoute } from "../storefront/cardSave";
 import { corsReadable } from "../media/webImage";
 import { captureFile, useCardPreparation, usePendingShare } from "../share/preparedImage";
 import { activationActive, saveMode, shareFilesNow } from "../share/webShare";
@@ -25,7 +27,8 @@ const FILENAME = "NatureCare-product.png";
 /** The card is captured once its content has been still this long (the profit field is typed into). */
 const SETTLE_MS = 450;
 
-// On the phone: «مشاركة البطاقة» captures the card and opens the system share sheet; «حفظ الصورة» saves it in a folder.
+// On the phone: «مشاركة البطاقة» captures the card and opens the system share sheet; «حفظ الصورة» saves it in her photos
+// (iOS and Android 11+, cardSaveRoute) or, on older Android, in a folder she picks.
 // On the web: the card is captured as soon as it is settled (the photo loaded, her name and number, the price) and again
 // after each change, so «مشاركة البطاقة» opens the browser's share sheet straight from the tap (iOS Safari allows it only
 // within the tap). The capture never runs while she types her profit (it would hold up the field): it runs when the field
@@ -46,6 +49,7 @@ export function ProductShare({ product, profit, remembered, close }: {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [settingsHint, setSettingsHint] = useState(false);
   const [retry, setRetry] = useState(0);
   const shot = useRef<React.ComponentRef<typeof View>>(null);
   const running = useRef(false);
@@ -124,6 +128,7 @@ export function ProductShare({ product, profit, remembered, close }: {
     running.current = true;
     setBusy(true);
     setError("");
+    setSettingsHint(false);
     setStatus("");
     let uri: string | undefined;
     let handedToShareSheet = false;
@@ -132,6 +137,23 @@ export function ProductShare({ product, profit, remembered, close }: {
       if (share && await Sharing.isAvailableAsync()) {
         handedToShareSheet = true;
         await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "مشاركة بطاقة البيع" });
+      } else if (cardSaveRoute(Platform.OS, Platform.Version) === "gallery") {
+        const permission = await requestPermissionsAsync(true);
+        if (!permission.granted) {
+          const denied = cardSaveDenied(permission.canAskAgain);
+          setSettingsHint(denied.settings);
+          setError(denied.message);
+        } else {
+          // A named copy, so the photo shows as NatureCare in the gallery rather than the capture's temporary name.
+          const named = new File(Paths.cache, `NatureCare-${Date.now()}.png`);
+          try {
+            new File(uri).copy(named);
+            await Asset.create(named.uri);
+          } finally {
+            if (named.exists) named.delete();
+          }
+          setStatus("حُفظت بطاقة البيع في صورك.");
+        }
       } else {
         const folder = await Directory.pickDirectoryAsync();
         if (folder) {
@@ -220,6 +242,8 @@ export function ProductShare({ product, profit, remembered, close }: {
       }} />}
       {!!error && <Banner tone="warning" message={error} action={!account ? {
         title: "إعادة المحاولة", onPress: () => { setError(""); setRetry((value) => value + 1); },
+      } : settingsHint ? {
+        title: "فتح الإعدادات", onPress: () => { void Linking.openSettings().catch(() => {}); },
       } : undefined} />}
       {prepareFailed && <Banner tone="warning" message="تعذّر تجهيز صورة البطاقة. أعيدي المحاولة." action={{
         title: "إعادة المحاولة", onPress: () => { void card.ensure(); },

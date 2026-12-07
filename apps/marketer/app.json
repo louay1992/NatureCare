@@ -15,7 +15,8 @@
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/marketer-adaptive-foreground.png",
@@ -32,6 +33,14 @@
       "expo-asset",
       "expo-secure-store",
       "expo-image",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "يحتاج التطبيق إلى صورك لاختيار صورة منها.",
+          "savePhotosPermission": "يحفظ التطبيق بطاقة البيع في صورك.",
+          "granularPermissions": []
+        }
+      ],
       [
         "expo-splash-screen",
         {
