@@ -1,11 +1,11 @@
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Gift, Heart, PackageCheck, PackageMinus, Share2, Timer } from "lucide-react-native";
+import { BookmarkPlus, BookmarkX, Gift, Heart, PackageCheck, PackageMinus, RefreshCw, Share2, Timer, type LucideIcon } from "lucide-react-native";
 import { DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, OptionPicker, PumpCounter, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
 import { Disclosure } from "@naturecare/ui/src/Disclosure";
 import { pieces } from "../storefront/stockWords";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
@@ -131,6 +131,25 @@ type SalesProps = {
   remember: (amount: number | null) => Promise<void>;
 };
 
+
+/** A secondary action set in the text's own line: an icon and a bold brand label, no frame or fill, 40dp tall with 6dp
+ *  of reach above and below (52dp to press). Presses dim it; a busy one turns its icon into the spinner. */
+function QuietAction({ icon: Icon, title, hint, onPress, busy, disabled, soft }: {
+  icon: LucideIcon; title: string; hint?: string; onPress: () => void; busy?: boolean; disabled?: boolean; soft?: boolean;
+}) {
+  const styles = useStyles();
+  const color = usePalette();
+  const off = !!disabled || !!busy;
+  const tint = soft ? color.inkSoft : color.brand;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={hint} accessibilityState={{ disabled: off, busy: !!busy }}
+      disabled={off} onPress={onPress} hitSlop={{ top: 6, bottom: 6 }} style={({ pressed }) => [styles.quiet, (pressed || disabled) && { opacity: 0.6 }]}>
+      {busy ? <ActivityIndicator size="small" color={tint} /> : <Icon size={16} color={tint} strokeWidth={2.2} />}
+      <Txt kind="small" tone={soft ? "soft" : "brand"} style={{ fontFamily: font.bold }}>{title}</Txt>
+    </Pressable>
+  );
+}
+
 function ProfitPreference({ purchase, remembered, remember, max, deal }: {
   purchase: Purchase;
   remembered?: number;
@@ -153,17 +172,22 @@ function ProfitPreference({ purchase, remembered, remember, max, deal }: {
     catch (problem) { setError((problem as Error).message); }
     finally { setBusy(false); }
   }
+  const canSave = amount != null && amount !== remembered && !keptForRegular;
+  const status = keptForRegular ? "ربحك المحفوظ أعلى من سقف العرض، ويبقى محفوظاً لطلبات السعر العادي."
+    : refreshRequired ? "الربح المحفوظ يحتاج مراجعة بعد تغيير سقف المنتج." : remembered == null ? "الربح غير محدد للطلبات القادمة." : "ربح هذا المنتج محفوظ للطلبات القادمة.";
+  // A compact secondary action under the price, not a full-width button: with nothing saved, «حفظ الربح للمرات القادمة»
+  // says it all (the status becomes its hint); once saved, the status leads and «تحديث»/«إلغاء» follow on the same line.
+  const quiet = remembered == null && canSave && !refreshRequired;
   return (
     <View style={styles.preference}>
-      <Txt kind="caption" tone={keptForRegular ? "soft" : refreshRequired ? "warning" : remembered == null ? "soft" : "success"}>
-        {keptForRegular ? "ربحك المحفوظ أعلى من سقف العرض، ويبقى محفوظاً لطلبات السعر العادي."
-          : refreshRequired ? "الربح المحفوظ يحتاج مراجعة بعد تغيير سقف المنتج." : remembered == null ? "الربح غير محدد للطلبات القادمة." : "ربح هذا المنتج محفوظ للطلبات القادمة."}
-      </Txt>
-      {amount != null && amount !== remembered && !keptForRegular && (
-        <Button small variant="secondary" title={remembered == null ? "حفظ الربح للمرات القادمة" : "تحديث الربح المحفوظ"}
-          loading={busy} onPress={() => void save(amount)} />
+      {!quiet && <Txt kind="caption" style={styles.preferenceStatus} tone={keptForRegular ? "soft" : refreshRequired ? "warning" : remembered == null ? "soft" : "success"}>{status}</Txt>}
+      {(canSave || remembered != null) && (
+        <View style={styles.preferenceActions}>
+          {canSave && <QuietAction icon={remembered == null ? BookmarkPlus : RefreshCw} title={remembered == null ? "حفظ الربح للمرات القادمة" : "تحديث الربح المحفوظ"}
+            hint={quiet ? status : undefined} busy={busy} onPress={() => void save(amount)} />}
+          {remembered != null && <QuietAction icon={BookmarkX} title="إلغاء حفظ الربح" soft disabled={busy} onPress={() => void save(null)} />}
+        </View>
       )}
-      {remembered != null && <Button small variant="ghost" title="إلغاء حفظ الربح" disabled={busy} onPress={() => void save(null)} />}
       {!!error && <Banner tone="danger" message={error} />}
     </View>
   );
@@ -539,7 +563,10 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
   quickDeal: { ...rtlRow, flexWrap: "wrap", gap: space.xs },
   page: { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" },
-  preference: { gap: space.sm },
+  preference: { gap: 2 },
+  preferenceStatus: { paddingTop: space.xs },
+  preferenceActions: { ...rtlRow, flexWrap: "wrap", columnGap: space.lg },
+  quiet: { ...rtlRow, minHeight: 40, gap: space.xs },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
   productTitle: { gap: 2 },
   titleActions: { ...rtlRow, gap: space.xs, alignItems: "center" },

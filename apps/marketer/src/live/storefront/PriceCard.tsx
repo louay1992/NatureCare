@@ -7,12 +7,12 @@
 // The figures are the cart's and the review's (priceEquation.ts over linePreview): the action bar, the cart and the
 // review read the same value. The rolling is display only: the add reads the exact amount from the purchase's state.
 import React, { useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from "react-native";
 import { ChevronDown, Sparkles } from "lucide-react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
-import { PriceEquation } from "@naturecare/ui/src/PriceEquation";
+import { PriceEquation, type ProfitMetrics } from "@naturecare/ui/src/PriceEquation";
 import { Chip, Txt } from "../../design/kit";
-import { usePalette, themedStyles, useCorners, useTextScale } from "../../design/Theme";
+import { usePalette, themedStyles, useCorners } from "../../design/Theme";
 import { formatAmount, formatMoney } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
@@ -82,7 +82,7 @@ export function PriceCard({ product, qty, value, onChange, preview, remembered, 
           ? <Txt kind="caption" tone="faint" style={styles.struck} numberOfLines={1} accessibilityLabel={`بدل ${formatMoney(regular)}`}
               testID="product-offer-price">{formatAmount(regular)}</Txt>
           : "قبل ربحك"}
-        profit={<ProfitBox value={value} onChange={change} invalid={!!problem} cardRef={card} max={product.max_profit} hideAmounts={hideAmounts} />} />
+        profit={(metrics) => <ProfitBox value={value} onChange={change} invalid={!!problem} cardRef={card} max={product.max_profit} hideAmounts={hideAmounts} metrics={metrics} />} />
       {/* The reason next to the field, read as soon as it appears; the add waits until the amount is valid. */}
       {!!problem && <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite" testID="profit-problem" style={styles.center}>{problem}</Txt>}
       {!!note && !hideAmounts && <Txt kind="caption" tone="warning" testID="profit-clamped" accessibilityLiveRegion="polite" style={styles.center}>{note}</Txt>}
@@ -126,31 +126,49 @@ export function PriceCard({ product, qty, value, onChange, preview, remembered, 
   );
 }
 
-/** Her profit for one piece, typed inside the equation. Decimal keypad, read left to right; the page keeps the whole
+/** Her profit for one piece, edited in place inside the equation: a light fill with a thin edge at rest, the brand's
+ *  ring while she types (the danger colour while the amount cannot be used). Its digits take the product's price's size
+ *  and sit on the row's baseline (the equation's metrics). Decimal keypad, read left to right; the page keeps the whole
  *  card (the field and the customer's price) above the keyboard while she types. */
-function ProfitBox({ value, onChange, invalid, cardRef, max, hideAmounts }: {
+function ProfitBox({ value, onChange, invalid, cardRef, max, hideAmounts, metrics }: {
   value: string; onChange: (text: string) => void; invalid: boolean; cardRef: React.RefObject<React.ComponentRef<typeof View> | null>; max: number; hideAmounts: boolean;
+  metrics: ProfitMetrics;
 }) {
   const colors = usePalette();
   const corners = useCorners();
-  const textScale = useTextScale();
   const reveal = useContext(KeyboardFocus);
   const [focus, setFocus] = useState(false);
   useEffect(() => { if (invalid && focus) reveal(cardRef); }, [invalid, focus, reveal, cardRef]);
+  // The ring fades in on focus (150ms ease-out) and out on blur; the edge under it never changes width, so nothing moves.
+  // Reduced motion keeps the fade: it is opacity alone and says where the typing goes.
+  const ringed = focus || invalid;
+  const ring = useAnimatedStyle(() => ({ opacity: withTiming(ringed ? 1 : 0, { duration: 150, easing: ease, reduceMotion: ReduceMotion.Never }) }), [ringed]);
+  const ringColor = invalid ? colors.danger : colors.brand;
   return (
-    <View style={[boxStyles.box, { borderRadius: corners.sm, borderColor: invalid ? colors.danger : focus ? colors.brand : colors.fieldLine, backgroundColor: colors.surface }]}>
+    <View style={[boxStyles.box, { height: metrics.height, borderRadius: corners.sm, borderColor: colors.fieldLine, backgroundColor: colors.surfaceAlt }]}>
+      <Animated.View pointerEvents="none" style={[boxStyles.halo, { borderRadius: corners.sm + 4, borderColor: invalid ? colors.dangerSoft : colors.brandSoft }, ring]} />
+      <Animated.View pointerEvents="none" style={[boxStyles.ring, { borderRadius: corners.sm + 1, borderColor: ringColor }, ring]} />
       <TextInput value={value} onChangeText={onChange} keyboardType="decimal-pad" maxLength={14} selectTextOnFocus
         accessibilityLabel="ربحك لكل قطعة (ل.س)" accessibilityHint={hideAmounts ? undefined : `حتى ${formatMoney(max)}`}
-        placeholder="—" placeholderTextColor={colors.inkFaint} maxFontSizeMultiplier={1.3} testID="profit-input"
+        placeholder="—" placeholderTextColor={colors.inkFaint} allowFontScaling={false} testID="profit-input"
         onFocus={() => { setFocus(true); reveal(cardRef); }} onBlur={() => setFocus(false)}
-        style={[boxStyles.input, { color: colors.success, fontSize: Math.round(18 * Math.min(textScale, 1.2)) }]} />
+        style={[boxStyles.input, webQuiet, { color: colors.success, fontSize: metrics.size, paddingTop: metrics.sink * 2 }]} />
     </View>
   );
 }
 
+// The browser's own focus outline (square, white on the outside) would show at the ring's corners: the field's ring is
+// its focus mark. React Native's types know no "none" outline style; the web build reads it, the apps have no outline.
+const webQuiet = Platform.OS === "web" ? ({ outlineStyle: "none" } as unknown as TextStyle) : null;
+
 const boxStyles = StyleSheet.create({
-  box: { alignSelf: "stretch", borderWidth: 2, minHeight: touch, justifyContent: "center", marginHorizontal: 2 },
-  input: { textAlign: "center", writingDirection: "ltr", fontFamily: font.bold, paddingVertical: 6, paddingHorizontal: 4, outlineWidth: 0, fontVariant: ["tabular-nums"] },
+  box: { alignSelf: "stretch", borderWidth: 1, justifyContent: "center" },
+  // The ring lies over the 1dp edge, 2dp wide, so the edge itself turns the brand's colour; a soft halo of the brand's
+  // tint sits just outside it. Both are overlays: the field never changes size.
+  ring: { position: "absolute", top: -1, bottom: -1, left: -1, right: -1, borderWidth: 2 },
+  halo: { position: "absolute", top: -4, bottom: -4, left: -4, right: -4, borderWidth: 3 },
+  input: { flex: 1, textAlign: "center", textAlignVertical: "center", includeFontPadding: false, writingDirection: "ltr", fontFamily: font.bold,
+    paddingBottom: 0, paddingHorizontal: 4, outlineWidth: 0, fontVariant: ["tabular-nums"] },
 });
 
 const useStyles = themedStyles((color) => StyleSheet.create({
