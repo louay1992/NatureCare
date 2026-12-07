@@ -58,6 +58,8 @@ export type Preferences = {
   basketHintSeen: boolean;
   /** The officer's editable pickup-reminder WhatsApp message ({name} {company} {waybill} {days}); empty = the default text. */
   pickupReminderTemplate: string;
+  /** Android: while the barcode scanner is open, holding a volume key works like holding the scan button. */
+  scanVolumeKey: boolean;
   /** Cards already reminded today, "YYYY-MM-DD:id,id" (see domain/shipping-match). */
   pickupReminded: string;
 };
@@ -100,6 +102,7 @@ export const defaults: Preferences = {
   ordersMode: "delivery",
   pickupReminderTemplate: "",
   pickupReminded: "",
+  scanVolumeKey: true,
 };
 
 export function normalizePreferences(raw: unknown): Preferences {
@@ -117,7 +120,7 @@ export function normalizePreferences(raw: unknown): Preferences {
       Object.assign(result, { [key]: value });
     }
   }
-  for (const key of ["haptics", "hideBalance", "hideNotificationAmounts", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea", "askPlan", "basketHintSeen"] as const) {
+  for (const key of ["haptics", "hideBalance", "hideNotificationAmounts", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea", "askPlan", "basketHintSeen", "scanVolumeKey"] as const) {
     const value = values[key];
     if (typeof value === "boolean") result[key] = value;
   }

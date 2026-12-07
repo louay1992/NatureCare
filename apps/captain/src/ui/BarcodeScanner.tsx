@@ -1,18 +1,30 @@
 // Barcode scanner sheet (owner batch, item 7). Journey: entry (scan button) → camera permission (asked once, denied,
-// blocked → settings) → viewfinder with a moving scan line → a read locks the frame → looking up → found (the caller
-// closes or adds and the camera resumes) / not found (the code, why, scan again) / failure (retry) → back.
+// blocked → settings) → the live preview, not reading → the captain holds «اضغط باستمرار للمسح» (owner's decision,
+// 7 December 2026: no more automatic reads, to cut wrong products) → the frame wakes and the line sweeps → one read
+// locks the frame and the camera stops → the finger lifts → looking up → found (the caller closes or adds; the next pack
+// needs a new press) / not found (the code, why, scan again) / failure (retry) → back. Lifting without a read checks
+// nothing. TalkBack and VoiceOver open a short reading window with the button's action instead of a hold.
+// Follow-ups (owner, 7 December 2026): on Android a held volume key works like the button (preference «زر الصوت يمسح
+// الباركود»); the button counts the pieces added in this session (stock invoices); and only a code inside the bright
+// window counts, the one nearest the middle among the codes caught in one short moment.
 // Typing the code is always offered under the camera, and is the only way on the web build and without a camera.
 // NatureCare identity and RTL by hand; reduced motion keeps every state without the line, the lock and the swaps.
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Animated, BackHandler, Easing, Linking, Platform, Pressable, TextInput, View } from "react-native";
+import { AccessibilityInfo, Animated, AppState, BackHandler, Easing, Linking, Platform, Pressable, TextInput, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
-import { duration, ease } from "@naturecare/ui";
-import { BarcodeCamera, cameraSupported, useCameraAccess, type CameraAccess } from "./BarcodeCamera";
+import { CountBadge, duration, ease } from "@naturecare/ui";
+import { BarcodeCamera, cameraSupported, useCameraAccess, type CameraAccess, type CodeBox } from "./BarcodeCamera";
 import { Button, Icon, Sheet, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { normalizeBarcode, validBarcode } from "../domain/stock";
+import { idleTrigger, pickNearest, pressTrigger, readTrigger, releaseTrigger, triggerReading, type Size, type TriggerState } from "../domain/scanTrigger";
+import { scanKeysAvailable, useScanKeys } from "../services/scanKeys";
 
 const native = Platform.OS !== "web";
+/** How long TalkBack's or VoiceOver's action keeps the camera reading when no finger can hold the button. */
+const ACTION_WINDOW = 8000;
+/** The short moment over which reads are gathered before the one nearest the middle is kept (a few camera frames). */
+const MOMENT = 160;
 /** What the caller did with a code: closed the scanner, added the product and wants the next one, or found nothing. */
 export type ScanOutcome =
   | { kind: "close" }
@@ -41,19 +53,29 @@ function Corners({ color }: { color: string }) {
   );
 }
 
-/** The live viewfinder: dimmed edges, the frame, a gold line sweeping while it reads (waiting is the only loop). */
-function Viewfinder({ phase, torch, onTorch, onCode, onError }: {
+/** The live viewfinder: dimmed edges and the frame. The frame sleeps (faint corners, no line) until the scan button is
+ *  held; then it wakes and a gold line sweeps while it reads (waiting is the only loop). A read locks it. */
+function Viewfinder({ phase, trigger, outside, torch, onTorch, onCode, onError }: {
   phase: Phase;
+  trigger: TriggerState;
+  /** The last moment caught only codes outside the window. */
+  outside: boolean;
   torch: boolean;
   onTorch: () => void;
-  onCode: (code: string) => void;
+  onCode: (code: string, box: CodeBox | undefined, view: Size) => void;
   onError: () => void;
 }) {
   const { colors } = useTheme();
   const motion = useMotion();
   const [frame, setFrame] = useState({ w: 0, h: 0 });
+  const view = useRef<Size>({ width: 0, height: 0 });
+  // A short phone keeps the result in view under the frame: the camera gives up height, never below 180.
+  const { height: screen } = useWindowDimensions();
+  const tall = Math.round(Math.min(248, Math.max(180, screen * 0.3)));
   const sweep = useAnimatedValue(0), lock = useAnimatedValue(1);
-  const reading = phase.kind === "scanning";
+  const reading = phase.kind === "scanning" && triggerReading(trigger);
+  const caught = phase.kind === "scanning" && !!trigger.code;
+  const locked = caught || phase.kind === "looking";
   useEffect(() => {
     if (!motion || !reading || !frame.h) return;
     sweep.setValue(0);
@@ -66,18 +88,26 @@ function Viewfinder({ phase, torch, onTorch, onCode, onError }: {
   }, [motion, reading, frame.h, sweep]);
   // A read locks the frame: a short press-in and spring back, felt together with the haptic.
   useEffect(() => {
-    if (!motion || phase.kind !== "looking") return;
+    if (!motion || !locked) return;
     Animated.sequence([
       Animated.timing(lock, { toValue: 0.94, duration: duration.press, easing: ease.out, useNativeDriver: native }),
       Animated.spring(lock, { toValue: 1, speed: 18, bounciness: 10, useNativeDriver: native }),
     ]).start();
-  }, [phase.kind, motion, lock]);
+  }, [locked, motion, lock]);
   const tint = phase.kind === "added" ? colors.green : phase.kind === "missing" || phase.kind === "failed" ? colors.warning
-    : phase.kind === "looking" ? colors.accent : "#FFFFFF";
-  const shade = "rgba(4,22,12,0.48)";
+    : locked ? colors.accent : reading ? "#FFFFFF" : "rgba(255,255,255,0.45)";
+  const shade = reading ? "rgba(4,22,12,0.48)" : "rgba(4,22,12,0.62)";
+  const say = phase.kind === "looking" ? "جارٍ فحص المنتج…"
+    : caught ? "تمت القراءة، ارفع إصبعك للفحص"
+    : reading && outside ? "الباركود خارج الإطار، اجعله في المنتصف"
+    : reading ? "وجّه الكاميرا إلى الباركود"
+    : phase.kind === "scanning" ? "اضغط باستمرار على زر المسح للقراءة"
+    // The outcome is said in the frame too, so it is seen where the eyes already are, even when the card is below.
+    : phase.kind === "failed" ? "تعذّر البحث، أعد المحاولة" : phase.title;
   return (
-    <View testID="barcode-viewfinder" style={{ height: 248, borderRadius: 20, overflow: "hidden", backgroundColor: colors.navy }}>
-      <BarcodeCamera paused={!reading} torch={torch} onCode={onCode} onError={onError} />
+    <View testID="barcode-viewfinder" onLayout={(e) => { view.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height }; }}
+      style={{ height: tall, borderRadius: 20, overflow: "hidden", backgroundColor: colors.navy }}>
+      <BarcodeCamera paused={!reading} torch={torch} onCode={(code, box) => onCode(code, box, view.current)} onError={onError} />
       <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, left: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
         <View style={{ position: "absolute", top: 0, right: 0, left: 0, height: "22%", backgroundColor: shade }} />
         <View style={{ position: "absolute", bottom: 0, right: 0, left: 0, height: "22%", backgroundColor: shade }} />
@@ -92,13 +122,18 @@ function Viewfinder({ phase, torch, onTorch, onCode, onError }: {
               top: motion ? 0 : frame.h / 2,
               transform: motion ? [{ translateY: sweep.interpolate({ inputRange: [0, 1], outputRange: [10, Math.max(10, frame.h - 12)] }) }] : [] }} />
           ) : null}
+          {caught ? (
+            <View style={{ position: "absolute", top: 0, right: 0, left: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ backgroundColor: "rgba(4,22,12,0.72)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 2 }}>
+                <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 16, fontVariant: ["tabular-nums"], writingDirection: "ltr" }}>{trigger.code}</Text>
+              </View>
+            </View>
+          ) : null}
         </Animated.View>
       </View>
       <View pointerEvents="none" style={{ position: "absolute", top: 12, right: 0, left: 0, alignItems: "center" }}>
-        <View style={{ backgroundColor: "rgba(4,22,12,0.62)", borderRadius: 14, paddingHorizontal: 12 }}>
-          <Text style={{ color: "#FFFFFF", fontSize: 13, lineHeight: 24 }}>
-            {phase.kind === "looking" ? "تمت القراءة، جارٍ البحث…" : "وجّه الكاميرا إلى الباركود"}
-          </Text>
+        <View style={{ maxWidth: "88%", backgroundColor: "rgba(4,22,12,0.62)", borderRadius: 14, paddingHorizontal: 12 }}>
+          <Text numberOfLines={2} style={{ color: "#FFFFFF", fontSize: 13, lineHeight: 24, textAlign: "center" }}>{say}</Text>
         </View>
       </View>
       <Pressable accessibilityRole="switch" accessibilityLabel="ضوء الكاميرا" accessibilityState={{ checked: torch }} onPress={onTorch} hitSlop={6}
@@ -108,6 +143,60 @@ function Viewfinder({ phase, torch, onTorch, onCode, onError }: {
         <Icon name="flash" size={22} color={torch ? colors.onAccent : "#FFFFFF"} />
       </Pressable>
     </View>
+  );
+}
+
+/** The hold-to-scan trigger, pinned at the foot of the sheet within thumb reach (outside the scroll, so a slight drift
+ *  of the thumb never hands the touch to the list). It sinks while held and says what the camera is doing; its action
+ *  opens a short reading window for screen readers. */
+function ScanTrigger({ trigger, busy, count, onPress, onRelease, onAction }: {
+  trigger: TriggerState;
+  busy: boolean;
+  /** Pieces added in this session (stock invoices); the badge hides at zero. */
+  count: number;
+  onPress: () => void;
+  onRelease: () => void;
+  onAction: () => void;
+}) {
+  const { colors, s } = useTheme();
+  const motion = useMotion();
+  const v = useAnimatedValue(1), sink = useAnimatedValue(0);
+  const caught = !!trigger.code;
+  const fill = caught ? colors.green : trigger.holding ? colors.accent : colors.action;
+  const ink = trigger.holding && !caught ? colors.onAccent : "#fff";
+  const edge = trigger.holding && !caught ? "#A9833D" : colors.navy;
+  const label = busy ? "جارٍ فحص المنتج…" : caught ? "ارفع إصبعك لفحص المنتج" : trigger.holding ? "يقرأ الآن… وجّه الكاميرا" : "اضغط باستمرار للمسح";
+  const down = (to: number) => {
+    if (!motion) return;
+    Animated.parallel([
+      Animated.spring(v, { toValue: to ? 0.97 : 1, useNativeDriver: native, speed: to ? 40 : 20, bounciness: to ? 0 : 8 }),
+      Animated.timing(sink, { toValue: to ? 2 : 0, duration: to ? 90 : 140, useNativeDriver: native }),
+    ]).start();
+  };
+  return (
+    <Animated.View style={{ transform: [{ scale: v }] }}>
+      <Pressable
+        testID="barcode-trigger"
+        accessibilityRole="button"
+        accessibilityLabel={"مسح الباركود بالضغط المستمر" + (count ? "، أُضيف " + count + " في هذه الجلسة" : "")}
+        accessibilityHint="اضغط باستمرار ووجّه الكاميرا إلى الباركود، ثم ارفع إصبعك لفحص المنتج."
+        accessibilityState={{ disabled: busy, busy }}
+        accessibilityActions={[{ name: "activate", label: "مسح الباركود" }]}
+        onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === "activate") onAction(); }}
+        disabled={busy}
+        onPressIn={() => { down(1); onPress(); }}
+        onPressOut={() => { down(0); onRelease(); }}
+        style={[{ borderRadius: 32, backgroundColor: edge, paddingBottom: 3 }, busy && { opacity: 0.55 }]}
+      >
+        <Animated.View style={[s.button, { minHeight: 60, borderRadius: 30, backgroundColor: fill, borderColor: fill, transform: [{ translateY: sink }] }]}>
+          <View style={{ flexShrink: 0 }}>
+            <Icon name={caught ? "checkc" : "scan"} color={ink} size={24} />
+          </View>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[s.buttonText, { color: ink, fontSize: 17 }]}>{label}</Text>
+        </Animated.View>
+        <CountBadge count={count} tone="gold" testID="barcode-added-count" style={{ top: -6, left: 14, minWidth: 24, height: 24, borderRadius: 12 }} />
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -136,7 +225,7 @@ function CameraNotice({ access, failed, onAllow, onRetry }: { access: CameraAcce
 }
 
 /** The result of the last code, read or typed. Each new state rises in; reduced motion swaps it in place. */
-function Result({ phase, onAgain }: { phase: Phase; onAgain: () => void }) {
+function Result({ phase, volume, onAgain }: { phase: Phase; volume: boolean; onAgain: () => void }) {
   const { colors } = useTheme();
   const motion = useMotion();
   const v = useAnimatedValue(1);
@@ -157,7 +246,8 @@ function Result({ phase, onAgain }: { phase: Phase; onAgain: () => void }) {
   }, [phase.kind, motion, pulse]);
   const style = { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] };
   if (phase.kind === "scanning")
-    return <Text style={{ color: colors.muted, fontSize: 14, textAlign: "center" }}>يُقرأ الباركود تلقائياً حين يظهر داخل الإطار.</Text>;
+    return <Text style={{ color: colors.muted, fontSize: 14, textAlign: "center" }}>{volume ? "لا يُقرأ أي باركود إلا وأنت تضغط على زر المسح أو زر الصوت، ويُفحص المنتج حين ترفع إصبعك."
+      : "لا يُقرأ أي باركود إلا وأنت تضغط على زر المسح، ويُفحص المنتج حين ترفع إصبعك."}</Text>;
   if (phase.kind === "looking")
     return (
       <Animated.View style={[style, { flexDirection: "row-reverse", alignItems: "center", gap: 10, justifyContent: "center", minHeight: 44 }]}
@@ -209,30 +299,51 @@ export function BarcodeScanner({ title = "مسح باركود", hint, onCode, on
   const [phase, setPhase] = useState<Phase>({ kind: "scanning" });
   const [typed, setTyped] = useState("");
   const [typedError, setTypedError] = useState("");
-  const asked = useRef(false), busy = useRef(false), last = useRef({ code: "", at: 0 }), alive = useRef(true), resume = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => { alive.current = false; clearTimeout(resume.current); }, []);
+  const [trigger, setTriggerState] = useState<TriggerState>(idleTrigger);
+  const [outside, setOutside] = useState(false);
+  const [added, setAdded] = useState(0);
+  const moment = useRef<{ code: string; box?: CodeBox }[]>([]), momentView = useRef<Size>({ width: 0, height: 0 });
+  const momentTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const triggerRef = useRef<TriggerState>(idleTrigger);
+  const setTrigger = (next: TriggerState) => { triggerRef.current = next; setTriggerState(next); };
+  const asked = useRef(false), busy = useRef(false), alive = useRef(true), viaAction = useRef(false);
+  const resume = useRef<ReturnType<typeof setTimeout>>(undefined), actionTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => { alive.current = false; clearTimeout(resume.current); clearTimeout(actionTimer.current); clearTimeout(momentTimer.current); }, []);
   // Android back closes the scanner first; the window underneath (an invoice form) stays as it was.
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => { onClose(); return true; });
     return () => sub.remove();
   }, [onClose]);
+  // Leaving the app mid-press drops the press without checking anything: the release may never arrive.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") return;
+      viaAction.current = false;
+      clearTimeout(actionTimer.current);
+      clearTimeout(momentTimer.current);
+      moment.current = [];
+      triggerRef.current = idleTrigger;
+      setTriggerState(idleTrigger);
+    });
+    return () => sub.remove();
+  }, []);
   // The captain asked to scan: the permission prompt opens at once, once.
   useEffect(() => {
     if (!cameraSupported || asked.current || access !== "unknown") return;
     asked.current = true;
     void request().catch(() => {});
   }, [access, request]);
-  const feel = useCallback((kind: "success" | "warning") => {
+  const feel = useCallback((kind: "success" | "warning" | "press" | "read") => {
     if (!prefs.haptics || !native) return;
-    void Haptics.notificationAsync(kind === "success" ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning).catch(() => {});
+    const done = kind === "press" ? Haptics.selectionAsync()
+      : kind === "read" ? Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+      : Haptics.notificationAsync(kind === "success" ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+    void done.catch(() => {});
   }, [prefs.haptics]);
   const look = useCallback(async (raw: string) => {
     const code = normalizeBarcode(raw);
     if (busy.current || !code) return;
-    // The camera keeps seeing the same pack: the same code within 2.5 s is one read.
-    if (code === last.current.code && Date.now() - last.current.at < 2500) return;
     busy.current = true;
-    last.current = { code, at: Date.now() };
     clearTimeout(resume.current);
     setPhase({ kind: "looking", code });
     try {
@@ -240,6 +351,7 @@ export function BarcodeScanner({ title = "مسح باركود", hint, onCode, on
       if (!alive.current) return;
       if (outcome.kind === "close") return;
       feel(outcome.kind === "added" ? "success" : "warning");
+      if (outcome.kind === "added") setAdded((n) => n + 1);
       setPhase({ ...outcome, code });
       if (outcome.kind === "added") resume.current = setTimeout(() => { if (alive.current) setPhase({ kind: "scanning" }); }, 1600);
     } catch (e) {
@@ -248,39 +360,101 @@ export function BarcodeScanner({ title = "مسح باركود", hint, onCode, on
       setPhase({ kind: "failed", code, message: e instanceof Error ? e.message : "تحقق من الاتصال ثم أعد المحاولة." });
     } finally {
       busy.current = false;
-      last.current = { code, at: Date.now() };
     }
   }, [onCode, feel]);
+  // Hold-to-scan: a press wakes the camera (and clears the last result), a read is kept until the finger lifts, and the
+  // lift checks it. Checking only after the lift matters: a found product closes this sheet, and closing it under a
+  // finger that is still down leaves Android's touches stuck in the next window.
+  const press = () => {
+    if (busy.current) return;
+    clearTimeout(resume.current);
+    clearTimeout(actionTimer.current);
+    viaAction.current = false;
+    clearTimeout(momentTimer.current);
+    moment.current = [];
+    setOutside(false);
+    setPhase((p) => (p.kind === "looking" ? p : { kind: "scanning" }));
+    setTrigger(pressTrigger(triggerRef.current));
+    feel("press");
+  };
+  // The moment's reads settle into one code: the one nearest the middle, never one outside the window.
+  const settle = () => {
+    clearTimeout(momentTimer.current);
+    const reads = moment.current;
+    moment.current = [];
+    if (!reads.length) return;
+    const code = pickNearest(reads, momentView.current);
+    if (!code) { setOutside(true); return; }
+    const next = readTrigger(triggerRef.current, code);
+    if (next === triggerRef.current) return;
+    setOutside(false);
+    setTrigger(next);
+    feel("read");
+  };
+  const release = () => {
+    settle();
+    const { state, code } = releaseTrigger(triggerRef.current);
+    viaAction.current = false;
+    clearTimeout(actionTimer.current);
+    setTrigger(state);
+    if (code) void look(code);
+  };
+  const read = (raw: string, box: CodeBox | undefined, view: Size) => {
+    const code = normalizeBarcode(raw);
+    if (!code || !triggerReading(triggerRef.current) || moment.current.length >= 30) return;
+    momentView.current = view;
+    moment.current.push({ code, box });
+    if (moment.current.length > 1) return;
+    momentTimer.current = setTimeout(() => {
+      if (!alive.current) return;
+      settle();
+      if (viaAction.current && triggerRef.current.code) release();
+    }, MOMENT);
+  };
+  // Screen readers cannot hold: their action opens a short reading window that checks the first code it catches.
+  const action = () => {
+    if (busy.current) return;
+    press();
+    viaAction.current = true;
+    AccessibilityInfo.announceForAccessibility("الكاميرا تقرأ الآن، وجّهها إلى الباركود.");
+    actionTimer.current = setTimeout(() => {
+      if (!alive.current || !viaAction.current) return;
+      viaAction.current = false;
+      setTrigger(idleTrigger);
+      AccessibilityInfo.announceForAccessibility("انتهت مهلة القراءة دون باركود.");
+    }, ACTION_WINDOW);
+  };
   const submitTyped = () => {
     if (!validBarcode(typed)) {
       setTypedError("اكتب الرقم كما هو تحت الباركود: من 4 إلى 64 رقماً أو حرفاً لاتينياً.");
       return;
     }
     setTypedError("");
-    last.current = { code: "", at: 0 };
     void look(typed);
   };
   const again = () => {
     if (phase.kind === "failed") {
-      last.current = { code: "", at: 0 };
       void look(phase.code);
       return;
     }
-    last.current = { code: "", at: 0 };
     setPhase({ kind: "scanning" });
   };
   const live = cameraSupported && access === "granted" && !failed;
+  const volume = live && scanKeysAvailable && prefs.scanVolumeKey;
+  // A held volume key is the same trigger as the button; it never fires while a code is being looked up.
+  useScanKeys(volume, press, release);
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose}
+      footer={live ? <ScanTrigger trigger={trigger} busy={phase.kind === "looking"} count={added} onPress={press} onRelease={release} onAction={action} /> : undefined}>
       <View testID="barcode-scanner" style={{ gap: 14 }}>
         {hint ? <Text style={{ color: colors.muted, fontSize: 14 }}>{hint}</Text> : null}
         {live ? (
-          <Viewfinder key={mount} phase={phase} torch={torch} onTorch={() => setTorch((t) => !t)} onCode={(c) => void look(c)} onError={() => setFailed(true)} />
+          <Viewfinder key={mount} phase={phase} trigger={trigger} outside={outside} torch={torch} onTorch={() => setTorch((t) => !t)} onCode={read} onError={() => setFailed(true)} />
         ) : (
           <CameraNotice access={access} failed={failed} onAllow={() => void request().catch(() => {})}
             onRetry={() => { setFailed(false); setMount((n) => n + 1); }} />
         )}
-        {live || phase.kind !== "scanning" ? <Result phase={phase} onAgain={again} /> : null}
+        {live || phase.kind !== "scanning" ? <Result phase={phase} volume={volume} onAgain={again} /> : null}
         <View style={[s.row, { gap: 10 }]}>
           <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
           <Text style={{ color: colors.muted, fontSize: 13 }}>{live ? "أو اكتب الرقم" : "اكتب الرقم"}</Text>
