@@ -16,6 +16,12 @@ const { startFrames } = require("./review-product-details.cjs");
 const LINKED = "00000000-0000-4000-8000-000000000003";
 const LINKED_NAME = "مصل الورد المرطّب";
 
+// SLOW_NETWORK=1: every server answer and photo arrives as on a slow mobile connection (a fixed round trip each), for the
+// real-time demo (SKELETON_DEMO=1 with RECORD_FRAMES=1, whose frames keep their own timestamps). The app's code is on the phone, so only data and photos slow.
+const slow = process.env.SLOW_NETWORK === "1";
+const API_MS = Number(process.env.SLOW_API_MS || 2200), PHOTO_MS = Number(process.env.SLOW_PHOTO_MS || 3200);
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
 function createSkeletonFixture() {
   const gates = {};
   const failures = {};
@@ -39,12 +45,20 @@ function createSkeletonFixture() {
     holdPictures() { pictures = gate(); return () => { const g = pictures; pictures = null; g?.release(); }; },
     async images(page) {
       const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGO4++wGAAU/ApwRpWdwAAAAAElFTkSuQmCC", "base64");
+      // Slow photos arrive late; the test stand-ins are a pale sage tone rather than the shared black pixel.
+      if (slow) await page.route("https://img.test/**", async (r) => {
+        await sleep(PHOTO_MS);
+        if (r.request().url().endsWith("/occasion-logo.png")) return r.fallback();
+        await r.fulfill({ body: png, contentType: "image/png", headers: { "cache-control": "no-store" } }).catch(() => {});
+      });
       await page.route("https://img.test/slow/**", async (r) => {
+        if (slow) await sleep(PHOTO_MS);
         if (pictures) await pictures.promise;
         await r.fulfill({ body: png, contentType: "image/png", headers: { "cache-control": "no-store" } }).catch(() => {});
       });
     },
     async route(r, u) {
+      if (slow) await sleep(API_MS);
       const part = u.pathname.endsWith("/commerce_catalog") ? "catalog"
         : u.pathname.endsWith("/marketer_order_history") || u.pathname.endsWith("/commerce_my_orders") ? "orders" : null;
       if (!part) return false;
@@ -246,4 +260,87 @@ async function runSkeletonReview({ page, shot, out, fixture }) {
   fs.writeFileSync(path.join(out, `skeleton-${tag}-report.json`), JSON.stringify({ ...report, requests: fixture.counts }, null, 2));
 }
 
-module.exports = { createSkeletonFixture, runSkeletonReview };
+
+// ---- The real-time demo: a slow connection, nothing held, the feature as it is ------------------------------------
+// SKELETON_DEMO=1 SLOW_NETWORK=1 RECORD_FRAMES=1: one visit at a person's pace, recorded at real speed. Each scene starts
+// the way it happens on a phone: a first sign-in, a reopen with the copy kept, a first open on a new phone, a link.
+async function runSkeletonDemo({ page, out }) {
+  const workspaceKey = "nc-marketer-v2:workspace.u1";
+  const stopFrames = await startFrames(page, out, page.viewportSize()?.width ?? "phone", "skeleton-demo");
+  const started = Date.now();
+  const scenes = [];
+  const scene = (name) => { scenes.push({ name, at: ((Date.now() - started) / 1000).toFixed(1) }); console.log("demo:", name); };
+  const visible = (id) => page.getByTestId(id).filter({ visible: true }).first();
+  const button = (name) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
+  const tab = (name) => page.getByRole("tab", { name, exact: true });
+  const pause = (ms) => page.waitForTimeout(ms);
+  const freshOpen = async () => { await page.evaluate((key) => localStorage.removeItem(key), workspaceKey); await page.reload(); };
+  const dismissIntro = async () => {
+    const intro = page.getByTestId("portal-intro");
+    if (await intro.count()) { await intro.getByRole("button", { name: "لاحقاً", exact: true }).click(); await intro.waitFor({ state: "detached" }); }
+  };
+
+  scene("first sign-in: the home opens with her profile, the catalogue waits in its place");
+  await pause(800);
+  await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).pressSequentially("0912345678", { delay: 60 });
+  await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).pressSequentially("good", { delay: 90 });
+  await pause(400);
+  await page.getByRole("button", { name: "تسجيل الدخول", exact: true }).click();
+  await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor({ timeout: 30000 });
+  await pause(900);
+  scene("«طلباتي» while her orders are on their way");
+  await tab("طلباتي").click();
+  await page.getByRole("button", { name: /طلب 101/ }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+  await pause(1800);
+  await tab("الرئيسية").click();
+  await pause(1500);
+
+  scene("a product from the catalogue: the details at once, the photo loading in its place");
+  await tab("المنتجات").click();
+  await dismissIntro();
+  await pause(1200);
+  await openAllProducts(page);
+  await pause(1200);
+  await button("سيروم فيتامين سي").click();
+  await page.getByTestId("product-name").filter({ visible: true }).first().waitFor();
+  await visible("picture-loading").waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
+  await pause(900);
+  const profit = page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).filter({ visible: true }).first();
+  await profit.click();
+  await profit.press("ControlOrMeta+a");
+  await profit.pressSequentially("4000", { delay: 140 });
+  assert.equal(await profit.inputValue(), "4000", "her profit is typed as she means it");
+  await pause(1400);
+  await button("أضيفي إلى السلة").click();
+  await button("عرض السلة").waitFor({ timeout: 30000 });
+  await pause(1600);
+  await button("رجوع").click();
+  await pause(800);
+
+  scene("reopening the app: her kept copy at once, a light refresh line until the server confirms it");
+  await page.reload();
+  await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor({ timeout: 30000 });
+  await visible("refresh-strip").waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
+  await pause(1500);
+
+  scene("first open on a new phone: the categories wait in her layout, then the products");
+  await freshOpen();
+  await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor({ timeout: 30000 });
+  await tab("المنتجات").click();
+  await dismissIntro();
+  await openDirectory(page);
+  await page.getByRole("radio", { name: "قائمة", exact: true }).waitFor();
+  await visible("categories-template").waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
+  await pause(1800);
+
+  scene("a product link opened before the catalogue: the page's template, then the product, then its photo");
+  await page.evaluate((key) => localStorage.removeItem(key), workspaceKey);
+  await page.goto(page.url().split("?")[0] + "?product=" + LINKED);
+  await page.getByTestId("product-name").filter({ hasText: LINKED_NAME }).first().waitFor({ timeout: 30000 });
+  await visible("picture-loading").waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
+  await pause(2200);
+  await stopFrames();
+  fs.writeFileSync(path.join(out, "skeleton-demo.json"), JSON.stringify({ network: { apiMs: API_MS, photoMs: PHOTO_MS }, scenes }, null, 2));
+}
+
+module.exports = { createSkeletonFixture, runSkeletonReview, runSkeletonDemo };

@@ -5,11 +5,13 @@
   وخط تحديث خفيف (`workspaceLoad.ts`، `App.tsx`، `Shell.tsx`).
 - قوالب بمقاسات العرض الفعلية في الرئيسية ومدخل المنتجات والأصناف والمنتجات وتفاصيل المنتج و«طلباتي» وتفاصيل الطلب
   والسلة (`LoadingTemplates.tsx`). الخطأ يظهر في المنطقة المتعثرة مع «إعادة المحاولة».
+- إطار التطبيق (`ShellTemplate`) يظهر أثناء جلب الملف بعد الدخول بدل قالب الأصناف العام، ويحلّ محله التطبيق دون حركة دخول ثانية.
 - صورة المعرض المتأخرة تنتظر بقالب داخل مساحتها.
 - رابط مباشر للمنتج: `?product=` و`/product/` و`naturecare-marketer://product/`.
 - في `@naturecare/ui`: ساعة لمعان مشتركة، و`SkeletonActive` و`SkeletonRegion` و`RefreshStrip`، ولون قالب أوضح على
   الأسطح الفاتحة. أُزيل غلاف داخلي من `SkeletonRegion` كان يمنع وصول تخطيط الصف والشبكة والمسافات إلى القوالب.
-- رحلة متصفح جديدة `review-skeleton-loading.cjs` ومجموعة `skeleton` في `marketer-check.yml`.
+- رحلة متصفح جديدة `review-skeleton-loading.cjs` ومجموعة `skeleton` في `marketer-check.yml`، ووضع عرض بسرعة حقيقية على اتصال
+  بطيء (`SKELETON_DEMO=1 SLOW_NETWORK=1 RECORD_FRAMES=1`).
 - التفاصيل في `docs/marketer-skeleton-loading.ar.md`.
 
 **شرط النشر:** كشرط الفرع في `2026-12-07-2000-claude-product-details-redesign.ar.md`: لا طلب دمج ولا دمج ولا نشر قبل

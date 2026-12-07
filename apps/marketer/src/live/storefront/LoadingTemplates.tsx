@@ -7,10 +7,15 @@ import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { CloudOff } from "lucide-react-native";
 import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
-import { radius, space, touch } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, useCorners, usePalette, useTextScale } from "../../design/Theme";
 import { rtlRow } from "./controls";
 import { productDeckHeight, stackedProductAction } from "./productLayout";
+import { LiveBrandMark } from "../BrandLogo";
+import { useChrome } from "../../design/Chrome";
+import { isDark, schemes } from "../../design/palettes";
+import type { AppearanceOptions } from "../../design/appearance";
+import { BottomNav } from "./BottomNav";
 
 /** A catalogue cell (ProductTile): the square photo, two lines of name, the price, and the quick-add footer; or, in the
  *  list view, the compact row (thumbnail, name, price, the heart and the add). */
@@ -214,6 +219,41 @@ export function RegionProblem({ title, message, retry, testID }: { title: string
   );
 }
 
+/** The app's frame while her profile is on its way, right after sign-in or on a first open: the home's header (logo and
+ *  its three buttons), the welcome card, the catalogue sections and the real tab bar, held, in the place the shell then
+ *  takes. Mirrors Shell.tsx (styles.header) and Home.tsx (page padding, product width). */
+export function ShellTemplate({ appearance }: { appearance: AppearanceOptions }) {
+  const styles = useStyles();
+  // The page, the status bar and the shared kit take her colours now, as the shell does (Shell.tsx), so nothing flips.
+  const chrome = useChrome();
+  React.useEffect(() => {
+    chrome(schemes[appearance.theme].palette.ivory, isDark(appearance.theme), appearance);
+  }, [appearance, chrome]);
+  const corners = useCorners();
+  const scale = useTextScale();
+  const { width } = useWindowDimensions();
+  const productWidth = scale > 1.3 ? width - space.lg * 2 : Math.max(148, (width - space.lg * 2 - space.sm) / 2);
+  return (
+    <View style={styles.shell} testID="shell-template">
+      <View style={styles.shellHeader}>
+        <View style={styles.shellTitle}>
+          <LiveBrandMark size={46} animated={false} />
+          <View style={styles.flexGap}>
+            <Txt kind="heading" maxFontSizeMultiplier={1.2} style={[styles.wordmark, width < 380 && { fontSize: 17 }]} numberOfLines={1}>NatureCare</Txt>
+            <Txt kind="caption" tone="soft">المسوّقة</Txt>
+          </View>
+        </View>
+        {[0, 1, 2].map((index) => <SkeletonBlock key={index} width={44} height={44} radius={22} />)}
+      </View>
+      <View style={styles.shellPage}>
+        <SkeletonBlock height={188} radius={corners.xl} />
+        <HomeCatalogTemplate productWidth={productWidth} />
+      </View>
+      <BottomNav selected="home" disabled orderDisabled attention={false} select={() => {}} newOrder={() => {}} />
+    </View>
+  );
+}
+
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
   flex: { flex: 1 },
   // The app lays rows out right to left with row-reverse (rtlRow) in an LTR root, so a column's lines sit against its right edge, like
@@ -258,6 +298,11 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   cart: { padding: space.lg, gap: space.md },
   // Home (Home.tsx)
   homeSections: { gap: space.md },
+  shell: { flex: 1, backgroundColor: color.ivory },
+  shellHeader: { ...rtlRow, paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.sm, minHeight: 64 },
+  shellTitle: { ...rtlRow, flex: 1, minWidth: 0, gap: space.sm },
+  wordmark: { fontFamily: font.wordmark, fontSize: 19, lineHeight: 26, letterSpacing: 0.2, writingDirection: "ltr" },
+  shellPage: { flex: 1, overflow: "hidden", paddingHorizontal: space.lg, gap: space.md },
   homeCategoryArea: { marginHorizontal: -space.lg, marginTop: -space.xs, gap: space.xs },
   homeGutter: { paddingHorizontal: space.lg },
   homeTitle: { ...rtlRow, minHeight: touch, alignItems: "center" },

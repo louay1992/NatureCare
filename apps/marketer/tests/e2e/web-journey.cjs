@@ -531,7 +531,8 @@ const server = http.createServer((q, r) => {
     return;
   }
   if (skeletonReview) {
-    await require("./review-skeleton-loading.cjs").runSkeletonReview({ page, shot, out, fixture: skeletonReview });
+    if (process.env.SKELETON_DEMO === "1") await require("./review-skeleton-loading.cjs").runSkeletonDemo({ page, out });
+    else await require("./review-skeleton-loading.cjs").runSkeletonReview({ page, shot, out, fixture: skeletonReview });
     assert.deepEqual(errors, [], "the loading templates review has no browser runtime errors");
     return;
   }

@@ -32,7 +32,7 @@ import { cachedWorkspaceUsable, finishPart, idleParts, startParts, type Workspac
 import { readStorefrontOptions, type InvestLayout, type StorefrontOptions } from "./storefront/preferences";
 import { color, space } from "../design/tokens";
 import { defaultAppearance, readAppearance, type AppearanceOptions } from "../design/appearance";
-import { CatalogSkeleton } from "./storefront/CatalogSkeleton";
+import { ShellTemplate } from "./storefront/LoadingTemplates";
 import { BrandLoading } from "../design/BrandLoading";
 import { Shell } from "./Shell";
 import { plusPlaceKey } from "./plus/place";
@@ -478,7 +478,14 @@ function Home() {
       <Button title="إعادة تحميل الحساب" loading={busy} onPress={() => void reload().catch(() => {})} />
       <Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate} />
     </View>
-  ) : <CatalogSkeleton kind="categories" />;
+  ) : (
+    // The app's frame waits in the shell's own place (the same View and SessionEntry), so the shell takes over without a
+    // second entrance; in the colours she chose on this phone.
+    <View style={{ flex: 1 }}>
+      {false}
+      <SessionEntry><ThemeProvider value={gateAppearance}><ShellTemplate appearance={gateAppearance} /></ThemeProvider></SessionEntry>
+    </View>
+  );
   if (session)
     return (
       <WaitingScreen
