@@ -345,7 +345,7 @@ function WebNotifications({ state, alerts, busy, error, turnOff, retry }: {
   const styles = useStyles();
   const ready = state.configured && state.permission !== "denied";
   // A tab: «هذا المتصفح»; the home-screen app and the installed app: the device (iOS asks itself).
-  const place = useMemo(pushPlace, []);
+  const place = useMemo(() => pushPlace(), []);
   const tab = place.asker === "المتصفح";
   const detail = state.web === "install" ? "على iPhone تصل بعد إضافة التطبيق إلى الشاشة الرئيسية"
     : state.web === "update" ? "تحتاج iOS 16.4 أو أحدث"

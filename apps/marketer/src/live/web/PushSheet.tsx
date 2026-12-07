@@ -80,20 +80,20 @@ function PushSheet({ onClose }: { onClose: () => void }) {
   const place = usePlace();
   const [alerts, dispatch] = useReducer(alertsReducer, undefined, () => initialAlerts());
   const running = useRef(false);
-  const read = useCallback(async (keep?: Phase) => {
-    const next = await push.status().catch(() => null);
+  const apply = useCallback((next: PushState | null, keep?: Phase) => {
     if (!next) return;
     setStatus(next);
     pushStatus.set(next);
     dispatch({ type: "status", mode: alertMode(next) });
     if (!running.current) setPhase((current) => (keep && current === keep ? current : phaseOf(next)));
   }, []);
+  const read = useCallback(async (keep?: Phase) => apply(await push.status().catch(() => null), keep), [apply]);
   useEffect(() => {
-    void read();
+    void push.status().catch(() => null).then((next) => apply(next));
     // Back from the browser's or the phone's settings (or the home-screen app opened meanwhile): read the state again.
     const listener = AppState.addEventListener("change", (state) => { if (state === "active") void read("done"); });
     return () => listener.remove();
-  }, [read]);
+  }, [apply, read]);
 
   // From her tap: push.enable() asks the browser before anything is awaited.
   const enable = () => {
@@ -148,7 +148,8 @@ function PushSheet({ onClose }: { onClose: () => void }) {
 /** Each step of the sheet arrives with a short rise (its height eases with the sheet); still with reduced motion. */
 function Step({ phase, children }: { phase: Phase; children: React.ReactNode }) {
   const reduced = useReducedMotionSetting();
-  const enter = useRef(new Animated.Value(1)).current;
+  const [enter] = useState(() => new Animated.Value(1));
+  const rise = useMemo(() => enter.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }), [enter]);
   const first = useRef(true);
   const family = phase === "waiting" ? "ready" : phase;
   useEffect(() => {
@@ -160,7 +161,7 @@ function Step({ phase, children }: { phase: Phase; children: React.ReactNode }) 
     return () => run.stop();
   }, [family, enter, reduced]);
   return <Animated.View testID={"push-sheet-" + phase} style={{ gap: space.md, opacity: enter,
-    transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}>{children}</Animated.View>;
+    transform: [{ translateY: rise }] }}>{children}</Animated.View>;
 }
 
 function Hero({ alerts, phase }: { alerts: ReturnType<typeof initialAlerts>; phase: Phase }) {
@@ -174,7 +175,7 @@ function Hero({ alerts, phase }: { alerts: ReturnType<typeof initialAlerts>; pha
 
 /** Where the notifications arrive, in her words (a tab: the browser; the home-screen or installed app: the device). */
 function usePlace() {
-  return useMemo(pushPlace, []);
+  return useMemo(() => pushPlace(), []);
 }
 
 function Body({ phase, status }: { phase: Phase; status: PushState | null }) {
