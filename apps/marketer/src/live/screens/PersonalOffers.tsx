@@ -10,7 +10,8 @@ import { isProductOffer, nextOffer, offerBenefit, offerCondition, sameTier, type
 // «عروض التسوق من الرصيد»: management's offers for paying from the balance, shown to every account that can buy from it.
 // Each offer is stated plainly: what the purchase must reach and what it earns. Amounts follow the hide-amounts preference.
 
-/** Inside the checkout: every tier, the ones the basket already reaches, and how much more reaches the next order tier. */
+/** Inside the checkout: every tier, the ones the basket already reaches, and how much more reaches the next order tier.
+ *  `items` is the amount that counts toward the order tiers: the lines without another offer (the engine's stacking rule). */
 export function OffersCard({ offers, items, applied, hidden = false }: { offers?: Offer[]; items: number; applied?: AppliedOffer[]; hidden?: boolean }) {
   const color = usePalette();
   if (!offers?.length) return null;
@@ -49,6 +50,9 @@ export function OffersCard({ offers, items, applied, hidden = false }: { offers?
           );
         })}
       </View>
+      {offers.some((offer) => !isProductOffer(offer)) && (
+        <Txt kind="caption" tone="soft">المنتجات التي عليها عرض آخر لا تُحسب في حد الطلب.</Txt>
+      )}
     </Card>
   );
 }

@@ -214,19 +214,24 @@ export function basketOfferLine(gifts: readonly Pick<BasketChoice, "name" | "get
   return voice === "her" ? `اختاري هدية من ${giftsWord(gifts.length)}، بقيمة ${zero}` : `اختر هدية من ${giftsWord(gifts.length)}، بقيمة ${zero}`;
 }
 
+/** Which prices a threshold counts: the board's in customer orders and the captain's sale, the buyer's own in the balance
+ *  purchase (20261207140000: a marketer's supervisor price, the administration's price for the others). */
+export type BasketBasis = "board" | "buyer";
+export const basketPriceWord = (basis: BasketBasis = "board") => (basis === "buyer" ? "بسعر شرائك" : "بأسعار اللوحة");
+
 /** Under the bar: «350,000 من 500,000 ل.س بأسعار اللوحة». */
-export function basketCountedText(progress: Pick<BasketProgress, "counted_total" | "next" | "reached">, money: (n: number) => string) {
+export function basketCountedText(progress: Pick<BasketProgress, "counted_total" | "next" | "reached">, money: (n: number) => string, basis: BasketBasis = "board") {
   const target = progress.next?.min_total ?? progress.reached?.min_total;
   if (target == null) return "";
-  return `${money(progress.counted_total)} من ${money(target)} بأسعار اللوحة`;
+  return `${money(progress.counted_total)} من ${money(target)} ${basketPriceWord(basis)}`;
 }
 
 /** Why some lines are not in the count (the owner's rule: a basket gift combines with no other offer). */
 export const basketNote = "منتجات العروض لا تُحسب في الحد.";
 
 /** The cart's word on a tier before any quote: «زيت الأرغان هدية عند بلوغ المنتجات 500,000 ل.س بأسعار اللوحة». */
-export function basketTierText(tier: Pick<BasketTier, "min_total" | "get_qty" | "gift_name"> & { gifts?: BasketGift[] }, money: (n: number) => string) {
-  const at = `عند بلوغ المنتجات ${money(tier.min_total)} بأسعار اللوحة`;
+export function basketTierText(tier: Pick<BasketTier, "min_total" | "get_qty" | "gift_name"> & { gifts?: BasketGift[] }, money: (n: number) => string, basis: BasketBasis = "board") {
+  const at = `عند بلوغ المنتجات ${money(tier.min_total)} ${basketPriceWord(basis)}`;
   return (tier.gifts?.length ?? 0) > 1 ? `${basketGiftsText({ ...tier, gifts: tier.gifts! })} ${at}` : `${basketGift(tier)} هدية ${at}`;
 }
 
@@ -242,8 +247,8 @@ export function basketGiftImage(tiers: readonly (Pick<BasketTier, "id" | "gift_p
 }
 
 /** What a screen reader hears for the bar. */
-export function basketSpoken(progress: BasketProgress, money: (n: number) => string, voice: BasketVoice = "her") {
-  return [basketHeadline(progress, money, voice), basketCountedText(progress, money), basketNote].filter(Boolean).join("، ");
+export function basketSpoken(progress: BasketProgress, money: (n: number) => string, voice: BasketVoice = "her", basis: BasketBasis = "board") {
+  return [basketHeadline(progress, money, voice), basketCountedText(progress, money, basis), basketNote].filter(Boolean).join("، ");
 }
 
 /** Under a basket gift in «تعديل المنتجات»: the server keeps it while its counted lines stay at the tier's value, and an

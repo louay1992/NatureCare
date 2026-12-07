@@ -134,7 +134,10 @@ export function editSummary(order: Order, draft: EditLine[]) {
   }
   for (const b of before.values()) if (!draft.some((l) => l.product_id === b.product_id)) changes.push(`− ${b.name} ×${b.qty}`);
   const known = draft.reduce((sum, l) => sum + (l.unit_price == null ? 0 : l.unit_price * l.qty), 0);
-  return { changes, pending, itemsTotal: known, total: known + Number(order.delivery_fee || 0) };
+  // A basket tier on the order (stage C2): the net total holds while nothing changes; a change makes the server recount
+  // the tier at the console prices (it stays while the basket reaches it, lapses below, and an edit never adds one).
+  const off = order.offer && typeof order.offer === "object" ? Number(order.discount ?? 0) + Number(order.delivery_discount ?? 0) : 0;
+  return { changes, pending, itemsTotal: known, total: known + Number(order.delivery_fee || 0) - (changes.length ? 0 : off), recount: off > 0 && changes.length > 0 };
 }
 /** The order's free pieces in a few words: «ماء الورد ×2، زيت الأرغان ×1». */
 export function freeItemsLabel(order: Order) {
