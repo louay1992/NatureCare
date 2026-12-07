@@ -85,6 +85,20 @@ function basketView(b){
     <div class="quote-gifts" role="group" aria-label="الهدايا المؤهلة">${gifts.map(pick).join('')}</div>
     ${b.chosen?button('إزالة الهدية','order-gift','','text','x'):''}${dropped}</section>`;
 }
+// The basket tier's order discount and free delivery (stage C2, 20261207150000): the quote's own amounts, the total
+// already net; the company bears both. Then what still reaches the next tier, at the console prices.
+const tierBenefit=(kind,value,free)=>[kind==='percent'&&Number(value)>0?`خصم ${N(value)}%`:kind==='amount'&&Number(value)>0?`خصم ${M(value)}`:'',free?'توصيل مجاني':''].filter(Boolean).join(' + ');
+function orderOfferView(q){
+  if(!q.offer||typeof q.offer!=='object')return '';
+  const d=Number(q.discount)||0,dd=Number(q.delivery_discount)||0;
+  return (d>0?`<div class="line-item quote-offer"><span>عرض الإدارة · ${E(q.offer.title||q.offer.label||'عرض السلة')}</span><b>-${M(d)}</b></div>`:'')
+    +(dd>0?`<div class="line-item quote-offer"><span>توصيل مجاني (عرض الإدارة)</span><b>-${M(dd)}</b></div>`:'');
+}
+function orderNextView(n){
+  if(!n||typeof n!=='object'||!(Number(n.missing)>0))return '';
+  const what=tierBenefit(n.discount_type,n.discount_value,n.free_delivery);
+  return what?`<p class="info-note quote-offer-next">${icon('tag')} بقي ${M(n.missing)} بأسعار اللوحة للحصول على ${what}.</p>`:'';
+}
 const quoteLine=i=>{const free=i.offer?.role==='free';
   return `<div class="line-item${free?' quote-free':''}"><div><b>${E(i.name)}</b><small>${free?`<b class="quote-free-tag">${icon('gift')}هدية</b> `:''}${N(i.qty)} × ${M(i.unit_price)}</small></div><strong>${M(Number(i.qty)*Number(i.unit_price))}</strong></div>`;};
 export function quoteView(quote,d,areaId){
@@ -98,7 +112,8 @@ export function quoteView(quote,d,areaId){
       ${shipping && quote.payment_method === 'shamcash_prepaid' ? '<div class="line-item"><span>طريقة الدفع</span><b>شام كاش مسبقاً</b></div>' : ''}
       <div class="line-item"><span>${shipping ? 'أجرة الشحن' : 'أجرة التوصيل'}</span><b>${M(quote.delivery_fee)}</b></div>
       ${shipping ? `<div class="line-item"><span>رسوم التحصيل</span><b>${quote.collection_fee==null ? 'بحاجة إلى شرائح' : M(quote.collection_fee)}</b></div>` : ''}
-      <div class="line-item total"><b>المبلغ الإجمالي</b><strong>${M(quote.total)}</strong></div>${basketView(quote.basket)}`
+      ${orderOfferView(quote)}
+      <div class="line-item total"><b>المبلغ الإجمالي</b><strong>${M(quote.total)}</strong></div>${orderNextView(quote.offer_next)}${basketView(quote.basket)}`
     +`<p class="info-note">${icon(ready?'check-circle':'warning-circle')} ${ready?'يُسند الطلب فور إنشائه'+captain+'.':'سيبقى الطلب بانتظار الإسناد حتى ربط كابتن فعّال ومستودع للمنطقة.'}</p></div>`;
 }
 

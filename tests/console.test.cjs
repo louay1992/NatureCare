@@ -233,3 +233,13 @@ test('the order sheet shows a captain price request with decisions that match th
  assert.ok(direct.includes('&lt;b&gt;اتفقنا&lt;/b&gt;')&&!direct.includes('<b>اتفقنا</b>'));
  d.priceRequests=[];assert.ok(!orderSheet(order('operations'),d).includes('price-decide'));
 });
+test('the administration quote shows the basket tier it took and what still reaches the next one',async()=>{
+ const {quoteView}=await import('../console-order-create.js'),{blankData}=await import('../console-model.js');
+ const d={...blankData(),areas:[{id:'a1',active:true,province_id:'p1',delivery_fee:7}]};
+ const quote={items:[{name:'وردة',qty:5,unit_price:110}],items_total:550,delivery_fee:7,discount:50,delivery_discount:7,total:500,revision:'r',
+  offer:{id:'t1',title:'خصم <400>',label:'خصم <400>',kind:'percent',value:10,free_delivery:true},offer_next:{id:'t2',title:'خصم 600',min_total:600,missing:100,discount_type:'amount',discount_value:100,free_delivery:false}};
+ const view=quoteView(quote,d,'a1');
+ assert.match(view,/عرض الإدارة · خصم &lt;400&gt;[\s\S]*-50/);
+ assert.match(view,/توصيل مجاني \(عرض الإدارة\)[\s\S]*-7/);
+ assert.match(view,/بقي [\s\S]*100[\s\S]* للحصول على خصم [\s\S]*100/);
+});

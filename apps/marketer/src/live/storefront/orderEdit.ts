@@ -37,10 +37,15 @@ export function freeEditLines(o: Pick<Order, "items">) {
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100;
-export function editTotals(o: Pick<Order, "delivery_fee">, d: EditDraft) {
+/** The totals she sees before saving. An order with a basket tier's discount (stage C2) keeps its net total while the
+ *  lines stay as they are; once they change the server recounts the tier at the console prices (it stays while the
+ *  basket reaches its threshold, lapses below it, and an edit never adds one), so the total is null: «يحسبه النظام». */
+export function editTotals(o: Pick<Order, "delivery_fee"> & Partial<Pick<Order, "items" | "discount" | "delivery_discount" | "offer">>, d: EditDraft) {
   const kept = d.lines.filter((l) => !l.removed);
   const items = cents(kept.reduce((a, l) => a + l.unit_price * l.qty, 0));
-  return { items_total: items, total: cents(items + Number(o.delivery_fee)), profit: cents(kept.reduce((a, l) => a + l.profit * l.qty, 0)),
+  const off = o.offer && typeof o.offer === "object" ? Number(o.discount ?? 0) + Number(o.delivery_discount ?? 0) : 0;
+  const same = d.lines.every((l) => !l.removed && l.qty === sold({ items: o.items ?? [] }).find((i) => i.product_id === l.product_id)?.qty);
+  return { items_total: items, total: off > 0 && !same ? null : cents(items + Number(o.delivery_fee) - off), profit: cents(kept.reduce((a, l) => a + l.profit * l.qty, 0)),
     pieces: kept.reduce((a, l) => a + l.qty, 0) };
 }
 

@@ -44,6 +44,11 @@ export interface Order {
   items_total: number;
   delivery_fee: number;
   total: number;
+  /** The basket tier the order took and what it took off (20261207150000; total is already net, the company bears both):
+   *  read through the kit's readOrderOffer. */
+  discount?: number;
+  delivery_discount?: number;
+  offer?: unknown;
   owed_amount?: number;
   created_at: string;
   status_at?: string;

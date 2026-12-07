@@ -53,7 +53,6 @@ test('personal order offers: tiers, net hold, free delivery, proportional refund
    await one('select earnings_save_settings($1::jsonb)',[JSON.stringify({personal_offers:[]})]);
    for(const [bad,msg] of [
     [{discount_type:'amount',discount_value:200},/أقل من حد السلة/],[{discount_type:'percent',discount_value:95},/90/],[{},/هدية أو خصماً أو توصيلاً مجانياً/],
-    [{discount_type:'amount',discount_value:5,channels:['customer']},/الشراء من الرصيد/],[{free_delivery:true,channels:null},/الشراء من الرصيد/],
     [{discount_type:'amount',discount_value:5,channels:['weird']},/قناة/],[{discount_type:'amount',discount_value:5,total_limit:10},/الحد الكلي/]])
     await assert.rejects(tier(200,bad),msg);
    await assert.rejects(offer({title:'كمية',kind:'discount',scope:'products',product_ids:[id(1)],discount_type:'amount',discount_value:5,min_qty:3}),/الشراء من الرصيد/,

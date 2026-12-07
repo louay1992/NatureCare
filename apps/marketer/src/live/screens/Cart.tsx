@@ -28,10 +28,11 @@ import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
 import { DiscountTag, FreeLineTag, FreeOfferTag, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerSavings, offerTagColors,
-  readBasketTiers, readFreeLineOffer, readLineOffer, soldLines, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
+  readBasketTiers, readFreeLineOffer, readLineOffer, orderOfferRows, readOrderOffer, readOrderTiers, soldLines, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
 import { liveOffer, offerQty } from "../storefront/offers";
 import { cartSavings, keepOfferChoice, linePreview, productFree, removeOffer, restoreOffer } from "../storefront/freeOffers";
 import { CartBasketTiers, FreeOfferBlock, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
+import { CartOrderTiers, OrderOfferRows, QuoteOrderOffer } from "../storefront/OrderOfferParts";
 import { priceMoved } from "../storefront/outboxModel";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKitHaptics } from "../../design/Feedback";
@@ -79,6 +80,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   // Availability in the warehouse of the captain serving the chosen area (shown once an area is chosen).
   const stock = useCartStock(sales);
   const basketTiers = useMemo(() => readBasketTiers(catalog.basket_offers), [catalog.basket_offers]);
+  // The tiers that take a discount off the order or waive its delivery (stage C2): before the quote, the review shows the one reached.
+  const orderTiers = useMemo(() => readOrderTiers(catalog.order_offers), [catalog.order_offers]);
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   // A family's option is its own product, named «العنوان · القيمة» (options.ts).
   const index = productIndex(catalog);
@@ -180,6 +183,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
       ))}
       {/* Basket gifts (phase 6): the tiers before any quote; the progress comes with the review's quote. */}
       <CartBasketTiers tiers={basketTiers} hideAmounts={hideAmounts} />
+      <CartOrderTiers tiers={orderTiers} hideAmounts={hideAmounts} />
       <Card>
         <Row label="قيمة المنتجات (تقدير)" value={total} />
         <Row label="ربحك المتوقع" value={needsReview || stale ? "—" : hide(profit)} tone="success" />
@@ -509,6 +513,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           : sentShipping && placed.payment?.method === "shamcash_prepaid" ? [{ label: "رسوم التحصيل", value: hide(0) + " · لا تُحسب مع الدفع المسبق" }] : []),
         ...(sentShipping ? [{ label: "الاستلام", value: sentShipping + " · من فرع الشركة" }] : []),
         ...(placed.payment?.delivery_mode === "door" ? [{ label: "منها توصيل لباب المنزل", value: hide(placed.payment.door_fee) }] : []),
+        ...orderOfferRows(readOrderOffer(placed)).map((row) => ({ label: row.label, value: hide(-row.amount) })),
         ...(placed.payment && (placed.payment.method !== "cash" || sentShipping)
           ? [{ label: "طريقة الدفع", value: placed.payment.method_label ?? methodLabel(placed.payment.method, !!sentShipping) }] : []),
         { label: "التاريخ", value: formatDate(placed.created_at) },
@@ -553,7 +558,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             {sales.fromBalance && contextFailed && <Banner tone="warning" message="تعذّرت قراءة رصيدك الآن. تحققي من الاتصال ثم أعيدي المحاولة." />}
             {estimate && !estimate.short && <Row label="رصيدك المتاح" value={hide(estimate.available)} />}
             {estimate && !estimate.short && <Row label={estimate.fee == null ? "ثمن المنتجات (قبل التوصيل)" : "ثمن الطلب مع التوصيل"} value={hide(estimate.fee == null ? estimate.items - estimate.discount : estimate.total)} />}
-            {estimate && <OffersCard offers={context?.offers} items={estimate.items} applied={estimate.applied} hidden={hideAmounts} />}
+            {estimate && <OffersCard offers={context?.offers} items={estimate.counted} applied={estimate.applied} hidden={hideAmounts} />}
             {estimate?.short && <Banner tone="danger" message={balanceShort} />}
           </View>}
           {!!customers.length && <SearchSelect label="زبون سابق" placeholder="البحث بالاسم أو الرقم" value={selectedCustomer || ""}
@@ -579,7 +584,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           : door ? <DoorFields door={choice.door} showErrors={doorErrors} onChange={(d) => { setFieldError(""); sales.setChoice({ ...choice, door: d }); }} />
           : <Field error={fieldError && c.address.trim().length < 3 ? (choices ? "اكتبي عنوان نقطة الاستلام" : "اكتبي عنواناً تفصيلياً") : undefined} label={choices ? "عنوان نقطة الاستلام في الشارع" : "العنوان التفصيلي"} multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />}
           <Field label={shipping ? "ملاحظة للطلب (اختياري)" : "ملاحظة للكابتن (اختياري)"} multiline maxLength={1000} value={c.note} onChangeText={(v) => set("note", v)} />
-          {estimate && <OffersCard offers={context?.offers} items={estimate.items} applied={estimate.applied} hidden={hideAmounts} />}
+          {estimate && <OffersCard offers={context?.offers} items={estimate.counted} applied={estimate.applied} hidden={hideAmounts} />}
           {estimate?.short && <Banner tone="danger" message={balanceShort} />}
           <Button title={choices ? "التالي: طريقة الدفع" : shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} disabled={!!estimate?.short || (options === undefined || optionsFor !== (sales.area || "")) && !wallet} onPress={next} />
           <Button variant="ghost" title="رجوع" onPress={() => setStage("customer")} />
@@ -617,7 +622,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 {sales.balanceQuote.remaining < 0 && <Banner tone="danger" message={balanceShort} />}
                 {/* Basket gifts, just before she confirms (owner, 7 December 2026): what still reaches a gift, or the
                     suggestion once the basket reaches one. */}
-                <QuoteBasket basket={sales.balanceQuote.basket} tiers={tiers} arrive hideAmounts={hideAmounts} testID="balance-basket" />
+                <QuoteBasket basket={sales.balanceQuote.basket} tiers={tiers} arrive hideAmounts={hideAmounts} balance testID="balance-basket" />
                 <QuoteBasketGift basket={sales.balanceQuote.basket} busy={busy} testID="balance-basket-gift" onPick={pickGift} />
               </>
             )
@@ -637,6 +642,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
               {(choices || shipping) && <Row label="طريقة الدفع" value={methodLabel(choice.payment, shipping)} tone="soft" />}
               <Row label="ربحك المتوقع" value={hide(sales.estimate.profit)} tone="success" />
               <Row label={totalLabel(choice.payment, shipping) + " (تقديري)"} value={sales.estimate.total == null ? "—" : hide(sales.estimate.total)} strong tone="brand" />
+              {readOrderTiers(catalog.order_offers).length > 0 && <Txt kind="caption" tone="soft">عرض السلة (الخصم أو التوصيل المجاني) يحسبه النظام عند الإرسال، فلا يظهر في هذا التقدير.</Txt>}
             </>
           ) : (
             q && (
@@ -659,9 +665,12 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                   <Row label="توصيل لباب المنزل" value={plusMoney(q.door_fee ?? 0)} />
                 </> : <Row label={shipped ? "أجرة الشحن" : "أجرة التوصيل"} value={formatMoney(q.delivery_fee)} />}
                 {shipped && <CollectionRow method={q.payment_method} fee={q.collection_fee} money={formatMoney} base={q.items_total + q.delivery_fee} />}
+                {/* The basket tier (stage C2): what it took off the products and the delivery; the total below is net. */}
+                <OrderOfferRows source={q} money={formatMoney} testID="quote-order-offer-rows" />
                 {q.payment_method && <Row label="طريقة الدفع" value={methodLabel(q.payment_method, shipped)} />}
                 <Row label="ربحك المتوقع" value={hide(q.items.reduce((a, i) => a + i.profit * i.qty, 0))} tone="success" />
                 <Row label={totalLabel(q.payment_method, shipped)} value={formatMoney(q.total)} strong tone="brand" />
+                <QuoteOrderOffer quote={q} arrive />
                 {/* Basket gifts, just before she confirms (owner, 7 December 2026): what still reaches a gift, or the
                     suggestion once the basket reaches one. */}
                 <QuoteBasket basket={q.basket} tiers={tiers} arrive testID="quote-basket" />

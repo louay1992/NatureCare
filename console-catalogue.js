@@ -648,8 +648,9 @@ const tierWords=(v,what)=>{
 };
 const TOTAL_HELP={customer:'بأسعار اللوحة، مبلغ موجب.',personal:'بسعر الشراء من الرصيد، مبلغ موجب.',both:'مبلغ موجب، يُحسب بسعر كل قناة.'};
 const CHANNEL_HELP={both:'في طلبات الزبائن، وفي شراء فريق المبيعات من رصيده.',customer:'في طلبات الزبائن فقط، ولا يظهر في الشراء من الرصيد.',personal:'في شراء المسوّقات والمشرفات والمديرات من رصيدهن فقط.'};
-// A benefit the balance purchase alone takes for now: the channel follows it, and the others wait (20261207140000).
-const balanceOnly=v=>v.kind==='basket'?!!(v.discount_type||v.free_delivery):v.kind==='discount'&&Number(v.min_qty)>1;
+// A benefit the balance purchase alone takes for now: the channel follows it, and the others wait (20261207140000). Since
+// stage C2 (20261207150000) a basket tier's discount and free delivery reach customer orders too; a quantity discount stays.
+const balanceOnly=v=>v.kind==='discount'&&Number(v.min_qty)>1;
 const onlyPersonal=v=>(v.channels||[]).length===1&&v.channels[0]==='personal';
 // The rules a free kind follows, under its fields.
 const freeRules=kind=>kind==='basket'?'الهدية واحدة لكل طلب تختارها المسوّقة من هدايا كل درجة يبلغها، سطر بسعر صفر من المخزون نفسه، بلا ربح ولا حصص ولا نقاط. الخصم والتوصيل المجاني تتحملهما الشركة. البند الذي عليه عرض آخر لا يُحسب في الحد، وتُسترجع الهدية مع المنتجات المحسوبة كاملة.'
@@ -729,14 +730,14 @@ export function offerForm(o,c,d,canSave,now=Date.now()){
     ${fieldErr('gift_product_id')}
    </div>
    <div class="offer-perks" data-kind-only="basket"${basket?'':' hidden'} role="group" aria-labelledby="of-perks-label">
-    <span class="field-label" id="of-perks-label">${icon('wallet')}<span>مزايا الشراء من الرصيد</span></span>
+    <span class="field-label" id="of-perks-label">${icon('tag')}<span>خصم الطلب والتوصيل المجاني</span></span>
     <div class="offer-perk">
      <span class="field-label offer-perk-label" id="of-bk-label">خصم على الطلب</span>
      <div class="offer-seg" role="radiogroup" aria-labelledby="of-bk-label">${[['none','بلا خصم'],['percent','نسبة'],['amount','مبلغ']].map(([v,l])=>`<label class="offer-seg-opt"><input type="radio" name="bk_discount" value="${v}" ${bk===v?'checked':''}><span>${l}</span></label>`).join('')}</div>
      <label class="field offer-value" data-bk-field${bk==='none'?' hidden':''}><span>قيمة خصم السلة</span><span class="offer-input"><input name="bk_value" type="text" inputmode="decimal" dir="ltr" autocomplete="off" enterkeyhint="next" value="${E(bk==='none'?'':x.discount_value??'')}" aria-describedby="of-bk-help of-bk_value-error"><b class="offer-unit" data-bk-unit aria-hidden="true">${bk==='amount'?'ل.س':'%'}</b></span><small class="field-help" id="of-bk-help" data-bk-help>${bk==='amount'?'مبلغ ثابت أقل من حد السلة.':'بين 1 و90 بالمئة من البنود المحسوبة في الحد.'}</small>${fieldErr('bk_value')}</label>
     </div>
-    <label class="offer-toggle offer-perk-toggle"><input type="checkbox" role="switch" name="free_delivery" ${x.free_delivery?'checked':''} aria-describedby="of-fd-help"><span class="offer-toggle-track" aria-hidden="true"><i></i></span><span class="offer-toggle-text"><b>${icon('truck')}توصيل مجاني</b><small id="of-fd-help">لا يدفع المشتري رسم التوصيل؛ تتحمله الشركة وأجرة الكابتن كما هي.</small></span></label>
-    <p class="field-help offer-perk-note">${icon('info')}<span>الخصم والتوصيل المجاني في الشراء من الرصيد الآن، فتصير قناة الدرجة «الشراء من الرصيد». تتحملهما الشركة، ولا يتغير ربح أحد ولا حصص الفريق.</span></p>
+    <label class="offer-toggle offer-perk-toggle"><input type="checkbox" role="switch" name="free_delivery" ${x.free_delivery?'checked':''} aria-describedby="of-fd-help"><span class="offer-toggle-track" aria-hidden="true"><i></i></span><span class="offer-toggle-text"><b>${icon('truck')}توصيل مجاني</b><small id="of-fd-help">لا يدفع الزبون أو المشتري أجرة توصيل الكابتن؛ تتحملها الشركة وأجرة الكابتن كما هي. لا يشمل أجرة شركة الشحن.</small></span></label>
+    <p class="field-help offer-perk-note">${icon('info')}<span>في طلبات الزبائن والشراء من الرصيد. تتحملهما الشركة: يدفع الزبون أو المشتري أقل، ولا يتغير ربح المسوّقة ولا أجرة الكابتن ولا حصص الفريق.</span></p>
     ${fieldErr('benefits')}
    </div>
    <p class="offer-free-line" data-offer-free-line></p>
@@ -828,7 +829,6 @@ export function offerProblem(v,{preview=false}={}){
    if(v.discount_type==='amount'&&(cut<=0||cut>=t))return {field:'bk_value',message:'مبلغ خصم السلة أكبر من صفر وأقل من حد السلة'};
   }
   if(!gift&&!v.discount_type&&!v.free_delivery)return {field:'benefits',message:'حد السلة يعطي هدية أو خصماً أو توصيلاً مجانياً: اختر واحداً منها على الأقل'};
-  if((v.discount_type||v.free_delivery)&&!onlyPersonal(v))return {field:'channel',message:'خصم السلة والتوصيل المجاني متاحان الآن في الشراء من الرصيد فقط: اختر قناة «الشراء من الرصيد» وحدها'};
   if(!gift&&v.total_limit!=null)return {field:'total_limit',message:'الحد الكلي يعدّ قطع الهدية؛ حد السلة بلا هدية لا يأخذ حداً كلياً'};
  }
  else if(v.scope==='products'&&!v.product_ids.length)return {field:'products',message:'اختر منتجاً واحداً على الأقل من المنتجات المتاحة'};
@@ -888,7 +888,7 @@ export function offerSync(form,changed){
   if(moved)v=offerValues(form);
  }
  const channel=form.querySelector('[name=channel]:checked')?.value||'both';
- if(channelBox){const why=lock?(v.kind==='basket'?' خصم السلة والتوصيل المجاني في الشراء من الرصيد فقط الآن، فصارت قناته.':' خصم الكمية في الشراء من الرصيد فقط الآن، فصارت قناته.'):'';
+ if(channelBox){const why=lock?' خصم الكمية في الشراء من الرصيد فقط الآن، فصارت قناته.':'';
   const t=CHANNEL_HELP[channel]+why;if(channelBox.textContent!==t)channelBox.textContent=t;}
  for(const panel of form.querySelectorAll('[data-scope-panel]')){
   const on=panel.dataset.scopePanel===v.scope;

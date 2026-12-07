@@ -5,6 +5,8 @@ import { Animated, Easing, Platform, Share, View } from "react-native";
 import { Button, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { cashDue, date, money } from "../domain/model";
+import { orderOfferWage } from "../domain/offers";
+import { orderOfferRows, readOrderOffer } from "@naturecare/ui";
 import type { Order } from "../domain/types";
 
 const native = Platform.OS !== "web";
@@ -101,7 +103,10 @@ export function DeliveryReceipt({
           <Text style={s.muted}>{order.customer_name}</Text>
           <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.field, marginVertical: 4 }} />
           {row("المبلغ المحصّل", money(cashDue(order), currency), true)}
+          {/* The basket tier (stage C2): what the customer did not pay; the company bears it and his wage stays. */}
+          {orderOfferRows(readOrderOffer(order)).map((r) => <React.Fragment key={r.key}>{row(r.label, money(-r.amount, currency))}</React.Fragment>)}
           {Number(order.delivery_fee) > 0 && row("أجرتك", money(order.delivery_fee, currency))}
+          {!!orderOfferWage(order, currency) && <Text style={s.muted} testID="receipt-order-offer">{orderOfferWage(order, currency)}</Text>}
           {order.order_source === "personal_wallet" && <Text style={s.muted}>المنتجات والتوصيل مدفوعان من الرصيد. خُصمت أجرتك من المبلغ المستحق عليك للشركة.</Text>}
           {row("الوقت", date(at))}
         </View>

@@ -21,10 +21,10 @@ import { useAnimatedValue } from "./animation";
 import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
-import { cartSavings, isFreeItem, privateQtyMax, productOffer, saleBasket, saleFree, saleLine } from "../domain/offers";
+import { cartSavings, isFreeItem, privateQtyMax, productOffer, saleBasket, saleFree, saleLine, saleOrderNext, saleOrderOffer } from "../domain/offers";
 import { sachetMark, saleOpensBox } from "../domain/packs";
 import { BasketBar, BasketGiftList, BasketGiftOffer, DiscountTag, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
-  freeLineNote, freeOfferSpoken, offerQtyLimit, perOrderLabel, remainingHint, type BasketChoice, type BasketTier } from "@naturecare/ui";
+  freeLineNote, freeOfferSpoken, offerQtyLimit, OrderOfferNext, OrderOfferReached, perOrderLabel, remainingHint, type BasketChoice, type BasketTier, type OrderTier } from "@naturecare/ui";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
 import { ListLoading, SummaryLoading } from "./Loading";
 
@@ -314,6 +314,7 @@ export function Flight({ from, to, image, label, onEnd }: { from: Rect; to: Rect
 export function CartForm({
   lines,
   tiers = [],
+  orderTiers = [],
   withProfit,
   currency,
   readonly,
@@ -323,6 +324,8 @@ export function CartForm({
   lines: CartLine[];
   /** captain_catalog's live basket gift tiers (phase 6). */
   tiers?: readonly BasketTier[];
+  /** captain_catalog's tiers that take a discount off the order (stage C2, order_offers). */
+  orderTiers?: readonly OrderTier[];
   withProfit: boolean;
   currency: string;
   readonly: boolean;
@@ -350,6 +353,11 @@ export function CartForm({
     setGiftId(null);
     setGiftDropped(true);
   }
+  // The basket tier's order discount (stage C2): off what the customer pays and what he owes, never his profit. With a
+  // gift picked only the gift's tier applies. The server counts the same lines and says the last word with the sale.
+  const tierOff = saleOrderOffer(lines, orderTiers, gift?.tier_id ?? null);
+  const tierNext = saleOrderNext(lines, orderTiers, gift?.tier_id ?? null);
+  const off = tierOff?.discount ?? 0;
   const update = (id: string, patch: Partial<CartLine>) =>
     onChange(lines.map((l) => (l.product.id === id ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
   return (
@@ -420,14 +428,24 @@ export function CartForm({
       <SaleBasketGift choices={choices} chosen={gift} currency={currency}
         onPick={(id) => { setGiftId(id); setGiftDropped(false); }} />
       {giftDropped && <Text style={{ color: colors.warning, fontSize: 13 }} accessibilityLiveRegion="polite" testID="cart-basket-gift-dropped">{basketOfferCopy("him").dropped}</Text>}
+      {tierOff && <OrderOfferReached key={tierOff.tier.id} offer={{ id: tierOff.tier.id, title: tierOff.tier.title, min: tierOff.tier.min_total, kind: tierOff.tier.kind,
+        value: tierOff.tier.value, free_delivery: false }} money={(n) => money(n, currency)} arriveOnMount icon={(ink) => <Icon name="tag" size={17} color={ink} />} testID="cart-order-offer" />}
+      {tierNext && <OrderOfferNext key={tierNext.id} next={tierNext} money={(n) => money(n, currency)} arriveOnMount icon={(ink) => <Icon name="tag" size={17} color={ink} />}
+        testID="cart-order-next" />}
       <View style={[s.notice, { gap: 4 }]}>
+        {off > 0 && (
+          <View style={s.row} testID="cart-order-discount">
+            <Text style={[s.muted, { flex: 1 }]}>عرض الإدارة · {tierOff?.tier.title}</Text>
+            <Text style={{ color: colors.green, fontVariant: ["tabular-nums"] }}>{money(-off, currency)}</Text>
+          </View>
+        )}
         <View style={s.row}>
           <Text style={{ flex: 1 }}>المبلغ من الزبون</Text>
-          <Text style={{ fontWeight: "700", fontSize: 18, fontVariant: ["tabular-nums"] }} testID="cart-total">{money(totals.total, currency)}</Text>
+          <Text style={{ fontWeight: "700", fontSize: 18, fontVariant: ["tabular-nums"] }} testID="cart-total">{money(totals.total - off, currency)}</Text>
         </View>
         <View style={s.row}>
-          <Text style={[s.muted, { flex: 1 }]}>عليك للإدارة (سعر الإدارة)</Text>
-          <Text style={{ fontVariant: ["tabular-nums"] }}>{money(totals.owed, currency)}</Text>
+          <Text style={[s.muted, { flex: 1 }]}>عليك للإدارة (سعر الإدارة{off > 0 ? " بعد العرض" : ""})</Text>
+          <Text style={{ fontVariant: ["tabular-nums"] }}>{money(totals.owed - off, currency)}</Text>
         </View>
         {withProfit && (
           <View style={s.row}>

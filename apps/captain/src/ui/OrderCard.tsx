@@ -19,7 +19,7 @@ import { useAnimatedValue } from "./animation";
 import { DuplicateMark, duplicateNumbers, ease, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
 import { OfferLine } from "./OfferLine";
 import { PackLine } from "./PackLine";
-import { isFreeItem } from "../domain/offers";
+import { isFreeItem, orderOfferLine } from "../domain/offers";
 import { sachetMark } from "../domain/packs";
 import { LongPressMenu, MoreButton, type MenuAction } from "./motion";
 import { WalletPaidNote } from "./WalletNote";
@@ -558,6 +558,7 @@ export function OrderCard({
                       {a.collection != null && a.collection > 0 ? ` + رسوم التحصيل ${money(a.collection, currency)}` : ""}
                     </Text>
                     <Text style={s.muted}>{a.method}</Text>
+                    {!!orderOfferLine(o, currency) && <Text style={{ color: colors.green, fontSize: 13 }} testID={"card-order-offer-" + o.id}>{orderOfferLine(o, currency)}</Text>}
                     <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>{a.prepaid ? "الإجمالي" : "على الزبون للشركة"}: {money(a.total, currency)}</Text>
                   </>;
                 })() : <>
@@ -565,6 +566,7 @@ export function OrderCard({
                     منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
                     {Number(o.door_fee) > 0 ? ` (منها لباب المنزل ${money(o.door_fee, currency)})` : ""}
                   </Text>
+                  {!!orderOfferLine(o, currency) && <Text style={{ color: colors.green, fontSize: 13 }} testID={"card-order-offer-" + o.id}>{orderOfferLine(o, currency)}</Text>}
                   <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>المطلوب: {money(cashDue(o), currency)}</Text>
                 </>}
               </View>

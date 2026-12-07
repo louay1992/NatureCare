@@ -27,6 +27,7 @@ import { deliveryWindow, followupConfirmation } from "../storefront/orderReview"
 import { OrderHoldCard, OrderHoldTag } from "../storefront/StockNotice";
 import { useHeldOrders, useOrderHolds, waitingTag, type OrderHold } from "../storefront/stockAvailability";
 import { PaymentRows, PaymentTags, PrepaidCodeCard } from "../storefront/CheckoutChoices";
+import { OrderOfferRows } from "../storefront/OrderOfferParts";
 import { totalLabel } from "../storefront/checkoutOptions";
 import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
 import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches, RefreshNote, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
@@ -556,6 +557,8 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {/* A shipping order: the company carries it; with cash it collects the total, its collection fee included. */}
         <Row label={shipping ? "أجرة الشحن" : "أجرة التوصيل"} value={hide(o.delivery_fee)} tone="soft" />
         <PaymentRows payment={o.payment} hide={hide} />
+        {/* The basket tier the order took (stage C2): the company bears it; the total below is net. */}
+        <OrderOfferRows source={o} money={hide} testID="order-offer-rows" />
         <Row label={totalLabel(o.payment?.method, !!shipping || o.payment?.fulfillment === "shipping", o.payment?.status === "paid")} value={hide(o.total)} strong tone="brand" />
       </Card>
       {outcome ? <Card><Txt kind="heading">نتيجة الطلب</Txt><Txt tone="soft">{shippingOutcomeText(shipping)}</Txt></Card> : <Card>
