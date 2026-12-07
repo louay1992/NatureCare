@@ -1,6 +1,7 @@
 import React, { useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
-import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { columnWidth } from "../../design/webColumn";
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
 import { Grid2X2, List, Search, SlidersHorizontal, Sparkles } from "lucide-react-native";
 import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
@@ -92,7 +93,9 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const inset = usePortalInset();
   const color = usePalette();
   const styles = useStyles();
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width: windowWidth, height, fontScale } = useWindowDimensions();
+  // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
+  const width = columnWidth(windowWidth, Platform.OS);
   const scrollToolbar = width > height && width >= 500 && height < 470;
   const [query, setQuery] = useState(initialQuery);
   const [collection, setCollection] = useState(initialCollection);

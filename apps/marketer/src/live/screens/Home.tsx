@@ -4,7 +4,8 @@ import { NightDim } from "../../design/NightDim";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
 import { ArrowLeft, ChevronLeft, ChevronRight, ListChecks, Package, ReceiptText, ShoppingBag } from "lucide-react-native";
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { columnWidth } from "../../design/webColumn";
 import { Txt } from "../../design/kit";
 import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -78,7 +79,9 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
   const inset = usePortalInset();
   const color = usePalette();
   const styles = useStyles();
-  const { width, fontScale } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
+  const width = columnWidth(windowWidth, Platform.OS);
   const productWidth = fontScale > 1.3 ? width - space.lg * 2 : Math.max(148, (width - space.lg * 2 - space.sm) / 2);
   const allFollow = orders.filter((order) => needsFollowUp(order.status) && (!managedFollowups || order.status !== "no_answer"));
   const follow = homeTaskKinds.includes("followup") ? allFollow : [];

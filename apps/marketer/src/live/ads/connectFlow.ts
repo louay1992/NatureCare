@@ -35,6 +35,35 @@ export function mentionsAndroidApp(userAgent: string | undefined): boolean {
   return !!userAgent && /\bAndroid\b/i.test(userAgent);
 }
 
+/** Adding by link is the only way in here (connectReadiness «web»): the browser without the review journey's login. */
+export function linkOnly(os: string, built: boolean): boolean {
+  return os === "web" && !built;
+}
+
+/** What the connect entries say. On the phones they promise the connection they make; in the browser, where they open
+ *  the add-by-link explanation instead, each one names that explanation (a title and labels that match the content). */
+export function connectWording(platform: ConnectPlatform, onlyByLink: boolean): { sheet: string; pages: string; wizard: string } {
+  const facebook = platform === "facebook";
+  if (!onlyByLink) return facebook
+    ? { sheet: "اربطي فيسبوك", pages: "اربطي فيسبوك", wizard: "اربطي صفحة فيسبوك" }
+    : { sheet: "اربطي إنستغرام", pages: "اربطي إنستغرام", wizard: "اربطي حساب إنستغرام" };
+  return facebook
+    ? { sheet: "كيف أضيف صفحتي؟", pages: "فيسبوك: كيف أضيفها؟", wizard: "كيف أضيف صفحة فيسبوك؟" }
+    : { sheet: "كيف أضيف حسابي؟", pages: "إنستغرام: كيف أضيفه؟", wizard: "كيف أضيف حساب إنستغرام؟" };
+}
+
+/** The add-by-link journey as it runs (Pages.tsx): the name and link in «إضافة بالرابط», the request, her approval of
+ *  NatureCare's request in Meta when the card asks for it («بانتظار موافقتكِ في Meta»), then the team's check. */
+export function webAddSteps(platform: ConnectPlatform): string[] {
+  const facebook = platform === "facebook";
+  return [
+    facebook ? "افتحي صفحتكِ على فيسبوك وانسخي رابطها." : "افتحي حسابكِ على إنستغرام وانسخي رابطه.",
+    `اضغطي «إضافة بالرابط»، اكتبي الاسم والصقي ${facebook ? "رابط الصفحة" : "رابط الحساب"}، ثم «اطلبي التفويض».`,
+    "لما تقول البطاقة «بانتظار موافقتكِ في Meta»، افتحي Meta ووافقي على طلب NatureCare، ثم اضغطي «وافقتُ في Meta».",
+    `الفريق بيتحقق من ${facebook ? "الصفحة" : "الحساب"}، وبيصير «جاهز للإعلان» بصفحاتي.`,
+  ];
+}
+
 /** Server attempts live 15 minutes; the app gives up a little earlier so a resumed screen never acts on a dead attempt. */
 export const recordLifetime = 14 * 60_000;
 const phases = new Set(["consent", "ready", "cancelled", "failed", "expired", "unavailable"]);

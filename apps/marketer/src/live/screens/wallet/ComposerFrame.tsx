@@ -362,7 +362,7 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
     }}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, backdrop]} />
       {!!size.w && <Animated.View pointerEvents="none" style={[styles.front, { left: from.x, top: from.y, width: from.w, height: from.h }, layer, frontFace]}>{front}</Animated.View>}
-      {!!size.w && <Animated.View accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.back, layer, backFace]}>
+      {!!size.w && <Animated.View testID="composer-face" accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.back, layer, backFace]}>
         <View testID="composer-body" style={[styles.flex, { paddingBottom: keyboard.inset }]}>
           {/* Only the title bar (with close) and the footer stay fixed. The counter, the amounts and the steps scroll with
               the fields, so on a short screen or with large text the fields never get squeezed out. While typing they

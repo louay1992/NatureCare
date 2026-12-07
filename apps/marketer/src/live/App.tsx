@@ -1,12 +1,13 @@
 import { PersonalShop } from "./screens/PersonalShop";
 import { personalOrders } from "./personalOrders";
-import { personalShopOpen, personalUnavailable } from "./personalAccess";
+import { personalShopOpen } from "./personalAccess";
 import { DiagnosticBoundary } from "../diagnostics";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
   BackHandler,
   Platform,
+  ScrollView,
   View,
 } from "react-native";
 import { useFonts } from "expo-font";
@@ -32,6 +33,7 @@ import { criticalEntry } from "./vaultCore";
 import { keepsSnapshot } from "./authStatus";
 import { readStorefrontOptions, type InvestLayout, type StorefrontOptions } from "./storefront/preferences";
 import { color, space } from "../design/tokens";
+import { WEB_COLUMN } from "../design/webColumn";
 import { defaultAppearance, readAppearance, type AppearanceOptions } from "../design/appearance";
 import { CatalogSkeleton } from "./storefront/CatalogSkeleton";
 import { BrandLoading } from "../design/BrandLoading";
@@ -659,7 +661,7 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
       .catch((problem: Error) => { if (current) setAccess({ open: false, error: problem.message }); });
     return () => { current = false; };
   }, [owner, attempt]);
-  if (advertising && canRequestAds) return <View style={{ flex: 1 }}>
+  if (advertising && canRequestAds) return <View style={[{ flex: 1 }, leaderColumn]}>
     <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
       <IconButton icon={ChevronRight} label="رجوع" onPress={goBackFromAds} />
       <Txt kind="title" accessibilityRole="header" testID="ads-section-title">إعلاناتي</Txt>
@@ -674,17 +676,21 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
     : access.open ? <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />
       : (
         // A designed state (the kit's panel), not a bare banner: what is closed, why, and the one next step.
-        <View style={{ flex: 1, justifyContent: "center", padding: space.lg }}>
+        // Scrolls on a short screen (a phone turned sideways), so the panel never spills over the tabs or the sign-out.
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: space.lg }}>
           <StatePanel testID="leader-shop-closed" tone={access.error ? "problem" : "neutral"}
             icon={<ShoppingBag size={26} color={access.error ? palette.danger : palette.brand} strokeWidth={1.8} aria-hidden />}
-            title={access.error ? "تعذّر فتح مشترياتي" : "الشراء من الرصيد مغلق الآن"} body={access.error || personalUnavailable}
-            action={<Button title="إعادة المحاولة" variant="ghost" onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />} />
-        </View>
+            title={access.error ? "تعذّر فتح مشترياتي" : "الشراء من الرصيد مغلق الآن"}
+            // Closed is not a failure: who opens it and what stays as it is, and a quiet «تحديث» rather than a retry.
+            body={access.error || "بتفتحه إدارة NatureCare لفريقكِ، وبيظهر هون أول ما ينفتح. رصيدكِ محفوظ، وباقي الأقسام شغّالة متل العادة."}
+            action={<Button title={access.error ? "إعادة المحاولة" : "تحديث"} variant="ghost" testID="leader-shop-recheck"
+              onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />} />
+        </ScrollView>
       );
   // The first answer about challenges decides which of the two she sees; a read that failed leaves her where she was.
   if (challenges.data === undefined && challenges.loading) return <BrandLoading />;
   const sponsor = challenges.data?.enabled && challenges.data.role === "sponsor";
-  return (
+  const body = (
     <>
       {canRequestAds && <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}><AdsEntry owner={owner} open={openAds} turn={attempt} /></View>}
       {(sponsor || access.open !== undefined) && <LeaderInvestEntry owner={owner} hidden={hideAmounts || walletLock} onOpen={openInvest} />}
@@ -695,4 +701,7 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
       <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}><Button title="تسجيل الخروج" variant="ghost" onPress={logout} /></View>
     </>
   );
+  // A wide browser window: the supervisor's screens read in the same centred column as the marketer's (design/webColumn).
+  return Platform.OS === "web" ? <View style={leaderColumn}>{body}</View> : body;
 }
+const leaderColumn = Platform.OS === "web" ? ({ flex: 1, width: "100%", maxWidth: WEB_COLUMN, alignSelf: "center" } as const) : null;

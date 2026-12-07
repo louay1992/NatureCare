@@ -18,6 +18,7 @@ import { readAdPosts, readAdPrice, uploadAdsCreative, type AdAction } from "./ap
 import { rtlRow, Sheet } from "../storefront/controls";
 import { AdButton, AdOutcome, AdScene, AdScroll, AdStepper, AdWait, type AdDirection } from "./Motion";
 import { AdCreativePreview } from "./Preview";
+import { connectWording } from "./connectFlow";
 import {
   destinationName, metaLink, objectiveInfo, pageState, platformName,
   type AdCampaign, type AdDraft, type AdObjective, type AdPage, type AdPlatform, type AdPost, type AdPrice, type AdsWorkspace,
@@ -78,7 +79,7 @@ function seed(campaign: AdCampaign | undefined, pages: AdPage[], objectives: AdO
 
 /** The wizard's inputs that change what Meta would run; a change after approval needs a new approval. */
 export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, busy, operation, error, hidden, onSave, onDelete,
-  onConnect, select, onSelected, onClose, registerBack }: {
+  onConnect, select, onSelected, onClose, registerBack, linkOnly = false }: {
   owner: string; campaign?: AdCampaign; pages: AdPage[]; catalog: Catalog; settings?: AdsWorkspace["settings"];
   wallet?: AdsWorkspace["wallet"]; busy: boolean; operation?: AdAction; error: string; hidden: boolean;
   /** Saves the draft (auto: quietly). Returns the saved draft's id, or null when it failed. */
@@ -86,6 +87,8 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   onDelete: (id: string) => Promise<boolean>;
   /** Connecting from the wizard: the draft is saved first, so the connection is bound to it and she returns to this step. */
   onConnect: (platform: AdPlatform, context: { draftId: string | null; step: number }) => void;
+  /** Adding by link is the only way in here (the browser): the connect button says it opens that explanation. */
+  linkOnly?: boolean;
   /** An identity she has just connected from here: chosen for her once it appears. */
   select?: string;
   /** The connected identity was chosen; the parent forgets it, so no other draft receives it. */
@@ -398,7 +401,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   // Sections -----------------------------------------------------------------------------------------------------
   const disabled = busy || uploading || !!sending;
   const identitySection = <IdentitySection identities={identities} platform={platform} setPlatform={setPlatform} value={form.page_id}
-    onChoose={choosePage} disabled={disabled} onConnect={(target) => void connect(target)} error={checked ? fields.page : ""} />;
+    onChoose={choosePage} disabled={disabled} onConnect={(target) => void connect(target)} error={checked ? fields.page : ""} linkOnly={linkOnly} />;
   const creativeSection = <Card style={styles.group}>
     <Txt kind="heading" accessibilityRole="header">شو بدك تروّجي؟</Txt>
     {page ? <PostPicker page={page} selected={form.post} onChoose={choosePost} disabled={disabled} /> : <Txt kind="small" tone="soft">اختاري الهوية أولاً لتظهر منشوراتها.</Txt>}
@@ -615,9 +618,9 @@ function AutoSaveNote({ state, dirty, savable }: { state: { kind: string; at?: n
   </View>;
 }
 
-function IdentitySection({ identities, platform, setPlatform, value, onChoose, disabled, onConnect, error }: {
+function IdentitySection({ identities, platform, setPlatform, value, onChoose, disabled, onConnect, error, linkOnly }: {
   identities: AdPage[]; platform: AdPlatform; setPlatform: (platform: AdPlatform) => void; value: string; onChoose: (page: AdPage) => void;
-  disabled: boolean; onConnect: (platform: AdPlatform) => void; error: string;
+  disabled: boolean; onConnect: (platform: AdPlatform) => void; error: string; linkOnly: boolean;
 }) {
   const shown = identities.filter((page) => page.platform === platform);
   return <Card style={styles.group}>
@@ -629,7 +632,7 @@ function IdentitySection({ identities, platform, setPlatform, value, onChoose, d
       options={shown.map((page) => ({ key: page.id, title: page.label, testID: "ads-identity-" + page.id, disabled,
         detail: page.status === "verified" ? "جاهزة للإعلان" : `${pageState[page.status][0]} · الحجز بعد اكتمال التفويض` }))} />
       : <Txt kind="small" tone="soft">{platform === "facebook" ? "ما في صفحة فيسبوك مضافة بعد." : "ما في حساب إنستغرام مهني مضاف بعد."}</Txt>}
-    <Button title={platform === "facebook" ? "اربطي صفحة فيسبوك" : "اربطي حساب إنستغرام"} icon={Link2} small variant="secondary" disabled={disabled}
+    <Button title={connectWording(platform, linkOnly).wizard} icon={Link2} small variant="secondary" disabled={disabled}
       testID={"ads-wizard-connect-" + platform} onPress={() => onConnect(platform)} />
     {error ? <Txt kind="small" tone="danger">{error}</Txt> : null}
   </Card>;

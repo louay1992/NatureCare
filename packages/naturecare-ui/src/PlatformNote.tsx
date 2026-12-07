@@ -14,8 +14,8 @@ import { useReduceMotion, useUITheme, type UITheme } from "./theme";
 import { T, rtlRow } from "./internal";
 
 export type PlatformNoteTone = "gold" | "brand" | "info";
-const arabicDigits = "٠١٢٣٤٥٦٧٨٩";
-const numeral = (n: number) => String(n).replace(/\d/g, (d) => arabicDigits[Number(d)]);
+/** The step's number, written as the kit's Stepper writes it, so the kit numbers steps one way. */
+const numeral = (n: number) => n.toLocaleString("ar");
 
 function tileOf(theme: UITheme, tone: PlatformNoteTone) {
   return tone === "brand" ? theme.brandSoft : tone === "info" ? theme.infoSoft : theme.goldSoft;

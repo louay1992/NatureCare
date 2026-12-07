@@ -15,7 +15,7 @@ import { space } from "../../design/tokens";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { AdButton, AdOutcome, AdScene, AdWait } from "./Motion";
 import type { AdAction } from "./api";
-import { channelState, groupChannels, keepSaved, mentionsAndroidApp, selectionKeys, type ChannelGroup, type ConnectPlatform, type ConnectReadiness } from "./connectFlow";
+import { channelState, connectWording, groupChannels, keepSaved, mentionsAndroidApp, selectionKeys, webAddSteps, type ChannelGroup, type ConnectPlatform, type ConnectReadiness } from "./connectFlow";
 import type { MetaLink } from "./meta";
 import type { ConnectView } from "./metaConnect";
 import { platformName } from "./model";
@@ -143,7 +143,8 @@ export function ConnectSheet({ platform, readiness, view, returnsToDraft, draftS
             </>}
   </View>;
 
-  return <Sheet title={platform === "facebook" ? "اربطي فيسبوك" : "اربطي إنستغرام"} busy={busy || saving} expanded={phase === "ready"}
+  // In the browser the sheet explains adding by link, so its title asks that question rather than promising a connection.
+  return <Sheet title={connectWording(platform, readiness === "web").sheet} busy={busy || saving} expanded={phase === "ready"}
     onClose={() => onFinish(finished)} footer={footer}>
     <View style={styles.group} testID={"ads-connect-sheet-" + platform}>
       {(readiness === "ready" || view) && <Stepper steps={steps} current={stepIndex} />}
@@ -204,20 +205,17 @@ function Intro({ platform, readiness, name, onStore }: { platform: ConnectPlatfo
 }
 
 // The browser (web.nature-care.net): Meta's consent runs only inside the Facebook app, so here adding by link is the way
-// in, not a fallback (owner's decision: never a browser OAuth from these buttons). It leads with that path and its three
-// steps, and names the Android app only to a visitor on Android, who can install it.
+// in, not a fallback (owner's decision: never a browser OAuth from these buttons). It leads with that path and its four
+// steps as they run (the request, her approval in Meta when the card asks, the team's check), and names the Android app
+// only to a visitor on Android, who can install it.
 function WebIntro({ platform }: { platform: ConnectPlatform }) {
   const color = usePalette();
   const android = mentionsAndroidApp(typeof navigator === "undefined" ? undefined : navigator.userAgent);
   const what = platform === "facebook" ? "صفحتكِ على فيسبوك" : "حساب إنستغرام المهني";
   return <PlatformNote testID="ads-connect-web" tone="brand" icon={<Link2 size={22} color={color.brand} aria-hidden />}
     title={platform === "facebook" ? "أضيفي صفحتكِ بالرابط" : "أضيفي حسابكِ بالرابط"}
-    body={`من المتصفح بتضيفي ${what} بالرابط، والفريق بيراجعه وبيصير جاهز للإعلان متل الربط تماماً.`}
-    steps={[
-      platform === "facebook" ? "افتحي صفحتكِ على فيسبوك وانسخي رابطها." : "افتحي حسابكِ على إنستغرام وانسخي رابطه.",
-      "اضغطي «إضافة بالرابط» والصقي الرابط.",
-      "بيوصلكِ إشعار لما يراجعه الفريق، وبتلاقيه بصفحاتي.",
-    ]}>
+    body={`من المتصفح بتضيفي ${what} بالرابط: بتطلبي التفويض، بتوافقي على طلبنا في Meta، والفريق بيتحقق قبل ما يصير جاهز للإعلان.`}
+    steps={webAddSteps(platform)}>
     <View style={[rtlRow, styles.row]}>
       <ChannelMark channel={platform} size={18} />
       <Txt kind="caption" tone="soft" style={styles.flex}>{android

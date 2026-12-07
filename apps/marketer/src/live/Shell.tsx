@@ -27,6 +27,7 @@ import type { NoticeTarget, NoticeViewMemory } from "./storefront/noticePresenta
 import { NotificationBell, type NoticeOrigin } from "./storefront/NotificationBell";
 import { Banner, Button, Txt } from "../design/kit";
 import { font, radius, shadow, space } from "../design/tokens";
+import { WEB_COLUMN, columnSpan, columnWidth } from "../design/webColumn";
 import { ThemeProvider, usePalette, themedStyles } from "../design/Theme";
 import { useChrome, useChromeTop } from "../design/Chrome";
 import { vault } from "./vault";
@@ -347,8 +348,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const homeShown = !top && tab === "products" && productsView === "home";
   // The flower's area. Under the entry's taller brand bar it keeps the frame it has under the usual top bar, so her place
   // stays where it is on screen from tab to tab, and it rests clear of the bar's extra height (portalFrame).
-  const portalFramed = useMemo(() => (contentArea ? portalFrame(contentArea, homeShown && topBars.header > 0 ? topBars.band - topBars.header : 0) : null),
-    [contentArea, homeShown, topBars.header, topBars.band]);
+  // A wide browser window: the screens read in the centred column (design/webColumn), so the flower's area and a
+  // screen's entrance take the column's width, and the area's coordinates sit `columnLeft` from the window's edge.
+  const columnArea = useMemo(() => (contentArea ? { ...contentArea, width: columnWidth(contentArea.width, Platform.OS) } : null), [contentArea]);
+  const columnLeft = contentArea ? columnSpan(contentArea.width, Platform.OS).left : 0;
+  const portalFramed = useMemo(() => (columnArea ? portalFrame(columnArea, homeShown && topBars.header > 0 ? topBars.band - topBars.header : 0) : null),
+    [columnArea, homeShown, topBars.header, topBars.band]);
   const portalArea = portalFramed?.area ?? null;
   const push = useCallback((l: Layer) => setLayers((ls) =>
     JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), [setLayers]);
@@ -368,11 +373,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     if (!rest) return false;
     const mark = plusMarkPlace?.width === viewportWidth ? plusMarkPlace : plusMarkEstimate(viewportWidth);
     const flying = plusFlightNow.current?.plan.dir === "open" ? plusFlightRef.current?.current() : undefined;
-    const logoTo = { ...rest, y: rest.y + portalArea.y };
-    const veil = { x: 0, y: 0, width: portalArea.width, height: portalArea.y + portalArea.height };
+    const logoTo = { ...rest, x: rest.x + columnLeft, y: rest.y + portalArea.y };
+    const veil = { x: columnLeft, y: 0, width: portalArea.width, height: portalArea.y + portalArea.height };
     setPlusFlight({ id: Date.now(), dir: "close", logoFrom: flying ?? mark.logo, logoTo, wordFrom: mark.word, wordTo: wordAbove(logoTo), veilFrom: veil, veilTo: logoTo });
     return true;
-  }, [layers, motionReduced, portalArea, viewportWidth, setPlusFlight]);
+  }, [layers, motionReduced, portalArea, columnLeft, viewportWidth, setPlusFlight]);
   const pop = useCallback(() => {
     if (walletBack.current && layers[layers.length - 1]?.k === "wallet") { walletBack.current(); return; }
     if (layers[layers.length - 1]?.k === "invest" && investBack.current?.()) return;
@@ -755,12 +760,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       if (!layersNow.current.length) push({ k: "programme", focus, via: "portal" });
       return;
     }
-    const shift = (r: Rect) => ({ ...r, y: r.y + portalArea.y });
+    const shift = (r: Rect) => ({ ...r, x: r.x + columnLeft, y: r.y + portalArea.y });
     const logoFrom = shift(origin);
     const rest = portalHost.current?.restRect();
     const logoHome = rest ? shift(rest) : logoFrom;
     const mark = plusMarkPlace?.width === viewportWidth ? plusMarkPlace : plusMarkEstimate(viewportWidth);
-    const veil = { x: 0, y: 0, width: portalArea.width, height: portalArea.y + portalArea.height };
+    const veil = { x: columnLeft, y: 0, width: portalArea.width, height: portalArea.y + portalArea.height };
     setPlusFlight({
       id: Date.now(), dir: "open", logoFrom, logoTo: mark.logo, wordFrom: word ? shift(word) : wordAbove(logoFrom), wordTo: mark.word, veilFrom: logoFrom, veilTo: veil,
       wordTilt: word?.tilt ?? 0, logoHome, wordHome: wordAbove(logoHome),
@@ -805,10 +810,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const portalSpot = portal.memory.spot ?? DEFAULT_SPOT;
   // Lists sit in the content's area, which starts lower than the flower's under the products entry's brand bar.
   const listInset = useMemo(() => {
-    if (!portalFramed || !contentArea || !portal.ready) return NO_INSET;
+    if (!portalFramed || !columnArea || !portal.ready) return NO_INSET;
     const at = restingPoint(portalSpot, boundsOf(portalFramed.area), portalFramed.reserved);
-    return portalInset({ x: at.x, y: at.y - (contentArea.y - portalFramed.area.y) }, contentArea);
-  }, [portalFramed, contentArea, portal.ready, portalSpot]);
+    return portalInset({ x: at.x, y: at.y - (columnArea.y - portalFramed.area.y) }, columnArea);
+  }, [portalFramed, columnArea, portal.ready, portalSpot]);
 
   const product = top?.k === "product" ? catalog.products.find((p) => p.id === top.id) : undefined;
   const paneEnter = tabEntrance(prefs.storefront.transition, motion);
@@ -984,13 +989,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
-        <ProductsBand gutter={homeLayout(viewportWidth, viewportHeight, fontScale).gutter} query={homeQuery} setQuery={setHomeQuery}
+        <ProductsBand gutter={homeLayout(columnWidth(viewportWidth, Platform.OS), viewportHeight, fontScale).gutter} query={homeQuery} setQuery={setHomeQuery}
         placeholder={searchScope(catalog, category).placeholder} inputRef={searchInput}
         options={<IconButton icon={Menu} dark label="خيارات الكتالوج" onPress={() => setOptionsOpen(true)} />}
         cart={<View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           onPress={() => push({ k: "cart" })} /></View>} /></View>}
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
-      {!homeShown && <View style={[styles.header, top?.k === "invest" && { display: "none" }]}
+      {!homeShown && <View testID="shell-header" style={[styles.header, web && styles.column, top?.k === "invest" && { display: "none" }]}
         onLayout={(e) => { const header = Math.round(e.nativeEvent.layout.height); if (!top && header > 0) setTopBars((b) => (b.header === header ? b : { ...b, header })); }}>
         <View style={styles.headerTitle}>
           {(top || productsSub) && <IconButton icon={ChevronRight} label="رجوع" onPress={top ? pop : () => setProductsView("home")} />}
@@ -1021,6 +1026,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={!top && tab === "home"} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           visit={!top && tab === "home" ? homeKey : undefined} delay={headerDelay("bag")} onPress={() => push({ k: "cart" })} /></View>}
       </View>}
+      <WebColumn>
       {!top && tab === "home" && <UpdateNotice />}
       {offline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} checking={checking} retry={() => void check()}
         openQueue={tab === "orders" && !top ? undefined : () => go("orders")} />}
@@ -1029,9 +1035,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           action={{ title: "عرض", onPress: () => go("orders") }} /></View>}
       {sales.pending && top?.k !== "checkout" && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لديكِ طلب لم يصلنا تأكيد استلامه. تحققي منه قبل إنشاء طلب جديد." action={{ title: "تحقق الآن", onPress: openCheckout }} /></View>}
       {!!sales.storageError && <View style={{ paddingHorizontal: space.md }}><Banner tone="danger" message={sales.storageError} /></View>}
-      <View ref={contentView} style={{ flex: 1 }} onLayout={(e) => { contentView.current?.measureInWindow((x, y, width, height) => { contentBox.current = { x, y, width, height }; }); const { width, height, y } = e.nativeEvent.layout; setContentArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
+      </WebColumn>
+      <View ref={contentView} style={{ flex: 1 }} onLayout={(e) => { contentView.current?.measureInWindow((x, y, width, height) => { const span = columnSpan(width, Platform.OS); contentBox.current = { x: x + span.left, y, width: span.right - span.left, height }; }); const { width, height, y } = e.nativeEvent.layout; setContentArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
       <PortalInset.Provider value={listInset}>
-      <View style={{ flex: 1 }} onTouchStart={() => portalHost.current?.touched()}>
+      {/* A wide browser window: the screens read in the centred column, like the header above and the bar below. */}
+      <View style={[{ flex: 1 }, web && styles.column]} onTouchStart={() => portalHost.current?.touched()}>
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
         <TabPane shown={tab === "home" && !top} enter={paneEnter}>
           <HomeScreen offersEntry={offersEntry} owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
@@ -1088,7 +1096,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           // Reanimated's web exit retains the children. Remove Ads immediately so a fast reopening cannot leave an old
           // balance or campaign controls alongside the next workspace.
           <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)}
-            entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : layerEntering(prefs.storefront.transition, motion, motionReduced, contentArea)}
+            entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea)}
             exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} testID="shell-layer">
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
               memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
@@ -1155,12 +1163,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       </View>
       {/* The flower's own layer over the content, in the root's coordinates: its frame can reach under the products entry's
           taller brand bar, and every touch on it still lands on Android (a touch outside its parent's bounds does not). */}
-      <View pointerEvents="box-none" style={[styles.portalLayer, portalArea && { top: portalArea.y, height: portalArea.height }]}>
+      <View pointerEvents="box-none" style={[styles.portalLayer, portalArea && { top: portalArea.y, height: portalArea.height }, columnLeft > 0 && { left: columnLeft, right: columnLeft }]}>
         <PortalHost ref={portalHost} area={portalArea} reserved={portalFramed?.reserved} surface={portalSurface} overlay={portalOverlay} masked={plusFlying}
           memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={openFromPortal} />
       </View>
       {!!added && !top && tab === "products" && (
-        <Animated.View entering={FadeIn.duration(150).reduceMotion(reduceMotionOf(motionReduced))} style={styles.toast}>
+        <Animated.View entering={FadeIn.duration(150).reduceMotion(reduceMotionOf(motionReduced))} style={[styles.toast, web && styles.column]}>
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
         </Animated.View>
       )}
@@ -1257,6 +1265,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 /** Plus from the portal with reduced motion: a plain crossfade, no flight. */
 const PORTAL_FADE = FadeIn.duration(160).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 const NO_INSET = { top: 0, bottom: 0 } as const;
+const web = Platform.OS === "web";
+/** The browser's reading column (design/webColumn) around the header's banners; on the phones its children as they are. */
+function WebColumn({ children }: { children: React.ReactNode }) {
+  return web ? <View style={columnStyle}>{children}</View> : <>{children}</>;
+}
+const columnStyle = { width: "100%", maxWidth: WEB_COLUMN, alignSelf: "center" } as const;
 /** Where the Plus header's logo and word last were (the root's coordinates), for this window width. */
 let plusMarkPlace: { width: number; logo: Rect; word: Rect } | null = null;
 /** Before the Plus header has been laid out once: where it will draw its flower and «PLUS» (flight.ts). */
@@ -1267,8 +1281,13 @@ function BrandCart(props: Omit<React.ComponentProps<typeof CartButton>, "beat" |
 }
 
 function plusMarkEstimate(width: number) {
-  const cap = width < 380 ? 13 : 14;
-  return markEstimate(width, { width: plusWordWidth(cap), height: plusWordHeight(cap) });
+  // On a wide web window the Plus header sits in the centred reading column: estimate inside it, then move it across.
+  const inner = columnWidth(width, Platform.OS);
+  const cap = inner < 380 ? 13 : 14;
+  const mark = markEstimate(inner, { width: plusWordWidth(cap), height: plusWordHeight(cap) });
+  const left = columnSpan(width, Platform.OS).left;
+  if (!left) return mark;
+  return { width, logo: { ...mark.logo, x: mark.logo.x + left }, word: { ...mark.word, x: mark.word.x + left } };
 }
 /** The portal's word «Plus» above a logo rectangle. */
 const wordAbove = (logo: Rect): Rect => ({
@@ -1359,6 +1378,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   // Nothing of the app reaches past the screen's edge in a browser: the Plus mark's resting word, placed before the mark
   // has a spot (a reload straight into a screen), would otherwise widen the page and let it pan sideways.
   webClip: { overflow: "hidden" },
+  // A wide browser window (web.nature-care.net on a laptop or a tablet): the header and the screens read in one centred
+  // column, the width «إعلاناتي» and the product page use, instead of a title at one edge and its actions at the other.
+  column: { width: "100%", maxWidth: WEB_COLUMN, alignSelf: "center" },
   option: { ...rtlRow, minHeight: 64, gap: space.md, paddingVertical: space.sm },
   optionIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
 }));

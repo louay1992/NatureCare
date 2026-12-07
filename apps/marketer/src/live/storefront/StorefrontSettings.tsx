@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { PlatformNote, useDraft } from "@naturecare/ui";
 import { BellRing, ChevronLeft, CircleDollarSign, ClipboardList, Coins, Hand, HandCoins, House, LayoutGrid, LayoutList, MapPin, Megaphone,
@@ -14,6 +14,7 @@ import type { PickupPreference } from "./fulfilment";
 import { cartIcons, homeTaskKinds, homeTaskLabels, readStorefrontOptions, tabModes, transitions, type HomeTaskKind, type StorefrontOptions } from "./preferences";
 import { push } from "../push";
 import { tracking, trackingSupported } from "../tracking";
+import { trackingNoteBody } from "./trackingNote";
 import { notificationProblem } from "../notificationProblem";
 import { BottomNav, type Tab } from "./BottomNav";
 import { SearchSelect } from "./SearchSelect";
@@ -120,23 +121,25 @@ export function StorefrontSettings({ current, areas, save, close }: {
             options={(Object.keys(cartIcons) as StorefrontOptions["cartIcon"][]).map((key) => ({ key, label: cartIcons[key] }))} />
         </PrefGroup>
       </>}
-      {section === "tracking" && !trackingSupported && <PlatformNote testID="tracking-elsewhere" tone="brand" icon={<Truck size={22} color={color.brand} aria-hidden />}
+      {/* The browser: where the lock-screen card and the widget live, instead of switches that control nothing. Android is
+          named only to an Android visitor. The phones keep their switches whatever the build carries. */}
+      {section === "tracking" && Platform.OS === "web" && <PlatformNote testID="tracking-elsewhere" tone="brand" icon={<Truck size={22} color={color.brand} aria-hidden />}
         title="متابعة التوصيل على شاشة القفل"
-        body="البطاقة المباشرة على شاشة القفل وويجيت التوصيل متاحتان في تطبيق أندرويد، لأنهما تعملان خارج التطبيق. هنا تتابعين كل طلب من بطاقته:"
+        body={trackingNoteBody(typeof navigator === "undefined" ? undefined : navigator.userAgent)}
         steps={["تتغيّر حالة الطلب في بطاقته في «طلباتي» لحظة تغيّرها.", "افتحي الطلب لتري مراحل التوصيل والكابتن والملاحظة."]} />}
-      {section === "tracking" && trackingSupported && <>
+      {section === "tracking" && Platform.OS !== "web" && <>
         <PrefGroup title="متابعة التوصيل على الهاتف" caption="تبدأ المتابعة عند قيد التوصيل. المبالغ مخفية افتراضياً، ويخفيها قفل المحفظة أو إخفاء الأرصدة.">
           <PrefSwitch icon={Smartphone} title="بطاقة مباشرة على شاشة القفل" value={draft.liveTracking} disabled={busy} onChange={(liveTracking) => set({ liveTracking })} />
           <PrefSwitch icon={CircleDollarSign} title="إظهار ربح الطلب خارج التطبيق" value={draft.trackingProfit} disabled={busy} onChange={(trackingProfit) => set({ trackingProfit })} />
           <PrefSwitch icon={StickyNote} title="إظهار ملاحظة التوصيل خارج التطبيق" detail="قد تحتوي تفاصيل خاصة، ويمنعها قفل التطبيق." value={draft.trackingNotes} disabled={busy}
             onChange={(trackingNotes) => set({ trackingNotes })} />
         </PrefGroup>
-        <PrefGroup title="على هذا الهاتف">
+        {trackingSupported && <PrefGroup title="على هذا الهاتف">
           <PrefAction icon={BellRing} title="تفعيل إشعارات التوصيل" disabled={busy}
             onPress={() => { setActionError(""); void push.enable().catch((problem: unknown) => setActionError(notificationProblem(problem))); }} />
           <PrefAction icon={LayoutGrid} title="إضافة ويجيت التوصيل للشاشة الرئيسية" disabled={busy}
             onPress={() => { setActionError(""); void tracking.pinWidget().catch((problem: Error) => setActionError(problem.message)); }} />
-        </PrefGroup>
+        </PrefGroup>}
         {!!actionError && <Banner tone="warning" message={actionError} />}
       </>}
       {section === "pickup" && <PrefGroup title="طلبات القبض" caption="المنطقة المقترحة تُعبّأ تلقائياً عند إنشاء طلب قبض، ويمكنك تغييرها دائماً.">
