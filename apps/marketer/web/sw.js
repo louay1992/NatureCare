@@ -21,8 +21,13 @@ const HASHED = /^\/marketer\/(?:_expo\/static\/|assets\/|boot\.[0-9a-f]{8,}\.js$
 // Small files kept with the page: the icons and the offline page.
 const KEPT = /^\/marketer\/(?:icons\/|offline\.html$)/;
 
+// Marks the reload of «تحديث الآن» (src/live/web/pwa.ts applyUpdate; boot.js takes it out of the address bar).
+const UPDATE_MARK = "nc-update";
+
+// A hashed file never changes under its name and the page has usually just downloaded it, so it is read through the
+// HTTP cache (no second download of the bundle); the page, the offline page and the icons change under the same name.
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: "reload" })))));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: HASHED.test(url) ? "default" : "reload" })))));
 });
 
 self.addEventListener("activate", (event) => {
@@ -45,6 +50,12 @@ async function navigation(event) {
   // The copy is refreshed even when the kept page answers first.
   event.waitUntil(network.catch(() => undefined));
   const kept = async () => (await cache.match(SHELL)) || (await cache.match(OFFLINE));
+  // «تحديث الآن»: the kept page may be the build she is leaving, so the network answers however long it takes (the
+  // kept page only when it fails).
+  if (new URL(event.request.url).searchParams.has(UPDATE_MARK)) {
+    const answer = await network.catch(() => null);
+    return answer && answer.ok ? answer : (await kept()) || answer || Response.error();
+  }
   let timer;
   const slow = new Promise((resolve) => { timer = setTimeout(resolve, NAVIGATION_WAIT, "slow"); });
   const first = await Promise.race([network.catch(() => "failed"), slow]);

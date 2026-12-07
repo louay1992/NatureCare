@@ -13,9 +13,26 @@
       try { state.listeners[i](); } catch (problem) { /* a listener's failure never stops the others */ }
     }
   }
+  try {
+    var search = window.location.search || "";
+    if (/[?&]nc-update=/.test(search)) {
+      var rest = search.slice(1).split("&").filter(function (part) { return part && part.indexOf("nc-update=") !== 0; }).join("&");
+      window.history.replaceState(window.history.state, "", window.location.pathname + (rest ? "?" + rest : "") + (window.location.hash || ""));
+    }
+  } catch (problem) { /* an address that cannot change keeps the mark: the app ignores it */ }
   window.addEventListener("beforeinstallprompt", function (event) {
     event.preventDefault();
     state.prompt = event;
+    // Chromium offers only while the app is not installed: an earlier install was removed (or was only a shortcut), so
+    // the invitation and «تثبيت التطبيق» come back.
+    state.installed = false;
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (saved && saved.installed) {
+        saved.installed = false;
+        localStorage.setItem(KEY, JSON.stringify(saved));
+      }
+    } catch (problem) { /* storage refused */ }
     emit();
   });
   window.addEventListener("appinstalled", function () {

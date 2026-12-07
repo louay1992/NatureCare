@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { INVITE_GAP, MAX_INVITES, installPlatform, inviteDue, invited, readInvite } from "../src/live/web/install.ts";
+import { INVITE_GAP, MAX_INVITES, installPlatform, inviteDue, invited, offeredAgain, readInvite } from "../src/live/web/install.ts";
 
 const UA = {
   iphoneSafari: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
@@ -76,4 +76,16 @@ test("the invitation comes on the first visit, then again after three days, at m
   assert.deepEqual(readInvite("{not json"), fresh);
   assert.deepEqual(readInvite(JSON.stringify({ installed: true })), { shown: 0, at: 0, installed: true });
   assert.deepEqual(readInvite(JSON.stringify({ shown: "x", at: -5 })), fresh);
+});
+
+test("a new install offer from Chromium clears an old install note: the app was removed, or was only a shortcut", () => {
+  // Chromium makes the offer only while this web app is not installed.
+  const noted = { shown: 2, at: 1000, installed: true };
+  assert.deepEqual(offeredAgain(noted), { shown: 2, at: 1000, installed: false });
+  // The invitation is due again on its own rhythm (three days after the last one, three at most).
+  assert.equal(inviteDue(offeredAgain(noted), 1000 + INVITE_GAP), true);
+  assert.equal(inviteDue(offeredAgain({ shown: MAX_INVITES, at: 1000, installed: true }), 1000 + INVITE_GAP), false);
+  // Nothing changes for a browser that never noted an install.
+  const fresh = readInvite(null);
+  assert.equal(offeredAgain(fresh), fresh);
 });

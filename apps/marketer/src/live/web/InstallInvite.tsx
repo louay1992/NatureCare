@@ -6,10 +6,10 @@
 // «لاحقًا» remembered (again after three days, three invitations at most, web/install.ts). «تثبيت التطبيق» stays on
 // the sign-in screen and in «حسابي» while it is not installed. Nothing of this exists on the phones or in a home-screen
 // launch.
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { BellRing, ChevronLeft, Copy, Download, ExternalLink, Maximize2, Zap } from "lucide-react-native";
-import { AddToHomeGlyph, AnimatedLogo, InstallBenefits, InstallHero, InstallSteps, MenuGlyph, MoreGlyph, PointerArrow, ShareGlyph, WordGlyph,
+import { AddToHomeGlyph, AnimatedLogo, InstallBanner, InstallBenefits, InstallChips, InstallHero, InstallSteps, MenuGlyph, MoreGlyph, PointerArrow, ShareGlyph, WordGlyph,
   type InstallStep } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -45,7 +45,9 @@ function useInstallable() {
   const [offer, setOffer] = useState(installOffered);
   useEffect(() => onInstallChange(() => {
     setOffer(installOffered());
+    // Chromium offers only while the app is not installed: an earlier install was removed, so the entries come back.
     if (installedNow()) set({ installed: true });
+    else if (installOffered() && store.installed) set({ installed: false });
   }), []);
   const platform = platformNow();
   return { platform, offer, available: pwaEnabled && !installed && !installedNow() && !standalone() && platform.kind !== "none" };
@@ -125,6 +127,19 @@ function InstallSheet({ onClose }: { onClose: (next?: "coach") => void }) {
 
 function Body({ platform, offer, declined }: { platform: InstallPlatform; offer: boolean; declined: boolean }) {
   const color = usePalette();
+  // The guides lead with their steps (the only way to install there): a compact banner above, the benefits as chips under.
+  const chips = useMemo(() => [
+    { icon: <Maximize2 size={13} color={color.brand} />, label: "بملء الشاشة" },
+    { icon: <BellRing size={13} color={color.brand} />, label: "إشعارات فورية" },
+    { icon: <Zap size={13} color={color.brand} />, label: "فتح أسرع" },
+  ], [color.brand]);
+  const benefits = useMemo(() => [
+    { icon: <Maximize2 size={20} color={color.brand} />, title: "بملء الشاشة مثل التطبيق", body: "دون شريط المتصفح، ويفتح من أيقونته مباشرة." },
+    { icon: <BellRing size={20} color={color.brand} />, title: "إشعارات فورية", body: "بالطلبات الجديدة وتحديثات الكابتن والأرباح." },
+    { icon: <Zap size={20} color={color.brand} />, title: "أسرع في الفتح", body: "يُحفظ على جهازك ويعمل حتى مع اتصال ضعيف." },
+  ], [color.brand]);
+  const banner = <InstallBanner icon={ICON} name="NatureCare" subtitle="تطبيق المسوّقات" testID="install-hero" />;
+  const perks = <InstallChips chips={chips} testID="install-benefits" />;
   if (platform.kind === "inapp" || platform.kind === "open-safari") {
     const ios = platform.kind === "open-safari" || platform.os === "ios";
     const browser = ios ? "Safari" : "Chrome";
@@ -135,28 +150,28 @@ function Body({ platform, offer, declined }: { platform: InstallPlatform; offer:
         ? [{ text: `اضغطي ••• أو زر المشاركة في ${platform.app ?? "التطبيق"}`, glyph: <MoreGlyph /> }, { text: "اختاري «فتح في Safari» أو «فتح في المتصفح»", glyph: <ExternalLink size={20} color={color.info} /> }, { text: "ثم أضيفي NatureCare إلى الشاشة الرئيسية", glyph: <AddToHomeGlyph /> }]
         : [{ text: "اضغطي «فتح في Chrome» بالأسفل" }, { text: `أو اضغطي ⋮ في ${platform.app ?? "التطبيق"} ثم «فتح في المتصفح»`, glyph: <MenuGlyph /> }, { text: "ثم ثبّتي NatureCare من Chrome", glyph: <Download size={20} color={color.ink} /> }];
     return <View style={{ gap: space.md }}>
-      <InstallHero icon={ICON} name="NatureCare" testID="install-hero" />
+      {banner}
       <Txt tone="soft" testID="install-inapp-reason">{`${where} لا يستطيع تثبيت التطبيقات. افتحي الرابط في ${browser} لتضيفيه إلى شاشتك الرئيسية.`}</Txt>
       <InstallSteps steps={steps} testID="install-steps" />
+      {perks}
     </View>;
   }
-  const benefits = [
-    { icon: <Maximize2 size={20} color={color.brand} />, title: "بملء الشاشة مثل التطبيق", body: "دون شريط المتصفح، ويفتح من أيقونته مباشرة." },
-    { icon: <BellRing size={20} color={color.brand} />, title: "إشعارات فورية", body: "بالطلبات الجديدة وتحديثات الكابتن والأرباح." },
-    { icon: <Zap size={20} color={color.brand} />, title: "أسرع في الفتح", body: "يُحفظ على جهازك ويعمل حتى مع اتصال ضعيف." },
-  ];
-  return <View style={{ gap: space.lg }}>
+  // Chromium with its offer in hand: one tap on «تثبيت» installs, so the sheet shows what she gets.
+  if (platform.kind === "prompt" && offer) return <View style={{ gap: space.lg }}>
     <InstallHero icon={ICON} name="NatureCare" testID="install-hero" />
     <InstallBenefits items={benefits} />
+  </View>;
+  return <View style={{ gap: space.md }}>
+    {banner}
     {declined && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite" testID="install-declined">
-      لم يكتمل التثبيت. يمكنك المحاولة الآن، أو لاحقًا من «تثبيت التطبيق» في شاشة الدخول وفي «حسابي».
+      لم يكتمل التثبيت. ثبّتيه من قائمة المتصفح بالخطوات التالية، أو لاحقًا من «تثبيت التطبيق» في شاشة الدخول وفي «حسابي».
     </Txt>}
-    <Guide platform={platform} offer={offer} />
+    <Guide platform={platform} offer={offer} perks={perks} />
   </View>;
 }
 
 /** The steps for browsers whose install the app cannot open itself. */
-function Guide({ platform, offer }: { platform: InstallPlatform; offer: boolean }) {
+function Guide({ platform, offer, perks }: { platform: InstallPlatform; offer: boolean; perks: React.ReactNode }) {
   const color = usePalette();
   if (platform.kind === "ios") {
     const add: InstallStep = { text: "اختاري «إضافة إلى الشاشة الرئيسية»", glyph: <AddToHomeGlyph />, testID: "install-step-add" };
@@ -167,15 +182,16 @@ function Guide({ platform, offer }: { platform: InstallPlatform; offer: boolean 
     return <View style={{ gap: space.md }}>
       {platform.shareAt === "top" && <PointerArrow direction="up" label="زر المشاركة في الأعلى" testID="install-pointer" />}
       <InstallSteps steps={[share, add, confirm]} testID="install-steps" />
+      {perks}
       {platform.shareAt === "bottom" && <PointerArrow direction="down" label={platform.moreFirst ? "زر ••• في الشريط بالأسفل" : "زر المشاركة في الشريط بالأسفل"} testID="install-pointer" />}
     </View>;
   }
   if (platform.kind === "mac-safari")
-    return <InstallSteps testID="install-steps" steps={[{ text: "من شريط القوائم اختاري «ملف»" }, { text: "ثم «إضافة إلى Dock…»", glyph: <AddToHomeGlyph /> }, { text: "واضغطي «إضافة»", glyph: <WordGlyph word="إضافة" /> }]} />;
+    return <><InstallSteps testID="install-steps" steps={[{ text: "من شريط القوائم اختاري «ملف»" }, { text: "ثم «إضافة إلى Dock…»", glyph: <AddToHomeGlyph /> }, { text: "واضغطي «إضافة»", glyph: <WordGlyph word="إضافة" /> }]} />{perks}</>;
   if (platform.kind === "menu" || (platform.kind === "prompt" && !offer))
-    return <InstallSteps testID="install-steps" steps={platform.kind === "prompt" && platform.os === "desktop"
+    return <><InstallSteps testID="install-steps" steps={platform.kind === "prompt" && platform.os === "desktop"
       ? [{ text: "اضغطي أيقونة التثبيت في شريط العنوان، أو قائمة المتصفح", glyph: <MenuGlyph /> }, { text: "اختاري «تثبيت NatureCare»", glyph: <Download size={20} color={color.ink} /> }, { text: "ثم «تثبيت»", glyph: <WordGlyph word="تثبيت" /> }]
-      : [{ text: "اضغطي ⋮ في أعلى المتصفح", glyph: <MenuGlyph /> }, { text: "اختاري «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»", glyph: <AddToHomeGlyph /> }, { text: "ثم «تثبيت»", glyph: <WordGlyph word="تثبيت" /> }]} />;
+      : [{ text: "اضغطي ⋮ في أعلى المتصفح", glyph: <MenuGlyph /> }, { text: "اختاري «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»", glyph: <AddToHomeGlyph /> }, { text: "ثم «تثبيت»", glyph: <WordGlyph word="تثبيت" /> }]} />{perks}</>;
   return null;
 }
 
@@ -211,9 +227,9 @@ function ShareCoach({ onDone }: { onDone: () => void }) {
   const styles = useStyles();
   const reduced = useReducedMotionSetting();
   const platform = platformNow();
-  const enter = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  const [enter] = useState(() => new Animated.Value(reduced ? 1 : 0));
   const done = useRef(onDone);
-  done.current = onDone;
+  useEffect(() => { done.current = onDone; }, [onDone]);
   const leave = useCallback(() => {
     if (reduced) { done.current(); return; }
     Animated.timing(enter, { toValue: 0, duration: 180, useNativeDriver: false }).start(() => done.current());
@@ -241,7 +257,7 @@ function ShareCoach({ onDone }: { onDone: () => void }) {
 }
 
 /** «تثبيت التطبيق»: on the sign-in screen and in «حسابي», while the app is not installed. */
-export function InstallEntry({ settings = false }: { settings?: boolean }) {
+export function InstallEntry({ settings = false, auth = false }: { settings?: boolean; auth?: boolean }) {
   const color = usePalette();
   const styles = useStyles();
   const { available, platform } = useInstallable();
@@ -249,7 +265,7 @@ export function InstallEntry({ settings = false }: { settings?: boolean }) {
   const hint = platform.kind === "inapp" || platform.kind === "open-safari" ? "افتحيه في المتصفح لتثبيته" : "بملء الشاشة، وإشعارات، وفتح أسرع";
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`تثبيت التطبيق، ${hint}`} onPress={openInstallSheet} testID={settings ? "install-entry-settings" : "install-entry"}
-      style={({ pressed }) => [styles.entry, settings && styles.entrySettings, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.entry, settings && styles.entrySettings, auth && styles.entryAuth, pressed && styles.pressed]}>
       <View style={styles.entryIcon}><Download size={18} color={color.brand} /></View>
       <View style={styles.entryText}>
         <Txt kind="small" tone="brand" style={styles.bold}>تثبيت التطبيق</Txt>
@@ -264,6 +280,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   entry: { ...rtlRow, gap: space.md, minHeight: touch, paddingHorizontal: space.md, paddingVertical: space.sm, marginHorizontal: space.lg,
     marginBottom: space.sm, borderRadius: radius.md, backgroundColor: color.brandSoft },
   entrySettings: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
+  // Inside the sign-in card, under its links: full width of the card, on its own soft tint.
+  entryAuth: { marginHorizontal: 0, marginBottom: 0, marginTop: space.xs },
   pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
   entryIcon: { width: 34, height: 34, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: color.surface },
   entryText: { flex: 1 },

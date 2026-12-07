@@ -57,7 +57,7 @@ import { loginError, sessionError } from "./authErrors";
 import type { AuthNotice } from "./AuthScreen";
 import { SessionNotice } from "./SessionNotice";
 import { finishBoot, paintBrowserChrome } from "./web/pwa";
-import { InstallEntry, InstallInvite } from "./web/InstallInvite";
+import { InstallInvite } from "./web/InstallInvite";
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 /** Shown once on the sign-in page of a browser that had a session in the earlier vault (vault.web.ts). */
 const VAULT_UPDATED = "حدّثنا طريقة حفظ دخولك على هذا المتصفح لتبقي مسجّلة بعد إغلاقه وفي كل نافذة. ادخلي مرة واحدة الآن، ولن نطلب ذلك مجدداً على هذا الجهاز.";
@@ -537,7 +537,6 @@ function Home() {
     unlock={() => void loginWithBiometric()} password={() => { fail(""); setPreferPassword(true); }} />;
   return <View style={{flex:1}}>
     <UpdateNotice />
-    <InstallEntry />
     <AuthPages busy={busy} error={error} notice={notice ?? (ephemeral ? { tone: "info", message: STORAGE_BLOCKED } : null)} googleOpening={googleOpening} environment={server.label}
       onLogin={(phone,password)=>void login(phone,password)} onRegistered={loginAfterRegistration}
       onGoogle={google && !ephemeral ? () => void loginWithGoogle() : undefined} />

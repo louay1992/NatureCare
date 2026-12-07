@@ -15,6 +15,7 @@
 const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const http = require("http");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const assert = require("node:assert/strict");
 
@@ -91,15 +92,20 @@ async function art(url) {
 }
 
 const types = { ".js": "text/javascript", ".html": "text/html; charset=utf-8", ".png": "image/png", ".ttf": "font/ttf", ".json": "application/json", ".webmanifest": "application/manifest+json" };
+// What the server holds (a second build stands for a deploy), how slow its pages are, and every request it answered
+// (to count downloads of the bundle).
+const serving = { root, navDelay: 0, hits: new Map() };
 const server = http.createServer((q, r) => {
   const url = decodeURIComponent(q.url.split("?")[0]);
-  const file = url.startsWith("/marketer/") ? path.join(root, url.slice("/marketer/".length)) : path.join(root, "index.html");
-  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { r.writeHead(404); return r.end(); }
+  const base = serving.root;
+  const file = url.startsWith("/marketer/") ? path.join(base, url.slice("/marketer/".length)) : path.join(base, "index.html");
+  if (!file.startsWith(base) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { r.writeHead(404); return r.end(); }
+  serving.hits.set(url, (serving.hits.get(url) || 0) + 1);
   const served = url.startsWith("/marketer/") ? url : "/marketer/index.html";
   const headers = { "content-type": types[path.extname(file)] || "application/octet-stream" };
   for (const b of blocks) if (matches(b.pattern, url) || matches(b.pattern, served)) Object.assign(headers, b.values);
-  r.writeHead(200, headers);
-  fs.createReadStream(file).pipe(r);
+  const send = () => { r.writeHead(200, headers); fs.createReadStream(file).pipe(r); };
+  if (serving.navDelay && !url.startsWith("/marketer/")) setTimeout(send, serving.navDelay); else send();
 }).listen(Number(process.env.PORT || 0), () => run().then(() => { server.close(); }, (problem) => { console.error(problem); server.close(); process.exitCode = 1; }));
 
 const UA = {
@@ -119,14 +125,18 @@ async function run() {
   const base = "http://localhost:" + server.address().port;
   const browser = await playwright[engine].launch();
   const problems = [];
-  const open = async (name, options = {}, { record, before } = {}) => {
+  // pageRoutes: the fake server is routed on the page rather than the context. Context routing turns the browser's HTTP
+  // cache off for the service worker too, which would hide whether the worker reuses the files the page downloaded.
+  const open = async (name, options = {}, { record, before, pageRoutes = false } = {}) => {
     const ctx = await browser.newContext({ deviceScaleFactor: 1, locale: "ar", ...options });
     if (record !== undefined) await ctx.addInitScript(([key, value]) => { if (!sessionStorage.getItem("nc-test-seeded")) { sessionStorage.setItem("nc-test-seeded", "1"); localStorage.setItem(key, value); } }, [KEY, JSON.stringify(record)]);
     // Every CSP refusal on the page is a failure (the site allows scripts from its own origin only).
     await ctx.addInitScript(() => { window.__csp = []; document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`)); });
     if (before) await before(ctx);
-    await ctx.route("https://img.test/**", async (r) => r.fulfill({ body: device === "capture" ? await art(r.request().url()) : png, contentType: "image/png" }));
-    await ctx.route("https://kppfaheorfkpifihjcpw.supabase.co/**", async (r) => {
+    const page0 = pageRoutes ? await ctx.newPage() : null;
+    const target = page0 || ctx;
+    await target.route("https://img.test/**", async (r) => r.fulfill({ body: device === "capture" ? await art(r.request().url()) : png, contentType: "image/png" }));
+    await target.route("https://kppfaheorfkpifihjcpw.supabase.co/**", async (r) => {
       const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
       if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers });
       let body = {};
@@ -135,7 +145,7 @@ async function run() {
       const [data, status] = Array.isArray(result) && result.length === 2 && typeof result[1] === "number" ? result : [result, 200];
       return r.fulfill({ status, contentType: "application/json", body: status === 204 ? "" : JSON.stringify(data), headers });
     });
-    const page = await ctx.newPage();
+    const page = page0 || await ctx.newPage();
     page.on("pageerror", (e) => { if (!(engine === "webkit" && /due to access control checks/.test(e.message))) problems.push(`${name}: ${e.message}`); });
     const shot = async (label) => { await page.waitForTimeout(500); await page.screenshot({ path: path.join(out, `${device}-${label}.png`) }); console.log("capture:", label); };
     const tap = (locator) => (options.hasTouch ? locator.tap() : locator.click());
@@ -149,6 +159,8 @@ async function run() {
   // The sheet never comes by itself: a few seconds past the longest wait (the boot, the settle, Chromium's offer).
   const noSheet = async (page, why) => { await page.waitForTimeout(4500); assert.equal(await page.getByTestId("install-hero").count(), 0, why); };
   const fits = async (page, where) => {
+    // Past the sheet's rise (and a layout change when Chromium's offer arrives while it is open).
+    await page.waitForTimeout(700);
     const { width, scroll } = await page.evaluate(() => ({ width: innerWidth, scroll: document.scrollingElement.scrollWidth }));
     assert.ok(scroll <= width, `${where}: nothing wider than the screen (${scroll} > ${width})`);
     for (const id of ["install-now", "install-understood", "install-copy", "install-later"]) {
@@ -175,10 +187,29 @@ async function run() {
   }
 }
 
-/** A synthetic install offer, as Chromium makes it: prompt() notes whether it ran inside her tap. */
+/** A deploy: a copy of this build with a new commit in the page and in build.json, and a new worker version. */
+function nextBuild() {
+  const commit = "e".repeat(40);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nc-marketer-v2-"));
+  fs.cpSync(root, dir, { recursive: true });
+  const page = path.join(dir, "index.html");
+  const html = fs.readFileSync(page, "utf8");
+  assert.match(html, /<meta name="source-commit" content="[0-9a-f]+">/, "the page carries its commit");
+  fs.writeFileSync(page, html.replace(/(<meta name="source-commit" content=")[0-9a-f]+/, `$1${commit}`));
+  const stamp = JSON.parse(fs.readFileSync(path.join(dir, "build.json"), "utf8"));
+  fs.writeFileSync(path.join(dir, "build.json"), JSON.stringify({ ...stamp, sourceCommit: commit }));
+  // The worker, found by its version line (its name is the one the build gives it).
+  const workerFile = fs.readdirSync(dir).map((f) => path.join(dir, f)).find((f) => f.endsWith(".js") && /const VERSION = "/.test(fs.readFileSync(f, "utf8")));
+  const worker = fs.readFileSync(workerFile, "utf8");
+  assert.match(worker, /const VERSION = "[^"]+";/);
+  fs.writeFileSync(workerFile, worker.replace(/const VERSION = "([^"]+)";/, 'const VERSION = "$1-next";'));
+  return { dir, commit };
+}
+
+/** A synthetic install offer, as Chromium makes it: prompt() notes whether it ran inside her tap, and counts. */
 const makeOffer = (page, outcome = "accepted") => page.evaluate((choice) => {
   const offer = new Event("beforeinstallprompt", { cancelable: true });
-  offer.prompt = () => { window.__prompted = { activation: navigator.userActivation ? navigator.userActivation.isActive : null }; return Promise.resolve(); };
+  offer.prompt = () => { window.__prompts = (window.__prompts || 0) + 1; window.__prompted = { activation: navigator.userActivation ? navigator.userActivation.isActive : null }; return Promise.resolve(); };
   offer.userChoice = Promise.resolve({ outcome: choice, platform: "web" });
   window.dispatchEvent(offer);
   return offer.defaultPrevented;
@@ -188,7 +219,7 @@ async function android(base, open, h) {
   const phone = { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, userAgent: UA.android };
   // 1. The first visit: the splash, the hand-over, installability, the worker, the colour, the offer and the install.
   {
-    const { ctx, page, shot, tap, csp } = await open("first visit", phone);
+    const { ctx, page, shot, tap, csp } = await open("first visit", phone, { pageRoutes: true });
     const response = await page.goto(base + "/");
     const html = await response.text();
     assert.match(html, /<html lang="ar">/, "html keeps lang=ar without dir");
@@ -196,8 +227,6 @@ async function android(base, open, h) {
     assert.match(html, /<link rel="preload" href="\/marketer\/[^"]+\.ttf" as="font" type="font\/ttf" crossorigin>/, "the Arabic fonts are preloaded");
     assert.match(html, /interactive-widget=resizes-content/, "the keyboard resizes the page");
     assert.equal(await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content), THEME, "the browser bar is forest green during the splash");
-    await page.waitForTimeout(250);
-    await shot("01-boot");
     // The offer comes before the app has started; boot.js keeps it (its own bar is not shown).
     assert.equal(await makeOffer(page), true, "boot.js keeps the offer (preventDefault)");
     await h.booted(page);
@@ -206,6 +235,10 @@ async function android(base, open, h) {
     await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
     const scope = await page.evaluate(async () => (await navigator.serviceWorker.getRegistration("/")).scope);
     assert.equal(scope, base + "/", "the worker controls the whole site");
+    // The worker keeps the bundle the page has just downloaded from the HTTP cache: a phone downloads it once.
+    const bundles = [...serving.hits].filter(([url]) => /^\/marketer\/_expo\/static\/js\/web\/index-[0-9a-f]+\.js$/.test(url));
+    assert.equal(bundles.length, 1, "one main bundle");
+    assert.equal(bundles[0][1], 1, `the main bundle is downloaded once on the first visit (${bundles[0][1]} times)`);
     const cdp = await ctx.newCDPSession(page);
     const manifest = await cdp.send("Page.getAppManifest");
     assert.deepEqual(manifest.errors, [], "the manifest parses without errors");
@@ -250,6 +283,61 @@ async function android(base, open, h) {
     await csp();
     await ctx.close();
   }
+  // 1b. The boot splash, seen on a slow connection (the bundle held back): the mark on forest green, then the slow-network
+  //     line after 12 s.
+  {
+    const { ctx, page, shot } = await open("boot splash", { ...phone, serviceWorkers: "block" }, { record: { installed: true } });
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await ctx.route(/\/marketer\/_expo\/static\/js\/web\/index-[0-9a-f]+\.js$/, async (r) => { await held; await r.continue(); });
+    // The bundle is a deferred script, so the page never reaches DOMContentLoaded while it is held back.
+    await page.goto(base + "/", { waitUntil: "commit" });
+    await page.locator("#nc-boot").waitFor({ state: "visible" });
+    await page.waitForTimeout(900);
+    await shot("01-boot");
+    await page.waitForTimeout(12500);
+    assert.ok(await page.locator("#nc-boot").isVisible(), "the splash stays while the bundle is on its way");
+    await shot("01b-boot-slow");
+    release();
+    await h.booted(page);
+    await h.signIn(page);
+    await ctx.close();
+  }
+  // 1c. Chromium's dialog dismissed: the offer is spent, so the sheet turns to the browser menu's steps (no dead «تثبيت»);
+  //     a new offer from the browser brings «تثبيت» back.
+  {
+    const { ctx, page, shot, tap } = await open("declined", phone);
+    await page.goto(base + "/");
+    await h.signIn(page);
+    await makeOffer(page, "dismissed");
+    await page.getByTestId("install-now").waitFor({ timeout: 8000 });
+    await tap(page.getByTestId("install-now"));
+    await page.getByTestId("install-declined").waitFor();
+    assert.equal(await page.getByTestId("install-now").count(), 0, "no «تثبيت» that cannot open anything");
+    assert.equal(await page.getByText("اضغطي ⋮ في أعلى المتصفح").count(), 1, "the ⋮ menu guide after a dismissal");
+    await page.getByTestId("install-understood").waitFor();
+    assert.equal(await page.evaluate(() => window.__prompts), 1);
+    await h.fits(page, "declined");
+    await shot("02b-declined");
+    await makeOffer(page, "accepted");
+    await page.getByTestId("install-now").waitFor();
+    await tap(page.getByTestId("install-now"));
+    await page.getByTestId("install-done").waitFor();
+    assert.equal(await page.evaluate(() => window.__prompts), 2, "the new offer opens from her second tap");
+    await ctx.close();
+  }
+  // 1d. An install noted earlier, then removed (or only a shortcut): Chromium offers again, so the entry comes back.
+  {
+    const { ctx, page } = await open("reinstall", phone, { record: { shown: 1, at: Date.now(), installed: true } });
+    await page.goto(base + "/");
+    await h.signIn(page);
+    await page.waitForTimeout(1500);
+    assert.equal(await page.getByTestId("install-entry").count(), 0, "installed: no entry");
+    await makeOffer(page);
+    await page.getByTestId("install-entry").waitFor({ timeout: 5000 });
+    assert.equal((await h.record(page)).installed, false, "the old install note is cleared");
+    await ctx.close();
+  }
   // 2. «لاحقًا»: remembered, «تثبيت التطبيق» stays, again after three days, three invitations at most.
   {
     const { ctx, page, shot, tap } = await open("later", phone);
@@ -285,8 +373,43 @@ async function android(base, open, h) {
     assert.equal(await page.getByTestId("install-entry").count(), 1, "«تثبيت التطبيق» stays after the last invitation");
     await ctx.close();
   }
-  // 3. Updates: a newer build.json offers «تحديث الآن», which reloads into it (the worker is set aside here, so the
-  //    stamp comes straight from the fake server).
+  // 3. A deploy with the real worker on a slow network: the new worker is still installing when the update is offered;
+  //    one tap on «تحديث الآن» waits for it, lets it take over and reloads into the new build, past the kept page.
+  {
+    const { ctx, page, tap, shot } = await open("update with worker", phone, { record: { installed: true } });
+    await page.goto(base + "/");
+    await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
+    await h.signIn(page);
+    const running = () => page.evaluate(() => document.querySelector('meta[name="source-commit"]').content);
+    const before = await running();
+    const next = nextBuild();
+    try {
+      serving.root = next.dir;
+      serving.navDelay = 5000;
+      await page.evaluate(() => navigator.serviceWorker.getRegistration("/").then((r) => r.update()));
+      await page.getByTestId("update-notice").waitFor({ timeout: 20000 });
+      await tap(page.getByTestId("update-notice"));
+      await page.getByTestId("web-update-now").waitFor();
+      await Promise.all([page.waitForURL(/nc-update=|\/$/, { timeout: 60000, waitUntil: "load" }).catch(() => undefined), tap(page.getByTestId("web-update-now"))]);
+      await page.waitForFunction((commit) => document.querySelector('meta[name="source-commit"]')?.content === commit, next.commit, { timeout: 60000 });
+      await h.signIn(page);
+      assert.notEqual(before, next.commit);
+      assert.doesNotMatch(page.url(), /nc-update/, "the update mark leaves the address bar");
+      const state = await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration("/"); return { waiting: !!r.waiting, caches: await caches.keys() }; });
+      assert.equal(state.waiting, false, "the new worker took over");
+      assert.equal(state.caches.filter((n) => n.startsWith("naturecare-marketer-")).length, 1, `the old build's files are dropped (${state.caches})`);
+      await page.waitForTimeout(6000);
+      assert.equal(await page.getByTestId("update-notice").count(), 0, "no update offered once on the new build");
+      await shot("08b-updated");
+    } finally {
+      serving.root = root;
+      serving.navDelay = 0;
+      fs.rmSync(next.dir, { recursive: true, force: true });
+    }
+    await ctx.close();
+  }
+  // 3b. The update sheet's design, from a newer build.json (the worker is set aside here, so the stamp comes straight
+  //     from the fake server).
   {
     const { ctx, page, tap, shot } = await open("update", { ...phone, serviceWorkers: "block" }, { record: { installed: true } });
     await ctx.route("**/marketer/build.json", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ schema: 1, sourceCommit: "f".repeat(40) }) }));
@@ -336,6 +459,22 @@ async function iphone(base, open, h) {
     await shot(`02-coach-${width}`);
     await page.getByTestId("install-entry").waitFor();
     await csp();
+    await ctx.close();
+  }
+  // Safari's visible height (its bars take the rest): the steps come before the footer, at every size and on iOS 26.
+  for (const [width, height, userAgent] of [[375, 548, UA.iphone18], [390, 664, UA.iphone18], [320, 460, UA.iphone18], [402, 760, UA.iphone26]]) {
+    const { ctx, page, shot } = await open(`safari ${width}x${height}`, { viewport: { width, height }, isMobile: true, hasTouch: true, userAgent });
+    await page.goto(base + "/");
+    await page.getByTestId("install-hero").waitFor({ timeout: 10000 });
+    await page.waitForTimeout(900);
+    const share = await page.getByTestId("install-step-share").boundingBox();
+    const footer = await page.getByTestId("install-understood").boundingBox();
+    assert.ok(share.y >= 0 && share.y + share.height <= footer.y, `${width}x${height}: the Share step is above the footer (${share.y + share.height} > ${footer.y})`);
+    if (height >= 664) {
+      const confirm = await page.getByTestId("install-step-confirm").boundingBox();
+      assert.ok(confirm.y + confirm.height <= footer.y, `${width}x${height}: all three steps are seen without scrolling`);
+    }
+    await shot(`04-safari-${width}x${height}`);
     await ctx.close();
   }
   // iPad: Share is at the top.
@@ -421,8 +560,35 @@ async function narrow(base, open, h) {
     const { ctx, page, shot } = await open("largest text", { viewport: { width: 275, height: 610 }, isMobile: true, hasTouch: true, userAgent: UA.android });
     await page.goto(base + "/");
     await page.getByTestId("install-understood").waitFor({ timeout: 10000 });
+    await page.waitForTimeout(900);
     await h.fits(page, "largest text");
+    const first = await page.getByTestId("install-steps").locator("[data-testid], div").first().boundingBox();
+    const footer = await page.getByTestId("install-understood").boundingBox();
+    assert.ok(first.y + first.height <= footer.y, "largest text: the first step is above the footer");
     await shot("03-largest-text");
+    // Chromium makes its offer: the home-screen hero's tiles fit the 275 px column.
+    await makeOffer(page);
+    await page.getByTestId("install-now").waitFor();
+    await h.fits(page, "largest text with the offer");
+    const hero = await page.getByTestId("install-hero").evaluate((el) => { const row = el.firstElementChild; const kids = [...row.children].map((c) => c.getBoundingClientRect()); return { overlap: kids.some((a, i) => kids.some((b, j) => i < j && a.left < b.right - 1 && b.left < a.right - 1)), inside: kids.every((k) => k.left >= el.getBoundingClientRect().left && k.right <= el.getBoundingClientRect().right + 1) }; });
+    assert.deepEqual(hero, { overlap: false, inside: true }, "the hero's tiles never overlap");
+    await shot("03b-largest-text-offer");
+    await ctx.close();
+  }
+  // A 320x568 phone that was invited already: «تثبيت التطبيق» sits under the card's links, «تسجيل الدخول» in the first view.
+  {
+    const { ctx, page, shot } = await open("320 sign-in", { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, userAgent: UA.android },
+      { record: { shown: 1, at: Date.now() } });
+    await page.goto(base + "/");
+    await h.signIn(page);
+    await page.getByTestId("install-entry").waitFor({ timeout: 8000 });
+    const action = await page.locator('[aria-label="تسجيل الدخول"]').last().boundingBox();
+    assert.ok(action.y + action.height <= 568, `«تسجيل الدخول» is in the first view (${action.y + action.height} > 568)`);
+    const entry = await page.getByTestId("install-entry").boundingBox();
+    assert.ok(entry.y > action.y, "the entry sits under the sign-in action");
+    await shot("04-320-sign-in");
+    await page.getByTestId("install-entry").scrollIntoViewIfNeeded();
+    await shot("05-320-sign-in-entry");
     await ctx.close();
   }
 }
@@ -433,6 +599,7 @@ async function desktop(base, open, h) {
   await h.signIn(page);
   await makeOffer(page);
   await page.getByTestId("install-now").waitFor({ timeout: 10000 });
+  await page.waitForTimeout(900);
   await h.fits(page, "desktop");
   await shot("01-invite-desktop");
   await csp();

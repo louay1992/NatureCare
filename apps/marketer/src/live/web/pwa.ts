@@ -3,7 +3,8 @@
 // the build stamp. Every export is inert on the phones and in the raw web export (no marketer web build).
 import { Platform } from "react-native";
 import Constants from "expo-constants";
-import { INVITE_KEY, readInvite, type InviteRecord } from "./install";
+import { INVITE_KEY, offeredAgain, readInvite, type InviteRecord } from "./install";
+import { activateUpdate, updateAddress } from "./update";
 
 /** The production marketer web build (scripts/build-marketer-web.cjs), in a browser. */
 export const pwaEnabled = Platform.OS === "web" && typeof window !== "undefined" && Constants.expoConfig?.extra?.marketerWeb === true;
@@ -20,7 +21,15 @@ function boot(): BootState | null {
   if (!win.__naturecareInstall) {
     const state: BootState = { prompt: null, installed: false, registration: null, listeners: [] };
     win.__naturecareInstall = state;
-    window.addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); state.prompt = event as InstallOffer; state.listeners.forEach((l) => l()); });
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      state.prompt = event as InstallOffer;
+      // Chromium offers only while the app is not installed (as /marketer/boot.js does).
+      state.installed = false;
+      const record = readInviteRecord();
+      if (record?.installed) writeInviteRecord(offeredAgain(record));
+      state.listeners.forEach((l) => l());
+    });
     window.addEventListener("appinstalled", () => { state.prompt = null; state.installed = true; state.listeners.forEach((l) => l()); });
   }
   return win.__naturecareInstall;
@@ -56,8 +65,10 @@ export async function promptInstall(): Promise<"accepted" | "dismissed" | "unava
   const state = boot();
   const offer = state?.prompt;
   if (!state || !offer) return "unavailable";
-  // An offer opens once: a second tap waits for the browser to make a new one.
+  // An offer opens once: whoever shows «تثبيت» hears it is spent (the sheet then guides by the browser's menu until the
+  // browser makes a new offer).
   state.prompt = null;
+  state.listeners.forEach((l) => l());
   try {
     const direct = await offer.prompt();
     const choice = direct && "outcome" in direct ? direct : await offer.userChoice;
@@ -176,18 +187,13 @@ export function onWorkerUpdate(listener: () => void) {
   };
 }
 
-/** «تحديث الآن»: the waiting worker takes over (it keeps the new files), then the page reloads on the new build. */
+/** «تحديث الآن»: waits for the new worker to finish keeping the new build (it is often still installing when the update
+ *  is offered), lets it take over, then reloads with the update mark, which the worker answers from the network (never
+ *  with the kept page of the build she is leaving). Without a worker the page reloads the same way. */
 export async function applyUpdate() {
   if (Platform.OS !== "web") return;
   const registration = boot()?.registration ?? null;
-  await registration?.update().catch(() => undefined);
-  const waiting = registration?.waiting;
-  if (waiting && navigator.serviceWorker) {
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 2500);
-      navigator.serviceWorker.addEventListener("controllerchange", () => { clearTimeout(timer); resolve(); }, { once: true });
-      waiting.postMessage({ type: "naturecare:activate-update" });
-    });
-  }
-  window.location.reload();
+  if (registration && !registration.installing && !registration.waiting) await registration.update().catch(() => undefined);
+  await activateUpdate(registration, navigator.serviceWorker ?? null);
+  window.location.replace(updateAddress(window.location, Date.now()));
 }

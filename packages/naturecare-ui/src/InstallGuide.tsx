@@ -31,17 +31,20 @@ export function InstallHero({ icon, name, testID }: { icon: ImageSourcePropType;
     run.start();
     return () => { run.stop(); land.setValue(1); glow.setValue(0); slots.forEach((s) => s.setValue(1)); };
   }, [reduced, slots, land, glow]);
-  const tile = 54;
+  // Four tiles a row, never wider than the hero: 54 px where there is room, smaller on the narrowest screens and at the
+  // largest text (a 412 px phone at 150 % lays out 275 CSS px).
+  const [tile, setTile] = useState(54);
+  const measure = (width: number) => setTile(Math.max(36, Math.min(54, Math.floor((width - 32 - 3 * 10) / 4))));
   const cell = { width: tile, alignItems: "center" as const, gap: 6 };
   const placeholder = (i: number) => (
     <Animated.View key={i} style={[cell, { opacity: slots[i].interpolate({ inputRange: [0, 1], outputRange: [0, 1] }),
       transform: [{ scale: slots[i].interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }]}>
-      <View style={{ width: tile, height: tile, borderRadius: 14, backgroundColor: theme.line }} />
-      <View style={{ width: 30, height: 6, borderRadius: 3, backgroundColor: theme.line }} />
+      <View style={{ width: tile, height: tile, borderRadius: Math.round(tile * 0.26), backgroundColor: theme.line }} />
+      <View style={{ width: Math.round(tile * 0.56), height: 6, borderRadius: 3, backgroundColor: theme.line }} />
     </Animated.View>
   );
   return (
-    <View testID={testID} accessible accessibilityLabel={`أيقونة ${name} على الشاشة الرئيسية`}
+    <View testID={testID} accessible accessibilityLabel={`أيقونة ${name} على الشاشة الرئيسية`} onLayout={(e) => measure(e.nativeEvent.layout.width)}
       style={{ alignSelf: "center", width: "100%", maxWidth: 340, paddingVertical: 18, paddingHorizontal: 16, borderRadius: theme.radius.lg,
         backgroundColor: theme.surfaceAlt, borderWidth: 1, borderColor: theme.line, overflow: "hidden" }}>
       <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", marginBottom: 14 }}>
@@ -52,7 +55,7 @@ export function InstallHero({ icon, name, testID }: { icon: ImageSourcePropType;
             transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.2] }) }] }} />
           <Animated.View style={{ opacity: land.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 1] }),
             transform: [{ translateY: land.interpolate({ inputRange: [0, 1], outputRange: [-46, 0] }) }, { scale: land.interpolate({ inputRange: [0, 1], outputRange: [1.18, 1] }) }] }}>
-            <Image source={icon} accessibilityIgnoresInvertColors style={{ width: tile, height: tile, borderRadius: 14 }} />
+            <Image source={icon} accessibilityIgnoresInvertColors style={{ width: tile, height: tile, borderRadius: Math.round(tile * 0.26) }} />
           </Animated.View>
           {/* Wider than its tile, as on a real home screen (a one-line Text is never wider than its parent on the web). */}
           <View style={{ width: tile + 32, marginHorizontal: -16 }}>
@@ -67,11 +70,84 @@ export function InstallHero({ icon, name, testID }: { icon: ImageSourcePropType;
   );
 }
 
+/**
+ * The guides' header (iPhone and iPad, the browser menu, in-app browsers): the steps are what she must see first, so the
+ * app's icon lands in a compact row beside its name and one line, then a gold glow once. Rests in place with reduced motion.
+ */
+export function InstallBanner({ icon, name, subtitle, testID }: { icon: ImageSourcePropType; name: string; subtitle: string; testID?: string }) {
+  const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const land = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  const glow = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) { land.setValue(1); glow.setValue(0); return; }
+    const run = Animated.sequence([
+      Animated.delay(installGuideTiming.landDelay / 2),
+      Animated.timing(land, { toValue: 1, duration: installGuideTiming.land, easing: ease.pop, useNativeDriver: native }),
+      Animated.timing(glow, { toValue: 1, duration: installGuideTiming.glow, easing: ease.out, useNativeDriver: native }),
+    ]);
+    run.start();
+    return () => { run.stop(); land.setValue(1); glow.setValue(0); };
+  }, [reduced, land, glow]);
+  const tile = 48;
+  const scale = theme.textScale ?? 1;
+  return (
+    <View testID={testID} style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 12,
+      borderRadius: theme.radius.lg, backgroundColor: theme.surfaceAlt, borderWidth: 1, borderColor: theme.line }}>
+      <View accessible accessibilityLabel={`أيقونة ${name}`} style={{ width: tile, height: tile, alignItems: "center", justifyContent: "center" }}>
+        <Animated.View pointerEvents="none" style={{ position: "absolute", width: tile + 14, height: tile + 14, borderRadius: 19,
+          borderWidth: 2, borderColor: theme.gold, opacity: glow.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0, 0.9, 0] }),
+          transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.18] }) }] }} />
+        <Animated.View style={{ opacity: land.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 1] }),
+          transform: [{ translateY: land.interpolate({ inputRange: [0, 1], outputRange: [-20, 0] }) }, { scale: land.interpolate({ inputRange: [0, 1], outputRange: [1.16, 1] }) }] }}>
+          <Image source={icon} accessibilityIgnoresInvertColors style={{ width: tile, height: tile, borderRadius: 13 }} />
+        </Animated.View>
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
+          fontSize: Math.round(16 * scale), lineHeight: Math.round(24 * scale), textAlign: "right", writingDirection: "ltr" }}>{name}</Text>
+        <Text maxFontSizeMultiplier={1.4} style={{ color: theme.inkSoft, fontFamily: theme.font.regular, fontSize: Math.round(13 * scale),
+          lineHeight: Math.round(20 * scale), textAlign: "right", writingDirection: "rtl" }}>{subtitle}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** The three benefits as short chips under a guide's steps, rising in one after the other. */
+export function InstallChips({ chips, testID }: { chips: { icon: ReactNode; label: string }[]; testID?: string }) {
+  const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const enter = useMemo(() => chips.map(() => new Animated.Value(reduced ? 1 : 0)), [chips.length, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (reduced) { enter.forEach((v) => v.setValue(1)); return; }
+    const run = Animated.sequence([
+      Animated.delay(installGuideTiming.landDelay * 2),
+      Animated.stagger(installGuideTiming.benefit, enter.map((v) => Animated.timing(v, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }))),
+    ]);
+    run.start();
+    return () => { run.stop(); enter.forEach((v) => v.setValue(1)); };
+  }, [reduced, enter]);
+  const scale = theme.textScale ?? 1;
+  return (
+    <View testID={testID} accessibilityRole="list" style={{ flexDirection: "row-reverse", flexWrap: "wrap", justifyContent: "center", gap: 6 }}>
+      {chips.map((chip, i) => (
+        <Animated.View key={chip.label} accessibilityRole={"listitem" as never} style={{ flexDirection: "row-reverse", alignItems: "center", gap: 5,
+          paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: theme.brandSoft, opacity: enter[i],
+          transform: [{ translateY: enter[i].interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
+          <View accessible={false} importantForAccessibility="no-hide-descendants">{chip.icon}</View>
+          <Text maxFontSizeMultiplier={1.4} style={{ color: theme.brand, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
+            fontSize: Math.round(12 * scale), lineHeight: Math.round(18 * scale), writingDirection: "rtl" }}>{chip.label}</Text>
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
 /** Each benefit on its own row (an icon tile, a title and one line), rising in one after the other. */
 export function InstallBenefits({ items }: { items: { icon: ReactNode; title: string; body: string }[] }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
-  const enter = useMemo(() => items.map(() => new Animated.Value(reduced ? 1 : 0)), [items, reduced]);
+  const enter = useMemo(() => items.map(() => new Animated.Value(reduced ? 1 : 0)), [items.length, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (reduced) return;
     const run = Animated.stagger(installGuideTiming.benefit, enter.map((v) =>

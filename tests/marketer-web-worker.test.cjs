@@ -6,10 +6,11 @@ const vm = require('node:vm');
 // fake browser: caches, the network and the worker's events. Opening offline, a slow network, hashed files kept once,
 // the server's answers never kept, and an update that waits for her word.
 const ORIGIN = 'https://web.nature-care.net';
-const PRECACHE = ['/marketer/index.html', '/marketer/offline.html', '/marketer/_expo/static/js/web/index-abc.js', '/marketer/icons/icon-192.png'];
+const PRECACHE = ['/marketer/index.html', '/marketer/offline.html', '/marketer/boot.0123456789ab.js', '/marketer/_expo/static/js/web/index-abc.js', '/marketer/assets/assets/fonts/Arabic-Regular.abc.ttf', '/marketer/icons/icon-192.png'];
 
 function worker({ network } = {}) {
   const { workerSource } = require('../scripts/build-marketer-web.cjs');
+  const addAllModes = [];
   const stores = new Map();
   const open = (name) => {
     if (!stores.has(name)) stores.set(name, new Map());
@@ -21,7 +22,12 @@ function worker({ network } = {}) {
       async put(request, response) { store.set(key(request), response); },
       async addAll(requests) {
         for (const request of requests) {
-          assert.equal(request.cache, 'reload', 'precached past the HTTP cache');
+          // Hashed files never change under their name: the page has just downloaded them, so the worker reads them
+          // from the HTTP cache instead of downloading the bundle a second time. The page and the offline page change
+          // under the same name, so they skip it.
+          const hashed = /\/_expo\/static\/|\/assets\/|\/boot\.[0-9a-f]+\.js$/.test(key(request));
+          assert.equal(request.cache, hashed ? 'default' : 'reload', `${key(request)}: ${hashed ? 'from the HTTP cache' : 'past the HTTP cache'}`);
+          addAllModes.push([key(request), request.cache]);
           store.set(key(request), await fetcher(request));
         }
       },
@@ -56,7 +62,7 @@ function worker({ network } = {}) {
     await Promise.all(waits);
     return { response, responded: !!responded };
   };
-  return { dispatch, stores, fetched, self, cache: () => stores.get('naturecare-marketer-v2') };
+  return { dispatch, stores, fetched, self, addAllModes, cache: () => stores.get('naturecare-marketer-v2') };
 }
 
 test('install keeps the page, the offline page, the bundle and the icons; activate drops older versions only', async () => {
@@ -65,6 +71,8 @@ test('install keeps the page, the offline page, the bundle and the icons; activa
   w.stores.set('someone-else', new Map());
   await w.dispatch('install');
   assert.deepEqual([...w.cache().keys()].sort(), [...PRECACHE].sort());
+  assert.deepEqual(w.addAllModes.filter(([, mode]) => mode === 'reload').map(([url]) => url).sort(),
+    ['/marketer/icons/icon-192.png', '/marketer/index.html', '/marketer/offline.html'], 'only the files that change under their name skip the HTTP cache');
   await w.dispatch('activate');
   assert.deepEqual([...w.stores.keys()].sort(), ['naturecare-marketer-v2', 'someone-else']);
   assert.equal(w.self.claimed, true);
@@ -127,4 +135,30 @@ test('a new version waits until the page asks it to take over', async () => {
   assert.equal(w.self.skipped, undefined);
   await w.dispatch('message', { data: { type: 'naturecare:activate-update' } });
   assert.equal(w.self.skipped, true);
+});
+
+test('the reload of «تحديث الآن» waits for the network: the kept page would be the build she is leaving', async () => {
+  let release;
+  const w = worker({ network: (url) => (new URL(url).pathname.startsWith('/marketer/')
+    ? Promise.resolve(new Response('kept ' + new URL(url).pathname, { headers: { 'content-type': 'text/html' } }))
+    : new Promise((resolve) => { release = () => resolve(new Response('new build', { headers: { 'content-type': 'text/html' } })); })) });
+  await w.dispatch('install');
+  const r = new Request(ORIGIN + '/?nc-update=1'); Object.defineProperty(r, 'mode', { value: 'navigate' });
+  const pending = w.dispatch('fetch', { request: r });
+  // Far past the worker's wait for a navigation (35 ms here, 3.5 s in the browser).
+  setTimeout(() => release && release(), 200);
+  assert.equal(await (await pending).response.text(), 'new build');
+  assert.equal(await (await w.cache().get('/marketer/index.html')).clone().text(), 'new build', 'the copy follows the new build');
+});
+
+test('the update reload still opens offline: the kept page when the network fails', async () => {
+  let online = true;
+  const w = worker({ network: async (url) => {
+    if (!online) throw new TypeError('Failed to fetch');
+    return new Response('page ' + new URL(url).pathname, { headers: { 'content-type': 'text/html' } });
+  } });
+  await w.dispatch('install');
+  online = false;
+  const r = new Request(ORIGIN + '/?nc-update=1'); Object.defineProperty(r, 'mode', { value: 'navigate' });
+  assert.equal(await (await w.dispatch('fetch', { request: r })).response.text(), 'page /marketer/index.html');
 });

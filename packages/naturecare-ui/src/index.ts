@@ -117,5 +117,5 @@ export { dragSurface, swipeSurface, containScroll, snapRail, snapItem, inputFont
 export { RefreshControl } from "./RefreshControl";
 export { PULL_MIN_SPIN } from "./pull";
 // The «add to the home screen» invitation of the marketer web (7 December 2026).
-export { InstallHero, InstallBenefits, InstallSteps, PointerArrow, ShareGlyph, AddToHomeGlyph, MoreGlyph, MenuGlyph, WordGlyph, installGuideTiming } from "./InstallGuide";
+export { InstallHero, InstallBanner, InstallChips, InstallBenefits, InstallSteps, PointerArrow, ShareGlyph, AddToHomeGlyph, MoreGlyph, MenuGlyph, WordGlyph, installGuideTiming } from "./InstallGuide";
 export type { InstallStep } from "./InstallGuide";

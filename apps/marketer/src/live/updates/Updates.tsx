@@ -92,9 +92,10 @@ function WebUpdateSheet({ phase, applying, onUpdate, onCheck, onClose }: { phase
           <ArrowUpCircle size={30} color={ready ? color.onBrand : color.brand} />
         </View>
         <View style={styles.flex}>
-          <Txt kind="heading">{ready ? "التحديث جاهز" : phase === "checking" ? "جارٍ التحقق من التحديث…" : phase === "error" ? "تعذّر التحقق الآن" : "التطبيق محدّث"}</Txt>
+          <Txt kind="heading">{ready && applying ? "جارٍ تجهيز النسخة الجديدة…" : ready ? "التحديث جاهز" : phase === "checking" ? "جارٍ التحقق من التحديث…" : phase === "error" ? "تعذّر التحقق الآن" : "التطبيق محدّث"}</Txt>
           <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">
-            {ready ? "فيه آخر التحسينات والإصلاحات. يُعاد فتح التطبيق على النسخة الجديدة خلال ثوانٍ، ويبقى دخولك وما حفظتِه كما هو."
+            {ready && applying ? "نحفظ النسخة الجديدة على جهازك ليعمل التطبيق حتى مع اتصال ضعيف، ثم يُعاد فتحه عليها تلقائيًا. يبقى دخولك وما حفظتِه كما هو."
+              : ready ? "فيه آخر التحسينات والإصلاحات. يُعاد فتح التطبيق على النسخة الجديدة خلال ثوانٍ، ويبقى دخولك وما حفظتِه كما هو."
               : phase === "error" ? "تحقّقي من الاتصال، ثم حاولي مجددًا."
                 : "تعملين على آخر نسخة من NatureCare. نتحقق من التحديثات تلقائيًا عند فتح التطبيق."}
           </Txt>

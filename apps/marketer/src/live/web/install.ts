@@ -84,3 +84,8 @@ export function inviteDue(record: InviteRecord, now: number) {
 export function invited(record: InviteRecord, now: number): InviteRecord {
   return { ...record, shown: record.shown + 1, at: now };
 }
+
+/** Chromium offered to install again, which it does only while the app is not installed: an old install note goes. */
+export function offeredAgain(record: InviteRecord): InviteRecord {
+  return record.installed ? { ...record, installed: false } : record;
+}
