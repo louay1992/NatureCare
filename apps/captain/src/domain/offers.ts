@@ -94,7 +94,7 @@ export function editMin(item: Pick<Item, "offer" | "qty">) {
 /** A line's amount where its price goes: «مجاناً» for a free piece. */
 export const lineAmount = (item: Pick<Item, "offer">, amount: string) => (isFreeItem(item) ? "مجاناً" : amount);
 
-/** The product's free offer in the private sale, when the catalogue sends it (captain_catalog does not yet). */
+/** The product's free offer in the private sale (captain_catalog sends it since 20261207070000). */
 export const saleFree = (p: Pick<CatalogProduct, "free_offer">, now = Date.now()): FreeOffer | undefined => liveFreeOffer(p.free_offer, now);
 
 /** A private sale line with its free offer: the free pieces it brings, the hint below the condition, the limit, the

@@ -285,8 +285,8 @@ export interface CatalogProduct {
   /** A sachet (20261207040000): what its free boxes would open is counted in `available`. */
   available: number;
   pack?: { box_id: string; size: number } | null;
-  /** A free-piece offer (20261207050000): «1+1», «2+1» or «هدية». captain_catalog does not send it yet; the private sale
-   *  reads it when it comes (domain/offers.ts, saleFree), and the server adds the free pieces on submit either way. */
+  /** A free-piece offer (20261207050000): «1+1», «2+1» or «هدية». captain_catalog sends it since 20261207070000; the
+   *  private sale reads it (domain/offers.ts, saleFree), and the server adds the free pieces on submit either way. */
   free_offer?: FreeOffer | null;
   /** A marketer's product: on an offer, price is discounted, regular_price the price without it, max_profit the lower
    *  cap, and saved_profit null when her saved profit is above that cap. */
