@@ -162,6 +162,14 @@ jobs:
               # NatureCare Plus (entries, three tabs, rewards sections, sheets and back, intro pages, celebration once, remembered place, hidden amounts, failure)
               REVIEW_PLUS=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-plus
               REVIEW_PLUS=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-plus-night
+          - group: notifications
+            title: 'Notification centre: pinned filters, the ad offer of its campaign, back to the row, read-all, empty states'
+            runs: |
+              # The notification centre after the owner's video audit (6 December 2026) at 360, night with reduced motion, 320 with larger text, and a tablet
+              REVIEW_NOTIFICATIONS=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=800 node tests/e2e/web-journey.cjs dist out/shots/notifications
+              REVIEW_NOTIFICATIONS=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=800 node tests/e2e/web-journey.cjs dist out/shots/notifications-night
+              REVIEW_NOTIFICATIONS=1 DESIGN_TEXT_SIZE=larger VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/notifications-320
+              REVIEW_NOTIFICATIONS=1 VIEWPORT_WIDTH=768 VIEWPORT_HEIGHT=1024 node tests/e2e/web-journey.cjs dist out/shots/notifications-tablet
           - group: rewards-views
             title: 'Rewards store and investment as cards and as a list'
             runs: |

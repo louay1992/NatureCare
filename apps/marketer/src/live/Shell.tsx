@@ -20,7 +20,7 @@ import { useShippingOrders } from "./storefront/ShippingParts";
 import { TaskAction } from "./storefront/TaskAction";
 import { accountAttention } from "./storefront/homeAttention";
 import { NotificationCenter } from "./storefront/NotificationCenter";
-import type { NoticeViewMemory } from "./storefront/noticePresentation";
+import type { NoticeTarget, NoticeViewMemory } from "./storefront/noticePresentation";
 import { NotificationBell, type NoticeOrigin } from "./storefront/NotificationBell";
 import { Banner, Button, Txt } from "../design/kit";
 import { font, radius, shadow, space } from "../design/tokens";
@@ -54,7 +54,8 @@ import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
 import { WalletScreen } from "./screens/Wallet";
 import { InvestRoot } from "./invest/InvestRoot";
-import { AdsRoot } from "./ads/AdsRoot";
+import { AdsRoot, type AdsEntry } from "./ads/AdsRoot";
+import { useAdsAvailability } from "./ads/Presentation";
 import { adsMetaHandoff } from "./ads/metaHandoff";
 import type { InvestRoute } from "./invest/routes";
 import { primeInvest } from "./invest/session";
@@ -94,7 +95,7 @@ type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | 
   { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus; via?: "portal" }
   // The investment section: its own header and stack of screens, started at the screen she opened. `from` names where
   // «back to …» leads when it was opened from the financial wallet (a transfer receipt).
-  | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "ads" };
+  | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "ads"; entry?: AdsEntry };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void };
 
@@ -168,7 +169,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [pricingRequests, setPricingRequests] = useState<PricingRequest[]>([]);
   const [pricing, setPricing] = useState<PricingRequest>();
   const [noticeOrigin, setNoticeOrigin] = useState<NoticeOrigin>();
-  const [noticeMemory, setNoticeMemory] = useState<NoticeViewMemory>({ filter: "all", offset: 0 });
+  // Kept in a ref: the inbox writes where she is reading as she scrolls, and nothing else redraws for it.
+  const noticeMemory = useRef<NoticeViewMemory>({ filter: "all" });
   const [activity, setActivity] = useState<Activity>();
   const [activityLoading, setActivityLoading] = useState(true);
   const [activityError, setActivityError] = useState("");
@@ -419,7 +421,24 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return () => listener.remove();
   }, [owner, protection.locks.wallet]);
 
-  async function openNotice(notice: Notice) {
+  // An ad notice opens «إعلاناتي» over the inbox: the campaign and offer it announced, her pages, or her list. Behind the
+  // wallet lock like every way into it; cancelled, the notice stays as it was.
+  async function openAdsNotice(entry: AdsEntry) {
+    if (openingAds.current) return false;
+    openingAds.current = true;
+    try {
+      if (protection.locks.wallet && !await confirmOnDevice("فتح التمويل الإعلاني")) return false;
+      if (!mounted.current || (protection.locks.wallet && AppState.currentState === "background")) return false;
+      push({ k: "ads", entry });
+      return true;
+    } finally { openingAds.current = false; }
+  }
+  async function openNotice(notice: Notice, target?: NoticeTarget) {
+    if (target?.kind === "ads_campaign" || target?.kind === "ads" || target?.kind === "ads_pages") {
+      const entry: AdsEntry = target.kind === "ads_campaign" ? { campaign: target.campaign, quote: target.quote, version: target.version, at: Date.now() }
+        : { tab: target.kind === "ads_pages" ? "pages" : "campaigns", at: Date.now() };
+      if (!await openAdsNotice(entry)) return false;
+    }
     if (notice.pickup_id && !await openWallet("pickups", notice.pickup_id)) return false;
     if (notice.order_id) push({ k: "order", id: notice.order_id });
     else if (notice.kind === "points") {
@@ -708,6 +727,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const homeVisit = useVisit("home", !top && tab === "home");
   const cartVisit = useVisit("cart", top?.k === "cart");
   const unreadCount = activity?.unread ?? 0;
+  const adsOpen = useAdsAvailability(owner, notificationVisible, updatedAt) === true;
   // The header's three icons enter as one wave: what carries news first (unread, a filled bag), the gear last.
   const headerOrder = [unreadCount > 0 && "bell", cartCount > 0 && "bag", "gear", unreadCount === 0 && "bell", cartCount === 0 && "bag"].filter(Boolean);
   const headerDelay = (name: string) => staggerDelay(headerOrder.indexOf(name));
@@ -876,7 +896,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {/* The settings entry includes the separate home-card customisation screen. */}
         {!top && tab === "home" && <IconButton icon={Settings} label="الإعدادات" onPress={() => go("account")}
           brand={{ name: "settings", size: 22, color: color.brand, visit: homeKey, delay: headerDelay("gear"), saves: true, recall: true }} />}
-        {!top && tab === "home" && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0} visit={homeKey} delay={headerDelay("bell")}
+        {!top && tab === "home" && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0} visit={homeKey} delay={headerDelay("bell")} expanded={notificationVisible}
           open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />}
         {top?.k === "cart" && <View testID="cart-state" accessible accessibilityRole="text" accessibilityLiveRegion="polite"
           accessibilityLabel={`السلة، ${cartCount} قطعة`} style={[styles.cartState, { backgroundColor: color.brandSoft }]}>
@@ -977,7 +997,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               layout={prefsRead === prefKey ? prefs.storefront.investLayout : null}
               onLayout={(investLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, investLayout } })} />}
 
-            {top.k === "ads" && <AdsRoot owner={owner} catalog={catalog} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout}
+            {top.k === "ads" && <AdsRoot owner={owner} catalog={catalog} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout} entry={top.entry}
               preserveMetaOnBackground={protection.locks.app || protection.locks.wallet}
               registerBack={registerAdsBack} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "wallet" && <WalletScreen composing={setWalletComposing} registerBack={registerWalletBack} pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}
@@ -1031,9 +1051,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
-      {notificationVisible && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop}>
-        <ActivityScreen memory={noticeMemory} onMemoryChange={setNoticeMemory} activity={activity} loading={activityLoading} loadError={activityError} reload={refreshActivity} open={openNotice}
-          markAll={async () => { await readNotice(null); await refreshActivity(); }} />
+      {notificationVisible && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
+        <ActivityScreen memory={noticeMemory.current} onMemoryChange={(value) => { noticeMemory.current = value; }} activity={activity} loading={activityLoading}
+          loadError={activityError} reload={refreshActivity} open={openNotice} hideAmounts={prefs.hideAmounts} ads={adsOpen}
+          markAll={async (until) => { await readNotice(null, until); await refreshActivity(); }} />
       </NotificationCenter>}
       <CartFlightLayer />
       {plusFlight && <PortalFlight key={plusFlight.id} ref={plusFlightRef} plan={plusFlight} onCovered={plusCovered} onLanded={plusLanded} />}

@@ -10,8 +10,10 @@ import { space } from "./tokens";
 import { motionDuration } from "./motion";
 
 const Outline = Animated.createAnimatedComponent(Rect);
-export function BrandLoading({ label = "جارٍ فتح NatureCare…", compact = false, size = 58, onHero = false }: {
+export function BrandLoading({ label = "جارٍ فتح NatureCare…", compact = false, size = 58, onHero = false, quiet = false }: {
   label?: string; compact?: boolean; size?: number; onHero?: boolean;
+  /** Compact only: the traced mark alone, for a crowded row; the label is still spoken. */
+  quiet?: boolean;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -50,7 +52,7 @@ export function BrandLoading({ label = "جارٍ فتح NatureCare…", compact 
           strokeWidth={2} strokeDasharray={`${perimeter * 0.17} ${perimeter * 0.83}`} animatedProps={traced} />
       </Svg>
     </View>
-    <Txt kind={compact ? "caption" : "body"} tone={onHero ? "onHero" : "soft"} style={compact && styles.label}>{label}</Txt>
+    {!(compact && quiet) && <Txt kind={compact ? "caption" : "body"} tone={onHero ? "onHero" : "soft"} style={compact && styles.label}>{label}</Txt>}
   </View>;
 }
 const useStyles = themedStyles((color) => StyleSheet.create({
