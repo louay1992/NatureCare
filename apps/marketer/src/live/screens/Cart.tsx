@@ -15,6 +15,8 @@ import { MotionIcon } from "../../design/MotionIcon";
 import { BagGlyph, bagHints, useIconStyle, type OrderSend } from "../../design/icons";
 import type { BagShape } from "../../design/icons/bag";
 import { Sheet } from "../storefront/controls";
+import { useKeyboardReveal } from "../storefront/useKeyboardReveal";
+import { KeyboardFocus } from "../../design/KeyboardFocus";
 import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { checkoutCustomer, localPhone, type Catalog, type Item, type Order, type Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
@@ -28,7 +30,7 @@ import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
 import { DiscountTag, FreeLineTag, FreeOfferTag, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerSavings, offerTagColors,
-  readBasketTiers, readFreeLineOffer, readLineOffer, soldLines, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
+  readBasketTiers, readFreeLineOffer, readLineOffer, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
 import { liveOffer, offerQty } from "../storefront/offers";
 import { cartSavings, keepOfferChoice, linePreview, productFree, removeOffer, restoreOffer } from "../storefront/freeOffers";
 import { CartBasketTiers, FreeOfferBlock, QuoteBasket, QuoteFreeLines } from "../storefront/FreeOfferParts";
@@ -342,6 +344,11 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const c = sales.customer;
   const insets = useSafeAreaInsets();
   const kitHaptic = useKitHaptics();
+  // ---- Keyboard ------------------------------------------------------------------------------------------------
+  // The customer and place steps type into fields with «التالي» right under them. The page makes its own room for the
+  // keyboard (edge-to-edge Android and iOS keep its full height: useKeyboardReveal) and keeps the field and that button
+  // above it. Called before the early returns below, which have no fields and do not use it.
+  const { frame: keyboardFrame, scroll: keyboardList, action: keyboardAction, inset: keyboardInset, reveal, onScroll: keyboardScrolled } = useKeyboardReveal(useReduceMotion());
   // Offered in the place picker, never chosen for her (owner, 3 December 2026): this customer's area, then her recent ones
   // (four, so the row stays full when the customer's area is also a recent one; the picker shows four at most).
   const placeIdeas = useMemo<PlaceSuggestion[]>(() => {
@@ -516,7 +523,15 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     </ScrollView>;
   }
   return (
-    <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
+    // The foot is padded by the part of the page the keyboard covers, so the list ends on the keyboard and everything in
+    // it, «التالي» included, can be scrolled above it. The padding sits inside this frame, whose outer box (what the
+    // keyboard is measured against) never changes.
+    <View ref={keyboardFrame} collapsable={false} style={{ flex: 1, paddingBottom: keyboardInset }}>
+    <ScrollView ref={keyboardList} contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled"
+      scrollEventThrottle={32} onScroll={keyboardScrolled}>
+      {/* The kit Fields ask to be revealed on focus and when an error arrives: this page answers with the field and the
+          step's primary action (wrapped below in keyboardAction) kept above the keyboard. */}
+      <KeyboardFocus.Provider value={reveal}>
       <StepTrack steps={steps} current={stepIndex} onStep={sales.pending ? undefined : (index) => {
         if (index >= stepIndex) return;
         setFieldError(""); if (stage === "review") sales.setQuote(null); setStage(stages[index]);
@@ -553,7 +568,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           {selectedCustomer && <Txt kind="small" tone="brand">رقم الزبون المختار {isolateLtr(formatPhone(c.phone))}</Txt>}
           <Field error={fieldError && c.name.trim().length < 2 ? "اكتبي اسم الزبون" : undefined} label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
           <Field error={fieldError && localPhone(c.phone).length !== 10 ? "راجعي رقم الموبايل" : undefined} label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
-          <Button title="التالي" disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
+          <View ref={keyboardAction} collapsable={false}>
+            <Button title="التالي" disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
+          </View>
         </Card>
       )}
       {stage === "place" && (
@@ -569,7 +586,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           <Field label={shipping ? "ملاحظة للطلب (اختياري)" : "ملاحظة للكابتن (اختياري)"} multiline maxLength={1000} value={c.note} onChangeText={(v) => set("note", v)} />
           {estimate && <OffersCard offers={context?.offers} items={estimate.items} applied={estimate.applied} hidden={hideAmounts} />}
           {estimate?.short && <Banner tone="danger" message={balanceShort} />}
-          <Button title={choices ? "التالي: طريقة الدفع" : shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} disabled={!!estimate?.short || (options === undefined || optionsFor !== (sales.area || "")) && !wallet} onPress={next} />
+          <View ref={keyboardAction} collapsable={false}>
+            <Button title={choices ? "التالي: طريقة الدفع" : shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} disabled={!!estimate?.short || (options === undefined || optionsFor !== (sales.area || "")) && !wallet} onPress={next} />
+          </View>
           <Button variant="ghost" title="رجوع" onPress={() => setStage("customer")} />
         </Card>
       )}
@@ -666,6 +685,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           {!sales.pending && <Button variant="ghost" title="تعديل البيانات" onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
         </Card>
       )}
+      </KeyboardFocus.Provider>
     </ScrollView>
+    </View>
   );
 }

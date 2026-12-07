@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keyboardOverlap, nextScroll, revealScrollBy } from "../src/live/storefront/keyboardRoom.ts";
+import { keyboardOverlap, nextScroll, revealScrollBy, revealWithActionBy } from "../src/live/storefront/keyboardRoom.ts";
 
 // The product page's room for the keyboard (edge-to-edge Android and iOS keep the window's full height): how far the
 // keyboard reaches into the page, and how far the list scrolls so the field being typed in stays in view above it.
@@ -59,4 +59,41 @@ test("the navigation bar's inset is not counted twice: the page already ends abo
   // reaches 300 into the page, not the 348 measured from the screen's foot.
   assert.equal(keyboardOverlap(0, 780, 480), 300);
   assert.notEqual(keyboardOverlap(0, 780, 480), 828 - 480);
+});
+
+// Checkout: the field being typed in and, under it, the step's primary action («التالي»), so she can move on without
+// first closing the keyboard. All in window dp; the visible list is 80..400 (320 high) once the keyboard's room is made.
+
+test("checkout: the field and «التالي» both fit, so the list scrolls just enough to show the button and its margin", () => {
+  // Field 300..380, button 400..456: 456 + 16 - 400.
+  assert.equal(revealWithActionBy({ viewTop: 80, viewHeight: 320, field: { top: 300, height: 80 }, action: { top: 400, height: 56 }, margin: 16 }), 72);
+});
+
+test("checkout: the field and «التالي» already in view do not move the list", () => {
+  assert.equal(revealWithActionBy({ viewTop: 80, viewHeight: 320, field: { top: 120, height: 80 }, action: { top: 220, height: 56 }, margin: 16 }), 0);
+});
+
+test("checkout: when both cannot fit (a tall address field, a small phone or a large font), the field wins alone", () => {
+  // Field 200..440, button 460..516: 516 - 200 + 32 > 320, so only the field is kept whole (its foot wins, as alone).
+  const both = { viewTop: 80, viewHeight: 320, field: { top: 200, height: 240 }, action: { top: 460, height: 56 }, margin: 16 };
+  assert.equal(revealWithActionBy(both), revealScrollBy({ viewTop: 80, viewHeight: 320, top: 200, height: 240, margin: 16 }));
+  assert.equal(revealWithActionBy(both), 56);
+});
+
+test("checkout: the exact fit (span plus both margins equals the list) still keeps the button", () => {
+  // Field 100..300, button 320..388: 388 - 100 + 32 = 320.
+  assert.equal(revealWithActionBy({ viewTop: 80, viewHeight: 320, field: { top: 100, height: 200 }, action: { top: 320, height: 68 }, margin: 16 }), 4);
+  // One point more and only the field counts (already in view: no scroll).
+  assert.equal(revealWithActionBy({ viewTop: 80, viewHeight: 320, field: { top: 100, height: 200 }, action: { top: 321, height: 68 }, margin: 16 }), 0);
+});
+
+test("checkout: a field scrolled above the list comes back down to its top plus the margin, the button notwithstanding", () => {
+  assert.equal(revealWithActionBy({ viewTop: 80, viewHeight: 320, field: { top: 40, height: 60 }, action: { top: 120, height: 56 }, margin: 16 }), -56);
+});
+
+test("checkout: without an action (or one above the field) the rule is the field's alone", () => {
+  const field = { top: 360, height: 80 };
+  const alone = revealScrollBy({ viewTop: 80, viewHeight: 320, top: 360, height: 80, margin: 16 });
+  assert.equal(revealWithActionBy({ viewTop: 80, viewHeight: 320, field, margin: 16 }), alone);
+  assert.equal(revealWithActionBy({ viewTop: 80, viewHeight: 320, field, action: { top: 100, height: 56 }, margin: 16 }), alone);
 });

@@ -1,4 +1,5 @@
-// A full-screen page's room for the keyboard, as pure rules (useKeyboardRoom and the product page hold the views).
+// A full-screen page's room for the keyboard, as pure rules (useKeyboardRoom, the product page and checkout's
+// useKeyboardReveal hold the views).
 //
 // With edge-to-edge (SDK 58) Android no longer resizes the window for the keyboard, whatever app.json's
 // softwareKeyboardLayoutMode says, and iOS never did: the page keeps its full height and the keyboard is drawn over its
@@ -26,4 +27,22 @@ export function revealScrollBy({ viewTop, viewHeight, top, height, margin }: {
 /** The list's next offset: whole points, never above its top (the native list clamps the other end itself). */
 export function nextScroll(offset: number, by: number): number {
   return Math.max(0, Math.round(offset + by));
+}
+
+/**
+ * Checkout's reveal: the field being typed in and, under it, the step's primary action («التالي», «مراجعة السعر…»), so
+ * she can move on with the keyboard still open instead of closing it to find the button (the list keeps taps while it is
+ * open). Both are kept in view when their span, with a margin at each end, fits the visible list; otherwise the field
+ * alone, by revealScrollBy's rule: a multiline address on a small phone or at a large font size matters more than the
+ * button, which is one short scroll away. An action above the field (none on checkout today) is ignored. Window dp,
+ * positive scrolls the content up.
+ */
+export function revealWithActionBy({ viewTop, viewHeight, field, action, margin }: {
+  viewTop: number; viewHeight: number; field: { top: number; height: number }; action?: { top: number; height: number }; margin: number;
+}): number {
+  const actionFoot = action ? action.top + action.height : Number.NaN;
+  if (action && action.top >= field.top && actionFoot - field.top + 2 * margin <= viewHeight) {
+    return revealScrollBy({ viewTop, viewHeight, top: field.top, height: actionFoot - field.top, margin });
+  }
+  return revealScrollBy({ viewTop, viewHeight, top: field.top, height: field.height, margin });
 }
