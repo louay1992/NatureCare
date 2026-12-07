@@ -56,7 +56,7 @@ test('the captain removes a basket gift, and may then take its counted lines bel
  const c=await shop('rgbasket');
  try{
   await c.saveOffer({title:'هدية 300',description:'هدية مع السلة',kind:'basket',min_total:300,gift_product_id:OIL,get_qty:1,starts_at:iso(-day),active:true});
-  const o=await c.place('Mira',id(711),[{product_id:ROSE,qty:3,profit:0}]);
+  const o=await c.place('Mira',id(711),[{product_id:ROSE,qty:3,profit:0},{basket_gift:OIL}]);
   const edit=(items,drop)=>c.call('cap1','select captain_edit_order($1,$2::jsonb,$3,$4)',[o,JSON.stringify(items),null,drop]);
   await assert.rejects(edit([{product_id:ROSE,qty:2}],false),/هدية السلة «هدية 300»/,'without removing the gift the counted lines keep the threshold');
   const r=await edit([{product_id:ROSE,qty:2}],true);
@@ -73,7 +73,7 @@ test('the administration removes a gift alone when it edits a marketer order, an
  try{
   await c.saveOffer({title:'هدية 300',description:'هدية مع السلة',kind:'basket',min_total:300,gift_product_id:OIL,get_qty:1,starts_at:iso(-day),active:true});
   const edit=(o,items)=>c.call('admin','select edit_order($1,null,$2::jsonb)',[o,JSON.stringify(items)]);
-  const basket=await c.place('Mira',id(721),[{product_id:ROSE,qty:3,profit:0}]);
+  const basket=await c.place('Mira',id(721),[{product_id:ROSE,qty:3,profit:0},{basket_gift:OIL}]);
   await edit(basket,[{product_id:ROSE,qty:3}]);
   assert.deepEqual((await c.lines(basket)).map(l=>[l.product_id,l.qty,l.unit_price,l.role,l.removed]),[[ROSE,3,110,'basket','true']],'the basket gift leaves alone');
   await c.saveOffer(bundle());
