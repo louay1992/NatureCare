@@ -569,14 +569,30 @@ async function loadTeamOptions(){
 }
 // The marketer invitation: the web app for iPhone, the Android APK and the ready WhatsApp message (marketer-app-links.js).
 let shownTeam=null;
-function showInvite(options){
+// Opened from a sheet (the team, an account, the temporary password) the invitation is one level deeper: back returns
+// to that sheet as it was, the temporary password still shown (it lives only in this page's memory, never stored).
+// After creating an account it replaces the finished form instead.
+function inviteHead(back){
+ return `<header class="sheet-head mk-invite-head">${back?`<button type="button" class="record-back icon-button" data-action="record-back" aria-label="رجوع">${icon('arrow-right')}</button>`:''}<div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">دعوة إلى تطبيق المسوّقات</h2><p>رابط للآيفون وأي متصفح، وتطبيق أندرويد، ورسالة جاهزة.</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+}
+function showInvite(options,{deeper=false}={}){
+ const nested=deeper&&sheet.open,content=inviteHead(nested)+inviteSheet(icon,{...options,share:phone()&&typeof navigator.share==='function'});
  editor=null;dirty=false;
- openSheet(sheetHead('دعوة إلى تطبيق المسوّقات','رابط للآيفون وأي متصفح، وتطبيق أندرويد، ورسالة جاهزة.')+inviteSheet(icon,{...options,share:phone()&&typeof navigator.share==='function'}));
+ if(!nested){openSheet(content);return;}
+ ++modalGeneration;
+ sheetStack.push({html:sheet.innerHTML,top:sheet.scrollTop,record:currentRecord});
+ sheet.innerHTML=content;sheet.scrollTop=0;nav.push({ncSheet:++sheetDepth});settle('forward');
+ sheet.querySelector('.mk-invite-head .record-back')?.focus({preventScroll:true});
 }
 function inviteToTeam(id){
  const t=shownTeam?.id===id?shownTeam:state.teams.result?.rows.find(r=>r.id===id);
  if(!t)return notify('افتح تفاصيل الفريق أولاً.');
- showInvite({kind:'team',team:t.name,code:t.code});
+ showInvite({kind:'team',team:t.name,code:t.code},{deeper:true});
+}
+// An existing sales account: the sign-in message (her own password, the way to recover it), with her approval state.
+function inviteUser(userId){
+ const p=findPerson(userId),d=state.users.details;
+ if(p)showInvite({kind:'signin',name:p.name,phone:p.phone||'',status:d?.user_id===userId?d.status||'':''},{deeper:true});
 }
 async function inviteAction(a,target){
  const box=sheet.querySelector('[data-mk-invite]'),text=box?.querySelector('[data-mk-message]')?.value||'',live=box?.querySelector('[data-mk-live]');
@@ -1813,7 +1829,7 @@ document.addEventListener('click',async e=>{
  if(a==='orders-import-run')await runImport();
  if(a==='oe-line-add'){dirty=true;$('oe-lines').insertAdjacentHTML('beforeend',orderEditLine(state.data,null));$('oe-lines').lastElementChild.querySelector('select')?.focus();}
  if(a==='oe-line-remove'){dirty=true;b.closest('.oe-line')?.remove();}
- if(a==='team-details')await showTeam(v);if(a==='team-invite')inviteToTeam(v);if(a==='mk-copy'||a==='mk-share')await inviteAction(a,e.target.closest('[data-action]'));if(a==='mk-invite-password'&&recovered?.id===v)showInvite({kind:'password',...recovered});if(a==='mk-invite-user'){const p=findPerson(v);if(p)showInvite({kind:'account',name:p.name,phone:p.phone||''});}if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details')await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
+ if(a==='team-details')await showTeam(v);if(a==='team-invite')inviteToTeam(v);if(a==='mk-copy'||a==='mk-share')await inviteAction(a,e.target.closest('[data-action]'));if(a==='mk-invite-password'&&recovered?.id===v)showInvite({kind:'password',...recovered},{deeper:true});if(a==='mk-invite-user')inviteUser(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details')await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.route==='pickups'?{status:'pending'}:x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
  if(a==='stage')navigate('orders',{status:v});

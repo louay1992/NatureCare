@@ -37,3 +37,17 @@ test('the invitation links, message and WhatsApp address are consistent and ship
     assert.match(fs.readFileSync(path.join(root, page), 'utf8'), /from '\.\/marketer-app-links\.js'/, page);
   }
 });
+
+test('the team invitation names the real controls of the marketer app, so the steps cannot drift from its screens', async () => {
+  const links = await import('../marketer-app-links.js');
+  const auth = fs.readFileSync(path.join(root, 'apps/marketer/src/live/AuthScreen.tsx'), 'utf8');
+  const register = fs.readFileSync(path.join(root, 'apps/marketer/src/live/RegisterScreen.tsx'), 'utf8');
+  assert.ok(links.APP_LABELS, 'APP_LABELS exported');
+  assert.ok(auth.includes(`title="${links.APP_LABELS.register}"`), links.APP_LABELS.register);
+  assert.ok(auth.includes(`title="${links.APP_LABELS.forgot}"`), links.APP_LABELS.forgot);
+  assert.ok(register.includes(`label="${links.APP_LABELS.teamCode}"`), links.APP_LABELS.teamCode);
+  const team = links.inviteMessage({ kind: 'team', team: 'الياسمين', code: 'JAS-42' });
+  assert.ok(team.includes(`«${links.APP_LABELS.register}»`));
+  assert.ok(team.includes(`«${links.APP_LABELS.teamCode}»: JAS-42`));
+  assert.doesNotMatch(team, /«انضمام»/);
+});

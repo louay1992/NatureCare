@@ -4,7 +4,7 @@ import {appWays,SALES_ROLES} from './marketer-app-links.js';
 
 const icon=name=>`<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#${E(name)}"></use></svg>`;
 // Sales accounts work in the marketer app; this page only points them there (and keeps the supervisor's team tools).
-const getApp=()=>`<section class="mk-get-app" aria-labelledby="get-app-title"><h2 id="get-app-title">عملكِ اليومي في تطبيق المسوّقات</h2><p>الطلبات والمتجر والأرباح والإشعارات كلها في التطبيق. ادخلي فيه بالرقم وكلمة المرور نفسيهما.</p>${appWays(icon)}</section>`;
+const getApp=()=>`<section class="mk-get-app" aria-labelledby="get-app-title"><h2 id="get-app-title">عملكِ اليومي في تطبيق المسوّقات</h2><p>الطلبات والمتجر والأرباح والإشعارات كلها في التطبيق. ادخلي فيه بالرقم وكلمة المرور نفسيهما.</p>${appWays(icon,{compact:true})}</section>`;
 
 const screen=document.getElementById('screen'), message=document.getElementById('message');
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:'naturecare-sales-auth'}});

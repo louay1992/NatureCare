@@ -9,17 +9,28 @@ export const MARKETER_WEB_ORIGIN='https://web.nature-care.net';
 export const MARKETER_APK_URL='https://dashboard.nature-care.net/downloads/naturecare-marketer.apk';
 export const SALES_ROLES=['marketer','supervisor','manager','deputy'];
 
+// The marketer app's own labels, quoted in the steps so a marketer finds exactly what the message names
+// (AuthScreen.tsx and RegisterScreen.tsx; tests/marketer-app-links.test.cjs keeps them equal).
+export const APP_LABELS=Object.freeze({register:'مسوّقة جديدة؟ أنشئي حساباً',teamCode:'كود الفريق',forgot:'نسيتِ كلمة المرور؟'});
+
 const IPHONE_HINT='على آيفون: افتحي الرابط في Safari، ثم «مشاركة» ← «إضافة إلى الشاشة الرئيسية»، فيعمل كتطبيق وتصلك إشعاراته.';
 
 // The ready message an admin sends. The password never travels in it: the admin hands it over separately.
-export function inviteMessage({kind='team',team='',code='',name='',phone=''}={}){
+// kind: team (join code), account (just created: the admin set its password), password (a temporary password),
+// signin (an existing account: she signs in with the password she chose; `status` pending adds the approval step).
+export function inviteMessage({kind='team',team='',code='',name='',phone='',status=''}={}){
  const hello=name?`أهلاً ${name}،`:'أهلاً،';
  const intro=kind==='team'?`ندعوكِ للانضمام إلى فريق «${team}» في NatureCare.`
   :kind==='password'?'جهّزنا لكِ كلمة مرور مؤقتة لحسابكِ في NatureCare.'
+  :kind==='signin'?'هذه طريقة الدخول إلى حسابكِ في تطبيق مسوّقات NatureCare.'
   :'حسابكِ في تطبيق مسوّقات NatureCare جاهز.';
+ const first=`١. افتحي التطبيق وادخلي برقم موبايلكِ${phone?': '+phone:''}.`;
  const steps=kind==='team'
-  ?['١. افتحي التطبيق واختاري «انضمام».',`٢. أدخلي كود الفريق: ${code}`,'٣. يُفعَّل حسابكِ بعد موافقة مشرفة الفريق.']
-  :[`١. افتحي التطبيق وادخلي برقم موبايلكِ${phone?': '+phone:''}.`,
+  ?[`١. افتحي التطبيق واضغطي «${APP_LABELS.register}».`,`٢. اكتبي في خانة «${APP_LABELS.teamCode}»: ${code}`,'٣. يُفعَّل حسابكِ بعد موافقة مشرفة الفريق.']
+  :kind==='signin'
+  ?[first,`٢. ادخلي بكلمة المرور التي اخترتِها. إن نسيتِها فاضغطي «${APP_LABELS.forgot}» واطلبي استعادة الوصول من مشرفتكِ أو الإدارة.`,
+    ...(status==='pending'?['٣. يُفعَّل حسابكِ بعد موافقة مشرفة الفريق.']:[])]
+  :[first,
     kind==='password'?'٢. استخدمي كلمة المرور المؤقتة التي تصلكِ منّا في رسالة منفصلة، ثم اختاري كلمة جديدة.':'٢. استخدمي كلمة المرور التي تصلكِ منّا في رسالة منفصلة.'];
  return [hello,intro,'',
   'آيفون أو أي متصفح:',MARKETER_WEB_ORIGIN,
@@ -34,33 +45,44 @@ export function whatsappLink(text,phone=''){
  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 }
 
-// The two ways in, as two large targets. `icon` is the caller's icon renderer (console-views.js), or none.
+// The two ways in, as two large targets. `icon` is the caller's icon renderer (console-views.js), or none. `compact`
+// shortens the hints for narrow places (the sales sign-in page on a 320 px phone).
 export function appWays(icon=()=>'',{compact=false}={}){
+ const webHint=compact?'في Safari: «مشاركة» ← «إضافة إلى الشاشة الرئيسية».':'من Safari: «مشاركة» ← «إضافة إلى الشاشة الرئيسية» ليعمل كتطبيق وتصل إشعاراته.';
+ const apkHint=compact?'أحدث إصدار موقَّع.':'أحدث إصدار موقَّع. يعمل الرابط الأول على أندرويد أيضاً دون تنزيل.';
  return `<div class="mk-ways${compact?' compact':''}">
   <a class="mk-way" href="${MARKETER_WEB_ORIGIN}" target="_blank" rel="noopener">
    <span class="mk-way-icon" aria-hidden="true">${icon('globe')}</span>
-   <span class="mk-way-text"><b>آيفون أو أي متصفح</b><bdi dir="ltr">web.nature-care.net</bdi>
-    <small>من Safari: «مشاركة» ← «إضافة إلى الشاشة الرئيسية» ليعمل كتطبيق وتصل إشعاراته.</small></span>
+   <span class="mk-way-text"><b>${compact?'آيفون والمتصفح':'آيفون أو أي متصفح'}</b><bdi dir="ltr" class="mk-domain">web.nature-care.net</bdi>
+    <small>${webHint}</small></span>
    <span class="mk-way-go" aria-hidden="true">${icon('arrow-up-right')}</span></a>
   <a class="mk-way" href="${MARKETER_APK_URL}" rel="noopener">
    <span class="mk-way-icon android" aria-hidden="true">${icon('device-mobile')}</span>
    <span class="mk-way-text"><b>أندرويد</b><bdi>تنزيل التطبيق (APK)</bdi>
-    <small>أحدث إصدار موقَّع. يعمل الرابط الأول على أندرويد أيضاً دون تنزيل.</small></span>
+    <small>${apkHint}</small></span>
    <span class="mk-way-go" aria-hidden="true">${icon('download-simple')}</span></a>
  </div>`;
 }
 
-// The invitation sheet body and its footer. kind: team (join code), account (new account), password (temporary).
-export function inviteSheet(icon,{kind='team',team='',code='',name='',phone='',share=false}={}){
- const text=inviteMessage({kind,team,code,name,phone});
- const title=kind==='team'?'ادعُ مسوّقة إلى الفريق':kind==='password'?'أرسل طريقة الدخول':'الحساب جاهز، أرسل الدعوة';
+// Who may be sent the sign-in message from her account sheet: an account with a sign-in that is not rejected or
+// suspended (a pending or teamless marketer can sign in and sees her state in the app).
+export function signinInvitable(d){
+ return !!d?.user_id&&d.status!=='rejected'&&d.status!=='suspended'&&!d.suspended;
+}
+
+// The invitation sheet body and its footer. kind: team (join code), account (just created), password (temporary),
+// signin (an existing account).
+export function inviteSheet(icon,{kind='team',team='',code='',name='',phone='',status='',share=false}={}){
+ const text=inviteMessage({kind,team,code,name,phone,status});
+ const title=kind==='team'?'ادعُ مسوّقة إلى الفريق':kind==='password'||kind==='signin'?'أرسل طريقة الدخول':'الحساب جاهز، أرسل الدعوة';
  const lead=kind==='team'?'أرسل الرسالة لمن تريد الانضمام: تُنشئ حسابها بنفسها بكود الفريق، ثم توافق المشرفة.'
   :kind==='password'?'سلّم الكلمة المؤقتة وحدها، وأرسل هذه الرسالة لتعرف صاحبة الحساب أين تدخل.'
+  :kind==='signin'?'رسالة تذكّر صاحبة الحساب أين تدخل وبأي رقم. تدخل بكلمة المرور التي اختارتها، ولا تحمل الرسالة أي كلمة مرور.'
   :'أرسل هذه الرسالة لصاحبة الحساب، وسلّم كلمة المرور وحدها.';
  const fact=kind==='team'
   ?`<div class="mk-code"><span>كود الفريق</span><bdi dir="ltr" data-mk-code>${E(code)}</bdi></div>`
   :phone?`<div class="mk-code"><span>رقم الدخول</span><bdi dir="ltr">${E(phone)}</bdi></div>`:'';
- return `<div class="sheet-body mk-invite" data-mk-invite>
+ return `<div class="sheet-body mk-invite" data-mk-invite data-mk-kind="${E(kind)}">
   <div class="mk-invite-hero"><span class="mk-invite-mark" aria-hidden="true">${icon('leaf')}</span>
    <div><h3>${E(title)}</h3><p>${E(lead)}</p></div></div>
   ${fact}

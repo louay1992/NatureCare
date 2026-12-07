@@ -43,6 +43,26 @@ to = "/marketer/index.html"
 status = 200
 force = true
 
+# The same deploy publishes the marketer web under /marketer. On the console's origins it would share their storage
+# and be trusted by every admin function, so its path there moves to its own domain.
+[[redirects]]
+from = "https://dashboard.nature-care.net/marketer/*"
+to = "https://web.nature-care.net/:splat"
+status = 301
+force = true
+
+[[redirects]]
+from = "https://control.nature-care.net/marketer/*"
+to = "https://web.nature-care.net/:splat"
+status = 301
+force = true
+
+[[redirects]]
+from = "https://naturecare-operations.netlify.app/marketer/*"
+to = "https://web.nature-care.net/:splat"
+status = 301
+force = true
+
 [[redirects]]
 from = "https://dashboard.nature-care.net/"
 to = "/console"
