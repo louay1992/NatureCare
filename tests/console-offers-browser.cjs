@@ -300,7 +300,7 @@ test('desktop editor: new offer with picker chips, quick %, Arabic digits, quick
   await form.getByRole('button',{name:'أسبوع',exact:true}).click();
   assert.match(await form.locator('[data-offer-duration]').innerText(),/7 أيام/);
   assert.equal(await form.getByRole('button',{name:'أسبوع',exact:true}).getAttribute('aria-pressed'),'true');
-  await form.locator('.offer-toggle').click();
+  await form.locator('.offer-toggle:has([name=active])').click();
   assert.match(await sheet.locator('[data-offer-submit]').innerText(),/حفظ وتفعيل/);
   await page.waitForFunction(()=>!document.querySelector('.offer-preview-list.is-loading')&&document.querySelectorAll('.opr').length===2);
   await page.waitForTimeout(400);
