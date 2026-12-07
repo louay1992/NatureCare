@@ -81,6 +81,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Verify the «وصل حديثاً» and «الأكثر طلباً» rankings, their filter and their settings in the console
         run: node tests/console-catalogue-rankings-browser.cjs
+      - name: Verify the offers tab, its editor and preview, its actions and the offer badges in the console
+        run: node tests/console-offers-browser.cjs
   ad-funding:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
