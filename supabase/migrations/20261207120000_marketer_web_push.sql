@@ -105,8 +105,9 @@ begin
       p256dh = excluded.p256dh, auth = excluded.auth, auth_user_id = excluded.auth_user_id,
       -- A new owner: a new binding, so nothing still queued for the earlier account matches hers.
       binding_id = case when s.app_scope = 'marketer' and s.auth_user_id = excluded.auth_user_id then s.binding_id else gen_random_uuid() end
-  where (s.app_scope = 'marketer' and s.auth_user_id = excluded.auth_user_id)
-    or (s.p256dh = excluded.p256dh and s.auth = excluded.auth)
+  -- Only a marketer row ever moves: a captain's or admin's subscription on this browser is never taken over, keys or not.
+  where s.app_scope = 'marketer'
+    and (s.auth_user_id = excluded.auth_user_id or (s.p256dh = excluded.p256dh and s.auth = excluded.auth))
   returning s.binding_id into saved;
   if saved is null then raise exception 'اشتراك الإشعارات مرتبط بحساب آخر على هذا المتصفح'; end if;
   return saved;
