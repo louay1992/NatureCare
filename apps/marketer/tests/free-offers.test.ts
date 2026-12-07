@@ -7,9 +7,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   freeAddedMessage, freeCap, freeHint, freeLimitNote, freeLineNote, freeLinesOf, freeNext, freeOfferLabel, freeOfferSpoken, freePerOrderLabel,
-  freePieces, freeRoleTag, freeTerms, isFreeLine, liveFreeOffer, readFreeLineOffer, readFreeOffer, soldLines,
+  freePieces, freeRoleTag, freeTerms, giftPromptCopy, isFreeLine, liveFreeOffer, readFreeLineOffer, readFreeOffer, soldLines,
 } from "../../../packages/naturecare-ui/src/freeOffer.ts";
-import { cartFree, cartSavings, discountLines, endedFree, keepOfferChoice, linePreview, productFree, quoteParts, removeOffer, restoreOffer } from "../src/live/storefront/freeOffers.ts";
+import {
+  cartFree, cartSavings, discountLines, endedFree, giftToAsk, keepOfferChoice, linePreview, productFree, quoteParts, removeOffer, restoreOffer,
+} from "../src/live/storefront/freeOffers.ts";
 import { editChanges, editDraft, editPayload, editTotals, freeEditLines, undoEdit } from "../src/live/storefront/orderEdit.ts";
 import type { Catalog, Order, Product } from "../src/live/model.ts";
 
@@ -227,4 +229,43 @@ test("the cart's discount saving leaves out a line on a bundle and a line sold w
   assert.equal(cartSavings([{ product_id: "rose", qty: 1 }, { product_id: "oil", qty: 2 }], catalog), 22 + 20, "below the condition the discount applies");
   assert.equal(cartSavings([{ product_id: "rose", qty: 2 }, { product_id: "oil", qty: 2 }], catalog), 20, "the 2+1 takes the discount's place");
   assert.equal(cartSavings([{ product_id: "rose", qty: 1, offer: false }], catalog), 0, "sold without the offer");
+});
+
+test("the gift window names the product she added and the gift, in her words or his (owner, 7 December 2026)", () => {
+  const offer = readFreeOffer(gift())!;
+  const one = giftPromptCopy(offer, "زيت الأرغان", 1);
+  assert.equal(one.body, "منتج «زيت الأرغان» الذي أضفتِه للسلة مؤهل للحصول على منتج «ماء الورد» بشكل مجاني.");
+  assert.equal(one.title, "«ماء الورد» مجاناً");
+  assert.deepEqual([one.eyebrow, one.add, one.ignore], ["هدية مجانية", "إضافة للسلة", "تجاهل العرض"]);
+  assert.deepEqual([one.addHint, one.ignoreHint, one.close], ["تُضاف الهدية إلى الطلب بلا مقابل", "يبقى المنتج في السلة بسعره العادي، بلا هدية",
+    "إغلاق مع إبقاء الهدية"], "closing the window keeps the gift: only «تجاهل العرض» leaves it out");
+  assert.equal(one.note, "الهدية بلا ربح ولا نقاط.");
+  assert.equal(one.added, "أُضيفت «ماء الورد» هدية إلى السلة");
+  assert.deepEqual([one.ignored, one.ignoredBody], ["تجاهلتِ عرض الهدية", "يبقى «زيت الأرغان» في السلة بسعره العادي، بلا هدية."]);
+  const two = giftPromptCopy(offer, "زيت الأرغان", 2, "him");
+  assert.equal(two.body, "منتج «زيت الأرغان» الذي أضفتَه للسلة مؤهل للحصول على قطعتين من «ماء الورد» بشكل مجاني.");
+  assert.equal(two.title, "قطعتان من «ماء الورد» مجاناً");
+  assert.equal(two.added, "أُضيفت قطعتان من «ماء الورد» هدية إلى السلة");
+  assert.equal(two.ignored, "تجاهلتَ عرض الهدية");
+  assert.equal(giftPromptCopy(offer, "زيت الأرغان", 3).title, "3 قطع من «ماء الورد» مجاناً");
+});
+
+test("the gift window opens when a line first reaches its gift; never for a bundle, an ignored offer or a gift already there", () => {
+  const now = Date.parse("2026-12-07T10:00:00Z");
+  const oil = (over: Record<string, unknown> = {}) => product({ id: "oil", name: "زيت الأرغان", free_offer: gift({ buy_qty: 1, ...over }) as Product["free_offer"] });
+  const line = (qty: number, offer?: false) => ({ product_id: "oil", qty, profit: 5, ...(offer === false ? { offer } : {}) });
+  const asked = giftToAsk(oil(), undefined, line(1), now)!;
+  assert.deepEqual([asked.offer.id, asked.pieces, asked.paidName, asked.line.qty], ["g1", 1, "زيت الأرغان", 1]);
+  assert.equal(giftToAsk(oil(), line(1), line(2), now), null, "the gift was already there: more pieces ask nothing");
+  assert.equal(giftToAsk(oil(), line(1, false), line(2, false), now), null, "she ignored it: saving the line again keeps her choice");
+  assert.equal(giftToAsk(oil(), line(1, false), line(1), now), null, "bringing the offer back («إعادة العرض») is her own choice already");
+  const pair = oil({ buy_qty: 2 });
+  assert.equal(giftToAsk(pair, undefined, line(1), now), null, "below the condition the hint speaks, not the window");
+  assert.equal(giftToAsk(pair, line(1), line(2), now)?.pieces, 1, "reaching the condition in the cart opens it");
+  assert.equal(giftToAsk(pair, undefined, line(4), now)?.pieces, 2);
+  assert.equal(giftToAsk(pair, line(3), line(2), now), null, "fewer pieces never ask");
+  assert.equal(giftToAsk(product({ id: "oil", free_offer: bundle() as Product["free_offer"] }), undefined, line(1), now), null, "a 1+1 adds itself");
+  assert.equal(giftToAsk(oil({ remaining: 0 }), undefined, line(1), now), null, "no gift left");
+  assert.equal(giftToAsk(oil({ ends_at: "2026-12-07T09:00:00Z" }), undefined, line(1), now), null, "an ended offer");
+  assert.equal(giftToAsk(product({ id: "oil" }), undefined, line(1), now), null, "no offer");
 });

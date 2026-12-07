@@ -194,6 +194,29 @@ export function freeAddedMessage(offer: Terms, pieces: number) {
   return `أُضيفت ${piecesNom(pieces)} من «${offer.gift_name}» هدية`;
 }
 
+/** The gift window's words (owner, 7 December 2026): as soon as the product that brings a gift reaches the cart, «منتج
+ *  «زيت الأرغان» الذي أضفتِه للسلة مؤهل للحصول على منتج «ماء الورد» بشكل مجاني», with «إضافة للسلة» and «تجاهل العرض»;
+ *  then the confirmation of either choice. `pieces`: the free pieces the line brings now. */
+export function giftPromptCopy(offer: Pick<FreeOffer, "title" | "gift_name">, paidName: string, pieces: number, voice: FreeVoice = "her") {
+  const one = pieces <= 1;
+  const gift = `«${offer.gift_name}»`;
+  return {
+    eyebrow: "هدية مجانية",
+    title: one ? `${gift} مجاناً` : `${piecesNom(pieces)} من ${gift} مجاناً`,
+    body: `منتج «${paidName}» الذي ${voice === "her" ? "أضفتِه" : "أضفتَه"} للسلة مؤهل للحصول على ${one ? `منتج ${gift}` : `${piecesAcc(pieces)} من ${gift}`} بشكل مجاني.`,
+    note: "الهدية بلا ربح ولا نقاط.",
+    add: "إضافة للسلة",
+    ignore: "تجاهل العرض",
+    addHint: "تُضاف الهدية إلى الطلب بلا مقابل",
+    ignoreHint: "يبقى المنتج في السلة بسعره العادي، بلا هدية",
+    /** Closing the window keeps the gift (the offer applies by itself): only «تجاهل العرض» leaves it out. */
+    close: "إغلاق مع إبقاء الهدية",
+    added: `أُضيفت ${one ? gift : `${piecesNom(pieces)} من ${gift}`} هدية إلى السلة`,
+    ignored: `${voice === "her" ? "تجاهلتِ" : "تجاهلتَ"} عرض الهدية`,
+    ignoredBody: `يبقى «${paidName}» في السلة بسعره العادي، بلا هدية.`,
+  };
+}
+
 /** Why the free pieces stop growing: «حد العرض 4 قطع مجانية في الطلب الواحد» or «بقي من العرض قطعتان مجانيتان فقط». */
 export function freeLimitNote(offer: Counted, qty: number) {
   const cap = freeCap(offer, qty);

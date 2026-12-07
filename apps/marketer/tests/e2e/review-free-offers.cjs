@@ -2,7 +2,8 @@
 // against synthetic server answers only. On top of the products entry's fixture (review-products-home.cjs):
 //   h4 «كريم الترطيب العميق»: 1+1, 3 free pieces per order, 4 left; the paid piece sells normally, at her price.
 //   h2 «زيت الأرغان المغربي النقي»: 2+1, ends in two days; the paid piece sells normally, at her price.
-//   h7 «معجون أسنان بالأعشاب»: a gift, «تونر ماء الورد» with every two, ends in 6 hours.
+//   h7 «معجون أسنان بالأعشاب»: a gift, «تونر ماء الورد» with every two, ends in 6 hours; reaching it opens the gift window
+//   (owner, 7 December 2026: «إضافة للسلة» or «تجاهل العرض»).
 //   Phase 6 adds two basket tiers: 100,000 («تونر ماء الورد») and 250,000 (two «زبدة الشيا للجسم»), counted on the console
 //   prices (here 90% of her price) of the lines without an offer, as the server's basket_apply does.
 // The quote answers like the server: the paid pieces of a bundle at her normal price with her profit (owner, 7 December
@@ -261,6 +262,15 @@ async function runFreeOffersReview({ page, shot, out, fixture }) {
     await add();
     add = await quickAdd("offers", "h7", 1);
     await add();
+    // The gift asks once the card has landed (owner, 7 December 2026): the box opens and the present rises out of it.
+    await visible(testId("gift-prompt")).waitFor();
+    await moment(name("05b-gift-opening"), reduced ? 0 : 120);
+    await text("منتج «معجون أسنان بالأعشاب» الذي أضفتِه للسلة مؤهل للحصول على منتج «تونر ماء الورد» بشكل مجاني.").waitFor();
+    await shot(name("05c-gift-prompt")); await fits("gift window");
+    await visible(testId("gift-prompt-add")).click();
+    await testId("gift-prompt").waitFor({ state: "detached" });
+    await text("أُضيفت «تونر ماء الورد» هدية إلى السلة").waitFor();
+    mark("adding the product that brings a gift opens the gift window once it has landed: «منتج «…» الذي أضفتِه للسلة مؤهل للحصول على منتج «…» بشكل مجاني», the box opening and the gift's picture rising; «إضافة للسلة» keeps the gift and says so; a 1+1 or 2+1 adds itself without asking");
 
     // 4. The cart: each line's free pieces, «إزالة العرض» then «إعادة العرض».
     await openCart();
@@ -275,6 +285,25 @@ async function runFreeOffersReview({ page, shot, out, fixture }) {
     await moment(name("08a-cart-restoring"), 140);
     await shot(name("08b-cart-restored"));
     mark("the cart shows every line's free pieces as their own «مجاناً» line; «إزالة العرض» sells the line at its regular price with her profit and says so; «إعادة العرض» brings the free pieces back with their arrival");
+    // The gift asks in the cart too, when a line reaches it again by her hand; «تجاهل العرض», then «تراجع» in the toast.
+    await visible(button("إنقاص معجون أسنان بالأعشاب")).click();
+    await visible(testId("cart-free-h7-hint")).waitFor();
+    assert.equal(await testId("gift-prompt").count(), 0, "below the condition the hint speaks, not the window");
+    await visible(button("زيادة معجون أسنان بالأعشاب")).click();
+    await visible(testId("gift-prompt")).waitFor();
+    await shot(name("08c-cart-gift-prompt"));
+    await visible(testId("gift-prompt-ignore")).click();
+    await testId("gift-prompt").waitFor({ state: "detached" });
+    await visible(testId("cart-free-h7-removed")).waitFor();
+    await text("تجاهلتِ عرض الهدية").waitFor();
+    await text("يبقى «معجون أسنان بالأعشاب» في السلة بسعره العادي، بلا هدية.").waitFor();
+    await visible(testId("cart-free-h7")).scrollIntoViewIfNeeded();
+    await shot(name("08d-cart-gift-ignored"));
+    await visible(button("تراجع")).click();
+    await visible(testId("cart-free-h7-line")).waitFor();
+    await page.waitForTimeout(reduced ? 200 : 700);
+    assert.equal(await testId("gift-prompt").count(), 0, "bringing the gift back is her choice already: no window");
+    mark("in the cart the gift window opens when the line reaches its gift again; «تجاهل العرض» sells the line at its regular price without the gift (the cart says so) and the toast's «تراجع» brings it back without asking again");
 
     // 5. The review: the server's free lines, the paid pieces at the console price, nothing free sent.
     await checkout();

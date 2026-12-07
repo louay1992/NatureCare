@@ -45,6 +45,11 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
     in `apps/marketer/tests/free-offers.test.ts` and `apps/captain/tests/free-offers.test.ts`.
   - `FreeLine` takes the gift's picture (`image`) for a basket gift; `freeEditMin` holds a paid line at its condition
     in «تعديل المنتجات».
+  - `GiftPrompt` (owner, 7 December 2026): the gift window, once the product that brings a gift reaches the cart:
+    «منتج «…» الذي أضفتِه للسلة مؤهل للحصول على منتج «…» بشكل مجاني» with «إضافة للسلة» and «تجاهل العرض»
+    (`giftPromptCopy`, her words or his). The Celebration window with `GiftBoxArt`: the lid pops up and tips its start
+    edge (380ms, ease.pop), the gift's picture rises out of the box (420ms), three sparkles twinkle once and the ring
+    breathes; reduced motion shows the box open. Closing keeps the gift; only «تجاهل العرض» leaves it out.
 - Basket-value gifts (phase 6, server `20261207060000`, `docs/offers-basket.ar.md`): a gift once the counted products
   reach a tier at the console prices; offer products are not counted.
   - `BasketBar`: the bar toward the next tier from the server's `basket` («بقي 46,000 ل.س لتحصلي على هدية: تونر ماء

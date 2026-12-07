@@ -2,7 +2,9 @@
 // sends `free_offer` on a product with a «1+1», «2+1» or «هدية» offer; the quote adds the free pieces as their own lines
 // at price zero. Before the quote, the cart predicts them from the catalogue with the kit's rules (the server's word comes
 // with the review). The owner's rules the app follows:
-//  - the offer is added by itself, with a clear message; below the condition a hint says what is missing;
+//  - the offer is added by itself, with a clear message; below the condition a hint says what is missing; a gift asks
+//    first (owner, 7 December 2026): the window «… مؤهل للحصول على منتج … بشكل مجاني» with «إضافة للسلة» and
+//    «تجاهل العرض» (giftToAsk, GiftPrompt.tsx);
 //  - she may remove the offer («إزالة العرض»: the item goes with `offer: false`, and the line sells at its regular price
 //    with her profit) and bring it back («إعادة العرض»);
 //  - the paid pieces of a bundle are a normal sale (owner, 7 December 2026): her price with her profit, shares and
@@ -71,6 +73,18 @@ export function linePreview(product: Product, qty: number, amount: string, remov
     return { line, unit, total: cents(unit * qty), profit: base.line.profit, problem: "", free };
   }
   return { line, unit: base.unit, total: base.total, profit: base.line.profit, problem: "", free };
+}
+
+/** The gift window (owner, 7 December 2026): she is asked once, when a line first brings a gift offer's present (saved
+ *  with the offer and bringing free pieces, where before it brought none: no line yet, or below the condition). A bundle
+ *  adds itself; a line whose offer she ignored, or brought back with «إعادة العرض», has her choice already. */
+export type GiftAsk = { offer: FreeOffer; pieces: number; paidName: string; line: Item };
+export function giftToAsk(product: Pick<Product, "id" | "name" | "free_offer">, before: Item | undefined, after: Item, now = Date.now()): GiftAsk | null {
+  const offer = productFree(product, now);
+  if (!offer || offer.kind !== "gift" || after.offer === false || before?.offer === false) return null;
+  const pieces = freePieces(offer, after.qty);
+  if (!(pieces > 0) || (before && freePieces(offer, before.qty) > 0)) return null;
+  return { offer, pieces, paidName: product.name, line: after };
 }
 
 /** «إزالة العرض»: the line sells at its regular price, with her profit. */

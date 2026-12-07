@@ -47,8 +47,8 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
     if (current) setQty(current.qty);
   }
   useEffect(() => { submitted.current = false; }, [product.id]);
-  // A free-piece offer (phase 5) prices a bundle at the console price with no profit; a line she sells without the offer
-  // in the cart keeps that choice when saved again here.
+  // A free-piece offer (phase 5): the paid pieces of a bundle are a normal sale with her profit (owner, 7 December 2026);
+  // a line she sells without the offer in the cart keeps that choice when saved again here.
   const preview = linePreview(product, qty, profit, current?.offer === false);
   function submit() {
     if (!preview.line || submitted.current || out) return;

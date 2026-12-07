@@ -59,8 +59,10 @@ function DeleteButton({ label, remove }: { label: string; remove: () => void }) 
   </Pressable>;
 }
 
-export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout }: {
+export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout, onLine }: {
   sales: Sales; catalog: Catalog; hideAmounts: boolean; profits: Record<string, number>; browse: () => void; checkout: () => void;
+  /** A line she changed here (its quantity, its offer): the host asks about a gift it has just reached. */
+  onLine?: (before: Item | undefined, after: Item) => void;
 }) {
   const color = usePalette();
   const corners = useCorners();
@@ -80,8 +82,9 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   // A family's option is its own product, named «العنوان · القيمة» (options.ts).
   const index = productIndex(catalog);
-  // A free-piece offer (phase 5): a bundle at its condition sells at the console price with no profit, and a line sold
-  // without the offer at its regular price (storefront/freeOffers.ts); the free pieces are predicted until the quote.
+  // A free-piece offer (phase 5): the paid pieces of a bundle at its condition, like a line sold without the offer, sell
+  // at the regular price with her profit (owner, 7 December 2026; storefront/freeOffers.ts); the free pieces are predicted
+  // until the quote.
   const lines = sales.cart.map((i) => {
     const p = index.get(i.product_id);
     return { i, p, preview: p ? linePreview(p, i.qty, String(i.profit), i.offer === false) : undefined };
@@ -92,7 +95,13 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const needsReview = lines.some(({ p, preview }) => p && !preview?.line);
   // What the customer saves on the offers, estimated from the catalogue until the server quotes it.
   const saving = cartSavings(sales.cart, catalog);
-  const change = (item: Item) => { setTouched(true); sales.upsert(item); };
+  // Each change by her hand: the host asks about a gift the line has just reached (GiftAsk.tsx).
+  const change = (item: Item) => {
+    const before = sales.cart.find((line) => line.product_id === item.product_id);
+    setTouched(true);
+    sales.upsert(item);
+    onLine?.(before, item);
+  };
   const total = stale || needsReview ? "—" : formatMoney(estimate);
   const longAmount = total.length > 20;
   const stack = compactWidth || longAmount;
@@ -158,9 +167,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
                     backgroundColor: color.surfaceAlt, borderRadius: corners.sm, paddingHorizontal: space.md,
                     alignItems: "center", alignContent: "center", justifyContent: "space-between", gap: space.sm, minHeight: touch, opacity: pressed ? 0.7 : 1 })}>
                   {({ pressed }) => <>
-                  {preview?.free?.bundle
-                    ? <Txt kind="small" tone="soft" style={{ flexShrink: 1 }} testID={`cart-free-profit-${i.product_id}`}>ربحك للقطعة <Txt kind="small" tone="success">{hide(0)}</Txt> · لا ربح على قطع العرض</Txt>
-                    : <Txt kind="small" tone="soft">ربحك للقطعة <Txt kind="small" tone="success">{hide(i.profit)}</Txt></Txt>}
+                  {/* The paid pieces of a bundle are a normal sale with her profit (owner, 7 December 2026). */}
+                  <Txt kind="small" tone="soft" testID={`cart-profit-${i.product_id}`}>ربحك للقطعة <Txt kind="small" tone="success">{hide(i.profit)}</Txt></Txt>
                   <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.xs }}><MotionIcon icon={Pencil} size={16} color={color.brand} pressed={pressed} /><Txt kind="small" tone="brand">تعديل</Txt></View>
                   </>}
                 </Pressable>
@@ -200,8 +208,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
 }
 
 /** A cart line's piece price: on an offer, the offer's price with the regular price struck and the discount. A bundle at
- *  its condition shows the paid piece's console price (`unit`) with its tag; a line sold without the offer, its regular
- *  price. */
+ *  its condition shows the paid piece's regular price with her profit (`unit`) with its tag; a line sold without the
+ *  offer, its regular price. */
 function CartUnit({ product, unit, removed }: { product: Product; unit?: number; removed?: boolean }) {
   const color = usePalette();
   const theme = useUITheme();
@@ -237,8 +245,8 @@ function CartUnit({ product, unit, removed }: { product: Product; unit?: number;
 function QuoteLine({ line }: { line: { product_id?: string; name: string; qty: number; unit_price: number; offer?: unknown } }) {
   const color = usePalette();
   const offer = readLineOffer(line.offer);
-  // A free-piece offer's line (phase 5): the paid pieces of a bundle (console price, no profit) or the product that brings
-  // a gift; the free pieces themselves follow the sold lines (QuoteFreeLines).
+  // A free-piece offer's line (phase 5): the paid pieces of a bundle (a normal sale with her profit, owner 7 December 2026)
+  // or the product that brings a gift; the free pieces themselves follow the sold lines (QuoteFreeLines).
   const free = readFreeLineOffer(line.offer);
   const regular = (offer ?? free)?.regular_unit_price;
   return (
