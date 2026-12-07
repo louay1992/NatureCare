@@ -1,12 +1,14 @@
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Gift, Heart, PackageCheck, PackageMinus, Timer } from "lucide-react-native";
-import { DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, OptionPicker, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
+import { Gift, Heart, PackageCheck, PackageMinus, Share2, Timer } from "lucide-react-native";
+import { DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, OptionPicker, PumpCounter, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
+import { Disclosure } from "@naturecare/ui/src/Disclosure";
+import { pieces } from "../storefront/stockWords";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
-import { themedStyles, usePalette } from "../../design/Theme";
+import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
 import { formatMoney, formatAmount } from "../../design/format";
 import type { Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
@@ -19,7 +21,7 @@ import { RankingTags } from "../storefront/cards";
 import { rankingTags } from "../storefront/catalogue";
 import { ProductShare } from "./ProductShare";
 import { Gallery } from "../storefront/Gallery";
-import { ProfitInput } from "../storefront/ProfitInput";
+import { PriceCard } from "../storefront/PriceCard";
 import { customerPriceRange, type PriceDisplay } from "../storefront/pricing";
 import { liveOffer, offerLimitNote, offerPrefill, offerQty } from "../storefront/offers";
 import { keepOfferChoice, linePreview, productFree } from "../storefront/freeOffers";
@@ -27,7 +29,8 @@ import { FreeOfferBlock, freeNotes } from "../storefront/FreeOfferParts";
 import { familyOptions, initialOption, optionAvailable, optionDoc, optionSwatch, outNotice, unavailableNote } from "../storefront/options";
 
 export type CartOrigin = { x: number; y: number; size: number; uri?: string };
-export type ProductViewMemory = { expanded: boolean; offset: number };
+/** What the page keeps for Back: the open sections (`expanded`: the description, kept for older memories) and the scroll. */
+export type ProductViewMemory = { expanded: boolean; offset: number; sections?: string[] };
 
 /** The input being typed in. React Native has currentlyFocusedInput; react-native-web only currentlyFocusedField. */
 function focusedInput(): unknown {
@@ -176,6 +179,12 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
   const quantityInvalid = purchase.qty > max;
   return (
     <>
+      {/* The price first (owner's brief, 7 December 2026): what the customer pays for one piece, her profit typed inside
+          the equation, before the quantity. */}
+      <PriceCard product={product} qty={purchase.qty} value={purchase.profit} onChange={purchase.setProfit}
+        preview={{ unit, profit: line?.profit, total: purchase.preview.total, problem }} remembered={remembered} hideAmounts={hideAmounts}
+        note={purchase.clampNote} bundle={bundle} quantityInvalid={quantityInvalid}
+        footer={<ProfitPreference purchase={purchase} remembered={remembered} remember={remember} max={product.max_profit} deal={!!deal} />} />
       <View style={styles.quantity}>
         <View style={styles.flex}>
           <Txt kind="heading">الكمية</Txt>
@@ -186,17 +195,27 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
         <Stepper label="الكمية" value={purchase.qty} min={1} max={max} onChange={purchase.setQty} />
       </View>
       {free && <FreeOfferBlock free={free} arrive={purchase.touched} testID="product-free" />}
-      <ProfitInput product={product} value={purchase.profit} onChange={purchase.setProfit}
-        amount={line?.profit} problem={quantityInvalid ? "" : problem} remembered={remembered} hideAmounts={hideAmounts} note={purchase.clampNote} />
-      <View style={styles.estimate}>
-        <Row label={bundle ? "سعر الزبون للقطعة المدفوعة" : "سعر الزبون للقطعة"} value={unit == null ? "—" : formatMoney(unit)} />
-        <Row label="ربحك الكلي (تقدير)" value={!line ? "—" : hideAmounts ? "••••" : formatMoney((purchase.preview.profit ?? line.profit) * line.qty)}
-          tone="success" strong />
-        {bundle && <Txt kind="caption" tone="soft" testID="free-normal-sale">القطع المدفوعة بيع عادي بربحك ونقاطها، والقطع المجانية بلا ربح.</Txt>}
-      </View>
+      {bundle && <Txt kind="caption" tone="soft" testID="free-normal-sale">القطع المدفوعة بيع عادي بربحك ونقاطها، والقطع المجانية بلا ربح.</Txt>}
       {!!deal && !bundle && <Txt kind="caption" tone="soft" testID="offer-no-points">لا نقاط على منتجات العروض.</Txt>}
-      <ProfitPreference purchase={purchase} remembered={remembered} remember={remember} max={product.max_profit} deal={!!deal} />
     </>
+  );
+}
+
+/** The action bar's figure: the customer's total for every piece, before delivery, rolling with the price card. */
+function ActionTotal({ total, unit, qty }: { total?: number; unit?: number; qty: number }) {
+  const color = usePalette();
+  const textScale = useTextScale();
+  return (
+    <View accessible testID="action-summary" accessibilityLabel={total == null ? "إجمالي المنتجات للزبون غير متاح حتى يصح الربح"
+      : `إجمالي المنتجات للزبون ${formatMoney(total)}${qty > 1 && unit != null ? `، ${pieces(qty)} بسعر ${formatMoney(unit)} للقطعة` : ""}، قبل أجرة التوصيل`}>
+      <Txt kind="caption" tone="soft" numberOfLines={1}>إجمالي المنتجات للزبون</Txt>
+      {total == null
+        ? <Txt kind="heading" tone="brand">—</Txt>
+        : <PumpCounter testID="action-total" value={total} color={color.brand} size={formatAmount(total).length > 9 ? 18 : 21} pace="brisk" accessible={false}
+            style={{ alignSelf: "flex-end" }} />}
+      {qty > 1 && unit != null && <Txt kind="caption" tone="soft" testID="action-pieces" numberOfLines={1} style={{ fontSize: Math.round(12 * Math.min(textScale, 1.2)) }}>
+        {qty} × {formatAmount(unit)}</Txt>}
+    </View>
   );
 }
 
@@ -269,18 +288,18 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const pick = useOption(card, cart, cardLine);
   const product = pick.active, current = pick.line;
   const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out);
-  const [expanded, setExpanded] = useState(memory?.expanded ?? false);
+  const [openSections, setOpenSections] = useState<string[]>(memory?.sections ?? (memory?.expanded ? ["about"] : []));
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const lastView = useRef<ProductViewMemory>(memory ?? { expanded: false, offset: 0 });
   const restored = useRef(false);
-  const [longDescription, setLongDescription] = useState(false);
   const [sharing, setSharing] = useState(false);
   const { width, fontScale } = useWindowDimensions();
   const height = Math.min(340, Math.max(216, Math.round(width * 0.62)));
   const base = product.description?.trim();
   const total = purchase.preview.total;
-  const showRange = priceDisplay === "customer" && !hideAmounts;
-  const stackedAction = width < 360 || fontScale > 1.25;
+  const appTextScale = useTextScale();
+  // The total above a full-width add when the row would squeeze the button's label onto two lines.
+  const stackedAction = width < 360 || fontScale * appTextScale > 1.2;
   // A time-limited discount: its block under the name, the regular price struck in the price bar, the lower cap.
   const deal = liveOffer(product);
   // A free-piece offer: its block (terms, her profit, the points) before the discount's.
@@ -401,8 +420,11 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
             {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
             {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
           </View>
-          <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite}
-            brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: card.id }} />
+          <View style={styles.titleActions}>
+            <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite}
+              brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: card.id }} />
+            <IconButton icon={Share2} label="مشاركة المنتج" onPress={() => setSharing(true)} />
+          </View>
         </View>
         <OptionChoice card={card} pick={pick} />
         {pick.out && <Banner tone="warning" message={outNotice(pick.options)} />}
@@ -411,49 +433,26 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         {!!deal && <OfferPanel offer={deal.offer} onEnd={() => setEnded(`انتهى عرض «${deal.offer.title}»؛ يعود السعر العادي عند مراجعة الطلب.`)}
           icons={offerIcons} />}
         {!!ended && <Banner tone="warning" message={ended} />}
-        <View style={styles.priceBar}>
-          <View style={styles.flex}>
-            <Txt kind="caption" tone="soft">{showRange ? "سعر الزبون للقطعة" : deal ? "سعر القطعة بالعرض قبل ربحك" : "سعر القطعة قبل ربحك"}</Txt>
-            {deal && !showRange
-              ? <OfferPrice size="large" color={color.brand} amount={formatMoney(product.price)} drawKey={`${product.id}:${deal.offer.id}`}
-                  regular={deal.regular == null ? undefined : formatAmount(deal.regular)} testID="product-offer-price" />
-              : <Txt kind="title" tone="brand">{showRange ? customerPriceRange(product)
-                : <>{formatAmount(product.price)}<Txt kind="small" tone="brand"> ل.س</Txt></>}</Txt>}
-          </View>
-          {!showRange && !hideAmounts && <View style={styles.profitChip}>
-            <Txt kind="caption" tone="success">{deal ? "سقف ربحك بالعرض" : "+ ربحك حتى"}</Txt>
-            <Txt kind="body" tone="success" style={styles.bold}>{formatMoney(product.max_profit)}</Txt>
-          </View>}
-        </View>
-        <View style={styles.purchase}>
-          <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
-          <Txt kind="caption" tone="soft">تُحسب أجرة التوصيل عند مراجعة الطلب.</Txt>
-        </View>
-        <Button title="مشاركة المنتج" variant="ghost" onPress={() => setSharing(true)} />
-        {!!base && (
-          <View style={styles.description}>
-            <Txt kind="heading" accessibilityRole="header">عن المنتج</Txt>
-            <Txt tone="soft" numberOfLines={expanded ? undefined : 3} onTextLayout={(event) => {
-              if (event.nativeEvent.lines.length >= 3 && !longDescription) setLongDescription(true);
-            }}>{base}</Txt>
-            {(longDescription || base.length > 110) && (
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => {
-                setExpanded(!expanded);
-                lastView.current = { ...lastView.current, expanded: !expanded };
-                rememberView?.(lastView.current);
-              }} style={({ pressed }) => [styles.more, pressed && styles.pressed]}>
-                <Txt tone="brand" kind="small" style={styles.bold}>{expanded ? "عرض أقل" : "عرض المزيد"}</Txt>
-              </Pressable>
-            )}
-          </View>
-        )}
-        {[[ "طريقة الاستخدام", product.usage ], [ "المكوّنات", product.ingredients ]].map(([label, content]) => !!content &&
-          <View key={label} style={styles.description}>
-            <Txt kind="heading">{label}</Txt>
-            <Txt tone="soft">{content}</Txt>
-          </View>
-        )}
+        <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
+        {/* The approved warning stays in sight; the rest folds into light sections (the description shows its first lines). */}
         {!!product.warnings && <Banner tone="warning" message={product.warnings} />}
+        <View>
+          {[
+            { key: "about", title: "عن المنتج", content: base, preview: true },
+            { key: "usage", title: "طريقة الاستخدام", content: product.usage?.trim(), preview: false },
+            { key: "ingredients", title: "المكوّنات", content: product.ingredients?.trim(), preview: false },
+          ].map(({ key, title, content, preview }) => !!content && (
+            <Disclosure key={key} title={title} open={openSections.includes(key)} preview={preview ? content : undefined} testID={`product-section-${key}`}
+              onToggle={() => {
+                const next = openSections.includes(key) ? openSections.filter((k) => k !== key) : [...openSections, key];
+                setOpenSections(next);
+                lastView.current = { ...lastView.current, expanded: next.includes("about"), sections: next };
+                rememberView?.(lastView.current);
+              }}>
+              <Txt tone="soft">{content}</Txt>
+            </Disclosure>
+          ))}
+        </View>
         {[
           { title: "منتجات مكملة", items: related.complements },
           { title: "بدائل", items: related.alternatives },
@@ -477,16 +476,19 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
       </ScrollView>
       {sharing && <ProductShare product={card} profit={purchase.profit} remembered={remembered} close={() => setSharing(false)} />}
       {!!purchase.submitError && <Txt accessibilityRole="alert" accessibilityLiveRegion="polite" tone="danger" kind="small" style={styles.error}>{purchase.submitError}</Txt>}
-      <View style={[styles.action, stackedAction && styles.stackedAction]}>
-        <View style={!stackedAction && styles.actionTotal}>
-          <Txt kind="caption" tone="soft">إجمالي الزبون</Txt>
-          <Txt kind="heading" tone="brand">{total == null ? "—" : formatMoney(total)}</Txt>
+      <View style={styles.action}>
+        <View style={[styles.actionRow, stackedAction && styles.stackedAction]}>
+          <View style={!stackedAction && styles.actionTotal}>
+            <ActionTotal total={total} unit={purchase.preview.unit} qty={purchase.qty} />
+          </View>
+          <View style={!stackedAction && styles.actionButton}>
+            <Button title={pick.out ? "نفد حالياً" : purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved}
+              disabled={!purchase.preview.line || pick.out} onPress={purchase.submit} testID="product-add" />
+            {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}
+          </View>
         </View>
-        <View style={!stackedAction && styles.actionButton}>
-          <Button title={pick.out ? "نفد حالياً" : purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved}
-            disabled={!purchase.preview.line || pick.out} onPress={purchase.submit} />
-          {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}
-        </View>
+        {/* One quiet line under the bar: the total is the products' only; the delivery comes at the review. */}
+        <Txt kind="caption" tone="faint" numberOfLines={2} style={styles.deliveryNote} testID="delivery-note">أجرة التوصيل تُحسب عند المراجعة</Txt>
       </View>
     </View>
   );
@@ -506,7 +508,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   page: { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" },
   preference: { gap: space.sm },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
-  productTitle: { ...rtlRow, gap: space.sm },
+  productTitle: { ...rtlRow, gap: space.sm, alignItems: "flex-start" },
+  titleActions: { gap: space.xs, alignItems: "center" },
   tags: { ...rtlRow, flexWrap: "wrap", gap: 6, marginVertical: 2 },
   priceBar: { ...rtlRow, gap: space.sm },
   bold: { fontFamily: font.bold },
@@ -522,7 +525,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   pressed: { opacity: 0.74 },
   quickImage: { width: 64 },
   error: { paddingHorizontal: space.lg, paddingVertical: space.xs, backgroundColor: color.dangerSoft },
-  action: { ...rtlRow, padding: space.md, paddingHorizontal: space.lg, gap: space.md, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  action: { paddingTop: space.md, paddingBottom: space.sm, paddingHorizontal: space.lg, gap: space.xs, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  actionRow: { ...rtlRow, gap: space.md, alignItems: "center" },
+  deliveryNote: { textAlign: "center" },
   stackedAction: { flexDirection: "column", alignItems: "stretch", gap: space.xs },
   actionTotal: { flex: 1 },
   actionButton: { flex: 1.15 },

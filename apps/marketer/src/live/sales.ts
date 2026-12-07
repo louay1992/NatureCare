@@ -51,6 +51,8 @@ export function useSales(owner: string) {
   const [giftNotice, setGiftNotice] = useState("");
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState("");
+  // A failed restore can be tried again from the cart (owner's brief, 7 December 2026: the error stays until a result).
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const mounted = useRef(true);
   const saves = useRef(Promise.resolve());
   const sendKey = "send." + owner;
@@ -80,7 +82,8 @@ export function useSales(owner: string) {
     return () => {
       mounted.current = false;
     };
-  }, [sendKey, draftKey]);
+  }, [sendKey, draftKey, restoreAttempt]);
+  const retryRestore = useCallback(() => { setStorageError(""); setRestoreAttempt((attempt) => attempt + 1); }, []);
 
   const saveDraft = useCallback((draft: Draft) => {
     const write = saves.current.then(() => vault.set(draftKey, draft));
@@ -321,7 +324,7 @@ export function useSales(owner: string) {
     return id;
   }
 
-  return { offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
+  return { offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
     choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift };
 }
 export type Sales = ReturnType<typeof useSales>;

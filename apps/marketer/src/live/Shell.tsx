@@ -326,6 +326,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   };
   // A category from anywhere (home cards, a promotion, the cart): the catalogue's entry with that category chosen.
   const browse = (id: string) => { setCategory(id); setHomeQuery(""); setProductsView("home"); go("products"); };
+  /** «تصفّحي المنتجات» and «إضافة منتج آخر» from the cart: back to where she was browsing (the products tab keeps its
+   *  view, its category and its search while she is away), or the products tab's entry when she never browsed. */
+  const resumeBrowse = () => go("products");
   /** «عرض الكل», the banner's collection, the search in every product, the options: the full list, opened where asked. */
   const openAll = (scope: HomeScope & { favorites?: boolean }) => {
     setCategory(scope.category);
@@ -1022,7 +1025,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               {!!repeatNotes.length && <View style={styles.toast}><Banner tone="warning" message={repeatNotes.join(" ")}
                 action={{ title: "حسناً", onPress: () => setRepeatNotes([]) }} /></View>}
               <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} profits={profits}
-                browse={() => browse(category)} checkout={openCheckout} onLine={(before, after) => giftAsks.check(before, after, "tap")} />
+                browse={resumeBrowse} checkout={openCheckout} onLine={(before, after) => giftAsks.check(before, after, "tap")} />
             </>}
             {top.k === "checkout" && <CheckoutScreen cartShape={prefs.storefront.cartIcon} queued={outbox.entries.find((entry) => entry.id === queuedId)} keepOffline={keepOffline}
               outboxActions={outboxActions} newOrder={() => { setQueuedId(undefined); browse(""); }} sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}

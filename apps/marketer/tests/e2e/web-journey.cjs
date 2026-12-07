@@ -81,6 +81,9 @@ optionsReview?.install(catalog);
 // Free-piece offers (phase 5) and basket gifts (phase 6, FREE_OFFERS_PHASE=6), 7 December 2026: review-free-offers.cjs.
 const freeOffersReview = process.env.REVIEW_FREE_OFFERS === "1" ? require("./review-free-offers.cjs").createFreeOffersFixture(catalog, orders) : null;
 freeOffersReview?.install(catalog);
+// The product page's price card, deck and viewer, and the empty cart (7 December 2026): review-product-details.cjs.
+const productDetailsReview = process.env.REVIEW_PRODUCT_DETAILS === "1" ? require("./review-product-details.cjs").createProductDetailsFixture(catalog) : null;
+productDetailsReview?.install(catalog);
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
@@ -144,6 +147,7 @@ const server = http.createServer((q, r) => {
   if (offersReview) await offersReview.images(page);
   if (optionsReview) await optionsReview.images(page);
   if (freeOffersReview) await freeOffersReview.images(page);
+  if (productDetailsReview) await productDetailsReview.images(page);
   const fixtureServer = (process.env.TEST_SERVER_URL || "https://kppfaheorfkpifihjcpw.supabase.co").replace(/\/$/, "");
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
@@ -518,6 +522,11 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "the options review has no browser runtime errors");
     return;
   }
+  if (productDetailsReview) {
+    await require("./review-product-details.cjs").runProductDetailsReview({ page, shot, out });
+    assert.deepEqual(errors, [], "the product details review has no browser runtime errors");
+    return;
+  }
   if (freeOffersReview) {
     await require("./review-free-offers.cjs").runFreeOffersReview({ page, shot, out, fixture: freeOffersReview });
     assert.deepEqual(errors, [], "the free offers review has no browser runtime errors");
@@ -834,19 +843,21 @@ const server = http.createServer((q, r) => {
   assert.equal(savedProfit.p1, 0);
   await page.getByRole("button", { name: "نصف السقف", exact: true }).click();
   assert.equal(await profit.inputValue(), "2500");
-  await page.getByText("47,500 ل.س", { exact: true }).filter({ visible: true }).first().waitFor();
+  await page.locator('[aria-label*="يساوي سعر الزبون 47,500 ل.س للقطعة"]').first().waitFor();
   await page.getByRole("button", { name: "السقف كاملاً", exact: true }).click();
   assert.equal(await profit.inputValue(), "5000");
   await page.getByRole("button", { name: "تحديث الربح المحفوظ", exact: true }).click();
   await page.getByText("ربح هذا المنتج محفوظ للطلبات القادمة.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "تحديث الربح المحفوظ", exact: true }).waitFor({ state: "hidden" });
   assert.equal(savedProfit.p1, 5000);
-  await page.getByRole("button", { name: "عرض المزيد", exact: true }).click();
-  await page.getByRole("button", { name: "عرض أقل", exact: true }).waitFor();
+  // The description is a section that opens in place («عن المنتج»), and the page remembers it open.
+  const about = page.getByRole("button", { name: "عن المنتج", exact: true });
+  await about.click();
+  assert.equal(await about.getAttribute("aria-expanded"), "true");
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
   assert.equal(await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).inputValue(), "5000");
-  assert.equal(await page.getByRole("button", { name: "عرض أقل", exact: true }).getAttribute("aria-expanded"), "true");
+  assert.equal(await page.getByRole("button", { name: "عن المنتج", exact: true }).getAttribute("aria-expanded"), "true");
   await addToCart.click();
   const added = page.getByRole("button", { name: "أُضيف إلى السلة", exact: true });
   await added.waitFor();

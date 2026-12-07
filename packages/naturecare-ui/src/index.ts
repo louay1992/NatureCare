@@ -53,6 +53,7 @@ export { withAlpha } from "./color";
 export { pumpMeterModel, meterCrossing } from "./meter";
 export type { MeterMark, PumpMeterModel } from "./meter";
 export { pumpFigure } from "./drum";
+export type { RollPace } from "./drum";
 export { slideRules } from "./slide";
 export { projectRelease, sheetRelease, sheetRules, sheetSnap } from "./sheet";
 export { PlacePicker, placeTiming } from "./PlacePicker";

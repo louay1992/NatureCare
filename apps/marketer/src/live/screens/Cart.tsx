@@ -5,7 +5,9 @@ import { Keyboard, Pressable, ScrollView, Share, useWindowDimensions, View } fro
 import { FlexSwitch } from "../../design/FlexSwitch";
 import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { ArrowLeft, Gift, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
-import { Banner, Button, Card, Empty, Field, Row, Txt } from "../../design/kit";
+import { Banner, Button, Card, Field, Row, Txt } from "../../design/kit";
+import { EmptyCart } from "../storefront/EmptyCart";
+import { cartView } from "../storefront/cartView";
 import { Receipt } from "../../design/Receipt";
 import { radius, space, touch } from "../../design/tokens";
 import { useCorners, usePalette, useTextScale } from "../../design/Theme";
@@ -75,6 +77,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const [undo, setUndo] = useState<Item | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [undoError, setUndoError] = useState("");
+  // Counts the times the last line was removed here: the empty scene replays its arrival on each.
+  const [emptied, setEmptied] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   // She changed a quantity here: free pieces that appear now play their arrival (not those already in the cart on open).
@@ -110,11 +114,20 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const total = stale || needsReview ? "—" : formatMoney(estimate);
   const longAmount = total.length > 20;
   const stack = compactWidth || longAmount;
-  if (sales.pending) return <PendingCard sales={sales} resume={checkout} />;
-  if (!sales.ready) return <BrandLoading label="جارٍ استعادة سلّتك…" />;
-  if (!lines.length && !undo && !undoError)
-    return <Empty title="سلّتك فارغة" body="اختاري منتجات من الكتالوج وحدّدي ربحك لكل قطعة." action={{ title: "تصفّح المنتجات", onPress: browse }} />;
+  // The empty scene only once the cart is known to be empty: the restoring wait and its error until then (cartView.ts).
+  const view = cartView({ ready: sales.ready, storageError: sales.storageError, lines: lines.length, pending: !!sales.pending });
+  if (view === "pending") return <PendingCard sales={sales} resume={checkout} />;
+  if (view === "loading") return <BrandLoading label="جارٍ استعادة سلّتك…" />;
+  if (view === "error") return (
+    <View style={{ flex: 1, padding: space.md, gap: space.md, justifyContent: "center" }} testID="cart-restore-error">
+      <Banner tone="danger" message={`تعذّر استعادة سلّتك من الجهاز. ${sales.storageError}`} />
+      <Button title="إعادة المحاولة" onPress={sales.retryRestore} />
+    </View>
+  );
+  if (view === "empty") return <EmptyCart browse={browse} undo={undo ? restore : undefined} undoError={undoError} play={emptied} />;
   function remove(i: Item) {
+    // The last line removed: the empty scene plays its arrival (the «تراجع» stays above it).
+    if (sales.cart.length === 1 && sales.cart[0].product_id === i.product_id) setEmptied((n) => n + 1);
     sales.remove(i.product_id);
     if (editing === i.product_id) setEditing(null);
     setUndoError("");

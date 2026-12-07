@@ -113,6 +113,8 @@ function makeScene(gl: ExpoWebGLRenderingContext, source: Source): Scene {
 }
 
 type PanoramaProps = { url: string; label: string; onFlat: () => void };
+/** «اسحبي لاستكشاف المشهد» shows on her first panorama of the session, until she first drags it. */
+let panoramaHinted = false;
 
 class ContextBoundary extends React.Component<{ fallback: React.ReactNode; children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -145,6 +147,7 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
   const alive = useRef(true);
   const camera = useRef(initialCamera);
   const start = useRef(initialCamera);
+  const [hint, setHint] = useState(!panoramaHinted);
 
   useEffect(() => {
     alive.current = true;
@@ -168,7 +171,8 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
   // eslint-disable-next-line react-hooks/refs
   const [drag] = useState(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) + Math.abs(g.dy) > 7,
-    onPanResponderGrant: () => { start.current = camera.current; },
+    onPanResponderGrant: () => { start.current = camera.current; panoramaHinted = true; setHint(false); },
+    onPanResponderTerminationRequest: () => false,
     onPanResponderMove: (_, g) => {
       const origin = start.current;
       point({ ...origin, yaw: origin.yaw - g.dx * 0.007 / origin.zoom, pitch: origin.pitch + g.dy * 0.007 / origin.zoom });
@@ -194,7 +198,8 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
       {status === "fallback" && <PanoramaFallback onFlat={onFlat} />}
       {status === "ready" && (
         <>
-          <View style={StyleSheet.absoluteFill} accessibilityLabel={label} {...drag.panHandlers} />
+          <View style={StyleSheet.absoluteFill} accessibilityLabel={label} {...drag.panHandlers} testID="viewer-panorama" />
+          {hint && <View pointerEvents="none" style={styles.hint}><Txt kind="small" tone="onHero">اسحبي لاستكشاف المشهد</Txt></View>}
           <View style={styles.toolbar}>
             <IconButton dark icon={ChevronRight} label="تحريك يميناً" onPress={() => point({ ...camera.current, yaw: camera.current.yaw + 0.35 })} />
             <IconButton dark icon={ChevronLeft} label="تحريك يساراً" onPress={() => point({ ...camera.current, yaw: camera.current.yaw - 0.35 })} />
@@ -213,5 +218,6 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { ...StyleSheet.absoluteFill, gap: space.md, alignItems: "center", justifyContent: "center" },
+  hint: { position: "absolute", top: space.md, alignSelf: "center", paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: 999, backgroundColor: "rgba(8,30,18,0.7)" },
   toolbar: { position: "absolute", bottom: space.xs, right: space.xs, left: space.xs, flexDirection: "row-reverse", flexWrap: "wrap", justifyContent: "center" },
 });
