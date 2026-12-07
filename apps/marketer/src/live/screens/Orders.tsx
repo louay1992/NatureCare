@@ -30,7 +30,7 @@ import { PaymentRows, PaymentTags, PrepaidCodeCard } from "../storefront/Checkou
 import { totalLabel } from "../storefront/checkoutOptions";
 import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
 import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches, RefreshNote, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
-import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, rememberSearch, toolbarScroll, topArea, type OrderPreset, type ToolbarScroll } from "../storefront/orderToolbar";
+import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, rememberSearch, toolbarFlags, toolbarScroll, topArea, type OrderPreset, type ToolbarFlags, type ToolbarScroll } from "../storefront/orderToolbar";
 import { vault } from "../vault";
 import { DuplicateMark, FreeLineTag, OfferLineTag, OfferPrice, duplicateNumbers, duplicateSpoken, freeLineNote, isTrustedCustomer, readFreeLineOffer, readLineOffer,
   TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
@@ -120,6 +120,10 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   );
 }
 
+// Where every orders screen starts: the toolbar in place and no hairline. One object for the state and the ref beside it,
+// so the first scroll event that changes nothing is recognised as nothing.
+const initialFlags: ToolbarFlags = { view: 0, tucked: false, raised: false };
+
 export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt, shipping, owner }: {
   orders: Order[];
   /** Her shipping orders by order id; an order found here is marked and shows its shipping block. */
@@ -165,7 +169,6 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const chips = useMemo(() => activeOrderFilters(filters, regions), [filters, regions]);
   // Removing a filter answers with the selection tick (when «الاهتزاز عند التفاعل» is on), like choosing an option.
   const tick = useFeedback();
-  // The list has slid under the fixed toolbar: a hairline marks the edge (a re-render only when it crosses 4 points).
   // What the sheet's button will show: the draft over the same search and status (none while the dates are invalid).
   const draftCount = useMemo(() => {
     if (!draft) return undefined;
@@ -255,7 +258,12 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const view = `${query.trim()}|${group}|${JSON.stringify(filters)}`;
   const [views, setViews] = useState({ view, count: 0 });
   if (views.view !== view) setViews({ view, count: views.count + 1 });
-  const [scrollState, setScrollState] = useState({ view: 0, tucked: false, raised: false });
+  // The list has slid under the fixed toolbar: a hairline marks the edge (a re-render only when it crosses 4 points).
+  // `shownFlags` remembers what was last asked of React: the list reports its offset every 32ms, and a scroll event that
+  // changes nothing on screen (nearly all of them) then renders nothing, where a fresh object every time re-rendered the
+  // whole screen and every visible card about 30 times a second (toolbarFlags).
+  const [scrollState, setScrollState] = useState<ToolbarFlags>(initialFlags);
+  const shownFlags = useRef<ToolbarFlags>(initialFlags);
   const ownView = scrollState.view === views.count;
   const tucked = ownView && scrollState.tucked, raised = ownView && scrollState.raised;
   const scrolledView = useRef(0);
@@ -273,7 +281,8 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
     if (scrolledView.current !== views.count) { scrolledView.current = views.count; scrolled.current = { hidden: false, anchor: y, last: y, dir: 0 }; return; }
     const next = toolbarScroll(scrolled.current, y, bar);
     scrolled.current = next;
-    setScrollState({ view: views.count, tucked: next.hidden, raised: y > 4 });
+    const shown = toolbarFlags(shownFlags.current, views.count, next, y);
+    if (shown !== shownFlags.current) { shownFlags.current = shown; setScrollState(shown); }
   }
   // The end of a pull to refresh she started: «تم التحديث» floats under the rail (iOS also shows «آخر تحديث» in the pull).
   const [pulled, setPulled] = useState(false);

@@ -175,7 +175,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [activity, setActivity] = useState<Activity>();
   const [activityLoading, setActivityLoading] = useState(true);
   const [activityError, setActivityError] = useState("");
-  const [customerList, setCustomerList] = useState<CustomerListState>({ query: "", offset: 0 });
+  // Kept in a ref like the inbox's: the customers list writes its search and offset as she scrolls, and only the next
+  // visit to the list reads them (to come back to the same customers at the same place).
+  const customerList = useRef<CustomerListState>({ query: "", offset: 0 });
   const [productViews, setProductViews] = useState<Record<string, ProductViewMemory>>({});
   const [repeat, setRepeat] = useState<Order>();
   const [repeatNotes, setRepeatNotes] = useState<string[]>([]);
@@ -1006,7 +1008,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
               receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())}
               openInvestReceipt={openInvestReceipt} />}
-            {top.k === "customers" && <CustomersScreen listState={customerList} onListStateChange={setCustomerList} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
+            {top.k === "customers" && <CustomersScreen listState={customerList.current} onListStateChange={(state) => { customerList.current = state; }} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <>
               {!!repeatNotes.length && <View style={styles.toast}><Banner tone="warning" message={repeatNotes.join(" ")}

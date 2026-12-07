@@ -13,6 +13,9 @@ import { rtlRow } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
 import { OrderCard } from "./Orders";
 
+/** Where she was in the customers list, kept by the parent while she opens a customer and comes back. The parent keeps
+ *  it in a ref, not in state: the list reports its offset as she scrolls, and a state update each time re-rendered the
+ *  whole shell (every tab, the top layer) about ten times a second. Read only when the list mounts. */
 export type CustomerListState = { query: string; offset: number };
 
 export function CustomersScreen({ orders, details, openCustomer, openOrder, repeat, hideAmounts, listState, onListStateChange }: {
@@ -27,8 +30,8 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const [localQuery, setLocalQuery] = useState("");
-  const query = listState?.query ?? localQuery;
+  // The search is this screen's own state, started from the one she left (the parent's copy does not redraw anything).
+  const [query, setLocalQuery] = useState(listState?.query ?? "");
   const listRef = useRef<FlashListRef<ReturnType<typeof deliveredCustomers>[number]> | null>(null);
   function setQuery(value: string) {
     setLocalQuery(value);
