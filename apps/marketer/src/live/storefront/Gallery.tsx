@@ -5,9 +5,10 @@ import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
 import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
 import { ChevronLeft, ChevronRight, ImageIcon, Maximize, Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX, X, ZoomIn, ZoomOut } from "lucide-react-native";
-import { ActivityIndicator, AppState, Modal, PanResponder, Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import { ActivityIndicator, AppState, Modal, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Circle } from "react-native-svg";
 import { Button, Txt } from "../../design/kit";
@@ -22,10 +23,14 @@ import type { Product } from "../model";
 import { coverOf } from "../parts";
 import { mediaInfo } from "./cards";
 import { IconButton, rtlRow } from "./controls";
-import { clamp, firstOfKind, mediaKinds, productMedia, wrapFrame, type Media } from "./media";
+import { firstOfKind, mediaKinds, productMedia, wrapFrame, type Media } from "./media";
 import { Panorama } from "./Panorama";
 import { savedKind } from "./mediaFile";
 import { savedWhat, useMediaSaves } from "./useMediaSaves";
+
+// Above every worklet: a worklet captures what it uses when the module loads.
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 
 function Picture({ url, label, fallback, onOpen }: { url: string; label: string; fallback?: string; onOpen?: () => void }) {
   const color = usePalette();
@@ -65,79 +70,203 @@ function Picture({ url, label, fallback, onOpen }: { url: string; label: string;
   );
 }
 
-type Camera = { scale: number; x: number; y: number };
-const centered: Camera = { scale: 1, x: 0, y: 0 };
-function touchDistance(event: GestureResponderEvent) {
-  const [a, b] = event.nativeEvent.touches ?? [];
-  return a && b ? Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY) : 0;
+/** What the viewer hands each media for its gestures (plans 006–008): `lift` follows a vertical drag (down closes the
+ *  viewer), `page` a horizontal one (a far or quick drag turns to the next media, `turn`), both on the UI thread. */
+type ViewerMotion = {
+  lift: SharedValue<number>;
+  page: SharedValue<number>;
+  /** [index, count] of the media in view, for the resistance at the ends. */
+  place: SharedValue<readonly [number, number]>;
+  turn: (step: number) => void;
+  close: () => void;
+  reduced: boolean;
+  haptic: (kind: "light") => void;
+};
+
+/** Drag down past 120pt (or flick down faster than 800pt/s) to close; up is resisted (×0.3). */
+const DISMISS_DISTANCE = 120, DISMISS_SPEED = 800;
+/** A turn: past 30% of the width, or a flick faster than 500pt/s. Past the ends the drag is resisted (×0.35). */
+const TURN_SHARE = 0.3, TURN_SPEED = 500, EDGE_RESIST = 0.35;
+const MAX_ZOOM = 4, TAP_ZOOM = 2.5;
+const SNAP = { duration: 400, dampingRatio: 1, reduceMotion: ReduceMotion.Never } as const;
+
+/** The vertical half of the dismiss: shared by the picture's pan and the video's and 360°'s own drag. */
+function liftTo(lift: SharedValue<number>, translationY: number) {
+  "worklet";
+  lift.set(translationY > 0 ? translationY : translationY * 0.3);
+}
+function releaseLift(motion: Pick<ViewerMotion, "lift" | "close" | "reduced" | "haptic">, velocityY: number) {
+  "worklet";
+  if (motion.lift.get() > DISMISS_DISTANCE || velocityY > DISMISS_SPEED) {
+    scheduleOnRN(motion.haptic, "light");
+    scheduleOnRN(motion.close);
+    return;
+  }
+  motion.lift.set(motion.reduced ? withTiming(0, { duration: 160, easing: EASE_OUT })
+    : withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: velocityY, reduceMotion: ReduceMotion.Never }));
 }
 
-export function Zoomable({ url, label, flat, slide }: { url: string; label: string; flat?: boolean; slide: (step: number) => void }) {
+/** The video and the 360° view: only a clearly vertical drag closes the viewer, so the 360°'s own sideways turn, the
+ *  play button and the progress bar keep their touches. */
+function DragToClose({ motion, children }: { motion: ViewerMotion; children: React.ReactNode }) {
   const styles = useStyles();
-  const [view, setView] = useState(centered);
-  const camera = useRef(centered);
-  const start = useRef(centered);
-  const distance = useRef(0);
-  const hadPinch = useRef(false);
-  const lastTap = useRef(-Infinity);
-  const size = useRef({ width: 1, height: 1 });
-  function update(scale: number, x = 0, y = 0) {
-    const zoom = clamp(scale, 1, 4);
-    const boundX = (zoom - 1) * size.current.width / 2;
-    const boundY = (zoom - 1) * size.current.height / 2;
-    const next = { scale: zoom, x: clamp(x, -boundX, boundX), y: clamp(y, -boundY, boundY) };
-    camera.current = next;
-    setView(next);
-  }
-  // PanResponder stores these callbacks and invokes them only during a gesture.
-  // eslint-disable-next-line react-hooks/refs
-  const [gestures] = useState(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: () => true,
-    onPanResponderGrant: (event) => {
-      start.current = camera.current;
-      distance.current = touchDistance(event);
-      hadPinch.current = distance.current > 0;
+  const drag = usePanGesture({
+    activeOffsetY: [-12, 12],
+    failOffsetX: [-12, 12],
+    onUpdate: (e) => { "worklet"; liftTo(motion.lift, e.translationY); },
+    onDeactivate: (e) => { "worklet"; releaseLift(motion, e.velocityY); },
+  });
+  return <GestureDetector gesture={drag}><View style={styles.fill} collapsable={false}>{children}</View></GestureDetector>;
+}
+
+type Pan = "none" | "pending" | "move" | "page" | "lift";
+
+/** The picture in the viewer (plan 008): pinch about the fingers (rubber-banded under 1× and over 4×, settling with a
+ *  spring), a double tap zooms 2.5× toward the tapped point and back, and a zoomed picture pans with resistance past its
+ *  edges. At 1× the first direction of a one-finger drag decides: sideways turns the media (plan 007), down closes the
+ *  viewer (plan 006). Reduced motion: zoom changes at once; her own drags still follow the finger. */
+export function Zoomable({ url, label, flat, motion }: { url: string; label: string; flat?: boolean; motion?: ViewerMotion }) {
+  const styles = useStyles();
+  const systemReduced = useReducedMotion() ?? false;
+  // Alone (the shipping receipt) the picture only zooms: no media to turn to and no viewer to close by dragging.
+  const ownLift = useSharedValue(0), ownPage = useSharedValue(0);
+  const ownPlace = useSharedValue<readonly [number, number]>([0, 1]);
+  const lift = motion?.lift ?? ownLift, page = motion?.page ?? ownPage, place = motion?.place ?? ownPlace;
+  const reduced = motion?.reduced ?? systemReduced;
+  const turn = motion?.turn;
+  const canPage = !flat && !!motion, canLift = !!motion;
+  const scale = useSharedValue(1), x = useSharedValue(0), y = useSharedValue(0);
+  const size = useSharedValue({ width: 1, height: 1 });
+  const pinching = useSharedValue(false);
+  const mode = useSharedValue<Pan>("none");
+  const origin = useSharedValue({ scale: 1, x: 0, y: 0, fx: 0, fy: 0 });
+  // The zoom buttons' disabled states follow the scale's thresholds (not every frame).
+  const [level, setLevel] = useState(0);
+  useAnimatedReaction(() => (scale.get() <= 1.001 ? 0 : scale.get() >= MAX_ZOOM - 0.001 ? 2 : 1), (now, before) => {
+    if (now !== before) scheduleOnRN(setLevel, now);
+  });
+
+  const bound = (zoom: number) => {
+    "worklet";
+    const box = size.get();
+    return { x: Math.max(0, (zoom - 1) * box.width / 2), y: Math.max(0, (zoom - 1) * box.height / 2) };
+  };
+  /** Moves the camera to a scale and offset (clamped), animated unless reduced motion. */
+  const settle = (zoom: number, toX: number, toY: number, timed = false) => {
+    "worklet";
+    const z = Math.min(MAX_ZOOM, Math.max(1, zoom));
+    const b = bound(z);
+    const nx = Math.min(b.x, Math.max(-b.x, toX)), ny = Math.min(b.y, Math.max(-b.y, toY));
+    if (reduced) { scale.set(z); x.set(nx); y.set(ny); return; }
+    const to = (v: number) => (timed ? withTiming(v, { duration: 240, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }) : withSpring(v, SNAP));
+    scale.set(to(z)); x.set(to(nx)); y.set(to(ny));
+  };
+
+  const pinch = usePinchGesture({
+    onActivate: (e) => {
+      "worklet";
+      pinching.set(true);
+      // A pinch takes over from a page or lift drag the finger had started.
+      if (mode.get() === "page") page.set(withSpring(0, SNAP));
+      if (mode.get() === "lift") lift.set(withSpring(0, SNAP));
+      mode.set("none");
+      const box = size.get();
+      origin.set({ scale: scale.get(), x: x.get(), y: y.get(), fx: e.focalX - box.width / 2, fy: e.focalY - box.height / 2 });
     },
-    onPanResponderMove: (event, g) => {
-      const d = touchDistance(event);
-      if (d > 0) {
-        if (!distance.current) {
-          start.current = camera.current;
-          distance.current = d;
-          hadPinch.current = true;
-        }
-        update(start.current.scale * d / distance.current, start.current.x, start.current.y);
-      } else if (!hadPinch.current && start.current.scale > 1) {
-        update(start.current.scale, start.current.x + g.dx, start.current.y + g.dy);
+    onUpdate: (e) => {
+      "worklet";
+      const o = origin.get(), box = size.get();
+      const raw = o.scale * e.scale;
+      const z = raw < 1 ? 1 - (1 - raw) * 0.4 : raw > MAX_ZOOM ? MAX_ZOOM + (raw - MAX_ZOOM) * 0.4 : raw;
+      // The point that was under the fingers stays under them (and follows them as they move together).
+      const fx = e.focalX - box.width / 2, fy = e.focalY - box.height / 2;
+      scale.set(z);
+      x.set(fx - z * (o.fx - o.x) / o.scale);
+      y.set(fy - z * (o.fy - o.y) / o.scale);
+    },
+    onDeactivate: () => { "worklet"; settle(scale.get(), x.get(), y.get()); },
+    onFinalize: () => { "worklet"; pinching.set(false); },
+  });
+
+  const doubleTap = useTapGesture({
+    numberOfTaps: 2,
+    maxDelay: 320,
+    onActivate: (e) => {
+      "worklet";
+      if (scale.get() > 1.01) { settle(1, 0, 0, true); return; }
+      const box = size.get();
+      const px = e.x - box.width / 2, py = e.y - box.height / 2;
+      settle(TAP_ZOOM, -px * (TAP_ZOOM - 1), -py * (TAP_ZOOM - 1), true);
+    },
+  });
+
+  const pan = usePanGesture({
+    minDistance: 8,
+    onActivate: () => {
+      "worklet";
+      // The direction is read from the first movement (the activation event can carry none, as in a browser).
+      mode.set(scale.get() > 1.01 ? "move" : "pending");
+    },
+    onUpdate: (e) => {
+      "worklet";
+      if (pinching.get()) return;
+      if (mode.get() === "pending") {
+        if (Math.abs(e.translationX) + Math.abs(e.translationY) < 1) return;
+        if (Math.abs(e.translationX) > Math.abs(e.translationY)) mode.set(canPage ? "page" : "none");
+        else mode.set(canLift ? "lift" : "none");
+      }
+      const m = mode.get();
+      if (m === "move") {
+        const b = bound(scale.get());
+        const nx = x.get(), ny = y.get();
+        x.set(nx + e.changeX * (Math.abs(nx) > b.x ? EDGE_RESIST : 1));
+        y.set(ny + e.changeY * (Math.abs(ny) > b.y ? EDGE_RESIST : 1));
+      } else if (m === "page") {
+        const [at, count] = place.get();
+        // In Arabic the next media comes with a drag to the right (as the deck).
+        const blocked = (e.translationX > 0 && at >= count - 1) || (e.translationX < 0 && at <= 0);
+        page.set(blocked ? e.translationX * EDGE_RESIST : e.translationX);
+      } else if (m === "lift") {
+        liftTo(lift, e.translationY);
       }
     },
-    onPanResponderRelease: (event, g) => {
-      if (hadPinch.current) return;
-      if (!flat && start.current.scale === 1 && Math.abs(g.dx) > 55 && Math.abs(g.dx) > Math.abs(g.dy)) {
-        slide(g.dx > 0 ? 1 : -1);
-      } else if (Math.abs(g.dx) + Math.abs(g.dy) < 10) {
-        const now = event.timeStamp;
-        if (now - lastTap.current < 320) {
-          update(camera.current.scale === 1 ? 2.5 : 1);
-          lastTap.current = -Infinity;
-        } else {
-          lastTap.current = now;
-        }
-      }
+    onDeactivate: (e) => {
+      "worklet";
+      const m = mode.get();
+      mode.set("none");
+      if (m === "move") { settle(scale.get(), x.get(), y.get()); return; }
+      if (m === "lift") { if (motion) releaseLift(motion, e.velocityY); return; }
+      if (m !== "page" || !turn) return;
+      const [at, count] = place.get();
+      const width = size.get().width;
+      const fling = Math.abs(e.velocityX) > TURN_SPEED;
+      const far = Math.abs(e.translationX) > width * TURN_SHARE;
+      const step = (fling ? e.velocityX : e.translationX) > 0 ? 1 : -1;
+      const target = at + step;
+      if ((far || fling) && target >= 0 && target < count && Math.sign(e.translationX) === step) scheduleOnRN(turn, step);
+      else page.set(reduced ? withTiming(0, { duration: 160, easing: EASE_OUT }) : withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: e.velocityX, reduceMotion: ReduceMotion.Never }));
     },
-  }));
+  });
+
+  const gestures = useSimultaneousGestures(pinch, pan, doubleTap);
+  const camera = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { translateY: y.get() }, { scale: scale.get() }] }));
+  const zoomBy = (factor: number) => settle(factor === 0 ? 1 : scale.get() * factor, factor === 0 ? 0 : x.get(), factor === 0 ? 0 : y.get(), true);
   return (
-    <View style={styles.zoomSurface} onLayout={({ nativeEvent }) => { size.current = nativeEvent.layout; }}>
-      <View style={[styles.fill, { transform: [{ translateX: view.x }, { translateY: view.y }, { scale: view.scale }] }]}>
+    <View style={styles.zoomSurface} onLayout={({ nativeEvent }) => { size.set({ width: nativeEvent.layout.width || 1, height: nativeEvent.layout.height || 1 }); }}>
+      <Animated.View style={[styles.fill, camera]}>
         <Picture url={url} label={label} />
-      </View>
-      <View pointerEvents="box-only" style={StyleSheet.absoluteFill} {...gestures.panHandlers} />
+      </Animated.View>
+      <GestureDetector gesture={gestures}>
+        <View style={StyleSheet.absoluteFill} collapsable={false} testID="viewer-zoom-surface" />
+      </GestureDetector>
       {flat && <Txt kind="caption" tone="onHero" style={styles.overlayLabel}>عرض مسطّح</Txt>}
-      <View style={styles.toolbar}>
-        <IconButton dark icon={ZoomIn} label="تكبير الصورة" disabled={view.scale >= 4} onPress={() => update(view.scale * 1.5, view.x, view.y)} />
-        <IconButton dark icon={ZoomOut} label="تصغير الصورة" disabled={view.scale <= 1} onPress={() => update(view.scale / 1.5, view.x, view.y)} />
-        <IconButton dark icon={RotateCcw} label="إعادة حجم الصورة" onPress={() => update(1)} />
+      {/* On a dark pill: a zoomed picture fills the screen behind the buttons, often light. */}
+      <View style={styles.toolbar} pointerEvents="box-none">
+        <View style={styles.toolPill}>
+          <IconButton dark icon={ZoomIn} label="تكبير الصورة" disabled={level === 2} onPress={() => zoomBy(1.5)} />
+          <IconButton dark icon={ZoomOut} label="تصغير الصورة" disabled={level === 0} onPress={() => zoomBy(1 / 1.5)} />
+          <IconButton dark icon={RotateCcw} label="إعادة حجم الصورة" onPress={() => zoomBy(0)} />
+        </View>
       </View>
     </View>
   );
@@ -292,13 +421,14 @@ function Film({ url, cover, back }: { url: string; cover?: string; back?: () => 
   );
 }
 
-function Viewing({ media, cover, label, slide, toPictures }: { media: Media; cover?: string; label: string; slide: (value: number) => void; toPictures?: () => void }) {
+function Viewing({ media, cover, label, motion, toPictures }: { media: Media; cover?: string; label: string; motion: ViewerMotion; toPictures?: () => void }) {
   const [flat, setFlat] = useState(false);
   const name = media.alt || label;
-  if (media.kind === "spin360") return <Spin frames={media.frames} label={name} cover={cover} />;
-  if (media.kind === "video") return <Film url={media.url} cover={cover} back={toPictures} />;
+  if (media.kind === "spin360") return <DragToClose motion={motion}><Spin frames={media.frames} label={name} cover={cover} /></DragToClose>;
+  if (media.kind === "video") return <DragToClose motion={motion}><Film url={media.url} cover={cover} back={toPictures} /></DragToClose>;
+  // The sphere keeps every drag for looking around; its close button and Back still close the viewer.
   if (media.kind === "panorama" && !flat) return <Panorama url={media.url} label={name} onFlat={() => setFlat(true)} />;
-  return <Zoomable url={media.url} label={name} flat={flat} slide={slide} />;
+  return <Zoomable url={media.url} label={name} flat={flat} motion={motion} />;
 }
 
 const KEY_LABEL: Record<Media["kind"], string> = { image: "صور", video: "فيديو", panorama: "بانوراما", spin360: "360°" };
@@ -336,6 +466,9 @@ function SaveButton({ saves, media, index, dark }: { saves: ReturnType<typeof us
   );
 }
 
+/** The deck leans once toward the next picture the first time she meets it in a session (plan 011); never again after. */
+let deckHinted = false;
+
 /** The product's media (owner's brief, 7 December 2026): the pictures as a swipe-cards deck (the kit's SwipeDeck) with
  *  one position indicator, «السابق» and «التالي», and direct keys for the video, the panorama and the 360° view when the
  *  product has them. A tap on the picture (or the zoom button) grows it into the full-screen viewer from where it is;
@@ -354,6 +487,11 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
   const cover = coverOf(product);
   const kinds = mediaKinds(media);
   const saves = useMediaSaves(product.name, media);
+  const [nudge] = useState(() => {
+    if (deckHinted || reduced || media.length < 2) return false;
+    deckHinted = true;
+    return true;
+  });
   // The pictures next to the front one are fetched ahead, so a throw shows the next picture already drawn.
   useEffect(() => {
     const near = [media[index + 1], media[index - 1]].flatMap((m) => (m?.kind === "image" ? [m.url] : m?.kind === "spin360" ? [m.frames[0]] : []));
@@ -382,7 +520,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
         if (typeof originRef === "function") originRef(node);
         else if (originRef) (originRef as React.RefObject<React.ComponentRef<typeof View> | null>).current = node;
       }} collapsable={false}>
-        <SwipeDeck testID="product-deck" count={media.length} index={index} onIndex={setSelected} height={height} reduced={reduced}
+        <SwipeDeck testID="product-deck" count={media.length} index={index} onIndex={setSelected} height={height} reduced={reduced} nudge={nudge}
           renderItem={(at) => <DeckFace item={media[at]} cover={cover} label={product.name} />}
           onOpen={open} labelOf={counter} hint="اضغطي مرتين لفتح المعاينة، واسحبي للتنقل بين الصور"
           overlay={<>
@@ -429,12 +567,16 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
   );
 }
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 
 /** The full-screen viewer. It grows out of the picture she tapped (a quick 260 ms zoom from the card's place) and
  *  shrinks back into it on close (200 ms); reduced motion fades it instead. A switch of the kinds the product has stays
- *  at the top; «السابق» and «التالي» step through every media. Android's Back closes it. */
+ *  at the top; «السابق» and «التالي» step through every media. Android's Back closes it.
+ *
+ *  Gestures (plans 006–008, react-native-gesture-handler on the UI thread): a drag down carries the media with the
+ *  finger, shrinking it a little and fading the dark behind it, and past 120pt (or on a flick) closes the viewer into the
+ *  card; a shorter drag springs back. A sideways drag on a picture follows the finger and turns to the next media (right
+ *  in Arabic) past 30% of the width or on a flick; the buttons and the tabs turn the same way. The panorama sphere keeps
+ *  its own drags. Reduced motion: the turn fades (160 ms) instead of sliding. */
 function MediaViewer({ media, start, from, cover, title, reduced, saves, onClosed }: {
   media: Media[]; start: number; from: Rect | null; cover?: string; title: string; reduced: boolean; saves: ReturnType<typeof useMediaSaves>;
   onClosed: (index: number) => void;
@@ -444,7 +586,13 @@ function MediaViewer({ media, start, from, cover, title, reduced, saves, onClose
   const screen = useWindowDimensions();
   const [index, setIndex] = useState(start);
   const progress = useSharedValue(0);
+  const lift = useSharedValue(0), page = useSharedValue(0), shown = useSharedValue(1);
+  const place = useSharedValue<readonly [number, number]>([start, media.length]);
   const closing = useRef(false);
+  const haptic = useKitHaptics();
+  // The media in view, for callbacks a gesture may hold from an earlier render.
+  const current = useRef(start);
+  useEffect(() => { current.current = index; place.set([index, media.length]); }, [index, media.length, place]);
   const entry = media[index];
   const kinds = mediaKinds(media);
   const scale = useTextScale();
@@ -455,21 +603,59 @@ function MediaViewer({ media, start, from, cover, title, reduced, saves, onClose
   const close = () => {
     if (closing.current) return;
     closing.current = true;
-    progress.set(withTiming(0, { duration: reduced ? 120 : 200, easing: EASE_IN_OUT }, (done) => { if (done) scheduleOnRN(onClosed, index); }));
+    const leave = { duration: reduced ? 120 : 200, easing: EASE_IN_OUT };
+    // From a drag down the media travels from where the finger left it back into the card.
+    lift.set(withTiming(0, leave));
+    const at = current.current;
+    progress.set(withTiming(0, leave, (done) => { if (done) scheduleOnRN(onClosed, at); }));
   };
-  const backdrop = useAnimatedStyle(() => ({ opacity: progress.get() }));
-  const chrome = useAnimatedStyle(() => ({ opacity: Math.max(0, progress.get() * 1.4 - 0.4) }));
+  // A drag down lightens the dark behind the media and the chrome (to 40% at most).
+  const backdrop = useAnimatedStyle(() => ({ opacity: progress.get() * (1 - Math.min(0.6, Math.abs(lift.get()) / 400)) }));
+  const chrome = useAnimatedStyle(() => ({ opacity: Math.max(0, progress.get() * 1.4 - 0.4) * (1 - Math.min(0.6, Math.abs(lift.get()) / 400)) }));
   const body = useAnimatedStyle(() => {
     const p = progress.get();
-    if (reduced || !from) return { opacity: p, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 0.97 + 0.03 * p }] };
+    const l = lift.get();
+    const shrink = 1 - Math.min(0.15, Math.abs(l) / Math.max(1, screen.height) * 0.5);
+    if (reduced || !from) return { opacity: p * shown.get(), transform: [{ translateX: page.get() }, { translateY: l }, { scale: (0.97 + 0.03 * p) * shrink }] };
     const scale = from.width / Math.max(1, screen.width);
     const dx = from.x + from.width / 2 - screen.width / 2;
     const dy = from.y + from.height / 2 - screen.height / 2;
-    return { opacity: 1, transform: [{ translateX: dx * (1 - p) }, { translateY: dy * (1 - p) }, { scale: scale + (1 - scale) * p }] };
+    return { opacity: shown.get(), transform: [{ translateX: dx * (1 - p) + page.get() }, { translateY: dy * (1 - p) + l }, { scale: (scale + (1 - scale) * p) * shrink }] };
   });
-  const go = (step: number) => setIndex((at) => Math.max(0, Math.min(media.length - 1, at + step)));
+  // A turn (plan 007): the media slides out the way it goes (180 ms), the next one comes in from the other side (220 ms).
+  // From a drag the slide starts where the finger let go. Reduced motion: the next media fades in (160 ms).
+  const turning = useRef<number | null>(null);
+  const comeIn = useRef<number | null>(null);
+  const landTurn = (target: number, from: number) => { comeIn.current = from; turning.current = null; current.current = target; setIndex(target); };
+  const turn = (step: number) => {
+    const at = current.current;
+    const target = Math.max(0, Math.min(media.length - 1, at + step));
+    if (target === at || turning.current != null) return;
+    if (reduced) {
+      page.set(0);
+      shown.set(0);
+      current.current = target;
+      setIndex(target);
+      shown.set(withTiming(1, { duration: 160, easing: EASE_OUT }));
+      return;
+    }
+    turning.current = target;
+    const out = step > 0 ? screen.width : -screen.width;
+    page.set(withTiming(out, { duration: 180, easing: EASE_OUT }, (done) => { if (done) scheduleOnRN(landTurn, target, -out); }));
+  };
+  useEffect(() => {
+    const from = comeIn.current;
+    if (from == null) return;
+    comeIn.current = null;
+    // The new media is in place (off screen); it slides in from the side the last one left from.
+    page.set(withSequence(withTiming(from, { duration: 0 }), withTiming(0, { duration: 220, easing: EASE_OUT })));
+  }, [index, page]);
+  const jump = (target: number) => { if (target !== current.current) turn(target - current.current); };
+  const motion: ViewerMotion = { lift, page, place, turn, close, reduced, haptic };
   return (
     <Modal visible transparent statusBarTranslucent animationType="none" onRequestClose={close}>
+      {/* A Modal is a window of its own: its gestures need their own root. */}
+      <GestureHandlerRootView style={styles.full}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: color.heroFrom }, backdrop]} />
       <SafeAreaView style={styles.full} accessibilityViewIsModal testID="media-viewer">
         <StatusBar style="light" />
@@ -488,7 +674,7 @@ function MediaViewer({ media, start, from, cover, title, reduced, saves, onClose
               const Icon = KEY_ICON[kind];
               return (
                 <Pressable key={kind} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={mediaInfo[kind].label}
-                  onPress={() => setIndex(firstOfKind(media, kind))} testID={`viewer-kind-${kind}`}
+                  onPress={() => jump(firstOfKind(media, kind))} testID={`viewer-kind-${kind}`}
                   style={({ pressed }) => [styles.kind, !roomyKinds && styles.kindTight, on && { backgroundColor: color.onHero }, pressed && styles.pressed]}>
                   {roomyKinds && <Icon size={15} color={on ? color.heroFrom : color.onHero} />}
                   {/* The selected key is a light fill in both themes: its label takes the dark hero colour, never the
@@ -500,17 +686,18 @@ function MediaViewer({ media, start, from, cover, title, reduced, saves, onClose
           </Animated.View>
         )}
         <Animated.View style={[styles.fill, body]}>
-          <Viewing key={entry.kind === "spin360" ? entry.frames.join("|") : entry.url} media={entry} cover={cover} label={title} slide={go}
-            toPictures={kinds.includes("image") ? () => setIndex(firstOfKind(media, "image")) : undefined} />
+          <Viewing key={entry.kind === "spin360" ? entry.frames.join("|") : entry.url} media={entry} cover={cover} label={title} motion={motion}
+            toPictures={kinds.includes("image") ? () => jump(firstOfKind(media, "image")) : undefined} />
         </Animated.View>
         {media.length > 1 && <Animated.View style={[styles.navigation, chrome]}>
-          <IconButton dark icon={ChevronRight} label="الوسيط السابق" disabled={index === 0} onPress={() => go(-1)} />
+          <IconButton dark icon={ChevronRight} label="الوسيط السابق" disabled={index === 0} onPress={() => turn(-1)} />
           <Txt kind="caption" tone="onHero">{index + 1} من {media.length}</Txt>
-          <IconButton dark icon={ChevronLeft} label="الوسيط التالي" disabled={index === media.length - 1} onPress={() => go(1)} />
+          <IconButton dark icon={ChevronLeft} label="الوسيط التالي" disabled={index === media.length - 1} onPress={() => turn(1)} />
         </Animated.View>}
       </SafeAreaView>
       {/* A toast fired while the full-screen viewer is open shows above it, not behind its window. */}
       <ToastLayer />
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -542,6 +729,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   overlayLabel: { position: "absolute", right: space.sm, top: space.sm, ...rtlRow, gap: space.xs, backgroundColor: color.scrim, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.pill },
   zoomSurface: { flex: 1, overflow: "hidden" },
   toolbar: { position: "absolute", bottom: space.sm, left: space.sm, right: space.sm, ...rtlRow, justifyContent: "center", gap: space.sm },
+  toolPill: { ...rtlRow, gap: space.xs, backgroundColor: color.scrim, borderRadius: radius.pill, padding: space.xs },
   navigation: { ...rtlRow, justifyContent: "space-between", padding: space.md },
   videoBar: { position: "absolute", left: space.sm, right: space.sm, bottom: space.sm, ...rtlRow, gap: space.xs, backgroundColor: color.scrim, borderRadius: radius.pill, paddingHorizontal: space.xs },
   track: { flex: 1, height: touch, justifyContent: "center" },

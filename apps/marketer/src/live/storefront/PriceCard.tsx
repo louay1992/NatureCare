@@ -9,7 +9,8 @@
 import React, { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from "react-native";
 import { ChevronDown, Sparkles } from "lucide-react-native";
-import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import { PumpCounter, useReduceMotion } from "@naturecare/ui";
 import { PriceEquation, type ProfitMetrics } from "@naturecare/ui/src/PriceEquation";
 import { Chip, Txt } from "../../design/kit";
 import { usePalette, themedStyles, useCorners } from "../../design/Theme";
@@ -84,8 +85,13 @@ export function PriceCard({ product, qty, value, onChange, preview, remembered, 
           : "قبل ربحك"}
         profit={(metrics) => <ProfitBox value={value} onChange={change} invalid={!!problem} cardRef={card} max={product.max_profit} hideAmounts={hideAmounts} metrics={metrics} />} />
       {/* The reason next to the field, read as soon as it appears; the add waits until the amount is valid. */}
-      {!!problem && <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite" testID="profit-problem" style={styles.center}>{problem}</Txt>}
-      {!!note && !hideAmounts && <Txt kind="caption" tone="warning" testID="profit-clamped" accessibilityLiveRegion="polite" style={styles.center}>{note}</Txt>}
+      {/* Each line slides in (StateReveal, as the helper panel) instead of pushing the card down in one frame (plan 010). */}
+      {!!problem && <StateReveal stateKey={problem}>
+        <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite" testID="profit-problem" style={styles.center}>{problem}</Txt>
+      </StateReveal>}
+      {!!note && !hideAmounts && <StateReveal stateKey={note}>
+        <Txt kind="caption" tone="warning" testID="profit-clamped" accessibilityLiveRegion="polite" style={styles.center}>{note}</Txt>
+      </StateReveal>}
       <View style={styles.helpers}>
         {!hideAmounts && (
           <Txt kind="caption" tone="soft" style={styles.cap} testID="profit-cap">
@@ -118,7 +124,8 @@ export function PriceCard({ product, qty, value, onChange, preview, remembered, 
       {equation.total != null && qty > 0 && (
         <View style={styles.earning}>
           <Txt kind="small" tone="soft">ربحك الكلي (تقدير){qty > 1 ? ` · ${pieces(qty)}` : ""}</Txt>
-          <Txt kind="small" tone="success" style={styles.bold} testID="profit-total">{hideAmounts ? "••••" : formatMoney((equation.profit ?? 0) * qty)}</Txt>
+          {/* Her total rolls with the customer's price above it (plan 012). */}
+          <PumpCounter testID="profit-total" value={(equation.profit ?? 0) * qty} color={colors.success} size={15} pace="brisk" hidden={hideAmounts} />
         </View>
       )}
       {footer}
@@ -139,13 +146,25 @@ function ProfitBox({ value, onChange, invalid, cardRef, max, hideAmounts, metric
   const reveal = useContext(KeyboardFocus);
   const [focus, setFocus] = useState(false);
   useEffect(() => { if (invalid && focus) reveal(cardRef); }, [invalid, focus, reveal, cardRef]);
+  // One shake when the amount turns invalid (plan 010): the field says «no» where her eyes are. Not on each further key
+  // while it stays invalid, and not with reduced motion (the colour and the reason line still say it).
+  const reduced = useReduceMotion();
+  const shake = useSharedValue(0);
+  const wasInvalid = useRef(invalid);
+  useEffect(() => {
+    if (invalid && !wasInvalid.current && !reduced) {
+      shake.set(withSequence(...[-3, 3, -2, 2, 0].map((x) => withTiming(x, { duration: 45, reduceMotion: ReduceMotion.Never }))));
+    }
+    wasInvalid.current = invalid;
+  }, [invalid, reduced, shake]);
+  const shaking = useAnimatedStyle(() => ({ transform: [{ translateX: shake.get() }] }));
   // The ring fades in on focus (150ms ease-out) and out on blur; the edge under it never changes width, so nothing moves.
   // Reduced motion keeps the fade: it is opacity alone and says where the typing goes.
   const ringed = focus || invalid;
   const ring = useAnimatedStyle(() => ({ opacity: withTiming(ringed ? 1 : 0, { duration: 150, easing: ease, reduceMotion: ReduceMotion.Never }) }), [ringed]);
   const ringColor = invalid ? colors.danger : colors.brand;
   return (
-    <View style={[boxStyles.box, { height: metrics.height, borderRadius: corners.sm, borderColor: colors.fieldLine, backgroundColor: colors.surfaceAlt }]}>
+    <Animated.View style={[boxStyles.box, { height: metrics.height, borderRadius: corners.sm, borderColor: colors.fieldLine, backgroundColor: colors.surfaceAlt }, shaking]}>
       <Animated.View pointerEvents="none" style={[boxStyles.halo, { borderRadius: corners.sm + 4, borderColor: invalid ? colors.dangerSoft : colors.brandSoft }, ring]} />
       <Animated.View pointerEvents="none" style={[boxStyles.ring, { borderRadius: corners.sm + 1, borderColor: ringColor }, ring]} />
       <TextInput value={value} onChangeText={onChange} keyboardType="decimal-pad" maxLength={14} selectTextOnFocus
@@ -153,7 +172,7 @@ function ProfitBox({ value, onChange, invalid, cardRef, max, hideAmounts, metric
         placeholder="—" placeholderTextColor={colors.inkFaint} allowFontScaling={false} testID="profit-input"
         onFocus={() => { setFocus(true); reveal(cardRef); }} onBlur={() => setFocus(false)}
         style={[boxStyles.input, webQuiet, { color: colors.success, fontSize: metrics.size, paddingTop: metrics.sink * 2 }]} />
-    </View>
+    </Animated.View>
   );
 }
 

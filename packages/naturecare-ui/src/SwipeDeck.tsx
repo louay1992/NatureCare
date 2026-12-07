@@ -6,7 +6,7 @@
 // comes with a drag to the right, as every gallery of both apps (gallery.ts, deck.ts).
 //
 // Motion: the drag and the settle run on the UI thread (a Reanimated shared value; PanResponder only writes it, as in
-// CardGallery, since neither app ships react-native-gesture-handler). Every card's pose comes from one fractional
+// CardGallery; it predates the apps' react-native-gesture-handler and works as it is). Every card's pose comes from one fractional
 // `position`, so the index can change under the cards without a jump. The settle is a 260 ms ease-out (a thrown card
 // leaves quickly; a returned one lands softly). Reduced motion: no lean, no scale, no lift; the card still moves with
 // her finger (it is her own drag), the buttons and the dots change the picture at once.
@@ -16,13 +16,16 @@
 // (`@naturecare/ui/src/SwipeDeck`), like CardGallery, so the kit's index keeps to core Animated.
 import React, { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { PanResponder, Pressable, StyleSheet, View, type AccessibilityActionEvent } from "react-native";
-import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow } from "./internal";
 import { axisLock, deckDrag, deckPose, deckRelease, deckStep, releaseSpeed, DECK_THROW } from "./deck";
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
+/** The first-visit hint: the front card leans 14pt the way the next picture comes, then springs home. */
+const NUDGE = 14, NUDGE_DELAY = 600;
 const SETTLE = { duration: 260, easing: EASE_OUT, reduceMotion: ReduceMotion.Never } as const;
 const SETTLE_REDUCED = { duration: 160, easing: EASE_OUT, reduceMotion: ReduceMotion.Never } as const;
 /** Room under the front card for the cards behind it, and at the sides for a leaning card. */
@@ -50,10 +53,13 @@ export type SwipeDeckProps = {
   onStep?: () => void;
   /** Drawn over the frame (counters, buttons): it never moves with the cards. */
   overlay?: ReactNode;
+  /** Once, 600 ms after the deck has its width: the front card leans 14pt toward the next picture and springs back,
+   *  so she sees the cards move with a drag. Skipped with reduced motion and for a single picture; her touch stops it. */
+  nudge?: boolean;
   testID?: string;
 };
 
-export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, hint, height, reduced: reducedProp, onStep, overlay, testID }: SwipeDeckProps) {
+export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, hint, height, reduced: reducedProp, onStep, overlay, nudge = false, testID }: SwipeDeckProps) {
   const theme = useUITheme();
   const kitReduced = useReduceMotion();
   const reduced = reducedProp ?? kitReduced;
@@ -79,6 +85,23 @@ export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, 
     cancelAnimation(position);
     position.set(reduced ? index : withTiming(index, SETTLE));
   }, [index, heading, position, reduced]);
+
+  // The first-visit hint (plan 011). It moves `position` only, so a drag that starts during it catches the card where
+  // it is (the grant cancels the animation and rounds to the nearest picture) and the index never changes.
+  const nudged = useRef(false);
+  useEffect(() => {
+    if (!nudge || nudged.current || reduced || count < 2 || !(cardWidth > 0)) return;
+    nudged.current = true;
+    const at = index;
+    const timer = setTimeout(() => {
+      if (heading.get() !== at) return;
+      position.set(withSequence(
+        withTiming(at + NUDGE / (cardWidth * DECK_THROW), { duration: 340, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.Never }),
+        withSpring(at, { duration: 400, dampingRatio: 0.8, reduceMotion: ReduceMotion.Never }),
+      ));
+    }, NUDGE_DELAY);
+    return () => clearTimeout(timer);
+  }, [nudge, reduced, count, cardWidth, index, heading, position]);
 
   const live = useRef({ count, cardWidth, settleOn, index });
   const draggedAt = useRef(0);

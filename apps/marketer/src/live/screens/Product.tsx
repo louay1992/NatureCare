@@ -4,7 +4,8 @@ import { BookmarkPlus, BookmarkX, Gift, Heart, PackageCheck, PackageMinus, Refre
 import { DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, OptionPicker, PumpCounter, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
 import { Disclosure } from "@naturecare/ui/src/Disclosure";
 import { pieces } from "../storefront/stockWords";
-import Animated, { Easing, FadeIn } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, FadeInDown, LinearTransition } from "react-native-reanimated";
+
 import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -28,6 +29,12 @@ import { liveOffer, offerLimitNote, offerPrefill, offerQty } from "../storefront
 import { keepOfferChoice, linePreview, productFree } from "../storefront/freeOffers";
 import { FreeOfferBlock, freeNotes } from "../storefront/FreeOfferParts";
 import { familyOptions, initialOption, optionAvailable, optionDoc, optionSwatch, outNotice, unavailableNote } from "../storefront/options";
+
+// «عرض السلة» arrives after the add button's tick (plan 009): it rises 6pt and fades in once the confirmation has
+// landed, and the column grows to make room instead of jumping. With reduced motion it only fades.
+const CART_ENTER = FadeInDown.duration(200).delay(360).easing(Easing.bezier(0.23, 1, 0.32, 1)).withInitialValues({ opacity: 0, transform: [{ translateY: 6 }] });
+const CART_ENTER_QUIET = FadeIn.duration(160);
+const ACTION_GROW = LinearTransition.duration(220).easing(Easing.bezier(0.77, 0, 0.175, 1));
 
 export type CartOrigin = { x: number; y: number; size: number; uri?: string };
 /** What the page keeps for Back: the open sections (`expanded`: the description, kept for older memories) and the scroll. */
@@ -538,11 +545,13 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           <View style={!stackedAction && styles.actionTotal}>
             <ActionTotal total={total} unit={purchase.preview.unit} qty={purchase.qty} inline={stackedAction} />
           </View>
-          <View style={!stackedAction && styles.actionButton}>
+          <Animated.View layout={reduced ? undefined : ACTION_GROW} style={!stackedAction && styles.actionButton}>
             <Button title={pick.out ? "نفد حالياً" : purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved}
               disabled={!purchase.preview.line || pick.out} onPress={purchase.submit} testID="product-add" />
-            {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}
-          </View>
+            {!!purchase.saved && <Animated.View entering={reduced ? CART_ENTER_QUIET : CART_ENTER}>
+              <Button title="عرض السلة" variant="secondary" onPress={openCart} testID="product-open-cart" />
+            </Animated.View>}
+          </Animated.View>
         </View>
         {/* One quiet line under the bar: the total is the products' only; the delivery comes at the review. */}
         <Txt kind="caption" tone="faint" numberOfLines={2} style={styles.deliveryNote} testID="delivery-note">أجرة التوصيل تُحسب عند المراجعة</Txt>

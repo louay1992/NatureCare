@@ -323,6 +323,58 @@ async function runProductDetailsReview({ page, shot, out }) {
   await page.waitForTimeout(400);
   mark("on a phone's browser the picture goes to the share sheet; when the browser wants a fresh tap the button asks «اضغطي لحفظ الصورة» and the second tap saves");
 
+  // 2d. The viewer's gestures (plans 006–008): a double tap zooms toward the tap and back, a drag to the right turns to
+  //     the next picture, a drag down closes the viewer on the picture she reached.
+  await button("فتح المعاينة بملء الشاشة").click();
+  await testId("media-viewer").waitFor();
+  await page.waitForTimeout(reduced ? 250 : 500);
+  const viewerAt = async () => Number((await testId("viewer-counter").innerText()).match(/(\d+) من/)[1]);
+  const startAt = await viewerAt();
+  const surface = testId("viewer-zoom-surface");
+  const zoomOut = button("تصغير الصورة");
+  const stage = await surface.boundingBox();
+  await page.mouse.dblclick(stage.x + stage.width * 0.7, stage.y + stage.height * 0.35);
+  await page.waitForFunction(() => {
+    const out = [...document.querySelectorAll('[aria-label="تصغير الصورة"]')].find((node) => node.offsetParent);
+    return out && out.getAttribute("aria-disabled") !== "true" && !out.hasAttribute("disabled");
+  });
+  await page.waitForTimeout(reduced ? 100 : 450);
+  await snap("18-viewer-zoomed");
+  await page.mouse.dblclick(stage.x + stage.width / 2, stage.y + stage.height / 2);
+  await page.waitForFunction(() => {
+    const out = [...document.querySelectorAll('[aria-label="تصغير الصورة"]')].find((node) => node.offsetParent);
+    return out && (out.getAttribute("aria-disabled") === "true" || out.hasAttribute("disabled"));
+  });
+  assert.ok(await zoomOut.count());
+  await page.waitForTimeout(reduced ? 100 : 450);
+  const swipe = async (dx, dy) => {
+    const cx = stage.x + stage.width / 2, cy = stage.y + stage.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    for (let step = 1; step <= 12; step++) { await page.mouse.move(cx + (dx * step) / 12, cy + (dy * step) / 12); await page.waitForTimeout(16); }
+    await page.mouse.up();
+  };
+  // A short sideways drag springs back; a long one turns (to the right in Arabic: the next picture).
+  await swipe(stage.width * 0.12, 0);
+  await page.waitForTimeout(500);
+  assert.equal(await viewerAt(), startAt, "a short drag keeps the picture");
+  await swipe(stage.width * 0.55, 0);
+  await page.waitForFunction((at) => {
+    const node = [...document.querySelectorAll('[data-testid="viewer-counter"]')].find((n) => n.offsetParent);
+    return node && node.textContent.includes(`${at} من`);
+  }, startAt + 1);
+  await page.waitForTimeout(reduced ? 200 : 450);
+  await snap("19-viewer-turned");
+  // A short drag down springs back; a long one closes the viewer on the picture she reached.
+  await swipe(0, 60);
+  await page.waitForTimeout(600);
+  assert.ok(await testId("media-viewer").isVisible(), "a short drag down keeps the viewer open");
+  await swipe(0, stage.height * 0.4);
+  await testId("media-viewer").waitFor({ state: "hidden" });
+  await page.waitForTimeout(400);
+  assert.equal((await testId("deck-counter").innerText()).trim(), `${startAt + 1} من 7`, "closing by a drag returns to the picture she reached");
+  mark("in the viewer a double tap zooms and zooms back, a long drag to the right turns to the next picture, a drag down closes on it");
+
   // 3. The viewer: the video key, play and pause; the panorama and the 360° tabs; closing keeps the page.
   await testId("media-key-video").click();
   await testId("media-viewer").waitFor();
