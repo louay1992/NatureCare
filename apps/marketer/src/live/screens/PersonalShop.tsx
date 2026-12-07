@@ -318,12 +318,15 @@ export function PersonalShop({
   const receipt = orders.find((o) => o.id === confirmation);
   // Filtered once with the same matching as before, so the empty state can tell "no products" from "no match": a
   // search that hid every product used to leave a blank list under the field, with no message and no way back.
-  const shownProducts = context.products.filter((p) => p.name.includes(search.trim()));
+  // Computed for every view, the history included, so a context without the shop's lists (the history needs neither,
+  // and an answer may leave them out) must not throw here: before, they were read only inside the shop view.
+  const products = context.products ?? [];
+  const shownProducts = products.filter((p) => p.name.includes(search.trim()));
   const noProducts = personalProductsEmpty({
-    total: context.products.length,
+    total: products.length,
     shown: shownProducts.length,
     query: search,
-    hasTeams: context.teams.length > 0,
+    hasTeams: (context.teams ?? []).length > 0,
   });
   return (
     <KeyboardAvoidingView
