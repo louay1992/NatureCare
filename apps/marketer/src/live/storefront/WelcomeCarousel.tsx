@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, Linking, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { swipeSurface } from "@naturecare/ui";
 import { watchScreenReader } from "../../design/screenReader";
+import { carouselIndex, carouselSettle, carouselStep, type CarouselPlace } from "./carouselPosition";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { ArrowLeft, ArrowUpLeft, ChevronLeft, ChevronRight, Leaf, Pause, Play, type LucideIcon } from "lucide-react-native";
@@ -55,7 +56,8 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const showArtwork = width >= 360 && fontScale * textScale <= 1.25;
   const [cards, setCards] = useState(blankCards);
   const [time, setTime] = useState(Date.now);
-  const [selected, setSelected] = useState("personal:tracking");
+  // The tracking card first when it is offered; a card that leaves while the home loads keeps her place (carouselPosition).
+  const [place, setPlace] = useState<CarouselPlace>({ id: "personal:tracking", at: 0, waits: true });
   const [direction, setDirection] = useState(0);
   const [paused, setPaused] = useState(false);
   // Readers can navigate with buttons without automatic changes interrupting focus.
@@ -128,16 +130,20 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
     ];
   }, [cards, catalog.categories, catalog.products, cartCount, greeting, layout.cards, time, trackingAvailable]);
 
-  const index = Math.max(0, slides.findIndex((slide) => slide.id === selected));
+  const ids = useMemo(() => slides.map((item) => item.id), [slides]);
+  const index = carouselIndex(ids, place);
+  // Her card left the list: the card shown takes its place now, while rendering (React's adjust-on-change pattern).
+  const settled = carouselSettle(ids, place);
+  if (settled !== place) setPlace(settled);
   const slide: Slide = slides[index];
   const personalVisible = !!slide.personal;
   const showPeek = false; // Full-width card; navigation controls indicate the other cards.
   const advance = useCallback((by: number, manual = false) => {
     if (slides.length < 2) return;
     setDirection(by);
-    setSelected(slides[(index + by + slides.length) % slides.length].id);
+    setPlace(carouselStep(ids, { id: ids[index], at: index }, by));
     if (manual) setPaused(true);
-  }, [index, slides]);
+  }, [ids, index, slides.length]);
   useEffect(() => {
     if (!active || !foreground || !canPlay || paused || holding || personalVisible || slides.length < 2) return;
     const timer = setTimeout(() => advance(1), dwell);
