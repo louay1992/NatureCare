@@ -11,14 +11,14 @@
 //   - Segmented choice: the pill slides to the chosen option; labels cross-fade under it like the tiles.
 //   - Footer: the shared «N تغييرات» bar (ChangesBar: rises once, the count pops). Leaving with changes raises a short
 //     question in the same place; while «اعتماد والخروج» saves, it carries the breathing NatureCare logo.
-// Reduced motion: every change lands at once; nothing slides, pops or breathes.
+// Reduced motion: every change lands at once, a press dip included; nothing slides, pops or breathes.
 // Layout is right-to-left by hand (row-reverse, right-aligned text), as in both apps.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from "react-native";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { StateGlyph } from "./StateGlyph";
 import { ScreenTransition } from "./ScreenTransition";
-import { duration, ease, native } from "./motion";
+import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme, type UITheme } from "./theme";
 import { Chevron, digits, rtlRow, T, touch } from "./internal";
 import { Segmented, type SegmentOption } from "./Segmented";
@@ -96,8 +96,8 @@ function SectionTile<K extends string>({ item, index, at, active, compact, onPre
   return (
     <Pressable accessibilityRole="radio" accessibilityLabel={item.title + (item.dot ? "، فيه تغييرات غير معتمدة" : "")} accessibilityState={{ checked: active }} aria-checked={active}
       onPress={() => { if (!active) onPress(); }}
-      onPressIn={() => { if (!reduced) Animated.timing(press, { toValue: 0.95, duration: duration.press, useNativeDriver: native }).start(); }}
-      onPressOut={() => { Animated.timing(press, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}
+      onPressIn={() => pressTo(press, 0.95, duration.press, reduced)}
+      onPressOut={() => pressTo(press, 1, duration.feedback, reduced)}
       style={{ flex: 1, minWidth: 0, minHeight: touch + 16 }}>
       <Animated.View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 6, transform: [{ scale: press }] }}>
         <Animated.View style={{ alignItems: "center", gap: 2, opacity: off, transform: [{ scale: pop }] }}>{face(theme.brand)}</Animated.View>
@@ -353,8 +353,8 @@ function BarButton({ label, kind, busy, disabled, onPress, testID }: {
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
       disabled={disabled || busy} onPress={onPress}
-      onPressIn={() => { if (!reduced) Animated.timing(scale, { toValue: 0.97, duration: duration.press, easing: ease.out, useNativeDriver: native }).start(); }}
-      onPressOut={() => { Animated.timing(scale, { toValue: 1, duration: duration.press, easing: ease.out, useNativeDriver: native }).start(); }}
+      onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)}
+      onPressOut={() => pressTo(scale, 1, duration.press, reduced)}
       style={{ flex: 1 }}>
       <Animated.View style={[style, { transform: [{ scale }] }]}>
         {busy && (

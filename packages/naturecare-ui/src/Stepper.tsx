@@ -30,10 +30,12 @@ export function Stepper({ steps, current, onStep }: { steps: string[]; current: 
         {steps.map((label, i) => {
           const done = i < current, active = i === current;
           return (
-            <Pressable key={label + i} disabled={!onStep || i > current} onPress={() => onStep?.(i)} accessibilityRole="button"
-              accessibilityState={{ selected: active, disabled: !onStep || i > current }} accessibilityLabel={`${label}${done ? "، مكتملة" : active ? "، الحالية" : ""}`}
-              // Only a step she can go back to is enabled, so only it dims under the finger; a disabled Pressable never
-              // reports pressed. An instant style switch, so reduced motion has nothing to calm.
+            <Pressable key={label + i} disabled={!onStep || i >= current} onPress={() => onStep?.(i)} accessibilityRole="button"
+              accessibilityState={{ selected: active, disabled: !onStep || i >= current }} accessibilityLabel={`${label}${done ? "، مكتملة" : active ? "، الحالية" : ""}`}
+              // Only a step she can go back to (one before the current) is enabled, so only it dims under the finger; a
+              // disabled Pressable never reports pressed. The current step is not a way back: its press used to dim it and
+              // call onStep(current), which the checkout (Cart) ignores, so it answered a touch that did nothing. An
+              // instant style switch, so reduced motion has nothing to calm.
               style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 6, minHeight: 48, opacity: pressed ? 0.7 : 1 })}>
               <Animated.View style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center",
                 backgroundColor: done ? theme.successSoft : active ? theme.brand : theme.surface,

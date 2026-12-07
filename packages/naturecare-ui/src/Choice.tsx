@@ -1,10 +1,10 @@
 // One choice among a few cards (delivery mode, payment method). Each card is a radio: the ring on the start side (right
 // in RTL) fills with a small pop when chosen, the card's edge and tint follow, and a press sinks it slightly. A card can
 // be unavailable with its reason written under it, and can carry a lit, glowing money fact (GlowNote). Reduced motion
-// shows the chosen state at once.
+// shows the chosen state, and the press sink, at once.
 import React, { useEffect, useRef, type ReactNode } from "react";
 import { Animated, Pressable, View } from "react-native";
-import { duration, ease, native } from "./motion";
+import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T, rtlRow } from "./internal";
 import { GlowNote, type GlowTone } from "./GlowNote";
@@ -45,7 +45,7 @@ function ChoiceCard<K extends string>({ option, active, onPress }: { option: Cho
     Animated.timing(on, { toValue: active ? 1 : 0, duration: duration.feedback, easing: ease.inOut, useNativeDriver: false }).start();
     Animated.timing(dot, { toValue: active ? 1 : 0, duration: active ? duration.enter : duration.exit, easing: active ? ease.pop : ease.in, useNativeDriver: native }).start();
   }, [active, reduced, on, dot]);
-  const sink = (to: number) => { if (!reduced) Animated.timing(press, { toValue: to, duration: duration.press, easing: ease.out, useNativeDriver: native }).start(); };
+  const sink = (to: number) => pressTo(press, to, duration.press, reduced);
   const border = on.interpolate({ inputRange: [0, 1], outputRange: [theme.line, theme.brand] });
   const fill = on.interpolate({ inputRange: [0, 1], outputRange: [theme.surface, theme.brandSoft] });
   const faded = option.disabled ? 0.55 : 1;
