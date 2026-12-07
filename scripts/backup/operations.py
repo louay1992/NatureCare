@@ -44,6 +44,9 @@ OPTIONAL_RESTORE |= {'captain_carrier_flags'}
 OPTIONAL_RESTORE |= {'app_brand_logos'}
 # Stock holds and supply requests (20261202140000) rewind with the orders, stock and transfers they describe.
 OPTIONAL_RESTORE |= {'order_stock_holds','supply_requests'}
+# Catalogue discounts (20261207020000) rewind with the order lines that carry them, so an offer's used quantity, which
+# is read from those lines, stays consistent with its limits.
+OPTIONAL_RESTORE |= {'product_offers'}
 # Keep the programme with its current private points and cash ledger during a
 # console restore. Rewinding offers alone could reset stock already redeemed.
 OPTIONAL_PRESERVE = {'marketer_programme_settings', 'marketer_rewards', 'marketer_sales_goals', 'marketer_club_tiers', 'marketer_point_campaigns'}

@@ -67,6 +67,20 @@ jobs:
             apps/marketer/out/shots/ad-accounts-console
             apps/marketer/out/shots/ad-partners-console
           if-no-files-found: ignore
+  # The catalogue's automatic rankings and offers in the console: a short job of its own, so a failure re-runs alone.
+  catalogue-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Verify the «وصل حديثاً» and «الأكثر طلباً» rankings, their filter and their settings in the console
+        run: node tests/console-catalogue-rankings-browser.cjs
   ad-funding:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

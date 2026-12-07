@@ -3440,3 +3440,116 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 }
 @media(prefers-reduced-motion:reduce){.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait{animation:none}.creq-proof-frame img{transition:none}}
 :root[data-motion=reduced] :is(.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait){animation:none}
+
+/* ===== Catalogue: automatic rankings «وصل حديثاً» and «الأكثر طلباً» (docs/offers-variants-plan.ar.md, phase 1).
+   Gold is the 10%: only the best-seller tag and its icon carry it; «جديد» stays in the brand green. Desktop shows the
+   choice as a segmented row under the bar; phones keep it in the filters sheet. ===== */
+.rank-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.rank-tag{display:inline-flex;align-items:center;gap:3px;padding:1px 8px 1px 7px;border:1px solid transparent;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;white-space:nowrap}
+.rank-tag .icon{width:12px;height:12px}
+.rank-tag.popular{background:#f6efdd;color:#7a5a1c;border-color:#e3cf9f}
+.rank-tag.popular .icon{color:#a8853f}
+.rank-no{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;margin-inline-start:2px;border-radius:999px;background:#a8853f;color:#fff;font:700 10px/16px Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums}
+.rank-tag.fresh{background:var(--mint);color:var(--brand);border-color:#d5dfd2}
+.catalogue-table td .rank-tags{max-width:240px}
+.product-content .rank-tags{margin:-6px 0 10px}
+.rank-tags.pulse .rank-tag{animation:rank-pulse .7s var(--ease-out) 1}
+@keyframes rank-pulse{0%{box-shadow:0 0 0 0 #c5a76870}100%{box-shadow:0 0 0 7px #c5a76800}}
+
+.rank-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:8px 14px;border-bottom:1px solid var(--line);background:#fcfcf8}
+.rank-switch{display:flex;align-items:center;gap:10px;min-width:0;margin:0;padding:0;border:0}
+.rank-label{font-size:12px;color:#62705e;white-space:nowrap}
+.rank-options{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:11px;background:#f1f3ec}
+.rank-option{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 10px;border-radius:8px;font-size:12px;color:#4f5f55;cursor:pointer;white-space:nowrap;transition:background-color .18s var(--ease-out),color .18s var(--ease-out),box-shadow .18s var(--ease-out)}
+.rank-option input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.rank-option .icon{width:15px;height:15px}
+.rank-option b{min-width:20px;padding:0 6px;border-radius:999px;background:#fff;color:#62705e;font:700 11px/18px Arial,NCArabic,sans-serif;text-align:center;font-variant-numeric:tabular-nums}
+.rank-option:hover{color:var(--forest)}
+.rank-option:has(input:checked){background:var(--surface);color:var(--forest);font-weight:700;box-shadow:0 1px 2px #183c321f,0 0 0 1px #d5dfd2}
+.rank-option:has(input:checked) b{background:var(--mint);color:var(--forest)}
+.rank-option.popular:has(input:checked) .icon{color:#a8853f}
+.rank-option.popular:has(input:checked) b{background:#f6efdd;color:#7a5a1c}
+.rank-option:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
+.rank-note{flex:1 1 280px;min-width:0;font-size:11px;line-height:1.7;color:#62705e}
+.rank-bar>[data-action=cat-rankings]{margin-inline-start:auto;min-height:34px;font-size:12px}
+.rank-in-sheet{display:none}
+.count-narrow{display:none}
+
+/* The settings sheet: narrow on desktop, its save on the bottom edge. */
+#sheet:has(#rankings-form){width:min(540px,calc(100vw - 32px))}
+#sheet:has(#rankings-form)[open]{display:flex;flex-direction:column}
+#rankings-form{display:flex;flex-direction:column;flex:1 0 auto}
+#rankings-form .sheet-body{display:grid;gap:16px;align-content:start}
+#rankings-form .sheet-footer{margin-top:auto}
+.rank-group{display:grid;gap:12px;margin:0;padding:12px 16px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.rank-group legend{display:flex;align-items:center;gap:6px;padding:0 6px;font-size:14px;font-weight:700;color:var(--forest)}
+.rank-group legend .icon{width:18px;height:18px;color:var(--brand)}
+.rank-group.popular legend .icon{color:#a8853f}
+.rank-group-note{margin:-4px 0 0;font-size:12px;line-height:1.7;color:#62705e}
+.rank-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.rank-field{min-width:0}
+.rank-field input{width:100%;font:600 18px/1.4 Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums;scroll-margin-block:96px}
+.rank-field input[aria-invalid=true]{border-color:#c0634f;box-shadow:0 0 0 3px #f7e3dd}
+.rank-field input[readonly]{background:#f6f7f2;color:#4f5f55}
+.field-error{font-size:12px;line-height:1.6;color:#a63a2b}.field-error:empty{display:none}
+.rank-preview{display:grid;gap:2px;padding:10px 12px;border-radius:10px;background:var(--mint);color:var(--forest)}
+.rank-preview b{font-size:13px;line-height:1.7}
+.rank-preview small{font-size:12px;line-height:1.7;color:#4f6156;overflow-wrap:anywhere}
+.rank-group.popular .rank-preview{background:#faf6ea}
+.rank-preview.tick{animation:rank-tick .24s var(--ease-out)}
+@keyframes rank-tick{from{opacity:.5;transform:translateY(3px)}to{opacity:1;transform:none}}
+#rankings-form [data-rankings-error]:empty{display:none}
+#rankings-form[aria-busy=true] .button.primary>.icon{animation:rank-spin .9s linear infinite}
+@keyframes rank-spin{to{transform:rotate(360deg)}}
+
+/* The studio: the ranking facts in the publish tab, and the marketer's tags in the phone preview. */
+.rank-facts{padding:14px;border:1px solid var(--line);border-radius:12px;background:#fafbf7}
+.rank-facts h3{margin:0 0 8px;font-size:14px}
+.rank-facts dl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0}
+.rank-facts dt{display:flex;align-items:center;gap:4px;font-size:12px;color:#5d6a5f}
+.rank-facts dt .icon{width:14px;height:14px;color:var(--brand)}
+.rank-facts div:last-child dt .icon{color:#a8853f}
+.rank-facts dd{margin:4px 0 0;font-size:14px;font-weight:700;color:var(--ink)}
+.rank-facts dd small{display:block;font-size:11px;font-weight:400;color:#62705e}
+.phone-rank{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:3px}
+.phone-rank:empty{display:none}
+.phone-rank span{padding:0 7px;border-radius:999px;font-size:10px;font-weight:700;line-height:18px;border:1px solid}
+.phone-rank .popular{background:#f6efdd;color:#7a5a1c;border-color:#c5a768}
+.phone-rank .fresh{background:#e8efe6;color:#2f5a44;border-color:#e8efe6}
+.phone-detail>.phone-rank{margin:10px 14px 0}
+
+@media(min-width:761px) and (max-width:1100px){.rank-note{flex-basis:100%;order:3}}
+/* Two short numbers sit side by side down to the narrowest phones, where they stack. */
+@media(max-width:359px){.rank-fields{grid-template-columns:1fr}}
+@media(max-width:760px){
+ .rank-bar{display:none}
+ .count-wide{display:none}.count-narrow{display:inline}
+ /* The filters sheet: the ranking as three full rows at the top, then the other filters, then a thumb-reach action. */
+ .rank-in-sheet{display:grid;gap:10px;grid-column:1/-1;padding:0 0 14px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+ .rank-in-sheet .rank-switch{display:grid;gap:8px}
+ .rank-in-sheet .rank-label{font-size:13px;color:#52644a}
+ .rank-in-sheet .rank-options{display:grid;gap:4px;padding:4px;border-radius:14px}
+ .rank-in-sheet .rank-option{min-height:48px;padding:8px 12px;border-radius:10px;font-size:15px;white-space:normal}
+ .rank-in-sheet .rank-option span{flex:1;min-width:0}
+ .rank-in-sheet .rank-option .icon{width:18px;height:18px}
+ .rank-in-sheet .rank-option b{font-size:12px;line-height:22px;min-width:26px}
+ .rank-sheet-foot{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}
+ .rank-sheet-foot .rank-note{flex:1 1 100%;font-size:12px}
+ .rank-sheet-foot .button{min-height:44px;padding-inline:8px;font-size:14px}
+ .cat-filters-panel .popover-foot{justify-content:stretch;gap:8px;padding-bottom:calc(12px + var(--safe-b))}
+ .cat-filters-panel .popover-foot .popover-done{display:inline-flex;flex:1;min-height:48px;justify-content:center;border-radius:12px}
+ .cat-filters-panel .popover-foot>.button.text{flex:none;min-height:48px}
+ .cat-filters-panel .popover-sheet-head [data-action=popover-close]{display:none}
+ .rank-tag{font-size:12px}
+ /* The settings sheet sits on the keyboard: its height follows the visible part of the screen and its save stays on the
+    bottom edge, so the field being typed and the action are both in view. */
+ #sheet:has(#rankings-form){inset-block:auto var(--kb,0px);width:100%;height:auto;max-height:calc(var(--vvh,100dvh) - 8px - var(--safe-t));border-radius:24px 24px 0 0}
+ #rankings-form .sheet-body{padding:16px}
+ #rankings-form .sheet-footer{position:sticky;bottom:0;padding-bottom:calc(12px + var(--safe-b))}
+ #rankings-form .sheet-footer>.button{flex:1 1 0;min-height:48px}
+ .rank-field input{min-height:48px}
+ .rank-facts dl{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.rank-tags.pulse .rank-tag,.rank-preview.tick,#rankings-form[aria-busy=true] .button.primary>.icon{animation:none}.rank-option{transition:none}}
+:root[data-motion=reduced] :is(.rank-tags.pulse .rank-tag,.rank-preview.tick,#rankings-form[aria-busy=true] .button.primary>.icon){animation:none}
+:root[data-motion=reduced] .rank-option{transition:none}

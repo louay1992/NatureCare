@@ -27,7 +27,7 @@ import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './conso
 import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteControl} from './console-permissions.js';
 import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
-import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES} from './console-catalogue.js';
+import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField} from './console-catalogue.js';
 import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importSignature,importRequestId,importSheet} from './console-orders.js';
 import {createAdminAi} from './console-admin-ai.js';
 import {blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES} from './console-captain-ops.js';
@@ -487,13 +487,63 @@ async function loadCatalogue(){
  void checkProgramme();
  try{const data=await backend.catalogue();if(read===catalogueRead&&snapshot===generation){c.data=data&&Array.isArray(data.products)?data:{products:[],collections:[],tags:[]};if(state.scoped&&state.route==='catalogue')state.data.products=c.data.products;}}
  catch(e){if(read===catalogueRead&&snapshot===generation)c.error=e.message||'تعذر تحميل الكتالوج.';}
- finally{if(read===catalogueRead&&snapshot===generation){c.loading=false;c.selected=c.selected.filter(id=>c.data?.products.some(p=>p.id===id));if(state.route==='catalogue')paintCatalogue();}}
+ finally{if(read===catalogueRead&&snapshot===generation){c.loading=false;c.selected=c.selected.filter(id=>c.data?.products.some(p=>p.id===id));if(state.route==='catalogue')paintCatalogue();c.rankPulse=false;}}
 }
 function paintCatalogue(){
  if(state.route!=='catalogue')return;
- const active=document.activeElement,key=active?.dataset?.catFilter,start=key==='search'?active.selectionStart:null;
+ const active=document.activeElement,key=active?.dataset?.catFilter,start=key==='search'?active.selectionStart:null,group=active?.type==='radio'?active.name:'';
  render();
- if(key){const next=document.querySelector('[data-cat-filter="'+key+'"]');next?.focus({preventScroll:true});if(start!=null)try{next.setSelectionRange(start,start);}catch{}}
+ // A ranking option keeps the focus on the chosen option of its own group (the bar or the filters sheet).
+ if(key){const next=document.querySelector(group?`[data-cat-filter="${key}"][name="${group}"]:checked`:'[data-cat-filter="'+key+'"]');next?.focus({preventScroll:true});if(start!=null)try{next.setSelectionRange(start,start);}catch{}}
+}
+// ---- Automatic rankings: the settings sheet (console-catalogue.js draws it; the server checks and saves) ----
+const rankingValues=form=>Object.fromEntries(['new_days','popular_days','popular_count'].map(n=>{const v=form.elements[n].value.trim();return [n,/^\d+$/.test(v)?Number(v):NaN];}));
+function paintRankingsPreview(form,tick){
+ const out=rankingsPreview(state.catalogue.data,rankingValues(form));
+ for(const box of form.querySelectorAll('[data-rank-preview]')){
+  const html=out[box.dataset.rankPreview];if(box.innerHTML===html)continue;
+  box.innerHTML=html;
+  if(tick&&!calm()){box.classList.remove('tick');void box.offsetWidth;box.classList.add('tick');}
+ }
+}
+// One message per field (under it, announced, tied to it by aria-describedby), or one for the whole form.
+function showRankingsProblem(form,field,message){
+ for(const input of form.querySelectorAll('input'))input.removeAttribute('aria-invalid');
+ for(const box of form.querySelectorAll('.field-error,[data-rankings-error]'))box.textContent='';
+ if(!message)return;
+ const input=field&&form.elements[field];
+ if(input){input.setAttribute('aria-invalid','true');$('rk-'+field+'-error').textContent=message;input.focus({preventScroll:true});input.scrollIntoView({block:'nearest'});}
+ else form.querySelector('[data-rankings-error]').textContent=message;
+}
+function openRankings(trigger){
+ const c=state.catalogue;if(!c.data?.rankings)return;
+ // From the phone's filters sheet: that sheet steps aside, and closing the settings returns to its button.
+ const from=trigger?.closest('details.popover');
+ if(from){closePopovers();from.querySelector('summary')?.focus({preventScroll:true});}
+ editor=null;dirty=false;
+ openSheet(rankingsSheet(c.data,canEdit()));
+ const form=$('rankings-form');if(form)paintRankingsPreview(form,false);
+}
+async function saveRankings(form){
+ if(busy||!canEdit()||!state.catalogue.data)return;
+ const values=rankingValues(form),problem=rankingsProblem(values);
+ showRankingsProblem(form,problem?.field,problem?.message);
+ if(problem)return;
+ const snapshot=generation,c=state.catalogue,submit=form.querySelector('[type=submit]'),original=submit.innerHTML,inputs=[...form.querySelectorAll('input')];
+ busy=true;form.setAttribute('aria-busy','true');submit.disabled=true;submit.innerHTML=icon('arrows-clockwise')+'<span>جارٍ الحفظ…</span>';inputs.forEach(i=>i.readOnly=true);
+ let saved=false;
+ try{
+  const result=await backend.saveRankings(values);
+  if(snapshot!==generation)return;
+  if(c.data)c.data.rankings={...result};
+  saved=true;dirty=false;busy=false;sheet.close();
+  notify('حُفظ إعداد التصنيفات. تتبعه شارات الكتالوج الآن، وتطبيق المسوّقة عند تحديث كتالوجه.');
+  c.rankPulse=true;paintCatalogue();void loadCatalogue();
+ }catch(e){
+  if(snapshot===generation&&form.isConnected){const message=e.message||'تعذّر الحفظ. بقيت قيمك كما هي؛ أعد المحاولة.';showRankingsProblem(form,rankingsField(message),message);}
+ }finally{
+  if(snapshot===generation&&!saved){busy=false;if(form.isConnected){form.setAttribute('aria-busy','false');submit.disabled=false;submit.innerHTML=original;inputs.forEach(i=>i.readOnly=false);}}
+ }
 }
 const studioForm=()=>sheet.querySelector('form.product-studio');
 const pendingUrl=row=>studioFiles.get(row)?.url||'';
@@ -1649,7 +1699,7 @@ async function inventoryFile(id,file){
 }
 document.addEventListener('change',e=>{
  if(e.target.matches('[data-audit-filter]')&&e.target.type!=='search'){state.audit.filters[e.target.dataset.auditFilter]=e.target.value;state.audit.offset=0;void loadAudit();return;}
- if(e.target.matches('[data-cat-filter]')&&e.target.tagName==='SELECT'){state.catalogue.filters[e.target.dataset.catFilter]=e.target.value;paintCatalogue();return;}
+ if(e.target.matches('[data-cat-filter]')&&(e.target.tagName==='SELECT'||e.target.type==='radio')){state.catalogue.filters[e.target.dataset.catFilter]=e.target.value;paintCatalogue();return;}
  if(e.target.matches('[data-select-product]')){const c=state.catalogue,id=e.target.dataset.selectProduct;c.selected=e.target.checked?[...new Set([...c.selected,id])]:c.selected.filter(x=>x!==id);paintCatalogue();return;}
  if(e.target.matches('[data-select-all]')){const c=state.catalogue,ids=filteredProducts(c.data,c.filters).map(p=>p.id);c.selected=e.target.checked?[...new Set([...c.selected,...ids])]:c.selected.filter(x=>!ids.includes(x));paintCatalogue();return;}
  if(e.target.matches('[data-cat-bulk]')&&e.target.value){const v=e.target.value;e.target.value='';void bulkProducts(e.target.dataset.catBulk,v);return;}
@@ -1762,7 +1812,8 @@ document.addEventListener('click',async e=>{
  if(a==='cat-tab'){state.catalogue.tab=v;state.catalogue.selected=[];paintCatalogue();}
  if(a==='cat-status'){state.catalogue.filters.status=v;paintCatalogue();}
  if(a==='cat-view'){state.catalogue.view=v;paintCatalogue();}
- if(a==='cat-filters-reset'){state.catalogue.filters={...state.catalogue.filters,category:'',collection:'',issue:'',tag:''};paintCatalogue();}
+ if(a==='cat-filters-reset'){state.catalogue.filters={...state.catalogue.filters,category:'',collection:'',issue:'',tag:'',rank:''};paintCatalogue();}
+ if(a==='cat-rankings'&&!busy){openRankings(b);return;}
  if(a==='cat-reload')await loadCatalogue();
  if(a==='cat-select-none'){state.catalogue.selected=[];paintCatalogue();}
  if(a==='cat-bulk')await bulkProducts(v);
@@ -1822,6 +1873,8 @@ document.addEventListener('input',e=>{
  // Investment terms inside the product studio are saved on their own call: they never mark the product form as edited.
  if(e.target.matches('[data-inv-terms]')){investWork.terms.input();return;}
  if(e.target.closest('#editor,#practice-account'))dirty=true;
+ const rankings=e.target.closest('#rankings-form');
+ if(rankings){if(canEdit())dirty=true;showRankingsProblem(rankings,'','');paintRankingsPreview(rankings,true);return;}
  if(e.target.matches('[data-audit-filter]')&&e.target.type==='search'){state.audit.filters.search=e.target.value;state.audit.offset=0;clearTimeout(auditTimer);auditTimer=setTimeout(()=>void loadAudit(),300);return;}
  if(e.target.matches('[data-cat-filter]')&&e.target.type==='search'){state.catalogue.filters.search=e.target.value;paintCatalogue();return;}
  if(e.target.closest('form.product-studio')){clearTimeout(studioTimer);studioTimer=setTimeout(studioRefresh,150);}
@@ -1899,6 +1952,7 @@ document.addEventListener('submit',async e=>{
  if(['ship-company-form','ship-settle-form','ship-order-form','ship-fees-form'].includes(e.target.id)){e.preventDefault();await shippingWork.submit(e.target);return;}
  if(e.target.id?.startsWith('inv-')){e.preventDefault();await investWork.submit(e.target,e.submitter);return;}
  if(e.target.id==='editor'){e.preventDefault();await saveEditor(e.target);}
+ if(e.target.id==='rankings-form'){e.preventDefault();await saveRankings(e.target);return;}
  if(e.target.id==='ops-decision-form'||e.target.id==='ops-round-form'){e.preventDefault();await captainWork.submit(e.target,e.submitter);return;}
  if(e.target.id==='creq-reject-form'){e.preventDefault();await requestsWork.submit(e.target);return;}
  if(e.target.id==='order-create'){e.preventDefault();await submitOrder();return;}

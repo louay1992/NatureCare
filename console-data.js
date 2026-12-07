@@ -72,6 +72,14 @@ export class ConsoleBackend {
     return {...blankData(),...data};
   }
   catalogue(){return this.rpc('admin_catalogue');}
+  // The «وصل حديثاً» and «الأكثر طلباً» windows (20261207010000). The server checks the ranges again and answers with
+  // what it saved; anything else is reported, never taken as saved.
+  async saveRankings(r){
+    const saved=await this.rpc('admin_save_catalogue_rankings',{p:{new_days:r.new_days,popular_days:r.popular_days,popular_count:r.popular_count}});
+    if(!saved||saved.new_days!==r.new_days||saved.popular_days!==r.popular_days||saved.popular_count!==r.popular_count)
+      throw Error('تعذّر تأكيد حفظ إعداد التصنيفات. أعد فتح الإعداد وتحقق من القيم.');
+    return saved;
+  }
   attention(){return this.rpc('admin_attention');}
   // Stock holds and supply requests; null on a server without them.
   async stockAttention(){const r=await this.client.rpc('admin_stock_attention');if(r.error){if(r.error.code==='PGRST202'||r.status===404)return null;throw Error(r.error.message||'تعذر تحميل التوريد');}return r.data&&typeof r.data==='object'&&!Array.isArray(r.data)&&Array.isArray(r.data.requests)?r.data:null;}

@@ -2,7 +2,7 @@
 // a named section and a two-column grid. Everything shown comes from the catalogue as the server sends it: categories
 // in their position order, products in the catalogue's order, and the administration's published collections.
 import type { Catalog, Collection, Place, Product } from "../model.ts";
-import { fold } from "./catalogue.ts";
+import { byRank, fold, isFresh, popularRank, type Sort } from "./catalogue.ts";
 
 /** Only secure web addresses are drawn (the same rule as the rest of the catalogue). */
 const safeUrl = (uri: unknown): uri is string => typeof uri === "string" && uri.startsWith("https://");
@@ -66,11 +66,55 @@ export function homeBanner(catalog: Catalog): HomeBanner | undefined {
 }
 
 /** The section's name says what the grid holds: the chosen category, the administration's collection, or the catalogue.
- * «الأكثر طلباً» is never used: the catalogue carries no sales ranking. */
+ * «الأكثر طلباً» and «وصل حديثاً» are never its name: they are the rails above it (homeRails), from the server's ranking. */
 export function sectionTitle(catalog: Catalog, category: string): { title: string; collection?: string } {
   if (category) return { title: catalog.categories.find((place) => place.id === category)?.name ?? "المنتجات", collection: undefined };
   const collection = featured(catalog);
   return collection ? { title: collection.name, collection: collection.id } : { title: "المنتجات", collection: undefined };
+}
+
+/** «وصل حديثاً»: the products first published within the administration's window, in the catalogue's order (the app is
+ * never told when a product arrived, so it cannot put the newest first). */
+export const newArrivals = (catalog: Catalog) => catalog.products.filter(isFresh);
+/** «الأكثر طلباً»: the ranked products by their place, the most ordered first. */
+export const bestSellers = (catalog: Catalog) => byRank(catalog.products.filter((product) => popularRank(product) != null));
+
+/** «آخر 30 يوماً»: the window a ranking covers, counted in Arabic, or nothing when the catalogue does not say. */
+export function rankingWindow(days: number | undefined): string | undefined {
+  if (typeof days !== "number" || !Number.isSafeInteger(days) || days < 1) return undefined;
+  if (days === 1) return "آخر يوم";
+  if (days === 2) return "آخر يومين";
+  const last = days % 100;
+  return `آخر ${days} ${last >= 3 && last <= 10 ? "أيام" : last >= 11 ? "يوماً" : "يوم"}`;
+}
+
+export type HomeRail = { key: "new" | "popular"; title: string; sort: Sort; items: Product[]; total: number; window?: string };
+/** The entry's two rails above its grid, «وصل حديثاً» then «الأكثر طلباً», each a preview of at most `limit` products whose
+ * «عرض الكل» opens the full list in its own sort. A rail with nothing in it is left out (no empty placeholder). */
+export function homeRails(catalog: Catalog, limit = 10): HomeRail[] {
+  const rails: HomeRail[] = [];
+  const fresh = newArrivals(catalog);
+  if (fresh.length) rails.push({ key: "new", title: "وصل حديثاً", sort: "new", items: fresh.slice(0, limit), total: fresh.length, window: rankingWindow(catalog.rankings?.new_days) });
+  const popular = bestSellers(catalog);
+  if (popular.length) rails.push({ key: "popular", title: "الأكثر طلباً", sort: "popular", items: popular.slice(0, limit), total: popular.length, window: rankingWindow(catalog.rankings?.popular_days) });
+  return rails;
+}
+
+/** A rail card's width: as many whole cards as the grid has columns, and part of the next at the edge, so the row reads
+ * as one to swipe (with one grid column, one card and a clear part of the next). */
+export function railCardWidth(width: number, columns: number, gutter: number, gap = 10) {
+  const shown = columns === 1 ? 1.6 : columns + 0.4;
+  return Math.floor((width - gutter * 2 - gap * Math.floor(shown)) / shown);
+}
+
+/** The rails' first arrival, one wave (choreograph): the cards rise into place from the right, in reading order, with
+ * shrinking gaps (45, 35, 25ms) so it reads as a wave rather than a queue; only the first four move apart and the rest
+ * arrive with the fourth. Each later card travels less and settles sooner; the second rail starts one stagger behind the
+ * first and rises less. Kit tokens (motion.ts): duration.enter for the lead, duration.stagger between steps. */
+export function railEntrance(rail: number, card: number, enter = 280, stagger = 45) {
+  const steps = [0, 1, 1.78, 2.33];
+  const step = Math.min(card, steps.length - 1);
+  return { delay: Math.round((rail + steps[step]) * stagger), duration: enter - step * 20, rise: (rail ? 8 : 10) - step };
 }
 
 /** The grid under the title, in the catalogue's order. A search inside a category stays in it; a search at the entry

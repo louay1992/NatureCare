@@ -8,16 +8,18 @@ import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { collectionProducts, type Catalog, type Item, type Product } from "../model";
 import { Categories, ProductTile } from "../storefront/cards";
-import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, type CatalogueDisplay, type CatalogueFilters } from "../storefront/catalogue";
+import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, sortsFor, type CatalogueDisplay, type CatalogueFilters, type Sort } from "../storefront/catalogue";
 import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
 import { IconButton, SearchClear, Sheet, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
 import { BrandIcon, catalogueSight, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
 
-function Filters({ filters, display, close, apply, countResults }: {
+function Filters({ filters, display, options, close, apply, countResults }: {
   countResults: (filters: CatalogueFilters, display: CatalogueDisplay) => number;
   filters: CatalogueFilters;
   display: CatalogueDisplay;
+  /** The sorts this catalogue can use (sortsFor: «الأحدث» and «الأكثر طلباً» only when it holds them). */
+  options: { key: Sort; label: string }[];
   close: () => void;
   apply: (filters: CatalogueFilters, display: CatalogueDisplay) => void;
 }) {
@@ -44,7 +46,7 @@ function Filters({ filters, display, close, apply, countResults }: {
     <Sheet title="تصفية وترتيب المنتجات" onClose={close} footer={<Button title={count == null ? "عرض النتائج" : `عرض النتائج (${count})`} onPress={submit} />}>
       <Txt kind="heading">ترتيب العرض</Txt>
       <View style={styles.options}>
-        {sorts.map(({ key, label }) => <Chip key={key} title={label} active={draft.sort === key} onPress={() => setDraft({ ...draft, sort: key })} />)}
+        {options.map(({ key, label }) => <Chip key={key} title={label} active={draft.sort === key} onPress={() => setDraft({ ...draft, sort: key })} />)}
       </View>
       <Txt kind="heading">عرض المنتجات</Txt>
       <View style={styles.options}>
@@ -63,12 +65,14 @@ function Filters({ filters, display, close, apply, countResults }: {
   );
 }
 
-export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false, here = true, initialCollection = "", initialQuery = "", initialFavorites = false }: {
+export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false, here = true, initialCollection = "", initialQuery = "", initialFavorites = false, initialSort }: {
   loading?: boolean;
   /** Where the catalogue's entry sent her («عرض الكل», the banner, the search, the options): read once, when it opens. */
   initialCollection?: string;
   initialQuery?: string;
   initialFavorites?: boolean;
+  /** A rail's «عرض الكل» («الأحدث», «الأكثر طلباً»): the list opens in that sort for this visit, her saved sort untouched. */
+  initialSort?: Sort;
   /** The catalogue is on screen, not under a sheet or another screen (its icons enter and answer only then). */
   here?: boolean;
   catalog: Catalog;
@@ -98,13 +102,16 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const search = useDeferredValue(query);
   const [filters, setFilters] = useState(() => (initialFavorites ? { ...defaultFilters, onlyFavorites: true } : defaultFilters));
   const [choosing, setChoosing] = useState(false);
+  // The rail's sort holds until she applies her own in the sheet; her saved display preference is never changed by it.
+  const [visitSort, setVisitSort] = useState(initialSort);
+  const shown: CatalogueDisplay = visitSort ? { ...display, sort: visitSort } : display;
   const listRef = useRef<FlashListRef<Product[]>>(null);
   const columns = display.view === "list" || width < 340 || fontScale > 1.25 ? 1 : width >= 900 ? 4 : width >= 650 ? 3 : 2;
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => new Set(cart.map((i) => i.product_id)), [cart]);
   const current = catalog.collections?.find((item) => item.id === collection);
   const items = useMemo(() => catalogueResults(current ? { ...catalog, products: collectionProducts(catalog, current.id) } : catalog,
-    category, search, filters, display.sort, favoriteIds), [catalog, current, category, search, filters, display.sort, favoriteIds]);
+    category, search, filters, shown.sort, favoriteIds), [catalog, current, category, search, filters, shown.sort, favoriteIds]);
   const rows = useMemo(() => {
     const result: Product[][] = [];
     for (let index = 0; index < items.length; index += columns) {
@@ -114,7 +121,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   }, [columns, items]);
   const active = filterCount(filters);
   const hasFilters = Boolean(query || active || category || current);
-  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, collection, filters, display.sort]);
+  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, collection, filters, shown.sort]);
   // «متحرّك وتفاعلي»: the visit of the catalogue (entrances once per real visit), its focus and filter events, and
   // which products are on screen (list icons enter on first visibility only, never off screen).
   const animated = useIconStyle() === "animated";
@@ -185,9 +192,9 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
       <View style={styles.resultsBar}>
         <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{items.length} منتج</Txt>
         <Pressable accessibilityRole="button" onPress={openCategories} style={styles.sortInfo}><Txt kind="small" tone="brand">التصنيفات</Txt></Pressable>
-        {(active > 0 || display.sort !== "default") && (
-          <Pressable accessibilityRole="button" onPress={() => setChoosing(true)} style={styles.sortInfo}>
-            <Txt kind="caption" tone="brand" numberOfLines={1}>{active ? `${active} فلتر` : sorts.find((sort) => sort.key === display.sort)?.label}</Txt>
+        {(active > 0 || shown.sort !== "default") && (
+          <Pressable accessibilityRole="button" onPress={() => setChoosing(true)} style={styles.sortInfo} testID="catalogue-sort">
+            <Txt kind="caption" tone="brand" numberOfLines={1}>{active ? `${active} فلتر` : sorts.find((sort) => sort.key === shown.sort)?.label}</Txt>
           </Pressable>
         )}
         {hasFilters && <Pressable accessibilityRole="button" onPress={reset} style={styles.sortInfo}><Txt kind="caption" tone="brand">مسح الفلاتر</Txt></Pressable>}
@@ -219,8 +226,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
             {Array.from({ length: columns - row.length }, (_, index) => <View key={index} style={styles.cell} />)}
           </View>
         )} />
-      {choosing && <Filters filters={filters} display={display} countResults={(next, preferences) => catalogueResults(current ? { ...catalog, products: collectionProducts(catalog, current.id) } : catalog, category, search, next, preferences.sort, favoriteIds).length} close={() => setChoosing(false)}
-        apply={(next, preferences) => { setFilters(next); setDisplay(preferences); setChoosing(false); setApplied((count) => count + 1); }} />}
+      {choosing && <Filters filters={filters} display={shown} options={sortsFor(catalog, shown.sort)} countResults={(next, preferences) => catalogueResults(current ? { ...catalog, products: collectionProducts(catalog, current.id) } : catalog, category, search, next, preferences.sort, favoriteIds).length} close={() => setChoosing(false)}
+        apply={(next, preferences) => { setFilters(next); setDisplay(preferences); setVisitSort(undefined); setChoosing(false); setApplied((count) => count + 1); }} />}
     </View>
   );
 }

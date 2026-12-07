@@ -24,6 +24,11 @@ export type Product = {
   complements?: string[];
   alternatives?: string[];
   media: { kind: string; url: string; alt?: string; frames?: string[]; role?: string; thumb?: string | null; width?: number | null; height?: number | null }[];
+  // The automatic rankings (20261207010000): the place among «الأكثر طلباً» (1 = the most ordered; only the first
+  // popular_count products have one) and whether it was first published within new_days («وصل حديثاً»). No sales
+  // figures are sent. An older cached catalogue has neither: treat a missing one as no ranking (storefront/catalogue.ts).
+  popular_rank?: number | null;
+  fresh?: boolean;
 };
 // A marketing collection chosen by the administration (its picks or a campaign in its window).
 export type Collection = { id: string; name: string; description?: string; kind: "curated" | "campaign"; cover?: string | null; ends_at?: string | null; product_ids: string[] };
@@ -34,9 +39,12 @@ export type Place = {
   delivery_fee?: number;
   image_url?: string | null;
 };
+// The windows behind the rankings, as the administration set them (days, and how many products are ranked).
+export type Rankings = { new_days: number; popular_days: number; popular_count: number };
 export type Catalog = {
   products: Product[];
   collections?: Collection[];
+  rankings?: Rankings;
   categories: Place[];
   provinces: Place[];
   areas: Place[];
