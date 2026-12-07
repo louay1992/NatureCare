@@ -275,6 +275,22 @@ def focused_above_ime(field_label):
     return {"field": field_label, "top": top, "bottom": bottom, "keyboard_top": keyboard_top}
 
 
+def product_room_above_ime(field_label, action):
+    """The product page (edge-to-edge, so the window keeps its height): with the keyboard open, the field being typed in
+    and the page's action button both end above the keyboard's visible top."""
+    end = time.time() + 5
+    while not keyboard_shown() and time.time() < end:
+        time.sleep(0.2)
+    # The page pads itself at keyboardDidShow, then scrolls the field into view: let both settle.
+    time.sleep(0.8)
+    field = focused_above_ime(field_label)
+    button = find(action, exact=True)
+    l, top, r, bottom = map(int, re.findall(r"\d+", button.get("bounds")))
+    keyboard_top = field["keyboard_top"]
+    assert top >= 0 and bottom > top and bottom <= keyboard_top, (action, top, bottom, keyboard_top)
+    return {"field_bottom": field["bottom"], "action_bottom": bottom, "keyboard_top": keyboard_top}
+
+
 def scroll_above_ime(text, keyboard_top):
     for _ in range(8):
         root = dump()
@@ -509,8 +525,17 @@ def _():
     tap("بلا ربح", exact=True)
     assert find("أضيفي إلى السلة", exact=True).get("enabled") == "true"
     sh("input swipe 95 600 95 1200 320")
+    # The step runs as it is defined, before box() further down: read the bounds inline.
+    resting = int(re.findall(r"\d+", find("أضيفي إلى السلة", exact=True).get("bounds"))[3])
     type_into("ربحك لكل قطعة (ل.س)", "10")
+    room = product_room_above_ime("ربحك لكل قطعة (ل.س)", "أضيفي إلى السلة")
+    shot("06-product-keyboard")
     hide_keyboard()
+    wait_keyboard_hidden()
+    # No empty band once the keyboard has gone: the action bar is back where it rested before it opened.
+    time.sleep(0.6)
+    returned = int(re.findall(r"\d+", find("أضيفي إلى السلة", exact=True).get("bounds"))[3])
+    assert abs(returned - resting) <= 4, ("the product action bar did not return after the keyboard closed", resting, returned)
     shot("06-product")
     scroll_to("أضيفي إلى السلة")
     tap("أضيفي إلى السلة", exact=True)
@@ -538,7 +563,7 @@ def _():
     tap("مراجعة السعر وأجرة التوصيل")
     find("المطلوب من الزبون", timeout=30)
     shot("08-review")
-    return {}
+    return {"product_keyboard": room}
 
 
 @step("connection drops at send: the queued order is sent once automatically after reconnecting")

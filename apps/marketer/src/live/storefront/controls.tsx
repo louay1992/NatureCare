@@ -103,7 +103,7 @@ export const useSheetClose = () => useContext(SheetClose);
 
 type Frame = (x: number, y: number, width: number, height: number) => void;
 /** Where a view sits in the window, on Android, iOS and the web export (a scroll view's own node, or a DOM element). */
-function windowFrame(target: unknown, done: Frame) {
+export function windowFrame(target: unknown, done: Frame) {
   const t = target as { measureInWindow?: (cb: Frame) => void; getNativeScrollRef?: () => unknown; getScrollableNode?: () => unknown;
     getBoundingClientRect?: () => { left: number; top: number; width: number; height: number } } | null;
   if (typeof t?.measureInWindow === "function") { t.measureInWindow(done); return; }

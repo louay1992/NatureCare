@@ -1,16 +1,19 @@
 import {PointCampaign} from "../storefront/PointCampaign";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Gift, Heart, PackageCheck, PackageMinus, Timer } from "lucide-react-native";
 import { DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, OptionPicker, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
-import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { formatMoney, formatAmount } from "../../design/format";
 import type { Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
-import { IconButton, Sheet, rtlRow } from "../storefront/controls";
+import { IconButton, Sheet, rtlRow, windowFrame } from "../storefront/controls";
+import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
+import { nextScroll, revealScrollBy } from "../storefront/keyboardRoom";
+import { useKeyboardRoom } from "../storefront/useKeyboardRoom";
 import { RankingTags } from "../storefront/cards";
 import { rankingTags } from "../storefront/catalogue";
 import { ProductShare } from "./ProductShare";
@@ -24,6 +27,12 @@ import { familyOptions, initialOption, optionAvailable, optionDoc, optionSwatch,
 
 export type CartOrigin = { x: number; y: number; size: number; uri?: string };
 export type ProductViewMemory = { expanded: boolean; offset: number };
+
+/** The input being typed in. React Native has currentlyFocusedInput; react-native-web only currentlyFocusedField. */
+function focusedInput(): unknown {
+  const state = TextInput.State as typeof TextInput.State & { currentlyFocusedField?: () => unknown };
+  return state.currentlyFocusedInput?.() ?? state.currentlyFocusedField?.() ?? null;
+}
 
 function usePurchase(product: Product, current: Item | undefined, remembered: number | undefined, save: (item: Item, origin?: CartOrigin) => void, out = false) {
   const [qty, setQty] = useState(current?.qty ?? 1);
@@ -282,10 +291,66 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
     limit: (ink: string) => <PackageCheck size={15} color={ink} strokeWidth={2} aria-hidden />,
   };
 
+  // ---- Keyboard ------------------------------------------------------------------------------------------------
+  // The page keeps its full height under the keyboard (edge-to-edge Android, and iOS: see keyboardRoom.ts), so without
+  // this the keyboard covered the action bar («أضيفي إلى السلة») and, low on the screen, the profit field itself. The
+  // page pads its own foot by the part the keyboard covers, so the list shortens and the action bar sits on the
+  // keyboard; then the field being typed in is scrolled just enough to stay above it. Not a KeyboardAvoidingView: on a
+  // page it froze its height at the first layout and left an empty band once the keyboard closed (ComposerFrame).
+  const frame = useRef<React.ComponentRef<typeof View>>(null);
+  // The list's offset as last scrolled, so a reveal scrolls by a difference rather than to a guessed place.
+  const offset = useRef(0);
+  // The whole field that asked on focus (label, box, error line): what must stay in view, not only its input.
+  const field = useRef<FieldRef | undefined>(undefined);
+  const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const revealDue = useRef(0);
+  const still = useRef(reduced);
+  useEffect(() => { still.current = reduced; }, [reduced]);
+  const reveal = useCallback((target?: FieldRef, delay = 160) => {
+    if (target) field.current = target;
+    // A focus and a keyboard opening ask within a few milliseconds of each other: the later deadline wins, so the list
+    // is measured once the keyboard's room has been laid out, not halfway.
+    const due = Math.max(Date.now() + delay, revealTimer.current ? revealDue.current : 0);
+    revealDue.current = due;
+    clearTimeout(revealTimer.current);
+    revealTimer.current = setTimeout(() => {
+      revealTimer.current = undefined;
+      const list = scroll.current;
+      if (!list) return;
+      const place = (node: unknown) => windowFrame(list, (_lx, viewTop, _lw, viewHeight) => windowFrame(node, (_x, top, _w, height) => {
+        const by = revealScrollBy({ viewTop, viewHeight, top, height, margin: space.md });
+        // With reduced motion the field is brought into view at once.
+        if (Math.abs(by) > 1) list.scrollTo({ y: nextScroll(offset.current, by), animated: !still.current });
+      }));
+      const asked = field.current?.current;
+      if (asked) { place(asked); return; }
+      // No field asked (an input still focused after the keyboard was closed with Back, then tapped again: no new
+      // focus event): the focused input itself, as the sheet does, but only one inside this page's list (measureLayout
+      // fails for any other), so a keyboard opened by a layer over the page never scrolls it.
+      if (Platform.OS === "web" || !Keyboard.isVisible()) return;
+      const input = focusedInput() as { measureLayout?: (to: unknown, ok: () => void, fail: () => void) => void } | null;
+      const inner = list.getInnerViewRef?.();
+      if (input?.measureLayout && inner) input.measureLayout(inner, () => place(input), () => {});
+    }, Math.max(0, due - Date.now()));
+  }, []);
+  const room = useCallback((delay: number, open: boolean) => {
+    if (open) { reveal(undefined, delay); return; }
+    // Closed: no scroll (the list grows and the native list clamps its own offset). The field asks again on its next
+    // focus, so a keyboard opened later by something else never brings this one back.
+    clearTimeout(revealTimer.current);
+    revealTimer.current = undefined;
+    field.current = undefined;
+  }, [reveal]);
+  const { inset } = useKeyboardRoom(frame, room);
+  useEffect(() => () => clearTimeout(revealTimer.current), []);
+
   return (
-    <View style={styles.page}>
+    // The page's foot is padded by the part of it the keyboard covers: the list and the action bar end on the keyboard.
+    // The padding sits inside this frame, so its outer box (what the keyboard is measured against) never changes.
+    <View ref={frame} collapsable={false} style={[styles.page, { paddingBottom: inset }]}>
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
         scrollEventThrottle={100} onScroll={(event) => {
+          offset.current = event.nativeEvent.contentOffset.y;
           if (!restored.current) return;
           lastView.current = { ...lastView.current, offset: event.nativeEvent.contentOffset.y };
           rememberView?.(lastView.current);
@@ -295,6 +360,8 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
             scroll.current?.scrollTo({ y: lastView.current.offset, animated: false });
           }
         }}>
+        {/* The profit field asks to be revealed on focus (kit Field): this page answers by scrolling it above the keyboard. */}
+        <KeyboardFocus.Provider value={reveal}>
         {/* The chosen option's pictures fade in over the last one's (220ms ease-out; at once with reduced motion). */}
         <Animated.View key={product.id} entering={pick.changed.current && !reduced ? FadeIn.duration(220).easing(Easing.bezier(0.23, 1, 0.32, 1)) : undefined}>
           <Gallery product={product} height={height} originRef={source} />
@@ -380,6 +447,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
             ))}
           </View>
         ))}
+        </KeyboardFocus.Provider>
       </ScrollView>
       {sharing && <ProductShare product={card} profit={purchase.profit} remembered={remembered} close={() => setSharing(false)} />}
       {!!purchase.submitError && <Txt accessibilityRole="alert" accessibilityLiveRegion="polite" tone="danger" kind="small" style={styles.error}>{purchase.submitError}</Txt>}
