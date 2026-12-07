@@ -13,6 +13,8 @@ import Svg, { Circle } from "react-native-svg";
 import { Button, Txt } from "../../design/kit";
 import { ToastLayer } from "@naturecare/ui";
 import { DeckDots, SwipeDeck } from "@naturecare/ui/src/SwipeDeck";
+import { DownloadButton } from "@naturecare/ui/src/DownloadButton";
+import { useKitHaptics } from "../../design/Feedback";
 import { deckStep } from "@naturecare/ui/src/deck";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
@@ -22,6 +24,8 @@ import { mediaInfo } from "./cards";
 import { IconButton, rtlRow } from "./controls";
 import { clamp, firstOfKind, mediaKinds, productMedia, wrapFrame, type Media } from "./media";
 import { Panorama } from "./Panorama";
+import { savedKind } from "./mediaFile";
+import { savedWhat, useMediaSaves } from "./useMediaSaves";
 
 function Picture({ url, label, fallback, onOpen }: { url: string; label: string; fallback?: string; onOpen?: () => void }) {
   const color = usePalette();
@@ -321,6 +325,17 @@ function DeckFace({ item, cover, label }: { item: Media; cover?: string; label: 
   );
 }
 
+/** Saves the media at `index` on her phone (owner's brief, 7 December 2026): the kit's animated download button over
+ *  the product's shared download state, so the card and the viewer show the same progress. */
+function SaveButton({ saves, media, index, dark }: { saves: ReturnType<typeof useMediaSaves>; media: Media[]; index: number; dark?: boolean }) {
+  const haptic = useKitHaptics();
+  const state = saves.stateOf(index);
+  return (
+    <DownloadButton phase={state.phase} progress={state.progress} what={savedWhat(savedKind(media[index]))} tone={dark ? "dark" : "light"}
+      onPress={() => void saves.save(index)} onHaptic={haptic} testID={dark ? "viewer-download" : "deck-download"} />
+  );
+}
+
 /** The product's media (owner's brief, 7 December 2026): the pictures as a swipe-cards deck (the kit's SwipeDeck) with
  *  one position indicator, «السابق» and «التالي», and direct keys for the video, the panorama and the 360° view when the
  *  product has them. A tap on the picture (or the zoom button) grows it into the full-screen viewer from where it is;
@@ -338,6 +353,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
   const index = Math.min(selected, Math.max(0, media.length - 1));
   const cover = coverOf(product);
   const kinds = mediaKinds(media);
+  const saves = useMediaSaves(product.name, media);
   // The pictures next to the front one are fetched ahead, so a throw shows the next picture already drawn.
   useEffect(() => {
     const near = [media[index + 1], media[index - 1]].flatMap((m) => (m?.kind === "image" ? [m.url] : m?.kind === "spin360" ? [m.frames[0]] : []));
@@ -372,7 +388,10 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
           overlay={<>
             <View style={styles.stageTools} pointerEvents="box-none">
               <View style={styles.counter} accessible={false}><FrontIcon size={14} color={color.brand} /><Txt kind="caption" tone="brand" testID="deck-counter">{index + 1} من {media.length}</Txt></View>
-              <IconButton icon={Maximize} label="فتح المعاينة بملء الشاشة" onPress={() => open(index)} />
+              <View style={styles.toolPair} pointerEvents="box-none">
+                <SaveButton saves={saves} media={media} index={index} />
+                <IconButton icon={Maximize} label="فتح المعاينة بملء الشاشة" onPress={() => open(index)} />
+              </View>
             </View>
             {/* The way through the pictures sits on the card itself (no row of its own under it), so on a short phone the
                 name and the price card still reach the first screen. */}
@@ -403,7 +422,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
         </View>
       )}
       {viewer && (
-        <MediaViewer media={media} start={viewer.index} from={viewer.from} cover={cover} title={product.name} reduced={reduced}
+        <MediaViewer media={media} start={viewer.index} from={viewer.from} cover={cover} title={product.name} reduced={reduced} saves={saves}
           onClosed={(at) => { setSelected(at); setViewer(null); }} />
       )}
     </View>
@@ -416,8 +435,9 @@ const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 /** The full-screen viewer. It grows out of the picture she tapped (a quick 260 ms zoom from the card's place) and
  *  shrinks back into it on close (200 ms); reduced motion fades it instead. A switch of the kinds the product has stays
  *  at the top; «السابق» and «التالي» step through every media. Android's Back closes it. */
-function MediaViewer({ media, start, from, cover, title, reduced, onClosed }: {
-  media: Media[]; start: number; from: Rect | null; cover?: string; title: string; reduced: boolean; onClosed: (index: number) => void;
+function MediaViewer({ media, start, from, cover, title, reduced, saves, onClosed }: {
+  media: Media[]; start: number; from: Rect | null; cover?: string; title: string; reduced: boolean; saves: ReturnType<typeof useMediaSaves>;
+  onClosed: (index: number) => void;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -458,6 +478,7 @@ function MediaViewer({ media, start, from, cover, title, reduced, onClosed }: {
             <Txt kind="heading" tone="onHero" numberOfLines={1}>{title}</Txt>
             <Txt kind="caption" tone="onHero" testID="viewer-counter">{mediaInfo[entry.kind].label} · {index + 1} من {media.length}</Txt>
           </View>
+          <SaveButton saves={saves} media={media} index={index} dark />
           <IconButton dark icon={X} label="إغلاق المعاينة" onPress={close} />
         </Animated.View>
         {kinds.length > 1 && (
@@ -504,6 +525,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   play: { width: 54, height: 54, borderRadius: 27, backgroundColor: color.heroFrom, alignItems: "center", justifyContent: "center", opacity: 0.92 },
   playLabel: { paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: color.scrim, borderRadius: radius.pill, overflow: "hidden" },
   counter: { ...rtlRow, gap: space.xs, backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6 },
+  toolPair: { ...rtlRow, gap: space.sm },
   stageTools: { position: "absolute", left: space.sm, right: space.sm, top: space.sm, ...rtlRow, justifyContent: "space-between" },
   deckNav: { position: "absolute", left: space.sm, right: space.sm, bottom: space.sm, ...rtlRow, justifyContent: "space-between", alignItems: "center" },
   dotsPill: { flexShrink: 1, minWidth: 0, backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },

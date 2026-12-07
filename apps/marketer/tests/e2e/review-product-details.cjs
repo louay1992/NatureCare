@@ -252,6 +252,77 @@ async function runProductDetailsReview({ page, shot, out }) {
   await button("الصورة السابقة").click(); await page.waitForTimeout(reduced ? 200 : 450);
   mark("the deck follows the finger: a short drag returns, a long drag (or the buttons) moves one card, reverse goes back; «صورة 1 من 7»");
 
+  // 2b. Saving the picture on the device (owner's brief, 7 December 2026): the arrow becomes a line and a turning ring
+  //     while the file comes, a check when it is saved; a failed download turns red and a tap tries again.
+  const fetched = (r) => r.request().resourceType() === "fetch";
+  const saveButton = testId("deck-download");
+  const saysLabel = async (locator, text) => {
+    for (let i = 0; i < 40 && (await locator.getAttribute("aria-label")) !== text; i++) await page.waitForTimeout(100);
+    assert.equal(await locator.getAttribute("aria-label"), text);
+  };
+  await saysLabel(saveButton, "تحميل الصورة على الجهاز");
+  await page.route("https://img.test/pd/argan-1.png", async (r) => { if (fetched(r)) await page.waitForTimeout(4000); return r.fallback(); });
+  const firstDownload = page.waitForEvent("download");
+  await saveButton.click();
+  await page.waitForTimeout(reduced ? 300 : 700);
+  assert.equal(await saveButton.getAttribute("aria-label"), "جاري تحميل الصورة");
+  await snap("13-download-waiting");
+  const saved = await firstDownload;
+  assert.equal(saved.suggestedFilename(), "زيت-الأرغان-المغربي-1.png");
+  await saysLabel(saveButton, "تم حفظ الصورة على الجهاز");
+  await page.getByText("نزلت الصورة في التنزيلات", { exact: true }).filter({ visible: true }).first().waitFor();
+  await page.waitForTimeout(reduced ? 150 : 450);
+  await snap("14-download-done");
+  await page.unroute("https://img.test/pd/argan-1.png");
+  mark("the download button turns its arrow into a line and a ring while the file comes, saves «زيت-الأرغان-المغربي-1.png» and shows a check");
+  await saysLabel(saveButton, "تحميل الصورة على الجهاز");
+  await page.route("https://img.test/pd/argan-1.png", (r) => (fetched(r) ? r.fulfill({ status: 500, body: "" }) : r.fallback()));
+  await saveButton.click();
+  await saysLabel(saveButton, "تعذّر تحميل الصورة. اضغطي لإعادة المحاولة");
+  await page.getByText("تعذّر تحميل الصورة", { exact: true }).filter({ visible: true }).first().waitFor();
+  await page.waitForTimeout(reduced ? 150 : 400);
+  await snap("15-download-failed");
+  await page.unroute("https://img.test/pd/argan-1.png");
+  const retried = page.waitForEvent("download");
+  await saveButton.click();
+  await retried;
+  await saysLabel(saveButton, "تم حفظ الصورة على الجهاز");
+  mark("a failed download turns the button red with a dash and says so; a tap on it tries again and saves");
+
+  // 2c. On a phone's browser the file goes to the share sheet («حفظ الصورة» puts it in Photos on iPhone). When the
+  //     browser wants a fresh tap for the sheet, the button asks for it, and the second tap saves.
+  await page.evaluate(() => {
+    const w = window;
+    w.__shares = 0;
+    Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, get: () => 5 });
+    const media = w.matchMedia.bind(w);
+    w.matchMedia = (q) => (q === "(pointer: coarse)" ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : media(q));
+    navigator.canShare = (data) => !!data?.files?.length;
+    navigator.share = async (data) => {
+      w.__shares += 1;
+      w.__sharedName = data.files[0].name;
+      if (w.__shares === 1) throw new DOMException("needs a tap", "NotAllowedError");
+    };
+  });
+  await button("فتح المعاينة بملء الشاشة").click();
+  await testId("media-viewer").waitFor();
+  await page.waitForTimeout(reduced ? 250 : 500);
+  const viewerSave = testId("viewer-download");
+  await viewerSave.click();
+  await saysLabel(viewerSave, "اضغطي لحفظ الصورة");
+  await page.waitForTimeout(reduced ? 150 : 400);
+  await snap("16-viewer-download-ready");
+  await viewerSave.click();
+  await saysLabel(viewerSave, "تم حفظ الصورة على الجهاز");
+  await page.getByText("حُفظت الصورة في صورك", { exact: true }).filter({ visible: true }).first().waitFor();
+  assert.equal(await page.evaluate(() => [window.__shares, window.__sharedName].join("|")), "2|زيت-الأرغان-المغربي-1.png");
+  await page.waitForTimeout(reduced ? 150 : 450);
+  await snap("17-viewer-download-saved");
+  await button("إغلاق المعاينة").click();
+  await testId("media-viewer").waitFor({ state: "hidden" });
+  await page.waitForTimeout(400);
+  mark("on a phone's browser the picture goes to the share sheet; when the browser wants a fresh tap the button asks «اضغطي لحفظ الصورة» and the second tap saves");
+
   // 3. The viewer: the video key, play and pause; the panorama and the 360° tabs; closing keeps the page.
   await testId("media-key-video").click();
   await testId("media-viewer").waitFor();

@@ -123,7 +123,10 @@ const server = http.createServer((q, r) => {
   // of an emulated viewport keeps CSS pixels, so the window itself is drawn at that scale instead.
   const width = Number(process.env.VIEWPORT_WIDTH || 390), height = Number(process.env.VIEWPORT_HEIGHT || 800);
   const scale = process.env.RECORD_MOTION === "1" ? Number(process.env.RECORD_SCALE || 0) : 0;
+  // A UTF-8 locale, as on any phone or desktop: without one (a bare CI container) Chromium cannot write a download's
+  // Arabic file name and calls every saved file «download».
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined,
+    env: { ...process.env, LANG: process.env.LANG || "C.UTF-8", LC_ALL: process.env.LC_ALL || "C.UTF-8" },
     args: [...(process.env.BROWSER_ARGS ? JSON.parse(process.env.BROWSER_ARGS) : []),
       ...(scale ? [`--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`] : [])] });
   const ctx = await browser.newContext({
