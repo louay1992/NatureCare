@@ -8,7 +8,9 @@ import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { orderProfit, type Order, type Profile } from "../model";
-import { push } from "../push";
+import { push, type PushState } from "../push";
+import { openPushSheet } from "../web/PushSheet";
+import { place as pushPlace } from "../web/webPush";
 import { pushStatus } from "../../design/icons/signals";
 import { avatarUrl, marketerAccount } from "../account";
 import { ProfileCard, type RankView } from "../storefront/ProfileCard";
@@ -24,7 +26,7 @@ import { useDraft } from "@naturecare/ui";
 import { priceDisplayLabels } from "../storefront/pricing";
 import type { StorefrontOptions } from "../storefront/preferences";
 import { notificationProblem } from "../notificationProblem";
-import { BrandIcon, useAppActive, useIconStyle, useVisit } from "../../design/icons";
+import { BrandIcon, useAppActive, useIconStyle, useSignal, useVisit } from "../../design/icons";
 import type { AccountIconOptions } from "../../design/icons/account-brand";
 import { createRowStage, RowStageProvider, useRowMotion } from "../../design/icons/rows";
 import { alertMode, alertsReducer, initialAlerts, initialRefresh, refreshReducer, themeDot, type LogoutState } from "../../design/icons/account-states";
@@ -250,11 +252,13 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   rowIcon: { width: 36, height: 36, borderRadius: radius.sm, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
   rowIconDanger: { backgroundColor: color.dangerSoft },
   rowText: { flex: 1, minWidth: 0, gap: 1 },
+  webBadgeRow: { ...rtlRow, gap: space.xs, flexShrink: 0 },
+  webBadge: { borderRadius: radius.pill ?? 999, paddingHorizontal: space.sm, paddingVertical: 2, maxWidth: 120 },
 }));
 
 function Notifications() {
   const color = usePalette();
-  const [state, setState] = useState<{ configured: boolean; bound: boolean; permission: string } | null>(null);
+  const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [retryEnabled, setRetryEnabled] = useState(false);
@@ -277,6 +281,13 @@ function Notifications() {
     if (Platform.OS === "web") web.addEventListener?.(SIMULATED_PUSH_STATUS, simulate);
     return () => { active = false; listener.remove(); if (Platform.OS === "web") web.removeEventListener?.(SIMULATED_PUSH_STATUS, simulate); };
   }, []);
+  // The web app: the notifications sheet changes the state; the row follows it (the shared status it sets).
+  const shared = useSignal(pushStatus);
+  useEffect(() => {
+    if (!shared?.web || running.current) return;
+    setState(shared as PushState);
+    dispatchAlerts({ type: "status", mode: alertMode(shared) });
+  }, [shared]);
   const toggle = async (enabled = !state?.bound) => {
     if (running.current) return;
     running.current = true;
@@ -302,6 +313,10 @@ function Notifications() {
       setBusy(false);
     }
   };
+  // The web app (a browser's real state, never a review's stand-in): the row opens the notifications sheet, which
+  // explains, asks the browser from her tap, and guides an iPhone tab to the home-screen app first.
+  if (Platform.OS === "web" && state?.web) return <WebNotifications state={state} alerts={alerts} busy={busy} error={error}
+    turnOff={() => void toggle(false)} retry={() => void toggle(retryEnabled)} />;
   // A settings row with a switch, like the other preferences. The explanation stays in its detail line.
   const detail = !state ? "جارٍ التحقق…" : !state.configured ? "غير مهيأة في هذا الإصدار"
     : state.bound ? "مفعّلة على هذا الهاتف: رقم الطلب وحالته فقط" : "عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه";
@@ -313,6 +328,43 @@ function Notifications() {
             onValueChange={() => void toggle()} trackColor={{ true: color.brand, false: color.lineStrong }} />} />
       </SettingsGroup>
       {!!error && <Banner tone="danger" message={error} action={{ title: "إعادة المحاولة", onPress: () => void toggle(retryEnabled) }} />}
+    </View>
+  );
+}
+
+/** «إشعارات الطلبات» on the web app: the row says what this browser does now and opens the notifications sheet
+ *  (web/PushSheet.tsx). Turning them on always goes through the sheet (what she receives, then the browser's question
+ *  from her tap); turning them off is the switch, at once. */
+function WebNotifications({ state, alerts, busy, error, turnOff, retry }: {
+  state: PushState; alerts: ReturnType<typeof initialAlerts>; busy: boolean; error: string; turnOff: () => void; retry: () => void;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
+  const ready = state.configured && state.permission !== "denied";
+  // A tab: «هذا المتصفح»; the home-screen app and the installed app: the device (iOS asks itself).
+  const place = useMemo(pushPlace, []);
+  const tab = place.asker === "المتصفح";
+  const detail = state.web === "install" ? "على iPhone تصل بعد إضافة التطبيق إلى الشاشة الرئيسية"
+    : state.web === "update" ? "تحتاج iOS 16.4 أو أحدث"
+      : state.web === "inapp" ? "افتحي التطبيق في المتصفح لتفعيلها"
+        : !state.configured ? "هذا المتصفح لا يستقبل الإشعارات"
+          : state.permission === "denied" ? `مرفوضة في إعدادات ${tab ? "المتصفح" : place.asker}: اضغطي لخطوات السماح`
+            : state.bound ? `مفعّلة على ${place.here}: رقم الطلب وحالته فقط` : "عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه";
+  const badge = state.web === "install" ? "تحتاج الإضافة" : state.permission === "denied" ? "مرفوضة" : !state.configured ? "غير متاحة" : null;
+  const tone = state.permission === "denied" ? { ink: color.warning, fill: color.warningSoft } : { ink: color.brand, fill: color.brandSoft };
+  return (
+    <View style={{ gap: space.xs }}>
+      <SettingsGroup title="الإشعارات">
+        <SettingsRow icon={Bell} brand={{ name: "orderAlerts", state: alerts }} quietBusy title="إشعارات الطلبات" detail={detail} busy={busy}
+          onPress={openPushSheet} trailing={ready
+            ? <Switch accessibilityLabel="إشعارات الطلبات" disabled={busy} value={state.bound}
+                onValueChange={(on) => { if (on) openPushSheet(); else turnOff(); }} trackColor={{ true: color.brand, false: color.lineStrong }} />
+            : <View style={styles.webBadgeRow}>
+                {!!badge && <View style={[styles.webBadge, { backgroundColor: tone.fill }]}><Txt kind="caption" style={[styles.bold, { color: tone.ink }]} numberOfLines={1}>{badge}</Txt></View>}
+                <ChevronLeft size={18} color={color.inkSoft} />
+              </View>} />
+      </SettingsGroup>
+      {!!error && <Banner tone="danger" message={error} action={{ title: "إعادة المحاولة", onPress: retry }} />}
     </View>
   );
 }

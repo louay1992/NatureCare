@@ -58,6 +58,7 @@ import type { AuthNotice } from "./AuthScreen";
 import { SessionNotice } from "./SessionNotice";
 import { finishBoot, paintBrowserChrome } from "./web/pwa";
 import { InstallInvite } from "./web/InstallInvite";
+import { PushSheetHost } from "./web/PushSheet";
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 /** Shown once on the sign-in page of a browser that had a session in the earlier vault (vault.web.ts). */
 const VAULT_UPDATED = "حدّثنا طريقة حفظ دخولك على هذا المتصفح لتبقي مسجّلة بعد إغلاقه وفي كل نافذة. ادخلي مرة واحدة الآن، ولن نطلب ذلك مجدداً على هذا الجهاز.";
@@ -184,7 +185,9 @@ function Home() {
       const id = next?.user.id || "";
       if (owner.current !== id) {
         adsMetaHandoff.clear(owner.current);
-        if (owner.current) tracking.clear();
+        // Left without «تسجيل الخروج» (a revoked session, the Google link's other account): the web's notifications of
+        // the earlier account stop here too (push.ts forget; nothing changes on the phone).
+        if (owner.current) { tracking.clear(); void push.forget(); }
         version.current++;
         owner.current = id;
         // Back from linking Google during registration (browser): the waiting screen keeps the Google step.
@@ -573,7 +576,7 @@ export default function App() {
         <StatusBar style={chrome.dark || top ? "light" : "dark"} />
         {(loaded || fontError) && <ThemeProvider value={chrome.appearance}><PreviewTools /></ThemeProvider>}
         <ThemeProvider value={chrome.appearance}><KitBridge><Chrome.Provider value={report}><ChromeTop.Provider value={reportTop}>
-          {loaded || fontError ? <UpdateProvider production={server.production}><Home /><InstallInvite /></UpdateProvider> : <BrandLoading />}
+          {loaded || fontError ? <UpdateProvider production={server.production}><Home /><InstallInvite /><PushSheetHost /></UpdateProvider> : <BrandLoading />}
         </ChromeTop.Provider></Chrome.Provider></KitBridge></ThemeProvider>
       </SafeAreaView>
     </SafeAreaProvider></DiagnosticBoundary>

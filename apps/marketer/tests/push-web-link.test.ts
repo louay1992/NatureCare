@@ -37,17 +37,22 @@ function page(address: string) {
   return page;
 }
 
-function setup(address: string) {
+function setup(address: string, owns: (binding: string) => Promise<boolean> = async () => true) {
   const fake = page(address);
   const { notificationDestination } = load<typeof import("../src/live/storefront/notificationDestination.ts")>("storefront/notificationDestination.ts", {});
   const routes = load<typeof import("../src/live/web/routes.ts")>("web/routes.ts", {});
   const stub = {};
+  // The worker's messages (web/webPush.ts listen): the test hands one in through `worker`.
+  const worker: { open?: (target: Destination) => void; received?: () => void; stopped: number } = { stopped: 0 };
+  const webPush = { ownsBinding: owns, listen(open: (target: Destination) => void, received: () => void) {
+    worker.open = open; worker.received = received; return () => { worker.stopped++; };
+  } };
   const { push } = load<{ push: Push }>("push.ts", {
     "react-native": { Platform: { OS: "web" } }, "expo-notifications": stub, "expo-constants": { expoConfig: { extra: {} } },
     "expo-crypto": stub, "./api": { client: stub, server: stub }, "./storefront/notificationDestination": { notificationDestination },
-    "./web/routes": routes, "./tracking": { tracking: stub }, "./vault": { vault: stub },
+    "./web/routes": routes, "./web/webPush": { webPush }, "./tracking": { tracking: stub }, "./vault": { vault: stub },
   }, { globalThis: fake });
-  return { fake, push };
+  return { fake, push, worker };
 }
 
 const settle = () => new Promise((done) => setTimeout(done, 0));
@@ -92,4 +97,30 @@ test("an address without a push link is left alone, and a link nobody listens fo
   await settle();
   assert.equal(fake.location.search, "?s=orders");
   assert.equal(opened.length, 0);
+});
+
+test("a link the worker opened (a notification tapped while the app was closed) opens only for this browser's binding of her account", async () => {
+  const asked: string[] = [];
+  const { fake, push } = setup("https://web.nature-care.net/?order=6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b&notification=1&binding_id=old-account&app_scope=marketer",
+    async (binding) => { asked.push(binding); return false; });
+  const opened: Destination[] = [];
+  const stop = push.listenDestinations((target) => opened.push(target), () => {});
+  assert.equal(fake.location.search, "", "the link leaves the address either way");
+  await settle();
+  assert.deepEqual(asked, ["old-account"]);
+  assert.equal(opened.length, 0, "a message queued for another account never opens its order");
+  stop();
+});
+
+test("the worker's taps and arrivals reach the app while it is open, and stop with it", async () => {
+  const { push, worker } = setup("https://web.nature-care.net/");
+  const opened: Destination[] = [];
+  let received = 0;
+  const stop = push.listenDestinations((target) => opened.push(target), () => { received++; });
+  worker.open?.({ kind: "pickup", id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d" });
+  worker.received?.();
+  assert.equal(JSON.stringify(opened), JSON.stringify([{ kind: "pickup", id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d" }]));
+  assert.equal(received, 1);
+  stop();
+  assert.equal(worker.stopped, 1);
 });

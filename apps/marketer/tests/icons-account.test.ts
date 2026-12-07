@@ -76,6 +76,8 @@ test("notifications switch: waiting, success and refusal look different; muted a
   assert.equal(alertMode({ configured: true, bound: true, permission: "granted" }), "on");
   assert.equal(alertMode({ configured: true, bound: false, permission: "granted" }), "off", "her own choice: the slash");
   assert.equal(alertMode({ configured: true, bound: true, permission: "denied" }), "denied", "the phone's refusal wins: the warning");
+  assert.equal(alertMode({ configured: false, bound: false, permission: "undetermined", web: "install" }), "off", "an iPhone tab: off until the home-screen app");
+  assert.equal(alertMode({ configured: false, bound: false, permission: "unavailable", web: "unsupported" }), "unavailable");
   let s: AlertState = initialAlerts();
   s = alertsReducer(s, { type: "status", mode: "off" });
   assert.equal(s.seq, 0, "the first read is not a change");
