@@ -92,6 +92,8 @@ jobs:
         run: node tests/console-free-offers-browser.cjs
       - name: Verify the offers cost report, its periods and states, its phone cards and sheet, and reading staff
         run: node tests/console-offer-report-browser.cjs
+      - name: Verify an order's free pieces in the console, the removed-gift mark and «إزالة الهدية» in the order editor
+        run: node tests/console-order-gifts-browser.cjs
   ad-funding:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

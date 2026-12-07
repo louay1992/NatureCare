@@ -4,7 +4,7 @@
 // prices a bundle at the regular console price with no profit. Figures follow tests/offers-bundles.test.cjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cartProblem, cartTotals, editChangeList, editLines, editSummary } from "../src/domain/operations.ts";
+import { cartProblem, cartTotals, editChangeList, editLines, editSummary, freeItemsLabel } from "../src/domain/operations.ts";
 import { cartSavings, editMin, freeItemNote, isFreeItem, itemFree, saleFree, saleLine } from "../src/domain/offers.ts";
 import { freeHint, freeRoleTag, soldLines } from "../../../packages/naturecare-ui/src/freeOffer.ts";
 import type { CatalogProduct, Item, Order } from "../src/domain/types.ts";
@@ -73,4 +73,20 @@ test("the private sale reads the free offer when the catalogue sends it, and pri
   assert.equal(cartSavings([{ product: cream(), qty: 1 }], NOW), 20);
   const gift = saleLine(cream({ offer: null, admin_price: 100, free_offer: { ...terms, kind: "gift", gift_product_id: "oil", gift_name: "زيت الأرغان", description: "", max_per_order: null, remaining: null, unit_price: null } as never }), 2, 5, NOW);
   assert.deepEqual([gift.bundle, gift.unit, gift.profit, gift.line], [false, 100, 5, { product_id: "oil", name: "زيت الأرغان", qty: 1 }], "a gift's product keeps its price and profit");
+});
+
+// «إزالة الهدية» (owner, 7 December 2026; server 20261207110000): one change in the edit removes every free piece of the
+// order; the paid lines keep their price and come back marked "gift_removed", with no condition left on them.
+test("«إزالة الهدية» is one reviewed change, and a line whose gift was removed says so and keeps no condition", () => {
+  const lines = editLines(order);
+  assert.deepEqual(editChangeList(order, lines, true).map((c) => [c.key, c.label, c.before, c.after]), [["gifts", "القطع المجانية", "ماء الورد ×2", "تُزال"]]);
+  assert.deepEqual(editChangeList(order, lines, false), [], "nothing to review without it");
+  assert.equal(freeItemsLabel(order), "ماء الورد ×2");
+  const removed = item({ id: "paid", qty: 4, offer: { ...terms, role: "paid", regular_unit_price: 110, gift_removed: true } as never });
+  assert.equal(itemFree(removed)?.gift_removed, true);
+  assert.equal(isFreeItem(removed), false);
+  assert.equal(editMin(removed), 1, "the condition no longer binds a line whose gift was removed");
+  assert.deepEqual(freeRoleTag(itemFree(removed)!), { label: "أُزيلت الهدية · 2+1 ماء الورد", spoken: "أُزيلت القطع المجانية من عرض «2+1 ماء الورد»", tone: "attention" });
+  const counted = item({ offer: { id: "b", kind: "basket", role: "basket", title: "هدية 300", min_total: 300, gift_removed: true } as never });
+  assert.deepEqual(freeRoleTag(itemFree(counted)!), { label: "أُزيلت هدية السلة", spoken: "أُزيلت هدية السلة «هدية 300» من الطلب", tone: "attention" });
 });

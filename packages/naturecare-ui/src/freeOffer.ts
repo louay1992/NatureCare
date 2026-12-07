@@ -28,6 +28,9 @@ export type FreeLineOffer = {
   id: string; kind: FreeOfferKind | "basket"; role: FreeRole; title: string; buy_qty: number; get_qty: number;
   gift_product_id: string | null; gift_name: string; ends_at: string | null; regular_unit_price?: number; for_product?: string;
   min_total?: number;
+  /** The free pieces this line brought were removed from the order (server 20261207110000): it keeps its price, and no
+   *  condition binds it any more. */
+  gift_removed?: true;
 };
 
 /** Who the words speak to: the marketer (a woman, about her customer) or the captain (a man, about his customer). */
@@ -79,6 +82,7 @@ export function readFreeLineOffer(raw: unknown): FreeLineOffer | undefined {
     id: text(o.id), kind, role, title: text(o.title), buy_qty: buy, get_qty: get, gift_product_id: text(o.gift_product_id) || null,
     gift_name: text(o.gift_name), ends_at: instant(o.ends_at), ...(Number.isFinite(regular) && regular >= 0 ? { regular_unit_price: regular } : {}),
     ...(text(o.for_product) ? { for_product: text(o.for_product) } : {}),
+    ...(o.gift_removed === true ? { gift_removed: true as const } : {}),
   };
 }
 
@@ -91,6 +95,7 @@ function readBasketLine(o: Record<string, unknown>): FreeLineOffer | undefined {
     id: text(o.id), kind: "basket", role, title: text(o.title) || "هدية السلة", buy_qty: 0, get_qty: get ?? 0,
     gift_product_id: text(o.gift_product_id) || null, gift_name: text(o.gift_name), ends_at: null, min_total: min,
     ...(Number.isFinite(regular) && regular >= 0 ? { regular_unit_price: regular } : {}),
+    ...(o.gift_removed === true ? { gift_removed: true as const } : {}),
   };
 }
 
@@ -103,7 +108,7 @@ export const isFreeLine = (line: { offer?: unknown }) => readFreeLineOffer(line.
 export function freeEditMin(line: { qty: number | string; offer?: unknown }) {
   const offer = readFreeLineOffer(line.offer);
   const qty = Number(line.qty);
-  return offer && (offer.role === "paid" || offer.role === "trigger") && offer.buy_qty > 0 ? Math.max(1, Math.min(qty, offer.buy_qty)) : 1;
+  return offer && !offer.gift_removed && (offer.role === "paid" || offer.role === "trigger") && offer.buy_qty > 0 ? Math.max(1, Math.min(qty, offer.buy_qty)) : 1;
 }
 
 /** The lines an order's items are made of: everything but the free pieces (an edit names these, the server follows). */
@@ -208,11 +213,17 @@ export function freePerOrderLabel(max: number) {
 }
 
 // ---- A line's tag ----------------------------------------------------------------------------------------------------
-export type FreeRoleTag = { label: string; spoken: string; tone: "gold" | "brand" };
+export type FreeRoleTag = { label: string; spoken: string; tone: "gold" | "brand" | "attention" };
 
 /** A line's tag by its role: the paid pieces of a bundle «1+1 · العنوان»، the product that brings a gift «يجلب هدية ·
  *  العنوان»، a free piece «مجاناً». */
 export function freeRoleTag(offer: FreeLineOffer): FreeRoleTag {
+  // The gift this line brought was removed (the captain's «إزالة الهدية» or the administration's edit).
+  if (offer.gift_removed && offer.role !== "free") {
+    return offer.kind === "basket"
+      ? { label: "أُزيلت هدية السلة", spoken: `أُزيلت هدية السلة «${offer.title}» من الطلب`, tone: "attention" }
+      : { label: `أُزيلت الهدية · ${offer.title}`, spoken: `أُزيلت القطع المجانية من عرض «${offer.title}»`, tone: "attention" };
+  }
   if (offer.kind === "basket") {
     return offer.role === "free" ? { label: "هدية السلة", spoken: `هدية السلة «${offer.title}»، مجاناً`, tone: "gold" }
       : { label: "ضمن هدية السلة", spoken: `محسوب في حد هدية السلة «${offer.title}»`, tone: "brand" };
