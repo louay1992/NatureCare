@@ -46,3 +46,10 @@ test("the bottom bar reads as its tab names; undo takes one field back", () => {
   assert.equal(changes[0].after, "اليوم، الطلبات، القبض، حسابي");
   assert.deepEqual(draftChanges(defaults, undoChange(draft, defaults, prefFields, "navTabs"), prefFields).map((c) => c.key), ["navPlus"]);
 });
+
+test("the volume key as the scan trigger is on by default, and turning it off reads in Arabic under «التسليم»", () => {
+  assert.equal(defaults.scanVolumeKey, true);
+  const changes = draftChanges(defaults, { ...defaults, scanVolumeKey: false }, prefFields);
+  assert.deepEqual(changes.map((c) => `${c.label}: ${c.before} ← ${c.after}`), ["زر الصوت يمسح الباركود: مفعّل ← متوقف"]);
+  assert.equal(sectionOf("scanVolumeKey"), "delivery");
+});

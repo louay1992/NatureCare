@@ -219,6 +219,10 @@ test("preferences reject invalid types and preserve old compact defaults", () =>
   assert.equal(normalizePreferences({ haptics: false }).haptics, false);
   assert.deepEqual(normalizePreferences(null), defaults);
 });
+test("the volume-key scan trigger is a saved switch", () => {
+  assert.equal(normalizePreferences({ scanVolumeKey: false }).scanVolumeKey, false);
+  assert.equal(normalizePreferences({ scanVolumeKey: "no" }).scanVolumeKey, true);
+});
 test("delivery confirmation can be a swipe, a hold or a tap", () => {
   assert.equal(normalizePreferences({ deliveryHold: "swipe" }).deliveryHold, "swipe");
   assert.equal(normalizePreferences({ deliveryHold: "tap" }).deliveryHold, "tap");

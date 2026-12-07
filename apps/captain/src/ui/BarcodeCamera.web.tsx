@@ -8,6 +8,8 @@ export function useCameraAccess(): { access: CameraAccess; request: () => Promis
   return { access: "unsupported", request: async () => "unsupported" };
 }
 
-export function BarcodeCamera(_: { paused: boolean; torch: boolean; onCode: (code: string) => void; onError: () => void }) {
+export interface CodeBox { x: number; y: number; width: number; height: number }
+
+export function BarcodeCamera(_: { paused: boolean; torch: boolean; onCode: (code: string, box?: CodeBox) => void; onError: () => void }) {
   return null;
 }
