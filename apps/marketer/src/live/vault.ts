@@ -7,7 +7,8 @@ import {
   aesDecryptAsync,
 } from "expo-crypto";
 import { Buffer } from "buffer";
-import { openOrForget, VAULT_LIMIT } from "./vaultCore";
+import { diagnostics } from "../diagnostics";
+import { criticalEntry, openOrForget, VAULT_LIMIT } from "./vaultCore";
 // The phone's vault: the key in SecureStore, the sealed entries in AsyncStorage. The browser has its own vault
 // (vault.web.ts, picked by Metro): a WebCrypto key that cannot be exported, kept in IndexedDB.
 const PREFIX = "nc-marketer-v2:";
@@ -57,7 +58,12 @@ export const vault = {
       const result = JSON.parse(Buffer.from(plain).toString("utf8"));
       if (result.key !== key) throw Error("unreadable");
       return result.value as T;
-    }, () => AsyncStorage.removeItem(PREFIX + key));
+    }, () => {
+      // A lost order or money draft is told to diagnostics (by its kind only), so a loss is never silent.
+      const kind = criticalEntry(key);
+      if (kind) try { diagnostics.capture(Error("vault_entry_lost"), { category: "vault", operation: kind, cause: "unreadable" }); } catch { /* never blocks */ }
+      return AsyncStorage.removeItem(PREFIX + key);
+    });
   },
   async remove(key: string) {
     await AsyncStorage.removeItem(PREFIX + key);
@@ -67,6 +73,11 @@ export const vault = {
 /** The browser's earlier vault left unreadable entries behind (vault.web.ts); the phone never did. */
 export async function legacyVaultCleared(): Promise<string[]> {
   return [];
+}
+
+/** The phone's vault always outlives the app (vault.web.ts can fall back to memory in a browser that refuses storage). */
+export async function vaultIsEphemeral(): Promise<boolean> {
+  return false;
 }
 
 /** The browser is asked to keep its storage (vault.web.ts); the phone's storage is already the app's own. */

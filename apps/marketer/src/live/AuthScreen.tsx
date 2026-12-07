@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View, type TextInput } from "react-native";
 import Animated, { FadeIn, ReduceMotion, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
-import { CheckCircle2, Hourglass, LockKeyhole, PauseCircle, Smartphone, UsersRound, XCircle, type LucideIcon } from "lucide-react-native";
+import { CheckCircle2, CloudOff, Hourglass, LockKeyhole, PauseCircle, Smartphone, UsersRound, XCircle, type LucideIcon } from "lucide-react-native";
 import { WebForm, WebFormSubmit } from "@naturecare/ui";
 import { Banner, Button, Field, Txt } from "../design/kit";
 import { space } from "../design/tokens";
@@ -13,7 +13,8 @@ import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 import { GOOGLE_ROUND_TRIP, GoogleAuthButton, GoogleSignup } from "./GoogleSignup";
 import { googleLeavesPage } from "./google";
-import { programmeTime } from "./storefront/pointsHistory";
+import { refreshFailed, refreshResult } from "./authStatus";
+export { refreshResult } from "./authStatus";
 
 /** A message for the sign-in page that does not come from her last attempt (a session that ended, Google's return). */
 export type AuthNotice = { tone: "info" | "warning" | "danger" | "success"; message: string };
@@ -128,15 +129,6 @@ const unlinked: Waiting = {
   icon: UsersRound,
 };
 
-/** What the last «تحديث الحالة» found, read out once it answers (a live region). */
-export function refreshResult(membership: string | null, refreshing: boolean, checkedAt?: number) {
-  if (refreshing) return "جارٍ التحقق من حالة طلبك…";
-  if (!checkedAt) return "";
-  const time = programmeTime(new Date(checkedAt).toISOString());
-  if (membership === "pending") return `لا يزال طلبك قيد المراجعة · آخر تحقق ${time}`;
-  return `آخر تحقق ${time}`;
-}
-
 /** The state mark: the request's icon in a soft seal, with a ring that breathes while it is checked. */
 function WaitingMark({ icon: Icon, busy, tone }: { icon: LucideIcon; busy: boolean; tone: Waiting["tone"] }) {
   const color = usePalette();
@@ -164,6 +156,8 @@ export function WaitingScreen({
   busy,
   error,
   checkedAt,
+  failedAt,
+  lastGoodAt,
   googleNotice,
   onRefresh,
   onLogout,
@@ -175,6 +169,10 @@ export function WaitingScreen({
   busy: boolean;
   error: string;
   checkedAt?: number;
+  /** When the last «تحديث الحالة» could not reach the server (the screen stays as it was). */
+  failedAt?: number;
+  /** When her account was last read successfully (the sign-in counts), told with a failed refresh. */
+  lastGoodAt?: number;
   googleNotice?: string;
   onRefresh: () => void;
   onLogout: () => void;
@@ -182,7 +180,8 @@ export function WaitingScreen({
 }) {
   const color = usePalette();
   const w = waiting[membership || ""] || unlinked;
-  const result = refreshResult(membership, busy, checkedAt);
+  const result = refreshResult(membership, busy, checkedAt, failedAt, lastGoodAt);
+  const failed = !busy && refreshFailed(checkedAt, failedAt);
   return (
     <AuthFrame publicAuth title={w.title} subtitle={name || "حساب المبيعات"} alternate>
       <View style={styles.status}>
@@ -202,8 +201,42 @@ export function WaitingScreen({
       <View style={{ gap: space.xs }}>
         <Button title="تحديث الحالة" loading={busy} onPress={onRefresh} />
         <View accessibilityLiveRegion="polite" role="status" style={styles.result} testID="waiting-result">
-          {!!result && <Animated.View key={result} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}>
-            <Txt kind="small" tone="soft" style={styles.center}>{result}</Txt>
+          {!!result && <Animated.View key={result} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={styles.resultLine}>
+            {failed && <CloudOff size={16} strokeWidth={1.8} color={color.warning} aria-hidden />}
+            <Txt kind="small" tone={failed ? "warning" : "soft"} style={[styles.center, { flexShrink: 1 }]}>{result}</Txt>
+          </Animated.View>}
+        </View>
+      </View>
+      <AuthLink publicAuth title="تسجيل الخروج" disabled={busy} onPress={onLogout} />
+    </AuthFrame>
+  );
+}
+
+/** Signed in, but her account could not be read (no connection right after sign-in, or the server could not answer):
+ *  the auth frame with the brand mark, a mark that breathes while «إعادة تحميل الحساب» waits, the reason, the retry
+ *  with its own waiting state, what the retry found (a live region), and the way out. */
+export function AccountLoadError({ phone, error, busy = false, onRetry, onLogout }: {
+  phone?: string;
+  error: string;
+  busy?: boolean;
+  onRetry?: () => void;
+  onLogout: () => void;
+}) {
+  // The screen leaves once her account loads, so a retry it still shows after waiting is one that failed.
+  const [tries, setTries] = useState(0);
+  const line = busy ? "جارٍ تحميل حسابك…" : tries ? "لم يكتمل التحميل بعد. أعيدي المحاولة بعد قليل." : "";
+  return (
+    <AuthFrame publicAuth title="تعذّر فتح حسابك الآن" subtitle={phone ? "حساب " + phone : "حساب المبيعات"} alternate>
+      <View style={styles.status}>
+        <WaitingMark icon={CloudOff} busy={busy} tone="warning" />
+      </View>
+      <Banner tone="warning" message={error} />
+      <Txt kind="small" tone="soft" style={styles.center}>دخولك محفوظ على هذا الجهاز؛ لا حاجة لإدخال كلمة المرور من جديد.</Txt>
+      <View style={{ gap: space.xs }}>
+        {onRetry && <Button accent title="إعادة تحميل الحساب" loading={busy} onPress={() => { setTries((n) => n + 1); onRetry(); }} />}
+        <View accessibilityLiveRegion="polite" role="status" style={styles.result} testID="account-load-result">
+          {!!line && <Animated.View key={line} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}>
+            <Txt kind="small" tone="soft" style={styles.center}>{line}</Txt>
           </Animated.View>}
         </View>
       </View>
@@ -261,5 +294,6 @@ const styles = StyleSheet.create({
   seal: { width: 68, height: 68, borderRadius: 24, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   team: { flexDirection: "row-reverse", alignItems: "center", gap: space.sm },
   result: { minHeight: 22, justifyContent: "center" },
+  resultLine: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: space.xs },
   center: { textAlign: "center" },
 });

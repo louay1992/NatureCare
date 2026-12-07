@@ -9,6 +9,8 @@ export function googleError(message: string) {
     return "تغيّرت جلسة الدخول. ادخلي لحسابك برقم الموبايل وكلمة المرور ثم أعيدي الربط.";
   if (/google_marketers_only|database error (saving|updating|granting)/i.test(message))
     return "ربط Google متاح لحسابات المسوّقات المعتمدات أو لمن اختارت Google عند التسجيل وطلبها قيد المراجعة.";
+  if (/google_storage_blocked/i.test(message))
+    return "هذا المتصفح يمنع حفظ البيانات، فلا يكتمل الدخول بحساب Google فيه. ادخلي برقمك وكلمة المرور، أو اسمحي بحفظ البيانات من إعدادات المتصفح.";
   if (/manual linking/i.test(message)) return "ربط Google غير مفعّل على الخادم بعد. أبلغي الإدارة.";
   if (/network|fetch|timeout|load failed|offline/i.test(message)) return "تعذّر الاتصال. تأكدي من الإنترنت وأعيدي المحاولة.";
   // The browser came back from Google's page without a choice (Back, or «إلغاء» on Google's screen).

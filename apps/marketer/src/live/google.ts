@@ -6,7 +6,8 @@ import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
 import { Platform } from "react-native";
 import { client, server } from "./api";
-import { cleanReturn, decodeIntent, encodeIntent, INTENT_KEY, readReturn, redirectTarget, type GoogleIntent } from "./googleWeb";
+import { cleanReturn, encodeIntent, googleWebOffered, INTENT_KEY, readReturn, redirectTarget, takeIntent, decodeIntent, type GoogleIntent } from "./googleWeb";
+import { vaultIsEphemeral } from "./vault";
 export { googleError } from "./googleErrors.ts";
 
 const scheme = String(Constants.expoConfig?.scheme || "naturecare-marketer");
@@ -14,6 +15,8 @@ export const googleRedirect = scheme + "://auth-callback";
 
 /** True on the production web build: Google opens in this page and returns to it, so she leaves the app briefly. */
 export const googleLeavesPage = Platform.OS === "web" && Constants.expoConfig?.extra?.marketerWeb === true;
+/** On the production web, Google waits for the owner's switch (googleWeb.ts googleWebOffered). */
+const googleOnThisBuild = googleWebOffered({ marketerWeb: googleLeavesPage, redirectAllowed: Constants.expoConfig?.extra?.googleWebRedirect === true });
 
 type GoogleSettings = { enabled: boolean; signupDisabled: boolean };
 let settings: Promise<GoogleSettings> | undefined;
@@ -22,7 +25,7 @@ function googleSettings(): Promise<GoogleSettings> {
   settings ??= fetch(server.url + "/auth/v1/settings", { headers: { apikey: server.key } })
     .then(async (response) => {
       const data = response.ok ? await response.json() : null;
-      return { enabled: data?.external?.google === true, signupDisabled: data?.disable_signup === true };
+      return { enabled: googleOnThisBuild && data?.external?.google === true, signupDisabled: data?.disable_signup === true };
     })
     .catch(() => ({ enabled: false, signupDisabled: false }))
     .then((configuration) => {
@@ -75,14 +78,17 @@ async function finish(url: string | null | undefined, accountId?: string) {
 
 /** The browser leaves for Google with what she started saved. Never resolves: the page unloads. When she comes back
  *  with the browser's Back from Google's page, the page may be restored as it was; that reads as a cancellation. */
-function leaveForGoogle(url: string | null | undefined, intent: GoogleIntent): Promise<never> {
-  if (!url) return Promise.reject(Error("missing url"));
-  localStorage.setItem(INTENT_KEY, encodeIntent(intent, Date.now()));
+async function leaveForGoogle(url: string | null | undefined, intent: GoogleIntent): Promise<never> {
+  if (!url) throw Error("missing url");
+  // A browser that refuses storage would lose the PKCE verifier (and what she started) on the way: she is told why
+  // before she leaves, instead of coming back to nothing.
+  if (await vaultIsEphemeral()) throw Error("google_storage_blocked");
+  try { localStorage.setItem(INTENT_KEY, encodeIntent(intent, Date.now())); } catch { throw Error("google_storage_blocked"); }
   return new Promise<never>((_resolve, reject) => {
     const back = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
       window.removeEventListener("pageshow", back);
-      localStorage.removeItem(INTENT_KEY);
+      try { localStorage.removeItem(INTENT_KEY); } catch { /* storage refused */ }
       reject(new GoogleCancelled());
     };
     window.addEventListener("pageshow", back);
@@ -142,9 +148,9 @@ export function googleReturnPending(): boolean {
  *  address is cleaned first, so a reload never sends the same code twice. */
 export async function completeGoogleReturn(): Promise<GoogleIntent | null> {
   if (!googleLeavesPage) return null;
-  const intent = decodeIntent(localStorage.getItem(INTENT_KEY), Date.now());
+  // Read and removed once; a browser that refuses storage never started a round trip here (nothing, no message).
+  const intent = takeIntent(() => localStorage, Date.now());
   if (!intent) return null;
-  localStorage.removeItem(INTENT_KEY);
   const found = readReturn(window.location.href);
   if (!found) return null;
   window.history.replaceState(window.history.state, "", cleanReturn(window.location.href));
@@ -166,6 +172,18 @@ export async function completeGoogleReturn(): Promise<GoogleIntent | null> {
     return fail((problem as Error).message || "");
   }
   return started;
+}
+
+/** The result of linking Google from «حسابي» in the browser, handed from the launch that finished it (App.tsx) to the
+ *  «حساب Google» row (screens/GoogleAccount.tsx) that the app reopens: shown on the row where she started. */
+export type GoogleLinkResult = { tone: "success" | "warning"; message: string };
+let linkResult: GoogleLinkResult | null = null;
+export function holdGoogleLinkResult(result: GoogleLinkResult | null) { linkResult = result; }
+/** Takes the held result (once). */
+export function takeGoogleLinkResult(): GoogleLinkResult | null {
+  const result = linkResult;
+  linkResult = null;
+  return result;
 }
 
 /** The linked Google identity, if any (its email is shown to the marketer). */

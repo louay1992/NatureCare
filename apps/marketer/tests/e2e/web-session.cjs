@@ -1,9 +1,13 @@
 // Session and sign-in journeys of the production marketer web (web.nature-care.net) against a fake backend: the
 // vault shared by tabs and relaunches, the one-time notice after the earlier browser vault, Arabic connection errors
 // (WebKit says "Load failed"), the approval waiting screen, Google's same-origin round trip (sign-in, cancel, link
-// from «حسابي»), the RTL page turn to registration, and the forms password managers read.
+// from «حسابي»), the RTL page turn to registration, and the forms password managers read. Also the failures: the account
+// that cannot be read after sign-in, a «تحديث الحالة» that cannot reach the server, a Google link that fails, and a
+// browser that refuses storage (Safari's «Block All Cookies»).
 // Usage: node tests/e2e/web-session.cjs <base url of the production build served like Netlify> <screenshots dir>
 // BROWSER=webkit (iPhone, 390x844) or chromium (Android, 412x915); NODE_PATH must reach playwright.
+// Build with NATURECARE_MARKETER_GOOGLE_WEB=1 for the Google steps; GOOGLE_WEB=0 checks a build without it instead
+// (every Google entry stays hidden until the owner adds the redirect URL, docs/google-sign-in.ar.md).
 // Never reaches the real backend: every request to the production Supabase host is answered here.
 const fs = require("fs");
 const os = require("os");
@@ -29,7 +33,8 @@ const session = () => ({ access_token: jwt, refresh_token: "r" + Math.random(), 
 const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة" }], provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1" }],
   products: [{ id: "p1", name: "كريم مرطّب", category_id: "c1", description: "وصف", price: 45000, max_profit: 5000, max_order_qty: 20, media: [] }] };
 
-const state = { membership: "pending", profileDelay: 0, offline: false, linked: false, pkce: [], linkAuthorize: 0, googleError: null };
+const googleWeb = process.env.GOOGLE_WEB !== "0";
+const state = { membership: "pending", profileDelay: 0, profileFail: false, offline: false, linked: false, pkce: [], linkAuthorize: 0, googleError: null };
 const shots = [];
 async function shot(page, name) {
   const file = path.join(out, `${engine}-${name}.png`);
@@ -77,6 +82,7 @@ async function mock(context) {
     if (p === "/auth/v1/logout") return route.fulfill({ status: 204 });
     if (p.endsWith("/staff_my_profile")) {
       if (state.profileDelay) await new Promise((resolve) => setTimeout(resolve, state.profileDelay));
+      if (state.profileFail) return route.abort("failed");
       return json({ name: "ليلى حسن", role: "marketer", team: "فريق دمشق", membership: state.membership, province: "دمشق", must_change_password: false });
     }
     if (p.endsWith("/marketer_google_signup_status")) return json({ available: true, eligible: true });
@@ -166,9 +172,27 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
     await page.waitForTimeout(500);
   }
 
-  // 4. Pending approval: the waiting screen in the auth frame, «تحديث الحالة» waits and says what it found.
+  // 4a. Signed in, but the account cannot be read: the designed screen with its own retry, never a bare page.
   state.membership = "pending";
+  state.profileFail = true;
   await signIn(page);
+  await page.getByText("تعذّر فتح حسابك الآن", { exact: true }).waitFor({ timeout: 30000 });
+  await page.getByText("دخولك محفوظ على هذا الجهاز", { exact: false }).waitFor();
+  assert.equal(await page.getByText(/Load failed|Failed to fetch|NetworkError/).count(), 0);
+  await page.waitForTimeout(400); await shot(page, "04a-account-load-error");
+  state.profileDelay = 1500;
+  await page.getByRole("button", { name: "إعادة تحميل الحساب", exact: true }).click();
+  await page.getByTestId("account-load-result").getByText("جارٍ تحميل حسابك…", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "إعادة تحميل الحساب", exact: true }).getAttribute("aria-disabled"), "true",
+    "the retry shows its own waiting state");
+  await shot(page, "04b-account-load-retrying");
+  await page.getByTestId("account-load-result").getByText("لم يكتمل التحميل بعد", { exact: false }).waitFor();
+  await page.waitForTimeout(300); await shot(page, "04c-account-load-still-failing");
+  state.profileFail = false;
+  state.profileDelay = 0;
+  await page.getByRole("button", { name: "إعادة تحميل الحساب", exact: true }).click();
+
+  // 4. Pending approval: the waiting screen in the auth frame, «تحديث الحالة» waits and says what it found.
   await page.getByText("بانتظار موافقة المشرفة", { exact: true }).waitFor();
   await page.getByText("الفريق: فريق دمشق", { exact: true }).waitFor();
   await page.waitForTimeout(500); await shot(page, "04-waiting");
@@ -184,9 +208,41 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
     await page.waitForTimeout(300); await shot(page, `06-waiting-result-${width}`);
   }
   await page.setViewportSize(device.viewport);
+  // A refresh that cannot reach the server keeps the screen and says so in the same line, with the last good check.
+  state.profileFail = true;
+  state.profileDelay = 600;
+  await page.getByRole("button", { name: "تحديث الحالة", exact: true }).click();
+  await page.getByTestId("waiting-result").getByText(/^تعذّر التحقق الآن · آخر تحقق ناجح/).waitFor();
+  assert.equal(await page.getByText("بانتظار موافقة المشرفة", { exact: true }).count(), 1, "the waiting screen stays");
+  assert.equal(await page.getByText("الفريق: فريق دمشق", { exact: true }).count(), 1);
+  assert.equal(await page.getByText("إعادة تحميل الحساب", { exact: true }).count(), 0, "never the bare fallback");
+  if (googleWeb) assert.equal(await page.getByRole("button", { name: "المتابعة باستخدام Google" }).count(), 1, "the Google step stays");
+  assert.equal(await page.getByRole("button", { name: "تحديث الحالة", exact: true }).isEnabled(), true);
+  await page.waitForTimeout(300); await shot(page, "06b-waiting-refresh-failed");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.waitForTimeout(300); await shot(page, "06b-waiting-refresh-failed-320");
+  await page.setViewportSize(device.viewport);
+  state.profileFail = false;
+  state.profileDelay = 0;
+  await page.getByRole("button", { name: "تحديث الحالة", exact: true }).click();
+  await page.getByTestId("waiting-result").getByText(/^لا يزال طلبك قيد المراجعة · آخر تحقق/).waitFor();
+
+  // 4c. Google linked from the waiting screen of a new account (registration): she comes back to the same screen.
+  if (googleWeb) {
+    await page.getByRole("button", { name: "المتابعة باستخدام Google" }).click();
+    await page.getByText("جارٍ إكمال الدخول بحساب Google…", { exact: true }).waitFor({ timeout: 20000 });
+    await page.getByText("بانتظار موافقة المشرفة", { exact: true }).waitFor({ timeout: 30000 });
+    await page.getByText("تم ربط حساب Google", { exact: true }).waitFor({ timeout: 15000 });
+    assert.equal(new URL(page.url()).search, "", "the code leaves the address");
+    await page.waitForTimeout(400); await shot(page, "06c-signup-google-linked");
+    state.linked = false;
+  } else {
+    assert.equal(await page.getByRole("button", { name: "المتابعة باستخدام Google" }).count(), 0, "no Google before the owner's switch");
+  }
   state.profileDelay = 300;
   state.membership = "approved";
   await page.getByRole("button", { name: "تحديث الحالة", exact: true }).click();
+  if (googleWeb) await page.getByRole("button", { name: "متابعة", exact: true }).click({ timeout: 15000 });
   await shell(page);
   state.profileDelay = 0;
 
@@ -228,19 +284,56 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
   assert.equal(await page.locator('form input[autocomplete="current-password"]').count(), 1);
   assert.equal(await page.locator('form input[autocomplete="new-password"]').count(), 2);
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  if (!googleWeb) {
+    await page.waitForTimeout(1500);
+    assert.equal(await page.getByTestId("google-account").count(), 0, "no «حساب Google» row before the owner's switch");
+  } else {
   const linkRow = page.getByRole("button", { name: "ربط حساب Google", exact: true });
   await linkRow.waitFor({ timeout: 15000 });
   await linkRow.scrollIntoViewIfNeeded();
   await page.getByText("تنتقلين إلى صفحة Google", { exact: false }).first().waitFor();
   await shot(page, "08-link-explained");
+  // A link that fails on Google's side: back on the same row of «الملف والأمان», the reason shown there.
+  const landedOnSecurity = async () => {
+    await page.getByTestId("google-account").waitFor({ timeout: 30000 })
+      .catch(async (problem) => { await page.screenshot({ path: path.join(out, `${engine}-failed.png`) }).catch(() => {}); throw problem; });
+    assert.ok(await page.getByText("الملف والأمان", { exact: true }).count() >= 1, "«الملف والأمان» is open again");
+    await page.waitForTimeout(700);
+    // The page itself never scrolls (only the screen's own scroller). With dir="rtl" on <html> the browser lets the
+    // sliding screen push the page sideways; the page is lang="ar" without dir (owner's decision), so x is checked then.
+    const [x, y, dir] = await page.evaluate(() => [Math.round(window.scrollX), Math.round(window.scrollY), document.documentElement.dir]);
+    assert.equal(y, 0, "the page itself never scrolls");
+    if (!dir) assert.equal(x, 0, "the page itself never scrolls sideways");
+    assert.equal(await page.getByRole("tab", { name: "الرئيسية", exact: true }).getAttribute("aria-selected"), "false", "not dropped on «الرئيسية»");
+  };
+  state.googleError = "Identity is already linked to another user";
   await linkRow.click();
+  // No code to exchange: the launch finishes at once (no «جارٍ إكمال…» to wait for).
+  await page.waitForURL(/fake-google/, { waitUntil: "commit", timeout: 30000 });
+  await page.waitForURL((url) => url.origin === base && !url.search, { timeout: 30000 });
+  await landedOnSecurity();
+  await page.getByTestId("google-account").getByText("حساب Google هذا مربوط بحساب آخر.", { exact: true }).waitFor();
+  assert.equal(new URL(page.url()).search, "", "the error leaves the address");
+  await page.waitForTimeout(500); await shot(page, "09a-google-link-failed");
+  state.googleError = null;
+  await page.getByRole("button", { name: "ربط حساب Google", exact: true }).click();
   await page.getByText("جارٍ إكمال الدخول بحساب Google…", { exact: true }).waitFor();
   await shot(page, "09-google-returning");
-  await page.getByTestId("session-notice").getByText("رُبط حساب Google", { exact: false }).waitFor();
+  await landedOnSecurity();
+  const linkedRow = page.getByTestId("google-account");
+  await linkedRow.getByText("رُبط حساب Google", { exact: false }).waitFor();
+  await linkedRow.getByText("layla@gmail.com", { exact: true }).waitFor();
   assert.equal(new URL(page.url()).search, "", "the code leaves the address");
-  assert.equal(state.linkAuthorize, 1);
+  assert.equal(state.linkAuthorize, 3, "registration, the failed link and the link");
   assert.ok(state.pkce.at(-1).code_verifier, "the PKCE verifier survived the round trip in the vault");
-  await shot(page, "10-google-linked");
+  await page.waitForTimeout(500); await shot(page, "10-google-linked");
+  // The result is on the row, so nothing more drops over the app.
+  await page.waitForTimeout(4200);
+  assert.equal(await page.getByTestId("session-notice").count(), 0, "no toast once the row showed the result");
+  // Back from «الملف والأمان» goes to «حسابي», where she opened it.
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.includes("حسابي"), null, { timeout: 10000 });
+  }
 
   // 7. Sign-out, then Google sign-in: cancelled on Google's page, then completed.
   await page.goto(base + "/");
@@ -249,6 +342,12 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
   await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).click();
   await page.getByRole("heading", { name: "تأكيد تسجيل الخروج", exact: true }).waitFor();
   await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).last().click();
+  if (!googleWeb) {
+    await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).waitFor({ timeout: 30000 });
+    await page.waitForTimeout(1500);
+    assert.equal(await page.getByRole("button", { name: "الدخول بحساب Google المربوط", exact: true }).count(), 0, "no Google sign-in before the owner's switch");
+    await shot(page, "11-sign-in-no-google");
+  } else {
   await page.getByRole("button", { name: "الدخول بحساب Google المربوط", exact: true }).waitFor({ timeout: 30000 });
   await page.getByText("تنتقلين إلى صفحة Google", { exact: false }).waitFor();
   await shot(page, "11-sign-in-google");
@@ -265,6 +364,35 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
   assert.equal(new URL(page.url()).search, "");
   assert.equal(state.pkce.at(-1).auth_code, "signin-code");
   await page.waitForTimeout(500); await shot(page, "13-google-signed-in");
+  }
+
+  // 8. A browser that refuses storage (Safari's «Block All Cookies»: localStorage and IndexedDB throw): the sign-in
+  //    page says she will sign in every time, never a Google message she did not cause, and Google is not offered.
+  const blockedDir = fs.mkdtempSync(path.join(os.tmpdir(), "nc-session-blocked-"));
+  const blocked = await launch(blockedDir);
+  await blocked.addInitScript(() => {
+    const deny = () => { throw new DOMException("The operation is insecure.", "SecurityError"); };
+    Object.defineProperty(window, "localStorage", { get: deny, configurable: true });
+    Object.defineProperty(window, "indexedDB", { get: deny, configurable: true });
+  });
+  const bare = blocked.pages()[0] || await blocked.newPage();
+  bare.on("pageerror", (e) => errors.push(e.message));
+  const blockedNotice = async () => {
+    await bare.getByTestId("auth-notice").getByText("هذا المتصفح يمنع حفظ الدخول", { exact: false }).waitFor({ timeout: 30000 });
+    assert.equal(await bare.getByText("تعذّر إكمال الدخول بحساب Google", { exact: false }).count(), 0);
+    assert.equal(await bare.getByRole("button", { name: "الدخول بحساب Google المربوط", exact: true }).count(), 0);
+  };
+  await bare.goto(base + "/");
+  await blockedNotice();
+  await bare.waitForTimeout(300);
+  await bare.screenshot({ path: path.join(out, `${engine}-14-storage-blocked.png`) }); shots.push(path.join(out, `${engine}-14-storage-blocked.png`));
+  state.membership = "approved";
+  await signIn(bare);
+  await shell(bare);
+  await bare.reload();
+  await blockedNotice();
+  await blocked.close();
+  fs.rmSync(blockedDir, { recursive: true, force: true });
 
   // WebKit reports requests cut off by the page leaving for Google as "… due to access control checks".
   assert.deepEqual(errors.filter((message) => !/due to access control checks/.test(message)), [], "no page errors");

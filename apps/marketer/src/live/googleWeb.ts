@@ -37,6 +37,28 @@ export function decodeIntent(raw: string | null, now: number): GoogleIntent | "e
   }
 }
 
+type IntentStorage = { getItem(name: string): string | null; removeItem(name: string): void };
+
+/** Reads what she started and removes it (once). A browser that refuses storage (Safari's «Block All Cookies» throws
+ *  on localStorage itself) never started a round trip from this page: nothing to finish, no message. */
+export function takeIntent(storage: () => IntentStorage, now: number): GoogleIntent | "expired" | null {
+  try {
+    const place = storage();
+    const intent = decodeIntent(place.getItem(INTENT_KEY), now);
+    if (intent) place.removeItem(INTENT_KEY);
+    return intent;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether Google is offered on this build. On the production web it waits for the owner's switch
+ *  (NATURECARE_MARKETER_GOOGLE_WEB=1 at build), turned on once https://web.nature-care.net/ is in Supabase Auth's
+ *  Redirect URLs: before that, GoTrue would send her to the Site URL and she would never come back to finish. */
+export function googleWebOffered({ marketerWeb, redirectAllowed }: { marketerWeb: boolean; redirectAllowed: boolean }) {
+  return !marketerWeb || redirectAllowed;
+}
+
 /** The code or the error Google's round trip left in the address (query, or hash for an error), if any. */
 export function readReturn(href: string): { code?: string; error?: string } | null {
   const url = new URL(href);

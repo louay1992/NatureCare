@@ -2,7 +2,9 @@
 // cannot be exported, created once with WebCrypto and kept as a CryptoKey object in IndexedDB beside the sealed
 // entries. Every tab and every launch of the installed app opens the same data, and the key and the data live and go
 // together. Metro picks this file for the web; the phone keeps vault.ts (SecureStore key, AsyncStorage entries).
-import { createSealedVault, legacyEntries, memoryStore, type SealedRecord, type SealedStore } from "./vaultCore";
+import { diagnostics } from "../diagnostics";
+import { chooseStore, createSealedVault, criticalEntry, legacyEntries, migrateLegacy, retryWhenConnectionLost,
+  type SealedRecord, type SealedStore } from "./vaultCore";
 
 const PREFIX = "nc-marketer-v2:";
 const DATABASE = "naturecare-marketer";
@@ -26,7 +28,10 @@ function openDatabase() {
     opening.onsuccess = () => {
       const db = opening.result;
       // Another tab with a newer build asks for an upgrade: let it, and reopen on the next call.
-      db.onversionchange = () => { db.close(); database = undefined; };
+      db.onversionchange = () => { db.close(); forget(db); };
+      // The browser closed the connection itself (site data cleared, WebKit's IndexedDB server lost after the
+      // home-screen app resumed): the next call opens a new one instead of failing until she kills the app.
+      db.onclose = () => forget(db);
       resolve(db);
     };
     opening.onerror = () => reject(opening.error);
@@ -35,23 +40,33 @@ function openDatabase() {
 }
 
 let database: Promise<IDBDatabase> | undefined;
-const db = () => (database ??= openDatabase().catch((problem) => { database = undefined; throw problem; }));
+let current: IDBDatabase | undefined;
+function forget(db?: IDBDatabase) {
+  if (db && current && db !== current) return;
+  try { current?.close(); } catch { /* already closed */ }
+  current = undefined;
+  database = undefined;
+}
+const db = () => (database ??= openDatabase().then((opened) => { current = opened; return opened; })
+  .catch((problem) => { database = undefined; throw problem; }));
 
 function indexedStore(): SealedStore {
   let secret: Promise<CryptoKey> | undefined;
   async function keyOnce() {
     const candidate = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]) as CryptoKey;
-    // One read-write transaction: when two tabs start together, the first key written is the one both keep.
-    const tx = (await db()).transaction(KEYS, "readwrite");
-    const keys = tx.objectStore(KEYS);
-    const existing = await request(keys.get(KEY_ID)) as CryptoKey | undefined;
-    if (existing) return existing;
-    keys.put(candidate, KEY_ID);
-    await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error); });
-    return candidate;
+    return retryWhenConnectionLost(async () => {
+      // One read-write transaction: when two tabs start together, the first key written is the one both keep.
+      const tx = (await db()).transaction(KEYS, "readwrite");
+      const keys = tx.objectStore(KEYS);
+      const existing = await request(keys.get(KEY_ID)) as CryptoKey | undefined;
+      if (existing) return existing;
+      keys.put(candidate, KEY_ID);
+      await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error); });
+      return candidate;
+    }, () => forget());
   }
-  async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>) {
-    return request(action((await db()).transaction(SEALED, mode).objectStore(SEALED)));
+  function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>) {
+    return retryWhenConnectionLost(async () => request(action((await db()).transaction(SEALED, mode).objectStore(SEALED))), () => forget());
   }
   return {
     key: () => (secret ??= keyOnce().catch((problem) => { secret = undefined; throw problem; })),
@@ -61,40 +76,57 @@ function indexedStore(): SealedStore {
   };
 }
 
-// A browser that refuses IndexedDB (rare: a locked-down private window) keeps the vault in memory for this page only.
-let backing: Promise<SealedStore> | undefined;
-function store() {
-  backing ??= (async () => {
-    clearLegacy();
-    try {
-      const indexed = indexedStore();
-      await indexed.key();
-      return indexed;
-    } catch {
-      return memoryStore(crypto.subtle);
-    }
-  })();
+// A browser that refuses IndexedDB (Safari's «Block All Cookies», a locked-down private window) keeps the vault in
+// memory for this page only; vaultIsEphemeral() lets the sign-in page say that she will sign in every time.
+let backing: Promise<{ store: SealedStore; ephemeral: boolean }> | undefined;
+function choice() {
+  backing ??= chooseStore(indexedStore, crypto.subtle);
   return backing;
 }
+async function store() {
+  return (await choice()).store;
+}
 
-// Entries from the earlier browser vault (key in sessionStorage) are unreadable once the tab closed: removed once.
-let cleared: string[] = [];
-function clearLegacy() {
-  try {
-    const names: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) { const name = localStorage.key(i); if (name) names.push(name); }
-    cleared = legacyEntries(names, PREFIX);
-    for (const name of cleared) localStorage.removeItem(PREFIX + name);
-    sessionStorage.removeItem(PREFIX + "key");
-  } catch { /* storage refused: nothing to clear */ }
+/** A lost order or money draft is told to diagnostics (by its kind only), so a loss is never silent. */
+function reportUnreadable(name: string, cause: "unreadable" | "earlier_vault") {
+  const kind = criticalEntry(name);
+  if (!kind) return;
+  try { diagnostics.capture(Error("vault_entry_lost"), { category: "vault", operation: kind, cause }); } catch { /* never blocks */ }
 }
 
 const sealed = createSealedVault({
-  key: async () => (await store()).key(),
-  read: async (name) => (await store()).read(name),
-  write: async (name, record) => (await store()).write(name, record),
-  delete: async (name) => (await store()).delete(name),
-}, crypto.subtle, (bytes) => { crypto.getRandomValues(bytes as Uint8Array<ArrayBuffer>); return bytes; });
+  key: async () => (await migrated()).key(),
+  read: async (name) => (await migrated()).read(name),
+  write: async (name, record) => (await migrated()).write(name, record),
+  delete: async (name) => (await migrated()).delete(name),
+}, crypto.subtle, (bytes) => { crypto.getRandomValues(bytes as Uint8Array<ArrayBuffer>); return bytes; },
+(name) => reportUnreadable(name, "unreadable"));
+
+// The earlier browser vault (localStorage entries, key in sessionStorage). In the same tab after the update (a
+// reload) the key is still there: every entry is re-sealed here, so an order kept offline or a money draft survives.
+// Once the tab closed the key is gone: those entries are removed and the sign-in page explains why she signs in once.
+let cleared: string[] = [];
+let migration: Promise<SealedStore> | undefined;
+function migrated() {
+  migration ??= (async () => {
+    const target = await store();
+    try {
+      const names: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) { const name = localStorage.key(i); if (name) names.push(name); }
+      const legacy = new Map<string, string>();
+      for (const name of legacyEntries(names, PREFIX)) legacy.set(name, localStorage.getItem(PREFIX + name) || "");
+      if (legacy.size) {
+        const direct = createSealedVault(target, crypto.subtle, (bytes) => { crypto.getRandomValues(bytes as Uint8Array<ArrayBuffer>); return bytes; });
+        cleared = await migrateLegacy(legacy, sessionStorage.getItem(PREFIX + "key"), crypto.subtle, (name, value) => direct.set(name, value));
+        for (const name of cleared) reportUnreadable(name, "earlier_vault");
+        for (const name of legacy.keys()) localStorage.removeItem(PREFIX + name);
+      }
+      sessionStorage.removeItem(PREFIX + "key");
+    } catch { /* storage refused: nothing to move */ }
+    return target;
+  })();
+  return migration;
+}
 
 export const vault = {
   set: (key: string, value: unknown) => sealed.set(key, value),
@@ -104,8 +136,14 @@ export const vault = {
 
 /** The logical names the earlier browser vault left unreadable and this launch removed (once per browser). */
 export async function legacyVaultCleared(): Promise<string[]> {
-  await store();
+  await migrated();
   return cleared;
+}
+
+/** True when this browser refuses to keep the vault (memory only): she is signed out by every reload or relaunch, and
+ *  Google's round trip cannot keep its PKCE verifier across the page change. */
+export async function vaultIsEphemeral(): Promise<boolean> {
+  return (await choice()).ephemeral;
 }
 
 /** Asks the browser to keep this origin's storage under pressure (Safari's purge of script storage, Chrome's eviction).

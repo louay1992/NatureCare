@@ -41,6 +41,9 @@
    - `naturecare-marketer://auth-callback` لمشروع الإنتاج.
    - `https://web.nature-care.net/` لمشروع الإنتاج أيضاً: تطبيق المسوّقة على الويب يعود إلى صفحته نفسها بعد Google.
      بدونه يعيد Supabase المتصفح إلى Site URL ولا يكتمل الدخول ولا الربط على الويب.
+   - الترتيب: أضف العنوان أولاً، ثم فعّل Google على الويب بمتغيّر البناء `NATURECARE_MARKETER_GOOGLE_WEB=1` في إعدادات
+     Netlify وأعد النشر. قبل ذلك تُخفي نسخة الويب أزرار Google وصف «حساب Google» كلها (`extra.googleWebRedirect`)،
+     فلا تخرج المسوّقة إلى Google دون أن تعود.
 3. **Settings:**
    - فعّل «Allow manual linking».
    - أوقف «Allow new users to sign up». كل الحسابات تُنشأ من الخادم (`marketer-register` و`staff-create`)، فلا يتأثر التسجيل الذاتي ولا إنشاء الموظفين.
@@ -63,5 +66,8 @@
   لمدة 15 دقيقة (`googleWeb.ts`)، ويُكمل `completeGoogleReturn` الرمز عند الإقلاع ثم ينظّف العنوان. مُتحقِّق PKCE
   ينتظر في الخزنة المشفّرة (`vault.web.ts`، مفتاح WebCrypto غير قابل للتصدير في IndexedDB). المعاينات على الويب تبقى
   على المسار السابق.
+- عند العودة من الربط في «حسابي» يفتح التطبيق «حسابي ← الملف والأمان» من جديد ويعرض النتيجة على صف «حساب Google» نفسه.
+- متصفح يمنع التخزين (Safari مع «حظر كل ملفات تعريف الارتباط») يُبقي الخزنة في الذاكرة فقط: تقول صفحة الدخول ذلك، ويُخفى
+  زر Google لأن مُتحقِّق PKCE لا يبقى عبر الانتقال.
 - إتاحة المزوّد والتسجيل العام تُقرأ من `GET /auth/v1/settings` في `external.google` و`disable_signup`. استعلام `marketer_google_signup_status` يحدد جاهزية الترحيل وأهلية الجلسة.
 - رمز Google الرسمي في واجهة المصادقة من [إرشادات Google](https://developers.google.com/identity/branding-guidelines).
