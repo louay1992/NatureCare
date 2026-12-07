@@ -298,6 +298,8 @@ function useStepAside(open: boolean) {
   const [aside, setAside] = useState(false);
   useEffect(() => {
     if (open) {
+      // The step aside follows the web's on-screen keyboard (outside React) and its own timers.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setAside(true);
       away.set(withTiming(1, { duration: reduced ? 0 : ASIDE_MS, easing: EASE_OUT }));
       const timer = setTimeout(() => setCollapsed(true), reduced ? 0 : ASIDE_MS);

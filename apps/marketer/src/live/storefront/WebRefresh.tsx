@@ -53,6 +53,8 @@ function RefreshButton({ refreshing, onRefresh, quiet, dark }: Props) {
   const turning = phase === "turning" || refreshing;
   // A refresh this button did not start (a reload on return, a pull on a touch laptop) turns the arrows too, quietly.
   useEffect(() => {
+    // The spin's start time is taken here, not during render, and the phase then runs on its own timers.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (refreshing && phase === "idle") { startedAt.current = Date.now(); setPhase("turning"); }
   }, [refreshing, phase]);
   // The end: after the screen's refresh and at least PULL_MIN_SPIN, the check; then back to the arrows.

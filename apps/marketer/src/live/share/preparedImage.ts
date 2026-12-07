@@ -91,9 +91,12 @@ export function useCardPreparation({ key, settled, render, settleMs = 450, after
   const [scheduled, setScheduled] = useState<string | null>(null);
   const wasTyping = useRef(typing);
   const renderNow = useRef(render);
-  renderNow.current = render;
+  // The latest render, for a capture that starts later (a timer, a tap); runs before the scheduling effect below.
+  useEffect(() => { renderNow.current = render; });
   const { prepare, fileFor } = prepared;
   useEffect(() => {
+    // The schedule follows focus and settling (outside React) and its own timer, so it is set from this effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!web || !settled) { setScheduled(null); return; }
     if (typing) { wasTyping.current = true; setScheduled(null); return; }
     if (fileFor(key)) return;
