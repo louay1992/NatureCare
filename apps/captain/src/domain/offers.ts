@@ -50,3 +50,14 @@ export function addedOfferPrice(order: Order, p: CatalogProduct, now = Date.now(
 
 /** The offer an order line was sold with, or undefined. */
 export const itemOffer = (item: Pick<Item, "offer">) => readLineOffer(item.offer);
+
+/** The most an order line may reach in «تعديل المنتجات» under a live offer (captain_catalog(p_order)): the server's limit
+ *  for a line leaves that line's own pieces out of «remaining», so it is min(max per order, remaining + its pieces), and
+ *  the product's own limit. Null when no live offer limits it (the server still checks everything on save). */
+export function editQtyMax(p: CatalogProduct | undefined, ownQty: number, now = Date.now()): number | null {
+  const offer = p ? productOffer(p, now)?.offer : undefined;
+  if (!p || !offer || (offer.max_per_order == null && offer.remaining == null)) return null;
+  const caps = [offer.max_per_order, offer.remaining == null ? null : offer.remaining + Math.max(0, ownQty), p.max_order_qty || null]
+    .filter((n): n is number => n != null && Number.isFinite(n));
+  return Math.max(0, Math.min(...caps));
+}

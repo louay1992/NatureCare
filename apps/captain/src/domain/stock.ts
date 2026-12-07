@@ -2,6 +2,7 @@
 // snapshot (offline or an older server), product barcodes, and how a stock movement reads in Arabic.
 import { digits } from "./inventory.ts";
 import type { Stock } from "./types.ts";
+import type { PackRowState } from "./packs.ts";
 
 export const STOCK_PAGE = 50;
 export type StockState = "ok" | "low" | "out";
@@ -19,6 +20,8 @@ export type StockRow = {
   available: number;
   state: StockState;
   image?: string | null;
+  /** A box or its sachets (docs/packs.ar.md): the pair's numbers in his warehouse, from captain_stock_page. */
+  pack?: PackRowState | null;
 };
 export type StockCategory = { id: string | null; name: string | null; total: number };
 export type StockGroup = StockCategory & { attention: number };
@@ -167,6 +170,9 @@ export function movementTitle(m: StockMovement) {
     case "adjust": return "تعديل جرد";
     case "transfer_in": return peer ? "استلام من كابتن" : "مناقلة واردة";
     case "transfer_out": return peer ? "تسليم إلى كابتن" : "مناقلة صادرة";
+    // A box opened into sachets, or sachets put back into a box (both rows of the pair move).
+    case "unpack": return "تفكيك";
+    case "pack": return "تجميع";
     default: return m.qty >= 0 ? "إضافة" : "خصم";
   }
 }
@@ -178,7 +184,13 @@ export function movementReference(m: StockMovement) {
   if (m.transfer_no != null) return `مناقلة #${m.transfer_no}`;
   return null;
 }
+/** The movement's note, unless the title or the reference already says it. */
+export function movementNote(m: StockMovement) {
+  const note = m.note?.trim();
+  return note && note !== movementTitle(m) && !movementReference(m) ? note : null;
+}
 export function movementIcon(m: StockMovement) {
+  if (m.kind === "unpack" || m.kind === "pack") return m.kind;
   return m.kind === "invoice" ? "receipt" : m.kind === "sale" ? "cart" : m.kind === "return" ? "undo"
     : m.kind === "adjust" ? "sliders" : m.peer_no != null ? "user" : m.kind.startsWith("transfer") ? "truck" : "box";
 }

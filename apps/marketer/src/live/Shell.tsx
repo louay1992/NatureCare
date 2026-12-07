@@ -90,6 +90,7 @@ import { outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
 import { OrderChangesCard } from "./screens/OrderChanges";
 import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
+import { cardOf } from "./storefront/options";
 
 type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
   { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus; via?: "portal" }
@@ -706,7 +707,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return portalInset({ x: at.x, y: at.y - (contentArea.y - portalFramed.area.y) }, contentArea);
   }, [portalFramed, contentArea, portal.ready, portalSpot]);
 
-  const product = top?.k === "product" ? catalog.products.find((p) => p.id === top.id) : undefined;
+  // An option's id (a notice, an order line) opens its family's card (options.ts).
+  const product = top?.k === "product" ? cardOf(catalog, top.id) : undefined;
   // «المنتجات»: one of its two inner views (homeShown, above, is its entry).
   const productsSub = !top && tab === "products" && productsView !== "home";
   // The status bar area takes the brand bar's colour while the entry is on screen.
@@ -769,7 +771,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     AccessibilityInfo.announceForAccessibility(`أُضيف إلى السلة: ${added.name}، الكمية ${added.qty}`);
     const pulse = pulseCart;
     const node = cardFrames.get(added.id);
-    const product = catalog.products.find((item) => item.id === added.id);
+    const product = cardOf(catalog, added.id);
     if (!node || !product || motionReduced || !contentArea || !rootView.current) { pulse(); return; }
     node.measureInWindow((x, y, width, height) => {
       rootView.current?.measureInWindow((left, top) => {
@@ -791,13 +793,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // in their own personal shop.
   function pickOffer(offer: Offer) {
     if (!personalMarketer) { push({ k: "personalShop" }); return; }
-    const product = isProductOffer(offer) ? catalog.products.find((item) => item.id === offer.product_id) : undefined;
+    const product = isProductOffer(offer) ? cardOf(catalog, offer.product_id ?? "") : undefined;
     if (product) openProduct(product); else browse("");
   }
   const offersEntry = personalOffers.length ? <OffersEntry offers={personalOffers} onPress={() => push({ k: "offers" })} /> : undefined;
   function openPromotion(destination: HomeDestination) {
     if (destination.type === "product") {
-      const item = catalog.products.find((candidate) => candidate.id === destination.value);
+      const item = cardOf(catalog, destination.value);
       if (item) openProduct(item);
     } else if (destination.type === "category" || (destination.type === "section" && destination.value === "products")) {
       setCatalogueVisit((visit) => visit + 1);
@@ -827,7 +829,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   /** The banner opens exactly what it shows: the collection's products, or the product itself. */
   function openBanner(banner: HomeBanner) {
     if (banner.kind === "collection") { openAll({ category: "", collection: banner.id }); return; }
-    const item = catalog.products.find((candidate) => candidate.id === banner.id);
+    const item = cardOf(catalog, banner.id);
     if (item) openProduct(item);
   }
   // The catalogue's entry is memoized: everything it is handed keeps its identity between renders.
@@ -973,7 +975,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)}
             entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : screenTransition(prefs.storefront.transition)}
             exiting={plusClosing || top.k === "ads" ? undefined : FadeOut.duration(120).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
-            {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
+            {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
               priceDisplay={prefs.storefront.priceDisplay}
               remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
@@ -1059,8 +1061,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       <CartFlightLayer />
       {plusFlight && <PortalFlight key={plusFlight.id} ref={plusFlightRef} plan={plusFlight} onCovered={plusCovered} onLanded={plusLanded} />}
       {quick && (
-        <QuickProduct key={quick.id} product={catalog.products.find((item) => item.id === quick.id) ?? quick}
-          current={sales.cart.find((item) => item.product_id === quick.id)}
+        <QuickProduct key={quick.id} product={cardOf(catalog, quick.id) ?? quick}
+          current={sales.cart.find((item) => item.product_id === quick.id)} cart={sales.cart}
           hideAmounts={prefs.hideAmounts} priceDisplay={prefs.storefront.priceDisplay}
           remembered={profits[quick.id]} remember={(amount) => rememberProfit(quick.id, amount)}
           closeRef={quickClose}
@@ -1072,7 +1074,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           }}
           openCart={() => { setQuick(null); push({ k: "cart" }); }}
           save={(line, origin) => {
-            if (!catalog.products.some((item) => item.id === quick.id)) {
+            if (!cardOf(catalog, quick.id)) {
               bagHints.emit({ type: "reject", at: Date.now() });
               throw Error("لم يعد هذا المنتج متاحاً في الكتالوج.");
             }

@@ -13,6 +13,7 @@ import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
 import { IconButton, SearchClear, Sheet, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
 import { BrandIcon, catalogueSight, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
+import { inCartIds } from "../storefront/options";
 
 function Filters({ filters, display, options, close, apply, countResults }: {
   countResults: (filters: CatalogueFilters, display: CatalogueDisplay) => number;
@@ -108,7 +109,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const listRef = useRef<FlashListRef<Product[]>>(null);
   const columns = display.view === "list" || width < 340 || fontScale > 1.25 ? 1 : width >= 900 ? 4 : width >= 650 ? 3 : 2;
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
-  const inCart = useMemo(() => new Set(cart.map((i) => i.product_id)), [cart]);
+  const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
   const current = catalog.collections?.find((item) => item.id === collection);
   const items = useMemo(() => catalogueResults(current ? { ...catalog, products: collectionProducts(catalog, current.id) } : catalog,
     category, search, filters, shown.sort, favoriteIds), [catalog, current, category, search, filters, shown.sort, favoriteIds]);

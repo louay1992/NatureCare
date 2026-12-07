@@ -4,7 +4,7 @@ import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
 import { Box, Check, Flame, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw, Sprout, Timer } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { DiscountTag, OfferCountdown, OfferPrice, OfferTag, offerTagColors, useUITheme, type OfferTagSize } from "@naturecare/ui";
+import { DiscountTag, OfferCountdown, OfferPrice, OfferTag, OptionSwatches, offerTagColors, useUITheme, type OfferTagSize } from "@naturecare/ui";
 import { useReducedMotion } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
@@ -19,6 +19,7 @@ import { offerPriceLines, priceLines, type PriceDisplay } from "./pricing";
 import { liveOffer, type LiveOffer } from "./offers";
 import { imageFit } from "./productsHome";
 import { MotionIcon } from "../../design/MotionIcon";
+import { cardSwatches, familyLine, familyOptions } from "./options";
 
 /** A laid-out view (measureInWindow). */
 export type ViewNode = React.ComponentRef<typeof View>;
@@ -254,6 +255,14 @@ function OfferLine({ deal }: { deal: LiveOffer }) {
   return <Txt kind="caption" numberOfLines={1} style={[styles.shopNote, styles.offerTitle, { color: color.goldInk }]}>{deal.offer.title}</Txt>;
 }
 
+/** A family's card under its name: «3 خيارات» and the first colours (docs/product-options.ar.md). One line. */
+function FamilyLine({ product }: { product: Product }) {
+  const count = familyLine(product);
+  if (!count) return null;
+  const { swatches, more } = cardSwatches(product);
+  return <OptionSwatches count={count} swatches={swatches} more={more} testID={`family-${product.id}`} />;
+}
+
 export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true, variant, aspect = 4 / 3, frame, omitTag }: {
   product: Product;
   compact: boolean;
@@ -302,7 +311,9 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const quickIcon = (size: number, halo: string, pressed: boolean, drawn = size) => <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={size} color={color.brand} aria-hidden={size === 16 || undefined} /> }}
     size={drawn} color={color.brand} halo={halo} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />;
   if (variant === "shop") {
-    const info = deal ? undefined : shopInfo(product);
+    const family = familyOptions(product).length > 1;
+    // A family's line takes the summary's place: the card stays one line taller at most.
+    const info = deal || family ? undefined : shopInfo(product);
     return (
       <View style={styles.shop} testID={`shop-card-${product.id}`}>
         <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="يفتح تفاصيل المنتج" onPress={() => open(product)}
@@ -311,6 +322,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           <View style={styles.shopCopy}>
             <Txt kind="small" numberOfLines={2} style={[styles.bold, styles.shopName]}>{product.name}</Txt>
             {!!deal && <OfferLine deal={deal} />}
+            {family && <FamilyLine product={product} />}
             {!!info && <Txt kind="caption" tone={info.tone} numberOfLines={1} style={styles.shopNote}>{info.text}</Txt>}
             <ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact layout="shop" />
           </View>
@@ -347,6 +359,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           </View>
           <View style={styles.rowCopy}>
             <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
+            <FamilyLine product={product} />
             {!deal && <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
             {(product.media.length > 1 || media.has("video") || media.has("spin360") || media.has("panorama")) && <View accessible accessibilityLabel={`وسائط المنتج: ${Object.entries(mediaInfo).filter(([kind]) => media.has(kind)).map(([, info]) => info.label).join("، ")}`} style={styles.formats}>{Object.entries(mediaInfo).map(([key, { icon: Icon }]) => media.has(key) && <Icon key={key} size={13} color={color.inkSoft} />)}{product.media.length > 1 && <Txt kind="caption" tone="soft">{product.media.length}</Txt>}</View>}
           </View>
@@ -367,6 +380,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
         </TileImage>
         <View style={styles.tileCopy}>
           <Txt kind="body" numberOfLines={2} style={[styles.bold, styles.name]}>{product.name}</Txt>
+          <FamilyLine product={product} />
           {deal ? <OfferLine deal={deal} /> : <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
         </View>
       </Pressable>

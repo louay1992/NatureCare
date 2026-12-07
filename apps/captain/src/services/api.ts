@@ -28,6 +28,7 @@ import type {
 import { loginId, validatePriceRequest } from "../domain/model";
 import type { MethodQuote } from "../domain/shipping";
 import { validStockPage, type MovementPage, type StockFilters, type StockPage } from "../domain/stock";
+import { validPack, type PackAction, type PackState } from "../domain/packs";
 import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload } from "../domain/inventory";
 import type { TransferRow, TransferDetails, receiptPayload } from "../domain/transfers";
 import type { PeerContext, PeerPage, PeerDetails, PeerFilters, PeerKind, PeerPreferences, StockRequestContext, StockRequestPage, StockRequestDetails } from "../domain/peer-transfers";
@@ -473,6 +474,18 @@ const methods = {
   async stockMovements(product: string, offset = 0) {
     const page = optional<MovementPage>(await client.rpc("captain_stock_movements", { p_product: product, p_offset: offset }));
     return page && Array.isArray(page.rows) ? page : undefined;
+  },
+  /** A box and its sachets in his warehouse (docs/packs.ar.md): the pair's numbers now. */
+  async packState(product: string) {
+    const pack = unwrap<PackState>(await client.rpc("captain_pack_state", { p_product: product }));
+    if (!validPack(pack)) throw new Error("ردّ الخادم على حالة العلب غير مفهوم");
+    return pack;
+  },
+  /** Opens or assembles 1 to 1000 boxes in his warehouse; answers with the pair's new numbers (Arabic errors). */
+  async packAction(product: string, action: PackAction, boxes: number) {
+    const pack = unwrap<PackState>(await client.rpc("captain_pack_action", { p_product: product, p_action: action, p_boxes: boxes }));
+    if (!validPack(pack)) throw new Error("ردّ الخادم على حالة العلب غير مفهوم");
+    return pack;
   },
   async inventoryInvoiceProducts(search: string) {
     return unwrap<InvoiceProduct[]>(await client.rpc("inventory_invoice_products", { p_search: search }));

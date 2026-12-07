@@ -1,3 +1,4 @@
+import { productIndex } from "./options";
 // What the marketer sees when the captain serving the chosen area cannot cover a product yet: a note under the cart
 // line (why, and when it is expected) with two choices — wait (the order goes out normally and carries
 // «بانتظار توفر المخزون») or replace it from a gallery of alternatives with their availability. The same choices
@@ -160,7 +161,7 @@ function GalleryBody({ area, line, catalog, profits, hideAmounts, replaced }: {
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [area, line.product_id, line.qty, attempt]);
-  const product = (id: string) => catalog.products.find((p) => p.id === id);
+  const product = (id: string) => productIndex(catalog).get(id);
   const requested = data?.items.find((i) => i.role === "requested");
   // Alternatives the cart's catalogue knows, available ones first.
   const alternatives = (data?.items ?? []).filter((i) => i.role === "alternative" && product(i.product_id))
@@ -229,7 +230,7 @@ export function StockReviewCard({ sales, catalog, hideAmounts, requote }: { sale
           {short.length > 0 && <MeaningBadge label={allChosen ? waitingTag : "اختاري لكل منتج"} meaning="attention" />}
         </View>
         {!!stock.swapped && <Banner tone="success" message={`استبدلتِ المنتج بـ${stock.swapped}. حُدّث السعر.`} action={{ title: "حسناً", onPress: stock.clearSwapped }} />}
-        {short.map((item) => <StockLineNote key={item.product_id} named item={{ ...item, name: item.name || catalog.products.find((p) => p.id === item.product_id)?.name }}
+        {short.map((item) => <StockLineNote key={item.product_id} named item={{ ...item, name: item.name || productIndex(catalog).get(item.product_id)?.name }}
           onReplace={() => stock.setReplacing(sales.cart.find((i) => i.product_id === item.product_id) ?? null)} />)}
         {short.length > 0 && <Txt kind="caption" tone="soft">إن أرسلتِ الطلب كما هو يصل للكابتن بوسم «{waitingTag}»، ويُكمل التوصيل حين يتوفر المخزون، ونخبرك بذلك.</Txt>}
       </Card>

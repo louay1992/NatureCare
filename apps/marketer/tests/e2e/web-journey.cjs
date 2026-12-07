@@ -75,6 +75,9 @@ productsHomeReview?.install(catalog);
 // Time-limited discounts (offers phase 2, 7 December 2026): review-offers.cjs, on top of the products entry's fixture.
 const offersReview = process.env.REVIEW_OFFERS === "1" ? require("./review-offers.cjs").createOffersFixture(catalog, orders, savedProfit) : null;
 offersReview?.install(catalog);
+// Product options (phase 3, 7 December 2026): review-options.cjs, on top of the products entry's fixture.
+const optionsReview = process.env.REVIEW_OPTIONS === "1" ? require("./review-options.cjs").createOptionsFixture(catalog) : null;
+optionsReview?.install(catalog);
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
@@ -136,6 +139,7 @@ const server = http.createServer((q, r) => {
   await page.route("https://img.test/occasion-logo.png", (r) => r.fulfill({ path: path.join(__dirname, "../../assets/marketer-icon.png"), contentType: "image/png" }));
   if (productsHomeReview) await productsHomeReview.images(page);
   if (offersReview) await offersReview.images(page);
+  if (optionsReview) await optionsReview.images(page);
   const fixtureServer = (process.env.TEST_SERVER_URL || "https://kppfaheorfkpifihjcpw.supabase.co").replace(/\/$/, "");
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
@@ -502,6 +506,11 @@ const server = http.createServer((q, r) => {
     if (process.env.ACCOUNT_LAYOUT === "1") memberName = "ليلى عبد الرحمن الخطيب المحمدي الحسيني";
     await require("./review-icons-account.cjs").runAccountIconsReview({ page, shot, out, fixture: accountIconsReview });
     assert.deepEqual(errors, [], "account icons review has no browser runtime errors");
+    return;
+  }
+  if (optionsReview) {
+    await require("./review-options.cjs").runOptionsReview({ page, shot, out, fixture: optionsReview });
+    assert.deepEqual(errors, [], "the options review has no browser runtime errors");
     return;
   }
   if (offersReview) {

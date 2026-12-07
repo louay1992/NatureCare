@@ -15,10 +15,13 @@ import { BarcodeScanner, type ScanOutcome } from "./BarcodeScanner";
 import { api, NetworkError } from "../services/api";
 import { when } from "../domain/operations34";
 import {
-  STOCK_PAGE, categoryKey, localStockPage, narrowRows, movementIcon, movementReference, movementTitle, movementTone, signedQty,
+  STOCK_PAGE, categoryKey, localStockPage, narrowRows, movementIcon, movementNote, movementReference, movementTitle, movementTone, signedQty,
   type MovementPage, type StockFilter, type StockFilters, type StockPage, type StockRow, type StockState,
 } from "../domain/stock";
 import type { Snapshot } from "../domain/types";
+import { packDone, packPairs, pairRow, type PackAction, type PackState } from "../domain/packs";
+import { useToast, type PackFlow } from "@naturecare/ui";
+import { PackCard, PackSheet } from "./Packs";
 
 const native = Platform.OS !== "web";
 const NONE = "بدون تصنيف";
@@ -381,7 +384,7 @@ function MovementRow({ m, index, group }: { m: MovementPage["rows"][number]; ind
           <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 21 }}>
             {when(m.created_at)}{m.qty_before != null && m.qty_after != null ? `  ·  الرصيد ${m.qty_before} ← ${m.qty_after}` : ""}
           </Text>
-          {m.note && !ref ? <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 13, lineHeight: 21 }}>{m.note}</Text> : null}
+          {movementNote(m) ? <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 13, lineHeight: 21 }}>{movementNote(m)}</Text> : null}
         </View>
         <Text style={{ color: ink, fontWeight: "700", fontSize: 18, lineHeight: 30, fontVariant: ["tabular-nums"], writingDirection: "ltr" }}>{signedQty(m.qty)}</Text>
       </View>
@@ -531,6 +534,8 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
   const [source, setSource] = useState<Source>(readonly || memory.server === false ? "local" : "probe");
   const [loaded, setLoaded] = useState<Loaded>();
   const [busy, setBusy] = useState<"" | "first" | "more">("");
+  // Counts the pages read from the server: what an action answered holds until the next one arrives.
+  const [pages, setPages] = useState(0);
   const [error, setError] = useState("");
   const [fallback, setFallback] = useState("");
   const version = useRef(0);
@@ -551,6 +556,7 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
         setSource("server");
         setFallback("");
         setLoaded((old) => ({ page, rows: offset && old ? [...old.rows, ...page.rows] : page.rows, key }));
+        setPages((n) => n + 1);
       }
     } catch (e) {
       if (v !== version.current) return;
@@ -589,11 +595,13 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [effective, data.stock, low, key, shown]);
   const retry = () => { memory.server = null; setFallback(""); setSource("probe"); void fetchPage(0); };
+  // After opening or assembling boxes: page one again, so every row shows the server's numbers.
+  const reload = () => { if (effective === "server") void fetchPage(0); };
   if (local) {
     return {
       source: effective, page: local, rows: local.rows, low, levels: data.stock.some((i) => i.reserved !== undefined),
       loading: false, refreshing: false, more: false, error: "", fallback, readonly,
-      loadMore: () => {}, retry, hasMore: local.total > local.rows.length,
+      loadMore: () => {}, retry, reload, stamp: pages, hasMore: local.total > local.rows.length,
     };
   }
   return {
@@ -601,7 +609,7 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
     low: loaded?.page.low ?? low, levels: true,
     loading: !loaded, refreshing: !!loaded && (busy === "first" || loaded.key !== key), more: busy === "more", error, fallback, readonly,
     loadMore: () => { if (!busy && loaded) void fetchPage(loaded.rows.length); },
-    retry, hasMore: !!loaded && loaded.page.total > loaded.rows.length,
+    retry, reload, stamp: pages, hasMore: !!loaded && loaded.page.total > loaded.rows.length,
   };
 }
 
@@ -628,13 +636,28 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
     [shown, setShown] = useState(STOCK_PAGE),
     [open, setOpen] = useState<StockRow | null>(null),
     [scanning, setScanning] = useState(false),
+    // Boxes and sachets: the action sheet, the server's answer until the page is read again, the last action played.
+    [packSheet, setPackSheet] = useState<{ pack: PackState; action: PackAction } | null>(null),
+    [packAnswered, setPackAnswered] = useState<{ stamp: number; map: Record<string, PackState> }>({ stamp: -1, map: {} }),
+    [packFlows, setPackFlows] = useState<Record<string, PackFlow>>({}),
     catScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const toast = useToast();
   const needle = q.trim();
   // A remembered category the current list does not have is ignored by the server and by the snapshot alike.
   const filters = useMemo<StockFilters>(() => ({ search: needle || undefined, category: category || undefined, state: filter, grouped: grouped && !category }),
     [needle, category, filter, grouped]);
   const stock = useStock(data, readonly, filters, shown);
   const page = stock.page;
+  // A page read again carries the server's numbers: the answers kept since the action give way to it.
+  const packAnswers = packAnswered.stamp === stock.stamp ? packAnswered.map : {};
+  const packDoneFor = (before: PackState, action: PackAction) => (after: PackState, boxes: number) => {
+    const key = before.sachet.id;
+    setPackSheet(null);
+    setPackAnswered((all) => ({ stamp: stock.stamp, map: { ...(all.stamp === stock.stamp ? all.map : {}), [key]: after } }));
+    setPackFlows((all) => ({ ...all, [key]: { action, key: Date.now() } }));
+    toast.show({ title: action === "open" ? "تم التفكيك" : "تم التجميع", message: packDone(after, action, boxes), meaning: "done" });
+    stock.reload();
+  };
   const categories = useMemo(() => {
     const list = page?.categories ?? [];
     return list.length > 1 || (list.length === 1 && list[0].name) ? list : [];
@@ -687,7 +710,9 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
   let lastGroup: string | null = null;
   let n = 0;
   const groups = page?.groups ?? [];
-  for (const i of stock.rows) {
+  // A box and its sachets are one card, where the first of the two stood (docs/packs.ar.md).
+  for (const item of packPairs(stock.rows)) {
+    const i = item.kind === "row" ? item.row : (item.box ?? item.sachet)!;
     const g = i.category_id ?? "none";
     if (useGroups && g !== lastGroup) {
       lastGroup = g;
@@ -695,7 +720,14 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
       rows.push(<GroupHeader key={"g:" + g} title={i.category || NONE} total={info?.total ?? 0} attention={info?.attention ?? 0} open={!collapsed.includes(g)} onToggle={() => toggleGroup(g)} />);
     }
     if (useGroups && collapsed.includes(g)) continue;
-    rows.push(<Row key={i.product_id} item={i} low={stock.low} levels={stock.levels} index={n++} density={density} onOpen={onOpen} />);
+    if (item.kind === "row") {
+      rows.push(<Row key={i.product_id} item={i} low={stock.low} levels={stock.levels} index={n++} density={density} onOpen={onOpen} />);
+      continue;
+    }
+    const pack = packAnswers[item.key] ?? item.pack;
+    rows.push(<PackCard key={"pack:" + item.key} pack={pack} index={n++} flow={packFlows[item.key]} readonly={readonly || stock.source !== "server"}
+      onSide={(which) => { tick(); setOpen(packAnswers[item.key] ? pairRow(pack, which, stock.low) : item[which] ?? pairRow(pack, which, stock.low)); }}
+      onAction={(action) => { tick(); setPackSheet({ pack, action }); }} />);
   }
   const chipStyle = (on: boolean) => [s.chip, { minHeight: 48, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: on ? colors.action : colors.card, borderColor: on ? colors.action : colors.border }];
   const total = page?.total ?? 0;
@@ -770,6 +802,7 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
       </ScrollView>
     </Pull>
       {open ? <Detail item={open} low={stock.low} levels={stock.levels} live={stock.source === "server" && !readonly} readonly={readonly} onClose={() => setOpen(null)} onRestock={onRestock} /> : null}
+      {packSheet ? <PackSheet pack={packSheet.pack} action={packSheet.action} onClose={() => setPackSheet(null)} onDone={packDoneFor(packSheet.pack, packSheet.action)} /> : null}
       {scanning ? (
         <BarcodeScanner title="البحث بالباركود" hint="امسح باركود المنتج لتفتح بطاقته وحركته." onCode={onCode} onClose={() => setScanning(false)} />
       ) : null}

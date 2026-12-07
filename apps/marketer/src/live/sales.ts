@@ -9,6 +9,7 @@ import { vault } from "./vault";
 import { personalOrders, type PersonalPacket, type PersonalQuote } from "./personalOrders";
 import { balanceShort } from "./balance";
 import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, isShipping, optionsPacket, type CheckoutChoice, type CheckoutOptions } from "./storefront/checkoutOptions";
+import { productIndex } from "./storefront/options";
 
 export const blankCustomer = (): Customer => ({ name: "", phone: "", address: "", note: "" });
 type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string; choice?: CheckoutChoice };
@@ -290,7 +291,7 @@ export type Sales = ReturnType<typeof useSales>;
 
 /** The cart's lines as the saved catalogue prices them: each product with the offer it showed when added. */
 function predictedLines(catalog: Catalog, cart: Item[]) {
-  const byId = new Map(catalog.products.map((product) => [product.id, product]));
+  const byId = productIndex(catalog);
   return cart.flatMap((item) => {
     const product = byId.get(item.product_id);
     return product ? [{ product_id: product.id, name: product.name, offer: liveOffer(product)?.offer ?? null }] : [];

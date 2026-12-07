@@ -38,7 +38,14 @@ export type Product = {
   // campaigns). Read through storefront/offers.ts (liveOffer), never directly: an older server sends neither.
   regular_price?: number | null;
   offer?: PublicOffer | null;
+  // Product options (20261207030000): a family's card (id = the family's first product, name = the family's title)
+  // carries `family` and `options`, each option a full product document with its value, colour and whether it is in
+  // stock. One price for every option. Read through storefront/options.ts, never directly.
+  family?: { id: string; name: string; option_name: string } | null;
+  options?: ProductOption[] | null;
 };
+/** One option of a family: its own product (id, composed name «العنوان · القيمة», images, stock). */
+export type ProductOption = Product & { option_value: string; option_swatch?: string | null; available?: boolean | number | null };
 // A marketing collection chosen by the administration (its picks or a campaign in its window).
 export type Collection = { id: string; name: string; description?: string; kind: "curated" | "campaign"; cover?: string | null; ends_at?: string | null; product_ids: string[] };
 export type Place = {
