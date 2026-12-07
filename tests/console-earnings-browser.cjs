@@ -121,25 +121,16 @@ window.supabase={createClient:()=>({
   await page.locator('main').getByText('الشراء من الرصيد غير مفعّل',{exact:true}).waitFor();
 
 
-  // 5b) Purchase offers from the balance: the examples the owner gave, saved as tiers; blank rows are dropped.
-  await page.locator('[data-action="edit"][data-value="personal-offers"]').click();
-  const offers=page.locator('form[data-kind="personal-offers"]');
-  await offers.waitFor();
-  for(const [i,min,kind,value,free] of [[0,'100000','amount','5000',false],[1,'200000','amount','20000',false],[2,'500000','percent','10',false],[3,'1000000','none','',true]]){
-   await offers.locator('[name=offer_min_'+i+']').fill(min);await offers.locator('[name=offer_kind_'+i+']').selectOption(kind);
-   if(value)await offers.locator('[name=offer_value_'+i+']').fill(value);
-   if(free)await offers.locator('[name=offer_free_'+i+']').check();
-  }
-  await offers.locator('[name=poffer_product_0]').selectOption('p1');await offers.locator('[name=poffer_qty_0]').fill('3');await offers.locator('[name=poffer_value_0]').fill('3000');
-  await offers.locator('button[type=submit]').click();
-  await offers.waitFor({state:'hidden'});
-  assert.deepEqual((await last('earnings_save_settings')).p_data.personal_offers,[
-   {scope:'order',min:100000,kind:'amount',value:5000,free_delivery:false,label:''},{scope:'order',min:200000,kind:'amount',value:20000,free_delivery:false,label:''},
-   {scope:'order',min:500000,kind:'percent',value:10,free_delivery:false,label:''},{scope:'order',min:1000000,kind:'none',value:0,free_delivery:true,label:''},
-   {scope:'product',product_id:'p1',min_qty:3,kind:'amount',value:3000,free_delivery:false,label:''}],'four tiers saved; empty rows dropped');
-  await page.getByText('عند شراء 1,000,000 ل.س فأكثر: توصيل مجاني',{exact:false}).first().waitFor();
-  await page.getByText('خصم 5,000',{exact:false}).first().waitFor();
-  await page.getByText('عند شراء 3 قطعة فأكثر من',{exact:false}).first().waitFor();
+  // 5b) Purchase offers from the balance live on the offers page since 20261207140000: the panel says so and opens it.
+  assert.equal(await page.locator('[data-action="edit"][data-value="personal-offers"]').count(),0,'no balance-offers editor here any more');
+  const moved=page.locator('main .panel',{hasText:'عروض الشراء من الرصيد'});
+  assert.match(await moved.innerText(),/صارت في صفحة العروض/);
+  await moved.locator('[data-action="open-offers"]').click();
+  await page.waitForFunction(()=>location.hash==='#catalogue');
+  await page.locator('[data-action="cat-tab"][data-value="offers"][aria-selected="true"]').waitFor();
+  assert.ok((await page.evaluate(()=>window.calls.map(c=>c[0]))).includes('admin_offers'),'the offers list is read');
+  await page.goto(origin+'/console#rewards');
+  await page.locator('main').getByText('قواعد السحب والحصص').waitFor();
 
   // 6) A person's statement lists each movement with its reason, as text.
   await page.locator('[data-action="earn-statement"][data-value="u1"]').first().click();
