@@ -9,6 +9,7 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import * as Haptics from "expo-haptics";
+import { scanKeysAvailable } from "../services/scanKeys";
 import { ChangeRow, changesCount, draftChanges, PrefAction, PrefChoice, PrefDraftFooter, PrefGroup, PrefRow, PrefSectionBody, PrefSections, undoChange, useToast,
   type PrefSectionItem } from "@naturecare/ui";
 import { BackBar, Button, FlexSwitch, Icon, RtlStrip, Sheet, Text, UiContext, useKeyboardHold, useMotion, useTheme } from "./primitives";
@@ -46,7 +47,7 @@ const sectionPrefs: Record<SectionKey, (keyof Preferences)[]> = {
   nav: ["home", "navStyle", "navTabs", "navPlus"],
   cards: ["cardDensity", "cards", "cardAddress", "cardNote", "cardContacts", "cardItems"],
   orders: ["lenses", "reorder", "askPlan", "manualOrders", "areaOrder", "statusOrder"],
-  delivery: ["deliveryHold", "basketView", "basketCount", "basketSide"],
+  delivery: ["deliveryHold", "basketView", "basketCount", "basketSide", "scanVolumeKey"],
   money: ["hideBalance", "hideNotificationAmounts", "privateProfit"],
   shipping: [],
 };
@@ -299,6 +300,12 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
               {choice("basketCount", "عدّاد السلة", "chart", [{ key: "kinds", label: "الأصناف المتبقية" }, { key: "units", label: "القطع المتبقية" }])}
               {choice("basketSide", "جانب الفقاعة", "swap", [{ key: "left", label: "يسار" }, { key: "right", label: "يمين" }])}
             </PrefGroup>
+            {/* Only on a build that carries the volume-key trigger (Android, from the next build on). */}
+            {scanKeysAvailable && (
+              <PrefGroup order={2} title="ماسح الباركود" caption="في الجرد وفاتورة المنتجات: لا يُقرأ الباركود إلا أثناء الضغط، ويُفحص المنتج حين ترفع إصبعك.">
+                {toggle("scanVolumeKey", "زر الصوت يمسح الباركود", "scan", "اضغط باستمرار على أي من زرّي الصوت بدل الزر على الشاشة. لا يتغير الصوت والماسح مفتوح.", "pref-scan-volume")}
+              </PrefGroup>
+            )}
           </>}
           {section === "money" && <>
             <PrefGroup order={0} title="الخصوصية" caption="لمن يرى شاشتك أو إشعاراتك.">

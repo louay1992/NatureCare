@@ -70,6 +70,7 @@ export const prefFields: Field[] = [
   field("delivery", "basketView", "شكل السلة", (v) => basketViews(v.basketView)),
   field("delivery", "basketCount", "عدّاد السلة", (v) => basketCounts(v.basketCount)),
   field("delivery", "basketSide", "جانب الفقاعة", (v) => sides(v.basketSide)),
+  field("delivery", "scanVolumeKey", "زر الصوت يمسح الباركود", (v) => onOff(v.scanVolumeKey)),
   field("money", "hideBalance", "إخفاء الرصيد على الشاشة", (v) => onOff(v.hideBalance)),
   field("money", "hideNotificationAmounts", "إخفاء المبالغ في الإشعارات", (v) => onOff(v.hideNotificationAmounts)),
   field("money", "privateProfit", "إضافة ربحي على البيع الخاص", (v) => onOff(v.privateProfit)),
