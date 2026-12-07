@@ -25,6 +25,7 @@ import { formatAmount, formatDate, formatMoney } from "../../design/format";
 import { DiscountTag, FreeLineTag, OfferLineTag, OfferPrice, basketOfferCopy, offerQtyLimit, readBasket, readBasketTiers, readFreeLineOffer, readLineOffer, soldLines } from "@naturecare/ui";
 import { CartBasketTiers, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
 import { liveOffer } from "../storefront/offers";
+import { personalProductsEmpty } from "../storefront/listStates";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
 import { Sheet } from "../storefront/controls";
@@ -315,6 +316,18 @@ export function PersonalShop({
     0,
   );
   const receipt = orders.find((o) => o.id === confirmation);
+  // Filtered once with the same matching as before, so the empty state can tell "no products" from "no match": a
+  // search that hid every product used to leave a blank list under the field, with no message and no way back.
+  // Computed for every view, the history included, so a context without the shop's lists (the history needs neither,
+  // and an answer may leave them out) must not throw here: before, they were read only inside the shop view.
+  const products = context.products ?? [];
+  const shownProducts = products.filter((p) => p.name.includes(search.trim()));
+  const noProducts = personalProductsEmpty({
+    total: products.length,
+    shown: shownProducts.length,
+    query: search,
+    hasTeams: (context.teams ?? []).length > 0,
+  });
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
@@ -435,18 +448,18 @@ export function PersonalShop({
               value={search}
               onChangeText={setSearch}
             />
-            {!context.products.length && (
+            {noProducts && (
               <Empty
-                title="لا منتجات متاحة"
-                body={
-                  context.teams.length
-                    ? "ستظهر المنتجات المنشورة هنا."
-                    : "راجعي الإدارة لربط حسابك بفريق فعّال."
+                title={noProducts.title}
+                body={noProducts.body}
+                action={
+                  noProducts.clear
+                    ? { title: "مسح البحث", onPress: () => setSearch("") }
+                    : undefined
                 }
               />
             )}
-            {context.products
-              .filter((p) => p.name.includes(search.trim()))
+            {shownProducts
               .map((p, index) => {
                 const qty = items.find((i) => i.product_id === p.id)?.qty ?? 0;
                 return (

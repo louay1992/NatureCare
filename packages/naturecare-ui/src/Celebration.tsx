@@ -19,6 +19,7 @@ import Svg, { Defs, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import { ease, native } from "./motion";
 import { T, touch, useType } from "./internal";
 import { useReduceMotion, useUITheme } from "./theme";
+import { ToastLayer } from "./Toast";
 
 export type CelebrationAction = {
   label: string;
@@ -251,6 +252,8 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
           )}
         </Animated.View>
       </View>
+      {/* A toast fired while the celebration is open (its action failing, say) shows above it, not behind its window. */}
+      <ToastLayer />
     </Modal>
   );
 }

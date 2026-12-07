@@ -5,12 +5,12 @@
 // - mode "share": the app has no clipboard; the action is called «مشاركة», opens what `onCopy` opens (the system sheet)
 //   and never claims a copy. The code stays selectable.
 // A long code takes its own line above the action, so it wraps between its groups, not inside a squeezed column.
-// Reduced motion: the label and icon change without the pop.
+// Reduced motion: the label and icon change without the pop, and the press dip lands at once (pressTo).
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import { T, rtlRow, touch } from "./internal";
-import { duration, ease, native } from "./motion";
+import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
 /** Groups of four, for reading aloud and comparing: «ABCD 1234 EF». Codes with their own separators are kept as they are. */
@@ -56,8 +56,8 @@ export function CopyCode({ label, code, onCopy, mode = "copy", copyLabel = mode 
           style={[long ? null : { flex: 1, minWidth: 0 }, { textAlign: "left", writingDirection: "ltr", letterSpacing: 0.6, lineHeight: 30 }]}>{shown}</T>
         <Pressable testID={testID ? testID + "-copy" : undefined} accessibilityRole="button" accessibilityLabel={copied ? copiedLabel : `${copyLabel} ${label}`} accessibilityLiveRegion="polite"
           onPress={() => void copy()} hitSlop={4}
-          onPressIn={() => { if (!reduced) Animated.timing(press, { toValue: 0.96, duration: duration.press, useNativeDriver: native }).start(); }}
-          onPressOut={() => { Animated.timing(press, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}>
+          onPressIn={() => pressTo(press, 0.96, duration.press, reduced)}
+          onPressOut={() => pressTo(press, 1, duration.feedback, reduced)}>
           <Animated.View style={[rtlRow, { gap: 6, minHeight: touch, minWidth: 92, justifyContent: "center", paddingHorizontal: 12, borderRadius: theme.radius.sm,
             backgroundColor: copied ? theme.successSoft : theme.brandSoft, transform: [{ scale: Animated.multiply(press, pop) }] }]}>
             <Svg width={18} height={18} viewBox="0 0 24 24">

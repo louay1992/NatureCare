@@ -1,12 +1,12 @@
 // The way into a wallet from another surface (a supervisor's shop → «استثماري»): one dark hero card with the wallet's
 // mark, its name, one figure the server gave (already masked by the caller when amounts are hidden) and the way
 // forward. It appears once the server has said the section is open, with a short fade (duration.enter, opacity only);
-// a press answers with a 2% dip (duration.press down, duration.feedback back), transform only. Reduced motion: no fade
-// and no dip. The figure is never animated here: it is a still copy of the server's value.
+// a press answers with a 2% dip (duration.press down, duration.feedback back), transform only. Reduced motion: no fade,
+// and the dip lands at once instead of easing (pressTo), so the press still shows. The figure is never animated here: it is a still copy of the server's value.
 import React, { useEffect, useRef, type ReactNode } from "react";
 import { Animated, Pressable, View } from "react-native";
 import { Chevron, T, rtlRow, touch } from "./internal";
-import { duration, ease, native } from "./motion";
+import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
 export type WalletEntryProps = {
@@ -41,8 +41,8 @@ export function WalletEntry({ title, caption, figureLabel, figure, note, icon, o
     <Animated.View style={{ opacity: shown, transform: [{ scale: press }] }}>
       <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? [title, figureLabel && figure ? `${figureLabel} ${figure}` : "", note ?? ""].filter(Boolean).join("، ")}
         accessibilityHint={accessibilityHint} onPress={onPress}
-        onPressIn={() => { if (!reduced) Animated.timing(press, { toValue: 0.98, duration: duration.press, easing: ease.out, useNativeDriver: native }).start(); }}
-        onPressOut={() => { Animated.timing(press, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}
+        onPressIn={() => pressTo(press, 0.98, duration.press, reduced)}
+        onPressOut={() => pressTo(press, 1, duration.feedback, reduced)}
         style={{ minHeight: touch, borderRadius: theme.radius.lg, backgroundColor: theme.heroTo, borderWidth: 1, borderColor: theme.heroEdge ?? theme.heroTo,
           paddingHorizontal: 16, paddingVertical: 14, gap: 10, overflow: "hidden" }}>
         {/* The bag's gold as one quiet edge: the card's own art, never moving. */}

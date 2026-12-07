@@ -165,7 +165,8 @@ function SalesSnapshot({ goalOnly, goal, orders, revised, hidden }: {
       <View style={styles.chart}>
         {days.map((day, index) => (
           <Pressable key={day.key} accessibilityRole="button" accessibilityLabel={`${day.key}، ${day.orders} طلبات مسلّمة`}
-            accessibilityState={{ selected: selected === index }} onPress={() => setSelected(index)} style={styles.barSlot}>
+            accessibilityState={{ selected: selected === index }} onPress={() => setSelected(index)}
+            style={({ pressed }) => [styles.barSlot, pressed && styles.pressed]}>
             <View style={[styles.bar, { height: 5 + 36 * day.orders / max, backgroundColor: selected === index ? color.goldSoft : color.brandSoft,
               opacity: selected === index ? 1 : 0.56 }]} />
             <Txt kind="caption" tone="onHero" numberOfLines={1}>{dayLabel.format(new Date(day.key + "T12:00:00Z"))}</Txt>

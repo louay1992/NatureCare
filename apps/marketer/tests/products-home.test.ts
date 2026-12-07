@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Catalog, Product } from "../src/live/model.ts";
-import { categoryRow, homeBanner, categoryMark, homeLayout, homeProducts, imageFit, matchCategories, searchScope, sectionTitle } from "../src/live/storefront/productsHome.ts";
+import { categoryRow, homeBanner, categoryMark, homeLayout, homeProducts, imageFit, matchCategories, railEdges, searchScope, sectionTitle } from "../src/live/storefront/productsHome.ts";
 import { priceLines } from "../src/live/storefront/pricing.ts";
 import { productsCount, resultsCount } from "../src/live/invest/labels.ts";
 
@@ -169,4 +169,25 @@ test("the entry's counts agree with their number in Arabic (the section title, t
   assert.equal(resultsCount(7), "7 نتائج");
   assert.equal(resultsCount(12), "12 نتيجة");
   assert.equal(resultsCount(1003), "1,003 نتائج");
+});
+
+test("the home rail's edge fades change only when an edge flips, not on every scroll event", () => {
+  const none = { moved: false, more: false };
+  // Not measured yet, or everything fits: no fade at either edge.
+  assert.equal(railEdges(none, 0, 0, 0), none);
+  assert.equal(railEdges(none, 0, 360, 360), none);
+  // More products beyond the left edge before she swipes.
+  const start = railEdges(none, 0, 360, 900);
+  assert.deepEqual(start, { moved: false, more: true });
+  // Mid-swipe: both fades, and the same object on every later event while neither edge flips (React skips the render).
+  const middle = railEdges(start, 120, 360, 900);
+  assert.deepEqual(middle, { moved: true, more: true });
+  for (const x of [121, 180, 260, 400, 538]) assert.equal(railEdges(middle, x, 360, 900), middle);
+  // Web reports RTL offsets as negative numbers; only the distance counts.
+  assert.equal(railEdges(middle, -260, 360, 900), middle);
+  // At the far end the left fade goes; back at the start the right fade goes.
+  assert.deepEqual(railEdges(middle, 540, 360, 900), { moved: true, more: false });
+  assert.deepEqual(railEdges(middle, 0, 360, 900), start);
+  // A new measurement re-decides the end edge at the same offset (the rail grew wider than its products).
+  assert.deepEqual(railEdges(middle, 120, 1000, 900), { moved: true, more: false });
 });

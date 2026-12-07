@@ -316,7 +316,8 @@ export function Field({
             accessibilityLabel={shown ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
             hitSlop={8}
             onPress={() => setShown((v) => !v)}
-            style={{ minHeight: touch, minWidth: touch, justifyContent: "center", alignItems: "center" }}
+            // The eye only redraws once the state flips, so the touch itself dims it: the finger sees it landed.
+            style={({ pressed }) => ({ minHeight: touch, minWidth: touch, justifyContent: "center", alignItems: "center", opacity: pressed ? 0.6 : 1 })}
           >
             <ToggleIcon first={Eye} second={EyeOff} active={shown} color={color.brand} size={17} />
             <Txt kind="small" tone="brand" style={{ textAlign: "center" }}>

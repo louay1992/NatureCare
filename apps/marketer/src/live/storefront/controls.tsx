@@ -3,6 +3,7 @@ import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Modal, Platform, Pre
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
+import { ToastLayer } from "@naturecare/ui";
 import { MotionIcon } from "../../design/MotionIcon";
 import { BrandIcon, useIconMotion, useIconStyle, type BrandIconProps } from "../../design/icons";
 import { radius, space, touch } from "../../design/tokens";
@@ -103,7 +104,7 @@ export const useSheetClose = () => useContext(SheetClose);
 
 type Frame = (x: number, y: number, width: number, height: number) => void;
 /** Where a view sits in the window, on Android, iOS and the web export (a scroll view's own node, or a DOM element). */
-function windowFrame(target: unknown, done: Frame) {
+export function windowFrame(target: unknown, done: Frame) {
   const t = target as { measureInWindow?: (cb: Frame) => void; getNativeScrollRef?: () => unknown; getScrollableNode?: () => unknown;
     getBoundingClientRect?: () => { left: number; top: number; width: number; height: number } } | null;
   if (typeof t?.measureInWindow === "function") { t.measureInWindow(done); return; }
@@ -307,6 +308,9 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         </Animated.View>
         </Animated.View>
       </KeyboardAvoidingView>
+      {/* The toasts draw above the sheet (a Modal is its own window, so the app's own stack would sit behind it). A
+          sibling of the keyboard avoidance, so it stays below the status bar while the sheet rises with the keyboard. */}
+      <ToastLayer />
     </Modal>
   );
 }

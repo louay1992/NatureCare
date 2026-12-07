@@ -3,14 +3,15 @@
 // duration.screen) while the switch turns half a round; the fixed «من» and «إلى» slots never move, so the meaning of a
 // place stays put. While the parent is sending, three dots travel along the line toward the destination (a loop that
 // stands for waiting only, stopped off screen by `active`), and once the server confirmed, the destination shows a check.
-// Reduced motion: the cards change places at once, the dots stand still and the check is simply there.
+// Reduced motion: the cards change places at once, the dots stand still, the check is simply there and the swap button
+// dips at once under the finger (pressTo).
 // Nothing here shows money: the parent passes the texts it got from the server.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { StateGlyph } from "./StateGlyph";
 import { T, rtlRow, touch } from "./internal";
-import { duration, ease, native } from "./motion";
+import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
 export type TransferAccount = { key: string; title: string; caption: string; value: string; icon?: (color: string) => ReactNode };
@@ -93,8 +94,8 @@ export function TransferRoute({ accounts, reversed, onSwap, swapLabel = "عكس 
         {onSwap && !busy && !done ? (
           <Pressable testID={testID ? testID + "-swap" : undefined} accessibilityRole="button" accessibilityLabel={swapLabel}
             accessibilityHint={`الاتجاه الحالي: من ${source.title} إلى ${destination.title}`} onPress={onSwap} hitSlop={6}
-            onPressIn={() => { if (!reduced) Animated.timing(press, { toValue: 0.95, duration: duration.press, useNativeDriver: native }).start(); }}
-            onPressOut={() => { Animated.timing(press, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start(); }}
+            onPressIn={() => pressTo(press, 0.95, duration.press, reduced)}
+            onPressOut={() => pressTo(press, 1, duration.feedback, reduced)}
             style={{ width: touch, height: touch, alignItems: "center", justifyContent: "center" }}>
             <Animated.View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.gold, alignItems: "center", justifyContent: "center",
               transform: [{ scale: press }, { rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }] }}>

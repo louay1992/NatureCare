@@ -56,7 +56,8 @@ export function OrderTrackingCard({ order, hidden, stale, open, selector, naviga
       <View style={styles.top}><StickyNote size={17} color={ink} /><Txt kind="caption" tone="onHero" style={styles.flex}>ملاحظة التوصيل</Txt></View>
       <Txt kind="small" tone="onHero" numberOfLines={expandedNote === order.id ? undefined : 3}>{state.detail}</Txt>
       {(order.status_note?.length ?? 0) > 80 && <Pressable accessibilityRole="button" accessibilityLabel={expandedNote === order.id ? "طي ملاحظة التوصيل" : "قراءة ملاحظة التوصيل كاملة"}
-        accessibilityState={{ expanded: expandedNote === order.id }} onPress={() => expandNote(expandedNote === order.id ? undefined : order.id)} style={styles.noteAction}>
+        accessibilityState={{ expanded: expandedNote === order.id }} onPress={() => expandNote(expandedNote === order.id ? undefined : order.id)}
+        style={({ pressed }) => [styles.noteAction, pressed && styles.pressed]}>
         <Txt kind="caption" tone="onHero" style={styles.bold}>{expandedNote === order.id ? "عرض أقل" : "قراءة الملاحظة كاملة"}</Txt>
       </Pressable>}
     </View>}
@@ -85,6 +86,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   dot: { width: 27, height: 27, borderRadius: 14, backgroundColor: color.heroFrom, borderWidth: 1.5, borderColor: color.heroMuted, alignItems: "center", justifyContent: "center" },
   note: { gap: space.xs, padding: space.sm, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.10)" },
   noteAction: { minHeight: touch, justifyContent: "center" },
+  pressed: { opacity: 0.7 },
   result: { ...rtlRow, flexWrap: "wrap", gap: space.sm, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.10)", padding: space.sm },
   footer: { ...rtlRow, justifyContent:"space-between", gap: space.sm, marginTop:space.xs },
   action: { ...rtlRow, minHeight: touch, gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.10)" },

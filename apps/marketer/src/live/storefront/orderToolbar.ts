@@ -87,6 +87,18 @@ export function toolbarScroll(state: ToolbarScroll, y: number, room: number): To
   return { hidden, anchor, last: y, dir };
 }
 
+/** What the screen shows of the scrolling, for the view it belongs to: the toolbar tucked away, and the hairline under
+ *  the rail once the list has slid more than 4 points under it. The list reports its offset about 30 times a second
+ *  while she scrolls, and a fresh object each time re-rendered the whole orders screen (and every card on it) at that
+ *  rate, which is what made the scroll stutter. These two flags change about twice in a gesture, so the same object
+ *  comes back while neither flips and the view is the same, and React skips the render. */
+export type ToolbarFlags = { view: number; tucked: boolean; raised: boolean };
+
+export function toolbarFlags(prev: ToolbarFlags, view: number, scroll: ToolbarScroll, y: number): ToolbarFlags {
+  const tucked = scroll.hidden, raised = y > 4;
+  return prev.view === view && prev.tucked === tucked && prev.raised === raised ? prev : { view, tucked, raised };
+}
+
 /** A one-tap filter offered in the rail's filter slot while no filter is on (idea 2). */
 export type OrderPreset = { key: "week" | "area-follow"; label: string; spoken: string; filters: OrderFilters; group?: string };
 

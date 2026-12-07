@@ -2,7 +2,7 @@
 // 5 December 2026). Every place has the same width, so the row never moves. A touch dips its circle to 96% the moment
 // the finger lands and lets it back on release (120ms each, the kit's press feedback). Choosing one: a ring in the focus
 // colour draws in round it and its name turns bold in the brand colour, while the previous ring fades out at the same
-// time. Reduced motion shows the choice at once. «المزيد» is the last place
+// time. Reduced motion shows the choice, and the dip under the finger, at once. «المزيد» is the last place
 // (no ring: it opens the full directory). The motion runs on Reanimated: on the phones on the UI thread, and on the web
 // it writes the styles directly, never re-rendering the circles each frame (performance review, 6 December 2026).
 import React, { useEffect, type ReactNode } from "react";
@@ -57,7 +57,7 @@ function Circle({ item, size, active, onPress }: { item: CircleItem; size: numbe
     on.set(reduced ? (active ? 1 : 0) : withTiming(active ? 1 : 0, { duration: circleTiming.ring, easing: arrive }));
   }, [active, reduced, on]);
   // Feedback the moment the finger lands, the choice on release (a dip only after release reads as late).
-  const sink = (to: number) => { if (!reduced) dip.set(withTiming(to, { duration: circleTiming.press, easing: arrive })); };
+  const sink = (to: number) => dip.set(reduced ? to : withTiming(to, { duration: circleTiming.press, easing: arrive }));
   const dipStyle = useAnimatedStyle(() => ({ transform: [{ scale: dip.get() }] }));
   const ringStyle = useAnimatedStyle(() => ({ opacity: on.get(), transform: [{ scale: 1.06 - 0.06 * on.get() }] }));
   const idleStyle = useAnimatedStyle(() => ({ opacity: 1 - on.get() }));
