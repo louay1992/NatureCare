@@ -1,8 +1,9 @@
-import React, { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { PanResponder, Pressable, StyleSheet, View } from "react-native";
+import React, { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PanResponder, Platform, Pressable, StyleSheet, View } from "react-native";
 import { ClipboardList, House, Plus, ShoppingBasket, UserRound, type LucideIcon } from "lucide-react-native";
-import Animated, { Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, type SharedValue } from "react-native-reanimated";
+import Animated, { cancelAnimation, Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, type SharedValue } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
+import { runOnUISync } from "react-native-worklets";
 import { useFeedback } from "../../design/Feedback";
 import { Txt } from "../../design/kit";
 import { timing } from "../../design/motion";
@@ -10,7 +11,7 @@ import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { usePalette, useTextScale, useThemeName, themedStyles } from "../../design/Theme";
 import { accentInk } from "../../design/palettes";
 import type { StorefrontOptions } from "./preferences";
-import { liquidOutline, navigationCenter, navigationTarget } from "./navigationGeometry";
+import { dragPosition, liquidOutline, navigationCenter, navigationRelease } from "./navigationGeometry";
 import { MotionIcon } from "../../design/MotionIcon";
 import { BrandIcon, OrderPlusGlyph, markerArrival, orderPress, productTiming, tabBarTop, tabPlay, useIconStyle, useTabMotion } from "../../design/icons";
 
@@ -41,6 +42,22 @@ type Pill = { x: number; scale: number; opacity: number };
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 // Five labels share a phone's width: with the larger app text they cap at 14 so «طلب جديد» and its neighbours keep a gap.
 const navLabelSize = (scale: number) => Math.min(14, Math.round(13 * scale));
+
+/** Stops the marker's running animation and returns where it stopped, as one step. On a phone both happen in the same UI
+ *  thread turn, so the drag's origin is exactly where the marker came to rest: a cancel from JS reaches the UI thread
+ *  later, and the animation would move on past the value read. The web has no UI thread (runOnUISync throws there) and
+ *  runs Reanimated's animations on the JS thread, so the cancel and the read are already one synchronous step. */
+function catchMarker(cursor: SharedValue<number>) {
+  if (Platform.OS === "web") {
+    cancelAnimation(cursor);
+    return cursor.get();
+  }
+  return runOnUISync(() => {
+    "worklet";
+    cancelAnimation(cursor);
+    return cursor.get();
+  });
+}
 
 function trayOutline(width: number, height: number) {
   const center = width / 2;
@@ -166,26 +183,40 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   const turn = useSharedValue(0);
   // «متحرّك وتفاعلي» turned on during a session brings no layout event: the bar measures itself the moment it does.
   useEffect(() => { if (animatedIcons) dock.current?.measureInWindow((_x, top) => tabBarTop.set(top)); }, [animatedIcons]);
-  const swipe = useMemo(() => {
-    const reset = () => cursor.set(timing(navigationCenter(layout.width, current), 230));
-    return PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gesture) => swipeEnabled && mode === "curve" && !disabled && current >= 0 &&
-        Math.abs(gesture.dx) > 14 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.3,
-      onPanResponderGrant: () => { dragOrigin.set(cursor.get()); },
-      onPanResponderMove: (_, gesture) => {
-        const next = dragOrigin.get() + gesture.dx;
-        cursor.set(Math.max(0, Math.min(layout.width, next)));
-      },
-      onPanResponderRelease: (_, gesture) => {
-        const next = dragOrigin.get() + gesture.dx;
-        const target = Math.abs(gesture.dy) < layout.height ? navigationTarget(layout.width, next) : null;
-        reset();
-        if (target != null && target !== current) select(tabs[target].key);
-      },
-      onPanResponderTerminate: reset,
-      onPanResponderTerminationRequest: () => true,
-    });
-  }, [current, cursor, disabled, dragOrigin, layout.height, layout.width, mode, select, swipeEnabled]);
+  // The swipe reads the bar as it is now through this ref, refreshed after every commit and before the next touch event.
+  const live = useRef({ current, width: layout.width, height: layout.height, mode, swipeEnabled, disabled, select });
+  useLayoutEffect(() => { live.current = { current, width: layout.width, height: layout.height, mode, swipeEnabled, disabled, select }; });
+  // One responder for the bar's whole life. A new PanResponder handed to the dock in the middle of a drag takes over the
+  // gesture with a blank gestureState (dx back near 0, and no grant), so the marker snapped back to where the drag began
+  // and the release chose from that broken dx. Shell passes `go`, a new function on every render, and Shell re-renders
+  // often while a finger is down (polling, toasts, scrolling behind the bar), so rebuilding on `select` did exactly that.
+  // PanResponder stores these callbacks and invokes them only during a gesture.
+  // eslint-disable-next-line react-hooks/refs
+  const [swipe] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => {
+      const bar = live.current;
+      return bar.swipeEnabled && bar.mode === "curve" && !bar.disabled && bar.current >= 0 &&
+        Math.abs(gesture.dx) > 14 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.3;
+    },
+    // Catch the marker where it is. It is often still moving when the drag begins (the 330 ms travel after a tap, the
+    // settle after the last swipe): a plain read left that animation running until the first move's write reached the UI
+    // thread, and the marker then jumped back to the value read here.
+    onPanResponderGrant: () => { dragOrigin.set(catchMarker(cursor)); },
+    onPanResponderMove: (_, gesture) => { cursor.set(dragPosition(dragOrigin.get(), gesture.dx, live.current.width)); },
+    onPanResponderRelease: (_, gesture) => {
+      const bar = live.current;
+      const { target, settle } = navigationRelease(bar.width, bar.height, bar.current, dragPosition(dragOrigin.get(), gesture.dx, bar.width), gesture.dy);
+      // Straight to the centre the bar will show: no first step back toward the old tab before the selection retargets
+      // it. A new drag can still catch the marker mid-settle (the grant cancels it).
+      cursor.set(timing(settle, 230));
+      if (target != null && target !== bar.current) bar.select(tabs[target].key);
+    },
+    onPanResponderTerminate: () => {
+      const bar = live.current;
+      cursor.set(timing(navigationCenter(bar.width, bar.current), 230));
+    },
+    onPanResponderTerminationRequest: () => true,
+  }));
   useEffect(() => {
     if (current >= 0 && layout.width > 0) {
       const target = navigationCenter(layout.width, current);
