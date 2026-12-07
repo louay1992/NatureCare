@@ -101,6 +101,7 @@ test('console grants take effect through activation, individual sections, update
    await assert.rejects(rpc('console_section_data',"select console_section_data('orders')"),denied);
    await assert.rejects(rpc('commerce_save',"select commerce_save('category',$1,$2)",[id(204),{name:'جديد'}]),denied);
    assert.ok(Array.isArray((await rpc('admin_catalogue','select admin_catalogue()')).products));
+   assert.deepEqual((await rpc('admin_offer_report',"select admin_offer_report('{}')")).offers,[]);
    await as(legacy);
    const ads=await rpc('ads_admin_workspace','select ads_admin_workspace()');
    assert.equal(ads.can_operate,true);
