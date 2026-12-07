@@ -13,7 +13,6 @@ import * as Sharing from "expo-sharing";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import { BookOpen, ChevronLeft, ChevronRight, RotateCcw, Share2 } from "lucide-react-native";
 import { cancelAnimation, Easing, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
-import { useToast } from "@naturecare/ui";
 import { ENTRANCE_MS, GRID_H, GRID_W, type OccasionId } from "@naturecare/ui/src/ambience";
 import { Button, Chip, Field, Txt } from "../../../design/kit";
 import { schemes } from "../../../design/palettes";
@@ -25,9 +24,13 @@ import { sceneEntry, type SceneTexts } from "./catalog";
 import type { Ambience } from "./model";
 import { useEvening } from "./AmbienceLayer";
 import { SceneArt } from "./SceneArt";
+import { captureFile, usePreparedImage } from "../../share/preparedImage";
+import { shareFilesNow } from "../../share/webShare";
+import { ImageSaveSheet } from "../../share/ImageSaveSheet";
 import { DEDICATION_MAX, RECIPIENT_MAX, SIGNATURE_MAX, shareCopy, shareProblems, shareReady, type Recipient, type ShareCopy, type Signature } from "./share";
 
 const SHARE = { width: 360, height: 450, scale: 3 } as const;
+const web = Platform.OS === "web";
 /** Milliseconds since a moment (Date.now() for 0), read in event handlers only. */
 const msSince = (t: number) => Date.now() - t;
 type Step = "greeting" | "story" | "share";
@@ -112,7 +115,6 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
   const c = usePalette();
   const night = useThemeName() === "night";
   const reduced = useReducedMotionSetting();
-  const toast = useToast();
   const entry = sceneEntry(ambience.scene);
   const [step, setStep] = useState<Step>("greeting");
   const [station, setStation] = useState(0);
@@ -141,8 +143,45 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
   const copy = shareCopy(input);
   const story = ambience.story;
 
+  // Web: the card is captured while she looks at the preview (after each change, once it has been still a moment), so
+  // «مشاركة» opens the browser's share sheet straight from the tap (iOS Safari allows it only within the tap).
+  const prepared = usePreparedImage();
+  const [tapAgainFor, setTapAgainFor] = useState("");
+  const [save, setSave] = useState<{ file: globalThis.File; reason: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const cardKey = `${copy.filename}|${copy.message}|${attempt}`;
+  const webFile = web ? prepared.fileFor(cardKey) : null;
+  const webFailed = web && prepared.phase === "failed" && prepared.key === cardKey;
+  const webPreparing = web && step === "share" && shareReady(problems) && !webFile && !webFailed;
+  const tapAgain = web && tapAgainFor === cardKey;
+  useEffect(() => {
+    if (!web || step !== "share" || !shareReady(problems)) return;
+    const t = setTimeout(() => {
+      if (shot.current) void prepared.prepare(cardKey, () => captureFile(shot.current!, copy.filename,
+        { width: SHARE.width * SHARE.scale, height: SHARE.height * SHARE.scale }));
+    }, 650);
+    return () => clearTimeout(t);
+  }, [cardKey, step, problems.signature, problems.recipient, problems.dedication]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function shareOnWeb(file: globalThis.File) {
+    const shared = cardKey;
+    setTapAgainFor("");
+    setProblem("");
+    // Inside the tap: navigator.share runs before anything is awaited.
+    void shareFilesNow(navigator, [file], { text: copy.message }).then((result) => {
+      if (result === "blocked") setTapAgainFor(shared);
+      else if (result === "unsupported") setSave({ file, reason: "هذا المتصفح لا يرسل الصور إلى التطبيقات مباشرة، فاحفظي صورة التهنئة وأرسليها بنفسك." });
+      else if (result === "failed") setSave({ file, reason: "تعذّر فتح المشاركة، فاحفظي صورة التهنئة وأرسليها بنفسك." });
+    });
+  }
+
   async function share() {
     if (busy || !shareReady(problems) || msSince(shareShown.current) < 400) return;
+    if (web) {
+      if (webFile) shareOnWeb(webFile);
+      else if (webFailed) { setProblem(""); setAttempt((n) => n + 1); }
+      return;
+    }
     setBusy(true);
     setProblem("");
     setCapturing(true);
@@ -151,23 +190,8 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
       // Two frames for the card's layout and SVG to paint before it is captured.
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       if (!shot.current) throw Error("card not ready");
-      uri = await captureRef(shot.current, { format: "png", width: SHARE.width * SHARE.scale, height: SHARE.height * SHARE.scale,
-        result: Platform.OS === "web" ? "data-uri" : "tmpfile" });
-      if (Platform.OS === "web") {
-        const blob = await fetch(uri).then((response) => response.blob());
-        const file = new globalThis.File([blob], copy.filename, { type: "image/png" });
-        if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text: copy.message });
-        else if (navigator.share) await navigator.share({ text: copy.message });
-        else {
-          const url = URL.createObjectURL(file);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = copy.filename;
-          link.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-          toast.show({ title: "حُفظت صورة التهنئة للتنزيل", meaning: "done" });
-        }
-      } else if (await Sharing.isAvailableAsync()) {
+      uri = await captureRef(shot.current, { format: "png", width: SHARE.width * SHARE.scale, height: SHARE.height * SHARE.scale, result: "tmpfile" });
+      if (await Sharing.isAvailableAsync()) {
         keep = true;
         await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "شاركي التهنئة", UTI: "public.png" });
       } else {
@@ -177,7 +201,7 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
       const e = error as Error;
       if (e?.name !== "AbortError" && !/cancel/i.test(e?.message ?? "")) setProblem("تعذّر تجهيز صورة التهنئة. أعيدي المحاولة بعد لحظة.");
     } finally {
-      if (uri && Platform.OS !== "web") { if (keep) handed.current.push(uri); else releaseCapture(uri); }
+      if (uri) { if (keep) handed.current.push(uri); else releaseCapture(uri); }
       setCapturing(false);
       setBusy(false);
     }
@@ -193,8 +217,9 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
     </View>
   ) : step === "share" ? (
     <View key="share" style={styles.footer}>
-      <Button title="مشاركة" icon={Share2} loading={busy} disabled={!shareReady(problems)} onPress={() => void share()}
-        hint="يجهّز صورة التهنئة ويفتح المشاركة في الهاتف" testID="ambience-share-send" />
+      <Button title={tapAgain ? "اضغطي للمشاركة" : "مشاركة"} icon={Share2} loading={busy || webPreparing} accent={tapAgain}
+        disabled={!shareReady(problems)} onPress={() => void share()}
+        hint={webPreparing ? "نجهّز صورة التهنئة" : "يجهّز صورة التهنئة ويفتح المشاركة في الهاتف"} testID="ambience-share-send" />
       {/* With the keyboard open the field and «مشاركة» keep the room; the way back returns with the keyboard's close. */}
       {!keyboard && <Button title="رجوع إلى التهنئة" variant="ghost" onPress={() => setStep("greeting")} testID="ambience-share-back" />}
     </View>
@@ -279,13 +304,17 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
             <ShareCard ambience={ambience} copy={copy} scale={previewScale} />
           </View>
           {!!problem && <Txt kind="small" tone="danger" accessibilityLiveRegion="assertive">{problem}</Txt>}
+          {webFailed && <Txt kind="small" tone="danger" accessibilityLiveRegion="assertive">تعذّر تجهيز صورة التهنئة. اضغطي «مشاركة» لإعادة المحاولة.</Txt>}
+          {tapAgain && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite" testID="ambience-share-again">صورة التهنئة جاهزة. اضغطي الزر مرة أخرى لتفتح قائمة المشاركة.</Txt>}
         </View>
       )}
-      {capturing && (
+      {(capturing || (web && step === "share")) && (
         <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden style={styles.offscreen}>
           <ShareCard ref={shot} ambience={ambience} copy={copy} />
         </View>
       )}
+      {save && <ImageSaveSheet file={save.file} label={`معاينة التهنئة: ${copy.message.replace(/\n/g, "، ")}`} message={copy.message} reason={save.reason}
+        onClose={() => setSave(null)} />}
     </Sheet>
   );
 }

@@ -1,9 +1,10 @@
 import { customerArea, recentAreas, recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Pressable, ScrollView, Share, useWindowDimensions, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { FlexSwitch } from "../../design/FlexSwitch";
 import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { shareText, textShareNotice } from "../share/shareText";
 import { ArrowLeft, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
 import { Banner, Button, Card, Empty, Field, Row, Txt } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
@@ -248,6 +249,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const [fieldError, setFieldError] = useState("");
   const [duplicateApproved, setDuplicateApproved] = useState("");
   const [shareError, setShareError] = useState("");
+  const [shareCopied, setShareCopied] = useState("");
   // «متحرّك وتفاعلي»: the send button waits, confirms and refuses with the family's bag. The check appears only on the
   // confirmation, which exists only once the server created the order; a failed send shows the bag objecting.
   const animatedIcons = useIconStyle() === "animated";
@@ -417,11 +419,18 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       ]}>
         <Button title="مشاركة تأكيد الطلب" variant="ghost" onPress={() => {
           setShareError("");
-          void Share.share({ message: `NatureCare · طلب ${placed.order_no}\n${placed.customer_name}\n${hide(placed.total)}\n${formatDate(placed.created_at)}` })
-            .catch(() => setShareError("تعذّرت المشاركة. حاولي مجدداً."));
+          setShareCopied("");
+          // A dismissed share sheet is not a failure; a browser without one copies the text instead.
+          void shareText(`NatureCare · طلب ${placed.order_no}\n${placed.customer_name}\n${hide(placed.total)}\n${formatDate(placed.created_at)}`)
+            .then((result) => {
+              const notice = textShareNotice(result);
+              if (result === "copied") setShareCopied(notice ?? "");
+              else if (notice) setShareError(notice);
+            });
         }} />
       </Receipt> : <Banner tone="success" message="استلم النظام طلبك. جارٍ تحميل رقمه وتفاصيله." />}
       {!!shareError && <Banner tone="warning" message={shareError} />}
+      {!!shareCopied && <Banner tone="success" message={shareCopied} />}
       {(placed ? placed.payment?.method === "shamcash_prepaid" : prepaidSent) && <PrepaidCodeCard orderId={confirmationId} hideAmounts={hideAmounts} refreshKey={placed?.payment?.status} />}
       <Button send completed title="أُرسل الطلب" onPress={() => {}} completedIcon={sendBag("sent")} />
       {placed && openOrder && <Button title="فتح تفاصيل الطلب" onPress={() => openOrder(confirmationId)} />}

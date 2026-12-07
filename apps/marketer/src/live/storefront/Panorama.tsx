@@ -176,7 +176,10 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
   }));
   async function load(gl: ExpoWebGLRenderingContext) {
     try {
-      const source = await loadSource(url);
+      // Web: a host that serves the photo without CORS cannot give WebGL its pixels (crossOrigin "anonymous" fails), but a
+      // plain <img> still shows it: the flat, zoomable view opens instead of an error.
+      const source = await loadSource(url).catch((error) => { if (Platform.OS === "web") return "flat" as const; throw error; });
+      if (source === "flat") { if (alive.current) onFlat(); return; }
       if (!alive.current) return;
       if (!source || !sphereRatio(source.width, source.height)) { onFlat(); return; }
       scene.current?.dispose();

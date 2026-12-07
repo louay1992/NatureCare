@@ -10,7 +10,9 @@
 // palette, whatever the app theme, with the NatureCare Plus mark: «Plus» above the original logo), the bloomed plant,
 // «أزهر مستوى … في NatureCare Plus» and the day on the Damascus
 // clock. Never balances, money, phone numbers or other private data. Waiting has its own state on the button; a failure
-// says so in Arabic and the window stays; on the web the image goes to the browser's share, or is downloaded.
+// says so in Arabic and the window stays. On the web the image goes to the browser's share: straight from the tap when
+// the browser still allows it after the capture, otherwise the button turns into «شاركي الصورة الآن» (the gold ring
+// breathes) and the next tap shares the image already made. Where pictures cannot be shared it opens to be saved.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Image, Platform, Share, StyleSheet, Text, View } from "react-native";
 import * as Sharing from "expo-sharing";
@@ -18,7 +20,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Ellipse } from "react-native-svg";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { Celebration, useToast, type CelebrationArtState } from "@naturecare/ui";
+import { Celebration, type CelebrationArtState } from "@naturecare/ui";
 import { usePalette, useThemeName } from "../../design/Theme";
 import { schemes } from "../../design/palettes";
 import { font } from "../../design/tokens";
@@ -28,6 +30,8 @@ import { plantColors } from "./ClubGarden";
 import { plantForm, type Origin, type PlantForm } from "./gardenArt";
 import { sortTiers, type GardenTier, type PlantScript } from "./garden";
 import { celebrationCopy, celebrationLoop, shareCardCopy } from "./celebration";
+import { activationActive, dataUriToFile, shareFilesNow } from "../share/webShare";
+import { ImageSaveSheet } from "../share/ImageSaveSheet";
 
 const mark = require("../../../assets/marketer-mark.png");
 const SEED: PlantScript = { from: 0, steps: [] };
@@ -52,7 +56,6 @@ export function TierCelebration({ tier, tiers, visible, onClose, onShown, onHidd
   onHidden?: () => void;
 }) {
   const c = usePalette(), night = useThemeName() === "night";
-  const toast = useToast();
   const form = useTierArt(tier, tiers);
   const colors = useMemo(() => plantColors(c, night, form.species), [c, night, form.species]);
   const copy = celebrationCopy(tiers, tier);
@@ -72,11 +75,35 @@ export function TierCelebration({ tier, tiers, visible, onClose, onShown, onHidd
   }, []);
   useEffect(() => release, [release]);
 
+  // Web: the card, once captured, is kept for this tier; a share the browser no longer allows after the capture (iOS
+  // Safari counts only the tap itself) turns the button into «شاركي الصورة الآن», which shares it at once.
+  const webFile = useRef<{ tier: GardenTier["id"]; file: globalThis.File } | null>(null);
+  const [tapAgain, setTapAgain] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [save, setSave] = useState<{ file: globalThis.File; message: string; reason: string } | null>(null);
+
+  function shareOnWeb(file: globalThis.File) {
+    const text = shareCardCopy(tier, Date.now());
+    setTapAgain(false);
+    setProblem("");
+    setSharing(true);
+    // navigator.share is called here, inside the tap; the replay waits while the share sheet is open.
+    void shareFilesNow(navigator, [file], { title: text.headline, text: text.message }).then((result) => {
+      setSharing(false);
+      if (result === "blocked") setTapAgain(true);
+      else if (result === "unsupported") setSave({ file, message: text.message, reason: "هذا المتصفح لا يرسل الصور إلى التطبيقات مباشرة، فاحفظي صورة إنجازك وأرسليها بنفسك." });
+      else if (result === "failed") setSave({ file, message: text.message, reason: "تعذّر فتح المشاركة، فاحفظي صورة إنجازك وأرسليها بنفسك." });
+    });
+  }
+
   async function share() {
     if (running.current) return;
+    const kept = Platform.OS === "web" && webFile.current?.tier === tier.id ? webFile.current.file : null;
+    if (kept) { shareOnWeb(kept); return; }
     running.current = true;
     setBusy(true);
     setProblem("");
+    setTapAgain(false);
     let uri: string | undefined, keep = false;
     try {
       const loaded = new Promise<void>((resolve) => { ready.current = resolve; setTimeout(resolve, 1500); });
@@ -89,19 +116,11 @@ export function TierCelebration({ tier, tiers, visible, onClose, onShown, onHidd
       uri = await captureRef(shot.current, { format: "png", width: SHARE.width * SHARE.scale, height: SHARE.height * SHARE.scale,
         result: Platform.OS === "web" ? "data-uri" : "tmpfile" });
       if (Platform.OS === "web") {
-        const blob = await fetch(uri).then((response) => response.blob());
-        const file = new globalThis.File([blob], text.filename, { type: "image/png" });
-        if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: text.headline, text: text.message });
-        else if (navigator.share) await navigator.share({ title: text.headline, text: text.message });
-        else {
-          const url = URL.createObjectURL(file);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = text.filename;
-          link.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-          toast.show({ title: "حُفظت صورة إنجازك للتنزيل", meaning: "done" });
-        }
+        // Decoded in memory: the production CSP refuses fetch() of a data: URI.
+        const file = dataUriToFile(uri, text.filename);
+        webFile.current = { tier: tier.id, file };
+        if (activationActive(navigator)) shareOnWeb(file);
+        else { setTapAgain(true); burst(); }
       } else if (await Sharing.isAvailableAsync()) {
         keep = true;
         await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "شاركي إنجازك", UTI: "public.png" });
@@ -121,17 +140,19 @@ export function TierCelebration({ tier, tiers, visible, onClose, onShown, onHidd
   }
 
   const art = useCallback((state: CelebrationArtState) => (
-    <CelebrationPlant form={form} colors={colors} height={state.heroHeight} entered={state.entered} reduced={state.reduced} paused={busy} onBurst={burst} />
-  ), [form, colors, busy, burst]);
+    <CelebrationPlant form={form} colors={colors} height={state.heroHeight} entered={state.entered} reduced={state.reduced} paused={busy || sharing} onBurst={burst} />
+  ), [form, colors, busy, sharing, burst]);
 
   return (
     <>
       <Celebration visible={visible} testID="tier-celebration" eyebrow={copy.eyebrow} title={copy.title} body={copy.body} note={copy.next} label={copy.label}
         art={art} pulse={pulse} problem={problem} onClose={onClose} onShown={onShown}
-        onHidden={() => { release(); setProblem(""); onHidden?.(); }}
-        primary={{ label: "شاركي إنجازك", busy, busyLabel: "نجهّز صورة إنجازك", hint: "يجهّز صورة لإنجازك ويفتح المشاركة", onPress: () => void share(), testID: "celebration-share" }}
+        onHidden={() => { release(); setProblem(""); setTapAgain(false); setSave(null); onHidden?.(); }}
+        primary={{ label: tapAgain ? "شاركي الصورة الآن" : "شاركي إنجازك", busy: busy || sharing, busyLabel: sharing ? "المشاركة مفتوحة" : "نجهّز صورة إنجازك",
+          hint: tapAgain ? "صورة إنجازك جاهزة. يفتح المشاركة" : "يجهّز صورة لإنجازك ويفتح المشاركة", onPress: () => void share(), testID: "celebration-share" }}
         secondary={{ label: "متابعة", onPress: onClose, testID: "celebration-continue" }} />
       {card && <ShareCard ref={shot} tier={tier} form={form} copy={card} onReady={() => ready.current?.()} />}
+      {save && <ImageSaveSheet file={save.file} label={`صورة إنجازك: ${copy.title}`} message={save.message} reason={save.reason} onClose={() => setSave(null)} />}
     </>
   );
 }
