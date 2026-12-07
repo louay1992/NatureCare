@@ -13,7 +13,7 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { ArrowDownUp, CheckCircle2, ChevronLeft, History, Plus, Search, SlidersHorizontal, UserRound, UsersRound, WalletCards, type LucideIcon } from "lucide-react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
-import { CountBadge, FilterChips, type FilterChipItem } from "@naturecare/ui";
+import { CountBadge, FilterChips, inputFontSize, type FilterChipItem } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -24,7 +24,7 @@ import { IconButton, SearchClear, rtlRow } from "./controls";
 import { filtersLabel, ordersCount, searchPlaceholder, sortLabel, type OrderPreset } from "./orderToolbar";
 import { orderSortLabels, type OrderSort } from "./orderHistory";
 
-export function OrdersToolbar({ query, setQuery, active, choosing, applied, openFilters, openCustomers, visit, onFocusChange, onSubmit, inputRef }: {
+export function OrdersToolbar({ query, setQuery, active, choosing, applied, openFilters, openCustomers, visit, onFocusChange, onSubmit, inputRef, refresh }: {
   query: string;
   setQuery: (value: string) => void;
   /** How many filters are on (the sort is not one). */
@@ -43,6 +43,8 @@ export function OrdersToolbar({ query, setQuery, active, choosing, applied, open
   onSubmit?: () => void;
   /** The field, for a recent search picked from the panel to keep it focused. */
   inputRef?: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
+  /** A computer's refresh (WebRefreshButton), at the row's end; nothing on a phone, which pulls the list. */
+  refresh?: React.ReactNode;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -54,15 +56,17 @@ export function OrdersToolbar({ query, setQuery, active, choosing, applied, open
   const [focused, setFocused] = useState(false);
   const own = useRef<React.ComponentRef<typeof TextInput>>(null);
   const input = inputRef ?? own;
+  // 16 at the least on the web (Safari on iPhone zooms into a smaller field); the placeholder is chosen for that size.
+  const size = inputFontSize(Math.round(15 * scale));
   return (
     <View style={styles.toolbar}>
       <Pressable accessible={false} onPress={() => input.current?.focus()} style={[styles.searchBox, focused && styles.searchFocused]}>
         <BrandIcon name="search" classic={{ draw: () => <Search size={20} color={color.inkSoft} /> }} size={20} color={color.inkSoft} focus={focusCount} visit={visit} />
-        <TextInput ref={input} accessibilityLabel="بحث" placeholder={searchPlaceholder(width, scale)} value={query} onChangeText={setQuery} returnKeyType="search"
+        <TextInput ref={input} accessibilityLabel="بحث" placeholder={searchPlaceholder(width, size / 15)} value={query} onChangeText={setQuery} returnKeyType="search"
           onLayout={(event) => { const next = Math.round(event.nativeEvent.layout.width); setWidth((current) => (current === next ? current : next)); }}
           onFocus={() => { setFocused(true); onFocusChange?.(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => { setFocused(false); onFocusChange?.(false); }}
           onSubmitEditing={onSubmit} autoCorrect={false}
-          placeholderTextColor={color.inkFaint} style={[styles.searchInput, { fontSize: Math.round(15 * scale) }]} maxLength={80} />
+          placeholderTextColor={color.inkFaint} style={[styles.searchInput, { fontSize: size }]} maxLength={80} />
         {/* A fixed slot: the × appearing never changes the field's height. */}
         <View style={styles.clear}><SearchClear query={query} clear={() => setQuery("")} /></View>
       </Pressable>
@@ -73,6 +77,7 @@ export function OrdersToolbar({ query, setQuery, active, choosing, applied, open
       </View>
       <IconButton icon={UsersRound} label="العملاء" onPress={openCustomers}
         brand={{ name: "customers", size: 20, color: color.ink, visit }} />
+      {refresh}
     </View>
   );
 }

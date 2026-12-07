@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, View, type ScrollViewProps } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { snapRail } from "@naturecare/ui";
 
 /** Keep the first choice visible at the right on both Android and web. With `fade` (the colour behind the rail), an
  * edge that has more choices beyond it fades out, so a clipped chip reads as "scroll for more". */
@@ -56,8 +57,10 @@ function Rail({ children, contentContainerStyle, style, onContentSizeChange, onL
     next = Math.max(0, Math.min(content.current - viewport.current, next));
     if (Math.abs(next - left) > 1) rail.current?.scrollTo({ x: next, animated: true });
   }, [reveal]);
+  // A rail that snaps on the phones (snapToInterval) snaps on the web too, with CSS scroll snap: its cards carry
+  // snapItem("end"), the edge the first card sits at in this left-to-right, reversed rail.
   return <ScrollView {...props} ref={rail} horizontal showsHorizontalScrollIndicator={false}
-    style={[style, { direction: "ltr" }]} contentContainerStyle={[contentContainerStyle, { flexDirection: "row-reverse" }]}
+    style={[style, { direction: "ltr" }, props.snapToInterval ? snapRail() : null]} contentContainerStyle={[contentContainerStyle, { flexDirection: "row-reverse" }]}
     scrollEventThrottle={props.scrollEventThrottle ?? 16}
     onLayout={(event) => {
       viewport.current = event.nativeEvent.layout.width;

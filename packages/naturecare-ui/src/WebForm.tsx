@@ -8,9 +8,13 @@ import { Platform } from "react-native";
 const Submit = createContext<(() => void) | null>(null);
 
 // No accessible name on purpose: the form is not a landmark, and a name would repeat the primary button's.
-type Props = { onSubmit: () => void; username?: string; children: React.ReactNode };
+type Props = {
+  onSubmit: () => void; username?: string; children: React.ReactNode;
+  /** The form's submit, for a primary button outside it (a sheet's footer, which rides on the on-screen keyboard). */
+  submitRef?: React.RefObject<(() => void) | null>;
+};
 
-export function WebForm({ onSubmit, username, children }: Props) {
+export function WebForm({ onSubmit, username, children, submitRef }: Props) {
   const form = useRef<{ requestSubmit?: () => void } | null>(null);
   const latest = useRef(onSubmit);
   useEffect(() => { latest.current = onSubmit; });
@@ -20,6 +24,11 @@ export function WebForm({ onSubmit, username, children }: Props) {
     if (Platform.OS === "web" && element?.requestSubmit) element.requestSubmit();
     else latest.current();
   }, []);
+  useEffect(() => {
+    if (!submitRef) return;
+    submitRef.current = submit;
+    return () => { submitRef.current = null; };
+  }, [submitRef, submit]);
   if (Platform.OS !== "web") return <Submit.Provider value={submit}>{children}</Submit.Provider>;
   const h = React.createElement as (type: string, props: Record<string, unknown>, ...children: React.ReactNode[]) => React.ReactElement;
   return <Submit.Provider value={submit}>{h("form", {

@@ -5,7 +5,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Camera, KeyRound, PencilLine, Smartphone, UserRound } from "lucide-react-native";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { WebForm, WebFormSubmit } from "@naturecare/ui";
+import { WebForm } from "@naturecare/ui";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { formatPhone, isolateLtr } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -59,10 +59,15 @@ function EditAccount({ field, account, close, saved }: {
       setBusy(false);
     }
   }
+  // «حفظ التغيير» sits in the sheet's footer, which rides on the on-screen keyboard: reachable while typing even on a
+  // 320-wide phone, where the fields and a button in the body never fit above the keyboard together. It submits the
+  // browser's form (password managers still see the change).
+  const send = useRef<(() => void) | null>(null);
   return (
-    <Sheet title={headings[field]} busy={busy} onClose={() => { if (!busy) close(); }}>
+    <Sheet title={headings[field]} busy={busy} onClose={() => { if (!busy) close(); }}
+      footer={<Button title="حفظ التغيير" loading={busy} onPress={() => (send.current ? send.current() : void submit())} />}>
       {/* Password managers update the saved entry: her phone (the new one when it changes) and the new password. */}
-      <WebForm onSubmit={() => void submit()} username={field === "password" ? account.phone : undefined}>
+      <WebForm onSubmit={() => void submit()} username={field === "password" ? account.phone : undefined} submitRef={send}>
       {field !== "name" && <Field label="كلمة المرور الحالية" ltr password value={password} onChangeText={setPassword} maxLength={256} autoComplete="current-password" textContentType="password" />}
       {field === "name" && <Field label="الاسم الكامل" value={value} onChangeText={setValue} maxLength={120} autoComplete="name" />}
       {field === "phone" && <Field label="رقم الموبايل الجديد" value={value} onChangeText={setValue} keyboardType="phone-pad" maxLength={24} ltr autoComplete={Platform.OS === "web" ? "username" : "tel"} />}
@@ -73,7 +78,6 @@ function EditAccount({ field, account, close, saved }: {
         </>
       )}
       {!!error && <Banner tone="danger" message={error} />}
-      <WebFormSubmit fallback={() => void submit()}>{(send) => <Button title="حفظ التغيير" loading={busy} onPress={send} />}</WebFormSubmit>
       </WebForm>
     </Sheet>
   );

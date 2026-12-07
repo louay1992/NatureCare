@@ -2,6 +2,7 @@ import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useRef, useState } from "react";
 import { Heart } from "lucide-react-native";
 import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { KeyboardRoom } from "@naturecare/ui";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -180,7 +181,8 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
   const stackedAction = width < 360 || fontScale > 1.25;
 
   return (
-    <View style={styles.page}>
+    // The web: typing the profit, the action bar («أضيفي إلى السلة») rides on the on-screen keyboard (KeyboardRoom).
+    <KeyboardRoom reveal style={styles.page}>
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
         scrollEventThrottle={100} onScroll={(event) => {
           if (!restored.current) return;
@@ -275,7 +277,7 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
           {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}
         </View>
       </View>
-    </View>
+    </KeyboardRoom>
   );
 }
 

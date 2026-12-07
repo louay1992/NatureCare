@@ -13,6 +13,7 @@
 // three seconds; otherwise it glides home. Accessibility: one button («إرسال طلب القبض» in the pickup) that TalkBack
 // double-taps (the activate action) and a keyboard confirms with Enter or Space.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { dragSurface } from "./webTouch";
 import { Animated, PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState, type PointerEvent, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path } from "react-native-svg";
@@ -438,7 +439,7 @@ export function SlideToConfirm({ label, armedLabel = "أفلتي للإرسال"
       <Animated.View pointerEvents="none" style={[styles.dock, { borderColor: theme.gold, opacity: derived.dockRest, transform: [{ scale: derived.dockScale }] }]} />
       <Animated.View pointerEvents="none" style={[styles.dock, { borderColor: theme.goldInk, opacity: derived.dockLit, transform: [{ scale: derived.dockScale }] }]} />
       <Animated.View {...responder.panHandlers} testID={thumbTestID} onPointerDown={Platform.OS === "web" ? holdWebPointer : undefined}
-        style={[styles.thumbHost, { transform: [{ translateX: offset }] }]}>
+        style={[styles.thumbHost, dragSurface, { transform: [{ translateX: offset }] }]}>
         <Animated.View pointerEvents="none" style={[styles.halo, { backgroundColor: fillColor, opacity: derived.haloOpacity, transform: [{ scale: derived.haloScale }] }]} />
         <Animated.View style={[styles.thumb, { backgroundColor: fillColor, transform: [{ scale: lift }] }]}>
           {/* The chevron and the plane stay mounted while sending (the plane has flown, the chevron has faded), so a

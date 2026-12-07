@@ -12,7 +12,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { ArrowLeft, Droplets, LayoutGrid, Leaf, Pill, Scale, Search, SearchX, Smile, Sparkles, Sun, Wind, type LucideIcon } from "lucide-react-native";
-import { CategoryCircles, PromoBanner, type CircleItem } from "@naturecare/ui";
+import { CategoryCircles, PromoBanner, inputFontSize, type CircleItem } from "@naturecare/ui";
 import { Button, Empty, Skeleton, Txt } from "../../design/kit";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -360,7 +360,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
     borderWidth: 2, borderColor: "transparent" },
   // Gold, the band's accent (as the cart's count on it): a brand-green edge vanished into the band's own green.
   pillFocused: { borderColor: color.gold },
-  pillInput: { flex: 1, minWidth: 0, minHeight: touch, fontSize: 15, fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", outlineWidth: 0, outlineStyle: "solid" },
+  // 16 on the web: Safari on iPhone zooms the page into a smaller field on focus and leaves it zoomed.
+  pillInput: { flex: 1, minWidth: 0, minHeight: touch, fontSize: inputFontSize(15), fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", outlineWidth: 0, outlineStyle: "solid" },
   pillIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" },
   circles: { marginTop: 6 },
   // The row is 36 high; «عرض الكل» keeps a 48dp target through its hit slop.

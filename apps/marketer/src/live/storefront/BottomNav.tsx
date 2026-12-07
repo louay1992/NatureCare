@@ -1,11 +1,12 @@
 import React, { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { swipeSurface, useWebKeyboard } from "@naturecare/ui";
 import { ClipboardList, House, Plus, ShoppingBasket, UserRound, type LucideIcon } from "lucide-react-native";
-import Animated, { Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, type SharedValue } from "react-native-reanimated";
+import Animated, { Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { useFeedback } from "../../design/Feedback";
 import { Txt } from "../../design/kit";
-import { timing } from "../../design/motion";
+import { EASE_OUT, timing, useReducedMotionSetting } from "../../design/motion";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { usePalette, useTextScale, useThemeName, themedStyles } from "../../design/Theme";
 import { accentInk } from "../../design/palettes";
@@ -221,9 +222,13 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
     transform: animatedIcons ? [{ scale: 1 - press.get() * 0.06 + rebound.get() * 0.03 }] : [{ scale: 1 - press.get() * 0.09 }, { rotate: `${press.get() * 10}deg` }],
   }));
 
+  // In the browser, while the on-screen keyboard is up, the bar steps aside: Android's resized layout would otherwise
+  // carry it on top of the keyboard, taking the room of the field being typed in (the phones keep it under the keyboard).
+  const keyboard = useWebKeyboard();
+  const stepAside = useStepAside(keyboard.open);
   return (
-    <View style={styles.container}>
-      <View ref={dock} testID="bottom-navigation" style={[styles.dock, mode === "compact" && styles.compactDock]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {
+    <Animated.View style={[styles.container, stepAside.motion, stepAside.collapsed && hiddenBar]} pointerEvents={stepAside.away ? "none" : "auto"}>
+      <View ref={dock} testID="bottom-navigation" style={[styles.dock, mode === "compact" && styles.compactDock, swipeSurface]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {
         const { width, height } = nativeEvent.layout;
         setLayout((value) => value.width === width && value.height === height ? value : { width, height });
         // «متحرّك وتفاعلي»: list icons behind the bar are not seen (the catalogue's placeholders measure against it).
@@ -271,8 +276,42 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
           </Pressable>
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
+}
+
+const hiddenBar = { display: "none" } as const;
+const ASIDE_MS = 150;
+const BACK_MS = 220;
+// Wait for the keyboard to have gone before the bar comes back, so it never rides up on a closing keyboard.
+const BACK_AFTER_MS = 120;
+
+/**
+ * The bar stepping aside for the web's on-screen keyboard: it slides down a little and fades (150 ms), then gives its
+ * room to the screen; after the keyboard has gone it takes its room back and rises in (220 ms). Reduced motion: at once.
+ * The phones never see the keyboard here (useWebKeyboard stays closed), so nothing moves there.
+ */
+function useStepAside(open: boolean) {
+  const reduced = useReducedMotionSetting();
+  const away = useSharedValue(0);
+  const [collapsed, setCollapsed] = useState(false);
+  const [aside, setAside] = useState(false);
+  useEffect(() => {
+    if (open) {
+      setAside(true);
+      away.set(withTiming(1, { duration: reduced ? 0 : ASIDE_MS, easing: EASE_OUT }));
+      const timer = setTimeout(() => setCollapsed(true), reduced ? 0 : ASIDE_MS);
+      return () => clearTimeout(timer);
+    }
+    const timer = setTimeout(() => {
+      setCollapsed(false);
+      setAside(false);
+      away.set(withTiming(0, { duration: reduced ? 0 : BACK_MS, easing: EASE_OUT }));
+    }, reduced ? 0 : BACK_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [open, reduced, away]);
+  const motion = useAnimatedStyle(() => ({ opacity: 1 - away.get(), transform: [{ translateY: away.get() * 28 }] }));
+  return { motion, collapsed, away: aside };
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({

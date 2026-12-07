@@ -2,11 +2,11 @@
 // and failure states, the amount field and the receipt paper. Layout is right-to-left by hand, colours come from the
 // active theme only, and every amount shown here is a server value passed in by its screen.
 import React, { useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import Svg, { Path, Rect } from "react-native-svg";
 import { ChevronLeft, CloudOff, RefreshCw, TriangleAlert, type LucideIcon } from "lucide-react-native";
-import { BalanceShift, SkeletonBlock, StateGlyph, StatePanel } from "@naturecare/ui";
+import { BalanceShift, KeyboardRoom, RefreshControl, SkeletonBlock, StateGlyph, StatePanel } from "@naturecare/ui";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { BrandLoading } from "../../design/BrandLoading";
 import { SuccessCheck } from "../../design/SuccessCheck";
@@ -19,6 +19,7 @@ import { Photo, safeUrl } from "../parts";
 import { amountTyping, formatAmountText, rawAmountText } from "../screens/wallet/amountInput";
 import { absentNote, lostReplyNote, oldDraftNote, uncheckableNote } from "./rules";
 import { MASK } from "./view";
+import { WebRefreshBar } from "../storefront/WebRefresh";
 
 export const rtl = { flexDirection: "row-reverse", alignItems: "center" } as const;
 export const tabular = { fontVariant: ["tabular-nums" as const] };
@@ -68,14 +69,16 @@ export function Page({ children, footer, refreshing = false, onRefresh, testID, 
     return () => { scrollerRef.current = null; };
   }, [scrollerRef]);
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined} testID={testID}>
+    // The web: the footer rides on the on-screen keyboard and the focused field stays in view (KeyboardRoom).
+    <KeyboardRoom reveal style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined} testID={testID}>
       <ScrollView ref={scrollerRef ? own : (scrollRef as React.Ref<React.ComponentRef<typeof ScrollView>>)} style={styles.flex} contentContainerStyle={[styles.page, contentStyle]} keyboardShouldPersistTaps="handled"
         onScroll={scrollerRef ? (e) => { offset.current = e.nativeEvent.contentOffset.y; } : undefined} scrollEventThrottle={scrollerRef ? 32 : undefined}
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brand} /> : undefined}>
+        {onRefresh && <WebRefreshBar refreshing={refreshing} onRefresh={onRefresh} />}
         {children}
       </ScrollView>
       {!!footer && <View style={styles.footer}>{footer}</View>}
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
 }
 

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from "react-native";
+import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
@@ -9,6 +9,7 @@ import { radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 import { useWebBack } from "../web/history";
+import { KeyboardRoom, revealFocusedField } from "@naturecare/ui";
 
 import Animated, { cancelAnimation, Easing, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
@@ -210,6 +211,13 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const list = scroll.current, node = field.current?.current;
+      // The web: the field (its label and error line when the kit's Field asked) and, when both fit, the action that
+      // follows it (a form's «حفظ التغيير» in the body), above the keyboard that now ends the sheet (KeyboardRoom).
+      if (Platform.OS === "web") {
+        const element = list as unknown as { getScrollableNode?: () => Element } | null;
+        revealFocusedField(element?.getScrollableNode?.() ?? (list as unknown as Element | null), { smooth: !still.current, field: node as unknown as Element | null });
+        return;
+      }
       if (list && node) {
         // The whole field, its error line included, inside the visible list with a margin: the list ends where the
         // footer starts, and the footer sits on the keyboard, so the field stays a footer and a margin above it.
@@ -220,7 +228,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         }));
         return;
       }
-      if (Platform.OS === "web" || !Keyboard.isVisible()) return;
+      if (!Keyboard.isVisible()) return;
       const input = TextInput.State.currentlyFocusedInput();
       if (input) scroll.current?.scrollResponderScrollNativeHandleToKeyboard(input, 24, !still.current);
     }, 160);
@@ -272,7 +280,9 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   return (
     // The dialog is named by its title (the web's role="dialog"; on the phones the title takes the focus).
     <Modal animationType="none" transparent onRequestClose={requestBack} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} aria-label={title}>
-      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal
+      {/* On the web the room under the footer is the part of the page the on-screen keyboard covers (iPhone); Android's
+          layout shrinks with the keyboard itself (interactive-widget=resizes-content), so the sheet already ends above it. */}
+      <KeyboardRoom style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal
         pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} accessibilityElementsHidden={isClosing}
         importantForAccessibility={isClosing ? "no-hide-descendants" : "auto"} onAccessibilityEscape={requestClose}>
         {/* The scrim closes on a tap but is not a control for the screen reader or the keyboard (it would be the first stop
@@ -312,7 +322,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         </SafeAreaView>
         </Animated.View>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   );
 }

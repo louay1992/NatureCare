@@ -9,7 +9,7 @@
 // chosen for her: an empty order shows «اختاري المحافظة» and «اختاري المنطقة». The sheet follows the finger from its
 // header and closes when pulled down.
 import React, { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, SectionList, Text, TextInput, View, useWindowDimensions,
+import { Animated, Easing, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, SectionList, Text, TextInput, View, useWindowDimensions,
   type LayoutRectangle } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { isLight, withAlpha } from "./color";
@@ -20,6 +20,8 @@ import { ease, native } from "./motion";
 import { areaCountLabel, groupByLetter, placeSuggestions, provinceCountLabel, resultsLabel, searchPlaces, sortPlaces,
   type PlaceArea, type PlaceProvince, type PlaceSuggestion } from "./place";
 import { useReduceMotion, useUITheme } from "./theme";
+import { KeyboardRoom } from "./KeyboardRoom";
+import { dragSurface } from "./webTouch";
 
 export type PlaceLabels = {
   province: string; area: string; chooseProvince: string; chooseArea: string; title: string;
@@ -375,7 +377,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
 
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={back}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center" }}>
+      <KeyboardRoom behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center" }}>
         <Animated.View style={[abs, { opacity: show }]}>
           <Pressable style={{ flex: 1, backgroundColor: theme.scrim }} accessibilityRole="button" accessibilityLabel="إغلاق النافذة" onPress={() => close()} />
         </Animated.View>
@@ -383,7 +385,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
           style={{ width: "100%", maxWidth: 580, height: "92%", backgroundColor: theme.surface, borderTopLeftRadius: theme.radius.xl ?? theme.radius.lg, borderTopRightRadius: theme.radius.xl ?? theme.radius.lg,
             opacity: reduced ? show : 1, transform: [{ translateY: Animated.add(drag, lift) }] }}>
           <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: theme.surface }} />
-          <View {...pan.panHandlers}>
+          <View {...pan.panHandlers} style={dragSurface}>
             <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: 40, height: 5, borderRadius: 3, alignSelf: "center", marginTop: 10, backgroundColor: theme.line }} />
             <View style={{ ...rtlRow, justifyContent: "space-between", paddingRight: 20, paddingLeft: 10, paddingTop: 8, paddingBottom: 6 }}>
               <T size={22} bold accessibilityRole="header" style={{ flex: 1 }}>{words.title}</T>
@@ -415,7 +417,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
           </View>
           {flight?.to && <FlyingTile flight={flight as Flight & { to: LayoutRectangle }} fly={fly} fill={fill} />}
         </Animated.View>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   );
 }
