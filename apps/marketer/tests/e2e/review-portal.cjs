@@ -71,8 +71,11 @@ async function runPortalReview({ page, shot, out }) {
 
   // 1. Bottom left, «PLUS» above the flower, and the introduction in one line beside it (never a card over the page).
   await logo.waitFor();
-  await intro.getByText("هذه مساحتكِ للمكافآت والنمو", { exact: true }).waitFor();
-  const start = await settled();
+  // The web draws the introduction only with room beside the flower (design/webLayout.ts portalIntro: 360 px and
+  // normal text), so it never covers a heading on a narrow browser window; the phones draw it at every width.
+  const introRoom = w >= 360;
+  if (introRoom) await intro.getByText("هذه مساحتكِ للمكافآت والنمو", { exact: true }).waitFor();
+  let start = await settled();
   assert.ok(start.x < w / 2, "the flower starts on the left");
   assert.ok(start.b.width >= 48 && start.b.height >= 48, `a 48 dp target at least (${Math.round(start.b.width)}×${Math.round(start.b.height)})`);
   // «PLUS» is a drawing (no box around it) on an arc round the 44 dp flower, a small gap above its leaves, seated over
@@ -89,13 +92,38 @@ async function runPortalReview({ page, shot, out }) {
   assert.ok(gap >= 2 && gap <= 7, `«PLUS» sits just off the leaves (gap ${Math.round(gap)})`);
   assert.ok(seatAngle > 10 || wb.y + wb.height <= flowerTop + 1, "over the head it stays above the flower");
   if (seatAngle < 10) assert.ok(wb.height >= 11 && wb.height <= 24, `readable at phone size (${Math.round(wb.height)} px high)`);
-  const bubble = await intro.getByRole("button", { name: /^هذه مساحتكِ للمكافآت والنمو/ }).boundingBox();
-  assert.ok(bubble.height <= 64, `the introduction is one short line beside the flower (${Math.round(bubble.height)} px high)`);
-  assert.ok(bubble.x > start.b.x + start.b.width - 1, "beside the flower, on the side with room");
-  await snap("01-intro");
-  // A touch on the page answers it (it never waits for her).
-  await heading("أهلاً ليلى").click();
-  await intro.waitFor({ state: "detached" });
+  if (introRoom) {
+    const bubble = await intro.getByRole("button", { name: /^هذه مساحتكِ للمكافآت والنمو/ }).boundingBox();
+    assert.ok(bubble.height <= 64, `the introduction is one short line beside the flower (${Math.round(bubble.height)} px high)`);
+    assert.ok(bubble.x > start.b.x + start.b.width - 1, "beside the flower, on the side with room");
+    await snap("01-intro");
+    // A touch on the page answers it (it never waits for her).
+    await heading("أهلاً ليلى").click();
+    await intro.waitFor({ state: "detached" });
+  } else {
+    // Below 360 px no line is drawn beside the flower, and the flower is there as usual.
+    assert.equal(await intro.count(), 0, "below 360 px the web draws no introduction beside the flower");
+    await snap("01-no-intro");
+    // Its time still counts (6 s on the web): once it has passed, the introduction is answered and a wider window
+    // after a reload does not bring it back.
+    await page.waitForTimeout(6500);
+    assert.equal(await intro.count(), 0, "the introduction is not drawn later either");
+    const reopen = async () => {
+      await page.reload();
+      if (await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).count()) await login();
+      await heading("أهلاً ليلى").waitFor();
+      await logo.waitFor();
+      await page.waitForTimeout(1000);
+      return settled();
+    };
+    await page.setViewportSize({ width: 390, height: h });
+    await reopen();
+    assert.equal(await intro.count(), 0, "answered while hidden: a 390 px window does not show the introduction again");
+    await page.setViewportSize({ width: w, height: h });
+    const again = await reopen();
+    assert.ok(Math.abs(again.x - start.x) <= 2 && Math.abs(again.y - start.y) <= 2, `back at ${w} px it rests in its place (${Math.round(again.x)},${Math.round(again.y)})`);
+    start = again;
+  }
 
   if (process.env.DESIGN_THEME === "night" || process.env.DESIGN_TEXT_SIZE === "larger") {
     await tab("حسابي").click();

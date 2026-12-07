@@ -228,7 +228,8 @@ async function runChangesReview({ page, shot, out, fixture }) {
   await visible("51,000 ل.س").waitFor();
   await shot("changes-10-offline-review");
   await button("حفظ الطلب وإرساله عند الاتصال").click();
-  await visible("حُفظ الطلب على هذا الهاتف").waitFor();
+  // The web build names «هذا الجهاز» (it may run on a computer); the phone apps keep «هذا الهاتف».
+  await visible("حُفظ الطلب على هذا الجهاز").waitFor();
   await visible("بانتظار الاتصال").waitFor();
   assert.equal(fixture.submits.length, 0, "nothing left the phone while offline");
   await shot("changes-11-queued");
