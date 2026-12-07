@@ -64,6 +64,7 @@ jobs:
       - run: node tests/console-shipping-browser.cjs
       - run: node tests/console-users-browser.cjs
       - run: node tests/console-teams-browser.cjs
+      - run: node tests/console-marketer-invite-browser.cjs
       - run: node tests/console-orders-browser.cjs
       - run: node tests/console-duplicate-orders-browser.cjs
       - run: node tests/console-trusted-customer-browser.cjs

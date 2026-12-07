@@ -75,7 +75,8 @@ function iconField(app, chosen) {
   return `<label class="field"><span>أيقونة الهاتف</span><select name="launcher_icon"><option value="">بدون تغيير</option>
       ${app.icons.map((i) => `<option value="${E(i.id)}"${i.id === chosen ? " selected" : ""}>${E(i.name)}</option>`).join("")}</select></label>
     <div class="field"><span>المعاينة</span><img data-app-icon-preview src="${E(shown ? preview(app.id, shown.id) : preview(app.id, "default"))}" alt="" width="72" height="72" style="border-radius:18px"></div>
-    <p class="wide">الأيقونات المتاحة مضمّنة في التطبيق${app.since ? " منذ الإصدار " + E(app.since) : ""}. تتبدّل على هاتف ${E(app.user)} عند الخروج من التطبيق بعد وصول التغيير، وقد يعيد بعض الهواتف ترتيب الأيقونة على الشاشة. أيقونة بتصميم جديد تحتاج إصداراً.</p>`;
+    <p class="wide">الأيقونات المتاحة مضمّنة في التطبيق${app.since ? " منذ الإصدار " + E(app.since) : ""}. تتبدّل على هاتف ${E(app.user)} عند الخروج من التطبيق بعد وصول التغيير، وقد يعيد بعض الهواتف ترتيب الأيقونة على الشاشة. أيقونة بتصميم جديد تحتاج إصداراً.</p>
+    ${app.id === "marketer" ? `<p class="wide muted">${icon("info")} أيقونة المناسبة لتطبيق أندرويد فقط. أيقونة نسخة الويب (<bdi dir="ltr">web.nature-care.net</bdi>) على الشاشة الرئيسية للآيفون وأندرويد ثابتة، أما الشعار داخل التطبيق فيظهر في النسختين.</p>` : ""}`;
 }
 
 function editor(logo, app) {

@@ -6,6 +6,7 @@ import ts from "typescript";
 import * as policy from "../src/diagnosticPolicy.ts";
 import { createDiagnosticDelivery, type DiagnosticSession } from "../src/diagnosticTransport.ts";
 import * as core from "../../../diagnostics-core.js";
+import * as installationReport from "../src/live/installationReport.ts";
 
 test("expected access, feature and business errors never reach the RPC reporter", () => {
   for (const code of ["401", "403", "408", "42501", "PGRST202", "P0001", "PT403"]) {
@@ -120,6 +121,7 @@ function adapter(savedQueue?: string) {
     "../../../diagnostics-core.js": core,
     "./diagnosticPolicy": policy,
     "./diagnosticTransport": { createDiagnosticDelivery },
+    "./live/installationReport": installationReport,
   };
   const source = ts.transpileModule(readFileSync(new URL("../src/diagnostics.tsx", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, esModuleInterop: true },

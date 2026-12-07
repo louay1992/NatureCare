@@ -94,6 +94,19 @@ to = "https://web.nature-care.net/"
 status = 301
 force = true
 
+# The production site's own Netlify address is a console origin too.
+[[redirects]]
+from = "https://naturecare-operations.netlify.app/marketer"
+to = "https://web.nature-care.net/"
+status = 301
+force = true
+
+[[redirects]]
+from = "https://naturecare-operations.netlify.app/marketer/*"
+to = "https://web.nature-care.net/"
+status = 301
+force = true
+
 [[redirects]]
 from = "https://dashboard.nature-care.net/"
 to = "/console"

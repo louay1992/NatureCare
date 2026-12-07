@@ -2,7 +2,7 @@ import { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 // Change only the signed-in marketer's synthetic login alias after rechecking her current password.
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
-import { businessRequestOrigin } from "../_shared/app-origins.ts";
+import { marketerRequestOrigin } from "../_shared/app-origins.ts";
 import { corsHeaders } from "../_shared/admin-set-password.ts";
 
 const url = Deno.env.get("SUPABASE_URL")!;
@@ -12,7 +12,7 @@ const accountAlias = /^09[0-9]{8}@sales\.naturecare\.local$/;
 
 serveWithDiagnostics("marketer-change-phone", async (request) => {
   const sent = request.headers.get("origin");
-  const origin = sent ? businessRequestOrigin(sent, runtimeSettings(Deno.env).appOrigin) : "*";
+  const origin = sent ? marketerRequestOrigin(sent, runtimeSettings(Deno.env).appOrigin) : "*";
   const headers = corsHeaders(origin || "");
   const reply = (body: object, status = 200) => Response.json(body, { status, headers });
   if (!origin) return reply({ error: "غير مسموح" }, 403);

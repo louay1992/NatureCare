@@ -6,10 +6,13 @@ import { requireOptionalNativeModule } from "expo";
 import { createReporter, observeGlobals, safeToken } from "../../../diagnostics-core.js";
 import { diagnosticRouteTemplate, expectedDiagnosticFailure, markDiagnosticReported, wasDiagnosticReported } from "./diagnosticPolicy";
 import { createDiagnosticDelivery } from "./diagnosticTransport";
+import { webDeviceInfo } from "./live/installationReport";
 const config = Constants.expoConfig;
 const native = Platform.OS === "android" ? requireOptionalNativeModule<{context(route:string,operation:string):void;persist(event:string):void;deviceInfo():{model:string;os:string}}>("NatureCareDiagnostics") : null;
 let device={model:"unknown",os:Platform.OS+"-"+String(Platform.Version)};
 try{device=native?.deviceInfo()||device;}catch{}
+// The web names its phone system and browser (never the full user agent), and whether it runs from the home screen.
+if(Platform.OS==="web"&&typeof navigator!=="undefined"){const standalone=typeof matchMedia==="function"&&matchMedia("(display-mode: standalone)").matches||(navigator as {standalone?:boolean}).standalone===true;device=webDeviceInfo(navigator.userAgent,standalone);}
 let client: any;
 let identityReady = false, clientGeneration = 0;
 let unsubscribeAuth: (() => void) | undefined;
