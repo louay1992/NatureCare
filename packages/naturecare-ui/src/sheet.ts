@@ -17,6 +17,12 @@ export const sheetRules = {
   deceleration: 0.998,
   /** A sheet with no detents closes once the release would carry it past this share of its height. */
   closeShare: 0.5,
+  /** Above the open position the sheet moves this share of the pull: it gives a little and comes back. */
+  give: 0.2,
+  /** The longest a sheet let go to close takes to leave (ms): a slow pull, or one that ended still. */
+  exitSlowest: 260,
+  /** And the shortest (ms): one frame, for a flick over the last sliver. */
+  exitFastest: 16,
 } as const;
 
 // Projections this close to the middle of two snaps count as a tie (floating point never lands exactly on it).
@@ -52,4 +58,35 @@ export function sheetRelease({ offset, velocity, height }: { offset: number; vel
   if (!(height > 0)) return "stay";
   const past = Math.min(height, projectRelease(offset, velocity)) - height * sheetRules.closeShare;
   return past > TIE || (Math.abs(past) <= TIE && velocity > 0) ? "close" : "stay";
+}
+
+/** Where a drag puts the sheet. `grabbed` is the sheet's translateY when the finger took it (0 when it was open and at
+ *  rest, wherever it was on its way back when caught mid-spring), and `dy` how far the finger has moved since (dp,
+ *  down positive). `offset` is the sheet's position as the release is judged (it may be above 0), `translate` what is
+ *  drawn: one to one below the open position, `give` of the pull above it. Counting from where it was caught, not from
+ *  0, is what lets her catch a sheet springing back and carry on: from 0, a sheet caught at 150 dp and pulled 10 dp
+ *  would jump up to 10. */
+export function sheetDrag({ grabbed, dy }: { grabbed: number; dy: number }): { offset: number; translate: number } {
+  const offset = grabbed + dy;
+  return { offset, translate: offset >= 0 ? offset : offset * sheetRules.give };
+}
+
+/** How a sheet let go to close leaves its `height`: in `duration` ms along p(x) = start·x + (1 − start)·x², x and p
+ *  from 0 to 1 over the rest of the way (height − offset). That curve starts at `start` × rest / duration, which is
+ *  set to the finger's own `velocity` (dp per ms), and speeds up evenly from there, so the panel leaves the finger at
+ *  the speed it was moving (no jump) and a hard flick goes sooner than a slow pull. Fast enough to cover the rest
+ *  within exitSlowest, it simply carries on at her speed (start 1); slower, it takes exitSlowest and gathers speed.
+ *  A release with no speed, or moving up, leaves from rest.
+ *
+ *  Not a spring toward the bottom edge: a spring's time to get there hardly depends on how fast it started (its period
+ *  is set by its stiffness), so a flick and a slow pull would leave together, and it would add its own pull on top
+ *  of hers at the first frame. Not a fixed easing either: its first-frame speed is fixed by the curve and the
+ *  distance, not by her finger. Nothing catches a sheet once it is leaving, so this needs no spring's interruptibility. */
+export function sheetExit({ offset, velocity, height }: { offset: number; velocity: number; height: number }): { duration: number; start: number } {
+  const rest = height - Math.max(0, offset);
+  if (!(rest > 0)) return { duration: 0, start: 1 };
+  const speed = Number.isFinite(velocity) && velocity > 0 ? velocity : 0;
+  if (!speed) return { duration: sheetRules.exitSlowest, start: 0 };
+  const duration = Math.max(sheetRules.exitFastest, Math.min(sheetRules.exitSlowest, rest / speed));
+  return { duration, start: Math.min(1, (speed * duration) / rest) };
 }

@@ -1,15 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { projectRelease, sheetRelease, sheetRules, sheetSnap } from "../../../packages/naturecare-ui/src/sheet.ts";
+import { projectRelease, sheetDrag, sheetExit, sheetRelease, sheetRules, sheetSnap } from "../../../packages/naturecare-ui/src/sheet.ts";
+import { releaseVelocity, type PointerSample } from "../../../packages/naturecare-ui/src/toss.ts";
 
 // What letting go of a draggable sheet does (7 December 2026). A release is judged by where it would carry the sheet,
 // not by where the finger stopped: a short flick down closes, a slow drag must pass half the panel, and a drag that ends
 // moving back up stays open however far it went. Offsets are the sheet's translateY in dp (0 is fully open, larger is
 // further down) and velocities are dp per ms, as PanResponder reports them.
 //
-// What these tests cannot reach: the place picker's springs (the way back seeded with the release velocity, and the
-// close by gesture leaving at the finger's speed) are React Native Animated with no pure seam, so their units
-// (velocity × 1000, dp per second) and their feel stay with the manual check on a device.
+// What these tests cannot reach: the place picker's way-back spring (seeded with the release velocity) is React Native
+// Animated with no pure seam, so its units (velocity × 1000, dp per second) and its feel stay with the manual check on
+// a device. The close by gesture is planned here (sheetExit) and only played there.
 
 test("a release with no speed lands where the finger stopped", () => {
   assert.equal(projectRelease(0, 0), 0);
@@ -98,4 +99,94 @@ test("a sheet with no detents lets go exactly as sheetSnap would between open an
       const snapped = sheetSnap({ offset, velocity, snaps: [0, 700] }) === 700 ? "close" : "stay";
       assert.equal(sheetRelease({ offset, velocity, height: 700 }), snapped, `offset ${offset}, velocity ${velocity}`);
     }
+});
+
+// ---------------------------------------------------------------------------------------------- the finger's speed
+// The place picker decides with releaseVelocity (toss.ts) over the finger's own samples, in dp per ms, never with
+// PanResponder's `vy`: that comes from the last two moves only and is not updated when the finger lifts.
+
+/** Samples of a drag down the screen: `moves` as [ms, dp] pairs. */
+const trail = (moves: [number, number][]): PointerSample[] => moves.map(([t, y]) => ({ t, x: 0, y }));
+const fingerSpeed = (samples: PointerSample[], now: number) => releaseVelocity(samples, now).y / 1000;
+
+test("a drag that stops before the finger lifts lets go with no speed, and rests where it stopped", () => {
+  // 150 dp at about 1.2 dp/ms, then a full second still (iOS sends no moves meanwhile), then the lift.
+  const moves: [number, number][] = [];
+  for (let t = 0; t <= 125; t += 8) moves.push([t, Math.min(150, t * 1.2)]);
+  const samples = trail(moves);
+  const speed = fingerSpeed(samples, 125 + 1000);
+  assert.equal(speed, 0);
+  assert.equal(sheetRelease({ offset: 150, velocity: speed, height: 740 }), "stay");
+});
+
+test("a slow drag whose last move is a jitter is judged by its real speed, not the jitter's", () => {
+  // 200 dp over two seconds (0.1 dp/ms), the last move a 3 dp jump in 8 ms (0.375 dp/ms on its own).
+  const moves: [number, number][] = [];
+  for (let t = 0; t <= 1960; t += 40) moves.push([t, t * 0.1]);
+  moves.push([1968, 196 + 3]);
+  const speed = fingerSpeed(trail(moves), 1970);
+  assert.ok(speed > 0 && speed < 0.2, `averaged over the last moments (${speed})`);
+  assert.equal(sheetRelease({ offset: 199, velocity: speed, height: 740 }), "stay");
+});
+
+test("a quick flick still closes from a short pull", () => {
+  const speed = fingerSpeed(trail([[0, 0], [16, 20], [32, 40], [48, 60]]), 52);
+  assert.ok(speed > 1, `a flick is fast (${speed})`);
+  assert.equal(sheetRelease({ offset: 60, velocity: speed, height: 740 }), "close");
+});
+
+// ------------------------------------------------------------------------------------------- catching the sheet
+
+test("a sheet caught on its way back follows the finger from where it was caught", () => {
+  // Let go at 250 dp, it springs back; caught at 150 dp and pulled 10 dp further: 160, not 10.
+  assert.deepEqual(sheetDrag({ grabbed: 150, dy: 10 }), { offset: 160, translate: 160 });
+  assert.deepEqual(sheetDrag({ grabbed: 150, dy: -40 }), { offset: 110, translate: 110 });
+  assert.deepEqual(sheetDrag({ grabbed: 0, dy: 80 }), { offset: 80, translate: 80 });
+});
+
+test("above the open position the sheet gives a fifth of the pull; the release counts from the open position", () => {
+  assert.equal(sheetRules.give, 0.2);
+  const up = sheetDrag({ grabbed: 0, dy: -50 });
+  assert.equal(up.offset, -50);
+  assert.ok(Math.abs(up.translate - -10) < 1e-9);
+  // Caught in the give (a little above open) and pulled down: the give is where it was, the pull counts from there.
+  assert.deepEqual(sheetDrag({ grabbed: -4, dy: 30 }), { offset: 26, translate: 26 });
+});
+
+// ------------------------------------------------------------------------------------------- leaving by gesture
+
+/** The panel's speed (dp per ms) at a moment `x` (0..1) of an exit, from p(x) = start·x + (1 − start)·x². */
+const exitSpeed = (exit: { duration: number; start: number }, remaining: number, x: number) =>
+  ((exit.start + 2 * (1 - exit.start) * x) * remaining) / exit.duration;
+
+test("a sheet let go to close leaves at the finger's speed, with no jump", () => {
+  for (const [offset, velocity] of [[150, 1.2], [400, 0.1], [60, 3], [500, 0.6]] as const) {
+    const exit = sheetExit({ offset, velocity, height: 740 });
+    const remaining = 740 - offset;
+    assert.ok(Math.abs(exitSpeed(exit, remaining, 0) - velocity) < 1e-9, `starts at the finger's ${velocity} dp/ms (offset ${offset})`);
+    assert.ok(exit.start >= 0 && exit.start <= 1, "never slows down on the way out");
+  }
+});
+
+test("a hard flick leaves sooner than a slow pull; the slowest exit is capped", () => {
+  const slow = sheetExit({ offset: 400, velocity: 0.05, height: 740 });
+  const flick = sheetExit({ offset: 80, velocity: 3, height: 740 });
+  assert.equal(slow.duration, sheetRules.exitSlowest);
+  assert.ok(flick.duration < slow.duration - 30, `flick ${flick.duration} ms, slow ${slow.duration} ms`);
+  // Fast enough to cover the rest in less than the cap: it simply carries on at her speed.
+  assert.equal(flick.start, 1);
+  assert.ok(Math.abs(flick.duration - 660 / 3) < 1e-9);
+});
+
+test("a release with no speed, or moving up, leaves from rest; one already off the panel leaves at once", () => {
+  assert.deepEqual(sheetExit({ offset: 500, velocity: 0, height: 740 }), { duration: sheetRules.exitSlowest, start: 0 });
+  assert.deepEqual(sheetExit({ offset: 650, velocity: -0.1, height: 740 }), { duration: sheetRules.exitSlowest, start: 0 });
+  assert.deepEqual(sheetExit({ offset: 500, velocity: Number.NaN, height: 740 }), { duration: sheetRules.exitSlowest, start: 0 });
+  assert.equal(sheetExit({ offset: 740, velocity: 1, height: 740 }).duration, 0);
+});
+
+test("even the hardest flick over a sliver takes a frame", () => {
+  const exit = sheetExit({ offset: 735, velocity: 3.2, height: 740 });
+  assert.ok(exit.duration >= 16);
+  assert.ok(exit.start <= 1);
 });
