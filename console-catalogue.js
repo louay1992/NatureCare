@@ -20,7 +20,9 @@ const KINDS=[['image','صورة'],['video','فيديو'],['spin360','360° بإ�
 // offer just saved or changed, so its row lights up briefly wherever the list is drawn next; `enter` lets the list
 // arrive with a short movement once (opening the tab, or the first answer after loading), never on every repaint.
 export const blankOffers=()=>({list:null,loading:false,error:'',saved:null,enter:false});
-export const blankCatalogue=()=>({data:null,loading:false,error:'',programme:false,view:'table',tab:'products',filters:{search:'',status:'',category:'',collection:'',issue:'',tag:'',rank:'',offerStatus:'',offerSearch:''},selected:[],folded:[],popover:null,rankPulse:false,offers:blankOffers()});
+// The offers tab shows the list or the cost report (offerView); offerSwap times the crossfade between them, so a repaint
+// in the middle of it continues where it was instead of starting again.
+export const blankCatalogue=()=>({data:null,loading:false,error:'',programme:false,view:'table',tab:'products',filters:{search:'',status:'',category:'',collection:'',issue:'',tag:'',rank:'',offerStatus:'',offerSearch:''},selected:[],folded:[],popover:null,rankPulse:false,offers:blankOffers(),offerView:'list',offerSwap:null,report:blankOfferReport()});
 const pill=(meta,key)=>{const [label,tone]=meta[key]||[key,'closed'];return `<span class="status-pill s-${tone}"><i></i>${E(label)}</span>`;};
 const thumbOf=p=>{const m=(p.media||[]).find(x=>x.role==='card'&&x.kind==='image')||(p.media||[]).find(x=>x.kind==='image')||(p.media||[]).find(x=>x.kind==='spin360');return m?(m.thumb_url||m.url||m.frames?.[0]):'';};
 const available=p=>Number(p.stock?.on_hand||0)-Number(p.stock?.reserved||0);
@@ -281,7 +283,8 @@ export function cataloguePage(s){
    :empty('لا توجد أصناف','الصنف نوع المنتج الدائم، مثل العناية بالبشرة أو الشعر.','edit','صنف جديد','leaf');
  }
  const programme=st.programme?button('NatureCare Plus','sales-programme','','plain','gift'):'';
- const busy=st.tab==='offers'?st.offers?.loading&&st.offers.list:st.loading;
+ // The cost report says it is loading in its own head line, next to the period it reads.
+ const busy=st.tab==='offers'?st.offerView!=='report'&&st.offers?.loading&&st.offers.list:st.loading;
  const bar=`<div class="orders-bar"><h1 class="orders-title">الكتالوج</h1>${tabs}${tools}<span class="orders-bar-end">${busy?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('cat-apps',st,`${icon('image')}<span>واجهة التطبيقات</span>${icon('caret-down')}`,`<div style="display:grid;gap:4px">${programme}${button('إعلانات التطبيقات','marketer-home-cards','','plain','image')}${button('شعارات التطبيقات','app-logos','','plain','star-four')}${button('الأجواء الموسمية','ambience','','plain','sun')}</div>`,'end')}${action}</span></div>`;
  return `<section class="panel orders-panel catalogue-panel">${bar}${rankBar}${body}</section>`;
 }
@@ -413,8 +416,13 @@ export const sortOffers=list=>[...list].sort((a,b)=>(STATUS_ORDER.indexOf(a.stat
 export const offerMatches=(o,f)=>(!f.offerStatus||o.status===f.offerStatus)&&(!(f.offerSearch||'').trim()||(o.title+' '+(o.description||'')).toLowerCase().includes(f.offerSearch.trim().toLowerCase()));
 // The «العروض» tab: its tools in the catalogue's bar, a status row under it on desktop (a sheet on phones), then the
 // table (desktop) and the cards (phones) with every state: loading, failure, none yet, none matching.
+// A switch at the head of the tools chooses between the list and the cost report («تكلفة العروض», below).
 function offersWorkspace(s,st,c,d){
  const o=st.offers||blankOffers(),f=st.filters,list=o.list,write=!s.scoped||s.permissions?.get?.('catalogue')==='write';
+ const view=st.offerView==='report'?'report':'list',swap=st.offerSwap,since=swap?performance.now()-swap.at:Infinity;
+ const readNote=write?'':`<p class="info-note padded-note">${icon('eye')} للاطلاع فقط: ترى العروض ومعاينتها، والإنشاء والتعديل لحسابات التعديل.</p>`;
+ const panel=html=>`<div class="offer-view" id="offer-view-panel" data-view="${view}"${since<SWAP_MS?` data-swap="${swap.dir}" style="--since:-${Math.round(since)}ms"`:''}>${html}</div>`;
+ if(view==='report'){const r=reportWorkspace(st);return {body:readNote+panel(r.body),tools:offerViewSwitch(view)+r.tools,action:write?button('عرض جديد','offer-new','','primary','plus'):'',bar:r.bar};}
  const counts=Object.fromEntries(Object.keys(OFFER_STATUS).map(k=>[k,(list||[]).filter(x=>x.status===k).length])),all=(list||[]).length;
  const options=[['','الكل',all],...Object.entries(OFFER_STATUS).map(([k,[l]])=>[k,l,counts[k]])];
  const choice=`<fieldset class="rank-switch offer-status-switch"><legend class="sr-only">حالة العرض</legend><span class="rank-label" aria-hidden="true">الحالة</span><div class="rank-options">${options.map(([v,l,n])=>
@@ -436,7 +444,148 @@ function offersWorkspace(s,st,c,d){
     <div class="offer-cards">${rows.map((x,i)=>offerCard(x,i,ctx)).join('')}</div>
     <div class="table-caption">${N(rows.length)} من ${count(all,['عرض واحد','عرضين','عروض','عرضاً','عرض'])} · الاستخدام بالقطع الصافية بعد الملغى والمرتجع، والخصم كلفة على الإدارة</div></div>`;
  }
- return {body:(write?'':`<p class="info-note padded-note">${icon('eye')} للاطلاع فقط: ترى العروض ومعاينتها، والإنشاء والتعديل لحسابات التعديل.</p>`)+body,tools,action,bar};
+ return {body:readNote+panel(body),tools:offerViewSwitch(view)+tools,action,bar};
+}
+
+// ---- «تكلفة العروض»: the cost of offers and gifts (docs/offers-variants-plan.ar.md, phase 7; admin_offer_report) ----
+// The server counts everything (net of returns, never a cancelled or returned order, at the administration's price); the
+// console chooses the period, draws what it returns and divides nothing but the shares. The administration bears the
+// discount and the free pieces, so the headline is discount + free_value; free_cost is what the free goods really cost.
+// Gold stays the 10%: the share bars and the headline's seal carry it.
+// `shown` describes the answer on screen (its period may differ from the one being read); `enterAt` times the arrival
+// movement of a new answer, so it plays once and a repaint in the middle of it carries on instead of restarting.
+export const blankOfferReport=()=>({period:'month',from:'',to:'',delivered:false,data:null,shown:null,loading:false,error:'',problem:'',enterAt:0});
+export const REPORT_PERIODS=[['month','هذا الشهر'],['30d','آخر 30 يوماً'],['last','الشهر الماضي'],['all','كل الفترة'],['custom','فترة مخصصة']];
+const SWAP_MS=360,ENTER_MS=900;
+// Days are Damascus days: a period starts at a Damascus midnight, whatever the browser's own zone. The zone's offset is
+// read for the day itself, so a future change of the clocks still lands on midnight.
+const ZONE_PARTS=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Damascus',hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'});
+const zoneParts=t=>Object.fromEntries(ZONE_PARTS.formatToParts(new Date(t)).filter(p=>p.type!=='literal').map(p=>[p.type,Number(p.value)]));
+const zoneOffset=t=>{const p=zoneParts(t);return Date.UTC(p.year,p.month-1,p.day,p.hour%24,p.minute,p.second)-Math.floor(t/1000)*1000;};
+// A calendar day {y,m,d}; months and days overflow as Date.UTC lets them (month 0 is the December before).
+const civil=(y,m,d)=>{const t=new Date(Date.UTC(y,m-1,d));return {y:t.getUTCFullYear(),m:t.getUTCMonth()+1,d:t.getUTCDate()};};
+export const damascusMidnight=({y,m,d})=>{const wall=Date.UTC(y,m-1,d);let t=wall-zoneOffset(wall);t=wall-zoneOffset(t);return new Date(t).toISOString();};
+export const damascusToday=(now=Date.now())=>{const p=zoneParts(now);return {y:p.year,m:p.month,d:p.day};};
+export const dayKey=({y,m,d})=>`${String(y).padStart(4,'0')}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+export const parseDay=s=>{const x=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');if(!x)return null;const v={y:+x[1],m:+x[2],d:+x[3]},c=civil(v.y,v.m,v.d);return c.y===v.y&&c.m===v.m&&c.d===v.d&&v.y>=2000?v:null;};
+const DAY_LONG=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'UTC',day:'numeric',month:'long',year:'numeric'}),MONTH_LONG=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'UTC',month:'long',year:'numeric'});
+const utcDay=({y,m,d})=>new Date(Date.UTC(y,m-1,d)),dayText=v=>DAY_LONG.format(utcDay(v));
+const daysText=(a,b)=>{try{return DAY_LONG.formatRange(utcDay(a),utcDay(b));}catch{return `${dayText(a)} – ${dayText(b)}`;}};
+// What the chosen period sends to admin_offer_report, its name, its days in words, and the reason it cannot be read yet
+// (a custom period without a day, or one that ends before it starts: the server's own words).
+export function reportRange(r,now=Date.now()){
+ const today=damascusToday(now),name=(REPORT_PERIODS.find(([k])=>k===r.period)||REPORT_PERIODS[0])[1],delivered_only=!!r.delivered;
+ const out=(from,to,range,label=name)=>({params:{...(from?{from:damascusMidnight(from)}:{}),...(to?{to:damascusMidnight(to)}:{}),delivered_only},label,range,problem:''});
+ if(r.period==='30d'){const a=civil(today.y,today.m,today.d-29);return out(a,null,`من ${dayText(a)} حتى الآن`);}
+ if(r.period==='last'){const a=civil(today.y,today.m-1,1);return out(a,civil(today.y,today.m,1),MONTH_LONG.format(utcDay(a)));}
+ if(r.period==='all')return out(null,null,'كل الطلبات منذ البداية');
+ if(r.period==='custom'){
+  const a=parseDay(r.from),b=parseDay(r.to);
+  if(!a&&!b)return {params:null,label:name,range:'',problem:'اختر يوم البداية أو يوم النهاية'};
+  if(a&&b&&dayKey(a)>dayKey(b))return {params:null,label:name,range:'',problem:'بداية الفترة بعد نهايتها'};
+  const range=a&&b?(dayKey(a)===dayKey(b)?dayText(a):daysText(a,b)):a?`من ${dayText(a)}`:`حتى ${dayText(b)}`;
+  return out(a,b&&civil(b.y,b.m,b.d+1),range,range);
+ }
+ const a={y:today.y,m:today.m,d:1};return out(a,null,`من ${dayText(a)} حتى الآن`);
+}
+// The server's Arabic message as it is; a browser's own (English) network message reads as one plain Arabic sentence.
+export const reportMessage=m=>m&&/[؀-ۿ]/.test(m)?m:'تعذّر الوصول إلى الخادم. تحقّق من الاتصال ثم أعد المحاولة.';
+const num=v=>Number.isFinite(Number(v))?Number(v):0;
+const bore=x=>num(x?.discount)+num(x?.free_value);
+// A share in Latin digits, one decimal; «—» when there is nothing to divide by.
+const share=(part,whole)=>{if(!(whole>0))return '—';const p=part/whole*100;return p>0&&p<0.1?'<0.1%':`${N(Math.round(p*10)/10)}%`;};
+const OFFERS=['عرض واحد','عرضان','عروض','عرضاً','عرض'],ORDERS_IN=['طلب واحد','طلبين','طلبات','طلباً','طلب'];
+const offerViewSwitch=view=>`<fieldset class="offer-view-switch"><legend class="sr-only">عرض العروض</legend>${[['list','القائمة','list'],['report','التكلفة','chart-line-up']].map(([v,l,i])=>
+ `<label class="offer-view-opt"><input type="radio" name="offer-view" value="${v}" data-ofr="view" aria-controls="offer-view-panel" ${view===v?'checked':''}>${icon(i)}<span>${l}</span></label>`).join('')}</fieldset>`;
+// The period, drawn twice like the catalogue's ranking choice: a row under the bar on desktop and a sheet on phones
+// (CSS shows one); each copy is its own radio group, so the visible one keeps the arrow keys.
+const periodChoice=(r,where)=>`<fieldset class="rank-switch ofr-periods"><legend class="sr-only">فترة التقرير</legend><span class="rank-label" aria-hidden="true">الفترة</span><div class="rank-options">${REPORT_PERIODS.map(([v,l])=>
+ `<label class="rank-option ofr-period"><input type="radio" name="ofr-period-${where}" value="${v}" data-ofr="period" ${r.period===v?'checked':''}><span>${E(l)}</span></label>`).join('')}</div></fieldset>`;
+function customDays(r,where,today){
+ if(r.period!=='custom')return '';
+ const max=dayKey(today),bad=r.problem?' aria-invalid="true"':'';
+ return `<div class="ofr-days" role="group" aria-label="أيام الفترة المخصصة"><label class="field compact ofr-day"><span>من يوم</span><input type="date" name="ofr-from-${where}" data-ofr="from" value="${E(r.from)}" max="${max}" aria-describedby="ofr-problem-${where}"${bad}></label>
+  <label class="field compact ofr-day"><span>حتى يوم</span><input type="date" name="ofr-to-${where}" data-ofr="to" value="${E(r.to)}" max="${max}" aria-describedby="ofr-problem-${where}"${bad}></label>
+  <small class="field-error" id="ofr-problem-${where}" data-ofr-problem role="alert">${E(r.problem)}</small></div>`;
+}
+const deliveredSwitch=(r,where)=>`<label class="ofr-switch"><input type="checkbox" role="switch" name="ofr-delivered-${where}" data-ofr="delivered" ${r.delivered?'checked':''}><span class="ofr-switch-track" aria-hidden="true"><i></i></span><span>المسلَّمة فقط</span></label>`;
+// The report's tools: the period row under the bar (desktop) and the period sheet with its button (phones).
+function reportWorkspace(st){
+ const r=st.report||blankOfferReport(),now=Date.now(),today=damascusToday(now),range=reportRange(r,now);
+ const bar=`<div class="rank-bar ofr-bar">${periodChoice(r,'bar')}${customDays(r,'bar',today)}${deliveredSwitch(r,'bar')}</div>`;
+ const panel=`<div class="popover-sheet-head"><b>فترة التقرير</b>${button('تم','popover-close','','text')}</div><div class="ofr-sheet">${periodChoice(r,'sheet')}${customDays(r,'sheet',today)}${deliveredSwitch(r,'sheet')}</div>
+  <div class="popover-foot"><button type="button" class="button primary popover-done" data-action="popover-close">عرض التقرير</button></div>`;
+ const tools=popover('ofr-period',st,`${icon('calendar-blank')}<span class="ofr-pop-label" data-ofr-label>${E(range.label)}</span>${r.delivered?'<b class="attn">المسلَّمة</b>':''}${icon('caret-down')}`,panel,'ofr-period-pop','فترة التقرير');
+ return {tools,bar,body:`<div class="ofr" data-ofr-slot>${reportBody(st,now)}</div>`};
+}
+// A sum keeps its number and «ل.س» on one line wherever the line wraps.
+const RM=v=>`${N(v)}\u00a0ل.س`;
+// The four headline numbers. The administration bore the discount and the free pieces at its own price.
+function reportKpis(t){
+ const cut=num(t.discount),given=num(t.free_value),cost=num(t.free_cost),sales=num(t.sales),free=num(t.free_units),sold=num(t.sold_units),orders=num(t.orders),total=cut+given;
+ const money=v=>`<b class="ofr-kpi-value"><bdi>${N(v)}</bdi> <small>ل.س</small></b>`;
+ const tile=(key,i,label,ic,value,sub,tip,cls='')=>`<div class="ofr-kpi${cls}" data-kpi="${key}" role="group" aria-labelledby="ofr-k-${key}" style="--i:${i}" title="${E(tip)}"><span class="ofr-kpi-label" id="ofr-k-${key}">${icon(ic)}<span>${label}</span></span>${value}<small class="ofr-kpi-sub">${sub}</small></div>`;
+ return `<div class="ofr-kpis">${tile('bore',0,'ما تحمّلته الإدارة','wallet',money(total),`الخصم <bdi>${RM(cut)}</bdi> · القطع المجانية <bdi>${RM(given)}</bdi>`,'الخصم من سعر الإدارة، والقطع المجانية بسعر الإدارة',' lead')}
+  ${tile('free-cost',1,'تكلفة القطع المجانية','gift',money(cost),free?count(free,PIECES):'لا قطع مجانية','تكلفة البضاعة التي أُعطيت مجاناً، بتكلفتها يوم الطلب')}
+  ${tile('sales',2,'مبيعات العروض','package',money(sales),`${count(sold,PIECES)} في ${count(orders,ORDERS_IN)}`,'القطع المباعة في العروض بسعر الزبون، بعد المرتجع')}
+  ${tile('share',3,'النسبة من المبيعات','percent',`<b class="ofr-kpi-value"><bdi dir="ltr">${share(total,sales)}</bdi></b>`,sales>0?'ما تحمّلته الإدارة من مبيعات العروض':'لا مبيعات في الفترة','ما تحمّلته الإدارة مقسوماً على مبيعات العروض')}</div>`;
+}
+// One row per kind, always the four the tab offers, so the breakdown keeps its shape; a kind unused in the period stays
+// as a quiet row. The bar is the kind's share of what the administration bore.
+const shareBar=(part,total)=>`<span class="ofr-share" aria-hidden="true"><i style="transform:scaleX(${(total>0?Math.min(1,part/total):0).toFixed(4)})"></i></span>`;
+function reportKinds(kinds,total){
+ const by=Object.fromEntries(kinds.map(k=>[k.kind,k])),rows=[...OFFER_KINDS.map(([k,l,i])=>[k,l,i,by[k]]),...kinds.filter(k=>!OFFER_KINDS.some(([v])=>v===k.kind)).map(k=>[k.kind,'عرض','tag',k])];
+ return `<section class="ofr-kinds" aria-labelledby="ofr-kinds-h"><h3 id="ofr-kinds-h">حسب نوع العرض</h3><ul class="ofr-kind-list">${rows.map(([k,l,ic,x],i)=>{
+  if(!x)return `<li class="ofr-kind idle" data-kind="${E(k)}"><span class="ofr-kind-icon">${icon(ic)}</span><span class="ofr-kind-main"><b>${E(l)}</b><small>لم يُستخدم في الفترة</small></span><span class="ofr-kind-amount"><b>—</b></span></li>`;
+  const b=bore(x),free=num(x.free_units),facts=[count(num(x.offers),OFFERS),count(num(x.orders),ORDERS),free?`${count(free,PIECES)} مجاناً`:'',num(x.free_cost)?`تكلفتها ${RM(x.free_cost)}`:''].filter(Boolean).join(' · ');
+  return `<li class="ofr-kind" data-kind="${E(k)}" style="--i:${i}"><span class="ofr-kind-icon">${icon(ic)}</span><span class="ofr-kind-main"><b>${E(l)}</b><small>${E(facts)}</small></span>
+   <span class="ofr-kind-amount"><b><bdi>${RM(b)}</bdi></b><small><bdi dir="ltr">${share(b,total)}</bdi><span class="sr-only"> مما تحمّلته الإدارة</span></small></span>${shareBar(b,total)}</li>`;}).join('')}</ul></section>`;
+}
+// The offer's figure as the list draws it («−20%»، «2+1»، «هدية») when the list knows the offer; its kind otherwise.
+function reportCut(x,list){
+ const o=(list||[]).find(y=>y.id===x.id),k=OFFER_KINDS.find(([v])=>v===x.kind);
+ if(o&&o.kind===x.kind)return `<span class="offer-cut">${discountHtml(o)}</span>`;
+ return `<span class="ofr-kind-chip">${icon(k?k[2]:'tag')}<span>${E(k?k[1]:'عرض')}</span></span>`;
+}
+const cell=v=>{const x=num(v);return x?`<bdi>${N(x)}</bdi>`:'<span class="nil">0</span>';};
+const COLS=[['orders','الطلبات'],['sold_units','القطع المباعة'],['free_units','المجانية'],['discount','الخصم'],['free_value','قيمة المجاني'],['free_cost','تكلفة المجاني'],['sales','المبيعات']];
+// Every offer used in the period, the costliest first (the server's order): a table on desktop, cards on narrower
+// screens; the title opens the offer's editor.
+function reportOffers(rows,t,list,total){
+ const title=x=>E(x.title||'عرض بلا عنوان');
+ const table=`<div class="table-scroll ofr-table-wrap"><table class="catalogue-table ofr-table"><caption class="sr-only">العروض المستخدمة في الفترة، الأعلى كلفة أولاً؛ المبالغ بالليرة السورية</caption>
+  <thead><tr><th scope="col">العرض</th>${COLS.map(([,l])=>`<th scope="col" class="num">${l}</th>`).join('')}</tr></thead>
+  <tbody>${rows.map((x,i)=>`<tr class="ofr-row" data-report-offer="${E(x.id)}" style="--i:${Math.min(i,8)}"><td class="ofr-title-cell"><button type="button" class="record-link" data-action="offer-open" data-value="${E(x.id)}"><b>${title(x)}</b></button><span class="ofr-tags">${reportCut(x,list)}${pill(OFFER_STATUS,x.status)}</span>${shareBar(bore(x),total)}</td>${COLS.map(([k])=>`<td class="num">${cell(x[k])}</td>`).join('')}</tr>`).join('')}</tbody>
+  <tfoot><tr><td>المجموع</td>${COLS.map(([k])=>`<td class="num"${k==='orders'?' title="الطلب الواحد قد يحمل أكثر من عرض، فيُعدّ مرة واحدة"':''}>${cell(t[k])}</td>`).join('')}</tr></tfoot></table></div>`;
+ const card=(x,i)=>{const split=[num(x.discount)?`الخصم ${RM(x.discount)}`:'',num(x.free_value)?`قيمة المجاني ${RM(x.free_value)}`:'',num(x.free_cost)?`تكلفته ${RM(x.free_cost)}`:''].filter(Boolean).join(' · ');
+  return `<article class="ofr-card" data-report-offer="${E(x.id)}" style="--i:${Math.min(i,6)}"><div class="ofr-card-top">${reportCut(x,list)}${pill(OFFER_STATUS,x.status)}</div>
+   <h4 class="ofr-card-title"><button type="button" class="offer-card-link" data-action="offer-open" data-value="${E(x.id)}">${title(x)}</button></h4>
+   <p class="ofr-card-bore"><span>ما تحمّلته الإدارة</span><b><bdi>${RM(bore(x))}</bdi></b><small><bdi dir="ltr">${share(bore(x),total)}</bdi></small></p>${shareBar(bore(x),total)}
+   <dl class="ofr-facts">${[['orders','الطلبات'],['sold_units','المباعة'],['free_units','المجانية'],['sales','المبيعات']].map(([k,l])=>`<div><dt>${l}</dt><dd>${cell(x[k])}</dd></div>`).join('')}</dl>
+   ${split?`<p class="ofr-card-split">${E(split)}</p>`:''}</article>`;};
+ return `<section class="ofr-offers" aria-labelledby="ofr-offers-h"><h3 id="ofr-offers-h">حسب العرض <b class="count-label">${N(rows.length)}</b></h3>${table}<div class="ofr-cards">${rows.map(card).join('')}</div>
+  <p class="table-caption ofr-caption">المبالغ بالليرة السورية وبسعر الإدارة، والمبيعات بسعر الزبون</p></section>`;
+}
+// The report's own area: every state (first load, failure, nothing in the period, the numbers, a newer period loading
+// over them, a refresh that failed over them), redrawn on its own while the period controls stay in place.
+export function reportBody(st,now=Date.now()){
+ const r=st.report||blankOfferReport(),x=r.data,shown=r.shown,wanted=reportRange(r,now);
+ if(!x&&r.error)return `<div class="offer-problem ofr-problem" role="alert"><span class="round-icon amber">${icon('warning-circle')}</span><div><b>تعذّر تحميل تقرير التكلفة</b><p>${E(r.error)}</p></div>${button('إعادة المحاولة','offer-report-reload','','secondary','arrows-clockwise')}</div>`;
+ if(!x&&wanted.problem)return `<div class="offer-empty compact ofr-wait"><span class="empty-icon">${icon('calendar-blank')}</span><h3>اختر أيام الفترة</h3><p>${E(wanted.problem)}.</p></div>`;
+ if(!x)return `<div class="ofr-skeleton" role="status" aria-busy="true"><span class="sr-only">جارٍ تحميل تقرير التكلفة…</span><div class="ofr-sk-kpis">${'<div><i></i><i></i><i></i></div>'.repeat(4)}</div><div class="ofr-sk-rows">${'<div><i></i><i></i></div>'.repeat(4)}</div><div class="ofr-sk-rows">${'<div><i></i><i></i></div>'.repeat(3)}</div></div>`;
+ const t=x.totals||{},offers=x.offers||[],total=bore(t),since=r.enterAt?performance.now()-r.enterAt:Infinity,enter=since<ENTER_MS;
+ // The reload stays in place while a period loads (the keyboard stays on it); the status beside it says what is read.
+ const busy=`<span class="ofr-busy" role="status">${r.loading?`${icon('arrows-clockwise')}<span>جارٍ تحميل ${E(wanted.label)}…</span>`:''}</span>${button('تحديث','offer-report-reload','','text','arrows-clockwise')}`;
+ const head=`<div class="ofr-head"><h2 class="sr-only">تكلفة العروض</h2><p class="ofr-range">${icon('calendar-blank')}<span>${shown.label!==shown.range?`<b>${E(shown.label)}</b> · `:''}${E(shown.range)}</span>${shown.delivered?'<span class="ofr-chip">المسلَّمة فقط</span>':''}</p>${busy}</div>`;
+ // A failed read over numbers already on screen: one note, the numbers stay, and it says which period they belong to.
+ const failed=r.error&&!r.loading?`<div class="ofr-alert" role="alert">${icon('warning-circle')}<p><b>${shown.key===JSON.stringify(wanted.params)?'تعذّر تحديث التقرير':`تعذّر تحميل «${E(wanted.label)}»`}</b> <span>${E(r.error)}</span> <span>المعروض: ${E(shown.label)}${shown.label!==shown.range?' ('+E(shown.range)+')':''}.</span></p>${button('إعادة المحاولة','offer-report-reload','','text','arrows-clockwise')}</div>`:'';
+ const cls=`ofr-body${r.loading?' is-stale':''}${enter?' entering':''}`,style=enter?` style="--since:-${Math.round(since)}ms"`:'';
+ if(!offers.length){
+  const hint=shown.delivered?'لا طلب مسلَّماً حمل عرضاً في هذه الفترة. أوقف «المسلَّمة فقط» أو اختر فترة أخرى.':r.period==='all'?'لم يُستخدم أي عرض في طلب بعد؛ يظهر هنا ما يعطيه كل عرض من خصم وقطع مجانية.':'اختر فترة أخرى لترى ما أعطته العروض من خصم وقطع مجانية.';
+  return `${head}${failed}<div class="${cls}" aria-busy="${r.loading}"${style}><div class="offer-empty ofr-empty"><span class="offer-empty-art" aria-hidden="true">${icon('ticket')}<b>%</b></span><h3>لا عروض استُخدمت في هذه الفترة</h3><p>${E(hint)}</p>${r.period!=='all'?button('عرض كل الفترة','offer-report-period','all','secondary','calendar-blank'):''}</div></div>`;
+ }
+ return `${head}${failed}<div class="${cls}" aria-busy="${r.loading}"${style}><div class="ofr-top">${reportKpis(t)}${reportKinds(x.kinds||[],total)}</div>${reportOffers(offers,t,st.offers?.list,total)}
+  <p class="ofr-note">${icon('info')}<span>المبالغ صافية بعد المرتجع، ولا تدخل الطلبات الملغاة ولا المرتجعة، والقيم بسعر الإدارة؛ وتُقرأ الفترة بتاريخ الطلب.</span></p></div>`;
 }
 
 // ---- The offer editor: a side sheet on desktop, full screen on phones, with the server's live preview beside it ----
