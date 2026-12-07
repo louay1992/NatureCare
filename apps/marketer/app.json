@@ -14,7 +14,8 @@
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.RECORD_AUDIO",
-        "android.permission.READ_EXTERNAL_STORAGE"
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/marketer-adaptive-foreground.png",
@@ -35,7 +36,7 @@
         "expo-media-library",
         {
           "photosPermission": false,
-          "savePhotosPermission": "يحفظ التطبيق صور المنتجات وفيديوهاتها التي تختارين تحميلها في صورك، لتشاركيها مع زبائنك.",
+          "savePhotosPermission": "يحفظ التطبيق في صورك بطاقة البيع وصور المنتجات وفيديوهاتها التي تختارين تحميلها، لتشاركيها مع زبائنك.",
           "granularPermissions": []
         }
       ],
