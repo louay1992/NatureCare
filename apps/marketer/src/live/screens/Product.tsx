@@ -13,6 +13,7 @@ import { Photo, Stepper, coverOf } from "../parts";
 import { IconButton, Sheet, rtlRow, windowFrame } from "../storefront/controls";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 import { nextScroll, revealScrollBy } from "../storefront/keyboardRoom";
+import { restingOffset } from "../storefront/viewMemory";
 import { useKeyboardRoom } from "../storefront/useKeyboardRoom";
 import { RankingTags } from "../storefront/cards";
 import { rankingTags } from "../storefront/catalogue";
@@ -352,7 +353,9 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         scrollEventThrottle={100} onScroll={(event) => {
           offset.current = event.nativeEvent.contentOffset.y;
           if (!restored.current) return;
-          lastView.current = { ...lastView.current, offset: event.nativeEvent.contentOffset.y };
+          // Shell keeps this in a ref (viewMemory.ts), so reporting each throttled event redraws nothing; the offset
+          // kept is never above the top, so a bounce she leaves on is not restored as a page pulled down.
+          lastView.current = { ...lastView.current, offset: restingOffset(event.nativeEvent.contentOffset.y) };
           rememberView?.(lastView.current);
         }} onContentSizeChange={(_, height) => {
           if (!restored.current && height >= lastView.current.offset) {

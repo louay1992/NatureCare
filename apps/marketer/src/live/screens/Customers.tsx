@@ -10,12 +10,13 @@ import { type Order } from "../model";
 import { latestOrder } from "../storefront/activity";
 import { deliveredCustomers, matchesCustomer } from "../storefront/orderHistory";
 import { rtlRow } from "../storefront/controls";
+import { restingOffset } from "../storefront/viewMemory";
 import { ContactButtons } from "../storefront/ContactButtons";
 import { OrderCard } from "./Orders";
 
 /** Where she was in the customers list, kept by the parent while she opens a customer and comes back. The parent keeps
  *  it in a ref, not in state: the list reports its offset as she scrolls, and a state update each time re-rendered the
- *  whole shell (every tab, the top layer) about ten times a second. Read only when the list mounts. */
+ *  whole shell (every tab, the top layer) about ten times a second. Read only when the list mounts (viewMemory.ts). */
 export type CustomerListState = { query: string; offset: number };
 
 export function CustomersScreen({ orders, details, openCustomer, openOrder, repeat, hideAmounts, listState, onListStateChange }: {
@@ -33,6 +34,9 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
   // The search is this screen's own state, started from the one she left (the parent's copy does not redraw anything).
   const [query, setLocalQuery] = useState(listState?.query ?? "");
   const listRef = useRef<FlashListRef<ReturnType<typeof deliveredCustomers>[number]> | null>(null);
+  // The place to come back to, taken once at mount and used once: the parent's copy follows her scrolling (a ref it
+  // passes again whenever the shell redraws for something else), so a later onLoad must never jump back to it.
+  const returnTo = useRef(listState?.offset ?? 0);
   function setQuery(value: string) {
     setLocalQuery(value);
     onListStateChange?.({ query: value, offset: 0 });
@@ -72,8 +76,12 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
         <Field label="بحث عن زبون" value={query} onChangeText={setQuery} placeholder="الاسم أو رقم الموبايل" />
       </View>
       <FlashList ref={listRef} data={matching}
-        onLoad={() => { if (listState?.offset) listRef.current?.scrollToOffset({ offset: listState.offset, animated: false }); }}
-        onScroll={(event) => onListStateChange?.({ query, offset: event.nativeEvent.contentOffset.y })} scrollEventThrottle={100} keyExtractor={(item) => item.phone}
+        onLoad={() => {
+          const offset = returnTo.current;
+          returnTo.current = 0;
+          if (offset > 0) listRef.current?.scrollToOffset({ offset, animated: false });
+        }}
+        onScroll={(event) => onListStateChange?.({ query, offset: restingOffset(event.nativeEvent.contentOffset.y) })} scrollEventThrottle={100} keyExtractor={(item) => item.phone}
         contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
         ListEmptyComponent={<Empty title={customers.length ? "لا يوجد زبائن مطابقون" : "لا يوجد زبائن بعد"} body="تظهر هنا قائمة الزبائن الذين استلموا طلباً منكِ." />}
         renderItem={({ item }) => (
