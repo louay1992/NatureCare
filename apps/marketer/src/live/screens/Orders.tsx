@@ -544,7 +544,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
             </View> : <OfferLineRow offer={i.offer} unit={i.unit_price} hidden={hideAmounts} />}
             {!readLineOffer(i.offer) && !free && <Row label="سعر القطعة للزبون" value={hide(i.unit_price)} tone="soft" />}
             {!gift && <Row label="ربح القطعة المسجّل" value={hide(i.profit)} tone="soft" />}
-            {free?.role === "paid" && <Txt kind="caption" tone="soft">قطع عرض {free.title}: بسعر العرض بلا ربح لكِ.</Txt>}
+            {free?.role === "paid" && <Txt kind="caption" tone="soft">قطع عرض {free.title} المدفوعة: بيع عادي بربحك ونقاطها.</Txt>}
             {Number(i.returned_qty ?? 0) > 0 && <Row label="عاد منه" value={`${i.returned_qty} من ${i.qty} · ${hide(i.unit_price * Number(i.returned_qty))}`} tone="danger" />}
             {o.status === "delivered" && i.points_per_unit != null && <Row label="نقاط هذا البند" value={String(i.points_per_unit * (i.qty - Number(i.returned_qty ?? 0)))} tone="success" />}
           </View>

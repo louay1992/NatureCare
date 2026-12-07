@@ -34,7 +34,7 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
     live in `apps/captain/src/domain/packs.ts`, tested in `apps/captain/tests/packs.test.ts`.
 - Free-piece offers (phase 5, server `20261207050000`, `docs/offers-free-pieces.ar.md`): «1+1», «2+1» and «هدية».
   - `FreeOfferTag`: the solid gold «1+1» / «2+1» / «هدية» tag on a card and a page; `FreeOfferPanel`: the page's box
-    (terms, how long, free pieces left, per-order limit, and the app's own notes such as «لا ربح لكِ على قطع 1+1»).
+    (terms, how long, free pieces left, per-order limit, and the app's own notes such as «القطع المجانية بلا ربح ولا نقاط»).
   - `FreeLineTag`: a line's role (paid «1+1 · العنوان», trigger «يجلب هدية · العنوان», free «مجاناً»); `FreeBadge`.
   - `FreeLine`: the free pieces as their own line with «أُضيفت قطعة مجانية بعرض 1+1». Arriving, it rises and fades in
     (280ms), its gift disc pops (ease.pop, 320ms) and a gold wash lights it once; more pieces pop the disc again. Only
@@ -45,6 +45,11 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
     in `apps/marketer/tests/free-offers.test.ts` and `apps/captain/tests/free-offers.test.ts`.
   - `FreeLine` takes the gift's picture (`image`) for a basket gift; `freeEditMin` holds a paid line at its condition
     in «تعديل المنتجات».
+  - `GiftPrompt` (owner, 7 December 2026): the gift window, once the product that brings a gift reaches the cart:
+    «منتج «…» الذي أضفتِه للسلة مؤهل للحصول على منتج «…» بشكل مجاني» with «إضافة للسلة» and «تجاهل العرض»
+    (`giftPromptCopy`, her words or his). The Celebration window with `GiftBoxArt`: the lid pops up and tips its start
+    edge (380ms, ease.pop), the gift's picture rises out of the box (420ms), three sparkles twinkle once and the ring
+    breathes; reduced motion shows the box open. Closing keeps the gift; only «تجاهل العرض» leaves it out.
 - Basket-value gifts (phase 6, server `20261207060000`, `docs/offers-basket.ar.md`): a gift once the counted products
   reach a tier at the console prices; offer products are not counted.
   - `BasketBar`: the bar toward the next tier from the server's `basket` («بقي 46,000 ل.س لتحصلي على هدية: تونر ماء

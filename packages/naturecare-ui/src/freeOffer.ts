@@ -1,7 +1,8 @@
 // Free-piece offers (docs/offers-free-pieces.ar.md, phase 5; server 20261207050000): «1+1», «2+1» (bundle: the same
 // product free) and «هدية» (gift: another product free). The server adds the free pieces to every quote and order as
 // their own lines at price zero (role «free», with the product that brought them in `for_product`), stamps the paid
-// pieces of a bundle «paid» (console price, no profit, no share) and the product that brings a gift «trigger». Both apps
+// pieces of a bundle «paid» (a normal sale: no discount, the usual price, profit, shares and points; owner, 7 December
+// 2026) and the product that brings a gift «trigger». Both apps
 // only read what it sends and say it the same way: the tag, the terms, the free pieces a quantity brings, the hint
 // below the condition, the message when they arrive, and the limits. Pure rules, tested in
 // apps/marketer/tests/free-offers.test.ts and apps/captain/tests/free-offers.test.ts.
@@ -9,12 +10,12 @@
 export type FreeOfferKind = "bundle" | "gift";
 
 /** The catalogue's free-piece offer (commerce_catalog's `free_offer`). `max_per_order` is the most free pieces one order
- *  takes, `remaining` the free pieces left of the whole offer (null: no limit). `unit_price`: a bundle's paid piece at
- *  the console price, with no profit; null on a gift (the product keeps its own price and her profit). */
+ *  takes, `remaining` the free pieces left of the whole offer (null: no limit). The paid pieces of a bundle and the
+ *  product that brings a gift keep the product's own price (20261207120000). */
 export type FreeOffer = {
   id: string; kind: FreeOfferKind; title: string; description: string; buy_qty: number; get_qty: number;
   gift_product_id: string | null; gift_name: string; starts_at?: string; ends_at: string | null;
-  max_per_order: number | null; remaining: number | null; unit_price: number | null;
+  max_per_order: number | null; remaining: number | null;
 };
 
 /** «basket» (phase 6, 20261207060000): a line counted toward a basket gift tier; the gift itself is «free» of kind
@@ -52,13 +53,12 @@ export function readFreeOffer(raw: unknown): FreeOffer | undefined {
   if (!kind || !buy || !get || !text(o.id) || !text(o.title)) return undefined;
   const gift = text(o.gift_name);
   if (kind === "gift" && !gift) return undefined;
-  const remaining = num(o.remaining), price = num(o.unit_price);
+  const remaining = num(o.remaining);
   return {
     id: text(o.id), kind, title: text(o.title), description: text(o.description), buy_qty: buy, get_qty: get,
     gift_product_id: text(o.gift_product_id) || null, gift_name: gift, ...(instant(o.starts_at) ? { starts_at: instant(o.starts_at)! } : {}),
     ends_at: instant(o.ends_at), max_per_order: count(o.max_per_order),
     remaining: Number.isSafeInteger(remaining) && remaining >= 0 ? remaining : null,
-    unit_price: kind === "bundle" && Number.isFinite(price) && price >= 0 ? price : null,
   };
 }
 
@@ -192,6 +192,29 @@ export function freeAddedMessage(offer: Terms, pieces: number) {
   if (!(pieces > 0)) return "";
   if (offer.kind === "bundle") return `أُضيفت ${freeNom(pieces)} بعرض ${freeOfferLabel(offer)}`;
   return `أُضيفت ${piecesNom(pieces)} من «${offer.gift_name}» هدية`;
+}
+
+/** The gift window's words (owner, 7 December 2026): as soon as the product that brings a gift reaches the cart, «منتج
+ *  «زيت الأرغان» الذي أضفتِه للسلة مؤهل للحصول على منتج «ماء الورد» بشكل مجاني», with «إضافة للسلة» and «تجاهل العرض»;
+ *  then the confirmation of either choice. `pieces`: the free pieces the line brings now. */
+export function giftPromptCopy(offer: Pick<FreeOffer, "title" | "gift_name">, paidName: string, pieces: number, voice: FreeVoice = "her") {
+  const one = pieces <= 1;
+  const gift = `«${offer.gift_name}»`;
+  return {
+    eyebrow: "هدية مجانية",
+    title: one ? `${gift} مجاناً` : `${piecesNom(pieces)} من ${gift} مجاناً`,
+    body: `منتج «${paidName}» الذي ${voice === "her" ? "أضفتِه" : "أضفتَه"} للسلة مؤهل للحصول على ${one ? `منتج ${gift}` : `${piecesAcc(pieces)} من ${gift}`} بشكل مجاني.`,
+    note: "الهدية بلا ربح ولا نقاط.",
+    add: "إضافة للسلة",
+    ignore: "تجاهل العرض",
+    addHint: "تُضاف الهدية إلى الطلب بلا مقابل",
+    ignoreHint: "يبقى المنتج في السلة بسعره العادي، بلا هدية",
+    /** Closing the window keeps the gift (the offer applies by itself): only «تجاهل العرض» leaves it out. */
+    close: "إغلاق مع إبقاء الهدية",
+    added: `أُضيفت ${one ? gift : `${piecesNom(pieces)} من ${gift}`} هدية إلى السلة`,
+    ignored: `${voice === "her" ? "تجاهلتِ" : "تجاهلتَ"} عرض الهدية`,
+    ignoredBody: `يبقى «${paidName}» في السلة بسعره العادي، بلا هدية.`,
+  };
 }
 
 /** Why the free pieces stop growing: «حد العرض 4 قطع مجانية في الطلب الواحد» or «بقي من العرض قطعتان مجانيتان فقط». */

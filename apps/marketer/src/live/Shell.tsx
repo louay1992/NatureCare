@@ -9,6 +9,7 @@ import { ArrowLeft, ChevronRight, Gift, Heart, LayoutGrid, Menu, ReceiptText, Se
 import Animated, { FadeIn, FadeInUp, FadeOut, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn, useReducedMotion } from "react-native-reanimated";
 import Constants from "expo-constants";
 import { CartFlightLayer, pulseCart } from "./storefront/CartFly";
+import { GiftAskLayer, giftAsks } from "./storefront/GiftAsk";
 import { useStableCallback } from "./stable";
 import { TabPane } from "./TabPane";
 import { cartFlight, useCartBeat } from "./storefront/cartFlight";
@@ -761,9 +762,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     }
     // The animated bag waits for the landing before it receives the product.
     if (later) bagHints.emit({ type: "flight", at: Date.now() });
+    const before = sales.cart.find((item) => item.product_id === line.product_id);
     sales.upsert(line);
     if (!later) animateCart(origin);
     setEmptyCartHint(false);
+    // A gift offer's product just reached its gift: the window asks once it has landed (GiftAsk.tsx).
+    giftAsks.check(before, line, later ? "later" : origin ? "flight" : "tap");
   };
   /** After an add from the entry: the card's picture flies on an arc into the cart, which pulses once on landing. A card
    *  that is no longer on screen (or a picture not laid out) gives the pulse alone; reduced motion skips the flight. */
@@ -1012,7 +1016,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               {!!repeatNotes.length && <View style={styles.toast}><Banner tone="warning" message={repeatNotes.join(" ")}
                 action={{ title: "حسناً", onPress: () => setRepeatNotes([]) }} /></View>}
               <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} profits={profits}
-                browse={() => browse(category)} checkout={openCheckout} />
+                browse={() => browse(category)} checkout={openCheckout} onLine={(before, after) => giftAsks.check(before, after, "tap")} />
             </>}
             {top.k === "checkout" && <CheckoutScreen cartShape={prefs.storefront.cartIcon} queued={outbox.entries.find((entry) => entry.id === queuedId)} keepOffline={keepOffline}
               outboxActions={outboxActions} newOrder={() => { setQueuedId(undefined); browse(""); }} sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
@@ -1059,6 +1063,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           markAll={async (until) => { await readNotice(null, until); await refreshActivity(); }} />
       </NotificationCenter>}
       <CartFlightLayer />
+      <GiftAskLayer catalog={catalog} cart={sales.cart} upsert={sales.upsert} />
       {plusFlight && <PortalFlight key={plusFlight.id} ref={plusFlightRef} plan={plusFlight} onCovered={plusCovered} onLanded={plusLanded} />}
       {quick && (
         <QuickProduct key={quick.id} product={cardOf(catalog, quick.id) ?? quick}
@@ -1071,6 +1076,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             const landed = homeAdd.current;
             homeAdd.current = null;
             if (landed) landFromCard(landed);
+            giftAsks.release();
           }}
           openCart={() => { setQuick(null); push({ k: "cart" }); }}
           save={(line, origin) => {

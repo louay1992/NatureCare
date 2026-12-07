@@ -57,13 +57,12 @@ export function FreeOfferBlock({ free, arrive = false, toggle, testID }: {
   );
 }
 
-/** The product page's notes under the terms: her profit on the offer's pieces, the discount below the condition, the points. */
-export function freeNotes(offer: FreeOffer, hideAmounts: boolean, discount: boolean) {
+/** The product page's notes under the terms: the paid pieces are a normal sale (owner, 7 December 2026), only the free
+ *  piece earns nothing, and the discount below the condition. */
+export function freeNotes(offer: FreeOffer, discount: boolean) {
   const notes = offer.kind === "bundle"
-    ? [hideAmounts || offer.unit_price == null ? "عند بلوغ الشرط تُباع القطعة المدفوعة بسعر العرض بلا ربح لكِ."
-      : `عند بلوغ الشرط تُباع القطعة المدفوعة بسعر العرض ${formatMoney(offer.unit_price)} بلا ربح لكِ.`,
-      "لا ربح على القطع المجانية، ولا نقاط على منتجات العروض."]
-    : ["ربحك على هذا المنتج كالمعتاد، والهدية مجانية بلا ربح.", "لا نقاط على منتجات العروض."];
+    ? ["القطع المدفوعة تُباع بسعرها العادي مع ربحك ونقاطها.", "القطع المجانية بلا ربح ولا نقاط."]
+    : ["ربحك ونقاطك على هذا المنتج كالمعتاد.", "الهدية مجانية بلا ربح ولا نقاط."];
   if (discount && offer.kind === "bundle") notes.push("تحت شرط العرض يبقى الخصم على سعر القطعة.");
   return notes;
 }

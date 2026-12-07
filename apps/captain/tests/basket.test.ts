@@ -15,7 +15,7 @@ const money = (n: number) => `${n.toLocaleString("en-US")} ل.س`;
 const product = (id: string, price: number, patch: Partial<CatalogProduct> = {}): CatalogProduct =>
   ({ id, name: `منتج ${id}`, admin_price: price, profit_cap: 0, available: 20, max_order_qty: null, offer: null, free_offer: null, ...patch });
 const discount = { id: "d", kind: "discount", title: "خصم", description: "", discount_type: "percent", discount_value: 20, ends_at: null, max_per_order: null, remaining: null };
-const bundle = { id: "b", kind: "bundle", title: "1+1", description: "", buy_qty: 1, get_qty: 1, gift_product_id: null, gift_name: "", ends_at: null, max_per_order: null, remaining: null, unit_price: 90000 };
+const bundle = { id: "b", kind: "bundle", title: "1+1", description: "", buy_qty: 1, get_qty: 1, gift_product_id: null, gift_name: "", ends_at: null, max_per_order: null, remaining: null };
 const tiers = readBasketTiers([
   { id: "t300", kind: "basket", title: "هدية 300", description: "", min_total: 300000, get_qty: 1, gift_product_id: "oil", gift_name: "زيت الأرغان", gift_image: null, ends_at: null, remaining: null },
   { id: "t500", kind: "basket", title: "هدية 500", description: "", min_total: 500000, get_qty: 2, gift_product_id: "oil", gift_name: "زيت الأرغان", gift_image: null, ends_at: null, remaining: 9 },

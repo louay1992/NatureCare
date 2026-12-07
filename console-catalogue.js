@@ -597,7 +597,7 @@ const QUICK_PERCENT=[10,15,20,25,30],SPANS=[['7','أسبوع'],['14','أسبوع
 const fieldErr=(id)=>`<small class="field-error" id="of-${id}-error" role="alert"></small>`;
 // The rules a free kind follows, under its fields.
 const freeRules=kind=>kind==='basket'?'هدية واحدة لكل طلب من أعلى درجة يبلغها، سطر بسعر صفر من المخزون نفسه، بلا ربح ولا حصص ولا نقاط. لا تُجمع مع أي عرض آخر، وتُسترجع مع المنتجات المحسوبة كاملة.'
- :'القطع المجانية من المخزون نفسه وتُضاف تلقائياً. لا ربح للمسوّقة ولا حصص على قطع 1+1 والقطع المجانية، والعروض المجانية لا تُجمع على المنتج الواحد.';
+ :'القطع المجانية من المخزون نفسه وتُضاف تلقائياً، بلا ربح ولا حصص ولا نقاط. القطع المدفوعة بيع عادي بربح المسوّقة وحصص المشرفة والمديرات ونقاطها، والعروض المجانية لا تُجمع على المنتج الواحد.';
 export function offerForm(o,c,d,canSave,now=Date.now()){
  const x=o||{title:'',description:'',kind:'discount',scope:'products',product_ids:[],category_id:'',collection_id:'',discount_type:'percent',discount_value:'',buy_qty:null,get_qty:null,gift_product_id:'',min_total:null,starts_at:now,ends_at:null,active:false,max_per_order:null,total_limit:null,position:0};
  // A kind this editor does not write yet opens to read; its menu still switches it on, off or ends it.
@@ -900,7 +900,7 @@ function freePreviewView(p,v){
   ${n?`<dl class="offer-preview-sum"><div><dt>المنتجات</dt><dd>${N(n)}</dd></div><div><dt>أقل هامش للمجموعة</dt><dd>${low?M(low.margin):'—'}</dd></div><div class="${below?'bad':''}"><dt>تحت التكلفة</dt><dd>${N(below)}</dd></div></dl>
   <ul class="offer-preview-list${p.loading?' is-loading':''}" data-tick="${p.tick||0}">${rows.slice(0,PREVIEW_LIMIT).map(row).join('')}</ul>${n>PREVIEW_LIMIT?`<p class="muted">و${count(n-PREVIEW_LIMIT,PRODUCTS)} غيرها في النطاق نفسه.</p>`:''}`
    :`<p class="offer-preview-problem">${icon('warning-circle')}<b>لا منتج متاح للبيع في هذا النطاق الآن.</b></p>`}
-  <p class="offer-preview-note">${icon('shield-check')} المجموعة: القطع المدفوعة بسعر اللوحة${v.kind==='bundle'?' بلا ربح للمسوّقة ولا حصص':''}، والقطع المجانية بلا ربح ولا حصص. لا نقاط ولا أهداف على منتجات العرض.</p>`;
+  <p class="offer-preview-note">${icon('shield-check')} المجموعة: القطع المدفوعة بيع عادي بسعر اللوحة، تُضاف إليه أرباح المسوّقة والمشرفة وتُحسب عليه حصص المديرات والنقاط والأهداف، والقطع المجانية بلا ربح ولا حصص ولا نقاط.</p>`;
  const impact=n?`<span><b>${count(n,PRODUCTS)}</b>${low?` · أقل هامش ${M(low.margin)}`:''}</span>${below?`<span class="bad">${icon('warning-circle')} ${count(below,PRODUCTS)} تحت التكلفة</span>`:''}`:'<span class="bad">لا منتج متاح في النطاق</span>';
  return {html,impact};
 }

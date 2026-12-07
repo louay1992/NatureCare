@@ -840,7 +840,7 @@ function PersonalPrice({ product }: { product: PersonalProduct }) {
 function PersonalQuoteLine({ line }: { line: PersonalQuote["items"][number] }) {
   const color = usePalette();
   const offer = readLineOffer(line.offer);
-  // The paid pieces of a bundle (console price) or the product that brings a gift (phase 5).
+  // The paid pieces of a bundle (at her buying price, owner 7 December 2026) or the product that brings a gift (phase 5).
   const free = offer ? undefined : readFreeLineOffer(line.offer);
   const regular = (offer ?? free)?.regular_unit_price;
   return (

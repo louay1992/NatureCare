@@ -120,8 +120,11 @@ export type { DiscountType, OfferDiscount, PublicOffer, LineOffer, Countdown, En
 // trigger), the free pieces as their own line with the message that they arrived, the hint below the condition, and the
 // pure rules both apps count and word them with.
 export { FreeOfferTag, FreeLineTag, FreeBadge, FreeOfferPanel, FreeLine, FreeHint, freeLineTiming } from "./FreeOffer";
+// The gift window (owner, 7 December 2026): «… مؤهل للحصول على منتج … بشكل مجاني» with «إضافة للسلة» and «تجاهل العرض».
+export { GiftPrompt, GiftBoxArt, giftPromptTiming } from "./GiftPrompt";
+export type { GiftPromptCopy } from "./GiftPrompt";
 export { readFreeOffer, liveFreeOffer, readFreeLineOffer, isFreeLine, soldLines, freeOfferLabel, freeTerms, freeOfferSpoken, freePieces, freeCap, freeNext,
-  freeHint, freeAddedMessage, freeLimitNote, freeRemainingHint, freePerOrderLabel, freeRoleTag, freeLineNote, freeLinesOf, freeEditMin } from "./freeOffer";
+  freeHint, freeAddedMessage, freeLimitNote, freeRemainingHint, freePerOrderLabel, freeRoleTag, freeLineNote, freeLinesOf, freeEditMin, giftPromptCopy } from "./freeOffer";
 export type { FreeOffer, FreeOfferKind, FreeLineOffer, FreeRole, FreeVoice, FreeRoleTag } from "./freeOffer";
 // Basket-value gifts (phase 6): the bar toward the next tier, its celebration, and the tiers before any quote.
 export { BasketBar, BasketTiers, basketTiming } from "./Basket";

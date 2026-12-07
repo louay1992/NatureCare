@@ -52,11 +52,11 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
 
   // ───── Phase 5: the offers, the catalogue, an order sold with them ─────
   const bundle = { id: "f-rose", kind: "bundle", title: "2+1 تونر ماء الورد", description: "مع كل قطعتين، قطعة ثالثة مجانية.", buy_qty: 2, get_qty: 1,
-    gift_product_id: null, gift_name: "", starts_at: ago(1), ends_at: later(2 * DAY), max_per_order: 2, remaining: null, unit_price: 21000 };
+    gift_product_id: null, gift_name: "", starts_at: ago(1), ends_at: later(2 * DAY), max_per_order: 2, remaining: null };
   const oneOne = { id: "f-cream", kind: "bundle", title: "1+1 كريم الترطيب", description: "", buy_qty: 1, get_qty: 1, gift_product_id: null, gift_name: "",
-    starts_at: ago(1), ends_at: null, max_per_order: 3, remaining: 4, unit_price: 47000 };
+    starts_at: ago(1), ends_at: null, max_per_order: 3, remaining: 4 };
   const gift = { id: "f-paste", kind: "gift", title: "هدية مع المعجون", description: "", buy_qty: 2, get_qty: 1, gift_product_id: "p6", gift_name: "فرشاة أسنان خشبية",
-    starts_at: ago(1), ends_at: later(6 * HOUR), max_per_order: null, remaining: null, unit_price: null };
+    starts_at: ago(1), ends_at: later(6 * HOUR), max_per_order: null, remaining: null };
   // ───── Phase 6: two basket tiers ─────
   const tiers = [
     { id: "t100", kind: "basket", title: "هدية 100 ألف", description: "", min_total: 100000, get_qty: 1, gift_product_id: "p7", gift_name: "زيت الأرغان 30 مل",
@@ -82,9 +82,9 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
   const order5 = {
     id: "00000000-0000-0000-0000-000000000501", order_no: 5021, captain_id: "captain1", customer_name: "ميرا الحسن", customer_phone: "0944555666", governorate: "دمشق",
     customer_address: "دمشق، المزة فيلات غربية، قرب الجامع", area_id: "a1", province_id: "pr1", status: "assigned", fulfillment_type: "delivery", order_source: "marketer_app",
-    fulfillment_warehouse_id: "w1", created_at: ago(0.05), status_at: now(), items_total: 111000, delivery_fee: 5000, total: 116000,
+    fulfillment_warehouse_id: "w1", created_at: ago(0.05), status_at: now(), items_total: 117000, delivery_fee: 5000, total: 122000,
     order_items: [
-      line("i1", "p1", "تونر ماء الورد", 2, 21000, terms5(bundle, "paid", { regular_unit_price: 24000 })),
+      line("i1", "p1", "تونر ماء الورد", 2, 24000, terms5(bundle, "paid", { regular_unit_price: 24000 })),
       line("i2", "p3", "معجون أسنان بالأعشاب", 2, 19000, terms5(gift, "trigger", { regular_unit_price: 19000 })),
       { ...line("i3", "p4", "شامبو الأعشاب للشعر الجاف", 1, 31000, null), list_price: 30000 },
       line("i4", "p1", "تونر ماء الورد", 1, 0, terms5(bundle, "free", { regular_unit_price: 0, for_product: "p1" })),
@@ -256,8 +256,8 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
       await page.getByTestId("tab-sale").click();
       await page.getByTestId("sale-product-p1").waitFor();
       if (phase === 5) {
-        // The gallery's free tags, then the cart: the predicted free pieces, the hint below the condition, the bundle at
-        // the console price with no profit.
+        // The gallery's free tags, then the cart: the predicted free pieces, the hint below the condition, the bundle's
+        // paid pieces at the regular console price with his profit.
         await page.getByTestId("sale-free-p1").waitFor();
         await shot("05-sale-gallery", 900); await fits("sale gallery");
         for (const id of ["p1", "p2", "p3"]) { await page.getByTestId("sale-product-" + id).click(); await page.waitForTimeout(v.reduced ? 150 : 700); }

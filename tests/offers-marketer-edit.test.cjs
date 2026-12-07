@@ -68,7 +68,7 @@ test('the captain catalogue and the personal order context show the free offer a
    const f=doc.products.find(x=>x.id===p)?.free_offer;
    return f?[f.id,f.kind,Number(f.buy_qty),Number(f.get_qty),f.gift_product_id,f.unit_price==null?null:Number(f.unit_price)]:null;
   });
-  const want=[[b.id,'bundle',1,1,ROSE,100],[g.id,'gift',2,1,ROSE,null]];
+  const want=[[b.id,'bundle',1,1,ROSE,null],[g.id,'gift',2,1,ROSE,null]];
   assert.deepEqual(offers(await c.call('cap1','select captain_catalog(null)')),want,'the private sale shows the offer before the sale');
   assert.deepEqual(offers(await c.call('Mira','select personal_order_context($1)',[c.teams.A])),want,'so does the personal balance order');
  }finally{await c.db.close();}
