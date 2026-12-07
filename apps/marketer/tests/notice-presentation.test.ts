@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { inboxEmpty, maskAmounts, noticeActionLabel, noticeCount, noticeTarget, noticeTime, presentNotice, restoreRow } from "../src/live/storefront/noticePresentation.ts";
+import type { Notice } from "../src/live/storefront/activity.ts";
+
+const at = "2026-12-04T18:46:00Z";
+const notice = (over: Partial<Notice>): Notice => ({ id: "n", kind: "system", title: "", body: "", created_at: at, read_at: null, ...over });
+
+test("each event reads first, then its record; two pickup events are two headings", () => {
+  assert.equal(presentNotice(notice({ kind: "pickup", pickup_id: "p", title: "طلب قبض 11", body: "تم صرف الطلب" })).heading, "صُرف طلب القبض 11");
+  assert.equal(presentNotice(notice({ kind: "pickup", pickup_id: "p", title: "طلب قبض 11", body: "أُسند للكابتن" })).heading, "أُسند طلب القبض 11 للكابتن");
+  assert.equal(presentNotice(notice({ kind: "order", order_id: "o", title: "طلب 11", body: "تم التسليم" })).heading, "تم التسليم · طلب 11");
+  const other = presentNotice(notice({ kind: "order", order_id: "o", title: "طلب 12", body: "منتجات أضافها الكابتن بانتظار تسعيرك." }));
+  assert.deepEqual(other, { heading: "طلب 12", detail: "منتجات أضافها الكابتن بانتظار تسعيرك." });
+});
+
+test("a partial return is its own event: the pieces, the documented effect, and the delivered rest once", () => {
+  const view = presentNotice(notice({ kind: "order", order_id: "o", title: "طلب 20",
+    body: "مرتجع جزئي: سيروم الورد × 1، زيت الأرغان × 2. عُكست حصة هذه القطع فقط من ربحك، وبقي الطلب مسلّماً." }));
+  assert.equal(view.heading, "مرتجع جزئي للطلب 20");
+  assert.equal(view.detail, "سيروم الورد × 1، زيت الأرغان × 2");
+  assert.equal(view.effect, "عُكست حصة هذه القطع فقط من ربحك · بقية القطع مسلّمة");
+  assert.ok(!view.heading.includes("تم التسليم") && !view.effect?.includes("تم التسليم"));
+});
+
+test("the ad offer opens its campaign and offer; older ad notices open «إعلاناتي»; nothing opens without the section", () => {
+  const offer = notice({ title: "عرض إعلانكِ جاهز", body: "راجعي الميزانية وهوية الصفحة قبل تأكيد الحجز.", target: "ads_campaign", ads_campaign_id: "c1", ads_quote_id: "q2", ads_quote_version: 2 });
+  assert.deepEqual(noticeTarget(offer, { ads: true }), { kind: "ads_campaign", campaign: "c1", quote: "q2", version: 2 });
+  assert.equal(noticeActionLabel(noticeTarget(offer, { ads: true }), offer), "مراجعة العرض");
+  assert.equal(noticeTarget(offer, { ads: false }), undefined, "an account without «إعلاناتي» keeps the original text");
+  const legacy = notice({ title: "عرض إعلانكِ جاهز", body: "راجعي الميزانية" });
+  assert.deepEqual(noticeTarget(legacy, { ads: true }), { kind: "ads" });
+  assert.equal(noticeActionLabel({ kind: "ads" }, legacy), "فتح إعلاناتي");
+  assert.deepEqual(noticeTarget(notice({ title: "صفحتكِ جاهزة للإعلان" }), { ads: true }), { kind: "ads_pages" });
+  assert.equal(noticeTarget(notice({ title: "تحديث عام" }), { ads: true }), undefined);
+  const change = notice({ title: "تعديل مطلوب لإعلانكِ", target: "ads_campaign", ads_campaign_id: "c1" });
+  assert.equal(noticeActionLabel(noticeTarget(change, { ads: true }), change), "فتح الحملة");
+  assert.deepEqual(noticeTarget(notice({ kind: "pickup", pickup_id: "p", title: "طلب قبض 1" })), { kind: "pickup", id: "p" });
+  assert.deepEqual(noticeTarget(notice({ kind: "points", title: "حصلتِ على قسيمة" })), { kind: "points" });
+});
+
+test("Arabic counts, Damascus row times and hidden amounts", () => {
+  assert.deepEqual([0, 1, 2, 6, 10, 11, 74, 100, 103].map(noticeCount),
+    ["لا إشعارات", "إشعار واحد", "إشعاران", "6 إشعارات", "10 إشعارات", "11 إشعاراً", "74 إشعاراً", "100 إشعار", "103 إشعارات"]);
+  assert.equal(noticeTime(at), "21:46");
+  assert.equal(maskAmounts("صُرف 30,000 ل.س إلى رصيدك · قيمة 25000", true), "صُرف •••• ل.س إلى رصيدك · قيمة ••••");
+  assert.equal(maskAmounts("صُرف 30,000 ل.س", false), "صُرف 30,000 ل.س");
+  assert.equal(maskAmounts("سيروم × 2", true), "سيروم × 2", "piece counts are not amounts");
+});
+
+test("back to the row she read, or the nearest one after it when it left the filter", () => {
+  const rows = [{ id: "a", created_at: "2026-12-05T10:00:00Z" }, { id: "c", created_at: "2026-12-05T08:00:00Z" }, { id: "d", created_at: "2026-12-04T08:00:00Z" }];
+  assert.equal(restoreRow(rows, { id: "c", at: "2026-12-05T08:00:00Z" }), 1);
+  assert.equal(restoreRow(rows, { id: "b", at: "2026-12-05T09:00:00Z" }), 1, "the opened row left «غير المقروء»");
+  assert.equal(restoreRow(rows, { id: "z", at: "2026-12-01T09:00:00Z" }), 2);
+  assert.equal(restoreRow(rows, undefined), -1);
+  assert.equal(restoreRow([], { id: "a", at: "x" }), -1);
+});
+
+test("an empty list says why, with the action that helps", () => {
+  assert.deepEqual(inboxEmpty({ failed: false, filter: "unread", total: 74 }), { title: "قرأتِ كل إشعاراتك", body: "تصلكِ الإشعارات الجديدة هنا أولاً.", action: "all" });
+  assert.equal(inboxEmpty({ failed: false, filter: "all", kind: "offer", total: 74 }).title, "لا توجد عروض ضمن هذا الفلتر");
+  assert.equal(inboxEmpty({ failed: false, filter: "all", kind: "offer", total: 74 }).action, "clear");
+  assert.equal(inboxEmpty({ failed: true, filter: "all", total: 0 }).action, "retry");
+  assert.equal(inboxEmpty({ failed: false, filter: "all", total: 0 }).action, "refresh");
+});

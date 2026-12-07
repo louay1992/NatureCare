@@ -5,6 +5,8 @@ export type NoticeKind = "order" | "pickup" | "points" | "offer" | "update" | "s
 export type Notice = {
   id: string; kind: NoticeKind; title: string; body: string; order_id?: string | null;
   pickup_id?: string | null; created_at: string; read_at: string | null;
+  /** Where an ad notice leads (server 20261206170000): her campaign and the offer it announced, her pages, or her list. */
+  target?: "ads_campaign" | "ads_pages" | "ads" | null; ads_campaign_id?: string | null; ads_quote_id?: string | null; ads_quote_version?: number | null;
 };
 export type Followup = { id: string; order_id: string; opened_at: string };
 export type Activity = { notices: Notice[]; unread: number; followups: Followup[] };

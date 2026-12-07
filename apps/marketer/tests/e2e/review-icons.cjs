@@ -821,7 +821,8 @@ async function runIconsReview({ page, shot, out, fixture }) {
   // Reading one from the centre (the app's own path) updates the count too.
   await bellButton().click();
   await heading("الإشعارات").waitFor();
-  await page.getByRole("button", { name: /غير مقروء، تحديد كمقروء$/ }).first().click();
+  // A general notice reads its state first and its action last («غير مقروء، …، تحديد كمقروء»).
+  await page.getByRole("button", { name: /^غير مقروء، .*تحديد كمقروء$/ }).first().click();
   await page.getByText("4 غير مقروء", { exact: true }).waitFor();
   await button("إغلاق مركز الإشعارات").click();
   await heading("الإشعارات").waitFor({ state: "hidden" });

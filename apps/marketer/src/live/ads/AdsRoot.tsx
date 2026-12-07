@@ -54,13 +54,20 @@ const periods: { key: Period; label: string }[] = [
 const usablePage = new Set(["pending", "awaiting_meta", "verification", "verified"]);
 const needsAction = (c: AdCampaign) => neededStatuses.has(c.status) || !!c.hold_pending;
 
-export function AdsRoot({ owner, catalog, hidden, requireVerification, registerBack, onChanged }: {
+/** Where a notice opens «إعلاناتي» (server 20261206170000): her campaign and the offer it announced, or a tab. */
+export type AdsEntry = { campaign?: string; quote?: string; version?: number; tab?: "pages" | "campaigns"; at: number };
+
+export function AdsRoot({ owner, catalog, hidden, requireVerification, registerBack, onChanged, entry }: {
   owner: string; catalog: Catalog; hidden: boolean; requireVerification: boolean;
+  /** Opened from a notice: Back from where it landed returns to the notification centre. */
+  entry?: AdsEntry;
   /** Kept for the shell's signature: a Facebook connection survives a closed «إعلاناتي» through metaConnect.ts. */
   preserveMetaOnBackground?: boolean;
   registerBack: (handler: (() => boolean) | null) => void; onChanged: () => void;
 }) {
-  const [route, setRoute] = useState<Route>({ tab: "home" });
+  const [route, setRoute] = useState<Route>(() => entry?.campaign ? { id: entry.campaign, from: "campaigns" } : { tab: entry?.tab ?? "home" });
+  // Still where the notice opened: Back leaves «إعلاناتي» for the notification centre instead of walking its tabs.
+  const viaNotice = useRef(!!entry);
   const [direction, setDirection] = useState<AdDirection>("peer");
   const [workspace, setWorkspace] = useState<AdsWorkspace>();
   const [loadError, setLoadError] = useState("");
@@ -121,7 +128,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     void Promise.resolve().then(() => { if (life.current) void refresh(); });
     return () => { life.current = false; };
   }, [refresh]);
-  const move = useCallback((next: Route) => { setRoute(next); }, []);
+  const move = useCallback((next: Route) => { viaNotice.current = false; setRoute(next); }, []);
   // A Facebook connection outlives this screen (the wallet lock closes it while she is in the Facebook app): pick it up
   // and return her to where she started, with the sheet showing the result.
   useEffect(() => subscribeConnect(owner, setConnectView), [owner]);
@@ -144,6 +151,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
       if (guard.current) return true;
       if (pageSheet) { closeFromBack(); return true; }
       if (composing && wizardBack.current?.()) return true;
+      if (viaNotice.current && !composing) return false;
       if (composing || detail) { setDirection("back"); move({ tab: returnTab }); setError(""); return true; }
       if (tab && tab !== "home") { setDirection(mainTab ? "peer" : "back"); move({ tab: "home" }); setError(""); return true; }
       return false;
@@ -480,6 +488,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
           <Txt kind="small" tone="soft">بتوافقي على سقف خصم واضح قبل الإرسال. بنحجز السقف من رصيدكِ، وبنخصم الصرف الفعلي عند الإقفال، والباقي بيرجع تلقائياً. ما في أي خصم فوق السقف بدون موافقتكِ.</Txt>
         </Card>
       </>}
+      {detail && entry?.campaign === detail.id && <NoticeOffer entry={entry} campaign={detail} />}
       {detail && <AdsDetails key={detail.id} campaign={detail} page={pagesById.get(detail.page_id)} currency={campaignCurrency(detail)}
         available={workspace.wallet?.available} hidden={hidden} enabled={enabled} busy={busy} operation={operation} error={error}
         onEdit={() => compose(detail.id)}
@@ -498,9 +507,28 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
         onArchive={async () => !!(await act(detail.archived_at ? "restore_archive" : "archive", detail.id, {},
           detail.archived_at ? "عادت الحملة إلى قائمتكِ" : "أُرشفت الحملة"))}
         onSupport={async (message) => !!(await act("support", detail.id, { message }, "أُرسلت ملاحظتكِ للدعم"))} />}
-      {!tab && !detail && <Empty title="تعذّر فتح الحملة" action={{ title: "عودي إلى حملاتكِ", onPress: () => go("campaigns") }} />}
+      {!tab && !detail && <Empty title={entry?.campaign && "id" in route && route.id === entry.campaign ? "هذه الحملة غير متاحة في حسابكِ" : "تعذّر فتح الحملة"}
+        body={entry?.campaign && "id" in route && route.id === entry.campaign ? "قد تكون حُذفت أو تخص حساباً آخر. حملاتكِ كلها في «حملاتي»." : undefined}
+        action={{ title: "عودي إلى حملاتكِ", onPress: () => go("campaigns") }} />}
     </AdScene>
   </AdScroll>{pageOverlay}</>;
+}
+
+/** Opened from a notice: which campaign this is (two campaigns of hers may wait for offers), and what became of the
+ * offer the notice announced: still the one to review, replaced by a newer one, or no longer waiting. */
+function NoticeOffer({ entry, campaign }: { entry: AdsEntry; campaign: AdCampaign }) {
+  const color = usePalette();
+  const current = campaign.quote;
+  const message = !entry.quote ? undefined
+    : current && current.id !== entry.quote ? `استُبدل العرض الذي وصلكِ${entry.version ? ` (النسخة ${entry.version})` : ""} بعرض أحدث${current.version ? ` (النسخة ${current.version})` : ""}. راجعي العرض الحالي قبل أي تأكيد.`
+    : campaign.status !== "quoted" ? "لم يعد هذا العرض بانتظار موافقتكِ. تجدين حالة الحملة الآن في تفاصيلها." : undefined;
+  return <View testID="ads-notice-offer" style={styles.noticeOffer}>
+    <View style={styles.noticeName}>
+      <FileText size={16} color={color.brand} aria-hidden />
+      <Txt kind="small" tone="soft" style={styles.flex} numberOfLines={2}>الحملة: <Txt kind="small" style={styles.bold}>{campaign.title}</Txt></Txt>
+    </View>
+    {message && <Banner tone="info" message={message} />}
+  </View>;
 }
 
 function CampaignCard({ campaign, pageName, now, onOpen }: { campaign: AdCampaign; pageName?: string; now: number; onOpen: () => void }) {
@@ -524,4 +552,8 @@ const styles = StyleSheet.create({
   labelPad: { paddingHorizontal: space.md, paddingTop: space.sm },
   campaignState: { paddingHorizontal: space.md, paddingBottom: space.sm, flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: space.sm },
   divider: { height: StyleSheet.hairlineWidth, marginHorizontal: space.md },
+  noticeOffer: { gap: space.sm },
+  noticeName: { flexDirection: "row-reverse", alignItems: "center", gap: space.xs },
+  flex: { flex: 1, minWidth: 0 },
+  bold: { fontFamily: font.bold },
 });
