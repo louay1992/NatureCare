@@ -48,8 +48,8 @@ const names=(list,max=4)=>list.slice(0,max).map(p=>p.name).join('، ')+(list.len
 // The tags a row or card carries: the best seller in gold first, then «جديد», as the marketer app orders them.
 function rankTags(p,pulse=false){
  const rank=rankOf(p),tags=[];
- if(rank!=null)tags.push(`<span class="rank-tag popular" title="${E('المرتبة '+rank+' بين الأكثر طلباً من المنتجات المعروضة للبيع')}">${icon('chart-line-up')}<span>الأكثر طلباً #${N(rank)}</span></span>`);
- if(p.fresh===true)tags.push(`<span class="rank-tag fresh" title="${E('أول نشر '+day(p.published_at))}">${icon('star-four')}<span>جديد</span></span>`);
+ if(rank!=null)tags.push(`<span class="rank-tag popular" title="${E('المرتبة '+rank+' بين الأكثر طلباً من المنتجات المعروضة للبيع')}">${icon('chart-line-up')}<span>الأكثر طلباً</span> <b class="rank-no"><span class="sr-only">المرتبة </span>${N(rank)}</b></span>`);
+ if(p.fresh===true)tags.push(`<span class="rank-tag fresh" title="${E('أول نشر '+day(p.published_at))}">${icon('plant')}<span>جديد</span></span>`);
  return tags.length?`<span class="rank-tags${pulse?' pulse':''}">${tags.join('')}</span>`:'';
 }
 export const RANK_LIMITS={new_days:[1,365,'أيام «وصل حديثاً» بين 1 و365'],popular_days:[1,365,'أيام «الأكثر طلباً» بين 1 و365'],popular_count:[2,50,'عدد منتجات «الأكثر طلباً» بين 2 و50']};
@@ -86,7 +86,7 @@ export function rankingsSheet(c,canSave){
  const num=(name,label,help)=>{const [min,max]=RANK_LIMITS[name];return `<label class="field rank-field"><span>${label}</span><input name="${name}" type="number" inputmode="numeric" enterkeyhint="done" min="${min}" max="${max}" step="1" required value="${E(r[name])}" aria-describedby="rk-${name}-help rk-${name}-error" ${lock}><small class="field-help" id="rk-${name}-help">${help}</small><small class="field-error" id="rk-${name}-error" role="alert"></small></label>`;};
  return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE · الكتالوج</span><h2 id="sheet-title">إعداد التصنيفات</h2><p>صفّان يملؤهما النظام تلقائياً في رئيسية المنتجات بتطبيق المسوّقة.</p></div>${button('إغلاق','close','','icon-button','x')}</header>
  <form id="rankings-form" class="rankings-form" novalidate aria-busy="false"><div class="sheet-body">
-  <fieldset class="rank-group fresh"><legend>${icon('star-four')}<span>«وصل حديثاً»</span></legend>
+  <fieldset class="rank-group fresh"><legend>${icon('plant')}<span>«وصل حديثاً»</span></legend>
    <p class="rank-group-note">تاريخ أول نشر ثابت: لا يتغير بالإخفاء وإعادة النشر.</p>
    <div class="rank-fields">${num('new_days','مدة شارة «جديد» بالأيام','من 1 إلى 365 يوماً.')}</div>
    <output class="rank-preview" data-rank-preview="fresh" for="new_days"></output></fieldset>
@@ -109,7 +109,7 @@ function rankFacts(p,r,id){
   :'لم يُنشر بعد<small>يُسجَّل التاريخ عند أول نشر، ويبقى ثابتاً بعد الإخفاء وإعادة النشر.</small>';
  const place=rank!=null?`المرتبة ${N(rank)} من ${N(r.popular_count)}`:onSale(p)?'خارج القائمة الآن':'لا يدخل الترتيب ما دام غير معروض للبيع';
  return `<section class="wide rank-facts" data-rank-facts aria-label="التصنيف التلقائي"><h3>التصنيف التلقائي</h3><dl>
-  <div><dt>${icon('star-four')} أول نشر</dt><dd>${published}</dd></div>
+  <div><dt>${icon('plant')} أول نشر</dt><dd>${published}</dd></div>
   <div><dt>${icon('chart-line-up')} «الأكثر طلباً»</dt><dd>${place}<small title="القطع المسلّمة في آخر 30 يوماً بعد خصم المرتجع">صافي بيع 30 يوماً: ${N(p.sold_30d||0)}</small></dd></div></dl></section>`;
 }
 const select=(key,label,options,value)=>`<label class="field compact"><span>${E(label)}</span><select data-cat-filter="${key}">${options.map(([v,l])=>`<option value="${E(v)}" ${String(v)===String(value??'')?'selected':''}>${E(l)}</option>`).join('')}</select></label>`;
@@ -151,7 +151,7 @@ export function cataloguePage(s){
   // «تصنيف تلقائي»: one choice drawn twice, a segmented row under the bar on desktop and rows in the filters sheet on
   // phones (CSS shows one); each is its own radio group, so the visible one keeps the arrow keys.
   const r=c.rankings,pulse=st.rankPulse&&!st.loading;
-  const rankChoice=where=>`<fieldset class="rank-switch"><legend class="sr-only">تصنيف تلقائي</legend><span class="rank-label" aria-hidden="true">تصنيف تلقائي</span><div class="rank-options">${[['','الكل',products.length,'squares-four'],['fresh','وصل حديثاً',products.filter(p=>p.fresh===true).length,'star-four'],['popular','الأكثر طلباً',products.filter(p=>rankOf(p)!=null).length,'chart-line-up']]
+  const rankChoice=where=>`<fieldset class="rank-switch"><legend class="sr-only">تصنيف تلقائي</legend><span class="rank-label" aria-hidden="true">تصنيف تلقائي</span><div class="rank-options">${[['','الكل',products.length,'squares-four'],['fresh','وصل حديثاً',products.filter(p=>p.fresh===true).length,'plant'],['popular','الأكثر طلباً',products.filter(p=>rankOf(p)!=null).length,'chart-line-up']]
    .map(([v,l,n,i])=>`<label class="rank-option ${v||'all'}"><input type="radio" name="cat-rank-${where}" value="${v}" data-cat-filter="rank" ${(f.rank||'')===v?'checked':''}>${icon(i)}<span>${E(l)}</span><b>${N(n)}</b></label>`).join('')}</div></fieldset>`;
   const rankNote=r?`<p class="rank-note">«وصل حديثاً»: أول نشر في ${E(lastDays(r.new_days))} · «الأكثر طلباً»: أعلى ${N(r.popular_count)} بالقطع المسلّمة في ${E(lastDays(r.popular_days))} بعد المرتجع</p>`:'';
   const rankSettings=r?button('إعداد التصنيفات','cat-rankings','','text','faders'):'';
@@ -176,7 +176,7 @@ export function cataloguePage(s){
    ${button('إلغاء التحديد','cat-select-none','','text')}</div>`:'';
   const all=rows.length&&rows.every(p=>selected.has(p.id));
   // An empty ranking says what fills it, so an empty list never reads as a fault.
-  const rankEmpty=r&&f.rank&&!rows.length&&!q(f)?(f.rank==='fresh'?empty('لا منتجات في «وصل حديثاً» الآن','يظهر هنا كل منتج معروض للبيع نُشر أول مرة في '+lastDays(r.new_days)+'.','','','star-four')
+  const rankEmpty=r&&f.rank&&!rows.length&&!q(f)?(f.rank==='fresh'?empty('لا منتجات في «وصل حديثاً» الآن','يظهر هنا كل منتج معروض للبيع نُشر أول مرة في '+lastDays(r.new_days)+'.','','','plant')
    :empty('لا منتجات في «الأكثر طلباً» الآن','تمتلئ القائمة بالقطع المسلّمة في '+lastDays(r.popular_days)+' بعد خصم المرتجع.','','','chart-line-up')):'';
   body=bulk+(!rows.length?rankEmpty||empty('لا توجد منتجات مطابقة',products.length?'غيّر البحث أو الفلاتر.':'أضف أول منتج.',products.length?'':'edit','منتج جديد','leaf')
    :st.view==='cards'?`<section class="product-grid padded-grid">${rows.map((p,i)=>productCard(p,i,pulse)).join('')}</section>`
@@ -293,7 +293,7 @@ function previewRankTags(form){
  const ds=form.dataset;
  if(!ds.newDays||!form.elements.published?.checked||form.elements.archived?.checked||ds.saleStopped==='true')return '<div class="phone-rank"></div>';
  const rank=Number(ds.popularRank)||0,at=Date.parse(ds.publishedAt),fresh=!Number.isFinite(at)||at>Date.now()-Number(ds.newDays)*DAY_MS,tags=[];
- if(rank)tags.push(`<span class="popular">${rank<=3?'الأكثر طلباً #'+N(rank):'الأكثر طلباً'}</span>`);
+ if(rank)tags.push(`<span class="popular">الأكثر طلباً${rank<=3?` <b class="rank-no"><span class="sr-only">المرتبة </span>${N(rank)}</b>`:''}</span>`);
  if(fresh)tags.push('<span class="fresh">جديد</span>');
  return `<div class="phone-rank">${tags.join('')}</div>`;
 }

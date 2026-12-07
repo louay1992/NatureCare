@@ -3449,6 +3449,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .rank-tag .icon{width:12px;height:12px}
 .rank-tag.popular{background:#f6efdd;color:#7a5a1c;border-color:#e3cf9f}
 .rank-tag.popular .icon{color:#a8853f}
+.rank-no{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;margin-inline-start:2px;border-radius:999px;background:#a8853f;color:#fff;font:700 10px/16px Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums}
 .rank-tag.fresh{background:var(--mint);color:var(--brand);border-color:#d5dfd2}
 .catalogue-table td .rank-tags{max-width:240px}
 .product-content .rank-tags{margin:-6px 0 10px}
