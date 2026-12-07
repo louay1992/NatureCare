@@ -169,6 +169,22 @@ test("no entry is added before she has touched the page: Chrome would skip it an
   assert.equal(browser.depth, 2);
 });
 
+test("a sheet that opens by itself before any touch (the install invitation) still closes with Back", async () => {
+  const browser = fakeBrowser("https://web.nature-care.net/", { activated: false });
+  const back = createWebBack(browser.win);
+  let open = true;
+  const sheet = back.register({ active: true, beforeGesture: true, run: () => { open = false; sheet.setActive(false); } });
+  await settle();
+  assert.equal(browser.depth, 2, "its entry is added at once");
+  browser.back();
+  await settle();
+  assert.equal(open, false, "Back closed the sheet");
+  assert.equal(browser.left, false, "and stayed in the app");
+  await settle();
+  assert.equal(browser.depth, 2, "no entry is left above the page");
+  assert.equal(browser.index, 1);
+});
+
 test("a reload on a guard entry keeps it, so the restored screen still closes with Back", async () => {
   const browser = fakeBrowser("https://web.nature-care.net/?s=orders/order:x", { activated: false, initialState: { nc: "guard" } });
   browser.entries.splice(1, 0, { url: "https://web.nature-care.net/?s=orders", state: { nc: "base" } });

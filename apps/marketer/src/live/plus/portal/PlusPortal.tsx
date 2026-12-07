@@ -41,7 +41,7 @@ import Animated, {
 import { Gift, X } from "lucide-react-native";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import {
-  CUE_STRIDE, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, NO_TOSS_ROWS, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, WORD_STRIDE, boundsOf, buildScene, clampPoint,
+  CUE_STRIDE, endTouchHere, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, NO_TOSS_ROWS, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, WORD_STRIDE, boundsOf, buildScene, clampPoint,
   cueStart, flushRelief, followStep, isLight, isThrow, nearestFree, nextSeat, pickScene, planToss, portalStep, releaseVelocity, restingPoint, sampleRows, sceneGap, sceneRoom,
   settleMs, spotOf, tiltOf, tossRows as typedRows, wordAnchor,
   FlowerShade as FlowerShadeDrawing, FlowerSide as FlowerSideDrawing, NatureCareFlower as FlowerDrawing, PlusWord as PlusWordDrawing, type Bounds, type Personality,
@@ -918,6 +918,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   };
 
   const onRelease = (e: GestureResponderEvent) => {
+    // The badge answers the finger and flies away (pointerEvents none): the browser's click after it would press the card under it.
+    endTouchHere(e);
     clearTimer("long");
     // A drag let go while still moving fast is a throw (when one may play); a drag that ends still keeps its place.
     let toss = false;

@@ -11,7 +11,8 @@
 // - Handlers run newest first. A handler that returns false passes Back to the one below it (BackHandler's rule);
 //   anything else means it handled it, even when it chose to stay open (busy, or asking about unsaved changes).
 // - No guard is added before she has touched the page: Chrome skips entries added without a user gesture, so Back
-//   would leave anyway (a restored screen gets its guard at her first tap).
+//   would leave anyway (a restored screen gets its guard at her first tap). A layer that opens by itself (the install
+//   invitation, `beforeGesture`) is the exception: Safari's Back closes it instead of leaving the site.
 // - A reload on the guard keeps it: the restored screen (web/routes.ts) still closes with Back.
 // - The address of the screen she is on is written on whichever entry is current (setUrl), and again after a Back.
 // - lastBack(), read by a handler while it runs, tells the shell when the browser already animated the move (the iOS
@@ -28,7 +29,7 @@ export type WebBackWindow = {
   removeEventListener: (type: string, listener: (event: never) => void, options?: EventListenerOptions | boolean) => void;
 };
 export type BackRegistration = { setActive: (active: boolean) => void; setRun: (run: () => boolean | void) => void; remove: () => void };
-type Entry = { seq: number; active: boolean; legacy: boolean; run: () => boolean | void };
+type Entry = { seq: number; active: boolean; legacy: boolean; early: boolean; run: () => boolean | void };
 export type BackReport = { at: number; visual: boolean };
 
 const GUARD = "guard";
@@ -85,7 +86,9 @@ export function createWebBack(win: WebBackWindow) {
     if (stateOf(win.history.state).nc === GUARD) guard = true;
     const want = canGoBack();
     if (want && !guard) {
-      if (!activated()) {
+      // A layer that opened by itself before any touch (the install invitation) gets its entry at once: WebKit and a
+      // script's history.back() honour it, and Chrome's own Back is no worse off than without it.
+      if (!activated() && !entries.some((entry) => entry.active && entry.early)) {
         if (!waiting) {
           waiting = true;
           for (const type of ["pointerup", "keydown", "click", "touchend"]) win.addEventListener(type, onActivation as never, true);
@@ -154,8 +157,8 @@ export function createWebBack(win: WebBackWindow) {
   if (!guard) write(BASE);
 
   return {
-    register({ active, run: handler, legacy = false }: { active: boolean; run: () => boolean | void; legacy?: boolean }): BackRegistration {
-      const entry: Entry = { seq: legacy && vacated.length ? vacated.pop()! : ++seq, active, legacy, run: handler };
+    register({ active, run: handler, legacy = false, beforeGesture = false }: { active: boolean; run: () => boolean | void; legacy?: boolean; beforeGesture?: boolean }): BackRegistration {
+      const entry: Entry = { seq: legacy && vacated.length ? vacated.pop()! : ++seq, active, legacy, early: beforeGesture, run: handler };
       entries.push(entry);
       registered = true;
       leaving = false;
@@ -205,7 +208,7 @@ export function webBack(): WebBack | null {
  * newest active layer answers first. `onBack` returning false passes Back on to the layer below; anything else counts as
  * handled (staying open while busy is fine). Does nothing on the phone: Android's Back keeps its BackHandler.
  */
-export function useWebBack(active: boolean, onBack: () => boolean | void) {
+export function useWebBack(active: boolean, onBack: () => boolean | void, { beforeGesture = false }: { beforeGesture?: boolean } = {}) {
   const handler = useRef(onBack);
   useEffect(() => { handler.current = onBack; });
   const registration = useRef<BackRegistration | null>(null);
@@ -214,9 +217,9 @@ export function useWebBack(active: boolean, onBack: () => boolean | void) {
   useEffect(() => {
     const back = webBack();
     if (!back) return;
-    registration.current = back.register({ active: false, run: () => handler.current() });
+    registration.current = back.register({ active: false, beforeGesture, run: () => handler.current() });
     return () => { registration.current?.remove(); registration.current = null; };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { registration.current?.setActive(active); }, [active]);
 }
 

@@ -115,7 +115,7 @@ export { KeyboardRoom } from "./KeyboardRoom";
 export type { KeyboardRoomProps } from "./KeyboardRoom";
 export { useWebKeyboard, useWebKeyboardInset, useHoldKeyboardRoom, webKeyboard, installWebKeyboard, revealFocusedField, coarsePointer, focusNow } from "./webKeyboard";
 export type { WebKeyboardState } from "./webKeyboard";
-export { dragSurface, swipeSurface, containScroll, snapRail, snapItem, inputFontSize } from "./webTouch";
+export { dragSurface, swipeSurface, containScroll, snapRail, snapItem, inputFontSize, endTouchHere } from "./webTouch";
 export { RefreshControl } from "./RefreshControl";
 export { PULL_MIN_SPIN } from "./pull";
 // The «add to the home screen» invitation of the marketer web (7 December 2026).

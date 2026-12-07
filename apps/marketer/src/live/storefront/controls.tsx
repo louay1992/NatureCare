@@ -5,11 +5,11 @@ import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
 import { BrandIcon, useIconMotion, useIconStyle, type BrandIconProps } from "../../design/icons";
-import { radius, space, touch } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 import { useWebBack } from "../web/history";
-import { KeyboardRoom, revealFocusedField } from "@naturecare/ui";
+import { endTouchHere, KeyboardRoom, revealFocusedField } from "@naturecare/ui";
 
 import Animated, { cancelAnimation, Easing, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
@@ -135,7 +135,15 @@ function focusTitle(node: React.ComponentRef<typeof Text> | null, force: boolean
 const titleFocus = Platform.OS === "web" ? ({ tabIndex: -1 } as object) : null;
 const titleRing = Platform.OS === "web" ? ({ outlineStyle: "none" } as unknown as TextStyle) : null;
 
-export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey }: {
+// The Arabic face has no Latin letters: on the web «NatureCare» in a title would fall back to a thin system font, the
+// weakest word of the headline. It is drawn in the brand's Latin face (the header's wordmark) instead.
+function brandedTitle(title: string): React.ReactNode {
+  if (Platform.OS !== "web" || !title.includes("NatureCare")) return title;
+  return title.split(/(NatureCare)/).map((part, index) => part === "NatureCare"
+    ? <Text key={index} style={{ fontFamily: font.wordmark }}>{part}</Text> : part);
+}
+
+export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, opensItself = false }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
@@ -154,6 +162,8 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   /** A step inside the sheet (its content and footer change in place): when it changes, the focus returns to the title,
    *  which names the step, instead of staying on whatever replaced the pressed button. */
   focusKey?: string | number;
+  /** Web: the sheet opens by itself before any touch (the install invitation); Back still closes it (web/history.ts). */
+  opensItself?: boolean;
 }) {
   const styles = useStyles();
   const titleRef = useRef<React.ComponentRef<typeof Text>>(null);
@@ -269,7 +279,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   // go through the same path as Android's Back (holdClose asks about unsaved changes; busy keeps it open). Answered until
   // the sheet is gone, so a second Back during its exit never reaches the screen under it either; once the exit has
   // finished (before React has unregistered it) Back passes on.
-  useWebBack(!closed, () => (closeFinished.current ? false : requestBack()));
+  useWebBack(!closed, () => (closeFinished.current ? false : requestBack()), { beforeGesture: opensItself });
   useEffect(() => {
     if (!closeRef) return;
     closeRef.current = closeNow;
@@ -290,7 +300,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
             touch responder, not a Pressable, so the web's focus trap never lands on it. */}
         <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[StyleSheet.absoluteFill, shade]} accessible={false}
           importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
-          <View style={styles.scrim} onStartShouldSetResponder={() => !busy && !isClosing} onResponderRelease={requestClose} testID="sheet-scrim" />
+          <View style={styles.scrim} onStartShouldSetResponder={() => !busy && !isClosing} onResponderRelease={(e) => { endTouchHere(e); requestClose(); }} testID="sheet-scrim" />
         </Animated.View>
         {/* The frame carries any change of height (a review row undone, the footer swapping to the leave question) over
             200ms, so the sheet's top edge glides instead of jumping. The panel's background runs on below its foot, so the
@@ -304,7 +314,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, expanded ? styles.flex : held != null && styles.grow]}>
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
           <View style={styles.sheetHeader}>
-            <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing]} {...titleFocus} testID="sheet-title">{title}</Txt>
+            <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
             {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
             <IconButton icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
           </View>

@@ -30,3 +30,14 @@ export function snapItem(edge: "start" | "end") {
 export function inputFontSize(size: number) {
   return web ? Math.max(16, size) : size;
 }
+
+/** A responder view that answers a finger on its release and then hides, moves or unmounts (the Plus badge flying away,
+ *  a sheet's backdrop closing it): after a touch the browser still fires the compatibility mousedown, mouseup and click
+ *  at the same point, which then land on whatever is under it now and press that too. Called from the responder's
+ *  release with its event, this cancels them on the web (a cancelled touchend fires no mouse events and no click).
+ *  A mouse release, and the phones, are left alone. */
+export function endTouchHere(e: { nativeEvent?: object; preventDefault?: () => void } | undefined) {
+  if (!web || !e) return;
+  // react-native-web's responder event carries the DOM event's type on its nativeEvent.
+  if ((e.nativeEvent as { type?: string } | undefined)?.type === "touchend") e.preventDefault?.();
+}

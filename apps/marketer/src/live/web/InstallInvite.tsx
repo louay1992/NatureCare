@@ -117,7 +117,7 @@ function InstallSheet({ onClose }: { onClose: (next?: "coach") => void }) {
   };
   const copy = async () => { setCopied(await copyAppLink()); };
   return (
-    <Sheet title={title} focusKey={phase} onClose={() => onClose(next.current)}
+    <Sheet title={title} focusKey={phase} opensItself onClose={() => onClose(next.current)}
       footer={<Footer platform={platform} offer={offer} phase={phase} copied={copied} onInstall={() => void install()} onCopy={() => void copy()}
         onCoach={() => { next.current = "coach"; }} />}>
       {phase === "done" ? <Done /> : <Body platform={platform} offer={offer} declined={phase === "declined"} />}

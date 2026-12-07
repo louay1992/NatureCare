@@ -369,6 +369,12 @@ async function android(base, open, h) {
     await page.reload();
     await page.getByTestId("install-hero").waitFor({ timeout: 10000 });
     assert.equal((await h.record(page)).shown, 2, "invited again after three days");
+    // Back (the iOS swipe, Android's Back) closes the invitation that opened by itself before any touch, like «لاحقًا»,
+    // instead of leaving the site.
+    await page.waitForTimeout(600);
+    await page.evaluate(() => history.back());
+    await page.getByTestId("install-hero").waitFor({ state: "detached", timeout: 5000 });
+    assert.equal(new URL(page.url()).origin, base, "Back closed the invitation and stayed in the app");
     await page.evaluate(([key, at]) => localStorage.setItem(key, JSON.stringify({ shown: 3, at })), [KEY, Date.now() - threeDays * 2]);
     await page.reload();
     await h.signIn(page);
