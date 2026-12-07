@@ -169,7 +169,9 @@ test("no entry is added before she has touched the page: Chrome would skip it an
   assert.equal(browser.depth, 2);
 });
 
-test("a sheet that opens by itself before any touch (the install invitation) still closes with Back", async () => {
+// Holds for Safari's Back and a script's history.back(); Chrome's own Back before a user gesture may skip the entry, which
+// only a real Android phone can show (docs/marketer-web-back-device-checks.ar.md).
+test("a sheet that opens by itself before any touch (the install invitation) gets its entry, so a history Back closes it", async () => {
   const browser = fakeBrowser("https://web.nature-care.net/", { activated: false });
   const back = createWebBack(browser.win);
   let open = true;

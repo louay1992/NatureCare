@@ -12,7 +12,9 @@
 //   anything else means it handled it, even when it chose to stay open (busy, or asking about unsaved changes).
 // - No guard is added before she has touched the page: Chrome skips entries added without a user gesture, so Back
 //   would leave anyway (a restored screen gets its guard at her first tap). A layer that opens by itself (the install
-//   invitation, `beforeGesture`) is the exception: Safari's Back closes it instead of leaving the site.
+//   invitation, `beforeGesture`) is the exception: its entry is added at once, so Safari's Back and a script's
+//   history.back() close it instead of leaving the site. Chrome's own Back before any gesture may still skip that entry
+//   and leave; that needs a real Android phone (docs/marketer-web-back-device-checks.ar.md).
 // - A reload on the guard keeps it: the restored screen (web/routes.ts) still closes with Back.
 // - The address of the screen she is on is written on whichever entry is current (setUrl), and again after a Back.
 // - lastBack(), read by a handler while it runs, tells the shell when the browser already animated the move (the iOS

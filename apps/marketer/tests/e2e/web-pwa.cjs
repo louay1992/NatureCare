@@ -369,8 +369,9 @@ async function android(base, open, h) {
     await page.reload();
     await page.getByTestId("install-hero").waitFor({ timeout: 10000 });
     assert.equal((await h.record(page)).shown, 2, "invited again after three days");
-    // Back (the iOS swipe, Android's Back) closes the invitation that opened by itself before any touch, like «لاحقًا»,
-    // instead of leaving the site.
+    // A history Back (Safari's Back and the iOS swipe; here a script's) closes the invitation that opened by itself before
+    // any touch, like «لاحقًا», instead of leaving the site. Chrome's own Back before a user gesture may skip the entry:
+    // that is checked on a real Android phone (docs/marketer-web-back-device-checks.ar.md).
     await page.waitForTimeout(600);
     await page.evaluate(() => history.back());
     await page.getByTestId("install-hero").waitFor({ state: "detached", timeout: 5000 });
