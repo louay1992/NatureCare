@@ -97,11 +97,29 @@ export function readRoute(search: string, { walletLocked }: { walletLocked: bool
     if (layers.length >= MAX_LAYERS || layers.at(-1)?.k === "activity") break;
     const layer = readLayer(text);
     if (!layer || (walletLocked && MONEY.has(layer.k))) break;
+    // «إعلاناتي» opens only from Plus (the shell's openAds), so only directly above the programme.
+    if (layer.k === "ads" && layers.at(-1)?.k !== "programme") break;
     // A checkout is restored as its cart (already below it); its confirmation is never replayed.
     if (layer.k === "checkout") continue;
+    // The same screen twice in a row (a hand-made or stale address) is one screen.
+    if (same(layers.at(-1), layer)) continue;
     layers.push(layer);
   }
   return { tab, productsView, layers };
+}
+
+/** What the account can open, known only once its personal-shop context has loaded. */
+export type RestoreGates = { personalShop: boolean; personalMarketer: boolean; offers: boolean };
+/**
+ * A restored stack cut at the first screen whose entry this account does not have (the shell's own gates): the personal
+ * shop itself only for the leadership roles («حسابي»), its order history for anyone while it is open («طلباتي»), and
+ * «العروض» only while there are offers. Returns the same array when nothing is cut.
+ */
+export function gateRestored(layers: Layer[], gates: RestoreGates): Layer[] {
+  const cut = layers.findIndex((layer) =>
+    (layer.k === "personalShop" && (!gates.personalShop || (layer.view !== "history" && gates.personalMarketer))) ||
+    (layer.k === "offers" && !gates.offers));
+  return cut < 0 ? layers : layers.slice(0, cut);
 }
 
 /** The address without a push link's parameters, or null when it carries none. */

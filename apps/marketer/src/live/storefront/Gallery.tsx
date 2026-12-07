@@ -17,6 +17,7 @@ import { mediaInfo } from "./cards";
 import { IconButton, rtlRow } from "./controls";
 import { clamp, productMedia, wrapFrame, type Media } from "./media";
 import { Panorama } from "./Panorama";
+import { useWebBack } from "../web/history";
 
 function Picture({ url, label, fallback, onOpen }: { url: string; label: string; fallback?: string; onOpen?: () => void }) {
   const color = usePalette();
@@ -250,6 +251,8 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
   });
   const previewIcon = entry ? mediaInfo[entry.kind].icon : ImageIcon;
   const PreviewIcon = previewIcon;
+  // The browser's Back (the Android gesture, the iOS swipe) closes the full-screen viewer first, like Android's Back.
+  useWebBack(full && !!entry, () => setFull(false));
 
   return (
     <View style={styles.gallery}>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cleanDeepLink, navDirection, readRoute, routeHref, routeToParam, type ShellRoute } from "../src/live/web/routes.ts";
+import { cleanDeepLink, gateRestored, navDirection, readRoute, routeHref, routeToParam, type ShellRoute } from "../src/live/web/routes.ts";
 import { notificationDestination } from "../src/live/storefront/notificationDestination.ts";
 
 const ORDER = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
@@ -78,8 +78,39 @@ test("a damaged or foreign address opens what it can and nothing else", () => {
   // The notification centre only ever sits on top.
   assert.deepEqual(readRoute("?s=home/activity/offers", { walletLocked: false })?.layers, [{ k: "activity" }]);
   // At most eight screens deep.
-  const deep = Array.from({ length: 12 }, () => "offers").join("/");
+  const deep = Array.from({ length: 12 }, (_, i) => (i % 2 ? "offers" : "cart")).join("/");
   assert.equal(readRoute("?s=home/" + deep, { walletLocked: false })?.layers.length, 8);
+});
+
+test("a restored address keeps the entry gates the app itself enforces", () => {
+  // «إعلاناتي» opens only from Plus (Shell's openAds): directly above the programme or not at all.
+  assert.deepEqual(readRoute("?s=home/ads", { walletLocked: false })?.layers, []);
+  assert.deepEqual(readRoute("?s=home/offers/ads/settings", { walletLocked: false })?.layers, [{ k: "offers" }]);
+  assert.deepEqual(readRoute("?s=account/programme/ads", { walletLocked: false })?.layers, [{ k: "programme" }, { k: "ads" }]);
+  // The same screen twice in a row is one screen.
+  assert.deepEqual(readRoute(`?s=orders/order:${ORDER}/order:${ORDER}`, { walletLocked: false })?.layers, [{ k: "order", id: ORDER }]);
+  assert.deepEqual(readRoute("?s=home/offers/offers/cart", { walletLocked: false })?.layers, [{ k: "offers" }, { k: "cart" }]);
+});
+
+test("restored personal-shop and offers screens wait for the account's own entry to exist", () => {
+  const leader = { personalShop: true, personalMarketer: false, offers: true };
+  const marketer = { personalShop: true, personalMarketer: true, offers: false };
+  const closed = { personalShop: false, personalMarketer: true, offers: false };
+  const shop = { k: "personalShop" } as const, history = { k: "personalShop", view: "history" } as const;
+  const settings = { k: "settings" } as const;
+  // The leadership roles open the shop itself from «حسابي»; a marketer only its order history from «طلباتي».
+  assert.deepEqual(gateRestored([shop, settings], leader), [shop, settings]);
+  assert.deepEqual(gateRestored([shop, settings], marketer), []);
+  assert.deepEqual(gateRestored([history], marketer), [history]);
+  assert.deepEqual(gateRestored([history], leader), [history]);
+  // Closed by the administration: nothing of it comes back, nor anything opened above it.
+  assert.deepEqual(gateRestored([settings, history, { k: "cart" }], closed), [settings]);
+  // «العروض» exists only while there are offers.
+  assert.deepEqual(gateRestored([{ k: "offers" }], marketer), []);
+  assert.deepEqual(gateRestored([{ k: "offers" }, settings], leader), [{ k: "offers" }, settings]);
+  // Nothing to gate: the same array, so the shell changes nothing.
+  const plain = [settings];
+  assert.equal(gateRestored(plain, closed), plain);
 });
 
 test("push links are opened once and taken out of the address, keeping the screen and other parameters", () => {

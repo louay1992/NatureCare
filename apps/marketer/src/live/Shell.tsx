@@ -6,9 +6,9 @@ import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AccessibilityInfo, AppState, BackHandler, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { ArrowLeft, ChevronRight, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
-import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion, useReducedMotion } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion, SlideInLeft, ZoomIn, useReducedMotion } from "react-native-reanimated";
 import { installBackHandlerBridge, useWebBack, webBack } from "./web/history";
-import { navDirection, readRoute, routeHref, type Layer, type ProductsView } from "./web/routes";
+import { gateRestored, navDirection, readRoute, routeHref, type Layer, type ProductsView, type RestoreGates } from "./web/routes";
 import { commitNow } from "./web/flush";
 import Constants from "expo-constants";
 import { CartFlightLayer, pulseCart } from "./storefront/CartFly";
@@ -85,7 +85,7 @@ import { IconButton, rtlRow, Sheet } from "./storefront/controls";
 import { BottomNav, tabLabels, type Tab } from "./storefront/BottomNav";
 import type { HomeDestination } from "./storefront/homeCards";
 import { UpdateNotice } from "./updates/Updates";
-import { useToast } from "@naturecare/ui";
+import { provideLayerBack, useToast } from "@naturecare/ui";
 import { useOutbox } from "./outbox";
 import { OfflineBanner } from "./storefront/OfflineBanner";
 import { OutboxPanel, type OutboxActions } from "./storefront/OutboxPanel";
@@ -97,7 +97,9 @@ import { readStorefrontOptions, type StorefrontOptions } from "./storefront/pref
 // The layers over the tabs (web/routes.ts, which also writes them into the web address).
 // Web: React Native's BackHandler joins the browser's Back (web/history.ts), so the notification centre, the investment
 // section, the pickup composer, registration and the ads section close with Back, the Android gesture and the iOS swipe.
-if (Platform.OS === "web") installBackHandlerBridge(BackHandler);
+// Web: React Native's BackHandler listeners and the kit's own layers (the place picker, the celebration, a tooltip) join
+// the browser's Back, before anything renders.
+if (Platform.OS === "web") { installBackHandlerBridge(BackHandler); provideLayerBack(useWebBack); }
 /** How the screen changed, for the entrances and exits (development plan §8): deeper (forward), back, a tab, a swap.
  *  `system`: the browser already animated it (the iOS edge swipe), so the app does not animate it again. `origin`: where
  *  she tapped, for «توسّع» (in the content's area, 0–1). */
@@ -296,12 +298,30 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // What this phone remembers of the section for this account (was it open, are its amounts hidden) is read at sign-in,
   // so the «استثماري» tab knows at its first frame whether to draw the introduction or the hub.
   useEffect(() => { void primeInvest(owner); }, [owner]);
+  // Web: a restored personal shop or «العروض» waits for this account's context, then stays only if the app itself offers
+  // that entry (web/routes.ts gateRestored); anything opened above a dropped screen goes with it.
+  const restoreGate = useRef(restored && gateRestored(restored.layers, { personalShop: false, personalMarketer: false, offers: false }) !== restored.layers ? restored.layers : null);
+  const settleRestore = useCallback((gates: RestoreGates) => {
+    const from = restoreGate.current;
+    restoreGate.current = null;
+    if (!from) return;
+    const kept = gateRestored(from, gates);
+    if (kept === from) return;
+    const dropped = new Set<Layer>(from.slice(kept.length));
+    setLayers((current) => { const cut = current.findIndex((layer) => dropped.has(layer)); return cut < 0 ? current : current.slice(0, cut); });
+  }, [setLayers]);
   useEffect(() => {
     let current = true;
-    void personalOrders.context().then((context) => { if (current) { setPersonalShop(personalShopOpen(context)); setPersonalMarketer(context?.role === "marketer"); setPersonalOffers(context?.enabled === true ? context.offers ?? [] : []); } })
-      .catch((problem: { connection?: boolean }) => { if (current && !problem?.connection) { setPersonalShop(false); setPersonalOffers([]); } });
+    void personalOrders.context().then((context) => {
+      if (!current) return;
+      const offers = context?.enabled === true ? context.offers ?? [] : [];
+      setPersonalShop(personalShopOpen(context)); setPersonalMarketer(context?.role === "marketer"); setPersonalOffers(offers);
+      settleRestore({ personalShop: personalShopOpen(context), personalMarketer: context?.role === "marketer", offers: offers.length > 0 });
+    }).catch((problem: { connection?: boolean }) => {
+      if (current && !problem?.connection) { setPersonalShop(false); setPersonalOffers([]); settleRestore({ personalShop: false, personalMarketer: false, offers: false }); }
+    });
     return () => { current = false; };
-  }, [owner, updatedAt]);
+  }, [owner, updatedAt, settleRestore]);
   useEffect(() => { void tracking.restore().catch(() => {}); }, [owner]);
   useEffect(() => {
     tracking.configure(prefs.storefront.liveTracking, prefs.storefront.trackingProfit && !prefs.hideAmounts && !protection.locks.wallet && !protection.locks.app, prefs.storefront.trackingNotes && !protection.locks.app, appearance, reducedTrackingMotion);
@@ -660,20 +680,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return () => h.remove();
   }, [layers.length, tab, pop, productsView, homeQuery, category]); // eslint-disable-line react-hooks/exhaustive-deps
   // Web: while anything can close, Back stays in the app (web/history.ts); from the home screen with nothing open it
-  // leaves. The sheets the shell owns close first when their own Back has not answered (a shared Sheet that joins the
-  // same stack answers before the shell, with its own exit).
-  const shellSheet = !!quick || optionsOpen || logoutOpen || !!repeat || !!pricing || personalOpen || appearanceOpen || storefrontOpen;
-  useWebBack(Platform.OS === "web" && (!!plusFlight || shellSheet || layers.length > 0 || tab !== "home"), () => {
-    if (quick) { if (quickClose.current) quickClose.current(); else setQuick(null); return; }
-    if (optionsOpen) { optionsClose.current?.(); return; }
-    if (logoutOpen) { if (!busy) closeLogout(); return; }
-    if (repeat) { if (!busy) setRepeat(undefined); return; }
-    if (pricing) { setPricing(undefined); return; }
-    if (storefrontOpen) { setStorefrontOpen(false); return; }
-    if (appearanceOpen) { previewAppearance(undefined); setAppearanceOpen(false); return; }
-    if (personalOpen) { setPersonalOpen(false); return; }
-    return handleBack();
-  });
+  // leaves. Every sheet, the gallery, the place picker and the celebration register their own Back when they open, so
+  // they answer before the shell, through the same path as Android's Back (unsaved changes asked about, busy kept
+  // open); the shell's handler only ever moves the screens.
+  useWebBack(Platform.OS === "web" && (!!plusFlight || layers.length > 0 || tab !== "home"), handleBack);
   // Web: the address names the screen on screen, so a reload or a discarded iOS tab comes back to it; signing out clears
   // it. (Declared after the push-link listener above, which reads a link's parameters before they are written over.)
   useEffect(() => {
@@ -813,7 +823,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   });
   const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : productsSub ? (productsView === "directory" ? "دليل التصنيفات" : catalogStart.favorites ? "المفضلة" : "كل المنتجات") : tabLabels[tab];
   // Web: the window's title follows the screen (the task switcher, the history list, a shared window).
-  const pageTitle = notificationVisible ? "الإشعارات" : !top && tab === "home" ? "" : title;
+  // The investment section draws its own header, so the shell's title chain has no name for it.
+  const pageTitle = notificationVisible ? "الإشعارات" : top?.k === "invest" ? "استثماري" : !top && tab === "home" ? "" : title;
   const firstTitle = useRef<string | null>(null);
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;
@@ -1260,8 +1271,8 @@ const wordAbove = (logo: Rect): Rect => ({
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 /** One live source for reduced motion (useReducedMotionSetting follows the system setting while the app is open; on the
- *  web Reanimated's own reading is taken once, at load). */
-const reduceMotionOf = (reduced: boolean) => (reduced ? ReduceMotion.Always : ReduceMotion.Never);
+ *  web Reanimated's own reading is taken once, at load). The phones keep Reanimated's own live reading of the system. */
+const reduceMotionOf = (reduced: boolean) => (Platform.OS !== "web" ? ReduceMotion.System : reduced ? ReduceMotion.Always : ReduceMotion.Never);
 const EXIT_EASE = Easing.bezier(0.4, 0, 1, 1);
 type TransitionMode = StorefrontOptions["transition"];
 
@@ -1292,6 +1303,9 @@ const SHRINK_BACK = new Keyframe({
  *  the left and Back from the right; «صعود» rises, «توسّع» grows from the tapped card; a tab or a swap fades. Nothing
  *  when the browser already animated the move (the iOS edge swipe). */
 function layerEntering(mode: TransitionMode, motion: NavMotion, reduced: boolean, area: { width: number; height: number } | null) {
+  // The phones keep the entrances they always had (one per «حركة التنقل», 190 ms, whatever the direction) until the
+  // directional ones are tried on a device.
+  if (Platform.OS !== "web") return ({ fade: FadeIn, slide: SlideInLeft, lift: FadeInUp, expand: ZoomIn }[mode]).duration(190).reduceMotion(ReduceMotion.System);
   if (motion.system) return undefined;
   const rm = reduceMotionOf(reduced);
   if (motion.dir === "forward") {

@@ -2,14 +2,17 @@
 // phone app). Served like web.nature-care.net (every path the page, /marketer/* as files, the site's CSP from
 // netlify.toml), against a fake NatureCare server: nothing reaches the real backend.
 //
-//   node tests/e2e/web-navigation.cjs <dist/marketer> <screenshots dir>
+//   node tests/e2e/web-navigation.cjs <dist/marketer> <screenshots dir> <the site's netlify.toml>
 //   ENGINE=webkit DEVICE=iphone | DEVICE=android (default) | DEVICE=narrow (320 px) | DEVICE=desktop (1280 px)
+//   e.g. from apps/marketer: node tests/e2e/web-navigation.cjs ../../dist/marketer out/shots/navigation ../../netlify.toml
 //
 // Checks: the browser's Back (the Android gesture and the iOS swipe go through the same history) closes the topmost
 // layer (registration, an order, the notification centre, a sheet, the products' full list), tab by tab back to home,
-// and only then leaves; the address names the screen, so a reload restores it; push links open their screen once and
-// leave the address; entrances follow the move (forward from the left, Back from the right, a tab fades) and stop at
-// once when reduced motion is turned on while the app is open.
+// and only then leaves; a sheet over a tab closes alone (the screen under it stays), a sheet with unsaved changes asks
+// first (as Android's Back does), a pickup opened by its push link closes to the pickups list; the address names the
+// screen, so a reload restores it, and a hand-made address keeps the app's entry gates; push links open their screen
+// once and leave the address; entrances follow the move (forward from the left, Back from the right, a tab fades) and
+// stop at once when reduced motion is turned on while the app is open.
 // PLAYWRIGHT_PATH: a Playwright install whose browsers are present (default: this app's).
 const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const http = require("http");
@@ -22,7 +25,10 @@ const out = path.resolve(process.argv[3] || "shots/navigation");
 fs.mkdirSync(out, { recursive: true });
 const device = process.env.DEVICE || "android";
 const engine = process.env.ENGINE || (device === "iphone" ? "webkit" : "chromium");
-const toml = fs.readFileSync(path.join(__dirname, "../../../../netlify.toml"), "utf8");
+// The site's headers file is an argument, like the build: the workflow that runs this journey names it and lists it in
+// its paths filter (.github/workflows/marketer-web-navigation.yml), and the checks that never run it do not read it.
+if (!process.argv[4]) throw Error("usage: node tests/e2e/web-navigation.cjs <dist/marketer> <screenshots dir> <the site's netlify.toml>");
+const toml = fs.readFileSync(path.resolve(process.argv[4]), "utf8");
 const csp = toml.match(/Content-Security-Policy = "([^"]+)"/)[1];
 
 const ORDER = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
@@ -58,6 +64,8 @@ function answer(u, method, body) {
     marketer_order_followup: null, marketer_order_revisions: null, earnings_my_statement: statement,
     goals_home: { enabled: false }, team_challenges: { enabled: false }, marketer_register_provinces: [{ id: "pr1", name: "دمشق" }],
     marketer_google_signup_status: { available: false, eligible: false },
+    // The personal shop is closed for this account: a restored personal-shop screen must not come back.
+    personal_order_context: { enabled: false, held: 0, role: "marketer", offers: [] },
   };
   if (name in rpc) return rpc[name];
   return [{ message: "not in this fixture: " + u.pathname }, 404];
@@ -82,7 +90,9 @@ const server = http.createServer((q, r) => {
   const ctx = await browser.newContext({ ...sizes[device], deviceScaleFactor: 1, locale: "ar" });
   const page = await ctx.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  // WebKit reports the requests a navigation (page.goto) cuts short as "… due to access control checks"; the fake server
+  // answers every request with CORS headers, so that message only ever means a request cut short by a navigation.
+  page.on("pageerror", (e) => { if (!(engine === "webkit" && /due to access control checks/.test(e.message))) errors.push(e.message); });
   page.on("console", (m) => { if (m.type() === "error" && /BackHandler is not supported/.test(m.text())) errors.push(m.text()); });
   await page.route("https://img.test/**", (r) => r.fulfill({ body: png, contentType: "image/png" }));
   await page.route("https://kppfaheorfkpifihjcpw.supabase.co/**", async (r) => {
@@ -100,6 +110,9 @@ const server = http.createServer((q, r) => {
   const address = () => { const u = new URL(page.url()); return u.pathname + decodeURIComponent(u.search); };
   const historyState = () => page.evaluate(() => ({ length: history.length, nc: history.state && history.state.nc }));
   const tap = (locator) => (sizes[device].hasTouch ? locator.tap() : locator.click());
+  // Home with nothing open (the welcome carousel's slides make the greeting text an unreliable marker on its own).
+  const atHome = () => page.getByRole("tab", { name: "الرئيسية", exact: true, selected: true }).waitFor()
+    .then(() => page.waitForFunction(() => !location.search && !document.querySelector('[role="dialog"]')));
   const back = async () => { await page.goBack({ waitUntil: "commit" }).catch(() => {}); await page.waitForTimeout(350); };
   try {
     await page.goto(base + "/");
@@ -162,6 +175,64 @@ const server = http.createServer((q, r) => {
     await page.getByText("تحديث من الكابتن").first().waitFor({ state: "hidden" });
     await page.waitForSelector("text=أهلاً ليلى");
 
+    // A sheet over a tab (the orders filters): Back closes the sheet and nothing under it, and a second Back then moves
+    // the screen (it used to switch to home under the open sheet, then leave the page with the sheet still up).
+    await tap(page.getByRole("tab", { name: "طلباتي", exact: true }));
+    await page.getByRole("button", { name: /^طلب 101،/ }).waitFor();
+    await tap(page.getByRole("button", { name: /تصفية/ }).first());
+    await page.getByText("تصفية وترتيب الطلبات").first().waitFor();
+    await page.waitForTimeout(500);
+    await shot("10-orders-filters-open");
+    await back();
+    await page.getByText("تصفية وترتيب الطلبات").first().waitFor({ state: "hidden" });
+    assert.equal(address(), "/?s=orders", "Back closed the filters and stayed on «طلباتي»");
+    assert.ok(await page.getByRole("button", { name: /^طلب 101،/ }).isVisible(), "the orders list is still on screen");
+    await shot("11-filters-closed-on-orders");
+    await back();
+    await atHome();
+    assert.equal(address(), "/", "the second Back returns home");
+
+    // Unsaved preferences: Back asks «لم تُعتمد تغييراتك بعد» with the sheet still open, exactly like Android's Back.
+    await tap(page.getByRole("tab", { name: "حسابي", exact: true }));
+    await tap(page.getByRole("button", { name: /تفضيلات العرض/ }).first());
+    await page.getByRole("dialog", { name: "تفضيلات العرض" }).waitFor();
+    await page.waitForTimeout(500);
+    await tap(page.getByText("التنقل", { exact: true }).first());
+    const slide = page.getByRole("radio", { name: "انزلاق RTL" }).first();
+    await slide.scrollIntoViewIfNeeded();
+    await tap(slide);
+    await page.waitForTimeout(300);
+    await back();
+    await page.getByTestId("changes-leave").waitFor();
+    assert.ok(await page.getByRole("dialog", { name: "تفضيلات العرض" }).isVisible(), "the sheet stays open while it asks");
+    assert.equal(await slide.getAttribute("aria-checked"), "true", "her choice is still there");
+    assert.equal(address(), "/?s=account");
+    await shot("12-draft-back-asks");
+    // A second Back while it asks is answered by the sheet again (it stays), never by the screen under it.
+    await back();
+    assert.ok(await page.getByRole("dialog", { name: "تفضيلات العرض" }).isVisible(), "a second Back keeps the question");
+    assert.equal(address(), "/?s=account");
+    await tap(page.getByRole("button", { name: "الخروج دون حفظ", exact: true }));
+    // Gone, not only closing: a Back during the sheet's 180 ms exit is the sheet's (it is still on top), as on Android.
+    await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+    await back();
+    await atHome();
+
+    // A hand-made or stale address keeps the app's own entry gates: no «إعلاناتي» outside Plus, no personal shop this
+    // account does not have, the same screen twice is one.
+    await page.goto(base + "/?s=home/ads");
+    await atHome();
+    assert.equal(address(), "/", "«إعلاناتي» is restored only above Plus");
+    await page.goto(base + "/?s=orders/order:" + ORDER + "/order:" + ORDER);
+    await page.getByRole("heading", { name: "طلب 101", exact: true }).waitFor();
+    assert.equal(address(), "/?s=orders/order:" + ORDER, "one order screen, not two");
+    await page.goto(base + "/?s=orders/personalShop:history");
+    await page.waitForFunction(() => !location.search.includes("personalShop"), null, { timeout: 8000 });
+    assert.equal(address(), "/?s=orders", "the closed personal shop is dropped once the account's context is known");
+    await shot("13-crafted-personal-shop-dropped");
+    await page.goto(base + "/");
+    await atHome();
+
     // Push links open their screen once and leave the address.
     await page.goto(base + "/marketer.html?order=" + ORDER);
     await page.waitForFunction(() => location.search.includes("order:"));
@@ -176,9 +247,15 @@ const server = http.createServer((q, r) => {
     await page.getByText("تفاصيل طلب القبض").waitFor();
     await page.waitForTimeout(700); // the sheet's rise has settled
     await shot("08-push-link-pickup");
+    // Back closes the pickup's details only: the pickups list stays (one Back used to close both).
+    await back();
+    await page.getByText("تفاصيل طلب القبض").waitFor({ state: "hidden" });
+    assert.ok(address().includes("wallet:pickups"), "the pickups list stays after one Back: " + address());
+    await shot("08b-pickup-back-to-list");
     await page.goto(base + "/marketer.html?invest=1");
     await page.waitForFunction(() => location.search.includes("invest:hub"));
     assert.ok(!address().includes("invest=1"));
+    assert.equal(await page.title(), "استثماري · مسوّقة NatureCare", "the window is named after the investment section");
     await page.waitForTimeout(400);
     await shot("09-push-link-invest");
 

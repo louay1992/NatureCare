@@ -1,5 +1,5 @@
 import React, { memo, useRef, type ReactNode } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { ScreenTransition, type TransitionKind } from "@naturecare/ui";
 
 /** A tab's screen. It stays mounted while hidden, so its scroll, filters and search survive moving around, but it is not
@@ -10,12 +10,14 @@ import { ScreenTransition, type TransitionKind } from "@naturecare/ui";
  *  Each time it shows again it enters the way she moved (development plan §8): a fade from another tab, from the right
  *  when a screen over it closed (Back, in right-to-left), from the left when it opens deeper (the products' entry into
  *  its full list). The tab on screen at launch has no entrance. `enter` is read when it shows and kept until it hides,
- *  so a change elsewhere never replays it. */
+ *  so a change elsewhere never replays it. In the browser only: on the phones a tab still appears at once, as it always
+ *  did, until the entrances are tried on a device. */
 export const TabPane = memo(function TabPane({ shown, enter, children }: { shown: boolean; enter?: TransitionKind | null; children: ReactNode }) {
   const turn = useRef({ shown, count: 0, kind: "fade" as TransitionKind | null });
   if (shown && !turn.current.shown) turn.current = { shown, count: turn.current.count + 1, kind: enter ?? null };
   else if (!shown && turn.current.shown) turn.current = { ...turn.current, shown };
   const { count, kind } = turn.current;
+  if (Platform.OS !== "web") return <View style={{ flex: 1, display: shown ? "flex" : "none" }}>{children}</View>;
   return <View style={{ flex: 1, display: shown ? "flex" : "none" }}>
     {/* No entrance (the browser already animated a swipe back): a zero-length one, so the view is never remounted. */}
     <ScreenTransition kind={kind ?? "fade"} transitionKey={count} initial={false} duration={!kind ? 0 : kind === "fade" ? 180 : 240}>{children}</ScreenTransition>
