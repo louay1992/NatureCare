@@ -4,6 +4,8 @@ export const BUSINESS_APP_ORIGINS = Object.freeze([
   "https://dashboard.nature-care.net",
   // captain.nature-care.net belongs to another project (owner, 7 December 2026) and is not trusted here.
   "https://control.nature-care.net",
+  // The marketer web (owner, 7 December 2026): the marketer app in the browser, for iPhone and Android.
+  "https://web.nature-care.net",
 ]);
 
 export function adminSetupOrigin(configuredOrigin?: string | null): string {
