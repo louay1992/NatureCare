@@ -5,6 +5,7 @@ import { Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge,
 import { HoldStrip } from "./StockHold";
 import { DuplicateMark, duplicateNumbers, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
 import { OfferLine } from "./OfferLine";
+import { PackLine } from "./PackLine";
 import { isFreeItem, lineAmount } from "../domain/offers";
 import {
   date,
@@ -414,6 +415,7 @@ export function OrderDetails({
               <Text style={{ flex: 1 }}>{i.products.name}</Text>
               <Text style={{ fontVariant: ["tabular-nums"], color: isFreeItem(i) ? colors.primary : undefined }}>{lineAmount(i, money(i.unit_price, currency))}</Text>
             </View>
+            <PackLine item={i} />
             <OfferLine item={i} currency={currency} order={o} />
           </View>
         ))}

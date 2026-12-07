@@ -16,7 +16,9 @@ export interface Item {
   qty: number;
   unit_price: number;
   list_price: number;
-  products: { name: string };
+  /** pack_of and pack_size (20261207090000): a sachet names its box and how many sachets the box holds; null for any
+   *  other product, absent from older reads. */
+  products: { name: string; pack_of?: string | null; pack_size?: number | null };
   /** The line's offer as sold: a time-limited discount (20261207020000), or a free-piece offer's role (paid, free,
    *  trigger; 20261207050000); null without one; absent from older reads. */
   offer?: LineOffer | null;
