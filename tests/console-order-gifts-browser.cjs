@@ -81,11 +81,21 @@ window.supabase={createClient:()=>({
   assert.deepEqual((await lastCall('edit_order')).p_items,[{product_id:ROSE(),qty:2,unit_price:100},{item_id:'i2',product_id:ROSE(),qty:2,unit_price:0},{product_id:OIL(),qty:3,unit_price:110}],
    'a 1+1 product listed twice saves: the free row goes back with its line id');
 
-  // 3) «إزالة الهدية» takes the free piece out alone.
+  // 3) «إزالة الهدية» marks the free piece to leave, as in the captain app: the row stays, dimmed and struck, with «تُزال»,
+  //    the button becomes «إعادة الهدية» and keeps the focus, and pressing it again restores the piece before saving.
   await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
   form=sheet.locator('#editor');
-  await form.locator('.oe-line.oe-free').getByRole('button',{name:'إزالة الهدية'}).click();
-  assert.equal(await form.locator('.oe-line.oe-free').count(),0);
+  const gift=form.locator('.oe-line.oe-free');
+  await gift.getByRole('button',{name:'إزالة الهدية'}).click();
+  assert.equal(await gift.count(),1,'the row stays after «إزالة الهدية»');
+  assert.equal(await gift.getAttribute('data-removed'),'1','the row stays, marked to leave');
+  assert.match(await gift.textContent(),/تُزال.*تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون/);
+  assert.equal(await gift.locator('[aria-live=polite]').count(),1,'the change is announced');
+  assert.equal(await page.evaluate(()=>document.activeElement?.textContent.trim()),'إعادة الهدية','the focus stays on the same button');
+  assert.equal(await gift.locator('.oe-free-name b').evaluate(e=>getComputedStyle(e).textDecorationLine),'line-through');
+  await gift.getByRole('button',{name:'إعادة الهدية'}).click();
+  assert.equal(await gift.getAttribute('data-removed'),null,'«إعادة الهدية» restores it');
+  await gift.getByRole('button',{name:'إزالة الهدية'}).click();
   await form.locator('button[type=submit]').click();
   await sheet.getByRole('button',{name:'تعديل الطلب'}).waitFor();
   assert.deepEqual((await lastCall('edit_order')).p_items,[{product_id:ROSE(),qty:2,unit_price:100},{product_id:OIL(),qty:3,unit_price:110}],'the paid pieces stay, the free one leaves');
@@ -100,7 +110,7 @@ window.supabase={createClient:()=>({
   assert.ok(row.x>=box.x-1&&row.x+row.width<=box.x+box.width+1,'the free row stays inside the sheet');
   assert.equal(await form.evaluate(f=>f.scrollWidth<=f.clientWidth+1),true,'no sideways scroll');
   const tap=await form.locator('.oe-line.oe-free').getByRole('button',{name:'إزالة الهدية'}).boundingBox();
-  assert.ok(tap.height>=40,'the button is big enough to tap: '+tap.height);
+  assert.ok(tap.height>=44,'the button is big enough to tap: '+tap.height);
   console.log('Console order gifts passed: the removed-gift mark, the free row sent with its id, «إزالة الهدية», and the phone.');
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
  }finally{await browser?.close();server.close();}

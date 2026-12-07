@@ -1499,7 +1499,7 @@ async function saveEditor(form){
    }
    else if(activeEditor.kind==='order-edit'){
     // A free piece's row goes back with its line id (it stays, and follows its paid pieces); a removed one leaves alone.
-    const lines=[...form.querySelectorAll('.oe-line')].map(r=>({...(r.dataset.free==='1'?{item_id:r.dataset.item}:{}),product_id:r.querySelector('[name=oe_product]').value,qty:Number(r.querySelector('[name=oe_qty]').value),unit_price:r.querySelector('[name=oe_price]')?.value?Number(r.querySelector('[name=oe_price]').value):null}));
+    const lines=[...form.querySelectorAll('.oe-line:not([data-removed="1"])')].map(r=>({...(r.dataset.free==='1'?{item_id:r.dataset.item}:{}),product_id:r.querySelector('[name=oe_product]').value,qty:Number(r.querySelector('[name=oe_qty]').value),unit_price:r.querySelector('[name=oe_price]')?.value?Number(r.querySelector('[name=oe_price]').value):null}));
     const sold=lines.filter(l=>!l.item_id);
     if(!sold.length)throw Error('أبقِ منتجاً واحداً على الأقل.');
     if(lines.some(l=>!l.product_id))throw Error('اختر المنتج في كل بند.');
@@ -2186,6 +2186,12 @@ document.addEventListener('click',async e=>{
  if(a==='orders-import-run')await runImport();
  if(a==='oe-line-add'){dirty=true;$('oe-lines').insertAdjacentHTML('beforeend',orderEditLine(state.data,null));$('oe-lines').lastElementChild.querySelector('select')?.focus();}
  if(a==='oe-line-remove'){dirty=true;b.closest('.oe-line')?.remove();}
+ // «إزالة الهدية» marks the free piece to leave, as in the captain app; the same button brings it back before saving.
+ if(a==='oe-free-toggle'){dirty=true;const row=b.closest('.oe-free'),off=row.dataset.removed!=='1',note=row.querySelector('[data-free-note]');
+  if(off)row.dataset.removed='1';else delete row.dataset.removed;
+  row.querySelector('[data-free-tag]').textContent=off?'تُزال':'مجاناً';
+  note.textContent=off?'تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.':note.dataset.keep;
+  b.innerHTML=icon(off?'gift':'x')+`<span>${off?'إعادة الهدية':'إزالة الهدية'}</span>`;}
  if(a==='team-details')await showTeam(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details')await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.route==='pickups'?{status:'pending'}:x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
