@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { rollTiming } from "../../../packages/naturecare-ui/src/drum.ts";
-import { axisLock, deckDrag, deckPose, deckRelease, deckStep, DECK_THROW } from "../../../packages/naturecare-ui/src/deck.ts";
+import { axisLock, deckDrag, deckPose, deckRelease, deckStep, releaseSpeed, DECK_THROW } from "../../../packages/naturecare-ui/src/deck.ts";
 import { priceEquation, equationLabel } from "../src/live/storefront/priceEquation.ts";
 import { cartView } from "../src/live/storefront/cartView.ts";
 import { mediaKinds, firstOfKind } from "../src/live/storefront/media.ts";
@@ -84,6 +84,17 @@ test("the brisk pace rolls every wheel within 220–320 ms and staggers each pla
 });
 
 // ---- The swipe-cards deck --------------------------------------------------------------------------------------
+
+test("a finger that stops before it lifts throws nothing: a speed older than the stillness window counts as zero", () => {
+  // PanResponder keeps the last move's vx through a hold, so a quick nudge, a pause and a lift would read as a flick.
+  assert.equal(releaseSpeed(0.9, 220), 0);
+  assert.equal(releaseSpeed(-0.9, 120), 0);
+  // A lift right after the move keeps its speed, so a real flick still throws.
+  assert.equal(releaseSpeed(0.9, 16), 0.9);
+  assert.equal(releaseSpeed(-0.6, 80), -0.6);
+  assert.equal(deckRelease(30, releaseSpeed(0.9, 220), 360, 1, 4), "stay");
+  assert.equal(deckRelease(30, releaseSpeed(0.9, 16), 360, 1, 4), "next");
+});
 
 test("the axis locks to the gesture: a vertical scroll is never taken by the deck", () => {
   assert.equal(axisLock(14, 3), "x");

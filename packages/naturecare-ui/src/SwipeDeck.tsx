@@ -20,7 +20,7 @@ import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useS
 import { scheduleOnRN } from "react-native-worklets";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow } from "./internal";
-import { axisLock, deckDrag, deckPose, deckRelease, deckStep, DECK_THROW } from "./deck";
+import { axisLock, deckDrag, deckPose, deckRelease, deckStep, releaseSpeed, DECK_THROW } from "./deck";
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const SETTLE = { duration: 260, easing: EASE_OUT, reduceMotion: ReduceMotion.Never } as const;
@@ -82,6 +82,8 @@ export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, 
 
   const live = useRef({ count, cardWidth, settleOn, index });
   const draggedAt = useRef(0);
+  // When the finger last moved: a release after a still hold is judged without the stale speed (see releaseSpeed).
+  const movedAt = useRef(0);
   useEffect(() => { live.current = { count, cardWidth, settleOn, index }; });
   // PanResponder stores these callbacks and invokes them only during a gesture.
   // eslint-disable-next-line react-hooks/refs
@@ -99,12 +101,13 @@ export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, 
       if (!(w > 0)) return;
       const at = anchor.get();
       position.set(at + deckDrag(g.dx, w, at, n) / (w * DECK_THROW));
+      movedAt.current = Date.now();
     },
     onPanResponderRelease: (_, g) => {
       draggedAt.current = Date.now();
       const { count: n, cardWidth: w, settleOn: settle } = live.current;
       const at = anchor.get();
-      const action = deckRelease(g.dx, g.vx, w, at, n);
+      const action = deckRelease(g.dx, releaseSpeed(g.vx, Date.now() - movedAt.current), w, at, n);
       settle(action === "next" ? at + 1 : action === "previous" ? at - 1 : at);
     },
     onPanResponderTerminate: () => { draggedAt.current = Date.now(); live.current.settleOn(anchor.get()); },
@@ -201,6 +204,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.92 },
   card: { position: "absolute", top: 0, borderWidth: StyleSheet.hairlineWidth },
   dots: { ...rtlRow, justifyContent: "center", gap: 2 },
-  dotSlot: { width: 22, height: 20, alignItems: "center", justifyContent: "center" },
+  // Slots give way on a narrow deck (down to 14) rather than push the arrows beside them off the card.
+  dotSlot: { width: 22, minWidth: 14, flexShrink: 1, height: 20, alignItems: "center", justifyContent: "center" },
   dot: { position: "absolute", height: 6, borderRadius: 3 },
 });

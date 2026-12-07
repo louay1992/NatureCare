@@ -427,6 +427,8 @@ function MediaViewer({ media, start, from, cover, title, reduced, onClosed }: {
   const closing = useRef(false);
   const entry = media[index];
   const kinds = mediaKinds(media);
+  const scale = useTextScale();
+  const roomyKinds = screen.width / scale >= 360;
   useEffect(() => {
     progress.set(withTiming(1, { duration: reduced ? 160 : 260, easing: EASE_OUT }));
   }, [progress, reduced]);
@@ -459,16 +461,18 @@ function MediaViewer({ media, start, from, cover, title, reduced, onClosed }: {
           <IconButton dark icon={X} label="إغلاق المعاينة" onPress={close} />
         </Animated.View>
         {kinds.length > 1 && (
-          <Animated.View style={[styles.switcher, chrome]} accessibilityRole="tablist">
+          <Animated.View style={[styles.switcher, !roomyKinds && styles.switcherTight, chrome]} accessibilityRole="tablist">
             {kinds.map((kind) => {
               const on = entry.kind === kind;
               const Icon = KEY_ICON[kind];
               return (
                 <Pressable key={kind} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={mediaInfo[kind].label}
                   onPress={() => setIndex(firstOfKind(media, kind))} testID={`viewer-kind-${kind}`}
-                  style={({ pressed }) => [styles.kind, on && { backgroundColor: color.onHero }, pressed && styles.pressed]}>
-                  <Icon size={15} color={on ? color.heroFrom : color.onHero} />
-                  <Txt kind="caption" tone={on ? "brand" : "onHero"} style={styles.bold}>{KEY_LABEL[kind]}</Txt>
+                  style={({ pressed }) => [styles.kind, !roomyKinds && styles.kindTight, on && { backgroundColor: color.onHero }, pressed && styles.pressed]}>
+                  {roomyKinds && <Icon size={15} color={on ? color.heroFrom : color.onHero} />}
+                  {/* The selected key is a light fill in both themes: its label takes the dark hero colour, never the
+                      night brand green, which is light too. */}
+                  <Txt kind="caption" tone="onHero" numberOfLines={1} style={[styles.bold, on && { color: color.heroFrom }]}>{KEY_LABEL[kind]}</Txt>
                 </Pressable>
               );
             })}
@@ -502,13 +506,16 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   counter: { ...rtlRow, gap: space.xs, backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6 },
   stageTools: { position: "absolute", left: space.sm, right: space.sm, top: space.sm, ...rtlRow, justifyContent: "space-between" },
   deckNav: { position: "absolute", left: space.sm, right: space.sm, bottom: space.sm, ...rtlRow, justifyContent: "space-between", alignItems: "center" },
-  dotsPill: { backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
+  dotsPill: { flexShrink: 1, minWidth: 0, backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
   keys: { ...rtlRow, gap: space.xs },
   key: { ...rtlRow, flex: 1, minWidth: 0, minHeight: touch, gap: space.xs, justifyContent: "center", paddingHorizontal: space.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
   bold: { fontFamily: font.bold },
   full: { flex: 1 },
   fullHeader: { ...rtlRow, gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm },
   switcher: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm, flexWrap: "wrap" },
+  // Narrow or large text: one row of keys sharing the width, labels only (as on the page).
+  switcherTight: { flexWrap: "nowrap", gap: space.xs, paddingHorizontal: space.md },
+  kindTight: { flex: 1, minWidth: 0, justifyContent: "center", paddingHorizontal: space.xs },
   kind: { ...rtlRow, minHeight: touch - 4, gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: color.onHero },
   overlayLabel: { position: "absolute", right: space.sm, top: space.sm, ...rtlRow, gap: space.xs, backgroundColor: color.scrim, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.pill },
   zoomSurface: { flex: 1, overflow: "hidden" },

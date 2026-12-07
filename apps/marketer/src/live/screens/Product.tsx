@@ -300,13 +300,16 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const restored = useRef(false);
   const [sharing, setSharing] = useState(false);
   const { width, height: windowHeight, fontScale } = useWindowDimensions();
-  // The deck keeps about a third of a short window, so the name and the price card reach the first screen.
-  const height = Math.min(340, Math.max(180, Math.min(Math.round(width * 0.62), Math.round(windowHeight * 0.34))));
-  const base = product.description?.trim();
-  const total = purchase.preview.total;
   const appTextScale = useTextScale();
   // The total above a full-width add when the row would squeeze the button's label onto two lines.
   const stackedAction = width < 360 || fontScale * appTextScale > 1.2;
+  // The deck keeps about a third of a short window, so the name and the price card reach the first screen;
+  // with the taller stacked bar (narrow or large text) it gives up a little more, so the profit field still shows.
+  const height = stackedAction
+    ? Math.max(150, Math.min(Math.round(width * 0.5), Math.round(windowHeight * 0.28)))
+    : Math.min(340, Math.max(180, Math.min(Math.round(width * 0.62), Math.round(windowHeight * 0.34))));
+  const base = product.description?.trim();
+  const total = purchase.preview.total;
   // A time-limited discount: its block under the name, the regular price struck in the price bar, the lower cap.
   const deal = liveOffer(product);
   // A free-piece offer: its block (terms, her profit, the points) before the discount's.
@@ -400,6 +403,13 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
     rememberView?.(lastView.current);
   };
 
+  const titleActions = (
+    <View style={[styles.titleActions, stackedAction && styles.titleActionsRow]}>
+      <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite}
+        brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: card.id }} />
+      <IconButton icon={Share2} label="مشاركة المنتج" onPress={() => setSharing(true)} />
+    </View>
+  );
   return (
     // The page's foot is padded by the part of it the keyboard covers: the list and the action bar end on the keyboard.
     // The padding sits inside this frame, so its outer box (what the keyboard is measured against) never changes.
@@ -420,18 +430,17 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         </Animated.View>
         <View style={styles.productTitle}>
           <View style={styles.flex}>
-            {!!category && <Txt kind="small" tone="brand">{category}</Txt>}
+            {/* Narrow or large text: the two actions sit beside the category, so the name keeps the full width and one line. */}
+            {stackedAction ? <View style={styles.categoryRow}>
+              {category ? <Txt kind="small" tone="brand" style={styles.flex} numberOfLines={1}>{category}</Txt> : <View style={styles.flex} />}{titleActions}
+            </View> : !!category && <Txt kind="small" tone="brand">{category}</Txt>}
             {/* Both rankings, when both apply: the page has room for what a compact row keeps to one. */}
             <RankingTags tags={rankingTags(product)} size="regular" style={styles.tags} />
             <Txt kind="title" accessibilityRole="header">{card.name}</Txt>{!deal && !free && <PointCampaign product={product} />}
             {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
             {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
           </View>
-          <View style={styles.titleActions}>
-            <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite}
-              brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: card.id }} />
-            <IconButton icon={Share2} label="مشاركة المنتج" onPress={() => setSharing(true)} />
-          </View>
+          {!stackedAction && titleActions}
         </View>
         <OptionChoice card={card} pick={pick} />
         {pick.out && <Banner tone="warning" message={outNotice(pick.options)} />}
@@ -517,6 +526,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
   productTitle: { ...rtlRow, gap: space.sm, alignItems: "flex-start" },
   titleActions: { gap: space.xs, alignItems: "center" },
+  titleActionsRow: { ...rtlRow },
+  categoryRow: { ...rtlRow, alignItems: "center", gap: space.sm },
   tags: { ...rtlRow, flexWrap: "wrap", gap: 6, marginVertical: 2 },
   priceBar: { ...rtlRow, gap: space.sm },
   bold: { fontFamily: font.bold },

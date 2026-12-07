@@ -12,6 +12,13 @@
 export const DECK_THROW = 1.35;
 /** A release faster than this (dp per ms, as PanResponder's vx reports) is a flick. */
 export const DECK_FLICK = 0.45;
+/** A finger still for longer than this (ms) before it lifts is not flicking, whatever the last move's speed was. */
+export const DECK_STILL = 100;
+/** The release speed to judge: PanResponder keeps the last move's vx through a hold, so a nudge, a pause and a lift
+ *  would read as a flick. A speed measured more than DECK_STILL before the lift counts as zero. */
+export function releaseSpeed(vx: number, sinceMove: number): number {
+  return sinceMove > DECK_STILL ? 0 : vx;
+}
 /** The share of the frame's width a slow drag must cover to commit. */
 export const DECK_COMMIT = 0.28;
 /** The front card's lean at a full frame's drag, in degrees («ميل خفيف»). */

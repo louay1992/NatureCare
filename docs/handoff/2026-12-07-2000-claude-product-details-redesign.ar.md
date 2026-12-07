@@ -15,7 +15,10 @@
 - مكوّنات جديدة في `@naturecare/ui`: `PriceEquation` و`SwipeDeck`/`deck.ts` و`Disclosure` و`EmptyCartScene`.
 - خيار سرعة `brisk` في `PumpCounter`.
 - رحلة متصفح جديدة `review-product-details.cjs`، ومجموعة `product-details` في `marketer-check.yml`.
-- التفاصيل وخريطة الحركة في `docs/product-details-redesign.ar.md`.
+- مراجعة بمهارة Uizze `ui-design` (مراجع، ناقد مستقل لثلاث جولات، `count-finish`، إيصال أدلة بصرية):
+  - على الشاشة الضيقة أو بالخط الكبير: زرا المفضلة والمشاركة بجانب التصنيف، ومعرض أقصر، فيظهر الاسم وحقل الربح من أول شاشة.
+  - `releaseSpeed` في `deck.ts`: سحب قصير مع توقف قبل الرفع لم يعد يقلب البطاقة.
+- التفاصيل وخريطة الحركة ونتائج المراجعة في `docs/product-details-redesign.ar.md`.
 
 **ما مسّ الإنتاج:**
 - لا شيء: لا ترحيل ولا إعداد.
