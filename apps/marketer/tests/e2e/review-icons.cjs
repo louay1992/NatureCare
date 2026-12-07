@@ -837,7 +837,9 @@ async function runIconsReview({ page, shot, out, fixture }) {
   await strip(name("21-bell-muted-arrival"), bellBox, { count: reduced ? 3 : 10, every: 40, trigger: async () => { fixture.add(1); await received(); } });
   await page.getByRole("button", { name: "الإشعارات، 1 غير مقروء، تنبيهات التطبيق متوقفة", exact: true }).waitFor();
   await strip(name("22-bell-muted-to-denied"), bellBox, { count: reduced ? 3 : 12, every: 50, trigger: () => pushState({ configured: true, bound: true, permission: "denied" }) });
-  await page.getByRole("button", { name: "الإشعارات، 1 غير مقروء، إذن الإشعارات مرفوض في إعدادات الهاتف", exact: true }).waitFor();
+  // The web build names the browser's settings in the bell's label (BellIcon bellLabel); the phones keep «الهاتف». The
+  // centre's line below follows the state this review stands in for (the phone's, no browser state).
+  await page.getByRole("button", { name: "الإشعارات، 1 غير مقروء، إذن الإشعارات مرفوض في إعدادات المتصفح", exact: true }).waitFor();
   await bellButton().click();
   await testId("bell-mode-note").getByText(/إذن الإشعارات مرفوض في إعدادات الهاتف/).waitFor();
   await shot(name("23-centre-denied-note"));
