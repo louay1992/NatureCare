@@ -213,7 +213,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
             {walletFilterKeys(statement).map((category) => (
               <Pressable key={category} accessibilityRole="button" accessibilityLabel={walletFilters[category]}
                 accessibilityState={{ selected: category === filter }} onPress={() => setFilter(category)}
-                style={[styles.filter, filter === category && styles.filterSelected]}>
+                style={({ pressed }) => [styles.filter, filter === category && styles.filterSelected, pressed && styles.pressed]}>
                 <Txt kind="small" tone={filter === category ? "onBrand" : "brand"}>{walletFilters[category]}</Txt>
               </Pressable>
             ))}
@@ -357,10 +357,12 @@ function WalletTabs({ progress, pickups, openStatement, openPickups }: { progres
   return (
     <View style={styles.tabs} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {width > 0 && <Animated.View pointerEvents="none" style={[styles.tabPill, { width: half }, pill]} />}
-      <Pressable accessibilityRole="button" accessibilityLabel="كشف الحركات" accessibilityState={{ selected: !pickups }} onPress={() => { if (pickups) { tick(); openStatement(); } }} style={styles.tab}>
+      <Pressable accessibilityRole="button" accessibilityLabel="كشف الحركات" accessibilityState={{ selected: !pickups }} onPress={() => { if (pickups) { tick(); openStatement(); } }}
+        style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
         <Txt kind="small" tone={!pickups ? "onBrand" : "brand"} style={styles.tabLabel}>كشف الحركات</Txt>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="سجل طلبات القبض" accessibilityState={{ selected: pickups }} onPress={() => { if (!pickups) { tick(); openPickups(); } }} style={styles.tab}>
+      <Pressable accessibilityRole="button" accessibilityLabel="سجل طلبات القبض" accessibilityState={{ selected: pickups }} onPress={() => { if (!pickups) { tick(); openPickups(); } }}
+        style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
         <Txt kind="small" tone={pickups ? "onBrand" : "brand"} style={styles.tabLabel}>طلبات القبض</Txt>
       </Pressable>
     </View>

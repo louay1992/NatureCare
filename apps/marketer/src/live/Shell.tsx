@@ -14,6 +14,7 @@ import { useStableCallback } from "./stable";
 import { TabPane } from "./TabPane";
 import { cartFlight, useCartBeat } from "./storefront/cartFlight";
 import { useOrderHoldsRefresh } from "./storefront/stockAvailability";
+import { productViewKey } from "./storefront/viewMemory";
 import type { CartOrigin, ProductViewMemory } from "./screens/Product";
 import { FeedbackProvider } from "../design/Feedback";
 import { useOverview } from "./overview";
@@ -176,8 +177,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [activity, setActivity] = useState<Activity>();
   const [activityLoading, setActivityLoading] = useState(true);
   const [activityError, setActivityError] = useState("");
-  const [customerList, setCustomerList] = useState<CustomerListState>({ query: "", offset: 0 });
-  const [productViews, setProductViews] = useState<Record<string, ProductViewMemory>>({});
+  // Kept in a ref like the inbox's: the customers list writes its search and offset as she scrolls, and only the next
+  // visit to the list reads them (to come back to the same customers at the same place).
+  const customerList = useRef<CustomerListState>({ query: "", offset: 0 });
+  // The same for each product page she opened: it writes its offset as she scrolls (and its «عرض المزيد» state), and only
+  // the next visit to that product reads it. As state, every scroll event set a new record and re-rendered the whole
+  // shell about ten times a second while she read a product page (viewMemory.ts).
+  const productViews = useRef<Record<string, ProductViewMemory>>({});
   const [repeat, setRepeat] = useState<Order>();
   const [repeatNotes, setRepeatNotes] = useState<string[]>([]);
   const [personal, setPersonal] = useState(defaultHomeLayout);
@@ -980,7 +986,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : screenTransition(prefs.storefront.transition)}
             exiting={plusClosing || top.k === "ads" ? undefined : FadeOut.duration(120).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
-              memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
+              memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
               priceDisplay={prefs.storefront.priceDisplay}
               remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
               category={catalog.categories.find((place) => place.id === product.category_id)?.name}
@@ -1010,7 +1016,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
               receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())}
               openInvestReceipt={openInvestReceipt} />}
-            {top.k === "customers" && <CustomersScreen listState={customerList} onListStateChange={setCustomerList} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
+            {top.k === "customers" && <CustomersScreen listState={customerList.current} onListStateChange={(state) => { customerList.current = state; }} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <>
               {!!repeatNotes.length && <View style={styles.toast}><Banner tone="warning" message={repeatNotes.join(" ")}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, filtersLabel, frequentCustomers, orderPresets, ordersCount, rememberSearch, searchPlaceholder, sortLabel, toolbarScroll, topArea, type ToolbarScroll } from "../src/live/storefront/orderToolbar.ts";
+import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, filtersLabel, frequentCustomers, orderPresets, ordersCount, rememberSearch, searchPlaceholder, sortLabel, toolbarFlags, toolbarScroll, topArea, type ToolbarFlags, type ToolbarScroll } from "../src/live/storefront/orderToolbar.ts";
 import { defaultOrderFilters } from "../src/live/storefront/orderHistory.ts";
 import { recentDays } from "../src/live/storefront/calendar.ts";
 
@@ -92,6 +92,47 @@ test("the toolbar hides after a deliberate scroll down and returns on a short sc
   assert.equal(run([30, 70, 200, 0]).hidden, false);
   // A long scroll down after showing again hides it again.
   assert.equal(run([30, 70, 200, 180, 230]).hidden, true);
+});
+
+test("scrolling reaches the screen only when what it shows flips: the toolbar tucked, the hairline under the rail", () => {
+  const prev: ToolbarFlags = { view: 1, tucked: false, raised: true };
+  // Nothing on screen changes: the very same object, so React bails out and nothing renders.
+  assert.strictEqual(toolbarFlags(prev, 1, { hidden: false, anchor: 10, last: 20, dir: 1 }, 20), prev);
+  // The hairline appears once the list has slid more than 4 points under the rail, and goes back at the top.
+  const flat: ToolbarFlags = { view: 1, tucked: false, raised: false };
+  const still = { hidden: false, anchor: 0, last: 0, dir: 0 } as const;
+  assert.strictEqual(toolbarFlags(flat, 1, still, 4), flat);
+  const raised = toolbarFlags(flat, 1, still, 5);
+  assert.notStrictEqual(raised, flat);
+  assert.deepEqual(raised, { view: 1, tucked: false, raised: true });
+  assert.deepEqual(toolbarFlags(raised, 1, still, 0), { view: 1, tucked: false, raised: false });
+  // Tucked follows the toolbar's own decision.
+  assert.deepEqual(toolbarFlags(prev, 1, { hidden: true, anchor: 60, last: 120, dir: 1 }, 120), { view: 1, tucked: true, raised: true });
+  // A new view always answers with its own object, even with the same flags (the old view's state counts for nothing).
+  const next = toolbarFlags(prev, 2, { hidden: false, anchor: 10, last: 20, dir: 1 }, 20);
+  assert.notStrictEqual(next, prev);
+  assert.equal(next.view, 2);
+});
+
+test("a long scroll down and back renders the orders screen four times, not once per scroll event", () => {
+  // The list reports its offset every 32ms; fold every report the way Orders.tsx does and count what reaches React.
+  const ys: number[] = [];
+  for (let y = 0; y <= 3000; y += 20) ys.push(y);
+  for (let y = 2980; y >= 0; y -= 20) ys.push(y);
+  let scroll: ToolbarScroll = { hidden: false, anchor: 0, last: 0, dir: 0 };
+  let flags: ToolbarFlags = { view: 1, tucked: false, raised: false };
+  const renders: ToolbarFlags[] = [];
+  const flips: [number, boolean][] = [];
+  for (const y of ys) {
+    const was = scroll.hidden;
+    scroll = toolbarScroll(scroll, y, 60);
+    if (scroll.hidden !== was) flips.push([y, scroll.hidden]);
+    const shown = toolbarFlags(flags, 1, scroll, y);
+    if (shown !== flags) { renders.push(shown); flags = shown; }
+  }
+  // The toolbar behaves as before: hidden 24 points past its height on the way down, back after 12 points up.
+  assert.deepEqual(flips, [[100, true], [2980, false]]);
+  assert.deepEqual(renders.map(({ tucked, raised }) => [tucked, raised]), [[false, true], [true, true], [false, true], [false, false]]);
 });
 
 test("presets: «آخر 7 أيام» and «متابعة في» her busiest area, only while no filter is on and only when they find orders", () => {

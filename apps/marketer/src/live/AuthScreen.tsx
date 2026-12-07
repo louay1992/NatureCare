@@ -37,6 +37,10 @@ export function AuthScreen({
   onLogin,
   onRegister,
   onGoogle,
+  phone: heldPhone,
+  password: heldPassword,
+  onPhone,
+  onPassword,
 }: {
   busy: boolean;
   error: string;
@@ -45,9 +49,19 @@ export function AuthScreen({
   onLogin: (phone: string, password: string) => void;
   onRegister?: () => void;
   onGoogle?: () => void;
+  /** Held by AuthPages so a turn to sign-up and back keeps what she typed (authDrafts.ts); the phone is shared with
+   *  sign-up. Without them the screen keeps its own values, which are lost when it unmounts. */
+  phone?: string;
+  password?: string;
+  onPhone?: (phone: string) => void;
+  onPassword?: (password: string) => void;
 }) {
-  const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
+  const [ownPhone, setOwnPhone] = useState("");
+  const [ownPassword, setOwnPassword] = useState("");
+  const phone = heldPhone ?? ownPhone;
+  const password = heldPassword ?? ownPassword;
+  const setPhone = onPhone ?? setOwnPhone;
+  const setPassword = onPassword ?? setOwnPassword;
   const [attempt, setAttempt] = useState<{ phone: string; password: string }>();
   const [touched, setTouched] = useState(false);
   const [help, setHelp] = useState(false);

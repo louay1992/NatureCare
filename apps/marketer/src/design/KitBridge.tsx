@@ -1,7 +1,16 @@
 // Maps the marketer's active theme and corner style onto the shared NatureCare kit, and mounts the shared toasts once
 // for the whole app. The system "remove animations" setting is applied inside the kit.
+//
+// The toasts' top: the app's root SafeAreaView pads only the left, right and bottom edges and leaves the top to the
+// painted status-bar band (App's TopInset), so the layer the toast stack is drawn in starts at the very top of the
+// screen. With Android edge-to-edge (SDK 58) the status bar is drawn over the app, and in an installed PWA the page
+// runs under the notch, so the stack must add the status bar's height itself or it sits under the clock and the
+// battery (owner's report, 7 December 2026). App renders <KitBridge> bare inside its SafeAreaProvider (App cannot read
+// the insets itself because it creates that provider), so the inset is read here; a caller may still pass its own.
+// The captain app passes `insets.top` the same way, and the toast layers inside Modals reuse this inset (Toast.tsx).
 import React, { useMemo, type ReactNode } from "react";
 import { Platform } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NatureCareUIProvider, ToastProvider, type UITheme } from "@naturecare/ui";
 import { isDark } from "./palettes";
 import { useCorners, usePalette, useTextScale, useThemeName } from "./Theme";
@@ -9,7 +18,9 @@ import { font } from "./tokens";
 
 const family = (name: string) => (Platform.OS === "web" ? `${name}, Roboto, "Segoe UI", "Noto Sans", Arial, sans-serif` : name);
 
-export function KitBridge({ children, topInset = 0 }: { children: ReactNode; topInset?: number }) {
+export function KitBridge({ children, topInset }: { children: ReactNode; topInset?: number }) {
+  const insets = useSafeAreaInsets();
+  const top = topInset ?? insets.top;
   const color = usePalette();
   const corners = useCorners();
   const textScale = useTextScale();
@@ -22,5 +33,5 @@ export function KitBridge({ children, topInset = 0 }: { children: ReactNode; top
     heroFrom: color.heroFrom, heroTo: color.heroTo, onHero: color.onHero, heroEdge: dark ? color.heroTo : undefined,
     radius: { sm: corners.sm, md: corners.md, lg: corners.lg, xl: corners.xl }, font: { regular: family(font.regular), bold: family(font.bold) }, textScale,
   }), [color, corners, textScale, dark]);
-  return <NatureCareUIProvider theme={theme}><ToastProvider topInset={topInset}>{children}</ToastProvider></NatureCareUIProvider>;
+  return <NatureCareUIProvider theme={theme}><ToastProvider topInset={top}>{children}</ToastProvider></NatureCareUIProvider>;
 }

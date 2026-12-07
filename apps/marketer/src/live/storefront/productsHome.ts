@@ -111,6 +111,20 @@ export function railCardWidth(width: number, columns: number, gutter: number, ga
   return Math.floor((width - gutter * 2 - gap * Math.floor(shown)) / shown);
 }
 
+/** The two edge fades of the home tab's «من الكتالوج» rail: `moved` once she has swiped away from the first product (the
+ * fade at the right), `more` while products remain beyond the left edge. The rail reports its offset about 30 times a
+ * second while she swipes, and keeping that number in state re-rendered the whole home screen (KPIs, task cards, follow
+ * rows) at that rate, for two booleans that flip about once a gesture. So the offset stays in a ref and only these flags
+ * are state: the same object comes back while neither flips, and React skips the render (as toolbarFlags does for the
+ * orders list). Web reports RTL offsets as negative numbers, so only the distance counts. */
+export type RailEdges = { moved: boolean; more: boolean };
+
+export function railEdges(prev: RailEdges, offset: number, width: number, content: number): RailEdges {
+  const travelled = Math.abs(offset);
+  const moved = travelled > 1, more = content > width + 1 && travelled < content - width - 1;
+  return prev.moved === moved && prev.more === more ? prev : { moved, more };
+}
+
 /** The rails' first arrival, one wave (choreograph): the cards rise into place from the right, in reading order, with
  * shrinking gaps (45, 35, 25ms) so it reads as a wave rather than a queue; only the first four move apart and the rest
  * arrive with the fourth. Each later card travels less and settles sooner; the second rail starts one stagger behind the

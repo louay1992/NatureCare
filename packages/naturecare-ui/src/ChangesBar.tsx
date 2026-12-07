@@ -10,13 +10,13 @@
 //   - Buttons, the row undo included, press to 0.97 over 120ms and come back in 120ms.
 //   - A review row arrives 45ms after the one above it, capped at the third row (220ms). The host animates its exit and
 //     the reflow (opacity only, so a leaving row never crosses the one sliding up).
-// Reduced motion: fades only (150ms), no rise, no pop, no press scale.
+// Reduced motion: fades only (150ms), no rise, no pop; a button's press dip lands at once instead of easing (pressTo).
 // Layout is right-to-left by hand (row-reverse, right-aligned text), as in both apps.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { changesCount, type Change } from "./draft";
-import { duration, ease, native } from "./motion";
+import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow, T, touch } from "./internal";
 
@@ -33,7 +33,7 @@ function alpha(color: string, a: number) {
 const run = (value: Animated.Value, toValue: number, ms: number, done?: (finished: boolean) => void) =>
   Animated.timing(value, { toValue, duration: ms, easing: ease.out, useNativeDriver: native }).start(({ finished }) => done?.(finished));
 
-/** A pressable that dips to 0.97 over 120ms and comes back in 120ms (no scale under reduced motion). */
+/** A pressable that dips to 0.97 over 120ms and comes back in 120ms (at once under reduced motion, so it still shows). */
 export function Press({ label, onPress, disabled, style, children, testID }: {
   label: string; onPress: () => void; disabled?: boolean; style: object | ((pressed: boolean) => object); children: ReactNode; testID?: string;
 }) {
@@ -42,8 +42,8 @@ export function Press({ label, onPress, disabled, style, children, testID }: {
   const [pressed, setPressed] = useState(false);
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
-      onPressIn={() => { setPressed(true); if (!reduced) run(scale, 0.97, duration.press); }}
-      onPressOut={() => { setPressed(false); run(scale, 1, duration.press); }}>
+      onPressIn={() => { setPressed(true); pressTo(scale, 0.97, duration.press, reduced); }}
+      onPressOut={() => { setPressed(false); pressTo(scale, 1, duration.press, reduced); }}>
       <Animated.View style={[typeof style === "function" ? style(pressed) : style, { opacity: disabled ? 0.5 : 1, transform: [{ scale }] }]}>{children}</Animated.View>
     </Pressable>
   );

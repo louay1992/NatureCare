@@ -567,6 +567,16 @@ const server = http.createServer((q, r) => {
   await page.fill('input[aria-label="رقم الموبايل"]', "0933000111");
   await page.getByRole("button", { name: "حلب", exact: true }).click();
   await page.fill('input[aria-label="كود الفريق"]', "dam2026");
+  // Turning to sign-in and back keeps what she typed (authDrafts.ts): the phone is shared with sign-in, and the
+  // sign-up fields and chosen province are still there when she returns.
+  await page.getByRole("button",{name:"لديّ حساب — تسجيل الدخول",exact:true}).click();
+  await page.getByRole("heading",{name:"تسجيل الدخول",exact:true}).waitFor();
+  assert.equal(await page.inputValue('input[aria-label="رقم الموبايل"]'), "0933000111", "sign-in shows the phone typed on sign-up");
+  await page.getByRole("button",{name:"مسوّقة جديدة؟ أنشئي حساباً",exact:true}).click();
+  await page.getByRole("heading",{name:"إنشاء حساب مسوّقة",exact:true}).waitFor();
+  assert.equal(await page.inputValue('input[aria-label="الاسم الكامل"]'), "سلمى محمد", "a page turn keeps the name");
+  assert.equal(await page.inputValue('input[aria-label="كود الفريق"]'), "dam2026", "a page turn keeps the team code");
+  // حلب is not tapped again: the registration payload below (province_id "pr2") proves the choice survived the turn.
   const googleSignup = page.getByRole("button", { name: "إنشاء الحساب والمتابعة إلى Google", exact: true });
   await googleSignup.click();
   assert.equal(registered, null, "Google enrollment also validates the NatureCare password");
