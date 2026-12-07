@@ -2,8 +2,9 @@ import { damascusDay, recentDays } from "../storefront/calendar";
 import { fold } from "../storefront/catalogue";
 import { RtlRail } from "../storefront/RtlRail";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Platform, Pressable, Share, StyleSheet, View } from "react-native";
+import { AppState, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import { shareText, textShareNotice } from "../share/shareText";
 import { BalanceCard, BalanceFace, CardPin } from "./wallet/BalanceCard";
 import { RefreshControl, useToast } from "@naturecare/ui";
 import type { Rect } from "./wallet/ComposerFrame";
@@ -284,10 +285,15 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
           <Receipt title={selected.withdrawal?.request_no ? `إيصال طلب القبض رقم ${selected.withdrawal.request_no}` : "إيصال صرف طلب القبض"}
             number={selected.withdrawal?.request_no ?? "—"} rows={receiptRows}
             mark={animatedIcons && selected.withdrawal ? <PickupStateMark stage={pickupStage(selected.withdrawal)} size={34} color={color.brand} on="receipt" /> : undefined} />
-          <Button title="مشاركة الإيصال" variant="secondary" disabled={hidden} onPress={() => void Share.share({
-            message: [`إيصال NatureCare · طلب القبض ${selected.withdrawal?.request_no ?? ""}`,
+          <Button title="مشاركة الإيصال" variant="secondary" disabled={hidden} onPress={() => void shareText(
+            [`إيصال NatureCare · طلب القبض ${selected.withdrawal?.request_no ?? ""}`,
               ...receiptRows.map((row) => `${row.label} — ${row.value}`)].join("\n"),
-          }).catch(() => setActionError("تعذّرت مشاركة الإيصال. حاولي مجدداً."))} />
+          ).then((result) => {
+            // A dismissed share sheet is not a failure; a browser without one copies the receipt instead.
+            const notice = textShareNotice(result);
+            if (result === "copied") toasts.show({ title: notice ?? "", meaning: "done" });
+            else if (notice) setActionError(result === "failed" ? "تعذّرت مشاركة الإيصال. حاولي مجدداً." : notice);
+          })} />
         </> : selected.withdrawal ? <Card>
           {selected.withdrawal.request_no != null && <Row label="رقم الطلب" value={String(selected.withdrawal.request_no)} />}
           {!!selected.state && <View style={styles.statusRow}>

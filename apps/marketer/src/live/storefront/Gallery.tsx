@@ -5,7 +5,7 @@ import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { ChevronLeft, ChevronRight, ImageIcon, Maximize, Play, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react-native";
-import { ActivityIndicator, AppState, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { ActivityIndicator, AppState, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { dragSurface, swipeSurface } from "@naturecare/ui";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReducedMotion } from "react-native-reanimated";
@@ -189,6 +189,13 @@ function PlayingVideo({ url, retry }: { url: string; retry: () => void }) {
   });
   const { status } = useEvent(player, "statusChange", { status: player.status });
   const started = useRef(false);
+  // Web: started at once, muted and inline. iOS Safari loads nothing until play() is called (readyToPlay would never come)
+  // and allows a muted inline video to start without a tap; the player's own controls unmute it.
+  useEffect(() => {
+    if (Platform.OS !== "web" || started.current) return;
+    started.current = true;
+    player.play();
+  }, [player]);
   useEffect(() => {
     if (status === "readyToPlay" && !started.current && AppState.currentState !== "background") {
       started.current = true;
@@ -201,7 +208,8 @@ function PlayingVideo({ url, retry }: { url: string; retry: () => void }) {
   }, [player]);
   return (
     <View style={styles.fill}>
-      <VideoView player={player} nativeControls allowsPictureInPicture={false} surfaceType="textureView"
+      {/* playsInline: on iPhone the video plays inside the gallery instead of leaving for the system's full-screen player. */}
+      <VideoView player={player} nativeControls allowsPictureInPicture={false} surfaceType="textureView" playsInline
         contentFit="contain" style={styles.fill} />
       {status === "loading" && <View pointerEvents="none" style={styles.state}><ActivityIndicator color={color.onHero} accessibilityLabel="تحميل الفيديو" /></View>}
       {status === "error" && <View style={styles.state}><Button title="إعادة تحميل الفيديو" variant="secondary" onPress={retry} /></View>}

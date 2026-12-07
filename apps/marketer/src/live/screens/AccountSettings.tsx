@@ -10,7 +10,11 @@ import { Banner, Button, Field, Txt } from "../../design/kit";
 import { formatPhone, isolateLtr } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
-import { avatarUrl, changePassword, changePhone, marketerAccount, updateProfile, uploadAvatar, type Account } from "../account";
+import { avatarUrl, changePassword, changePhone, marketerAccount, updateProfile, uploadAvatar, uploadAvatarBytes, type Account } from "../account";
+import { imageProblem } from "../media/imagePrep";
+import { openPhoto, PhotoError, type Picked } from "../media/webImage";
+import { PhotoCropSheet } from "../media/PhotoCropSheet";
+import { useReducedMotionSetting } from "../../design/motion";
 import { localPhone, phoneProblem, type Profile } from "../model";
 import { Sheet, rtlRow } from "../storefront/controls";
 
@@ -95,6 +99,11 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const savingPhoto = useRef(false);
+  const reduced = useReducedMotionSetting();
+  // Web: the picked photo waiting in «ضبط الصورة الشخصية», and the short wait while the browser decodes it.
+  const [cropping, setCropping] = useState<Picked | null>(null);
+  const [opening, setOpening] = useState(false);
+  useEffect(() => () => { if (cropping) URL.revokeObjectURL(cropping.url); }, [cropping]);
   useEffect(() => {
     let active = true;
     const load = async () => {
@@ -115,7 +124,41 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
     return () => { active = false; };
   }, [target]);
 
+  // Web: the browser's picker returns the original file (no crop, often 2–6 MB, PNG or WebP), which the server would
+  // refuse. It opens in the crop sheet instead, which makes the 512 px JPEG the phone's picker makes.
+  async function pickOnWeb() {
+    if (!account || opening) return;
+    setError("");
+    setMessage("");
+    try {
+      // Opened straight from the tap: the browser shows its file picker only within the tap.
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: false });
+      if (result.canceled) return;
+      const file = result.assets[0]?.file;
+      if (!file) throw new PhotoError("تعذّرت قراءة الصورة. اختاري صورة أخرى.");
+      const issue = imageProblem(file);
+      if (issue) throw new PhotoError(issue);
+      setOpening(true);
+      setCropping(await openPhoto(file));
+    } catch (problem) {
+      setError(problem instanceof PhotoError ? problem.message : "تعذّر فتح الصور. أعيدي المحاولة.");
+    } finally {
+      setOpening(false);
+    }
+  }
+  async function saveCropped(bytes: Uint8Array) {
+    if (!account) throw Error("أعيدي فتح الملف الشخصي.");
+    await uploadAvatarBytes(account.id, bytes);
+    const updated = await updateProfile(undefined, true);
+    const url = await avatarUrl(updated.avatar_path).catch(() => undefined);
+    setAccount(updated);
+    setPhoto(url);
+    setMessage("حُفظت الصورة الشخصية.");
+    onChanged();
+  }
+
   async function choosePhoto() {
+    if (Platform.OS === "web") { void pickOnWeb(); return; }
     if (!account || savingPhoto.current) return;
     savingPhoto.current = true;
     setBusy(true);
@@ -150,7 +193,7 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.hero}>
         <View style={styles.avatar}>
-          {photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" accessibilityLabel="الصورة الشخصية" onError={() => setPhoto(undefined)} /> : <UserRound size={37} color={color.brand} />}
+          {photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" transition={reduced ? 0 : 240} accessibilityLabel="الصورة الشخصية" onError={() => setPhoto(undefined)} testID="account-avatar" /> : <UserRound size={37} color={color.brand} />}
         </View>
         <View style={styles.flex}>
           <Txt kind="title" tone="onHero">{account?.name || profile.name}</Txt>
@@ -158,10 +201,10 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
         </View>
       </View>
       {loading && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">جارٍ تحديث بيانات الملف…</Txt>}
-      <Pressable accessibilityRole="button" accessibilityLabel="اختيار صورة شخصية" accessibilityState={{ disabled: !account || busy, busy }} disabled={!account || busy}
+      <Pressable accessibilityRole="button" accessibilityLabel="اختيار صورة شخصية" accessibilityState={{ disabled: !account || busy || opening, busy: busy || opening }} disabled={!account || busy || opening}
         onPress={() => void choosePhoto()} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
         <Camera size={21} color={color.brand} />
-        <Txt style={styles.bold}>{busy ? "جارٍ حفظ الصورة…" : "الصورة الشخصية"}</Txt>
+        <Txt style={styles.bold}>{busy ? "جارٍ حفظ الصورة…" : opening ? "نفتح الصورة…" : "الصورة الشخصية"}</Txt>
       </Pressable>
       {actions.map(({ key, Icon, value }) => (
         <Pressable key={key} accessibilityRole="button" accessibilityLabel={headings[key]}
@@ -177,6 +220,7 @@ export function AccountSettings({ profile, onChanged, protection }: { profile: P
       <ProtectionSettings protection={protection} />
       {!!message && <Banner tone="success" message={message} />}
       {!!error && <Banner tone="danger" message={error} action={{ title: "تحديث الحساب", onPress: () => { setError(""); setTarget((count) => count + 1); } }} />}
+      {cropping && <PhotoCropSheet key={cropping.url} picked={cropping} onSave={saveCropped} onPickAnother={() => void pickOnWeb()} onClose={() => setCropping(null)} />}
       {account && edit && (
         <EditAccount key={edit} field={edit} account={account} close={() => setEdit(undefined)}
           saved={(updated, feedback) => { setAccount(updated); setMessage(feedback); setEdit(undefined); onChanged(); }} />

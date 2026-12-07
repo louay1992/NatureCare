@@ -1,13 +1,13 @@
 // Shipping orders in the marketer app: the list line, the details block, the shipping notice (private photo,
 // full-screen zoom, share, WhatsApp) and the outcome box. Words, merge and message live in shipping.ts (unit-tested).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Modal, Platform, Pressable, Share, StyleSheet, View } from "react-native";
+import { Linking, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
 import * as Sharing from "expo-sharing";
 import { File, Paths } from "expo-file-system";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ExternalLink, ImageOff, MessageCircle, RefreshCw, Send, Truck, X } from "lucide-react-native";
+import { Download, ExternalLink, ImageOff, MessageCircle, RefreshCw, Send, Truck, X } from "lucide-react-native";
 import Animated, { cancelAnimation, Easing, FadeIn, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { Banner, Button, Card, Txt } from "../../design/kit";
 import { NightDim } from "../../design/NightDim";
@@ -22,6 +22,10 @@ import { Zoomable } from "./Gallery";
 import { whatsappLink } from "./contact";
 import { useWebBack } from "../web/history";
 import { isolateLtr } from "../../design/format";
+import { canShareFiles, shareFilesNow } from "../share/webShare";
+import { shareText, textShareNotice } from "../share/shareText";
+import { ImageSaveSheet } from "../share/ImageSaveSheet";
+import { usePendingShare } from "../share/preparedImage";
 import { currentReceipt, isShippingOutcome, noticeUpdatingText, receiptExpired, receiptFileName, receiptProblemText, ReceiptError,
   shippingById, shippingMeaning, shippingMessage, shippingOutcomeText, shippingStageLabel, shippingBadgeLabel, type ShippingNotice, type ShippingOrder, type SignedReceipt } from "./shipping";
 
@@ -212,10 +216,38 @@ function ReceiptViewer({ ensure, initial, onClose }: { ensure: (force?: boolean)
   </Modal>;
 }
 
+/** Web: the receipt photo as a File, fetched when the sheet opens (a signed address on the storage host, which the CSP's
+ *  connect-src allows), so «مشاركة الصورة» can open the browser's share sheet straight from the tap. */
+function useReceiptFile(orderNo: number | undefined, ensure: (force?: boolean) => Promise<string>) {
+  const [state, setState] = useState<{ attempt: number; phase: "ready" | "failed"; file?: globalThis.File } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    let active = true;
+    (async () => {
+      const response = await fetch(await ensure(attempt > 0));
+      if (!response.ok) throw Error("receipt " + response.status);
+      const blob = await response.blob();
+      return new globalThis.File([blob], receiptFileName({ order_no: orderNo }), { type: blob.type.startsWith("image/") ? blob.type : "image/jpeg" });
+    })().then((file) => { if (active) setState({ attempt, phase: "ready", file }); }, () => { if (active) setState({ attempt, phase: "failed" }); });
+    return () => { active = false; };
+  }, [attempt, ensure, orderNo]);
+  // Until this attempt has answered, it is loading (a retry never shows the previous answer).
+  const current = state?.attempt === attempt ? state : null;
+  return { phase: current?.phase ?? "loading" as const, file: current?.file, retry: () => setAttempt((n) => n + 1) };
+}
+
 function ShareSheet({ order, message, ensure, onClose }: { order: Order; message: string; ensure: (force?: boolean) => Promise<string>; onClose: () => void }) {
   const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ tone: "success" | "danger"; text: string }>();
+  const receipt = useReceiptFile(order.order_no, ensure);
+  const [tapAgain, setTapAgain] = useState(false);
+  const [save, setSave] = useState<{ file: globalThis.File; reason?: string } | null>(null);
+  // Web: the browser's share sheet is open; the button is busy and further taps are ignored until it closes.
+  const sharing = usePendingShare();
+  const web = Platform.OS === "web";
+  const filesShare = web && !!receipt.file && canShareFiles(navigator, [receipt.file]);
   async function run(task: () => Promise<void>) {
     if (busy) return;
     setBusy(true); setStatus(undefined);
@@ -225,18 +257,47 @@ function ShareSheet({ order, message, ensure, onClose }: { order: Order; message
     } finally { setBusy(false); }
   }
   const sharePhoto = () => run(async () => {
-    if (Platform.OS === "web" || !(await Sharing.isAvailableAsync())) throw Error("المشاركة غير متاحة على هذا الجهاز.");
+    if (!(await Sharing.isAvailableAsync())) throw Error("المشاركة غير متاحة على هذا الجهاز.");
     const file = await File.downloadFileAsync(await ensure(), new File(Paths.cache, receiptFileName(order)), { idempotent: true });
     await Sharing.shareAsync(file.uri, { mimeType: "image/jpeg", dialogTitle: "مشاركة إشعار الشحن" });
     setStatus({ tone: "success", text: "فُتحت قائمة المشاركة. أرسلي الرسالة المرافقة أيضاً." });
   });
-  const shareText = () => run(async () => { await Share.share({ message }); });
+  // Web, inside the tap: the photo fetched when the sheet opened goes to the share sheet with the message; where the
+  // browser cannot share pictures it opens to be saved (a long press on iPhone, a download elsewhere).
+  const sharePhotoOnWeb = () => {
+    const file = receipt.file;
+    if (sharing.pending) return;
+    if (!file) { if (receipt.phase === "failed") receipt.retry(); return; }
+    setStatus(undefined);
+    setTapAgain(false);
+    if (!filesShare) { setSave({ file }); return; }
+    void sharing.run(() => shareFilesNow(navigator, [file], { text: message }))?.then((result) => {
+      if (result === "shared") setStatus({ tone: "success", text: "فُتحت قائمة المشاركة. أرسلي الرسالة المرافقة أيضاً." });
+      else if (result === "blocked") setTapAgain(true);
+      else if (result === "unsupported" || result === "failed") setSave({ file, reason: "تعذّر فتح المشاركة، فاحفظي الصورة وأرسليها مع الرسالة." });
+    });
+  };
+  const shareMessage = () => {
+    setStatus(undefined);
+    // Called inside the tap (iOS Safari): the browser's share sheet, or the clipboard where there is none.
+    void shareText(message).then((result) => {
+      const notice = textShareNotice(result);
+      if (notice) setStatus({ tone: result === "copied" ? "success" : "danger", text: notice });
+    });
+  };
+  const photoTitle = !web ? "مشاركة الصورة" : sharing.pending ? "المشاركة مفتوحة" : tapAgain ? "اضغطي للمشاركة" : receipt.phase === "ready" && !filesShare ? "حفظ الصورة" : "مشاركة الصورة";
   return <Sheet title="مشاركة إشعار الشحن مع الزبون" busy={busy} onClose={onClose}>
     <Txt kind="small" tone="soft">الرسالة الجاهزة، يمكنك نسخها أو إرسالها كما هي:</Txt>
     <View style={styles.message}><Txt selectable testID="shipping-message">{message}</Txt></View>
-    <Button title="مشاركة الصورة" icon={Send} loading={busy} onPress={() => void sharePhoto()} />
-    <Button title="مشاركة الرسالة" variant="secondary" disabled={busy} onPress={() => void shareText()} />
+    {web && receipt.phase === "failed" && <Banner tone="warning" message="تعذّر تجهيز صورة الإشعار للمشاركة." action={{ title: "إعادة المحاولة", onPress: receipt.retry }} />}
+    {tapAgain && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite" testID="shipping-share-again">الصورة جاهزة. اضغطي الزر مرة أخرى لتفتح قائمة المشاركة.</Txt>}
+    <Button title={photoTitle} icon={web && receipt.phase === "ready" && !filesShare ? Download : Send} accent={tapAgain && !sharing.pending}
+      loading={busy || sharing.pending || (web && receipt.phase === "loading")}
+      hint={sharing.pending ? "قائمة المشاركة مفتوحة" : web && receipt.phase === "loading" ? "نجهّز صورة الإشعار" : undefined}
+      onPress={() => { if (web) sharePhotoOnWeb(); else void sharePhoto(); }} testID="shipping-share-photo" />
+    <Button title="مشاركة الرسالة" variant="secondary" disabled={busy || sharing.pending} onPress={shareMessage} testID="shipping-share-text" />
     {status && <Banner tone={status.tone} message={status.text} />}
+    {save && <ImageSaveSheet file={save.file} label={`إشعار شحن الطلب ${order.order_no ?? ""}`.trim()} message={message} reason={save.reason} onClose={() => setSave(null)} />}
   </Sheet>;
 }
 

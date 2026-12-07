@@ -1,6 +1,7 @@
 // Browser journey of the connected marketer app against a fake NatureCare server (all network answered locally).
 // Usage: node tests/e2e/web-journey.cjs <exported web dir> <screenshots dir>
-const { chromium } = require("playwright");
+const playwright = require("playwright");
+const { chromium } = playwright;
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -66,6 +67,8 @@ const returnsReview = process.env.REVIEW_RETURNS === "1" ? require("./review-ret
 // The notification centre after the owner's video audit (6 December 2026): review-notifications.cjs.
 const notificationsReview = process.env.REVIEW_NOTIFICATIONS === "1" ? require("./review-notifications.cjs").createNotificationsFixture() : null;
 const iconsReview = process.env.REVIEW_ICONS === "1" ? require("./review-icons.cjs").createIconsFixture(catalog) : null;
+// Sharing and media on the web build (cards, receipt photo, text, profile photo crop, «عرض المزيد»): review-share.cjs.
+const shareReview = process.env.REVIEW_SHARE === "1" ? require("./review-share.cjs").createShareFixture(orders, catalog) : null;
 // The account and preference icons (phase 2 of «متحرّك وتفاعلي»): review-icons-account.cjs.
 const accountIconsReview = process.env.REVIEW_ICONS_ACCOUNT === "1" ? require("./review-icons-account.cjs").createAccountIconsFixture() : null;
 const placeReview = process.env.REVIEW_PLACE === "1" ? require("./review-place.cjs").createPlaceFixture() : null;
@@ -99,11 +102,15 @@ const rankReview = process.env.REVIEW_RANK === "1" ? require("./review-rank.cjs"
 const iconsProductsReview = process.env.REVIEW_ICONS_PRODUCTS === "1" ? require("./review-icons-products.cjs").createIconsProductsFixture(catalog) : null;
 const voucherCalls = [];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
+// PRODUCTION_CSP=<path of the site's Netlify config>: every page carries the production Content-Security-Policy from that
+// file, so a request the live site refuses (fetch of a data: URI, an unlisted host) fails here too.
+const productionCsp = process.env.PRODUCTION_CSP
+  ? /^Content-Security-Policy = "([^"]+)"/m.exec(fs.readFileSync(path.resolve(process.env.PRODUCTION_CSP), "utf8"))[1] : null;
 const server = http.createServer((q, r) => {
   let f = path.join(root, decodeURIComponent(q.url.split("?")[0]));
   if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(root, "index.html");
   const t = { ".js": "text/javascript", ".html": "text/html", ".png": "image/png", ".ttf": "font/ttf" }[path.extname(f)] || "application/octet-stream";
-  r.writeHead(200, { "content-type": t }); fs.createReadStream(f).pipe(r);
+  r.writeHead(200, { "content-type": t, ...(productionCsp ? { "content-security-policy": productionCsp } : {}) }); fs.createReadStream(f).pipe(r);
 }).listen(0, async () => {
   const adReview = process.env.REVIEW_ADS === "1" ? await require("./review-ad-funding.cjs").createAdReview() : null;
   const supervisorAdsReview = process.env.REVIEW_ADS_SUPERVISOR === "1" ? await require("./review-ad-funding-supervisor.cjs").createSupervisorAdsReview() : null;
@@ -111,11 +118,14 @@ const server = http.createServer((q, r) => {
   // of an emulated viewport keeps CSS pixels, so the window itself is drawn at that scale instead.
   const width = Number(process.env.VIEWPORT_WIDTH || 390), height = Number(process.env.VIEWPORT_HEIGHT || 800);
   const scale = process.env.RECORD_MOTION === "1" ? Number(process.env.RECORD_SCALE || 0) : 0;
-  const browser = await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined,
+  // BROWSER_ENGINE=webkit: Safari's engine (the iPhone checks), with IS_MOBILE=1 and an iPhone USER_AGENT.
+  const browser = process.env.BROWSER_ENGINE === "webkit" ? await playwright.webkit.launch() : await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined,
     args: [...(process.env.BROWSER_ARGS ? JSON.parse(process.env.BROWSER_ARGS) : []),
       ...(scale ? [`--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`] : [])] });
   const ctx = await browser.newContext({
-    ...(scale ? { viewport: null } : { viewport: { width, height }, deviceScaleFactor: 2 }),
+    ...(scale ? { viewport: null } : { viewport: { width, height }, deviceScaleFactor: Number(process.env.DEVICE_SCALE || 2) }),
+    ...(process.env.IS_MOBILE === "1" ? { isMobile: true, hasTouch: true } : {}),
+    ...(process.env.USER_AGENT ? { userAgent: process.env.USER_AGENT } : {}),
     reducedMotion: process.env.REDUCED_MOTION === "1" ? "reduce" : "no-preference",
     locale: "ar",
     ...(process.env.RECORD_MOTION === "1" ? { recordVideo: { dir: path.join(out, "motion"), size: scale ? { width: width * scale, height: height * scale } : { width: 390, height: 800 } } } : {}),
@@ -164,6 +174,7 @@ const server = http.createServer((q, r) => {
     if (rankReview?.route(r, u, j)) return;
     if (iconsProductsReview?.route(r, u, j)) return;
     if (iconsReview?.route(r, u, j)) return;
+    if (shareReview && await shareReview.route(r, u, j)) return;
     if (accountIconsReview?.route(r, u, j, { catalog, orders: () => orders })) return;
     if (u.pathname.endsWith('/functions/v1/app-diagnostics')) {
       const event = r.request().postDataJSON();
@@ -394,6 +405,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_ORDERS === "1") {
     await require("./review-orders.cjs").runOrderReview({ page, shot, out, fixture: orderReview });
     assert.deepEqual(errors, [], "December order contracts have no browser runtime errors");
+    return;
+  }
+  if (shareReview) {
+    await require("./review-share.cjs").runShareReview({ page, ctx, shot, out, fixture: shareReview });
+    assert.deepEqual(errors, [], "the sharing and media review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_SHIPPING === "1") {

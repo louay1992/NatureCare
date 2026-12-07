@@ -1,7 +1,7 @@
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useRef, useState } from "react";
 import { Heart } from "lucide-react-native";
-import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { KeyboardRoom } from "@naturecare/ui";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -172,6 +172,15 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
   const lastView = useRef<ProductViewMemory>(memory ?? { expanded: false, offset: 0 });
   const restored = useRef(false);
   const [longDescription, setLongDescription] = useState(false);
+  // Web: react-native-web never reports text lines (onTextLayout), so the clamped description is compared with an
+  // invisible full copy of itself: taller in full means it was cut, and «عرض المزيد» appears (a narrow 320 px screen, the
+  // larger text size or line breaks, however short the text).
+  const measured = useRef({ clamped: 0, full: 0 });
+  const compare = (part: "clamped" | "full", height: number) => {
+    measured.current[part] = height;
+    const { clamped, full } = measured.current;
+    if (clamped > 0 && full > clamped + 2 && !longDescription) setLongDescription(true);
+  };
   const [sharing, setSharing] = useState(false);
   const { width, fontScale } = useWindowDimensions();
   const height = Math.min(340, Math.max(216, Math.round(width * 0.62)));
@@ -224,9 +233,17 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
         {!!base && (
           <View style={styles.description}>
             <Txt kind="heading" accessibilityRole="header">عن المنتج</Txt>
-            <Txt tone="soft" numberOfLines={expanded ? undefined : 3} onTextLayout={(event) => {
-              if (event.nativeEvent.lines.length >= 3 && !longDescription) setLongDescription(true);
-            }}>{base}</Txt>
+            <View>
+              <Txt tone="soft" numberOfLines={expanded ? undefined : 3} onTextLayout={(event) => {
+                if (event.nativeEvent.lines.length >= 3 && !longDescription) setLongDescription(true);
+              }} onLayout={Platform.OS === "web" && !expanded ? (event) => compare("clamped", event.nativeEvent.layout.height) : undefined}
+                testID="product-description">{base}</Txt>
+              {Platform.OS === "web" && !longDescription && (
+                <View pointerEvents="none" accessible={false} aria-hidden importantForAccessibility="no-hide-descendants" style={styles.measure}>
+                  <Txt tone="soft" onLayout={(event) => compare("full", event.nativeEvent.layout.height)}>{base}</Txt>
+                </View>
+              )}
+            </View>
             {(longDescription || base.length > 110) && (
               <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => {
                 setExpanded(!expanded);
@@ -295,6 +312,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   estimate: { backgroundColor: color.brandSoft, borderRadius: radius.md, padding: space.md, gap: space.xs },
   description: { borderTopWidth: 1, borderColor: color.line, gap: space.xs, paddingTop: space.md },
   more: { minHeight: touch, alignSelf: "flex-end", justifyContent: "center" },
+  measure: { position: "absolute", top: 0, left: 0, right: 0, opacity: 0 },
   related: { gap: space.sm },
   quickTitle: { ...rtlRow, gap: space.md, padding: space.sm, backgroundColor: color.ivory, borderRadius: radius.md },
   quickImage: { width: 64 },
