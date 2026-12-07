@@ -102,6 +102,11 @@ export class ConsoleBackend {
     if(!r||!Array.isArray(r.products))throw Error('تعذّرت قراءة معاينة العرض.');
     return r;
   }
+  // Product options (docs/product-options.ar.md) and boxes of sachets (docs/packs.ar.md).
+  productOptions(id){return this.rpc('admin_product_options',{p_product:id});}
+  saveProductOptions(id,options){return this.rpc('admin_save_product_options',{p_product:id,p:options});}
+  saveProductPack(sachet,pack){return this.rpc('admin_save_product_pack',{p_sachet:sachet,p:pack});}
+  packAction(warehouse,product,action,boxes){return this.rpc('admin_pack_action',{p_warehouse:warehouse,p_product:product,p_action:action,p_boxes:boxes});}
   attention(){return this.rpc('admin_attention');}
   // Stock holds and supply requests; null on a server without them.
   async stockAttention(){const r=await this.client.rpc('admin_stock_attention');if(r.error){if(r.error.code==='PGRST202'||r.status===404)return null;throw Error(r.error.message||'تعذر تحميل التوريد');}return r.data&&typeof r.data==='object'&&!Array.isArray(r.data)&&Array.isArray(r.data.requests)?r.data:null;}
