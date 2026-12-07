@@ -39,6 +39,15 @@ function counted(n: number, one: string, few: string, many: string) {
 export const boxesWord = (n: number) => counted(n, "علبة", "علب", "علبة");
 export const sachetsWord = (n: number) => counted(n, "ظرف", "ظروف", "ظرفاً");
 
+/** An order line's product as a sachet (20261207090000): «ظرف · العلبة فيها 10 ظروف», so the captain hands sachets, not
+ *  boxes. Empty for any other product and for an older read without the fields. */
+export function sachetLine(p: { pack_of?: string | null; pack_size?: number | null } | null | undefined) {
+  const size = Number(p?.pack_size);
+  return p?.pack_of && Number.isInteger(size) && size >= 2 ? `ظرف · العلبة فيها ${sachetsWord(size)}` : "";
+}
+/** The same in an order's one-line summary: « (ظرف)» after the product's name. */
+export const sachetMark = (p: Parameters<typeof sachetLine>[0]) => (sachetLine(p) ? " (ظرف)" : "");
+
 const verb: Record<PackAction, string> = { open: "التفكيك", assemble: "التجميع" };
 
 /** What will be on hand after the action. */

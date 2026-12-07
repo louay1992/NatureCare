@@ -107,3 +107,18 @@ test('the captain\'s sale, an edit of a reserved order and a direct delivery ope
   assert.equal((await c.raw('select pack_of from products where id=$1',[SACHET]))[0].pack_of,null,'an empty box removes the link');
  }finally{await c.db.close();}
 });
+
+test('the captain\'s order lines say which product is a sachet and how many its box holds',async()=>{
+ const c=await shop('pkline');
+ try{
+  await c.link(SACHET,{box_id:BOX,size:10});
+  const o=await c.place('Mira',id(631),[{product_id:SACHET,qty:2,profit:0},{product_id:BOX,qty:1,profit:0}]);
+  // The captain app reads its orders as orders?select=*,order_items(…,products(name,pack_of,pack_size)).
+  await c.as('cap1');
+  const lines=(await c.db.query('select p.name,p.pack_of,p.pack_size from order_items i join products p on p.id=i.product_id where i.order_id=$1 order by p.name',[o])).rows;
+  assert.deepEqual(lines.map(l=>[l.name,l.pack_of,l.pack_size]),[['Mask box',null,null],['Mask sachet',BOX,10]]);
+  // Its order list comes from working_orders, with the same two fields on each line's product.
+  const listed=(await c.one('select working_orders(50,$1)',[id(2)])).find(x=>x.id===o);
+  assert.deepEqual(listed.order_items.map(i=>[i.products.name,i.products.pack_of,i.products.pack_size]).sort(),[['Mask box',null,null],['Mask sachet',BOX,10]]);
+ }finally{await c.db.close();}
+});

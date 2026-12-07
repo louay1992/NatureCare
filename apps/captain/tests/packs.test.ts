@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  boxesWord, packAfter, packBlock, packDone, packLimit, packPairs, packPreview, pairRow, sachetsWord, saleOpensBox, validPack, type PackState,
+  boxesWord, packAfter, packBlock, packDone, packLimit, packPairs, packPreview, pairRow, sachetLine, sachetMark, sachetsWord, saleOpensBox, validPack, type PackState,
 } from "../src/domain/packs.ts";
 import { movementIcon, movementNote, movementTitle, type StockMovement, type StockRow } from "../src/domain/stock.ts";
 
@@ -110,4 +110,14 @@ test("the private sale says when a sachet will be opened from a box", () => {
   assert.equal(saleOpensBox(catalog[1], catalog, 4), true);
   assert.equal(saleOpensBox(catalog[2], catalog, 4), false);
   assert.equal(saleOpensBox({ id: "sachet", available: 5, pack: { box_id: "missing", size: 10 } }, catalog, 4), false, "without its box in the list, nothing is said");
+});
+
+test("an order line names a sachet with the size of its box, and nothing for any other product", () => {
+  assert.equal(sachetLine({ pack_of: "box", pack_size: 10 }), "ظرف · العلبة فيها 10 ظروف");
+  assert.equal(sachetLine({ pack_of: "box", pack_size: 12 }), "ظرف · العلبة فيها 12 ظرفاً");
+  assert.equal(sachetLine({ pack_of: null, pack_size: null }), "");
+  assert.equal(sachetLine({}), "", "an older read without the fields");
+  assert.equal(sachetLine(undefined), "");
+  assert.equal(sachetLine({ pack_of: "box", pack_size: 1 }), "", "a box holds two sachets at least");
+  assert.deepEqual([sachetMark({ pack_of: "box", pack_size: 10 }), sachetMark({ pack_of: null })], [" (ظرف)", ""]);
 });

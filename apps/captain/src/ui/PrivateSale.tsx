@@ -22,7 +22,7 @@ import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
 import { cartSavings, isFreeItem, privateQtyMax, productOffer, saleBasket, saleFree, saleLine } from "../domain/offers";
-import { saleOpensBox } from "../domain/packs";
+import { sachetMark, saleOpensBox } from "../domain/packs";
 import { BasketBar, DiscountTag, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, discountSpoken, freeOfferSpoken, offerQtyLimit, perOrderLabel,
   remainingHint, type BasketTier } from "@naturecare/ui";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
@@ -610,7 +610,7 @@ function PrivateCard({
           <Text style={{ fontWeight: "700", flex: 1 }}>طلب خاص #{o.order_no}</Text>
           <StatusBadge label={leaving ? "سُلّم" : "معك"} color={leaving ? colors.green : colors.accent} icon={leaving ? "checkc" : "cart"} />
         </View>
-        <Text numberOfLines={2}>{o.order_items.map((i) => i.products.name + " ×" + i.qty + (isFreeItem(i) ? " (مجاناً)" : "")).join("، ")}</Text>
+        <Text numberOfLines={2}>{o.order_items.map((i) => i.products.name + sachetMark(i.products) + " ×" + i.qty + (isFreeItem(i) ? " (مجاناً)" : "")).join("، ")}</Text>
         <View style={s.row}>
           <Text style={[s.muted, { flex: 1 }]}>
             {pieces} قطعة · {date(o.created_at)}
