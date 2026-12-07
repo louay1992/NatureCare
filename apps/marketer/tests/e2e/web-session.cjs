@@ -98,9 +98,13 @@ async function mock(context) {
   });
 }
 
+// The install invitation (src/live/web/InstallInvite.tsx) opens by itself on a first visit; these journeys are about
+// other things, so it is marked as already installed (tests/e2e/web-pwa.cjs covers it).
+const skipInstallInvite = () => { try { localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })); } catch { /* storage refused */ } };
 async function launch(dir) {
   const context = await playwright[engine].launchPersistentContext(dir, { ...device, locale: "ar", reducedMotion: process.env.REDUCED_MOTION === "1" ? "reduce" : "no-preference" });
   await mock(context);
+  await context.addInitScript(skipInstallInvite);
   return context;
 }
 

@@ -88,6 +88,9 @@ const server = http.createServer((q, r) => {
     desktop: { viewport: { width: 1280, height: 800 } },
   };
   const ctx = await browser.newContext({ ...sizes[device], deviceScaleFactor: 1, locale: "ar" });
+  // The install invitation (src/live/web/InstallInvite.tsx) opens by itself on a first visit; these journeys are about
+  // other things, so it is marked as already installed (tests/e2e/web-pwa.cjs covers it).
+  await ctx.addInitScript(() => { try { localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })); } catch { /* storage refused */ } });
   const page = await ctx.newPage();
   const errors = [];
   // WebKit reports the requests a navigation (page.goto) cuts short as "… due to access control checks"; the fake server

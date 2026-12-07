@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#063B1D">
+<!-- Opened by the service worker when NatureCare is launched with no connection and no saved copy of the app yet.
+     No script (the site's CSP): the page tries again by itself every 20 seconds and from the button. -->
+<meta http-equiv="refresh" content="20;url=/">
+<title>NatureCare · لا يوجد اتصال</title>
+<style>
+@font-face{font-family:NCArabic;src:url("__ARABIC_REGULAR__") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:NCArabic;src:url("__ARABIC_BOLD__") format("truetype");font-weight:700;font-display:swap}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#063B1D;-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+  padding:calc(env(safe-area-inset-top) + 32px) 28px calc(env(safe-area-inset-bottom) + 32px);
+  font-family:NCArabic,system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#fffaf0;text-align:center}
+.mark{position:relative;width:132px;height:132px;animation:in .6s cubic-bezier(.23,1,.32,1) both}
+.mark img{width:100%;height:100%;display:block;filter:drop-shadow(0 16px 26px rgba(0,0,0,.35))}
+.signal{position:absolute;inset:-14px;border-radius:50%;border:2px solid rgba(232,199,122,.55);animation:ping 2.4s cubic-bezier(.23,1,.32,1) .6s infinite;opacity:0}
+h1{margin:6px 0 0;font-size:22px;line-height:1.5;font-weight:700;animation:in .5s cubic-bezier(.23,1,.32,1) .12s both}
+p{margin:0;max-width:30ch;font-size:16px;line-height:1.75;color:rgba(255,250,240,.82);animation:in .5s cubic-bezier(.23,1,.32,1) .2s both}
+a{display:inline-flex;align-items:center;justify-content:center;min-height:52px;min-width:220px;margin-top:10px;padding:0 28px;border-radius:16px;
+  background:#e8c77a;color:#0b2e18;font-weight:700;font-size:17px;text-decoration:none;animation:in .5s cubic-bezier(.23,1,.32,1) .28s both;
+  transition:transform .1s ease-out}
+a:active{transform:scale(.97)}
+a:focus-visible{outline:3px solid #fffaf0;outline-offset:3px}
+small{font-size:13px;color:rgba(255,250,240,.6);animation:in .5s cubic-bezier(.23,1,.32,1) .34s both}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes ping{0%{opacity:.9;transform:scale(.86)}70%,100%{opacity:0;transform:scale(1.18)}}
+@media (prefers-reduced-motion:reduce){.mark,h1,p,a,small{animation:none}.signal{animation:none;opacity:.5}a{transition:none}}
+</style>
+</head>
+<body>
+<div class="mark" aria-hidden="true"><span class="signal"></span><img src="/marketer/icons/boot-mark.png" alt="" width="132" height="132"></div>
+<h1>لا يوجد اتصال بالإنترنت</h1>
+<p>افتحي NatureCare مجددًا عند عودة الاتصال. بعد أول فتح ناجح يعمل التطبيق حتى دون اتصال ويعرض آخر نسخة محفوظة.</p>
+<a href="/">إعادة المحاولة</a>
+<small>نحاول مجددًا كل بضع ثوانٍ</small>
+</body>
+</html>
