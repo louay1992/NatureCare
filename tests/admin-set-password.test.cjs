@@ -22,7 +22,9 @@ test('CORS accepts the deployment origin and isolates previews and the original 
     assert.equal(businessRequestOrigin(foreign, origin), null, foreign);
   }
   assert.equal(businessRequestOrigin(origin, origin), origin);
-  for (const production of ['https://dashboard.nature-care.net', 'https://control.nature-care.net', 'https://web.nature-care.net']) {
+  // The marketer web is trusted only by the marketer functions (tests/marketer-origins.test.cjs).
+  assert.equal(businessRequestOrigin('https://web.nature-care.net', origin), null);
+  for (const production of ['https://dashboard.nature-care.net', 'https://control.nature-care.net']) {
     assert.equal(businessRequestOrigin(production, origin), production);
     assert.equal(businessRequestOrigin(production + '.attacker.test', origin), null);
     assert.equal(businessRequestOrigin(production, 'https://preview.example.test'), null);

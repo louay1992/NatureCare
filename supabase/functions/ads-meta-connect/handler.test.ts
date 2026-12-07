@@ -117,6 +117,44 @@ test("the preview parent can handle cancelled callback and blocked origins get n
   assert.equal(outcome, "cancelled");
 });
 
+test("the marketer web reaches only the marketer's own Page actions, never the agency or account actions", async () => {
+  const marketerWeb = "https://web.nature-care.net";
+  const calls: string[] = [];
+  const handler = adsMetaConnectHandler({
+    nativeRedirect: "naturecare-marketer://ads-meta-callback",
+    authenticate: async () => owner,
+    callerRpc: async (_bearer, name) => { calls.push(name); return []; },
+    allowedOrigin: origin => origin === browserOrigin,
+    marketerOrigin: origin => origin === marketerWeb,
+    provider: {
+      authorizationUrl: () => "https://www.facebook.com/dialog/oauth",
+      discover: async () => [],
+      appLogin: { appId: "1", clientToken: "token", permissions: ["pages_show_list"] },
+      discoverToken: async () => [],
+      companyMayAdvertise: async () => false,
+    },
+    partnerProvider: { authorizationUrl: () => "", connect: async () => ({ grant: {}, assets: {} }), checkAccount: async () => ({}), verifyLaunch: async () => false },
+    accountProvider: { listAccounts: async () => [], verifyAccount: async () => ({ message: "x" }), verifyLaunch: async () => false },
+    async rpc(name) { calls.push(name); if (name === "ads_meta_eligible") return true; if (name === "ads_meta_pages") return []; throw Error(name); },
+  });
+  const from = (payload: Record<string, unknown>) =>
+    handler(new Request(base, { method: "POST", headers: { authorization: validJwt, origin: marketerWeb }, body: JSON.stringify(payload) }));
+  const preflight = await handler(new Request(base, { method: "OPTIONS", headers: { origin: marketerWeb } }));
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), marketerWeb);
+  // The Facebook app login cannot run in a browser, so the marketer web is told the Page link path only.
+  const availability = await from({ action: "availability" });
+  assert.deepEqual(await availability.json(), { available: true, app: false });
+  for (const action of ["partner_start", "partner_check", "list_accounts", "verify_account", "verify_launch"]) {
+    const refused = await from({ action });
+    assert.equal(refused.status, 403, action);
+  }
+  assert.deepEqual(calls, ["ads_meta_eligible"]);
+  // The console origin keeps its agency actions and the Facebook app answer.
+  const consoleAvailability = await handler(post({ action: "availability" }));
+  assert.deepEqual(await consoleAvailability.json(), { available: true, app: true });
+});
+
 const testEnv: Record<string, string> = {
   SUPABASE_URL: "https://example.supabase.co",
   META_ADS_CONNECT_ENABLED: "true",
