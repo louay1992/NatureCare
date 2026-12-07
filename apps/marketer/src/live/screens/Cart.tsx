@@ -1,7 +1,7 @@
 import { customerArea, recentAreas, recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { FlexSwitch } from "../../design/FlexSwitch";
 import Animated, { FadeInUp, FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, ZoomIn } from "react-native-reanimated";
 import { shareText, textShareNotice } from "../share/shareText";
@@ -732,10 +732,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             {openOrder && <Button title="عرض الطلب السابق" small variant="ghost" onPress={() => openOrder(duplicate.id)} />}
             <Button title="أريد إنشاء طلب ثانٍ" small variant="ghost" onPress={() => setDuplicateApproved(duplicate.id)} />
           </Card>}
-          {phase === "sending" && <View accessibilityLiveRegion="polite" accessible accessibilityRole="text" testID="checkout-sending"
-            style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.xs }}>
-            <ActivityIndicator size="small" color={color.brand} />
-            <Txt kind="small" tone="soft" style={{ flexShrink: 1, textAlign: "center" }}>جارٍ إرسال الطلب… انتظري تأكيد النظام، ولن يُرسل مرتين.</Txt>
+          {/* The send button below already shows its waiting bag: this line only says what is happening. */}
+          {phase === "sending" && <View accessibilityLiveRegion="polite" accessible accessibilityRole="text" testID="checkout-sending">
+            <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>جارٍ إرسال الطلب… انتظري تأكيد النظام، ولن يُرسل مرتين.</Txt>
           </View>}
           {sales.estimate && !q && !sales.pending && !wallet && keepOffline ? <>
             <Button send title="حفظ الطلب وإرساله عند الاتصال" loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline(sendOptions)} />
