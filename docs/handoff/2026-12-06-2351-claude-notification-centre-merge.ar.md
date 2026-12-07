@@ -14,6 +14,10 @@
   - تعارض `marketer-check.yml`: بقيت مجموعة `notifications` الجديدة ومجموعتا `rewards-views` و`invest` من `main` معاً.
   - تعارض `docs/agent-handoff.ar.md`: بقي الأرشيف كما في `main`، وجاء مدخل #222 في هذا الملف.
   - يُغلق #222 بعد دمج هذا الطلب، لأنه صار جزءاً منه.
+- **رقما بناء جديدان لنسختي المعاينة** (طلب المالك: «اريد جميع التحديثات و الاضافات التي تمت ان تكون في تطبيقات المعاينة الجديدة»):
+  - المسوّقة 1.4.3 (10403) في `app.json` و`package.json` و`marketer-preview.yml` و`marketer-apk.yml`. #228 يغيّر إعداداً أصلياً
+    (`reanimated.staticFeatureFlags`) فلا يصل إلا ببناء، والرقم 10402 حمل من قبل مصدرين مختلفين.
+  - معاينة الكابتن 3.7.93 (37093) في `apps/captain/preview-project.json` واختبارها، لأن بناءً جديداً يحمل #201 و#206 و#216 و#224.
 
 **الخادم (`20261206170000_marketer_notice_destinations.sql`):**
 - أعمدة جديدة في `naturecare_private.marketer_notices`: `target` (`ads_campaign` أو `ads_pages` أو `ads`)،
