@@ -5,6 +5,7 @@ import { Banner, Chip, Field, Txt } from "../design/kit";
 import { SkeletonBlock } from "@naturecare/ui";
 import { radius, space, touch } from "../design/tokens";
 import { localPhone, registerProblems, type RegisterForm } from "./model";
+import { registerRequestFor, type RegisterRequest, type RegisterSent } from "./authDrafts";
 import { service, ServerError } from "./api";
 import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
@@ -33,7 +34,7 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
   onTouched: () => void;
   /** One request id per attempt: a retry after a lost reply reuses it and the server answers "created" again. Held
    *  by AuthPages so the rule also survives a turn to sign-in and back; filled lazily on the first submit. */
-  requestRef: React.RefObject<string | null>;
+  requestRef: React.RefObject<RegisterRequest | null>;
   /** null while loading; cached by AuthPages so coming back does not hide her chosen chip behind a reload. */
   provinces: Province[] | null;
   onProvinces: (provinces: Province[] | null) => void;
@@ -42,8 +43,9 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [googleSignup, setGoogleSignup] = useState(false);
-  // Created on first use rather than per render, so expo-crypto runs once per attempt.
-  const requestId = () => (requestRef.current ??= randomUUID());
+  // Created on first use rather than per render, so expo-crypto runs once per attempt; kept for a retry only while the
+  // details are the ones it was sent with (registerRequestFor).
+  const requestId = (details: RegisterSent) => (requestRef.current = registerRequestFor(requestRef.current, details, randomUUID)).id;
   const sending = useRef(false);
   const inputs = useRef<Partial<Record<keyof RegisterForm, React.ComponentRef<typeof TextInput>>>>({});
   const load = () => {
@@ -57,7 +59,8 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
   // parent's cache even if she turned to sign-in meanwhile (AuthPages is still there to keep it); only this page's
   // own error state is guarded, because it may be gone.
   const fetchProvinces = useEffectEvent((active: () => boolean) => {
-    if (provinces) return;
+    // An empty answer is not a list to keep: coming back fetches again, as the page did before AuthPages cached it.
+    if (provinces?.length) return;
     service.provinces().then(onProvinces).catch(() => active() && setLoadError("تعذّر تحميل المحافظات. تحققي من الإنترنت."));
   });
   useEffect(() => {
@@ -98,7 +101,8 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
     const phone = localPhone(f.phone);
     try {
       await service.register({
-        request: requestId(), code: f.code.trim().toUpperCase(), name: f.name.trim(), phone,
+        request: requestId({ code: f.code.trim().toUpperCase(), name: f.name.trim(), phone, province: f.province, password: f.password, withGoogle }),
+        code: f.code.trim().toUpperCase(), name: f.name.trim(), phone,
         province_id: f.province, password: f.password, ...(withGoogle ? { with_google: true } : {}),
       });
       if (!(await onRegistered(phone, f.password, withGoogle)))
@@ -106,7 +110,7 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
     } catch (e) {
       setError((e as Error).message);
       // A refusal (wrong code, existing account) is final for this attempt; a network failure keeps the same id.
-      if (e instanceof ServerError && e.definitive) requestRef.current = randomUUID();
+      if (e instanceof ServerError && e.definitive) requestRef.current = null;
     } finally {
       sending.current = false;
       setBusy(false);

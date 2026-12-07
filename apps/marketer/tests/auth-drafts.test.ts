@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  emptyAuthDrafts, registerFormOf, withLoginPassword, withLoginPhone, withRegisterField, withRegisterTouched, withoutPasswords,
+  emptyAuthDrafts, registerFormOf, registerRequestFor, withLoginPassword, withLoginPhone, withRegisterField, withRegisterTouched, withoutPasswords,
   type AuthDrafts,
 } from "../src/live/authDrafts.ts";
 import { registerProblems } from "../src/live/model.ts";
@@ -81,4 +81,19 @@ test("sign-up validation reads the shared phone", () => {
   assert.ok(registerProblems(registerFormOf(bad)).phone, "an invalid shared phone is flagged on sign-up");
   const good = withRegisterField(emptyAuthDrafts(), "phone", "0933000111");
   assert.equal(registerProblems(registerFormOf(good)).phone, undefined);
+});
+
+test("a sign-up retry reuses its request id only for the same details; corrected details are a new request", () => {
+  let n = 0;
+  const mint = () => `id-${++n}`;
+  const sent = { code: "TEAM42", name: "سلمى", phone: "0933000111", province: "p-7", password: "pw", withGoogle: false };
+  const first = registerRequestFor(null, sent, mint);
+  assert.equal(first.id, "id-1");
+  // The reply was lost: the same details again keep the id, so the server answers «created» for that attempt.
+  assert.equal(registerRequestFor(first, { ...sent }, mint), first);
+  // She turned to sign-in, corrected the phone and came back: a new attempt, never «created» for the old phone.
+  const corrected = registerRequestFor(first, { ...sent, phone: "0944000222" }, mint);
+  assert.equal(corrected.id, "id-2");
+  assert.equal(registerRequestFor(first, { ...sent, withGoogle: true }, mint).id, "id-3");
+  assert.equal(registerRequestFor(first, { ...sent, province: "p-8" }, mint).id, "id-4");
 });

@@ -59,3 +59,21 @@ export function withLoginPassword(d: AuthDrafts, loginPassword: string): AuthDra
 export function withoutPasswords(d: AuthDrafts): AuthDrafts {
   return { ...d, loginPassword: "", register: { ...d.register, password: "", confirm: "" } };
 }
+
+/** What a sign-up attempt sent, as far as its request id is concerned. */
+export type RegisterSent = { code: string; name: string; phone: string; province: string; password: string; withGoogle: boolean };
+/** A sign-up request id and the details it was first sent with (memory only, like every value in this module). */
+export type RegisterRequest = { id: string; sent: string };
+
+/**
+ * The request id for this submit. A retry after a lost reply must reuse the id, because the server answers «created»
+ * for an id it already handled before it looks at the payload (marketer_register_status). That is right only for the
+ * same details: once the id is held across a turn to sign-in and back, she may correct the shared phone (or anything
+ * else) and submit again, and the old id would then report «created» for the account of the old phone while the app
+ * signs in with the new one. So the id is kept only while the details are the same, and corrected details are a new
+ * request.
+ */
+export function registerRequestFor(held: RegisterRequest | null, details: RegisterSent, mint: () => string): RegisterRequest {
+  const sent = JSON.stringify([details.code, details.name, details.phone, details.province, details.password, details.withGoogle]);
+  return held && held.sent === sent ? held : { id: mint(), sent };
+}

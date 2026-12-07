@@ -6,6 +6,7 @@ import { AuthScreen } from "./AuthScreen";
 import { RegisterScreen } from "./RegisterScreen";
 import {
   emptyAuthDrafts, registerFormOf, withLoginPassword, withLoginPhone, withRegisterField, withRegisterTouched, withoutPasswords,
+  type RegisterRequest,
 } from "./authDrafts";
 
 /**
@@ -27,7 +28,7 @@ export function AuthPages({ busy, error, environment, onLogin, onRegistered, onG
   const [drafts, setDrafts] = useState(emptyAuthDrafts);
   // The sign-up idempotency id, filled by RegisterScreen on its first submit. It has to outlive the page: a retry
   // after a lost reply must reuse it even if she went to sign-in and came back in between.
-  const registerRequest = useRef<string | null>(null);
+  const registerRequest = useRef<RegisterRequest | null>(null);
   // Provinces cached across page turns, so a return to sign-up shows her chosen chip at once instead of loading again.
   const [provinces, setProvinces] = useState<{ id: string; name: string }[] | null>(null);
   const running = useRef(false);
