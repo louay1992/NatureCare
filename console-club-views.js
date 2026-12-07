@@ -581,8 +581,23 @@ export function cards(st) {
   return `<section class="panel club-panel"><div class="club-panel-head"><div><h2>أداء إعلانات الرئيسية</h2><p>مرات الفتح والنقر لكل إعلان في تطبيق المسوّقة.</p></div><button type="button" class="button secondary" data-action="marketer-home-cards">${icon("image")}<span>إدارة الإعلانات</span></button></div>
     ${st.cards.length ? `<ul class="club-rows flat">${st.cards.map((c) => { const n = counts.find((x) => x.card_id === c.id); return `<li class="club-row"><div class="grow"><h3>${E(c.name)}</h3><small class="club-meta">${E(c.starts_at ? fullDate(c.starts_at) : "دون بداية محددة")} · ${E(c.ends_at ? fullDate(c.ends_at) : "دون نهاية محددة")}</small></div><b class="club-row-figure">${E(N(n?.opens ?? 0))}<small>فتح</small></b><b class="club-row-figure">${E(N(n?.clicks ?? 0))}<small>نقرة</small></b></li>`; }).join("")}</ul>` : `<p class="club-quiet">لا إعلانات بعد.</p>`}</section>`;
 }
+// One row per installation: the Android app or the marketer web (20261207130000_marketer_web_installations.sql). A web
+// marketer is no longer lumped with «الإصدار غير معروف», which now means only an installation that never reported.
+const DEVICE_FILTERS = {
+  manual: (d) => d.platform !== "web" && d.version === "1.1.0",
+  web: (d) => d.platform === "web",
+  android: (d) => !!d.version && d.platform !== "web",
+  unknown: (d) => !d.version,
+};
+function deviceBuild(d) {
+  if (!d.version) return `<span class="club-meta">الإصدار غير معروف</span>`;
+  if (d.platform === "web") return `${badge("الويب", "blue")}<span class="club-meta" dir="ltr">${E(d.version)}${d.source_commit ? " · " + E(String(d.source_commit).slice(0, 7)) : ""}</span>`;
+  return `${badge("أندرويد", "green")}<span class="club-meta" dir="ltr">${E(d.version)} · ${E(d.build)}</span>`;
+}
 export function devices(st) {
-  const list = (st.programme?.devices ?? []).filter((d) => !st.deviceFilter || (st.deviceFilter === "manual" ? d.version === "1.1.0" : !d.version));
-  return `<section class="panel club-panel"><div class="club-panel-head"><div><h2>آخر بلاغ لكل جهاز</h2><p>إصدار تطبيق المسوّقة على كل جهاز.</p></div>${select("device_filter", "تصفية الأجهزة", [["", "كل الأجهزة"], ["manual", "يحتاج تثبيتاً يدوياً"], ["unknown", "الإصدار غير معروف"]], st.deviceFilter, 'data-club-select="devices"').replace('class="field"', 'class="field compact club-inline-field"')}</div>
-    ${list.length ? `<ul class="club-rows flat">${list.map((d) => `<li class="club-row"><div class="grow"><h3>${E(d.marketer)}</h3><small class="club-meta">${d.seen_at ? E(fullDate(d.seen_at)) : "لم يصل بلاغ بعد"}</small></div><span class="club-meta" dir="ltr">${d.version ? E(d.version) + " · " + E(d.build) : "الإصدار غير معروف"}</span></li>`).join("")}</ul>` : `<p class="club-quiet">لا أجهزة في هذا العرض.</p>`}</section>`;
+  const all = st.programme?.devices ?? [], keep = DEVICE_FILTERS[st.deviceFilter];
+  const list = keep ? all.filter(keep) : all;
+  const web = all.filter(DEVICE_FILTERS.web).length;
+  return `<section class="panel club-panel"><div class="club-panel-head"><div><h2>آخر بلاغ لكل جهاز</h2><p>إصدار تطبيق المسوّقة على كل جهاز: تطبيق أندرويد أو نسخة الويب${web ? ` (${N(web)} على الويب)` : ""}.</p></div>${select("device_filter", "تصفية الأجهزة", [["", "كل الأجهزة"], ["android", "تطبيق أندرويد"], ["web", "نسخة الويب"], ["manual", "يحتاج تثبيتاً يدوياً"], ["unknown", "الإصدار غير معروف"]], st.deviceFilter, 'data-club-select="devices"').replace('class="field"', 'class="field compact club-inline-field"')}</div>
+    ${list.length ? `<ul class="club-rows flat">${list.map((d) => `<li class="club-row"><div class="grow"><h3>${E(d.marketer)}</h3><small class="club-meta">${d.seen_at ? E(fullDate(d.seen_at)) : "لم يصل بلاغ بعد"}</small></div><span class="club-device-build">${deviceBuild(d)}</span></li>`).join("")}</ul>` : `<p class="club-quiet">لا أجهزة في هذا العرض.</p>`}</section>`;
 }
