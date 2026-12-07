@@ -4,6 +4,7 @@ import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { createFcmSender, parseFcmAccount } from "../_shared/fcm.ts";
 import { deliverWebPush } from "../_shared/web-push-delivery.ts";
+import { sendMarketerWebPush, vapidSubject } from "../_shared/marketer-web-push.ts";
 
 // تتحقق الدالة من كلمة سرّ مشتركة محفوظة في جدول push_config (لا يصل إليه أي تطبيق).
 // مفاتيح VAPID تُولَّد مرة واحدة هنا وتُحفظ في نفس الجدول.
@@ -48,34 +49,55 @@ serveWithDiagnostics("send-push", async (req) => {
   if (!payload || typeof payload !== "object") return json({ error: "invalid message" }, 400);
   const { captain_id, admins, title, body, tag, url, icon, order_id, pickup_id, marketer_user } = payload;
   if (typeof title !== "string" || typeof body !== "string") return json({ error: "invalid message" }, 400);
+  // Apple's push service refuses a placeholder contact: a configured one (push_config.vapid_subject or the
+  // VAPID_SUBJECT secret), else the project's site.
+  const vapidDetails = { subject: vapidSubject(c.vapid_subject || Deno.env.get("VAPID_SUBJECT")), publicKey: c.vapid_public, privateKey: c.vapid_private };
   if (marketer_user !== undefined) {
-    // A marketer's order update: her own bound devices only, native only (the marketer app has no web push).
+    // A marketer's notification: her own bound phones (FCM) and her own browser subscriptions (the web app on
+    // web.nature-care.net, Web Push). Each message carries the binding the app checks before it opens a tap.
     if (typeof marketer_user !== "string" || !/^[0-9a-f-]{36}$/i.test(marketer_user)) return json({ error: "invalid message" }, 400);
-    if (!sendFcm) return json({ fcm_sent: 0, native_error: "FCM_NOT_CONFIGURED" });
-    let { data: devices, error } = await db.rpc("marketer_tracking_push_targets", { p_user: marketer_user });
-    if (error?.code === "PGRST202") ({ data: devices, error } = await db.rpc("marketer_live_push_targets", { p_user: marketer_user }));
-    if (error?.code === "PGRST202") ({ data: devices, error } = await db.rpc("marketer_push_targets", { p_user: marketer_user }));
-    if (error) return json({ fcm_sent: 0, native_error: "NATIVE_MIGRATION_REQUIRED" });
-    // Read after the order transaction commits: use the current version and the actual earnings ledger,
-    // never the possibly delayed trigger payload or caller-provided commission.
-    const snapshot = typeof order_id === "string" && /^[0-9a-f-]{36}$/i.test(order_id)
-      ? await db.rpc("marketer_live_order_snapshot", { p_user: marketer_user, p_order: order_id }) : null;
-    const tracking = !snapshot?.error && snapshot?.data && typeof snapshot.data === "object" ? snapshot.data : undefined;
-    let fcm_sent = 0, fcm_removed = 0, fcm_failed = 0;
-    for (const device of devices || []) {
-      try {
-        const result = await sendFcm(device, { title, body, tag, order_id, pickup_id, url, tracking });
-        if (result.ok) fcm_sent++;
-        else if (result.unregistered) {
-          await db.from("native_push_devices").delete().eq("installation_id", device.installation_id)
-            .eq("fcm_token", device.fcm_token).eq("binding_id", device.binding_id);
-          fcm_removed++;
-        } else fcm_failed++;
-      } catch { fcm_failed++; }
+    let fcm_sent = 0, fcm_removed = 0, fcm_failed = 0, native_error: string | null = null;
+    if (!sendFcm) native_error = "FCM_NOT_CONFIGURED";
+    else {
+      let { data: devices, error } = await db.rpc("marketer_tracking_push_targets", { p_user: marketer_user });
+      if (error?.code === "PGRST202") ({ data: devices, error } = await db.rpc("marketer_live_push_targets", { p_user: marketer_user }));
+      if (error?.code === "PGRST202") ({ data: devices, error } = await db.rpc("marketer_push_targets", { p_user: marketer_user }));
+      if (error) native_error = "NATIVE_MIGRATION_REQUIRED";
+      else if (devices?.length) {
+        // Read after the order transaction commits: use the current version and the actual earnings ledger,
+        // never the possibly delayed trigger payload or caller-provided commission.
+        const snapshot = typeof order_id === "string" && /^[0-9a-f-]{36}$/i.test(order_id)
+          ? await db.rpc("marketer_live_order_snapshot", { p_user: marketer_user, p_order: order_id }) : null;
+        const tracking = !snapshot?.error && snapshot?.data && typeof snapshot.data === "object" ? snapshot.data : undefined;
+        for (const device of devices) {
+          try {
+            const result = await sendFcm(device, { title, body, tag, order_id, pickup_id, url, tracking });
+            if (result.ok) fcm_sent++;
+            else if (result.unregistered) {
+              await db.from("native_push_devices").delete().eq("installation_id", device.installation_id)
+                .eq("fcm_token", device.fcm_token).eq("binding_id", device.binding_id);
+              fcm_removed++;
+            } else fcm_failed++;
+          } catch { fcm_failed++; }
+        }
+      }
     }
-    return json({ fcm_sent, fcm_removed, fcm_failed });
+    // Her browsers: the web link (the app's root with the same destination), her binding, an hour to live.
+    const { data: browsers, error: webError } = await db.rpc("marketer_web_push_targets", { p_user: marketer_user });
+    const web = webError ? { sent: 0, removed: 0, web_unsupported: 0, web_failed: 0 } : await sendMarketerWebPush(browsers || [],
+      { title, body, tag, order_id, pickup_id, url }, {
+        build: (target, message, options) => webpush.generateRequestDetails(
+          { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } }, message, { ...options, vapidDetails }),
+        // A browser may save fresh keys while the request is in flight: only the subscription that expired goes.
+        remove: async (target) => {
+          const { data, error } = await db.from("push_subscriptions").delete().eq("id", target.id).eq("endpoint", target.endpoint)
+            .eq("p256dh", target.p256dh).eq("auth", target.auth).eq("app_scope", "marketer").select("id");
+          return error ? null : data?.length || 0;
+        },
+      });
+    if (native_error === "NATIVE_MIGRATION_REQUIRED" || webError) console.warn("marketer push delivery", { native_error, web_error: !!webError });
+    return json({ fcm_sent, fcm_removed, fcm_failed, native_error, ...web, web_error: webError ? "WEB_TARGETING_UNAVAILABLE" : null });
   }
-  const vapidDetails = { subject: "mailto:admin@example.com", publicKey: c.vapid_public, privateKey: c.vapid_private };
   const { data: subs, error: webTargetError } = await db.rpc("web_push_targets", { p_admins: !!admins, p_captain: captain_id || null });
   if (webTargetError) console.warn("web push targeting unavailable");
   let sent = 0, removed = 0, web_unsupported = 0, web_failed = 0;

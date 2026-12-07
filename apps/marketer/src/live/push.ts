@@ -7,6 +7,8 @@ import { client, server } from "./api";
 import { notificationDestination, type NotificationDestination } from "./storefront/notificationDestination";
 import { cleanDeepLink } from "./web/routes";
 import { tracking } from "./tracking";
+import { webPush } from "./web/webPush";
+import type { WebPushKind } from "./web/pushSupport";
 import { vault } from "./vault";
 
 // Order notifications on this phone. One installation id and secret per install; the server binds it to the
@@ -23,8 +25,10 @@ const opened = new Set<string>();
 // parser. Each is safe to open from an address: the order screen shows only her own orders, a pickup and the investment
 // hub go through the wallet lock (openWallet, openInvest), the club celebration still follows her own programme. The
 // link's parameters are taken out of the address first (web/routes.ts cleanDeepLink), so a reload or Back never replays
-// it; the screen it opened is then written into the address like any other (Shell, web/routes.ts).
-function listenWebLink(onOpen: (target: NotificationDestination) => void, onReceived?: () => void) {
+// it; the screen it opened is then written into the address like any other (Shell, web/routes.ts). A link the service
+// worker opened (a notification tapped while the app was closed) carries its message's binding: it opens only when that
+// binding is this browser's for the signed-in account, like a tap on the phone (`owns`, web/webPush.ts).
+function listenWebLink(onOpen: (target: NotificationDestination) => void, onReceived?: () => void, owns?: (binding: string) => Promise<boolean>) {
   const web = globalThis as unknown as { location?: Location; history?: History; addEventListener?: Window["addEventListener"]; removeEventListener?: Window["removeEventListener"] };
   let active = true;
   const read = () => {
@@ -32,9 +36,11 @@ function listenWebLink(onOpen: (target: NotificationDestination) => void, onRece
     const cleaned = location?.href ? cleanDeepLink(location.href) : null;
     if (cleaned == null) return;
     const target = notificationDestination("/marketer" + location!.search);
+    const binding = new URLSearchParams(location!.search).get("binding_id");
     try { web.history?.replaceState(web.history.state, "", cleaned); } catch { /* the address stays; the once-only memory still holds */ }
     // Opened after the subscribing effect has finished, as a tap on the phone would arrive.
-    if (target) queueMicrotask(() => { if (active) onOpen(target); });
+    if (target && binding != null && owns) void owns(binding).then((ok) => { if (ok && active) onOpen(target); }).catch(() => {});
+    else if (target) queueMicrotask(() => { if (active) onOpen(target); });
   };
   read();
   // A link reached inside the open page (a same-document navigation to it) opens the same way. Back never reaches one:
@@ -106,19 +112,26 @@ async function reviewAnswer(review: PushReview, bound: boolean) {
   review.bound = bound;
 }
 
+/** The notification state the screens show; on the web, `web` names what the browser can do (web/pushSupport.ts). */
+export type PushState = { configured: boolean; bound: boolean; permission: string; web?: WebPushKind };
+
 export const push = {
-  async status() {
+  async status(): Promise<PushState> {
     const review = webReview();
     if (review) return { configured: review.configured, bound: review.bound, permission: review.permission };
+    // The web app: the browser's Push API (web/webPush.ts); `web` names what this browser can do.
+    if (Platform.OS === "web") return webPush.status();
     const d = await vault.get<Device>(KEY);
     const owner = (await client.auth.getSession()).data.session?.user.id;
-    const permission = Platform.OS === "web" ? null : await Notifications.getPermissionsAsync();
-    return { configured: pushConfigured, bound: !!d?.binding && d.owner === owner, permission: permission?.status ?? "unavailable" };
+    const permission = await Notifications.getPermissionsAsync();
+    return { configured: pushConfigured, bound: !!d?.binding && d.owner === owner, permission: permission?.status ?? "unavailable" } as PushState;
   },
   // Asks for permission (with the explanation already on screen), then binds this phone to the current account.
   async enable() {
     const review = webReview();
     if (review) return reviewAnswer(review, true);
+    // The web app asks the browser inside her tap: nothing is awaited before it (web/webPush.ts).
+    if (Platform.OS === "web") return webPush.enable();
     if (!pushConfigured) throw Error("الإشعارات غير مهيأة في هذا الإصدار من التطبيق.");
     await Notifications.setNotificationChannelAsync("order_updates", {
       name: "تحديثات الطلبات",
@@ -152,11 +165,12 @@ export const push = {
     const review = webReview();
     if (review) return reviewAnswer(review, false);
     tracking.clear({ preservePreferences: true });
+    if (Platform.OS === "web") return webPush.disable();
     const d = await vault.get<Device>(KEY);
     if (!d?.binding && !d?.pendingUnbind) return;
     const pending = { ...d, owner: undefined, binding: undefined, pendingUnbind: true };
     await vault.set(KEY, pending);
-    if (Platform.OS !== "web") await Notifications.dismissAllNotificationsAsync().catch(() => {});
+    await Notifications.dismissAllNotificationsAsync().catch(() => {});
     try {
       await action("unbind", pending);
       await vault.set(KEY, { ...pending, pendingUnbind: false });
@@ -170,6 +184,7 @@ export const push = {
     return target?.kind === "order" ? target.id : null;
   },
   async acceptedDestination(data: unknown): Promise<NotificationDestination | null> {
+    if (Platform.OS === "web") return webPush.accepted(data);
     const v = (data ?? {}) as Record<string, unknown>;
     const d = await vault.get<Device>(KEY);
     const owner = (await client.auth.getSession()).data.session?.user.id;
@@ -180,7 +195,13 @@ export const push = {
     return push.listenDestinations((target) => { if (target.kind === "order") onOpen(target.id); }, onReceived);
   },
   listenDestinations(onOpen: (target: NotificationDestination) => void, onReceived: () => void) {
-    if (Platform.OS === "web") return listenWebLink(onOpen, onReceived);
+    if (Platform.OS === "web") {
+      // A link the page was opened on (a notification tapped while the app was closed), and the worker's taps and
+      // arrivals while it is open.
+      const stopLink = listenWebLink(onOpen, onReceived, webPush.ownsBinding);
+      const stopWorker = webPush.listen(onOpen, onReceived);
+      return () => { stopLink(); stopWorker(); };
+    }
     let active = true;
     const stopTracking = tracking.listen(onOpen, onReceived);
     const received = Notifications.addNotificationReceivedListener((n) => {

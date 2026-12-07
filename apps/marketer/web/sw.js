@@ -7,6 +7,7 @@
 // - Never keeps the server's answers: requests to other origins (the NatureCare server, product images) are not touched.
 // - Updates on her word: a new worker waits until the page asks it to take over («تحديث الآن», updates/Updates.tsx),
 //   so an open screen never changes under her.
+// - Shows her order notifications (web push, src/live/web/webPush.ts) and opens the screen of the one she taps.
 // The build (scripts/build-marketer-web.cjs) fills in VERSION and PRECACHE.
 /* eslint-disable no-restricted-globals */
 const VERSION = "__NATURECARE_VERSION__";
@@ -85,4 +86,99 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (request.mode === "navigate") { event.respondWith(navigation(event)); return; }
   if (HASHED.test(url.pathname) || KEPT.test(url.pathname)) event.respondWith(keptFile(event));
+});
+
+// ─── Notifications (web push) ───────────────────────────────────────────────────────────────────────────────────────
+// send-push sends {title, body, tag, app_scope: "marketer", binding_id, url, icon} (supabase/functions/_shared/
+// marketer-web-push.ts). The app leaves this browser's binding for the signed-in account in Cache Storage
+// (src/live/web/webPush.ts); a message for it shows its text, and every other message (one still queued for an account
+// that signed out on this browser) shows a neutral line: iOS revokes a subscription whose pushes show nothing, and the
+// lock screen never shows another account's order.
+const PUSH_BINDING_CACHE = "naturecare-push";
+const PUSH_BINDING_URL = "/marketer/push-binding";
+const PUSH_ICON = "/marketer/icons/icon-192.png";
+const PUSH_TAP = "naturecare:push-tap";
+const PUSH_RECEIVED = "naturecare:push-received";
+
+async function pushBinding() {
+  try {
+    const kept = await (await caches.open(PUSH_BINDING_CACHE)).match(PUSH_BINDING_URL);
+    const value = kept ? await kept.json() : null;
+    return value && typeof value.binding === "string" ? value.binding : null;
+  } catch (problem) {
+    return null;
+  }
+}
+
+/** A path of this origin only (the app's own link), else the notification centre. */
+function pushLink(value) {
+  return typeof value === "string" && value.charAt(0) === "/" && value.charAt(1) !== "/" && value.indexOf("\\") < 0 ? value : "/?notification=1";
+}
+
+function pushMessage(event) {
+  try {
+    const value = event.data ? event.data.json() : null;
+    return value && typeof value === "object" ? value : {};
+  } catch (problem) {
+    return {};
+  }
+}
+
+async function appWindows() {
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  return windows.filter((client) => new URL(client.url).origin === self.location.origin);
+}
+
+self.addEventListener("push", (event) => {
+  event.waitUntil((async () => {
+    const message = pushMessage(event);
+    const binding = await pushBinding();
+    const ours = message.app_scope === "marketer" && typeof message.binding_id === "string" && message.binding_id === binding
+      && typeof message.title === "string" && typeof message.body === "string";
+    if (!ours) {
+      await self.registration.showNotification("NatureCare", {
+        body: "لديكِ تحديث جديد. افتحي التطبيق لمتابعته.", icon: PUSH_ICON, tag: "naturecare-update", lang: "ar", dir: "rtl", data: { url: "/" },
+      });
+      return;
+    }
+    const data = { app_scope: "marketer", binding_id: message.binding_id, url: pushLink(message.url) };
+    const tag = typeof message.tag === "string" && message.tag ? message.tag : undefined;
+    await self.registration.showNotification(message.title, {
+      body: message.body, icon: PUSH_ICON, tag, renotify: !!tag, lang: "ar", dir: "rtl", data,
+    });
+    // An open app refreshes its lists, as on the phone (src/live/web/webPush.ts listen).
+    for (const client of await appWindows()) client.postMessage({ type: PUSH_RECEIVED, data });
+  })());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const link = pushLink(data.url);
+  event.waitUntil((async () => {
+    const windows = await appWindows();
+    const open = windows.find((client) => client.focused) || windows[0];
+    if (open) {
+      // The open app opens the screen itself, after checking the binding (src/live/web/webPush.ts listen).
+      await open.focus().catch(() => undefined);
+      if (data.binding_id) open.postMessage({ type: PUSH_TAP, data });
+      return;
+    }
+    // Closed: the app opens on the link, with the message's binding for the same check (src/live/push.ts listenWebLink).
+    const target = new URL(link, self.location.origin);
+    if (data.binding_id) {
+      target.searchParams.set("binding_id", data.binding_id);
+      target.searchParams.set("app_scope", "marketer");
+    }
+    await self.clients.openWindow(target.pathname + target.search);
+  })());
+});
+
+// Chromium and Firefox renew a subscription here; the app saves the new one the next time it opens or returns to the
+// front (src/live/web/webPush.ts status). Safari never fires it: the app checks the subscription itself.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  const options = event.oldSubscription && event.oldSubscription.options;
+  if (!options || !options.applicationServerKey) return;
+  event.waitUntil(self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: options.applicationServerKey })
+    .catch(() => undefined));
 });

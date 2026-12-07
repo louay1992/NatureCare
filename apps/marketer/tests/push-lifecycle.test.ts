@@ -44,7 +44,7 @@ function setup() {
     "expo-constants":{expoConfig:{extra:{firebaseConfigured:true}}},
     "expo-crypto":{randomUUID:()=>"synthetic-installation",getRandomBytesAsync:async()=>new Uint8Array(32)},
     "./api":{client,server:{url:"https://isolated.test",key:"public-test-key"}},
-    "./storefront/notificationDestination":{},"./web/routes":{},"./tracking":{tracking},"./vault":{vault},
+    "./storefront/notificationDestination":{},"./web/routes":{},"./web/webPush":{webPush:{}},"./tracking":{tracking},"./vault":{vault},
   },{fetch:async(_url: string,options:{body:string})=>{
     const body=JSON.parse(options.body);
     if(body.action==="unbind") {

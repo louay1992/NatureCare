@@ -1,6 +1,19 @@
 // Native exception details belong in diagnostics, not in the account screen.
 export function notificationProblem(problem: unknown): string {
   const message = problem instanceof Error ? problem.message : "";
+  // The web app (web/webPush.ts): the browser's permission, the home screen, the browser itself.
+  if (/رفض المتصفح إذن الإشعارات/.test(message))
+    return "إذن الإشعارات مرفوض في هذا المتصفح. اسمحي بها من إعدادات المتصفح بالخطوات الظاهرة ثم أعيدي الفحص.";
+  if (/لم يُمنح إذن الإشعارات/.test(message))
+    return "لم يكتمل السماح بالإشعارات. اضغطي «السماح بالإشعارات» ثم اختاري «سماح» في سؤال المتصفح.";
+  if (/الشاشة الرئيسية/.test(message))
+    return "على iPhone تصل الإشعارات بعد إضافة NatureCare إلى الشاشة الرئيسية وفتحه منها.";
+  if (/لا يدعم الإشعارات/.test(message))
+    return "هذا المتصفح لا يدعم الإشعارات. افتحي NatureCare في Safari على iPhone أو Chrome على Android.";
+  if (/تجهيز الإشعارات في هذا المتصفح/.test(message))
+    return "تعذّر تجهيز الإشعارات في هذا المتصفح. أعيدي تحميل التطبيق ثم حاولي مجدداً.";
+  if (/مرتبط بحساب آخر/.test(message))
+    return "إشعارات هذا المتصفح مرتبطة بحساب آخر. أعيدي المحاولة، وإن تكرر ذلك فأغلقي التطبيق وافتحيه من جديد.";
   if (/permission|not.?granted|denied|فعّلي إشعارات التطبيق/.test(message))
     return "فعّلي إشعارات التطبيق من إعدادات الهاتف ثم حاولي مجدداً.";
   if (/network|fetch|timeout|اتصال|إنترنت/i.test(message))

@@ -14,6 +14,7 @@ import { IconButton, rtlRow } from "./controls";
 import type { NoticeOrigin } from "./NotificationBell";
 import { bellMode, pushStatus, useSignal } from "../../design/icons";
 import { push } from "../push";
+import { openPushSheet } from "../web/PushSheet";
 
 // Why order alerts do not reach this phone, in words, and the setting that brings them back. The inbox itself stays
 // open whatever the cause.
@@ -21,16 +22,21 @@ const problems = {
   muted: { line: "تنبيهات الطلبات متوقفة في التطبيق على هذا الهاتف.", action: "تفعيلها من «حسابي»" },
   denied: { line: "إذن الإشعارات مرفوض في إعدادات الهاتف، فلا تصلك التنبيهات خارج التطبيق.", action: "إعدادات التنبيهات" },
   channel: { line: "قناة «تحديثات الطلبات» متوقفة في إعدادات الهاتف.", action: "إعدادات التنبيهات" },
+  // The web app: the action opens the notifications sheet (web/PushSheet.tsx), with this browser's steps.
+  webMuted: { line: "تنبيهات الطلبات غير مفعّلة في هذا المتصفح.", action: "تفعيلها" },
+  webDenied: { line: "إذن الإشعارات مرفوض في المتصفح، فلا تصلك التنبيهات خارج التطبيق.", action: "خطوات السماح" },
+  webInstall: { line: "على iPhone تصل التنبيهات بعد إضافة NatureCare إلى الشاشة الرئيسية.", action: "كيف أفعّلها" },
+  webUnavailable: { line: "هذا المتصفح لا يستقبل التنبيهات خارج التطبيق.", action: "ماذا أفعل" },
 } as const;
 type Problem = keyof typeof problems;
 
 /** The phone's alert state, read again when she comes back from the settings. */
 function useAlertProblem(): Problem | undefined {
-  const mode = bellMode(useSignal(pushStatus));
+  const status = useSignal(pushStatus);
+  const mode = bellMode(status);
   const [channelOff, setChannelOff] = useState(false);
   const check = useCallback(() => {
-    // The web export has no phone settings (reviews set the state through the bell's stand-in event).
-    if (Platform.OS === "web") return;
+    // The web app reads the browser's state (reviews set the phone's through the bell's stand-in event).
     void push.status().then((status) => pushStatus.set(status)).catch(() => {});
     if (Platform.OS !== "android") return;
     void Notifications.getNotificationChannelAsync("order_updates")
@@ -41,6 +47,12 @@ function useAlertProblem(): Problem | undefined {
     const listener = AppState.addEventListener("change", (state) => { if (state === "active") check(); });
     return () => listener.remove();
   }, [check]);
+  if (status?.web) {
+    if (mode === "denied") return "webDenied";
+    if (status.web === "install") return "webInstall";
+    if (!status.configured) return "webUnavailable";
+    return mode === "muted" ? "webMuted" : undefined;
+  }
   if (mode === "denied") return "denied";
   if (mode === "muted") return "muted";
   return mode === "on" && channelOff ? "channel" : undefined;
@@ -98,7 +110,10 @@ export function NotificationCenter({ origin, unread, close, openAlerts, children
     const sub = BackHandler.addEventListener("hardwareBackPress", () => { dismiss(); return true; });
     return () => sub.remove();
   });
+  // Her own choice is quiet; a refusal or a browser that cannot receive them is a warning.
+  const quiet = problem === "muted" || problem === "webMuted";
   const settings = () => {
+    if (problem?.startsWith("web")) { openPushSheet(); return; }
     if (problem === "muted") { openAlerts?.(); return; }
     void Linking.openSettings().catch(() => {});
   };
@@ -116,9 +131,9 @@ export function NotificationCenter({ origin, unread, close, openAlerts, children
             </View>
             <IconButton icon={X} label="إغلاق مركز الإشعارات" onPress={dismiss} />
           </View>
-          {problem && <View style={[styles.alerts, { backgroundColor: problem === "muted" ? color.surfaceAlt : color.warningSoft, borderColor: color.line }]}>
-            <BellOff size={16} color={problem === "muted" ? color.inkSoft : color.warning} aria-hidden />
-            <Txt kind="caption" tone={problem === "muted" ? "soft" : "warning"} style={styles.fill} testID="bell-mode-note">
+          {problem && <View style={[styles.alerts, { backgroundColor: quiet ? color.surfaceAlt : color.warningSoft, borderColor: color.line }]}>
+            <BellOff size={16} color={quiet ? color.inkSoft : color.warning} aria-hidden />
+            <Txt kind="caption" tone={quiet ? "soft" : "warning"} style={styles.fill} testID="bell-mode-note">
               {problems[problem].line} تبقى الإشعارات هنا متاحة.</Txt>
             <Pressable accessibilityRole="button" accessibilityLabel={problems[problem].action} onPress={settings} testID="alerts-settings" hitSlop={4}
               style={({ pressed }) => [styles.alertsAction, { borderColor: color.brand, backgroundColor: color.surface, opacity: pressed ? 0.7 : 1 }]}>
