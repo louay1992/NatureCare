@@ -2,13 +2,18 @@ import React, { useEffect, useRef, useState } from "react";
 import { BackHandler, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { Banner, Chip, Field, Txt } from "../design/kit";
-import { space } from "../design/tokens";
+import { SkeletonBlock } from "@naturecare/ui";
+import { radius, space, touch } from "../design/tokens";
 import { localPhone, registerProblems, type RegisterForm } from "./model";
 import { service, ServerError } from "./api";
 import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 import { GoogleAuthButton } from "./GoogleSignup";
 import { googleSignupStatus } from "./google";
+import { provinceView } from "./storefront/listStates";
+
+// Pill placeholders in the widths of short province names, so the row keeps its shape while the list loads.
+const provinceWidths = [72, 88, 64, 80];
 
 export function RegisterScreen({ googleEnabled, onBack, onRegistered }: {
   googleEnabled: boolean;
@@ -28,6 +33,8 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered }: {
   const inputs = useRef<Partial<Record<keyof RegisterForm, React.ComponentRef<typeof TextInput>>>>({});
   const load = () => {
     setLoadError("");
+    // Back to loading, so a retry after an empty or failed answer shows the placeholder chips again, not the old state.
+    setProvinces(null);
     service.provinces().then(setProvinces).catch(() => setLoadError("تعذّر تحميل المحافظات. تحققي من الإنترنت."));
   };
   useEffect(() => {
@@ -52,6 +59,7 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered }: {
     return () => h.remove();
   }, [onBack]);
   const problems = touched ? registerProblems(f) : {};
+  const provinceState = provinceView(provinces, loadError);
   const set = (k: keyof RegisterForm) => (v: string) => { setF((x) => ({ ...x, [k]: v })); setError(""); };
   async function submit(withGoogle = false) {
     setTouched(true);
@@ -87,14 +95,27 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered }: {
             <Field editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="09xx xxx xxx" />
             <View style={{ gap: space.sm }}>
               <Txt kind="small" tone="soft">المحافظة</Txt>
-              {provinces ? (
+              {/* Four states (listStates.ts): an empty answer used to draw a blank row she could not pick from, with
+                  no reason and no retry; loading is shaped like the chips that will replace it. */}
+              {provinceState === "ready" ? (
                 <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
-                  {provinces.map((p) => <Chip key={p.id} title={p.name} active={f.province === p.id} onPress={() => set("province")(p.id)} />)}
+                  {provinces?.map((p) => <Chip key={p.id} title={p.name} active={f.province === p.id} onPress={() => set("province")(p.id)} />)}
                 </View>
-              ) : loadError ? (
+              ) : provinceState === "failed" ? (
                 <Banner tone="warning" message={loadError} action={{ title: "إعادة المحاولة", onPress: load }} />
+              ) : provinceState === "empty" ? (
+                <Banner tone="info" message="لا توجد محافظات متاحة للتسجيل الآن. أعيدي المحاولة بعد قليل أو تواصلي مع مشرفة فريقك."
+                  action={{ title: "إعادة المحاولة", onPress: load }} />
               ) : (
-                <Txt kind="small" tone="faint">جارٍ تحميل المحافظات…</Txt>
+                <View accessible accessibilityLabel="جارٍ تحميل المحافظات" accessibilityState={{ busy: true }}
+                  style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
+                  {/* Each pill sits in a touch-tall slot like the chip's press area, so the row does not jump when they arrive. */}
+                  {provinceWidths.map((width) => (
+                    <View key={width} style={{ minHeight: touch, justifyContent: "center" }}>
+                      <SkeletonBlock width={width} height={38} radius={radius.pill} />
+                    </View>
+                  ))}
+                </View>
               )}
               {!!problems.province && <Txt kind="small" tone="danger">{problems.province}</Txt>}
             </View>
