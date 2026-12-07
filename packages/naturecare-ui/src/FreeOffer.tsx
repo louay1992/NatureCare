@@ -167,10 +167,12 @@ export function FreeLine({ name, qty, note, message, arriveOnMount = false, remo
           {image ? <Image source={{ uri: image }} accessible={false} resizeMode="cover"
             style={{ width: disc - 4, height: disc - 4, borderRadius: (disc - 4) / 2, backgroundColor: theme.surface }} /> : icon?.(theme.brand)}
         </Animated.View>
-        <Animated.View style={{ flex: 1, minWidth: 0, opacity: dim }}>
-          <T size={14} bold numberOfLines={2} style={removed ? { textDecorationLine: "line-through" } : undefined}>{`${name} × ${qty}`}</T>
+        {/* Only the picture dims: the struck name and its note keep a readable contrast (4.5:1). */}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T size={14} bold numberOfLines={2} color={removed ? theme.inkSoft : undefined}
+            style={removed ? { textDecorationLine: "line-through" } : undefined}>{`${name} × ${qty}`}</T>
           {!!note && <T size={12} color={theme.inkSoft} numberOfLines={2}>{note}</T>}
-        </Animated.View>
+        </View>
         {removed ? <OfferTag size="regular" tone="attention" label="تُزال" testID={(testID ?? "free-line") + "-removed"} /> : <FreeBadge size="regular" />}
       </View>
       {!!message && (
