@@ -1,0 +1,249 @@
+// Loading templates in the marketer app (skeleton loading brief, 7 December 2026): the shell opens with her profile and
+// each region shows its template until its own part lands, then the data takes its place.
+// Run: REVIEW_SKELETON=1 node tests/e2e/web-journey.cjs <exported web dir> <evidence dir>
+// Optional: VIEWPORT_WIDTH/HEIGHT, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1, RECORD_FRAMES=1 (an MP4 of
+// the page's screencast in <evidence>/motion).
+//
+// The server's answers are held by gates (hold/release), not timers: each template is captured while its part is
+// really waiting, then the part is released and the real data is checked in the same place.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { openAllProducts, openDirectory } = require("./products-entry.cjs");
+const { startFrames } = require("./review-product-details.cjs");
+
+// A product reached by a direct link (productLink.ts accepts product ids, which are UUIDs on the server).
+const LINKED = "00000000-0000-4000-8000-000000000003";
+const LINKED_NAME = "مصل الورد المرطّب";
+
+function createSkeletonFixture() {
+  const gates = {};
+  const failures = {};
+  const counts = { catalog: 0, orders: 0 };
+  let pictures = null;
+  const gate = () => { let release; const promise = new Promise((done) => { release = done; }); return { promise, release }; };
+  return {
+    counts,
+    install(catalog) {
+      // The serum's photo is never cached by the browser, so its product page waits for it (holdPictures).
+      const serum = catalog.products.find((item) => item.name === "سيروم فيتامين سي");
+      serum.media = [{ kind: "image", url: "https://img.test/slow/serum.png" }];
+      catalog.products.push({ ...catalog.products[0], id: LINKED, name: LINKED_NAME, price: 52000,
+        media: [{ kind: "image", url: "https://img.test/slow/rose.png" }] });
+    },
+    /** Holds a part's next answers until the returned release is called. */
+    hold(part) { const g = gate(); gates[part] = g; return () => { if (gates[part] === g) delete gates[part]; g.release(); }; },
+    /** The part's next `times` answers fail as a lost connection. */
+    fail(part, times = 1) { failures[part] = times; },
+    /** Holds the product photos (the gallery's own wait). */
+    holdPictures() { pictures = gate(); return () => { const g = pictures; pictures = null; g?.release(); }; },
+    async images(page) {
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGO4++wGAAU/ApwRpWdwAAAAAElFTkSuQmCC", "base64");
+      await page.route("https://img.test/slow/**", async (r) => {
+        if (pictures) await pictures.promise;
+        await r.fulfill({ body: png, contentType: "image/png", headers: { "cache-control": "no-store" } }).catch(() => {});
+      });
+    },
+    async route(r, u) {
+      const part = u.pathname.endsWith("/commerce_catalog") ? "catalog"
+        : u.pathname.endsWith("/marketer_order_history") || u.pathname.endsWith("/commerce_my_orders") ? "orders" : null;
+      if (!part) return false;
+      counts[part] += 1;
+      const held = gates[part];
+      if (held) await held.promise;
+      if (failures[part] > 0) { failures[part] -= 1; await r.abort("internetdisconnected"); return true; }
+      return false;
+    },
+  };
+}
+
+async function runSkeletonReview({ page, shot, out, fixture }) {
+  const reduced = process.env.REDUCED_MOTION === "1";
+  const night = process.env.DESIGN_THEME === "night";
+  const larger = process.env.DESIGN_TEXT_SIZE === "larger";
+  const viewport = page.viewportSize() ?? await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const tag = [viewport.width, night ? "night" : "", larger ? "larger" : "", reduced ? "still" : ""].filter(Boolean).join("-");
+  const snap = (n) => shot(`skeleton-${tag}-${n}`);
+  const report = { scope: "React Native Web export, synthetic server answers held by gates", viewport, theme: night ? "night" : "nature",
+    textSize: larger ? "larger" : "default", reducedMotion: reduced, checks: [] };
+  const mark = (check) => { report.checks.push(check); console.log("skeleton:", check); };
+  const visible = (id) => page.getByTestId(id).filter({ visible: true }).first();
+  const button = (name) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
+  const tab = (name) => page.getByRole("tab", { name, exact: true });
+  const gone = (id) => page.getByTestId(id).filter({ visible: true }).waitFor({ state: "detached", timeout: 8000 }).catch(async () => {
+    assert.equal(await page.getByTestId(id).filter({ visible: true }).count(), 0, `${id} is gone once its data landed`);
+  });
+  // The shimmer moves while it waits for real (a sweep across the block) and is still with reduced motion.
+  const sweeping = () => page.evaluate(() => [...document.querySelectorAll("div")].some((node) => /translateX\(/.test(node.style.transform || "")
+    && node.parentElement && getComputedStyle(node.parentElement).overflow === "hidden" && node.firstElementChild?.style?.backgroundImage?.includes("gradient")));
+  const stopFrames = await startFrames(page, out, tag, "skeleton");
+  const workspaceKey = "nc-marketer-v2:workspace.u1";
+
+  // ---- First open: the shell with her profile, each region waiting on its own part --------------------------------
+  const signIn = async () => {
+    await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
+    await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
+    await page.getByRole("button", { name: "تسجيل الدخول", exact: true }).click();
+    await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
+  };
+  if (night || larger) {
+    // Her appearance is chosen in «حسابي» and kept on the phone; the first open is then a fresh one without kept data.
+    await signIn();
+    await tab("حسابي").click();
+    await button("مظهر التطبيق").click();
+    if (night) await page.getByRole("radio", { name: "ليلي", exact: true }).click();
+    if (larger) await page.getByRole("radio", { name: "أكبر", exact: true }).click();
+    await button("مراجعة التغييرات").click();
+    await button("اعتماد المظهر").click();
+    await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
+    await tab("الرئيسية").click();
+    await page.evaluate((key) => localStorage.removeItem(key), workspaceKey);
+  }
+  let releaseCatalog = fixture.hold("catalog");
+  let releaseOrders = fixture.hold("orders");
+  if (night || larger) {
+    await page.reload();
+    await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
+  } else await signIn();
+  await visible("home-catalog-template").waitFor();
+  assert.equal(await page.getByRole("progressbar", { name: "جارٍ تحميل الكتالوج" }).count() > 0, true, "the catalogue's place says it is loading");
+  if (!reduced) assert.equal(await sweeping(), true, "the templates shimmer while the catalogue is really on its way");
+  else assert.equal(await sweeping(), false, "reduced motion: the templates stay still");
+  await page.waitForTimeout(700);
+  await snap("01-home-waiting");
+  mark("home: the shell opened with her profile; the catalogue sections show templates with their real titles");
+
+  // «طلباتي» while her orders are on their way: the cards' place, the counts waiting (not 0), search usable.
+  await tab("طلباتي").click();
+  await visible("orders-template").waitFor();
+  assert.equal(await page.getByRole("button", { name: /^الكل \(\d+\)$/ }).count(), 0, "the status counts wait instead of reading 0");
+  const ordersSearch = page.locator('input[aria-label="بحث"]').filter({ visible: true }).first();
+  await ordersSearch.fill("ريم");
+  await page.waitForTimeout(500);
+  await snap("02-orders-waiting");
+  mark("orders: card templates in her density; counts wait; the search takes text while waiting");
+  releaseOrders();
+  await gone("orders-template");
+  await page.getByRole("button", { name: /طلب 101/ }).filter({ visible: true }).first().waitFor();
+  assert.equal(await ordersSearch.inputValue(), "ريم", "her search is kept when the orders land");
+  await page.getByRole("button", { name: /^الكل \(\d+\)$/ }).first().waitFor();
+  await snap("03-orders-ready");
+  mark("orders: the cards took the templates' place with the search kept; the counts read from the confirmed data");
+  await ordersSearch.fill("");
+
+  // «المنتجات» while the catalogue is still on its way: the entry's template, its brand bar and search in place.
+  await tab("المنتجات").click();
+  const intro = page.getByTestId("portal-intro");
+  if (await intro.count()) { await intro.getByRole("button", { name: "لاحقاً", exact: true }).click(); await intro.waitFor({ state: "detached" }); }
+  await visible("products-home-skeleton").waitFor();
+  await snap("04-products-waiting");
+  mark("products entry: banner, circles and shop cards wait in their places; the brand bar's search stays in place");
+  // The directory in the chosen layout, then another layout, still waiting.
+  await openDirectory(page);
+  await visible("categories-template").waitFor();
+  await snap("05-categories-grid-waiting");
+  await page.getByRole("radio", { name: "قائمة", exact: true }).click();
+  await visible("categories-template").waitFor();
+  await snap("06-categories-list-waiting");
+  mark("categories: tiles wait in the chosen layout (grid, then list); search and the layout switch stay usable");
+  await page.getByRole("radio", { name: "شبكة", exact: true }).click();
+  // The full list: search, filters, view and sort in their places, the results waiting.
+  await openAllProducts(page);
+  await visible("catalog-results-template").waitFor();
+  const search = page.locator('input[aria-label="بحث"]').filter({ visible: true }).first();
+  assert.equal(await button("الفلاتر والترتيب").isVisible(), true, "the filters keep their place while the products load");
+  await search.fill("كريم");
+  await page.waitForTimeout(400);
+  await snap("07-catalog-waiting");
+  mark("catalogue: only the results wait; search, filters and the view stay usable");
+  releaseCatalog();
+  await gone("catalog-results-template");
+  await button("كريم مرطّب").waitFor();
+  assert.equal(await search.inputValue(), "كريم", "the search typed while waiting applies to the results that land");
+  assert.equal(await page.getByRole("button", { name: "شامبو بالأعشاب الطبيعية للشعر الجاف والمتضرر", exact: true }).filter({ visible: true }).count(), 0,
+    "only the latest search's results are shown");
+  await snap("08-catalog-ready");
+  mark("catalogue: the products landed where the templates were, already filtered by the last search");
+  await search.fill("");
+
+  // ---- The product page: two products in a row, the photo loading inside the gallery, the price arithmetic --------
+  const releasePictures = fixture.holdPictures();
+  await button("سيروم فيتامين سي").click();
+  await visible("picture-loading").waitFor();
+  await page.getByTestId("product-name").filter({ visible: true }).first().waitFor();
+  await snap("09-product-photo-waiting");
+  mark("product: the name, price card and actions show at once; the photo waits inside its own place");
+  releasePictures();
+  await gone("picture-loading");
+  const profit = page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).filter({ visible: true }).first();
+  await profit.fill("4000");
+  await page.waitForTimeout(900);
+  // The odometer draws every digit of its columns; the bar's spoken summary carries the figure itself.
+  const spoken = await page.getByTestId("action-summary").filter({ visible: true }).first().getAttribute("aria-label");
+  const latin = (spoken ?? "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  const total = Number((/للزبون\s*([\d,٬.]+)/.exec(latin)?.[1] ?? "").replace(/[^\d]/g, ""));
+  assert.equal(total, 84000, "customer price = product price 80,000 + profit 4,000");
+  await snap("10-product-ready");
+  mark("product: product price 80,000 + profit 4,000 = 84,000 for the customer");
+  await button("رجوع").click();
+  await button("كريم مرطّب").click();
+  await page.getByTestId("product-name").filter({ hasText: "كريم مرطّب" }).first().waitFor();
+  await button("أضيفي إلى السلة").click();
+  await button("عرض السلة").waitFor();
+  mark("product: a second product opened right after the first shows its own name; adding it to the cart works");
+  await button("رجوع").click();
+
+  // ---- A part that fails, its message in its own place, and the retry --------------------------------------------
+  await page.evaluate((key) => localStorage.removeItem(key), workspaceKey);
+  releaseOrders = fixture.hold("orders");
+  fixture.fail("orders", 1);
+  await page.reload();
+  await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
+  await tab("طلباتي").click();
+  await visible("orders-template").waitFor();
+  releaseOrders();
+  await visible("orders-problem").waitFor();
+  await snap("11-orders-problem");
+  mark("orders: a lost connection is said in the cards' place with a retry; the rest of the app stays usable");
+  releaseOrders = fixture.hold("orders");
+  await visible("orders-problem").getByRole("button", { name: "إعادة المحاولة", exact: true }).click();
+  await visible("orders-template").waitFor();
+  releaseOrders();
+  await page.getByRole("button", { name: /طلب 101/ }).filter({ visible: true }).first().waitFor();
+  mark("orders: the retry shows the templates again, then the cards");
+
+  // ---- Opening with the copy kept on the phone: the data at once, a light refresh line, then confirmed -----------
+  releaseCatalog = fixture.hold("catalog");
+  releaseOrders = fixture.hold("orders");
+  await page.reload();
+  await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
+  await visible("refresh-strip").waitFor();
+  assert.equal(await page.getByTestId("home-catalog-template").filter({ visible: true }).count(), 0, "kept data is shown at once, no template");
+  await page.getByRole("heading", { name: "من الكتالوج", exact: true }).first().waitFor();
+  await snap("12-cached-refreshing");
+  mark("cached open: the kept catalogue and orders show at once with a light refresh line over the content");
+  releaseCatalog(); releaseOrders();
+  await gone("refresh-strip");
+  mark("cached open: the line goes once the server confirmed both parts");
+
+  // ---- A direct link to a product before the catalogue has arrived ----------------------------------------------
+  await page.evaluate((key) => localStorage.removeItem(key), workspaceKey);
+  releaseCatalog = fixture.hold("catalog");
+  await page.goto(page.url().split("?")[0] + "?product=" + LINKED);
+  await page.getByTestId("product-header-title").first().waitFor();
+  await visible("product-template").waitFor();
+  assert.equal(await button("أضيفي إلى السلة").isDisabled().catch(() => true), true, "the add waits until the product is known");
+  await snap("13-link-product-waiting");
+  mark("direct link: the product page's template (deck, name, price card, quantity, description, a held add)");
+  releaseCatalog();
+  await gone("product-template");
+  await page.getByTestId("product-name").filter({ hasText: LINKED_NAME }).first().waitFor();
+  await snap("14-link-product-ready");
+  mark("direct link: the product took the template's place");
+
+  await page.waitForTimeout(600);
+  await stopFrames();
+  fs.writeFileSync(path.join(out, `skeleton-${tag}-report.json`), JSON.stringify({ ...report, requests: fixture.counts }, null, 2));
+}
+
+module.exports = { createSkeletonFixture, runSkeletonReview };

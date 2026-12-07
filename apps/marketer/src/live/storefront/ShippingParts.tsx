@@ -24,7 +24,7 @@ import { Zoomable } from "./Gallery";
 import { whatsappLink } from "./contact";
 import { isolateLtr } from "../../design/format";
 import { currentReceipt, isShippingOutcome, noticeUpdatingText, receiptExpired, receiptFileName, receiptProblemText, ReceiptError,
-  shippingById, shippingMeaning, shippingMessage, shippingOutcomeText, shippingStageLabel, shippingBadgeLabel, type ShippingNotice, type ShippingOrder, type SignedReceipt } from "./shipping";
+  shippingById, shippingMeaning, shippingMessage, shippingOutcomeText, shippingBadgeLabel, type ShippingNotice, type ShippingOrder, type SignedReceipt } from "./shipping";
 
 /** Her shipping orders, fetched once with the list (revision = the list's refresh stamp). A failed refresh keeps the last result. */
 export function useShippingOrders(revision: number) {

@@ -15,6 +15,7 @@ import { NatureCareUIProvider, ToastProvider, type UITheme } from "@naturecare/u
 import { isDark } from "./palettes";
 import { useCorners, usePalette, useTextScale, useThemeName } from "./Theme";
 import { font } from "./tokens";
+import { useReducedMotionSetting } from "./motion";
 
 const family = (name: string) => (Platform.OS === "web" ? `${name}, Roboto, "Segoe UI", "Noto Sans", Arial, sans-serif` : name);
 
@@ -25,6 +26,7 @@ export function KitBridge({ children, topInset }: { children: ReactNode; topInse
   const corners = useCorners();
   const textScale = useTextScale();
   const dark = isDark(useThemeName());
+  const reduceMotion = useReducedMotionSetting();
   const theme = useMemo<Partial<UITheme>>(() => ({
     surface: color.surface, surfaceAlt: color.surfaceAlt, ink: color.ink, inkSoft: color.inkSoft, line: color.line,
     brand: color.brand, brandSoft: color.brandSoft, onBrand: color.onBrand, gold: color.gold, goldSoft: color.goldSoft, goldInk: color.goldInk,
@@ -33,5 +35,5 @@ export function KitBridge({ children, topInset }: { children: ReactNode; topInse
     heroFrom: color.heroFrom, heroTo: color.heroTo, onHero: color.onHero, heroEdge: dark ? color.heroTo : undefined,
     radius: { sm: corners.sm, md: corners.md, lg: corners.lg, xl: corners.xl }, font: { regular: family(font.regular), bold: family(font.bold) }, textScale,
   }), [color, corners, textScale, dark]);
-  return <NatureCareUIProvider theme={theme}><ToastProvider topInset={top}>{children}</ToastProvider></NatureCareUIProvider>;
+  return <NatureCareUIProvider theme={theme} reduceMotion={reduceMotion}><ToastProvider topInset={top}>{children}</ToastProvider></NatureCareUIProvider>;
 }

@@ -13,6 +13,7 @@ import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
 import { formatMoney, formatAmount } from "../../design/format";
 import type { Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
+import { productDeckHeight, stackedProductAction } from "../storefront/productLayout";
 import { IconButton, Sheet, rtlRow, windowFrame } from "../storefront/controls";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 import { restingScroll, revealTarget } from "../storefront/keyboardRoom";
@@ -335,13 +336,8 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const [sharing, setSharing] = useState(false);
   const { width, height: windowHeight, fontScale } = useWindowDimensions();
   const appTextScale = useTextScale();
-  // The total above a full-width add when the row would squeeze the button's label onto two lines.
-  const stackedAction = width < 360 || fontScale * appTextScale > 1.2;
-  // The deck keeps about a third of a short window, so the name and the price card reach the first screen;
-  // with the taller stacked bar (narrow or large text) it gives up a little more, so the profit field still shows.
-  const height = stackedAction
-    ? Math.max(150, Math.min(Math.round(width * 0.5), Math.round(windowHeight * 0.28)))
-    : Math.min(340, Math.max(180, Math.min(Math.round(width * 0.62), Math.round(windowHeight * 0.34))));
+  const stackedAction = stackedProductAction(width, fontScale * appTextScale);
+  const height = productDeckHeight(width, windowHeight, stackedAction);
   const base = product.description?.trim();
   const total = purchase.preview.total;
   // A time-limited discount: its block under the name, the regular price struck in the price bar, the lower cap.

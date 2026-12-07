@@ -98,7 +98,7 @@ async function drawMedia() {
 
 /** RECORD_FRAMES=1: the page's own screencast (DevTools), joined into an MP4 by ffmpeg at its real timing. Used where the
  *  browser build cannot write Playwright's video. */
-async function startFrames(page, out, tag) {
+async function startFrames(page, out, tag, name = "product-details") {
   if (process.env.RECORD_FRAMES !== "1") return async () => {};
   const client = await page.context().newCDPSession(page);
   const frames = [];
@@ -121,10 +121,10 @@ async function startFrames(page, out, tag) {
     list.push(`file '${path.join(dir, `${String(frames.length - 1).padStart(5, "0")}.jpg`)}'`);
     fs.writeFileSync(path.join(dir, "list.txt"), list.join("\n"));
     fs.mkdirSync(path.join(out, "motion"), { recursive: true });
-    const video = path.join(out, "motion", `product-details-${tag}.mp4`);
+    const video = path.join(out, "motion", `${name}-${tag}.mp4`);
     const made = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"),
       "-vf", "fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", "-movflags", "+faststart", video], { timeout: 300000 });
-    console.log("product-details: recording", made.status === 0 ? video : String(made.stderr));
+    console.log(`${name}: recording`, made.status === 0 ? video : String(made.stderr));
   };
 }
 
@@ -482,4 +482,4 @@ async function runProductDetailsReview({ page, shot, out }) {
   return report;
 }
 
-module.exports = { createProductDetailsFixture, runProductDetailsReview };
+module.exports = { createProductDetailsFixture, runProductDetailsReview, startFrames };

@@ -7,6 +7,7 @@ import {
   Text,
   TextInput,
   View,
+  type DimensionValue,
   type StyleProp,
   type TextInputProps,
   type TextStyle,
@@ -30,6 +31,7 @@ import { font, radius, scale, shadow, space, touch, type TypeRole } from "./toke
 import { useCorners, usePalette, useTextScale, useThemeName, themedStyles } from "./Theme";
 import { accentInk } from "./palettes";
 import { timing } from "./motion";
+import { SkeletonBlock } from "@naturecare/ui/src/Skeleton";
 
 // ---- Text -------------------------------------------------------------------------------------------------
 export function Txt({
@@ -528,7 +530,8 @@ export function Row({ label, value, strong = false, tone = "ink", ltr = false, s
   );
 }
 
-export function Skeleton({ height = 96 }: { height?: number }) {
-  const color = usePalette();
-  return <View style={{ height, borderRadius: radius.lg, backgroundColor: color.surfaceAlt }} />;
+/** A placeholder block with the shared sweep (the kit's SkeletonBlock: one clock, right to left, paused off screen,
+ *  still with reduced motion). */
+export function Skeleton({ height = 96, width, radius: corner }: { height?: number; width?: DimensionValue; radius?: number }) {
+  return <SkeletonBlock height={height} width={width} radius={corner ?? radius.lg} />;
 }

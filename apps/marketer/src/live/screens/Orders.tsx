@@ -5,6 +5,7 @@ import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
 import Animated, { Easing, FadeIn, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { Banner, Button, Card, Chip, Empty, Row, Txt } from "../../design/kit";
+import { OrdersTemplate, RegionProblem } from "../storefront/LoadingTemplates";
 import { font, space } from "../../design/tokens";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { useFeedback } from "../../design/Feedback";
@@ -125,7 +126,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
 // so the first scroll event that changes nothing is recognised as nothing.
 const initialFlags: ToolbarFlags = { view: 0, tucked: false, raised: false };
 
-export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt, shipping, owner }: {
+export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, loading = false, problem, retryLoad, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt, shipping, owner }: {
   orders: Order[];
   /** Her shipping orders by order id; an order found here is marked and shows its shipping block. */
   shipping?: Map<string, ShippingOrder>;
@@ -134,6 +135,12 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   onRefresh: () => void;
   updatedAt: number;
   error: string;
+  /** Her orders are on their way (the staged load): the cards' place shows templates in her density, and the status
+   *  counts wait instead of reading 0. Search, filters and the chosen status stay usable and are kept. */
+  loading?: boolean;
+  /** Why her orders could not load, with its retry: said in the cards' place. */
+  problem?: string;
+  retryLoad?: () => void;
   hideAmounts: boolean;
   openCustomers: () => void;
   openWalletOrders?: () => void;
@@ -331,13 +338,13 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
             <RecentSearches recent={recent} frequent={frequent} clear={forget} maxHeight={Math.max(120, frame - bar - keyboard - space.sm)} rows={height < 500 ? 2 : 3}
               pick={(text) => { setQuery(text); remember(text); searchInput.current?.focus(); }} />
           </View>}
-          <ResultsAnnouncer count={list.length} view={`${query.trim()}|${group}|${JSON.stringify(filters)}`} />
+          {!loading && <ResultsAnnouncer count={list.length} view={`${query.trim()}|${group}|${JSON.stringify(filters)}`} />}
           <View style={orderStyles.rail}>
             <RtlRail fade={color.ivory} fadingEdgeLength={28} contentContainerStyle={orderStyles.filters}>
               {/* With a filter or a preset, the chosen status stays first (its count is the result), then that slot, then the rest. */}
               {(chips.length || presets.length ? railOrder(shownGroups, group) : shownGroups).map(({ key, title, Icon }, index) => (
                 <React.Fragment key={key}>
-                  <StatusPill title={title} count={counts[key]} Icon={Icon} selected={key === group} onPress={() => setGroup(key)} />
+                  <StatusPill title={title} count={loading ? undefined : counts[key]} Icon={Icon} selected={key === group} onPress={() => setGroup(key)} />
                   {index === 0 && <RailFilters chips={chips} removeChip={(chip) => { tick(); setFilters((current) => clearOrderFilter(current, chip as "area" | "dates")); }}
                     clearChips={() => { tick(); setFilters((current) => clearOrderFilter(current, "all")); }} editChip={editFilter}
                     presets={presets} applyPreset={applyPreset} />}
@@ -365,7 +372,9 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
                     offline={offline && shownAt ? updatedLine : undefined} />
                   {outbox}
                 </>}
-                ListEmptyComponent={<Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."}
+                ListEmptyComponent={loading ? <OrdersTemplate density={density} />
+                  : problem && !orders.length && retryLoad ? <RegionProblem title="تعذّر تحميل الطلبات" message={problem} retry={retryLoad} testID="orders-problem" />
+                  : <Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."}
                   action={orders.length && narrowed ? { title: "عرض كل الطلبات", onPress: showAll } : undefined} />}
                 renderItem={({ item, target }) => <OrderCard order={item} shipping={shipping?.get(item.id)} density={density} hideAmounts={hideAmounts} refreshRevision={updatedAt} hold={holds[item.id]}
                   loadFollowup={target !== "Measurement"} open={() => { if (query.trim()) remember(query); open(item.id); }} />} />

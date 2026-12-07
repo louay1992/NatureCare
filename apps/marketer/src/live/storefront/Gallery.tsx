@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { SkeletonBlock, ToastLayer } from "@naturecare/ui";
 import { NightDim } from "../../design/NightDim";
 import { useEvent } from "expo";
 import { Image } from "expo-image";
@@ -12,7 +13,6 @@ import Animated, { Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, 
 import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Circle } from "react-native-svg";
 import { Button, Txt } from "../../design/kit";
-import { ToastLayer } from "@naturecare/ui";
 import { DeckDots, SwipeDeck } from "@naturecare/ui/src/SwipeDeck";
 import { DownloadButton } from "@naturecare/ui/src/DownloadButton";
 import { useKitHaptics } from "../../design/Feedback";
@@ -32,7 +32,9 @@ import { savedWhat, useMediaSaves } from "./useMediaSaves";
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 
-function Picture({ url, label, fallback, onOpen }: { url: string; label: string; fallback?: string; onOpen?: () => void }) {
+/** `onDark`: in the full-screen viewer (a dark stage, the photo usually already in the cache from the deck) the wait is a
+ *  small light spinner; a pale template over the dark would flash. */
+function Picture({ url, label, fallback, onOpen, onDark }: { url: string; label: string; fallback?: string; onOpen?: () => void; onDark?: boolean }) {
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotion();
@@ -51,7 +53,10 @@ function Picture({ url, label, fallback, onOpen }: { url: string; label: string;
         </>
       ) : (
         <>
-          {status === "loading" && <View style={styles.state}><ActivityIndicator color={color.brand} accessibilityLabel="جاري تحميل الصورة" /></View>}
+          {/* The photo loads inside its own place: the place shimmers (the kit's template) until it arrives, so nothing jumps. */}
+          {status === "loading" && onDark && <View style={styles.state}><ActivityIndicator color={color.onHero} accessibilityLabel="جاري تحميل الصورة" /></View>}
+          {status === "loading" && !onDark && <View style={StyleSheet.absoluteFill} accessible accessibilityRole="progressbar" accessibilityLabel="جاري تحميل الصورة"
+            accessibilityState={{ busy: true }} testID="picture-loading"><SkeletonBlock height={0} radius={0} style={StyleSheet.absoluteFill} /></View>}
           {/* The photo never takes the touch itself: in a browser a pressed <img> starts the page's own image drag, which
               would swallow the deck's swipe. */}
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -254,7 +259,7 @@ export function Zoomable({ url, label, flat, motion }: { url: string; label: str
   return (
     <View style={styles.zoomSurface} onLayout={({ nativeEvent }) => { size.set({ width: nativeEvent.layout.width || 1, height: nativeEvent.layout.height || 1 }); }}>
       <Animated.View style={[styles.fill, camera]}>
-        <Picture url={url} label={label} />
+        <Picture url={url} label={label} onDark />
       </Animated.View>
       <GestureDetector gesture={gestures}>
         <View style={StyleSheet.absoluteFill} collapsable={false} testID="viewer-zoom-surface" />

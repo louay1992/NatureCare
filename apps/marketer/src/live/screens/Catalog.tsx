@@ -4,12 +4,13 @@ import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "rea
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
 import { Grid2X2, List, Search, SlidersHorizontal, Sparkles } from "lucide-react-native";
 import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
+import { SkeletonBlock } from "@naturecare/ui";
+import { RegionProblem, ResultsTemplate } from "../storefront/LoadingTemplates";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { collectionProducts, type Catalog, type Item, type Product } from "../model";
 import { Categories, ProductTile } from "../storefront/cards";
 import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, sortsFor, type CatalogueDisplay, type CatalogueFilters, type Sort } from "../storefront/catalogue";
-import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
 import { IconButton, SearchClear, Sheet, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
 import { BrandIcon, catalogueSight, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
@@ -66,8 +67,10 @@ function Filters({ filters, display, options, close, apply, countResults }: {
   );
 }
 
-export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false, here = true, initialCollection = "", initialQuery = "", initialFavorites = false, initialSort }: {
+export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false, problem, here = true, initialCollection = "", initialQuery = "", initialFavorites = false, initialSort }: {
   loading?: boolean;
+  /** Why the products could not load (the staged load): said in the results' place, with `onRetry`. */
+  problem?: string;
   /** Where the catalogue's entry sent her («عرض الكل», the banner, the search, the options): read once, when it opens. */
   initialCollection?: string;
   initialQuery?: string;
@@ -155,7 +158,9 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   });
   const reset = () => { setFilters(defaultFilters); setCategory(""); setQuery(""); setCollection(""); };
 
-  if (loading && !catalog.products.length) return <CatalogSkeleton kind="products" productView={display.view} />;
+  // While the products load, the search, the filters, the view and the sort keep their places and stay usable; only the
+  // results wait, as cells of the chosen view (ResultsTemplate).
+  const waiting = loading && !catalog.products.length;
 
   const toolbar = (
     <View ref={bar} onLayout={animated ? measureArea : undefined}>
@@ -191,7 +196,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
       </View>
       {!!current?.description && <Txt tone="soft" kind="small" style={styles.collectionDescription}>{current.description}</Txt>}
       <View style={styles.resultsBar}>
-        <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{items.length} منتج</Txt>
+        {waiting ? <SkeletonBlock width={48} height={13} /> : <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{items.length} منتج</Txt>}
         <Pressable accessibilityRole="button" onPress={openCategories} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]}><Txt kind="small" tone="brand">التصنيفات</Txt></Pressable>
         {(active > 0 || shown.sort !== "default") && (
           <Pressable accessibilityRole="button" onPress={() => setChoosing(true)} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]} testID="catalogue-sort">
@@ -211,8 +216,9 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         viewabilityConfig={viewability} onViewableItemsChanged={onViewable} onScroll={animated ? () => settle(() => { measureArea(); catalogueSight.tick(); }) : undefined}
         keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...styles.list, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom }}
         ListHeaderComponent={scrollToolbar ? toolbar : undefined}
-        ListEmptyComponent={
-          <Empty title={hasFilters ? "لا توجد منتجات مطابقة" : "الكتالوج فارغ حالياً"}
+        ListEmptyComponent={waiting ? <ResultsTemplate columns={columns} />
+          : problem && !catalog.products.length ? <RegionProblem title="تعذّر تحميل المنتجات" message={problem} retry={onRetry} testID="catalog-problem" />
+          : <Empty title={hasFilters ? "لا توجد منتجات مطابقة" : "الكتالوج فارغ حالياً"}
             action={hasFilters ? { title: "عرض كل المنتجات", onPress: reset } : { title: "تحديث الكتالوج", onPress: onRetry }} />
         }
         renderItem={({ item: row }) => (

@@ -84,6 +84,9 @@ freeOffersReview?.install(catalog);
 // The product page's price card, deck and viewer, and the empty cart (7 December 2026): review-product-details.cjs.
 const productDetailsReview = process.env.REVIEW_PRODUCT_DETAILS === "1" ? require("./review-product-details.cjs").createProductDetailsFixture(catalog) : null;
 productDetailsReview?.install(catalog);
+// Loading templates, each region waiting on its own part (7 December 2026): review-skeleton-loading.cjs.
+const skeletonReview = process.env.REVIEW_SKELETON === "1" ? require("./review-skeleton-loading.cjs").createSkeletonFixture() : null;
+skeletonReview?.install(catalog);
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
@@ -151,10 +154,12 @@ const server = http.createServer((q, r) => {
   if (optionsReview) await optionsReview.images(page);
   if (freeOffersReview) await freeOffersReview.images(page);
   if (productDetailsReview) await productDetailsReview.images(page);
+  if (skeletonReview) await skeletonReview.images(page);
   const fixtureServer = (process.env.TEST_SERVER_URL || "https://kppfaheorfkpifihjcpw.supabase.co").replace(/\/$/, "");
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    if (skeletonReview && await skeletonReview.route(r, u)) return;
     if (adReview && await adReview.route(r, u, j)) return;
     if (supervisorAdsReview && await supervisorAdsReview.route(r, u, j)) return;
     if (ordersToolbarReview?.route(r, u, j)) return;
@@ -523,6 +528,11 @@ const server = http.createServer((q, r) => {
   if (optionsReview) {
     await require("./review-options.cjs").runOptionsReview({ page, shot, out, fixture: optionsReview });
     assert.deepEqual(errors, [], "the options review has no browser runtime errors");
+    return;
+  }
+  if (skeletonReview) {
+    await require("./review-skeleton-loading.cjs").runSkeletonReview({ page, shot, out, fixture: skeletonReview });
+    assert.deepEqual(errors, [], "the loading templates review has no browser runtime errors");
     return;
   }
   if (productDetailsReview) {
