@@ -14,6 +14,7 @@ import { AuthFrame, AuthLink } from "./AuthFrame";
 import { GOOGLE_ROUND_TRIP, GoogleAuthButton, GoogleSignup } from "./GoogleSignup";
 import { googleLeavesPage } from "./google";
 import { refreshFailed, refreshResult } from "./authStatus";
+import { InstallEntry } from "./web/InstallInvite";
 export { refreshResult } from "./authStatus";
 
 /** A message for the sign-in page that does not come from her last attempt (a session that ended, Google's return). */
@@ -108,6 +109,8 @@ export function AuthScreen({
             <AuthLink publicAuth title="نسيتِ كلمة المرور؟" expanded={help} onPress={() => setHelp((v) => !v)} />
             {help && <Banner tone="info" message="لاستعادة الدخول، اطلبي من مشرفة فريقك أو الإدارة إعادة تعيين كلمة المرور." />}
             {onRegister && <AuthLink publicAuth title="مسوّقة جديدة؟ أنشئي حساباً" disabled={busy} onPress={onRegister} />}
+            {/* The marketer web only, while it is not installed: under the links, so «تسجيل الدخول» stays in the first view. */}
+            <InstallEntry auth />
           </View>
         </>}</WebFormSubmit>
       </WebForm>

@@ -131,6 +131,9 @@ const server = http.createServer((q, r) => {
   const size = sizes[device];
   const keyboardHeight = device === "android" ? 330 : device === "iphone" ? 336 : 260;
   const ctx = await browser.newContext({ ...size, deviceScaleFactor: 1, locale: "ar" });
+  // The install invitation (src/live/web/InstallInvite.tsx) opens by itself on a first visit; these journeys are about
+  // other things, so it is marked as already installed (tests/e2e/web-pwa.cjs covers it).
+  await ctx.addInitScript(() => { try { localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })); } catch { /* storage refused */ } });
   if (device === "iphone" || device === "narrow") await ctx.addInitScript(iphoneKeyboard, keyboardHeight);
   const desktop = device === "desktop";
   const page = await ctx.newPage();

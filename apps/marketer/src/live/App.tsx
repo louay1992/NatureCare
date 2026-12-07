@@ -56,6 +56,8 @@ import { completeGoogleReturn, googleAvailable, googleError, GoogleCancelled, Go
 import { loginError, sessionError } from "./authErrors";
 import type { AuthNotice } from "./AuthScreen";
 import { SessionNotice } from "./SessionNotice";
+import { finishBoot, paintBrowserChrome } from "./web/pwa";
+import { InstallInvite } from "./web/InstallInvite";
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 /** Shown once on the sign-in page of a browser that had a session in the earlier vault (vault.web.ts). */
 const VAULT_UPDATED = "حدّثنا طريقة حفظ دخولك على هذا المتصفح لتبقي مسجّلة بعد إغلاقه وفي كل نافذة. ادخلي مرة واحدة الآن، ولن نطلب ذلك مجدداً على هذا الجهاز.";
@@ -548,8 +550,11 @@ export default function App() {
     Wordmark: require("../../assets/fonts/PlayfairDisplay-Bold.ttf"),
   });
   // The splash (logo on forest green) stays until the fonts are ready, so the first frame is the real screen.
+  // On the web the page's own splash (scripts/build-marketer-web.cjs) fades out at the same moment.
   useEffect(() => {
-    if (loaded || fontError) void SplashScreen.hideAsync().catch(() => undefined);
+    if (!loaded && !fontError) return;
+    void SplashScreen.hideAsync().catch(() => undefined);
+    finishBoot();
   }, [loaded, fontError]);
   const [chrome, setChrome] = useState({ page: color.ivory as string, dark: false, appearance: defaultAppearance });
   const report = useCallback((page: string, dark: boolean, appearance = defaultAppearance) => setChrome((c) => (
@@ -559,6 +564,8 @@ export default function App() {
   // The status bar area takes the colour of a brand bar drawn right under it (the catalogue's entry), else the page's.
   const [top, setTop] = useState<string>();
   const reportTop = useCallback((value?: string) => setTop(value), []);
+  // The browser's bar (Android Chrome and the installed app, iPhone Safari's tint) takes the same colour on the web.
+  useEffect(() => { paintBrowserChrome(top ?? chrome.page); }, [top, chrome.page]);
   return (
     <DiagnosticBoundary><SafeAreaProvider>
       <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
@@ -566,7 +573,7 @@ export default function App() {
         <StatusBar style={chrome.dark || top ? "light" : "dark"} />
         {(loaded || fontError) && <ThemeProvider value={chrome.appearance}><PreviewTools /></ThemeProvider>}
         <ThemeProvider value={chrome.appearance}><KitBridge><Chrome.Provider value={report}><ChromeTop.Provider value={reportTop}>
-          {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <BrandLoading />}
+          {loaded || fontError ? <UpdateProvider production={server.production}><Home /><InstallInvite /></UpdateProvider> : <BrandLoading />}
         </ChromeTop.Provider></Chrome.Provider></KitBridge></ThemeProvider>
       </SafeAreaView>
     </SafeAreaProvider></DiagnosticBoundary>

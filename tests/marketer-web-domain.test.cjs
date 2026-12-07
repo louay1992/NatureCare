@@ -24,11 +24,14 @@ test('the production build installs and exports the marketer web after the site 
   assert.match(command, /^npm run build && npm ci --prefix apps\/marketer --no-audit --no-fund && node scripts\/build-marketer-web\.cjs/);
 });
 
-test('the marketer page is Arabic, right to left, safe-area aware and installable, with references under /marketer only', () => {
+test('the marketer page is Arabic, safe-area aware and installable, with references under /marketer only', () => {
   const { finishPage, manifest } = require('../scripts/build-marketer-web.cjs');
   const template = '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" /></head><body><script src="/marketer/_expo/static/js/web/index-1.js" defer></script></body></html>';
   const page = finishPage(template, 'abc');
-  assert.match(page, /<html lang="ar" dir="rtl">/);
+  // Arabic for fonts and screen readers, but no dir="rtl": the app lays itself out right to left (row-reverse on an LTR
+  // root, as on the phones), and react-native-web portals each sheet to <body>, where dir="rtl" mirrored it again.
+  assert.match(page, /<html lang="ar">/);
+  assert.doesNotMatch(page, /<html[^>]*\sdir=/);
   assert.match(page, /viewport-fit=cover/);
   assert.match(page, /<link rel="manifest" href="\/marketer\/manifest\.webmanifest">/);
   assert.match(page, /<link rel="apple-touch-icon" href="\/marketer\/icons\/apple-touch-icon\.png">/);
@@ -41,4 +44,84 @@ test('the marketer page is Arabic, right to left, safe-area aware and installabl
     assert.ok(fs.existsSync(path.join(root, 'apps/marketer/web', path.basename(icon.src))), icon.src);
   }
   assert.throws(() => finishPage('<html lang="en"><head></head></html>', 'abc'), /template changed/);
+});
+
+const headers = [...toml.matchAll(/\[\[headers\]\]\nfor = "([^"]+)"\n\[headers\.values\]\n((?:[A-Za-z-]+ = .+\n?)+)/g)].map(([, pattern, body]) =>
+  ({ pattern, values: Object.fromEntries([...body.matchAll(/^([A-Za-z-]+) = "(.*)"$/gm)].map(([, k, v]) => [k, v])) }));
+const headerFor = (pattern) => headers.find((h) => h.pattern === pattern)?.values ?? {};
+
+test('the dashboard, control and main hosts send /marketer to web.nature-care.net; deploy previews keep it', () => {
+  for (const host of ['dashboard.nature-care.net', 'control.nature-care.net', 'nature-care.net', 'www.nature-care.net']) {
+    for (const from of [`https://${host}/marketer`, `https://${host}/marketer/*`]) {
+      const rule = redirects.find((r) => r.from === from);
+      assert.ok(rule, from);
+      assert.deepEqual([rule.to, rule.status, rule.force], ['https://web.nature-care.net/', '301', 'true'], from);
+    }
+  }
+  // Only host rules: a deploy preview (deploy-preview-N--site.netlify.app/marketer/) still opens its own build.
+  assert.equal(redirects.filter((r) => /^\/marketer/.test(r.from)).length, 0);
+});
+
+test('hashed bundles, fonts and the boot script are immutable; the page, its stamp, manifest and worker revalidate', () => {
+  for (const pattern of ['/marketer/_expo/*', '/marketer/assets/*'])
+    assert.equal(headerFor(pattern)['Cache-Control'], 'public, max-age=31536000, immutable', pattern);
+  for (const pattern of ['/marketer/index.html', '/marketer/build.json', '/marketer/manifest.webmanifest', '/marketer/offline.html'])
+    assert.equal(headerFor(pattern)['Cache-Control'], 'no-cache', pattern);
+  // Every other path of web.nature-care.net is the page itself.
+  assert.equal(headerFor('https://web.nature-care.net/*')['Cache-Control'], undefined, 'no host-wide header hides the page rule');
+  // The worker lives under /marketer but controls the whole origin, and is always checked for a new version.
+  assert.deepEqual(headerFor('/marketer/sw.js'), { 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
+});
+
+test('the manifest carries everything the richer Android install dialog reads', () => {
+  const { manifest } = require('../scripts/build-marketer-web.cjs');
+  for (const key of ['id', 'name', 'short_name', 'description', 'start_url', 'scope', 'background_color', 'theme_color']) assert.ok(manifest[key], key);
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.orientation, 'portrait');
+  assert.deepEqual(new Set(manifest.icons.map((i) => i.purpose)), new Set(['any', 'maskable']));
+  const shots = manifest.screenshots;
+  assert.deepEqual(new Set(shots.map((s) => s.form_factor)), new Set(['narrow', 'wide']));
+  for (const shot of shots) {
+    assert.ok(shot.src.startsWith('/marketer/screenshots/'), shot.src);
+    assert.ok(shot.label, 'an Arabic label for each screenshot');
+    const file = path.join(root, 'apps/marketer/web/screenshots', path.basename(shot.src));
+    const png = fs.readFileSync(file);
+    assert.equal(png.toString('ascii', 1, 4), 'PNG', shot.src);
+    const [w, h] = shot.sizes.split('x').map(Number);
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [w, h], shot.src + ': sizes match the image');
+    assert.ok(Math.max(w, h) / Math.min(w, h) <= 2.3, 'Chrome refuses a screenshot longer than 2.3:1');
+    assert.equal(shot.form_factor === 'wide', w > h);
+  }
+});
+
+test('the page opens on the NatureCare splash, preloads the Arabic fonts and loads the install and worker script first', () => {
+  const { finishPage } = require('../scripts/build-marketer-web.cjs');
+  const template = '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" /></head><body><noscript>x</noscript><div id="root"></div><script src="/marketer/_expo/static/js/web/index-1.js" defer></script></body></html>';
+  const fonts = ['/marketer/assets/assets/fonts/Arabic-Regular.1.ttf', '/marketer/assets/assets/fonts/Arabic-Bold.2.ttf'];
+  const startup = [{ href: '/marketer/icons/startup-390x844.png', media: '(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)' }];
+  const page = finishPage(template, 'abc', { fonts, boot: '/marketer/boot.0123abcd.js', startup });
+  for (const font of fonts) assert.ok(page.includes(`<link rel="preload" href="${font}" as="font" type="font/ttf" crossorigin>`), font);
+  assert.ok(page.includes(`<link rel="apple-touch-startup-image" href="${startup[0].href}" media="${startup[0].media}">`));
+  // The splash is plain markup and CSS (the CSP allows inline styles, never inline scripts), drawn before any script.
+  const body = page.slice(page.indexOf('<body>'));
+  assert.ok(body.indexOf('id="nc-boot"') < body.indexOf('id="root"'), 'the splash is the first thing painted');
+  assert.match(page, /<img [^>]*src="\/marketer\/icons\/boot-mark\.png"/);
+  assert.match(page, /@media \(prefers-reduced-motion: ?reduce\)\{[^}]*#nc-boot/);
+  assert.doesNotMatch(page, /<script>(?!<\/script>)/, 'no inline script');
+  // The boot script (install prompt captured before the bundle, the worker registered) is a hashed file in <head>.
+  const head = page.slice(0, page.indexOf('</head>'));
+  assert.ok(head.includes('<script src="/marketer/boot.0123abcd.js"></script>'));
+  assert.ok(page.indexOf('boot.0123abcd.js') < page.indexOf('index-1.js'));
+  // Phones: no tap flash, no text inflation in landscape; the browser colour starts as the splash's.
+  assert.match(page, /-webkit-tap-highlight-color:transparent/);
+  assert.match(page, /-webkit-text-size-adjust:100%/);
+  assert.match(page, /<meta name="theme-color" content="#063B1D">/);
+});
+
+test('the shared preview never carries the production marketer web, even when both are built in the same tree', () => {
+  const script = fs.readFileSync(path.join(root, 'scripts/build-shared-preview.cjs'), 'utf8');
+  const removed = script.indexOf("fs.rmSync(path.join(output,'marketer'),{recursive:true,force:true})");
+  assert.ok(removed > 0, 'dist/marketer (production backend) is removed from the preview copy');
+  assert.ok(removed > script.indexOf("fs.cpSync(path.join(root,'dist'),output"), 'after dist/ is copied');
+  assert.ok(removed < script.indexOf("fs.cpSync(path.join(root,'apps/marketer/out/shared-preview'),path.join(output,'marketer')"), 'before the preview marketer goes in');
 });
