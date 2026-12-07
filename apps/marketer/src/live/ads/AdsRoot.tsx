@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { RefreshControl, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { RefreshControl, StyleSheet, View, type ScrollView } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { ChartNoAxesColumn, CircleHelp, FileText, House, Link2, Megaphone, Wallet } from "lucide-react-native";
 import { Segmented, useToast } from "@naturecare/ui";
@@ -27,6 +27,7 @@ import {
 } from "./model";
 import { AdsHero, StatusBadge } from "./Presentation";
 import { AdButton, AdOutcome, AdScene, AdScroll, AdWait, type AdDirection } from "./Motion";
+import { arrivalOffset, recordPlace, restoreStep, type ListPlaces } from "./listPlace";
 
 type MainTab = "home" | "pages" | "campaigns";
 type Tab = MainTab | "results" | "statement" | "help";
@@ -128,7 +129,33 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     void Promise.resolve().then(() => { if (life.current) void refresh(); });
     return () => { life.current = false; };
   }, [refresh]);
-  const move = useCallback((next: Route) => { viaNotice.current = false; setRoute(next); }, []);
+  // Her place in the list survives a visit to a campaign or the wizard, as in the products list: Back returns her to the
+  // same card, with the same filters (they are state here, and this screen stays mounted for the whole ads layer). The
+  // list and a campaign share one ScrollView and the wizard replaces the tree, so the place is kept per tab in refs
+  // (listPlace.ts says why nothing native can keep it). Refs only: a scroll never re-renders this screen.
+  const listScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const places = useRef<ListPlaces>({});
+  const here = useRef<Tab | null>("tab" in route ? route.tab : null);
+  const restoreTo = useRef<number | null>(null);
+  const size = useRef({ content: 0, viewport: 0 });
+  const applyPlace = useCallback(() => {
+    if (restoreTo.current === null || !listScroll.current) return;
+    const step = restoreStep(restoreTo.current, size.current.content, size.current.viewport);
+    // A return, not motion: no animation (reduced motion needs nothing more); the AdScene arrival still plays.
+    listScroll.current.scrollTo({ y: step.y, animated: false });
+    if (step.done) restoreTo.current = null;
+  }, []);
+  /** Every route change carries its movement: the AdScene plays it, and it decides whether the list's place returns.
+   * `arrival` differs only for Back from a peer tab to home, which settles in place but still returns her place. */
+  const move = useCallback((next: Route, movement: AdDirection, arrival: AdDirection = movement) => {
+    viaNotice.current = false;
+    // Set before the commit: the clamped offsets the shared ScrollView reports once a campaign replaces the list must
+    // not be recorded as the list's place.
+    here.current = "tab" in next ? next.tab : null;
+    restoreTo.current = arrivalOffset(places.current, next, arrival);
+    setDirection(movement);
+    setRoute(next);
+  }, []);
   // A Facebook connection outlives this screen (the wallet lock closes it while she is in the Facebook app): pick it up
   // and return her to where she started, with the sheet showing the result.
   useEffect(() => subscribeConnect(owner, setConnectView), [owner]);
@@ -138,8 +165,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
       const record = view && "record" in view ? view.record : undefined;
       if (!current || !view || !record) return;
       setConnectView(view);
-      setDirection("peer");
-      move(record.origin.kind === "compose" ? { compose: record.origin.draftId, key: record.origin.key } : { tab: record.origin.tab });
+      move(record.origin.kind === "compose" ? { compose: record.origin.draftId, key: record.origin.key } : { tab: record.origin.tab }, "peer");
       setPageSheet({ kind: "connect", platform: record.platform, origin: record.origin, focusKey: record.focusKey });
       void metaAvailability().then((value) => { if (current) setAvailability(value); });
     });
@@ -152,12 +178,18 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
       if (pageSheet) { closeFromBack(); return true; }
       if (composing && wizardBack.current?.()) return true;
       if (viaNotice.current && !composing) return false;
-      if (composing || detail) { setDirection("back"); move({ tab: returnTab }); setError(""); return true; }
-      if (tab && tab !== "home") { setDirection(mainTab ? "peer" : "back"); move({ tab: "home" }); setError(""); return true; }
+      if (composing || detail) { move({ tab: returnTab }, "back"); setError(""); return true; }
+      if (tab && tab !== "home") { move({ tab: "home" }, mainTab ? "peer" : "back", "back"); setError(""); return true; }
       return false;
     });
     return () => registerBack(null);
   }, [registerBack, tab, mainTab, detail, composing, returnTab, pageSheet, move]);
+  // The list's ScrollView is gone while the wizard (or a loading or unavailable screen) shows: its measures are stale,
+  // and a fresh one must be measured again before a restore can count as done.
+  const listShown = !!workspace && (enabled || campaigns.length > 0) && !composing;
+  useLayoutEffect(() => { if (!listShown) size.current = { content: 0, viewport: 0 }; }, [listShown]);
+  // Each route lands at its offset; onContentSizeChange and onLayout retry until the content is tall enough.
+  useLayoutEffect(() => { applyPlace(); }, [route, listShown, applyPlace]);
 
   async function act(action: AdAction, id: string | null, payload: Record<string, unknown> = {}, success?: string) {
     if (guard.current) return undefined;
@@ -216,14 +248,13 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     if (!saved) return null;
     const savedId = saved.selected_id ?? id;
     if (!savedId) return null;
-    if (intent === "draft") { setDirection("forward"); move({ id: savedId, from: "campaigns" }); return savedId; }
+    if (intent === "draft") { move({ id: savedId, from: "campaigns" }, "forward"); return savedId; }
     const sent = await act("submit", savedId, approval ? { ...approval } : {});
     if (!sent) return savedId;
     const result = sent.campaigns?.find((campaign) => campaign.id === savedId);
     toast.show({ meaning: "done", title: !approval ? "أُرسل الطلب للمراجعة"
       : result?.hold_pending ? "أُرسل الطلب، والحجز بعد اكتمال التفويض" : "أُرسل الطلب وحُجز السقف" });
-    setDirection("forward");
-    move({ id: savedId, from: "campaigns" });
+    move({ id: savedId, from: "campaigns" }, "forward");
     return savedId;
   }
   async function deleteDraft(id: string) {
@@ -237,22 +268,19 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     setError("");
     setConnectResult(undefined);
     setSelectIdentity(undefined);
-    setDirection(movement);
-    move({ tab: next });
+    move({ tab: next }, movement);
   }
   function show(campaign: AdCampaign) {
     if (guard.current) return;
     setError("");
-    setDirection("forward");
-    move({ id: campaign.id, from: tab ?? "campaigns" });
+    move({ id: campaign.id, from: tab ?? "campaigns" }, "forward");
   }
   function compose(id: string | null) {
     if (guard.current) return;
     setError("");
     setConnectResult(undefined);
     setSelectIdentity(undefined);
-    setDirection("forward");
-    move({ compose: id, key: id ?? randomUUID() });
+    move({ compose: id, key: id ?? randomUUID() }, "forward");
   }
   function create() {
     if (identities.length) compose(null);
@@ -397,7 +425,12 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   const card = (campaign: AdCampaign) => <Card key={campaign.id} style={styles.toolCard}>
     <CampaignCard campaign={campaign} pageName={pagesById.get(campaign.page_id)?.label} now={now} onOpen={() => show(campaign)} />
   </Card>;
-  return <><AdScroll contentContainerStyle={styles.page}
+  return <><AdScroll contentContainerStyle={styles.page} scroll={listScroll}
+    onLayout={(e) => { size.current.viewport = e.nativeEvent.layout.height; applyPlace(); }}
+    onContentSizeChange={(_w, h) => { size.current.content = h; applyPlace(); }}
+    onScroll={(e) => { places.current = recordPlace(places.current, here.current, e.nativeEvent.contentOffset.y, restoreTo.current !== null); }}
+    // Her finger always wins over an unfinished restore (a refresh may have shortened the list).
+    onScrollBeginDrag={() => { restoreTo.current = null; }}
     refreshControl={<RefreshControl refreshing={refreshing} tintColor={color.brand} onRefresh={() => { if (!guard.current) void refresh(); }} />}>
     {mainTab && <PlusTabs label="أقسام إعلاناتي" items={tabs} value={mainTab} onChange={go} disabled={busy} />}
     {adsRootBanner}
