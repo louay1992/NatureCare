@@ -611,7 +611,8 @@ const methods = {
       await client
         .from("orders")
         .select(
-          "*,order_items(id,product_id,qty,unit_price,list_price,products(name))",
+          // offer: the line's time-limited discount as sold (20261207020000).
+          "*,order_items(id,product_id,qty,unit_price,list_price,offer,products(name))",
         )
         .eq("id", id)
         .eq("captain_id", captain)

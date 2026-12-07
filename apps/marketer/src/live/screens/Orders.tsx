@@ -8,7 +8,7 @@ import { Banner, Button, Card, Chip, Empty, Row, Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { useFeedback } from "../../design/Feedback";
-import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
+import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { orderProfit, orderStatusLabel, type Order, type OrderEvent } from "../model";
 import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
@@ -32,7 +32,7 @@ import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, ret
 import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches, RefreshNote, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
 import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, rememberSearch, toolbarScroll, topArea, type OrderPreset, type ToolbarScroll } from "../storefront/orderToolbar";
 import { vault } from "../vault";
-import { DuplicateMark, duplicateNumbers, duplicateSpoken, isTrustedCustomer, TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
+import { DuplicateMark, OfferLineTag, OfferPrice, duplicateNumbers, duplicateSpoken, isTrustedCustomer, readLineOffer, TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
 
 const groups = [
   { key: "all", title: "الكل", matches: () => true },
@@ -533,7 +533,8 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {o.items.map((i, n) => (
           <View key={n} style={orderStyles.line}>
             <Row label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} strong />
-            <Row label="سعر القطعة للزبون" value={hide(i.unit_price)} tone="soft" />
+            <OfferLineRow offer={i.offer} unit={i.unit_price} hidden={hideAmounts} />
+            {!readLineOffer(i.offer) && <Row label="سعر القطعة للزبون" value={hide(i.unit_price)} tone="soft" />}
             <Row label="ربح القطعة المسجّل" value={hide(i.profit)} tone="soft" />
             {Number(i.returned_qty ?? 0) > 0 && <Row label="عاد منه" value={`${i.returned_qty} من ${i.qty} · ${hide(i.unit_price * Number(i.returned_qty))}`} tone="danger" />}
             {o.status === "delivered" && i.points_per_unit != null && <Row label="نقاط هذا البند" value={String(i.points_per_unit * (i.qty - Number(i.returned_qty ?? 0)))} tone="success" />}
@@ -563,5 +564,21 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
       </Card>}
       <Button variant="ghost" title="تحديث الحالة" loading={busy} onPress={onRefresh} />
     </ScrollView>
+  );
+}
+
+/** An order line sold on a time-limited discount: the offer's tag by its title, and the customer's unit price with the
+ *  regular one struck (as sold; null on a line without an offer, and on an older server). */
+function OfferLineRow({ offer: raw, unit, hidden }: { offer: unknown; unit: number; hidden: boolean }) {
+  const color = usePalette();
+  const offer = readLineOffer(raw);
+  if (!offer) return null;
+  const regular = offer.regular_unit_price != null && offer.regular_unit_price > unit ? formatAmount(offer.regular_unit_price) : undefined;
+  return (
+    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.xs }} testID="order-offer-line">
+      <OfferLineTag offer={offer} />
+      {hidden ? <Txt kind="small" tone="soft">سعر القطعة ••••</Txt>
+        : <OfferPrice size="compact" label="سعر القطعة للزبون" color={color.inkSoft} amount={formatMoney(unit)} regular={regular} />}
+    </View>
   );
 }

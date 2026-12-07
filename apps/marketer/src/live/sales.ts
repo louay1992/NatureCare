@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { randomUUID } from "expo-crypto";
 import { checkoutCustomer, type Catalog, type Customer, type Item, type Quote, type Submission } from "./model";
+import { endedMessage, endedOffers } from "../../../../packages/naturecare-ui/src/offer.ts";
+import { liveOffer } from "./storefront/offers";
 import { newEntry, offlineEstimate, type OfflineEstimate, type OutboxEntry } from "./storefront/outboxModel";
 import { service, ServerError } from "./api";
 import { vault } from "./vault";
@@ -20,6 +22,10 @@ export function useSales(owner: string) {
   const [province, setProvince] = useState("");
   const [area, setArea] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
+  // Offers phase 2: the last quote's lines (kept through «تعديل البيانات»), so a new quote can name the offers that
+  // ended in between («انتهى عرض «…»؛ عاد السعر العادي.»), and that notice until the next quote or the order.
+  const lastLines = useRef<Quote["items"] | null>(null);
+  const [offerNotice, setOfferNotice] = useState("");
   // Without a connection the review shows what the order costs from the saved catalogue, and the order can be kept
   // on the phone to be sent later (see ../outbox.ts).
   const [estimate, setEstimate] = useState<OfflineEstimate | null>(null);
@@ -162,6 +168,10 @@ export function useSales(owner: string) {
     if (chosen && (chosen.mode !== choice.mode || chosen.payment !== choice.payment)) setChoiceState(chosen);
     try {
       const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined);
+      // Before: the previous quote, else what the saved catalogue promised (an offer stopped since it was loaded).
+      const before = lastLines.current ?? (catalog ? predictedLines(catalog, cart) : null);
+      setOfferNotice(endedMessage(endedOffers(before, q.items ?? [])));
+      lastLines.current = q.items ?? null;
       setQuote(q);
       return q;
     } catch (problem) {
@@ -259,6 +269,8 @@ export function useSales(owner: string) {
       throw e;
     }
     if (!id) throw Error("تعذر تأكيد الاستلام. أعيدي التحقق من نفس الإرسال.");
+    lastLines.current = null;
+    setOfferNotice("");
     await saves.current;
     await vault.remove(draftKey);
     await vault.remove(sendKey);
@@ -271,7 +283,16 @@ export function useSales(owner: string) {
     return id;
   }
 
-  return { cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
+  return { offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
     choice, setChoice, orderCustomer };
 }
 export type Sales = ReturnType<typeof useSales>;
+
+/** The cart's lines as the saved catalogue prices them: each product with the offer it showed when added. */
+function predictedLines(catalog: Catalog, cart: Item[]) {
+  const byId = new Map(catalog.products.map((product) => [product.id, product]));
+  return cart.flatMap((item) => {
+    const product = byId.get(item.product_id);
+    return product ? [{ product_id: product.id, name: product.name, offer: liveOffer(product)?.offer ?? null }] : [];
+  });
+}

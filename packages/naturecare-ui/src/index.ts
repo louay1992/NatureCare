@@ -107,3 +107,12 @@ export { GradientFill } from "./GradientFill";
 export { FilterChips } from "./FilterChips";
 export type { FilterChipItem } from "./FilterChips";
 export { CountBadge } from "./CountBadge";
+// Time-limited discounts (offers phase 2, server 20261207020000): the price with its regular price struck, the discount
+// tag, how long the offer lasts, the pieces left, an order line's offer, the product page's block, the customer's saving,
+// and the pure rules both apps read the server's offers with.
+export { OfferPrice, offerPriceSpoken } from "./OfferPrice";
+export type { OfferPriceSize } from "./OfferPrice";
+export { DiscountTag, OfferCountdown, OfferStock, OfferLineTag, OfferPanel, OfferSavings, useOfferCountdown } from "./Offer";
+export { discountLabel, discountSpoken, readOffer, readLineOffer, offerCountdown, countdownTick, remainingHint, perOrderLabel, offerQtyLimit, offerSavings,
+  clampSavedProfit, endedOffers, endedMessage, readableInk } from "./offer";
+export type { DiscountType, OfferDiscount, PublicOffer, LineOffer, Countdown, EndedOffer } from "./offer";

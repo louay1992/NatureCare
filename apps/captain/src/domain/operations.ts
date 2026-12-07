@@ -1,6 +1,8 @@
 // Pure rules for the captain 3.x operations: restored orders, private sales, line edits and cash withdrawals.
 // The server stays the authority; these helpers only shape what the screens show before a request is sent.
 import type { CatalogProduct, Order, Withdrawal } from "./types";
+import { money } from "./model.ts";
+import { productOffer } from "./offers.ts";
 
 export const PRIVATE_SOURCE = "captain_sale";
 const open = ["assigned", "in_delivery", "no_answer", "closed", "other"];
@@ -38,17 +40,22 @@ export interface CartLine {
   qty: number;
   profit: number;
 }
-export function cartProblem(lines: CartLine[], withProfit: boolean): string | null {
+export function cartProblem(lines: CartLine[], withProfit: boolean, now = Date.now()): string | null {
   if (!lines.length) return "أضف منتجًا واحدًا على الأقل";
   for (const l of lines) {
     if (!Number.isInteger(l.qty) || l.qty < 1) return `راجع كمية ${l.product.name}`;
     if (l.qty > l.product.available) return `المتاح من ${l.product.name} ${l.product.available} فقط`;
     if (l.product.max_order_qty && l.qty > l.product.max_order_qty)
       return `الحد الأعلى لـ ${l.product.name} في الطلب ${l.product.max_order_qty}`;
+    // A time-limited discount's limits, in the server's words (offer_check_qty).
+    const deal = productOffer(l.product, now)?.offer;
+    if (deal?.max_per_order != null && l.qty > deal.max_per_order) return `حد العرض «${deal.title}» ${deal.max_per_order} قطع في الطلب الواحد`;
+    if (deal?.remaining != null && l.qty > deal.remaining) return `بقي من العرض «${deal.title}» ${deal.remaining} قطع فقط`;
     const profit = withProfit ? l.profit : 0;
     if (!Number.isFinite(profit) || profit < 0 || Math.round(profit * 100) !== profit * 100)
       return `راجع ربح ${l.product.name}`;
-    if (profit > privateMaxProfit(l.product)) return `ربحك يتجاوز سقف ${l.product.name}`;
+    if (profit > privateMaxProfit(l.product))
+      return deal ? `ربحك يتجاوز سقف ${l.product.name} بسعر العرض (${money(privateMaxProfit(l.product), "")})` : `ربحك يتجاوز سقف ${l.product.name}`;
   }
   return null;
 }

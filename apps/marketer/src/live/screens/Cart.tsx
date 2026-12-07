@@ -15,7 +15,7 @@ import { MotionIcon } from "../../design/MotionIcon";
 import { BagGlyph, bagHints, useIconStyle, type OrderSend } from "../../design/icons";
 import type { BagShape } from "../../design/icons/bag";
 import { Sheet } from "../storefront/controls";
-import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
+import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { checkoutCustomer, localPhone, type Catalog, type Item, type Order, type Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
 import { timing } from "../../design/motion";
@@ -27,7 +27,9 @@ import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
-import { PlacePicker, StateGlyph, Stepper as StepTrack, type PlaceSuggestion } from "@naturecare/ui";
+import { DiscountTag, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerSavings, readLineOffer, type PlaceSuggestion } from "@naturecare/ui";
+import { cartOfferSavings, liveOffer, offerQty } from "../storefront/offers";
+import { priceMoved } from "../storefront/outboxModel";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKitHaptics } from "../../design/Feedback";
 import { service } from "../api";
@@ -77,6 +79,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const profit = lines.reduce((a, { i }) => a + i.profit * i.qty, 0);
   const stale = lines.filter((l) => !l.p).length;
   const needsReview = lines.some(({ p, preview }) => p && !preview?.line);
+  // What the customer saves on the offers, estimated from the catalogue until the server quotes it.
+  const saving = cartOfferSavings(sales.cart, catalog);
   const total = stale || needsReview ? "—" : formatMoney(estimate);
   const longAmount = total.length > 20;
   const stack = compactWidth || longAmount;
@@ -118,12 +122,12 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         <Animated.View key={i.product_id} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}
           exiting={FadeOutRight.duration(220).reduceMotion(ReduceMotion.System)}>
           <Card style={{ padding: space.md, gap: space.sm }}>
-{p&&<PointCampaign product={p} qty={i.qty} compact/>}
+{p && !liveOffer(p) && <PointCampaign product={p} qty={i.qty} compact />}
           <View style={{ flexDirection: "row-reverse", gap: space.md }}>
             <View style={{ width: touch }}>{p && (coverOf(p) ? <Photo uri={coverOf(p)} label={p.name} height={touch} /> : <View accessible accessibilityLabel="صورة المنتج غير متاحة" style={{ height: touch, borderRadius: corners.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>)}</View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Txt style={{ fontFamily: "ArabicBold" }}>{p?.name || "منتج خارج الكتالوج"}</Txt>
-              {p && <Txt tone="soft" kind="small">سعر القطعة {formatMoney(p.price)}</Txt>}
+              {p && <CartUnit product={p} />}
             </View>
             {/* A small icon (with undo) instead of a full-width red button under every product. */}
             <DeleteButton label={`إزالة ${p?.name || "المنتج"} من السلة`} remove={() => remove(i)} />
@@ -131,14 +135,14 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
           {p && (
             <>
               <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm, justifyContent: "space-between", alignItems: "center" }}>
-                <Stepper label={p.name} value={i.qty} min={1} max={p.max_order_qty ?? 10000} onChange={(q) => sales.upsert({ ...i, qty: q })} />
+                <Stepper label={p.name} value={i.qty} min={1} max={offerQty(p).max} onChange={(q) => sales.upsert({ ...i, qty: q })} />
                 <View style={{ alignItems: "flex-start" }}><ValuePulse value={preview?.total ?? "—"}><Txt kind="heading" tone="brand">{preview?.total == null ? "—" : formatMoney(preview.total)}</Txt></ValuePulse></View>
               </View>
               {!!preview?.problem && <Txt kind="small" tone="warning" accessibilityLiveRegion="polite">{preview.problem}</Txt>}
                 <Pressable accessibilityRole="button" accessibilityLabel={`تعديل ربحك للقطعة، الحالي ${hideAmounts ? "مخفي" : formatMoney(i.profit)}`}
                   onPress={() => setEditing(i.product_id)} style={({ pressed }) => ({ flexDirection: "row-reverse", flexWrap: "wrap",
                     backgroundColor: color.surfaceAlt, borderRadius: corners.sm, paddingHorizontal: space.md,
-                    alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: touch, opacity: pressed ? 0.7 : 1 })}>
+                    alignItems: "center", alignContent: "center", justifyContent: "space-between", gap: space.sm, minHeight: touch, opacity: pressed ? 0.7 : 1 })}>
                   {({ pressed }) => <>
                   <Txt kind="small" tone="soft">ربحك للقطعة <Txt kind="small" tone="success">{hide(i.profit)}</Txt></Txt>
                   <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.xs }}><MotionIcon icon={Pencil} size={16} color={color.brand} pressed={pressed} /><Txt kind="small" tone="brand">تعديل</Txt></View>
@@ -153,6 +157,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
       <Card>
         <Row label="قيمة المنتجات (تقدير)" value={total} />
         <Row label="ربحك المتوقع" value={needsReview || stale ? "—" : hide(profit)} tone="success" />
+        {!stale && !needsReview && <OfferSavings amount={saving} label="توفير الزبونة بالعروض (تقدير)" testID="cart-savings" />}
         <Txt kind="caption" tone="faint">أجرة التوصيل أو الشحن والإجمالي النهائي يحسبهما النظام في خطوة المراجعة.</Txt>
         {!!sales.area && stock.check?.covered && <Txt kind="caption" tone="faint" testID="stock-area-note">التوفر محسوب لمستودع كابتن {catalog.areas.find((a) => a.id === sales.area)?.name || "المنطقة المختارة"}.</Txt>}
         <Button icon={Plus} variant="secondary" title="إضافة منتج آخر" onPress={browse} />
@@ -172,6 +177,40 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
     {stock.replacing && <AlternativesGallery area={sales.area} line={stock.replacing} catalog={catalog} profits={profits} hideAmounts={hideAmounts}
       close={() => stock.setReplacing(null)} replaced={stock.replace} />}
     {lines.map(({ i, p }) => p && editing === i.product_id ? <ProfitEdit key={i.product_id} item={i} product={p} remembered={profits[p.id]} hidden={hideAmounts} close={() => setEditing(null)} onSave={sales.upsert} /> : null)}
+    </View>
+  );
+}
+
+/** A cart line's piece price: on an offer, the offer's price with the regular price struck and the discount. */
+function CartUnit({ product }: { product: Product }) {
+  const color = usePalette();
+  const deal = liveOffer(product);
+  if (!deal) return <Txt tone="soft" kind="small">سعر القطعة {formatMoney(product.price)}</Txt>;
+  return (
+    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+      <OfferPrice size="compact" label="سعر القطعة" color={color.brand} amount={formatMoney(product.price)} drawKey={`${product.id}:${deal.offer.id}`}
+        regular={deal.regular == null ? undefined : formatAmount(deal.regular)} />
+      <DiscountTag offer={deal.offer} size="small" />
+    </View>
+  );
+}
+
+/** A quoted line: name × quantity and its amount (emphasised when a new quote changes it); on an offer, the offer's tag
+ *  and the unit price with the regular unit price struck (the server's own figures). */
+function QuoteLine({ line }: { line: { product_id?: string; name: string; qty: number; unit_price: number; offer?: unknown } }) {
+  const color = usePalette();
+  const offer = readLineOffer(line.offer);
+  return (
+    <View style={{ gap: 2 }} testID={offer ? "quote-offer-line" : undefined}>
+      <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: space.md }}>
+        <Txt style={{ flexShrink: 1 }}>{`${line.name} × ${line.qty}`}</Txt>
+        <OfferPrice size="compact" color={color.ink} amount={formatMoney(line.unit_price * line.qty)} emphasize />
+      </View>
+      {offer && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+        <OfferLineTag offer={offer} />
+        <OfferPrice size="compact" label="للقطعة" color={color.brand} amount={formatAmount(line.unit_price)}
+          regular={offer.regular_unit_price != null && offer.regular_unit_price > line.unit_price ? formatAmount(offer.regular_unit_price) : undefined} />
+      </View>}
     </View>
   );
 }
@@ -435,7 +474,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
         if (index >= stepIndex) return;
         setFieldError(""); if (stage === "review") sales.setQuote(null); setStage(stages[index]);
       }} />
-      {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error} />}
+      {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error}
+        action={stage === "review" && !wallet && !sales.pending && !!q && !fieldError && priceMoved(error) ? { title: "مراجعة السعر الجديد", onPress: () => void run(async () => { await sales.review(catalog, sendOptions); }) } : undefined} />}
       {stage === "review" && !wallet && !sales.pending && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, sendOptions); })} />}
       {stage === "customer" && (
         <Card style={{ gap: space.md }}>
@@ -544,8 +584,10 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                   : "يستلم الزبون الطلب من فرع شركة الشحن ويدفع المبلغ نقداً للشركة، ومعه رسوم التحصيل."}</Txt>}
                 {q.payment_method && <PaymentTags payment={{ delivery_mode: q.delivery_mode ?? "street", door_fee: q.door_fee ?? 0, method: q.payment_method,
                   status: q.payment_method === "shamcash_prepaid" ? "awaiting" : "due" }} />}
-                {q.items.map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={formatMoney(i.unit_price * i.qty)} />)}
+                {!!sales.offerNotice && <Banner tone="warning" message={sales.offerNotice} />}
+                {q.items.map((i, n) => <QuoteLine key={i.product_id ?? n} line={i} />)}
                 <Row label="قيمة المنتجات" value={formatMoney(q.items_total)} />
+                <OfferSavings amount={offerSavings(q.items.map((i) => ({ qty: i.qty, unit_price: i.unit_price, offer: readLineOffer(i.offer) })))} testID="quote-savings" />
                 {q.delivery_mode === "door" && q.area_fee != null ? <>
                   <Row label="أجرة المنطقة" value={formatMoney(q.area_fee)} />
                   <Row label="توصيل لباب المنزل" value={plusMoney(q.door_fee ?? 0)} />

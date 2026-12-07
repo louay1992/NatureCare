@@ -1,6 +1,7 @@
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useRef, useState } from "react";
-import { Heart } from "lucide-react-native";
+import { Heart, PackageCheck, PackageMinus, Timer } from "lucide-react-native";
+import { DiscountTag, OfferPanel, OfferPrice } from "@naturecare/ui";
 import { Keyboard, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -15,6 +16,7 @@ import { ProductShare } from "./ProductShare";
 import { Gallery } from "../storefront/Gallery";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { customerPriceRange, purchasePreview, type PriceDisplay } from "../storefront/pricing";
+import { liveOffer, offerLimitNote, offerPrefill, offerQty } from "../storefront/offers";
 
 export type CartOrigin = { x: number; y: number; size: number; uri?: string };
 export type ProductViewMemory = { expanded: boolean; offset: number };
@@ -22,7 +24,10 @@ export type ProductViewMemory = { expanded: boolean; offset: number };
 function usePurchase(product: Product, current: Item | undefined, remembered: number | undefined, save: (item: Item, origin?: CartOrigin) => void) {
   const [qty, setQty] = useState(current?.qty ?? 1);
   const [entered, setProfit] = useState<string>();
-  const profit = entered ?? String(current?.profit ?? (remembered != null && remembered <= product.max_profit ? remembered : 0));
+  // On an offer, a saved profit above the offer's lower cap starts at the cap, and the field says why (offers.ts).
+  const prefill = offerPrefill(product, remembered);
+  const profit = entered ?? String(current?.profit ?? prefill.amount ?? (remembered != null && remembered <= product.max_profit ? remembered : 0));
+  const clampNote = entered == null && current == null ? prefill.note : "";
   const submitted = useRef(false);
   const source = useRef<React.ComponentRef<typeof View>>(null);
   const [submitError, setSubmitError] = useState("");
@@ -50,7 +55,7 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
     });
   }
   return {
-    qty, profit, preview, submitError, submit, source, saved,
+    qty, profit, preview, submitError, submit, source, saved, clampNote,
     setQty: (value: number) => { submitted.current = false; setQty(value); setSubmitError(""); setSaved(""); },
     setProfit: (value: string) => { submitted.current = false; setProfit(value); setSubmitError(""); setSaved(""); },
   };
@@ -67,17 +72,20 @@ type SalesProps = {
   remember: (amount: number | null) => Promise<void>;
 };
 
-function ProfitPreference({ purchase, remembered, remember, max }: {
+function ProfitPreference({ purchase, remembered, remember, max, deal }: {
   purchase: Purchase;
   remembered?: number;
   remember: (amount: number | null) => Promise<void>;
   max: number;
+  /** On an offer the lower cap is the offer's: a saved profit above it stays saved for the regular price. */
+  deal?: boolean;
 }) {
   const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const amount = purchase.preview.line?.profit;
   const refreshRequired = remembered != null && remembered > max;
+  const keptForRegular = !!deal && refreshRequired;
   async function save(amount: number | null) {
     if (busy) return;
     setBusy(true);
@@ -88,10 +96,11 @@ function ProfitPreference({ purchase, remembered, remember, max }: {
   }
   return (
     <View style={styles.preference}>
-      <Txt kind="caption" tone={refreshRequired ? "warning" : remembered == null ? "soft" : "success"}>
-        {refreshRequired ? "الربح المحفوظ يحتاج مراجعة بعد تغيير سقف المنتج." : remembered == null ? "الربح غير محدد للطلبات القادمة." : "ربح هذا المنتج محفوظ للطلبات القادمة."}
+      <Txt kind="caption" tone={keptForRegular ? "soft" : refreshRequired ? "warning" : remembered == null ? "soft" : "success"}>
+        {keptForRegular ? "ربحك المحفوظ أعلى من سقف العرض، ويبقى محفوظاً لطلبات السعر العادي."
+          : refreshRequired ? "الربح المحفوظ يحتاج مراجعة بعد تغيير سقف المنتج." : remembered == null ? "الربح غير محدد للطلبات القادمة." : "ربح هذا المنتج محفوظ للطلبات القادمة."}
       </Txt>
-      {amount != null && amount !== remembered && (
+      {amount != null && amount !== remembered && !keptForRegular && (
         <Button small variant="secondary" title={remembered == null ? "حفظ الربح للمرات القادمة" : "تحديث الربح المحفوظ"}
           loading={busy} onPress={() => void save(amount)} />
       )}
@@ -103,7 +112,10 @@ function ProfitPreference({ purchase, remembered, remember, max }: {
 
 function Terms({ product, hideAmounts, purchase, remembered, remember }: { product: Product; hideAmounts: boolean; purchase: Purchase; remembered?: number; remember: SalesProps["remember"] }) {
   const styles = useStyles();
-  const max = product.max_order_qty ?? 10000;
+  // The most one order may take: the product's limit, the offer's per-order limit and the pieces left of the offer.
+  const limit = offerQty(product);
+  const max = limit.max;
+  const deal = liveOffer(product);
   const { line, unit, problem } = purchase.preview;
   const quantityInvalid = purchase.qty > max;
   return (
@@ -111,19 +123,21 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
       <View style={styles.quantity}>
         <View style={styles.flex}>
           <Txt kind="heading">الكمية</Txt>
-          {product.max_order_qty != null && <Txt kind="caption" tone="soft">حتى {max} لكل طلب</Txt>}
+          {limit.by !== "product" ? <Txt kind="caption" tone="warning" testID="offer-limit">{offerLimitNote(limit)}</Txt>
+            : product.max_order_qty != null && <Txt kind="caption" tone="soft">حتى {max} لكل طلب</Txt>}
           {quantityInvalid && <Txt kind="caption" tone="danger">خفّضي الكمية إلى الحد الحالي للطلب.</Txt>}
         </View>
         <Stepper label="الكمية" value={purchase.qty} min={1} max={max} onChange={purchase.setQty} />
       </View>
       <ProfitInput product={product} value={purchase.profit} onChange={purchase.setProfit}
-        amount={line?.profit} problem={quantityInvalid ? "" : problem} remembered={remembered} hideAmounts={hideAmounts} />
+        amount={line?.profit} problem={quantityInvalid ? "" : problem} remembered={remembered} hideAmounts={hideAmounts} note={purchase.clampNote} />
       <View style={styles.estimate}>
         <Row label="سعر الزبون للقطعة" value={unit == null ? "—" : formatMoney(unit)} />
         <Row label="ربحك الكلي (تقدير)" value={!line ? "—" : hideAmounts ? "••••" : formatMoney(line.profit * line.qty)}
           tone="success" strong />
       </View>
-      <ProfitPreference purchase={purchase} remembered={remembered} remember={remember} max={product.max_profit} />
+      {!!deal && <Txt kind="caption" tone="soft" testID="offer-no-points">لا نقاط على منتجات العروض.</Txt>}
+      <ProfitPreference purchase={purchase} remembered={remembered} remember={remember} max={product.max_profit} deal={!!deal} />
     </>
   );
 }
@@ -132,7 +146,9 @@ export function QuickProduct({ product, current, save, hideAmounts, priceDisplay
   /** Receives the sheet's animated close: the catalogue's entry closes it after a save, then flies the card to the cart. */
   closeRef?: React.MutableRefObject<(() => void) | null> }) {
   const styles = useStyles();
+  const color = usePalette();
   const { source, ...purchase } = usePurchase(product, current, remembered, save);
+  const deal = liveOffer(product);
   return (
     <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close} closeRef={closeRef} footer={<>
       <Row label="إجمالي الزبون" value={purchase.preview.total == null ? "—" : formatMoney(purchase.preview.total)} strong />
@@ -143,9 +159,16 @@ export function QuickProduct({ product, current, save, hideAmounts, priceDisplay
         <View ref={source} collapsable={false} style={styles.quickImage}><Photo uri={coverOf(product)} label={product.name} height={64} /></View>
         <View style={styles.flex}>
           <Txt kind="heading" numberOfLines={2}>{product.name}</Txt>
-          <Txt kind="small" tone="brand">{priceDisplay === "customer" && !hideAmounts
+          {deal ? <View style={styles.quickDeal}>
+            <OfferPrice size="compact" color={color.brand} drawKey={`${product.id}:${deal.offer.id}`}
+              label={priceDisplay === "customer" && !hideAmounts ? "سعر الزبون" : "سعر القطعة"}
+              amount={priceDisplay === "customer" && !hideAmounts ? customerPriceRange(product) : formatMoney(product.price)}
+              regular={priceDisplay === "customer" && !hideAmounts || deal.regular == null ? undefined : formatAmount(deal.regular)} />
+            <DiscountTag offer={deal.offer} size="small" />
+          </View>
+          : <Txt kind="small" tone="brand">{priceDisplay === "customer" && !hideAmounts
             ? `سعر الزبون ${customerPriceRange(product)}`
-            : `سعر القطعة ${formatMoney(product.price)}`}</Txt>
+            : `سعر القطعة ${formatMoney(product.price)}`}</Txt>}
         </View>
       </View>
       <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
@@ -180,6 +203,9 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
   const total = purchase.preview.total;
   const showRange = priceDisplay === "customer" && !hideAmounts;
   const stackedAction = width < 360 || fontScale > 1.25;
+  // A time-limited discount: its block under the name, the regular price struck in the price bar, the lower cap.
+  const deal = liveOffer(product);
+  const [ended, setEnded] = useState("");
 
   return (
     <View style={styles.page}>
@@ -200,21 +226,31 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
             {!!category && <Txt kind="small" tone="brand">{category}</Txt>}
             {/* Both rankings, when both apply: the page has room for what a compact row keeps to one. */}
             <RankingTags tags={rankingTags(product)} size="regular" style={styles.tags} />
-            <Txt kind="title" accessibilityRole="header">{product.name}</Txt><PointCampaign product={product}/>
+            <Txt kind="title" accessibilityRole="header">{product.name}</Txt>{!deal && <PointCampaign product={product} />}
             {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
             {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
           </View>
           <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite}
             brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: product.id }} />
         </View>
+        {!!deal && <OfferPanel offer={deal.offer} onEnd={() => setEnded(`انتهى عرض «${deal.offer.title}»؛ يعود السعر العادي عند مراجعة الطلب.`)}
+          icons={{
+            clock: (ink) => <Timer size={15} color={ink} strokeWidth={2} aria-hidden />,
+            stock: (ink) => <PackageMinus size={15} color={ink} strokeWidth={2} aria-hidden />,
+            limit: (ink) => <PackageCheck size={15} color={ink} strokeWidth={2} aria-hidden />,
+          }} />}
+        {!!ended && <Banner tone="warning" message={ended} />}
         <View style={styles.priceBar}>
           <View style={styles.flex}>
-            <Txt kind="caption" tone="soft">{showRange ? "سعر الزبون للقطعة" : "سعر القطعة قبل ربحك"}</Txt>
-            <Txt kind="title" tone="brand">{showRange ? customerPriceRange(product)
-              : <>{formatAmount(product.price)}<Txt kind="small" tone="brand"> ل.س</Txt></>}</Txt>
+            <Txt kind="caption" tone="soft">{showRange ? "سعر الزبون للقطعة" : deal ? "سعر القطعة بالعرض قبل ربحك" : "سعر القطعة قبل ربحك"}</Txt>
+            {deal && !showRange
+              ? <OfferPrice size="large" color={color.brand} amount={formatMoney(product.price)} drawKey={`${product.id}:${deal.offer.id}`}
+                  regular={deal.regular == null ? undefined : formatAmount(deal.regular)} testID="product-offer-price" />
+              : <Txt kind="title" tone="brand">{showRange ? customerPriceRange(product)
+                : <>{formatAmount(product.price)}<Txt kind="small" tone="brand"> ل.س</Txt></>}</Txt>}
           </View>
           {!showRange && !hideAmounts && <View style={styles.profitChip}>
-            <Txt kind="caption" tone="success">+ ربحك حتى</Txt>
+            <Txt kind="caption" tone="success">{deal ? "سقف ربحك بالعرض" : "+ ربحك حتى"}</Txt>
             <Txt kind="body" tone="success" style={styles.bold}>{formatMoney(product.max_profit)}</Txt>
           </View>}
         </View>
@@ -260,7 +296,7 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
                 <View style={styles.quickImage}><Photo uri={coverOf(item)} label={item.name} height={64} /></View>
                 <View style={styles.flex}>
                   <Txt kind="small" style={styles.bold} numberOfLines={2}>{item.name}</Txt>
-                  <Txt kind="caption" tone="brand">{formatMoney(item.price)}</Txt>
+                  <RelatedPrice item={item} />
                 </View>
               </Pressable>
             ))}
@@ -283,8 +319,17 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
   );
 }
 
+/** A related product's price: struck regular price and the offer's price when it has one. */
+function RelatedPrice({ item }: { item: Product }) {
+  const color = usePalette();
+  const deal = liveOffer(item);
+  if (!deal) return <Txt kind="caption" tone="brand">{formatMoney(item.price)}</Txt>;
+  return <OfferPrice size="compact" color={color.brand} amount={formatMoney(item.price)} regular={deal.regular == null ? undefined : formatAmount(deal.regular)} />;
+}
+
 const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
+  quickDeal: { ...rtlRow, flexWrap: "wrap", gap: space.xs },
   page: { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" },
   preference: { gap: space.sm },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },

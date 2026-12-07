@@ -7,7 +7,17 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
 - `AnimatedLogo`: the emblem assembled from the actual logo, then handed over to the app logo; `mode="wait"` loops.
 - `ToastProvider` / `useToast`, `Tooltip`, `Stepper`, `SkeletonBlock` / `SkeletonCard` / `SkeletonList`,
   `MeaningBadge` (four meanings), `StateGlyph`, `ScreenTransition` (forward, back, fade, expand, rise, pop).
-- `OfferTag`: one-line promotional tag (gold, brand, attention) for store offers and new items; not a status badge.
+- `OfferTag`: one-line promotional tag (gold, brand, attention, deal) for store offers and new items; not a status badge.
+- Time-limited discounts (offers phase 2, server `20261207020000`), the same pieces in both apps:
+  - `DiscountTag`: the solid gold «−20%» / «خصم 10,000» tag (`short` reads an amount «−10,000» in a narrow pill).
+  - `OfferPrice`: the price now with the regular price struck. The line draws right to left once a session per
+    `drawKey`; `emphasize` pops a quoted amount that replaced an earlier one; `stacked` puts the struck price under it.
+    Beside it when both fit, else it wraps to its own line, never cut. Still under reduced motion.
+  - `OfferCountdown` / `useOfferCountdown`: «ينتهي خلال 5 س 20 د», «حتى الجمعة» (`short` for a card), re-read only when
+    its words can change; no animation. `OfferStock`, `OfferLineTag` (an order line's «العنوان · −20%»), `OfferPanel`
+    (the product page's offer box) and `OfferSavings` (the customer's saving, rolling digits).
+  - Pure rules in `offer.ts` (labels, reading the server's offer, countdown, limits, savings, ended offers), tested in
+    `apps/marketer/tests/offers.test.ts` and `apps/captain/tests/offers.test.ts`.
 - `StatePanel`: empty and error states with an icon tile, a title, one line of help and one action.
 - `Arrival`: the rare entrance of something earned (a new voucher): the card rises and a gold ring breathes out once.
 - Pending changes, one pattern for every setting that waits for a confirmation:

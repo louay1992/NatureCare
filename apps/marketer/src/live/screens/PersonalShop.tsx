@@ -21,7 +21,9 @@ import {
 } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
 import { BrandLoading } from "../../design/BrandLoading";
-import { formatDate, formatMoney } from "../../design/format";
+import { formatAmount, formatDate, formatMoney } from "../../design/format";
+import { DiscountTag, OfferLineTag, OfferPrice, offerQtyLimit, readLineOffer } from "@naturecare/ui";
+import { liveOffer } from "../storefront/offers";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
 import { Sheet } from "../storefront/controls";
@@ -464,7 +466,7 @@ export function PersonalShop({
                         </View>
                         <View style={{ flex: 1 }}>
                           <Txt kind="heading">{p.name}</Txt>
-                          <Txt tone="brand">{formatMoney(p.price)}</Txt>
+                          <PersonalPrice product={p} />
                         </View>
                       </View>
                       {qty ? (
@@ -473,7 +475,7 @@ export function PersonalShop({
                             label={p.name}
                             value={qty}
                             min={1}
-                            max={p.max_order_qty ?? 10000}
+                            max={personalLimit(p)}
                             onChange={(q) => {
                               if (!busy) change(p.id, q);
                             }}
@@ -606,11 +608,7 @@ export function PersonalShop({
                     )}
                   >
                     {quote.items.map((i) => (
-                      <Row
-                        key={i.product_id}
-                        label={`${i.name} × ${i.qty}`}
-                        value={formatMoney(i.unit_price * i.qty)}
-                      />
+                      <PersonalQuoteLine key={i.product_id} line={i} />
                     ))}
                     <Row
                       label="قيمة المنتجات"
@@ -813,5 +811,39 @@ export function PersonalShop({
         </Sheet>
       )}
     </KeyboardAvoidingView>
+  );
+}
+
+type PersonalProduct = PersonalContext["products"][number];
+/** The most one order may take of a product: its own limit, and an offer's per-order limit and pieces left. */
+const personalLimit = (product: PersonalProduct) => offerQtyLimit({ max_order_qty: product.max_order_qty, offer: liveOffer(product)?.offer }).max;
+
+/** A product's price in the personal shop: on an offer, the offer's price with the regular price struck and the tag. */
+function PersonalPrice({ product }: { product: PersonalProduct }) {
+  const color = usePalette();
+  const deal = liveOffer(product);
+  if (!deal) return <Txt tone="brand">{formatMoney(product.price)}</Txt>;
+  return (
+    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+      <OfferPrice size="compact" color={color.brand} amount={formatMoney(product.price)} drawKey={`personal:${product.id}:${deal.offer.id}`}
+        regular={deal.regular == null ? undefined : formatAmount(deal.regular)} />
+      <DiscountTag offer={deal.offer} size="small" />
+    </View>
+  );
+}
+
+/** A quoted line of the personal shop, with its offer's tag and the regular unit price struck when it has one. */
+function PersonalQuoteLine({ line }: { line: PersonalQuote["items"][number] }) {
+  const color = usePalette();
+  const offer = readLineOffer(line.offer);
+  return (
+    <View style={{ gap: 2 }}>
+      <Row label={`${line.name} × ${line.qty}`} value={formatMoney(line.unit_price * line.qty)} />
+      {offer && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+        <OfferLineTag offer={offer} />
+        <OfferPrice size="compact" label="للقطعة" color={color.brand} amount={formatAmount(line.unit_price)}
+          regular={offer.regular_unit_price != null && offer.regular_unit_price > line.unit_price ? formatAmount(offer.regular_unit_price) : undefined} />
+      </View>}
+    </View>
   );
 }
