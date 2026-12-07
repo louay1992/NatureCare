@@ -5,6 +5,7 @@ import { Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge,
 import { HoldStrip } from "./StockHold";
 import { DuplicateMark, duplicateNumbers, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
 import { OfferLine } from "./OfferLine";
+import { isFreeItem, lineAmount } from "../domain/offers";
 import {
   date,
   money,
@@ -211,7 +212,13 @@ export function PriceForm({
         </Text>
       </Card>
       {direct ? (
-        order.order_items.map((i) => (
+        order.order_items.map((i) => isFreeItem(i) ? (
+          // A free piece (phase 5) stays at zero: its price is not the captain's to change.
+          <View key={i.id} style={{ gap: 4 }} testID={"price-free-" + i.id}>
+            <Text style={{ flex: 1 }}>{i.products.name} × {i.qty}</Text>
+            <Text style={s.muted}>مجاناً بعرض المنتج، لا يُعدَّل سعرها.</Text>
+          </View>
+        ) : (
           <View key={i.id} style={{ gap: 8 }}>
             <Text style={{ flex: 1 }}>
               {i.products.name} × {i.qty}
@@ -405,9 +412,9 @@ export function OrderDetails({
             <View style={[s.row, { paddingVertical: 8 }]}>
               <Text style={{ fontWeight: "700", color: colors.primary }}>×{i.qty}</Text>
               <Text style={{ flex: 1 }}>{i.products.name}</Text>
-              <Text style={{ fontVariant: ["tabular-nums"] }}>{money(i.unit_price, currency)}</Text>
+              <Text style={{ fontVariant: ["tabular-nums"], color: isFreeItem(i) ? colors.primary : undefined }}>{lineAmount(i, money(i.unit_price, currency))}</Text>
             </View>
-            <OfferLine item={i} currency={currency} />
+            <OfferLine item={i} currency={currency} order={o} />
           </View>
         ))}
         <Text style={s.muted}>

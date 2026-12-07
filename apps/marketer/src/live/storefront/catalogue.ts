@@ -1,5 +1,6 @@
 import { digits, type Catalog, type Place, type Product } from "../model.ts";
 import { byOffer, liveOffer } from "./offers.ts";
+import { liveFreeOffer } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
 import { optionWords } from "./options.ts";
 
 export type Sort = "default" | "new" | "popular" | "offers" | "low" | "high" | "name";
@@ -34,7 +35,7 @@ export const isFresh = (product: Product) => product.fresh === true;
 export function sortsFor(catalog: Catalog, current: Sort, now = Date.now()) {
   const holds = {
     new: catalog.products.some(isFresh), popular: catalog.products.some((item) => popularRank(item) != null),
-    offers: catalog.products.some((item) => !!liveOffer(item, now)),
+    offers: catalog.products.some((item) => !!liveOffer(item, now) || !!liveFreeOffer(item.free_offer, now)),
   } as const;
   return sorts.filter(({ key }) => key === current || !(key === "new" || key === "popular" || key === "offers") || holds[key]);
 }

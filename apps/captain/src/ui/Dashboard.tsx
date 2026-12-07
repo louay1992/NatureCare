@@ -27,6 +27,7 @@ import { Button, Icon, RollingNumber, StatusBadge, Text, UiContext, useMotion, u
 import { AnimatedLogo } from "./AnimatedLogo";
 import { useAnimatedValue } from "./animation";
 import { followupStatuses, mapLink, money, cashDue, phone, statuses, walletPaid, whatsapp, type OrderFilter } from "../domain/model";
+import { isFreeItem } from "../domain/offers";
 import type { Order, Snapshot, Status } from "../domain/types";
 
 const native = Platform.OS !== "web";
@@ -400,7 +401,7 @@ export function Dashboard({
                     <View style={{ paddingHorizontal: 12, paddingBottom: 10, gap: 4 }}>
                       {items.map((i) => (
                         <View key={i.id} style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
-                          <Text style={{ color: colors.headerText, fontSize: 13, flex: 1 }} numberOfLines={1}>{i.products.name}</Text>
+                          <Text style={{ color: colors.headerText, fontSize: 13, flex: 1 }} numberOfLines={1}>{i.products.name}{isFreeItem(i) ? " · مجاناً" : ""}</Text>
                           <Text style={{ color: "#FFFAF0", fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>×{i.qty}</Text>
                         </View>
                       ))}

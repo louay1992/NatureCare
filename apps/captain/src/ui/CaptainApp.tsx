@@ -76,7 +76,7 @@ import {
   LedgerScreen,
 } from "./screens";
 import { PreferencesScreen } from "./Preferences";
-import { AnimatedLogo as KitLogo, ChangeRow, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow } from "@naturecare/ui";
+import { AnimatedLogo as KitLogo, ChangeRow, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, readBasket, readBasketTiers, type BasketTier } from "@naturecare/ui";
 import { BrandImage, useBrandSource } from "../services/branding";
 import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
@@ -292,6 +292,8 @@ function AppContent() {
     [basketError, setBasketError] = useState(""),
     [dismissedUpdate, setDismissedUpdate] = useState(0),
     [saleProducts, setSaleProducts] = useState<CatalogProduct[] | null>(null),
+    // The live basket gift tiers, read with the private sale's catalogue (phase 6).
+    [saleTiers, setSaleTiers] = useState<BasketTier[]>([]),
     [saleError, setSaleError] = useState(""),
     [cart, setCart] = useState<CartLine[]>([]),
     [flight, setFlight] = useState<{ from: Rect; to: Rect; image?: string | null; label: string; key: number } | null>(null),
@@ -1240,8 +1242,8 @@ function AppContent() {
     if (screen !== "sale" || !hasData || saleProducts !== null || saleError || model.readonly) return;
     let live = true;
     api
-      .catalog()
-      .then((v) => live && setSaleProducts(v))
+      .saleCatalog()
+      .then((v) => { if (!live) return; setSaleProducts(v.products); setSaleTiers(readBasketTiers(v.basket_offers)); })
       .catch((e) => live && setSaleError(e.message));
     return () => {
       live = false;
@@ -1279,19 +1281,19 @@ function AppContent() {
       setQuery("");
       navigate("orders");
       list.current?.scrollToOffset({ offset: 0, animated: false });
-      show(`أُنشئ الطلب الخاص #${result.order_no}`);
+      // With the basket gift the server gave it (its own word, after the sale).
+      const gift = readBasket(result.basket)?.reached;
+      show(gift ? `أُنشئ الطلب الخاص #${result.order_no} مع هدية السلة: ${basketGift(gift)}` : `أُنشئ الطلب الخاص #${result.order_no}`);
     } catch (e) {
       show((e as Error).message, true);
     }
   };
+  // A refusal is said inside the sheet, by its save button, in the server's own words (an offer's condition, for one):
+  // the sheet throws it back to the form instead of a passing toast.
   const saveEdit = async (o: Order, items: { product_id: string; qty: number }[], note: string) => {
-    try {
-      const r = await model.mutate(() => api.editOrder(o.id, items, note));
-      setOverlay(null);
-      show(r.request ? "حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة" : r.changed ? "حُفظ تعديل المنتجات" : "لا تغييرات على المنتجات");
-    } catch (e) {
-      show((e as Error).message, true);
-    }
+    const r = await model.mutate(() => api.editOrder(o.id, items, note));
+    setOverlay(null);
+    show(r.request ? "حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة" : r.changed ? "حُفظ تعديل المنتجات" : "لا تغييرات على المنتجات");
   };
   const nextAfter = (done: Order) =>
     work
@@ -2377,6 +2379,7 @@ function AppContent() {
         ) : overlay.kind === "cart" ? (
           <CartForm
             lines={cart}
+            tiers={saleTiers}
             withProfit={prefs.privateProfit}
             currency={currency}
             readonly={model.readonly}

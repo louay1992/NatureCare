@@ -1,8 +1,9 @@
 import type { OptionsPacket, OrderPayment } from "./storefront/checkoutOptions";
 import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
+import type { FreeOffer } from "../../../../packages/naturecare-ui/src/freeOffer.ts";
 import { liveOffer } from "./storefront/offers.ts";
-// `offer: false` asks the server to sell the line at its regular price (offers phase 2). The app never sends it today:
-// it is kept in the type so the contract is written down where the request is built.
+// `offer: false` asks the server to sell the line at its regular price, outside every offer (offers phase 2). The cart
+// sends it when she removes a free-piece offer («إزالة العرض», phase 5, storefront/freeOffers.ts); «إعادة العرض» drops it.
 export type Item = { product_id: string; qty: number; profit: number; offer?: false };
 export type Customer = {
   name: string;
@@ -43,6 +44,10 @@ export type Product = {
   // stock. One price for every option. Read through storefront/options.ts, never directly.
   family?: { id: string; name: string; option_name: string } | null;
   options?: ProductOption[] | null;
+  // A free-piece offer (20261207050000): «1+1», «2+1» or «هدية», with a bundle's paid piece at the console price
+  // (unit_price, no profit) and no points. The discount, if any, stays in `offer` and applies below the condition. Read
+  // through storefront/freeOffers.ts (productFree), never directly: an older server sends none.
+  free_offer?: FreeOffer | null;
 };
 /** One option of a family: its own product (id, composed name «العنوان · القيمة», images, stock). */
 export type ProductOption = Product & { option_value: string; option_swatch?: string | null; available?: boolean | number | null };
@@ -64,6 +69,8 @@ export type Catalog = {
   categories: Place[];
   provinces: Place[];
   areas: Place[];
+  // The live basket gift tiers, lowest first (20261207060000): read through the kit's readBasketTiers, never directly.
+  basket_offers?: unknown;
 };
 export type Order = {
   id: string;
@@ -129,6 +136,9 @@ export type Quote = {
   collection_fee?: number | null;
   // product_id and offer since 20261207020000: the line's discount, with its regular unit price (her profit included).
   items: { product_id?: string; name: string; qty: number; unit_price: number; profit: number; price?: number; offer?: LineOffer | null }[];
+  // Where the basket stands toward a gift tier, in console prices (20261207060000; only while a tier is live): read
+  // through the kit's readBasket.
+  basket?: unknown;
 };
 export type Submission = {
   p_request: string;

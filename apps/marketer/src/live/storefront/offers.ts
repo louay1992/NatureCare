@@ -4,6 +4,7 @@
 // offer the moment it ends on the phone's clock (the next quote is the server's word on it).
 import type { Catalog, Item, Product } from "../model.ts";
 import { clampSavedProfit, offerQtyLimit, perOrderLabel, readOffer, remainingHint, type PublicOffer } from "../../../../../packages/naturecare-ui/src/offer.ts";
+import { liveFreeOffer } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
 import { formatMoney } from "../../design/format.ts";
 import { productIndex } from "./options.ts";
 
@@ -22,15 +23,17 @@ export function liveOffer(product: Pick<Product, "price"> & { offer?: unknown; r
   return regular == null ? { offer } : { offer, regular };
 }
 
+/** A free-piece offer (1+1, 2+1, a gift; phase 5) is an offer of the rail as much as a discount. */
+const anyOffer = (product: Product, now: number) => !!liveOffer(product, now) || !!liveFreeOffer(product.free_offer, now);
 const endsAt = (product: Product, now: number) => {
-  const end = liveOffer(product, now)?.offer.ends_at;
-  return end ? Date.parse(end) : Number.POSITIVE_INFINITY;
+  const ends = [liveOffer(product, now)?.offer.ends_at, liveFreeOffer(product.free_offer, now)?.ends_at].filter((end): end is string => !!end);
+  return ends.length ? Math.min(...ends.map((end) => Date.parse(end))) : Number.POSITIVE_INFINITY;
 };
 
 /** «عروض محدودة»: the products on a live offer, the soonest ending first, those without an end last, each group in
  *  the catalogue's order. */
 export function offerProducts(catalog: Catalog, now = Date.now()) {
-  return catalog.products.map((product, index) => ({ product, index, end: endsAt(product, now), live: !!liveOffer(product, now) }))
+  return catalog.products.map((product, index) => ({ product, index, end: endsAt(product, now), live: anyOffer(product, now) }))
     .filter((entry) => entry.live)
     .sort((a, b) => (a.end === b.end ? a.index - b.index : a.end - b.end))
     .map((entry) => entry.product);

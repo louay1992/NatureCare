@@ -1,4 +1,5 @@
 import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
+import type { FreeOffer } from "../../../../packages/naturecare-ui/src/freeOffer.ts";
 export type Status =
   | "new"
   | "assigned"
@@ -16,7 +17,8 @@ export interface Item {
   unit_price: number;
   list_price: number;
   products: { name: string };
-  /** The line's time-limited discount as sold (20261207020000), null without one; absent from older reads. */
+  /** The line's offer as sold: a time-limited discount (20261207020000), or a free-piece offer's role (paid, free,
+   *  trigger; 20261207050000); null without one; absent from older reads. */
   offer?: LineOffer | null;
 }
 /** The shipping journey, in order: awaiting_confirmation (officer contacts the customer) -> awaiting_handoff (customer confirmed
@@ -283,6 +285,9 @@ export interface CatalogProduct {
   /** A sachet (20261207040000): what its free boxes would open is counted in `available`. */
   available: number;
   pack?: { box_id: string; size: number } | null;
+  /** A free-piece offer (20261207050000): «1+1», «2+1» or «هدية». captain_catalog sends it since 20261207070000; the
+   *  private sale reads it (domain/offers.ts, saleFree), and the server adds the free pieces on submit either way. */
+  free_offer?: FreeOffer | null;
   /** A marketer's product: on an offer, price is discounted, regular_price the price without it, max_profit the lower
    *  cap, and saved_profit null when her saved profit is above that cap. */
   marketer?: { price: number; regular_price?: number | null; max_profit: number; saved_profit: number | null } | null;

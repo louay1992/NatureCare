@@ -21,9 +21,10 @@ import { useAnimatedValue } from "./animation";
 import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
-import { cartSavings, privateQtyMax, productOffer } from "../domain/offers";
+import { cartSavings, isFreeItem, privateQtyMax, productOffer, saleBasket, saleFree, saleLine } from "../domain/offers";
 import { saleOpensBox } from "../domain/packs";
-import { DiscountTag, OfferCountdown, OfferPrice, OfferSavings, discountSpoken, offerQtyLimit, perOrderLabel, remainingHint } from "@naturecare/ui";
+import { BasketBar, DiscountTag, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, discountSpoken, freeOfferSpoken, offerQtyLimit, perOrderLabel,
+  remainingHint, type BasketTier } from "@naturecare/ui";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
 import { ListLoading, SummaryLoading } from "./Loading";
 
@@ -148,6 +149,8 @@ function GalleryCard({
   const image = useRef<any>(null);
   // A time-limited discount: the owed price is the offer's, with the regular one struck; its limits bound the count.
   const deal = productOffer(p);
+  // A free-piece offer (1+1, 2+1, a gift) on the product: its tag on the picture, its terms said with the name.
+  const free = saleFree(p);
   const max = privateQtyMax(p);
   const out = max - count <= 0;
   const press = useAnimatedValue(1);
@@ -158,7 +161,7 @@ function GalleryCard({
       <Pressable
         testID={"sale-product-" + p.id}
         accessibilityRole="button"
-        accessibilityLabel={`${p.name}، ${deal ? `عرض «${deal.offer.title}»، ${discountSpoken(deal.offer)}، ` : ""}${deal?.regular != null ? `السعر قبل العرض ${money(deal.regular, currency)}، السعر الآن ` : ""}${money(p.admin_price, currency)}، المتاح ${p.available}${opensBox && !out ? "، يُفتح من علبة" : ""}`}
+        accessibilityLabel={`${p.name}، ${free ? `${freeOfferSpoken(free)}، ` : ""}${deal ? `عرض «${deal.offer.title}»، ${discountSpoken(deal.offer)}، ` : ""}${deal?.regular != null ? `السعر قبل العرض ${money(deal.regular, currency)}، السعر الآن ` : ""}${money(p.admin_price, currency)}، المتاح ${p.available}${opensBox && !out ? "، يُفتح من علبة" : ""}`}
         accessibilityHint={out ? "لا كمية متاحة" : "يضيف قطعة إلى السلة"}
         disabled={out}
         onPressIn={() => motion && Animated.spring(press, { toValue: 0.95, useNativeDriver: native, speed: 40, bounciness: 0 }).start()}
@@ -184,7 +187,8 @@ function GalleryCard({
               <Text style={{ fontWeight: "700", color: colors.onAccent, fontSize: 13 }}>{count}</Text>
             </View>
           )}
-          {deal && <DiscountTag offer={deal.offer} size="small" style={{ position: "absolute", top: 8, right: 8 }} />}
+          {free ? <FreeOfferTag offer={free} size="small" testID={"sale-free-" + p.id} style={{ position: "absolute", top: 8, right: 8 }} />
+            : deal && <DiscountTag offer={deal.offer} size="small" style={{ position: "absolute", top: 8, right: 8 }} />}
         </View>
         <Text numberOfLines={2} style={{ fontWeight: "700", minHeight: 44 }}>{p.name}</Text>
         {deal ? (
@@ -309,6 +313,7 @@ export function Flight({ from, to, image, label, onEnd }: { from: Rect; to: Rect
 /* ---------- cart ---------- */
 export function CartForm({
   lines,
+  tiers = [],
   withProfit,
   currency,
   readonly,
@@ -316,6 +321,8 @@ export function CartForm({
   onSubmit,
 }: {
   lines: CartLine[];
+  /** captain_catalog's live basket gift tiers (phase 6). */
+  tiers?: readonly BasketTier[];
   withProfit: boolean;
   currency: string;
   readonly: boolean;
@@ -330,6 +337,9 @@ export function CartForm({
   const problem = cartProblem(lines, withProfit);
   // What the customer saves on the offer lines (regular price less the offer's).
   const saved = cartSavings(lines);
+  // Basket gifts (phase 6): the cart's lines without an offer, at the console price, toward the next tier.
+  const basket = saleBasket(lines, tiers);
+  const gift = basket?.reached ?? null;
   const update = (id: string, patch: Partial<CartLine>) =>
     onChange(lines.map((l) => (l.product.id === id ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
   return (
@@ -338,7 +348,10 @@ export function CartForm({
         const max = privateMaxProfit(l.product);
         const deal = productOffer(l.product);
         const most = privateQtyMax(l.product);
-        const gain = withProfit && Number.isFinite(l.profit) ? l.profit : 0;
+        // A free-piece offer: the free pieces the line brings now, the hint below the condition, and at a bundle's
+        // condition the paid pieces sell at the regular console price with no profit (the server's rule).
+        const sale = saleLine(l.product, l.qty, l.profit);
+        const gain = withProfit && Number.isFinite(l.profit) && !sale.bundle ? l.profit : 0;
         // The offer's own limits, said under the stepper when they are what stops it.
         const limit = deal ? offerQtyLimit({ max_order_qty: l.product.max_order_qty || null, offer: deal.offer }) : null;
         const limitNote = limit && limit.max < l.product.available && limit.by !== "product"
@@ -347,17 +360,26 @@ export function CartForm({
           <View key={l.product.id} style={[s.card, { padding: 12, gap: 8 }]} testID={"cart-line-" + l.product.id}>
             <View style={s.row}>
               <Text style={{ fontWeight: "700", flex: 1 }}>{l.product.name}</Text>
-              {deal ? <OfferPrice size="compact" color={colors.text} amount={money(Number(l.product.admin_price) + gain, currency)} drawKey={`sale:${l.product.id}:${deal.offer.id}`}
+              {sale.bundle ? <Text style={{ fontVariant: ["tabular-nums"] }} testID={"cart-free-unit-" + l.product.id}>{money(sale.unit, currency)}</Text>
+                : deal ? <OfferPrice size="compact" color={colors.text} amount={money(Number(l.product.admin_price) + gain, currency)} drawKey={`sale:${l.product.id}:${deal.offer.id}`}
                 regular={deal.regular == null ? undefined : money(deal.regular + gain, "")} />
                 : <Text style={{ fontVariant: ["tabular-nums"] }}>{money(Number(l.product.admin_price) + (withProfit ? l.profit : 0), currency)}</Text>}
             </View>
-            {deal && <DiscountTag offer={deal.offer} size="small" />}
+            {sale.offer ? <FreeOfferTag offer={sale.offer} size="small" style={{ alignSelf: "flex-end" }} />
+              : deal && <DiscountTag offer={deal.offer} size="small" />}
             <View style={s.row}>
               <Stepper value={l.qty} label={l.product.name} max={most} onChange={(q) => update(l.product.id, { qty: Math.min(q, most) })} />
               <Text style={[s.muted, { flex: 1 }]}>المتاح {l.product.available}</Text>
             </View>
             {!!limitNote && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-offer-limit-" + l.product.id}>{limitNote}</Text>}
-            {withProfit && max > 0 && (
+            {sale.line && <FreeLine name={sale.line.name} qty={sale.line.qty} message={sale.message} arriveOnMount testID={"cart-free-line-" + l.product.id}
+              icon={(ink) => <Icon name="gift" size={17} color={ink} />} />}
+            {sale.hint && <FreeHint text={sale.hint} testID={"cart-free-hint-" + l.product.id} icon={(ink) => <Icon name="gift" size={15} color={ink} />} />}
+            {!!sale.limit && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-free-limit-" + l.product.id}>{sale.limit}</Text>}
+            {withProfit && sale.bundle && (
+              <Text style={s.muted} testID={"cart-free-profit-" + l.product.id}>قطع عرض {l.product.name.length > 24 ? "المنتج" : `«${l.product.name}»`} المدفوعة بسعر الإدارة العادي بلا ربح لك عليها، والمجانية بلا مقابل.</Text>
+            )}
+            {withProfit && max > 0 && !sale.bundle && (
               <View style={{ gap: 4 }}>
                 <Text style={s.muted}>{deal ? `ربحك للقطعة (سقف ربحك بسعر العرض ${money(max, currency)})` : `ربحك للقطعة (حتى ${money(max, currency)})`}</Text>
                 <TextInput
@@ -379,6 +401,11 @@ export function CartForm({
           </View>
         );
       })}
+      {gift && <FreeLine name={gift.gift_name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} message={`أُضيفت هدية السلة: ${gift.gift_name}`} arriveOnMount
+        image={basketGiftImage(tiers, gift)} icon={(ink) => <Icon name="gift" size={17} color={ink} />} testID="cart-basket-gift" />}
+      {basket && <BasketBar progress={basket} money={(n) => money(n, currency)} voice="him" arriveOnMount testID="cart-basket"
+        image={basketGiftImage(tiers, basket.next ?? basket.reached)} reachedImage={basketGiftImage(tiers, basket.reached)} icon={(ink) => <Icon name="gift" size={20} color={ink} />}
+        note={`منتجات العروض لا تُحسب في الحد. ${gift ? "الهدية مجانية بلا ربح، وتُحجز من مستودعك. " : ""}يؤكد النظام الهدية عند إتمام الطلب.`} />}
       <View style={[s.notice, { gap: 4 }]}>
         <View style={s.row}>
           <Text style={{ flex: 1 }}>المبلغ من الزبون</Text>
@@ -583,7 +610,7 @@ function PrivateCard({
           <Text style={{ fontWeight: "700", flex: 1 }}>طلب خاص #{o.order_no}</Text>
           <StatusBadge label={leaving ? "سُلّم" : "معك"} color={leaving ? colors.green : colors.accent} icon={leaving ? "checkc" : "cart"} />
         </View>
-        <Text numberOfLines={2}>{o.order_items.map((i) => i.products.name + " ×" + i.qty).join("، ")}</Text>
+        <Text numberOfLines={2}>{o.order_items.map((i) => i.products.name + " ×" + i.qty + (isFreeItem(i) ? " (مجاناً)" : "")).join("، ")}</Text>
         <View style={s.row}>
           <Text style={[s.muted, { flex: 1 }]}>
             {pieces} قطعة · {date(o.created_at)}

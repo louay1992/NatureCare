@@ -78,6 +78,9 @@ offersReview?.install(catalog);
 // Product options (phase 3, 7 December 2026): review-options.cjs, on top of the products entry's fixture.
 const optionsReview = process.env.REVIEW_OPTIONS === "1" ? require("./review-options.cjs").createOptionsFixture(catalog) : null;
 optionsReview?.install(catalog);
+// Free-piece offers (phase 5) and basket gifts (phase 6, FREE_OFFERS_PHASE=6), 7 December 2026: review-free-offers.cjs.
+const freeOffersReview = process.env.REVIEW_FREE_OFFERS === "1" ? require("./review-free-offers.cjs").createFreeOffersFixture(catalog, orders) : null;
+freeOffersReview?.install(catalog);
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
@@ -140,6 +143,7 @@ const server = http.createServer((q, r) => {
   if (productsHomeReview) await productsHomeReview.images(page);
   if (offersReview) await offersReview.images(page);
   if (optionsReview) await optionsReview.images(page);
+  if (freeOffersReview) await freeOffersReview.images(page);
   const fixtureServer = (process.env.TEST_SERVER_URL || "https://kppfaheorfkpifihjcpw.supabase.co").replace(/\/$/, "");
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
@@ -341,6 +345,7 @@ const server = http.createServer((q, r) => {
       return j({id:"u1",name:memberName,phone:"0912345678",avatar_path:null});
     }
     if (offersReview && offersReview.route(r, u, j)) return;
+    if (freeOffersReview && freeOffersReview.route(r, u, j)) return;
     if (u.pathname.endsWith("/commerce_catalog") && productsHomeReview && await productsHomeReview.catalog(r, j)) return;
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
     if (u.pathname.endsWith("/commerce_my_orders") || u.pathname.endsWith("/marketer_order_history")) return j(orders);
@@ -511,6 +516,11 @@ const server = http.createServer((q, r) => {
   if (optionsReview) {
     await require("./review-options.cjs").runOptionsReview({ page, shot, out, fixture: optionsReview });
     assert.deepEqual(errors, [], "the options review has no browser runtime errors");
+    return;
+  }
+  if (freeOffersReview) {
+    await require("./review-free-offers.cjs").runFreeOffersReview({ page, shot, out, fixture: freeOffersReview });
+    assert.deepEqual(errors, [], "the free offers review has no browser runtime errors");
     return;
   }
   if (offersReview) {

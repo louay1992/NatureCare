@@ -107,3 +107,18 @@ test("a card prices an offer with the regular price struck, and no points", () =
   assert.deepEqual(offerPriceLines(item, "piece", true, undefined, NOW), { regular: undefined });
   assert.deepEqual(offerPriceLines(catalog.products[0], "piece", false, undefined, NOW), { regular: undefined });
 });
+
+test("a free-piece offer (1+1, 2+1, a gift) joins «عروض محدودة» and «العروض أولاً» by the sooner of its two ends", () => {
+  const free = (id: string, ends: string | null) => ({ id, kind: "bundle", title: `1+1 ${id}`, description: "", buy_qty: 1, get_qty: 1,
+    gift_product_id: null, gift_name: "", starts_at: hours(-5), ends_at: ends, max_per_order: null, remaining: null, unit_price: 70000 });
+  const withFree = { ...catalog, products: [...catalog.products,
+    product("bundle", { free_offer: free("bundle", hours(2)) as never }),
+    product("bundleOpen", { free_offer: free("bundleOpen", null) as never }),
+    product("ended", { free_offer: free("ended", hours(-2)) as never }),
+    product("both", { regular_price: 100000, offer: offer("both", hours(50)), free_offer: free("both", hours(1)) as never }),
+  ] };
+  assert.deepEqual(offerProducts(withFree, NOW).map((item) => item.id), ["both", "bundle", "soon", "late", "open", "bundleOpen"]);
+  assert.deepEqual(homeRails(withFree, 10, NOW)[0].items.map((item) => item.id), ["both", "bundle", "soon", "late", "open", "bundleOpen"]);
+  const onlyFree = { ...catalog, products: [product("plain"), product("bundle", { free_offer: free("bundle", null) as never })] };
+  assert.ok(sortsFor(onlyFree, "default", NOW).some((sort) => sort.key === "offers"), "a catalogue with only a 1+1 still offers «العروض أولاً»");
+});
