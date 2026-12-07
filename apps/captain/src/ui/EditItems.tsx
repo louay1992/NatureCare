@@ -304,7 +304,12 @@ export function EditItemsForm({
         </Reanimated.View>
       )}
       <Reanimated.View layout={motion ? glide : undefined} style={[s.notice, { gap: 4 }]}>
-        <Text style={{ fontWeight: "700" }}>الإجمالي بعد التعديل {money(summary.total, currency)}</Text>
+        <Text style={{ fontWeight: "700" }}>{summary.recount ? "الإجمالي بعد التعديل يحسبه النظام عند الحفظ" : `الإجمالي بعد التعديل ${money(summary.total, currency)}`}</Text>
+        {summary.recount && (
+          <Text style={s.muted} testID="edit-order-offer-note">
+            على الطلب عرض الإدارة: يبقى ما دامت المنتجات تبلغ حدّه بأسعار اللوحة، ويسقط تحته، ولا يُضاف عرض بالتعديل.
+          </Text>
+        )}
         {summary.pending > 0 && (
           <Text style={s.muted}>
             {summary.pending === 1 ? "منتج واحد ينتظر" : summary.pending + " منتجات تنتظر"} موافقة المسوّقة على ربحها، ولن

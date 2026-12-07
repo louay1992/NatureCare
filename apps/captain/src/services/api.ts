@@ -729,11 +729,12 @@ const methods = {
     if (r?.schema !== 1 || !Array.isArray(r.products)) throw Error("تعذّر تحميل المنتجات");
     return r.products;
   },
-  /** The private sale's catalogue with the live basket gift tiers (phase 6; an older server sends none). */
+  /** The private sale's catalogue with the live basket gift tiers (phase 6) and the tiers that take a discount off the
+   *  order (stage C2, order_offers); an older server sends neither. */
   async saleCatalog() {
-    const r = unwrap<{ schema: number; products: CatalogProduct[]; basket_offers?: unknown }>(await client.rpc("captain_catalog", { p_order: null }));
+    const r = unwrap<{ schema: number; products: CatalogProduct[]; basket_offers?: unknown; order_offers?: unknown }>(await client.rpc("captain_catalog", { p_order: null }));
     if (r?.schema !== 1 || !Array.isArray(r.products)) throw Error("تعذّر تحميل المنتجات");
-    return { products: r.products, basket_offers: r.basket_offers };
+    return { products: r.products, basket_offers: r.basket_offers, order_offers: r.order_offers };
   },
   // «إزالة الهدية» (server 20261207110000): p_drop_gifts removes every free piece of the order with the edit; sent only
   // when asked, so an edit without it reaches an older server unchanged.

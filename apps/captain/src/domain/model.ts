@@ -235,7 +235,8 @@ export function validatePriceRequest(
 ) {
   const value = amount(text);
   if (value === null) throw Error("اكتب مبلغًا صحيحًا");
-  if (value < Number(order.delivery_fee))
+  // A waived delivery (a basket tier's free delivery, 20261207150000) is not the customer's to pay: the floor is what he pays of it.
+  if (value < Number(order.delivery_fee) - Number(order.delivery_discount ?? 0))
     throw Error("المبلغ أقل من أجرة التوصيل");
   if (value === Number(order.total))
     throw Error("المبلغ مطابق للإجمالي الحالي");

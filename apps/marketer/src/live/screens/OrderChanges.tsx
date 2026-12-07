@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Ban, Gift, PencilLine, RotateCcw, Trash2 } from "lucide-react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { randomUUID } from "expo-crypto";
-import { ChangesBar, FreeLine, StateGlyph, basketEditNote, basketGiftImage, readBasketTiers, useToast } from "@naturecare/ui";
+import { ChangesBar, FreeLine, StateGlyph, basketEditNote, basketGiftImage, readBasketTiers, readOrderOffer, useToast } from "@naturecare/ui";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { font, space, touch } from "../../design/tokens";
@@ -13,6 +13,7 @@ import { checkoutCustomer, orderStatusLabel, type Catalog, type Order } from "..
 import { Stepper } from "../parts";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { cancelReasons, canChangeOrder, editChanges, editDraft, editPayload, editTotals, freeEditLines, otherReason, undoEdit, type EditDraft } from "../storefront/orderEdit";
+import { OrderOfferRows } from "../storefront/OrderOfferParts";
 import { ChangeList, LeavePrompt } from "../storefront/DraftSheet";
 import { EASE_IN_OUT } from "../../design/motion";
 import { productIndex } from "../storefront/options";
@@ -71,6 +72,12 @@ function MovedOn({ message, refresh }: { message: string; refresh: () => void })
     <Txt tone="soft" style={styles.center}>{message}</Txt>
     <Button title="تحديث الطلب" onPress={refresh} style={styles.stretch} />
   </Animated.View>;
+}
+
+/** Why the edited total waits for the server: the tier stays while the basket reaches it, lapses below, and is never added. */
+function editOfferNote(order: Order) {
+  const title = readOrderOffer(order).offer?.title ?? "عرض السلة";
+  return `على الطلب عرض «${title}». يبقى ما دامت المنتجات تبلغ حدّه بأسعار اللوحة، ويسقط تحته، ولا يُضاف عرض بالتعديل؛ لذلك يحسب النظام الإجمالي عند الحفظ.`;
 }
 
 /** A total before and after the edit: the new value leads, the previous one stays readable under it. */
@@ -154,7 +161,8 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
         apply={step === "review" ? () => { setLeftWith(null); void save(); } : review} stay={() => setLeftWith(null)} />
     ) : step === "edit" ? <>
       <View style={styles.totals} accessibilityLiveRegion="polite">
-        <CompareRow label="المطلوب من الزبون" before={money(before.total)} after={money(after.total)} strong />
+        <CompareRow label="المطلوب من الزبون" before={before.total == null ? "—" : money(before.total)}
+          after={after.total == null ? "يحسبه النظام عند الحفظ" : money(after.total)} strong />
       </View>
       <ChangesBar count={changes.length} onDiscard={discard} onReview={review}
         idle={<Txt kind="caption" tone="soft" style={styles.center}>غيّري الكميات أو بيانات الزبون، ثم راجعي التعديل قبل حفظه.</Txt>} />
@@ -212,8 +220,12 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
         <Animated.View layout={LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System)} style={styles.summary}>
           <CompareRow label="قيمة المنتجات" before={money(before.items_total)} after={money(after.items_total)} />
           <Row label="أجرة التوصيل" value={money(Number(order.delivery_fee))} />
+          {/* The basket tier the order took (stage C2), as it stands before the edit. */}
+          <OrderOfferRows source={order} money={money} testID="edit-order-offer-rows" />
           <CompareRow label="ربحك المتوقع" before={money(before.profit)} after={money(after.profit)} tone="success" />
-          <CompareRow label="المطلوب من الزبون" before={money(before.total)} after={money(after.total)} strong tone="brand" />
+          <CompareRow label="المطلوب من الزبون" before={before.total == null ? "—" : money(before.total)}
+            after={after.total == null ? "يحسبه النظام عند الحفظ" : money(after.total)} strong tone="brand" />
+          {after.total == null && <Txt kind="caption" tone="soft" testID="edit-order-offer-note">{editOfferNote(order)}</Txt>}
         </Animated.View>
       </>}
     </Sheet>

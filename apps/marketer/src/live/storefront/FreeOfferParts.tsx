@@ -100,8 +100,10 @@ export function QuoteFreeLines<T extends { product_id?: string; name: string; qt
 
 /** The bar toward the next basket gift on a quote (the server's `basket`; nothing on a quote without one). `arrive`: a new
  *  quote brought it, so it grows and a tier reached celebrates. */
-export function QuoteBasket({ basket, tiers = [], arrive = false, hideAmounts = false, testID }: {
-  basket: unknown; tiers?: readonly BasketTier[]; arrive?: boolean; hideAmounts?: boolean; testID?: string;
+export function QuoteBasket({ basket, tiers = [], arrive = false, hideAmounts = false, balance = false, testID }: {
+  basket: unknown; tiers?: readonly BasketTier[]; arrive?: boolean; hideAmounts?: boolean;
+  /** The balance purchase: its thresholds count her buying price, not the board's (20261207140000). */
+  balance?: boolean; testID?: string;
 }) {
   const haptic = useKitHaptics();
   const progress = readBasket(basket);
@@ -112,7 +114,7 @@ export function QuoteBasket({ basket, tiers = [], arrive = false, hideAmounts = 
     return tier && tier.gifts.length > 1 ? null : basketGiftImage(tiers, step);
   };
   return (
-    <BasketBar progress={progress} money={hideAmounts ? () => "••••" : formatMoney} voice="her" arriveOnMount={arrive} onHaptic={haptic} icon={giftIcon(20)}
+    <BasketBar progress={progress} money={hideAmounts ? () => "••••" : formatMoney} voice="her" basis={balance ? "buyer" : "board"} arriveOnMount={arrive} onHaptic={haptic} icon={giftIcon(20)}
       image={picture(progress.next ?? progress.reached)} reachedImage={picture(progress.reached)} testID={testID ?? "quote-basket"}
       note={progress.reached ? "منتجات العروض لا تُحسب في الحد. الهدية سطر مجاني مع الطلب، بلا ربح ولا نقاط." : undefined} />
   );
@@ -156,11 +158,11 @@ export function QuoteBasketGift({ basket, busy = false, onPick, testID = "basket
 }
 
 /** The catalogue's gift tiers in the cart: no quote yet, so the progress waits for the review. */
-export function CartBasketTiers({ tiers, hideAmounts = false }: { tiers: readonly BasketTier[]; hideAmounts?: boolean }) {
+export function CartBasketTiers({ tiers, hideAmounts = false, balance = false }: { tiers: readonly BasketTier[]; hideAmounts?: boolean; balance?: boolean }) {
   if (!tiers.length) return null;
   return (
     <Animated.View {...fade}>
-      <BasketTiers tiers={tiers} money={hideAmounts ? () => "••••" : formatMoney} icon={giftIcon(17)} testID="cart-basket-tiers"
+      <BasketTiers tiers={tiers} money={hideAmounts ? () => "••••" : formatMoney} basis={balance ? "buyer" : "board"} icon={giftIcon(17)} testID="cart-basket-tiers"
         note="يظهر تقدّمك نحو الهدية في مراجعة الطلب بعد اختيار المنطقة، وفيها تختارين الهدية." />
     </Animated.View>
   );

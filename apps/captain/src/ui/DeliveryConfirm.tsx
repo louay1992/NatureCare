@@ -13,6 +13,7 @@ import { ease } from "@naturecare/ui";
 import { Button, Card, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { cashDue, money, prepaidPaid, walletPaid } from "../domain/model";
+import { orderOfferLine, orderOfferWage } from "../domain/offers";
 import { WalletPaidNote } from "./WalletNote";
 import type { Order } from "../domain/types";
 import type { Preferences } from "../domain/preferences";
@@ -51,6 +52,12 @@ export function DeliveryConfirm({
         </Text>
       </Card>
       <WalletPaidNote order={order} currency={currency} testID="confirm-delivery-wallet" />
+      {!!orderOfferLine(order, currency) && (
+        <View testID="confirm-delivery-offer" style={{ backgroundColor: colors.soft, borderRadius: 12, padding: 10, gap: 4 }}>
+          <Text style={{ fontWeight: "700", color: colors.green }}>{orderOfferLine(order, currency)}</Text>
+          <Text style={s.muted}>{orderOfferWage(order, currency)}</Text>
+        </View>
+      )}
       {prepaidPaid(order) && (
         <View testID="confirm-delivery-prepaid" style={{ backgroundColor: colors.soft, borderRadius: 12, padding: 10, gap: 4 }}>
           <Text style={{ fontWeight: "700" }}>مدفوع مسبقاً بشام كاش · لا تحصيل عند الباب</Text>

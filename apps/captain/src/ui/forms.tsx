@@ -6,7 +6,7 @@ import { HoldStrip } from "./StockHold";
 import { DuplicateMark, duplicateNumbers, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
 import { OfferLine } from "./OfferLine";
 import { PackLine } from "./PackLine";
-import { isFreeItem } from "../domain/offers";
+import { isFreeItem, orderOfferLine } from "../domain/offers";
 import {
   date,
   money,
@@ -423,6 +423,7 @@ export function OrderDetails({
           منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
           {Number(o.door_fee) > 0 ? ` (منها لباب المنزل ${money(o.door_fee, currency)})` : ""}
         </Text>
+        {!!orderOfferLine(o, currency) && <Text style={{ color: colors.green, fontWeight: "700" }} testID="order-offer-line">{orderOfferLine(o, currency)}</Text>}
         <Text testID="order-cash-due" style={{ fontSize: 25, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }}>المطلوب {money(cashDue(o), currency)}</Text>
         <WalletPaidNote order={o} currency={currency} testID="order-wallet-note" />
       </Accordion>

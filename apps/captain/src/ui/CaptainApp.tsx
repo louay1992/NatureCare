@@ -76,7 +76,7 @@ import {
   LedgerScreen,
 } from "./screens";
 import { PreferencesScreen } from "./Preferences";
-import { AnimatedLogo as KitLogo, ChangeRow, basketChosen, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, readBasket, readBasketTiers, type BasketTier } from "@naturecare/ui";
+import { AnimatedLogo as KitLogo, ChangeRow, basketChosen, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, readBasket, readBasketTiers, readOrderTiers, type BasketTier, type OrderTier } from "@naturecare/ui";
 import { BrandImage, useBrandSource } from "../services/branding";
 import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
@@ -294,6 +294,8 @@ function AppContent() {
     [saleProducts, setSaleProducts] = useState<CatalogProduct[] | null>(null),
     // The live basket gift tiers, read with the private sale's catalogue (phase 6).
     [saleTiers, setSaleTiers] = useState<BasketTier[]>([]),
+    // The tiers that take a discount off the private sale (stage C2).
+    [saleOrderTiers, setSaleOrderTiers] = useState<OrderTier[]>([]),
     [saleError, setSaleError] = useState(""),
     [cart, setCart] = useState<CartLine[]>([]),
     [flight, setFlight] = useState<{ from: Rect; to: Rect; image?: string | null; label: string; key: number } | null>(null),
@@ -1243,7 +1245,7 @@ function AppContent() {
     let live = true;
     api
       .saleCatalog()
-      .then((v) => { if (!live) return; setSaleProducts(v.products); setSaleTiers(readBasketTiers(v.basket_offers)); })
+      .then((v) => { if (!live) return; setSaleProducts(v.products); setSaleTiers(readBasketTiers(v.basket_offers)); setSaleOrderTiers(readOrderTiers(v.order_offers)); })
       .catch((e) => live && setSaleError(e.message));
     return () => {
       live = false;
@@ -2382,6 +2384,7 @@ function AppContent() {
           <CartForm
             lines={cart}
             tiers={saleTiers}
+            orderTiers={saleOrderTiers}
             withProfit={prefs.privateProfit}
             currency={currency}
             readonly={model.readonly}

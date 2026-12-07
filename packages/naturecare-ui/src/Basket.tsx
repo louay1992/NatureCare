@@ -29,7 +29,7 @@ import { T, rtlRow } from "./internal";
 import { withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
 import {
-  basketCountedText, basketGiftsText, basketHeadline, basketNote, basketReachedText, basketShare, basketSpoken, basketTierText, type BasketProgress, type BasketTier, type BasketVoice,
+  basketCountedText, basketGiftsText, basketHeadline, basketNote, basketReachedText, basketShare, basketSpoken, basketTierText, basketPriceWord, type BasketBasis, type BasketProgress, type BasketTier, type BasketVoice,
 } from "./basket";
 import { GiftStack } from "./BasketGift";
 
@@ -44,12 +44,14 @@ function GiftDisc({ size, image, icon, color, background }: { size: number; imag
   );
 }
 
-export function BasketBar({ progress, money, voice = "her", image, reachedImage, icon, arriveOnMount = false, onHaptic, note = basketNote, testID, style }: {
+export function BasketBar({ progress, money, voice = "her", basis = "board", image, reachedImage, icon, arriveOnMount = false, onHaptic, note = basketNote, testID, style }: {
   /** The server's `basket` (readBasket), or the captain's prediction before his sale (basketProgressFor). */
   progress: BasketProgress;
   /** The app's money format, applied to the server's console-price amounts. */
   money: (n: number) => string;
   voice?: BasketVoice;
+  /** The prices the threshold counts: the board's, or the buyer's own in the balance purchase. */
+  basis?: BasketBasis;
   /** The gift's picture (the next tier's, or the reached one's at the highest), from the catalogue's tiers. */
   image?: string | null;
   /** The reached tier's gift picture, shown in the disc while the moment of reaching it plays. */
@@ -131,7 +133,7 @@ export function BasketBar({ progress, money, voice = "her", image, reachedImage,
   const pad = theme.density === "compact" ? 10 : 12;
   const landing = holding && progress.reached ? progress.reached : null;
   const headline = landing ? basketReachedText(landing, voice) : basketHeadline(progress, money, voice);
-  const counted = landing ? `${money(progress.counted_total)} بأسعار اللوحة` : basketCountedText(progress, money);
+  const counted = landing ? `${money(progress.counted_total)} ${basketPriceWord(basis)}` : basketCountedText(progress, money, basis);
   const final = basketHeadline(progress, money, voice);
   return (
     <View testID={testID ?? "basket-bar"} style={[{ borderRadius: theme.radius.md, borderWidth: 1, borderColor: withAlpha(theme.gold, 0.55),
@@ -157,7 +159,7 @@ export function BasketBar({ progress, money, voice = "her", image, reachedImage,
           </Animated.View>
         </View>
         <Animated.View style={{ flex: 1, minWidth: 0, gap: 2, opacity: words }} accessible accessibilityRole="text" accessibilityLiveRegion="polite"
-          accessibilityLabel={basketSpoken(progress, money, voice)}>
+          accessibilityLabel={basketSpoken(progress, money, voice, basis)}>
           <T size={14.5} bold color={top || progress.reached ? theme.goldInk : theme.ink} testID={(testID ?? "basket-bar") + "-headline"}>{headline}</T>
           {!!counted && <T size={12} color={theme.inkSoft} testID={(testID ?? "basket-bar") + "-counted"}>{counted}</T>}
         </Animated.View>
@@ -169,8 +171,10 @@ export function BasketBar({ progress, money, voice = "her", image, reachedImage,
 }
 
 /** Before any quote: the live tiers, lowest first, each gift with its picture and threshold. Still. */
-export function BasketTiers({ tiers, money, title = "هدية السلة", note, icon, testID, style }: {
+export function BasketTiers({ tiers, money, basis = "board", title = "هدية السلة", note, icon, testID, style }: {
   tiers: readonly BasketTier[]; money: (n: number) => string; title?: string;
+  /** The prices the thresholds count: the board's, or the buyer's own in the balance purchase. */
+  basis?: BasketBasis;
   /** Where the progress will show, in the app's words («يظهر تقدّمك نحو الهدية في مراجعة الطلب»). */
   note?: string;
   icon?: (color: string) => ReactNode;
@@ -188,11 +192,11 @@ export function BasketTiers({ tiers, money, title = "هدية السلة", note,
         <T size={14} bold color={theme.goldInk} style={{ flex: 1 }} accessibilityRole="header">{title}</T>
       </View>
       {tiers.slice(0, 3).map((tier) => (
-        <View key={tier.id} style={{ ...rtlRow, gap: 10 }} accessible accessibilityRole="text" accessibilityLabel={basketTierText(tier, money)} testID={`basket-tier-${tier.id}`}>
+        <View key={tier.id} style={{ ...rtlRow, gap: 10 }} accessible accessibilityRole="text" accessibilityLabel={basketTierText(tier, money, basis)} testID={`basket-tier-${tier.id}`}>
           <GiftStack images={tier.gifts.length ? tier.gifts.map((g) => g.image) : [tier.gift_image]} size={disc} icon={icon} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T size={13.5} bold numberOfLines={2}>{basketGiftsText(tier)}</T>
-            <T size={12} color={theme.inkSoft}>{`عند بلوغ المنتجات ${money(tier.min_total)} بأسعار اللوحة`}</T>
+            <T size={12} color={theme.inkSoft}>{`عند بلوغ المنتجات ${money(tier.min_total)} ${basketPriceWord(basis)}`}</T>
           </View>
         </View>
       ))}

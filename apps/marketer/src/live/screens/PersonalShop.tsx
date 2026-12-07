@@ -34,7 +34,7 @@ import { checkoutCustomer, type Customer } from "../model";
 import { client, ServerError } from "../api";
 import { vault } from "../vault";
 import { OffersCard } from "./PersonalOffers";
-import { applyOffers } from "../balance";
+import { applyOffers, offerLines } from "../balance";
 import {
   personalOrders,
   personalOrderState,
@@ -418,9 +418,10 @@ export function PersonalShop({
         </View>
         {view === "shop" && (
           <>
-            <OffersCard offers={context.offers} hidden={hidden}
-              items={items.reduce((n, i) => n + i.qty * (context.products.find((p) => p.id === i.product_id)?.price ?? 0), 0)}
-              applied={applyOffers(context.offers, items.map((i) => ({ product_id: i.product_id, qty: i.qty, price: context.products.find((p) => p.id === i.product_id)?.price ?? 0 })), null).applied} />
+            {(() => {
+              const offered = applyOffers(context.offers, offerLines(context.products, items), null);
+              return <OffersCard offers={context.offers} hidden={hidden} items={offered.counted} applied={offered.applied} />;
+            })()}
             {context.teams.length > 1 && (
               <Card>
                 <Txt kind="heading">الفريق المرتبط بالطلب</Txt>
@@ -625,7 +626,7 @@ export function PersonalShop({
                     setQuote(undefined);
                   }}
                 />
-                {!quote && items.length > 0 && <CartBasketTiers tiers={readBasketTiers(context.basket_offers)} />}
+                {!quote && items.length > 0 && <CartBasketTiers tiers={readBasketTiers(context.basket_offers)} balance />}
                 {!quote ? (
                   <Button
                     title="مراجعة السعر والرصيد"
@@ -690,7 +691,7 @@ export function PersonalShop({
                       الإجمالي الآن ويُثبت الدفع عند التسليم.
                     </Txt>
                     {/* Basket gifts, just before she confirms (owner, 7 December 2026). */}
-                    <QuoteBasket basket={quote.basket} tiers={readBasketTiers(context.basket_offers)} arrive testID="personal-basket" />
+                    <QuoteBasket basket={quote.basket} tiers={readBasketTiers(context.basket_offers)} arrive balance testID="personal-basket" />
                     <QuoteBasketGift basket={quote.basket} busy={busy} testID="personal-basket-gift" onPick={pickGift} />
                     {!!giftNotice && <Banner tone="warning" message={giftNotice} />}
                     <Button

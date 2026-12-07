@@ -7,6 +7,7 @@ import {
   freeAddedMessage, freeEditMin, freeHint, freeLimitNote, freeLineNote, freePieces, liveFreeOffer, readFreeLineOffer, type FreeLineOffer, type FreeOffer,
 } from "../../../../packages/naturecare-ui/src/freeOffer.ts";
 import { basketProgressFor, type BasketProgress, type BasketTier } from "../../../../packages/naturecare-ui/src/basket.ts";
+import { readOrderOffer, type OrderOfferNext, type OrderTier } from "../../../../packages/naturecare-ui/src/orderOffer.ts";
 import { money } from "./model.ts";
 import type { CatalogProduct, Item, Order } from "./types.ts";
 
@@ -125,4 +126,50 @@ export function saleCounted(lines: readonly { product: CatalogProduct; qty: numb
  *  sent: the server counts the same lines at the same prices, and its answer after the sale is its word. */
 export function saleBasket(lines: readonly { product: CatalogProduct; qty: number }[], tiers: readonly BasketTier[], now = Date.now()): BasketProgress | undefined {
   return lines.length ? basketProgressFor(tiers, saleCounted(lines, now)) : undefined;
+}
+
+const tierDiscount = (tier: Pick<OrderTier, "kind" | "value">, counted: number) =>
+  tier.kind === "amount" ? Math.min(tier.value, counted) : tier.kind === "percent" ? Math.round((counted * tier.value) / 100) : 0;
+
+/** The basket tier's order discount on the private sale (stage C2; captain_catalog's order_offers), before the sale is
+ *  sent: the server counts the same lines at the same console prices. With a basket gift picked, only the gift's tier
+ *  applies; otherwise the reached tier with the largest discount. A private sale has no delivery, so a free delivery
+ *  gives nothing here. The total and what he owes both drop by the discount; his profit stays. */
+export function saleOrderOffer(lines: readonly { product: CatalogProduct; qty: number }[], tiers: readonly OrderTier[], giftTier: string | null = null, now = Date.now()) {
+  if (!lines.length) return null;
+  const counted = saleCounted(lines, now);
+  let best: { tier: OrderTier; discount: number } | null = null;
+  for (const tier of tiers) {
+    if (tier.min_total > counted || (giftTier && tier.id !== giftTier)) continue;
+    const discount = tierDiscount(tier, counted);
+    if (discount > 0 && (!best || discount > best.discount || (discount === best.discount && tier.min_total > best.tier.min_total))) best = { tier, discount };
+  }
+  return best;
+}
+
+/** The next tier that would take more off the private sale, with what its lines still miss (null with a gift picked). */
+export function saleOrderNext(lines: readonly { product: CatalogProduct; qty: number }[], tiers: readonly OrderTier[], giftTier: string | null = null, now = Date.now()): OrderOfferNext | null {
+  if (!lines.length || giftTier) return null;
+  const counted = saleCounted(lines, now);
+  const current = saleOrderOffer(lines, tiers, null, now)?.discount ?? 0;
+  const next = tiers.find((tier) => tier.min_total > counted && tierDiscount(tier, tier.min_total) > current);
+  return next ? { id: next.id, title: next.title, min_total: next.min_total, missing: Math.round((next.min_total - counted) * 100) / 100, kind: next.kind, value: next.value,
+    free_delivery: false } : null;
+}
+
+/** The basket tier on an order (stage C2) in one line for the card and the details: «عرض الإدارة «خصم 400»: خصم 50 ل.س +
+ *  توصيل مجاني (7 ل.س)», or null without one. */
+export function orderOfferLine(o: Pick<Order, "discount" | "delivery_discount" | "offer">, currency: string) {
+  const t = readOrderOffer(o);
+  if (!t.offer || t.discount + t.delivery_discount <= 0) return null;
+  const parts = [t.discount > 0 ? `خصم ${money(t.discount, currency)}` : "", t.delivery_discount > 0 ? `توصيل مجاني (${money(t.delivery_discount, currency)})` : ""];
+  return `عرض الإدارة «${t.offer.title}»: ${parts.filter(Boolean).join(" + ")}`;
+}
+
+/** Who bears the tier, for the delivery and the receipt: his wage stays the delivery fee, paid by the company. */
+export function orderOfferWage(o: Pick<Order, "discount" | "delivery_discount" | "offer" | "delivery_fee">, currency: string) {
+  const t = readOrderOffer(o);
+  if (!t.offer) return null;
+  if (t.delivery_discount > 0) return `التوصيل مجاني للزبون بعرض الإدارة، وأجرتك ${money(o.delivery_fee, currency)} تدفعها الإدارة: تُخصم من المستحق عليك.`;
+  return t.discount > 0 ? "الخصم على حساب الإدارة: تحصّل المبلغ بعد الخصم، ويُخصم من المستحق عليك، وأجرتك كما هي." : null;
 }

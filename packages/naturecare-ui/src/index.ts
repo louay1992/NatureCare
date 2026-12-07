@@ -149,8 +149,14 @@ export { BasketGiftOffer, BasketGiftList, GiftStack, basketGiftTiming } from "./
 export type { BasketOfferCopy } from "./BasketGift";
 export { readBasketTiers, readBasket, basketProgressFor, basketChoices, withBasketGift, basketChosen, basketShare, basketGift, basketGiftsText,
   basketMissingText, basketEligibleText, basketReachedText, basketHeadline, basketNudge, basketOfferCopy, basketOfferLine,
-  basketCountedText, basketNote, basketTierText, basketGiftImage, basketSpoken, basketEditNote } from "./basket";
+  basketCountedText, basketNote, basketTierText, basketGiftImage, basketSpoken, basketEditNote, basketPriceWord, type BasketBasis } from "./basket";
 export type { BasketTier, BasketStep, BasketProgress, BasketVoice, BasketGift, BasketChoice } from "./basket";
+// The order discount and free delivery of a basket tier on customer orders (stage C2): the tiers before any quote, the
+// tier a quote took and what still reaches the next one.
+export { OrderTiers, OrderOfferReached, OrderOfferNext } from "./OrderOffer";
+export { readOrderTiers, readOrderOffer, readOrderOfferNext, orderOfferBenefit, orderTierText, orderOfferNextText, orderOfferRows, orderOfferSaved,
+  orderOfferNote } from "./orderOffer";
+export type { OrderTier, OrderOffer, OrderOfferNext as OrderOfferNextStep, OrderOfferMoney, OrderOfferKind } from "./orderOffer";
 export { OptionPicker, OptionSwatches, pickerTiming } from "./OptionPicker";
 export type { PickerOption } from "./OptionPicker";
 export { PackPair, packPairTiming } from "./PackPair";

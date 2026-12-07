@@ -72,6 +72,9 @@ export type Catalog = {
   areas: Place[];
   // The live basket gift tiers, lowest first (20261207060000): read through the kit's readBasketTiers, never directly.
   basket_offers?: unknown;
+  // The live tiers that take a discount off a customer order or waive its delivery (20261207150000): read through the
+  // kit's readOrderTiers.
+  order_offers?: unknown;
 };
 export type Order = {
   id: string;
@@ -87,6 +90,10 @@ export type Order = {
   items_total?: number;
   delivery_fee: number;
   total: number;
+  // The basket tier the order took and what it took off (20261207150000; total is already net): readOrderOffer.
+  discount?: number;
+  delivery_discount?: number;
+  offer?: unknown;
   assignment_reason: string | null;
   area_id?: string | null;
   area?: string | null;
@@ -140,6 +147,12 @@ export type Quote = {
   // Where the basket stands toward a gift tier, in console prices (20261207060000; only while a tier is live): read
   // through the kit's readBasket.
   basket?: unknown;
+  // The basket tier's order discount and waived delivery (20261207150000; total is already net of both), the tier and the
+  // next one with what is missing: read through the kit's readOrderOffer and readOrderOfferNext.
+  discount?: number;
+  delivery_discount?: number;
+  offer?: unknown;
+  offer_next?: unknown;
 };
 export type Submission = {
   p_request: string;

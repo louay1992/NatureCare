@@ -69,7 +69,6 @@ function parse(v,id){
    if(dt==='amount'&&(dv<=0||dv>=t))throw 'مبلغ خصم السلة أكبر من صفر وأقل من حد السلة';
   }
   if(!gift&&!dt&&!v.free_delivery)throw 'حد السلة يعطي هدية أو خصماً أو توصيلاً مجانياً: اختر واحداً منها على الأقل';
-  if((dt||v.free_delivery)&&!personalOnly(ch))throw 'خصم السلة والتوصيل المجاني متاحان الآن في الشراء من الرصيد فقط: اختر قناة «الشراء من الرصيد» وحدها';
   if(!gift&&v.total_limit!=null)throw 'الحد الكلي يعدّ قطع الهدية؛ حد السلة بلا هدية لا يأخذ حداً كلياً';
   return {...f,kind:'basket',discount_type:dt,discount_value:dv,buy_qty:null,max_per_order:null,get_qty:gift?Number(v.get_qty):null,gift_product_id:ids[0]||null,gift_ids:ids,min_total:t,channels:ch,min_qty:null,free_delivery:!!v.free_delivery};
  }
@@ -495,7 +494,7 @@ async function newOffer(page,kindLabel){
    }finally{await close();}
   });
 
-  await check('desktop: a balance tier without a gift — the discount moves the channel to the balance purchase and back, the preview, validation, save body, row',async()=>{
+  await check('desktop: a basket tier without a gift — a discount and free delivery in customer orders and the balance purchase, the preview, validation, save body, row',async()=>{
    const {page,errors,close}=await open();
    try{
     await offersTab(page);
@@ -503,15 +502,15 @@ async function newOffer(page,kindLabel){
     await form.locator('[name=title]').fill('خصم سلة مئتي ألف');
     await form.locator('[name=min_total]').fill('200000');
     assert.equal(await form.locator('[data-bk-field]').isVisible(),false,'no discount value until a kind of discount is chosen');
+    assert.match(await form.locator('#of-perks-label').innerText(),/خصم الطلب والتوصيل المجاني/);
     await form.locator('.offer-perk .offer-seg-opt',{hasText:'نسبة'}).click();
     assert.equal(await form.locator('[data-bk-field]').isVisible(),true);
-    // The discount is for the balance purchase alone for now: the channel moves there, the others wait, the help says why.
-    assert.equal(await form.locator('[name=channel][value=personal]').isChecked(),true);
-    assert.equal(await form.locator('[name=channel][value=both]').isDisabled(),true);
-    assert.equal(await form.locator('[name=channel][value=customer]').isDisabled(),true);
-    assert.match(await form.locator('[data-offer-channel-help]').innerText(),/في الشراء من الرصيد فقط الآن، فصارت قناته/);
-    assert.match(await form.locator('#of-total-help').innerText(),/بسعر الشراء من الرصيد/);
-    assert.match(await form.locator('[data-basket-count]').innerText(),/سعر المشرفة للمسوّقة/);
+    // Since stage C2 the discount and free delivery reach customer orders too: the channel stays as chosen, none waits.
+    assert.equal(await form.locator('[name=channel][value=both]').isChecked(),true);
+    assert.equal(await form.locator('[name=channel][value=customer]').isDisabled(),false);
+    assert.doesNotMatch(await form.locator('[data-offer-channel-help]').innerText(),/فصارت قناته/);
+    assert.match(await form.locator('#of-total-help').innerText(),/بسعر كل قناة/);
+    assert.match(await form.locator('[data-basket-count]').innerText(),/بسعره في اللوحة في طلبات الزبائن/);
     await form.locator('[name=bk_value]').type('١٠');
     assert.equal(await form.locator('[name=bk_value]').inputValue(),'10','Arabic digits turn Latin as typed');
     const preview=page.locator('#sheet [data-offer-preview]');
@@ -519,39 +518,36 @@ async function newOffer(page,kindLabel){
     const sum=await preview.locator('.offer-preview-sum').innerText();
     assert.match(sum,/الخصم عند الحد/);assert.match(sum,/20,000/);assert.match(sum,/10%/);
     assert.equal(await preview.locator('.offer-basket-gift, .offer-basket-gifts').count(),0,'no gift lines without a gift');
-    assert.match(await preview.locator('.obt.self').innerText(),/خصم/);
     assert.match(await form.locator('[data-offer-free-line]').innerText(),/يأخذ خصماً 10%/);
-    // Free delivery joins it.
+    // Free delivery joins it: the captain's delivery, never a shipping company's fee.
     await form.locator('.offer-perk-toggle').click();
     await page.waitForFunction(()=>/توصيل مجاني/.test(document.querySelector('#sheet [data-offer-impact]')?.innerText||''));
     assert.match(await form.locator('[data-offer-free-line]').innerText(),/توصيلاً مجانياً/);
+    assert.match(await form.locator('#of-fd-help').innerText(),/شركة الشحن/);
     await page.waitForTimeout(400);
-    await shot(page,'c21-desktop-1280-basket-balance-preview');
+    await shot(page,'c21-desktop-1280-basket-order-preview');
     // An amount over the threshold: the server's words under the value.
     await form.locator('.offer-perk .offer-seg-opt',{hasText:'مبلغ'}).click();
     await form.locator('[name=bk_value]').fill('250000');
     await page.locator('#sheet [type=submit]').click();
     assert.match(await page.locator('#sheet #of-bk_value-error').innerText(),/مبلغ خصم السلة أكبر من صفر وأقل من حد السلة/);
     assert.equal(await page.evaluate(()=>document.activeElement?.name),'bk_value');
-    // Taking every balance benefit away brings the channel chosen before back.
-    await form.locator('.offer-perk .offer-seg-opt',{hasText:'بلا خصم'}).click();
-    await form.locator('.offer-perk-toggle').click();
-    assert.equal(await form.locator('[name=channel][value=both]').isChecked(),true,'the channel chosen before comes back');
-    assert.equal(await form.locator('[name=channel][value=customer]').isDisabled(),false);
+    // A tier for customer orders alone.
     await form.locator('.offer-perk .offer-seg-opt',{hasText:'نسبة'}).click();
     await form.locator('[name=bk_value]').fill('10');
-    await form.locator('.offer-perk-toggle').click();
+    await form.locator('.offer-channel-section .offer-seg-opt',{hasText:'طلبات الزبائن'}).click();
+    assert.match(await form.locator('#of-total-help').innerText(),/بأسعار اللوحة/);
     await form.locator('.offer-toggle:has([name=active])').click();
     await page.locator('#sheet [type=submit]').click();
-    await page.locator('#toast.visible',{hasText:'تسري مزايا الدرجة على كل طلب يبلغ الحد في الشراء من الرصيد'}).waitFor();
+    await page.locator('#toast.visible',{hasText:'تسري مزايا الدرجة على كل طلب يبلغ الحد في طلبات الزبائن'}).waitFor();
     const body=await lastCall(page,'admin_save_offer');
-    assert.deepEqual(body.p.channels,['personal']);assert.equal(body.p.discount_type,'percent');assert.equal(body.p.discount_value,10);assert.equal(body.p.free_delivery,true);
+    assert.deepEqual(body.p.channels,['customer']);assert.equal(body.p.discount_type,'percent');assert.equal(body.p.discount_value,10);assert.equal(body.p.free_delivery,true);
     assert.deepEqual(body.p.gift_product_ids,[]);assert.equal(body.p.get_qty,null);assert.equal(body.p.total_limit,null);
     await page.waitForFunction(()=>!document.querySelector('#sheet').open);
     const row=await page.locator('#page .offer-table tbody tr',{hasText:'خصم سلة مئتي ألف'}).innerText();
-    assert.match(row,/−10%/);assert.match(row,/توصيل مجاني/);assert.match(row,/لكل طلب تبلغ سلته 200,000/);assert.match(row,/الشراء من الرصيد فقط/);
+    assert.match(row,/−10%/);assert.match(row,/توصيل مجاني/);assert.match(row,/لكل طلب تبلغ سلته 200,000/);assert.match(row,/طلبات الزبائن فقط/);
     await settle(page);
-    await shot(page,'c22-desktop-1280-basket-balance-row');
+    await shot(page,'c22-desktop-1280-basket-order-row');
     assert.deepEqual(errors,[]);
    }finally{await close();}
   });
