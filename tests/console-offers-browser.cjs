@@ -353,8 +353,9 @@ test('desktop keyboard: Enter opens an offer, Escape closes it and focus returns
   await link.focus();await page.keyboard.press('Enter');
   await page.locator('#offer-form').waitFor();
   assert.equal(await page.evaluate(()=>document.activeElement?.id),'sheet-title','the sheet starts on its title');
-  assert.match(await page.locator('#offer-form [data-offer-preview]').innerText(),/أثر العرض|الشعر|شامبو/);
+  // The preview is read from the server after the sheet opens: «جارٍ حساب الأثر…» first, then the products in scope.
   await page.locator('#offer-form .opr').first().waitFor();
+  assert.match(await page.locator('#offer-form [data-offer-preview]').innerText(),/شامبو/);
   await settle(page);
   await shot(page,'14-desktop-1280-editor-existing');
   await page.keyboard.press('Escape');
