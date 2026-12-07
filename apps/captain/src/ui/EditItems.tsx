@@ -197,7 +197,7 @@ export function EditItemsForm({
           {freeItems.length > 0 && (
             <View style={{ gap: 8 }} testID="edit-free-lines">
               {freeItems.map((i) => (
-                <FreeLine key={i.id} name={i.products?.name || "منتج"} qty={Number(i.qty)} note={freeItemNote(order, i)} testID={"edit-free-" + i.id}
+                <FreeLine key={i.id} name={i.products?.name || "منتج"} qty={Number(i.qty)} note={freeItemNote(order, i)} zero={money(0, currency)} testID={"edit-free-" + i.id}
                   removed={dropGifts} icon={(ink) => <Icon name="gift" size={17} color={ink} />} />
               ))}
               {dropGifts ? (

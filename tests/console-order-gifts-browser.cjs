@@ -73,7 +73,9 @@ window.supabase={createClient:()=>({
   let form=sheet.locator('#editor');
   const free=form.locator('.oe-line.oe-free');
   assert.equal(await free.count(),1,'the free piece has its own row');
-  assert.match(await free.textContent(),/ورد × 2.*مجاناً.*بعرض «1\+1 الورد» · تتبع كمية القطع المدفوعة عند الحفظ/);
+  // Every free piece: the gold «هدية» tag and its value 0 (owner, 7 December 2026), then which offer brought it.
+  assert.match(await free.textContent(),/ورد × 2.*هدية.*0 ل\.س.*بعرض «1\+1 الورد» · تتبع كمية القطع المدفوعة عند الحفظ/);
+  assert.equal((await free.locator('[data-free-tag]').textContent()).trim(),'هدية');
   assert.equal(await free.locator('input[name=oe_qty][type=hidden]').count(),1,'its quantity is not typed: it follows the paid pieces');
   await free.getByRole('button',{name:'إزالة الهدية'}).waitFor();
   await form.locator('button[type=submit]').click();
@@ -89,6 +91,7 @@ window.supabase={createClient:()=>({
   await gift.getByRole('button',{name:'إزالة الهدية'}).click();
   assert.equal(await gift.count(),1,'the row stays after «إزالة الهدية»');
   assert.equal(await gift.getAttribute('data-removed'),'1','the row stays, marked to leave');
+  assert.equal((await gift.locator('[data-free-tag]').textContent()).trim(),'تُزال');
   assert.match(await gift.textContent(),/تُزال.*تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون/);
   assert.equal(await gift.locator('[aria-live=polite]').count(),1,'the change is announced');
   assert.equal(await page.evaluate(()=>document.activeElement?.textContent.trim()),'إعادة الهدية','the focus stays on the same button');

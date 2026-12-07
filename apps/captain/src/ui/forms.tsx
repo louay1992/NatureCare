@@ -6,7 +6,7 @@ import { HoldStrip } from "./StockHold";
 import { DuplicateMark, duplicateNumbers, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
 import { OfferLine } from "./OfferLine";
 import { PackLine } from "./PackLine";
-import { isFreeItem, lineAmount } from "../domain/offers";
+import { isFreeItem } from "../domain/offers";
 import {
   date,
   money,
@@ -217,7 +217,7 @@ export function PriceForm({
           // A free piece (phase 5) stays at zero: its price is not the captain's to change.
           <View key={i.id} style={{ gap: 4 }} testID={"price-free-" + i.id}>
             <Text style={{ flex: 1 }}>{i.products.name} × {i.qty}</Text>
-            <Text style={s.muted}>مجاناً بعرض المنتج، لا يُعدَّل سعرها.</Text>
+            <Text style={s.muted}>هدية بقيمة {money(0, currency)} بعرض المنتج، لا يُعدَّل سعرها.</Text>
           </View>
         ) : (
           <View key={i.id} style={{ gap: 8 }}>
@@ -413,7 +413,7 @@ export function OrderDetails({
             <View style={[s.row, { paddingVertical: 8 }]}>
               <Text style={{ fontWeight: "700", color: colors.primary }}>×{i.qty}</Text>
               <Text style={{ flex: 1 }}>{i.products.name}</Text>
-              <Text style={{ fontVariant: ["tabular-nums"], color: isFreeItem(i) ? colors.primary : undefined }}>{lineAmount(i, money(i.unit_price, currency))}</Text>
+              <Text style={{ fontVariant: ["tabular-nums"], color: isFreeItem(i) ? colors.primary : undefined }}>{money(i.unit_price, currency)}</Text>
             </View>
             <PackLine item={i} />
             <OfferLine item={i} currency={currency} order={o} />

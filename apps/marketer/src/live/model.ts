@@ -150,6 +150,8 @@ export type Submission = {
   p_items: Item[];
   /** Delivery and payment choice; present only when the server offers it (sent through the v2 functions). */
   p_options?: OptionsPacket;
+  /** The basket gift she picked in the review (20261207130000): sent inside p_items as {"basket_gift": product}. */
+  basket_gift?: string;
 };
 export const statuses: Record<string, string> = {
   new: "بانتظار الإسناد",

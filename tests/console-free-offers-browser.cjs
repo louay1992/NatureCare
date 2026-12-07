@@ -2,7 +2,8 @@
 // against a synthetic Supabase fixture whose admin_offers, admin_save_offer, admin_offer_action and admin_offer_preview
 // follow migrations 20261207020000 and 20261207050000 (offer_parse's free checks and messages, the kind that never
 // changes, the set preview) and 20261207060000 section 8 (basket tiers: min_total, the gift, the tier ladder preview,
-// the order's counted and gift lines), with an offer of a later kind that the editor opens to read only.
+// the order's counted and gift lines), 20261207130000 (up to 12 gifts per tier, in order, the marketer picks one; the
+// preview counts the dearest), with an offer of a later kind that the editor opens to read only.
 // Pass a directory to keep screenshots of each state.
 const fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http');
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
@@ -37,13 +38,14 @@ window.offers=window.__offers==='empty'?[]:[
  M(7,'اشترِ 2 وخذ 1 من ماء الورد',{kind:'bundle',product_ids:[uuid(1)],discount_type:null,discount_value:null,buy_qty:2,get_qty:1,max_per_order:4,ends_at:iso(now()+9*DAY),position:1,usage:{orders:2,units:3,discount_total:15000},used:true}),
  M(8,'هدية كريم اليدين مع منتجات الشعر',{kind:'gift',scope:'category',category_id:HAIR,discount_type:null,discount_value:null,buy_qty:2,get_qty:1,gift_product_id:uuid(4),starts_at:iso(now()+2*DAY),position:2}),
  M(9,'هدية سلة مئة ألف',{kind:'basket',scope:'all',discount_type:null,discount_value:null,min_total:100000,get_qty:1,gift_product_id:uuid(4),total_limit:40,position:3,usage:{orders:4,units:4,discount_total:60000},used:true}),
- M(10,'هدية سلة نصف مليون',{kind:'basket',scope:'all',discount_type:null,discount_value:null,min_total:500000,get_qty:2,gift_product_id:uuid(2),starts_at:iso(now()+DAY),position:4}),
+ M(10,'هدية سلة نصف مليون',{kind:'basket',scope:'all',discount_type:null,discount_value:null,min_total:500000,get_qty:2,gift_product_id:uuid(2),gift_ids:[uuid(2),uuid(5)],starts_at:iso(now()+DAY),position:4}),
  M(11,'عرض من نوع لاحق',{kind:'future_kind',scope:'all',discount_type:null,discount_value:null,active:false}),
  M(5,'مسودة للحذف',{product_ids:[uuid(4)],active:false,discount_value:15})];
 const statusOf=o=>o.ends_at&&Date.parse(o.ends_at)<=now()?'ended':!o.active?'draft':Date.parse(o.starts_at)>now()?'scheduled':'active';
 const covers=(o,x)=>x.active&&!x.archived_at&&(o.scope==='all'||(o.scope==='products'&&o.product_ids.includes(x.id))||(o.scope==='category'&&x.category_id===o.category_id)||(o.scope==='collection'&&(x.collections||[]).includes(o.collection_id)));
 const priceOf=(o,price)=>o.discount_type==='percent'?Math.round(price*(1-o.discount_value/100)*100)/100:price-o.discount_value;
-const json=o=>{const g=products.find(x=>x.id===o.gift_product_id);return {...o,status:statusOf(o),products:products.filter(x=>o.product_ids.includes(x.id)).map(x=>({id:x.id,name:x.name,price:x.price})),gift:g?{id:g.id,name:g.name,price:g.price}:null};};
+const giftIds=o=>o.gift_ids||(o.gift_product_id?[o.gift_product_id]:[]);
+const json=o=>{const g=products.find(x=>x.id===o.gift_product_id);return {...o,gifts:o.kind==='basket'?giftIds(o).map(id=>products.find(x=>x.id===id)).map(x=>({id:x.id,name:x.name,price:x.price})):[],status:statusOf(o),products:products.filter(x=>o.product_ids.includes(x.id)).map(x=>({id:x.id,name:x.name,price:x.price})),gift:g?{id:g.id,name:g.name,price:g.price}:null};};
 // offer_parse's own checks and messages, in its order.
 function parse(v,id){
  const kind=v.kind||'discount',free=kind==='bundle'||kind==='gift';
@@ -52,8 +54,11 @@ function parse(v,id){
   const t=v.min_total==null?null:Number(v.min_total);
   if(t==null||!(t>0)||t>1e9||Math.round(t*100)!==t*100)throw 'حد قيمة السلة مبلغ موجب بأسعار اللوحة';
   if(v.get_qty==null||!Number.isInteger(Number(v.get_qty))||v.get_qty<1||v.get_qty>100)throw 'عدد قطع الهدية من 1 إلى 100';
-  if(!products.some(q=>q.id===v.gift_product_id&&q.active&&!q.archived_at))throw 'اختر منتج الهدية من المنتجات المتاحة';
-  return {...f,kind:'basket',discount_type:null,discount_value:null,buy_qty:null,max_per_order:null,get_qty:Number(v.get_qty),gift_product_id:v.gift_product_id,min_total:t};
+  // basket_gift_ids: gift_product_ids (each once, in order, one to 12) or the older gift_product_id.
+  const ids=Array.isArray(v.gift_product_ids)?[...new Set(v.gift_product_ids)]:v.gift_product_id?[v.gift_product_id]:[];
+  if(ids.length>12)throw 'اختر من هدية إلى 12 هدية لكل حد';
+  if(!ids.length||!ids.every(i=>products.some(q=>q.id===i&&q.active&&!q.archived_at)))throw 'اختر منتج الهدية من المنتجات المتاحة';
+  return {...f,kind:'basket',discount_type:null,discount_value:null,buy_qty:null,max_per_order:null,get_qty:Number(v.get_qty),gift_product_id:ids[0],gift_ids:ids,min_total:t};
  }
  const f={id:id||uuid(700+window.offers.length+Math.floor(Math.random()*90)),title:String(v.title||'').trim(),description:String(v.description||'').trim(),kind,scope:v.scope||'products',
   product_ids:v.scope==='products'?[...new Set(v.product_ids||[])]:[],category_id:v.scope==='category'?v.category_id:null,collection_id:v.scope==='collection'?v.collection_id:null,
@@ -136,11 +141,16 @@ window.supabase={createClient:()=>({
   if(name==='admin_offer_preview')return hold('Preview').then(()=>{
    try{const f=parse(args.p,args.p.id||null);
     const others=x=>window.offers.filter(o=>o.id!==f.id&&['active','scheduled'].includes(statusOf(o))&&covers(o,x)).map(o=>({id:o.id,title:o.title,kind:o.kind,status:statusOf(o),price:o.kind==='discount'?priceOf(o,x.price):null}));
-    if(f.kind==='basket'){const g=products.find(q=>q.id===f.gift_product_id);
-     return {data:{status:statusOf(f),products:[],basket:{min_total:f.min_total,get_qty:f.get_qty,gift:{id:g.id,name:g.name,price:g.price,cost:g.cost},
-      gift_value:f.get_qty*g.price,gift_cost:g.cost==null?null:f.get_qty*g.cost,value_rate:Math.round(f.get_qty*g.price*10000/f.min_total)/100,cost_rate:g.cost==null?null:Math.round(f.get_qty*g.cost*10000/f.min_total)/100,
+    if(f.kind==='basket'){
+     // Every gift with its value and cost for get_qty pieces; the dearest leads (the worst case for the company).
+     const list=f.gift_ids.map(id=>products.find(q=>q.id===id));
+     const g=[...list].sort((a,b)=>b.price-a.price||(b.cost||0)-(a.cost||0))[0];
+     const gifts=list.map(x=>({id:x.id,name:x.name,value:f.get_qty*x.price,cost:x.cost==null?null:f.get_qty*x.cost}));
+     const value=Math.max(...gifts.map(x=>x.value)),costs=gifts.map(x=>x.cost).filter(x=>x!=null),cost=costs.length?Math.max(...costs):null;
+     return {data:{status:statusOf(f),products:[],basket:{min_total:f.min_total,get_qty:f.get_qty,gift:{id:g.id,name:g.name,price:g.price,cost:g.cost},gifts,
+      gift_value:value,gift_cost:cost,value_rate:Math.round(value*10000/f.min_total)/100,cost_rate:cost==null?null:Math.round(cost*10000/f.min_total)/100,
       tiers:window.offers.filter(o=>o.kind==='basket'&&o.id!==f.id&&['active','scheduled'].includes(statusOf(o))).sort((a,b)=>a.min_total-b.min_total)
-       .map(o=>({id:o.id,title:o.title,status:statusOf(o),min_total:o.min_total,get_qty:o.get_qty,gift_name:products.find(q=>q.id===o.gift_product_id).name}))}},error:null};}
+       .map(o=>({id:o.id,title:o.title,status:statusOf(o),min_total:o.min_total,get_qty:o.get_qty,gift_name:products.find(q=>q.id===o.gift_product_id).name,gift_count:giftIds(o).length}))}},error:null};}
     const scope=products.filter(x=>covers(f,x)).sort((a,b)=>a.name.localeCompare(b.name));
     if(f.kind==='bundle'||f.kind==='gift')return {data:{status:statusOf(f),products:scope.map(x=>{const g=products.find(q=>q.id===(f.gift_product_id||x.id));
      const set_price=f.buy_qty*x.price,set_cost=f.buy_qty*(x.cost||0)+f.get_qty*(g.cost||0);
@@ -381,7 +391,7 @@ async function newOffer(page,kindLabel){
    }finally{await close();}
   });
 
-  await check('desktop: a new basket tier — the threshold, the gift count and product, the ladder with this tier in place, equal thresholds, validation, save body, toast',async()=>{
+  await check('desktop: a new basket tier — the threshold, the gift count, its gifts, the ladder with this tier in place, equal thresholds, validation, save body, toast',async()=>{
    const {page,errors,close}=await open();
    try{
     await offersTab(page);
@@ -392,29 +402,48 @@ async function newOffer(page,kindLabel){
     assert.equal(await form.locator('.offer-gift').isVisible(),true);
     assert.equal(await form.locator('[name=max_per_order]').evaluate(i=>!!i.closest('[hidden]')),true,'no per-order limit for a tier');
     assert.match(await form.locator('[data-free-title]').innerText(),/هدية السلة/);
-    assert.match(await form.locator('#of-gift-label').innerText(),/منتج الهدية/);
+    assert.match(await form.locator('#of-gift-label').innerText(),/هدايا السلة/);
+    assert.equal(await form.locator('#of-gift-list').getAttribute('role'),'group','a tier ticks several gifts');
+    assert.equal(await form.locator('#of-gift-list [name=gift_product_id]').first().getAttribute('type'),'checkbox');
     assert.match(await form.locator('.offer-basket-scope').innerText(),/السلة كلها/);
     assert.match(await page.locator('#sheet [data-offer-preview]').innerText(),/اكتب حد قيمة السلة/);
     await form.locator('[name=title]').fill('هدية سلة ثلاثمئة ألف');
     await form.locator('[name=min_total]').type('٣٠٠٠٠٠');
     assert.equal(await form.locator('[name=min_total]').inputValue(),'300000');
     await form.locator('[name=get_qty]').fill('1');
-    assert.match(await page.locator('#sheet [data-offer-preview]').innerText(),/اختر منتج الهدية/);
+    assert.match(await page.locator('#sheet [data-offer-preview]').innerText(),/اختر هدية واحدة على الأقل/);
     // Saving without a gift: the error by the gift's search, in the server's words.
     await page.locator('#sheet [type=submit]').click();
     assert.match(await page.locator('#sheet #of-gift_product_id-error').innerText(),/اختر منتج الهدية من المنتجات المتاحة/);
     await form.locator('#of-gift-list .offer-gift-pick',{hasText:'زيت الأرغان'}).click();
     assert.match(await form.locator('[data-offer-free-line]').innerText(),/300,000/);
+    assert.match(await form.locator('[data-offer-free-line]').innerText(),/من «زيت الأرغان»/);
     await page.locator('#sheet .offer-basket-steps .obt').first().waitFor();await previewIdle(page);
     const preview=page.locator('#sheet [data-offer-preview]');
+    assert.equal(await preview.locator('.offer-basket-gifts').count(),0,'one gift reads as one');
+    // The other tier offers two gifts: the ladder says so.
+    assert.match(await preview.locator('.obt',{hasText:'500,000'}).innerText(),/من هدية تُختار من هديتين/);
     const sum=await preview.locator('.offer-preview-sum').innerText();
     assert.match(sum,/300,000/);assert.match(sum,/25,000/);assert.match(sum,/8\.33%/);assert.match(sum,/21,000/);assert.match(sum,/7%/);
     const steps=await preview.locator('.obt .obt-total').allInnerTexts();
     assert.deepEqual(steps.map(t=>t.replace(/[^\d,]/g,'')),['100,000','300,000','500,000'],'the ladder in order, this tier in its place');
     assert.match(await preview.locator('.obt.self').innerText(),/هذه الدرجة/);
     assert.match(await page.locator('#sheet [data-offer-impact]').innerText(),/هدية 25,000/);
+    // A second gift: the marketer picks one of the two; the preview lists both and counts the dearest.
+    await form.locator('#of-gift-list .offer-gift-pick',{hasText:'ماء الورد'}).click();
+    assert.match(await form.locator('[data-offer-free-line]').innerText(),/من هدية تختارها المسوّقة من هديتين/);
+    assert.deepEqual(await form.locator('[data-gift-chosen] .offer-chip').allInnerTexts().then(t=>t.map(x=>x.trim())),['زيت الأرغان','ماء الورد الدمشقي']);
+    await preview.locator('.offer-basket-gifts').waitFor();await previewIdle(page);
+    assert.match(await preview.locator('.offer-preview-sum').innerText(),/أعلى قيمة هدية/);
+    assert.deepEqual(await preview.locator('.offer-basket-gift-list li b').allInnerTexts(),['زيت الأرغان','ماء الورد الدمشقي']);
+    assert.match(await preview.locator('.offer-basket-gifts').innerText(),/هديتان تختار المسوّقة واحدة/);
+    assert.match(await preview.locator('.offer-basket-gifts').innerText(),/أغلى هدية، «زيت الأرغان»/);
     await page.waitForTimeout(400);
     await shot(page,'c15-desktop-1280-basket-preview');
+    // A chip's own button takes its gift away again.
+    await form.locator('[data-gift-chosen] .offer-chip',{hasText:'ماء الورد'}).locator('.offer-chip-x').click();
+    assert.equal(await form.locator('#of-gift-list .offer-gift-pick',{hasText:'ماء الورد'}).locator('input').isChecked(),false);
+    await form.locator('#of-gift-list .offer-gift-pick',{hasText:'ماء الورد'}).click();
     // An equal threshold is pointed out.
     await form.locator('[name=min_total]').fill('100000');
     await page.waitForFunction(()=>/حدّها مساوٍ/.test(document.querySelector('#sheet [data-offer-preview]')?.innerText||''));
@@ -426,10 +455,11 @@ async function newOffer(page,kindLabel){
     await form.locator('[name=min_total]').fill('300000');
     await form.locator('.offer-toggle').click();
     await page.locator('#sheet [type=submit]').click();
-    await page.locator('#toast.visible',{hasText:'تُضاف الهدية لكل طلب يبلغ الحد'}).waitFor();
+    await page.locator('#toast.visible',{hasText:'تُقترح الهدية على كل طلب يبلغ الحد'}).waitFor();
     const body=await lastCall(page,'admin_save_offer');
     assert.equal(body.p.kind,'basket');assert.equal(body.p.scope,'all');assert.equal(body.p.min_total,300000);assert.equal(body.p.get_qty,1);
-    assert.equal(body.p.gift_product_id,'00000000-0000-4000-8000-000000000002');assert.equal(body.p.max_per_order,null);assert.deepEqual(body.p.product_ids,[]);
+    assert.equal(body.p.gift_product_id,'00000000-0000-4000-8000-000000000002');
+    assert.deepEqual(body.p.gift_product_ids,['00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001'],'every gift, in the order ticked within the list');assert.equal(body.p.max_per_order,null);assert.deepEqual(body.p.product_ids,[]);
     assert.ok(!('discount_value' in body.p)&&!('buy_qty' in body.p));
     await page.waitForFunction(()=>!document.querySelector('#sheet').open);
     assert.match(await page.locator('#page .offer-table tbody tr',{hasText:'هدية سلة ثلاثمئة ألف'}).innerText(),/هدية السلة/);
@@ -456,7 +486,7 @@ async function newOffer(page,kindLabel){
    }finally{await close();}
   });
 
-  await check('order details: the counted line carries a light «محسوب في هدية السلة», the gift line «هدية السلة»',async()=>{
+  await check('order details: the counted line carries a light «محسوب في هدية السلة», the gift line «هدية» with its tier',async()=>{
    const o=await open({hash:'orders'});
    try{
     await o.page.locator('[data-action="order"][data-value="o1"]').first().click();
@@ -466,6 +496,8 @@ async function newOffer(page,kindLabel){
     assert.equal(await counted.evaluate(r=>r.classList.contains('offer-line')),false,'a counted line keeps its plain row');
     const gift=o.page.locator('#sheet .order-lines tr',{hasText:'كريم اليدين'});
     assert.match(await gift.locator('.offer-tag').innerText(),/هدية سلة مئة ألف/);assert.match(await gift.locator('.offer-tag').innerText(),/هدية السلة/);
+    // Every free piece starts with the same «هدية» word as the apps' tag (owner, 7 December 2026).
+    assert.equal((await gift.locator('.offer-tag [data-free-tag]').innerText()).trim(),'هدية');
     await gift.scrollIntoViewIfNeeded();await settle(o.page);
     await shot(o.page,'c18-desktop-1280-order-basket-lines');
     assert.deepEqual(o.errors,[]);

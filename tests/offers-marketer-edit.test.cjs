@@ -48,7 +48,7 @@ test('the marketer edit keeps a basket gift while its counted lines stay at the 
  const c=await shop('mek');
  try{
   await c.saveOffer({title:'هدية 300',kind:'basket',min_total:300,gift_product_id:OIL,get_qty:1});
-  const o=await c.place('Mira',id(511),[{product_id:ROSE,qty:3,profit:0}]);
+  const o=await c.place('Mira',id(511),[{product_id:ROSE,qty:3,profit:0},{basket_gift:OIL}]);
   assert.deepEqual(await c.lines(o),[['Oil',1,'free'],['Rose',3,'basket']]);
   await c.edit(id(512),o,[{product_id:ROSE,qty:3}],{...customer,name:'Adel Haddad'});
   assert.deepEqual(await c.lines(o),[['Oil',1,'free'],['Rose',3,'basket']],'the gift stays when she changes the customer');

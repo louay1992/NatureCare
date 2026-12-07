@@ -11,12 +11,16 @@ import { balanceShort } from "./balance";
 import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, isShipping, optionsPacket, type CheckoutChoice, type CheckoutOptions } from "./storefront/checkoutOptions";
 import { productIndex } from "./storefront/options";
 import { discountLines, endedFree } from "./storefront/freeOffers";
+import { basketOfferCopy, readBasket } from "../../../../packages/naturecare-ui/src/basket.ts";
 
 /** A cart line as the balance functions take it: no profit; a line sold without its offer says so. */
 const personalItem = (item: Item) => ({ product_id: item.product_id, qty: item.qty, ...(item.offer === false ? { offer: false as const } : {}) });
 
 export const blankCustomer = (): Customer => ({ name: "", phone: "", address: "", note: "" });
-type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string; choice?: CheckoutChoice };
+type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string; choice?: CheckoutChoice; basketGift?: string | null };
+
+/** The basket gift a quote holds (the one she picked, when a reached tier still offers it). */
+const quotedGift = (basket: unknown) => readBasket(basket)?.chosen ?? undefined;
 
 // The marketer's order in progress. The draft (cart, customer, place) is stored encrypted per account. Once an order
 // is sent, the exact packet — including its request id — is stored first, so a lost answer is verified by sending
@@ -41,6 +45,10 @@ export function useSales(owner: string) {
   const [balanceTeam, setBalanceTeam] = useState("");
   // Door delivery and the payment method (20261202150000), kept with the draft.
   const [choice, setChoiceState] = useState<CheckoutChoice>(blankChoice);
+  // The basket gift she picked in the review (20261207130000): only a suggestion until she picks it, sent with the items.
+  // Kept with the draft; a quote that no longer offers it drops it and says so (giftNotice).
+  const [basketGift, setBasketGift] = useState<string | null>(null);
+  const [giftNotice, setGiftNotice] = useState("");
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState("");
   const mounted = useRef(true);
@@ -63,6 +71,7 @@ export function useSales(owner: string) {
           setBalanceQuote(d.balanceQuote ?? null);
           setBalanceTeam(d.balanceTeam ?? "");
           if (d.choice) setChoiceState({ ...blankChoice(), ...d.choice, door: { ...blankChoice().door, ...d.choice.door } });
+          setBasketGift(d.basketGift ?? null);
         }
         if (p) setPending(p);
         setReady(true);
@@ -80,19 +89,19 @@ export function useSales(owner: string) {
   }, [draftKey]);
   useEffect(() => {
     if (!ready || pending) return;
-    void saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice }).then(() => {
+    void saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift }).then(() => {
       if (mounted.current) setStorageError("");
     }).catch(() => {
       if (mounted.current) setStorageError("تعذر حفظ مسودة الطلب على الجهاز.");
     });
-  }, [ready, pending, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, saveDraft]);
+  }, [ready, pending, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift, saveDraft]);
 
   async function flushDraft() {
     if (!ready || pending) {
       await saves.current;
       return;
     }
-    await saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice });
+    await saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift });
   }
 
   const forget = useCallback(() => {
@@ -151,7 +160,22 @@ export function useSales(owner: string) {
     if (!q) { setBalanceQuote(null); setEstimate(null); }
   };
 
-  async function review(catalog?: Catalog, options?: CheckoutOptions | null) {
+  /** A quote that dropped the gift she picked (no reached tier offers it any more): forget it and tell her. */
+  function checkGift(basket: unknown, gift: string | null) {
+    if (!gift) { setGiftNotice(""); return; }
+    if (quotedGift(basket) === gift) { setGiftNotice(""); return; }
+    setBasketGift(null);
+    setGiftNotice(basketOfferCopy("her").dropped);
+  }
+
+  /** Picks the basket gift (or removes it, null) and prices the order again with it. */
+  async function pickBasketGift(gift: string | null, catalog?: Catalog, options?: CheckoutOptions | null) {
+    setBasketGift(gift);
+    setGiftNotice("");
+    return review(catalog, options, gift);
+  }
+
+  async function review(catalog?: Catalog, options?: CheckoutOptions | null, gift: string | null = basketGift) {
     const shipping = !fromBalance && isShipping(options);
     checkoutCustomer(orderCustomer(customer, shipping), shipping);
     if (!area || !province || !cart.length) throw Error("اختاري المحافظة والمنطقة وأضيفي منتجاً.");
@@ -159,9 +183,10 @@ export function useSales(owner: string) {
       const context = await personalOrders.context();
       if (!context.enabled) throw Error("الشراء من الرصيد غير متاح حالياً.");
       if (!context.team_id) throw Error("لا يوجد فريق مرتبط بحسابك لإتمام الطلب من الرصيد.");
-      const q = await personalOrders.quote(context.team_id, area, cart.map(personalItem));
+      const q = await personalOrders.quote(context.team_id, area, cart.map(personalItem), gift);
       setBalanceTeam(context.team_id);
       setBalanceQuote(q);
+      checkGift(q.basket, gift);
       if (q.remaining < 0) throw Error(balanceShort);
       return q;
     }
@@ -172,7 +197,7 @@ export function useSales(owner: string) {
     const chosen = hasChoices(options) || shipping ? allowedChoice(choice, options) : null;
     if (chosen && (chosen.mode !== choice.mode || chosen.payment !== choice.payment)) setChoiceState(chosen);
     try {
-      const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined);
+      const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined, gift);
       // Before: the previous quote, else what the saved catalogue promised (an offer stopped since it was loaded). A free
       // offer below its condition or removed by her did not end; one the catalogue promised and the quote dropped did.
       const promised: { product_id?: string; name: string; offer?: unknown }[] | null = lastLines.current ?? (catalog ? predictedLines(catalog, cart) : null);
@@ -180,6 +205,7 @@ export function useSales(owner: string) {
       setOfferNotice(endedMessage([...endedOffers(before, q.items ?? []), ...(catalog ? endedFree(cart, catalog, q.items ?? []) : [])]));
       lastLines.current = q.items ?? null;
       setQuote(q);
+      checkGift(q.basket, gift);
       return q;
     } catch (problem) {
       // No connection: price it from the catalogue saved on the phone, to be confirmed by the server when it is back.
@@ -240,6 +266,8 @@ export function useSales(owner: string) {
           p_area: area,
           p_customer: checkoutCustomer(customer),
           p_items: cart.map(personalItem),
+          // Only the gift the reviewed quote holds, so the order matches the price she saw.
+          ...(quotedGift(balanceQuote.basket) ? { basket_gift: quotedGift(balanceQuote.basket) } : {}),
         };
       } else {
         if (!quote) throw Error("راجعي تفاصيل الطلب أولاً.");
@@ -252,6 +280,7 @@ export function useSales(owner: string) {
           p_items: cart,
           // A v2 quote names its payment method: the same choice goes with the order.
           ...(quote.payment_method ? { p_options: optionsPacket(choice) } : {}),
+          ...(quotedGift(quote.basket) ? { basket_gift: quotedGift(quote.basket) } : {}),
         };
       }
       await vault.set(sendKey, packet);
@@ -283,6 +312,8 @@ export function useSales(owner: string) {
     await vault.remove(sendKey);
     setPending(null);
     setFromBalanceState(false);
+    setBasketGift(null);
+    setGiftNotice("");
     changeCart([]);
     setCustomer(blankCustomer());
     clearPlace();
@@ -291,7 +322,7 @@ export function useSales(owner: string) {
   }
 
   return { offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
-    choice, setChoice, orderCustomer };
+    choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift };
 }
 export type Sales = ReturnType<typeof useSales>;
 

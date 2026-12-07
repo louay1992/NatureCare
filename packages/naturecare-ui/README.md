@@ -35,7 +35,7 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
 - Free-piece offers (phase 5, server `20261207050000`, `docs/offers-free-pieces.ar.md`): «1+1», «2+1» and «هدية».
   - `FreeOfferTag`: the solid gold «1+1» / «2+1» / «هدية» tag on a card and a page; `FreeOfferPanel`: the page's box
     (terms, how long, free pieces left, per-order limit, and the app's own notes such as «القطع المجانية بلا ربح ولا نقاط»).
-  - `FreeLineTag`: a line's role (paid «1+1 · العنوان», trigger «يجلب هدية · العنوان», free «مجاناً»); `FreeBadge`.
+  - `FreeLineTag`: a line's role (paid «1+1 · العنوان», trigger «يجلب هدية · العنوان», free «هدية»); `FreeBadge`: «هدية», the gold tag of every free piece (1+1, 2+1, a gift offer or a basket gift), which `FreeLine` shows above the line's value 0 (`zero`).
   - `FreeLine`: the free pieces as their own line with «أُضيفت قطعة مجانية بعرض 1+1». Arriving, it rises and fades in
     (280ms), its gift disc pops (ease.pop, 320ms) and a gold wash lights it once; more pieces pop the disc again. Only
     when it appears after her own change or a new quote (`arriveOnMount`); reduced motion shows it in place.
@@ -52,13 +52,23 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
     breathes; reduced motion shows the box open. Closing keeps the gift; only «تجاهل العرض» leaves it out.
 - Basket-value gifts (phase 6, server `20261207060000`, `docs/offers-basket.ar.md`): a gift once the counted products
   reach a tier at the console prices; offer products are not counted.
-  - `BasketBar`: the bar toward the next tier from the server's `basket` («بقي 46,000 ل.س لتحصلي على هدية: تونر ماء
-    الورد», his voice «… ليحصل الزبون على هدية: …»), the counted value at the console prices and the rule. It grows
-    from empty with a new quote (GoalBar, 360ms). A tier reached runs the fill to the end and names the gift with its
-    picture; as it lands (200ms) the disc swells 1 → 1.16 → 1, a gold ring breathes out, six sparks fly and a gold
+  - `BasketBar`: the bar toward the next tier from the server's `basket` («بقي 46,000 ل.س للحصول على هدية مجانية
+    مميزة», then «بقي 50,500 ل.س لهدية مجانية أكبر»; owner, 7 December 2026), the counted value at the console prices and
+    the rule. It grows from empty with a new quote (GoalBar, 360ms). A tier reached runs the fill to the end and says
+    «قيمة السلة مؤهلة للحصول على هدية مجانية مميزة» (a tier with several gifts shows the gift icon); as it lands (200ms) the disc swells 1 → 1.16 → 1, a gold ring breathes out, six sparks fly and a gold
     wash lights the card once, with a «success» haptic; with a higher tier ahead the words toward it fade in (220ms)
     and the fill sets out from its new share (after 680ms). Reduced motion draws the value, the haptic remains.
   - `BasketTiers`: before any quote (the cart), the live tiers, lowest first, each gift with its picture and threshold.
+  - The gift is her choice (server `20261207130000`): reaching a tier adds nothing by itself.
+    - `BasketGiftOffer`: «قيمة السلة مؤهلة للحصول على هدية مجانية مميزة» with the eligible gifts in a `GiftStack` and
+      «أضيفي هدية» («أضف هدية» for the captain), which opens the app's sheet (or inline list) around
+      `BasketGiftList`; once picked it names the gift with «تغيير الهدية» and «إزالة الهدية». The card rises 8px and
+      fades in (280ms, ease.out) and its pictures pop in 45ms apart (320ms, ease.pop); a pick swaps its words with a
+      short fade (180ms); the gift line itself is the quote's `FreeLine` («هدية», 0). Reduced motion draws it in place.
+    - `BasketGiftList`: a radio group of the eligible gifts (picture, name, pieces, the tier when several), each with
+      «هدية» and 0; the picked row reads «مضافة».
+    - `withBasketGift(items, gift)` sends the pick as an item `{"basket_gift": id}`; `basketChosen`, `basketChoices`,
+      `basketOfferCopy` and `basketOfferLine` give the pick, the gifts a counted value reaches and the words.
   - Pure rules in `basket.ts` (live tiers, the server's `basket`, the captain's prediction `basketProgressFor`, the
     words in her voice or his, the gift's picture, the edit note), tested in `apps/marketer/tests/basket.test.ts`
     and `apps/captain/tests/basket.test.ts`. Amounts come from the server; the apps never price the gift themselves,

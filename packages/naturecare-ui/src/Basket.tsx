@@ -29,8 +29,9 @@ import { T, rtlRow } from "./internal";
 import { withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
 import {
-  basketCountedText, basketGift, basketHeadline, basketNote, basketReachedText, basketShare, basketSpoken, basketTierText, type BasketProgress, type BasketTier, type BasketVoice,
+  basketCountedText, basketGiftsText, basketHeadline, basketNote, basketReachedText, basketShare, basketSpoken, basketTierText, type BasketProgress, type BasketTier, type BasketVoice,
 } from "./basket";
+import { GiftStack } from "./BasketGift";
 
 export const basketTiming = { land: 200, hold: goalBarTiming.bar + 320, swell: 140, settle: 220, ring: 560, spark: 520, sparkGap: 40, washIn: 180, washOut: 720, words: 220 } as const;
 const SPARKS = 6;
@@ -188,9 +189,9 @@ export function BasketTiers({ tiers, money, title = "هدية السلة", note,
       </View>
       {tiers.slice(0, 3).map((tier) => (
         <View key={tier.id} style={{ ...rtlRow, gap: 10 }} accessible accessibilityRole="text" accessibilityLabel={basketTierText(tier, money)} testID={`basket-tier-${tier.id}`}>
-          <GiftDisc size={disc} image={tier.gift_image} icon={icon} color={theme.goldInk} background={theme.goldSoft} />
+          <GiftStack images={tier.gifts.length ? tier.gifts.map((g) => g.image) : [tier.gift_image]} size={disc} icon={icon} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <T size={13.5} bold numberOfLines={2}>{basketGift(tier)}</T>
+            <T size={13.5} bold numberOfLines={2}>{basketGiftsText(tier)}</T>
             <T size={12} color={theme.inkSoft}>{`عند بلوغ المنتجات ${money(tier.min_total)} بأسعار اللوحة`}</T>
           </View>
         </View>

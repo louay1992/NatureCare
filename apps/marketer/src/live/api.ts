@@ -9,6 +9,7 @@ import { optionalOrderResult, readOrderFollowup, readOrderRevisions } from "./st
 import { createOrderReadQueue } from "./storefront/orderReadQueue";
 import { readShippingNotice, readShippingOrders, signedReceiptUrl, type ShippingNotice, type ShippingOrder, type ShippingReceipt, type SignedReceipt } from "./storefront/shipping";
 import type { CheckoutOptions, OptionsPacket, PaymentCode, PaymentMethod } from "./storefront/checkoutOptions";
+import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
 // Expo inlines EXPO_PUBLIC_* values only when they are read by these exact names.
 export const server = resolveServer({
   EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
@@ -159,13 +160,14 @@ export const service = {
   ), signal),
   // With a delivery and payment choice the order goes through the v2 functions (20261202150000); without one, as before.
   // A shipping area always sends one (street, cash): only v2 lets a shipping order go without a street address.
-  quote: (province: string, area: string, items: Item[], options?: OptionsPacket) =>
+  // `gift`: the basket gift she picked (20261207130000), sent with the items as {"basket_gift": product}.
+  quote: (province: string, area: string, items: Item[], options?: OptionsPacket, gift?: string | null) =>
     options
-      ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: items, p_options: options })
+      ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: withBasketGift(items, gift), p_options: options })
       : rpc<Quote>("commerce_quote_order", {
         p_province: province,
         p_area: area,
-        p_items: items,
+        p_items: withBasketGift(items, gift),
       }),
   /** What the administration allows at checkout; null when the server does not offer door delivery and Sham Cash yet. */
   checkoutOptions: async (area?: string): Promise<CheckoutOptions | null> => {
@@ -191,11 +193,14 @@ export const service = {
     rpc<OrderChangeResult>("marketer_cancel_order", { p_request: request, p_order: order, p_expected_status: expected, p_reason: reason }),
   submit: async (payload: Submission) => {
     const name = payload.p_options ? "commerce_submit_order_v2" : "commerce_submit_order";
+    // The basket gift travels inside the items, as in the quote: the same packet always sends the same items.
+    const { basket_gift: gift, ...args } = payload;
+    const body = { ...args, p_items: withBasketGift(args.p_items, gift) };
     try {
-      return await rpc<string>(name, payload);
+      return await rpc<string>(name, body);
     } catch (error) {
       if (!(error instanceof ServerError) || error.definitive) throw error;
-      return rpc<string>(name, payload);
+      return rpc<string>(name, body);
     }
   },
 };

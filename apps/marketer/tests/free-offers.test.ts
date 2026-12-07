@@ -110,11 +110,15 @@ test("a line's role gives its tag: the paid pieces, the product that brings a gi
   assert.deepEqual(freeRoleTag(paid), { label: "1+1 ماء الورد", spoken: "قطع مدفوعة في عرض «1+1 ماء الورد»", tone: "gold" }, "a title that names the offer is enough");
   assert.equal(freeRoleTag({ ...paid, title: "عرض الصيف" }).label, `${LRI}1+1${PDI} · عرض الصيف`);
   const free = readFreeLineOffer({ ...raw, role: "free", regular_unit_price: 0, for_product: "rose" })!;
-  assert.deepEqual(freeRoleTag(free), { label: "مجاناً", spoken: "مجاناً بعرض «1+1 ماء الورد»", tone: "brand" });
-  assert.equal(freeLineNote(free), "بعرض «1+1 ماء الورد»");
+  // Every free piece carries the gold «هدية» tag, whatever the offer (owner, 7 December 2026); its note says which offer.
+  assert.deepEqual(freeRoleTag(free), { label: "هدية", spoken: "هدية مجانية بعرض «1+1 ماء الورد»", tone: "gold" });
+  assert.equal(freeLineNote(free), "بعرض «1+1 ماء الورد»", "a title that names the offer is enough");
+  assert.equal(freeLineNote({ ...free, title: "عرض الصيف" }), `بعرض ${LRI}1+1${PDI} · «عرض الصيف»`, "otherwise the note names 1+1");
+  assert.equal(freeLineNote({ ...free, buy_qty: 2, title: "عرض الصيف" }), `بعرض ${LRI}2+1${PDI} · «عرض الصيف»`);
   const present = readFreeLineOffer({ ...raw, kind: "gift", title: "هدية الزيت", buy_qty: 2, role: "trigger" })!;
   assert.equal(freeRoleTag(present).label, "يجلب هدية · هدية الزيت");
-  assert.equal(freeLineNote({ ...present, role: "free" }, "زيت الأرغان"), "هدية مع زيت الأرغان");
+  assert.equal(freeLineNote(present, "زيت الأرغان"), "هدية مع زيت الأرغان");
+  assert.deepEqual(freeRoleTag({ ...present, role: "free" }), { label: "هدية", spoken: "هدية مجانية بعرض «هدية الزيت»", tone: "gold" });
   assert.equal(readFreeLineOffer({ ...raw, role: "discount" }), undefined, "a discount is read by readLineOffer");
   assert.equal(readFreeLineOffer({ id: "d", kind: "discount", title: "خصم", discount_type: "percent", discount_value: 10, role: "free" }), undefined);
 });

@@ -718,7 +718,7 @@ function revealOffer(id){
  setTimeout(()=>{const row=[...document.querySelectorAll(`#page [data-offer-row="${CSS.escape(id)}"]`)].find(el=>el.getClientRects().length);row?.scrollIntoView({block:'nearest',behavior:calm()?'instant':'smooth'});},60);
 }
 // What a live offer now does, by kind (a basket tier adds its gift to each order that reaches it).
-const OFFER_EFFECT={bundle:'تُضاف القطع المجانية تلقائياً',gift:'تُضاف القطع المجانية تلقائياً',basket:'تُضاف الهدية لكل طلب يبلغ الحد'};
+const OFFER_EFFECT={bundle:'تُضاف القطع المجانية تلقائياً',gift:'تُضاف القطع المجانية تلقائياً',basket:'تُقترح الهدية على كل طلب يبلغ الحد'};
 const OFFER_SAVED={active:(t,kind)=>`حُفظ العرض «${t}» وهو فعّال الآن؛ ${OFFER_EFFECT[kind]||'يظهر السعر المشطوب'} في كل طرق البيع.`,scheduled:t=>`حُفظ العرض «${t}» مجدولاً؛ يبدأ في موعده.`,
  draft:t=>`حُفظ العرض «${t}» مسودة؛ لا يراه أحد حتى تفعّله.`,ended:t=>`حُفظ العرض «${t}»؛ موعده مضى فلن يظهر لأحد.`};
 async function saveOffer(form){
@@ -1230,9 +1230,17 @@ async function quoteOrder(){
   const snapshot=generation,modalSnapshot=modalGeneration;busy=true;orderError('');
   try{
     if(!await verifyAccess()||snapshot!==generation)return;
-    const quote=await backend.quoteAdminOrder(payload);
+    let quote=await backend.quoteAdminOrder(payload);
     if(snapshot!==generation||modalSnapshot!==modalGeneration||!orderDraft)return;
-    orderDraft={...orderDraft,quote,quoted:JSON.stringify(payload)};
+    // A basket gift the order no longer reaches is dropped: price it again without the pick, and say so.
+    if(quote?.basket?.dropped&&orderDraft.gift){
+      orderDraft={...orderDraft,gift:''};
+      const plain=draftPayload(orderDraft,state.data);
+      quote=await backend.quoteAdminOrder(plain);
+      if(snapshot!==generation||modalSnapshot!==modalGeneration||!orderDraft)return;
+      quote={...quote,basket:quote?.basket?{...quote.basket,dropped:true}:quote?.basket};
+      orderDraft={...orderDraft,quote,quoted:JSON.stringify(plain)};
+    }else orderDraft={...orderDraft,quote,quoted:JSON.stringify(payload)};
     $('order-quote').innerHTML=quoteView(quote,state.data,orderDraft.area);
     orderForm().querySelector('[type="submit"]').disabled=false;
   }catch(e){if(snapshot===generation&&modalSnapshot===modalGeneration)orderError(e.message||'تعذر احتساب الملخص.');}
@@ -2161,6 +2169,18 @@ document.addEventListener('click',async e=>{
   box.checked=false;box.dispatchEvent(new Event('input',{bubbles:true}));
   (nextId&&form.querySelector(`[data-chip="${CSS.escape(nextId)}"] button`)||form.querySelector('[data-offer-pick-search]'))?.focus({preventScroll:true});return;
  }
+ if(a==='order-gift'){
+  // The basket gift picked from the summary (or removed): the server prices the order again with it.
+  if(busy||!orderDraft)return;
+  orderSync();if(orderDraft.gift===v)return;
+  orderInvalidate();orderDraft={...orderDraft,gift:v};dirty=true;await quoteOrder();
+  sheet.querySelector(v?`[data-action="order-gift"][data-value="${CSS.escape(v)}"]`:'#order-quote [data-action="order-gift"]')?.focus({preventScroll:true});return;
+ }
+ if(a==='offer-gift-remove'){
+  const form=b.closest('#offer-form'),box=form?.querySelector(`[name=gift_product_id][value="${CSS.escape(v)}"]`);if(!box||!canEdit())return;
+  box.checked=false;box.dispatchEvent(new Event('input',{bubbles:true}));
+  (form.querySelector('[data-gift-chosen] .offer-chip-x')||form.querySelector('[data-offer-gift-search]'))?.focus({preventScroll:true});return;
+ }
  if(a==='cat-status'){state.catalogue.filters.status=v;paintCatalogue();}
  if(a==='cat-view'){state.catalogue.view=v;paintCatalogue();}
  if(a==='cat-filters-reset'){state.catalogue.filters={...state.catalogue.filters,category:'',collection:'',issue:'',tag:'',rank:''};paintCatalogue();}
@@ -2189,7 +2209,7 @@ document.addEventListener('click',async e=>{
  // «إزالة الهدية» marks the free piece to leave, as in the captain app; the same button brings it back before saving.
  if(a==='oe-free-toggle'){dirty=true;const row=b.closest('.oe-free'),off=row.dataset.removed!=='1',note=row.querySelector('[data-free-note]');
   if(off)row.dataset.removed='1';else delete row.dataset.removed;
-  row.querySelector('[data-free-tag]').textContent=off?'تُزال':'مجاناً';
+  row.querySelector('[data-free-tag]').textContent=off?'تُزال':'هدية';
   note.textContent=off?'تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.':note.dataset.keep;
   b.innerHTML=icon(off?'gift':'x')+`<span>${off?'إعادة الهدية':'إزالة الهدية'}</span>`;}
  if(a==='team-details')await showTeam(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details')await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}

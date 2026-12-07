@@ -60,9 +60,13 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
   // ───── Phase 6: two basket tiers ─────
   const tiers = [
     { id: "t100", kind: "basket", title: "هدية 100 ألف", description: "", min_total: 100000, get_qty: 1, gift_product_id: "p7", gift_name: "زيت الأرغان 30 مل",
-      gift_image: "https://img.test/gift-argan.svg", starts_at: ago(2), ends_at: later(5 * DAY), remaining: 40 },
+      gift_image: "https://img.test/gift-argan.svg", starts_at: ago(2), ends_at: later(5 * DAY), remaining: 40,
+      // Several gifts per tier (owner, 7 December 2026): he picks one of the gifts of every tier the cart reaches.
+      gifts: [{ product_id: "p7", name: "زيت الأرغان 30 مل", image: "https://img.test/gift-argan.svg" },
+        { product_id: "p9", name: "مرطّب الشفاه بزبدة الكاكاو", image: null }] },
     { id: "t250", kind: "basket", title: "هدية 250 ألف", description: "", min_total: 250000, get_qty: 2, gift_product_id: "p8", gift_name: "زبدة الشيا للجسم",
-      gift_image: "https://img.test/gift-shea.svg", starts_at: ago(2), ends_at: null, remaining: null },
+      gift_image: "https://img.test/gift-shea.svg", starts_at: ago(2), ends_at: null, remaining: null,
+      gifts: [{ product_id: "p8", name: "زبدة الشيا للجسم", image: "https://img.test/gift-shea.svg" }] },
   ];
   const catalog = (forOrder) => [
     { id: "p1", name: "تونر ماء الورد", category: "العناية بالبشرة", admin_price: 21000, profit_cap: 4200, available: 12, ...(phase === 5 ? { free_offer: bundle } : {}),
@@ -145,12 +149,18 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
       else if (fn === "captain_edit_order") return json(400, { code: "P0001", message: editRefusal, details: null, hint: null });
       else if (fn === "captain_sale_submit") {
         submits.push(body);
-        const counted = (body.p_items || []).reduce((sum, it) => sum + (catalog(false).find((c) => c.id === it.product_id)?.admin_price ?? 0) * it.qty, 0);
+        // The pick is an item {"basket_gift": id}; the server takes it out before pricing (20261207130000).
+        const choice = (body.p_items || []).find((it) => it.basket_gift)?.basket_gift ?? null;
+        const items = (body.p_items || []).filter((it) => it.product_id);
+        const counted = items.reduce((sum, it) => sum + (catalog(false).find((c) => c.id === it.product_id)?.admin_price ?? 0) * it.qty, 0);
         const reached = [...tiers].reverse().find((t) => t.min_total <= counted);
         const next = tiers.find((t) => t.min_total > counted);
         const step = (t) => ({ id: t.id, title: t.title, min_total: t.min_total, get_qty: t.get_qty, gift_product_id: t.gift_product_id, gift_name: t.gift_name });
+        const gifts = [...tiers].filter((t) => t.min_total <= counted).reverse().flatMap((t) => t.gifts.map((g) => ({ tier_id: t.id, title: t.title, min_total: t.min_total, get_qty: t.get_qty, ...g })));
+        const chosen = gifts.some((g) => g.product_id === choice) ? choice : null;
         result = { order_id: "00000000-0000-0000-0000-000000000777", order_no: 7001, total: counted, owed: counted, profit: 0,
-          ...(phase === 6 ? { basket: { counted_total: counted, reached: reached ? step(reached) : null, next: next ? { ...step(next), missing: next.min_total - counted } : null } } : {}) };
+          ...(phase === 6 ? { basket: { counted_total: counted, reached: reached ? step(reached) : null, next: next ? { ...step(next), missing: next.min_total - counted } : null,
+            gifts, chosen, dropped: !!choice && !chosen } } : {}) };
       }
       else if (fn === "order_history") result = [];
       else if (fn === "order_marks") result = [];
@@ -187,7 +197,7 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
       }
 
       // 1. The order card, opened: each line by its role (the paid pieces, the product bringing a gift, the free pieces
-      //    «مجاناً» with what brought them; phase 6: the counted lines and «هدية السلة»).
+      //    «هدية» and 0 with what brought them; phase 6: the counted lines and «هدية السلة»).
       await page.getByTestId("tab-orders").click();
       for (let i = 0; i < 12 && !(await card.count()); i++) { await page.mouse.move(v.width / 2, v.height * 0.6); await page.mouse.wheel(0, 400); await page.waitForTimeout(200); }
       await card.scrollIntoViewIfNeeded();
@@ -200,13 +210,15 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
         await card.getByTestId("free-line-i5").getByText("هدية مع معجون أسنان بالأعشاب").waitFor();
       } else {
         await card.getByTestId("basket-line-j1").waitFor();
-        await card.getByTestId("free-line-j4").getByText("هدية السلة", { exact: true }).waitFor();
+        // Every free piece carries «هدية» and 0 (owner, 7 December 2026); the note says what brought it.
+        await card.getByTestId("free-line-j4").getByText("هدية", { exact: true }).waitFor();
+        await card.getByTestId("free-line-j4").getByText("هدية السلة «هدية 100 ألف»").waitFor();
         assert.equal(await card.getByTestId("basket-line-j3").count(), 0, "a line outside the tier carries nothing");
       }
       await card.getByTestId("free-line-" + freeId).scrollIntoViewIfNeeded();
       await shot("01-order-card"); await fits("order card");
 
-      // 2. The order's details (the delivery sheet's list): the same lines, the free one «مجاناً».
+      // 2. The order's details (the delivery sheet's list): the same lines, the free one tagged «هدية» at 0.
       await card.getByRole("button", { name: "التفاصيل", exact: true }).first().click();
       await page.getByTestId("order-products").waitFor();
       await page.getByTestId("order-products").getByTestId("free-line-" + freeId).scrollIntoViewIfNeeded();
@@ -272,31 +284,57 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
         await shot("07-sale-cart-free-arrives", 120);
         await shot("07b-sale-cart-free-settled");
       } else {
-        // The bar below the first tier, then the tier reached: the celebration and the gift line with its picture.
+        // The bar below the first tier, then the tier reached: the celebration, the suggestion and the gift he picks.
         // 2 × 27,000 + 16,000 = 70,000 at the console price: 30,000 short of the first tier.
         for (const id of ["p4", "p4", "p3"]) { await page.getByTestId("sale-product-" + id).click(); await page.waitForTimeout(v.reduced ? 150 : 700); }
         await page.getByTestId("sale-cart").click();
         await page.getByTestId("cart-basket").waitFor();
         await page.waitForTimeout(500);
         const headline = await page.getByTestId("cart-basket-headline").textContent();
-        assert.match(headline, /^بقي .+ ليحصل الزبون على هدية: زيت الأرغان 30 مل$/);
+        assert.match(headline, /^بقي .+ للحصول على هدية مجانية مميزة$/);
+        assert.equal(await page.getByTestId("cart-basket-offer").count(), 0, "no suggestion below the first tier");
         await page.getByTestId("cart-basket").scrollIntoViewIfNeeded();
         await shot("05-sale-cart-progress"); await fits("cart");
         // Two more pieces: 124,000, the first tier reached and the second ahead.
         await page.getByTestId("cart-line-p4").getByRole("button", { name: /^زيادة / }).first().click();
         await page.waitForTimeout(150);
         await page.getByTestId("cart-line-p4").getByRole("button", { name: /^زيادة / }).first().click();
-        // While the fill holds at the end, the card names the gift reached; then the words toward the next gift.
-        if (!v.reduced) await page.getByTestId("cart-basket-headline").filter({ hasText: "بلغ الطلب هدية السلة: زيت الأرغان 30 مل" }).first().waitFor({ timeout: 1500 });
-        await page.getByTestId("cart-basket-gift").waitFor();
-        await page.getByTestId("cart-basket").scrollIntoViewIfNeeded();
+        // While the fill holds at the end, the card says the basket is eligible; then the words toward the next gift.
+        if (!v.reduced) await page.getByTestId("cart-basket-headline").filter({ hasText: "قيمة السلة مؤهلة للحصول على هدية مجانية مميزة" }).first().waitFor({ timeout: 1500 });
+        // The gift is a suggestion (owner, 7 December 2026): nothing is added until he picks one.
+        const offer = page.getByTestId("cart-basket-offer");
+        await offer.waitFor();
+        assert.equal(await page.getByTestId("cart-basket-gift").count(), 0, "no gift is added on its own");
+        assert.equal(await page.getByTestId("cart-basket-offer-title").textContent(), "قيمة السلة مؤهلة للحصول على هدية مجانية مميزة");
+        const total = await page.getByTestId("cart-total").textContent();
+        await offer.scrollIntoViewIfNeeded();
         await shot("06-sale-cart-reached-moment", 220);
-        await shot("06b-sale-cart-reached");
-        assert.match(await page.getByTestId("cart-basket-headline").textContent(), /هدية أكبر: قطعتان من زبدة الشيا للجسم$/);
+        await shot("06b-sale-cart-eligible");
+        assert.match(await page.getByTestId("cart-basket-headline").textContent(), /^بقي .+ لهدية مجانية أكبر$/);
+        // «أضف هدية» opens the eligible gifts under the card; a pick joins at 0 and leaves the total as it was.
+        await page.getByTestId("cart-basket-offer-add").click();
+        await page.getByTestId("cart-basket-gifts").waitFor();
+        await page.getByTestId("cart-basket-gifts").scrollIntoViewIfNeeded();
+        await shot("06c-sale-cart-gift-list", 260); await fits("gift list");
+        await page.getByTestId("cart-basket-gifts-p9").click();
+        await page.getByTestId("cart-basket-gift").waitFor();
+        await page.getByTestId("cart-basket-gifts").waitFor({ state: "detached" });
+        assert.equal(await page.getByTestId("cart-total").textContent(), total, "the gift never changes the total");
+        await page.getByTestId("cart-basket-gift").scrollIntoViewIfNeeded();
+        await shot("06d-sale-cart-gift-picked", 380);
+        // Removing it leaves the order as it was; the suggestion stays until the sale is sent.
+        await page.getByTestId("cart-basket-offer-remove").click();
+        await page.getByTestId("cart-basket-gift").waitFor({ state: "detached" });
+        assert.equal(await page.getByTestId("cart-total").textContent(), total, "removing the gift changes nothing either");
+        await page.getByTestId("cart-basket-offer-add").click();
+        await page.getByTestId("cart-basket-gifts-p7").click();
+        await page.getByTestId("cart-basket-gift").getByText("زيت الأرغان 30 مل").first().waitFor();
         await page.getByTestId("cart-submit").click();
         await page.getByText(/أُنشئ الطلب الخاص #7001 مع هدية السلة: زيت الأرغان 30 مل/).first().waitFor();
         await shot("07-sale-done", 200);
-        assert.ok(submits.length > 0 && submits.at(-1).p_items.every((it) => it.product_id !== "p7"), "the gift is never sent");
+        const sent = submits.at(-1).p_items;
+        assert.ok(sent.every((it) => it.product_id !== "p7"), "the gift is never sent as a line");
+        assert.deepEqual(sent.filter((it) => it.basket_gift), [{ basket_gift: "p7" }], "the pick goes as one basket_gift item");
       }
       if (errors.length) failures.push(`${name}: page errors: ${errors.join(" | ")}`);
     } catch (e) {

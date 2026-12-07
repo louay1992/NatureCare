@@ -128,9 +128,12 @@ export { readFreeOffer, liveFreeOffer, readFreeLineOffer, isFreeLine, soldLines,
 export type { FreeOffer, FreeOfferKind, FreeLineOffer, FreeRole, FreeVoice, FreeRoleTag } from "./freeOffer";
 // Basket-value gifts (phase 6): the bar toward the next tier, its celebration, and the tiers before any quote.
 export { BasketBar, BasketTiers, basketTiming } from "./Basket";
-export { readBasketTiers, readBasket, basketProgressFor, basketShare, basketGift, basketMissingText, basketReachedText, basketHeadline,
+export { BasketGiftOffer, BasketGiftList, GiftStack, basketGiftTiming } from "./BasketGift";
+export type { BasketOfferCopy } from "./BasketGift";
+export { readBasketTiers, readBasket, basketProgressFor, basketChoices, withBasketGift, basketChosen, basketShare, basketGift, basketGiftsText,
+  basketMissingText, basketEligibleText, basketReachedText, basketHeadline, basketNudge, basketOfferCopy, basketOfferLine,
   basketCountedText, basketNote, basketTierText, basketGiftImage, basketSpoken, basketEditNote } from "./basket";
-export type { BasketTier, BasketStep, BasketProgress, BasketVoice } from "./basket";
+export type { BasketTier, BasketStep, BasketProgress, BasketVoice, BasketGift, BasketChoice } from "./basket";
 export { OptionPicker, OptionSwatches, pickerTiming } from "./OptionPicker";
 export type { PickerOption } from "./OptionPicker";
 export { PackPair, packPairTiming } from "./PackPair";
