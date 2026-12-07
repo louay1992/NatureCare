@@ -1,9 +1,8 @@
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler, Platform, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { WebForm, WebFormSubmit } from "@naturecare/ui";
+import { SkeletonBlock, WebForm, WebFormSubmit } from "@naturecare/ui";
 import { Banner, Chip, Field, Txt } from "../design/kit";
-import { SkeletonBlock } from "@naturecare/ui";
 import { radius, space, touch } from "../design/tokens";
 import { localPhone, registerProblems, type RegisterForm } from "./model";
 import { registerRequestFor, type RegisterRequest, type RegisterSent } from "./authDrafts";

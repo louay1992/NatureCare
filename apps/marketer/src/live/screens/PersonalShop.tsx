@@ -21,14 +21,13 @@ import {
 import { Receipt } from "../../design/Receipt";
 import { BrandLoading } from "../../design/BrandLoading";
 import { formatAmount, formatDate, formatMoney } from "../../design/format";
-import { DiscountTag, FreeLineTag, OfferLineTag, OfferPrice, basketOfferCopy, offerQtyLimit, readBasket, readBasketTiers, readFreeLineOffer, readLineOffer, soldLines } from "@naturecare/ui";
+import { DiscountTag, FreeLineTag, KeyboardRoom, OfferLineTag, OfferPrice, basketOfferCopy, offerQtyLimit, readBasket, readBasketTiers, readFreeLineOffer, readLineOffer, soldLines } from "@naturecare/ui";
 import { CartBasketTiers, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
 import { liveOffer } from "../storefront/offers";
 import { personalProductsEmpty } from "../storefront/listStates";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
 import { Sheet } from "../storefront/controls";
-import { KeyboardRoom } from "@naturecare/ui";
 import { Photo, StatusBadge, Stepper } from "../parts";
 import { confirmOnDevice } from "../authProtection";
 import { checkoutCustomer, type Customer } from "../model";

@@ -3,7 +3,7 @@ import { Keyboard, Platform, View, useWindowDimensions } from "react-native";
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, ease, ReduceMotion } from "../design/motion";
 import { AuthScreen, type AuthNotice } from "./AuthScreen";
-import { RegisterScreen } from "./RegisterScreen";
+import { RegisterScreen, savedRegisterDraft } from "./RegisterScreen";
 import {
   emptyAuthDrafts, registerFormOf, withLoginPassword, withLoginPhone, withRegisterField, withRegisterTouched, withoutPasswords,
   type RegisterRequest,
@@ -11,7 +11,6 @@ import {
 import { turnPhases } from "./authTurn";
 import { authPageHref, readsRegister, withSavedDraft } from "./web/registerDraft";
 import { webBack } from "./web/history";
-import { savedRegisterDraft } from "./RegisterScreen";
 
 const webPage = Platform.OS === "web" && typeof location !== "undefined";
 
