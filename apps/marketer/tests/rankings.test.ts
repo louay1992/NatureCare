@@ -49,8 +49,8 @@ test("«الأكثر طلباً» lists the ranked products by rank, first first
   assert.deepEqual(bestSellers({ ...catalog, products: [product("z")] }), []);
 });
 
-test("the catalogue's sort offers «الأحدث» and «الأكثر طلباً» beside the old four, which keep their places", () => {
-  assert.deepEqual(sorts.map((sort) => sort.key), ["default", "new", "popular", "low", "high", "name"]);
+test("the catalogue's sort offers «الأحدث» and «الأكثر طلباً» (and phase 2's «العروض أولاً») beside the old four, which keep their places", () => {
+  assert.deepEqual(sorts.map((sort) => sort.key), ["default", "new", "popular", "offers", "low", "high", "name"]);
   assert.equal(sorts.find((sort) => sort.key === "new")?.label, "الأحدث");
   assert.equal(sorts.find((sort) => sort.key === "popular")?.label, "الأكثر طلباً");
 });

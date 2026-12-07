@@ -3,6 +3,7 @@
 // in their position order, products in the catalogue's order, and the administration's published collections.
 import type { Catalog, Collection, Place, Product } from "../model.ts";
 import { byRank, fold, isFresh, popularRank, type Sort } from "./catalogue.ts";
+import { offerProducts } from "./offers.ts";
 
 /** Only secure web addresses are drawn (the same rule as the rest of the catalogue). */
 const safeUrl = (uri: unknown): uri is string => typeof uri === "string" && uri.startsWith("https://");
@@ -88,11 +89,14 @@ export function rankingWindow(days: number | undefined): string | undefined {
   return `آخر ${days} ${last >= 3 && last <= 10 ? "أيام" : last >= 11 ? "يوماً" : "يوم"}`;
 }
 
-export type HomeRail = { key: "new" | "popular"; title: string; sort: Sort; items: Product[]; total: number; window?: string };
-/** The entry's two rails above its grid, «وصل حديثاً» then «الأكثر طلباً», each a preview of at most `limit` products whose
- * «عرض الكل» opens the full list in its own sort. A rail with nothing in it is left out (no empty placeholder). */
-export function homeRails(catalog: Catalog, limit = 10): HomeRail[] {
+export type HomeRail = { key: "offers" | "new" | "popular"; title: string; sort: Sort; items: Product[]; total: number; window?: string };
+/** The entry's rails above its grid, «عروض محدودة» (phase 2, the soonest ending first), then «وصل حديثاً» and
+ * «الأكثر طلباً», each a preview of at most `limit` products whose «عرض الكل» opens the full list in its own sort. A rail
+ * with nothing in it is left out (no empty placeholder). */
+export function homeRails(catalog: Catalog, limit = 10, now = Date.now()): HomeRail[] {
   const rails: HomeRail[] = [];
+  const offers = offerProducts(catalog, now);
+  if (offers.length) rails.push({ key: "offers", title: "عروض محدودة", sort: "offers", items: offers.slice(0, limit), total: offers.length });
   const fresh = newArrivals(catalog);
   if (fresh.length) rails.push({ key: "new", title: "وصل حديثاً", sort: "new", items: fresh.slice(0, limit), total: fresh.length, window: rankingWindow(catalog.rankings?.new_days) });
   const popular = bestSellers(catalog);

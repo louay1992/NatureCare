@@ -5,7 +5,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Reanimated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_IN_OUT, EASE_OUT } from "./easing";
-import { ChangeRow, ChangesBar, changesCount } from "@naturecare/ui";
+import { ChangeRow, ChangesBar, DiscountTag, OfferLineTag, OfferPrice, changesCount } from "@naturecare/ui";
+import { addedOfferPrice, itemOffer, productOffer } from "../domain/offers";
 import { Image, Pressable, TextInput, View } from "react-native";
 import { Button, Icon, Sheet, Text, useMotion, useTheme } from "./primitives";
 import { api } from "../services/api";
@@ -65,6 +66,12 @@ export function EditItemsForm({
     if (!editChangeList(order, next).length) setStep("edit");
   };
   const problem = editProblem(draft);
+  // A line already in the order that was sold on a time-limited discount keeps its offer's tag (as sold).
+  const soldOffer = useMemo(() => {
+    const byProduct = new Map<string, NonNullable<ReturnType<typeof itemOffer>>>();
+    for (const i of order.order_items) { const o = itemOffer(i); if (o && i.product_id) byProduct.set(i.product_id, o); }
+    return byProduct;
+  }, [order]);
   const set = (id: string, qty: number) => {
     setLeaving(false);
     setDraft((d) => (qty <= 0 ? d.filter((l) => l.product_id !== id) : d.map((l) => (l.product_id === id ? { ...l, qty } : l))));
@@ -138,6 +145,7 @@ export function EditItemsForm({
                   {l.unit_price == null ? "بانتظار تسعير المسوّقة" : money(l.unit_price, currency) + " للقطعة"}
                 </Text>
               </View>
+              {l.existing && soldOffer.has(l.product_id) && <OfferLineTag offer={soldOffer.get(l.product_id)!} style={{ alignSelf: "flex-end" }} />}
             </View>
           ))}
           {picking ? (
@@ -158,6 +166,9 @@ export function EditItemsForm({
               ) : (
                 shown.slice(0, 40).map((p) => {
                   const price = addedUnitPrice(order, p);
+                  // A time-limited discount: the price with the regular one struck, the tag, and why her profit waits.
+                  const deal = productOffer(p);
+                  const offerPrice = deal ? addedOfferPrice(order, p) : null;
                   return (
                     <Pressable
                       key={p.id}
@@ -172,11 +183,19 @@ export function EditItemsForm({
                       ) : (
                         <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.soft }} />
                       )}
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, gap: 2 }}>
                         <Text style={{ fontWeight: "700" }}>{p.name}</Text>
+                        {deal && offerPrice?.unit != null ? (
+                          <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                            <OfferPrice size="compact" color={colors.text} amount={money(offerPrice.unit, currency)} drawKey={`edit:${p.id}:${deal.offer.id}`}
+                              regular={offerPrice.regular == null ? undefined : money(offerPrice.regular, "")} />
+                            <DiscountTag offer={deal.offer} size="small" />
+                          </View>
+                        ) : deal ? <DiscountTag offer={deal.offer} size="small" /> : null}
                         <Text style={s.muted}>
-                          {price == null ? "يحتاج موافقة المسوّقة على ربحها" : money(price, currency)} · المتاح {p.available}
+                          {deal && price != null ? "" : price == null ? "يحتاج موافقة المسوّقة على ربحها · " : money(price, currency) + " · "}المتاح {p.available}
                         </Text>
+                        {!!offerPrice?.note && <Text style={{ color: colors.warning, fontSize: 12 }}>{offerPrice.note}</Text>}
                       </View>
                       <Icon name="plus" size={20} />
                     </Pressable>
@@ -227,12 +246,15 @@ export function EditItemsForm({
   );
 }
 
-export function Stepper({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+/** `max`: the most this line can take (an offer's limit, the stock); «+» rests there. */
+export function Stepper({ value, onChange, label, max }: { value: number; onChange: (v: number) => void; label: string; max?: number }) {
   const { colors, s } = useTheme();
   const box = { minWidth: 44, minHeight: 44, borderRadius: 22, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: colors.soft };
+  const full = max != null && value >= max;
   return (
     <View style={[s.row, { gap: 6 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={"زيادة " + label} onPress={() => onChange(value + 1)} style={box}>
+      <Pressable accessibilityRole="button" accessibilityLabel={"زيادة " + label} accessibilityState={{ disabled: full }} disabled={full}
+        onPress={() => onChange(value + 1)} style={[box, full && { opacity: 0.4 }]}>
         <Icon name="plus" size={18} />
       </Pressable>
       <Text style={{ fontWeight: "700", minWidth: 28, textAlign: "center", fontVariant: ["tabular-nums"] }} accessibilityLabel={`الكمية ${value}`}>

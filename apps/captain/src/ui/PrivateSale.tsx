@@ -21,6 +21,8 @@ import { useAnimatedValue } from "./animation";
 import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
+import { cartSavings, privateQtyMax, productOffer } from "../domain/offers";
+import { DiscountTag, OfferCountdown, OfferPrice, OfferSavings, discountSpoken, offerQtyLimit, perOrderLabel, remainingHint } from "@naturecare/ui";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
 import { ListLoading, SummaryLoading } from "./Loading";
 
@@ -139,15 +141,19 @@ function GalleryCard({
 }) {
   const { colors, s } = useTheme();
   const image = useRef<any>(null);
-  const out = p.available - count <= 0;
+  // A time-limited discount: the owed price is the offer's, with the regular one struck; its limits bound the count.
+  const deal = productOffer(p);
+  const max = privateQtyMax(p);
+  const out = max - count <= 0;
   const press = useAnimatedValue(1);
   const motion = useMotion();
+  const cap = privateMaxProfit(p);
   return (
     <Animated.View style={{ width: size, transform: [{ scale: press }] }}>
       <Pressable
         testID={"sale-product-" + p.id}
         accessibilityRole="button"
-        accessibilityLabel={`${p.name}، ${money(p.admin_price, currency)}، المتاح ${p.available}`}
+        accessibilityLabel={`${p.name}، ${deal ? `عرض «${deal.offer.title}»، ${discountSpoken(deal.offer)}، ` : ""}${deal?.regular != null ? `السعر قبل العرض ${money(deal.regular, currency)}، السعر الآن ` : ""}${money(p.admin_price, currency)}، المتاح ${p.available}`}
         accessibilityHint={out ? "لا كمية متاحة" : "يضيف قطعة إلى السلة"}
         disabled={out}
         onPressIn={() => motion && Animated.spring(press, { toValue: 0.95, useNativeDriver: native, speed: 40, bounciness: 0 }).start()}
@@ -157,7 +163,8 @@ function GalleryCard({
           if (node?.measureInWindow) node.measureInWindow((x: number, y: number, width: number, height: number) => onAdd(p, { x, y, width, height }));
           else onAdd(p, null);
         }}
-        style={[s.card, { padding: 10, gap: 6, opacity: out ? 0.55 : 1 }]}
+        // The card fills its row, so an offer's extra line (time left) keeps the cards of a row the same height.
+        style={[s.card, { flexGrow: 1, padding: 10, gap: 6, opacity: out ? 0.55 : 1 }]}
       >
         <View ref={image} collapsable={false} style={{ width: "100%", aspectRatio: 1, borderRadius: 14, overflow: "hidden", backgroundColor: colors.soft }}>
           {p.image ? (
@@ -172,12 +179,21 @@ function GalleryCard({
               <Text style={{ fontWeight: "700", color: colors.onAccent, fontSize: 13 }}>{count}</Text>
             </View>
           )}
+          {deal && <DiscountTag offer={deal.offer} size="small" style={{ position: "absolute", top: 8, right: 8 }} />}
         </View>
         <Text numberOfLines={2} style={{ fontWeight: "700", minHeight: 44 }}>{p.name}</Text>
-        <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(p.admin_price, currency)}</Text>
-        <View style={[s.row, { justifyContent: "space-between" }]}>
-          <Text style={[s.muted, { fontSize: 12 }]}>{out ? (p.available ? "كلها في السلة" : "نفد") : "المتاح " + (p.available - count)}</Text>
-          {withProfit && privateMaxProfit(p) > 0 && <Text style={[s.muted, { fontSize: 12 }]}>ربح حتى {money(privateMaxProfit(p), "")}</Text>}
+        {deal ? (
+          <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ gap: 2 }}>
+            <OfferPrice size="compact" color={colors.text} accessible={false} amount={money(p.admin_price, currency)} drawKey={`sale:${p.id}:${deal.offer.id}`}
+              regular={deal.regular == null ? undefined : money(deal.regular, "")} testID={"sale-offer-" + p.id} />
+            <OfferCountdown endsAt={deal.offer.ends_at} size={11} />
+          </View>
+        ) : (
+          <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(p.admin_price, currency)}</Text>
+        )}
+        <View style={[s.row, { justifyContent: "space-between", marginTop: "auto" }]}>
+          <Text style={[s.muted, { fontSize: 12 }]}>{out ? (p.available && max < p.available ? "بلغت حد العرض" : p.available ? "كلها في السلة" : "نفد") : "المتاح " + (max - count)}</Text>
+          {withProfit && cap > 0 && <Text style={[s.muted, { fontSize: 12 }]}>{deal ? "سقف العرض " : "ربح حتى "}{money(cap, "")}</Text>}
         </View>
       </Pressable>
     </Animated.View>
@@ -301,25 +317,38 @@ export function CartForm({
     [texts, setTexts] = useState<Record<string, string>>({});
   const totals = cartTotals(lines, withProfit);
   const problem = cartProblem(lines, withProfit);
+  // What the customer saves on the offer lines (regular price less the offer's).
+  const saved = cartSavings(lines);
   const update = (id: string, patch: Partial<CartLine>) =>
     onChange(lines.map((l) => (l.product.id === id ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
   return (
     <View style={{ gap: 12 }}>
       {lines.map((l) => {
         const max = privateMaxProfit(l.product);
+        const deal = productOffer(l.product);
+        const most = privateQtyMax(l.product);
+        const gain = withProfit && Number.isFinite(l.profit) ? l.profit : 0;
+        // The offer's own limits, said under the stepper when they are what stops it.
+        const limit = deal ? offerQtyLimit({ max_order_qty: l.product.max_order_qty || null, offer: deal.offer }) : null;
+        const limitNote = limit && limit.max < l.product.available && limit.by !== "product"
+          ? limit.by === "offer" ? `حد العرض: ${perOrderLabel(limit.max)}` : remainingHint(limit.max) ?? "" : "";
         return (
           <View key={l.product.id} style={[s.card, { padding: 12, gap: 8 }]} testID={"cart-line-" + l.product.id}>
             <View style={s.row}>
               <Text style={{ fontWeight: "700", flex: 1 }}>{l.product.name}</Text>
-              <Text style={{ fontVariant: ["tabular-nums"] }}>{money(Number(l.product.admin_price) + (withProfit ? l.profit : 0), currency)}</Text>
+              {deal ? <OfferPrice size="compact" color={colors.text} amount={money(Number(l.product.admin_price) + gain, currency)} drawKey={`sale:${l.product.id}:${deal.offer.id}`}
+                regular={deal.regular == null ? undefined : money(deal.regular + gain, "")} />
+                : <Text style={{ fontVariant: ["tabular-nums"] }}>{money(Number(l.product.admin_price) + (withProfit ? l.profit : 0), currency)}</Text>}
             </View>
+            {deal && <DiscountTag offer={deal.offer} size="small" />}
             <View style={s.row}>
-              <Stepper value={l.qty} label={l.product.name} onChange={(q) => update(l.product.id, { qty: Math.min(q, l.product.available) })} />
+              <Stepper value={l.qty} label={l.product.name} max={most} onChange={(q) => update(l.product.id, { qty: Math.min(q, most) })} />
               <Text style={[s.muted, { flex: 1 }]}>المتاح {l.product.available}</Text>
             </View>
+            {!!limitNote && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-offer-limit-" + l.product.id}>{limitNote}</Text>}
             {withProfit && max > 0 && (
               <View style={{ gap: 4 }}>
-                <Text style={s.muted}>ربحك للقطعة (حتى {money(max, currency)})</Text>
+                <Text style={s.muted}>{deal ? `ربحك للقطعة (سقف ربحك بسعر العرض ${money(max, currency)})` : `ربحك للقطعة (حتى ${money(max, currency)})`}</Text>
                 <TextInput
                   value={texts[l.product.id] ?? (l.profit ? String(l.profit) : "")}
                   onChangeText={(v) => {
@@ -354,6 +383,7 @@ export function CartForm({
             <Text style={{ color: colors.green, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(totals.profit, currency)}</Text>
           </View>
         )}
+        <OfferSavings amount={saved} label="توفير الزبون بالعرض" currency={currency} testID="cart-savings" />
       </View>
       <TextInput value={note} onChangeText={setNote} maxLength={500} placeholder="ملاحظة (اختياري)" placeholderTextColor={colors.muted} accessibilityLabel="ملاحظة الطلب" style={s.input} />
       {!!problem && lines.length > 0 && <Text style={{ color: colors.red }}>{problem}</Text>}

@@ -1,5 +1,6 @@
 import { formatAmount, formatMoney, isolateLtr } from "../../design/format.ts";
 import { cents, lineFor, type Product } from "../model.ts";
+import { liveOffer } from "./offers.ts";
 
 export type PriceDisplay = "piece" | "customer";
 
@@ -40,6 +41,18 @@ export function priceLines(product: Pick<Product, "price" | "max_profit">, displ
   };
 }
 type NoteTone = "success" | "warning" | "soft";
+
+/** The struck regular price beside a card's amount (priceLines), as a bare number: the same price without the offer, her
+ *  valid saved profit included when the amount includes it. A customer range strikes nothing (the tag says the discount),
+ *  and hidden amounts hide it with the piece price. */
+export function offerPriceLines(product: Product, display: PriceDisplay, hideAmounts: boolean, remembered?: number, now = Date.now()): { regular?: string } {
+  const regular = liveOffer(product, now)?.regular;
+  if (regular == null) return { regular: undefined };
+  const valid = remembered != null && Number.isFinite(remembered) && remembered >= 0 && remembered <= product.max_profit;
+  if (display === "customer") return { regular: valid ? formatAmount(cents(regular + remembered!)) : undefined };
+  if (hideAmounts) return { regular: undefined };
+  return { regular: formatAmount(valid ? cents(regular + remembered!) : regular) };
+}
 
 export function profitChoices(maximum: number, remembered?: number) {
   const choices = [

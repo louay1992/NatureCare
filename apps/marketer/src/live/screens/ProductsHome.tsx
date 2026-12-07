@@ -8,14 +8,15 @@
 // Above the grid at the entry come the automatic rankings (docs/offers-variants-plan.ar.md, phase 1): «وصل حديثاً» and
 // «الأكثر طلباً», each a right-to-left rail of shop cards with «عرض الكل» opening the full list in its own sort. A rail with
 // nothing in it is not drawn. They arrive once as one short wave (railEntrance), the first time the entry is on screen.
+// Phase 2 puts «عروض محدودة» first (the live offers, the soonest ending first; «عرض الكل» opens «العروض أولاً»).
 import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated";
-import { ArrowLeft, Droplets, Flame, LayoutGrid, Leaf, Pill, Scale, Search, SearchX, Smile, Sparkles, Sprout, Sun, Wind, type LucideIcon } from "lucide-react-native";
-import { CategoryCircles, PromoBanner, duration, type CircleItem } from "@naturecare/ui";
+import { ArrowLeft, BadgePercent, Droplets, Flame, LayoutGrid, Leaf, Pill, Scale, Search, SearchX, Smile, Sparkles, Sprout, Sun, Wind, type LucideIcon } from "lucide-react-native";
+import { CategoryCircles, PromoBanner, duration, offerTagColors, useUITheme, type CircleItem } from "@naturecare/ui";
 import { Button, Empty, Skeleton, Txt } from "../../design/kit";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -135,7 +136,7 @@ function Arrive({ wave, reduced, delay, duration: ms, rise, style, children }: {
 
 /** A shop card's slot: the grid, or one of the rails. The same product can be in more than one at once. */
 type Slot = "grid" | HomeRail["key"];
-const slots: Slot[] = ["grid", "new", "popular"];
+const slots: Slot[] = ["grid", "offers", "new", "popular"];
 
 /** One of the entry's rails: its mark, title and the window it covers, «عرض الكل», then a right-to-left row of shop cards
  *  with the next one peeking at the left edge (railCardWidth). Its cards leave out the tag its title already says. */
@@ -147,20 +148,24 @@ function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, showWindow
   const styles = useStyles();
   const lead = railEntrance(order, 0, duration.enter, duration.stagger);
   const popular = rail.key === "popular";
+  const offers = rail.key === "offers";
+  const deal = offerTagColors(useUITheme(), "deal");
+  const hint = offers ? "يفتح كل المنتجات، العروض أولاً" : popular ? "يفتح كل المنتجات، الأكثر طلباً أولاً" : "يفتح كل المنتجات، الأحدث أولاً";
   return (
     <View style={styles.rail} testID={`rail-${rail.key}`}>
       {/* The header is decoration in the wave: it fades with the rail's first card and does not move. */}
       <Arrive wave={wave} reduced={reduced} delay={lead.delay} duration={duration.feedback} rise={0} style={[styles.section, { paddingHorizontal: gutter }]}>
         <View style={styles.sectionTitle}>
-          <View style={[styles.railMark, popular ? styles.railMarkGold : styles.railMarkBrand]} accessible={false} importantForAccessibility="no-hide-descendants">
-            {popular ? <Flame size={15} color={color.goldInk} strokeWidth={2.2} aria-hidden /> : <Sprout size={15} color={color.brand} strokeWidth={2.2} aria-hidden />}
+          <View style={[styles.railMark, offers ? { backgroundColor: deal.fill } : popular ? styles.railMarkGold : styles.railMarkBrand]} accessible={false} importantForAccessibility="no-hide-descendants">
+            {offers ? <BadgePercent size={15} color={deal.ink} strokeWidth={2.2} aria-hidden />
+              : popular ? <Flame size={15} color={color.goldInk} strokeWidth={2.2} aria-hidden /> : <Sprout size={15} color={color.brand} strokeWidth={2.2} aria-hidden />}
           </View>
           <Txt kind="heading" accessibilityRole="header" numberOfLines={1} style={[styles.bold, styles.sectionName]} testID={`rail-title-${rail.key}`}
             accessibilityLabel={rail.window ? `${rail.title}، ${rail.window}` : undefined}>{rail.title}</Txt>
           {showWindow && !!rail.window && <Txt kind="caption" tone="soft" numberOfLines={1} style={styles.railWindow} accessible={false}>{rail.window}</Txt>}
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={`عرض الكل: ${rail.title}`}
-          accessibilityHint={popular ? "يفتح كل المنتجات، الأكثر طلباً أولاً" : "يفتح كل المنتجات، الأحدث أولاً"}
+          accessibilityHint={hint}
           onPress={() => seeAll(rail)} testID={`see-all-${rail.key}`} hitSlop={{ top: 6, bottom: 6 }} style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}>
           <Txt kind="small" tone="brand" style={styles.bold}>عرض الكل</Txt>
           <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft size={16} color={color.brand} aria-hidden /> }} size={16} color={color.brand} />
@@ -355,7 +360,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const shopCard = (product: Product, slot: Slot) => (
     <ProductTile variant="shop" aspect={slot === "grid" ? aspect : railAspect} product={product} compact={false} favorite={favoriteIds.has(product.id)}
       inCart={inCart.has(product.id)} hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[product.id]} open={open}
-      toggleFavorite={toggleFavorite} quickAdd={adds[slot]} here={here} frame={frames[slot]} omitTag={slot === "grid" ? undefined : slot} />
+      toggleFavorite={toggleFavorite} quickAdd={adds[slot]} here={here} frame={frames[slot]} omitTag={slot === "new" || slot === "popular" ? slot : undefined} />
   );
 
   // At the entry the search finds products in the whole catalogue; the categories whose name matches come first as chips

@@ -1,3 +1,4 @@
+import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
 import { rpc, ServerError } from "./api";
 import { personalMissing, personalUnavailable } from "./personalAccess";
 import type { Offer } from "./balance";
@@ -34,6 +35,9 @@ export type PersonalContext = {
     price: number;
     image: string | null;
     max_order_qty: number | null;
+    // A time-limited discount (20261207020000): price is then the discounted price, regular_price the price without it.
+    regular_price?: number | null;
+    offer?: PublicOffer | null;
   }[];
 };
 export type PersonalQuote = {
@@ -43,6 +47,8 @@ export type PersonalQuote = {
     name: string;
     qty: number;
     unit_price: number;
+    // The line's time-limited discount, with its regular unit price (20261207020000).
+    offer?: LineOffer | null;
   }[];
   items_total: number;
   delivery_fee: number;

@@ -72,6 +72,9 @@ const placeReview = process.env.REVIEW_PLACE === "1" ? require("./review-place.c
 // «المنتجات», the tab's entry (owner's catalogue brief, 5 December 2026): review-products-home.cjs.
 const productsHomeReview = process.env.REVIEW_PRODUCTS_HOME === "1" ? require("./review-products-home.cjs").createProductsHomeFixture(catalog) : null;
 productsHomeReview?.install(catalog);
+// Time-limited discounts (offers phase 2, 7 December 2026): review-offers.cjs, on top of the products entry's fixture.
+const offersReview = process.env.REVIEW_OFFERS === "1" ? require("./review-offers.cjs").createOffersFixture(catalog, orders, savedProfit) : null;
+offersReview?.install(catalog);
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
@@ -132,6 +135,7 @@ const server = http.createServer((q, r) => {
   // Registered later, so it wins for the console logo: the launcher icon file stands in for an occasion logo.
   await page.route("https://img.test/occasion-logo.png", (r) => r.fulfill({ path: path.join(__dirname, "../../assets/marketer-icon.png"), contentType: "image/png" }));
   if (productsHomeReview) await productsHomeReview.images(page);
+  if (offersReview) await offersReview.images(page);
   const fixtureServer = (process.env.TEST_SERVER_URL || "https://kppfaheorfkpifihjcpw.supabase.co").replace(/\/$/, "");
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
@@ -332,6 +336,7 @@ const server = http.createServer((q, r) => {
       memberName = JSON.parse(r.request().postData()).p_name;
       return j({id:"u1",name:memberName,phone:"0912345678",avatar_path:null});
     }
+    if (offersReview && offersReview.route(r, u, j)) return;
     if (u.pathname.endsWith("/commerce_catalog") && productsHomeReview && await productsHomeReview.catalog(r, j)) return;
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
     if (u.pathname.endsWith("/commerce_my_orders") || u.pathname.endsWith("/marketer_order_history")) return j(orders);
@@ -497,6 +502,11 @@ const server = http.createServer((q, r) => {
     if (process.env.ACCOUNT_LAYOUT === "1") memberName = "ليلى عبد الرحمن الخطيب المحمدي الحسيني";
     await require("./review-icons-account.cjs").runAccountIconsReview({ page, shot, out, fixture: accountIconsReview });
     assert.deepEqual(errors, [], "account icons review has no browser runtime errors");
+    return;
+  }
+  if (offersReview) {
+    await require("./review-offers.cjs").runOffersReview({ page, shot, out, fixture: offersReview });
+    assert.deepEqual(errors, [], "the offers review has no browser runtime errors");
     return;
   }
   if (productsHomeReview) {

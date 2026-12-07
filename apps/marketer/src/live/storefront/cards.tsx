@@ -2,9 +2,9 @@ import {PointCampaign} from "./PointCampaign";
 import React, { memo, useState } from "react";
 import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
-import { Box, Check, Flame, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw, Sprout } from "lucide-react-native";
+import { Box, Check, Flame, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw, Sprout, Timer } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { OfferTag, offerTagColors, useUITheme, type OfferTagSize } from "@naturecare/ui";
+import { DiscountTag, OfferCountdown, OfferPrice, OfferTag, offerTagColors, useUITheme, type OfferTagSize } from "@naturecare/ui";
 import { useReducedMotion } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
@@ -15,7 +15,8 @@ import { categoryCover, rankingTags, type RankingTag } from "./catalogue";
 import { IconButton, rtlRow } from "./controls";
 import { RtlRail } from "./RtlRail";
 import { BrandIcon, useIconStyle } from "../../design/icons";
-import { priceLines, type PriceDisplay } from "./pricing";
+import { offerPriceLines, priceLines, type PriceDisplay } from "./pricing";
+import { liveOffer, type LiveOffer } from "./offers";
 import { imageFit } from "./productsHome";
 import { MotionIcon } from "../../design/MotionIcon";
 
@@ -105,19 +106,23 @@ function RankMark({ rank, size }: { rank: number; size: OfferTagSize }) {
  *  further down, then «جديد» in green with a sprout. Laid over a card's picture they are `small`; on the product page
  *  `regular`. `bare` drops the marks, for the narrow pill under a compact row's thumbnail. Tags never animate: the card
  *  is what arrives. */
-export function RankingTags({ tags, size = "small", bare = false, lifted = false, style }: {
+export function RankingTags({ tags, size = "small", bare = false, lifted = false, deal, style }: {
   tags: RankingTag[]; size?: OfferTagSize; bare?: boolean;
   /** Laid over a photo: each tag is lifted off it by a soft shadow. */
   lifted?: boolean;
+  /** A time-limited discount (phase 2): its tag comes first, and alone in a compact row's one place. */
+  deal?: LiveOffer;
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useUITheme();
   const styles = useStyles();
-  if (!tags.length) return null;
+  if (!tags.length && !deal) return null;
   const mark = size === "small" ? 11 : 13;
+  const shown = deal && bare ? [] : tags;
   return (
     <View style={style} pointerEvents="none">
-      {tags.map((tag) => {
+      {!!deal && <DiscountTag offer={deal.offer} size={size} short={bare} style={[lifted && shadow.card, bare && styles.centred]} />}
+      {shown.map((tag) => {
         const ink = offerTagColors(theme, tag.tone).ink;
         const icon = bare ? undefined : tag.rank != null ? <RankMark rank={tag.rank} size={size} />
           : tag.kind === "popular" ? <Flame size={mark} color={ink} strokeWidth={2.2} aria-hidden /> : <Sprout size={mark} color={ink} strokeWidth={2.2} aria-hidden />;
@@ -128,7 +133,8 @@ export function RankingTags({ tags, size = "small", bare = false, lifted = false
   );
 }
 /** The card's name for a screen reader: the product's name, then what its tags say. */
-const taggedName = (name: string, tags: RankingTag[]) => [name, ...tags.map((tag) => tag.accessibilityLabel)].join("، ");
+const taggedName = (name: string, tags: RankingTag[], deal?: LiveOffer) =>
+  [name, ...(deal ? [`عرض «${deal.offer.title}»`] : []), ...tags.map((tag) => tag.accessibilityLabel)].join("، ");
 
 // Price and profit in two lines: the base amount, then what she can add on top (priceLines). The catalogue's shop card
 // («shop») draws the amount alone, large, with its label folded into the line under it.
@@ -136,7 +142,39 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
   product: Product; hideAmounts: boolean; remembered?: number; compact: boolean; display: PriceDisplay; layout?: "line" | "shop";
 }) {
   const styles = useStyles();
-  const lines = priceLines(product, display, hideAmounts, remembered);
+  const color = usePalette();
+  // A time-limited discount: a saved profit above the offer's lower cap counts as the cap (as the product page starts it),
+  // and the amount gets the regular price struck beside it (drawn once per session). A customer range strikes nothing.
+  const deal = liveOffer(product);
+  const clamped = !!deal && remembered != null && remembered > product.max_profit;
+  const counted = clamped ? product.max_profit : remembered;
+  const base = priceLines(product, display, hideAmounts, counted);
+  // The amount already holds the cap: the note says why, in the few words a narrow card has (the product page says more).
+  const lines = clamped && !hideAmounts ? { ...base, note: "+ ربحك بسقف العرض", noteTone: "success" as const } : base;
+  const struck = deal ? offerPriceLines(product, display, hideAmounts, counted).regular : undefined;
+  const drawKey = deal ? `${product.id}:${deal.offer.id}` : undefined;
+  if (struck && layout === "shop") {
+    const range = lines.amount.includes("–");
+    const amount = range ? lines.amount.replace(/\s*ل\.س$/, "") : lines.amount;
+    const label = display === "customer" ? (range ? `${lines.label} (ل.س)` : lines.label) : "";
+    const note = [label, lines.note].filter(Boolean).join(" · ");
+    return (
+      <View style={styles.price} accessible accessibilityLabel={[struck ? `السعر قبل العرض ${struck}` : "", lines.label, lines.amount, lines.note].filter(Boolean).join("، ")}>
+        <OfferPrice amount={amount} regular={struck} size="compact" drawKey={drawKey} accessible={false} color={color.brand} stacked testID="offer-price" />
+        {!!note && <Txt kind="caption" tone={lines.noteTone} numberOfLines={1} style={styles.shopNote}>{note}</Txt>}
+      </View>
+    );
+  }
+  if (struck) {
+    return (
+      <View style={styles.price}>
+        {/* A grid card is narrow: the struck price takes its own line there; a compact row has room beside the amount. */}
+        <OfferPrice amount={lines.amount} label={lines.label || undefined} regular={struck} size={compact || display === "customer" ? "compact" : "regular"} drawKey={drawKey}
+          color={color.brand} stacked={!compact} testID="offer-price" />
+        {!!lines.note && <Txt kind="caption" tone={lines.noteTone} numberOfLines={1}>{lines.note}</Txt>}
+      </View>
+    );
+  }
   if (layout === "shop") {
     // A customer range is long: the card shows its two numbers large and names the currency in the line under them.
     const range = lines.amount.includes("–");
@@ -170,8 +208,8 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
 
 /** The shop card's picture: packaging is contained over a soft, blurred copy of itself so its label is never cut; a
  *  clearly wide photo fills the frame (imageFit). A picture that fails shows the product mark. */
-function ShopImage({ product, uri, name, aspect, visit, frame, tags }: {
-  product: Product; uri?: string; name: string; aspect: number; visit?: string; frame?: (node: ViewNode | null) => void; tags: RankingTag[];
+function ShopImage({ product, uri, name, aspect, visit, frame, tags, deal }: {
+  product: Product; uri?: string; name: string; aspect: number; visit?: string; frame?: (node: ViewNode | null) => void; tags: RankingTag[]; deal?: LiveOffer;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -191,7 +229,7 @@ function ShopImage({ product, uri, name, aspect, visit, frame, tags }: {
           item={product.id} visit={visit} />
       )}
       <NightDim />
-      <RankingTags tags={tags} lifted style={styles.cornerTags} />
+      <RankingTags tags={tags} deal={deal} lifted style={styles.cornerTags} />
     </View>
   );
 }
@@ -203,6 +241,17 @@ function shopInfo(product: Product) {
   if (bonus > 0) return { text: `+${bonus} نقطة إضافية`, tone: "gold" as const };
   const summary = product.summary?.trim();
   return summary ? { text: summary, tone: "soft" as const } : undefined;
+}
+
+/** Under a card's name: how long the offer lasts, else its title (an offer without an end). One line, never taller. */
+function OfferLine({ deal }: { deal: LiveOffer }) {
+  const color = usePalette();
+  const styles = useStyles();
+  if (deal.offer.ends_at) {
+    return <OfferCountdown short endsAt={deal.offer.ends_at} size={11.5} color={color.goldInk} style={styles.offerLine}
+      icon={(ink) => <Timer size={12} color={ink} strokeWidth={2.2} aria-hidden />} />;
+  }
+  return <Txt kind="caption" numberOfLines={1} style={[styles.shopNote, styles.offerTitle, { color: color.goldInk }]}>{deal.offer.title}</Txt>;
 }
 
 export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true, variant, aspect = 4 / 3, frame, omitTag }: {
@@ -233,7 +282,9 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const uri = thumbOf(product);
   // A compact row has room for one tag (the best seller wins); the cards show both.
   const tags = rankingTags(product, { compact: compact && variant !== "shop", omit: omitTag });
-  const label = taggedName(product.name, tags);
+  // A time-limited discount: its tag, the struck price, and no points (the server sends none on an offer product).
+  const deal = liveOffer(product);
+  const label = taggedName(product.name, tags, deal);
   const media = new Set(product.media.map((entry) => entry.kind));
   const QuickIcon = inCart ? Check : PackagePlus;
   const quickLabel = `${inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
@@ -251,14 +302,15 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const quickIcon = (size: number, halo: string, pressed: boolean, drawn = size) => <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={size} color={color.brand} aria-hidden={size === 16 || undefined} /> }}
     size={drawn} color={color.brand} halo={halo} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />;
   if (variant === "shop") {
-    const info = shopInfo(product);
+    const info = deal ? undefined : shopInfo(product);
     return (
       <View style={styles.shop} testID={`shop-card-${product.id}`}>
         <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="يفتح تفاصيل المنتج" onPress={() => open(product)}
           style={({ pressed }) => [styles.shopOpen, pressed && styles.shopPressed]}>
-          <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} />
+          <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} />
           <View style={styles.shopCopy}>
             <Txt kind="small" numberOfLines={2} style={[styles.bold, styles.shopName]}>{product.name}</Txt>
+            {!!deal && <OfferLine deal={deal} />}
             {!!info && <Txt kind="caption" tone={info.tone} numberOfLines={1} style={styles.shopNote}>{info.text}</Txt>}
             <ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact layout="shop" />
           </View>
@@ -291,11 +343,11 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           {/* The one tag sits across the thumbnail's lower edge, inside the row's own padding: the row is no taller. */}
           <View style={styles.rowThumb}>
             <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact item={product.id} visit={visit} />
-            <RankingTags tags={tags} bare lifted style={styles.rowTag} />
+            <RankingTags tags={tags} deal={deal} bare lifted style={styles.rowTag} />
           </View>
           <View style={styles.rowCopy}>
             <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
-            <PointCampaign product={product} compact/><ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
+            {!deal && <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
             {(product.media.length > 1 || media.has("video") || media.has("spin360") || media.has("panorama")) && <View accessible accessibilityLabel={`وسائط المنتج: ${Object.entries(mediaInfo).filter(([kind]) => media.has(kind)).map(([, info]) => info.label).join("، ")}`} style={styles.formats}>{Object.entries(mediaInfo).map(([key, { icon: Icon }]) => media.has(key) && <Icon key={key} size={13} color={color.inkSoft} />)}{product.media.length > 1 && <Txt kind="caption" tone="soft">{product.media.length}</Txt>}</View>}
           </View>
         </Pressable>
@@ -311,11 +363,11 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => open(product)}
         style={({ pressed }) => [styles.tileOpen, pressed && styles.pressed]}>
         <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact={false} item={product.id} visit={visit}>
-          <RankingTags tags={tags} lifted style={styles.cornerTags} />
+          <RankingTags tags={tags} deal={deal} lifted style={styles.cornerTags} />
         </TileImage>
         <View style={styles.tileCopy}>
           <Txt kind="body" numberOfLines={2} style={[styles.bold, styles.name]}>{product.name}</Txt>
-          <PointCampaign product={product} compact/><ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
+          {deal ? <OfferLine deal={deal} /> : <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
         </View>
       </Pressable>
       <View style={styles.tileFavorite}>{favoriteButton}</View>
@@ -382,6 +434,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   shopAmount: { fontSize: 15, lineHeight: 19 },
   shopRange: { fontSize: 14 },
   shopNote: { fontSize: 11.5, lineHeight: 15, writingDirection: "rtl" },
+  offerLine: { minHeight: 15 },
+  offerTitle: { fontFamily: font.bold },
   shopHeart: { position: "absolute", top: 4, left: 4, width: touch, height: touch, alignItems: "center", justifyContent: "center" },
   shopHeartDisc: { width: 32, height: 32, borderRadius: 16, backgroundColor: color.surface, alignItems: "center", justifyContent: "center", ...shadow.card },
   shopAdd: { ...rtlRow, justifyContent: "center", minHeight: 34, borderRadius: radius.pill, backgroundColor: color.brand, gap: 6, paddingHorizontal: space.sm },

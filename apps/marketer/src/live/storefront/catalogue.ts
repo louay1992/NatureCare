@@ -1,6 +1,7 @@
 import { digits, type Catalog, type Place, type Product } from "../model.ts";
+import { byOffer, liveOffer } from "./offers.ts";
 
-export type Sort = "default" | "new" | "popular" | "low" | "high" | "name";
+export type Sort = "default" | "new" | "popular" | "offers" | "low" | "high" | "name";
 export type CatalogueDisplay = { view: "grid" | "list"; sort: Sort };
 export type CatalogueFilters = { onlyFavorites: boolean; minimum?: number; maximum?: number };
 
@@ -10,6 +11,8 @@ export const sorts: { key: Sort; label: string }[] = [
   { key: "default", label: "ترتيب الكتالوج" },
   { key: "new", label: "الأحدث" },
   { key: "popular", label: "الأكثر طلباً" },
+  // Time-limited discounts (phase 2): the live offers first, the soonest ending first.
+  { key: "offers", label: "العروض أولاً" },
   { key: "low", label: "الأقل سعراً" },
   { key: "high", label: "الأعلى سعراً" },
   { key: "name", label: "اسم المنتج" },
@@ -26,10 +29,13 @@ export const popularRank = (product: Product): number | undefined => {
 /** First published within the administration's «وصل حديثاً» window. */
 export const isFresh = (product: Product) => product.fresh === true;
 
-/** The sorts the sheet offers: a ranking sort only when the catalogue holds that ranking, and always the one in use. */
-export function sortsFor(catalog: Catalog, current: Sort) {
-  const holds = { new: catalog.products.some(isFresh), popular: catalog.products.some((item) => popularRank(item) != null) } as const;
-  return sorts.filter(({ key }) => key === current || !(key === "new" || key === "popular") || holds[key]);
+/** The sorts the sheet offers: a ranking or offers sort only when the catalogue holds it, and always the one in use. */
+export function sortsFor(catalog: Catalog, current: Sort, now = Date.now()) {
+  const holds = {
+    new: catalog.products.some(isFresh), popular: catalog.products.some((item) => popularRank(item) != null),
+    offers: catalog.products.some((item) => !!liveOffer(item, now)),
+  } as const;
+  return sorts.filter(({ key }) => key === current || !(key === "new" || key === "popular" || key === "offers") || holds[key]);
 }
 
 export type RankingTag = { kind: "popular" | "new"; label: string; tone: "gold" | "brand"; rank?: number; accessibilityLabel: string };
@@ -65,7 +71,7 @@ export const fold = (value: string) => digits(value).toLowerCase()
 export const filterCount = (filter: CatalogueFilters) =>
   Number(filter.onlyFavorites) + Number(filter.minimum != null || filter.maximum != null);
 
-export function catalogueResults(catalog: Catalog, category: string, query: string, filter: CatalogueFilters, sort: Sort, favorites: ReadonlySet<string>): Product[] {
+export function catalogueResults(catalog: Catalog, category: string, query: string, filter: CatalogueFilters, sort: Sort, favorites: ReadonlySet<string>, now = Date.now()): Product[] {
   const terms = fold(query).split(/\s+/).filter(Boolean);
   function matches(product: Product) {
     if (!terms.length) return true;
@@ -81,6 +87,7 @@ export function catalogueResults(catalog: Catalog, category: string, query: stri
   );
   if (sort === "new") return byFresh(matching);
   if (sort === "popular") return byRank(matching);
+  if (sort === "offers") return byOffer(matching, now);
   if (sort === "low") matching.sort((a, b) => a.price - b.price);
   if (sort === "high") matching.sort((a, b) => b.price - a.price);
   if (sort === "name") matching.sort((a, b) => a.name.localeCompare(b.name, "ar"));

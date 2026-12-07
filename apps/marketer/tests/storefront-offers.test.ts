@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Catalog, Product } from "../src/live/model.ts";
+import { catalogueResults, sorts, sortsFor } from "../src/live/storefront/catalogue.ts";
+import { homeRails } from "../src/live/storefront/productsHome.ts";
+import { cartOfferSavings, liveOffer, offerLimitNote, offerPrefill, offerProducts, offerQty } from "../src/live/storefront/offers.ts";
+import { lineFor } from "../src/live/model.ts";
+import { offerPriceLines } from "../src/live/storefront/pricing.ts";
+
+const NOW = Date.parse("2026-12-07T10:00:00Z");
+const hours = (n: number) => new Date(NOW + n * 3_600_000).toISOString();
+const offer = (id: string, ends: string | null, extra: Record<string, unknown> = {}) => ({
+  id, kind: "discount", title: `عرض ${id}`, description: "", discount_type: "percent", discount_value: 20,
+  starts_at: hours(-5), ends_at: ends, max_per_order: null, remaining: null, ...extra,
+});
+const product = (id: string, extra: Omit<Partial<Product>, "offer"> & { offer?: unknown } = {}): Product =>
+  ({ id, name: `منتج ${id}`, category_id: "c", description: "", price: 80000, max_profit: 16000, max_order_qty: 10, media: [], ...extra }) as Product;
+
+const catalog: Catalog = {
+  categories: [{ id: "c", name: "التصنيف" }], provinces: [], areas: [],
+  products: [
+    product("plain", { price: 50000 }),
+    product("late", { regular_price: 100000, offer: offer("late", hours(100)) }),
+    product("open", { regular_price: 100000, offer: offer("open", null) }),
+    product("soon", { regular_price: 100000, offer: offer("soon", hours(5)) }),
+    product("gone", { regular_price: 100000, offer: offer("gone", hours(-1)) }),
+    product("broken", { regular_price: 100000, offer: { id: "x" } }),
+  ],
+};
+
+test("a live offer needs a whole offer that has not ended and a regular price above today's price", () => {
+  assert.equal(liveOffer(catalog.products[0], NOW), undefined);
+  assert.equal(liveOffer(catalog.products[1], NOW)?.offer.id, "late");
+  assert.equal(liveOffer(catalog.products[1], NOW)?.regular, 100000);
+  assert.equal(liveOffer(catalog.products[2], NOW)?.offer.ends_at, null);
+  assert.equal(liveOffer(catalog.products[4], NOW), undefined, "ended on the phone's clock");
+  assert.equal(liveOffer(catalog.products[5], NOW), undefined, "malformed");
+  // A regular price missing or not above the price: the tag stays (the server applied a discount) but nothing is struck.
+  const unpriced = liveOffer(product("u", { offer: offer("u", hours(5)) }), NOW);
+  assert.equal(unpriced?.offer.id, "u");
+  assert.equal(unpriced?.regular, undefined);
+});
+
+test("the offers rail holds the live offers, the soonest ending first and those without an end last, ahead of the other rails", () => {
+  assert.deepEqual(offerProducts(catalog, NOW).map((item) => item.id), ["soon", "late", "open"]);
+  const rails = homeRails(catalog, 10, NOW);
+  assert.equal(rails[0].key, "offers");
+  assert.equal(rails[0].title, "عروض محدودة");
+  assert.equal(rails[0].sort, "offers");
+  assert.deepEqual(rails[0].items.map((item) => item.id), ["soon", "late", "open"]);
+  assert.equal(rails[0].total, 3);
+  assert.deepEqual(homeRails({ ...catalog, products: [product("plain")] }, 10, NOW), []);
+});
+
+test("«العروض أولاً» is offered only when the catalogue holds an offer, and keeps the catalogue order after the offers", () => {
+  assert.ok(sorts.some((sort) => sort.key === "offers" && sort.label === "العروض أولاً"));
+  assert.ok(sortsFor(catalog, "default", NOW).some((sort) => sort.key === "offers"));
+  const bare = { ...catalog, products: [product("plain"), product("gone", { regular_price: 100000, offer: offer("gone", hours(-1)) })] };
+  assert.ok(!sortsFor(bare, "default", NOW).some((sort) => sort.key === "offers"));
+  // Her saved sort stays offered even when the offers are gone.
+  assert.ok(sortsFor(bare, "offers", NOW).some((sort) => sort.key === "offers"));
+  const results = catalogueResults(catalog, "", "", { onlyFavorites: false }, "offers", new Set(), NOW);
+  assert.deepEqual(results.map((item) => item.id), ["soon", "late", "open", "plain", "gone", "broken"]);
+});
+
+test("the stepper's maximum is the smallest of the product's limit, the offer's per-order limit and the pieces left", () => {
+  assert.deepEqual(offerQty(product("a", { max_order_qty: 10 }), NOW), { max: 10, by: "product" });
+  assert.deepEqual(offerQty(product("b", { max_order_qty: 10, regular_price: 1e5, offer: offer("b", hours(5), { max_per_order: 3 }) }), NOW), { max: 3, by: "offer" });
+  assert.deepEqual(offerQty(product("c", { max_order_qty: 10, regular_price: 1e5, offer: offer("c", hours(5), { max_per_order: 3, remaining: 2 }) }), NOW), { max: 2, by: "remaining" });
+  // An ended offer no longer bounds the quantity.
+  assert.deepEqual(offerQty(product("d", { max_order_qty: 10, regular_price: 1e5, offer: offer("d", hours(-1), { max_per_order: 1 }) }), NOW), { max: 10, by: "product" });
+  assert.equal(offerLimitNote({ max: 3, by: "offer" }), "حد العرض: حتى 3 قطع في الطلب الواحد");
+  assert.equal(offerLimitNote({ max: 2, by: "remaining" }), "بقيت قطعتان من العرض");
+  assert.equal(offerLimitNote({ max: 10, by: "product" }), "");
+});
+
+test("a line on an offer product refuses more than the offer allows, in the server's own words", () => {
+  const capped = product("b", { max_order_qty: 10, regular_price: 1e5, offer: offer("b", hours(5), { max_per_order: 3, title: "عرض الشتاء" }) });
+  assert.throws(() => lineFor(capped, "4", "0", NOW), /حد العرض «عرض الشتاء» 3 قطع في الطلب الواحد/);
+  const scarce = product("c", { max_order_qty: 10, regular_price: 1e5, offer: offer("c", hours(5), { remaining: 2, title: "عرض الربيع" }) });
+  assert.throws(() => lineFor(scarce, "3", "0", NOW), /بقي من العرض «عرض الربيع» 2 قطع فقط/);
+  assert.throws(() => lineFor(capped, "1", "16000.5", NOW), /بسعر العرض/);
+  assert.deepEqual(lineFor(capped, "3", "1000", NOW), { product_id: "b", qty: 3, profit: 1000 });
+});
+
+test("a saved profit above the offer's lower cap starts at the cap and says why", () => {
+  const item = product("b", { max_profit: 16000, regular_price: 1e5, offer: offer("b", hours(5)) });
+  assert.deepEqual(offerPrefill(item, 20000, NOW), { amount: 16000, note: "خُفّض ربحك المحفوظ إلى سقف العرض 16,000 ل.س" });
+  assert.deepEqual(offerPrefill(item, 9000, NOW), { amount: 9000, note: "" });
+  assert.deepEqual(offerPrefill(item, undefined, NOW), { amount: null, note: "" });
+  // No offer: the saved profit is left to the usual rule (the field warns that it is above the cap).
+  assert.deepEqual(offerPrefill(product("plain"), 20000, NOW), { amount: null, note: "" });
+});
+
+test("the cart's estimate of what the customer saves counts the offer lines only", () => {
+  const items = [{ product_id: "soon", qty: 2, profit: 1000 }, { product_id: "plain", qty: 1, profit: 0 }, { product_id: "gone", qty: 1, profit: 0 }];
+  assert.equal(cartOfferSavings(items, catalog, NOW), 40000);
+});
+
+test("a card prices an offer with the regular price struck, and no points", () => {
+  const item = catalog.products[3];
+  assert.deepEqual(offerPriceLines(item, "piece", false, undefined, NOW), { regular: "100,000" });
+  // The customer's price with a valid saved profit strikes the regular price with that profit on top.
+  assert.deepEqual(offerPriceLines(item, "customer", false, 5000, NOW), { regular: "105,000" });
+  // A range shows no struck price; hidden amounts hide it too.
+  assert.deepEqual(offerPriceLines(item, "customer", false, undefined, NOW), { regular: undefined });
+  assert.deepEqual(offerPriceLines(item, "piece", true, undefined, NOW), { regular: undefined });
+  assert.deepEqual(offerPriceLines(catalog.products[0], "piece", false, undefined, NOW), { regular: undefined });
+});

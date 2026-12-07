@@ -7,8 +7,12 @@
 import React, { type ReactNode } from "react";
 import { Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useUITheme, type UITheme } from "./theme";
+import { isLight } from "./color";
+import { readableInk } from "./offer";
 
-export type OfferTagTone = "gold" | "brand" | "attention";
+// `deal`: a time-limited discount («−20%», «خصم 10,000»), the one solid tag of the set: the theme's gold itself, with
+// whichever ink reads better on it (the themes' golds run from pale yellow to graphite).
+export type OfferTagTone = "gold" | "brand" | "attention" | "deal";
 export type OfferTagSize = "regular" | "small";
 
 const sizes = {
@@ -22,7 +26,14 @@ export function offerTagColors(theme: UITheme, tone: OfferTagTone) {
     gold: { ink: theme.goldInk, fill: theme.goldSoft, line: theme.gold },
     brand: { ink: theme.brand, fill: theme.brandSoft, line: theme.brandSoft },
     attention: { ink: theme.warning, fill: theme.warningSoft, line: theme.warningSoft },
+    deal: { ink: dealInk(theme), fill: theme.gold, line: theme.gold },
   }[tone];
+}
+
+function dealInk(theme: UITheme) {
+  // The kit's deep green, a shade deeper than the ink so a mid-grey gold still reads at 4.5:1.
+  const dark = theme.onGold && !isLight(theme.onGold) ? theme.onGold : "#0d2116";
+  return readableInk(theme.gold, dark, "#fffaf0");
 }
 
 export function OfferTag({ label, tone, icon, size = "regular", accessibilityLabel, testID, style }: {

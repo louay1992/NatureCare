@@ -111,6 +111,7 @@ import { WithdrawalsScreen } from "./Withdrawals";
 import { DeliveryReceipt } from "./Receipt";
 import { SaleGallery, CartButton, CartForm, Flight, PrivateSection, PrivateProfits, PlusTab, type Rect } from "./PrivateSale";
 import { isPrivate, privateOpen, cartTotals, cartPayload, type CartLine } from "../domain/operations";
+import { privateQtyMax } from "../domain/offers";
 import { randomUUID } from "expo-crypto";
 import { useCaptain } from "../services/useCaptain";
 import { api, ConflictError } from "../services/api";
@@ -1255,7 +1256,7 @@ function AppContent() {
   const addToCart = async (p: CatalogProduct, from: Rect | null) => {
     setCart((c) =>
       c.some((l) => l.product.id === p.id)
-        ? c.map((l) => (l.product.id === p.id ? { ...l, qty: Math.min(l.qty + 1, p.available) } : l))
+        ? c.map((l) => (l.product.id === p.id ? { ...l, qty: Math.min(l.qty + 1, privateQtyMax(p)) } : l))
         : [...c, { product: p, qty: 1, profit: 0 }],
     );
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {});

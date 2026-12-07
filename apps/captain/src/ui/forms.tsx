@@ -4,6 +4,7 @@ import { useAnimatedValue } from "./animation";
 import { Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge, CopyButton, Accordion } from "./primitives";
 import { HoldStrip } from "./StockHold";
 import { DuplicateMark, duplicateNumbers, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
+import { OfferLine } from "./OfferLine";
 import {
   date,
   money,
@@ -400,10 +401,13 @@ export function OrderDetails({
       </Card>
       <Accordion title={"المنتجات (" + o.order_items.reduce((n, i) => n + Number(i.qty), 0) + " قطعة)"} initiallyOpen testID="order-products">
         {o.order_items.map((i) => (
-          <View key={i.id} style={[s.row, { paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.border }]}>
-            <Text style={{ fontWeight: "700", color: colors.primary }}>×{i.qty}</Text>
-            <Text style={{ flex: 1 }}>{i.products.name}</Text>
-            <Text style={{ fontVariant: ["tabular-nums"] }}>{money(i.unit_price, currency)}</Text>
+          <View key={i.id} style={{ borderBottomWidth: 1, borderColor: colors.border }}>
+            <View style={[s.row, { paddingVertical: 8 }]}>
+              <Text style={{ fontWeight: "700", color: colors.primary }}>×{i.qty}</Text>
+              <Text style={{ flex: 1 }}>{i.products.name}</Text>
+              <Text style={{ fontVariant: ["tabular-nums"] }}>{money(i.unit_price, currency)}</Text>
+            </View>
+            <OfferLine item={i} currency={currency} />
           </View>
         ))}
         <Text style={s.muted}>
