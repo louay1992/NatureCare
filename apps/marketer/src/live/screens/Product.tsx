@@ -9,6 +9,8 @@ import { formatMoney, formatAmount } from "../../design/format";
 import type { Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
+import { RankingTags } from "../storefront/cards";
+import { rankingTags } from "../storefront/catalogue";
 import { ProductShare } from "./ProductShare";
 import { Gallery } from "../storefront/Gallery";
 import { ProfitInput } from "../storefront/ProfitInput";
@@ -196,6 +198,8 @@ export function ProductScreen({ product, current, save, hideAmounts, priceDispla
         <View style={styles.productTitle}>
           <View style={styles.flex}>
             {!!category && <Txt kind="small" tone="brand">{category}</Txt>}
+            {/* Both rankings, when both apply: the page has room for what a compact row keeps to one. */}
+            <RankingTags tags={rankingTags(product)} size="regular" style={styles.tags} />
             <Txt kind="title" accessibilityRole="header">{product.name}</Txt><PointCampaign product={product}/>
             {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
             {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
@@ -285,6 +289,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   preference: { gap: space.sm },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
   productTitle: { ...rtlRow, gap: space.sm },
+  tags: { ...rtlRow, flexWrap: "wrap", gap: 6, marginVertical: 2 },
   priceBar: { ...rtlRow, gap: space.sm },
   bold: { fontFamily: font.bold },
   profitChip: { backgroundColor: color.successSoft, padding: space.sm, paddingHorizontal: space.md, borderRadius: radius.md, flexShrink: 1 },

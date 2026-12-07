@@ -1,6 +1,9 @@
 // Catalogue centre: a products workspace (table or cards, status counts, filters, bulk actions), marketing
 // collections and categories, and the product studio (basics, content, media, pricing, publishing with readiness,
 // relations, history) with a live phone preview of what the marketer will see.
+// Automatic rankings (docs/offers-variants-plan.ar.md, phase 1; admin_catalogue since 20261207010000): «وصل حديثاً» and
+// «الأكثر طلباً» as tags, a filter (visible on desktop, in the filters sheet on phones) and a settings sheet whose live
+// preview reads the products already loaded. The server stays the only judge of the ranks it sends.
 import {escapeHTML as E,number as N,money as M,date,lookup} from './console-model.js';
 import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty} from './console-views.js';
@@ -13,39 +16,122 @@ export const ISSUES={archived:['المنتج مؤرشف','publish','archived'],n
  cover:['صورة غلاف','media',''],media:['وسائط سليمة','media',''],content:['ملخص أو وصف','content','summary']};
 const ROLES=[['','—'],['card','غلاف البطاقة'],['detail','صورة تفصيلية'],['video_cover','غلاف فيديو']];
 const KINDS=[['image','صورة'],['video','فيديو'],['spin360','360° بإطارات'],['panorama','بانوراما']];
-export const blankCatalogue=()=>({data:null,loading:false,error:'',programme:false,view:'table',tab:'products',filters:{search:'',status:'',category:'',collection:'',issue:'',tag:''},selected:[],popover:null});
+export const blankCatalogue=()=>({data:null,loading:false,error:'',programme:false,view:'table',tab:'products',filters:{search:'',status:'',category:'',collection:'',issue:'',tag:'',rank:''},selected:[],popover:null,rankPulse:false});
 const pill=(meta,key)=>{const [label,tone]=meta[key]||[key,'closed'];return `<span class="status-pill s-${tone}"><i></i>${E(label)}</span>`;};
 const thumbOf=p=>{const m=(p.media||[]).find(x=>x.role==='card'&&x.kind==='image')||(p.media||[]).find(x=>x.kind==='image')||(p.media||[]).find(x=>x.kind==='spin360');return m?(m.thumb_url||m.url||m.frames?.[0]):'';};
 const available=p=>Number(p.stock?.on_hand||0)-Number(p.stock?.reserved||0);
 
+// «وصل حديثاً» lists the newest first publication first; «الأكثر طلباً» lists by rank (both sorts keep ties in order).
 export function filteredProducts(c,f){
  const q=(f.search||'').trim().toLowerCase();
- return (c?.products||[]).filter(p=>(!q||(p.name+' '+(p.tags||[]).join(' ')+' '+(p.category||'')+' '+(p.barcode||'')).toLowerCase().includes(q))
+ const rows=(c?.products||[]).filter(p=>(!q||(p.name+' '+(p.tags||[]).join(' ')+' '+(p.category||'')+' '+(p.barcode||'')).toLowerCase().includes(q))
   &&(!f.status||p.status===f.status)&&(!f.category||p.category_id===f.category)&&(!f.collection||(p.collections||[]).includes(f.collection))
-  &&(!f.issue||(f.issue==='any'?p.issues.length>0:p.issues.includes(f.issue)))&&(!f.tag||(p.tags||[]).includes(f.tag)));
+  &&(!f.issue||(f.issue==='any'?p.issues.length>0:p.issues.includes(f.issue)))&&(!f.tag||(p.tags||[]).includes(f.tag))
+  &&(!f.rank||(f.rank==='fresh'?p.fresh===true:rankOf(p)!=null)));
+ if(f.rank==='popular')rows.sort((a,b)=>rankOf(a)-rankOf(b));
+ if(f.rank==='fresh')rows.sort((a,b)=>(Date.parse(b.published_at)||0)-(Date.parse(a.published_at)||0));
+ return rows;
+}
+
+// ---- Automatic rankings ----
+// Whether any filter other than the ranking narrows the list.
+const q=f=>!!((f.search||'').trim()||f.status||f.category||f.collection||f.issue||f.tag);
+const rankOf=p=>Number.isSafeInteger(p?.popular_rank)&&p.popular_rank>0?p.popular_rank:null;
+const onSale=p=>p.active!==false&&!!p.app_published&&!p.archived_at;
+const DAY_FORMAT=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',day:'numeric',month:'long',year:'numeric'});
+const day=v=>{const t=typeof v==='number'?v:Date.parse(v);return Number.isFinite(t)?DAY_FORMAT.format(new Date(t)):'';};
+const DAY_MS=864e5;
+// Arabic counting: «منتج واحد»، «منتجان» (or «منتجين» after a word that governs it)، «5 منتجات»، «12 منتجاً».
+const productCount=(n,dual='منتجان')=>{const r=n%100;return n===1?'منتج واحد':n===2?dual:r>=3&&r<=10?N(n)+' منتجات':r>=11?N(n)+' منتجاً':N(n)+' منتج';};
+const lastDays=n=>{const r=n%100;return n===1?'آخر يوم':n===2?'آخر يومين':r>=3&&r<=10?`آخر ${N(n)} أيام`:r>=11?`آخر ${N(n)} يوماً`:`آخر ${N(n)} يوم`;};
+const names=(list,max=4)=>list.slice(0,max).map(p=>p.name).join('، ')+(list.length>max?` و${productCount(list.length-max)} غيرها`:'');
+// The tags a row or card carries: the best seller in gold first, then «جديد», as the marketer app orders them.
+function rankTags(p,pulse=false){
+ const rank=rankOf(p),tags=[];
+ if(rank!=null)tags.push(`<span class="rank-tag popular" title="${E('المرتبة '+rank+' بين الأكثر طلباً من المنتجات المعروضة للبيع')}">${icon('chart-line-up')}<span>الأكثر طلباً #${N(rank)}</span></span>`);
+ if(p.fresh===true)tags.push(`<span class="rank-tag fresh" title="${E('أول نشر '+day(p.published_at))}">${icon('star-four')}<span>جديد</span></span>`);
+ return tags.length?`<span class="rank-tags${pulse?' pulse':''}">${tags.join('')}</span>`:'';
+}
+export const RANK_LIMITS={new_days:[1,365,'أيام «وصل حديثاً» بين 1 و365'],popular_days:[1,365,'أيام «الأكثر طلباً» بين 1 و365'],popular_count:[2,50,'عدد منتجات «الأكثر طلباً» بين 2 و50']};
+// The first field out of range, with the server's own message for it, or null.
+export function rankingsProblem(values){
+ for(const [name,[min,max,message]] of Object.entries(RANK_LIMITS)){const v=values[name];if(!Number.isInteger(v)||v<min||v>max)return {field:name,message};}
+ return null;
+}
+// The field a server message is about (the messages of admin_save_catalogue_rankings), or '' for the whole form.
+export const rankingsField=message=>/عدد منتجات/.test(message)?'popular_count':/أيام «وصل حديثاً»/.test(message)?'new_days':/أيام «الأكثر طلباً»/.test(message)?'popular_days':'';
+// What the windows being typed would show now, from the products already loaded: «وصل حديثاً» from the first publication
+// of the products on sale; «الأكثر طلباً» from their net 30-day sales when the window is 30 days (otherwise the server
+// counts it on save).
+export function rankingsPreview(c,values,now=Date.now()){
+ const products=(c?.products||[]).filter(onSale),out={};
+ const nd=values.new_days,pd=values.popular_days,pc=values.popular_count;
+ if(rankingsProblem({...values,popular_days:1,popular_count:2})?.field==='new_days')out.fresh='<b>يظهر الأثر هنا مع عدد أيام صالح.</b><small>من 1 إلى 365 يوماً.</small>';
+ else{
+  const cutoff=now-nd*DAY_MS,list=products.filter(p=>Date.parse(p.published_at)>cutoff).sort((a,b)=>Date.parse(b.published_at)-Date.parse(a.published_at));
+  out.fresh=`<b>${list.length?`سيظهر الآن: ${productCount(list.length)} في «وصل حديثاً»`:'لن يظهر الآن أي منتج في «وصل حديثاً»'}</b><small>المنشورة أول مرة منذ ${E(day(cutoff))}${list.length?' · '+E(names(list)):''}</small>`;
+ }
+ const bad=rankingsProblem({new_days:1,popular_days:pd,popular_count:pc});
+ if(bad)out.popular=`<b>يظهر الأثر هنا مع قيم صالحة.</b><small>${bad.field==='popular_count'?'من 2 إلى 50 منتجاً.':'من 1 إلى 365 يوماً.'}</small>`;
+ else if(pd===30){
+  const list=products.filter(p=>Number(p.sold_30d)>0).sort((a,b)=>Number(b.sold_30d)-Number(a.sold_30d)).slice(0,pc);
+  out.popular=`<b>أعلى ${productCount(pc,'منتجين')} في «الأكثر طلباً»</b><small>${list.length?`يظهر الآن ${productCount(list.length)}: ${E(names(list))}`:'لا قطع مسلّمة في آخر 30 يوماً بعد؛ تمتلئ القائمة مع أول تسليم.'}</small>`;
+ }
+ else out.popular=`<b>أعلى ${productCount(pc,'منتجين')} في «الأكثر طلباً»</b><small>بالقطع المسلّمة في ${lastDays(pd)} بعد خصم المرتجع، ويُعاد الترتيب على الخادم فور الحفظ.</small>`;
+ return out;
+}
+// The settings sheet: three numbers, each with its rule and the live effect beside it; Enter saves on desktop.
+export function rankingsSheet(c,canSave){
+ const r=c.rankings,lock=canSave?'':'readonly';
+ const num=(name,label,help)=>{const [min,max]=RANK_LIMITS[name];return `<label class="field rank-field"><span>${label}</span><input name="${name}" type="number" inputmode="numeric" enterkeyhint="done" min="${min}" max="${max}" step="1" required value="${E(r[name])}" aria-describedby="rk-${name}-help rk-${name}-error" ${lock}><small class="field-help" id="rk-${name}-help">${help}</small><small class="field-error" id="rk-${name}-error" role="alert"></small></label>`;};
+ return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE · الكتالوج</span><h2 id="sheet-title">إعداد التصنيفات</h2><p>صفّان يملؤهما النظام تلقائياً في رئيسية المنتجات بتطبيق المسوّقة.</p></div>${button('إغلاق','close','','icon-button','x')}</header>
+ <form id="rankings-form" class="rankings-form" novalidate aria-busy="false"><div class="sheet-body">
+  <fieldset class="rank-group fresh"><legend>${icon('star-four')}<span>«وصل حديثاً»</span></legend>
+   ${num('new_days','مدة شارة «جديد» بعد أول نشر، بالأيام','من 1 إلى 365. تاريخ أول نشر ثابت: لا يتغير بالإخفاء وإعادة النشر.')}
+   <output class="rank-preview" data-rank-preview="fresh" for="new_days"></output></fieldset>
+  <fieldset class="rank-group popular"><legend>${icon('chart-line-up')}<span>«الأكثر طلباً»</span></legend>
+   ${num('popular_days','فترة احتساب الطلب، بالأيام','من 1 إلى 365. القطع المسلّمة بعد خصم المرتجع؛ الملغى وغير المسلّم لا يُحسب.')}
+   ${num('popular_count','عدد المنتجات في القائمة','من 2 إلى 50 منتجاً من المعروضة للبيع.')}
+   <output class="rank-preview" data-rank-preview="popular" for="popular_days popular_count"></output></fieldset>
+  <p class="info-note">${icon('shield-check')} ترى المسوّقة المرتبة وشارة «جديد» فقط، ولا ترى أرقام المبيعات ولا التواريخ.</p>
+  ${canSave?'':`<p class="info-note">${icon('eye')} للاطلاع فقط: حسابك يقرأ الكتالوج ولا يعدّله.</p>`}
+  <p class="form-error" data-rankings-error role="alert"></p>
+ </div>
+ <footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>حفظ الإعداد</span></button></footer></form>`;
+}
+// The ranking facts in the studio's publish tab: the first publication and the place among the best sellers.
+function rankFacts(p,r,id){
+ if(!r||!id)return '';
+ const at=Date.parse(p.published_at),until=at+r.new_days*DAY_MS,rank=rankOf(p);
+ const published=Number.isFinite(at)?`${E(day(at))}<small>${until>Date.now()?'تحمل شارة «جديد» حتى '+E(day(until)):'خرج من «وصل حديثاً» في '+E(day(until))}</small>`
+  :'لم يُنشر بعد<small>يُسجَّل التاريخ عند أول نشر، ويبقى ثابتاً بعد الإخفاء وإعادة النشر.</small>';
+ const place=rank!=null?`المرتبة ${N(rank)} من ${N(r.popular_count)}`:onSale(p)?'خارج القائمة الآن':'لا يدخل الترتيب ما دام غير معروض للبيع';
+ return `<section class="wide rank-facts" data-rank-facts aria-label="التصنيف التلقائي"><h3>التصنيف التلقائي</h3><dl>
+  <div><dt>${icon('star-four')} أول نشر</dt><dd>${published}</dd></div>
+  <div><dt>${icon('chart-line-up')} «الأكثر طلباً»</dt><dd>${place}<small title="القطع المسلّمة في آخر 30 يوماً بعد خصم المرتجع">صافي بيع 30 يوماً: ${N(p.sold_30d||0)}</small></dd></div></dl></section>`;
 }
 const select=(key,label,options,value)=>`<label class="field compact"><span>${E(label)}</span><select data-cat-filter="${key}">${options.map(([v,l])=>`<option value="${E(v)}" ${String(v)===String(value??'')?'selected':''}>${E(l)}</option>`).join('')}</select></label>`;
 const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover ${cls}" data-popover="${name}" ${st.popover===name?'open':''}><summary${title?` title="${E(title)}"`:''}>${summary}</summary><div class="popover-panel ${name}-panel">${panel}</div></details>`;
 
-function productRow(p,d,selected){
+function productRow(p,d,selected,pulse){
  const thumb=thumbOf(p),avail=available(p),cols=(p.collections||[]).length;
  return `<tr class="product-row" data-row-product="${E(p.id)}">
   <td class="select-cell"><input type="checkbox" data-select-product="${E(p.id)}" ${selected?'checked':''} aria-label="تحديد ${E(p.name)}"></td>
   <td class="thumb-cell">${thumb?`<img src="${E(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="thumb-empty">${icon('image')}</span>`}</td>
-  <td><button type="button" class="record-link" data-action="edit" data-value="product:${E(p.id)}"><b class="clip">${E(p.name)}</b></button><small class="clip">${E(p.sales_unit||'قطعة')}${(p.tags||[]).length?' · '+E(p.tags.slice(0,3).join('، ')):''}</small></td>
+  <td><button type="button" class="record-link" data-action="edit" data-value="product:${E(p.id)}"><b class="clip">${E(p.name)}</b></button><small class="clip">${E(p.sales_unit||'قطعة')}${(p.tags||[]).length?' · '+E(p.tags.slice(0,3).join('، ')):''}</small>${rankTags(p,pulse)}</td>
   <td><span class="clip">${E(p.category||'بلا صنف')}</span>${cols?`<small>${N(cols)} مجموعة</small>`:''}</td>
   <td><b class="amount">${M(p.price)}</b>${p.price_usd!=null?`<small dir="ltr">$${E(p.price_usd)}${p.manual_prices?'':' · آلي'}</small>`:''}</td>
   <td><span class="amount">${M(p.cost)}</span><small>${p.marketer_profit_cap!=null?'سقف '+E(p.marketer_profit_cap)+'%':'بلا سقف'}</small></td>
   <td>${p.max_order_qty?N(p.max_order_qty):'—'}</td>
-  <td><b class="${avail<=0?'stock-out':avail<5?'stock-low':''}">${N(avail)}</b><small>بيع 30 يوماً: ${N(p.sold_30d||0)}</small></td>
+  <td><b class="${avail<=0?'stock-out':avail<5?'stock-low':''}">${N(avail)}</b><small title="القطع المسلّمة في آخر 30 يوماً بعد خصم المرتجع">صافي بيع 30 يوماً: ${N(p.sold_30d||0)}</small></td>
   <td>${p.issues.length?`<span class="readiness bad" title="${E(p.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${N(p.issues.length)} ناقص</span>`:'<span class="readiness ok">جاهز</span>'}</td>
   <td>${pill(PRODUCT_STATUS,p.status)}</td>
   <td class="row-actions">${button('تعديل','edit','product:'+p.id,'text')}</td></tr>`;
 }
-function productCard(p,index){
+function productCard(p,index,pulse){
  const thumb=thumbOf(p);
  return `<article class="product-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="edit" data-value="product:${E(p.id)}" aria-label="تعديل ${E(p.name)}">${thumb?`<img src="${E(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="product-placeholder">${icon('leaf')}</span>`}<span class="card-status">${pill(PRODUCT_STATUS,p.status)}</span></button>
-  <div class="product-content"><small>${E(p.category||'بلا صنف')}</small><h2>${E(p.name)}</h2><div class="product-pricing"><strong>${M(p.price)}</strong><small>${p.issues.length?N(p.issues.length)+' ناقص':'جاهز للنشر'}</small></div></div></article>`;
+  <div class="product-content"><small>${E(p.category||'بلا صنف')}</small><h2>${E(p.name)}</h2>${rankTags(p,pulse)}<div class="product-pricing"><strong>${M(p.price)}</strong><small>${p.issues.length?N(p.issues.length)+' ناقص':'جاهز للنشر'}</small></div></div></article>`;
 }
 
 export function cataloguePage(s){
@@ -54,19 +140,30 @@ export function cataloguePage(s){
  const counts=Object.fromEntries(Object.keys(PRODUCT_STATUS).map(k=>[k,products.filter(p=>p.status===k).length]));
  const tabs=`<div class="segmented compact-tabs" role="tablist" aria-label="أقسام الكتالوج">${[['products','المنتجات',products.length],['collections','المجموعات التسويقية',collections.length],['categories','الأصناف',d.categories.length]].map(([k,l,n])=>
   `<button type="button" role="tab" aria-selected="${st.tab===k}" class="button ${st.tab===k?'selected':'plain'}" data-action="cat-tab" data-value="${k}"><span>${E(l)}</span> <b class="count-label">${N(n)}</b></button>`).join('')}</div>`;
- let body='',tools='',action='';
+ let body='',tools='',action='',rankBar='';
  if(!c&&st.error)body=`<p class="form-error padded" role="alert">${E(st.error)} ${button('إعادة المحاولة','cat-reload','','text')}</p>`;
  else if(!c)body='<p class="padded" role="status">جارٍ تحميل الكتالوج…</p>';
  else if(st.tab==='products'){
   const rows=filteredProducts(c,f),selected=new Set(st.selected);
-  const statusPanel=`<div class="order-facets" role="group" aria-label="حالة المنتج"><button type="button" class="facet-row ${f.status?'':'selected'}" data-action="cat-status" data-value=""><span>كل المنتجات</span><b>${N(products.length)}</b></button>${Object.entries(PRODUCT_STATUS).map(([k,[l]])=>`<button type="button" class="facet-row ${f.status===k?'selected':''}" data-action="cat-status" data-value="${k}"><span>${E(l)}</span><b>${N(counts[k])}</b></button>`).join('')}</div>`;
-  const filtersPanel=`${select('category','الصنف',[['','كل الأصناف'],...d.categories.map(x=>[x.id,x.name])],f.category)}${select('collection','المجموعة التسويقية',[['','كل المجموعات'],...collections.map(x=>[x.id,x.name])],f.collection)}
+  const statusPanel=`<div class="popover-sheet-head"><b>حالة المنتج</b>${button('تم','popover-close','','text')}</div><div class="order-facets" role="group" aria-label="حالة المنتج"><button type="button" class="facet-row ${f.status?'':'selected'}" data-action="cat-status" data-value=""><span>كل المنتجات</span><b>${N(products.length)}</b></button>${Object.entries(PRODUCT_STATUS).map(([k,[l]])=>`<button type="button" class="facet-row ${f.status===k?'selected':''}" data-action="cat-status" data-value="${k}"><span>${E(l)}</span><b>${N(counts[k])}</b></button>`).join('')}</div>`;
+  // «تصنيف تلقائي»: one choice drawn twice, a segmented row under the bar on desktop and rows in the filters sheet on
+  // phones (CSS shows one); each is its own radio group, so the visible one keeps the arrow keys.
+  const r=c.rankings,pulse=st.rankPulse&&!st.loading;
+  const rankChoice=where=>`<fieldset class="rank-switch"><legend class="sr-only">تصنيف تلقائي</legend><span class="rank-label" aria-hidden="true">تصنيف تلقائي</span><div class="rank-options">${[['','الكل',products.length,'squares-four'],['fresh','وصل حديثاً',products.filter(p=>p.fresh===true).length,'star-four'],['popular','الأكثر طلباً',products.filter(p=>rankOf(p)!=null).length,'chart-line-up']]
+   .map(([v,l,n,i])=>`<label class="rank-option ${v||'all'}"><input type="radio" name="cat-rank-${where}" value="${v}" data-cat-filter="rank" ${(f.rank||'')===v?'checked':''}>${icon(i)}<span>${E(l)}</span><b>${N(n)}</b></label>`).join('')}</div></fieldset>`;
+  const rankNote=r?`<p class="rank-note">«وصل حديثاً»: أول نشر في ${E(lastDays(r.new_days))} · «الأكثر طلباً»: أعلى ${N(r.popular_count)} بالقطع المسلّمة في ${E(lastDays(r.popular_days))} بعد المرتجع</p>`:'';
+  const rankSettings=r?button('إعداد التصنيفات','cat-rankings','','text','faders'):'';
+  rankBar=r?`<div class="rank-bar">${rankChoice('bar')}${rankNote}${rankSettings}</div>`:'';
+  const filtersPanel=`<div class="popover-sheet-head"><b>تصفية المنتجات</b>${button('تم','popover-close','','text')}</div>
+   ${r?`<section class="rank-in-sheet">${rankChoice('sheet')}<div class="rank-sheet-foot">${rankNote}${rankSettings}</div></section>`:''}
+   ${select('category','الصنف',[['','كل الأصناف'],...d.categories.map(x=>[x.id,x.name])],f.category)}${select('collection','المجموعة التسويقية',[['','كل المجموعات'],...collections.map(x=>[x.id,x.name])],f.collection)}
    ${select('issue','الجاهزية',[['','الكل'],['any','فيها نواقص'],...Object.entries(ISSUES).map(([k,[l]])=>[k,'ينقصها: '+l])],f.issue)}${select('tag','الوسم',[['','كل الوسوم'],...(c.tags||[]).map(t=>[t,t])],f.tag)}
-   <div class="popover-foot">${button('مسح الفلاتر','cat-filters-reset','','text')}</div>`;
-  const active=['category','collection','issue','tag'].filter(k=>f[k]).length;
+   <div class="popover-foot">${button('مسح الفلاتر','cat-filters-reset','','text')}<button type="button" class="button primary popover-done" data-action="popover-close">عرض النتائج (${N(rows.length)})</button></div>`;
+  // The count on the filters button: on phones the ranking choice is one of the sheet's filters.
+  const active=['category','collection','issue','tag'].filter(k=>f[k]).length,inSheet=active+(r&&f.rank?1:0);
   tools=`<label class="page-search">${icon('magnifying-glass')}<input type="search" data-cat-filter="search" aria-label="ابحث باسم المنتج أو وسمه" placeholder="اسم، وسم، صنف…" value="${E(f.search)}"></label>
    ${popover('cat-status',st,`${icon('stack')}<span>${E(f.status?PRODUCT_STATUS[f.status][0]:'كل الحالات')}</span>${counts.published_issues?`<b class="attn" title="منشور مع نواقص">${N(counts.published_issues)}</b>`:''}${icon('caret-down')}`,statusPanel)}
-   ${popover('cat-filters',st,`${icon('sliders-horizontal')}<span>فلاتر${active?' ('+N(active)+')':''}</span>`,filtersPanel)}
+   ${popover('cat-filters',st,`${icon('sliders-horizontal')}<span>فلاتر<span class="count-wide">${active?' ('+N(active)+')':''}</span><span class="count-narrow">${inSheet?' ('+N(inSheet)+')':''}</span></span>`,filtersPanel)}
    <span class="view-toggle" role="group" aria-label="طريقة العرض">${button('جدول','cat-view','table',st.view==='table'?'selected':'plain','list')}${button('بطاقات','cat-view','cards',st.view==='cards'?'selected':'plain','squares-four')}</span>`;
   action=button('منتج جديد','edit','new-product','primary','plus');
   const bulk=selected.size?`<div class="bulk-bar" role="region" aria-label="إجراءات جماعية"><b>${N(selected.size)} محدد</b>
@@ -76,9 +173,12 @@ export function cataloguePage(s){
    <label class="filter-control"><span class="sr-only">إزالة من مجموعة</span><select data-cat-bulk="remove_collection"><option value="">إزالة من مجموعة…</option>${collections.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
    ${button('إلغاء التحديد','cat-select-none','','text')}</div>`:'';
   const all=rows.length&&rows.every(p=>selected.has(p.id));
-  body=bulk+(!rows.length?empty('لا توجد منتجات مطابقة',products.length?'غيّر البحث أو الفلاتر.':'أضف أول منتج.',products.length?'':'edit','منتج جديد','leaf')
-   :st.view==='cards'?`<section class="product-grid padded-grid">${rows.map(productCard).join('')}</section>`
-   :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${all?'checked':''} aria-label="تحديد كل المنتجات المعروضة"></th><th><span class="sr-only">الصورة</span></th><th>المنتج</th><th>الصنف</th><th>السعر</th><th>التكلفة والسقف</th><th>حد الطلب</th><th>المتاح</th><th>الجاهزية</th><th>الحالة</th><th></th></tr></thead><tbody>${rows.map(p=>productRow(p,d,selected.has(p.id))).join('')}</tbody></table></div>
+  // An empty ranking says what fills it, so an empty list never reads as a fault.
+  const rankEmpty=r&&f.rank&&!rows.length&&!q(f)?(f.rank==='fresh'?empty('لا منتجات في «وصل حديثاً» الآن','يظهر هنا كل منتج معروض للبيع نُشر أول مرة في '+lastDays(r.new_days)+'.','','','star-four')
+   :empty('لا منتجات في «الأكثر طلباً» الآن','تمتلئ القائمة بالقطع المسلّمة في '+lastDays(r.popular_days)+' بعد خصم المرتجع.','','','chart-line-up')):'';
+  body=bulk+(!rows.length?rankEmpty||empty('لا توجد منتجات مطابقة',products.length?'غيّر البحث أو الفلاتر.':'أضف أول منتج.',products.length?'':'edit','منتج جديد','leaf')
+   :st.view==='cards'?`<section class="product-grid padded-grid">${rows.map((p,i)=>productCard(p,i,pulse)).join('')}</section>`
+   :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${all?'checked':''} aria-label="تحديد كل المنتجات المعروضة"></th><th><span class="sr-only">الصورة</span></th><th>المنتج</th><th>الصنف</th><th>السعر</th><th>التكلفة والسقف</th><th>حد الطلب</th><th>المتاح</th><th>الجاهزية</th><th>الحالة</th><th></th></tr></thead><tbody>${rows.map(p=>productRow(p,d,selected.has(p.id),pulse)).join('')}</tbody></table></div>
    <div class="table-caption">${N(rows.length)} من ${N(products.length)} منتج · ${N(counts.published)} منشور · ${N(counts.published_issues)} منشور مع نواقص · ${N(counts.draft)} مسودة</div>`);
  }else if(st.tab==='collections'){
   action=button('مجموعة جديدة','edit','collection','primary','plus');
@@ -98,7 +198,7 @@ export function cataloguePage(s){
  }
  const programme=st.programme?button('NatureCare Plus','sales-programme','','plain','gift'):'';
  const bar=`<div class="orders-bar"><h1 class="orders-title">الكتالوج</h1>${tabs}${tools}<span class="orders-bar-end">${st.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('cat-apps',st,`${icon('image')}<span>واجهة التطبيقات</span>${icon('caret-down')}`,`<div style="display:grid;gap:4px">${programme}${button('إعلانات التطبيقات','marketer-home-cards','','plain','image')}${button('شعارات التطبيقات','app-logos','','plain','star-four')}${button('الأجواء الموسمية','ambience','','plain','sun')}</div>`,'end')}${action}</span></div>`;
- return `<section class="panel orders-panel catalogue-panel">${bar}${body}</section>`;
+ return `<section class="panel orders-panel catalogue-panel">${bar}${rankBar}${body}</section>`;
 }
 
 // ---- Product studio ----
@@ -148,7 +248,7 @@ export function productStudio(kind,id,d,c){
    +field('supervisor_points','نقاط المشرفة لكل قطعة',p.supervisor_points??0,'number',points)
    +(id&&p.price_usd!=null&&!p.manual_prices?check('fx','تحديث سعر الليرة تلقائياً بحسب سعر الصرف',true,'يعاد احتساب السعر بالليرة عند تغيير سعر الصرف من الإعدادات.'):'')
    +`<p class="info-note wide">${icon('shield-check')} تغيير السعر يسري على الطلبات الجديدة فقط؛ الطلبات الحالية تحتفظ بأسعارها وحصصها المحفوظة.</p>`,
-  publish:`<div class="wide readiness-box" id="readiness"></div>`
+  publish:`<div class="wide readiness-box" id="readiness"></div>`+rankFacts(p,c?.rankings,id)
    +check('published','نشر المنتج في تطبيق المسوّقة',p.app_published,'يمكن الحفظ كمسودة مع نواقص. المنتج المنشور مع نواقص يظهر هنا بحالة «منشور مع نواقص».')
    +check('archived','أرشفة المنتج',!!p.archived_at,'يبقى المنتج في سجل الطلبات ولا يُنشر. الأرشفة تلغي النشر.')
    +(id?`<p class="wide">الحالة الحالية: ${pill(PRODUCT_STATUS,p.status||'draft')} ${p.active===false?'· موقوف البيع':''}</p><div class="button-row wrap">${p.active===false?button('استئناف البيع','cat-one','resume:'+id,'secondary'):button('إيقاف البيع مؤقتاً','cat-one','stop:'+id,'secondary')}</div>`:''),
@@ -159,7 +259,7 @@ export function productStudio(kind,id,d,c){
  };
  const title=id?'ملف المنتج · '+(p.name||''):'منتج جديد';
  return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE · الكتالوج</span><h2 id="sheet-title">${E(title)}</h2><p>${id?pill(PRODUCT_STATUS,p.status||'draft'):''} ${id?'آخر تحديث '+date(p.updated_at||p.created_at):''}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
- <form id="editor" class="product-studio" data-kind="${kind}" data-id="${E(id||'')}"><div class="studio-layout"><div class="studio-main">
+ <form id="editor" class="product-studio" data-kind="${kind}" data-id="${E(id||'')}"${c?.rankings?` data-new-days="${E(c.rankings.new_days)}" data-published-at="${E(p.published_at||'')}" data-popular-rank="${E(rankOf(p)??'')}" data-sale-stopped="${p.active===false}"`:''}><div class="studio-layout"><div class="studio-main">
   <div class="studio-tabs" role="tablist" aria-label="أقسام ملف المنتج">${STUDIO_TABS.map(([k,l],i)=>`<button type="button" role="tab" class="studio-tab ${i===0?'active':''}" data-action="studio-tab" data-value="${k}" aria-selected="${i===0}"><span>${E(l)}</span>${k==='publish'?'<b class="attn" id="readiness-count" hidden></b>':''}</button>`).join('')}</div>
   ${STUDIO_TABS.map(([k],i)=>`<section class="studio-panel form-grid" data-panel="${k}" ${i===0?'':'hidden'}>${panels[k]}</section>`).join('')}
   <div id="form-error" class="form-error" role="alert"></div></div>
@@ -185,9 +285,20 @@ export function readinessView(issues){
  return issues.length?`<h3>${N(issues.length)} نقاط قبل النشر الكامل</h3><ul class="issue-list">${issues.map(i=>{const [label,tab,fieldName]=ISSUES[i]||[i,'basics',''];return `<li><span>${icon('warning-circle')} ${E(label)}</span>${button('إصلاح','studio-fix',tab+':'+fieldName,'text')}</li>`;}).join('')}</ul>`
   :`<h3>${icon('check-circle')} المنتج جاهز للنشر</h3><p class="muted">كل الحقول المطلوبة مكتملة.</p>`;
 }
+// The tags the marketer will see on the product (apps/marketer rankingTags): the best seller in gold, with its place for
+// the first three only, then «جديد». Published from this form: a product never published becomes new on first publish.
+function previewRankTags(form){
+ const ds=form.dataset;
+ if(!ds.newDays||!form.elements.published?.checked||form.elements.archived?.checked||ds.saleStopped==='true')return '<div class="phone-rank"></div>';
+ const rank=Number(ds.popularRank)||0,at=Date.parse(ds.publishedAt),fresh=!Number.isFinite(at)||at>Date.now()-Number(ds.newDays)*DAY_MS,tags=[];
+ if(rank)tags.push(`<span class="popular">${rank<=3?'الأكثر طلباً #'+N(rank):'الأكثر طلباً'}</span>`);
+ if(fresh)tags.push('<span class="fresh">جديد</span>');
+ return `<div class="phone-rank">${tags.join('')}</div>`;
+}
 // A phone-sized preview from the current form values.
 export function phonePreview(form,d,mode,pendingUrl){
  const v=n=>form.elements[n]?.value?.trim()??'';
+ const rankTagsHtml=previewRankTags(form);
  const rows=[...form.querySelectorAll('.studio-media')];
  const pick=rows.find(r=>r.querySelector('[name=media_role]').value==='card')||rows.find(r=>r.querySelector('[name=media_kind]').value==='image');
  const cover=pick?(pendingUrl(pick)||pick.dataset.thumb||pick.querySelector('[name=media_source]').value.trim().split(/\n/)[0]):'';
@@ -195,10 +306,11 @@ export function phonePreview(form,d,mode,pendingUrl){
  const low=price*(1+min/100),high=price*(1+max/100);
  const tags=v('tags').split(/[,،]/).map(t=>t.trim()).filter(Boolean).slice(0,4);
  const img=cover?`<img src="${E(cover)}" alt="" referrerpolicy="no-referrer">`:`<span class="phone-placeholder">${icon('image')}<small>بلا غلاف</small></span>`;
- const card=`<div class="phone-card">${img}<div><b>${E(v('name')||'اسم المنتج')}</b><small>${E(v('summary')||'')}</small><strong>${price?M(low)+(max>min?' – '+M(high):''):'—'}</strong><small>ربحك حتى ${cap?E(cap)+'%':'—'} · ${E(v('sales_unit')||'قطعة')}</small></div></div>`;
+ const cardOf=tags=>`<div class="phone-card">${img}<div>${tags}<b>${E(v('name')||'اسم المنتج')}</b><small>${E(v('summary')||'')}</small><strong>${price?M(low)+(max>min?' – '+M(high):''):'—'}</strong><small>ربحك حتى ${cap?E(cap)+'%':'—'} · ${E(v('sales_unit')||'قطعة')}</small></div></div>`;
+ const card=cardOf(rankTagsHtml);
  const section=(t,x)=>x?`<h4>${E(t)}</h4><p>${E(x)}</p>`:'';
- const detail=`<div class="phone-detail">${img}<b>${E(v('name')||'اسم المنتج')}</b>${tags.length?`<div class="phone-tags">${tags.map(t=>`<span>${E(t)}</span>`).join('')}</div>`:''}<strong>${price?M(low)+(max>min?' – '+M(high):''):'—'}</strong>${section('',v('summary'))}${section('التفاصيل',v('description'))}${section('طريقة الاستخدام',v('usage'))}${section('المكونات',v('ingredients'))}${section('تنبيهات',v('warnings'))}<small>الحد في الطلب: ${E(v('max_order_qty')||'—')}</small></div>`;
- return `<div class="phone-screen"><div class="phone-bar"><span>NatureCare</span><small>${mode==='detail'?'تفاصيل المنتج':'الكتالوج'}</small></div>${mode==='detail'?detail:card+card.replace('phone-card','phone-card ghost')}</div>`;
+ const detail=`<div class="phone-detail">${img}${rankTagsHtml}<b>${E(v('name')||'اسم المنتج')}</b>${tags.length?`<div class="phone-tags">${tags.map(t=>`<span>${E(t)}</span>`).join('')}</div>`:''}<strong>${price?M(low)+(max>min?' – '+M(high):''):'—'}</strong>${section('',v('summary'))}${section('التفاصيل',v('description'))}${section('طريقة الاستخدام',v('usage'))}${section('المكونات',v('ingredients'))}${section('تنبيهات',v('warnings'))}<small>الحد في الطلب: ${E(v('max_order_qty')||'—')}</small></div>`;
+ return `<div class="phone-screen"><div class="phone-bar"><span>NatureCare</span><small>${mode==='detail'?'تفاصيل المنتج':'الكتالوج'}</small></div>${mode==='detail'?detail:card+cardOf('').replace('phone-card','phone-card ghost')}</div>`;
 }
 const ACTION={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'},KIND={products:'المنتج',product_media:'وسيط',product_collection_items:'مجموعة',product_relations:'منتج مرتبط'};
 const FIELDS={name:'الاسم',price:'السعر',price_usd:'السعر بالدولار',cost:'التكلفة',cost_usd:'التكلفة بالدولار',category_id:'الصنف',description:'الوصف',summary:'الملخص',usage:'طريقة الاستخدام',ingredients:'المكونات',

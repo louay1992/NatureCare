@@ -77,7 +77,7 @@ import { isDark, schemes } from "../design/palettes";
 
 import { type AppearanceOptions } from "../design/appearance";
 
-import { defaultDisplay, sorts, type CatalogueDisplay } from "./storefront/catalogue";
+import { defaultDisplay, sorts, type CatalogueDisplay, type Sort } from "./storefront/catalogue";
 import { IconButton, rtlRow, Sheet } from "./storefront/controls";
 import { BottomNav, tabLabels, type Tab } from "./storefront/BottomNav";
 import type { HomeDestination } from "./storefront/homeCards";
@@ -132,7 +132,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // «المنتجات»: its entry (banner, circles, grid), the full list («عرض الكل», with filters and sort), or the directory.
   const [productsView, setProductsView] = useState<"home" | "catalog" | "directory">("home");
   const [homeQuery, setHomeQuery] = useState("");
-  const [catalogStart, setCatalogStart] = useState<{ collection?: string; query?: string; favorites?: boolean }>({});
+  const [catalogStart, setCatalogStart] = useState<{ collection?: string; query?: string; favorites?: boolean; sort?: Sort }>({});
   const [optionsOpen, setOptionsOpen] = useState(false);
   const optionsClose = useRef<(() => void) | null>(null);
   const optionChoice = useRef<(() => void) | null>(null);
@@ -321,7 +321,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   /** «عرض الكل», the banner's collection, the search in every product, the options: the full list, opened where asked. */
   const openAll = (scope: HomeScope & { favorites?: boolean }) => {
     setCategory(scope.category);
-    setCatalogStart({ collection: scope.collection, query: scope.query, favorites: scope.favorites });
+    setCatalogStart({ collection: scope.collection, query: scope.query, favorites: scope.favorites, sort: scope.sort });
     setCatalogueVisit((visit) => visit + 1);
     setProductsView("catalog");
   };
@@ -948,7 +948,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <CatalogScreen key={catalogueVisit} here={tab === "products" && !top && productsView === "catalog" && !quick} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
             quickAdd={quickFromCatalog} profits={profits} category={category} setCategory={setCategory} openCategories={() => setProductsView("directory")} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
-            initialCollection={catalogStart.collection} initialQuery={catalogStart.query} initialFavorites={catalogStart.favorites}
+            initialCollection={catalogStart.collection} initialQuery={catalogStart.query} initialFavorites={catalogStart.favorites} initialSort={catalogStart.sort}
             setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />
         </TabPane>
         <TabPane shown={tab === "orders" && !top}>

@@ -2,15 +2,16 @@ import {PointCampaign} from "./PointCampaign";
 import React, { memo, useState } from "react";
 import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
-import { Box, Check, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw } from "lucide-react-native";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Box, Check, Flame, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw, Sprout } from "lucide-react-native";
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { OfferTag, offerTagColors, useUITheme, type OfferTagSize } from "@naturecare/ui";
 import { useReducedMotion } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import type { Place, Product } from "../model";
 import { thumbOf } from "../parts";
-import { categoryCover } from "./catalogue";
+import { categoryCover, rankingTags, type RankingTag } from "./catalogue";
 import { IconButton, rtlRow } from "./controls";
 import { RtlRail } from "./RtlRail";
 import { BrandIcon, useIconStyle } from "../../design/icons";
@@ -63,7 +64,7 @@ export function Categories({ places, selected, select, includeAll = true, lead }
   );
 }
 
-function TileImage({ uri, name, compact, item, visit }: { uri?: string; name: string; compact: boolean; item: string; visit?: string }) {
+function TileImage({ uri, name, compact, item, visit, children }: { uri?: string; name: string; compact: boolean; item: string; visit?: string; children?: React.ReactNode }) {
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotion();
@@ -79,9 +80,55 @@ function TileImage({ uri, name, compact, item, visit }: { uri?: string; name: st
           item={item} visit={visit} />
       )}
       <NightDim />
+      {children}
     </View>
   );
 }
+
+/** The best seller's place among the first three, drawn where the tag's icon goes: the tag's own two colours swapped, so
+ *  it reads in every theme exactly as well as the word beside it. */
+function RankMark({ rank, size }: { rank: number; size: OfferTagSize }) {
+  const theme = useUITheme();
+  const gold = offerTagColors(theme, "gold");
+  const scale = theme.textScale ?? 1;
+  const disc = Math.round((size === "small" ? 14 : 16) * scale);
+  return (
+    <View accessible={false} importantForAccessibility="no-hide-descendants"
+      style={{ width: disc, height: disc, borderRadius: disc / 2, backgroundColor: gold.ink, alignItems: "center", justifyContent: "center" }}>
+      <Text allowFontScaling={false} style={{ color: gold.fill, fontFamily: font.bold, fontSize: Math.round(disc * 0.68), lineHeight: disc, textAlign: "center",
+        includeFontPadding: false }}>{rank}</Text>
+    </View>
+  );
+}
+
+/** The automatic rankings' tags (rankingTags): the best seller in gold, with its place for the first three and a flame
+ *  further down, then «جديد» in green with a sprout. Laid over a card's picture they are `small`; on the product page
+ *  `regular`. `bare` drops the marks, for the narrow pill under a compact row's thumbnail. Tags never animate: the card
+ *  is what arrives. */
+export function RankingTags({ tags, size = "small", bare = false, lifted = false, style }: {
+  tags: RankingTag[]; size?: OfferTagSize; bare?: boolean;
+  /** Laid over a photo: each tag is lifted off it by a soft shadow. */
+  lifted?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const theme = useUITheme();
+  const styles = useStyles();
+  if (!tags.length) return null;
+  const mark = size === "small" ? 11 : 13;
+  return (
+    <View style={style} pointerEvents="none">
+      {tags.map((tag) => {
+        const ink = offerTagColors(theme, tag.tone).ink;
+        const icon = bare ? undefined : tag.rank != null ? <RankMark rank={tag.rank} size={size} />
+          : tag.kind === "popular" ? <Flame size={mark} color={ink} strokeWidth={2.2} aria-hidden /> : <Sprout size={mark} color={ink} strokeWidth={2.2} aria-hidden />;
+        return <OfferTag key={tag.kind} testID={`tag-${tag.kind}`} label={tag.label} tone={tag.tone} size={size} icon={icon} accessibilityLabel={tag.accessibilityLabel}
+          style={[lifted && shadow.card, bare && styles.centred]} />;
+      })}
+    </View>
+  );
+}
+/** The card's name for a screen reader: the product's name, then what its tags say. */
+const taggedName = (name: string, tags: RankingTag[]) => [name, ...tags.map((tag) => tag.accessibilityLabel)].join("، ");
 
 // Price and profit in two lines: the base amount, then what she can add on top (priceLines). The catalogue's shop card
 // («shop») draws the amount alone, large, with its label folded into the line under it.
@@ -123,8 +170,8 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
 
 /** The shop card's picture: packaging is contained over a soft, blurred copy of itself so its label is never cut; a
  *  clearly wide photo fills the frame (imageFit). A picture that fails shows the product mark. */
-function ShopImage({ product, uri, name, aspect, visit, frame }: {
-  product: Product; uri?: string; name: string; aspect: number; visit?: string; frame?: (node: ViewNode | null) => void;
+function ShopImage({ product, uri, name, aspect, visit, frame, tags }: {
+  product: Product; uri?: string; name: string; aspect: number; visit?: string; frame?: (node: ViewNode | null) => void; tags: RankingTag[];
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -144,6 +191,7 @@ function ShopImage({ product, uri, name, aspect, visit, frame }: {
           item={product.id} visit={visit} />
       )}
       <NightDim />
+      <RankingTags tags={tags} lifted style={styles.cornerTags} />
     </View>
   );
 }
@@ -157,7 +205,7 @@ function shopInfo(product: Product) {
   return summary ? { text: summary, tone: "soft" as const } : undefined;
 }
 
-export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true, variant, aspect = 4 / 3, frame }: {
+export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true, variant, aspect = 4 / 3, frame, omitTag }: {
   product: Product;
   compact: boolean;
   favorite: boolean;
@@ -177,10 +225,15 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   aspect?: number;
   /** Reports the shop card's picture, where the thumbnail's flight to the cart starts. */
   frame?: (id: string, node: ViewNode | null) => void;
+  /** In a rail, the tag its title already says («وصل حديثاً» leaves out «جديد»). */
+  omitTag?: RankingTag["kind"];
 }) {
   const color = usePalette();
   const styles = useStyles();
   const uri = thumbOf(product);
+  // A compact row has room for one tag (the best seller wins); the cards show both.
+  const tags = rankingTags(product, { compact: compact && variant !== "shop", omit: omitTag });
+  const label = taggedName(product.name, tags);
   const media = new Set(product.media.map((entry) => entry.kind));
   const QuickIcon = inCart ? Check : PackagePlus;
   const quickLabel = `${inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
@@ -201,9 +254,9 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
     const info = shopInfo(product);
     return (
       <View style={styles.shop} testID={`shop-card-${product.id}`}>
-        <Pressable accessibilityRole="button" accessibilityLabel={product.name} accessibilityHint="يفتح تفاصيل المنتج" onPress={() => open(product)}
+        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="يفتح تفاصيل المنتج" onPress={() => open(product)}
           style={({ pressed }) => [styles.shopOpen, pressed && styles.shopPressed]}>
-          <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} />
+          <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} />
           <View style={styles.shopCopy}>
             <Txt kind="small" numberOfLines={2} style={[styles.bold, styles.shopName]}>{product.name}</Txt>
             {!!info && <Txt kind="caption" tone={info.tone} numberOfLines={1} style={styles.shopNote}>{info.text}</Txt>}
@@ -233,9 +286,13 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
     // A dense row: about seven products per screen instead of two.
     return (
       <View style={[styles.tile, styles.row]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={product.name} onPress={() => open(product)}
+        <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => open(product)}
           style={({ pressed }) => [styles.rowOpen, pressed && styles.pressed]}>
-          <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact item={product.id} visit={visit} />
+          {/* The one tag sits across the thumbnail's lower edge, inside the row's own padding: the row is no taller. */}
+          <View style={styles.rowThumb}>
+            <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact item={product.id} visit={visit} />
+            <RankingTags tags={tags} bare lifted style={styles.rowTag} />
+          </View>
           <View style={styles.rowCopy}>
             <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
             <PointCampaign product={product} compact/><ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
@@ -251,9 +308,11 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   }
   return (
     <View style={styles.tile}>
-      <Pressable accessibilityRole="button" accessibilityLabel={product.name} onPress={() => open(product)}
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => open(product)}
         style={({ pressed }) => [styles.tileOpen, pressed && styles.pressed]}>
-        <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact={false} item={product.id} visit={visit} />
+        <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact={false} item={product.id} visit={visit}>
+          <RankingTags tags={tags} lifted style={styles.cornerTags} />
+        </TileImage>
         <View style={styles.tileCopy}>
           <Txt kind="body" numberOfLines={2} style={[styles.bold, styles.name]}>{product.name}</Txt>
           <PointCampaign product={product} compact/><ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
@@ -291,6 +350,13 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   // Square photo, filled edge to edge: product photos are square, so nothing is letterboxed.
   tileImage: { width: "100%", aspectRatio: 1, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   tileImageSmall: { width: 76, height: 76, aspectRatio: undefined, borderRadius: radius.sm },
+  // The tags laid over a picture: at its top right (where a right-to-left eye starts; the heart keeps the top left),
+  // stacked when there are two, lifted off the photo by a soft shadow.
+  cornerTags: { position: "absolute", top: 6, right: 6, alignItems: "flex-end", gap: 4, maxWidth: "70%" },
+  // A compact row's one tag straddles its thumbnail's lower edge, centred, a little wider than the thumbnail at most.
+  rowThumb: { width: 76, height: 76 },
+  rowTag: { position: "absolute", bottom: -9, left: -4, right: -4, alignItems: "center" },
+  centred: { alignSelf: "center" },
   tileCopy: { paddingHorizontal: 3, gap: 2 },
   name: { minHeight: 43, lineHeight: 21 },
   price: { gap: 0 },

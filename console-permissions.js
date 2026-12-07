@@ -82,7 +82,7 @@ export function paintPermissions(form) {
 const READ_ACTIONS = new Set([
  'appearance','ambience','close','search','search-close','search-result','route','refresh','logout','profile','menu','sidebar-toggle',
  'popover-close','record-back','order','order-status','order-view','order-stale','order-filters-reset','order-filter-clear',
- 'orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view',
+ 'orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings',
  'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
  'teams-page','teams-reload','users-marketers','user-details','users-role','users-page','users-reload','earn-statement',
  'finance-captain','pickup-details','pickup-status','pickups-clear','pickups-refresh','ops-followup','ops-round',
