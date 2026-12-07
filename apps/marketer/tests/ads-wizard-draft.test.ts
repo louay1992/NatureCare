@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  afterSave, autosaveRetryMs, dropEntries, emptyStore, leaveOutcome, localKey, promoteEntry, putEntry, readableEntry, restoredForm, sameForm, seed,
-  type Form, type LocalEntry, type LocalStore,
+  afterSave, autosaveRetryMs, copyPlan, dropEntries, emptyStore, leaveOutcome, localKey, olderKey, promoteEntry, putEntry, readableEntry, restoredForm,
+  sameDraft, sameForm, savedCopies, seed, type Form, type LocalEntry, type LocalStore,
 } from "../src/live/ads/wizardDraft.ts";
-import type { AdCampaign, AdPage } from "../src/live/ads/model.ts";
+import type { AdCampaign, AdDraft, AdPage } from "../src/live/ads/model.ts";
 
 const DAY = 86_400_000;
 const now = Date.parse("2026-12-07T12:00:00Z");
@@ -125,4 +125,48 @@ test("a restored copy keeps the details in its own order, and the same draft in 
   assert.ok(sameForm(restoredForm(blank, stored), server), "a save that landed leaves nothing to restore");
   assert.ok(!sameForm(restoredForm(blank, stored), { ...server, region: "حمص" }));
   assert.ok(sameForm({ ...blank, details: { utm: undefined } }, blank), "an undefined key is no change");
+});
+
+test("a save drops the new-ad copy only when it was the new ad's save: saving another draft keeps it", () => {
+  assert.deepEqual(savedCopies(null, "c1"), ["new", "c1"]);
+  assert.deepEqual(savedCopies("Y", "Y"), ["Y"]);
+  // Offline, she kept a new ad on the phone; later draft Y saves: the new ad and home's card for it stay.
+  const store: LocalStore = { v: 1, drafts: { new: entry(now - DAY), Y: entry(now) } };
+  assert.deepEqual(Object.keys(dropEntries(store, savedCopies("Y", "Y")).drafts), ["new"]);
+});
+
+test("a copy kept through a save moves to the version it now edits, under its id", () => {
+  const old = { ...entry(now), base: "v1" };
+  const rebased = promoteEntry({ v: 1, drafts: { c1: old } }, "c1", "c1", "v2");
+  assert.deepEqual(rebased.drafts, { c1: { ...old, base: "v2" } }, "the same key is rebased, not deleted");
+  const promoted = promoteEntry({ v: 1, drafts: { new: { ...entry(now), base: null } } }, "new", "c1", "v1");
+  assert.deepEqual(Object.keys(promoted.drafts), ["c1"]);
+  assert.equal(promoted.drafts.c1.base, "v1");
+  const aside = promoteEntry({ v: 1, drafts: { c1: old } }, "c1", olderKey("c1"));
+  assert.deepEqual(aside.drafts, { [olderKey("c1")]: old }, "a move without a version keeps the copy's own");
+  assert.notEqual(olderKey("c1"), "c1");
+  assert.notEqual(olderKey("c1"), "new");
+});
+
+test("a copy is restored only over the version it was taken from; a newer server version sets it aside", () => {
+  const at = (updated_at: string) => ({ updated_at } as AdCampaign);
+  const copy = { ...entry(now), base: "2026-12-07T10:00:00Z" };
+  assert.equal(copyPlan(copy, at("2026-12-07T10:00:00Z"), false), "restore");
+  assert.equal(copyPlan(copy, at("2026-12-07T11:30:00Z"), false), "older", "edited elsewhere, or sent and returned");
+  assert.equal(copyPlan(entry(now), at("2026-12-07T10:00:00Z"), false), "older", "a copy that names no version is never trusted over one");
+  assert.equal(copyPlan(entry(now), undefined, false), "restore", "a new ad has no server version to conflict with");
+  assert.equal(copyPlan(copy, at("2026-12-07T11:30:00Z"), true), "drop", "saving it would change nothing: nothing to offer");
+});
+
+test("a copy whose save landed reads as the same draft once both are what the wizard sends", () => {
+  const payload: AdDraft = {
+    page_id: "p1", title: "رسائل · ٧ كانون الأول", product_id: null, creative_type: "post", creative_url: "https://facebook.com/p/1", body: "",
+    headline: "", objective: "messages", destination: "Messenger", region: "دمشق", budget: 0, duration_days: 7, mode: "quick", placements: [],
+    start_at: null, audience: null, budget_type: "daily", provider_budget: 20, objective_details: { welcome_message: "أهلاً", message_destination: "messenger" },
+    post: null,
+  };
+  const sent = { ...payload, title: "رسائل · ٨ كانون الأول", objective_details: { message_destination: "messenger", welcome_message: "أهلاً" } } as AdDraft;
+  assert.ok(sameDraft(sent, payload, ""), "an empty name was named by the server; key order does not count");
+  assert.ok(!sameDraft(sent, payload, "عرضي"), "a name she typed is compared");
+  assert.ok(!sameDraft({ ...sent, region: "حمص" }, payload, ""));
 });

@@ -35,8 +35,13 @@ export function seed(campaign: AdCampaign | undefined, pages: AdPage[], objectiv
 /** A draft that has no id yet (never saved) is kept under this one key: there is only ever one wizard open. */
 export const NEW_DRAFT = "new";
 export const localKey = (id: string | null) => id ?? NEW_DRAFT;
-/** One copy: the whole form (mode included), the step she was on, and when it was taken (phone clock). */
-export type LocalEntry = { v: 1; form: Form; step: number; at: number };
+/** Where a campaign's copy goes when the server's version moved on without it (see copyPlan): kept apart, so the edits
+ * she makes to the newer version are kept under the id as usual and neither copy overwrites the other. */
+export const olderKey = (id: string) => id + "@older";
+/** One copy: the whole form (mode included), the step she was on, when it was taken (phone clock), and the server
+ * version its edits sit on top of (the campaign's updated_at; null for a draft never saved). A copy written before
+ * versions were recorded has none, and copyPlan never trusts it over a server version. */
+export type LocalEntry = { v: 1; form: Form; step: number; at: number; base?: string | null };
 export type LocalStore = { v: 1; drafts: Record<string, LocalEntry> };
 const KEEP_DAYS = 30;
 const KEEP_COPIES = 5;
@@ -67,12 +72,17 @@ export function dropEntries(store: LocalStore, keys: string[]): LocalStore {
   for (const key of keys) delete drafts[key];
   return { v: 1, drafts };
 }
-/** The first successful save of a new draft gives it an id: its copy (edits made during that save) follows it. */
-export function promoteEntry(store: LocalStore, from: string, to: string): LocalStore {
+/** Moves a copy to another key, and to another server version when `base` is given. A save that lands while she
+ * keeps typing leaves a copy of those edits: they now sit on top of the version that save made, under the draft's id
+ * (the first save of a new draft gives it one; a later save keeps the key and only rebases it). Without the new
+ * version, the next opening would take her own save for someone else's change (copyPlan). Also sets a copy aside,
+ * version unchanged, under olderKey. */
+export function promoteEntry(store: LocalStore, from: string, to: string, base?: string | null): LocalStore {
   const drafts = { ...asStore(store).drafts };
-  if (!drafts[from]) return { v: 1, drafts };
-  drafts[to] = drafts[from];
+  const entry = drafts[from];
+  if (!entry) return { v: 1, drafts };
   delete drafts[from];
+  drafts[to] = base === undefined ? entry : { ...entry, base };
   return { v: 1, drafts };
 }
 
@@ -138,16 +148,40 @@ export function restoredForm(seeded: Form, stored: unknown): Form {
   return form;
 }
 
-/** The same draft, whatever the key order: the server returns its details in its own order (jsonb sorts keys), so a
- * copy whose save did land must still read as nothing to restore. */
-export function sameForm(a: Form, b: Form) {
+/** The same value, whatever the key order: the server returns its details in its own order (jsonb sorts keys). */
+function sameValue(a: unknown, b: unknown) {
   const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
     : isRecord(value) ? Object.fromEntries(Object.keys(value).sort().filter((key) => value[key] !== undefined).map((key) => [key, canonical(value[key])]))
       : value;
   return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 }
+export const sameForm = (a: Form, b: Form) => sameValue(a, b);
+
+/** Whether saving the copy would change nothing on the server: both sides as the wizard sends them (toPayload trims,
+ * rebuilds the destination and the details, and turns an instant budget of 0 back into ""), so a copy whose save did
+ * land (its reply was lost, or the app died before the copy was dropped) reads as nothing to restore. Comparing the
+ * raw form with the seed of the server's draft could not see that. `copyTitle` is the name in the copy: left empty,
+ * the server stored the name the wizard made up on the day it saved (autoTitle), which nothing can match later. */
+export function sameDraft(copy: AdDraft, server: AdDraft, copyTitle: string) {
+  return copyTitle.trim() ? sameValue(copy, server) : sameValue({ ...copy, title: "" }, { ...server, title: "" });
+}
+
+/** What opening a draft does with its copy: «drop» when saving it would change nothing; «older» when the server's
+ * draft has changed since the copy was taken (edited on another device or the web build, or sent and returned as
+ * changes_needed), which the copy knows nothing about: restoring it would put the older edits on screen and the quiet
+ * save would write them over the newer version within a second, so it is set aside for her to choose; «restore»
+ * otherwise. A new ad has no server version to conflict with. */
+export function copyPlan(entry: LocalEntry, campaign: Pick<AdCampaign, "updated_at"> | undefined, unchanged: boolean) {
+  if (unchanged) return "drop" as const;
+  if (campaign && entry.base !== campaign.updated_at) return "older" as const;
+  return "restore" as const;
+}
 
 // Saving and leaving ---------------------------------------------------------------------------------------------
+/** The copies a successful save makes unnecessary: this draft's, and the new-ad copy only when this was the new ad's
+ * own save. Another draft's save must leave the new ad she kept on the phone (and home's card for it) alone. */
+export const savedCopies = (before: string | null, id: string) => before ? [id] : [NEW_DRAFT, id];
+
 /** After a successful save: the copy goes only when the form is still what was sent; edits made while the save was in
  * flight stay on the phone until the next save carries them. */
 export const afterSave = (savedJson: string, currentJson: string): "drop" | "keep" => savedJson === currentJson ? "drop" : "keep";

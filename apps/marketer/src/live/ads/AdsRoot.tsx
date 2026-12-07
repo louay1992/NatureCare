@@ -20,10 +20,10 @@ import { facebookAppInstalled, metaAppBuilt } from "./metaApp";
 import { beginConnect, cancelConnect, clearConnect, closeConnect, connectRunning, resumeConnect, subscribeConnect, type ConnectView } from "./metaConnect";
 import { AdsDetails, AdMetrics, money, resultsCsv, shareText } from "./Details";
 import { AdsPageRequestSheet, AdsPages } from "./Pages";
-import { AdsWizard, type WizardApproval, type WizardIntent } from "./Wizard";
-import { newLocal } from "./localDrafts";
+import { AdsWizard, type WizardApproval, type WizardIntent, type WizardSaved } from "./Wizard";
+import { copyAt, newLocal } from "./localDrafts";
 import {
-  activeStatuses, campaignTracks, closedStatuses, neededStatuses,
+  activeStatuses, campaignTracks, canEdit, closedStatuses, neededStatuses,
   type AdCampaign, type AdDraft, type AdPlatform, type AdsWorkspace,
 } from "./model";
 import { AdsHero, StatusBadge } from "./Presentation";
@@ -58,6 +58,8 @@ const periods: { key: Period; label: string }[] = [
 ];
 const usablePage = new Set(["pending", "awaiting_meta", "verification", "verified"]);
 const needsAction = (c: AdCampaign) => neededStatuses.has(c.status) || !!c.hold_pending;
+/** The version of a campaign in a workspace the server returned (its updated_at), for the wizard's copy on the phone. */
+const versionIn = (data: AdsWorkspace | undefined, id: string) => data?.campaigns?.find((campaign) => campaign.id === id)?.updated_at ?? null;
 
 /** Where a notice opens «إعلاناتي» (server 20261206170000): her campaign and the offer it announced, or a tab. */
 export type AdsEntry = { campaign?: string; quote?: string; version?: number; tab?: "pages" | "campaigns"; at: number };
@@ -195,6 +197,19 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     void newLocal(owner).then((value) => { if (current) setUnsaved(value); });
     return () => { current = false; };
   }, [owner, tab]);
+  // A saved campaign's unsaved edits on the phone (a save failed and she left keeping them, as the wizard's sheet
+  // promised): its details say so, since «أرسلي للمراجعة» there would send the server's version without them. Read on
+  // every arrival at the details, after the closing wizard's last copy (the same chain orders them).
+  const [copied, setCopied] = useState<{ id: string; at: number } | null>(null);
+  const detailId = detail?.id;
+  const detailStatus = detail?.status;
+  useEffect(() => {
+    if (!detailId || !detailStatus) return;
+    let current = true;
+    void copyAt(owner, detailId, { status: detailStatus }).then((at) => { if (current) setCopied(at === null ? null : { id: detailId, at }); });
+    // Forgotten on leaving: a copy the wizard saves meanwhile must not flash its notice on the way back.
+    return () => { current = false; setCopied(null); };
+  }, [owner, detailId, detailStatus]);
   // A Facebook connection outlives this screen (the wallet lock closes it while she is in the Facebook app): pick it up
   // and return her to where she started, with the sheet showing the result.
   useEffect(() => subscribeConnect(owner, setConnectView), [owner]);
@@ -274,24 +289,25 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   }
 
   /** The wizard's quiet save: no busy state, no toast; a lost reply on a new draft is recovered by its request id. */
-  async function autosave(form: AdDraft, id: string | null) {
+  async function autosave(form: AdDraft, id: string | null): Promise<WizardSaved | null> {
     if (guard.current) return null;
     const requestId = randomUUID();
     try {
       const data = await changeAdsWorkspace("save_draft", id, { ...form }, requestId);
       if (life.current && !guard.current) setWorkspace(data);
-      return data.selected_id ?? id ?? requestId;
+      const savedId = data.selected_id ?? id ?? requestId;
+      return { id: savedId, version: versionIn(data, savedId), done: true };
     } catch {
       if (id) return null;
       const current = await readAdsWorkspace().catch(() => undefined);
       if (current?.campaigns?.some((campaign) => campaign.id === requestId)) {
         if (life.current && !guard.current) setWorkspace(current);
-        return requestId;
+        return { id: requestId, version: versionIn(current, requestId), done: true };
       }
       return null;
     }
   }
-  async function saveWizard(form: AdDraft, id: string | null, intent: WizardIntent, approval?: WizardApproval) {
+  async function saveWizard(form: AdDraft, id: string | null, intent: WizardIntent, approval?: WizardApproval): Promise<WizardSaved | null> {
     if (intent === "auto") return autosave(form, id);
     if (intent === "submit" && approval && requireVerification && !await confirmOnDevice("تأكيد حجز ميزانية الإعلان")) return null;
     if (!life.current) return null;
@@ -299,14 +315,16 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     if (!saved) return null;
     const savedId = saved.selected_id ?? id;
     if (!savedId) return null;
-    if (intent === "draft") { move({ id: savedId, from: "campaigns" }, "forward"); return savedId; }
+    const version = versionIn(saved, savedId);
+    if (intent === "draft") { move({ id: savedId, from: "campaigns" }, "forward"); return { id: savedId, version, done: true }; }
     const sent = await act("submit", savedId, approval ? { ...approval } : {});
-    if (!sent) return savedId;
+    // The draft is saved, the sending failed (refused, short of funds): the wizard keeps that failure by its buttons.
+    if (!sent) return { id: savedId, version, done: false };
     const result = sent.campaigns?.find((campaign) => campaign.id === savedId);
     toast.show({ meaning: "done", title: !approval ? "أُرسل الطلب للمراجعة"
       : result?.hold_pending ? "أُرسل الطلب، والحجز بعد اكتمال التفويض" : "أُرسل الطلب وحُجز السقف" });
     move({ id: savedId, from: "campaigns" }, "forward");
-    return savedId;
+    return { id: savedId, version: versionIn(sent, savedId), done: true };
   }
   async function deleteDraft(id: string) {
     if (!await act("cancel", id)) return false;
@@ -583,11 +601,23 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
         </Card>
       </>}
       {detail && entry?.campaign === detail.id && <NoticeOffer entry={entry} campaign={detail} />}
+      {detail && copied?.id === detail.id && canEdit(detail) && <View style={styles.group} testID="ads-details-local-copy">
+        <AdOutcome meaning="attention" label="عندكِ تعديلات على جهازكِ ما انحفظت"
+          detail={"آخر تعديل " + formatDate(new Date(copied.at).toISOString()) + " · ما بتنبعت مع الطلب قبل ما تنحفظ"} />
+        <Button title="راجعي تعديلاتكِ" small testID="ads-details-local-review" disabled={busy} onPress={() => compose(detail.id)} />
+      </View>}
       {detail && <AdsDetails key={detail.id} campaign={detail} page={pagesById.get(detail.page_id)} currency={campaignCurrency(detail)}
         available={workspace.wallet?.available} hidden={hidden} enabled={enabled} busy={busy} operation={operation} error={error}
         onEdit={() => compose(detail.id)}
         onSubmit={async () => {
           if (instant) { compose(detail.id); return false; }
+          // Edits on the phone that the server does not have: sending from here would leave them out, so the wizard
+          // opens with them restored, and she sends from there what she sees.
+          if (await copyAt(owner, detail.id, detail) !== null) {
+            toast.show({ title: "رجّعنا تعديلاتكِ اللي على جهازكِ", message: "راجعيها وأرسلي الطلب من هون.", meaning: "info" });
+            compose(detail.id);
+            return false;
+          }
           return !!(await act("submit", detail.id, {}, "أُرسلت الحملة للمراجعة"));
         }}
         onAccept={(id) => approve(detail.id, id)}

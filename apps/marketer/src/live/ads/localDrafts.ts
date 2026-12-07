@@ -11,7 +11,7 @@
 import { diagnostics } from "../../diagnostics";
 import { vault } from "../vault";
 import {
-  asStore, dropEntries, emptyStore, localKey, NEW_DRAFT, promoteEntry, putEntry, readableEntry,
+  asStore, dropEntries, emptyStore, localKey, NEW_DRAFT, olderKey, promoteEntry, putEntry, readableEntry,
   type LocalEntry, type LocalStore,
 } from "./wizardDraft";
 import type { AdCampaign } from "./model";
@@ -38,14 +38,27 @@ async function store(owner: string, next: LocalStore) {
   if (Object.keys(next.drafts).length) await vault.set(recordKey(owner), next);
   else await vault.remove(recordKey(owner));
 }
-/** The copy to restore for this draft, if any. A copy that can no longer be restored (sent, closed, expired) is removed. */
-export function readLocal(owner: string, id: string | null, campaign: AdCampaign | undefined): Promise<LocalEntry | null> {
+type Copies = { copy: LocalEntry | null; older: LocalEntry | null };
+/** The copies to offer for this draft: its own, and (a saved campaign only) one set aside because the server's version
+ * moved on without it (wizardDraft.copyPlan). A copy that can no longer be restored (sent, closed, expired) is removed. */
+export function readLocal(owner: string, id: string | null, campaign: AdCampaign | undefined): Promise<Copies> {
   return queue(async () => {
     const current = await load(owner);
-    const key = localKey(id);
-    const entry = readableEntry(current, key, campaign, Date.now());
-    if (!entry && current.drafts[key]) await store(owner, dropEntries(current, [key]));
-    return entry;
+    const keys = id ? [localKey(id), olderKey(id)] : [NEW_DRAFT];
+    const entries = keys.map((key) => readableEntry(current, key, campaign, Date.now()));
+    const gone = keys.filter((key, index) => current.drafts[key] && !entries[index]);
+    if (gone.length) await store(owner, dropEntries(current, gone));
+    return { copy: entries[0], older: entries[1] ?? null };
+  }).catch((problem): Copies => { report("ads_wizard_copy_read", problem); return { copy: null, older: null }; });
+}
+/** When the newest copy of this campaign's unsaved edits was taken (its own or the one set aside), or null. For its
+ * details screen: «أرسلي للمراجعة» there sends the server's version, which does not have them. */
+export function copyAt(owner: string, id: string, campaign: Pick<AdCampaign, "status">): Promise<number | null> {
+  return queue(async () => {
+    const current = await load(owner);
+    const times = [id, olderKey(id)].map((key) => readableEntry(current, key, campaign, Date.now())?.at)
+      .filter((at): at is number => at !== undefined);
+    return times.length ? Math.max(...times) : null;
   }).catch((problem) => { report("ads_wizard_copy_read", problem); return null; });
 }
 /** Keeps (or replaces) the copy of this draft. True once it is stored. */
@@ -61,11 +74,11 @@ export function dropLocal(owner: string, keys: string[]): Promise<void> {
     if (keys.some((key) => current.drafts[key])) await store(owner, dropEntries(current, keys));
   }).catch((problem) => report("ads_wizard_copy_drop", problem));
 }
-/** A new draft's first successful save gave it an id: its copy follows it. */
-export function promoteLocal(owner: string, id: string): Promise<void> {
+/** Moves a copy (wizardDraft.promoteEntry): to its draft's id and the version a save made, or aside under olderKey. */
+export function moveLocal(owner: string, from: string, to: string, base?: string | null): Promise<void> {
   return queue(async () => {
     const current = await load(owner);
-    if (current.drafts[NEW_DRAFT]) await store(owner, promoteEntry(current, NEW_DRAFT, id));
+    if (current.drafts[from]) await store(owner, promoteEntry(current, from, to, base));
   }).catch((problem) => report("ads_wizard_copy_move", problem));
 }
 /** The never-saved draft waiting on the phone, for the resume card on «إعلاناتي»'s home. */
