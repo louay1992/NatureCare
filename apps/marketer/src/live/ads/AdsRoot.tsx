@@ -21,6 +21,7 @@ import { beginConnect, cancelConnect, clearConnect, closeConnect, connectRunning
 import { AdsDetails, AdMetrics, money, resultsCsv, shareText } from "./Details";
 import { AdsPageRequestSheet, AdsPages } from "./Pages";
 import { AdsWizard, type WizardApproval, type WizardIntent } from "./Wizard";
+import { newLocal } from "./localDrafts";
 import {
   activeStatuses, campaignTracks, closedStatuses, neededStatuses,
   type AdCampaign, type AdDraft, type AdPlatform, type AdsWorkspace,
@@ -156,6 +157,16 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     setDirection(movement);
     setRoute(next);
   }, []);
+  // A new ad whose save never reached the server waits on the phone (localDrafts.ts): home offers it back, as it offers
+  // the last server draft. Read on every arrival at home, which includes closing the wizard (the chain in localDrafts
+  // orders this read after the copy the closing wizard writes).
+  const [unsaved, setUnsaved] = useState<{ at: number; title: string } | null>(null);
+  useEffect(() => {
+    if (tab !== "home") return;
+    let current = true;
+    void newLocal(owner).then((value) => { if (current) setUnsaved(value); });
+    return () => { current = false; };
+  }, [owner, tab]);
   // A Facebook connection outlives this screen (the wallet lock closes it while she is in the Facebook app): pick it up
   // and return her to where she started, with the sheet showing the result.
   useEffect(() => subscribeConnect(owner, setConnectView), [owner]);
@@ -441,6 +452,12 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
         <AdsHero wallet={workspace.wallet} hidden={hidden} currency={currency} />
         {enabled && <AdButton title={identities.length ? "أنشئي إعلاناً" : "اربطي هويتكِ الإعلانية"} testID="ads-create"
           mark={identities.length ? "create" : "identity"} disabled={busy} onPress={create} />}
+        {enabled && unsaved && <View testID="ads-local-resume-card"><Card style={styles.group}>
+          <Txt kind="caption" tone="soft" style={styles.cardLabel}>مسودة غير محفوظة على جهازكِ</Txt>
+          <Txt kind="heading" numberOfLines={2}>{unsaved.title || "إعلان بدون اسم"}</Txt>
+          <Txt kind="small" tone="soft">{"آخر تعديل " + formatDate(new Date(unsaved.at).toISOString())}</Txt>
+          <Button title="كمّلي المسودة" small testID="ads-local-resume" disabled={busy} onPress={() => compose(null)} />
+        </Card></View>}
         {enabled && resumable && <View testID="ads-resume-card"><Card style={styles.group}>
           <Txt kind="caption" tone="soft" style={styles.cardLabel}>كمّلي من حيث وقفتِ</Txt>
           <Txt kind="heading" numberOfLines={2}>{resumable.title}</Txt>

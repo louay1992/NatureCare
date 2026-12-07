@@ -2,10 +2,10 @@
 // who and how much); advanced runs the same fields over four stages. Every change is saved quietly to the same draft
 // and the step she was on comes back when she reopens it. Money is priced by the server only (ads_member_price), and
 // the one submit button sends the request with her approval of the cap shown above it.
-import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Image, Keyboard, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Film, ImagePlus, Images, Link2, MessageCircle, MousePointerClick, Radio, Sparkles, ThumbsUp, Type, UserPlus, Video, ShoppingBag } from "lucide-react-native";
+import { Film, ImagePlus, Images, Link2, MessageCircle, MousePointerClick, Radio, RefreshCw, Sparkles, ThumbsUp, Type, UserPlus, Video, ShoppingBag } from "lucide-react-native";
 import { ChoiceCards, RangeSlider, Segmented } from "@naturecare/ui";
 import * as ImagePicker from "expo-image-picker";
 import { Badge, Button, Card, Chip, Field, Row, Skeleton, Txt } from "../../design/kit";
@@ -18,10 +18,12 @@ import { readAdPosts, readAdPrice, uploadAdsCreative, type AdAction } from "./ap
 import { rtlRow, Sheet } from "../storefront/controls";
 import { AdButton, AdOutcome, AdScene, AdScroll, AdStepper, AdWait, type AdDirection } from "./Motion";
 import { AdCreativePreview } from "./Preview";
+import { dropLocal, keepLocal, promoteLocal, readLocal } from "./localDrafts";
+import { afterSave, autosaveRetryMs, leaveOutcome, localKey, NEW_DRAFT, restoredForm, sameForm, seed, type Form } from "./wizardDraft";
 import {
   destinationName, metaLink, objectiveInfo, pageState, platformName,
   type AdCampaign, type AdDraft, type AdObjective, type AdPage, type AdPlatform, type AdPost, type AdPrice, type AdsWorkspace,
-  type BudgetType, type CreativeType, type MessageDestination, type ObjectiveDetails,
+  type BudgetType, type MessageDestination,
 } from "./model";
 
 const quickSteps = ["شو بدك تروّجي؟", "شو بدك تحققي؟", "لمين، وقديش؟"];
@@ -41,6 +43,8 @@ const objectiveIcons: Record<AdObjective, typeof MessageCircle> = {
 };
 const usable = new Set(["pending", "awaiting_meta", "verification", "verified"]);
 const AUTOSAVE_MS = 1200;
+// The copy on the phone follows her typing closely (it costs no network), so a kill loses well under a second of it.
+const LOCAL_MS = 400;
 const defaultObjectives: AdObjective[] = ["messages", "traffic"];
 const stepKey = (id: string) => "naturecare.ads.wizard." + id;
 export const tourKey = "naturecare.ads.tour.seen";
@@ -50,31 +54,8 @@ const normalize = (value: string) => value.replace(/[٠-٩]/g, (digit) => String
 const amount = (text: string) => { const clean = normalize(text); return /^\d+(?:\.\d{1,2})?$/.test(clean) ? Number(clean) : NaN; };
 const whole = (text: string) => { const clean = normalize(text); return /^\d+$/.test(clean) ? Number(clean) : NaN; };
 
-type Form = {
-  page_id: string; title: string; product_id: string | null; creative_type: CreativeType; creative_url: string; body: string;
-  headline: string; objective: AdObjective; destination: string; phone: string; region: string; duration_days: string;
-  budget: string; mode: AdDraft["mode"]; placements: string[]; start_at: string; audience: string; budget_type: BudgetType;
-  provider_budget: string; details: ObjectiveDetails & { quick_replies?: string[] }; post: AdPost | null;
-};
 export type WizardIntent = "auto" | "draft" | "submit";
 export type WizardApproval = { approved_total: number; pricing_version: string };
-
-function seed(campaign: AdCampaign | undefined, pages: AdPage[], objectives: AdObjective[]): Form {
-  const c = campaign;
-  const details = (c?.objective_details ?? {}) as Form["details"];
-  const whatsapp = details.message_destination === "whatsapp";
-  return {
-    page_id: c?.page_id ?? (pages.length === 1 ? pages[0].id : ""), title: c?.title ?? "", product_id: c?.product_id ?? null,
-    creative_type: c?.creative_type ?? "post", creative_url: c?.creative_url ?? "", body: c?.body ?? "", headline: c?.headline ?? "",
-    objective: c?.objective ?? objectives[0] ?? "messages",
-    destination: c && c.objective === "traffic" ? c.destination : "", phone: whatsapp ? c?.destination ?? "" : "",
-    region: c?.region ?? "", duration_days: c?.duration_days ? String(c.duration_days) : "7",
-    budget: c?.budget ? String(c.budget) : "", mode: c?.mode ?? "quick", placements: c?.placements ?? [],
-    start_at: c?.start_at ?? "", audience: c?.audience ?? "", budget_type: c?.budget_type ?? "daily",
-    provider_budget: c?.provider_budget ? String(Number(c.provider_budget)) : "",
-    details, post: c?.post ?? null,
-  };
-}
 
 /** The wizard's inputs that change what Meta would run; a change after approval needs a new approval. */
 export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, busy, operation, error, hidden, onSave, onDelete,
@@ -113,14 +94,38 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   const [autoState, setAutoState] = useState<{ kind: "idle" | "saving" | "saved" | "failed"; at?: number }>({ kind: draftId ? "saved" : "idle" });
   const [tour, setTour] = useState<number | null>(null);
   const [tourOffer, setTourOffer] = useState(false);
-  const [restoring, setRestoring] = useState(!!campaign?.id);
+  // Every draft starts by reading what the phone kept (a copy of unsaved edits, the step she left): the skeleton
+  // covers that short wait, and the form she sees first is the one she left, not the server's older one.
+  const [restoring, setRestoring] = useState(true);
   const [now, setNow] = useState(Date.now);
-  const [savedJson, setSavedJson] = useState(() => JSON.stringify(initial));
+  const [initialJson] = useState(() => JSON.stringify(initial));
+  const [savedJson, setSavedJson] = useState(initialJson);
+  // Saving can fail (no network, a server error). Her edits then stay on screen and on the phone (localDrafts.ts),
+  // the quiet save retries on its own (autoFailures sets the wait), and each way out says what happened:
+  // - recovered: when the copy restored on opening was taken, for the «رجّعنا تعديلاتكِ» note;
+  // - failed: the explicit save or submit that failed, with the form it tried, so its message sits by the buttons
+  //   until she edits again (derived below, nothing to clear);
+  // - leaveFailed: she asked to leave and the save before it failed: a sheet asks instead of closing on her edits;
+  // - localFailed: the phone could not keep the copy either, so no message promises that it did.
+  const [recovered, setRecovered] = useState<number | null>(null);
+  const [autoFailures, setAutoFailures] = useState(0);
+  const [failed, setFailed] = useState<{ intent: "draft" | "submit"; json: string }>();
+  const [leaveFailed, setLeaveFailed] = useState(false);
+  const [leaveSaving, setLeaveSaving] = useState(false);
+  const [leaveRetried, setLeaveRetried] = useState(false);
+  const [localFailed, setLocalFailed] = useState(false);
   const alive = useRef(true);
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const saving = useRef<Promise<string | null> | null>(null);
   // The draft's id as soon as a save returns it: a save queued behind one in flight must update that draft, not add one.
   const draftRef = useRef<string | null>(campaign?.id ?? null);
+  // What the server holds, as soon as a save returns (the state follows only while mounted), and what is on screen:
+  // the copy on the phone is written from these, including from the unmount cleanup, which sees no fresh state.
+  const savedRef = useRef(savedJson);
+  const latest = useRef({ form, step, restoring });
+  useLayoutEffect(() => { latest.current = { form, step, restoring }; });
+  // Set when she throws the edits away on purpose: the unmount cleanup must not write them back.
+  const discarded = useRef(false);
   const connecting = useRef(false);
   const tick = useFeedback();
   const steps = form.mode === "quick" ? quickSteps : advancedSteps;
@@ -209,23 +214,39 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   async function persist(intent: WizardIntent, approval?: WizardApproval) {
     if (saving.current) await saving.current.catch(() => null);
     const snapshot = form;
-    const run = onSave(toPayload(snapshot), draftRef.current, intent, approval);
+    const before = draftRef.current;
+    const run = onSave(toPayload(snapshot), before, intent, approval);
     saving.current = run;
     if (intent === "auto") setAutoState({ kind: "saving" });
     try {
       const id = await run;
-      if (id) draftRef.current = id;
+      if (id) {
+        draftRef.current = id;
+        const sent = JSON.stringify(snapshot);
+        savedRef.current = sent;
+        // The server has it now: the copy on the phone goes, unless she kept typing while it was in flight (then
+        // it stays, under the draft's id from now on, until the next save carries those edits). This runs even if
+        // the wizard has closed meanwhile, so a save that lands after she left still clears its copy.
+        if (afterSave(sent, JSON.stringify(latest.current.form)) === "drop") void dropLocal(owner, [NEW_DRAFT, id]);
+        else if (!before) void promoteLocal(owner, id);
+      }
       if (!alive.current) return id;
       if (id) {
         setDraftId(id);
         setSavedJson(JSON.stringify(snapshot));
         setAutoState({ kind: "saved", at: Date.now() });
-      } else if (intent === "auto") setAutoState({ kind: "failed" });
+        setAutoFailures(0);
+        setFailed(undefined);
+      } else if (intent === "auto") {
+        setAutoState({ kind: "failed" });
+        setAutoFailures((count) => count + 1);
+      } else setFailed({ intent, json: JSON.stringify(snapshot) });
       return id;
     } finally { if (saving.current === run) saving.current = null; }
   }
 
-  const dirty = JSON.stringify(form) !== savedJson;
+  const formJson = JSON.stringify(form);
+  const dirty = formJson !== savedJson;
   const savable = !fields.page && !fields.title;
   const autosave = useEffectEvent(() => { void persist("auto"); });
   useEffect(() => {
@@ -233,25 +254,82 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     const timer = setTimeout(autosave, AUTOSAVE_MS);
     return () => clearTimeout(timer);
   }, [dirty, savable, busy, uploading, sending, form]);
+  // A failed quiet save tries again by itself, backing off (3 s, 6 s … 30 s), until it lands or she edits (the
+  // debounce above then saves sooner). Without this the failure waited for her next keystroke and was lost on leaving.
+  useEffect(() => {
+    if (autoState.kind !== "failed" || !dirty || !savable || busy || uploading || sending) return;
+    const timer = setTimeout(autosave, autosaveRetryMs(autoFailures));
+    return () => clearTimeout(timer);
+  }, [autoState.kind, autoFailures, dirty, savable, busy, uploading, sending]);
 
-  // Restore the step she left and the tour offer -----------------------------------------------------------------
+  // The copy on the phone ----------------------------------------------------------------------------------------
+  /** Writes what is on screen as this draft's copy, unless it is what the server already holds. Refs only, so the
+   * unmount cleanup can call it after the last render. */
+  const keepCopy = useCallback(async () => {
+    const { form: current, step: at, restoring: waiting } = latest.current;
+    if (waiting || discarded.current || JSON.stringify(current) === savedRef.current) return true;
+    const kept = await keepLocal(owner, draftRef.current, { v: 1, form: current, step: at, at: Date.now() });
+    if (alive.current) setLocalFailed(!kept);
+    return kept;
+  }, [owner]);
+  // Unsaved edits reach the phone shortly after she types, savable or not: a draft with no identity yet (which the
+  // server cannot take) survives too.
+  useEffect(() => {
+    if (restoring || !dirty) return;
+    const timer = setTimeout(() => void keepCopy(), LOCAL_MS);
+    return () => clearTimeout(timer);
+  }, [form, step, dirty, restoring, keepCopy]);
+  // Closing (and the wallet lock unmounting «إعلاناتي» when the app goes to the background) writes the last edits at
+  // once; the write outlives the component on localDrafts' chain.
+  useEffect(() => () => { void keepCopy(); }, [keepCopy]);
+
+  // Restore unsaved edits, the step she left and the tour offer --------------------------------------------------
+  /** Puts a form on screen with what derives from it at opening (the platform tab, the pasted-link field). */
+  function showForm(next: Form) {
+    setForm(next);
+    setPlatform(identities.find((p) => p.id === next.page_id)?.platform ?? identities[0]?.platform ?? "facebook");
+    setPasting(!!next.creative_url && next.creative_type === "post" && !next.post);
+  }
+  const clampStep = (value: unknown, mode: Form["mode"]) =>
+    Number.isInteger(value) ? Math.min(Math.max(value as number, 0), (mode === "quick" ? quickSteps : advancedSteps).length - 1) : 0;
+  const restore = useEffectEvent(async (isCurrent: () => boolean) => {
+    try {
+      const [stored, seen, local] = await Promise.all([campaign?.id ? AsyncStorage.getItem(stepKey(campaign.id)) : null,
+        AsyncStorage.getItem(tourKey), readLocal(owner, campaign?.id ?? null, campaign)]);
+      if (!isCurrent()) return;
+      // Her unsaved edits come back over the server's copy. savedJson stays the server's, so the form is dirty and
+      // the quiet save sends them as soon as it can. A copy identical to the server's (its save did land) goes.
+      const restored = local ? restoredForm(initial, local.form) : null;
+      if (local && restored && !sameForm(restored, initial)) {
+        showForm(restored);
+        setStep(clampStep(local.step, restored.mode));
+        setRecovered(local.at);
+      } else {
+        if (local) void dropLocal(owner, [localKey(campaign?.id ?? null)]);
+        if (stored) {
+          const value = JSON.parse(stored) as { mode?: string; step?: number };
+          if (value.mode === initial.mode) setStep(clampStep(value.step, initial.mode));
+        }
+      }
+      if (!seen && !campaign?.id) setTourOffer(true);
+    } catch { /* A missing preference only means starting at the first step. */ }
+    finally { if (isCurrent()) setRestoring(false); }
+  });
   useEffect(() => {
     alive.current = true;
     let current = true;
-    void (async () => {
-      try {
-        const [stored, seen] = await Promise.all([campaign?.id ? AsyncStorage.getItem(stepKey(campaign.id)) : null, AsyncStorage.getItem(tourKey)]);
-        if (!current) return;
-        if (stored) {
-          const value = JSON.parse(stored) as { mode?: string; step?: number };
-          if (value.mode === initial.mode && Number.isInteger(value.step)) setStep(Math.min(Math.max(value.step ?? 0, 0), (initial.mode === "quick" ? quickSteps : advancedSteps).length - 1));
-        }
-        if (!seen && !campaign?.id) setTourOffer(true);
-      } catch { /* A missing preference only means starting at the first step. */ }
-      finally { if (current) setRestoring(false); }
-    })();
+    // Started after the commit (as AdsRoot's first refresh): every state it sets comes after awaited reads anyway.
+    void Promise.resolve().then(() => restore(() => current));
     return () => { current = false; alive.current = false; };
   }, [campaign?.id, initial.mode]);
+  /** «تجاهليها»: back to the server's version (or a blank draft), and the copy goes. */
+  function discardRecovered() {
+    setRecovered(null);
+    showForm(initial);
+    setDirection("peer");
+    setStep(0);
+    void dropLocal(owner, [localKey(draftRef.current)]);
+  }
   useEffect(() => {
     if (draftId && !restoring) void AsyncStorage.setItem(stepKey(draftId), JSON.stringify({ mode: form.mode, step })).catch(() => {});
   }, [draftId, form.mode, step, restoring]);
@@ -264,17 +342,49 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     setDirection(next > step ? "forward" : "back");
     setStep(next);
   }, [step]);
+  /** Every way out (Back on the first step, «العودة لإعلاناتي», «إعلاناتي»'s own Back) comes here. Unsaved edits are
+   * saved first; when that save fails she is asked, instead of the wizard closing on edits only it held. */
   async function leave() {
-    if (dirty && savable) await persist("auto");
-    if (alive.current) onClose();
+    if (dirty && !savable) { Keyboard.dismiss(); setExitReview(true); return; }
+    const savedId = dirty ? await persist("auto") : draftRef.current;
+    if (!alive.current) return;
+    const outcome = leaveOutcome({ dirty, savable, savedId });
+    if (outcome === "failed") { Keyboard.dismiss(); setLeaveRetried(false); setLeaveFailed(true); return; }
+    onClose();
+  }
+  async function retryLeave() {
+    setLeaveSaving(true);
+    const id = await persist("auto");
+    if (!alive.current) return;
+    setLeaveSaving(false);
+    if (id) { setLeaveFailed(false); onClose(); } else setLeaveRetried(true);
+  }
+  /** «اخرجي واحتفظي بها»: the copy is written before closing, so reopening the draft finds it. */
+  async function keepAndLeave() {
+    setLeaveSaving(true);
+    const kept = await keepCopy();
+    if (!alive.current) return;
+    setLeaveSaving(false);
+    // The phone refused too: stay, and the sheet now says so instead of promoting a copy that does not exist.
+    if (!kept) return;
+    setLeaveFailed(false);
+    setExitReview(false);
+    onClose();
+  }
+  /** «اخرجي دون حفظ»: she chose to lose the edits, so the phone forgets them too. */
+  function leaveWithout() {
+    discarded.current = true;
+    void dropLocal(owner, [localKey(draftRef.current)]);
+    onClose();
   }
   useEffect(() => {
     registerBack(() => {
-      if (uploading || busy || sending) return true;
+      if (uploading || busy || sending || leaveSaving) return true;
       if (tour !== null) { setTour(null); return true; }
-      if (modeSwitch || deleteReview || exitReview) { setModeSwitch(undefined); setDeleteReview(false); setExitReview(false); return true; }
+      if (modeSwitch || deleteReview || exitReview || leaveFailed) {
+        setModeSwitch(undefined); setDeleteReview(false); setExitReview(false); setLeaveFailed(false); return true;
+      }
       if (step > 0) { goTo(step - 1); return true; }
-      if (dirty && !savable) { Keyboard.dismiss(); setExitReview(true); return true; }
       void leave();
       return true;
     });
@@ -380,12 +490,16 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     connecting.current = true;
     try {
       const id = dirty && savable ? (await persist("auto")) ?? draftRef.current : draftRef.current;
+      // The Facebook round trip can unmount this screen (the wallet lock): whatever the save did not carry is on the
+      // phone before she goes, under the id it returns to (or the new-draft copy, when there is no id yet).
+      await keepCopy();
       if (alive.current) onConnect(target, { draftId: id, step });
     } finally { connecting.current = false; }
   }
   // The identity she just connected is chosen once it appears in her list (adjusting state while rendering, not in an effect).
   const [appliedSelect, setAppliedSelect] = useState<string>();
-  if (select && select !== appliedSelect) {
+  // Not while restoring: the restored copy would replace the identity just chosen.
+  if (select && select !== appliedSelect && !restoring) {
     const connected = identities.find((candidate) => candidate.id === select);
     if (connected) {
       setAppliedSelect(select);
@@ -530,16 +644,33 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   const content = (form.mode === "quick" ? quick : advanced)[Math.min(step, last)];
   const tourSteps = useMemo(() => tourScript(form.mode), [form.mode]);
 
+  // An explicit save or submit that failed: its message stays by the buttons she pressed (not only at the top of the
+  // scroll, out of sight), with a retry, until she edits the form it tried.
+  const failure = failed && failed.json === formJson && error && !operation ? failed.intent : undefined;
+  const keptNote = localFailed ? "كل ما أدخلتِه باقٍ هنا." : "كل ما أدخلتِه باقٍ، ومحفوظ على جهازكِ.";
+
   if (restoring) return <View style={styles.body}><Skeleton height={44} /><Skeleton height={220} /></View>;
   return <View style={styles.flex}>
     <AdScroll scroll={scroller} contentContainerStyle={styles.body}>
       <View style={styles.group}>
         <Segmented label="نوع الترويج" value={form.mode} options={modes} onChange={switchMode} disabled={disabled} />
         <View style={styles.statusRow}>
-          <AutoSaveNote state={autoState} dirty={dirty} savable={savable} />
+          <AutoSaveNote state={autoState} dirty={dirty} savable={savable} kept={!localFailed} />
+          {autoState.kind === "failed" && dirty && savable && <Button title="أعيدي الحفظ" icon={RefreshCw} small variant="ghost" testID="ads-autosave-retry"
+            disabled={disabled} onPress={() => void persist("auto")} />}
           {tour === null && !tourOffer && <Button title="جرّبي جولة سريعة" icon={Sparkles} small variant="ghost" testID="ads-tour-start" onPress={() => { setTourOffer(false); setTour(0); }} />}
         </View>
       </View>
+      {recovered !== null && <View style={styles.group} testID="ads-recovered">
+        <AdOutcome meaning="info" label="رجّعنا تعديلاتكِ اللي ما انحفظت" detail={"من نسخة جهازكِ · " + formatDate(new Date(recovered).toISOString())} />
+        <View style={styles.wrap}>
+          {/* Only while nothing has been saved since: afterwards the server holds these edits, and there is no
+              earlier version left to return to. */}
+          {savedJson === initialJson && <Button title="تجاهليها" small variant="ghost" testID="ads-recovered-discard" disabled={disabled}
+            onPress={discardRecovered} />}
+          <Button title="تمام" small variant="ghost" testID="ads-recovered-ok" onPress={() => setRecovered(null)} />
+        </View>
+      </View>}
       <AdStepper labels={steps} step={step} />
       {tourOffer && tour === null && <Card tone="gold" style={styles.group}>
         <Txt kind="small">أول مرة؟ جولة قصيرة بتعرّفكِ على الخطوات قبل أي إجراء مالي.</Txt>
@@ -548,18 +679,21 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
           <Button title="لاحقاً" small variant="ghost" onPress={() => { setTourOffer(false); void AsyncStorage.setItem(tourKey, "1").catch(() => {}); }} />
         </View>
       </Card>}
-      {error && !operation ? <AdOutcome meaning="problem" label={error} /> : null}
+      {error && !operation && !failure ? <AdOutcome meaning="problem" label={error} /> : null}
       <AdScene key={form.mode + step} direction={direction} style={styles.body}>
         {content}
         <View style={styles.group}>
           {!!(checked && problem) && <AdOutcome meaning="attention" label={problem} />}
+          {failure && <View style={styles.group} testID="ads-save-failed">
+            <AdOutcome meaning="problem" label={error} detail={keptNote} />
+            <AdButton title="أعيدي المحاولة" mark="retry" variant="secondary" small testID="ads-save-retry" disabled={disabled}
+              onPress={() => void (failure === "draft" ? saveDraft() : submit())} />
+          </View>}
           {step < last && <AdButton title="التالي" mark="forward" disabled={disabled} testID="ads-next" onPress={advance} />}
           <AdButton title="احفظي واخرجي" mark="save" testID="ads-save" variant="secondary" loading={sending === "draft"}
             disabled={disabled && sending !== "draft" || !savable} onPress={() => void saveDraft()} />
           {step > 0 ? <AdButton title="الخطوة السابقة" mark="back" variant="ghost" small disabled={disabled} onPress={() => goTo(step - 1)} />
-            : <AdButton title="العودة لإعلاناتي" mark="back" variant="ghost" small disabled={disabled} onPress={() => {
-              if (dirty && !savable) { Keyboard.dismiss(); setExitReview(true); } else void leave();
-            }} />}
+            : <AdButton title="العودة لإعلاناتي" mark="back" variant="ghost" small disabled={disabled} onPress={() => void leave()} />}
           {draftId && <Button title="حذف المسودة" small variant="ghost" testID="ads-delete-draft" disabled={disabled} onPress={() => setDeleteReview(true)} />}
         </View>
       </AdScene>
@@ -580,16 +714,39 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     {deleteReview && draftId && <Sheet title="حذف المسودة" busy={busy} onClose={() => setDeleteReview(false)} footer={
       <View style={styles.group}>
         <AdButton title="احذفي المسودة" mark="cancel" testID="ads-delete-confirm" loading={busy && operation === "cancel"} disabled={busy}
-          onPress={async () => { if (await onDelete(draftId)) { void AsyncStorage.removeItem(stepKey(draftId)).catch(() => {}); setDeleteReview(false); onClose(); } }} />
+          onPress={async () => {
+            if (!await onDelete(draftId)) return;
+            discarded.current = true;
+            void AsyncStorage.removeItem(stepKey(draftId)).catch(() => {});
+            void dropLocal(owner, [draftId]);
+            setDeleteReview(false); onClose();
+          }} />
         <AdButton title="تراجعي" mark="back" variant="ghost" disabled={busy} onPress={() => setDeleteReview(false)} />
       </View>
     }><Txt>بتنحذف المسودة من قائمتكِ. ما في حجز أو خصم عليها.</Txt></Sheet>}
-    {exitReview && <Sheet title="الخروج من الإعلان" onClose={() => setExitReview(false)} footer={
+    {exitReview && <Sheet title="الخروج من الإعلان" busy={leaveSaving} onClose={() => setExitReview(false)} footer={
       <View style={styles.group}>
-        <AdButton title="أكملي التعبئة" mark="forward" onPress={() => setExitReview(false)} />
-        <AdButton title="اخرجي دون حفظ" mark="back" variant="ghost" onPress={onClose} />
+        <AdButton title="أكملي التعبئة" mark="forward" disabled={leaveSaving} onPress={() => setExitReview(false)} />
+        {!localFailed && <AdButton title="اخرجي واحتفظي بها على الجهاز" mark="save" variant="secondary" testID="ads-exit-keep"
+          loading={leaveSaving} disabled={leaveSaving} onPress={() => void keepAndLeave()} />}
+        <AdButton title="اخرجي دون حفظ" mark="back" variant="ghost" testID="ads-exit-discard" disabled={leaveSaving} onPress={leaveWithout} />
       </View>
-    }><Txt>بنحفظ المسودة تلقائياً بعد اختيار الهوية. بدونها ما فيها تنحفظ.</Txt></Sheet>}
+    }><Txt>{fields.page ? "بنحفظ المسودة على الخادم بعد اختيار الهوية." : "اسم الإعلان لازم يكون حرفين أو أكثر، أو فارغاً، لنحفظ المسودة على الخادم."}
+      {localFailed ? " وما قدرنا نحفظها على جهازكِ كمان." : " وهلق فيكِ تحتفظي فيها على جهازكِ وتكمّليها بعدين."}</Txt></Sheet>}
+    {leaveFailed && <Sheet title="ما انحفظت تعديلاتكِ على الخادم" busy={leaveSaving} onClose={() => setLeaveFailed(false)} footer={
+      <View style={styles.group}>
+        <AdButton title="أعيدي المحاولة" mark="retry" testID="ads-leave-retry" loading={leaveSaving} disabled={leaveSaving} onPress={() => void retryLeave()} />
+        <AdButton title={localFailed ? "اخرجي دون حفظ" : "اخرجي واحتفظي بها على الجهاز"} mark={localFailed ? "back" : "save"} variant="secondary" testID="ads-leave-keep"
+          disabled={leaveSaving} onPress={() => void (localFailed ? leaveWithout() : keepAndLeave())} />
+        <AdButton title="ابقي هنا" mark="back" variant="ghost" testID="ads-leave-stay" disabled={leaveSaving} onPress={() => setLeaveFailed(false)} />
+      </View>
+    }>
+      <View style={styles.group}>
+        <Txt>{localFailed ? "وما قدرنا نحفظها على جهازكِ كمان، فإذا خرجتِ هلق بتضيع. تحققي من الاتصال وأعيدي المحاولة."
+          : "تعديلاتكِ محفوظة على جهازكِ، وبترجعلكِ لما تفتحي الإعلان. تحققي من الاتصال وأعيدي المحاولة."}</Txt>
+        {leaveRetried && <AdOutcome meaning="problem" label="لسا ما انحفظت." detail="تحققي من الاتصال وجرّبي مرة ثانية." />}
+      </View>
+    </Sheet>}
   </View>;
 }
 
@@ -607,8 +764,10 @@ function placementsOf(platform?: AdPlatform) {
     : [{ key: "facebook_feed", label: "موجز فيسبوك" }, { key: "facebook_stories", label: "قصص فيسبوك" }, { key: "facebook_reels", label: "ريلز فيسبوك" }];
 }
 
-function AutoSaveNote({ state, dirty, savable }: { state: { kind: string; at?: number }; dirty: boolean; savable: boolean }) {
-  const text = state.kind === "saving" ? "جارٍ الحفظ…" : state.kind === "failed" ? "تعذّر الحفظ التلقائي، بنعيد المحاولة"
+function AutoSaveNote({ state, dirty, savable, kept }: { state: { kind: string; at?: number }; dirty: boolean; savable: boolean; kept: boolean }) {
+  // «بنعيد المحاولة» is true now (the retry effect in the wizard), and so is «على جهازكِ» unless the phone failed too.
+  const text = state.kind === "saving" ? "جارٍ الحفظ…"
+    : state.kind === "failed" ? kept ? "تعذّر الحفظ، محفوظة على جهازكِ وبنعيد المحاولة" : "تعذّر الحفظ، وبنعيد المحاولة"
     : dirty && !savable ? "بنحفظ بعد اختيار الهوية" : state.kind === "saved" && !dirty ? "محفوظة كمسودة" : dirty ? "تغييرات غير محفوظة" : "";
   return <View style={styles.flex} testID="ads-autosave" accessibilityLiveRegion="polite">
     {text ? <Txt kind="caption" tone={state.kind === "failed" ? "danger" : "soft"}>{text}</Txt> : null}
