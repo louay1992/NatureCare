@@ -43,7 +43,8 @@ test("screen context accepts only templates and strips detail identities", () =>
 });
 
 test("every current Shell layer and bottom-navigation tab has a safe diagnostic template", () => {
-  const shell = ts.createSourceFile("Shell.tsx", readFileSync(new URL("../src/live/Shell.tsx", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  // The shell's layer union lives with the web address that writes it (web/routes.ts).
+  const shell = ts.createSourceFile("routes.ts", readFileSync(new URL("../src/live/web/routes.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const layer = shell.statements.find((node): node is ts.TypeAliasDeclaration => ts.isTypeAliasDeclaration(node) && node.name.text === "Layer");
   assert.ok(layer && ts.isUnionTypeNode(layer.type), "read the actual navigation union, so new screens cannot silently become unknown");
   const layerNames = layer.type.types.map((node) => {

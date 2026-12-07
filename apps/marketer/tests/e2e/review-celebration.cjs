@@ -306,7 +306,8 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
   await page.goto(base + "/?club=goals&celebrate=2&notification=1");
   await arrive(tab("مستواي"));
   await page.waitForFunction(() => [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].some((e) => e.getAttribute("aria-label") === "مستواي"), null, { timeout: 10000 });
-  assert.equal(await page.evaluate(() => location.search), "", "the push link is cleaned from the address");
+  // The link's parameters leave the address, which then names the screen it opened (src/live/web/routes.ts).
+  assert.equal(await page.evaluate(() => location.search), "?s=home/programme", "the push link is cleaned from the address");
   await noPopupFor(5000, "a tier already celebrated is not celebrated again");
   await back();
 

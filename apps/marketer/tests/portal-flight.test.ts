@@ -64,7 +64,7 @@ test("the flower's style reads its shared values itself, so it follows them ever
 
 test("closing into the portal, Plus has no fade of its own: the surface covers it and nothing shows over the page", () => {
   const shell = source("src/live/Shell.tsx");
-  assert.match(shell, /exiting=\{plusClosing(?: \|\| top\.k === "ads")? \? undefined : FadeOut/);
+  assert.match(shell, /exiting=\{plusClosing(?: \|\| top\.k === "ads")? \? undefined : (?:FadeOut|layerExiting\()/);
 });
 
 test("the surface covers the header too, so the flower never lands on the old title and never shows twice", () => {

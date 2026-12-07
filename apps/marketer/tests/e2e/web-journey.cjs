@@ -121,6 +121,13 @@ const server = http.createServer((q, r) => {
     ...(process.env.RECORD_MOTION === "1" ? { recordVideo: { dir: path.join(out, "motion"), size: scale ? { width: width * scale, height: height * scale } : { width: 390, height: 800 } } } : {}),
   });
   const page = await ctx.newPage();
+  // The reviews reload to open the app afresh. The address now names the screen she was on (src/live/web/routes.ts) and
+  // a plain reload reopens it, so drop it first; the restore itself is covered by tests/e2e/web-navigation.cjs.
+  const reloadPage = page.reload.bind(page);
+  page.reload = async (options) => {
+    await page.evaluate(() => { const url = new URL(location.href); url.searchParams.delete("s"); history.replaceState(history.state, "", url.pathname + url.search + url.hash); }).catch(() => {});
+    return reloadPage(options);
+  };
   // When the recording starts, so a review can cut its video by its own timeline (review-ambience).
   global.__recordStart = Date.now();
   const errors = [];

@@ -1,4 +1,6 @@
 export type NotificationDestination = { kind: "order" | "pickup"; id: string } | { kind: "activity" }
+  /** An investment push (investment migration: `/marketer.html?invest=1`): the investment hub, behind the wallet lock. */
+  | { kind: "invest" }
   /** A new club tier. The push link keeps the server's word (`club=goals`); the app opens «مكافآتي» › «مستواي» and
    * celebrates `celebrate` (a tier id) unless this phone already did. */
   | { kind: "club"; tab: "goals"; celebrate?: number };
@@ -18,7 +20,8 @@ export function notificationDestination(value: unknown): NotificationDestination
   try {
     const url = new URL(value, "https://app.invalid");
     if (!["/marketer", "/marketer.html"].includes(url.pathname)) return null;
-    const order = url.searchParams.get("order"), pickup = url.searchParams.get("pickup");
+    const order = url.searchParams.get("order"), pickup = url.searchParams.get("pickup"), invest = url.searchParams.get("invest");
+    if (invest != null) return invest === "1" && !order && !pickup ? { kind: "invest" } : null;
     if (order && !pickup && uuid.test(order)) return { kind: "order", id: order };
     if (pickup && !order && uuid.test(pickup)) return { kind: "pickup", id: pickup };
     if (order || pickup) return null;

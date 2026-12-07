@@ -4,9 +4,12 @@ import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
-import { AccessibilityInfo, AppState, BackHandler, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { ArrowLeft, ChevronRight, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
-import Animated, { FadeIn, FadeInUp, FadeOut, FadeOutDown, ReduceMotion, SlideInLeft, ZoomIn, useReducedMotion } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion, useReducedMotion } from "react-native-reanimated";
+import { installBackHandlerBridge, useWebBack, webBack } from "./web/history";
+import { navDirection, readRoute, routeHref, type Layer, type ProductsView } from "./web/routes";
+import { commitNow } from "./web/flush";
 import Constants from "expo-constants";
 import { CartFlightLayer, pulseCart } from "./storefront/CartFly";
 import { useStableCallback } from "./stable";
@@ -68,7 +71,7 @@ import { PortalHost, PortalInset, usePortalMemory, type PortalHostHandle } from 
 import type { PortalWord } from "./plus/portal/PlusPortal";
 import { markEstimate } from "./plus/portal/flight";
 import { PortalFlight, type FlightHandle, type FlightPlan } from "./plus/portal/PortalFlight";
-import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, restingPoint, type PortalSurface, type Rect } from "@naturecare/ui";
+import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, restingPoint, type PortalSurface, type Rect, type TransitionKind } from "@naturecare/ui";
 import { EASE_OUT, useReducedMotionSetting } from "../design/motion";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
@@ -91,11 +94,15 @@ import { OrderChangesCard } from "./screens/OrderChanges";
 import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 
-type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
-  { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus; via?: "portal" }
-  // The investment section: its own header and stack of screens, started at the screen she opened. `from` names where
-  // «back to …» leads when it was opened from the financial wallet (a transfer receipt).
-  | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "ads"; entry?: AdsEntry };
+// The layers over the tabs (web/routes.ts, which also writes them into the web address).
+// Web: React Native's BackHandler joins the browser's Back (web/history.ts), so the notification centre, the investment
+// section, the pickup composer, registration and the ads section close with Back, the Android gesture and the iOS swipe.
+if (Platform.OS === "web") installBackHandlerBridge(BackHandler);
+/** How the screen changed, for the entrances and exits (development plan §8): deeper (forward), back, a tab, a swap.
+ *  `system`: the browser already animated it (the iOS edge swipe), so the app does not animate it again. `origin`: where
+ *  she tapped, for «توسّع» (in the content's area, 0–1). */
+type Move = "forward" | "back" | "replace" | "tab" | "none";
+type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: () => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void };
 
@@ -125,12 +132,57 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const styles = useStyles();
   const { width: viewportWidth, height: viewportHeight, fontScale } = useWindowDimensions();
   const sales = useSales(owner);
-  const [tab, setTab] = useState<Tab>("home");
-  const [layers, setLayers] = useState<Layer[]>([]);
+  // Web: the screen named in the address (a reload, an iOS tab the browser discarded, a shared window). The money screens
+  // are not restored while the wallet lock is on, so a reload never skips the device check (web/routes.ts).
+  const [restored] = useState(() => (Platform.OS === "web" && typeof location !== "undefined" ? readRoute(location.search, { walletLocked: protection.locks.wallet }) : null));
+  const [tab, setTab] = useState<Tab>(restored?.tab ?? "home");
+  const [layers, setLayersState] = useState<Layer[]>(restored?.layers ?? []);
   useEffect(()=>diagnosticContext("screen_"+(layers.at(-1)?.k||tab),"navigation"),[layers,tab]);
   const [category, setCategory] = useState("");
   // «المنتجات»: its entry (banner, circles, grid), the full list («عرض الكل», with filters and sort), or the directory.
-  const [productsView, setProductsView] = useState<"home" | "catalog" | "directory">("home");
+  const [productsView, setProductsViewState] = useState<ProductsView>(restored?.productsView ?? "home");
+  // ---- Screen motion: every change of screen says which way it went ----
+  const [motion, setMotion] = useState<NavMotion>({ dir: "none", system: false });
+  const motionNow = useRef(motion);
+  const layersNow = useRef(layers);
+  layersNow.current = layers;
+  const productsViewNow = useRef(productsView);
+  productsViewNow.current = productsView;
+  const lastTap = useRef<{ x: number; y: number; at: number } | null>(null);
+  const contentView = useRef<React.ComponentRef<typeof View>>(null);
+  const contentBox = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+  /** Records how the screen is about to change. When a screen is on top and the move differs from the last one, the
+   *  change is committed first (web), so the leaving screen exits the way she is going (Reanimated reads `exiting`
+   *  from its last props). On the phone the exits stay a plain fade. */
+  const moveAs = useCallback((dir: Move) => {
+    const system = dir === "back" && !!webBack()?.lastBack()?.visual;
+    const tap = lastTap.current, box = contentBox.current;
+    const origin = dir === "forward" && tap && box && Date.now() - tap.at < 1200 && box.width > 0 && box.height > 0
+      ? { fx: clamp01((tap.x - box.x) / box.width), fy: clamp01((tap.y - box.y) / box.height) } : undefined;
+    const previous = motionNow.current;
+    const next: NavMotion = { dir, system, origin };
+    motionNow.current = next;
+    if (previous.dir === next.dir && previous.system === next.system && previous.origin?.fx === origin?.fx && previous.origin?.fy === origin?.fy) return;
+    if (Platform.OS === "web" && layersNow.current.length) commitNow(() => setMotion(next));
+    else setMotion(next);
+  }, []);
+  /** The layer stack's setter: the move's direction comes from the stack itself (deeper, shallower, swapped) unless the
+   *  caller names it (a tab chosen). */
+  const setLayers = useCallback((update: Layer[] | ((current: Layer[]) => Layer[]), as?: Move) => {
+    const before = layersNow.current;
+    const after = typeof update === "function" ? update(before) : update;
+    if (after === before || (!after.length && !before.length)) return;
+    const dir = as ?? navDirection(before, after);
+    if (dir !== "none") moveAs(dir);
+    layersNow.current = after;
+    setLayersState(after);
+  }, [moveAs]);
+  const setProductsView = useCallback((next: ProductsView) => {
+    if (productsViewNow.current === next) return;
+    moveAs(next === "home" ? "back" : "forward");
+    productsViewNow.current = next;
+    setProductsViewState(next);
+  }, [moveAs]);
   const [homeQuery, setHomeQuery] = useState("");
   const [catalogStart, setCatalogStart] = useState<{ collection?: string; query?: string; favorites?: boolean }>({});
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -240,7 +292,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const registerInvestBack = useCallback((handler: (() => boolean) | null) => { investBack.current = handler; }, []);
   const adsBack = useRef<(() => boolean) | null>(null);
   const registerAdsBack = useCallback((handler: (() => boolean) | null) => { adsBack.current = handler; }, []);
-  const exitInvest = useCallback(() => setLayers((current) => (current[current.length - 1]?.k === "invest" ? current.slice(0, -1) : current)), []);
+  const exitInvest = useCallback(() => setLayers((current) => (current[current.length - 1]?.k === "invest" ? current.slice(0, -1) : current)), [setLayers]);
   // What this phone remembers of the section for this account (was it open, are its amounts hidden) is read at sign-in,
   // so the «استثماري» tab knows at its first frame whether to draw the introduction or the hub.
   useEffect(() => { void primeInvest(owner); }, [owner]);
@@ -264,8 +316,6 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const hintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const prefKey = "prefs." + owner;
   const lastLayer = layers[layers.length - 1];
-  const layersNow = useRef(layers);
-  layersNow.current = layers;
   const notificationVisible = lastLayer?.k === "activity";
   const top = notificationVisible ? layers[layers.length - 2] : lastLayer;
   // «المنتجات»: its entry is on screen (the brand bar replaces the header).
@@ -276,13 +326,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     [contentArea, homeShown, topBars.header, topBars.band]);
   const portalArea = portalFramed?.area ?? null;
   const push = useCallback((l: Layer) => setLayers((ls) =>
-    JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), []);
+    JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), [setLayers]);
   // Statement and pickups are peers inside one wallet. Replacing the peer view
   // retains its loaded balance, filters and scroll context without growing Back.
   const walletView = useCallback((view: "statement" | "pickups") => setLayers((current) => {
     const last = current[current.length - 1];
     return last?.k !== "wallet" || last.view === view ? current : [...current.slice(0, -1), { ...last, view }];
-  }), []);
+  }), [setLayers]);
   // Plus opened from the portal closes back into it: the surface fades in over Plus, Plus is removed under it, and it
   // shrinks to the mark's kept place while the logo flies home from the header (from wherever it is, when Back comes
   // during the way in). Reduced motion: a plain fade. True when the flight took over the closing.
@@ -307,12 +357,13 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     if (layers[layers.length - 1]?.k === "wallet") setUpdatedAt(Date.now());
     if (confirmationId || queuedId) { setConfirmationId(undefined); setQueuedId(undefined); setLayers([]); setTab("orders"); }
     else if (!closing) setLayers((ls) => ls.slice(0, -1));
-  }, [confirmationId, queuedId, layers, closeIntoPortal]);
+  }, [confirmationId, queuedId, layers, closeIntoPortal, setLayers]);
   const go = (t: Tab) => {
     // «المنتجات» chosen again while on it: back to its entry.
     if (t === "products" && tab === "products" && !layers.length) setProductsView("home");
+    else if (t !== tab || layers.length) moveAs("tab");
     if (layers.some((layer) => layer.k === "wallet")) setUpdatedAt(Date.now());
-    setConfirmationId(undefined); setQueuedId(undefined); setTab(t); setLayers([]); setError(""); setEmptyCartHint(false);
+    setConfirmationId(undefined); setQueuedId(undefined); setTab(t); setLayers([], "tab"); setError(""); setEmptyCartHint(false);
     // A tab chosen during a flight ends it: the portal is back at once and nothing opens behind her.
     if (plusFlightNow.current) setPlusFlight(undefined);
   };
@@ -405,7 +456,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     } finally {
       openingAds.current = false;
     }
-  }, [protection.locks.wallet]);
+  }, [protection.locks.wallet, setLayers]);
   const openAdsRoute = useCallback(() => { void openAds().catch(() => undefined); }, [openAds]);
   const openInvestReceipt = useCallback((id: string) => push({ k: "invest", route: { k: "transferReceipt", id }, from: "wallet" }), [push]);
   useEffect(() => {
@@ -419,7 +470,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       });
     });
     return () => listener.remove();
-  }, [owner, protection.locks.wallet]);
+  }, [owner, protection.locks.wallet, setLayers]);
 
   // An ad notice opens «إعلاناتي» over the inbox: the campaign and offer it announced, her pages, or her list. Behind the
   // wallet lock like every way into it; cancelled, the notice stays as it was.
@@ -576,32 +627,70 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           } else if (target.kind === "club") {
             // A new club tier: the club opens on «مستواي» in «مكافآتي» and celebrates it, unless this phone already did.
             setLayers([{ k: "programme", focus: { tab: "rewards", section: "level", celebrate: target.celebrate, at: Date.now() } }]);
+          } else if (target.kind === "invest") {
+            // An investment push: the investment hub, behind the wallet lock like every way into it.
+            void openInvest({ k: "hub" }).catch(() => {});
           } else push({ k: "activity" });
           void refresh().catch(() => {});
           void refreshActivity().catch(() => {});
         },
         () => void refresh().catch(() => {}),
       ),
-    [refresh, refreshActivity, openWallet, push],
+    [refresh, refreshActivity, openWallet, openInvest, push, setLayers],
   );
 
+  // Back: the phone's button (BackHandler) and, on the web, the browser's Back, the Android gesture and the iOS swipe.
+  function handleBack() {
+    // Back on the way into Plus, before it is there: the flight returns to the portal from where it is.
+    const flying = plusFlightNow.current;
+    if (flying?.plan.dir === "open" && !flying.covered) { plusFlightRef.current?.reverse(); return true; }
+    // Already closing (Plus is fading under the surface): one Back is enough.
+    if (flying?.plan.dir === "close" && !flying.covered) return true;
+    if (layers.length) { pop(); return true; }
+    // «المنتجات»: the full list or the directory back to the entry, then the search cleared, then the category.
+    if (tab === "products" && productsView !== "home") { setProductsView("home"); return true; }
+    if (tab === "products" && homeQuery) { setHomeQuery(""); searchInput.current?.blur(); return true; }
+    if (tab === "products" && category) { setCategory(""); return true; }
+    if (tab !== "home") { moveAs("back"); setTab("home"); return true; }
+    return false;
+  }
   useEffect(() => {
-    const h = BackHandler.addEventListener("hardwareBackPress", () => {
-      // Back on the way into Plus, before it is there: the flight returns to the portal from where it is.
-      const flying = plusFlightNow.current;
-      if (flying?.plan.dir === "open" && !flying.covered) { plusFlightRef.current?.reverse(); return true; }
-      // Already closing (Plus is fading under the surface): one Back is enough.
-      if (flying?.plan.dir === "close" && !flying.covered) return true;
-      if (layers.length) { pop(); return true; }
-      // «المنتجات»: the full list or the directory back to the entry, then the search cleared, then the category.
-      if (tab === "products" && productsView !== "home") { setProductsView("home"); return true; }
-      if (tab === "products" && homeQuery) { setHomeQuery(""); searchInput.current?.blur(); return true; }
-      if (tab === "products" && category) { setCategory(""); return true; }
-      if (tab !== "home") { setTab("home"); return true; }
-      return false;
-    });
+    if (Platform.OS === "web") return;
+    const h = BackHandler.addEventListener("hardwareBackPress", handleBack);
     return () => h.remove();
-  }, [layers.length, tab, pop, productsView, homeQuery, category]);
+  }, [layers.length, tab, pop, productsView, homeQuery, category]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Web: while anything can close, Back stays in the app (web/history.ts); from the home screen with nothing open it
+  // leaves. The sheets the shell owns close first when their own Back has not answered (a shared Sheet that joins the
+  // same stack answers before the shell, with its own exit).
+  const shellSheet = !!quick || optionsOpen || logoutOpen || !!repeat || !!pricing || personalOpen || appearanceOpen || storefrontOpen;
+  useWebBack(Platform.OS === "web" && (!!plusFlight || shellSheet || layers.length > 0 || tab !== "home"), () => {
+    if (quick) { if (quickClose.current) quickClose.current(); else setQuick(null); return; }
+    if (optionsOpen) { optionsClose.current?.(); return; }
+    if (logoutOpen) { if (!busy) closeLogout(); return; }
+    if (repeat) { if (!busy) setRepeat(undefined); return; }
+    if (pricing) { setPricing(undefined); return; }
+    if (storefrontOpen) { setStorefrontOpen(false); return; }
+    if (appearanceOpen) { previewAppearance(undefined); setAppearanceOpen(false); return; }
+    if (personalOpen) { setPersonalOpen(false); return; }
+    return handleBack();
+  });
+  // Web: the address names the screen on screen, so a reload or a discarded iOS tab comes back to it; signing out clears
+  // it. (Declared after the push-link listener above, which reads a link's parameters before they are written over.)
+  useEffect(() => {
+    if (Platform.OS === "web" && typeof location !== "undefined") webBack()?.setUrl(routeHref(location.href, { tab, productsView, layers }));
+  }, [tab, productsView, layers]);
+  useEffect(() => () => {
+    if (Platform.OS === "web" && typeof location !== "undefined") webBack()?.setUrl(routeHref(location.href, { tab: "home", productsView: "home", layers: [] }));
+  }, []);
+  // Where she last tapped, for «توسّع» (a screen grows from the card she opened). The browser reports every pointer;
+  // the phone reports touches on the root view (below).
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    const down = (event: PointerEvent) => { lastTap.current = { x: event.clientX, y: event.clientY, at: Date.now() }; };
+    window.addEventListener("pointerdown", down, { capture: true, passive: true });
+    return () => window.removeEventListener("pointerdown", down, { capture: true });
+  }, []);
+
   // Leaving the app mid-flight ends it at once (where it was going, or back where it came from).
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => { if (state !== "active") plusFlightRef.current?.finish(); });
@@ -671,7 +760,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     // Something else opened during the flight (a tap that went through): Plus does not open behind it.
     if (layersNow.current.length) { setPlusFlight(undefined); return; }
     push({ k: "programme", focus: flying.focus, via: "portal" });
-  }, [push, setPlusFlight]);
+  }, [push, setPlusFlight, setLayers]);
   // Landed: the mark (or the Plus header) shows under the flight's last frame, and the flight goes two frames later, so
   // the hand-off never has a frame without the mark.
   const [plusLanding, setPlusLanding] = useState(0);
@@ -707,6 +796,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }, [portalFramed, contentArea, portal.ready, portalSpot]);
 
   const product = top?.k === "product" ? catalog.products.find((p) => p.id === top.id) : undefined;
+  const paneEnter = tabEntrance(prefs.storefront.transition, motion);
   // «المنتجات»: one of its two inner views (homeShown, above, is its entry).
   const productsSub = !top && tab === "products" && productsView !== "home";
   // The status bar area takes the brand bar's colour while the entry is on screen.
@@ -722,6 +812,15 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return entry ? <FollowupCard key={task.id} task={task} order={entry} confirm={resolveFollowup} /> : null;
   });
   const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : productsSub ? (productsView === "directory" ? "دليل التصنيفات" : catalogStart.favorites ? "المفضلة" : "كل المنتجات") : tabLabels[tab];
+  // Web: the window's title follows the screen (the task switcher, the history list, a shared window).
+  const pageTitle = notificationVisible ? "الإشعارات" : !top && tab === "home" ? "" : title;
+  const firstTitle = useRef<string | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    firstTitle.current ??= document.title;
+    document.title = pageTitle ? pageTitle + " · " + (firstTitle.current || "NatureCare") : firstTitle.current || "NatureCare";
+  }, [pageTitle]);
+  useEffect(() => () => { if (Platform.OS === "web" && typeof document !== "undefined" && firstTitle.current) document.title = firstTitle.current; }, []);
   const cartCount = sales.cart.reduce((total, item) => total + item.qty, 0);
   // Real visits for the animated icons' entrances: a launch, a return from the background, or coming back after a while.
   const homeVisit = useVisit("home", !top && tab === "home");
@@ -865,7 +964,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 
 
   return (
-    <FeedbackProvider enabled={prefs.storefront.haptics}><View ref={rootView} collapsable={false} style={{ flex: 1, backgroundColor: color.ivory }}>
+    <FeedbackProvider enabled={prefs.storefront.haptics}><View ref={rootView} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip]}
+      onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
         <ProductsBand gutter={homeLayout(viewportWidth, viewportHeight, fontScale).gutter} query={homeQuery} setQuery={setHomeQuery}
@@ -913,11 +1013,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           action={{ title: "عرض", onPress: () => go("orders") }} /></View>}
       {sales.pending && top?.k !== "checkout" && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لديكِ طلب لم يصلنا تأكيد استلامه. تحققي منه قبل إنشاء طلب جديد." action={{ title: "تحقق الآن", onPress: openCheckout }} /></View>}
       {!!sales.storageError && <View style={{ paddingHorizontal: space.md }}><Banner tone="danger" message={sales.storageError} /></View>}
-      <View style={{ flex: 1 }} onLayout={(e) => { const { width, height, y } = e.nativeEvent.layout; setContentArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
+      <View ref={contentView} style={{ flex: 1 }} onLayout={(e) => { contentView.current?.measureInWindow((x, y, width, height) => { contentBox.current = { x, y, width, height }; }); const { width, height, y } = e.nativeEvent.layout; setContentArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
       <PortalInset.Provider value={listInset}>
       <View style={{ flex: 1 }} onTouchStart={() => portalHost.current?.touched()}>
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
-        <TabPane shown={tab === "home" && !top}>
+        <TabPane shown={tab === "home" && !top} enter={paneEnter}>
           <HomeScreen offersEntry={offersEntry} owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
             trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
@@ -932,31 +1032,31 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             startOrder={() => (cartCount || sales.pending ? newOrder() : browse(""))} browse={browse} openProduct={openProduct}
             openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")} />
         </TabPane>
-        <TabPane shown={homeShown}>
+        <TabPane shown={homeShown} enter={paneEnter}>
           <ProductsHome catalog={catalog} cart={sales.cart} favorites={prefs.favorites} profits={profits} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}
             open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openDirectory={showDirectory} openAll={openAllStable}
             openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={busy && !catalog.products.length}
             failed={!catalog.products.length && error ? error : undefined} onRetry={retry} />
         </TabPane>
-        <TabPane shown={tab === "products" && !top && productsView === "directory"}>
+        <TabPane shown={tab === "products" && !top && productsView === "directory"} enter={paneEnter}>
           <CategoriesScreen offersEntry={offersEntry} catalog={catalog}
             layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
             browse={(id) => { if (!id) { openAll({ category: "" }); return; } setCategory(id); setHomeQuery(""); setProductsView("home"); }} />
         </TabPane>
-        <TabPane shown={tab === "products" && !top && productsView === "catalog"}>
+        <TabPane shown={tab === "products" && !top && productsView === "catalog"} enter={paneEnter}>
           <CatalogScreen key={catalogueVisit} here={tab === "products" && !top && productsView === "catalog" && !quick} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
             quickAdd={quickFromCatalog} profits={profits} category={category} setCategory={setCategory} openCategories={() => setProductsView("directory")} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
             initialCollection={catalogStart.collection} initialQuery={catalogStart.query} initialFavorites={catalogStart.favorites}
             setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />
         </TabPane>
-        <TabPane shown={tab === "orders" && !top}>
+        <TabPane shown={tab === "orders" && !top} enter={paneEnter}>
           <OrdersScreen owner={owner} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
             outbox={<OutboxPanel entries={outbox.entries} hideAmounts={prefs.hideAmounts} actions={outboxActions} offline={offline} />}
             density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })} openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />
         </TabPane>
-        <TabPane shown={tab === "account" && !top}>
+        <TabPane shown={tab === "account" && !top} enter={paneEnter}>
           {!top && tab === "account" && <UpdateNotice settings />}
           <AccountScreen owner={owner} active={tab === "account" && !top} openGoals={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => (locked.current ? null : run(refresh))} onLogout={() => { setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); }} busy={busy} version={version}
@@ -971,8 +1071,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           // Reanimated's web exit retains the children. Remove Ads immediately so a fast reopening cannot leave an old
           // balance or campaign controls alongside the next workspace.
           <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)}
-            entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : screenTransition(prefs.storefront.transition)}
-            exiting={plusClosing || top.k === "ads" ? undefined : FadeOut.duration(120).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
+            entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : layerEntering(prefs.storefront.transition, motion, motionReduced, contentArea)}
+            exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} testID="shell-layer">
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} hideAmounts={prefs.hideAmounts}
               memory={productViews[owner + ":" + product.id]} rememberView={(value) => setProductViews((current) => ({ ...current, [owner + ":" + product.id]: value }))}
               priceDisplay={prefs.storefront.priceDisplay}
@@ -1027,8 +1127,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         )}
         {emptyCartHint && !top && tab === "products" && (
           <Animated.View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite"
-            entering={FadeInUp.duration(210).reduceMotion(ReduceMotion.System)}
-            exiting={FadeOutDown.duration(150).reduceMotion(ReduceMotion.System)} style={styles.cartHint}>
+            entering={FadeInUp.duration(210).reduceMotion(reduceMotionOf(motionReduced))}
+            exiting={FadeOutDown.duration(150).reduceMotion(reduceMotionOf(motionReduced))} style={styles.cartHint}>
             <ShoppingBag size={18} color={color.brand} />
             <Txt kind="small" tone="brand" style={styles.flex}>سلة المنتجات فارغة. اختاري المنتجات للطلب.</Txt>
           </Animated.View>
@@ -1043,7 +1143,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={openFromPortal} />
       </View>
       {!!added && !top && tab === "products" && (
-        <Animated.View entering={FadeIn.duration(150).reduceMotion(ReduceMotion.System)} style={styles.toast}>
+        <Animated.View entering={FadeIn.duration(150).reduceMotion(reduceMotionOf(motionReduced))} style={styles.toast}>
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
         </Animated.View>
       )}
@@ -1158,9 +1258,70 @@ const wordAbove = (logo: Rect): Rect => ({
   x: logo.x + logo.width / 2 - PORTAL_FRAME.wordWidth / 2, y: logo.y - PORTAL_FRAME.gap - PORTAL_FRAME.word, width: PORTAL_FRAME.wordWidth, height: PORTAL_FRAME.word,
 });
 
-function screenTransition(mode: StorefrontOptions["transition"]) {
-  const transition = { fade: FadeIn, slide: SlideInLeft, lift: FadeInUp, expand: ZoomIn }[mode];
-  return transition.duration(190).reduceMotion(ReduceMotion.System);
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+/** One live source for reduced motion (useReducedMotionSetting follows the system setting while the app is open; on the
+ *  web Reanimated's own reading is taken once, at load). */
+const reduceMotionOf = (reduced: boolean) => (reduced ? ReduceMotion.Always : ReduceMotion.Never);
+const EXIT_EASE = Easing.bezier(0.4, 0, 1, 1);
+type TransitionMode = StorefrontOptions["transition"];
+
+/** «توسّع»: the screen grows from where she tapped (the card she opened) to fill the content area; without a tap (a link,
+ *  Back) it fades. Kept per position (a 5×5 grid) and area size, so the same few keyframes are reused. */
+const expandFrames = new Map<string, InstanceType<typeof Keyframe>>();
+function expandFrom(origin: { fx: number; fy: number }, area: { width: number; height: number }) {
+  const scale = 0.88;
+  const fx = Math.round(origin.fx * 4) / 4, fy = Math.round(origin.fy * 4) / 4;
+  const width = Math.round(area.width / 40) * 40, height = Math.round(area.height / 40) * 40;
+  const key = [fx, fy, width, height].join(",");
+  let frames = expandFrames.get(key);
+  if (!frames) {
+    frames = new Keyframe({
+      0: { opacity: 0, transform: [{ translateX: (fx - 0.5) * width * (1 - scale) }, { translateY: (fy - 0.5) * height * (1 - scale) }, { scale }] },
+      100: { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }], easing: EASE_OUT },
+    });
+    expandFrames.set(key, frames);
+  }
+  return frames;
+}
+const SHRINK_BACK = new Keyframe({
+  0: { opacity: 1, transform: [{ scale: 1 }] },
+  100: { opacity: 0, transform: [{ scale: 0.94 }], easing: EXIT_EASE },
+});
+
+/** A screen's entrance, by the move and her «حركة التنقل» (development plan §8). In right-to-left, forward enters from
+ *  the left and Back from the right; «صعود» rises, «توسّع» grows from the tapped card; a tab or a swap fades. Nothing
+ *  when the browser already animated the move (the iOS edge swipe). */
+function layerEntering(mode: TransitionMode, motion: NavMotion, reduced: boolean, area: { width: number; height: number } | null) {
+  if (motion.system) return undefined;
+  const rm = reduceMotionOf(reduced);
+  if (motion.dir === "forward") {
+    if (mode === "slide") return FadeInLeft.duration(240).easing(EASE_OUT).reduceMotion(rm);
+    if (mode === "lift") return FadeInUp.duration(240).easing(EASE_OUT).reduceMotion(rm);
+    if (mode === "expand" && motion.origin && area) return expandFrom(motion.origin, area).duration(260).reduceMotion(rm);
+  }
+  if (motion.dir === "back" && mode === "slide") return FadeInRight.duration(240).easing(EASE_OUT).reduceMotion(rm);
+  return FadeIn.duration(motion.dir === "forward" || motion.dir === "back" ? 200 : 170).easing(EASE_OUT).reduceMotion(rm);
+}
+/** A screen's exit, shorter than the entrances. On the web it follows the move (the shell commits the move before the
+ *  screen leaves): forward pushes it out to the right, Back to the left, «صعود» sinks back, «توسّع» shrinks away. On the
+ *  phone it stays the plain fade it always was. */
+function layerExiting(mode: TransitionMode, motion: NavMotion, reduced: boolean) {
+  const rm = reduceMotionOf(reduced);
+  if (Platform.OS !== "web") return FadeOut.duration(120).reduceMotion(rm);
+  if (motion.system) return undefined;
+  if (mode === "slide" && motion.dir === "forward") return FadeOutRight.duration(160).easing(EXIT_EASE).reduceMotion(rm);
+  if (mode === "slide" && motion.dir === "back") return FadeOutLeft.duration(160).easing(EXIT_EASE).reduceMotion(rm);
+  if (mode === "lift" && motion.dir === "back") return FadeOutDown.duration(160).easing(EXIT_EASE).reduceMotion(rm);
+  if (mode === "expand" && motion.dir === "back") return SHRINK_BACK.duration(160).reduceMotion(rm);
+  return FadeOut.duration(120).easing(EXIT_EASE).reduceMotion(rm);
+}
+/** The entrance of a tab's screen as it shows again: a fade from another tab, Back from the right, deeper from the left
+ *  (the products' entry into its full list), as «حركة التنقل» says. */
+function tabEntrance(mode: TransitionMode, motion: NavMotion): TransitionKind | null {
+  if (motion.system) return null;
+  if (motion.dir === "back") return mode === "slide" ? "back" : "fade";
+  if (motion.dir === "forward") return mode === "slide" ? "forward" : mode === "lift" ? "rise" : mode === "expand" ? "expand" : "fade";
+  return "fade";
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
@@ -1175,6 +1336,9 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   unread: { position: "absolute", top: 8, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: color.danger },
   toast: { paddingHorizontal: space.md, paddingVertical: space.xs },
   portalLayer: { position: "absolute", left: 0, right: 0, top: 0, height: 0 },
+  // Nothing of the app reaches past the screen's edge in a browser: the Plus mark's resting word, placed before the mark
+  // has a spot (a reload straight into a screen), would otherwise widen the page and let it pan sideways.
+  webClip: { overflow: "hidden" },
   option: { ...rtlRow, minHeight: 64, gap: space.md, paddingVertical: space.sm },
   optionIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
 }));
