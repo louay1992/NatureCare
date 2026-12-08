@@ -121,6 +121,7 @@
 | --- | --- |
 | `dashboard.nature-care.net` | لوحة الإدارة `/console` |
 | `control.nature-care.net` | لوحة المالك `/owner` |
+| `web.nature-care.net` | تطبيق المسوّقة على الويب (iPhone وAndroid والمتصفح)، من `dist/marketer` |
 | `naturecare-operations.netlify.app` | الأصل الافتراضي، ويخدم أيضًا `/downloads` وخدمة التدريب |
 
 `captain.nature-care.net` تابع لمشروع آخر وليس لـ NatureCare (المالك، 7 كانون الأول 2026): لا تحويل له في `netlify.toml`، ولا يقبله `BUSINESS_APP_ORIGINS` في `supabase/functions/_shared/app-origins.ts`.
@@ -165,6 +166,15 @@
 
 تقرأ بطاقات الإعلانات من قاعدة التشغيل نفسها؛ يوضح [دليل الإعلانات](marketer-home-campaigns.ar.md) إدارتها، ويشرح [دليل الشعارات](app-branding.ar.md) الشعارات وأيقونات المناسبات. يستخدم تعديل الموبايل `marketer-change-phone` بعد التحقق من كلمة المرور، وتُحفظ صور الملف في المخزن الخاص `marketer-avatars`.
 
+## تطبيق المسوّقة على الويب · web.nature-care.net
+
+- **البناء:** `NATURECARE_MARKETER_WEB=1` و`scripts/build-marketer-web.cjs` إلى `dist/marketer`، ويبنيه Netlify بعد بناء الموقع. الرؤوس والتحويلات وCSP في `netlify.toml`.
+- **الجلسة:** الخزنة على الويب في `apps/marketer/src/live/vault.web.ts` (مفتاح AES-GCM غير قابل للتصدير في IndexedDB)، وتنسيق التبويبات بـ`navigatorLock`. دخول Google على الويب مخفي حتى يضيف المالك `https://web.nature-care.net` إلى عناوين التحويل في Supabase Auth ثم يضبط `NATURECARE_MARKETER_GOOGLE_WEB=1` في Netlify (`docs/google-sign-in.ar.md`).
+- **التثبيت:** دعوة عند أول فتح (`apps/marketer/src/live/web/`): زر «تثبيت» في Chrome، ودليل خطوات في Safari، وإرشاد المتصفحات داخل التطبيقات؛ عامل الخدمة `/marketer/sw.js` والتحديث «تحديث الآن».
+- **الإشعارات:** Web Push عبر `send-push` و`_shared/marketer-web-push.ts` وترحيل `20261207160000_marketer_web_push`. تقارير التثبيت على الويب في ترحيل `20261207170000_marketer_web_installations` ولوحة الأجهزة.
+- **الأصول:** `MARKETER_APP_ORIGINS` منفصلة عن أصول الإدارة في `_shared/app-origins.ts`.
+- **ما يبقى على جهاز حقيقي:** `docs/marketer-web-back-device-checks.ar.md`.
+
 ## مسارات التحقق (CI)
 
 | المسار | يفحص |
@@ -175,6 +185,8 @@
 | `captain-transfer-acceptance.yml` | استلام المناقلات على Android 15 بقاعدة معزولة: مهمة `apk` تبني مرة واحدة، ومهمة `android` تثبّت ذلك الـAPK على محاكيها |
 | `marketer-acceptance.yml` | قبول المسوّقة على خادم معزول: `apk` يبني مرة واحدة، و`http` للرحلة المشتركة، و`acceptance (account / prepared / diagnostics)` كل جزء على محاكيه |
 | `marketer-check.yml` | عند أي طلب دمج يمس تطبيق المسوّقة: مهمة `static` (أنواع وlint واختبارات وتجميع أندرويد)، ورحلات المتصفح في مجموعات متوازية `journeys (…)` تُعاد كل منها وحدها |
+| `marketer-web.yml` | نسخة الويب الإنتاجية للمسوّقة بسياسة CSP الحقيقية: التثبيت ودعوته، والعمل دون اتصال، والتحديث، والإشعارات، والرجوع، ولوحة المفاتيح، في Chromium وWebKit |
+| `marketer-web-navigation.yml` | الرجوع وعنوان الشاشة على نسخة الويب (Chromium وWebKit) |
 | `marketer-apk.yml` | عند الدمج في `main` بتغيير في التطبيق: بناء مرشح الـAPK (يوقَّع خارج الاتصال)، ويُلغى البناء الأقدم عند وصول أحدث |
 | `marketer-android-install.yml` | بعد نجاح البناء: تثبيت المرشح على Android 11 و15 والتحقق من رقم البناء وظهور شاشة الدخول |
 | `marketer-release.yml` | التوقيع بعد مطابقة بصمة المرشح مع نتيجتي التثبيت، ثم اختبار الترقية فوق الإصدار المنشور |
