@@ -3,6 +3,7 @@ package net.naturecare.marketer.tracking
 import android.content.Context
 import android.graphics.Color
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.ViewFlipper
@@ -26,11 +27,12 @@ class TrackingWidgetTest {
     assertEquals(Color.parseColor("#00698C"),TrackingStore(context).palette().to)
     assertEquals(Color.WHITE,TrackingPalette.parse("bad").ink)
   }
-  @Test fun adaptiveCardsHaveBoundedHeightEvenInAnOversizedHostAndInflateEveryState() {
+  @Test fun adaptiveCardsFillTheLauncherCellAndInflateEveryState() {
     for(status in listOf("in_delivery","no_answer","closed","other","delivered","cancelled","returned")) for(size in 0..2) {
       val view=TrackingWidget.card(context,store,row(status),2,size).apply(context,FrameLayout(context))
       val card=view.findViewById<View>(R.id.nc_card)
-      assertEquals((listOf(122,198,272)[size]*context.resources.displayMetrics.density).toInt(),card.layoutParams.height)
+      // The owner's phone showed a card fixed at 198dp floating in a taller cell: the card now fills whatever the launcher gives.
+      assertEquals(ViewGroup.LayoutParams.MATCH_PARENT,card.layoutParams.height)
       assertTrue(view.findViewById<TextView>(R.id.nc_state).text.toString().isNotBlank())
       assertFalse(view.findViewById<TextView>(R.id.nc_details).text.contains("يرجى تحديد"))
       val route=TrackingRoute.states(status)
@@ -47,5 +49,16 @@ class TrackingWidgetTest {
     val fixed=TrackingWidget.card(context,store,row("in_delivery"),1,1).apply(context,FrameLayout(context))
     assertNotNull(fixed.findViewById<View>(R.id.nc_icon))
     assertNull(fixed.findViewById<View>(R.id.nc_bike0))
+  }
+  @Test fun footerSeparatesTheUpdateTimeFromTheDetailsLinkWithoutPaddingSpaces() {
+    val view=TrackingWidget.card(context,store,row("delivered"),1,1).apply(context,FrameLayout(context))
+    val time=view.findViewById<TextView>(R.id.nc_time).text.toString()
+    val open=view.findViewById<TextView>(R.id.nc_open).text.toString()
+    assertTrue(time.startsWith("آخر تحديث · "))
+    assertEquals("التفاصيل ←",open)
+    assertFalse(open.contains("  ") || time.contains("  "))
+    val placeholder=TrackingWidget.card(context,store,null,0,1).apply(context,FrameLayout(context))
+    assertEquals("فتح التطبيق ←",placeholder.findViewById<TextView>(R.id.nc_open).text.toString())
+    assertEquals("",placeholder.findViewById<TextView>(R.id.nc_time).text.toString())
   }
 }

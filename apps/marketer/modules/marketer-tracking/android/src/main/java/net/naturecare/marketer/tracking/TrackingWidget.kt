@@ -36,14 +36,20 @@ class TrackingWidget : AppWidgetProvider() {
       context.getDrawable(resource)?.mutate()?.apply { setTint(tint);setBounds(0,0,48,48);draw(Canvas(bitmap)) }
       return bitmap
     }
-    private fun backdrop(palette: TrackingPalette, height: Int): Bitmap {
-      val bitmap=Bitmap.createBitmap(240,height,Bitmap.Config.ARGB_8888)
-      val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { shader=LinearGradient(240f,0f,0f,bitmap.height.toFloat(),palette.from,palette.to,Shader.TileMode.CLAMP) }
-      Canvas(bitmap).drawRoundRect(0f,0f,240f,bitmap.height.toFloat(),38f,38f,paint)
+    private val bucketHeights=floatArrayOf(122f,198f,272f)
+    // The backdrop is stretched with fitXY, so it is drawn at the cell's own proportions (a fixed 240px width made the
+    // corners oval on wide cells). Capped at 2px per dp to keep the RemoteViews bitmap budget small.
+    internal fun backdrop(palette: TrackingPalette, widthDp: Float, heightDp: Float, density: Float): Bitmap {
+      val scale=density.coerceIn(1f,2f)
+      val width=(widthDp.coerceAtLeast(1f)*scale).toInt().coerceAtLeast(1);val height=(heightDp.coerceAtLeast(1f)*scale).toInt().coerceAtLeast(1)
+      val bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+      val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { shader=LinearGradient(width.toFloat(),0f,0f,height.toFloat(),palette.from,palette.to,Shader.TileMode.CLAMP) }
+      val radius=minOf(24f*scale,width/2f,height/2f)
+      Canvas(bitmap).drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),radius,radius,paint)
       return bitmap
     }
     // Exposed internally for real RemoteViews inflation tests, including existing oversized launcher hosts.
-    internal fun card(context: Context, store: TrackingStore, row: TrackingOrder?, count: Int, size: Int): RemoteViews {
+    internal fun card(context: Context, store: TrackingStore, row: TrackingOrder?, count: Int, size: Int, widthDp: Float=250f, heightDp: Float=bucketHeights[size]): RemoteViews {
       val moving=row?.status=="in_delivery" && !store.reducedMotion() && Settings.Global.getFloat(context.contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0
       val layout=when(size) {
         0 -> if(moving) R.layout.nc_tracking_compact_moving else R.layout.nc_tracking_compact
@@ -51,14 +57,14 @@ class TrackingWidget : AppWidgetProvider() {
         else -> if(moving) R.layout.nc_tracking_medium_moving else R.layout.nc_tracking_widget
       }
       val view=RemoteViews(context.packageName,layout);val palette=store.palette()
-      view.setImageViewBitmap(R.id.nc_backdrop,backdrop(palette,when(size){0->122;2->272;else->198}))
+      view.setImageViewBitmap(R.id.nc_backdrop,backdrop(palette,widthDp,heightDp,context.resources.displayMetrics.density))
       if(moving) for((i,id) in listOf(R.id.nc_bike0,R.id.nc_bike1,R.id.nc_bike2).withIndex())
         view.setImageViewBitmap(id,icon(context,listOf(R.drawable.nc_bike_0,R.drawable.nc_bike_1,R.drawable.nc_bike_2)[i],palette.ink))
       else view.setImageViewBitmap(R.id.nc_icon,icon(context,TrackingRoute.icon(row?.status ?: "new"),palette.ink))
       view.setTextViewText(R.id.nc_heading,if(row==null) "NatureCare · متابعة طلباتك" else "NatureCare · طلب #${row.number}${if(count>1) " · $count طلبات" else ""}")
       view.setTextViewText(R.id.nc_state,row?.label ?: if(store.bound()) "تبدأ رحلتك عند قيد التوصيل" else "افتحي التطبيق لتسجيل الدخول")
       view.setTextColor(R.id.nc_heading,palette.muted);view.setTextColor(R.id.nc_state,palette.ink)
-      view.setTextColor(R.id.nc_details,palette.muted);view.setTextColor(R.id.nc_open,palette.ink)
+      view.setTextColor(R.id.nc_details,palette.muted);view.setTextColor(R.id.nc_time,palette.muted);view.setTextColor(R.id.nc_open,palette.ink)
       val route=TrackingRoute.states(row?.status ?: "new");val current=route.indexOf(row?.status ?: "new").coerceAtLeast(0)
       view.setViewVisibility(R.id.nc_progress,if(row==null) View.GONE else View.VISIBLE)
       view.setProgressBar(R.id.nc_progress,route.lastIndex,current,false)
@@ -84,12 +90,15 @@ class TrackingWidget : AppWidgetProvider() {
         else -> "الطلب مع الكابتن في رحلة التوصيل"
       }
       view.setTextViewText(R.id.nc_details,extra)
-      view.setTextViewText(R.id.nc_open,if(time==null) "فتح التطبيق ←" else "$time · آخر تحديث       التفاصيل ←")
+      view.setTextViewText(R.id.nc_time,if(time==null) "" else "آخر تحديث · $time")
+      view.setTextViewText(R.id.nc_open,if(time==null) "فتح التطبيق ←" else "التفاصيل ←")
       view.setOnClickPendingIntent(R.id.nc_widget,TrackingPresentation.launch(context,row?.id))
       view.setContentDescription(R.id.nc_widget,"${if(row==null) "متابعة طلباتك" else "طلب ${row.number}"} · ${row?.label.orEmpty()} · $extra · فتح التفاصيل")
       return view
     }
     internal fun sizeFor(height: Int)=if(height>=272) 2 else if(height>=198) 1 else 0
+    private fun sized(context: Context, store: TrackingStore, row: TrackingOrder?, count: Int, width: Float, height: Float)=
+      card(context,store,row,count,sizeFor(height.toInt()),width,height)
     // A launcher or drawable failure must not abort saving preferences, rebinding,
     // or logout. This fallback contains no order, account, note or financial data.
     internal fun publish(context: Context, id: Int, update: (RemoteViews) -> Unit, create: () -> RemoteViews) {
@@ -107,18 +116,23 @@ class TrackingWidget : AppWidgetProvider() {
         catch (hostProblem: RuntimeException) { Log.e("NatureCareTracking","Launcher rejected widget $id",hostProblem); net.naturecare.diagnostics.NativeDiagnostics.capture(hostProblem,"widget.host") }
       }
     }
+    @Suppress("DEPRECATION") // getParcelableArrayList(String): the typed overload needs API 33.
     private fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
       val store=TrackingStore(context);val rows=if(store.enabled() && store.bound()) store.rows() else emptyList();val row=rows.firstOrNull()
       for(id in ids) {
         publish(context,id,{ manager.updateAppWidget(id,it) }) {
-          if(Build.VERSION.SDK_INT>=31) RemoteViews(mapOf(
-            SizeF(230f,122f) to card(context,store,row,rows.size,0),
-            SizeF(230f,198f) to card(context,store,row,rows.size,1),
-            SizeF(230f,272f) to card(context,store,row,rows.size,2)))
+          val options=manager.getAppWidgetOptions(id)
+          val minWidth=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,250).toFloat()
+          val maxWidth=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,minWidth.toInt()).toFloat()
+          // Android 12+: the launcher reports the exact cell sizes, so each layout (and its backdrop) matches its cell.
+          val exact=if(Build.VERSION.SDK_INT>=31) options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+            ?.filter { it.width>0 && it.height>0 }?.distinct()?.take(16) else null
+          if(Build.VERSION.SDK_INT>=31) RemoteViews(
+            if(!exact.isNullOrEmpty()) exact.associateWith { sized(context,store,row,rows.size,it.width,it.height) }
+            else bucketHeights.associate { SizeF(minWidth,it) to sized(context,store,row,rows.size,minWidth,it) })
           else {
-            val options=manager.getAppWidgetOptions(id)
-            val portrait=card(context,store,row,rows.size,sizeFor(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,198)))
-            val landscape=card(context,store,row,rows.size,sizeFor(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,122)))
+            val portrait=sized(context,store,row,rows.size,minWidth,options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,198).toFloat())
+            val landscape=sized(context,store,row,rows.size,maxWidth,options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,122).toFloat())
             RemoteViews(landscape,portrait)
           }
         }
