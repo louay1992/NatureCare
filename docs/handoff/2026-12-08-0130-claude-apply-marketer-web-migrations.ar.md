@@ -40,14 +40,20 @@
     `send-push`، كما كان.
   - `POST` بلا دخول إلى `marketer-change-phone` يعيد 401.
 - `admin-ai` لم تُنشر ولم تتغير.
+- **دخول Google على الويب، من المالك:**
+  - أضاف المالك `https://web.nature-care.net/` إلى عناوين التحويل في Supabase Auth للإنتاج. الشرطة الأخيرة تطابق
+    `redirectTarget` في `apps/marketer/src/live/googleWeb.ts`.
+  - ضبط `NATURECARE_MARKETER_GOOGLE_WEB=1` لبناء الإنتاج في Netlify، وأعاد نشر `main`.
+  - تحققتُ:
+    - العنوان في `uri_allow_list` ومزوّد Google مفعّل.
+    - زر «الدخول بحساب Google المربوط» ظاهر على `web.nature-care.net` بمقاسَي iPhone وAndroid.
+    - الضغط عليه ينقل إلى `accounts.google.com`، وعنوان العودة `…supabase.co/auth/v1/callback`.
+    - لم أكمل دخولاً بحساب حقيقي.
 
 **ما بقي:**
 - `ads-meta-connect` لا تُنشر الآن: نسخة `main` فيها الدخول بتطبيق فيسبوك، المحجوز مع ترحيله حتى موافقة Meta. فربط
   فيسبوك من «إعلاناتي» على الويب يبقى مرفوضاً في CORS حتى ذلك الحين.
-- **على المالك:**
-  - إضافة `https://web.nature-care.net` إلى عناوين التحويل في Supabase Auth.
-  - ثم ضبط `NATURECARE_MARKETER_GOOGLE_WEB=1` في Netlify لتفعيل دخول Google على الويب.
-- التجربة على iPhone وجهاز Android حقيقيين: التثبيت من الدعوة، والإشعارات، ولوحة المفاتيح، والرجوع في Chrome قبل أي لمسة.
+- التجربة على iPhone وجهاز Android حقيقيين: دخول Google حتى العودة إلى التطبيق، والتثبيت من الدعوة، والإشعارات، ولوحة المفاتيح، والرجوع في Chrome قبل أي لمسة.
 
 **اقتراحات:**
 - لا جديد.
