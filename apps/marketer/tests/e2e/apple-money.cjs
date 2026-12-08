@@ -257,8 +257,9 @@ const server = http.createServer((q, r) => {
     await tap(button("سجل طلبات القبض").first());
     const weight = page.getByRole("button", { name: "طلب قبض جديد", exact: true }).filter({ visible: true }).first();
     await weight.waitFor();
-    // Mid-swing (the arrival's pendulum, after the drop has landed); under reduced motion it simply hangs there.
-    await page.waitForTimeout(reduced ? 700 : 1500);
+    // Mid-swing: the drop lands after 330 ms and the pendulum settles about 1.2 s later, so grab it in between;
+    // under reduced motion it simply hangs there.
+    await page.waitForTimeout(reduced ? 700 : 550);
     const centre = async () => { const b = await weight.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
     // Every frame's position of the weight, with the moment each mouse event was sent.
     await page.evaluate(() => {
