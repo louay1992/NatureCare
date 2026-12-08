@@ -238,7 +238,7 @@ jobs:
 
   # Monthly delivery incentives on the device, recorded as a video: one celebration per tier per month at the first
   # calm open, never again after a cold restart, the highest tier only when several were reached, and the console's
-  # approval and documented payouts as the captain sees them. Animations stay on so the video shows the motion.
+  # approval and documented payouts as the captain sees them. UIAutomator needs animations off, so the motion is drawn at rest.
   incentives:
     needs: [changes, apk]
     if: needs.changes.outputs.run == 'true'
@@ -310,6 +310,11 @@ jobs:
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
           adb shell input keyevent 82
           adb shell settings put secure anr_show_background 0
+          # UIAutomator reads a screen only once it is idle; a running animation keeps it busy, so the journey runs
+          # with animations off (the app then draws its motion at rest, as with reduced motion).
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
       - name: One celebration per tier per month, approval as a separate accrual, «مدفوع» after the full payout
         run: python3 tests/acceptance/captain_incentives_android.py captain-android-report/NatureCare-Captain-acceptance.apk incentives-report
       - name: Collect device evidence
