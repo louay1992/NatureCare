@@ -2,7 +2,7 @@
 // pieces the shipping screens share: DirectionalSwap (a screen or step that enters from the side it came from) and
 // Collapsible (a section that opens and closes by height). Right to left: the first segment sits on the right, going to the
 // second one slides the new screen in from the left. Reduced motion (app preference or system) swaps at once.
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, Platform, Pressable, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { ease } from "@naturecare/ui";
@@ -18,7 +18,7 @@ export type OrdersMode = "delivery" | "shipping";
 function Segment({ on, label, icon, count, urgent, onPress, testID }: {
   on: boolean; label: string; icon: string; count: number; urgent: number; onPress: () => void; testID: string;
 }) {
-  const { colors, s } = useTheme();
+  const { colors } = useTheme();
   const motion = useMotion();
   const dot = useAnimatedValue(urgent ? 1 : 0);
   useEffect(() => {
@@ -33,16 +33,22 @@ function Segment({ on, label, icon, count, urgent, onPress, testID }: {
       accessibilityLabel={`${label}: ${count} طلب${urgent ? "، " + urgent + " تحتاج متابعة" : ""}`}
       accessibilityState={{ selected: on }}
       onPress={onPress}
-      style={[s.row, { flex: 1, minHeight: 48, justifyContent: "center", gap: 7, paddingHorizontal: 6 }]}
+      style={({ pressed }) => ({
+        flex: 1, minWidth: 0, minHeight: 48, paddingVertical: 3, paddingHorizontal: 3,
+        alignItems: "center", alignContent: "center", justifyContent: "center", flexDirection: "row-reverse", flexWrap: "wrap", columnGap: 4,
+        borderRadius: 12, opacity: pressed ? 0.72 : 1,
+      })}
     >
-      <Icon name={icon} size={18} color={ink} />
-      <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "700", color: on ? colors.text : colors.muted, flexShrink: 1 }}>{label}</Text>
-      <View style={{ minWidth: 24, borderRadius: 12, paddingHorizontal: 6, backgroundColor: on ? colors.soft : "transparent" }}>
-        <RollingNumber value={count} format={(n) => String(n)} style={{ fontSize: 13, lineHeight: 22, fontWeight: "700", textAlign: "center", color: ink }} />
+      <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4 }}>
+        <Icon name={icon} size={18} color={ink} />
+        <Text style={{ fontSize: 13, fontWeight: "700", color: on ? colors.text : colors.muted }}>{label}</Text>
+      </View>
+      <View style={{ minWidth: 20, borderRadius: 10, paddingHorizontal: 3, backgroundColor: on ? colors.soft : "transparent" }}>
+        <RollingNumber value={count} format={(n) => n > 99 ? "99+" : String(n)} style={{ fontSize: 11, fontWeight: "700", textAlign: "center", color: ink, fontVariant: ["tabular-nums"] }} />
       </View>
       <Animated.View
         pointerEvents="none"
-        style={{ position: "absolute", top: 7, end: 10, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.card, opacity: dot, transform: [{ scale: dot }] }}
+        style={{ position: "absolute", top: 3, end: 4, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.card, opacity: dot, transform: [{ scale: dot }] }}
       />
     </Pressable>
   );
@@ -61,15 +67,22 @@ export function ShippingSwitcher({ mode, onChange, deliveryCount, shippingCount,
   const [width, setWidth] = useState(0);
   const pos = useAnimatedValue(0);
   const slot = width / 2;
-  const index = mode === "delivery" ? 0 : 1;
-  useEffect(() => {
-    const to = slot * (1 - index);
-    if (motion) Animated.spring(pos, { toValue: to, damping: 24, stiffness: 230, useNativeDriver: native }).start();
-    else pos.setValue(to);
-  }, [slot, index, motion, pos]);
+  const previousSlot = useRef(0);
+  useLayoutEffect(() => {
+    const to = mode === "delivery" ? slot : 0;
+    const resized = previousSlot.current !== slot;
+    previousSlot.current = slot;
+    if (!motion || resized) {
+      pos.setValue(to);
+      return;
+    }
+    const run = Animated.spring(pos, { toValue: to, damping: 27, stiffness: 310, useNativeDriver: native });
+    run.start();
+    return () => run.stop();
+  }, [slot, mode, motion, pos]);
   const choose = (m: OrdersMode) => {
-    if (m === mode) return;
-    if (prefs.haptics && native) void Haptics.selectionAsync().catch(() => {});
+    if (m !== mode && prefs.haptics && native) void Haptics.selectionAsync().catch(() => {});
+    // Forward every tap: another tap can still be queued against the last rendered mode.
     onChange(m);
   };
   return (
@@ -77,24 +90,24 @@ export function ShippingSwitcher({ mode, onChange, deliveryCount, shippingCount,
       testID="orders-switcher"
       accessibilityRole="tablist"
       accessibilityLabel="نوع الطلبات: توصيل أو شحن"
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width - 8)}
-      style={{ flexDirection: "row-reverse", backgroundColor: colors.soft, borderRadius: 20, padding: 4 }}
+      onLayout={(e) => setWidth(Math.max(0, e.nativeEvent.layout.width - 6))}
+      style={{ flex: 1, minWidth: 0, flexDirection: "row-reverse", backgroundColor: colors.soft, borderRadius: 15, padding: 3 }}
     >
       {width > 0 && (
         <Animated.View
           pointerEvents="none"
-          style={{ position: "absolute", top: 4, bottom: 4, left: 4, width: slot, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, transform: [{ translateX: pos }] }}
+          style={{ position: "absolute", top: 3, bottom: 3, left: 3, width: slot, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.primary, transform: [{ translateX: pos }] }}
         />
       )}
-      <Segment testID="switch-delivery" on={mode === "delivery"} label="طلبات التوصيل" icon="truck" count={deliveryCount} urgent={0} onPress={() => choose("delivery")} />
-      <Segment testID="switch-shipping" on={mode === "shipping"} label="طلبات الشحن" icon="box" count={shippingCount} urgent={shippingUrgent} onPress={() => choose("shipping")} />
+      <Segment testID="switch-delivery" on={mode === "delivery"} label="توصيل" icon="motorcycle" count={deliveryCount} urgent={0} onPress={() => choose("delivery")} />
+      <Segment testID="switch-shipping" on={mode === "shipping"} label="شحن" icon="box" count={shippingCount} urgent={shippingUrgent} onPress={() => choose("shipping")} />
     </View>
   );
 }
 
 /**
  * A screen, step or card that arrives from the side it came from: a higher `index` than before enters from the left
- * (forward in RTL), a lower one from the right. 280ms, opacity and translateX only (native driver). The first render
+ * (forward in RTL), a lower one from the right. 220ms, opacity and translateX only (native driver). The first render
  * does not animate.
  */
 export function DirectionalSwap({ index, children, distance = 28, flex = false }: { index: number; children: React.ReactNode; distance?: number; flex?: boolean }) {
@@ -102,15 +115,21 @@ export function DirectionalSwap({ index, children, distance = 28, flex = false }
   const v = useAnimatedValue(1);
   const [seen, setSeen] = useState({ index, dir: 0 });
   if (seen.index !== index) setSeen({ index, dir: index > seen.index ? -1 : 1 });
-  useEffect(() => {
-    if (!seen.dir || !motion) return;
+  const previous = useRef(index);
+  useLayoutEffect(() => {
+    const changed = previous.current !== index;
+    previous.current = index;
+    if (!motion || !changed) {
+      v.setValue(1);
+      return;
+    }
     v.setValue(0);
-    const run = Animated.timing(v, { toValue: 1, duration: 280, easing: ease.out, useNativeDriver: native });
+    const run = Animated.timing(v, { toValue: 1, duration: 220, easing: ease.out, useNativeDriver: native, isInteraction: false });
     run.start();
     return () => run.stop();
-  }, [seen, motion, v]);
+  }, [index, motion, v]);
   return (
-    <Animated.View style={[flex ? { flex: 1 } : null, { opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.15, 1] }), transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [seen.dir * distance, 0] }) }] }]}>
+    <Animated.View style={[flex ? { flex: 1 } : null, motion ? { opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1] }), transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [seen.dir * distance, 0] }) }] } : null]}>
       {children}
     </Animated.View>
   );
@@ -118,7 +137,7 @@ export function DirectionalSwap({ index, children, distance = 28, flex = false }
 
 /** The orders area's own swap: delivery is step 0, shipping step 1. */
 export const ModeStage = ({ mode, children }: { mode: OrdersMode; children: React.ReactNode }) => (
-  <DirectionalSwap flex index={mode === "delivery" ? 0 : 1} distance={36}>{children}</DirectionalSwap>
+  <DirectionalSwap flex index={mode === "delivery" ? 0 : 1} distance={14}>{children}</DirectionalSwap>
 );
 
 /**

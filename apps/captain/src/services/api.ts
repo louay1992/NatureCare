@@ -541,16 +541,31 @@ const methods = {
     return s;
   },
   async profile(session: Session): Promise<Captain> {
-    const c = unwrap(
-      await client
-        .from("captains")
-        .select("*")
-        .eq("auth_user_id", session.user.id)
-        .maybeSingle(),
-    ) as Captain | null;
+    const [profile, staff] = await Promise.all([
+      client.from("captains").select("*").eq("auth_user_id", session.user.id).maybeSingle(),
+      client.rpc("staff_my_profile"),
+    ]);
+    const c = unwrap(profile) as Captain | null;
     if (!c || !c.active)
       throw new AccessError("هذا الحساب غير مرتبط بكابتن فعّال");
-    return { ...c, email: session.user.email || c.email };
+    const staffProvince = staff.data?.role === "captain" && typeof staff.data.province === "string"
+      ? staff.data.province.trim()
+      : "";
+    let province = staffProvince;
+    // Older captain accounts may predate the staff directory; their own warehouse carries their province.
+    if (!province && c.warehouse_id) {
+      const { data: warehouse } = await client.from("warehouses").select("province_id,governorate")
+        .eq("id", c.warehouse_id).maybeSingle();
+      if (warehouse?.province_id) {
+        const { data: provinces } = await client.rpc("marketer_register_provinces");
+        const registered = Array.isArray(provinces)
+          ? provinces.find((entry) => entry?.id === warehouse.province_id)
+          : undefined;
+        if (typeof registered?.name === "string") province = registered.name.trim();
+      }
+      if (!province && typeof warehouse?.governorate === "string") province = warehouse.governorate.trim();
+    }
+    return { ...c, email: session.user.email || c.email, province: province || undefined };
   },
   async load(
     session: Session,

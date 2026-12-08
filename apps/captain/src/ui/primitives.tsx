@@ -3,12 +3,12 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import {
   Animated,
-  Easing,
   Pressable,
   Text as NativeText,
   View,
@@ -31,6 +31,7 @@ import { EASE_IN_OUT } from "./easing";
 import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { duration as motionDuration, ease } from "@naturecare/ui";
 import { defaults, type Preferences } from "../domain/preferences";
 import { palettes, type Palette } from "./palettes";
 import paths from "./icon-paths.json";
@@ -337,9 +338,11 @@ export function StatusBadge({
 /** Compact back control at the top of a sub-page (replaces full-width "back" buttons). */
 export function BackBar({ label, onPress, title }: { label: string; onPress: () => void; title?: string }) {
   const { colors, s } = useTheme();
+  const motion = useMotion();
   return (
     <View style={[s.row, { gap: 10 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.iconButton} hitSlop={4}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4}
+        style={({ pressed }) => [s.iconButton, pressed && { backgroundColor: colors.soft }, pressed && motion && { transform: [{ scale: 0.96 }] }]}>
         {/* RTL: "back" points to the right, where the reader came from. */}
         <Icon name="back" size={20} color={colors.text} />
       </Pressable>
@@ -630,37 +633,57 @@ export function Empty({
     </Card>
   );
 }
+export type ScreenMotionKind = "fade" | "forward" | "back";
+const screenMotion = {
+  fade: { duration: motionDuration.feedback, distance: 0, opacity: 0.94 },
+  forward: { duration: motionDuration.enter, distance: -28, opacity: 0.88 },
+  back: { duration: 220, distance: 22, opacity: 0.91 },
+} satisfies Record<ScreenMotionKind, { duration: number; distance: number; opacity: number }>;
+
 export function Motion({
   children,
   identity,
+  testID,
   fill = true,
   kind = "fade",
 }: {
   children: React.ReactNode;
   identity: string;
+  testID?: string;
   fill?: boolean;
-  /** Where the screen comes from (right-to-left): deeper enters from the left, back from the right, peers fade and rise. */
-  kind?: "fade" | "forward" | "back";
+  kind?: ScreenMotionKind;
 }) {
-  const a = useAnimatedValue(0);
+  const a = useAnimatedValue(1);
   const motion = useMotion();
-  useEffect(() => {
-    a.setValue(motion ? 0 : 1);
-    Animated.timing(a, {
+  const previous = useRef(identity);
+  const { duration, distance, opacity } = screenMotion[kind];
+  useLayoutEffect(() => {
+    const changed = previous.current !== identity;
+    previous.current = identity;
+    if (!motion || !changed) {
+      a.setValue(1);
+      return;
+    }
+    a.setValue(0);
+    const run = Animated.timing(a, {
       toValue: 1,
-      duration: 280,
+      duration,
+      easing: ease.out,
       useNativeDriver: Platform.OS !== "web",
-    }).start();
-  }, [identity, motion, a]);
+      isInteraction: false,
+    });
+    run.start();
+    return () => run.stop();
+  }, [identity, motion, a, duration]);
   return (
     <Animated.View
+      testID={testID}
       style={{
         flex: fill ? 1 : undefined,
-        opacity: a,
-        transform:
-          kind === "fade"
-            ? [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [identity === "more" ? 60 : 12, 0] }) }]
-            : [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [kind === "forward" ? -28 : 28, 0] }) }],
+        ...(motion && {
+          opacity: a.interpolate({ inputRange: [0, 1], outputRange: [opacity, 1] }),
+          ...(distance !== 0 && { transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) }] }),
+        }),
       }}
     >
       {children}
@@ -710,17 +733,19 @@ export function Sheet({
   footer?: React.ReactNode;
 }) {
   const { s } = useTheme();
+  const motion = useMotion();
+  const closing = useRef(false);
+  const animateOnMount = useRef(motion);
   const { height, width } = useWindowDimensions(),
     insets = useSafeAreaInsets(),
     { blurTarget } = useContext(UiContext),
-    a = useAnimatedValue(0);
+    a = useAnimatedValue(motion ? 0 : 1);
   const [availableHeight, setAvailableHeight] = useState(height);
   // While the keyboard opens, is open or has just closed, the frame follows it at once (no 200ms ease behind it).
   const keyboardHold = useKeyboardHold();
   const [held, setHeld] = useState<number | null>(null);
   // The height is kept only while asked (the review step); leaving it lets the sheet size to its content again.
   if (!holdHeight && held != null) setHeld(null);
-  const motion = useMotion();
   const frame = motion && !keyboardHold && !steady ? sheetFrame : undefined;
   const panelWidth = Math.min(
     width - insets.left - insets.right - 24,
@@ -739,23 +764,35 @@ export function Sheet({
       availableHeight - top - insets.bottom - 12,
     ),
   );
-  useEffect(() => {
-    Animated.spring(a, {
-      toValue: 1,
-      damping: 25,
-      stiffness: 210,
-      mass: 0.8,
-      useNativeDriver: Platform.OS !== "web",
-    }).start();
+  useLayoutEffect(() => {
+    if (animateOnMount.current) {
+      Animated.timing(a, {
+        toValue: 1,
+        duration: 260,
+        easing: ease.out,
+        useNativeDriver: Platform.OS !== "web",
+        isInteraction: false,
+      }).start();
+    }
+    return () => a.stopAnimation();
   }, [a]);
   const closeNow = () => {
-    if (closeDisabled) return;
+    if (closeDisabled || closing.current) return;
+    closing.current = true;
+    if (!motion) {
+      onClose();
+      return;
+    }
     Animated.timing(a, {
       toValue: 0,
-      duration: motion ? 160 : 0,
-      easing: Easing.bezier(0.23, 1, 0.32, 1),
+      duration: motionDuration.feedback,
+      easing: ease.in,
       useNativeDriver: Platform.OS !== "web",
-    }).start(onClose);
+      isInteraction: false,
+    }).start(({ finished }) => {
+      if (finished) onClose();
+      else closing.current = false;
+    });
   };
   const close = () => {
     if (holdClose?.()) return;
@@ -809,10 +846,8 @@ export function Sheet({
             {footer && <Reanimated.View layout={frame} style={s.sheetFooter}>{footer}</Reanimated.View>}
       </>
   );
-  // The entrance rises 80 points without scaling: the wrapper fills the space, so a scale would pull a short sheet
-  // towards the middle of the screen.
-  const dx = anchor ? anchor.x + anchor.width / 2 - (left + panelWidth / 2) : 0;
-  const dy = anchor ? anchor.y + anchor.height / 2 - top - panelHeight / 2 : 80;
+  const dx = anchor ? Math.max(-28, Math.min(28, anchor.x + anchor.width / 2 - (left + panelWidth / 2))) : 0;
+  const dy = anchor ? -18 : 48;
   return (
     <View
       style={StyleSheet.absoluteFill}
@@ -874,7 +909,7 @@ export function Sheet({
                 transform: [
                   { translateX: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [dx, 0] }) : 0 },
                   { translateY: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) : 0 },
-                  { scale: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [0.12, 1] }) : 1 },
+                  { scale: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) : 1 },
                 ],
               },
             ]}

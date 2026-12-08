@@ -50,9 +50,11 @@ def fixture():
 
     admin, captain = provision(ADMIN), provision(CAPTAIN)
     source = sql('select id from public.warehouses where is_main')
+    captain_province = str(uuid4())
     sql(f"""
         insert into public.admins(email,auth_user_id) values ('{ADMIN}','{admin}');
-        insert into public.warehouses(id,name) values ('{DESTINATION}','مستودع اختبار الكابتن');
+        insert into public.delivery_provinces(id,name) values ('{captain_province}','محافظة الكابتن');
+        insert into public.warehouses(id,name,province_id) values ('{DESTINATION}','مستودع اختبار الكابتن','{captain_province}');
         insert into public.captains(id,name,email,phone,warehouse_id,auth_user_id)
             values ('{CAPTAIN_ID}','كابتن الاختبار','{CAPTAIN}','{PHONE}','{DESTINATION}','{captain}');
         insert into public.products(id,name,price) values ('{PRODUCT}','{PRODUCT_NAME}',100);
@@ -120,7 +122,7 @@ def dismiss_launcher_anr(nodes):
     return True
 
 
-def find(label, editable=False, move=None, exact=True, timeout=45):
+def find(label, editable=False, move=None, exact=True, timeout=45, above=None):
     deadline = time.monotonic() + timeout
     scroll_attempts = 0
     while time.monotonic() < deadline:
@@ -134,7 +136,7 @@ def find(label, editable=False, move=None, exact=True, timeout=45):
             if not any(label == name if exact else label in name for name in names):
                 continue
             position = center(node)
-            if position:
+            if position and (above is None or position[1] < above):
                 return position
         if move and scroll_attempts < 5:
             scroll(move)
@@ -213,6 +215,128 @@ def delivery_orders():
     assert sql(f"select count(*) from public.orders where captain_id='{CAPTAIN_ID}' and status='in_delivery'") == '2'
 
 
+def motion_orders():
+    province, area, company, ship, delivery = [str(uuid4()) for _ in range(5)]
+    sql(f"""
+        insert into public.delivery_provinces(id,name) values ('{province}','محافظة الاختبار');
+        insert into public.shipping_companies(id,name) values ('{company}','شركة الشحن التجريبية');
+        insert into public.delivery_areas(id,province_id,name,captain_id,delivery_fee,fulfillment_mode,shipping_company_id)
+        values ('{area}','{province}','منطقة الشحن','{CAPTAIN_ID}',20,'shipping','{company}');
+        insert into public.orders(id,customer_name,customer_phone,customer_address,captain_id,status,area_id,province_id,
+                                  delivery_fee,items_total,list_total,total,fulfillment_warehouse_id)
+        values ('{ship}','زبون الشحن التجريبي','0933000111','عنوان الاختبار','{CAPTAIN_ID}','assigned',
+                '{area}','{province}',20,100,100,120,'{DESTINATION}'),
+               ('{delivery}','MotionFixture','0933000222','عنوان التوصيل','{CAPTAIN_ID}','assigned',
+                null,null,0,100,100,100,'{DESTINATION}');
+        insert into public.order_items(order_id,product_id,qty,unit_price,list_price)
+        values ('{ship}','{PRODUCT}',1,100,100), ('{delivery}','{PRODUCT}',1,100,100);
+    """)
+
+
+def search_field(field_id, *, focused=False, value=None, timeout=15):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for node in dump():
+            if node.get('resource-id') != field_id or node.get('class') != 'android.widget.EditText':
+                continue
+            if focused and node.get('focused') != 'true':
+                continue
+            if value is not None and node.get('text') != value:
+                continue
+            position = center(node)
+            if position:
+                return position
+        time.sleep(0.3)
+    raise AssertionError(f'Android input {field_id} did not reach focused={focused}, value={value!r}')
+
+
+def enter_search(field_id, value):
+    # A refresh or a keyboard resize can move the field between the UI dump and the tap.
+    for _ in range(3):
+        x, y = search_field(field_id)
+        shell(f'input tap {x} {y}')
+        try:
+            search_field(field_id, focused=True, timeout=4)
+            break
+        except AssertionError:
+            continue
+    else:
+        raise AssertionError(f'Could not focus {field_id} before typing')
+    assert re.fullmatch(r'[A-Za-z0-9]+', value)
+    shell(f'input text {value}')
+    search_field(field_id, value=value)
+    shell('input keyevent KEYCODE_BACK')
+    search_field(field_id, value=value)
+
+
+def orders_motion_journey():
+    tap('الطلبات')
+    find('orders-search')
+    motion_orders()
+    tap('تحديث البيانات')
+    find('fresh-orders')
+    delivery = find('توصيل: ', exact=False)
+    shipping = find('شحن: ', exact=False)
+    assert delivery[0] > shipping[0], 'Delivery belongs on the right in RTL'
+    animation_scales = ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale')
+    for scale in animation_scales:
+        shell(f'settings put global {scale} 1')
+    remote = '/sdcard/naturecare-captain-orders.mp4'
+    recorder = subprocess.Popen(['adb', 'shell', 'screenrecord', '--size', '720x1600', '--bit-rate', '4000000', remote],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        time.sleep(1)
+        enter_search('orders-search', 'MotionFixture')
+        find('MotionFixture', exact=False)
+        print('Delivery query verified before changing modes.', flush=True)
+        shell(f'input tap {shipping[0]} {shipping[1]}')
+        find('زبون الشحن التجريبي', exact=False)
+        enter_search('shipping-search', '0933000111')
+        # Feed successive taps ahead of the animation settling and verify the last choice and both search values.
+        delivery = find('switch-delivery')
+        shipping = find('switch-shipping')
+        shell(f'input tap {delivery[0]} {delivery[1]}; input tap {shipping[0]} {shipping[1]}; input tap {delivery[0]} {delivery[1]}')
+        search_field('orders-search', value='MotionFixture')
+        shell(f'input tap {shipping[0]} {shipping[1]}')
+        search_field('shipping-search', value='0933000111')
+        tap('مسح البحث')
+        find('زبون الشحن التجريبي', exact=False)
+        tap('حسابي')
+        tap('الإعدادات')
+        find('كابتن الاختبار')
+        find('محافظة الكابتن')
+        find('محافظة الكابتن · ', exact=False)
+        snapshot('captain-settings-identity')
+        # A clipped row can still appear in the XML. Scroll until its center clears the raised sale button.
+        sale_tab_y = find('tab-sale')[1]
+        tap('hub-settings', move='down', above=sale_tab_y - 180)
+        find('الإشعارات وفحص الاتصال', exact=False)
+        shell('input keyevent KEYCODE_BACK')
+        find('رجوع إلى حسابي')
+        tap('رجوع إلى حسابي')
+        find('المتبقي لتسليمه للإدارة')
+        tap('الإشعارات')
+        shell('input keyevent KEYCODE_BACK')
+        tap('الطلبات')
+        find('زبون الشحن التجريبي', exact=False)
+    finally:
+        adb('shell', 'pkill -INT screenrecord', check=False)
+        recorder.communicate(timeout=20)
+        recording = OUT / 'NatureCare-Captain-Android-Orders-Shipping-Settings.mp4'
+        adb('pull', remote, str(recording), check=False)
+        for scale in animation_scales:
+            shell(f'settings put global {scale} 0')
+    assert recording.is_file() and recording.stat().st_size > 10000, 'Android screen recording is missing'
+    # Android's reduced-motion setting applies while the app stays open.
+    tap('توصيل: ', exact=False)
+    search_field('orders-search', value='MotionFixture')
+    tap('شحن: ', exact=False)
+    find('زبون الشحن التجريبي', exact=False)
+    tap('توصيل: ', exact=False)
+    tap('مسح البحث')
+    print('Orders mode, RTL order, independent searches, settings, and Android back passed with motion enabled and disabled.', flush=True)
+
+
 number = fixture()
 adb('install', sys.argv[1])
 shell(f'am start -W -n {PACKAGE}/.MainActivity')
@@ -223,11 +347,11 @@ find('اليوم', timeout=60)
 time.sleep(2)
 # The raised «+» must show in full above the bar on Android (3.2.0 cut it at the bar's edge).
 snapshot('home-bar')
+orders_motion_journey()
 tap('حسابي', timeout=60)
 print('The Captain signed in on Android.', flush=True)
 # Native regression: loading must not pass a web-only accessibility role to Android.
-# «حسابي» opens the hub from its store button «متجرك» (3.6 banking redesign; was «الإعدادات والمزيد»).
-tap('متجرك')
+tap('الإعدادات')
 # «جوائز المسوّقات» became «جوائز NatureCare Plus» (NatureCare Plus, 3 December 2026).
 tap('جوائز NatureCare Plus')
 find('لا جوائز بانتظارك الآن', timeout=60)
@@ -305,4 +429,5 @@ print('The account and statement screens were captured on Android.', flush=True)
     'The device received 65, then 31 good units plus 2 damaged and 2 missing. '
     'The isolated database recorded exactly two receipts and 96 units in destination stock. '
     'With two orders in delivery, a tap opened the basket bubble, a drag moved it to the other side, and the '
-    'manual arrange handle dragged one order past the other.\n', encoding='utf-8')
+    'manual arrange handle dragged one order past the other. The orders test checked RTL, fast switching, independent '
+    'searches, settings and Android hardware back with full and reduced motion. The artifact includes the device recording.\n', encoding='utf-8')
