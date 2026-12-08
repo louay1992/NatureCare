@@ -60,7 +60,7 @@ export const accountCardFields: DraftField<AccountCardOptions>[] = [
 ];
 
 /** «تخصيص بطاقات الرئيسية»: the goal is kept as she types it until it is saved. */
-export type HomeCardsDraft = { cards: PersonalCard[]; goal: string };
+export type HomeCardsDraft = { cards: PersonalCard[]; goal: string; smart: boolean };
 const goalDigits = (goal: string) => goal.trim().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/^0+(?=\d)/, "");
 export const homeCardFields: DraftField<HomeCardsDraft>[] = [
   { key: "cards", label: "البطاقات الظاهرة", compare: "set", show: (v) => list(personalCards.filter((card) => v.cards.includes(card)).map((card) => homeCardTitles[card])) },
@@ -68,6 +68,7 @@ export const homeCardFields: DraftField<HomeCardsDraft>[] = [
   { key: "order", label: "ترتيب البطاقات", get: (v) => v.cards, compare: (a, b) => !sameSet(a, b) || sameValue(a, b),
     show: (v) => list(v.cards.map((card) => homeCardTitles[card])), undo: (draft, applied) => ({ ...draft, cards: applied.cards }) },
   { key: "goal", label: "الهدف الشهري", get: (v) => goalDigits(v.goal), show: (v) => goalDigits(v.goal) ? ordersCount(Number(goalDigits(v.goal))) : "بلا هدف" },
+  { key: "smart", label: "الأهم أولاً", show: (v) => (v.smart ? "مفعّل" : "متوقف") },
 ];
 
 /** «تفضيلات NatureCare Plus»; defaults are the server's. */

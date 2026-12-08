@@ -31,13 +31,41 @@ function targetField(type, value, data) {
     ${options.map((item) => option(item.id, item.name, value)).join("")}</select></label>`;
 }
 
+// The marketer's home card (the stage) has one fixed size: its picture fills a frame of about 1.9:1 (358×188 on a
+// common phone), darkened from the bottom right where the Arabic title and the button sit. The preview draws that frame
+// at its real proportions, with the title and description as they will read, and warns when the picture's own shape
+// would be cropped hard.
+export const STAGE_RATIO = 358 / 188;
+export function ratioAdvice(width, height) {
+  if (!(width > 0 && height > 0)) return "";
+  const ratio = width / height;
+  if (width < 900) return "الصورة صغيرة وقد تظهر باهتة على الشاشات الحديثة. الأفضل عرض 1200 بكسل على الأقل.";
+  if (ratio < STAGE_RATIO * 0.75) return "الصورة طويلة: سيُقصّ جزء كبير من أعلاها وأسفلها. الأفضل مقاس 1200×630.";
+  if (ratio > STAGE_RATIO * 1.3) return "الصورة عريضة جداً: سيُقصّ جانباها. الأفضل مقاس 1200×630.";
+  return "";
+}
+function stagePreview(card) {
+  return `<figure class="field wide stage-preview" data-stage-preview>
+    <span>معاينة البطاقة في رئيسية المسوّقة</span>
+    <div class="stage-frame"${card.image_url ? ` style="--stage-image:url('${E(card.image_url)}')"` : ""}>
+      <div class="stage-shade"></div>
+      <div class="stage-copy"><small>من NatureCare</small><b data-stage-title>${E(card.name || "عنوان البطاقة")}</b>
+        <p data-stage-description>${E(card.description || "")}</p><i>افتحي الإعلان</i></div>
+      <div class="stage-footer" aria-hidden="true"><em></em><em class="on"></em><em></em><em></em></div>
+    </div>
+    <figcaption><small>المقاس المثالي 1200×630 (نحو 1.9:1). يُعرض النص فوق يمين الصورة، فاجعل موضوعها في الجهة اليسرى العليا ولا تضع نصاً داخل الصورة.</small>
+      <small class="stage-warning" role="status" data-stage-warning></small></figcaption>
+  </figure>`;
+}
+
 function editor(card, data, scheduled) {
   return `<form id="home-card-editor" class="form-grid">
     <label class="field"><span>عنوان البطاقة</span><input name="name" required maxlength="72" value="${E(card.name)}"></label>
     <label class="field"><span>ترتيب العرض</span><input name="position" type="number" min="0" max="999" required value="${E(card.position ?? 0)}"></label>
     <label class="field wide"><span>وصف قصير</span><textarea name="description" rows="2" maxlength="140">${E(card.description)}</textarea></label>
-    <div class="field"><span>صورة الإعلان</span>${dropZone({name:'image_file',label:'صورة الإعلان',accept:'image/jpeg,image/png,image/webp,image/avif',title:'اسحب صورة الإعلان',hint:'JPG أو PNG أو WebP أو AVIF',compact:true,icon:'image'})}</div>
+    <div class="field"><span>صورة الإعلان</span>${dropZone({name:'image_file',label:'صورة الإعلان',accept:'image/jpeg,image/png,image/webp,image/avif',title:'اسحب صورة الإعلان',hint:'JPG أو PNG أو WebP أو AVIF، بمقاس 1200×630',compact:true,icon:'image'})}</div>
     <label class="field"><span>أو رابط صورة</span><input name="image_url" type="url" maxlength="2048" dir="ltr" value="${E(card.image_url)}" placeholder="https://"></label>
+    ${stagePreview(card)}
     <label class="field"><span>نوع الوجهة</span><select name="target_type">${kinds.map(([id, name]) => option(id, name, card.target_type || "none")).join("")}</select></label>
     <div data-home-card-target>${targetField(card.target_type || "none", card.target_value || "", data)}</div>
     ${scheduled ? `<label class="field"><span>بداية العرض بتوقيت دمشق</span><input name="starts_at" type="datetime-local" value="${E(damascusInput(card.starts_at))}"></label>
@@ -86,8 +114,31 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
     render();
     sheet.querySelector("#home-card-editor [name=name]")?.focus();
   }, { signal });
+  let previewUrl = "";
+  const preview = (source) => {
+    const frame = sheet.querySelector("[data-stage-preview] .stage-frame"), warning = sheet.querySelector("[data-stage-warning]");
+    if (!frame) return;
+    if (!source) { frame.style.removeProperty("--stage-image"); warning.textContent = ""; return; }
+    frame.style.setProperty("--stage-image", `url("${source.replace(/["\\]/g, "")}")`);
+    const probe = new Image();
+    probe.onload = () => { if (current()) warning.textContent = ratioAdvice(probe.naturalWidth, probe.naturalHeight); };
+    probe.onerror = () => { if (current()) warning.textContent = "تعذّر تحميل الصورة من هذا الرابط."; };
+    probe.src = source;
+  };
+  sheet.addEventListener("close", () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, { once: true, signal });
   sheet.addEventListener("input", (event) => {
-    if (event.target.closest("#home-card-editor")) setDirty(true);
+    if (!event.target.closest("#home-card-editor")) return;
+    setDirty(true);
+    const name = event.target.name;
+    if (name === "name") sheet.querySelector("[data-stage-title]").textContent = event.target.value.trim() || "عنوان البطاقة";
+    if (name === "description") sheet.querySelector("[data-stage-description]").textContent = event.target.value.trim();
+    if (name === "image_url") preview(https(event.target.value.trim()));
+  }, { signal });
+  sheet.addEventListener("change", (event) => {
+    if (!event.target.matches("#home-card-editor [name=image_file]")) return;
+    const file = event.target.files?.[0];
+    if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = ""; }
+    if (file && file.type.startsWith("image/")) { previewUrl = URL.createObjectURL(file); preview(previewUrl); }
   }, { signal });
   sheet.addEventListener("change", (event) => {
     if (event.target.matches("#home-card-editor [name=target_type]")) {

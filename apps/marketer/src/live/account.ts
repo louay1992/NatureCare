@@ -16,8 +16,13 @@ export const savedProfits = () => rpc<SavedProfits>("marketer_profit_preferences
 export const saveProductProfit = (id: string, amount: number | null) =>
   rpc<null>("marketer_save_profit", { p_product: id, p_amount: amount });
 export const homePreferences = () => rpc<unknown>("marketer_home_preferences").then(decodeHomeLayout);
-export const saveHomePreferences = (layout: HomeLayout) =>
-  rpc<null>("marketer_save_home_preferences", { p_cards: layout.cards, p_goal: layout.goal });
+// «الأهم أولاً» travels with the panels (20261208150000_marketer_home_stage.sql); an older server takes the panels only.
+export async function saveHomePreferences(layout: HomeLayout) {
+  const { error } = await requestRpc("marketer_save_home_layout", { p_cards: layout.cards, p_goal: layout.goal, p_smart: layout.smart });
+  if (error?.code === "PGRST202") return rpc<null>("marketer_save_home_preferences", { p_cards: layout.cards, p_goal: layout.goal });
+  if (error) throw Error("تعذّر حفظ بطاقاتك. تحقّقي من الاتصال وحاولي من جديد.");
+  return null;
+}
 
 export async function loadWallet(): Promise<WalletStatement | null> {
   const { data, error } = await requestRpc("earnings_my_statement");

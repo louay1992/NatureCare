@@ -140,7 +140,9 @@ test("wallet filters use confirmed payment status without counting a hold twice"
   };
   assert.deepEqual(walletRecords(statement, "withdrawals").map((entry) => [entry.amount, entry.state]), [[10, "قيد المراجعة"]]);
   assert.equal(walletRecords(statement, "deposits")[0].amount, 4);
-  assert.deepEqual(decodeHomeLayout({ cards: ["goal", "unknown", "goal", "orders"], goal: 6 }), { cards: ["goal", "orders"], goal: 6 });
+  assert.deepEqual(decodeHomeLayout({ cards: ["goal", "unknown", "goal", "orders"], goal: 6 }), { cards: ["goal", "orders"], goal: 6, smart: true });
+  assert.equal(decodeHomeLayout({ cards: ["points", "deals"], goal: null, smart: false }).smart, false);
+  assert.deepEqual(decodeHomeLayout({ cards: ["points", "deals", "invest"] }).cards, ["points", "deals", "invest"]);
 });
 
 function release(version: string) {
