@@ -213,8 +213,8 @@ def delivery_orders():
     assert sql(f"select count(*) from public.orders where captain_id='{CAPTAIN_ID}' and status='in_delivery'") == '2'
 
 
-def shipping_order():
-    province, area, company, order = [str(uuid4()) for _ in range(4)]
+def motion_orders():
+    province, area, company, ship, delivery = [str(uuid4()) for _ in range(5)]
     sql(f"""
         insert into public.delivery_provinces(id,name) values ('{province}','محافظة الاختبار');
         insert into public.shipping_companies(id,name) values ('{company}','شركة الشحن التجريبية');
@@ -222,22 +222,24 @@ def shipping_order():
         values ('{area}','{province}','منطقة الشحن','{CAPTAIN_ID}',20,'shipping','{company}');
         insert into public.orders(id,customer_name,customer_phone,customer_address,captain_id,status,area_id,province_id,
                                   delivery_fee,items_total,list_total,total,fulfillment_warehouse_id)
-        values ('{order}','زبون الشحن التجريبي','0933000111','عنوان الاختبار','{CAPTAIN_ID}','assigned',
-                '{area}','{province}',20,100,100,120,'{DESTINATION}');
+        values ('{ship}','زبون الشحن التجريبي','0933000111','عنوان الاختبار','{CAPTAIN_ID}','assigned',
+                '{area}','{province}',20,100,100,120,'{DESTINATION}'),
+               ('{delivery}','MotionFixture','0933000222','عنوان التوصيل','{CAPTAIN_ID}','assigned',
+                null,null,0,100,100,100,'{DESTINATION}');
         insert into public.order_items(order_id,product_id,qty,unit_price,list_price)
-        values ('{order}','{PRODUCT}',1,100,100);
+        values ('{ship}','{PRODUCT}',1,100,100), ('{delivery}','{PRODUCT}',1,100,100);
     """)
 
 
 def orders_motion_journey():
-    shipping_order()
+    motion_orders()
     tap('تحديث البيانات')
     tap('الطلبات')
     delivery = find('توصيل: ', exact=False)
     shipping = find('شحن: ', exact=False)
     assert delivery[0] > shipping[0], 'Delivery belongs on the right in RTL'
-    enter('بحث في الطلبات', 'AlphaFixture')
-    find('AlphaFixture', exact=False)
+    enter('بحث في الطلبات', 'MotionFixture')
+    find('MotionFixture', exact=False)
     animation_scales = ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale')
     for scale in animation_scales:
         shell(f'settings put global {scale} 1')
@@ -251,7 +253,7 @@ def orders_motion_journey():
         enter('بحث في طلبات الشحن', '0933000111')
         # Feed successive taps ahead of the animation settling and verify the last choice and both search values.
         shell(f'input tap {delivery[0]} {delivery[1]}; input tap {shipping[0]} {shipping[1]}; input tap {delivery[0]} {delivery[1]}')
-        find('AlphaFixture', editable=True)
+        find('MotionFixture', editable=True)
         shell(f'input tap {shipping[0]} {shipping[1]}')
         find('0933000111', editable=True)
         tap('مسح البحث')
@@ -277,7 +279,7 @@ def orders_motion_journey():
     assert recording.is_file() and recording.stat().st_size > 10000, 'Android screen recording is missing'
     # Android's reduced-motion setting applies while the app stays open.
     tap('توصيل: ', exact=False)
-    find('AlphaFixture', editable=True)
+    find('MotionFixture', editable=True)
     tap('شحن: ', exact=False)
     find('زبون الشحن التجريبي', exact=False)
     tap('توصيل: ', exact=False)
@@ -295,6 +297,7 @@ find('اليوم', timeout=60)
 time.sleep(2)
 # The raised «+» must show in full above the bar on Android (3.2.0 cut it at the bar's edge).
 snapshot('home-bar')
+orders_motion_journey()
 tap('حسابي', timeout=60)
 print('The Captain signed in on Android.', flush=True)
 # Native regression: loading must not pass a web-only accessibility role to Android.
@@ -370,8 +373,6 @@ find('القبض', timeout=30)
 time.sleep(1)
 snapshot('statement-native')
 print('The account and statement screens were captured on Android.', flush=True)
-tap('رجوع إلى حسابي')
-orders_motion_journey()
 (OUT / 'report.md').write_text('## Android 15 · Captain transfers\n\n'
     'The assigned Captain signed in on a native x86_64 preview. An administrator shipped 100 units. '
     'The Club rewards screen opened and displayed its empty state without a native accessibility crash. '

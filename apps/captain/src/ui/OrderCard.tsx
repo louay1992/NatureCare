@@ -207,6 +207,7 @@ export function OrderCard({
         : "تم التسليم";
   // A shipping order with no move left (stage resting or not in delivery) keeps a calm, outlined «details» button.
   const quiet = isShipping(o) && shippingMoves === 0 && !changing;
+  const travelIcon = isShipping(o) ? "truck" : "motorcycle";
   const contactButtons = [
     {
       label: "اتصال",
@@ -275,7 +276,7 @@ export function OrderCard({
           ops?.postpone
             ? { label: "تعديل التأجيل", icon: "hourglass", onPress: () => onOps("postpone", o) }
             : { label: "أجّل لوقت متفق عليه", icon: "hourglass", onPress: () => onOps("postpone", o) },
-          ...(ops?.postpone ? [{ label: "استئناف الطلب الآن", icon: "truck", onPress: () => onOps("resume", o) }] : []),
+          ...(ops?.postpone ? [{ label: "استئناف الطلب الآن", icon: travelIcon, onPress: () => onOps("resume", o) }] : []),
           { label: "بحاجة قرار من الإدارة", icon: "msg", onPress: () => onOps("decision", o) },
           ...(ops?.revision ? [{ label: "سجل تعديلات الطلب", icon: "edit", onPress: () => onOps("revision", o) }] : []),
         ]
@@ -602,7 +603,7 @@ export function OrderCard({
               onPress={() => onAction(o, action)}
               style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0 }, { minHeight: btn, paddingHorizontal: 10, backgroundColor: quiet ? colors.card : colors.action, borderWidth: quiet ? 1 : 0, borderColor: colors.border, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
             >
-              <Icon name={action === "delivered" ? "checkc" : action === "assigned" ? "undo" : "truck"} color={quiet ? colors.primary : "#fff"} size={18} />
+              <Icon name={action === "delivered" ? "checkc" : action === "assigned" ? "undo" : travelIcon} color={quiet ? colors.primary : "#fff"} size={18} />
               <Text
                 {...(shipping ? { numberOfLines: 2 } : { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75 })}
                 style={[styles.actionText, { color: quiet ? colors.primary : "#fff", flexShrink: 1 }, shipping ? { textAlign: "center" } : null]}

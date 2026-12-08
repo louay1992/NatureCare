@@ -1486,7 +1486,7 @@ function AppContent() {
                 onDeliver={(o) => changeStatus(o, "delivered")}
                 onOpen={(o) => setOverlay({ kind: "details", order: o })}
               />
-              <View accessible accessibilityRole="header" accessibilityLabel="الطلبات" style={{ height: 1 }} />
+              <View accessible accessibilityRole="header" accessibilityLabel="الطلبات" style={{ position: "absolute", top: 0, right: 0, width: 1, height: 1 }} />
               <View style={[s.row, { gap: 4, flexWrap: searchOnOwnRow ? "wrap" : "nowrap" }]}>
                 <View
                   style={[

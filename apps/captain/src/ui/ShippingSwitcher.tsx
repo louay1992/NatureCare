@@ -35,7 +35,7 @@ function Segment({ on, label, icon, count, urgent, onPress, testID }: {
       onPress={onPress}
       style={({ pressed }) => ({
         flex: 1, minWidth: 0, minHeight: 48, paddingVertical: 3, paddingHorizontal: 3,
-        alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", flexWrap: "wrap", columnGap: 4,
+        alignItems: "center", alignContent: "center", justifyContent: "center", flexDirection: "row-reverse", flexWrap: "wrap", columnGap: 4,
         borderRadius: 12, opacity: pressed ? 0.72 : 1,
       })}
     >
