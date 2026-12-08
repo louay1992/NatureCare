@@ -89,7 +89,11 @@ window.supabase={createClient:()=>({
   await page.setViewportSize({width:1280,height:840});
   // The search waits 350 ms after typing, then loads and redraws: wait for the redrawn list, not a fixed time, which a
   // slow runner overran (5 rows still shown at 600 ms).
-  const rows=(n)=>page.waitForFunction((n)=>document.querySelectorAll('#page tbody tr').length===n,n,{timeout:10000});
+  // On a timeout, say what the page held: the rows, the search box, the route and the last list call, with a screenshot.
+  const rows=async(n)=>{try{await page.waitForFunction((n)=>document.querySelectorAll('#page tbody tr').length===n,n,{timeout:10000});}catch(e){
+    const seen=await page.evaluate(()=>({rows:[...document.querySelectorAll('#page tbody tr')].map(r=>r.innerText.replace(/\s+/g,' ').slice(0,80)),search:document.querySelector('[data-ship-filter=search]')?.value,active:document.activeElement?.outerHTML?.slice(0,120),hash:location.hash,width:innerWidth,dialog:document.querySelector('#sheet')?.open,calls:window.shipCalls.filter(c=>c.name==='admin_shipping_orders').slice(-3).map(c=>c.args.p_filters)}));
+    await fs.mkdir('test-results/console-shipping',{recursive:true});await page.screenshot({path:'test-results/console-shipping/rows-timeout.png',fullPage:true});
+    throw new Error(`expected ${n} rows: ${JSON.stringify(seen)}`,{cause:e});}};
   await page.locator('[data-ship-filter=search]').fill('103');await rows(1);
   assert.equal(await page.locator('#page tbody tr').count(),1);
   await page.locator('[data-ship-filter=search]').fill('');await rows(5);

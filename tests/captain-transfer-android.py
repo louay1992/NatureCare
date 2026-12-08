@@ -50,9 +50,11 @@ def fixture():
 
     admin, captain = provision(ADMIN), provision(CAPTAIN)
     source = sql('select id from public.warehouses where is_main')
+    captain_province = str(uuid4())
     sql(f"""
         insert into public.admins(email,auth_user_id) values ('{ADMIN}','{admin}');
-        insert into public.warehouses(id,name) values ('{DESTINATION}','مستودع اختبار الكابتن');
+        insert into public.delivery_provinces(id,name) values ('{captain_province}','محافظة الكابتن');
+        insert into public.warehouses(id,name,province_id) values ('{DESTINATION}','مستودع اختبار الكابتن','{captain_province}');
         insert into public.captains(id,name,email,phone,warehouse_id,auth_user_id)
             values ('{CAPTAIN_ID}','كابتن الاختبار','{CAPTAIN}','{PHONE}','{DESTINATION}','{captain}');
         insert into public.products(id,name,price) values ('{PRODUCT}','{PRODUCT_NAME}',100);
@@ -299,6 +301,10 @@ def orders_motion_journey():
         find('زبون الشحن التجريبي', exact=False)
         tap('حسابي')
         tap('الإعدادات')
+        find('كابتن الاختبار')
+        find('محافظة الكابتن')
+        find('محافظة الكابتن · ', exact=False)
+        snapshot('captain-settings-identity')
         tap('الأمان والتحديثات', exact=False, move='down')
         find('الإشعارات وفحص الاتصال', exact=False)
         shell('input keyevent KEYCODE_BACK')

@@ -72,6 +72,7 @@ const http = require("node:http");
   const committedReceipts=new Set();
   let loseReceiptResponse=true;
   let owner = "u1",
+    staffProvince = "حلب",
     allowed = true,
     networkDown = false,
     sessionCutoff = false,
@@ -302,9 +303,16 @@ const http = require("node:http");
         id: "captain1",
         auth_user_id: owner,
         name: owner === "u1" ? "محمد التجريبي" : "كابتن ثانٍ",
+        phone: "0991234567",
         active: true,
         warehouse_id: "w1",
       };
+    else if (p.endsWith("/staff_my_profile"))
+      result = owner === "u1" && staffProvince ? { role: "captain", province: staffProvince } : null;
+    else if (p.endsWith("/warehouses"))
+      result = owner === "u1" ? { province_id: "warehouse-province", governorate: "الاسم السابق" } : null;
+    else if (p.endsWith("/marketer_register_provinces"))
+      result = [{ id: "warehouse-province", name: "حمص" }, { id: "order-province", name: "دمشق" }];
     else if (p.endsWith("/working_orders")) {
       const loaded = owner === "u1" ? orders : [];
       if (orderReadBarrier) await orderReadBarrier;
@@ -721,6 +729,75 @@ const http = require("node:http");
       await page.mouse.up();
     };
     await home.waitFor();
+    const identity = page.getByTestId("captain-header-identity");
+    const identityCard = page.getByTestId("store-card");
+    const openSettings = page.getByTestId("open-hub");
+    const backToAccount = page.getByRole("button", { name: "رجوع إلى حسابي", exact: true });
+    const observeTransition = (destination) => page.evaluate(async (id) => {
+      const readFrame = () => {
+        const motionView = document.querySelector('[data-testid="captain-screen-motion"]');
+        if (!motionView?.querySelector('[data-testid="' + id + '"]')) return null;
+        const style = getComputedStyle(motionView);
+        return { x: new DOMMatrixReadOnly(style.transform).m41, opacity: Number(style.opacity) };
+      };
+      const frames = [];
+      const deadline = performance.now() + 2000;
+      while (performance.now() < deadline && frames.length < 24) {
+        await new Promise(requestAnimationFrame);
+        const frame = readFrame();
+        if (frame) frames.push(frame);
+      }
+      return frames;
+    }, destination);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.getByTestId("tab-account").click();
+    const entering = observeTransition("hub-screen");
+    await openSettings.click();
+    const entranceFrames = await entering;
+    assert.ok(entranceFrames.some(({ x }) => x < -1), "settings enter from the left in RTL");
+    assert.ok(entranceFrames.every(({ opacity }) => opacity >= 0.87), "content stays visible throughout the opening");
+    await identity.getByText("محمد التجريبي", { exact: true }).waitFor();
+    await identity.getByText("حلب", { exact: true }).waitFor();
+    await identityCard.getByText("محمد التجريبي", { exact: true }).waitFor();
+    await identityCard.getByText("حلب · 0991234567", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.screenshot({ path: path.join(out, "captain-settings-identity.png") });
+    await page.setViewportSize({ width: 812, height: 375 });
+    await identityCard.getByText("حلب · 0991234567", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const returning = observeTransition("account-screen");
+    await backToAccount.click();
+    const returnFrames = await returning;
+    assert.ok(returnFrames.some(({ x }) => x > 1), "back enters from the right in RTL");
+    assert.equal(returnFrames.at(-1)?.x, 0, "back settles in place");
+    const switching = observeTransition("dashboard-screen");
+    await page.getByTestId("tab-home").click();
+    const tabFrames = await switching;
+    assert.ok(tabFrames.some(({ opacity }) => opacity < 1));
+    assert.ok(tabFrames.every(({ x }) => x === 0), "tab switches never slide sideways");
+    await page.getByTestId("tab-orders").click();
+    await page.getByTestId("tab-stock").click();
+    await page.getByTestId("tab-account").click();
+    await openSettings.waitFor();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const reduced = observeTransition("hub-screen");
+    await openSettings.click();
+    const reducedFrames = await reduced;
+    assert.ok(reducedFrames.length > 0 && reducedFrames.every(({ x, opacity }) => x === 0 && opacity === 1), "system reduce motion makes the opening immediate");
+    staffProvince = null;
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await identity.getByText("حمص", { exact: true }).waitFor();
+    await identityCard.getByText("حمص · 0991234567", { exact: true }).waitFor();
+    staffProvince = "حلب";
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await identity.getByText("حلب", { exact: true }).waitFor();
+    await page.getByTestId("tab-home").click();
+    await home.waitFor();
+    if (process.env.CAPTAIN_SETTINGS_MOTION_ONLY === "1") {
+      assert.deepEqual(errors, []);
+      console.log("PASS Captain settings identity, warehouse fallback, RTL screen transitions and reduced motion.");
+      return;
+    }
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
     // 3.7: Today answers in order: the day pulse, the next order (products folded), then what needs action.
     const pulse = home.getByTestId("today-pulse"), nextCard = home.getByTestId("today-next");
@@ -2981,6 +3058,7 @@ const http = require("node:http");
     stockServer = true;
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
+    await page.getByTestId("hub-settings").click();
     // Settings' two inner screens: the notification check lists each link with its state; the update screen
     // leads with the version. Both name their way back.
     await page.getByTestId("settings-screen").waitFor();
@@ -3008,6 +3086,7 @@ const http = require("node:http");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
     await page.getByText("كابتن ثانٍ", { exact: true }).first().waitFor();
+    await identity.getByText("المحافظة غير محددة", { exact: true }).waitFor();
     // 3.7: with nothing waiting, the animated logo breathes in a calm card instead of an empty screen.
     await page.getByTestId("tab-home").click();
     await page.getByTestId("today-calm-card").waitFor();

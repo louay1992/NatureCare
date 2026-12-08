@@ -53,6 +53,7 @@ import {
   useSystemReducedMotion,
   themes,
   type Anchor,
+  type ScreenMotionKind,
 } from "./primitives";
 import { Login } from "./Login";
 import { activeTab, backTarget, barTabs, hiddenDestinations, openedFrom, parseTabs, tabCatalog } from "../domain/navigation";
@@ -265,10 +266,11 @@ function AppContent() {
   ).includes(route)
     ? (route as Screen)
     : "home";
-  const setScreen = useCallback(
-    (to: Screen) => router.replace(to === "home" ? "/" : `/${to}`),
-    [],
-  );
+  const pendingTransition = useRef<{ from: Screen; to: Screen; kind: ScreenMotionKind } | null>(null);
+  const setScreen = useCallback((to: Screen, kind: ScreenMotionKind = "forward") => {
+    pendingTransition.current = to === screen ? null : { from: screen, to, kind };
+    router.replace(to === "home" ? "/" : `/${to}`);
+  }, [screen]);
   const [filter, setFilter] = useState<OrderFilter>("assigned"),
     [stockFilter, setStockFilter] = useState<"all" | "out" | "low">("all"),
     [query, setQuery] = useState(""),
@@ -331,6 +333,7 @@ function AppContent() {
     !model.busy;
   const confirmFlight = useRef(false);
   const refreshFlight = useRef(false);
+  const overlayClose = useRef<(() => void) | null>(null);
   const navPos = useAnimatedValue(0),
     [navWidth, setNavWidth] = useState(0),
     shake = useAnimatedValue(0);
@@ -344,14 +347,22 @@ function AppContent() {
   const index = Math.max(0, tabs.length - 1 - tabs.findIndex(([id]) => id === active));
   const currency = data?.settings.currency || "";
   const business = data?.settings.business_name || "NatureCare";
+  const province = data?.captain.province || "المحافظة غير محددة";
+  const captainContactLine = [province, data?.captain.phone || data?.captain.email].filter(Boolean).join(" · ");
   const brandSource = useBrandSource();
-  // Screen transitions follow the way taken: a deeper screen enters from the left (right-to-left reading), going back
-  // enters from the right, and the bar's peers fade. Adjusted during render, so the first frame already knows its way.
-  const [seen, setSeen] = useState<{ screen: string; kind: "fade" | "forward" | "back" }>({ screen, kind: "fade" });
+  // The actual action decides the direction, even when two screens can both be opened from the tab bar.
+  const [seen, setSeen] = useState<{ screen: Screen; kind: ScreenMotionKind }>({ screen, kind: "fade" });
   if (seen.screen !== screen) {
+    const request = pendingTransition.current;
     const d = (x: string) => screenDepth[x] ?? 1;
-    setSeen({ screen, kind: d(screen) > d(seen.screen) ? "forward" : d(screen) < d(seen.screen) ? "back" : "fade" });
+    const kind = request?.from === seen.screen && request.to === screen
+      ? request.kind
+      : d(screen) > d(seen.screen) ? "forward" : d(screen) < d(seen.screen) ? "back" : "fade";
+    setSeen({ screen, kind });
   }
+  useEffect(() => {
+    if (pendingTransition.current?.to === screen) pendingTransition.current = null;
+  }, [screen]);
   const unread =
     data?.notifications.filter((n) => notificationUnread(n, data.captain.email))
       .length || 0;
@@ -570,11 +581,11 @@ function AppContent() {
   const setPrefsGuard = useCallback((guard: ((proceed: () => void) => boolean) | null) => {
     prefsGuard.current = guard;
   }, []);
-  const go = (to: Screen) => {
+  const go = (to: Screen, kind: ScreenMotionKind) => {
     // The stock tab opens on everything, unless the home alert asked for what ran out (it sets the filter after this).
     if (to === "stock") setStockFilter("all");
     if (to === "sale" && screen === "sale") {
-      setScreen(saleBack);
+      setScreen(saleBack, "back");
       return;
     }
     if (to === "sale") setSaleBack(screen);
@@ -591,16 +602,17 @@ function AppContent() {
     if (to === "payment-requests" && screen !== "payment-requests")
       setPayBack(openedFrom(screen));
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
-    setScreen(to);
+    setScreen(to, kind);
   };
-  const navigate = (to: Screen) => {
+  const navigate = (to: Screen, kind: ScreenMotionKind = "forward") => {
     // A deposit confirmation is on its way to the server: he stays on its screen until the answer (its receipt) shows.
     if (investBusy.current && screen === "invest-deposits" && to !== "invest-deposits") { show("انتظر لحظة: يُسجَّل الإيداع الآن وسيظهر وصله هنا."); return; }
     if (shipBusy.current && screen === "shipping-accounts" && to !== "shipping-accounts") { show("انتظر لحظة حتى يصل رد الخادم على الدفعة."); return; }
     if (payBusy.current && screen === "payment-requests" && to !== "payment-requests") { show("انتظر لحظة: يُرسَل طلبك أو تُرفع صورته الآن."); return; }
-    if (screen === "preferences" && to !== "preferences" && prefsGuard.current?.(() => go(to))) return;
-    go(to);
+    if (screen === "preferences" && to !== "preferences" && prefsGuard.current?.(() => go(to, kind))) return;
+    go(to, kind);
   };
+  const navigateBack = (to: Screen) => navigate(to, "back");
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3600);
@@ -640,7 +652,7 @@ function AppContent() {
     setConfirmation(null);
     setQuery("");
     setLimit(100);
-    if (data) setScreen(prefs.home);
+    if (data) setScreen(prefs.home, "fade");
     if (data)
       setFilter(
         statusFilters.find(
@@ -670,43 +682,48 @@ function AppContent() {
         return true;
       }
       if (overlay) {
-        setOverlay(null);
+        if (overlayClose.current) overlayClose.current();
+        else setOverlay(null);
+        return true;
+      }
+      if (screen === "peer-transfers") {
+        setScreen(peerBack, "back");
         return true;
       }
       if (screen === "supply") {
-        setScreen(supplyBack);
+        setScreen(supplyBack, "back");
         return true;
       }
       if (screen === "sale") {
-        setScreen(saleBack);
+        setScreen(saleBack, "back");
         return true;
       }
       if (screen === "preferences") {
-        if (!prefsGuard.current?.(() => setScreen(preferencesBack))) setScreen(preferencesBack);
+        if (!prefsGuard.current?.(() => setScreen(preferencesBack, "back"))) setScreen(preferencesBack, "back");
         return true;
       }
       if (screen === "updates") {
-        setScreen(updatesBack);
+        setScreen(updatesBack, "back");
         return true;
       }
       if (screen === "invest-deposits") {
-        setScreen(investBack);
+        setScreen(investBack, "back");
         return true;
       }
       if (screen === "payment-requests") {
-        if (!payBusy.current) setScreen(payBack);
+        if (!payBusy.current) setScreen(payBack, "back");
         return true;
       }
       // The screen is asked first, from this one listener (it adds none of its own): a payment or a void on its way keeps
       // him there, and an open sheet steps back or closes. Only then does Back leave to where the screen was opened from.
       if (screen === "shipping-accounts") {
         if (shipBusy.current || shipScreenBack.current?.()) return true;
-        setScreen(shipBack);
+        setScreen(shipBack, "back");
         return true;
       }
       const parent = backTarget(screen);
       if (!parent) return false;
-      setScreen(parent as Screen);
+      setScreen(parent as Screen, "back");
       return true;
     });
     return () => sub.remove();
@@ -716,6 +733,7 @@ function AppContent() {
     confirmation,
     setScreen,
     preferencesBack,
+    peerBack,
     updatesBack,
     saleBack,
     supplyBack,
@@ -1336,7 +1354,7 @@ function AppContent() {
           { key: "stock-invoices" as const, label: "فواتير المنتجات" },
         ]}
         value={screen === "stock-transfers" || screen === "stock-invoices" ? screen : "stock"}
-        onChange={(k) => { setTransferTarget(undefined); navigate(k); }}
+        onChange={(k) => { setTransferTarget(undefined); navigate(k, "fade"); }}
       />
     </View>
   );
@@ -1817,7 +1835,7 @@ function AppContent() {
         />
       );
     } else if (screen === "club-rewards") {
-      page=<ClubRewards prefs={prefs} readonly={model.readonly} onBack={() => navigate("hub")}/>;
+      page=<ClubRewards prefs={prefs} readonly={model.readonly} onBack={() => navigateBack("hub")}/>;
     } else if (screen === "invest-deposits") {
       page = (
         <InvestDepositsScreen
@@ -1828,7 +1846,7 @@ function AppContent() {
           readonly={model.readonly}
           hideBalance={prefs.hideBalance}
           backLabel={backLabelTo(investBack)}
-          onBack={() => navigate(investBack)}
+          onBack={() => navigateBack(investBack)}
           onOpenAccount={() => navigate("account")}
           onChanged={() => void model.refresh().catch(() => {})}
           onBusy={(busy) => { investBusy.current = busy; }}
@@ -1843,7 +1861,7 @@ function AppContent() {
           hidden={prefs.hideBalance}
           readonly={model.readonly}
           backLabel={backLabelTo(payBack)}
-          onBack={() => navigate(payBack)}
+          onBack={() => navigateBack(payBack)}
           onChanged={() => void model.refresh().catch(() => {})}
           onBusy={(busy) => { payBusy.current = busy; }}
           onNotice={(text, error) => show(text, error)}
@@ -1857,7 +1875,7 @@ function AppContent() {
           hidden={prefs.hideBalance}
           readonly={model.readonly}
           backLabel={backLabelTo(shipBack)}
-          onBack={() => navigate(shipBack)}
+          onBack={() => navigateBack(shipBack)}
           onOrder={(id) => void openOrder(id)}
           onNotice={(text, error) => show(text, error)}
           onBusy={(busy) => { shipBusy.current = busy; }}
@@ -1890,25 +1908,25 @@ function AppContent() {
         />
       );
     else if (screen === "finance-log")
-      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} onBack={() => navigate("account")} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
+      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} onBack={() => navigateBack("account")} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
     else if (screen === "statement")
-      page = <StatementScreen key={statementKind} currency={currency} hidden={prefs.hideBalance} start={statementKind} onBack={() => navigate("account")} />;
+      page = <StatementScreen key={statementKind} currency={currency} hidden={prefs.hideBalance} start={statementKind} onBack={() => navigateBack("account")} />;
     else if (screen === "round")
-      page = <RoundCloseScreen currency={currency} hidden={prefs.hideBalance} onBack={() => navigate("account")} onOrder={(id) => void openOrder(id)}
+      page = <RoundCloseScreen currency={currency} hidden={prefs.hideBalance} onBack={() => navigateBack("account")} onOrder={(id) => void openOrder(id)}
         onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }} />;
     else if (screen === "hub")
-      // Settings hub: the store identity, then every destination that is not on the captain's bar
+      // Settings hub: the captain's identity, then every destination that is not on the captain's bar
       // (the stock never hides), then the account and the app, as grouped rows from the shared kit.
       page = (
         <ScrollView contentContainerStyle={s.content} testID="hub-screen">
-          <BackBar label="رجوع إلى حسابي" onPress={() => navigate("account")} title="الإعدادات" />
+          <BackBar label="رجوع إلى حسابي" onPress={() => navigateBack("account")} title="الإعدادات" />
           <View testID="store-card" style={[s.card, s.row, { gap: 14, padding: 16 }]}>
             <View style={{ width: 64, height: 64, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
               <KitLogo size={64} image={brandSource} label={"شعار " + business} />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text numberOfLines={1} style={{ fontWeight: "700", fontSize: 18 }}>{business}</Text>
-              <Text numberOfLines={1} style={s.muted}>{data.captain.name} · {data.captain.phone || data.captain.email}</Text>
+              <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 18 }}>{data.captain.name}</Text>
+              <Text numberOfLines={2} style={s.muted}>{captainContactLine}</Text>
               <View style={[s.row, { gap: 6, marginTop: 2 }]}>
                 <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: colors.soft }}>
                   <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary }}>{appVersion}{config.preview ? " · معاينة" : ""}</Text>
@@ -1975,12 +1993,12 @@ function AppContent() {
               {!prefs.navPlus && menu("بيع خاص: إضافة طلب لصالحك", "plus", () => navigate("sale"))}
               {prefs.privateProfit && menu("أرباحي الخاصة", "chart", () => navigate("profits"))}
               {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
-              {menu("الإعدادات", "lock", () => navigate("settings"))}
+              {menu("الإعدادات", "lock", () => navigate("hub"), "open-hub")}
               <Card style={s.row}>
                 <BrandImage style={{ width: 48, height: 48, borderRadius: 14 }} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontWeight: "700" }}>{data.captain.name}</Text>
-                  <Text style={s.muted}>{business} · {data.captain.phone || data.captain.email}</Text>
+                  <Text style={s.muted}>{captainContactLine}</Text>
                 </View>
               </Card>
               <Text style={[s.muted, { textAlign: "center" }]}>
@@ -2009,9 +2027,9 @@ function AppContent() {
       page = <PeerTransfers key={data.owner + ":" + data.captain.id} captainId={data.captain.id}
         ownerId={data.owner} readonly={model.readonly} hidden={prefs.hideBalance} initialKind={peerKind} initialId={peerId}
         initialRequestId={peerRequestId}
-        onBack={() => navigate(peerBack)} onChanged={() => { void model.refresh(); }} />;
+        onBack={() => navigateBack(peerBack)} onChanged={() => { void model.refresh(); }} />;
     else if (screen === "supply")
-      page = data.captain.warehouse_id ? <SupplyScreen key={data.owner} readonly={model.readonly} onBack={() => navigate(supplyBack)}
+      page = data.captain.warehouse_id ? <SupplyScreen key={data.owner} readonly={model.readonly} onBack={() => navigateBack(supplyBack)}
         onTransfer={(id) => openTransfer(id)} /> : <View style={s.content}><Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." /></View>;
     else if (screen === "stock-transfers")
       page = data.captain.warehouse_id ? <StockTransfers
@@ -2031,7 +2049,7 @@ function AppContent() {
           data={data}
           section={ledger}
           readonly={model.readonly}
-          onBack={() => navigate("account")}
+          onBack={() => navigateBack("account")}
           onOrder={(id) => void openOrder(id)}
         />
       );
@@ -2042,7 +2060,7 @@ function AppContent() {
           // The shipping keys are saved by their own cards (the reminder message, the mode switch, the reminded marks), so the
           // draft never writes back a stale copy of them.
           save={(next) => { const { pickupReminderTemplate: _t, pickupReminded: _r, ordersMode: _m, ...rest } = next; return model.savePreferences(rest); }}
-          onBack={() => go(preferencesBack)}
+          onBack={() => go(preferencesBack, "back")}
           onGuard={setPrefsGuard}
           followups={ops ? (order) => <FollowupPreferences order={order} settings={ops.settings || {}} captain={data.captain.name} onSaved={(st) => patchOps((x) => ({ ...x, settings: st }))} /> : undefined}
           shipping={showShip ? <ShippingSettings prefs={prefs} readonly={model.readonly} onSave={(c) => model.savePreferences(c)} /> : undefined}
@@ -2063,7 +2081,7 @@ function AppContent() {
       // Settings as three groups: the app, the security of this phone, and the account (signing out is the one red row).
       page = (
         <ScrollView contentContainerStyle={s.content} testID="settings-screen">
-          <BackBar label="رجوع إلى الإعدادات" onPress={() => navigate("hub")} title="الأمان والتحديثات" />
+          <BackBar label="رجوع إلى الإعدادات" onPress={() => navigateBack("hub")} title="الأمان والتحديثات" />
           <PrefGroup order={0} title="التطبيق">
             <PrefAction icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
             <PrefAction icon={<Icon name="bell" size={18} color={colors.primary} />} title="الإشعارات وفحص الاتصال" detail="تأكد أن الإشعارات تصل إلى هذا الهاتف"
@@ -2079,7 +2097,7 @@ function AppContent() {
             </PrefGroup>
           )}
           <PrefGroup order={2} title="الحساب">
-            <PrefRow icon={<Icon name="user" size={18} color={colors.primary} />} title={data.captain.name} detail={`${business} · ${data.captain.phone || data.captain.email}`} />
+            <PrefRow icon={<Icon name="user" size={18} color={colors.primary} />} title={data.captain.name} detail={captainContactLine} />
             <PrefAction testID="sign-out" tone="danger" icon={<Icon name="logout" size={18} color={colors.red} />} title="تسجيل الخروج" detail="تحتاج كلمة المرور للدخول مجدداً"
               onPress={() => setConfirmation({ title: "تسجيل الخروج", message: "هل تريد الخروج من حسابك؟", label: "نعم، خروج", danger: true, work: () => signOut() })} />
           </PrefGroup>
@@ -2090,7 +2108,7 @@ function AppContent() {
       // (permission, Firebase in this build, the account binding) as a row with its own state.
       page = (
         <ScrollView contentContainerStyle={s.content} testID="diagnostics-screen">
-          <BackBar label="رجوع إلى الإعدادات" onPress={() => navigate("settings")} title="الإشعارات وفحص الاتصال" />
+          <BackBar label="رجوع إلى الإعدادات" onPress={() => navigateBack("settings")} title="الإشعارات وفحص الاتصال" />
           <Text style={s.muted}>تصل إشعارات الطلبات إلى هذا الهاتف وحسابك فقط، وتفتح الطلب المرتبط بها.</Text>
           <PrefGroup order={0} title="الإشعارات على هذا الهاتف">
             <PrefAction testID="diag-enable" icon={<Icon name="bell" size={18} color={colors.primary} />} title="تفعيل إشعارات الجهاز" detail="يطلب الإذن ويربط هذا الهاتف بحسابك"
@@ -2133,7 +2151,7 @@ function AppContent() {
       // ready to install), then the interface update delivered over the air.
       page = (
         <ScrollView contentContainerStyle={s.content} testID="updates-screen">
-          <BackBar label={backLabelTo(updatesBack)} onPress={() => navigate(updatesBack)} title="تحديث التطبيق" />
+          <BackBar label={backLabelTo(updatesBack)} onPress={() => navigateBack(updatesBack)} title="تحديث التطبيق" />
           <View style={[s.card, s.row, { gap: 14, padding: 16 }]}>
             <View style={{ width: 56, height: 56, borderRadius: 18, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
               <KitLogo size={56} image={brandSource} label={"شعار " + business} />
@@ -2319,6 +2337,8 @@ function AppContent() {
       );
     return (
       <Sheet
+        key={overlay.kind}
+        closeRef={overlayClose}
         title={
           overlay.kind === "notifications"
             ? "الإشعارات"
@@ -2580,7 +2600,7 @@ function AppContent() {
                     accessibilityLabel="NatureCare كابتن التوصيل"
                     style={{ width: 40, height: 40, borderRadius: 12 }}
                   />
-                  {showSwitcher && !switchBelowHeader ? orderSwitcher : <View style={{ flex: 1, minWidth: 0 }}>
+                  {showSwitcher && !switchBelowHeader ? orderSwitcher : <View testID="captain-header-identity" style={{ flex: 1, minWidth: 0 }}>
                     <Text
                       style={{ fontSize: 16, fontWeight: "700", color: colors.text }}
                       numberOfLines={1}
@@ -2591,7 +2611,7 @@ function AppContent() {
                       style={{ fontSize: 12, lineHeight: 18, color: colors.muted }}
                       numberOfLines={1}
                     >
-                      {business}
+                      {province}
                     </Text>
                   </View>}
                   <View ref={bell} collapsable={false}>
@@ -2709,7 +2729,7 @@ function AppContent() {
               >
                 {/* A sheet inside this target cannot use it as its Android blur backdrop. */}
                 <UiContext.Provider value={{ prefs, motion, blurTarget: null }}>
-                  <Motion identity={screen} kind={seen.kind}>{page}</Motion>
+                  <Motion testID="captain-screen-motion" identity={screen} kind={seen.kind}>{page}</Motion>
                 </UiContext.Provider>
               </View>
               {/* The preferences are a task of their own, like the marketer's sheet: their footer is the last thing on the
@@ -2798,7 +2818,7 @@ function AppContent() {
                       accessibilityRole="tab"
                       accessibilityLabel={label}
                       accessibilityState={{ selected: active === id }}
-                      onPress={() => navigate(id)}
+                      onPress={() => navigate(id, "fade")}
                       style={{
                         flex: 1,
                         alignItems: "center",
