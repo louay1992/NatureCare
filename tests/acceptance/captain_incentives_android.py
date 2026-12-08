@@ -248,8 +248,8 @@ class Recorder:
         listing = VIDEO / 'parts.txt'
         listing.write_text(''.join(f"file '{p.name}'\n" for p in self.parts), encoding='utf-8')
         joined = OUT / 'captain-incentives-android.mp4'
-        result = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', str(listing),
-                                 '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p', '-an', str(joined)],
+        result = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', str(listing.resolve()),
+                                 '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p', '-an', str(joined.resolve())],
                                 cwd=VIDEO, capture_output=True, text=True)
         if result.returncode != 0:
             note('The parts could not be joined (each chapter stays in video/): ' + result.stderr[-300:])
