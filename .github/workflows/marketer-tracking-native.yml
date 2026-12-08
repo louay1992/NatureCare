@@ -110,5 +110,6 @@ jobs:
           name: marketer-tracking-native-results
           path: |
             apps/marketer/modules/marketer-tracking/android/build/reports/tests/
+            apps/marketer/modules/marketer-tracking/android/build/widget-previews/
             apps/marketer/modules/naturecare-diagnostics/android/build/reports/tests/
             apps/marketer/modules/marketer-meta-login/android/build/reports/tests/

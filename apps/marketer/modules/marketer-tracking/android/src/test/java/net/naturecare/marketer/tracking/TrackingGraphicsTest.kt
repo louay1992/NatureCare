@@ -28,7 +28,8 @@ class TrackingGraphicsTest {
   }
 
   @Test fun everyShippedIconInflatesAndActuallyDrawsPixels() {
-    val icons = statuses.map { TrackingRoute.icon(it) } + listOf(R.drawable.nc_bike_0,R.drawable.nc_bike_1,R.drawable.nc_bike_2,R.drawable.nc_tracking_leaf,R.drawable.nc_tracking_truck)
+    val icons = statuses.map { TrackingRoute.icon(it) } + listOf(R.drawable.nc_tracking_leaf,R.drawable.nc_tracking_truck,R.drawable.nc_flower,
+      R.drawable.nc_emblem_check,R.drawable.nc_chevron,R.drawable.nc_avd_courier,R.drawable.nc_avd_check)
     for (id in icons) {
       val bitmap=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888)
       requireNotNull(context.getDrawable(id)).apply { setBounds(0,0,64,64);draw(Canvas(bitmap)) }

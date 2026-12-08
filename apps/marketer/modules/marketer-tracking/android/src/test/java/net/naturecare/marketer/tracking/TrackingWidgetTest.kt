@@ -6,7 +6,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
-import android.widget.ViewFlipper
+import android.widget.ProgressBar
+import android.graphics.drawable.Animatable
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -29,7 +30,7 @@ class TrackingWidgetTest {
   }
   @Test fun adaptiveCardsFillTheLauncherCellAndInflateEveryState() {
     for(status in listOf("in_delivery","no_answer","closed","other","delivered","cancelled","returned")) for(size in 0..2) {
-      val view=TrackingWidget.card(context,store,row(status),2,size).apply(context,FrameLayout(context))
+      val view=TrackingWidget.card(context,store,row(status),2,size,widthDp=360f).apply(context,FrameLayout(context))
       val card=view.findViewById<View>(R.id.nc_card)
       // The owner's phone showed a card fixed at 198dp floating in a taller cell: the card now fills whatever the launcher gives.
       assertEquals(ViewGroup.LayoutParams.MATCH_PARENT,card.layoutParams.height)
@@ -43,22 +44,62 @@ class TrackingWidgetTest {
     store.configure(true,false,true,palette,false)
     val note=TrackingWidget.card(context,store,row("other"),1,2).apply(context,FrameLayout(context))
     assertEquals("يرجى تحديد موعد جديد",note.findViewById<TextView>(R.id.nc_details).text.toString())
-    val moving=TrackingWidget.card(context,store,row("in_delivery"),1,1).apply(context,FrameLayout(context))
-    assertTrue(moving.findViewById<View>(R.id.nc_bike0).parent is ViewFlipper)
+    for(size in 0..2) {
+      val moving=TrackingWidget.card(context,store,row("in_delivery"),1,size).apply(context,FrameLayout(context))
+      assertEquals(View.VISIBLE,moving.findViewById<View>(R.id.nc_courier).visibility)
+      assertTrue(moving.findViewById<ProgressBar>(R.id.nc_courier).indeterminateDrawable is Animatable)
+      assertEquals(View.GONE,moving.findViewById<View>(R.id.nc_icon).visibility)
+      val done=TrackingWidget.card(context,store,row("delivered"),1,size).apply(context,FrameLayout(context))
+      assertEquals(View.VISIBLE,done.findViewById<View>(R.id.nc_check).visibility)
+    }
+    // A stage that waits on someone pings; the courier already carries the motion of a delivery in progress.
+    val waiting=TrackingWidget.card(context,store,row("assigned"),1,1).apply(context,FrameLayout(context))
+    assertEquals(View.VISIBLE,waiting.findViewById<View>(R.id.nc_pulse1).visibility)
+    assertEquals(View.GONE,waiting.findViewById<View>(R.id.nc_pulse0).visibility)
     store.configure(true,false,false,palette,true)
-    val fixed=TrackingWidget.card(context,store,row("in_delivery"),1,1).apply(context,FrameLayout(context))
-    assertNotNull(fixed.findViewById<View>(R.id.nc_icon))
-    assertNull(fixed.findViewById<View>(R.id.nc_bike0))
+    for(status in listOf("in_delivery","delivered","assigned")) for(size in 0..2) {
+      val fixed=TrackingWidget.card(context,store,row(status),1,size).apply(context,FrameLayout(context))
+      assertEquals(View.VISIBLE,fixed.findViewById<View>(R.id.nc_icon).visibility)
+      assertEquals(View.GONE,fixed.findViewById<View>(R.id.nc_courier).visibility)
+      assertEquals(View.GONE,fixed.findViewById<View>(R.id.nc_check).visibility)
+      if(size>0) for(id in intArrayOf(R.id.nc_pulse0,R.id.nc_pulse1,R.id.nc_pulse2,R.id.nc_pulse3,R.id.nc_pulse4)) assertEquals(View.GONE,fixed.findViewById<View>(id).visibility)
+    }
   }
   @Test fun footerSeparatesTheUpdateTimeFromTheDetailsLinkWithoutPaddingSpaces() {
-    val view=TrackingWidget.card(context,store,row("delivered"),1,1).apply(context,FrameLayout(context))
+    val view=TrackingWidget.card(context,store,row("delivered"),1,2).apply(context,FrameLayout(context))
     val time=view.findViewById<TextView>(R.id.nc_time).text.toString()
     val open=view.findViewById<TextView>(R.id.nc_open).text.toString()
     assertTrue(time.startsWith("آخر تحديث · "))
-    assertEquals("التفاصيل ←",open)
+    assertEquals("التفاصيل",open)
     assertFalse(open.contains("  ") || time.contains("  "))
-    val placeholder=TrackingWidget.card(context,store,null,0,1).apply(context,FrameLayout(context))
-    assertEquals("فتح التطبيق ←",placeholder.findViewById<TextView>(R.id.nc_open).text.toString())
+    val placeholder=TrackingWidget.card(context,store,null,0,2).apply(context,FrameLayout(context))
+    assertEquals("فتح التطبيق",placeholder.findViewById<TextView>(R.id.nc_open).text.toString())
     assertEquals("",placeholder.findViewById<TextView>(R.id.nc_time).text.toString())
+    // The medium card carries the time beside the order number and keeps the details button.
+    val medium=TrackingWidget.card(context,store,row("delivered"),1,1).apply(context,FrameLayout(context))
+    assertTrue(Regex("^طلب رقم 14 · \\d{2}:\\d{2}$").matches(medium.findViewById<TextView>(R.id.nc_heading).text.toString()))
+    assertEquals("التفاصيل",medium.findViewById<TextView>(R.id.nc_open).text.toString())
+  }
+  @Test fun theThemeAccentTravelsWithThePaletteAndOlderPalettesKeepADefault() {
+    assertEquals(Color.parseColor("#E7E7E7"),TrackingPalette.parse("""{"from":"#00495F","to":"#00698C","ink":"#FFFFFF","muted":"#D9EDF4","accent":"#E7E7E7"}""").accent)
+    assertEquals(TrackingPalette.DEFAULT_ACCENT,TrackingStore(context).palette().accent)
+  }
+  @Test fun countAndOrderNumberReadAsArabicWithoutAHashSign() {
+    val view=TrackingWidget.card(context,store,row("in_delivery"),3,1).apply(context,FrameLayout(context))
+    assertTrue(view.findViewById<TextView>(R.id.nc_heading).text.toString().startsWith("طلب رقم 14 · "))
+    assertEquals("3 طلبات",view.findViewById<TextView>(R.id.nc_count).text.toString())
+    val two=TrackingWidget.card(context,store,row("in_delivery"),2,1).apply(context,FrameLayout(context))
+    assertEquals("طلبان",two.findViewById<TextView>(R.id.nc_count).text.toString())
+    val one=TrackingWidget.card(context,store,row("in_delivery"),1,1).apply(context,FrameLayout(context))
+    assertEquals(View.GONE,one.findViewById<View>(R.id.nc_count).visibility)
+  }
+  @Test fun narrowCellsUseOneWordStageNamesSoTheStepperNeverWraps() {
+    val labels=intArrayOf(R.id.nc_stop_label0,R.id.nc_stop_label1,R.id.nc_stop_label2,R.id.nc_stop_label3,R.id.nc_stop_label4)
+    val narrow=TrackingWidget.card(context,store,row("no_answer"),1,1,widthDp=250f).apply(context,FrameLayout(context))
+    assertEquals("التوصيل",narrow.findViewById<TextView>(labels[2]).text.toString())
+    assertEquals("لم يردّ",narrow.findViewById<TextView>(labels[3]).text.toString())
+    val wide=TrackingWidget.card(context,store,row("no_answer"),1,1,widthDp=400f).apply(context,FrameLayout(context))
+    assertEquals("قيد التوصيل",wide.findViewById<TextView>(labels[2]).text.toString())
+    for(id in labels) assertEquals(1,narrow.findViewById<TextView>(id).maxLines)
   }
 }
