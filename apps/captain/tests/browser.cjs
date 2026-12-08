@@ -1890,7 +1890,7 @@ const http = require("node:http");
     await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
     // Pull to refresh: a short pull does nothing, a full pull refreshes once and the list settles back.
     const reads = () => calls.filter((c) => c.path.endsWith("/captain_workbench")).length;
-    const box = await page.getByRole("heading", { name: "الطلبات", exact: true }).boundingBox();
+    const box = await page.getByTestId("orders-list").boundingBox();
     const drag = async (distance) => {
       await page.mouse.move(box.x + box.width / 2, box.y + 4);
       await page.mouse.down();
@@ -2225,9 +2225,9 @@ const http = require("node:http");
     await page.getByTestId("open-hub").click();
     await page.getByTestId("hub-screen").getByRole("button", { name: /طلبات القبض/ }).waitFor();
     await page.screenshot({ path: path.join(out, "ops-hub.png") });
-    // Preferences opened from «متجرك» say where back goes, and go there.
+    // Preferences opened from «الإعدادات» say where back goes, and go there.
     await page.getByTestId("hub-preferences").click();
-    await page.getByRole("button", { name: "رجوع إلى متجرك", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
     await page.getByTestId("hub-screen").waitFor();
     // «جوائز NatureCare Plus»: marketers' Plus rewards use their own delivery task, without entering the sale/cash path.
     await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز NatureCare Plus",exact:true}).click();
@@ -2311,7 +2311,7 @@ const http = require("node:http");
     await club.getByTestId("club-task-900").getByText("ليلى حسن",{exact:true}).waitFor();
     await club.getByTestId("club-task-903").waitFor();
     assert.equal(clubDeliveries,2);
-    await page.getByRole("button",{name:"رجوع إلى متجرك",exact:true}).click();
+    await page.getByRole("button",{name:"رجوع إلى الإعدادات",exact:true}).click();
     await page.getByTestId("hub-screen").waitFor();
     await page.getByTestId("tab-account").click();await page.getByTestId("open-hub").click();
     // Pickups: every state as a filter, the floating custody counter.
@@ -2375,7 +2375,7 @@ const http = require("node:http");
     // References and signed amounts are wrapped in direction isolates on screen; the comparisons read the plain text.
     const inorm = (v) => norm(v).replace(/[\u2066-\u2069\u202a-\u202e]/g, "");
     const invCalls = (fn, dep) => calls.filter((c) => c.path.endsWith("/" + fn) && (!dep || c.body.p_id === dep));
-    // The ways in: «متجرك», «اليوم» while something waits, the financial centre, and its notification.
+    // The ways in: «الإعدادات», «اليوم» while something waits, the financial centre, and its notification.
     await page.getByTestId("hub-invest-deposits").waitFor();
     assert.match(inorm(await page.getByTestId("hub-invest-deposits").innerText()), /إيداعات المحفظة/);
     await page.getByTestId("tab-home").click();

@@ -20,12 +20,13 @@ import {
   Pressable,
   ScrollView,
   Dimensions,
-  StyleSheet,
+  Keyboard,
+  useWindowDimensions,
   TextInput,
   View,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { BlurTargetView, BlurView } from "expo-blur";
+import { BlurTargetView } from "expo-blur";
 import {
   SafeAreaProvider,
   useSafeAreaInsets,
@@ -87,7 +88,7 @@ import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
 import { ShippingSheet } from "./ShippingSheet";
 import { shippingCall } from "./shippingActions";
-import { ShippingSection, shippingUrgent, useShippingCompanies, useShippingDue } from "./ShippingSection";
+import { ShippingSection, shippingUrgent, useShippingCompanies, useShippingDue, type ShippingListMemory } from "./ShippingSection";
 import { ModeStage, ShippingSwitcher } from "./ShippingSwitcher";
 import { ShippingReassign } from "./ShippingReassign";
 import { ShippingSettings } from "./ShippingSettings";
@@ -144,7 +145,7 @@ const permissionText = (p: string) =>
   p === "granted" ? "مسموح" : p === "denied" ? "مرفوض: اسمح بها من إعدادات الجهاز" : p === "undetermined" ? "لم يُطلب بعد" : p;
 /** The header's way back, named after where it leads. */
 const backLabelTo = (screen: string) =>
-  ({ settings: "رجوع إلى الإعدادات", hub: "رجوع إلى متجرك", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
+  ({ settings: "رجوع إلى الأمان والتحديثات", hub: "رجوع إلى الإعدادات", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
 type Screen =
   | "finance-log"
   | "statement"
@@ -224,6 +225,7 @@ function AppContent() {
     bell = useRef<React.ElementRef<typeof View> | null>(null),
     list = useRef<FlatList<Order>>(null);
   const { colors, s } = themes[prefs.theme];
+  const { width, fontScale } = useWindowDimensions();
   const systemReducedMotion = useSystemReducedMotion();
   const motion = prefs.motion === "full" && !systemReducedMotion;
   const updates = useUpdates(
@@ -331,8 +333,7 @@ function AppContent() {
   const refreshFlight = useRef(false);
   const navPos = useAnimatedValue(0),
     [navWidth, setNavWidth] = useState(0),
-    shake = useAnimatedValue(0),
-    transition = useAnimatedValue(0);
+    shake = useAnimatedValue(0);
   // The captain's own bar (3.3.0): his four tabs in his order, with the «+» in the middle when he keeps it.
   const myTabs = parseTabs(prefs.navTabs, prefs.privateProfit);
   const tabs = barTabs(myTabs, prefs.navPlus);
@@ -368,8 +369,20 @@ function AppContent() {
     api.captainShippingSettings().then((r) => { if (live) setShippingAreas(r.areas.length); }).catch(() => {});
     return () => { live = false; };
   }, [settingsOwner, model.readonly]);
+  const shippingListMemory = useRef<ShippingListMemory>({ owner: undefined, query: "", toggled: {}, filters: {}, limits: {}, offset: 0 });
+  if (shippingListMemory.current.owner !== settingsOwner) {
+    shippingListMemory.current = { owner: settingsOwner, query: "", toggled: {}, filters: {}, limits: {}, offset: 0 };
+  }
+  const deliveryScroll = useRef({ owner: settingsOwner, offset: 0, initial: { x: 0, y: 0 } });
+  if (deliveryScroll.current.owner !== settingsOwner) deliveryScroll.current = { owner: settingsOwner, offset: 0, initial: { x: 0, y: 0 } };
   const showShip = shippingOrders.length > 0 || shippingAreas > 0;
   const ordersMode = showShip ? prefs.ordersMode : "delivery";
+  const deliveryVisible = screen === "orders" && ordersMode === "delivery" && !arrange;
+  const [deliveryWasVisible, setDeliveryWasVisible] = useState(deliveryVisible);
+  if (deliveryWasVisible !== deliveryVisible) {
+    setDeliveryWasVisible(deliveryVisible);
+    if (deliveryVisible) deliveryScroll.current.initial = { x: 0, y: deliveryScroll.current.offset };
+  }
   const shippingOnline = Boolean(data) && !model.readonly && showShip;
   const dueKey = useMemo(() => shippingOrders.map((o) => o.id + ":" + o.shipping_stage).join(","), [shippingOrders]);
   const shippingDue = useShippingDue(shippingOnline, dueKey);
@@ -483,15 +496,15 @@ function AppContent() {
   const remindedIds = useMemo(() => remindedToday(prefs.pickupReminded, damascusDay(now)), [prefs.pickupReminded, now]);
   const markReminder = (o: Order) =>
     void model.savePreferences({ pickupReminded: markReminded(prefs.pickupReminded, damascusDay(), o.id) }).catch(() => {});
-  const chooseMode = (m: "delivery" | "shipping") => void model.savePreferences({ ordersMode: m }).catch(() => {});
-  const withSwitcher = (inner: React.ReactNode) => (
-    <View style={{ flex: 1 }}>
-      <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 2 }}>
-        <ShippingSwitcher mode={ordersMode} onChange={chooseMode} deliveryCount={deliveryCount} shippingCount={shippingCount} shippingUrgent={shippingNeedsYou} />
-      </View>
-      <ModeStage mode={ordersMode}>{inner}</ModeStage>
-    </View>
-  );
+  const chooseMode = (mode: "delivery" | "shipping") => {
+    Keyboard.dismiss();
+    void model.savePreferences({ ordersMode: mode }).catch((error) => show(error.message, true));
+  };
+  const showSwitcher = screen === "orders" && showShip && !arrange;
+  const switchBelowHeader = width - insets.left - insets.right < 380 || fontScale > 1.15 || prefs.font === "large";
+  const orderSwitcher = showSwitcher ? (
+    <ShippingSwitcher mode={ordersMode} onChange={chooseMode} deliveryCount={deliveryCount} shippingCount={shippingCount} shippingUrgent={shippingNeedsYou} />
+  ) : null;
   const rows = useMemo(
       () => (data ? pickingRows(work, model.prepared) : []),
       [data, work, model.prepared],
@@ -595,13 +608,7 @@ function AppContent() {
         stiffness: 230,
         useNativeDriver: Platform.OS !== "web",
       }).start();
-    transition.setValue(motion ? 1 : 0);
-    Animated.timing(transition, {
-      toValue: 0,
-      duration: 260,
-      useNativeDriver: Platform.OS !== "web",
-    }).start();
-  }, [screen, index, navWidth, motion, navPos, transition, tabCount]);
+  }, [index, navWidth, motion, navPos, tabCount]);
   useEffect(() => {
     shake.setValue(0);
     // The bell swings once when a new notification arrives (Motion UI 6: ±24°, settles in 760 ms), not on a loop.
@@ -1375,7 +1382,7 @@ function AppContent() {
     } else if (screen === "orders" && arrange) {
       page = renderArrange();
     } else if (screen === "orders" && ordersMode === "shipping") {
-      page = withSwitcher(
+      page = (
         <ShippingSection
           orders={work}
           due={shippingDue}
@@ -1412,7 +1419,8 @@ function AppContent() {
               {...extra}
             />
           )}
-        />,
+          listMemory={shippingListMemory}
+        />
       );
     } else if (screen === "orders") {
       const filtered = shownOrders;
@@ -1436,6 +1444,7 @@ function AppContent() {
         <View style={{ flex: 1 }}>
         <FlatList
           ref={list}
+          testID="orders-list"
           data={rowsData as Order[]}
           keyExtractor={(o) => ("header" in o ? (o as unknown as { key: string }).key : o.id)}
           extraData={[prefs, ops, now, flash]}
@@ -1444,7 +1453,12 @@ function AppContent() {
           onScrollBeginDrag={() => setScrolling(true)}
           onMomentumScrollEnd={() => setScrolling(false)}
           onScrollEndDrag={() => setTimeout(() => setScrolling(false), 400)}
-          onScroll={(e) => { const d = e.nativeEvent.contentOffset.y > 320; if (d !== deep) setDeep(d); }}
+          contentOffset={deliveryScroll.current.initial}
+          onScroll={(e) => {
+            deliveryScroll.current.offset = e.nativeEvent.contentOffset.y;
+            const d = deliveryScroll.current.offset > 320;
+            if (d !== deep) setDeep(d);
+          }}
           scrollEventThrottle={64}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -1464,11 +1478,48 @@ function AppContent() {
                 onDeliver={(o) => changeStatus(o, "delivered")}
                 onOpen={(o) => setOverlay({ kind: "details", order: o })}
               />
-              <View style={[s.row, { justifyContent: "space-between" }]}>
-                <Text accessibilityRole="header" style={s.pageTitle}>
-                  الطلبات
-                </Text>
-                <View style={[s.row, { gap: 8 }]}>
+              <View accessible accessibilityRole="header" accessibilityLabel="الطلبات" style={{ height: 1 }} />
+              <View style={[s.row, { gap: 4, flexWrap: width < 345 || fontScale > 1.3 ? "wrap" : "nowrap" }]}>
+              <View
+                style={[
+                  s.row,
+                  s.input,
+                  { flex: 1, minWidth: width < 345 || fontScale > 1.3 ? "100%" : 0, minHeight: 48, backgroundColor: colors.card, paddingVertical: 0, paddingHorizontal: 8, gap: 4 },
+                ]}
+              >
+                <Icon name="search" color={colors.muted} />
+                <TextInput
+                  testID="orders-search"
+                  accessibilityLabel="بحث في الطلبات"
+                  accessibilityHint="الاسم أو رقم الموبايل أو الطلب"
+                  placeholder="ابحث في الطلبات"
+                  placeholderTextColor={colors.muted}
+                  value={query}
+                  onChangeText={(v) => {
+                    setQuery(v);
+                    setLimit(100);
+                  }}
+                  style={{
+                    flex: 1,
+                    textAlign: "right",
+                    minWidth: 0,
+                    fontSize: 15,
+                    color: colors.text,
+                    minHeight: 44,
+                  }}
+                />
+                {query && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="مسح البحث"
+                    onPress={() => setQuery("")}
+                    style={s.iconButton}
+                  >
+                    <Icon name="x" size={18} />
+                  </Pressable>
+                )}
+              </View>
+                <View style={[s.row, { gap: 4 }]}>
                   {/* 3.7: the state's lens (a gold dot when it is not the default), and hold two seconds to arrange. */}
                   <Pressable
                     testID="lens-open"
@@ -1563,44 +1614,6 @@ function AppContent() {
                   </View>
                 </Pressable>
               </RtlStrip>
-              <View
-                style={[
-                  s.row,
-                  s.input,
-                  { backgroundColor: colors.card, paddingVertical: 4 },
-                ]}
-              >
-                <Icon name="search" color={colors.muted} />
-                <TextInput
-                  testID="orders-search"
-                  accessibilityLabel="بحث في الطلبات"
-                  placeholder="بحث بالاسم أو الموبايل أو الرقم"
-                  placeholderTextColor={colors.muted}
-                  value={query}
-                  onChangeText={(v) => {
-                    setQuery(v);
-                    setLimit(100);
-                  }}
-                  style={{
-                    flex: 1,
-                    textAlign: "right",
-                    minWidth: 0,
-                    fontSize: 15,
-                    color: colors.text,
-                    minHeight: 44,
-                  }}
-                />
-                {query && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="مسح البحث"
-                    onPress={() => setQuery("")}
-                    style={s.iconButton}
-                  >
-                    <Icon name="x" size={18} />
-                  </Pressable>
-                )}
-              </View>
               <View style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
                 {!query.trim() && (
                   // Area is the first choice in every state (owner's decision): one tap, remembered per state.
@@ -1864,11 +1877,11 @@ function AppContent() {
       page = <RoundCloseScreen currency={currency} hidden={prefs.hideBalance} onBack={() => navigate("account")} onOrder={(id) => void openOrder(id)}
         onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }} />;
     else if (screen === "hub")
-      // «متجرك» (was «المزيد والإعدادات»): the store at the top, then every destination that is not on the captain's bar
+      // Settings hub: the store identity, then every destination that is not on the captain's bar
       // (the stock never hides), then the account and the app, as grouped rows from the shared kit.
       page = (
         <ScrollView contentContainerStyle={s.content} testID="hub-screen">
-          <BackBar label="رجوع إلى حسابي" onPress={() => navigate("account")} title="متجرك" />
+          <BackBar label="رجوع إلى حسابي" onPress={() => navigate("account")} title="الإعدادات" />
           <View testID="store-card" style={[s.card, s.row, { gap: 14, padding: 16 }]}>
             <View style={{ width: 64, height: 64, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
               <KitLogo size={64} image={brandSource} label={"شعار " + business} />
@@ -1905,7 +1918,7 @@ function AppContent() {
           </PrefGroup>
           <PrefGroup order={2} title="الحساب والتطبيق">
             <PrefAction testID="hub-preferences" icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
-            <PrefAction testID="hub-settings" icon={<Icon name="lock" size={18} color={colors.primary} />} title="الإعدادات والأمان والتحديثات" detail="الإشعارات والبصمة والتحديث والخروج"
+            <PrefAction testID="hub-settings" icon={<Icon name="lock" size={18} color={colors.primary} />} title="الأمان والتحديثات" detail="الإشعارات والبصمة والتحديث والخروج"
               badge={release ? 1 : 0} onPress={() => navigate("settings")} />
           </PrefGroup>
           <View style={[s.row, { justifyContent: "center", gap: 8, paddingVertical: 8 }]}>
@@ -2019,9 +2032,9 @@ function AppContent() {
               : preferencesBack === "orders"
                 ? "رجوع إلى الطلبات"
                 : preferencesBack === "settings"
-                  ? "رجوع إلى الإعدادات"
+                  ? "رجوع إلى الأمان والتحديثات"
                   : preferencesBack === "hub"
-                    ? "رجوع إلى متجرك"
+                    ? "رجوع إلى الإعدادات"
                     : "رجوع إلى حسابي"
           }
         />
@@ -2030,7 +2043,7 @@ function AppContent() {
       // Settings as three groups: the app, the security of this phone, and the account (signing out is the one red row).
       page = (
         <ScrollView contentContainerStyle={s.content} testID="settings-screen">
-          <BackBar label="رجوع إلى متجرك" onPress={() => navigate("hub")} title="الإعدادات" />
+          <BackBar label="رجوع إلى الإعدادات" onPress={() => navigate("hub")} title="الأمان والتحديثات" />
           <PrefGroup order={0} title="التطبيق">
             <PrefAction icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
             <PrefAction icon={<Icon name="bell" size={18} color={colors.primary} />} title="الإشعارات وفحص الاتصال" detail="تأكد أن الإشعارات تصل إلى هذا الهاتف"
@@ -2152,8 +2165,8 @@ function AppContent() {
           )}
         </ScrollView>
       );
-    // The delivery list stays as it was; with the officer's switch on, it sits under the switch.
-    if (screen === "orders" && showShip && !arrange && ordersMode === "delivery") page = withSwitcher(page);
+    // The mode animates only the list; the switch lives in the fixed header.
+    if (showSwitcher) page = <ModeStage mode={ordersMode}>{page}</ModeStage>;
   }
   function renderOverlay() {
     if (!data || !overlay) return null;
@@ -2547,7 +2560,7 @@ function AppContent() {
                     accessibilityLabel="NatureCare كابتن التوصيل"
                     style={{ width: 40, height: 40, borderRadius: 12 }}
                   />
-                  <View style={{ flex: 1, minWidth: 0 }}>
+                  {showSwitcher && !switchBelowHeader ? orderSwitcher : <View style={{ flex: 1, minWidth: 0 }}>
                     <Text
                       style={{ fontSize: 16, fontWeight: "700", color: colors.text }}
                       numberOfLines={1}
@@ -2560,7 +2573,7 @@ function AppContent() {
                     >
                       {business}
                     </Text>
-                  </View>
+                  </View>}
                   <View ref={bell} collapsable={false}>
                     <Pressable
                       accessibilityRole="button"
@@ -2634,6 +2647,7 @@ function AppContent() {
                     )}
                   </Pressable>
                 </View>
+                {switchBelowHeader && orderSwitcher && <View style={{ marginTop: 6, minHeight: 54 }}>{orderSwitcher}</View>}
               </View>
               {(model.readonly || model.error) && (
                 <Pressable
@@ -2819,26 +2833,6 @@ function AppContent() {
               )}
               </View>
             </BlurTargetView>
-            {motion && (
-              <Animated.View
-                pointerEvents="none"
-                style={{
-                  position: "absolute",
-                  left: 0,
-                  right: 0,
-                  top: 90,
-                  bottom: 70,
-                  opacity: transition,
-                }}
-              >
-                <BlurView
-                  blurTarget={blurTarget}
-                  blurMethod="dimezisBlurViewSdk31Plus"
-                  intensity={20}
-                  style={StyleSheet.absoluteFill}
-                />
-              </Animated.View>
-            )}
             {screen === "sale" && (
               <CartButton
                 count={cart.reduce((n, l) => n + l.qty, 0)}

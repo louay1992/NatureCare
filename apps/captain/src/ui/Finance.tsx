@@ -13,7 +13,7 @@
 // step; the receipt's stamp draws itself. Reduced motion lands everything at once.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
-import { AnimatedLogo as KitLogo, StoreButton, DayHeader, FilterChips, FlowBars, QuickActions, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
+import { AnimatedLogo as KitLogo, DayHeader, FilterChips, FlowBars, QuickActions, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as Clipboard from "expo-clipboard";
@@ -22,7 +22,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Pull, type Refresh } from "./motion";
 import { BackBar, Button, Card, Empty, Icon, RtlStrip, Sheet, StatusBadge, Text, useMotion, useTheme, RollingNumber } from "./primitives";
 import { useAnimatedValue } from "./animation";
-import { useBrandSource } from "../services/branding";
 import { SkeletonBlock } from "./Loading";
 import { StateButton } from "./StateButton";
 import { api } from "../services/api";
@@ -745,7 +744,6 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   onPaymentRequest?: () => void;
 }) {
   const { colors, s } = useTheme();
-  const brand = useBrandSource();
   const [today] = useState(() => damascusDay());
   const [period, setPeriod] = useState<Period>("today");
   const [custom, setCustom] = useState({ from: shiftDay(today, -6), to: today });
@@ -826,8 +824,12 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
               <Text numberOfLines={1} style={[s.muted, { fontSize: 13 }]}>مركزك المالي · {captain}</Text>
             </View>
             <EyeToggle hidden={hidden} onPress={onToggleHidden} />
-            {/* «متجرك»: the store's own logo, animated, leads to everything else and the settings. */}
-            <StoreButton testID="open-hub" image={brand} label="متجرك" hint="الوجهات الأخرى والتفضيلات والإعدادات" onPress={onHub} />
+            <Pressable testID="open-hub" accessibilityRole="button" accessibilityLabel="الإعدادات" onPress={onHub}
+              style={({ pressed }) => [s.row, { minHeight: 48, paddingHorizontal: 10, gap: 5, borderWidth: 1,
+                borderColor: colors.border, borderRadius: 16, backgroundColor: pressed ? colors.soft : colors.card }]}>
+              <Icon name="sliders" size={18} />
+              <Text style={{ fontSize: 13, fontWeight: "700" }}>الإعدادات</Text>
+            </Pressable>
           </View>
         </Rise>
         {/* The custody card: what is owed to the administration now, split into available and reserved. */}

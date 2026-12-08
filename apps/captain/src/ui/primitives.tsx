@@ -3,6 +3,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -642,25 +643,37 @@ export function Motion({
   /** Where the screen comes from (right-to-left): deeper enters from the left, back from the right, peers fade and rise. */
   kind?: "fade" | "forward" | "back";
 }) {
-  const a = useAnimatedValue(0);
+  const a = useAnimatedValue(1);
   const motion = useMotion();
-  useEffect(() => {
-    a.setValue(motion ? 0 : 1);
-    Animated.timing(a, {
+  const previous = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const changed = previous.current !== identity;
+    previous.current = identity;
+    if (!motion || !changed) {
+      a.setValue(1);
+      return;
+    }
+    a.setValue(0);
+    const run = Animated.timing(a, {
       toValue: 1,
-      duration: 280,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
       useNativeDriver: Platform.OS !== "web",
-    }).start();
+      isInteraction: false,
+    });
+    run.start();
+    return () => run.stop();
   }, [identity, motion, a]);
   return (
     <Animated.View
       style={{
         flex: fill ? 1 : undefined,
-        opacity: a,
-        transform:
-          kind === "fade"
-            ? [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [identity === "more" ? 60 : 12, 0] }) }]
-            : [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [kind === "forward" ? -28 : 28, 0] }) }],
+        ...(motion && {
+          opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1] }),
+          transform: kind === "fade"
+            ? [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }]
+            : [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [kind === "forward" ? -16 : 16, 0] }) }],
+        }),
       }}
     >
       {children}

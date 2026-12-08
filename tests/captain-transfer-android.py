@@ -213,6 +213,76 @@ def delivery_orders():
     assert sql(f"select count(*) from public.orders where captain_id='{CAPTAIN_ID}' and status='in_delivery'") == '2'
 
 
+def shipping_order():
+    province, area, company, order = [str(uuid4()) for _ in range(4)]
+    sql(f"""
+        insert into public.delivery_provinces(id,name) values ('{province}','محافظة الاختبار');
+        insert into public.shipping_companies(id,name) values ('{company}','شركة الشحن التجريبية');
+        insert into public.delivery_areas(id,province_id,name,captain_id,delivery_fee,fulfillment_mode,shipping_company_id)
+        values ('{area}','{province}','منطقة الشحن','{CAPTAIN_ID}',20,'shipping','{company}');
+        insert into public.orders(id,customer_name,customer_phone,customer_address,captain_id,status,area_id,province_id,
+                                  delivery_fee,items_total,list_total,total,fulfillment_warehouse_id)
+        values ('{order}','زبون الشحن التجريبي','0933000111','عنوان الاختبار','{CAPTAIN_ID}','assigned',
+                '{area}','{province}',20,100,100,120,'{DESTINATION}');
+        insert into public.order_items(order_id,product_id,qty,unit_price,list_price)
+        values ('{order}','{PRODUCT}',1,100,100);
+    """)
+
+
+def orders_motion_journey():
+    shipping_order()
+    tap('تحديث البيانات')
+    tap('الطلبات')
+    delivery = find('توصيل: ', exact=False)
+    shipping = find('شحن: ', exact=False)
+    assert delivery[0] > shipping[0], 'Delivery belongs on the right in RTL'
+    enter('بحث في الطلبات', 'AlphaFixture')
+    find('AlphaFixture', exact=False)
+    animation_scales = ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale')
+    for scale in animation_scales:
+        shell(f'settings put global {scale} 1')
+    remote = '/sdcard/naturecare-captain-orders.mp4'
+    recorder = subprocess.Popen(['adb', 'shell', 'screenrecord', '--size', '720x1600', '--bit-rate', '4000000', remote],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        time.sleep(1)
+        shell(f'input tap {shipping[0]} {shipping[1]}')
+        find('زبون الشحن التجريبي', exact=False)
+        enter('بحث في طلبات الشحن', '0933000111')
+        # Feed successive taps ahead of the animation settling and verify the last choice and both search values.
+        shell(f'input tap {delivery[0]} {delivery[1]}; input tap {shipping[0]} {shipping[1]}; input tap {delivery[0]} {delivery[1]}')
+        find('AlphaFixture', editable=True)
+        shell(f'input tap {shipping[0]} {shipping[1]}')
+        find('0933000111', editable=True)
+        tap('مسح البحث')
+        find('زبون الشحن التجريبي', exact=False)
+        tap('حسابي')
+        tap('الإعدادات')
+        tap('الأمان والتحديثات', exact=False, move='down')
+        find('الإشعارات وفحص الاتصال', exact=False)
+        shell('input keyevent KEYCODE_BACK')
+        find('رجوع إلى حسابي')
+        tap('رجوع إلى حسابي')
+        tap('الإشعارات')
+        shell('input keyevent KEYCODE_BACK')
+        tap('الطلبات')
+        find('زبون الشحن التجريبي', exact=False)
+    finally:
+        adb('shell', 'pkill -INT screenrecord', check=False)
+        recorder.communicate(timeout=20)
+        adb('pull', remote, str(OUT / 'NatureCare-Captain-Android-Orders-Shipping-Settings.mp4'), check=False)
+        for scale in animation_scales:
+            shell(f'settings put global {scale} 0')
+    # Android's reduced-motion setting applies while the app stays open.
+    tap('توصيل: ', exact=False)
+    find('AlphaFixture', editable=True)
+    tap('شحن: ', exact=False)
+    find('زبون الشحن التجريبي', exact=False)
+    tap('توصيل: ', exact=False)
+    tap('مسح البحث')
+    print('Orders mode, RTL order, independent searches, settings, and Android back passed with motion enabled and disabled.', flush=True)
+
+
 number = fixture()
 adb('install', sys.argv[1])
 shell(f'am start -W -n {PACKAGE}/.MainActivity')
@@ -226,8 +296,7 @@ snapshot('home-bar')
 tap('حسابي', timeout=60)
 print('The Captain signed in on Android.', flush=True)
 # Native regression: loading must not pass a web-only accessibility role to Android.
-# «حسابي» opens the hub from its store button «متجرك» (3.6 banking redesign; was «الإعدادات والمزيد»).
-tap('متجرك')
+tap('الإعدادات')
 # «جوائز المسوّقات» became «جوائز NatureCare Plus» (NatureCare Plus, 3 December 2026).
 tap('جوائز NatureCare Plus')
 find('لا جوائز بانتظارك الآن', timeout=60)
@@ -299,10 +368,13 @@ find('القبض', timeout=30)
 time.sleep(1)
 snapshot('statement-native')
 print('The account and statement screens were captured on Android.', flush=True)
+tap('رجوع إلى حسابي')
+orders_motion_journey()
 (OUT / 'report.md').write_text('## Android 15 · Captain transfers\n\n'
     'The assigned Captain signed in on a native x86_64 preview. An administrator shipped 100 units. '
     'The Club rewards screen opened and displayed its empty state without a native accessibility crash. '
     'The device received 65, then 31 good units plus 2 damaged and 2 missing. '
     'The isolated database recorded exactly two receipts and 96 units in destination stock. '
     'With two orders in delivery, a tap opened the basket bubble, a drag moved it to the other side, and the '
-    'manual arrange handle dragged one order past the other.\n', encoding='utf-8')
+    'manual arrange handle dragged one order past the other. The orders test checked RTL, fast switching, independent '
+    'searches, settings and Android hardware back with full and reduced motion. The artifact includes the device recording.\n', encoding='utf-8')

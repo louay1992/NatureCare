@@ -308,11 +308,21 @@ function FollowCompany({ rows, companyFor, trackFor, daysFor, onOpen, onClose, o
 
 // ---- the screen ----
 
+export type ShippingListMemory = {
+  owner: string | undefined;
+  query: string;
+  toggled: Partial<Record<ShippingSectionKey, boolean>>;
+  limits: Partial<Record<ShippingSectionKey, number>>;
+  filters: Partial<Record<ShippingSectionKey, SectionFilter>>;
+  offset: number;
+};
+
 export function ShippingSection({
   orders, due, companies, country, template, reminded, matches, readonly, refresh, renderCard, onRemind, onReassign, onOpenShipping, onOpenOrder, onError,
-  currency, areas = [], provinces = [],
+  currency, areas = [], provinces = [], listMemory,
 }: {
   orders: Order[];
+  listMemory: React.RefObject<ShippingListMemory>;
   /** Area and province names (captain_operations), for the area headings and the area filter inside each state. */
   areas?: AreaName[];
   provinces?: { id: string; name: string }[];
@@ -338,12 +348,17 @@ export function ShippingSection({
   onError: (m: string) => void;
 }) {
   const { colors, s } = useTheme();
-  const [query, setQuery] = useState("");
-  const [toggled, setToggled] = useState<Partial<Record<ShippingSectionKey, boolean>>>({});
-  const [limits, setLimits] = useState<Partial<Record<ShippingSectionKey, number>>>({});
+  const [memory] = useState(() => listMemory.current);
+  const [initialOffset] = useState(() => ({ x: 0, y: memory.offset }));
+  const [query, setQuery] = useState(memory.query);
+  const [toggled, setToggled] = useState(memory.toggled);
+  const [limits, setLimits] = useState(memory.limits);
   const [view, setView] = useState<"list" | "stock">("list");
   const [sheet, setSheet] = useState<null | { kind: "remind"; queue: Order[] } | { kind: "follow" }>(null);
-  const [filters, setFilters] = useState<Partial<Record<ShippingSectionKey, SectionFilter>>>({});
+  const [filters, setFilters] = useState(memory.filters);
+  React.useLayoutEffect(() => {
+    Object.assign(memory, { query, toggled, limits, filters });
+  }, [memory, query, toggled, limits, filters]);
   // «اليوم» and «آخر 7 أيام» count from when the screen opened (a lazy initializer, so render stays pure).
   const [now] = useState(Date.now);
   const q = query.trim();
@@ -396,6 +411,9 @@ export function ShippingSection({
   const body = (
     <ScrollView
       testID="shipping-list"
+      contentOffset={initialOffset}
+      scrollEventThrottle={64}
+      onScroll={(event) => { memory.offset = event.nativeEvent.contentOffset.y; }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       contentContainerStyle={[s.content, { gap: 0 }]}
