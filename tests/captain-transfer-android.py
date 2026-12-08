@@ -231,6 +231,42 @@ def motion_orders():
     """)
 
 
+def search_field(field_id, *, focused=False, value=None, timeout=15):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for node in dump():
+            if node.get('resource-id') != field_id or node.get('class') != 'android.widget.EditText':
+                continue
+            if focused and node.get('focused') != 'true':
+                continue
+            if value is not None and node.get('text') != value:
+                continue
+            position = center(node)
+            if position:
+                return position
+        time.sleep(0.3)
+    raise AssertionError(f'Android input {field_id} did not reach focused={focused}, value={value!r}')
+
+
+def enter_search(field_id, value):
+    # A refresh or a keyboard resize can move the field between the UI dump and the tap.
+    for _ in range(3):
+        x, y = search_field(field_id)
+        shell(f'input tap {x} {y}')
+        try:
+            search_field(field_id, focused=True, timeout=4)
+            break
+        except AssertionError:
+            continue
+    else:
+        raise AssertionError(f'Could not focus {field_id} before typing')
+    assert re.fullmatch(r'[A-Za-z0-9]+', value)
+    shell(f'input text {value}')
+    search_field(field_id, value=value)
+    shell('input keyevent KEYCODE_BACK')
+    search_field(field_id, value=value)
+
+
 def orders_motion_journey():
     motion_orders()
     tap('تحديث البيانات')
@@ -238,8 +274,6 @@ def orders_motion_journey():
     delivery = find('توصيل: ', exact=False)
     shipping = find('شحن: ', exact=False)
     assert delivery[0] > shipping[0], 'Delivery belongs on the right in RTL'
-    enter('بحث في الطلبات', 'MotionFixture')
-    find('MotionFixture', exact=False)
     animation_scales = ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale')
     for scale in animation_scales:
         shell(f'settings put global {scale} 1')
@@ -248,14 +282,17 @@ def orders_motion_journey():
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         time.sleep(1)
+        find('MotionFixture', exact=False)
+        enter_search('orders-search', 'MotionFixture')
+        print('Delivery query verified before changing modes.', flush=True)
         shell(f'input tap {shipping[0]} {shipping[1]}')
         find('زبون الشحن التجريبي', exact=False)
-        enter('بحث في طلبات الشحن', '0933000111')
+        enter_search('shipping-search', '0933000111')
         # Feed successive taps ahead of the animation settling and verify the last choice and both search values.
         shell(f'input tap {delivery[0]} {delivery[1]}; input tap {shipping[0]} {shipping[1]}; input tap {delivery[0]} {delivery[1]}')
-        find('MotionFixture', editable=True)
+        search_field('orders-search', value='MotionFixture')
         shell(f'input tap {shipping[0]} {shipping[1]}')
-        find('0933000111', editable=True)
+        search_field('shipping-search', value='0933000111')
         tap('مسح البحث')
         find('زبون الشحن التجريبي', exact=False)
         tap('حسابي')
@@ -279,7 +316,7 @@ def orders_motion_journey():
     assert recording.is_file() and recording.stat().st_size > 10000, 'Android screen recording is missing'
     # Android's reduced-motion setting applies while the app stays open.
     tap('توصيل: ', exact=False)
-    find('MotionFixture', editable=True)
+    search_field('orders-search', value='MotionFixture')
     tap('شحن: ', exact=False)
     find('زبون الشحن التجريبي', exact=False)
     tap('توصيل: ', exact=False)
