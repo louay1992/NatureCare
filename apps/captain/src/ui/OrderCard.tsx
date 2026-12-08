@@ -528,7 +528,7 @@ export function OrderCard({
               <Pressable onLongPress={copyAddress} delayLongPress={400} accessibilityLabel={copyText || "لا يوجد عنوان مسجّل"}
                 accessibilityHint={copyText ? "اضغط مطولاً لنسخ العنوان" : undefined}
                 accessibilityActions={copyText ? [{ name: "copy", label: "نسخ العنوان" }] : []} onAccessibilityAction={copyAddress} style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={comfy ? undefined : 2} style={[styles.address, { color: copied ? colors.green : colors.muted }, !comfy && { fontSize: 14, lineHeight: 24 }]}>
+                <Text numberOfLines={comfy ? undefined : 1} style={[styles.address, { color: copied ? colors.green : colors.muted }, !comfy && { fontSize: 14, lineHeight: 24 }]}>
                   {copied ? "تم نسخ العنوان" : address || "لا يوجد عنوان مسجّل"}
                 </Text>
               </Pressable>
