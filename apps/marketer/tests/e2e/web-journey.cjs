@@ -837,6 +837,8 @@ const server = http.createServer((q, r) => {
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
   await page.fill('input[aria-label="بحث"] >> nth=0', "شامبو");
   await page.getByRole("button", { name: /^شامبو بالأعشاب/ }).waitFor();
+  // The search is deferred (useDeferredValue): the shampoo shows before the filter lands, so wait for the serum to leave.
+  await page.getByRole("button", { name: "سيروم فيتامين سي", exact: true }).waitFor({ state: "detached", timeout: 5000 });
   assert.equal(await page.getByRole("button", { name: "سيروم فيتامين سي", exact: true }).count(), 0);
   await page.fill('input[aria-label="بحث"] >> nth=0', "");
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
@@ -906,6 +908,8 @@ const server = http.createServer((q, r) => {
   await page.getByText("\u202A0933 100 199\u202C", { exact: true }).waitFor();
   await shot("05b-customer-picker");
   await page.getByRole("radio", { name: "ريم القبّاني", exact: true }).click();
+  // A pick closes the picker with its own exit; until it is gone its focus trap keeps the focus (react-native-web's Modal).
+  await page.getByRole("textbox", { name: "بحث في زبون سابق", exact: true, includeHidden: true }).waitFor({ state: "detached" });
   assert.equal(await page.getByRole("textbox", { name: "رقم موبايل الزبون", exact: true }).inputValue(), "0933100199");
   await page.fill('input[aria-label="اسم الزبون"]', "سلمى");
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944000111");
@@ -950,6 +954,8 @@ const server = http.createServer((q, r) => {
   await shot("07a-calendar");
   await page.getByRole("button", { name: "اليوم", exact: true }).last().click();
   await page.getByTestId("orders-apply-filters").click();
+  // «تطبيق» closes the sheet with its own exit; until it is gone its focus trap keeps the focus (react-native-web's Modal).
+  await page.locator('[aria-label="تصفية وترتيب الطلبات"]').waitFor({ state: "detached" });
   await page.getByRole("textbox", { name: "بحث", exact: true }).fill("سلمى");
   await shot("07b-orders-compact");
   await page.getByRole("button", { name: "طلب 102، سلمى، بانتظار الإسناد", exact: true }).click();
@@ -1276,6 +1282,8 @@ const server = http.createServer((q, r) => {
   {
     // Measured together in one frame: the meter's fold above can still be gliding (200 ms after a re-measure), which
     // moves the whole row; three separate measurements on a slow runner then caught it at three heights.
+    // The quick picks fade out of the footer (100ms) when they return to the form: one row once that ends.
+    await page.waitForFunction(() => [...document.querySelectorAll('[role="button"]')].filter((b) => b.textContent.trim() === "ربع المتاح").length === 1);
     const chips = await Promise.all(["ربع المتاح", "نصف المتاح", "كل المتاح"].map((name) => page.getByRole("button", { name, exact: true }).elementHandle()));
     const tops = await page.evaluate((elements) => elements.map((element) => element.getBoundingClientRect().top), chips);
     assert.ok(tops.every((top) => Math.abs(top - tops[0]) < 1), "the quick picks share one row");
@@ -1295,6 +1303,8 @@ const server = http.createServer((q, r) => {
   await shot("11d-pickup-meter-over");
   await amount.fill("3000");
   await page.getByText(/^أقل من الحد الأدنى للقبض \(5,000\sل\.س\)$/).waitFor();
+  // The quick picks docked on the footer fade out (100ms) as they return to the form: one row once that ends.
+  await page.waitForFunction(() => [...document.querySelectorAll('[role="button"]')].filter((b) => b.textContent.trim() === "كل المتاح").length === 1);
   await page.getByRole("button", { name: "كل المتاح", exact: true }).click();
   assert.equal(await amount.inputValue(), "70,425");
   await meterSays("المتاح بعد الطلب 0 ليرة سورية");
