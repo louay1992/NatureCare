@@ -2236,7 +2236,8 @@ async function unfoldQuick(page, id) {
       await page.getByTestId("account-screen").getByLabel(expected, { exact: true }).waitFor();
       if (settle) await page.waitForFunction((text) => {
         const number = Array.from(document.querySelectorAll('[aria-label]')).find(el => el.getAttribute('aria-label') === text);
-        return number?.textContent === text;
+        // The digits and the half-size currency are separate texts (8 December 2026): compare without the space.
+        return number?.textContent.replace(/\s/g, "") === text.replace(/\s/g, "");
       }, expected, { timeout: 3000 });
     };
     await financeBalance(500.25, "آخر 7 أيام");
