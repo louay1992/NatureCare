@@ -1,0 +1,492 @@
+// «حوافز التوصيل» (owner, 8 December 2026; reference 2.62): the captain's monthly delivery incentive, and «الطلبات
+// المؤثرة», the work list of the orders that move his ratio.
+// Journey: the hub or the orders header → this month's tier, ratio and amount as an estimate → the ladder of the four
+// tiers and what each pays per order → the counts (each opens its orders) → «الطلبات المؤثرة»: call, WhatsApp, remind
+// me, postpone or ask the administration, and back to the same place in the list → after the month closes: in review,
+// approved (a separate entry in his incentive balance) and «مدفوع» only once the whole amount was paid and documented.
+// Shipping orders never appear here: the server leaves them out of every number, list and alert.
+// Motion: the hero rises in, the medal crossfades on a tier change, the ladder's bar glides to the ratio, cards stagger
+// in once; reduced motion (the app's switch or the system's) shows each state at once.
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Pressable, ScrollView, TextInput, View } from "react-native";
+import { randomUUID } from "expo-crypto";
+import { IncentiveMedal, TierLadder, type MedalTier } from "@naturecare/ui";
+import { api } from "../services/api";
+import { date, statuses } from "../domain/model";
+import {
+  amount, classLabel, groupTitle, headline, incentiveState, itemActions, lastResult, monthName, percent, sectionTitles,
+  type IncentiveHome, type IncentiveItem, type IncentivePage, type ItemClass, type ItemSection, type OrdersGroup,
+} from "../domain/incentives";
+import { Card, Icon, SegmentTabs, Sheet, StatusBadge, Text, useTheme } from "./primitives";
+import { PullRefresh, Stagger } from "./motion";
+import { FieldError, PillButton, Reveal, buzz, native, useStill } from "./ShippingKit";
+import { NatureLogoLoader } from "./ShippingMotion";
+
+export type IncentiveAction = "call" | "whatsapp" | "remind" | "postpone" | "decision" | "details";
+const webPlain = native ? null : ({ outlineStyle: "none" } as object);
+const message = (e: unknown) => (e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)) || "تعذّر الاتصال بالخادم";
+
+function Header({ title, detail, backLabel, onBack, testID }: { title: string; detail: string; backLabel: string; onBack?: () => void; testID: string }) {
+  const { colors, s } = useTheme();
+  return (
+    <View style={[s.row, { gap: 10, alignItems: "flex-start" }]}>
+      {!!onBack && (
+        <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} style={s.iconButton} hitSlop={4}>
+          <Icon name="back" size={20} color={colors.text} />
+        </Pressable>
+      )}
+      <View style={{ flex: 1, minWidth: 0, paddingTop: 4 }}>
+        <Text accessibilityRole="header" style={{ fontSize: 22, lineHeight: 34, fontWeight: "700" }}>{title}</Text>
+        <Text style={{ fontSize: 13, color: colors.muted }}>{detail}</Text>
+      </View>
+    </View>
+  );
+}
+
+function Waiting({ label }: { label: string }) {
+  const { colors } = useTheme();
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={label} style={{ alignItems: "center", paddingVertical: 48, gap: 10 }}>
+      <NatureLogoLoader variant="fetch" size={56} label={label} />
+      <Text style={{ color: colors.muted }}>{label}…</Text>
+    </View>
+  );
+}
+
+function Problem({ title, detail, onRetry, icon = "refresh" }: { title: string; detail: string; onRetry?: () => void; icon?: string }) {
+  const { colors } = useTheme();
+  return (
+    <Card style={{ alignItems: "center", gap: 10, paddingVertical: 28 }}>
+      <Icon name={icon} size={36} color={colors.muted} />
+      <Text style={{ fontWeight: "700", textAlign: "center" }}>{title}</Text>
+      <Text style={{ color: colors.muted, textAlign: "center" }}>{detail}</Text>
+      {onRetry ? <PillButton label="أعد المحاولة" icon="refresh" onPress={onRetry} /> : null}
+    </Card>
+  );
+}
+
+const countRows: { key: ItemClass; label: string; icon: string; tone: "success" | "danger" | "warning" | "info" | "neutral" }[] = [
+  { key: "delivered", label: "مسلَّمة", icon: "checkc", tone: "success" },
+  { key: "cancel_counted", label: "إلغاءات مؤثرة", icon: "xc", tone: "danger" },
+  { key: "late", label: "معلّقة متأخرة", icon: "hourglass", tone: "warning" },
+  { key: "on_time", label: "في موعدها", icon: "calendar", tone: "info" },
+  { key: "excluded", label: "مستبعدة بسبب موثق", icon: "info", tone: "neutral" },
+];
+
+export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders, onNotice, refreshKey }: {
+  hidden: boolean;
+  readonly: boolean;
+  backLabel: string;
+  onBack?: () => void;
+  /** Opens «الطلبات المؤثرة» (or one count's orders) for the month on screen. */
+  onOrders: (month: string, group: OrdersGroup, open: boolean) => void;
+  onNotice?: (text: string, error?: boolean) => void;
+  refreshKey?: number;
+}) {
+  const { colors, s } = useTheme();
+  const still = useStill();
+  const [month, setMonth] = useState<string | null>(null);
+  const [home, setHome] = useState<IncentiveHome | null | undefined>(undefined);
+  const [loadError, setLoadError] = useState("");
+  const [pulling, setPulling] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+
+  const load = useCallback(async (m: string | null = month) => {
+    try {
+      const h = await api.incentives(m);
+      if (!mounted.current) return;
+      setHome(h); setLoadError("");
+    } catch (e) {
+      if (mounted.current) setLoadError(message(e));
+    }
+  }, [month]);
+  useEffect(() => { void load(month); }, [month, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const header = <Header testID="incentives-back" title="حوافز التوصيل" detail="حافز شهري فوق أجر التوصيل، حسب نسبة تسليمك من 80%." backLabel={backLabel} onBack={onBack} />;
+  if (home === undefined && !loadError) {
+    return <View style={{ flex: 1 }} testID="incentives-screen"><ScrollView contentContainerStyle={[s.content, { gap: 14 }]}>{header}<Waiting label="جارٍ حساب حافزك" /></ScrollView></View>;
+  }
+  if (home === null || !home) {
+    return (
+      <View style={{ flex: 1 }} testID="incentives-screen">
+        <ScrollView contentContainerStyle={[s.content, { gap: 14 }]}>{header}
+          {home === null
+            ? <Problem icon="lock" title="حوافز التوصيل غير متاحة بعد" detail="حدّث التطبيق أو تواصل مع الإدارة." />
+            : <Problem title="تعذّر جلب حافزك" detail={loadError} onRetry={() => { setLoadError(""); setHome(undefined); void load(); }} />}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  const sm = home.summary, st = incentiveState(home.state), head = headline(sm, hidden);
+  const open = home.month === home.current_month;
+  const tierKey = (sm.tier?.key ?? null) as MedalTier | null;
+  const values = Object.fromEntries(home.tiers.map((t) => [t.key, amount(sm.cap * t.factor, sm.currency)])) as Partial<Record<MedalTier, string>>;
+  const months = [home.current_month, ...home.history.map((h) => h.month).filter((m) => m !== home.current_month)];
+  const affecting = sm.late + (sm.needs_review || 0);
+  const paid = home.state === "paid";
+
+  return (
+    <View style={{ flex: 1 }} testID="incentives-screen">
+      <PullRefresh refreshing={pulling} onRefresh={() => { setPulling(true); void load().finally(() => { if (mounted.current) setPulling(false); }); }}>
+        <ScrollView contentContainerStyle={[s.content, { gap: 14, paddingBottom: 120 }]}>
+          {header}
+
+          {months.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 8 }} accessibilityRole="tablist">
+              {months.map((m) => {
+                const on = m === home.month;
+                return (
+                  <Pressable key={m} testID={"incentive-month-" + m} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { if (!on) { setHome(undefined); setMonth(m); } }}
+                    style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: "center", borderWidth: 1,
+                      borderColor: on ? colors.action : colors.border, backgroundColor: on ? colors.action : colors.card }}>
+                    <Text style={{ fontSize: 14, fontWeight: "700", color: on ? "#fff" : colors.text }}>{monthName(m)}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+
+          <Reveal>
+            <View testID="incentive-hero" style={{ borderRadius: 24, padding: 18, gap: 12, backgroundColor: colors.navy }}>
+              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 14 }}>
+                <IncentiveMedal tier={tierKey} size={76} label={sm.tier ? "الباقة " + sm.tier.name : "لم تبلغ باقة بعد"} testID="incentive-medal" />
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Text style={{ color: colors.headerText, fontSize: 13 }}>{monthName(home.month)} · {st.label}</Text>
+                  <Text testID="incentive-title" accessibilityRole="header" style={{ color: "#fff", fontSize: 22, lineHeight: 32, fontWeight: "700" }}>{head.title}</Text>
+                  {sm.denominator > 0 ? (
+                    <Text testID="incentive-ratio" style={{ color: "#fff", fontSize: 15 }}>
+                      نسبة التسليم <Text style={{ color: "#fff", fontWeight: "700", fontSize: 18 }}>{percent(sm.ratio_display)}</Text> ({sm.delivered} من {sm.denominator})
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+              {sm.enabled && sm.configured ? (
+                <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+                  <View style={{ flexGrow: 1, flexBasis: "45%", padding: 12, borderRadius: 16, backgroundColor: "#ffffff14", gap: 2 }}>
+                    <Text style={{ color: colors.headerText, fontSize: 12 }}>حافز الطلب</Text>
+                    <Text testID="incentive-per-order" style={{ color: "#fff", fontSize: 18, fontWeight: "700" }} numberOfLines={1} adjustsFontSizeToFit>{amount(sm.per_order, sm.currency, hidden)}</Text>
+                  </View>
+                  <View style={{ flexGrow: 1, flexBasis: "45%", padding: 12, borderRadius: 16, backgroundColor: "#ffffff14", gap: 2 }}>
+                    <Text style={{ color: colors.headerText, fontSize: 12 }}>{open ? "المتوقع للشهر" : "حافز الشهر"}</Text>
+                    <Text testID="incentive-expected" style={{ color: "#fff", fontSize: 18, fontWeight: "700" }} numberOfLines={1} adjustsFontSizeToFit>
+                      {amount(home.statement && !open ? home.statement.amount : sm.expected, sm.currency, hidden)}</Text>
+                  </View>
+                </View>
+              ) : null}
+              {head.body ? <Text style={{ color: "#fff", fontSize: 14 }}>{head.body}</Text> : null}
+              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6 }}>
+                <Icon name="info" size={14} color={colors.headerText} />
+                <Text style={{ color: colors.headerText, fontSize: 12, flex: 1 }}>{st.text}</Text>
+              </View>
+            </View>
+          </Reveal>
+
+          {sm.configured ? (
+            <Reveal delay={still ? 0 : 60}>
+              <Card style={{ gap: 12 }} testID="incentive-ladder">
+                <Text accessibilityRole="header" style={{ fontWeight: "700" }}>الباقات وقيمة الطلب</Text>
+                <TierLadder tiers={home.tiers.map((t) => ({ key: t.key as MedalTier, name: t.name, min: t.min }))} current={tierKey} ratio={sm.ratio}
+                  values={sm.enabled ? values : undefined} hidden={hidden} />
+                <Text style={{ fontSize: 12, color: colors.muted }}>تُحتسب أعلى باقة بلغتها نسبة الشهر الفعلية، ويُضرب حافزها بعدد الطلبات المسلّمة. تبدأ من 80%.</Text>
+              </Card>
+            </Reveal>
+          ) : null}
+
+          {open && sm.denominator > 0 ? (
+            <PillButton testID="incentive-affecting" label={affecting ? `الطلبات المؤثرة (${affecting})` : "الطلبات المؤثرة"} icon="hourglass"
+              onPress={() => onOrders(home.month, "affecting", open)} grow />
+          ) : null}
+
+          <Card style={{ gap: 4 }} testID="incentive-counts">
+            <Text accessibilityRole="header" style={{ fontWeight: "700", marginBottom: 4 }}>حساب النسبة</Text>
+            {countRows.map((r, i) => {
+              const n = (sm as unknown as Record<string, number>)[r.key === "cancel_counted" ? "cancelled" : r.key] ?? 0;
+              return (
+                <Stagger key={r.key} index={i} group={"incentive-counts-" + home.month}>
+                  <Pressable testID={"incentive-count-" + r.key} accessibilityRole="button" accessibilityLabel={`${r.label}: ${n}. افتح الطلبات`}
+                    onPress={() => onOrders(home.month, r.key, open)}
+                    style={({ pressed }) => [s.row, { minHeight: 48, paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderColor: colors.border, opacity: pressed ? 0.7 : 1 }]}>
+                    <Icon name={r.icon} size={20} color={colors.primary} />
+                    <Text style={{ flex: 1 }}>{r.label}</Text>
+                    <Text style={{ fontWeight: "700", fontSize: 17 }}>{n}</Text>
+                    <Icon name="chev" size={16} color={colors.muted} />
+                  </Pressable>
+                </Stagger>
+              );
+            })}
+            <Text style={{ fontSize: 12, color: colors.muted, marginTop: 6 }}>
+              النسبة = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة). طلبات الشحن لا تدخل الحساب.
+              {sm.needs_review ? ` ${sm.needs_review} طلب بانتظار تصنيف الإدارة.` : ""}
+            </Text>
+          </Card>
+
+          {!open ? (
+            <Card style={{ gap: 10 }} testID="incentive-statement">
+              <View style={[s.row, { justifyContent: "space-between" }]}>
+                <Text accessibilityRole="header" style={{ fontWeight: "700", flex: 1 }}>كشف {monthName(home.month)}</Text>
+                <StatusBadge label={st.label} tone={st.tone} icon={paid ? "checkc" : undefined} />
+              </View>
+              {home.statement && (home.state === "approved" || paid) ? (
+                <>
+                  <Text style={{ fontSize: 13, color: colors.muted }}>
+                    اعتمدته الإدارة{home.statement.approved_at ? " في " + date(home.statement.approved_at) : ""} وسُجّل قيداً مستقلاً في رصيد حوافزك، منفصلاً عن عهدتك وأجور التوصيل.
+                  </Text>
+                  <View style={{ flexDirection: "row-reverse", gap: 8 }}>
+                    {[["المستحق", home.ledger.entitled], ["المدفوع", home.ledger.paid], ["المتبقي", home.ledger.remaining]].map(([k, v]) => (
+                      <View key={k as string} testID={"incentive-ledger-" + k} style={{ flex: 1, padding: 10, borderRadius: 14, backgroundColor: colors.soft, gap: 2 }}>
+                        <Text style={{ fontSize: 12, color: colors.muted }}>{k as string}</Text>
+                        <Text style={{ fontWeight: "700" }} numberOfLines={1} adjustsFontSizeToFit>{amount(v as number, sm.currency, hidden)}</Text>
+                      </View>
+                    ))}
+                  </View>
+                  {home.ledger.payments.map((p) => (
+                    <View key={p.id} style={[s.row, { paddingVertical: 6, borderTopWidth: 1, borderColor: colors.border }]}>
+                      <Icon name="cash" size={18} color={colors.green} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontWeight: "700" }}>دفعة {amount(p.amount, p.currency, hidden)}</Text>
+                        <Text style={{ fontSize: 12, color: colors.muted }}>{[p.paid_on, p.reference ? "مرجع " + p.reference : ""].filter(Boolean).join(" · ")}</Text>
+                      </View>
+                    </View>
+                  ))}
+                  {!paid && home.ledger.paid > 0 ? <Text style={{ fontSize: 13, color: colors.warning }}>دُفع جزء من الحافز؛ تظهر «مدفوع» بعد توثيق كامل المبلغ.</Text> : null}
+                </>
+              ) : (
+                <Text style={{ fontSize: 13, color: colors.muted }}>
+                  {home.state === "review" ? "تراجع الإدارة الطلبات المؤثرة قبل الاعتماد. يمكنك طلب مراجعة طلب تراه محتسباً عليك خطأً." : "ينتظر الكشف مراجعة الإدارة بعد إقفال الشهر."}
+                </Text>
+              )}
+            </Card>
+          ) : null}
+
+          {home.objections.length ? (
+            <Card style={{ gap: 6 }} testID="incentive-objections">
+              <Text accessibilityRole="header" style={{ fontWeight: "700" }}>طلبات المراجعة</Text>
+              {home.objections.map((o) => (
+                <View key={o.order_id} style={[s.row, { paddingVertical: 4 }]}>
+                  <Icon name={o.status === "open" ? "hourglass" : "checkc"} size={18} color={o.status === "open" ? colors.warning : colors.green} />
+                  <Text style={{ flex: 1, fontSize: 14 }}>{o.status === "open" ? "قيد المراجعة: " + o.note : "قرار الإدارة: " + (o.decision || "حُسم")}</Text>
+                </View>
+              ))}
+            </Card>
+          ) : null}
+
+          {home.history.length ? (
+            <Card style={{ gap: 6 }} testID="incentive-history">
+              <Text accessibilityRole="header" style={{ fontWeight: "700" }}>الأشهر السابقة</Text>
+              {home.history.map((h) => (
+                <Pressable key={h.month} accessibilityRole="button" onPress={() => { setHome(undefined); setMonth(h.month); }}
+                  style={[s.row, { minHeight: 48, borderTopWidth: 1, borderColor: colors.border }]}>
+                  <IncentiveMedal tier={(h.tier as MedalTier) ?? null} size={28} />
+                  <Text style={{ flex: 1 }}>{monthName(h.month)}</Text>
+                  <Text style={{ fontWeight: "700" }}>{amount(h.amount, h.currency, hidden)}</Text>
+                  <StatusBadge label={incentiveState(h.state).label} tone={incentiveState(h.state).tone} />
+                </Pressable>
+              ))}
+            </Card>
+          ) : null}
+
+          {readonly ? <Text style={{ fontSize: 12, color: colors.muted, textAlign: "center" }}>نسخة محفوظة على الجهاز؛ اتصل بالإنترنت لتحديث الأرقام.</Text> : null}
+          {loadError ? <FieldError message={loadError} /> : null}
+          <Text style={{ fontSize: 12, color: colors.muted, textAlign: "center" }}>آخر حساب {date(sm.computed_at || sm.measured_at)}</Text>
+        </ScrollView>
+      </PullRefresh>
+    </View>
+  );
+}
+
+const groups: { key: OrdersGroup; label: string }[] = [
+  { key: "affecting", label: "المؤثرة" },
+  { key: "late", label: "متأخرة" },
+  { key: "cancel_counted", label: "إلغاءات" },
+  { key: "delivered", label: "مسلَّمة" },
+  { key: "on_time", label: "في موعدها" },
+  { key: "excluded", label: "مستبعدة" },
+];
+/** Where he was in each list, so an action, an order or a sheet brings him back to the same card. */
+const listMemory = new Map<string, number>();
+
+const actionLook: Record<IncentiveAction | "objection", { label: string; icon: string }> = {
+  call: { label: "اتصل", icon: "phone" },
+  whatsapp: { label: "واتساب", icon: "wa" },
+  remind: { label: "ذكّرني أتصل", icon: "hourglass" },
+  postpone: { label: "أجّل", icon: "calendar" },
+  decision: { label: "بحاجة قرار من الإدارة", icon: "note" },
+  details: { label: "تفاصيل الطلب", icon: "receipt" },
+  objection: { label: "اطلب المراجعة", icon: "edit" },
+};
+
+function ItemCard({ item, open, index, onAction, onObjection, readonly }: {
+  item: IncentiveItem; open: boolean; index: number; readonly: boolean;
+  onAction: (kind: IncentiveAction, id: string) => void; onObjection: (item: IncentiveItem) => void;
+}) {
+  const { colors, s } = useTheme();
+  const actions = itemActions(item, open);
+  const tone = item.class === "late" ? colors.warning : item.class === "cancel_counted" ? colors.red : item.class === "delivered" ? colors.green : colors.muted;
+  const last = lastResult(item, statuses as unknown as Record<string, { label: string }>);
+  const primary = actions.filter((a) => a === "call" || a === "whatsapp");
+  const rest = actions.filter((a) => a !== "call" && a !== "whatsapp");
+  return (
+    <Stagger index={index} group={"incentive-items-" + item.class}>
+      <Card style={{ gap: 8, borderRightWidth: 4, borderRightColor: tone }} testID={"incentive-item-" + item.order_no}>
+        <View style={[s.row, { justifyContent: "space-between" }]}>
+          <Text style={{ fontWeight: "700", fontSize: 17, flex: 1 }}>طلب #{item.order_no}{item.area ? " · " + item.area : ""}</Text>
+          <StatusBadge label={classLabel(item.class)} tone={item.class === "late" ? "warning" : item.class === "cancel_counted" ? "danger" : item.class === "delivered" ? "success" : "neutral"} />
+        </View>
+        {item.reason ? <Text style={{ fontSize: 14 }}>{item.reason}</Text> : null}
+        <View style={{ gap: 2 }}>
+          {item.due_at ? <Text style={{ fontSize: 13, color: colors.muted }}>{item.class === "late" ? "تأخر منذ " : "الموعد "}{date(item.due_at)}</Text> : null}
+          {last ? <Text style={{ fontSize: 13, color: colors.muted }}>آخر نتيجة: {last}{item.last_at ? " · " + date(item.last_at) : ""}</Text> : null}
+          {item.objection === "open" ? <Text style={{ fontSize: 13, color: colors.warning }}>طلبت مراجعته؛ يبقى تصنيفه حتى قرار الإدارة.</Text> : null}
+        </View>
+        {primary.length ? (
+          <View style={{ flexDirection: "row-reverse", gap: 8 }}>
+            {primary.map((a) => (
+              <PillButton key={a} testID={`incentive-${a}-${item.order_no}`} label={actionLook[a].label} icon={actionLook[a].icon} kind="outline" grow
+                disabled={readonly} onPress={() => onAction(a as IncentiveAction, item.order_id)} />
+            ))}
+          </View>
+        ) : null}
+        <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+          {rest.map((a) => (
+            <Pressable key={a} testID={`incentive-${a}-${item.order_no}`} accessibilityRole="button" accessibilityLabel={actionLook[a].label + " للطلب " + item.order_no}
+              disabled={readonly && a !== "details"} onPress={() => (a === "objection" ? onObjection(item) : onAction(a as IncentiveAction, item.order_id))}
+              style={({ pressed }) => ({ minHeight: 40, paddingHorizontal: 12, borderRadius: 20, flexDirection: "row-reverse", alignItems: "center", gap: 6,
+                backgroundColor: colors.soft, opacity: readonly && a !== "details" ? 0.5 : pressed ? 0.75 : 1 })}>
+              <Icon name={actionLook[a].icon} size={16} color={colors.primary} />
+              <Text style={{ fontSize: 13, fontWeight: "700", color: colors.primary }}>{actionLook[a].label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Card>
+    </Stagger>
+  );
+}
+
+export function AffectingOrders({ month, open, initial, readonly, backLabel, onBack, onAction, onNotice, refreshKey }: {
+  month: string; open: boolean; initial: OrdersGroup; readonly: boolean; backLabel: string; onBack?: () => void;
+  onAction: (kind: IncentiveAction, id: string) => void; onNotice?: (text: string, error?: boolean) => void; refreshKey?: number;
+}) {
+  const { colors, s } = useTheme();
+  const still = useStill();
+  const [group, setGroup] = useState<OrdersGroup>(initial);
+  const [page, setPage] = useState<IncentivePage | null | undefined>(undefined);
+  const [loadError, setLoadError] = useState("");
+  const [pulling, setPulling] = useState(false);
+  const [objecting, setObjecting] = useState<IncentiveItem | null>(null);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const restored = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+  const memoryKey = month + ":" + group;
+
+  const load = useCallback(async (more = false) => {
+    try {
+      const p = await api.incentiveOrders(month, group, more && page ? page.items.length : 0, 50);
+      if (!mounted.current) return;
+      setPage(more && page && p ? { ...p, items: [...page.items, ...p.items] } : p);
+      setLoadError("");
+    } catch (e) { if (mounted.current) setLoadError(message(e)); }
+  }, [month, group, page]);
+  // A new group starts from its own remembered place; a refresh after an action keeps the place he is at.
+  useEffect(() => { restored.current = false; setPage(undefined); }, [group]);
+  useEffect(() => { if (page === undefined) void load(); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (refreshKey) void load(); }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!page || restored.current) return;
+    restored.current = true;
+    const y = listMemory.get(memoryKey);
+    if (y) requestAnimationFrame(() => scroll.current?.scrollTo({ y, animated: false }));
+  }, [page, memoryKey]);
+
+  const items = page?.items ?? [];
+  const sections: (ItemSection | null)[] = group === "affecting" ? ["act", "today", "waiting"] : [null];
+  const header = <Header testID="incentive-orders-back" title={groupTitle(group)} detail={monthName(month) + (open ? " · ما يرفع نسبتك الآن" : " · شهر مقفل")} backLabel={backLabel} onBack={onBack} />;
+
+  return (
+    <View style={{ flex: 1 }} testID="incentive-orders-screen">
+      <PullRefresh refreshing={pulling} onRefresh={() => { setPulling(true); void load().finally(() => { if (mounted.current) setPulling(false); }); }}>
+        <ScrollView ref={scroll} contentContainerStyle={[s.content, { gap: 12, paddingBottom: 120 }]} scrollEventThrottle={64}
+          onScroll={(e) => { listMemory.set(memoryKey, e.nativeEvent.contentOffset.y); }}>
+          {header}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 8 }}>
+            {groups.map((g) => {
+              const on = g.key === group;
+              return (
+                <Pressable key={g.key} testID={"incentive-group-" + g.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setGroup(g.key)}
+                  style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: "center", borderWidth: 1,
+                    borderColor: on ? colors.action : colors.border, backgroundColor: on ? colors.action : colors.card }}>
+                  <Text style={{ fontSize: 14, fontWeight: "700", color: on ? "#fff" : colors.text }}>{g.label}{on && page ? ` (${page.total})` : ""}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {page === undefined && !loadError ? <Waiting label="جارٍ جلب الطلبات" />
+            : page === null ? <Problem icon="lock" title="القائمة غير متاحة بعد" detail="حدّث التطبيق أو تواصل مع الإدارة." />
+            : !items.length ? (
+              <Card style={{ alignItems: "center", gap: 8, paddingVertical: 28 }} testID="incentive-orders-empty">
+                <Icon name="checkc" size={36} color={colors.green} />
+                <Text style={{ fontWeight: "700", textAlign: "center" }}>{group === "affecting" ? "لا طلبات تحتاج متابعتك الآن" : "لا طلبات في هذه المجموعة"}</Text>
+                <Text style={{ fontSize: 13, color: colors.muted, textAlign: "center" }}>تُحدَّث القائمة مع كل تسليم ومتابعة.</Text>
+              </Card>
+            ) : sections.map((sec) => {
+              const list = sec ? items.filter((i) => i.section === sec) : items;
+              if (!list.length) return null;
+              return (
+                <View key={sec ?? "all"} style={{ gap: 10 }}>
+                  {sec ? (
+                    <View style={[s.row, { marginTop: 4 }]}>
+                      <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17, flex: 1 }}>{sectionTitles[sec].title} ({list.length})</Text>
+                      <Text style={{ fontSize: 12, color: colors.muted }}>{sectionTitles[sec].hint}</Text>
+                    </View>
+                  ) : null}
+                  {list.map((item, i) => <ItemCard key={item.order_id} item={item} index={i} open={open} readonly={readonly} onAction={onAction} onObjection={setObjecting} />)}
+                </View>
+              );
+            })}
+          {page && page.total > items.length ? <PillButton label="عرض المزيد" icon="plus" kind="outline" onPress={() => void load(true)} /> : null}
+          {loadError ? <Problem title="تعذّر جلب الطلبات" detail={loadError} onRetry={() => { setLoadError(""); void load(); }} /> : null}
+          <Text style={{ fontSize: 12, color: colors.muted, textAlign: "center" }}>طلبات الشحن لا تظهر هنا ولا تدخل حساب الحافز.</Text>
+        </ScrollView>
+      </PullRefresh>
+      {objecting ? (
+        <ObjectionSheet month={month} item={objecting} still={still} onClose={() => setObjecting(null)}
+          onDone={(text) => { setObjecting(null); onNotice?.(text); void load(); }} />
+      ) : null}
+    </View>
+  );
+}
+
+function ObjectionSheet({ month, item, onClose, onDone }: { month: string; item: IncentiveItem; still: boolean; onClose: () => void; onDone: (text: string) => void }) {
+  const { colors } = useTheme();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const request = useRef(randomUUID());
+  async function send() {
+    if (note.trim().length < 3) { setProblem("اكتب سبب طلب المراجعة (3 أحرف على الأقل)"); buzz("error"); return; }
+    setBusy(true); setProblem("");
+    try {
+      await api.incentiveObjection(month, item.order_id, note, request.current);
+      buzz("success");
+      AccessibilityInfo.announceForAccessibility?.("أُرسل طلب المراجعة");
+      onDone("أُرسل طلب مراجعة الطلب #" + item.order_no + ". يبقى تصنيفه حتى قرار الإدارة.");
+    } catch (e) { setProblem(message(e)); buzz("error"); } finally { setBusy(false); }
+  }
+  return (
+    <Sheet title={"طلب مراجعة #" + item.order_no} onClose={onClose} closeDisabled={busy} testID="incentive-objection-sheet"
+      footer={<PillButton testID="incentive-objection-send" label={busy ? "جارٍ الإرسال…" : "أرسل للمراجعة"} icon="checkc" busy={busy} onPress={() => void send()} grow />}>
+      <View style={{ gap: 8 }}>
+        <Text style={{ fontSize: 14 }}>{classLabel(item.class)}{item.reason ? ": " + item.reason : ""}</Text>
+        <Text style={{ fontSize: 13, color: colors.muted }}>اشرح لماذا لا يُحتسب هذا الطلب عليك. يبقى تصنيفه كما هو حتى تقرر الإدارة.</Text>
+        <TextInput testID="incentive-objection-note" accessibilityLabel="سبب طلب المراجعة" value={note} onChangeText={setNote} multiline maxLength={500}
+          placeholder="مثلاً: ألغى الزبون الطلب بنفسه واتصلت بالإدارة" placeholderTextColor={colors.muted} textAlignVertical="top"
+          style={[{ minHeight: 96, borderRadius: 16, borderWidth: 1, padding: 12, fontSize: 16, color: colors.text, textAlign: "right",
+            borderColor: problem ? colors.red : colors.border, backgroundColor: colors.card }, webPlain]} />
+        <FieldError message={problem} />
+      </View>
+    </Sheet>
+  );
+}
