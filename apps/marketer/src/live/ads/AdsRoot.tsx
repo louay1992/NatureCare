@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View, type ScrollView } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { ChartNoAxesColumn, CircleHelp, FileText, House, Link2, Megaphone, Wallet } from "lucide-react-native";
@@ -95,6 +95,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   const [channel, setChannel] = useState<Channel>("all");
   const [period, setPeriod] = useState<Period>("all");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [now, setNow] = useState(Date.now);
   const guard = useRef(false);
   const life = useRef(true);
@@ -328,11 +329,15 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     return { id: savedId, version: versionIn(sent, savedId), done: true };
   }
   async function deleteDraft(id: string) {
-    if (!await act("cancel", id)) return false;
-    // Closing follows at once, before the workspace without the draft has rendered: closeWizard reads this instead.
-    deleted.current = id;
-    await act("archive", id, {}, "حُذفت المسودة");
-    return true;
+    // A retry after the archive step failed: the draft is already cancelled, so only the archive is asked again.
+    if (deleted.current !== id) {
+      if (!await act("cancel", id)) return false;
+      // Closing follows at once, before the workspace without the draft has rendered: closeWizard reads this instead.
+      deleted.current = id;
+    }
+    // The wizard closes only once the draft has left her list; a failed archive keeps the sheet open with its error
+    // (go() would otherwise clear it on the way out, and she would see neither the toast nor the failure).
+    return !!(await act("archive", id, {}, "حُذفت المسودة"));
   }
 
   function go(next: Tab, movement: AdDirection = "peer") {
@@ -347,6 +352,10 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     setError("");
     move({ id: campaign.id, from: tab ?? "campaigns" }, "forward");
   }
+  // One stable opener for every card, so a memoised card does not render again because its callback changed.
+  const showRef = useRef(show);
+  useLayoutEffect(() => { showRef.current = show; });
+  const openCampaign = useCallback((campaign: AdCampaign) => showRef.current(campaign), []);
   function compose(id: string | null) {
     if (guard.current) return;
     setError("");
@@ -449,7 +458,9 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   const resumable = displayCampaigns.find((campaign) => campaign.status === "draft" && !campaign.archived_at);
   const byChannel = (campaign: AdCampaign) => channel === "all" || pagesById.get(campaign.page_id)?.platform === channel;
   const since = (campaign: AdCampaign) => period === "all" || Date.parse(campaign.updated_at) >= now - (period === "week" ? 7 : 30) * 86_400_000;
-  const needle = search.trim();
+  // The list filters on a deferred copy of the search: each keystroke updates the field at once, and the cards follow
+  // when React has time (the cards themselves are memoised, so only the ones that change render again).
+  const needle = deferredSearch.trim();
   const listing = displayCampaigns.filter((campaign) => byChannel(campaign) && since(campaign)
     && (!needle || campaign.title.includes(needle) || (pagesById.get(campaign.page_id)?.label ?? "").includes(needle))
     && (archived ? !!campaign.archived_at : !campaign.archived_at && (filter === "all"
@@ -497,7 +508,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   </>;
 
   const card = (campaign: AdCampaign) => <Card key={campaign.id} style={styles.toolCard}>
-    <CampaignCard campaign={campaign} pageName={pagesById.get(campaign.page_id)?.label} now={now} onOpen={() => show(campaign)} />
+    <CampaignCard campaign={campaign} pageName={pagesById.get(campaign.page_id)?.label} now={now} onOpen={openCampaign} />
   </Card>;
   return <><AdScroll contentContainerStyle={styles.page} scroll={listScroll}
     onLayout={(e) => { size.current.viewport = e.nativeEvent.layout.height; applyPlace(); }}
@@ -532,7 +543,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
         </Card></View>}
         {featured && <Card style={styles.toolCard}>
           <Txt kind="caption" tone="soft" style={[styles.cardLabel, styles.labelPad]}>{pending.length ? "بحاجة إلى إجراء منكِ" : "آخر حملة مفتوحة"}</Txt>
-          <CampaignCard campaign={featured} pageName={pagesById.get(featured.page_id)?.label} now={now} onOpen={() => show(featured)} />
+          <CampaignCard campaign={featured} pageName={pagesById.get(featured.page_id)?.label} now={now} onOpen={openCampaign} />
         </Card>}
         <Card style={styles.toolCard}>
           <ToolRow title="حملاتي" detail={active.length ? `${active.length} حملة مفتوحة` : "المسودات والطلبات والنتائج"} testID="ads-open-campaigns"
@@ -580,16 +591,16 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
       {tab === "statement" && <>
         <SectionTitle title="كشف التمويل" />
         {workspace.wallet && <Card>
-          <Row label="الرصيد المتاح" value={money(workspace.wallet.available, currency, hidden)} strong tone="brand" />
-          <Row label="المحجوز للإعلانات" value={money(workspace.wallet.reserved, currency, hidden)} />
+          <Row label="الرصيد المتاح" value={money(workspace.wallet.available, currency, hidden)} strong tone="brand" selectable numeric />
+          <Row label="المحجوز للإعلانات" value={money(workspace.wallet.reserved, currency, hidden)} selectable numeric />
         </Card>}
         {!statement.length && <Empty title="لا حركات إعلانية بعد" body="بعد إرسال الطلب والموافقة على الحجز، يظهر الحجز هنا. وتظهر التسوية والإيصال عند الإقفال." />}
         {statement.map((campaign) => <Card key={campaign.id}>
-          <CampaignCard campaign={campaign} pageName={pagesById.get(campaign.page_id)?.label} now={now} onOpen={() => show(campaign)} />
+          <CampaignCard campaign={campaign} pageName={pagesById.get(campaign.page_id)?.label} now={now} onOpen={openCampaign} />
           {campaign.receipt ? <>
-            <Row label="الخصم النهائي" value={money(campaign.receipt.total, campaignCurrency(campaign), hidden)} />
-            <Row label="المبلغ المحرّر" value={money(campaign.receipt.released, campaignCurrency(campaign), hidden)} />
-          </> : campaign.quote && <Row label="الحجز" value={money(campaign.quote.total, campaignCurrency(campaign), hidden)} />}
+            <Row label="الخصم النهائي" value={money(campaign.receipt.total, campaignCurrency(campaign), hidden)} selectable numeric />
+            <Row label="المبلغ المحرّر" value={money(campaign.receipt.released, campaignCurrency(campaign), hidden)} selectable numeric />
+          </> : campaign.quote && <Row label="الحجز" value={money(campaign.quote.total, campaignCurrency(campaign), hidden)} selectable numeric />}
         </Card>)}
       </>}
       {tab === "help" && <>
@@ -659,17 +670,19 @@ function NoticeOffer({ entry, campaign }: { entry: AdsEntry; campaign: AdCampaig
   </View>;
 }
 
-function CampaignCard({ campaign, pageName, now, onOpen }: { campaign: AdCampaign; pageName?: string; now: number; onOpen: () => void }) {
+const CampaignCard = memo(function CampaignCard({ campaign, pageName, now, onOpen }: {
+  campaign: AdCampaign; pageName?: string; now: number; onOpen: (campaign: AdCampaign) => void;
+}) {
   const tracks = campaignTracks(campaign, now);
   return <View>
     <ToolRow title={campaign.title} detail={[pageName, campaign.updated_at && formatDate(campaign.updated_at)].filter(Boolean).join(" · ")}
-      icon={FileText} testID={"ads-campaign-" + campaign.id} onPress={onOpen} />
+      icon={FileText} testID={"ads-campaign-" + campaign.id} onPress={() => onOpen(campaign)} />
     <View style={styles.campaignState}>
       <StatusBadge campaign={campaign} />
       {tracks.next ? <Txt kind="caption" tone="brand">{tracks.next}</Txt> : null}
     </View>
   </View>;
-}
+});
 
 const styles = StyleSheet.create({
   page: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xxl, gap: space.md },
