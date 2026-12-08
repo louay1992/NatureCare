@@ -16,6 +16,7 @@ async function shop(prefix){
  c.saveOffer=(data,key=null)=>c.call('admin','select admin_save_offer($1,$2::jsonb)',[key,JSON.stringify(data)]);
  c.catalog=async()=>c.call('Mira','select commerce_catalog()');
  c.quote=async items=>c.call('Mira','select commerce_quote_order($1,$2,$3::jsonb)',[c.province,c.area,JSON.stringify(items)]);
+ c.lines=o=>c.raw("select product_id,qty,unit_price::float8 unit_price,offer->>'role' role from order_items where order_id=$1 order by unit_price desc,product_id",[o]);
  return c;
 }
 const product=(cat,pid)=>cat.products.find(p=>p.id===pid);
@@ -62,5 +63,74 @@ test('the 24-hour queue runs one offer a day from Damascus midnight, skips a pro
   await c.raw('update stock set qty=60 where product_id=$1',[OIL]);
   const order=(await c.call('admin','select admin_daily_queue($1)',[[b.id,cc.id]])).offers.filter(o=>o.style==='daily'&&o.status!=='ended').map(o=>[o.id,o.status]);
   assert.deepEqual(order,[[cc.id,'active'],[b.id,'scheduled']],'today\'s offer keeps its day; the reordered queue follows');
+ }finally{await c.db.close();}
+});
+
+// «اشترِ ١ او اشتر ٢ وخذ الثالث بنصف السعر» (owner, 8 December 2026): the half-price piece is priced like a discount
+// (owner's choice): the company bears the half, the supervisor's margin and the marketer's profit come from the half price,
+// and it earns no points; the full pieces stay a normal sale. She enters the whole quantity and the system splits it.
+const multibuy=(extra={})=>({title:'اشتري 2 والثالثة بنصف السعر',kind:'multibuy',scope:'products',product_ids:[ROSE],buy_qty:2,get_qty:1,
+ discount_value:50,starts_at:iso(-day),active:true,...extra});
+const brief=q=>q.items.map(i=>[i.product_id,i.qty,Number(i.unit_price),Number(i.profit??0),i.offer?.role??null]);
+
+test('buy two and the third is half price: the whole quantity splits into full pieces and half-price pieces',async()=>{
+ const c=await shop('dlmulti');
+ try{
+  await c.call('admin',"select earnings_save_settings('{\"manager_rate\":2,\"deputy_rate\":1}'::jsonb)");
+  const saved=await c.saveOffer(multibuy());
+  assert.deepEqual([saved.kind,saved.buy_qty,saved.get_qty,Number(saved.discount_value),saved.status],['multibuy',2,1,50,'active']);
+  const rose=product(await c.catalog(),ROSE);
+  assert.deepEqual([rose.deal_offer.kind,rose.deal_offer.buy_qty,rose.deal_offer.get_qty,Number(rose.deal_offer.discount_value)],['multibuy',2,1,50]);
+  assert.deepEqual(brief(await c.quote([{product_id:ROSE,qty:2,profit:5}])),[[ROSE,2,115,5,null]],'below three pieces the line sells normally');
+  const q=await c.quote([{product_id:ROSE,qty:3,profit:5}]);
+  assert.deepEqual(brief(q),[[ROSE,2,115,5,'paid'],[ROSE,1,60,5,'half']],'the third at half the console price, with her profit');
+  assert.deepEqual([q.items[1].offer.for_product,Number(q.items[1].offer.regular_price),Number(q.items[1].offer.regular_unit_price)],[ROSE,110,115]);
+  assert.ok(!('regular_admin_price' in q.items[1].offer),'no administration price reaches the marketer');
+  assert.deepEqual(brief(await c.quote([{product_id:ROSE,qty:7,profit:0}])),[[ROSE,5,110,0,'paid'],[ROSE,2,55,0,'half']],'seven pieces: two groups of three and one more');
+  assert.deepEqual(brief(await c.quote([{product_id:ROSE,qty:3,profit:5,offer:false}])),[[ROSE,3,115,5,null]],'without the offer it sells normally');
+  const o=await c.place('Mira',id(711),[{product_id:ROSE,qty:3,profit:5}]);
+  assert.deepEqual((await c.raw("select qty,unit_price::float8 u,offer->>'role' r from order_items where order_id=$1 order by u desc",[o])).map(l=>[l.qty,l.u,l.r]),[[2,115,'paid'],[1,60,'half']]);
+  await c.deliver(o);
+  const shares=await c.raw("select role,sum(amount)::float8 n from naturecare_private.ledger_entries where order_id=$1 group by role order by role",[o]);
+  assert.deepEqual(shares.map(s=>[s.role,s.n]),[['deputy',2.5],['manager',5],['marketer',15],['supervisor',25]],'the half piece pays its shares from the half price');
+  const points=await c.raw("select i.offer->>'role' r,coalesce(k.marketer_points,0)::float8 n from order_items i left join order_item_capital k on k.item_id=i.id where i.order_id=$1 order by r",[o]);
+  assert.deepEqual(points.map(p=>[p.r,p.n]),[['half',0],['paid',5]],'no points on the half piece');
+ }finally{await c.db.close();}
+});
+
+test('the half-price pieces follow their product: edits shrink them, returns take them together, other offers keep their order',async()=>{
+ const c=await shop('dlmultiedit');
+ try{
+  await assert.rejects(c.saveOffer(multibuy({channels:['personal']})),/طلبات الزبائن فقط/,'a customer-order offer only');
+  await c.saveOffer(multibuy());
+  await c.saveOffer({title:'خصم الورد',kind:'discount',scope:'products',product_ids:[ROSE],discount_type:'percent',discount_value:10,starts_at:iso(-day),active:true});
+  assert.deepEqual(brief(await c.quote([{product_id:ROSE,qty:2,profit:0}])).map(l=>l[4]),['discount'],'below a group the discount still applies');
+  assert.deepEqual(brief(await c.quote([{product_id:ROSE,qty:3,profit:0}])).map(l=>l[4]),['paid','half'],'from a group the half price wins over the discount');
+  const direct=await c.call('admin','select commerce_admin_quote_direct_order($1,$2,$3::jsonb)',[c.province,c.area,JSON.stringify([{product_id:ROSE,qty:3}])]);
+  assert.deepEqual(direct.items.map(i=>[i.qty,Number(i.unit_price),i.offer?.role]),[[2,100,'paid'],[1,50,'half']],'a direct order sells the third at half the console price');
+  const bundle=await c.saveOffer({title:'1+1 الورد',kind:'bundle',scope:'products',product_ids:[ROSE],buy_qty:1,get_qty:1,starts_at:iso(-day),active:true});
+  assert.deepEqual(brief(await c.quote([{product_id:ROSE,qty:3,profit:0}])).map(l=>l[4]),['paid','free'],'a free-piece offer wins over the half price');
+  await c.call('admin','select admin_offer_action($1,$2)',[bundle.id,'pause']);
+
+  const o=await c.place('Mira',id(721),[{product_id:ROSE,qty:7,profit:0}]);
+  const edit=items=>c.call('cap1','select captain_edit_order($1,$2::jsonb,$3)',[o,JSON.stringify(items),null]);
+  const lines=async()=>(await c.lines(o)).map(l=>[l.qty,l.role]).sort((a,b)=>b[0]-a[0]);
+  assert.deepEqual(await lines(),[[5,'paid'],[2,'half']]);
+  await edit([{product_id:ROSE,qty:3}]);
+  assert.deepEqual(await lines(),[[3,'paid'],[1,'half']],'three full-price pieces keep one reduced piece');
+  await edit([{product_id:ROSE,qty:5}]);
+  assert.deepEqual(await lines(),[[5,'paid'],[1,'half']],'an edit never adds reduced pieces');
+  await edit([{product_id:ROSE,qty:1}]);
+  assert.deepEqual(await lines(),[[1,'paid']],'below one group the reduced piece goes and the rest sells at its price');
+
+  const r=await c.place('Mira',id(722),[{product_id:ROSE,qty:3,profit:0}]);
+  await c.deliver(r);
+  const rows=await c.raw("select id,offer->>'role' role from order_items where order_id=$1",[r]);
+  const paid=rows.find(x=>x.role==='paid'),half=rows.find(x=>x.role==='half');
+  const back=async(key,items)=>{const ctx=await c.call('admin','select order_return_context($1)',[r]);
+   return c.call('admin','select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[key,r,ctx.revision,JSON.stringify(items),'مرتجع',true]);};
+  await assert.rejects(back(id(81),[{item_id:half.id,qty:1}]),/تُسترجع معاً/,'the reduced piece never returns alone');
+  await assert.rejects(back(id(82),[{item_id:paid.id,qty:2}]),/تُسترجع معاً/,'nor the full-price pieces without it');
+  await back(id(83),[{item_id:paid.id,qty:2},{item_id:half.id,qty:1}]);
  }finally{await c.db.close();}
 });
