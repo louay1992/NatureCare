@@ -215,9 +215,20 @@ export interface MenuAction {
 
 /** Long press (Motion UI 20): the element dips while held for 400 ms, then lifts to 105% over a dimmed backdrop and
  *  its context menu opens. The same menu opens from the visible «⋯» button and from TalkBack's actions. */
+export type MenuHead = {
+  name: string;
+  number?: string;
+  status?: { label: string; ink: string; fill: string };
+  amount?: string;
+  /** What the amount is, said before it («للتحصيل»). */
+  amountLabel?: string;
+  place?: string;
+};
+
 export function LongPressMenu({
   title,
   subtitle,
+  head,
   actions,
   children,
   testID,
@@ -225,6 +236,9 @@ export function LongPressMenu({
   title: string;
   /** A line under the title that says which order this is (amount · place). */
   subtitle?: string;
+  /** A structured head that says at a glance whose order this is: the name large, then its number and state as
+   *  pills, then the amount and the place. Replaces title and subtitle on screen; the title stays the spoken name. */
+  head?: MenuHead;
   actions: MenuAction[];
   children: (open: () => void) => React.ReactNode;
   testID?: string;
@@ -321,19 +335,61 @@ export function LongPressMenu({
             elevation: 12,
           }}
         >
-          <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 }}>
-            <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 16 }}>
-              {title}
-            </Text>
-            {!!subtitle && <Text numberOfLines={2} style={{ fontSize: 13, color: colors.muted }}>{subtitle}</Text>}
-          </View>
-          <ScrollView style={{ maxHeight: height * 0.62 }} contentContainerStyle={{ gap: 2 }} bounces={false}>
+          {/* A grab bar: the menu reads as a sheet that rose from the card, and the backdrop or «إلغاء» closes it. */}
+          <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border, marginTop: 2, marginBottom: 6 }} />
+          {head ? (
+            // Whose order this is, before what to do with it: the name is the largest thing in the menu, the number and the
+            // state are pills, and the money and the place close the band. The band is tinted so it never reads as an action.
+            <View testID="context-menu-head" accessible accessibilityRole="header" accessibilityLabel={title}
+              style={{ backgroundColor: colors.bg, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, gap: 8, marginBottom: 4 }}>
+              <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 19, lineHeight: 28, color: colors.text }}>{head.name}</Text>
+              <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
+                {!!head.number && (
+                  <View style={{ paddingHorizontal: 10, minHeight: 26, justifyContent: "center", borderRadius: 13, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>طلب #{head.number}</Text>
+                  </View>
+                )}
+                {!!head.status && (
+                  <View style={{ paddingHorizontal: 10, minHeight: 26, justifyContent: "center", borderRadius: 13, backgroundColor: head.status.fill }}>
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: head.status.ink }}>{head.status.label}</Text>
+                  </View>
+                )}
+              </View>
+              {(!!head.amount || !!head.place) && (
+                <View style={{ gap: 4, borderTopWidth: 1, borderColor: colors.border, paddingTop: 8 }}>
+                  {!!head.amount && (
+                    <View style={[s.row, { gap: 6, alignItems: "baseline" }]}>
+                      {!!head.amountLabel && <Text style={{ fontSize: 13, color: colors.muted }}>{head.amountLabel}</Text>}
+                      <Text style={{ fontSize: 17, fontWeight: "700", color: colors.primary }}>{head.amount}</Text>
+                    </View>
+                  )}
+                  {!!head.place && (
+                    <View style={[s.row, { gap: 6 }]}>
+                      <Icon name="pin" size={15} color={colors.muted} />
+                      <Text numberOfLines={2} style={{ flex: 1, fontSize: 14, lineHeight: 21, color: colors.muted }}>{head.place}</Text>
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+          ) : (
+            <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 }}>
+              <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 16 }}>
+                {title}
+              </Text>
+              {!!subtitle && <Text numberOfLines={2} style={{ fontSize: 13, color: colors.muted }}>{subtitle}</Text>}
+            </View>
+          )}
+          <ScrollView style={{ maxHeight: height * (head ? 0.5 : 0.62) }} contentContainerStyle={{ gap: 2 }} bounces={false}>
             {groupActions(actions).map(({ group, items }, gi) => (
               <View key={group || "g" + gi} style={{ gap: 2 }}>
                 {!!group && (
-                  <Text accessibilityRole="header" style={{ fontSize: 12, fontWeight: "700", color: colors.muted, paddingHorizontal: 12, paddingTop: gi ? 8 : 2 }}>
-                    {group}
-                  </Text>
+                  // Sections after the first start under a hairline, so the groups read as groups and not as a long run.
+                  <View style={[s.row, { gap: 8, paddingHorizontal: 12, paddingTop: gi ? 10 : 4, paddingBottom: 2 }, gi > 0 && { borderTopWidth: 1, borderColor: colors.border, marginTop: 6, marginHorizontal: 4 }]}>
+                    <Text accessibilityRole="header" style={{ fontSize: 12, fontWeight: "700", color: colors.primary, letterSpacing: 0.2 }}>
+                      {group}
+                    </Text>
+                  </View>
                 )}
                 {items.map((a) => (
                   <Pressable
@@ -347,13 +403,14 @@ export function LongPressMenu({
                     }}
                     style={({ pressed }) => [
                       s.row,
-                      { minHeight: 48, paddingHorizontal: 12, borderRadius: 14, gap: 12, backgroundColor: pressed ? colors.soft : "transparent" },
+                      { minHeight: 50, paddingHorizontal: 12, borderRadius: 14, gap: 12, backgroundColor: pressed ? colors.soft : "transparent" },
+                      pressed && motion && { transform: [{ scale: 0.985 }] },
                     ]}
                   >
-                    <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: a.danger ? colors.dangerFill : colors.soft, alignItems: "center", justifyContent: "center" }}>
+                    <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: a.danger ? colors.dangerFill : colors.soft, alignItems: "center", justifyContent: "center" }}>
                       <Icon name={a.icon} size={18} color={a.danger ? colors.red : colors.primary} />
                     </View>
-                    <Text style={{ flex: 1, fontSize: 16, color: a.danger ? colors.red : colors.text }}>{a.label}</Text>
+                    <Text style={{ flex: 1, fontSize: 16, fontWeight: "500", color: a.danger ? colors.red : colors.text }}>{a.label}</Text>
                   </Pressable>
                 ))}
               </View>

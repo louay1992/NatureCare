@@ -355,7 +355,15 @@ export function OrderCard({
     </Pressable>
   );
   return (
-    <LongPressMenu title={`الطلب #${o.order_no} · ${o.customer_name}`} subtitle={[money(isShipping(o) ? Number(o.total) : cashDue(o), currency), address].filter(Boolean).join(" · ")} actions={actions}>
+    <LongPressMenu title={`الطلب #${o.order_no} · ${o.customer_name}`} actions={actions}
+      head={{
+        name: o.customer_name,
+        number: String(o.order_no),
+        status: { label: k.label, ink: t.ink, fill: t.fill },
+        amount: money(isShipping(o) ? Number(o.total) : cashDue(o), currency),
+        amountLabel: isShipping(o) ? shippingAmounts(o).headline : collectLabel(o, isOpen),
+        place: address,
+      }}>
       {(openMenu) => (
     // Swipe shortcuts (8 December 2026): left calls the customer, right opens the status sheet. Both stay buttons on the
     // card and rows in its menu; the gesture only saves the reach.
