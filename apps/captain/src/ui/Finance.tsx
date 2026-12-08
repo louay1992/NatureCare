@@ -732,7 +732,7 @@ const feedKinds: [FeedKind, string][] = [["all", "الكل"], ["collection", "ت
 const investFeedKind: [FeedKind, string] = ["invest", "إيداعات"];
 const FEED_LIMIT = 30;
 
-export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits, onShippingAccounts, onPaymentRequest }: {
+export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits, onShippingAccounts, onPaymentRequest, onIncentives }: {
   captain: string; currency: string; hidden: boolean; refresh?: Refresh; pickupsOpen?: number;
   /** «إيداعات المحفظة»: present only when the captain has that task; `investOpen` is how many wait for him. */
   onInvestDeposits?: () => void; investOpen?: number;
@@ -745,6 +745,8 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   onShippingAccounts?: () => void;
   /** «تسجيل دفعة»: a transfer to the company or a work expense, confirmed by the administration. */
   onPaymentRequest?: () => void;
+  /** «حوافز التوصيل»: this month's tier and amount, with the orders that move it. */
+  onIncentives?: () => void;
 }) {
   const { colors, s } = useTheme();
   const [today] = useState(() => damascusDay());
@@ -808,6 +810,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
     ...(onInvestDeposits ? [{ key: "invest", testID: "quick-invest-deposits", label: "الإيداعات", badge: investOpen, icon: (c: string) => <Icon name="walletin" size={22} color={c} />, onPress: onInvestDeposits }] : []),
     // His accounts with the shipping companies: only for a captain with a shipping balance (two balances below).
     ...(onShippingAccounts && split ? [{ key: "shipping", testID: "quick-shipping-accounts", label: "الشحن والتسوية", icon: (c: string) => <Icon name="truck" size={22} color={c} />, onPress: onShippingAccounts }] : []),
+    ...(onIncentives ? [{ key: "incentives", testID: "quick-incentives", label: "حوافز التوصيل", icon: (c: string) => <Icon name="star" size={22} color={c} />, onPress: onIncentives }] : []),
     { key: "statement", testID: "shortcut-كشف حساب", label: "كشف حساب", icon: (c) => <Icon name="receipt" size={22} color={c} />, onPress: () => onStatement("all") },
   ];
   const wages = o ? Number(o.wages.delivery) + Number(o.wages.pickup) : 0;

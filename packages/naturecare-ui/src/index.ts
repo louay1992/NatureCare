@@ -24,6 +24,8 @@ export { offerTagColors } from "./OfferTag";
 export type { OfferTagSize, OfferTagTone } from "./OfferTag";
 export { Arrival, arrivalTiming } from "./Arrival";
 export { Celebration, celebrationTiming } from "./Celebration";
+export { IncentiveMedal, TierLadder, medalColors, medalTiming } from "./IncentiveMedal";
+export type { MedalTier } from "./IncentiveMedal";
 export type { CelebrationProps, CelebrationAction, CelebrationArtState } from "./Celebration";
 export { StatePanel } from "./StatePanel";
 export { PlatformNote } from "./PlatformNote";
