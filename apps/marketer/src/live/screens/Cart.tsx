@@ -17,7 +17,7 @@ import { BagGlyph, bagHints, useIconStyle, type OrderSend } from "../../design/i
 import type { BagShape } from "../../design/icons/bag";
 import { Sheet } from "../storefront/controls";
 import { useKeyboardReveal } from "../storefront/useKeyboardReveal";
-import { checkoutBack, checkoutErrors, checkoutStages, holdNewestBack, stageIndex, type CheckoutStage } from "../storefront/checkoutSteps";
+import { checkoutBack, checkoutErrors, checkoutStages, newestBack, stageIndex, type CheckoutStage } from "../storefront/checkoutSteps";
 import { useWebBack } from "../web/history";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
@@ -339,7 +339,8 @@ function PendingCard({ sales, resume }: { sales: Sales; resume: () => void }) {
  * The system's Back steps through checkout before it leaves it (checkoutSteps.ts), while `active`; `onBack` returning
  * false passes Back on to the shell. The phone: BackHandler calls the newest listener first, and the shell adds its own
  * again whenever its state changes, in an effect that runs after this screen's in the same commit. So this listener is
- * added again after every commit, on a timer that runs once the shell's effect has, and stays the newest. The web: the
+ * added again after every commit, on a timer that runs once the shell's effect has, and stays the newest; the old one is
+ * removed only once the new one is in (newestBack), so Back never finds the shell's on top between the two. The web: the
  * browser's Back, Android's gesture and the iOS edge swipe through useWebBack, registered once when checkout opens, so a
  * sheet or the place picker opened later (newer) still closes before a step goes back.
  */
@@ -347,10 +348,17 @@ function useStepBack(active: boolean, onBack: () => boolean) {
   const handler = useRef(onBack);
   useEffect(() => { handler.current = onBack; });
   useWebBack(Platform.OS === "web" && active, () => handler.current());
+  const held = useRef<ReturnType<typeof newestBack> | null>(null);
+  // Every commit puts the listener back on top (the shell may just have re-added its own); the old one stays until then.
   useEffect(() => {
     if (Platform.OS === "web" || !active) return;
-    return holdNewestBack(BackHandler, () => handler.current());
+    held.current ??= newestBack(BackHandler, () => handler.current());
+    held.current.refresh();
   });
+  useEffect(() => {
+    if (Platform.OS === "web" || !active) return;
+    return () => { held.current?.dispose(); held.current = null; };
+  }, [active]);
 }
 
 type KnownCustomer = { name: string; phone: string; address?: string | null };

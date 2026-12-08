@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { releasePinnedLayer } from "../src/live/storefront/layerPinRule.ts";
-import { checkoutBack, checkoutErrors, checkoutStages, decisionPlacement, holdNewestBack, previousStage, stageIndex } from "../src/live/storefront/checkoutSteps.ts";
+import { checkoutBack, checkoutErrors, checkoutStages, decisionPlacement, holdNewestBack, newestBack, previousStage, stageIndex } from "../src/live/storefront/checkoutSteps.ts";
 
 // The shop's commerce screens after the Apple fluid-design pass (plan P2, December 2026): the product page, the cart and
 // checkout, the personal shop, the pricing sheet, the catalogue and its cards, the home and the products entry.
@@ -140,10 +140,47 @@ test("a checkout listener cleaned up before its timer ran is never added", () =>
   assert.equal(timers.pending, 0);
 });
 
+test("a Back pressed between a checkout commit and its timer still steps the checkout: the listener is added before the old one goes", () => {
+  const back = fakeBackHandler();
+  const timers = fakeTimers();
+  const log: string[] = [];
+  const shellBack = () => { log.push("shell closes the checkout"); return true; };
+  const held = newestBack(back, () => { log.push("checkout steps back"); return true; }, timers.schedule, timers.cancel);
+  let shellCleanup: (() => void) | undefined;
+  const commit = (shellChanged: boolean) => {
+    held.refresh();
+    if (shellChanged) { shellCleanup?.(); const h = back.addEventListener("hardwareBackPress", shellBack); shellCleanup = () => h.remove(); }
+  };
+  commit(true);
+  timers.flush();
+  back.press();
+  assert.deepEqual(log.splice(0), ["checkout steps back"]);
+  // A keystroke, a spinner tick, a price review: the checkout commits, the shell does not. Back lands before the timer.
+  for (let i = 0; i < 5; i++) commit(false);
+  back.press();
+  assert.deepEqual(log.splice(0), ["checkout steps back"], "no gap where the shell is the newest");
+  timers.flush();
+  back.press();
+  assert.deepEqual(log.splice(0), ["checkout steps back"]);
+  assert.equal(back.listeners.length, 2, "one checkout listener after the timer, however many commits came first");
+  // The shell re-adds its own: the checkout's timer puts its listener back on top and takes the old one away.
+  commit(true);
+  timers.flush();
+  back.press();
+  assert.deepEqual(log.splice(0), ["checkout steps back"]);
+  assert.equal(back.listeners.length, 2);
+  held.dispose();
+  timers.flush();
+  back.press();
+  assert.deepEqual(log.splice(0), ["shell closes the checkout"]);
+  assert.equal(back.listeners.length, 1);
+  assert.equal(timers.pending, 0);
+});
+
 test("checkout answers the phone's Back and the browser's Back with the step before, newest of the listeners", () => {
   const cart = source("screens/Cart.tsx");
   assert.match(cart, /checkoutBack\(/, "the pure rule decides");
-  assert.match(cart, /holdNewestBack\(BackHandler, \(\) => handler\.current\(\)\)/, "the phone's Back, kept newest (tested above)");
+  assert.match(cart, /newestBack\(BackHandler, \(\) => handler\.current\(\)\)/, "the phone's Back, kept newest (tested above)");
   assert.match(cart, /useWebBack\(/, "the browser's Back, Android's gesture and the iOS swipe on the web");
   assert.doesNotMatch(cart, /const stepIndex = Math\.max\(0, stages\.indexOf/, "the step index comes from checkoutSteps");
 });

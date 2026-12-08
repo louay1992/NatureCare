@@ -70,6 +70,38 @@ export function holdNewestBack<T = ReturnType<typeof setTimeout>>(source: BackSo
   return () => { cancel(timer); subscription?.remove(); };
 }
 
+/**
+ * holdNewestBack kept across commits: `refresh()` (from an effect that runs after every commit) adds a fresh listener on a
+ * timer, once that commit's effects are done, and only then removes the one before it, so the checkout always has a
+ * listener in place and a Back that lands between a commit and its timer still steps the checkout (QA, 8 December 2026:
+ * taken down and put back on every keystroke, the shell's handler was briefly the newest and Back closed the checkout).
+ * Several commits before the timer runs share one timer. `dispose()` cancels the timer and removes the listener. Each
+ * subscription wraps the listener in its own function, so removing one never removes another.
+ */
+export function newestBack<T = ReturnType<typeof setTimeout>>(source: BackSource, listener: () => boolean,
+  schedule: (run: () => void) => T = (run) => setTimeout(run, 0) as T,
+  cancel: (timer: T) => void = (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>)) {
+  let current: { remove: () => void } | undefined;
+  let timer: { id: T } | undefined;
+  return {
+    refresh() {
+      if (timer) return;
+      timer = { id: schedule(() => {
+        timer = undefined;
+        const previous = current;
+        current = source.addEventListener("hardwareBackPress", () => listener());
+        previous?.remove();
+      }) };
+    },
+    dispose() {
+      if (timer) cancel(timer.id);
+      timer = undefined;
+      current?.remove();
+      current = undefined;
+    },
+  };
+}
+
 export type DecisionPart = "error" | "primary" | "secondary";
 
 /** Below this much room above the keyboard (at the normal text size; it grows with hers), a sheet's title and a fixed
