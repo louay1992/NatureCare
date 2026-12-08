@@ -1,4 +1,4 @@
-# 2026-12-08 · Claude · #261 · تطبيق ترحيلَي تطبيق المسوّقة على الويب على المعاينة والإنتاج
+# 2026-12-08 · Claude · #261 · ترحيلا تطبيق المسوّقة على الويب ودوال الخادم على المعاينة والإنتاج
 
 **ما تغيّر:**
 - **الدمج:** #261 في `main` بالدمج المضغوط `7a0159bbf879cce17dadd4c7a4d71c052c27d512`، بعد نجاح كل الفحوص وبلا تعارض.
@@ -22,16 +22,26 @@
 
 **ما مسّ الإنتاج:**
 - الترحيلان أعلاه على الإنتاج والمعاينة. لم تُنشأ بيانات ولم تُحذف.
+- **دوال الخادم، بموافقة المالك («نعم موافق، انشر الدوال»):** اثنتا عشرة دالة من `main` `7a0159bb` على الإنتاج عبر
+  Supabase CLI (`functions deploy --use-api`):
+  - الإصدارات بعد النشر: `admin-set-password` v13، و`ads-partner-invite` v5، و`app-diagnostics` v7،
+    و`marketer-change-phone` v7، و`marketer-register` v8، و`native-device` v12، و`owner-invite-admin` v14،
+    و`owner-manage-admin` v12، و`send-push` v17، و`staff-create` v8، و`staff-recover-access` v7، و`webpage-text` v11.
+  - `verify_jwt` كما كان: معطّل في الاثنتي عشرة.
+  - أُعيد تنزيل كل دالة بعد النشر: ملفاتها الثمانية والعشرون مطابقة لـ`main` بايتاً ببايت.
+  - `node scripts/verify-production.mjs`: الأربعة ناجحة.
+  - `send-push` بـ`GET` يعيد مفتاح Web Push العام.
+  - `OPTIONS` من `web.nature-care.net`:
+    - يُقبل في دوال المسوّقة: `marketer-register` و`marketer-change-phone` و`app-diagnostics` و`native-device`
+      و`send-push`.
+    - يُرفض (403) في دوال اللوحة: `admin-set-password` و`staff-create` و`staff-recover-access` و`owner-invite-admin`
+      و`owner-manage-admin` و`ads-partner-invite` و`webpage-text`. تطبيق المسوّقة لا يستدعي أياً منها.
+  - `OPTIONS` من `dashboard.nature-care.net` يُقبل في الاثنتي عشرة، ومن `captain.nature-care.net` يُرفض فيها كلها إلا
+    `send-push`، كما كان.
+  - `POST` بلا دخول إلى `marketer-change-phone` يعيد 401.
+- `admin-ai` لم تُنشر ولم تتغير.
 
 **ما بقي:**
-- **نشر دوال الخادم على الإنتاج: ينتظر موافقة المالك.** اثنتا عشرة دالة من `main` `7a0159bb`:
-  - `marketer-register` و`marketer-change-phone` و`ads-partner-invite` و`staff-create` و`staff-recover-access`.
-  - `admin-set-password` و`owner-invite-admin` و`owner-manage-admin` و`webpage-text` و`app-diagnostics` و`native-device`
-    و`send-push`.
-  - حتى تُنشر:
-    - `OPTIONS` من `https://web.nature-care.net` يُرفض بـ403 في `marketer-register`، فالتسجيل وتغيير الرقم وتشخيص التطبيق
-      لا تعمل من الويب.
-    - `send-push` لا يرسل بعد إلى متصفح المسوّقة.
 - `ads-meta-connect` لا تُنشر الآن: نسخة `main` فيها الدخول بتطبيق فيسبوك، المحجوز مع ترحيله حتى موافقة Meta. فربط
   فيسبوك من «إعلاناتي» على الويب يبقى مرفوضاً في CORS حتى ذلك الحين.
 - **على المالك:**
