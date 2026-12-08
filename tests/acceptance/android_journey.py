@@ -211,7 +211,14 @@ def type_into(field_label, value):
     # Showing the keyboard can move the form between the UI dump and the tap.
     # Confirm the intended editor has focus before clearing or typing into it.
     for attempt in range(4):
-        adb("shell", "input tap %d %d" % center(find_input(field_label)))
+        target = find_input(field_label)
+        if under_keyboard(target):
+            # The keyboard opened for the field above covers this one (the sign-up card is taller than the screen left
+            # above the keyboard): a tap would land on the keyboard's suggestion strip and type a word into the other
+            # field. Close the keyboard as she would, then tap the field itself.
+            hide_keyboard()
+            target = find_input(field_label)
+        adb("shell", "input tap %d %d" % center(target))
         time.sleep(0.5)
         focused = next((node for node in nodes(dump())
             if node.get("class") == "android.widget.EditText" and node.get("focused") == "true"), None)
@@ -236,6 +243,17 @@ def keyboard_shown():
         return True
     except ValueError:
         return False
+
+
+def under_keyboard(node):
+    # The node's middle at or below the keyboard's visible top (an edge-to-edge window keeps its height, so the field's
+    # bounds are not clipped by the keyboard and on_screen() still accepts it).
+    from keyboard_geometry import keyboard_content_top
+    try:
+        keyboard_top = keyboard_content_top(sh("dumpsys window windows"))
+    except ValueError:
+        return False
+    return center(node)[1] >= keyboard_top - 8
 
 
 def wait_keyboard_hidden():
