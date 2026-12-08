@@ -4,6 +4,15 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
+// A quick action past the first three folds behind «المزيد» unless it has waiting work (8 December 2026): open the fold
+// when the action is not on screen.
+async function unfoldQuick(page, id) {
+  const el = page.getByTestId(id);
+  const more = page.getByTestId("quick-actions-more");
+  if (!(await el.count()) && (await more.count()) && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
+  return el;
+}
+
 (async () => {
   const dist = path.resolve(__dirname, "../dist/web"),
     out = path.resolve(__dirname, "../test-results");
@@ -847,7 +856,7 @@ const http = require("node:http");
     // 3.3.0: the stock alert tells out of stock from low, shows what is free, and opens the stock tab on it.
     const alert=home.getByTestId("today-stock-alert");
     await alert.getByText("منتجات نفدت من مستودعك",{exact:true}).waitFor();
-    await alert.getByText("1 نفد",{exact:true}).waitFor();
+    await alert.getByText("نفد · منتج واحد",{exact:true}).waitFor();
     await alert.getByText("منتج نفد",{exact:true}).waitFor();
     assert.equal(await home.getByText("شغلك مرتب",{exact:true}).count(),0,"the calm card must not sit above what needs action");
     // The private-sale label is whole, never «بيع خا…».
@@ -1059,7 +1068,7 @@ const http = require("node:http");
     await home.waitFor();
     await page.screenshot({ path: path.join(out, "dashboard-cedar.png") });
     await home
-      .getByRole("button", { name: "جديد، 1 طلب", exact: true })
+      .getByRole("button", { name: "جديد، طلب واحد", exact: true })
       .click();
     await page.getByTestId("order-" + id).waitFor({ timeout: 20000 });
     assert.equal(
@@ -1983,7 +1992,7 @@ const http = require("node:http");
     await menuCard.getByRole("button", { name: /^إجراءات الطلب / }).click();
     const menu = page.getByTestId("context-menu");
     await menu.waitFor();
-    for (const item of ["اتصال", "نسخ الرقم", "تفاصيل الطلب"]) await menu.getByRole("menuitem", { name: item, exact: true }).waitFor();
+    for (const item of ["نسخ رقم الزبون", "تفاصيل الطلب"]) await menu.getByRole("menuitem", { name: item, exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "context-menu.png") });
     await menu.getByRole("menuitem", { name: "تفاصيل الطلب", exact: true }).click();
     await page.getByTestId("order-products").waitFor();
@@ -2760,7 +2769,7 @@ const http = require("node:http");
     // The counter leads to «حسابي»: the deposits are in the period's summary, the waterfall and the ledger.
     await page.getByTestId("custody-fab").click();
     await page.getByTestId("custody-card").getByLabel(/870,000/).first().waitFor();
-    await page.getByTestId("quick-invest-deposits").waitFor();
+    await (await unfoldQuick(page, "quick-invest-deposits")).waitFor();
     assert.equal(inorm(await page.getByTestId("summary-invest").getAttribute("aria-label")), "إيداعات المحفظة المستلمة: 400,000 ل.س. 4 إيداع · صافي ما دخل عهدتك منها");
     await page.getByTestId("how-formed").click();
     assert.match(inorm(await page.getByTestId("how-waterfall").innerText()), /\+ استلام إيداعات المحفظة[\s\S]*400,000 ل\.س/);
@@ -2819,7 +2828,7 @@ const http = require("node:http");
     await invPanel.getByRole("button", { name: "عرض إيداعات المحفظة", exact: true }).click();
     await inv.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     await page.getByTestId("custody-card").waitFor();
-    await page.getByTestId("quick-invest-deposits").click();
+    await (await unfoldQuick(page, "quick-invest-deposits")).click();
     await inv.getByTestId("invest-empty").waitFor();
     await inv.getByTestId("invest-back").click();
     await page.getByTestId("custody-card").waitFor();

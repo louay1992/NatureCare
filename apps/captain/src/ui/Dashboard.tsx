@@ -601,7 +601,7 @@ export function Dashboard({
         <View style={[s.row, { alignItems: "stretch", gap: 8 }]}>
           {counts.map(({ status, label, count, icon }) => (
             <View key={status} style={{ flex: 1, minWidth: 0 }}>
-              <Press accessibilityLabel={label + "، " + count + " طلب"} onPress={() => onOrders(status)} style={[s.card, { padding: 12, gap: 2, flexGrow: 1 }]}>
+              <Press accessibilityLabel={label + "، " + countAr(count, ORDERS)} onPress={() => onOrders(status)} style={[s.card, { padding: 12, gap: 2, flexGrow: 1 }]}>
                 <View style={[s.row, { justifyContent: "space-between" }]}>
                   <View style={{ width: 30, height: 30, borderRadius: 10, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
                     <Icon name={icon} size={16} color={colors.primary} />

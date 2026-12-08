@@ -12,6 +12,7 @@
 // numbers load (keeping its context); day groups fade in one after another; «كيف تكوّن؟» builds its waterfall step by
 // step; the receipt's stamp draws itself. Route transitions own opacity so the financial blocks stay visible.
 // Reduced motion lands everything at once.
+import { countAr, ORDERS } from "../domain/arabic";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Platform, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
 import { AnimatedLogo as KitLogo, DayHeader, FilterChips, FlowBars, QuickActions, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
@@ -1079,7 +1080,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             </View>
             <View style={[s.row, { alignItems: "flex-end", justifyContent: "space-around", height: 84 }]}>
               {o!.days.map((d) => (
-                <View key={d.day} style={{ width: 34, alignItems: "center", gap: 3 }} accessible accessibilityLabel={`${weekday(d.day)} ${dayDate(d.day)}: ${d.delivered} طلب`}>
+                <View key={d.day} style={{ width: 34, alignItems: "center", gap: 3 }} accessible accessibilityLabel={`${weekday(d.day)} ${dayDate(d.day)}: ${countAr(d.delivered, ORDERS)}`}>
                   <Text style={[s.muted, { fontSize: 11, fontVariant: ["tabular-nums"] }]}>{d.delivered}</Text>
                   <View style={{ width: 18, height: 4 + (d.delivered / maxDay) * 46, borderRadius: 6, backgroundColor: d.day === today ? colors.accent : colors.soft }} />
                   <Text style={{ fontSize: 10, fontWeight: d.day === today ? "700" : "400", color: d.day === today ? colors.text : colors.muted }}>

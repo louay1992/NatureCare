@@ -136,8 +136,15 @@ export function QuickActions({ items, max = 4, moreIcon, testID }: {
     else Animated.timing(reveal, { toValue: open ? 1 : 0, duration: open ? duration.enter : duration.exit, easing: open ? ease.out : ease.in, useNativeDriver: native }).start();
   }, [open, reduced, reveal]);
   const folded = items.length > max;
-  const first = folded ? items.slice(0, max - 1) : items;
-  const rest = folded ? items.slice(max - 1) : [];
+  // What is waiting never hides: actions with a badge take the visible places first, then the rest in order; both rows
+  // keep the order they were given.
+  const shown = new Set<string>();
+  if (folded) {
+    for (const i of items) if ((i.badge ?? 0) > 0 && shown.size < max - 1) shown.add(i.key);
+    for (const i of items) if (shown.size < max - 1) shown.add(i.key);
+  }
+  const first = folded ? items.filter((i) => shown.has(i.key)) : items;
+  const rest = folded ? items.filter((i) => !shown.has(i.key)) : [];
   const waiting = rest.reduce((n, i) => n + (i.badge ?? 0), 0);
   const more: QuickActionItem & { expanded?: boolean } = {
     key: "more", testID: (testID ?? "quick") + "-more", label: open ? "أقل" : "المزيد", badge: open ? 0 : waiting,

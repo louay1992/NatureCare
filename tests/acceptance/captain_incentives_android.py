@@ -276,13 +276,18 @@ def no_celebration(seconds=16):
         time.sleep(1.5)
 
 
+def tap_incentives(timeout=12):
+    """«حوافز التوصيل» is a quick action in حسابي; past the first three it folds behind «المزيد» (8 December 2026)."""
+    try:
+        tap('حوافز التوصيل', timeout=4)
+    except AssertionError:
+        tap('quick-actions-more', move='down', timeout=timeout)
+        tap('حوافز التوصيل', move='down', timeout=timeout)
+
+
 def open_incentives():
     tap('حسابي', timeout=60)
-    try:
-        tap('حوافز التوصيل', timeout=12)
-    except AssertionError:
-        tap('متجرك')
-        tap('حوافز التوصيل', move='down')
+    tap_incentives()
     find('incentive-hero', timeout=45)
     time.sleep(1.2)
 
@@ -391,7 +396,7 @@ snapshot('09-statement-approved')
 call('/rest/v1/rpc/admin_incentive_pay', {'p_id': str(uuid4()), 'p_statement': statement['id'], 'p_amount': 20000,
      'p_paid_on': time.strftime('%Y-%m-%d'), 'p_reference': 'HW-2201', 'p_note': None}, admin)
 tap('incentives-back', move='up')
-tap('حوافز التوصيل', move='down', timeout=30)
+tap_incentives(timeout=30)
 tap(f'incentive-month-{previous}', timeout=30)
 find('دُفع جزء من الحافز', exact=False, move='down', timeout=40)
 assert not visible('مدفوع', exact=True)
@@ -402,7 +407,7 @@ final = call('/rest/v1/rpc/admin_incentive_pay', {'p_id': str(uuid4()), 'p_state
              'p_paid_on': time.strftime('%Y-%m-%d'), 'p_reference': 'HW-2202', 'p_note': None}, admin)
 assert final['status'] == 'paid' and final['remaining'] == 0, final
 tap('incentives-back', move='up')
-tap('حوافز التوصيل', move='down', timeout=30)
+tap_incentives(timeout=30)
 tap(f'incentive-month-{previous}', timeout=30)
 find('مدفوع', exact=True, move='down', timeout=40)
 time.sleep(1.5)
