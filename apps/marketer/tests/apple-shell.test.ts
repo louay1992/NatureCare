@@ -5,6 +5,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { exitWait, LEAN_WAIT, layerEntrance, layerExit, moveCommitsFirst, paneEntrance, paneUncovered, type LayerMode, type LayerMove } from "../src/live/layerMotion.ts";
 import { visibleProblems } from "../src/live/authDrafts.ts";
+import { endedInline } from "../src/live/web/enteringCleanup.ts";
 import { registerProblems } from "../src/live/model.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
@@ -154,6 +155,20 @@ test("a tab uncovered by a screen leaving over it waits for that exit, so no fra
     const exit = layerExit(mode, move, "web");
     assert.ok(uncovered && exit && uncovered.delay >= exit.duration * 0.75 && uncovered.delay < exit.duration, `${mode} ${dir}`);
   }
+});
+
+test("a finished inline entrance is taken off its element, so a leaving screen's cards do not fade in again", () => {
+  // Reanimated's named entrance (FadeIn) on the wallet's balance card, ended: taken off.
+  assert.equal(endedInline({ animationName: "FadeIn", target: { style: { animationName: "FadeIn" } } as unknown as EventTarget }), true);
+  // One of several inline animations.
+  assert.equal(endedInline({ animationName: "FadeIn", target: { style: { animationName: "FadeOut, FadeIn" } } as unknown as EventTarget }), true);
+  // A class-based animation (react-native-web's StyleSheet, the kit's ScreenTransition) has no inline name: left alone.
+  assert.equal(endedInline({ animationName: "r-abc", target: { style: { animationName: "" } } as unknown as EventTarget }), false);
+  // Reanimated's exit copy cleans itself up.
+  assert.equal(endedInline({ animationName: "FadeOutLeft", target: { style: { animationName: "FadeOutLeft" }, isDummy: true } as unknown as EventTarget }), false);
+  assert.equal(endedInline({ animationName: "FadeIn", target: null }), false);
+  const app = read("live/App.tsx");
+  assert.match(app, /installEnteringCleanup\(\);/);
 });
 
 // ---- SA-11: a field speaks when she leaves it, not while she types and not before she has been there ----

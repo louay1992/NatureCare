@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useFonts } from "expo-font";
 import { installWebFontFallback } from "../design/webFontFallback";
+import { installEnteringCleanup } from "./web/enteringCleanup";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { Chrome, ChromeTop } from "../design/Chrome";
@@ -549,6 +550,7 @@ function Home() {
   </View>;
 }
 installWebFontFallback();
+installEnteringCleanup();
 export default function App() {
   const [loaded, fontError] = useFonts({
     Arabic: require("../../assets/fonts/Arabic-Regular.ttf"),
