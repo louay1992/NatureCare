@@ -287,6 +287,10 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   /** Her finger's last moves while she drags (for the release velocity), and the velocity of the release that throws. */
   const trail = useRef<PointerSample[]>([]);
   const fling = useRef<TossPoint>({ x: 0, y: 0 });
+  /** Where the flower itself was drawn over the same moves, and its velocity as she let go: past an edge it moves
+   * slower than her finger (the rubber band), and the settling spring carries the flower's speed, not the finger's. */
+  const carry = useRef<PointerSample[]>([]);
+  const carried = useRef<TossPoint>({ x: 0, y: 0 });
   /** The throw playing now (its plan), and whether the overlays it needs (the angry flush, the vein, the stars) are on. */
   const tossPlan = useRef<TossPlan | null>(null);
   const [tossing, setTossing] = React.useState(false);
@@ -846,12 +850,14 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const moved = Math.hypot(target.x - dropped.x, target.y - dropped.y) > 0.5;
     // No throw: the flower stays where she let go (a short move only out of a reserved zone); the word does the settling.
     if (moved) {
-      // Her finger let go: a critically damped spring that carries the hand's speed (px/s from the trail → px/ms), so a
-      // mark pulled past the edge (the rubber band in onMove) settles back from where it is, never from a fresh start.
+      // Her finger let go: a critically damped spring that carries the flower's own speed as it left her hand (px/s from
+      // its drawn places → px/ms; past an edge that is the rubber band's slower speed, not her finger's), so a mark
+      // pulled past the edge keeps going the way it went for a moment and settles back from where it is, never from a
+      // fresh start and never with a jump.
       if (live.current.reduced) { bx.set(target.x); by.set(target.y); }
       else {
-        bx.set(withSpring(target.x, springRelease(fling.current.x / 1000, { duration: 220, flick: false })));
-        by.set(withSpring(target.y, springRelease(fling.current.y / 1000, { duration: 220, flick: false })));
+        bx.set(withSpring(target.x, springRelease(carried.current.x / 1000, { duration: 220, flick: false })));
+        by.set(withSpring(target.y, springRelease(carried.current.y / 1000, { duration: 220, flick: false })));
       }
     }
     putDown(220);
@@ -878,6 +884,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     // (Set before the effects: a catch lifts it at once, and the lift remembers whether it showed the hint.)
     grab.current = { id: String(identifier), x0: pageX, y0: pageY, bx: bx.get(), by: by.get(), ox: 0, oy: 0, t: Date.now(), lx: pageX, ly: pageY, speed: 0, hinted: false, px: NaN, py: NaN };
     trail.current = [];
+    carry.current = [];
+    carried.current = { x: 0, y: 0 };
     const effects = dispatch({ type: "pressIn" });
     apply(effects);
     if (phase.current !== "pressed" && !(caught && phase.current === "caught")) return;
@@ -925,6 +933,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     g.py = next.y + g.oy * outside;
     bx.set(g.px);
     by.set(g.py);
+    carry.current.push({ t: stampOf(e), x: g.px, y: g.py });
+    if (carry.current.length > 16) carry.current.shift();
   };
 
   const onRelease = (e: GestureResponderEvent) => {
@@ -935,9 +945,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     let toss = false;
     if (phase.current === "dragging") {
       fling.current = releaseVelocity(trail.current, stampOf(e));
+      carried.current = releaseVelocity(carry.current, stampOf(e));
       toss = isThrow(fling.current) && canThrow();
     }
     trail.current = [];
+    carry.current = [];
     const effects = dispatch({ type: "release", toss });
     if (!effects.length) { putDown(); return; }
     apply(effects);

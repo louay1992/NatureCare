@@ -18,6 +18,7 @@ import { useCorners, usePalette, useTextScale } from "../../design/Theme";
 import { EASE_IN_OUT, useReducedMotionSetting } from "../../design/motion";
 import { space, touch } from "../../design/tokens";
 import { RtlRail } from "../storefront/RtlRail";
+import { railEnds } from "../storefront/railReveal";
 import { PLUS_MOTION } from "./motion";
 
 const PAD = space.xs;
@@ -100,8 +101,9 @@ export function SectionTabs<K extends string>(props: SectionProps<K>) {
   // Each label's own width in its widest state (bold), measured off screen; until then the face's estimate (an Arabic
   // letter of this face is about 0.55 of the font size wide).
   const [natural, setNatural] = useState<Partial<Record<K, number>>>({});
-  const need = Math.max(...items.map((item) =>
-    (natural[item.key] ?? Math.ceil(0.55 * item.label.length * size * Math.min(fontScale, SECTION_MAX_SCALE))) + (item.dot ? DOT_ROOM : 0) + 2 * SECTION_PAD));
+  const labelWidth = (item: TabItem<K>) =>
+    (natural[item.key] ?? Math.ceil(0.55 * item.label.length * size * Math.min(fontScale, SECTION_MAX_SCALE))) + (item.dot ? DOT_ROOM : 0);
+  const need = Math.max(...items.map((item) => labelWidth(item) + 2 * SECTION_PAD));
   const segment = width > 0 ? width / items.length : 0;
   const rail = segment > 0 && need > segment;
   return (
@@ -115,7 +117,7 @@ export function SectionTabs<K extends string>(props: SectionProps<K>) {
             style={{ fontFamily: "ArabicBold", fontSize: size, lineHeight: Math.round(size * 1.6) }}>{item.label}</Txt>
         ))}
       </View>
-      {width > 0 && (rail ? <RailSections {...props} size={size} /> : <EqualSections {...props} size={size} segment={segment} />)}
+      {width > 0 && (rail ? <RailSections {...props} size={size} widths={items.map((item) => labelWidth(item) + 2 * space.md)} /> : <EqualSections {...props} size={size} segment={segment} />)}
     </View>
   );
 }
@@ -168,36 +170,40 @@ function EqualSections<K extends string>({ items, value, onChange, label, size, 
 }
 
 /** Labels at their own widths in a right-to-left rail (the first section on the right, the far edge fading while more
- * follow), the chosen one kept in view; the bar follows its measured place and width, in the same 180 ms. */
-function RailSections<K extends string>({ items, value, onChange, label, size }: SectionProps<K> & { size: number }) {
+ * follow), the chosen one kept in view; the bar follows its place and width, in the same 180 ms. Every tab reserves
+ * its label's bold width (measured by SectionTabs), so choosing one never shifts its neighbours, and the frames are
+ * counted from the rail's right-hand start (railEnds), which no later content change can make stale. */
+function RailSections<K extends string>({ items, value, onChange, label, size, widths }: SectionProps<K> & { size: number; widths: number[] }) {
   const c = usePalette();
   const tick = useFeedback();
   const reduced = useReducedMotionSetting();
-  const [frames, setFrames] = useState<Partial<Record<K, { x: number; width: number }>>>({});
-  const x = useSharedValue(0), w = useSharedValue(0), shown = useSharedValue(0);
+  const x = useSharedValue(0), w = useSharedValue(0);
   const placed = useRef(false);
-  const target = frames[value];
+  const index = Math.max(0, items.findIndex((item) => item.key === value));
+  const frames = railEnds(widths);
+  const target = frames[index];
+  const end = target?.end ?? 0, width = target?.width ?? 0;
   useEffect(() => {
-    if (!target) return;
-    const bar = Math.max(24, target.width - 2 * space.sm), to = target.x + (target.width - bar) / 2;
-    if (!placed.current || reduced) { placed.current = true; x.set(to); w.set(bar); shown.set(1); return; }
+    if (!width) return;
+    // The bar hangs from the content's right edge: translateX runs leftwards from the first section.
+    const bar = Math.max(24, width - 2 * space.sm), to = -(end + (width - bar) / 2);
+    if (!placed.current || reduced) { placed.current = true; x.set(to); w.set(bar); return; }
     const timing = { duration: PLUS_MOTION.section, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System };
     x.set(withTiming(to, timing));
     w.set(withTiming(bar, timing));
-  }, [target, reduced, x, w, shown]);
-  const underline = useAnimatedStyle(() => ({ opacity: shown.get(), width: w.get(), transform: [{ translateX: x.get() }] }));
+  }, [end, width, reduced, x, w]);
+  const underline = useAnimatedStyle(() => ({ width: w.get(), transform: [{ translateX: x.get() }] }));
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} style={{ borderBottomWidth: 1, borderBottomColor: c.line }}>
       <RtlRail fade={c.ivory} reveal={target} contentContainerStyle={{ position: "relative" }}>
-        <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, bottom: 0, height: 3, borderRadius: 2, backgroundColor: c.brand }, underline]} />
-        {items.map((item) => {
+        <Animated.View pointerEvents="none" style={[{ position: "absolute", right: 0, bottom: 0, height: 3, borderRadius: 2, backgroundColor: c.brand }, underline]} />
+        {items.map((item, i) => {
           const active = item.key === value;
           return (
             <Pressable key={item.key} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityHint={item.hint}
               accessibilityState={{ selected: active }} aria-selected={active}
-              onLayout={(e) => { const { x: lx, width } = e.nativeEvent.layout; setFrames((prev) => (prev[item.key]?.x === lx && prev[item.key]?.width === width ? prev : { ...prev, [item.key]: { x: lx, width } })); }}
               onPress={() => { if (!active) { tick(); onChange(item.key); } }}
-              style={({ pressed }) => ({ minHeight: touch, justifyContent: "center", alignItems: "center", paddingHorizontal: space.md,
+              style={({ pressed }) => ({ width: widths[i], minHeight: touch, justifyContent: "center", alignItems: "center", paddingHorizontal: space.md,
                 opacity: pressed && !active ? 0.65 : 1 })}>
               <SectionLabel item={item} active={active} size={size} />
             </Pressable>

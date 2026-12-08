@@ -11,10 +11,12 @@
 //   LATENCY=1500 (Plus and goals answers that many ms late once Plus opens: the skeleton), PORT (default: any free port). PLAYWRIGHT_PATH: a Playwright install whose browsers are present.
 //
 // Checks, in one visit:
-// - The floating Plus flower dragged past the left edge follows the finger with growing resistance (never a dead stop),
-//   and settles back inside once let go.
+// - The floating Plus flower dragged slowly towards the screen edge with the most room (the finger never leaves the
+//   screen) follows with growing resistance past its bound (never a dead stop, never as far as the finger), and settles
+//   back inside once let go.
 // - «مكافآتي»'s five sections show every label whole (no ellipsis) at every width and text size; on a narrow window the
-//   row becomes a rail at the labels' own widths.
+//   row becomes a rail at the labels' own widths. A section tapped where it shows (a touch, so the browser scrolls
+//   nothing) is scrolled into view, clear of the edge fades, and the underline sits under it.
 // - A reward request's recipient line can be selected (phone and address she may need to copy).
 // - A heart that fails to save says so in a toast where she is (not only in the page banner far above).
 // - Choosing «هذه مكافأتي القادمة» spins only that button; «تأكيد الاستبدال» waits, disabled, without a spinner.
@@ -22,6 +24,8 @@
 // - A reached goal's story: a failed share tells her to copy the text, and the text really can be selected.
 // - A new goal whose «make it the first» step is lost: an attention toast says what is left (never a plain «done»); «التالي» on
 //   the name field moves to the reason.
+// - With the flower set «ثابتة» (no throw), a drag let go while still moving fast past the edge: the first frame after
+//   the release is where it was held (no jump), it keeps going the way it went for a moment, then settles inside.
 /* global Buffer */
 const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const http = require("http");
@@ -172,49 +176,65 @@ const server = http.createServer((q, r) => {
       await heading("أهلاً ليلى").waitFor();
     }
 
-    // 1. The floating flower: a long press lifts it, a slow drag past the left edge meets more and more resistance, and
-    //    letting go brings it back inside (a drag that ends still is a drop, never a throw).
+    // 1. The floating flower: a long press lifts it, a slow drag towards the screen edge with the most room (the finger
+    //    stays on the screen, as a real one does) meets more and more resistance past the flower's bound, and letting go
+    //    brings it back inside (a drag that ends still is a drop, never a throw).
     const logo = page.getByTestId("portal-logo");
-    if (await logo.count()) {
-      const centre = async () => { const b = await logo.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
-      const settled = async () => {
-        let last = null, still = 0;
-        for (let i = 0; i < 120 && still < 4; i++) {
-          const now = await centre();
-          still = last && Math.abs(now.x - last.x) < 0.5 && Math.abs(now.y - last.y) < 0.5 ? still + 1 : 0;
-          last = now;
-          await page.waitForTimeout(100);
-        }
-        return last;
-      };
-      const intro = page.getByTestId("portal-intro");
-      if (await intro.count()) { await heading("أهلاً ليلى").click(); await intro.waitFor({ state: "detached" }).catch(() => {}); }
-      const start = await settled();
+    const centre = async () => { const b = await logo.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+    const settled = async () => {
+      let last = null, still = 0;
+      for (let i = 0; i < 120 && still < 4; i++) {
+        const now = await centre();
+        still = last && Math.abs(now.x - last.x) < 0.5 && Math.abs(now.y - last.y) < 0.5 ? still + 1 : 0;
+        last = now;
+        await page.waitForTimeout(100);
+      }
+      return last;
+    };
+    const view = size.viewport;
+    /** The way from the flower to the screen edge with the most room; the finger stops 2 px short of that edge. */
+    const edgeWay = (p) => [
+      { dx: -1, dy: 0, room: p.x - 2 }, { dx: 1, dy: 0, room: view.width - 2 - p.x },
+      { dx: 0, dy: -1, room: p.y - 2 }, { dx: 0, dy: 1, room: view.height - 2 - p.y },
+    ].sort((a, b) => b.room - a.room)[0];
+    const along = (way, from, to) => (to.x - from.x) * way.dx + (to.y - from.y) * way.dy;
+    const onScreen = (p) => p.x >= 0 && p.x <= view.width && p.y >= 0 && p.y <= view.height;
+    /** Lifts the flower with a long press: no jump on grab. */
+    const grabFlower = async (start) => {
       await page.mouse.move(start.x, start.y);
       await page.mouse.down();
       await page.waitForTimeout(560);
-      // Grab without a jump: the lift keeps it under the finger.
       const lifted = await centre();
       assert.ok(Math.hypot(lifted.x - start.x, lifted.y - start.y) < 6, `no jump on grab (${Math.round(lifted.x - start.x)},${Math.round(lifted.y - start.y)})`);
+    };
+    if (await logo.count()) {
+      const intro = page.getByTestId("portal-intro");
+      if (await intro.count()) { await heading("أهلاً ليلى").click(); await intro.waitFor({ state: "detached" }).catch(() => {}); }
+      const start = await settled();
+      await grabFlower(start);
+      const way = edgeWay(start);
+      const count = Math.floor(way.room / 8);
       const trail = [];
-      for (let i = 1; i <= 24; i++) {
-        await page.mouse.move(start.x - i * 8, start.y);
+      for (let i = 1; i <= count; i++) {
+        await page.mouse.move(start.x + way.dx * i * 8, start.y + way.dy * i * 8);
         await page.waitForTimeout(24);
-        if (i % 6 === 0) trail.push({ finger: i * 8, moved: Math.round((start.x - (await centre()).x) * 10) / 10 });
+        if (i % Math.max(1, Math.floor(count / 4)) === 0 || i === count) trail.push({ finger: i * 8, moved: Math.round(along(way, start, await centre()) * 10) / 10 });
       }
       await page.waitForTimeout(260);
       const held = await centre();
-      report.portalDrag = { start: Math.round(start.x), held: Math.round(held.x), trail };
-      // Past the bound it lags the finger more and more (each 48 px of finger moves it less than the last).
-      const steps = trail.map((t, i) => t.moved - (i ? trail[i - 1].moved : 0));
-      assert.ok(trail.at(-1).moved < trail.at(-1).finger - 30, `it resists past the edge (${JSON.stringify(trail)})`);
+      const finger = count * 8, moved = along(way, start, held);
+      report.portalDrag = { start: { x: Math.round(start.x), y: Math.round(start.y) }, way, held: { x: Math.round(held.x), y: Math.round(held.y) }, trail };
+      // Past the bound it lags the finger more and more, never stops dead, and stays on the screen.
+      const steps = trail.map((t, i) => (t.moved - (i ? trail[i - 1].moved : 0)) / (t.finger - (i ? trail[i - 1].finger : 0)));
+      assert.ok(moved < finger - 10, `it resists past the edge: the flower goes less far than the finger (${JSON.stringify(trail)})`);
       assert.ok(steps.at(-1) > 0, `it never stops dead while the finger moves (${JSON.stringify(trail)})`);
-      assert.ok(steps.at(-1) < steps[0] || steps[0] < 48, `the resistance grows (${JSON.stringify(steps)})`);
+      assert.ok(steps.at(-1) < steps[0], `the resistance grows (${JSON.stringify(steps)})`);
+      assert.ok(onScreen(held), `the flower stays on the screen (${Math.round(held.x)},${Math.round(held.y)})`);
       await shot("01-portal-rubber-band", 0);
       await page.mouse.up();
       const back = await settled();
-      report.portalDrag.after = Math.round(back.x);
-      assert.ok(back.x > held.x + 4, `let go, it settles back inside (${Math.round(held.x)} → ${Math.round(back.x)})`);
+      report.portalDrag.after = { x: Math.round(back.x), y: Math.round(back.y) };
+      assert.ok(along(way, held, back) < -4, `let go, it settles back inside (${JSON.stringify(report.portalDrag)})`);
       pass("portal drag rubber-bands past the edge and settles back inside");
     } else report.portalDrag = "no floating flower on this layout";
 
@@ -245,6 +265,39 @@ const server = http.createServer((q, r) => {
     await sections.scrollIntoViewIfNeeded();
     await shot("02-rewards-sections");
     pass(`sections whole (${rail ? "rail" : "equal fifths"})`);
+
+    // 2b. A section tapped where it shows (a touch at its visible part, so the browser scrolls nothing for it) is chosen,
+    //     kept fully in view and clear of the 32 px fade on any side that still scrolls, with the underline under it.
+    const sectionGeometry = (name) => sections.evaluate((list, wanted) => {
+      const scroller = [...list.querySelectorAll("div")].find((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowX)) || list;
+      const box = scroller.getBoundingClientRect();
+      const t = list.querySelector(`[role="tab"][aria-label="${wanted}"]`).getBoundingClientRect();
+      const bar = [...list.querySelectorAll("div")].find((e) => getComputedStyle(e).position === "absolute" && Math.round(e.getBoundingClientRect().height) === 3);
+      const b = bar && bar.getBoundingClientRect();
+      return { list: { left: box.left, right: box.right }, tab: { left: t.left, right: t.right, top: t.top, bottom: t.bottom },
+        selected: list.querySelector(`[role="tab"][aria-label="${wanted}"]`).getAttribute("aria-selected") === "true",
+        scrollLeft: scroller.scrollLeft, maxScroll: scroller.scrollWidth - scroller.clientWidth, bar: b ? (b.left + b.right) / 2 : null };
+    }, name);
+    const tapSection = async (name) => {
+      const g = await sectionGeometry(name);
+      const left = Math.max(g.tab.left, g.list.left + 2), right = Math.min(g.tab.right, g.list.right - 2);
+      assert.ok(right > left, `«${name}» shows at least partly before the tap (${JSON.stringify(g)})`);
+      const at = { x: (left + right) / 2, y: (g.tab.top + g.tab.bottom) / 2 };
+      if (desktop) await page.mouse.click(at.x, at.y); else await page.touchscreen.tap(at.x, at.y);
+      await page.waitForTimeout(reducedAtStart ? 250 : 650);
+      const after = await sectionGeometry(name);
+      assert.ok(after.selected, `«${name}» is chosen`);
+      const fadeLeft = after.scrollLeft > 2 ? 32 : 0, fadeRight = after.scrollLeft < after.maxScroll - 2 ? 32 : 0;
+      assert.ok(after.tab.left >= after.list.left + fadeLeft - 1 && after.tab.right <= after.list.right - fadeRight + 1,
+        `«${name}» is kept in view, clear of the fades (${JSON.stringify(after)})`);
+      assert.ok(after.bar !== null && Math.abs(after.bar - (after.tab.left + after.tab.right) / 2) < 2,
+        `the underline sits under «${name}» (${JSON.stringify(after)})`);
+      return after;
+    };
+    report.sectionReveal = [];
+    for (const name of ["استبدالاتي", "السجل", "مستواي", "المتجر"]) report.sectionReveal.push({ name, ...(await tapSection(name)) });
+    await shot("02b-sections-chosen-in-view", 0);
+    pass(`a tapped section is kept in view with its underline (${rail ? "rail" : "equal fifths"})`);
 
     // 3. A reward request's recipient line is selectable.
     await tap(tab("استبدالاتي"));
@@ -359,6 +412,83 @@ const server = http.createServer((q, r) => {
     await shot("07-renew-partial-attention", 150);
     extra.actionFails = false;
     pass("a lost follow-up step is said, never shown as done");
+
+    // 9. «ثابتة» (no throw): a drag let go while still moving fast past the edge. The first frame after the release is
+    //    where she held it, it keeps going the way it went for a moment (the flower's own speed handed to the spring),
+    //    and it settles back inside without a jump.
+    if (report.portalDrag !== "no floating flower on this layout") {
+      await tap(tab("مكافآتي"));
+      await tap(tab("مستواي"));
+      await tap(button("تفضيلات NatureCare Plus"));
+      await tap(page.getByRole("radio", { name: "ثابتة", exact: true }));
+      await tap(button("مراجعة التغييرات").last());
+      await tap(button("اعتماد التفضيلات").last());
+      await heading("تفضيلات NatureCare Plus").waitFor({ state: "hidden" });
+      await tap(button("رجوع"));
+      await tap(tab("الرئيسية"));
+      await heading("أهلاً ليلى").waitFor();
+      await logo.waitFor();
+      const start = await settled();
+      await grabFlower(start);
+      const way = edgeWay(start);
+      // Every animation frame from now on: where the flower is drawn, and when the finger lifted.
+      const frames = page.evaluate(() => new Promise((done) => {
+        const el = document.querySelector('[data-testid="portal-logo"]');
+        const seen = [];
+        let released = null, held = null;
+        // Where it is drawn as the finger lifts, read before the app hears the release (capture phase).
+        const lifted = () => {
+          if (released !== null) return;
+          released = performance.now();
+          const b = el.getBoundingClientRect();
+          held = { t: released, x: b.left + b.width / 2, y: b.top + b.height / 2 };
+        };
+        window.addEventListener("pointerup", lifted, { capture: true, once: true });
+        window.addEventListener("mouseup", lifted, { capture: true, once: true });
+        const look = (t) => {
+          const b = el.getBoundingClientRect();
+          seen.push({ t, x: b.left + b.width / 2, y: b.top + b.height / 2 });
+          if (released === null || t - released < 900) requestAnimationFrame(look); else done({ seen, released, held });
+        };
+        requestAnimationFrame(look);
+      }));
+      const count = Math.floor(way.room / 12);
+      for (let i = 1; i <= count; i++) {
+        await page.mouse.move(start.x + way.dx * i * 12, start.y + way.dy * i * 12);
+        await page.waitForTimeout(16);
+      }
+      await page.mouse.up();
+      const { seen, released, held } = await frames;
+      const after = seen.filter((f) => f.t >= released), first = after[0];
+      const moves = after.map((f, i) => along(way, i ? after[i - 1] : held, f));
+      const gaps = after.map((f, i) => f.t - (i ? after[i - 1].t : held.t));
+      const last = after.at(-1);
+      // The way it travels back: from the farthest it went (the release carries it on a little) to where it rests.
+      const distance = Math.max(...[held, ...after].map((f) => Math.abs(along(way, f, last))));
+      // Speed per ms, not per frame: a frame the browser did not draw (headless WebKit often waits 60 to 150 ms) is not a
+      // jump in the motion. A critically damped 220 ms spring never moves faster than about distance × ω / e (ω is near
+      // 48/s here); six times distance / 220 ms bounds it, and a jump (the whole distance in one 16 ms frame, about 14
+      // times distance / 220 ms) still breaks it.
+      const speeds = moves.map((m, i) => Math.abs(m) / Math.max(1, gaps[i]));
+      const cap = Math.max(0.6, (6 * distance) / 220);
+      report.fastRelease = { way, held: { x: Math.round(held.x), y: Math.round(held.y) }, first: Math.round(along(way, held, first) * 10) / 10,
+        moves: moves.slice(0, 10).map((m) => Math.round(m * 10) / 10), gaps: gaps.slice(0, 10).map(Math.round),
+        fastest: Math.round(Math.max(...speeds) * 100) / 100, cap: Math.round(cap * 100) / 100, settled: Math.round(along(way, held, last)), reduced: reducedAtStart };
+      if (reducedAtStart) {
+        // Reduced motion: no spring at all; it is put back inside at once.
+        assert.ok(moves.filter((m) => Math.abs(m) > 0.5).length <= 1, `with reduced motion it goes back at once (${JSON.stringify(report.fastRelease)})`);
+      } else {
+        // On a browser that draws every frame, the first one is where she held it and moving on the way it went.
+        if (gaps[0] <= 34) {
+          assert.ok(Math.hypot(first.x - held.x, first.y - held.y) < 6, `no jump at the release (${JSON.stringify(report.fastRelease)})`);
+          assert.ok(moves[0] > -0.5, `it keeps going the way it went for a moment (${JSON.stringify(report.fastRelease)})`);
+        }
+        assert.ok(Math.max(...speeds) <= cap, `no frame jumps while it settles (${JSON.stringify(report.fastRelease)})`);
+      }
+      assert.ok(along(way, held, last) < -4 && onScreen(last), `it settles back inside (${JSON.stringify(report.fastRelease)})`);
+      await shot("08-portal-fast-release-settled", 100);
+      pass("a fast release past the edge hands its speed over without a jump");
+    } else report.fastRelease = "no floating flower on this layout";
 
     assert.deepEqual(errors, [], "no page errors");
     report.ok = true;

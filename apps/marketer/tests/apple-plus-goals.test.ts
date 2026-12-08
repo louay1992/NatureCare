@@ -6,6 +6,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import type { Programme } from "../src/live/programme.ts";
 import { historyClockKey } from "../src/live/plus/historyClock.ts";
+import { railEnds, revealScroll } from "../src/live/storefront/railReveal.ts";
 
 const read = (path: string) => readFileSync(new URL(`../src/live/${path}`, import.meta.url), "utf8");
 
@@ -67,6 +68,32 @@ test("PRC-02: the sections of «مكافآتي» never clip a label: a rail at i
   assert.doesNotMatch(section, /letterSpacing/, "never letter-spacing to fit Arabic");
 });
 
+test("PRC-02 review: rail frames come from the labels' reserved widths, measured from the start edge", () => {
+  // Five sections laid right to left: each frame is its distance from the rail's right-hand start and its width. A
+  // label turning bold, or the content growing, never moves the frames, because every label reserves its bold width.
+  assert.deepEqual(railEnds([62, 69, 79, 89, 66]), [
+    { end: 0, width: 62 }, { end: 62, width: 69 }, { end: 131, width: 79 }, { end: 210, width: 89 }, { end: 299, width: 66 },
+  ]);
+  assert.deepEqual(railEnds([]), []);
+});
+
+test("PRC-02 review: the chosen section is scrolled clear of the 32 px fades, and only when it is not", () => {
+  // The reviewer's 320 px rail with larger text: content 365, viewport 299 (scrollLeft 0..66), at its right-hand start.
+  const view = { offset: 66, viewport: 299, content: 365 };
+  // «المتجر» at the start is already in view: no scroll.
+  assert.equal(revealScroll({ end: 0, width: 62 }, view, 40), null);
+  // «استبدالاتي» (x = 365 - 210 - 89 = 66) touches the left edge under the fade: scroll to bring it 40 px clear, bounded.
+  assert.equal(revealScroll({ end: 210, width: 89 }, view, 40), 26);
+  // «السجل» starts off screen (x = 0): the rail goes to its far end.
+  assert.equal(revealScroll({ end: 299, width: 66 }, view, 40), 0);
+  // Back to «المتجر» from the far end: the rail returns to its start.
+  assert.equal(revealScroll({ end: 0, width: 62 }, { ...view, offset: 0 }, 40), 66);
+  // An x frame (FilterRail's onLayout) is honoured too; no scroll when nothing overflows or nothing is measured yet.
+  assert.equal(revealScroll({ x: 0, width: 66 }, view, 40), 0);
+  assert.equal(revealScroll({ end: 0, width: 62 }, { offset: 0, viewport: 400, content: 365 }, 40), null);
+  assert.equal(revealScroll({ end: 0, width: 62 }, { offset: 0, viewport: 0, content: 365 }, 40), null);
+});
+
 test("PRC-04/PRC-05: a failed choice says so where she is, and only the acting button spins", () => {
   const src = read("screens/Programme.tsx");
   const preference = src.slice(src.indexOf("async function preference"), src.indexOf("async function redeem"));
@@ -100,7 +127,8 @@ test("PRC-07/PRC-09: the portal drag rubber-bands at its edges and settles with 
   assert.match(onMove, /rubberClamp\(rawY, b\.minY, b\.maxY/);
   assert.doesNotMatch(onMove, /const next = clampPoint/, "no dead stop at the edge");
   const commit = portal.slice(portal.indexOf("function commitDrop"), portal.indexOf("function finishSettle"));
-  assert.match(commit, /withSpring\(target\.x, springRelease\(fling\.current\.x \/ 1000/, "the hand's px/s handed to the spring as px/ms");
+  assert.match(commit, /withSpring\(target\.x, springRelease\(carried\.current\.x \/ 1000/, "the flower's own px/s handed to the spring as px/ms");
+  assert.match(portal, /carried\.current = releaseVelocity\(carry\.current, stampOf\(e\)\)/, "measured from where the flower was drawn, not the finger");
   assert.match(portal, /capsule: \{[^}]*boxShadow: "0 3px 8px rgba\(11,26,16,0\.12\)"/);
   assert.doesNotMatch(portal.slice(portal.indexOf("capsule: {")), /elevation: 4/);
   assert.match(read("storefront/GoalVouchers.tsx"), /retired && \{ backgroundColor: c\.surfaceAlt, \.\.\.shadow\.none \}/);
@@ -170,4 +198,16 @@ test("PRC-13/PRC-14/goals-12: continuous corners on the listed rectangles, press
   const level = read("plus/LevelSection.tsx");
   assert.match(level, /\[s\.iconButton, pressTint\(pressed, c\.surfaceAlt\), pressFeedback\(pressed, \{ reduced, opacity: 1 \}\)\]/);
   assert.match(level, /<Settings2 color=\{c\.brand\} size=\{22\} aria-hidden \/>/);
+});
+
+test("PRC-02 review: the rail shows a choice after aligning to its start, and a later content change cannot undo it", () => {
+  const rail = read("storefront/RtlRail.tsx");
+  const align = rail.slice(rail.indexOf("const alignStart = "), rail.indexOf("useEffect(() => () =>"));
+  assert.match(align, /if \(pending\.current\) \{ showReveal\(/, "a choice asked for while aligning is shown after it");
+  const show = rail.slice(rail.indexOf("const showReveal = "), rail.indexOf("const alignStart = "));
+  assert.match(show, /atStart\.current = false;[\s\S]*scrollTo\(\{ x: next, animated \}\)/, "the rail leaves its start before scrolling to the choice");
+  const tabs = read("plus/PlusTabs.tsx");
+  const sections = tabs.slice(tabs.indexOf("function RailSections"));
+  assert.match(sections, /railEnds\(widths\)/, "frames from the reserved widths, never from a stale onLayout x");
+  assert.doesNotMatch(sections.slice(0, sections.indexOf("</RtlRail>")), /onLayout=/, "no cached onLayout frames in the rail");
 });
