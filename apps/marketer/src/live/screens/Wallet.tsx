@@ -2,14 +2,15 @@ import { damascusDay, recentDays } from "../storefront/calendar";
 import { fold } from "../storefront/catalogue";
 import { RtlRail } from "../storefront/RtlRail";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Platform, Pressable, StyleSheet, View } from "react-native";
+import { AppState, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { EASE_OUT } from "../../design/motion";
 import { restingOffset } from "../storefront/viewMemory";
 import { forgetWallet, readWallet, walletReturn, writeWallet } from "./wallet/memory";
 import { shareText, textShareNotice } from "../share/shareText";
-import { BalanceCard, BalanceFace, CardPin } from "./wallet/BalanceCard";
-import { RefreshControl, useToast } from "@naturecare/ui";
+import { BalanceCard, BalanceFace, CardPin, WEIGHT_BELOW_CARD } from "./wallet/BalanceCard";
+import { RefreshControl, toastTop, useToast } from "@naturecare/ui";
 import type { Rect } from "./wallet/ComposerFrame";
 import { randomUUID } from "expo-crypto";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
@@ -149,12 +150,22 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const hintToast = useRef(0);
   const canPull = pickups && !!statement && !withdraw && (!!pending || !disabledReason);
   const dismissHint = useCallback(() => { if (hintToast.current) toasts.dismiss(hintToast.current); hintToast.current = 0; }, [toasts]);
+  const { top: safeTop } = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const hint = useCallback(() => {
     if (!canPull || selected || pullHints.shown >= 3) return;
     pullHints.shown += 1;
-    // The web: under the screen's header (64 px), so Back and «طلبات القبض» stay in reach while it shows.
-    hintToast.current = toasts.show({ title: pending ? "اسحبي الزر الذهبي للتحقق من طلبك" : "اسحبي لطلب قبض جديد", meaning: "info", durationMs: 3800, below: walletHintBelow(Platform.OS) });
-  }, [canPull, selected, pending, toasts]);
+    const title = pending ? "اسحبي الزر الذهبي للتحقق من طلبك" : "اسحبي لطلب قبض جديد";
+    const show = (below: number | undefined) => { hintToast.current = toasts.show({ title, meaning: "info", durationMs: 3800, below }); };
+    // The web: measured, under the gold weight it describes (or under the header's real bottom edge when there is no
+    // room), so the balance, the title and Back stay clear while it shows (webLayout.ts). The phones keep it at the top.
+    const root = rootRef.current, card = pickupCard.current;
+    if (Platform.OS !== "web" || !root || !card) { show(walletHintBelow(Platform.OS)); return; }
+    root.measureInWindow((_, headerBottom) => card.measureInWindow((__, y, ___, h) => {
+      show(h > 0 ? walletHintBelow(Platform.OS, { stackTop: toastTop(safeTop), headerBottom, weightBottom: y + h + WEIGHT_BELOW_CARD,
+        windowHeight, toastHeight: 72, bottomRoom: 88 }) : walletHintBelow(Platform.OS));
+    }));
+  }, [canPull, selected, pending, toasts, safeTop, windowHeight]);
   useEffect(() => { if (!canPull || selected) dismissHint(); }, [canPull, selected, dismissHint]);
   useEffect(() => dismissHint, [dismissHint]);
   const money = (amount: number) => hidden ? "••••" : formatMoney(amount);
@@ -231,12 +242,13 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         <BalanceCard ref={forPickups ? pickupCard : statementCard} statement={statement} loading={loading} hidden={hidden} pickups={forPickups} active={forPickups && pickups} away={withdraw}
           pending={!!pending} disabledReason={disabledReason} open={openComposer} grab={dismissHint} settled={hint} />
         {failed && forPickups === pickups && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} animate={false} />}
-        {!statement && loading && <View accessibilityLabel="جارٍ تحميل كشف الحركات" accessibilityState={{ busy: true }} style={styles.header}>
-          <Skeleton height={48} /><Skeleton height={76} /><Skeleton height={76} />
-        </View>}
         {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." animate={false} />}
         {!!notice && forPickups === pickups && <Banner tone="success" message={notice} animate={false} />}
         <WalletTabs progress={progress} pickups={pickups} openStatement={openStatement} openPickups={openPickups} />
+        {/* Under the tabs, so the card (loaded height while it waits) and the tabs stay where they land. */}
+        {!statement && loading && <View accessibilityLabel="جارٍ تحميل كشف الحركات" accessibilityState={{ busy: true }} style={styles.header}>
+          <Skeleton height={48} /><Skeleton height={76} /><Skeleton height={76} />
+        </View>}
         {forPickups && statement && !pending && !!disabledReason && <Txt kind="small" tone="soft">{disabledReason}</Txt>}
         {statement && <>
           <Field label="بحث في السجل" value={query} onChangeText={setQuery} placeholder="رقم العملية أو نوع الحركة" />

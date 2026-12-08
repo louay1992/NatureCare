@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, View, type ScrollViewProps } from "react-native";
+import { Platform, ScrollView, View, type ScrollViewProps } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { snapRail } from "@naturecare/ui";
 
@@ -35,6 +35,12 @@ function Rail({ children, contentContainerStyle, style, onContentSizeChange, onL
   const alignStart = useCallback(() => {
     if (!viewport.current || !content.current || (started.current && !atStart.current)) return;
     if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+    // The browser measures in a ResizeObserver callback, before the frame is painted: aligning now means the rail never
+    // paints its far end first and snaps to «الكل» a frame later (QA, 8 December 2026). The frame below confirms it.
+    if (Platform.OS === "web" && !started.current) {
+      rail.current?.scrollToEnd({ animated: false });
+      offset.current = Math.max(0, content.current - viewport.current);
+    }
     // Content can be measured before the native viewport exists. Wait for both,
     // then align on the next frame; the first RTL choice remains fully visible.
     frame.current = requestAnimationFrame(() => {

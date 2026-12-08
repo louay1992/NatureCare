@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { rubberband } from "../../../packages/naturecare-ui/src/physics.ts";
+import { releaseVelocity, type PointerSample } from "../../../packages/naturecare-ui/src/toss.ts";
 import { fold } from "../src/live/storefront/catalogue.ts";
 import { ROPE_BEYOND, ROPE_CATCH, ROPE_UP, pullFromTravel, ropeGrab, ropeMove, ropeRelease } from "../src/live/screens/wallet/rope.ts";
 import {
@@ -75,6 +76,30 @@ test("a release is judged by where the throw is heading, with a sheet's quick de
   assert.equal(ropeRelease({ travel: 55, vy: 0.13, disabled: false }), false, "0.998 would have opened this; 0.99 does not");
   assert.equal(ropeRelease({ travel: 40, vy: 3, disabled: false }), false, "under 45% of the catch, even a hard flick is a tap's slip");
   assert.equal(ropeRelease({ travel: 300, vy: 0, disabled: true }), false, "never while pickups are off");
+});
+
+test("a pull short of the catch, held still and then let go, recoils (the release reads the recent velocity)", () => {
+  // QA, 8 December 2026: 80 px, a 250 ms hold, then lift. PanResponder still reported the last move's 0.5 px/ms, which
+  // projects past the catch and opened the composer. The card reads the kit's releaseVelocity over its recent moves.
+  assert.equal(ropeRelease({ travel: 80, vy: 0.5, disabled: false }), true, "with the stale speed it would open");
+  const moves: PointerSample[] = [];
+  for (let t = 0; t <= 160; t += 16) moves.push({ t, x: 0, y: t * 0.5 });
+  const still = releaseVelocity(moves, 160 + 250);
+  assert.equal(ropeRelease({ travel: 80, vy: still.y / 1000, disabled: false }), false, "held still: no throw");
+  const moving = releaseVelocity(moves, 170);
+  assert.ok(Math.abs(moving.y / 1000 - 0.5) < 0.05, "a pull still moving keeps its speed");
+  const card = readFileSync(new URL("../src/live/screens/wallet/BalanceCard.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(card, /onPanResponderRelease: \(_, g\) => release\(g\.vy/, "never the responder's last-move speed");
+  assert.match(card, /releaseVelocity\(moves\.current/);
+});
+
+test("the weight's arrival is timed: no bouncing spring and no seconds-long swing without a finger", () => {
+  const card = readFileSync(new URL("../src/live/screens/wallet/BalanceCard.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(card, /dampingRatio: 0\.[0-7]\b/, "an underdamped spring belongs only to a flick");
+  const swing = /const SWING = \{ amplitude: ([\d.]+), decay: ([\d.]+), period: ([\d.]+), end: ([\d.]+) \}/.exec(card);
+  assert.ok(swing, "the arrival swing is declared");
+  assert.ok(Number(swing[4]) <= 1.25, "one short swing");
+  assert.ok(Math.abs(Number(swing[4]) / (Number(swing[3]) / 2) - Math.round(Number(swing[4]) / (Number(swing[3]) / 2))) < 1e-6, "ends on a zero crossing");
 });
 
 test("the rope reads the shared physics and the live reduced-motion setting, and draws its shadows with boxShadow", () => {

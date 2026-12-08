@@ -11,17 +11,16 @@ import { Txt } from "../../../design/kit";
 import { formatMoney } from "../../../design/format";
 import { continuous, font, motion, radius, shadow, space } from "../../../design/tokens";
 import { EASE_OUT, springRelease, useReducedMotionSetting } from "../../../design/motion";
-import { themedStyles, usePalette } from "../../../design/Theme";
+import { themedStyles, usePalette, useTextScale } from "../../../design/Theme";
 import { useFeedback, useImpact } from "../../../design/Feedback";
-import { BrandLoading } from "../../../design/BrandLoading";
 import { rtlRow } from "../../storefront/controls";
 import type { WalletStatement } from "../../storefront/walletRecords";
-import { PumpCounter, dragSurface } from "@naturecare/ui";
+import { PumpCounter, SkeletonBlock, dragSurface, releaseVelocity, type PointerSample } from "@naturecare/ui";
 import { ROPE_CATCH, pullFromTravel, ropeGrab, ropeMove, ropeRelease, type RopeGrab } from "./rope";
 
 // The balance card: the amount as a running meter, what came in this month (the motivating line), what is held and the
-// pickup minimum. Each time «طلبات القبض» opens, a gold tag falls on a cord from the brass pin at the card's top-left,
-// bounces on the cord and swings like a pendulum for a few seconds before it settles. Pulling it stretches the cord and
+// pickup minimum. Each time «طلبات القبض» opens, a gold tag drops on a cord from the brass pin at the card's top-left
+// and makes one short, damped swing before it hangs still (a timed arrival: no spring and no bounce without a finger). Pulling it stretches the cord and
 // drags the card with it; past the catch the card starts to turn, and letting go turns it over into the pickup composer.
 // The tag can be caught mid-swing, and a tap opens it too (touch and screen readers).
 //
@@ -29,7 +28,7 @@ import { ROPE_CATCH, pullFromTravel, ropeGrab, ropeMove, ropeRelease, type RopeG
 // band beyond either bound, so a grab mid-swing or mid-recoil continues from what is shown (no jump), and a release is
 // judged by where the throw is heading: an upward flick past the catch is a «never mind» and the cord recoils, carrying
 // the finger's speed. The swing after a release stays the pendulum's own (a weight on a cord swings at its period; the
-// release spring's critical damping would stop it dead), and the arrival's fall and bounce are physics, not a release.
+// release spring's critical damping would stop it dead). The arrival is timed (motion tokens), never a bouncing spring.
 
 const EARNINGS = new Set(["order_profit", "admin_reward", "team_reward_in", "challenge_share", "deposit", "admin_deposit"]);
 export function earnedLastMonth(statement: WalletStatement | null) {
@@ -43,9 +42,12 @@ const CATCH = ROPE_CATCH; // pull distance that opens a new pickup
 const CORD_MAX = 800; // the cord's drawn length; its visible length is a scale of it
 const BOB = 46; // the round weight on the cord
 const GAP = 30; // room under the card; the weight hangs half over the card's edge
-// Pendulum: amplitude (deg), decay (s), period (s). Settles in about four seconds.
-// The clock stops on a zero crossing (7 half periods), so the swing never snaps to rest.
-const SWING = { amplitude: 17, decay: 1.25, period: 1.18, end: 4.13 };
+/** How far below the card's frame the weight reaches at rest (the wallet's hint sits under it). */
+export const WEIGHT_BELOW_CARD = GAP;
+// The arrival's swing: amplitude (deg), decay (s), period (s). One damped swing, under a second and a quarter, instead of
+// seconds of oscillation on its own (QA, 8 December 2026). The clock stops on a zero crossing (2 half periods), so the
+// swing never snaps to rest.
+const SWING = { amplitude: 9, decay: 0.42, period: 1.18, end: 1.18 };
 // The swing after a release rings at the same period as the entrance pendulum.
 const PENDULUM = { mass: 1, stiffness: 28.4, damping: 1.7 };
 
@@ -128,7 +130,7 @@ export function BalanceFace({ statement, loading, hidden, ready, pending = false
                   : ready && <View style={styles.readyBadge}><CircleCheck size={13} color={color.heroFrom} aria-hidden /><Txt kind="caption" style={styles.readyText}>جاهز للقبض</Txt></View>}
               </View>
               {statement ? <View style={styles.amount}><PumpCounter value={statement.balance} hidden={hidden} color={color.onHero} size={38} /></View>
-                : loading ? <BrandLoading compact size={32} onHero label="نحمّل رصيدك وحركاتك…" />
+                : loading ? <LoadingFace />
                 : <Txt kind="title" tone="onHero">الرصيد غير متاح</Txt>}
               {statement && <View style={styles.motivation}>
                 <TrendingUp size={15} color={color.gold} aria-hidden />
@@ -150,6 +152,30 @@ export function BalanceFace({ statement, loading, hidden, ready, pending = false
                 محجوز للإعلانات · {money(statement.ads_held)}
               </Txt>}
     </LinearGradient>
+  );
+}
+
+/** The card while the balance loads: the amount, the 30-day pill and the two tiles as placeholders of their own size,
+ *  so the card keeps its loaded height and nothing under it moves when the figure arrives (no loading words on a hero
+ *  card; a screen reader hears the label). */
+function LoadingFace() {
+  const color = usePalette();
+  const styles = useStyles();
+  // The counter's own height (PumpCounter: the size times the text scale, capped at 1.3, times 1.25).
+  const amount = Math.round(Math.round(38 * Math.min(useTextScale(), 1.3)) * 1.25);
+  // The pill and the two tiles keep their real labels and text lines (shown blank), so they take the loaded height at
+  // every text size; only the figures are placeholders.
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel="نحمّل رصيدك وحركاتك…" accessibilityState={{ busy: true }} style={styles.loadingFace}>
+      <View style={styles.amount}><SkeletonBlock width="58%" height={amount} radius={radius.sm} style={styles.onHeroBlock} /></View>
+      <View style={[styles.motivation, styles.onHeroBlock]}><Txt kind="caption" style={[styles.motivationText, styles.blank]} numberOfLines={1}>+000,000 ل.س خلال 30 يوماً</Txt></View>
+      <View style={styles.stats}>
+        {([[LockKeyhole, "محجوز للقبض"], [HandCoins, "الحد الأدنى للقبض"]] as const).map(([Icon, label]) => <View key={label} style={styles.stat}>
+          <View style={styles.statHead}><Icon size={13} color={color.heroMuted} aria-hidden /><Txt kind="caption" tone="onHero" style={styles.dim}>{label}</Txt></View>
+          <View style={[styles.valueBlank, styles.onHeroBlock]}><Txt kind="small" style={[styles.bold, styles.blank]}>000,000 ل.س</Txt></View>
+        </View>)}
+      </View>
+    </View>
   );
 }
 
@@ -177,6 +203,10 @@ function RopeTag({ grab, settled, active, away, pull, turn, disabled, pending, o
   useLayoutEffect(() => { latest.current = { open, disabled, grab, settled, tick, impact, reduced }; });
   // Where the finger caught the weight (its travel and angle then); null while nobody holds it.
   const grabbed = useRef<RopeGrab | null>(null);
+  // The finger's recent moves (gesture travel, ms): the release reads its speed from them with the kit's releaseVelocity,
+  // so a pull held still lets go with none. PanResponder's own vy is the last move's speed and never decays (QA, 8
+  // December 2026: 80 px, a 250 ms hold, and the composer still opened).
+  const moves = useRef<PointerSample[]>([]);
   // This visit's arrival: played once (reduced motion turned off afterwards does not replay it), and its hint shown once.
   const arrival = useRef({ played: false, hinted: false });
   // When the composer closes, the copy that lands carries only the pin: the cord and the weight fade back in instead of
@@ -186,7 +216,7 @@ function RopeTag({ grab, settled, active, away, pull, turn, disabled, pending, o
     if (away) { cancelAnimation(reveal); reveal.set(0); return; }
     reveal.set(withTiming(1, { duration: 200, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
   }, [away, reveal]);
-  // Every arrival on «طلبات القبض»: fall from the pin (gravity, then a bounce on the cord), swing, settle, one tug, and
+  // Every arrival on «طلبات القبض»: a drop from the pin (it eases into place, no bounce), one short swing, one tug, and
   // only then three cycles of the arrow. Returning from the composer does not replay it: the weight is simply there.
   useEffect(() => {
     const hintAfter = (ms: number) => {
@@ -211,10 +241,11 @@ function RopeTag({ grab, settled, active, away, pull, turn, disabled, pending, o
     const settle = 330 + SWING.end * 1000;
     drop.set(0);
     hand.set(0);
-    drop.set(withSequence(withTiming(1.07, { duration: 380, easing: Easing.in(Easing.quad) }), withSpring(1, { duration: 700, dampingRatio: 0.3 })));
+    // Timed, not sprung: nothing let go of it. A slight overrun of the cord, eased back once.
+    drop.set(withSequence(withTiming(1.03, { duration: 330, easing: Easing.in(Easing.quad) }), withTiming(1, { duration: motion.base, easing: EASE_OUT })));
     time.set(0);
     time.set(withDelay(330, withTiming(SWING.end, { duration: SWING.end * 1000, easing: Easing.linear })));
-    pull.set(withDelay(settle + 200, withSequence(withTiming(18, { duration: 220, easing: Easing.out(Easing.quad) }), withSpring(0, { duration: 900, dampingRatio: 0.3 }))));
+    pull.set(withDelay(settle + 200, withSequence(withTiming(14, { duration: motion.base, easing: Easing.out(Easing.quad) }), withTiming(0, { duration: motion.slow, easing: EASE_OUT }))));
     bob.set(0);
     looping.set(withDelay(settle, withTiming(1, { duration: 0 })));
     bob.set(withDelay(settle, withRepeat(withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.quad) }), 3, false, (finished) => {
@@ -267,12 +298,15 @@ function RopeTag({ grab, settled, active, away, pull, turn, disabled, pending, o
         hand.set(now);
         // The drag continues from what is shown (and the few px the finger moved before the capture are not replayed).
         grabbed.current = ropeGrab({ travel: pull.get(), hand: now, dx: g.dx, dy: g.dy });
+        moves.current = [{ t: Date.now(), x: g.dx, y: g.dy }];
         // The arrow stops mid-loop and stays in view, so the weight never shows as a blank disc under the finger.
         cancelAnimation(bob); bob.set(0.5); looping.set(0);
       },
       onPanResponderMove: (_, g) => {
         const grab = grabbed.current;
         if (!grab) return;
+        moves.current.push({ t: Date.now(), x: g.dx, y: g.dy });
+        if (moves.current.length > 16) moves.current.shift();
         // 1:1 down to the catch, then Apple's rubber band; pushing up gives a little, ever harder (rope.ts).
         const next = ropeMove(grab, { dx: g.dx, dy: g.dy, rest: rest.get(), disabled: latest.current.disabled });
         pull.set(next.travel);
@@ -284,7 +318,8 @@ function RopeTag({ grab, settled, active, away, pull, turn, disabled, pending, o
           if (nowArmed) latest.current.tick();
         }
       },
-      onPanResponderRelease: (_, g) => release(g.vy, g.vx),
+      // dp/s from the recent moves, in px per ms as the rope's physics reads it.
+      onPanResponderRelease: () => { const v = releaseVelocity(moves.current, Date.now()); release(v.y / 1000, v.x / 1000); },
       onPanResponderTerminate: () => release(0, 0),
     });
   });
@@ -351,6 +386,10 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   readyText: { color: color.heroFrom, fontFamily: font.bold },
   pendingBadge: { backgroundColor: color.warningSoft },
   amount: { alignItems: "flex-end", paddingVertical: 2 },
+  loadingFace: { gap: space.sm },
+  onHeroBlock: { backgroundColor: "rgba(255,250,240,0.12)" },
+  blank: { opacity: 0 },
+  valueBlank: { alignSelf: "flex-end", borderRadius: radius.sm, ...continuous },
   motivation: { ...rtlRow, gap: 6, alignSelf: "flex-end", paddingHorizontal: space.sm, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: "rgba(212,170,92,0.16)" },
   motivationText: { color: color.goldSoft, fontFamily: font.bold },
   stats: { ...rtlRow, gap: space.sm, marginTop: space.xs },
