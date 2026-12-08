@@ -285,7 +285,7 @@ const gated={
   // job per device (Chromium and WebKit).
   'marketer-web':['pwa'],
   'captain-native':['preview','production-candidate','web-fixtures'],
-  'captain-transfer-acceptance':['apk','android'],
+  'captain-transfer-acceptance':['apk','android','incentives'],
   'captain-peer-validation':['database','captain'],
 };
 const ungated={
@@ -393,7 +393,7 @@ test('every file a gated check names or imports is inside its own filter', () =>
 // Split checks (owner's decision, 6 December 2026): the APK is built once in its own job behind the gate, and the device
 // job waits on it and installs that APK, so «Re-run failed jobs» repeats the device part alone and never the build.
 test('each Android device journey installs an APK built once in its own job', () => {
-  for (const [file,job] of [['.github/workflows/marketer-acceptance.yml','acceptance'],['.github/workflows/captain-transfer-acceptance.yml','android']]) {
+  for (const [file,job] of [['.github/workflows/marketer-acceptance.yml','acceptance'],['.github/workflows/captain-transfer-acceptance.yml','android'],['.github/workflows/captain-transfer-acceptance.yml','incentives']]) {
     const yml=read(file);
     assert.ok(yml.includes(`\n  apk:\n    needs: changes\n    if: needs.changes.outputs.run == 'true'\n`),file+': the build waits on the gate');
     assert.ok(yml.includes(`\n  ${job}:\n    needs: [changes, apk]\n    if: needs.changes.outputs.run == 'true'\n`),file+': journey waits on the gate and the build');

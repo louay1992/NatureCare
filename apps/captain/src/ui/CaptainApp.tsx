@@ -105,6 +105,10 @@ import { holdsByOrder, type StockHold } from "../domain/supply";
 import {ClubRewards} from "./ClubRewards";
 import { InvestDepositsScreen } from "./InvestDeposits";
 import { PaymentRequestsScreen } from "./PaymentRequests";
+import { AffectingOrders, IncentivesScreen, type IncentiveAction } from "./Incentives";
+import { IncentiveCelebrationWindow, useIncentiveCelebration } from "./IncentiveCelebration";
+import { calmMoment, type OrdersGroup } from "../domain/incentives";
+import { deviceId } from "../services/deviceReport";
 import { ShippingSettlementScreen } from "./ShippingSettlement";
 import { depositEntry } from "../domain/invest-deposits";
 import { WithdrawalsScreen } from "./Withdrawals";
@@ -169,6 +173,8 @@ type Screen =
   | "club-rewards"
   | "invest-deposits"
   | "payment-requests"
+  | "incentives"
+  | "incentive-orders"
   | "shipping-accounts"
   | "supply";
 type Overlay =
@@ -253,6 +259,8 @@ function AppContent() {
       "club-rewards",
       "invest-deposits",
       "payment-requests",
+      "incentives",
+      "incentive-orders",
       "shipping-accounts",
       "finance-log",
       "statement",
@@ -327,6 +335,13 @@ function AppContent() {
     !overlay &&
     !confirmation &&
     !model.busy;
+  // A sheet opened from «الطلبات المؤثرة» or «حوافز التوصيل» closed: the list and the numbers reload in place.
+  const hadOverlay = useRef(false);
+  useEffect(() => {
+    if (overlay) { hadOverlay.current = true; return; }
+    if (hadOverlay.current && (screen === "incentive-orders" || screen === "incentives")) setIncentiveTick((n) => n + 1);
+    hadOverlay.current = false;
+  }, [overlay, screen]);
   const confirmFlight = useRef(false);
   const refreshFlight = useRef(false);
   const navPos = useAnimatedValue(0),
@@ -516,6 +531,13 @@ function AppContent() {
   const [investBack, setInvestBack] = useState<Screen>("account");
   const [payBack, setPayBack] = useState<Screen>("account");
   const payBusy = useRef(false);
+  // «حوافز التوصيل»: where it was opened from, the orders list on screen, a tick that reloads them after an action,
+  // and this phone's id for the one-time celebration.
+  const [incentiveBack, setIncentiveBack] = useState<Screen>("hub");
+  const [incentiveList, setIncentiveList] = useState<{ month: string; group: OrdersGroup; open: boolean }>({ month: "", group: "affecting", open: true });
+  const [incentiveTick, setIncentiveTick] = useState(0);
+  const [phoneId, setPhoneId] = useState("");
+  useEffect(() => { void deviceId().then(setPhoneId).catch(() => setPhoneId("device")); }, []);
   // «الشحن والتسوية» returns the same way: to «حسابي» or «متجرك», wherever it was opened from.
   const [shipBack, setShipBack] = useState<Screen>("account");
   const [transferTarget, setTransferTarget] = useState<string | undefined>();
@@ -570,6 +592,8 @@ function AppContent() {
       setShipBack(openedFrom(screen));
     if (to === "payment-requests" && screen !== "payment-requests")
       setPayBack(openedFrom(screen));
+    if (to === "incentives" && screen !== "incentives" && screen !== "incentive-orders")
+      setIncentiveBack(screen === "orders" || screen === "home" || screen === "account" ? screen : "hub");
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
     setScreen(to);
   };
@@ -683,6 +707,10 @@ function AppContent() {
         if (!payBusy.current) setScreen(payBack);
         return true;
       }
+      if (screen === "incentives") {
+        setScreen(incentiveBack);
+        return true;
+      }
       // The screen is asked first, from this one listener (it adds none of its own): a payment or a void on its way keeps
       // him there, and an open sheet steps back or closes. Only then does Back leave to where the screen was opened from.
       if (screen === "shipping-accounts") {
@@ -708,9 +736,29 @@ function AppContent() {
     investBack,
     shipBack,
     payBack,
+    incentiveBack,
     updatePrompt,
     dismissUpdate,
   ]);
+  // «الطلبات المؤثرة»: each card's action opens the same sheet the order card does (call, WhatsApp, «ذكّرني أتصل»,
+  // postpone, a decision from the administration) over the list, which stays where it was; closing reloads it.
+  const actOnIncentiveOrder = async (kind: IncentiveAction, id: string) => {
+    if (!data) return;
+    try {
+      const o = data.orders.find((o) => o.id === id) || (!model.readonly ? await api.order(id, data.captain.id) : null);
+      if (!o) throw Error("هذا الطلب غير متاح لحسابك الحالي أو غير محفوظ على الجهاز");
+      if (kind === "call") {
+        const dial = (o.customer_phone || "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^+0-9]/g, "");
+        if (!dial) throw Error("لا يوجد رقم مسجّل لهذا الطلب");
+        await Linking.openURL("tel:" + dial).catch(() => { throw Error("تعذّر فتح الاتصال"); });
+        return;
+      }
+      if (kind === "details") { setOverlay({ kind: "details", order: o }); return; }
+      setOverlay({ kind: kind === "remind" ? "call" : kind, order: o });
+    } catch (e) {
+      show((e as Error).message, true);
+    }
+  };
   const openOrder = async (id: string) => {
     if (!data) return;
     try {
@@ -1162,6 +1210,16 @@ function AppContent() {
   // minutes in the background. Logout, another account or new fingerprints remove it.
   const [bioOwner, setBioOwner] = useState<string | null>(null);
   const [bioLocked, setBioLocked] = useState(false);
+  // «مبروك يا كابتن!»: one window per tier per month, asked for only at a calm moment.
+  const celebration = useIncentiveCelebration({
+    owner: data?.owner ?? null,
+    device: phoneId || "device",
+    haptics: prefs.haptics,
+    calm: !!phoneId && calmMoment({
+      loaded: !!data && !model.loading, readonly: model.readonly, gated: !!model.gate || !!model.stopped, locked: bioLocked,
+      busy: model.busy, overlay: !!overlay, confirmation: !!confirmation, updatePrompt: !!updatePrompt, arranging: !!arrange || lensOpen, screen,
+    }),
+  });
   const bioChecked = useRef<string | null>(null),
     awayAt = useRef(0);
   useEffect(() => {
@@ -1816,6 +1874,45 @@ function AppContent() {
           onNotice={(text, error) => show(text, error)}
         />
       );
+    } else if (screen === "incentives") {
+      page = (
+        <IncentivesScreen
+          key={data.owner}
+          hidden={prefs.hideBalance}
+          readonly={model.readonly}
+          backLabel={backLabelTo(incentiveBack)}
+          onBack={() => navigate(incentiveBack)}
+          onOrders={(month, group, open) => { setIncentiveList({ month, group, open }); navigate("incentive-orders"); }}
+          onNotice={(text, error) => show(text, error)}
+          refreshKey={incentiveTick}
+        />
+      );
+    } else if (screen === "incentive-orders") {
+      page = incentiveList.month ? (
+        <AffectingOrders
+          key={data.owner + incentiveList.month}
+          month={incentiveList.month}
+          open={incentiveList.open}
+          initial={incentiveList.group}
+          readonly={model.readonly}
+          backLabel="رجوع إلى حوافز التوصيل"
+          onBack={() => navigate("incentives")}
+          onAction={(kind, id) => void actOnIncentiveOrder(kind, id)}
+          onNotice={(text, error) => show(text, error)}
+          refreshKey={incentiveTick}
+        />
+      ) : (
+        <IncentivesScreen
+          key={data.owner}
+          hidden={prefs.hideBalance}
+          readonly={model.readonly}
+          backLabel={backLabelTo(incentiveBack)}
+          onBack={() => navigate(incentiveBack)}
+          onOrders={(month, group, open) => setIncentiveList({ month, group, open })}
+          onNotice={(text, error) => show(text, error)}
+          refreshKey={incentiveTick}
+        />
+      );
     } else if (screen === "shipping-accounts") {
       page = (
         <ShippingSettlementScreen
@@ -1849,6 +1946,7 @@ function AppContent() {
           onPeer={data.peerAvailable ? () => openPeer("cash") : undefined}
           pickupsOpen={badgeFor("withdrawals")}
           onInvestDeposits={invest.visible ? () => navigate("invest-deposits") : undefined}
+          onIncentives={() => navigate("incentives")}
           investOpen={invest.open}
           onOrder={(id) => void openOrder(id)}
           onPeerTransfer={(id) => openPeer("cash", id)}
@@ -1897,6 +1995,8 @@ function AppContent() {
             <PrefAction testID="hub-club-rewards" icon={<Icon name="gift" size={18} color={colors.primary} />} title="جوائز NatureCare Plus" detail="هدايا المسوّقات المسندة إليك وتسليمها" onPress={() => navigate("club-rewards")} />
             {invest.visible && <PrefAction testID="hub-invest-deposits" icon={<Icon name="walletin" size={18} color={colors.primary} />} title="إيداعات المحفظة" detail="نقد تستلمه لمحفظة صاحبة الطلب ويزيد عهدتك"
               badge={invest.open} onPress={() => navigate("invest-deposits")} />}
+            <PrefAction testID="hub-incentives" icon={<Icon name="star" size={18} color={colors.primary} />} title="حوافز التوصيل" detail="باقتك هذا الشهر، حافز الطلب والطلبات المؤثرة"
+              onPress={() => navigate("incentives")} />
             <PrefAction testID="hub-payment-requests" icon={<Icon name="cash" size={18} color={colors.primary} />} title="تسجيل دفعة" detail="تحويل للشركة أو مصاريف عمل، تؤكدها الإدارة"
               onPress={() => navigate("payment-requests")} />
             {showShip && <PrefAction testID="hub-shipping-accounts" icon={<Icon name="truck" size={18} color={colors.primary} />} title="الشحن والتسوية" detail="حساباتك مع شركات الشحن: المقبوض وغير المقبوض والدفعات"
@@ -2322,6 +2422,7 @@ function AppContent() {
             onTransfer={() => { setOverlay(null); navigate("stock-transfers"); }}
             onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
             onInvestDeposits={invest.visible ? () => { setOverlay(null); navigate("invest-deposits"); } : undefined}
+            onIncentives={() => { setOverlay(null); navigate("incentives"); }}
             onEnable={() => enablePush(false)}
           />
         ) : overlay.kind === "basket" ? (
@@ -2972,6 +3073,17 @@ function AppContent() {
             />
           </Sheet>
         )}
+        {celebration.current && (
+          <IncentiveCelebrationWindow
+            celebration={celebration.current}
+            visible={celebration.visible}
+            hiddenAmounts={prefs.hideBalance || prefs.hideNotificationAmounts}
+            onShown={celebration.shown}
+            onClose={celebration.close}
+            onHidden={celebration.hidden}
+            onOpen={() => navigate("incentives")}
+          />
+        )}
         {bioLocked && data && (
           <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 100, elevation: 100 }}>
             <BiometricGate
@@ -2992,7 +3104,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 const screenDepth: Record<string, number> = {
   home: 0, orders: 0, stock: 0, account: 0, withdrawals: 0, "stock-transfers": 0, "stock-invoices": 0, profits: 0, sale: 0,
   hub: 1, ledger: 1, "finance-log": 1, statement: 1, round: 1, "peer-transfers": 1, arrange: 1,
-  settings: 2, preferences: 2, "club-rewards": 2, "invest-deposits": 2, "payment-requests": 2,
+  settings: 2, preferences: 2, "club-rewards": 2, "invest-deposits": 2, "payment-requests": 2, incentives: 2, "incentive-orders": 3,
   updates: 3, diagnostics: 3,
 };
 export default function CaptainApp({

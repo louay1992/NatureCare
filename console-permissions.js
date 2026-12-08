@@ -99,6 +99,9 @@ const READ_ACTIONS = new Set([
  // The offers cost report reads only: its reload and the empty period's «كل الفترة». The view switch, the period, the
  // delivered switch and the custom days are form inputs (data-ofr), which never count as write controls.
  'offer-report-reload','offer-report-period',
+ // «حوافز التوصيل»: reading staff open a captain, page, filter and switch the order groups; settings, review, prepare,
+ // approve and pay stay write controls (the server checks the section and, for payouts, finance too).
+ 'inc-refresh','inc-page','inc-clear','inc-open','inc-group','inc-orders-more','inc-step-cancel','inc-review-cancel',
 ]);
 
 export function isSectionWriteControl(control) {

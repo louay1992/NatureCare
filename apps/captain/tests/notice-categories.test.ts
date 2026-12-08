@@ -15,4 +15,5 @@ test("the other families keep their own filters; an unknown kind joins none", ()
   assert.equal(noticeCategory("payment"), "payments");
   assert.equal(noticeCategory("invoice_rejected"), "invoices");
   assert.equal(noticeCategory("something_new"), undefined);
+  for (const kind of ["incentive_tier", "incentive_approved", "incentive_paid"]) assert.equal(noticeCategory(kind), "incentives");
 });
