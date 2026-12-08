@@ -1745,7 +1745,8 @@ function AppContent() {
                     style={({ pressed }) => [s.row, { flexShrink: 1, minWidth: 0, minHeight: 40, gap: 4, paddingHorizontal: 8, borderRadius: 20, backgroundColor: pressed ? colors.soft : "transparent" }]}
                   >
                     <Icon name="sort" size={16} color={colors.primary} />
-                    <Text style={{ fontSize: 13, fontWeight: "700", color: colors.primary, flexShrink: 1 }} numberOfLines={1}>
+                    {/* On a 320dp screen the sort's name wraps inside the chip rather than being cut. */}
+                    <Text style={{ fontSize: 13, lineHeight: 17, fontWeight: "700", color: colors.primary, flexShrink: 1 }} numberOfLines={2}>
                       {sortChoices[lensKey].find((c) => c.key === lens.sort)?.label}
                     </Text>
                     {!isDefaultLens(lensKey, lens) && <View testID="lens-dot" style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent }} />}
