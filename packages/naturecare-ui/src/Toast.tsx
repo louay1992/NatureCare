@@ -10,7 +10,7 @@
 // live in the provider, so a toast shown inside a sheet outlives the sheet, and a card that changes host keeps its
 // clock (toast.ts): no second drop-in, no fresh timer.
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Pressable, Text, View } from "react-native";
+import { Animated, Platform, Pressable, Text, View } from "react-native";
 import { StateGlyph } from "./StateGlyph";
 import { duration, ease, native } from "./motion";
 import { meaningColors, useReduceMotion, useUITheme, type Meaning } from "./theme";
@@ -83,11 +83,15 @@ export function ToastLayer() {
   return <ToastStack host={host} />;
 }
 
+// In a wide browser window the stack keeps a phone's width, centred over the app's column, so a short confirmation
+// never turns into a strip across the whole screen; on a phone it still spans the width, 12 px from each edge.
+const webItem = Platform.OS === "web" ? { width: "100%" as const, maxWidth: 560, alignSelf: "center" as const } : null;
+
 function ToastStack({ host }: { host: Host }) {
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", top: toastTop(host.topInset), left: 12, right: 12, gap: 8, zIndex: 1000, elevation: 1000 }}>
       {host.items.map(item => (
-        <View key={item.id} pointerEvents="box-none" style={item.below ? { marginTop: item.below } : undefined}>
+        <View key={item.id} pointerEvents="box-none" style={[webItem, item.below ? { marginTop: item.below } : undefined]}>
           <ToastCard item={item} marks={host.marks} dismiss={host.dismiss} />
         </View>
       ))}
