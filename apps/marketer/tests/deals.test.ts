@@ -1,15 +1,15 @@
 // The owner's new offers (8 December 2026) as both apps read and say them (packages/naturecare-ui/src/deals.ts): the
 // half-price piece (commerce_catalog's `deal_offer`, kind «multibuy»), the bundle (`combos`), free delivery for a product
 // (`delivery_offer`), the 24-hour offer with its countdown and tomorrow's (`daily_deals`), a clearance's counter and
-// governorates (the product offer's `style`, `remaining` and `provinces`), and the basket gift that cancels every other
-// offer (the quote's `basket.cancels`). Figures follow tests/offers-deals.test.cjs.
+// governorates (the product offer's `style`, `remaining` and `provinces`), and the basket gift, offered only to orders
+// without offers (the quote's `basket.blocked`). Figures follow tests/offers-deals.test.cjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   clearanceLeftText, comboItems, comboPartsText, comboSavingRate, comboSets, dailyClock, dailyNextText, dealHint, dealLabel, dealLineTag, dealNext, dealPieces,
-  dealTerms, deliveryNote, editableLines, giftCancelsText, provincesText, readCombos, readDailyDeals, readDealOffer, readDeliveryOffer, readOfferStyle,
+  dealTerms, deliveryNote, editableLines, provincesText, readCombos, readDailyDeals, readDealOffer, readDeliveryOffer, readOfferStyle,
 } from "../../../packages/naturecare-ui/src/deals.ts";
-import { basketNote, readBasket } from "../../../packages/naturecare-ui/src/basket.ts";
+import { basketBlockedText, basketDroppedText, basketNote, readBasket } from "../../../packages/naturecare-ui/src/basket.ts";
 
 const NOW = Date.parse("2026-12-08T10:00:00Z");
 const hours = (n: number) => new Date(NOW + n * 3_600_000).toISOString();
@@ -120,17 +120,20 @@ test("a clearance: its style, the pieces left in words and the governorates wher
   assert.equal(provincesText(["دمشق", "حلب", "اللاذقية"]), "متوفر في دمشق، حلب واللاذقية");
 });
 
-test("the basket gift cancels every other offer: the quote names them, and the bar says why every line counts", () => {
-  const progress = readBasket({ counted_total: 300, reached: { id: "t", title: "هدية", min_total: 200, get_qty: 1, gift_product_id: "oil", gift_name: "زيت" }, next: null,
-    gifts: [], chosen: null, dropped: false, cancels: [{ id: "m1", title: "الثالثة بنصف السعر" }, { id: "d1", title: "توصيل مجاني مع الزيت" }] })!;
-  assert.deepEqual(progress.cancels, [{ id: "m1", title: "الثالثة بنصف السعر" }, { id: "d1", title: "توصيل مجاني مع الزيت" }]);
-  assert.equal(giftCancelsText(progress.cancels, "her"),
-    "هدية السلة لا تجتمع مع أي عرض: إن اخترتِها يُلغى «الثالثة بنصف السعر» و«توصيل مجاني مع الزيت» في هذا الطلب، وتُباع المنتجات بسعرها العادي.");
-  assert.equal(giftCancelsText([{ id: "m1", title: "الثالثة بنصف السعر" }], "him"),
-    "هدية السلة لا تجتمع مع أي عرض: إن اخترتها يُلغى «الثالثة بنصف السعر» في هذا الطلب، وتُباع المنتجات بسعرها العادي.");
-  assert.equal(giftCancelsText([], "her"), "");
-  assert.deepEqual(readBasket({ counted_total: 10, reached: null, next: { id: "t", title: "هدية", min_total: 200, get_qty: 1, gift_product_id: "oil", gift_name: "زيت", missing: 190 } })!.cancels, []);
-  assert.equal(basketNote, "هدية السلة لا تجتمع مع أي عرض، فتُحسب كل المنتجات بسعرها العادي.");
+test("an order with offers is offered no basket gift: the quote names the offers, and the card says why", () => {
+  const progress = readBasket({ counted_total: 300, reached: null, next: null, gifts: [], chosen: null, dropped: true,
+    blocked: [{ id: "m1", title: "الثالثة بنصف السعر" }, { id: "d1", title: "توصيل مجاني مع الزيت" }] })!;
+  assert.deepEqual([progress.reached, progress.next, progress.gifts, progress.chosen, progress.dropped], [null, null, [], null, true]);
+  assert.deepEqual(progress.blocked, [{ id: "m1", title: "الثالثة بنصف السعر" }, { id: "d1", title: "توصيل مجاني مع الزيت" }]);
+  assert.equal(basketBlockedText(progress.blocked), "هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب عروض «الثالثة بنصف السعر» و«توصيل مجاني مع الزيت».");
+  assert.equal(basketBlockedText([{ title: "خصم الزيت" }, { title: "1+1" }, { title: "باقة" }]), "هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب عروض «خصم الزيت»، «1+1» و«باقة».");
+  assert.equal(basketBlockedText([{ title: "خصم الزيت" }]), "هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب عرض «خصم الزيت».");
+  assert.equal(basketBlockedText([]), "");
+  assert.equal(basketDroppedText(progress), "أُزيلت هدية السلة: لا تُجمع مع العروض التي في هذا الطلب.");
+  const plain = readBasket({ counted_total: 10, reached: null, next: { id: "t", title: "هدية", min_total: 200, get_qty: 1, gift_product_id: "oil", gift_name: "زيت", missing: 190 } })!;
+  assert.deepEqual(plain.blocked, []);
+  assert.equal(basketDroppedText(plain), "لم تعد الهدية المختارة ضمن هدايا هذه السلة، فأُزيلت. اختاري هدية أخرى.");
+  assert.equal(basketNote, "هدية السلة لا تُجمع مع أي عرض آخر: تظهر للطلبات التي بلا عروض.");
 });
 
 // ---- The storefront finds the offers on a product or a family's card (src/live/storefront/dealOffers.ts) ---------------

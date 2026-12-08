@@ -187,7 +187,7 @@ test('a bundle sells every whole set at its price, shows the saving, and its pie
 });
 
 // Free delivery for a product (owner, 8 December 2026); free delivery above an invoice amount is a basket tier's free
-// delivery. An order with a product of the offer pays no delivery; a picked basket gift cancels it like every offer.
+// delivery. An order with a product of the offer pays no delivery, and like every offer it keeps the basket gift away.
 test('free delivery for a product waives the order delivery fee while the product stays in the order',async()=>{
  const c=await shop('dldelivery');
  try{
@@ -206,7 +206,10 @@ test('free delivery for a product waives the order delivery fee while the produc
 
   await c.saveOffer({title:'هدية 100',kind:'basket',min_total:100,gift_product_id:OIL,get_qty:1,starts_at:iso(-day),active:true});
   const gifted=await c.quote([{product_id:ROSE,qty:1,profit:0},{product_id:OIL,qty:1,profit:0},{basket_gift:OIL}]);
-  assert.deepEqual([gifted.basket.chosen,Number(gifted.delivery_discount)],[OIL,0],'a picked gift cancels the free delivery');
+  assert.deepEqual([gifted.basket.chosen,gifted.basket.dropped,gifted.basket.blocked.map(o=>o.title),Number(gifted.delivery_discount)],[null,true,['توصيل مجاني مع الزيت'],7],
+   'the free delivery keeps the gift away');
+  const away=await c.quote([{product_id:ROSE,qty:1,profit:0},{basket_gift:OIL}]);
+  assert.deepEqual([away.basket.chosen,away.basket.blocked],[OIL,[]],'an order without it takes the gift');
 
   const o=await c.place('Mira',id(741),[{product_id:ROSE,qty:1,profit:0},{product_id:OIL,qty:1,profit:0}]);
   const order=async()=>(await c.raw('select delivery_discount::float8 dd,total::float8 t,offer from orders where id=$1',[o]))[0];

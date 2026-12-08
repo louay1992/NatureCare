@@ -11,7 +11,7 @@ import { balanceShort } from "./balance";
 import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, isShipping, optionsPacket, type CheckoutChoice, type CheckoutOptions } from "./storefront/checkoutOptions";
 import { productIndex } from "./storefront/options";
 import { discountLines, endedFree } from "./storefront/freeOffers";
-import { basketOfferCopy, readBasket } from "../../../../packages/naturecare-ui/src/basket.ts";
+import { basketDroppedText, readBasket } from "../../../../packages/naturecare-ui/src/basket.ts";
 
 /** A cart line as the balance functions take it: no profit; a line sold without its offer says so. */
 const personalItem = (item: Item) => ({ product_id: item.product_id, qty: item.qty, ...(item.offer === false ? { offer: false as const } : {}) });
@@ -166,12 +166,13 @@ export function useSales(owner: string) {
     if (!q) { setBalanceQuote(null); setEstimate(null); }
   };
 
-  /** A quote that dropped the gift she picked (no reached tier offers it any more): forget it and tell her. */
+  /** A quote that dropped the gift she picked (no reached tier offers it any more, or the order now holds another offer):
+   *  forget it and tell her why. */
   function checkGift(basket: unknown, gift: string | null) {
     if (!gift) { setGiftNotice(""); return; }
     if (quotedGift(basket) === gift) { setGiftNotice(""); return; }
     setBasketGift(null);
-    setGiftNotice(basketOfferCopy("her").dropped);
+    setGiftNotice(basketDroppedText(readBasket(basket)));
   }
 
   /** Picks the basket gift (or removes it, null) and prices the order again with it. */
