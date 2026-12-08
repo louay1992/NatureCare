@@ -131,12 +131,43 @@ export function markerDrag(catchMarker: () => number) {
       const speed = at - movedAt <= RESTED ? vx : 0;
       const result = navigationRelease(width, height, current, from, dy, speed);
       settling = result.target != null && result.target !== current ? result.settle : null;
-      return { ...result, velocity: releaseVelocity(from, result.settle, speed) };
+      // `end`: the marker settles on a tab at the bar's end. Its release spring stays critically damped and clamped there,
+      // or a firm throw carried the round marker past the bar's edge before it came back.
+      const end = result.settle === navigationCenter(width, 0) || result.settle === navigationCenter(width, 3);
+      return { ...result, velocity: releaseVelocity(from, result.settle, speed), end };
     },
     settlingTo(center: number) {
       const already = settling === center;
       settling = null;
       return already;
+    },
+  };
+}
+
+/** Drops the one click a mouse sends after dragging the marker, and nothing else.
+ *
+ *  A mouse that drags the marker and lets go over the tab it started on still clicks that tab (the browser clicks what
+ *  the press began and ended on, however far it moved), and the throw was undone by that tab's own press. A finger sends
+ *  no click after a touch that moved, and the phones' Pressable is cancelled when the drag takes the touch, so only a
+ *  mouse drag arms the guard, only for the tab where its press began, only once and only for `window` ms. Any new press
+ *  (`pressIn`) disarms it first, so a real tap is never dropped, however soon after a drag and on whichever tab. */
+export function dragClickGuard<T>(window = 300) {
+  let began: T | null = null;
+  let armed: { tab: T; at: number } | null = null;
+  return {
+    pressIn(tab: T) {
+      began = tab;
+      armed = null;
+    },
+    dragEnd(pointer: "mouse" | "touch", at = Date.now()) {
+      armed = pointer === "mouse" && began != null ? { tab: began, at } : null;
+      began = null;
+    },
+    allows(tab: T, at = Date.now()) {
+      const dropped = armed != null && armed.tab === tab && at - armed.at <= window;
+      armed = null;
+      began = null;
+      return !dropped;
     },
   };
 }

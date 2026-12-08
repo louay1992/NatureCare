@@ -2,11 +2,11 @@
 // Served like web.nature-care.net (every path the page, /marketer/* as files, the site's CSP from netlify.toml), against
 // a fake NatureCare server: nothing reaches the real backend.
 //
-//   node tests/e2e/apple-shell.cjs <dist/marketer> <screenshots dir> [the site's netlify.toml]
+//   node tests/e2e/apple-shell.cjs <dist/marketer> <screenshots dir> <the site's netlify.toml>  (or NETLIFY_TOML=…)
 //   It reads the matrix convention (tests/e2e/apple-matrix.cjs): BROWSER_ENGINE or ENGINE, VIEWPORT_WIDTH, VIEWPORT_HEIGHT,
 //   IS_MOBILE, USER_AGENT; REDUCED_MOTION=1 runs it with reduced motion, DESIGN_TEXT_SIZE=larger with the largest text,
 //   SCALE=2 captures at twice the pixels (the owner's screenshots).
-//   e.g. from apps/marketer: MATRIX_SCRIPT=tests/e2e/apple-shell.cjs node tests/e2e/apple-matrix.cjs ../../dist/marketer out/apple-shell
+//   e.g. from apps/marketer: NETLIFY_TOML=../../netlify.toml MATRIX_SCRIPT=tests/e2e/apple-shell.cjs node tests/e2e/apple-matrix.cjs ../../dist/marketer out/apple-shell
 //
 // Checks:
 //   - sign-up: Return moves to the next field; a field's problem shows once she leaves it with something typed, never
@@ -14,7 +14,11 @@
 //     starts turning in; under reduced motion the turn is a 160 ms cross-fade;
 //   - a refused sign-in says so;
 //   - the bottom bar's round marker («المؤشر الدائري»): no jump when the finger takes it, a light throw moves one tab and
-//     the marker never swings back toward the old tab after the finger lifts, a finger held over the + cancels;
+//     the marker never swings back toward the old tab after the finger lifts, a finger held over the + cancels, a firm
+//     throw to the end tab never carries the marker past the bar's edge, and a tap 150 ms after a drag (a throw or a
+//     cancelled hold) selects the tab tapped. In the phone cells of Chromium the drags are real touches (CDP
+//     Input.dispatchTouchEvent), the path iPhone Safari and Android Chrome take; WebKit has no touch driver for a drag in
+//     Playwright, so its drags are a mouse there (its taps are touches);
 //   - «انزلاق RTL»: an order enters from the left and the list returns from the right on Back; reduced motion stops both;
 //   - an order address that is still loading is shaped like an order (a skeleton, not a spinner), then says it is not hers;
 //   - a supervisor's home draws its frame (sign-out included) at once and loads in place.
@@ -27,7 +31,9 @@ const assert = require("node:assert/strict");
 const root = path.resolve(process.argv[2] || "../../dist/marketer");
 const out = path.resolve(process.argv[3] || "shots/apple-shell");
 fs.mkdirSync(out, { recursive: true });
-const toml = fs.readFileSync(path.resolve(process.argv[4] || process.env.NETLIFY_TOML || path.join(__dirname, "../../../../netlify.toml")), "utf8");
+const tomlPath = process.argv[4] || process.env.NETLIFY_TOML;
+if (!tomlPath) throw Error("usage: node tests/e2e/apple-shell.cjs <dist/marketer> <screenshots dir> <the site's netlify.toml> (or NETLIFY_TOML)");
+const toml = fs.readFileSync(path.resolve(tomlPath), "utf8");
 const csp = toml.match(/Content-Security-Policy = "([^"]+)"/)[1];
 const engine = process.env.BROWSER_ENGINE || process.env.ENGINE || "chromium";
 const width = Number(process.env.VIEWPORT_WIDTH || 390), height = Number(process.env.VIEWPORT_HEIGHT || 844);
@@ -132,6 +138,16 @@ const server = http.createServer((q, r) => {
   try {
     const { ctx, page } = await open(accounts.marketer);
     const tap = (locator) => (mobile ? locator.tap() : locator.click());
+    // A finger on the glass: real touch events in Chromium's phone cells, a mouse elsewhere (see the header).
+    const cdp = mobile && engine === "chromium" ? await ctx.newCDPSession(page) : null;
+    const finger = {
+      touch: !!cdp,
+      down: async (x, y) => { if (cdp) await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); else { await page.mouse.move(x, y); await page.mouse.down(); } },
+      move: async (x, y) => { if (cdp) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] }); else await page.mouse.move(x, y); },
+      up: async () => { if (cdp) await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); else await page.mouse.up(); },
+      // A quick tap at a point: a touch on the phones, a click on the computer.
+      tap: async (x, y) => { if (mobile) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y); },
+    };
     const back = async () => { await page.goBack({ waitUntil: "commit" }).catch(() => {}); await page.waitForTimeout(350); };
     const field = (label) => page.locator(`input[aria-label="${label}"]`);
     const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
@@ -244,6 +260,7 @@ const server = http.createServer((q, r) => {
       if (!window.__movesHooked) {
         window.__movesHooked = true;
         for (const type of ["mousemove", "mouseup"]) window.addEventListener(type, (e) => window.__moves.push({ up: type === "mouseup", t: e.timeStamp, x: e.clientX }), true);
+        for (const type of ["touchmove", "touchend"]) window.addEventListener(type, (e) => { const t = e.changedTouches[0]; if (t) window.__moves.push({ up: type === "touchend", t: e.timeStamp, x: t.clientX }); }, true);
       }
       const started = performance.now();
       const step = () => {
@@ -268,14 +285,13 @@ const server = http.createServer((q, r) => {
       if (tries) { await tap(tab("الرئيسية")); await page.waitForTimeout(700); }
       await sample();
       await page.waitForTimeout(120);
-      await page.mouse.move(startX, y);
-      await page.mouse.down();
+      await finger.down(startX, y);
       await mark("grab");
-      for (let i = 1; i <= 5; i++) { await page.mouse.move(startX - i * 4, y); await page.waitForTimeout(20); }
+      for (let i = 1; i <= 5; i++) { await finger.move(startX - i * 4, y); await page.waitForTimeout(20); }
       await mark("throw");
-      for (let i = 1; i <= 2; i++) { await page.mouse.move(startX - 20 - i * step, y); await page.waitForTimeout(30); }
+      for (let i = 1; i <= 2; i++) { await finger.move(startX - 20 - i * step, y); await page.waitForTimeout(30); }
       await mark("release");
-      await page.mouse.up();
+      await finger.up();
       await page.waitForTimeout(900);
       const { run, moves } = await page.evaluate(() => ({ run: window.__marker, moves: window.__moves }));
       const travel = moves.filter((m) => !m.up);
@@ -299,14 +315,53 @@ const server = http.createServer((q, r) => {
     await capture(page, "05-nav-throw-one-tab");
     // A finger held over the + before it lifts cancels: the bar stays on «المنتجات».
     const products = await tab("المنتجات").boundingBox();
-    await page.mouse.move(products.x + products.width / 2, y);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2, y, { steps: 10 });
+    const centerOf = (b) => b.x + b.width / 2;
+    await finger.down(centerOf(products), y);
+    for (let i = 1; i <= 10; i++) { await finger.move(centerOf(products) + ((box.x + box.width / 2) - centerOf(products)) * i / 10, y); await page.waitForTimeout(16); }
     await page.waitForTimeout(160);
-    await page.mouse.up();
-    await page.waitForTimeout(500);
+    await finger.up();
+    await page.waitForTimeout(120);
     assert.equal(await tab("المنتجات").getAttribute("aria-selected"), "true", "a hold over the + cancels");
-    await capture(page, "06-nav-hold-cancels");
+    // A tap right after a cancelled drag is a tap: it used to be dropped for 300 ms after any drag.
+    const account = await tab("حسابي").boundingBox();
+    await finger.tap(centerOf(account), y);
+    await page.waitForTimeout(250);
+    assert.equal(await tab("حسابي").getAttribute("aria-selected"), "true", "a tap 120 ms after a cancelled hold selects «حسابي»");
+    await capture(page, "06-nav-hold-cancels-then-tap");
+
+    // A firm throw to the end tab: from «طلباتي» to «حسابي», the bar's left end. The marker settles without passing the
+    // spot where it rests there (it used to swing about 15 px past it, out past the bar's edge).
+    await tap(tab("طلباتي"));
+    await page.waitForTimeout(800);
+    const orders = await tab("طلباتي").boundingBox();
+    await sample();
+    await page.waitForTimeout(120);
+    await finger.down(centerOf(orders), y);
+    for (let i = 1; i <= 5; i++) { await finger.move(centerOf(orders) - i * 4, y); await page.waitForTimeout(16); }
+    for (let i = 1; i <= 3; i++) { await finger.move(centerOf(orders) - 20 - i * 15, y); await page.waitForTimeout(8); }
+    await mark("release");
+    await finger.up();
+    await page.waitForTimeout(900);
+    assert.equal(await tab("حسابي").getAttribute("aria-selected"), "true", "a firm throw left from «طلباتي» lands on «حسابي»");
+    const settleRun = (await page.evaluate(() => window.__marker)).filter((s) => s.mark === "release").map((s) => s.x);
+    const restAt = centerOf(account) - box.x - 22;
+    assert.ok(Math.abs(settleRun[settleRun.length - 1] - restAt) <= 2, `the marker rests on «حسابي»: ${settleRun[settleRun.length - 1]} vs ${restAt}`);
+    // Lifted short of the end, it never passes the resting spot; lifted past it (the finger took it there), it only
+    // comes back.
+    const lift = settleRun[0];
+    const passed = lift >= restAt ? settleRun.every((x) => x >= restAt - 1.5) : settleRun.every((x, i) => !i || x >= settleRun[i - 1] - 1.5) && settleRun.every((x) => x <= restAt + 1.5);
+    assert.ok(passed, `no swing past the end tab: rest ${restAt.toFixed(1)}, ${settleRun.slice(0, 30).map(Math.round).join(",")}`);
+    await capture(page, "06b-nav-firm-throw-end-tab");
+    // A light throw back to the right, then a quick tap on «المنتجات» 150 ms after the finger lifts: the tap wins.
+    await finger.down(centerOf(account), y);
+    for (let i = 1; i <= 5; i++) { await finger.move(centerOf(account) + i * 4, y); await page.waitForTimeout(20); }
+    for (let i = 1; i <= 2; i++) { await finger.move(centerOf(account) + 20 + i * 12, y); await page.waitForTimeout(30); }
+    await finger.up();
+    await page.waitForTimeout(150);
+    await finger.tap(centerOf(products), y);
+    await page.waitForTimeout(250);
+    assert.equal(await tab("المنتجات").getAttribute("aria-selected"), "true", "a tap 150 ms after a throw selects «المنتجات»");
+    await capture(page, "06c-nav-throw-then-tap");
 
     // ---- «انزلاق RTL»: forward from the left, Back from the right ----
     await tap(tab("طلباتي"));

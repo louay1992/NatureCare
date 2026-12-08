@@ -11,10 +11,9 @@
  *             show at half opacity together;
  *   a tab or a swap fades. Nothing when the browser already animated the move (the iOS edge swipe).
  *
- * Exits: in the browser they follow the move (the shell commits the move first, with flushSync, so the leaving screen's
- * last props carry it). React Native has no flushSync: the move and the new stack land in one render, so the leaving
- * screen still holds the previous move's exit and a directional one would sometimes leave the wrong way. The phone keeps
- * a short fade in place, and the entrance carries the direction.
+ * Exits follow the move on both platforms. Reanimated reads `exiting` from the last props a view had, so when the move
+ * changes while a screen is on top (moveCommitsFirst), the shell commits the move before the stack: in the browser with
+ * flushSync, on the phone by holding the new stack for one layout effect (a second commit before anything is drawn).
  *
  * Pure, with no React Native import, so tests/apple-shell.test.ts loads it.
  */
@@ -46,9 +45,8 @@ export function layerEntrance(mode: LayerMode, move: LayerMove, _platform: Layer
   return { kind: "fadeIn", duration: 170 };
 }
 
-/** A screen's exit, shorter than the entrances (see the module comment for the phone). */
-export function layerExit(mode: LayerMode, move: LayerMove, platform: LayerPlatform): LayerExit | null {
-  if (platform === "native") return { kind: "fadeOut", duration: 120 };
+/** A screen's exit, shorter than the entrances, the same on the phone and in the browser. */
+export function layerExit(mode: LayerMode, move: LayerMove, _platform: LayerPlatform): LayerExit | null {
   if (move.system) return null;
   if (mode === "slide" && move.dir === "forward") return { kind: "fadeOutRight", duration: 160 };
   if (mode === "slide" && move.dir === "back") return { kind: "fadeOutLeft", duration: 160 };
@@ -66,4 +64,11 @@ export function paneEntrance(mode: LayerMode, move: LayerMove): PaneEntrance | n
   if (move.dir === "back") return mode === "slide" ? "back" : "fade";
   if (move.dir === "forward") return mode === "slide" ? "forward" : mode === "lift" ? "rise" : mode === "expand" ? "expand" : "fade";
   return "fade";
+}
+
+/** Whether the move must be committed on its own before the layer stack changes: a screen is on top (`onScreen` layers)
+ *  and the move differs from the one it last rendered with, so its exit (read from its last props) would be the old one. */
+export function moveCommitsFirst(previous: LayerMove, next: LayerMove, onScreen: number): boolean {
+  if (onScreen <= 0) return false;
+  return previous.dir !== next.dir || previous.system !== next.system || previous.origin?.fx !== next.origin?.fx || previous.origin?.fy !== next.origin?.fy;
 }

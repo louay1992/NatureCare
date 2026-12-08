@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dragPosition, liquidOutline, markerDrag, navigationCenter, navigationRelease, navigationTarget, projectedTab, releaseVelocity } from "../src/live/storefront/navigationGeometry.ts";
+import { dragClickGuard, dragPosition, liquidOutline, markerDrag, navigationCenter, navigationRelease, navigationTarget, projectedTab, releaseVelocity } from "../src/live/storefront/navigationGeometry.ts";
 
 test("RTL tab centres select their own destination and leave + independent", () => {
   for (const width of [288, 328, 375, 620]) {
@@ -231,4 +231,64 @@ test("the release spring carries the finger's speed only toward where the marker
   assert.equal(releaseVelocity(180, 100, 0.8), 0);
   assert.equal(releaseVelocity(120, 120, 0.8), 0);
   assert.equal(releaseVelocity(100, 180, Number.NaN), 0);
+});
+
+test("a throw that settles on an end tab says so, so its spring never carries the marker past the bar's end", () => {
+  const width = 360, height = 82;
+  const centres = [0, 1, 2, 3].map((tab) => navigationCenter(width, tab));
+  const drag = markerDrag(() => centres[2]);
+  // From «طلباتي», a firm throw left lands on «حسابي», the bar's left end: critically damped and clamped there.
+  drag.grant(1000);
+  drag.position(-75, width, 1024);
+  const toEnd = drag.release(width, height, 2, -75, 0, -3, 1030);
+  assert.equal(toEnd.target, 3);
+  assert.equal(toEnd.end, true);
+  // A throw right from «المنتجات» to «الرئيسية», the other end: the same.
+  const fromProducts = markerDrag(() => centres[1]);
+  fromProducts.grant(2000);
+  fromProducts.position(30, width, 2016);
+  const toHome = fromProducts.release(width, height, 1, 30, 0, 0.6, 2024);
+  assert.equal(toHome.target, 0);
+  assert.equal(toHome.end, true);
+  // An inner tab keeps the 0.8 flick spring's little life.
+  const inner = markerDrag(() => centres[3]);
+  inner.grant(3000);
+  inner.position(20, width, 3016);
+  const toOrders = inner.release(width, height, 3, 20, 0, 0.6, 3024);
+  assert.equal(toOrders.target, 2);
+  assert.equal(toOrders.end, false);
+});
+
+test("only the click a mouse sends after its own drag is dropped, never a real tap", () => {
+  // The press began on «الرئيسية», the mouse dragged the marker and let go: the browser's click on «الرئيسية» is dropped.
+  const guard = dragClickGuard<string>();
+  guard.pressIn("home");
+  guard.dragEnd("mouse", 1000);
+  assert.equal(guard.allows("home", 1010), false, "the drag's own click");
+  assert.equal(guard.allows("home", 1100), true, "dropped once only");
+  // After a mouse drag, a tap on another tab is a tap.
+  guard.pressIn("home");
+  guard.dragEnd("mouse", 2000);
+  assert.equal(guard.allows("account", 2020), true);
+  // A new press (pressIn) after the drag is a real tap, even on the tab the drag began on and however soon.
+  guard.pressIn("home");
+  guard.dragEnd("mouse", 3000);
+  guard.pressIn("home");
+  assert.equal(guard.allows("home", 3050), true);
+  // A late click is not the drag's (the browser sends it at once).
+  guard.pressIn("home");
+  guard.dragEnd("mouse", 4000);
+  assert.equal(guard.allows("home", 4400), true);
+  // A finger (the phones, iPhone Safari, Android Chrome) is never gated: no click follows a touch that moved.
+  guard.pressIn("home");
+  guard.dragEnd("touch", 5000);
+  assert.equal(guard.allows("home", 5010), true);
+  guard.pressIn("orders");
+  guard.dragEnd("touch", 6000);
+  assert.equal(guard.allows("account", 6150), true, "a throw then a quick tap on another tab selects it");
+  // A drag that began off every tab (the bar between them) arms nothing, even after an earlier tap.
+  guard.pressIn("products");
+  assert.equal(guard.allows("products", 6900), true);
+  guard.dragEnd("mouse", 7000);
+  assert.equal(guard.allows("products", 7010), true);
 });

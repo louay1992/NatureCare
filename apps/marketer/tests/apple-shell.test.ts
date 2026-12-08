@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { layerEntrance, layerExit, paneEntrance, type LayerMode, type LayerMove } from "../src/live/layerMotion.ts";
+import { layerEntrance, layerExit, moveCommitsFirst, paneEntrance, type LayerMode, type LayerMove } from "../src/live/layerMotion.ts";
 import { visibleProblems } from "../src/live/authDrafts.ts";
 import { registerProblems } from "../src/live/model.ts";
 
@@ -66,12 +66,35 @@ test("on the phone a screen enters the way she moved: forward from the left, Bac
   }
 });
 
-test("on the phone the leaving screen fades quickly in place, whatever the move", () => {
-  // React Native commits the move and the new stack in one render (no flushSync), so the leaving screen's last props
-  // still carry the previous move: a directional exit would sometimes leave the wrong way. The entrance carries it.
+test("on the phone the leaving screen leaves the way she moved, with the browser's table", () => {
+  // Forward pushes it out to the right, Back to the left (RTL), «صعود» sinks back, «توسّع» shrinks away; the shell commits
+  // the move on its own before the stack changes (moveCommitsFirst), so the leaving screen's last props carry it.
+  assert.deepEqual(layerExit("slide", { dir: "forward", system: false }, "native"), { kind: "fadeOutRight", duration: 160 });
+  assert.deepEqual(layerExit("slide", { dir: "back", system: false }, "native"), { kind: "fadeOutLeft", duration: 160 });
+  assert.equal(layerExit("fade", { dir: "forward", system: false }, "native")?.kind, "leanForward");
+  assert.equal(layerExit("fade", { dir: "back", system: false }, "native")?.kind, "leanBack");
+  assert.equal(layerExit("lift", { dir: "back", system: false }, "native")?.kind, "fadeOutDown");
+  assert.equal(layerExit("expand", { dir: "back", system: false }, "native")?.kind, "shrink");
   for (const mode of modes) for (const dir of dirs) {
-    assert.deepEqual(layerExit(mode, { dir, system: false }, "native"), { kind: "fadeOut", duration: 120 });
+    const move: LayerMove = { dir, system: false, origin };
+    assert.deepEqual(layerExit(mode, move, "native"), layerExit(mode, move, "web"), `${mode} ${dir}`);
   }
+});
+
+test("a change of direction over a screen on top is committed before the stack changes, on both platforms", () => {
+  const forward: LayerMove = { dir: "forward", system: false };
+  const back: LayerMove = { dir: "back", system: false };
+  // A screen is on top and she now goes the other way: the leaving screen must first re-render with the new exit.
+  assert.equal(moveCommitsFirst(forward, back, 1), true);
+  assert.equal(moveCommitsFirst({ dir: "none", system: false }, { dir: "tab", system: false }, 2), true);
+  // The same move again, or nothing on top to leave: no extra commit.
+  assert.equal(moveCommitsFirst(back, { dir: "back", system: false }, 2), false);
+  assert.equal(moveCommitsFirst(forward, back, 0), false);
+  // «توسّع» from another card is a different move (its exit is the same, but its entrance reads the new origin).
+  assert.equal(moveCommitsFirst({ ...forward, origin }, { ...forward, origin: { fx: 0.1, fy: 0.1 } }, 1), true);
+  assert.equal(moveCommitsFirst({ ...forward, origin }, { ...forward, origin: { ...origin } }, 1), false);
+  // The iOS edge swipe (the browser animated it) is a different move from a tapped Back.
+  assert.equal(moveCommitsFirst(back, { dir: "back", system: true }, 1), true);
 });
 
 test("a tab shown again enters the way she moved, on both platforms", () => {

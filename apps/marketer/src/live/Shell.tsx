@@ -2,7 +2,7 @@ import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
 import type { CheckoutOptions } from "./storefront/checkoutOptions";
 import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen, CatalogScreen, CategoriesScreen, OrderDetail, OrdersScreen, ProductScreen, QuickProduct } from "../workspace/surfaces";
-import React, { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AccessibilityInfo, AppState, BackHandler, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
@@ -78,7 +78,7 @@ import { markEstimate } from "./plus/portal/flight";
 import { PortalFlight, type FlightHandle, type FlightPlan } from "./plus/portal/PortalFlight";
 import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, restingPoint, type PortalSurface, type Rect } from "@naturecare/ui";
 import { EASE_OUT, useReducedMotionSetting } from "../design/motion";
-import { layerEntrance, layerExit, paneEntrance } from "./layerMotion";
+import { layerEntrance, layerExit, moveCommitsFirst, paneEntrance } from "./layerMotion";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
 import { Appearance } from "./screens/Appearance";
@@ -170,9 +170,23 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const lastTap = useRef<{ x: number; y: number; at: number } | null>(null);
   const contentView = useRef<React.ComponentRef<typeof View>>(null);
   const contentBox = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
-  /** Records how the screen is about to change. When a screen is on top and the move differs from the last one, the
-   *  change is committed first (web), so the leaving screen exits the way she is going (Reanimated reads `exiting`
-   *  from its last props). On the phone the exits stay a plain fade. */
+  // The phone's way of committing a move before the stack (React Native has no flushSync): the new stack is held for one
+  // layout effect, so the leaving screen first re-renders with the new move's exit, then leaves; both commits land before
+  // anything is drawn.
+  const holdStack = useRef(false);
+  const [heldLayers, setHeldLayers] = useState<Layer[] | null>(null);
+  // A move with no stack change after it (the products' own views) holds nothing: cleared after every commit.
+  useLayoutEffect(() => { holdStack.current = false; });
+  useLayoutEffect(() => {
+    if (!heldLayers) return;
+    // The second commit of a held move, on purpose: the leaving screen has just rendered with the new exit.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLayersState(heldLayers);
+    setHeldLayers(null);
+  }, [heldLayers]);
+  /** Records how the screen is about to change. When a screen is on top and the move differs from the last one
+   *  (moveCommitsFirst), the move is committed before the stack, so the leaving screen exits the way she is going
+   *  (Reanimated reads `exiting` from its last props): at once in the browser, through the held stack on the phone. */
   const moveAs = useCallback((dir: Move) => {
     const system = dir === "back" && !!webBack()?.lastBack()?.visual;
     const tap = lastTap.current, box = contentBox.current;
@@ -182,8 +196,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const next: NavMotion = { dir, system, origin };
     motionNow.current = next;
     if (previous.dir === next.dir && previous.system === next.system && previous.origin?.fx === origin?.fx && previous.origin?.fy === origin?.fy) return;
-    if (Platform.OS === "web" && layersNow.current.length) commitNow(() => setMotion(next));
+    const first = moveCommitsFirst(previous, next, layersNow.current.length);
+    if (first && Platform.OS === "web") commitNow(() => setMotion(next));
     else setMotion(next);
+    if (first && Platform.OS !== "web") holdStack.current = true;
   }, []);
   /** The layer stack's setter: the move's direction comes from the stack itself (deeper, shallower, swapped) unless the
    *  caller names it (a tab chosen). */
@@ -194,7 +210,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const dir = as ?? navDirection(before, after);
     if (dir !== "none") moveAs(dir);
     layersNow.current = after;
-    setLayersState(after);
+    if (holdStack.current) setHeldLayers(after);
+    else setLayersState(after);
   }, [moveAs]);
   const setProductsView = useCallback((next: ProductsView) => {
     if (productsViewNow.current === next) return;
@@ -1397,8 +1414,8 @@ function layerEntering(mode: TransitionMode, motion: NavMotion, reduced: boolean
   }
 }
 /** A screen's exit, shorter than the entrances. In the browser it follows the move (the shell commits the move before the
- *  screen leaves): forward pushes it out to the right, Back to the left, «صعود» sinks back, «توسّع» shrinks away. On the
- *  phone it is a short fade in place (layerMotion.ts says why). */
+ *  screen leaves), on the phone as in the browser: forward pushes it out to the right, Back to the left, «صعود» sinks back,
+ *  «توسّع» shrinks away. */
 function layerExiting(mode: TransitionMode, motion: NavMotion, reduced: boolean) {
   const exit = layerExit(mode, motion, Platform.OS === "web" ? "web" : "native");
   if (!exit) return undefined;
