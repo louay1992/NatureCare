@@ -1,6 +1,6 @@
 // A tooltip names an icon or explains a value. Long press (or press, for "i" buttons) shows a small bubble above the
-// target, pointing at it; it pops in from the target and fades after a moment. It stays on screen at narrow widths and
-// flips below the target near the top edge. The child keeps its own press behaviour.
+// target, pointing at it; it pops in from the target (the arrow's tip) and fades after a moment. It stays on screen at
+// narrow widths and flips below the target near the top edge. The child keeps its own press behaviour.
 import React, { cloneElement, isValidElement, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { Animated, Modal, Pressable, Text, View, useWindowDimensions, type LayoutRectangle } from "react-native";
 import { useLayerBack } from "./layerBack";
@@ -51,9 +51,13 @@ export function Tooltip({ label, children, trigger = "longPress", maxWidth = 240
           <Animated.View accessibilityRole="text" accessibilityLiveRegion="polite"
             onLayout={e => setBubble({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
             style={{ position: "absolute", top, left, maxWidth: Math.min(maxWidth, window.width - 16), opacity: appear,
+              // It grows from its arrow's tip, which points at the target, even when the bubble is held off the screen's
+              // edge and the arrow sits off its centre.
+              // Whole pixels: RN parses "12px" but not an exponent such as "1e-7px".
+              transformOrigin: `${Math.round(arrowLeft + 6)}px ${below ? "0%" : "100%"}`,
               transform: [{ translateY: appear.interpolate({ inputRange: [0, 1], outputRange: [below ? -6 : 6, 0] }) },
                 { scale: appear.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }}>
-            <View style={{ backgroundColor: theme.ink, borderRadius: theme.radius.sm, paddingHorizontal: 12, paddingVertical: 8 }}>
+            <View style={{ backgroundColor: theme.ink, borderRadius: theme.radius.sm, borderCurve: "continuous", paddingHorizontal: 12, paddingVertical: 8 }}>
               <Text style={{ color: theme.surface, fontFamily: theme.font.regular, fontSize: 13, lineHeight: 20, textAlign: "right", writingDirection: "rtl" }}>{label}</Text>
             </View>
             <View style={{ position: "absolute", left: arrowLeft, width: 12, height: 12, backgroundColor: theme.ink, transform: [{ rotate: "45deg" }],

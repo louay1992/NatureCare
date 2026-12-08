@@ -2,13 +2,16 @@ import React, { useEffect, useRef, useState } from "react";
 import { Asset } from "expo-asset";
 import { GLView, type ExpoWebGLRenderingContext } from "expo-gl";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, RotateCcw, ZoomIn, ZoomOut } from "lucide-react-native";
-import { ActivityIndicator, Image, PanResponder, Platform, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Image, PanResponder, Platform, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { dragSurface } from "@naturecare/ui";
+import { fingerTrail } from "@naturecare/ui/src/sheetDrag";
+import { useReducedMotionSetting } from "../../design/motion";
 import { Button, Txt } from "../../design/kit";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
 import { IconButton } from "./controls";
 import { clamp, sphereRatio } from "./media";
+import { panoramaGlide, panoramaPitch, type Glide } from "./zoomMath";
 
 type Camera = { yaw: number; pitch: number; zoom: number };
 const initialCamera: Camera = { yaw: 0, pitch: 0, zoom: 1 };
@@ -138,43 +141,101 @@ export function Panorama(props: PanoramaProps) {
   );
 }
 
+// The finger turns the sphere (shop-08): from where it was when the drag was claimed (no jump at the grab), up and down
+// with the rubber band past ±1.4 rad, and let go, the turn carries on with her speed and slows at iOS's deceleration
+// while a pitch past the limit comes back (zoomMath's panoramaGlide). A touch stops the glide where it is. Reduced
+// motion: no glide, and the pitch returns at once.
+const TURN = 0.007;
+const stampOf = (event: GestureResponderEvent) => {
+  const t = event.nativeEvent.timestamp;
+  return typeof t === "number" && t > 0 ? t : Date.now();
+};
+
 function Sphere({ url, label, onFlat }: PanoramaProps) {
   const color = usePalette();
+  const reduced = useReducedMotionSetting();
   const [status, setStatus] = useState<"loading" | "ready" | "fallback">("loading");
   const scene = useRef<Scene | null>(null);
   const frame = useRef<number | null>(null);
+  const glideFrame = useRef<number | null>(null);
   const alive = useRef(true);
   const camera = useRef(initialCamera);
   const start = useRef(initialCamera);
+  const grab = useRef({ dx: 0, dy: 0 });
+  const still = useRef(reduced);
+  useEffect(() => { still.current = reduced; }, [reduced]);
 
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
       if (frame.current != null) cancelAnimationFrame(frame.current);
+      if (glideFrame.current != null) cancelAnimationFrame(glideFrame.current);
       try { scene.current?.dispose(); } catch { /* The view may already have released its GL context. */ }
       scene.current = null;
     };
   }, []);
 
-  function point(next: Camera) {
-    camera.current = { ...next, yaw: next.yaw % (Math.PI * 2), pitch: clamp(next.pitch, -1.4, 1.4), zoom: clamp(next.zoom, 1, 3) };
+  // `free`: the pitch as given (the drag's rubber band and the glide's way back); the buttons keep it inside its limit.
+  function point(next: Camera, free = false) {
+    camera.current = { ...next, yaw: next.yaw % (Math.PI * 2), pitch: free ? next.pitch : clamp(next.pitch, -1.4, 1.4), zoom: clamp(next.zoom, 1, 3) };
     if (frame.current != null) return;
     frame.current = requestAnimationFrame(() => {
       frame.current = null;
       scene.current?.draw(camera.current);
     });
   }
+  function stopGlide() {
+    if (glideFrame.current != null) cancelAnimationFrame(glideFrame.current);
+    glideFrame.current = null;
+  }
+  // After the release: the yaw carries on at `speed` (radians per ms) and slows; a pitch past its limit comes back.
+  function glide(speed: number) {
+    stopGlide();
+    let state: Glide = { yaw: camera.current.yaw, pitch: camera.current.pitch, speed };
+    let last: number | null = null;
+    const step = (now: number) => {
+      glideFrame.current = null;
+      if (!alive.current) return;
+      const next = panoramaGlide(state, last == null ? 16 : now - last);
+      last = now;
+      state = next;
+      point({ ...camera.current, yaw: next.yaw, pitch: next.pitch }, true);
+      if (!next.done) glideFrame.current = requestAnimationFrame(step);
+    };
+    glideFrame.current = requestAnimationFrame(step);
+  }
   // PanResponder stores these callbacks and invokes them only during a gesture.
   // eslint-disable-next-line react-hooks/refs
-  const [drag] = useState(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) + Math.abs(g.dy) > 7,
-    onPanResponderGrant: () => { start.current = camera.current; },
-    onPanResponderMove: (_, g) => {
-      const origin = start.current;
-      point({ ...origin, yaw: origin.yaw - g.dx * 0.007 / origin.zoom, pitch: origin.pitch + g.dy * 0.007 / origin.zoom });
-    },
-  }));
+  const [drag] = useState(() => {
+    const trail = fingerTrail();
+    const letGo = (speed: number) => {
+      if (still.current) { point({ ...camera.current }); return; }
+      glide(speed);
+    };
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) + Math.abs(g.dy) > 7,
+      onPanResponderGrant: (event, g) => {
+        stopGlide();
+        trail.reset();
+        trail.note(stampOf(event), event.nativeEvent.pageX, event.nativeEvent.pageY);
+        start.current = camera.current;
+        grab.current = { dx: g.dx, dy: g.dy };
+      },
+      onPanResponderMove: (event, g) => {
+        trail.note(stampOf(event), event.nativeEvent.pageX, event.nativeEvent.pageY);
+        const origin = start.current;
+        const dx = g.dx - grab.current.dx, dy = g.dy - grab.current.dy;
+        point({ ...origin, yaw: origin.yaw - dx * TURN / origin.zoom, pitch: panoramaPitch(origin.pitch + dy * TURN / origin.zoom) }, true);
+      },
+      onPanResponderRelease: (event) => {
+        const velocity = trail.velocity(stampOf(event));
+        letGo(-velocity.x * TURN / camera.current.zoom);
+      },
+      onPanResponderTerminate: () => letGo(0),
+    });
+  });
+  const press = (next: Camera) => { stopGlide(); point(next); };
   async function load(gl: ExpoWebGLRenderingContext) {
     try {
       // Web: a host that serves the photo without CORS cannot give WebGL its pixels (crossOrigin "anonymous" fails), but a
@@ -200,13 +261,13 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
         <>
           <View style={[StyleSheet.absoluteFill, dragSurface]} accessibilityLabel={label} {...drag.panHandlers} />
           <View style={styles.toolbar}>
-            <IconButton dark icon={ChevronRight} label="تحريك يميناً" onPress={() => point({ ...camera.current, yaw: camera.current.yaw + 0.35 })} />
-            <IconButton dark icon={ChevronLeft} label="تحريك يساراً" onPress={() => point({ ...camera.current, yaw: camera.current.yaw - 0.35 })} />
-            <IconButton dark icon={ChevronUp} label="تحريك للأعلى" onPress={() => point({ ...camera.current, pitch: camera.current.pitch + 0.22 })} />
-            <IconButton dark icon={ChevronDown} label="تحريك للأسفل" onPress={() => point({ ...camera.current, pitch: camera.current.pitch - 0.22 })} />
-            <IconButton dark icon={ZoomIn} label="تكبير البانوراما" onPress={() => point({ ...camera.current, zoom: camera.current.zoom * 1.3 })} />
-            <IconButton dark icon={ZoomOut} label="تصغير البانوراما" onPress={() => point({ ...camera.current, zoom: camera.current.zoom / 1.3 })} />
-            <IconButton dark icon={RotateCcw} label="إعادة تمركز البانوراما" onPress={() => point(initialCamera)} />
+            <IconButton dark icon={ChevronRight} label="تحريك يميناً" onPress={() => press({ ...camera.current, yaw: camera.current.yaw + 0.35 })} />
+            <IconButton dark icon={ChevronLeft} label="تحريك يساراً" onPress={() => press({ ...camera.current, yaw: camera.current.yaw - 0.35 })} />
+            <IconButton dark icon={ChevronUp} label="تحريك للأعلى" onPress={() => press({ ...camera.current, pitch: camera.current.pitch + 0.22 })} />
+            <IconButton dark icon={ChevronDown} label="تحريك للأسفل" onPress={() => press({ ...camera.current, pitch: camera.current.pitch - 0.22 })} />
+            <IconButton dark icon={ZoomIn} label="تكبير البانوراما" onPress={() => press({ ...camera.current, zoom: camera.current.zoom * 1.3 })} />
+            <IconButton dark icon={ZoomOut} label="تصغير البانوراما" onPress={() => press({ ...camera.current, zoom: camera.current.zoom / 1.3 })} />
+            <IconButton dark icon={RotateCcw} label="إعادة تمركز البانوراما" onPress={() => press(initialCamera)} />
           </View>
         </>
       )}

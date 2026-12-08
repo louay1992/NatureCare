@@ -1,12 +1,14 @@
 // «أساسيات»: a review gallery of the shared NatureCare kit inside the captain app. Built only with
 // EXPO_PUBLIC_KIT_GALLERY=1 (index.ts); Metro replaces it with an empty module in every other bundle.
-import React, { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import React, { useCallback, useState } from "react";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import * as Haptics from "expo-haptics";
 import { AnimatedLogo, CategoryCircles, ChangeRow, ChangesBar, ChoiceCards, DuplicateMark, PromoBanner, MeaningBadge, TrustedMark, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
-  type DraftField, type TransitionKind, type UITheme } from "@naturecare/ui";
+  type DraftField, type HapticHandler, type TransitionKind, type UITheme } from "@naturecare/ui";
 import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { palettes } from "../ui/palettes";
+import { UiContext } from "../ui/primitives";
 
 const steps = ["المستلم", "المبلغ", "المراجعة", "الإرسال"];
 const kinds: TransitionKind[] = ["forward", "back", "fade", "expand", "rise", "pop"];
@@ -138,9 +140,19 @@ function CircleSamples() {
   );
 }
 
+// The swipe's haptics through the captain's preference, as DeliveryConfirm plays them (the kit's HapticHandler).
+function useSwipeHaptic(): HapticHandler {
+  const { prefs } = React.useContext(UiContext);
+  return useCallback((kind) => {
+    if (!prefs.haptics || Platform.OS === "web") return;
+    void (kind === "selection" ? Haptics.selectionAsync() : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)).catch(() => {});
+  }, [prefs.haptics]);
+}
+
 // The swipe in each captain theme, at the large text size, idle, pending and disabled (as KitBridge maps them).
 function SwipeSamples() {
   const [pending, setPending] = useState<string | null>(null);
+  const haptic = useSwipeHaptic();
   const confirm = (id: string) => { setPending(id); setTimeout(() => setPending(null), 1600); };
   return (
     <View style={{ gap: 12 }}>
@@ -152,7 +164,7 @@ function SwipeSamples() {
           <NatureCareUIProvider key={name} theme={theme}>
             <View testID={"kit-swipe-" + name} style={{ gap: 10, padding: 14, borderRadius: 18, backgroundColor: c.card }}>
               <SwipeConfirm testID={"kit-swipe-" + name + "-idle"} label="اسحب لتأكيد تسليم المبلغ" pendingLabel="جارٍ التأكيد…" pending={pending === name}
-                onConfirm={() => confirm(name)} />
+                onHaptic={haptic} onConfirm={() => confirm(name)} />
               <SwipeConfirm testID={"kit-swipe-" + name + "-pending"} label="اسحب لتأكيد التسليم" pendingLabel="جارٍ التأكيد…" pending onConfirm={() => {}} />
               <SwipeConfirm testID={"kit-swipe-" + name + "-off"} label="اسحب لتأكيد التسليم" pendingLabel="" pending={false} disabled onConfirm={() => {}} />
             </View>
