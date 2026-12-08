@@ -14,7 +14,7 @@
 // - A short wallet is answered with an explicit transfer (its own review and confirmation), never one hidden inside.
 // - Terms changed since the preview (NC409): the sheet returns to the picker with a fresh preview and says so.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { ChevronDown, CircleCheck, Hourglass, PackageSearch } from "lucide-react-native";
 import { CountStepper, SlideToConfirm, StatePanel } from "@naturecare/ui";
@@ -24,7 +24,7 @@ import { Banner, Button, Txt } from "../../design/kit";
 import { useFeedback, useKitHaptics, useNotify } from "../../design/Feedback";
 import { EASE_OUT, ReduceMotion, timing, useReducedMotionSetting } from "../../design/motion";
 import { keepUnit } from "../../design/format";
-import { themedStyles, usePalette, useThemeName } from "../../design/Theme";
+import { themedStyles, usePalette, useTextScale, useThemeName } from "../../design/Theme";
 import { isDark } from "../../design/palettes";
 import { space, touch } from "../../design/tokens";
 import { safeUrl } from "../parts";
@@ -34,7 +34,7 @@ import { GalleryBackdrop, GalleryBackdropFallback, GalleryPicture, GallerySkelet
 import { investApi } from "./api";
 import { productStanding } from "./gallery";
 import { allocationLine, noCancelLine, piecesCount, productsCount, selfExclusionLine, settlementLine, teamLine, WALLET_NAME } from "./labels";
-import { Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, ProductMark, RowsSkeleton, rtl, Shift, StaleNote, tabular, TermLine, Thumb, useSize, type PageScroller } from "./parts";
+import { Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, ProductMark, RowsSkeleton, rtl, Shift, shrinkToFit, StaleNote, tabular, TermLine, Thumb, useSize, type PageScroller } from "./parts";
 import { PickHead, PreviewSkeleton, Shortfall, useCloseWhenFree } from "./Picker";
 import { rememberPosition } from "./Positions";
 import { usePreview } from "./preview";
@@ -158,6 +158,9 @@ function ProductCard({ product, currency, hidden, open, onToggle, onPick, index 
   const styles = useStyles();
   const feedback = useFeedback();
   const bounds = pieceBounds(product);
+  const textScale = useTextScale();
+  const screenWidth = useWindowDimensions().width;
+  const stackFigures = textScale > 1.05 || screenWidth < 360;
   const turn = useSharedValue(open ? 1 : 0);
   useEffect(() => { turn.set(timing(open ? 1 : 0, 180)); }, [open, turn]);
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 180}deg` }] }));
@@ -177,15 +180,17 @@ function ProductCard({ product, currency, hidden, open, onToggle, onPick, index 
           </View>
         </View>
       </View>
-      <View style={styles.figures}>
+      {/* Side by side while both fit; with larger text or on a narrow screen they stack, a rule between them, so neither
+          figure is cut (the phones may still shrink a long one a little; the web wraps it). */}
+      <View style={[styles.figures, stackFigures && styles.figuresStacked]}>
         <View accessible accessibilityLabel={`تكلفة القطعة ${hidden ? "مخفية" : money(product.unit_cost, currency)}`} style={styles.figure}>
           <Txt kind="caption" tone="soft">تكلفة القطعة</Txt>
-          <Txt style={[styles.figureValue, { fontSize: size(17), lineHeight: size(26) }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{money(product.unit_cost, currency, hidden)}</Txt>
+          <Txt style={[styles.figureValue, { fontSize: size(17), lineHeight: size(26) }, tabular]} {...shrinkToFit}>{money(product.unit_cost, currency, hidden)}</Txt>
         </View>
-        <View style={styles.figureRule} />
+        <View style={stackFigures ? styles.figureRuleAcross : styles.figureRule} />
         <View accessible accessibilityLabel={`ربح القطعة الثابت ${hidden ? "مخفي" : money(product.unit_profit, currency)}، يُصرف بعد بيعها وتسويتها`} style={styles.figure}>
           <Txt kind="caption" tone="soft">ربح القطعة الثابت</Txt>
-          <Txt tone="gold" style={[styles.figureValue, { fontSize: size(17), lineHeight: size(26) }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{money(product.unit_profit, currency, hidden)}</Txt>
+          <Txt tone="gold" style={[styles.figureValue, { fontSize: size(17), lineHeight: size(26) }, tabular]} {...shrinkToFit}>{money(product.unit_profit, currency, hidden)}</Txt>
         </View>
       </View>
       {open && (
@@ -436,9 +441,11 @@ function PieceSheet({ product, start, currency, write, onClose, onDone, onMoved,
 
 const useStyles = themedStyles((color, corners) => ({
   card: { backgroundColor: color.surface, borderRadius: corners.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
-  figures: { flexDirection: "row-reverse" as const, alignItems: "stretch" as const, backgroundColor: color.surfaceAlt, borderRadius: corners.md, paddingVertical: space.sm },
+  figures: { flexDirection: "row-reverse" as const, alignItems: "stretch" as const, backgroundColor: color.surfaceAlt, borderRadius: corners.md, borderCurve: "continuous" as const, paddingVertical: space.sm },
+  figuresStacked: { flexDirection: "column" as const, gap: space.sm },
   figure: { flex: 1, minWidth: 0, paddingHorizontal: space.md, gap: 2 },
   figureRule: { width: 1, backgroundColor: color.line },
+  figureRuleAcross: { height: 1, marginHorizontal: space.md, backgroundColor: color.line },
   figureValue: { fontFamily: "ArabicBold", fontSize: 17, lineHeight: 26 },
   more: { flexDirection: "row-reverse" as const, alignItems: "center" as const, gap: 4, minHeight: touch, paddingHorizontal: space.md, borderRadius: corners.md },
   cardText: { flex: 1, alignSelf: "stretch" as const, justifyContent: "space-between" as const, gap: space.sm },

@@ -32,7 +32,7 @@ import { Sheet } from "../storefront/controls";
 import { investApi } from "./api";
 import { limitedHome } from "./gate";
 import { campaignLabel, campaignMeaning, campaignsCount, positionLabel, positionMeaning, settlementLine, sharesCount, WALLET_NAME } from "./labels";
-import { DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ProductMark, RowsSkeleton, rtl, Shift, StaleNote, tabular, TermLine, Thumb, when, useSlideLabel, type PageScroller } from "./parts";
+import { DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ProductMark, RowsSkeleton, rtl, Shift, shrinkToFit, StaleNote, tabular, TermLine, Thumb, when, useSlideLabel, type PageScroller } from "./parts";
 import { PickHead, PreviewSkeleton, Shortfall, useCloseWhenFree } from "./Picker";
 import { rememberPosition } from "./Positions";
 import { usePreview } from "./preview";
@@ -186,7 +186,7 @@ function CampaignCardBody({ campaign, inner, currency, hidden }: { campaign: Cam
         </View>
         <View style={[cardStyles.group, { alignSelf: "stretch" }]}>
           <Txt kind="caption" tone="soft" style={cardStyles.centred}>سعر الحصة</Txt>
-          <Txt kind="heading" tone={closed ? "soft" : "brand"} style={cardStyles.centred} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{money(campaign.share_price, currency, hidden)}</Txt>
+          <Txt kind="heading" tone={closed ? "soft" : "brand"} style={[cardStyles.centred, tabular]} {...shrinkToFit}>{money(campaign.share_price, currency, hidden)}</Txt>
           <View style={{ alignSelf: "stretch" }}>
             <ShareBar share={texts.sub.share} mineShare={texts.sub.mineShare} leading={`${texts.sub.taken} من ${texts.sub.total}`} label={texts.label} />
           </View>

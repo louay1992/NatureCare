@@ -23,7 +23,7 @@ import { vault } from "../vault";
 import { investApi } from "./api";
 import { limitedHome } from "./gate";
 import { modelName, piecesCount, positionLabel, positionMeaning, positionsCount, selfExclusionLine, sharesCount, teamLine } from "./labels";
-import { DetailSkeleton, Divider, FigureTile, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, spokenMoney, StaleNote, tabular, TermLine, Thumb, when } from "./parts";
+import { DetailSkeleton, Divider, FigureTile, Line, ListPage, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, spokenMoney, StaleNote, tabular, TermLine, Thumb, when } from "./parts";
 import { useCloseWhenFree } from "./Picker";
 import { draftKey } from "./rules";
 import { useBackGuard, useInvest, useLoaded } from "./session";
@@ -58,34 +58,30 @@ export function PositionsScreen() {
   const counts = first.data?.counts;
   const limited = limitedHome(home);
   const canStart = !limited && (home.features.selected || home.features.collective);
+  const fetching = useRef(false);
   async function loadMore() {
+    if (fetching.current) return;
+    fetching.current = true;
     setMore((current) => ({ ...current, loading: true, error: "" }));
     try {
       const page = await investApi.positions(state, rows.length);
       setMore((current) => ({ rows: mergeRows(current.rows, page.rows, 1), loading: false, error: "" }));
     } catch (problem) { setMore((current) => ({ ...current, loading: false, error: (problem as Error).message || "تعذّر تحميل المزيد." })); }
+    finally { fetching.current = false; }
   }
+  const hasMore = !!first.data && rows.length < (first.data.total ?? 0);
+  const tally = !!counts && !!rows.length;
   return (
-    <Page testID="invest-positions" refreshing={first.refreshing} onRefresh={() => void first.reload()}>
-      <Segmented testID="invest-positions-tabs" label="حالة المشاركات" value={state} onChange={setState} options={[
-        { key: "active", label: counts ? `نشطة (${counts.active})` : "نشطة", testID: "invest-positions-active" },
-        { key: "done", label: counts ? `منتهية (${counts.done})` : "منتهية", testID: "invest-positions-done" },
-      ]} />
-      {first.loading && <RowsSkeleton count={3} />}
-      {!first.loading && !first.data && <LoadProblem connection={first.connection} message={first.error} onRetry={() => void first.reload()} />}
-      {!!first.data && !!first.error && <StaleNote message={first.error} onRetry={() => void first.reload()} />}
-      {!!first.data && !rows.length && (
-        <StatePanel testID="invest-positions-empty" icon={<Layers size={28} color={color.brand} strokeWidth={1.8} />}
-          title={state === "active" ? "لا مشاركات نشطة" : "لا مشاركات منتهية بعد"}
-          body={state === "active" ? "عند تأكيد مشاركة تظهر هنا مع حالة كل قطعة فيها." : "المشاركات المكتملة والمقفلة والملغاة تُحفظ هنا."}
-          action={state === "active" && canStart ? <Button small variant="secondary" title={home.features.selected ? "استثماري المختار" : "الفرص الجماعية"}
-            onPress={() => nav.push({ k: home.features.selected ? "products" : "campaigns" })} /> : undefined} />
-      )}
-      {rows.map((position) => {
+    <ListPage testID="invest-positions" refreshing={first.refreshing} onRefresh={() => void first.reload()}
+      data={rows} keyExtractor={(position) => position.id} extraData={hidden}
+      // The next page arrives as she nears the end; after a failure, only her tap on «عرض المزيد» asks again.
+      onEndReached={() => { if (hasMore && !more.loading && !more.error) void loadMore(); }}
+      renderItem={(position) => {
         const stages = stageParts(position.progress);
         const label = positionLabel(position.status, position.status_label);
         return (
-          <PressCard key={position.id} testID={`invest-position-row-${position.position_no}`} style={{ padding: space.md, gap: space.sm }}
+          <View style={{ paddingTop: space.md }}>
+          <PressCard testID={`invest-position-row-${position.position_no}`} style={{ padding: space.md, gap: space.sm }}
             onPress={() => { rememberPosition(position); nav.push({ k: "position", id: position.id }); }}
             label={`${position.product.name}، ${modelName(position.model)}، ${sizeLine(position)}، ${label}، الأصل ${hidden ? "مخفي" : money(position.principal, position.currency)}`} hint="يفتح تفاصيل المشاركة">
             <View style={[rtl, { gap: space.md, alignItems: "flex-start" }]}>
@@ -103,16 +99,32 @@ export function PositionsScreen() {
               <Txt style={[{ fontFamily: "ArabicBold" }, tabular]}>{money(position.principal, position.currency, hidden)}</Txt>
             </View>
           </PressCard>
+          </View>
         );
-      })}
-      {!!first.data && rows.length < (first.data.total ?? 0) && (
-        <View style={{ gap: space.sm }}>
+      }}
+      more={hasMore || tally ? <>
+        {hasMore && <>
           {!!more.error && <Banner tone="warning" message={more.error} />}
           <Button variant="ghost" title="عرض المزيد" loading={more.loading} onPress={() => void loadMore()} />
-        </View>
+        </>}
+        {tally && <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{state === "active" ? positionsCount(counts?.active ?? 0) + " نشطة" : positionsCount(counts?.done ?? 0) + " منتهية"}</Txt>}
+      </> : null}
+      header={<>
+      <Segmented testID="invest-positions-tabs" label="حالة المشاركات" value={state} onChange={setState} options={[
+        { key: "active", label: counts ? `نشطة (${counts.active})` : "نشطة", testID: "invest-positions-active" },
+        { key: "done", label: counts ? `منتهية (${counts.done})` : "منتهية", testID: "invest-positions-done" },
+      ]} />
+      {first.loading && <RowsSkeleton count={3} />}
+      {!first.loading && !first.data && <LoadProblem connection={first.connection} message={first.error} onRetry={() => void first.reload()} />}
+      {!!first.data && !!first.error && <StaleNote message={first.error} onRetry={() => void first.reload()} />}
+      {!!first.data && !rows.length && (
+        <StatePanel testID="invest-positions-empty" icon={<Layers size={28} color={color.brand} strokeWidth={1.8} />}
+          title={state === "active" ? "لا مشاركات نشطة" : "لا مشاركات منتهية بعد"}
+          body={state === "active" ? "عند تأكيد مشاركة تظهر هنا مع حالة كل قطعة فيها." : "المشاركات المكتملة والمقفلة والملغاة تُحفظ هنا."}
+          action={state === "active" && canStart ? <Button small variant="secondary" title={home.features.selected ? "استثماري المختار" : "الفرص الجماعية"}
+            onPress={() => nav.push({ k: home.features.selected ? "products" : "campaigns" })} /> : undefined} />
       )}
-      {!!counts && !!rows.length && <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{state === "active" ? positionsCount(counts.active) + " نشطة" : positionsCount(counts.done) + " منتهية"}</Txt>}
-    </Page>
+      </>} />
   );
 }
 

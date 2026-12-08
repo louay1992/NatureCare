@@ -886,6 +886,10 @@ async function journey({ page, shot, fixture }) {
     await button("العودة إلى الرصيد المالي").click();
     await seen("wallet-screen");
     await gone("invest-root");
+    // Back where she was (P5, SA-2): the transfer's sheet is open again over the same list; «تم» closes it.
+    await button("عرض إيصال التحويل").waitFor();
+    await button("تم").click();
+    await button("عرض إيصال التحويل").waitFor({ state: "detached" });
     await back();
 
     // ---- An account that stopped being eligible but still holds money: a limited hub, out only.
