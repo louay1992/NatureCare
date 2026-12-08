@@ -363,6 +363,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const lastLayer = layers[layers.length - 1];
   const notificationVisible = lastLayer?.k === "activity";
   const top = notificationVisible ? layers[layers.length - 2] : lastLayer;
+  // The screen on top at the last commit: opened over a tab, nothing plays an exit (the tab simply hides), so the new
+  // screen's entrance does not wait for one (no blank content area between the two, QA 8 December 2026).
+  const topBefore = useRef(top);
+  useEffect(() => { topBefore.current = top; }, [top]);
   // Web: a screen keeps following the window after its entrance (Android Chrome's keyboard), see storefront/layerPin.ts.
   useLayersFollowWindow(layers.length, top);
   // «المنتجات»: its entry is on screen (the brand bar replaces the header).
@@ -1137,7 +1141,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           // Reanimated's web exit retains the children. Remove Ads immediately so a fast reopening cannot leave an old
           // balance or campaign controls alongside the next workspace.
           <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)}
-            entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea)}
+            entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea, !topBefore.current)}
             exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} testID="shell-layer">
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
@@ -1342,6 +1346,15 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
  *  web Reanimated's own reading is taken once, at load). The phones keep Reanimated's own live reading of the system. */
 const reduceMotionOf = (reduced: boolean) => (Platform.OS !== "web" ? ReduceMotion.System : reduced ? ReduceMotion.Always : ReduceMotion.Never);
 const EXIT_EASE = Easing.bezier(0.4, 0, 1, 1);
+/** A keyframe's curve. React Native reads it from the last step; react-native-web's Reanimated turns a step's curve into
+ *  CSS only for a few named ease-in curves, never a bezier, so EASE_OUT ran linear there (QA, 8 December 2026). In the
+ *  browser the curve is given to the whole keyframe instead: Reanimated uses a keyframe's `easingV` as the element's
+ *  animation-timing-function, the field its builders' `.easing()` sets. */
+function curved(easing: typeof EASE_OUT, steps: (last: { easing?: typeof EASE_OUT }) => ConstructorParameters<typeof Keyframe>[0]) {
+  const frames = new Keyframe(steps(web ? {} : { easing }));
+  if (web) (frames as unknown as { easingV?: unknown }).easingV = easing;
+  return frames;
+}
 type TransitionMode = StorefrontOptions["transition"];
 
 /** «توسّع»: the screen grows from where she tapped (the card she opened) to fill the content area; without a tap (a link,
@@ -1354,40 +1367,41 @@ function expandFrom(origin: { fx: number; fy: number }, area: { width: number; h
   const key = [fx, fy, width, height].join(",");
   let frames = expandFrames.get(key);
   if (!frames) {
-    frames = new Keyframe({
+    frames = curved(EASE_OUT, (last) => ({
       0: { opacity: 0, transform: [{ translateX: (fx - 0.5) * width * (1 - scale) }, { translateY: (fy - 0.5) * height * (1 - scale) }, { scale }] },
-      100: { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }], easing: EASE_OUT },
-    });
+      100: { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }], ...last },
+    }));
     expandFrames.set(key, frames);
   }
   return frames;
 }
-const SHRINK_BACK = new Keyframe({
+const SHRINK_BACK = curved(EXIT_EASE, (last) => ({
   0: { opacity: 1, transform: [{ scale: 1 }] },
-  100: { opacity: 0, transform: [{ scale: 0.94 }], easing: EXIT_EASE },
-});
+  100: { opacity: 0, transform: [{ scale: 0.94 }], ...last },
+}));
 // «تلاشي» on the web: a fade that leans 12 px toward the move (half of «انزلاق»'s travel), so a screen still says where
 // it comes from and where it goes in right-to-left: forward enters from the left and pushes the old one to the right,
 // Back the other way. The entrance waits for most of the exit, so two screens never show at half opacity together.
-const leanIn = (from: number) => new Keyframe({
+const leanIn = (from: number) => curved(EASE_OUT, (last) => ({
   0: { opacity: 0, transform: [{ translateX: from }] },
-  100: { opacity: 1, transform: [{ translateX: 0 }], easing: EASE_OUT },
-});
-const leanOut = (to: number) => new Keyframe({
+  100: { opacity: 1, transform: [{ translateX: 0 }], ...last },
+}));
+const leanOut = (to: number) => curved(EXIT_EASE, (last) => ({
   0: { opacity: 1, transform: [{ translateX: 0 }] },
-  100: { opacity: 0, transform: [{ translateX: to }], easing: EXIT_EASE },
-});
+  100: { opacity: 0, transform: [{ translateX: to }], ...last },
+}));
 const LEAN_IN_FORWARD = leanIn(-12);
 const LEAN_IN_BACK = leanIn(12);
 const LEAN_OUT_FORWARD = leanOut(12);
 const LEAN_OUT_BACK = leanOut(-12);
-/** How long the entering screen waits for the leaving one (exit 110 ms): it passes 40 % opacity only once the old is gone. */
+/** How long the entering screen waits for the leaving one (exit 110 ms): it passes 40 % opacity only once the old is gone.
+ *  Nothing to wait for when it opens over a tab (the tab hides and plays no exit). */
 const LEAN_WAIT = 60;
 
 /** A screen's entrance, by the move and her «حركة التنقل» (development plan §8). In right-to-left, forward enters from
  *  the left and Back from the right; «صعود» rises, «توسّع» grows from the tapped card; a tab or a swap fades. Nothing
  *  when the browser already animated the move (the iOS edge swipe). */
-function layerEntering(mode: TransitionMode, motion: NavMotion, reduced: boolean, area: { width: number; height: number } | null) {
+function layerEntering(mode: TransitionMode, motion: NavMotion, reduced: boolean, area: { width: number; height: number } | null, overTab = false) {
   // The phones keep the entrances they always had (one per «حركة التنقل», 190 ms, whatever the direction) until the
   // directional ones are tried on a device.
   if (Platform.OS !== "web") return ({ fade: FadeIn, slide: SlideInLeft, lift: FadeInUp, expand: ZoomIn }[mode]).duration(190).reduceMotion(ReduceMotion.System);
@@ -1399,7 +1413,7 @@ function layerEntering(mode: TransitionMode, motion: NavMotion, reduced: boolean
     if (mode === "expand" && motion.origin && area) return expandFrom(motion.origin, area).duration(260).reduceMotion(rm);
   }
   if (motion.dir === "back" && mode === "slide") return FadeInRight.duration(240).easing(EASE_OUT).reduceMotion(rm);
-  if (motion.dir === "forward") return LEAN_IN_FORWARD.duration(220).delay(LEAN_WAIT).reduceMotion(rm);
+  if (motion.dir === "forward") return LEAN_IN_FORWARD.duration(220).delay(overTab ? 0 : LEAN_WAIT).reduceMotion(rm);
   if (motion.dir === "back") return LEAN_IN_BACK.duration(220).delay(LEAN_WAIT).reduceMotion(rm);
   return FadeIn.duration(170).easing(EASE_OUT).reduceMotion(rm);
 }
