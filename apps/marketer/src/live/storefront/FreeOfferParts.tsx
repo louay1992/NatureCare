@@ -4,7 +4,8 @@
 // - freeNotes: the product page's lines under the offer's terms (her profit, the points).
 // - QuoteFreeLines: the free lines the server added to a quote or an order, each with its message (a basket gift with
 //   its picture from the catalogue's tiers).
-// - QuoteBasket (phase 6): the kit's BasketBar on a quote's `basket`, in the server's console-price amounts.
+// - QuoteBasket (phase 6): the kit's BasketBar on a quote's `basket`, in the server's console-price amounts; on an order
+//   with other offers the kit's BasketBlocked instead (the gift is for orders without offers, owner 8 December 2026).
 // - QuoteBasketGift (owner, 7 December 2026): the kit's BasketGiftOffer once the basket reaches a tier («قيمة السلة مؤهلة
 //   للحصول على هدية مجانية مميزة», «أضيفي هدية»), and the sheet with the eligible gifts (BasketGiftList). The gift is
 //   only a suggestion: nothing joins the order without her pick, and removing it changes no price.
@@ -17,7 +18,7 @@ import { View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { Gift, RotateCcw, X } from "lucide-react-native";
 import {
-  BasketBar, BasketGiftList, BasketGiftOffer, BasketTiers, FreeHint, FreeLine, basketChosen, basketGiftImage, basketOfferCopy, freeLineNote, freeLinesOf, readBasket, basketNote, giftCancelsText,
+  BasketBar, BasketBlocked, BasketGiftList, BasketGiftOffer, BasketTiers, FreeHint, FreeLine, basketChosen, basketGiftImage, basketOfferCopy, freeLineNote, freeLinesOf, readBasket, basketNote,
   type BasketChoice, type BasketStep, type BasketTier,
 } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
@@ -108,6 +109,8 @@ export function QuoteBasket({ basket, tiers = [], arrive = false, hideAmounts = 
   const haptic = useKitHaptics();
   const progress = readBasket(basket);
   if (!progress) return null;
+  // An order with other offers is offered no gift (owner, 8 December 2026): the card says which offers keep it away.
+  if (progress.blocked.length) return <BasketBlocked progress={progress} arriveOnMount={arrive} icon={giftIcon(18)} testID={`${testID ?? "quote-basket"}-blocked`} />;
   // A tier with several gifts shows the gift icon: its picture would name one gift of her choice.
   const picture = (step: BasketStep | null) => {
     const tier = step ? tiers.find((t) => t.id === step.id) : undefined;
@@ -141,9 +144,7 @@ export function QuoteBasketGift({ basket, busy = false, onPick, testID = "basket
   if (!progress || (!progress.gifts.length && !progress.chosen)) return null;
   return (
     <>
-      {/* The gift cancels every other offer in the order (owner, 8 December 2026): the offers it would cancel, before a pick. */}
       <BasketGiftOffer gifts={progress.gifts} chosen={basketChosen(progress)} copy={copy} zero={formatMoney(0)} icon={giftIcon(18)} busy={busy} arriveOnMount
-        cancels={giftCancelsText(progress.cancels, "her") || undefined}
         onAdd={() => { haptic("selection"); picked.current = null; setOpen(true); }} onRemove={() => { haptic("selection"); onPick(null); }} testID={testID} />
       {open && (
         <Sheet title={copy.pickerTitle} onClose={() => {

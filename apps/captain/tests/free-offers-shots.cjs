@@ -70,6 +70,9 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
   ];
   const catalog = (forOrder) => [
     { id: "p1", name: "تونر ماء الورد", category: "العناية بالبشرة", admin_price: 21000, profit_cap: 4200, available: 12, ...(phase === 5 ? { free_offer: bundle } : {}),
+      // Phase 6: a live discount, which keeps the basket gift away from the cart it joins (owner, 8 December 2026).
+      ...(phase === 6 ? { admin_price: 16800, regular_admin_price: 21000, offer: { id: "d-rose", kind: "discount", title: "خصم ماء الورد", description: "",
+        discount_type: "percent", discount_value: 20, ends_at: later(DAY), max_per_order: null, remaining: null } } : {}),
       ...(forOrder ? { marketer: { price: 23000, max_profit: 4600, saved_profit: 1000 } } : {}) },
     { id: "p2", name: "كريم الترطيب العميق", category: "العناية بالبشرة", admin_price: 47000, profit_cap: 9400, available: 9, ...(phase === 5 ? { free_offer: oneOne } : {}),
       ...(forOrder ? { marketer: { price: 52000, max_profit: 10400, saved_profit: 2000 } } : {}) },
@@ -335,6 +338,17 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
         const sent = submits.at(-1).p_items;
         assert.ok(sent.every((it) => it.product_id !== "p7"), "the gift is never sent as a line");
         assert.deepEqual(sent.filter((it) => it.basket_gift), [{ basket_gift: "p7" }], "the pick goes as one basket_gift item");
+        // A cart with the discounted toner is offered no gift (owner, 8 December 2026): the card names the offer.
+        await page.getByTestId("tab-sale").click();
+        await page.getByTestId("sale-product-p1").waitFor();
+        for (const id of ["p1", "p4", "p4", "p4", "p4"]) { await page.getByTestId("sale-product-" + id).click(); await page.waitForTimeout(v.reduced ? 150 : 500); }
+        await page.getByTestId("sale-cart").click();
+        await page.getByTestId("cart-basket-blocked").waitFor();
+        assert.equal(await page.getByTestId("cart-basket-blocked-line").textContent(), "هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب عرض «خصم ماء الورد».");
+        assert.equal(await page.getByTestId("cart-basket").count(), 0, "no bar toward a gift the sale cannot take");
+        assert.equal(await page.getByTestId("cart-basket-offer").count(), 0, "and nothing to pick");
+        await page.getByTestId("cart-basket-blocked").scrollIntoViewIfNeeded();
+        await shot("08-sale-cart-blocked", 260); await fits("blocked cart");
       }
       if (errors.length) failures.push(`${name}: page errors: ${errors.join(" | ")}`);
     } catch (e) {

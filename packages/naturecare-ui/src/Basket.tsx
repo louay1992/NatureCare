@@ -3,6 +3,8 @@
 //   الأرغان»), the counted value at the console prices under it, and the rule that offer products are not counted. When
 //   a tier is reached it says so and celebrates once; the gift itself is the quote's own free line (FreeLine, with its
 //   picture), drawn by the app with the other lines.
+// - BasketBlocked: instead of the bar and the gift, on an order with other offers (owner, 8 December 2026): the gift is
+//   for orders without offers, and the card names the offers in the order. Quiet: no bar, no gold, no celebration.
 // - BasketTiers: before any quote (the cart), the live tiers from the catalogue: each gift with its picture and the
 //   threshold, and where the progress will show. Amounts are never worked out here: the app passes the server's values.
 //
@@ -18,6 +20,8 @@
 //     words toward the next gift fade in (220ms, ease.out) as the fill sets out. The app plays a «success» haptic through
 //     onHaptic as the fill lands; the final words are announced (polite).
 //   - Getting further from a tier (a line removed) changes the words and glides the bar back, no celebration.
+//   - BasketBlocked arriving with a quote: a short rise and fade (8px, 200ms, ease-out), the words announced (polite);
+//     a later quote naming other offers changes the words only.
 //   - BasketTiers never moves on its own.
 // Reduced motion: the bar is drawn at its value, no ring, sparks or wash; the haptic and the announced words remain.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
@@ -29,7 +33,7 @@ import { T, rtlRow } from "./internal";
 import { withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
 import {
-  basketCountedText, basketGiftsText, basketHeadline, basketNote, basketReachedText, basketShare, basketSpoken, basketTierText, basketPriceWord, type BasketBasis, type BasketProgress, type BasketTier, type BasketVoice,
+  basketBlockedText, basketBlockedTitle, basketCountedText, basketGiftsText, basketHeadline, basketNote, basketReachedText, basketShare, basketSpoken, basketTierText, basketPriceWord, type BasketBasis, type BasketProgress, type BasketTier, type BasketVoice,
 } from "./basket";
 import { GiftStack } from "./BasketGift";
 
@@ -167,6 +171,43 @@ export function BasketBar({ progress, money, voice = "her", basis = "board", ima
       <GoalBar confirmed={shown} marks={[1]} height={8} label={final} percent={Math.floor(share * 100)} testID={(testID ?? "basket-bar") + "-track"} />
       {!!note && <T size={12} color={theme.inkSoft} testID={(testID ?? "basket-bar") + "-note"}>{note}</T>}
     </View>
+  );
+}
+
+/** On an order with other offers: no gift, and why («هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب عرض «خصم الزيت».»).
+ *  Draws nothing when the basket names no offer. */
+export function BasketBlocked({ progress, icon, arriveOnMount = false, testID = "basket-blocked", style }: {
+  /** The server's `basket` (readBasket), or the captain's prediction before his sale (basketProgressFor). */
+  progress: Pick<BasketProgress, "blocked"> | null | undefined;
+  icon?: (color: string) => ReactNode;
+  arriveOnMount?: boolean;
+  testID?: string; style?: StyleProp<ViewStyle>;
+}) {
+  const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const rise = useRef(new Animated.Value(arriveOnMount && !reduced ? 0 : 1)).current;
+  const shown = !!progress?.blocked.length;
+  useEffect(() => {
+    if (!shown || !arriveOnMount || reduced) { rise.setValue(1); return; }
+    const run = Animated.timing(rise, { toValue: 1, duration: 200, easing: ease.out, useNativeDriver: native });
+    run.start();
+    return () => { run.stop(); rise.setValue(1); };
+    // Plays when the card appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown]);
+  if (!shown) return null;
+  const line = basketBlockedText(progress!.blocked);
+  return (
+    <Animated.View testID={testID} accessible accessibilityRole="text" accessibilityLiveRegion="polite" accessibilityLabel={`${basketBlockedTitle}، ${line}`}
+      style={[{ ...rtlRow, gap: 10, alignItems: "flex-start", borderRadius: theme.radius.md, borderWidth: 1, borderStyle: "dashed", borderColor: theme.line,
+        backgroundColor: theme.surfaceAlt, padding: theme.density === "compact" ? 10 : 12,
+        opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }, style]}>
+      {!!icon && <View aria-hidden style={{ paddingTop: 2 }}>{icon(theme.inkSoft)}</View>}
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <T size={13.5} bold color={theme.ink} testID={`${testID}-title`}>{basketBlockedTitle}</T>
+        <T size={12.5} color={theme.inkSoft} testID={`${testID}-line`}>{line}</T>
+      </View>
+    </Animated.View>
   );
 }
 
