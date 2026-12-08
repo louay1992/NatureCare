@@ -13,7 +13,7 @@ import { Txt } from "../../design/kit";
 import { usePalette, useTextScale } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import { useKitHaptics } from "../../design/Feedback";
-import { watchScreenReader } from "../../design/screenReader";
+import { watchAssistiveService, watchScreenReader } from "../../design/screenReader";
 import { client } from "../api";
 import { recordCampaign } from "../programme";
 import { coverOf } from "../parts";
@@ -46,6 +46,10 @@ export function HomeStage({ owner, data, actions, active, revised, open, pausePr
   const [screenReader, setScreenReader] = useState(false);
   // The web cannot tell, so there the panels keep turning (watchScreenReader); reduced motion still stops them.
   useEffect(() => watchScreenReader(setScreenReader), []);
+  // Any other Android accessibility service (Switch Access, Voice Access, UIAutomator) stops the turning too: the filling
+  // segment changes every frame, and they can only read a window that goes quiet (watchAssistiveService).
+  const [assisted, setAssisted] = useState(false);
+  useEffect(() => watchAssistiveService(setAssisted), []);
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [failedLink, setFailedLink] = useState("");
   const [details, setDetails] = useState<PromoSlide & { image?: string }>();
@@ -127,7 +131,7 @@ export function HomeStage({ owner, data, actions, active, revised, open, pausePr
     setPlace(carouselStep(ids, { id: ids[index], at: index }, by));
   }, [ids, index]);
 
-  const autoplay = active && foreground && !reduced && !screenReader && !pausePromotions;
+  const autoplay = active && foreground && !reduced && !screenReader && !assisted && !pausePromotions;
   return (
     <View testID="home-stage">
       <HeroStage panels={panels} index={index} onStep={step} autoplay={autoplay} onHaptic={haptic} testID="home-stage-frame" />
