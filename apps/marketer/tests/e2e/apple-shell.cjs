@@ -374,7 +374,7 @@ const server = http.createServer((q, r) => {
       const m = /translateX\((-?[\d.]+)px\)/.exec(from) || /matrix\([^,]+,[^,]+,[^,]+,[^,]+,\s*(-?[\d.]+)/.exec(from);
       return m ? Number(m[1]) : null;
     }, selector, { timeout: wait }).then((h) => h.jsonValue()).catch(() => null);
-    const opening = entranceOf("[data-testid=shell-layer]");
+    const opening = entranceOf("[data-testid=shell-layer], [data-testid=shell-layer] > *");
     await tap(page.getByRole("button", { name: /^طلب 101،/ }));
     const forward = await opening;
     await page.getByRole("heading", { name: "طلب 101", exact: true }).waitFor();

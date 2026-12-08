@@ -154,9 +154,10 @@ const server = http.createServer((q, r) => {
     // An order: forward, and the address names it.
     await tap(page.getByRole("button", { name: /^طلب 101،/ }));
     // The order enters with an animation of its own (the default «تلاشي»: on the web a fade that leans in from the left,
-    // forward in right-to-left): the control for the reduced-motion check below.
+    // forward in right-to-left): the control for the reduced-motion check below. Opened over a tab it is a CSS animation
+    // on the layer's first child (Shell's WebArrival), painted on the first frame; over another screen, the layer's own.
     const entrance = await page.waitForFunction(() => {
-      const run = document.getAnimations().find((a) => a.effect.target.matches("[data-testid=shell-layer]"));
+      const run = document.getAnimations().find((a) => a.effect.target.matches("[data-testid=shell-layer], [data-testid=shell-layer] > *"));
       if (!run) return null;
       const first = run.effect.getKeyframes()[0] || {};
       return { name: run.animationName, from: String(first.transform || ""), easing: String(first.easing || ""), delay: run.effect.getTiming().delay };
@@ -166,7 +167,7 @@ const server = http.createServer((q, r) => {
     assert.ok(shift && Number(shift[1]) < 0, "forward enters from the left: " + from);
     // An ease-out curve, not a linear fade (Reanimated on the web drops a keyframe step's bezier), and no wait over a tab:
     // the tab plays no exit, so a delay would only leave the content area blank.
-    assert.match(easing, /cubic-bezier\(0\.23, 1, 0\.32, 1\)/, "the entrance eases out: " + easing);
+    assert.match(easing, /cubic-bezier\((0\.23, 1, 0\.32|0\.16, 1, 0\.3), 1\)/, "the entrance eases out: " + easing);
     assert.equal(delay, 0, "opened over a tab, the entrance starts at once");
     await page.getByRole("heading", { name: "طلب 101", exact: true }).waitFor();
     await page.waitForFunction(() => location.search.includes("order:"));
@@ -315,7 +316,7 @@ const server = http.createServer((q, r) => {
     await tap(page.getByRole("button", { name: /^طلب 101،/ }));
     await page.waitForFunction(() => location.search.includes("order:"));
     // The screen's entrance is a CSS animation on its own element (FadeIn…, or a keyframe Reanimated generated); none runs.
-    const animated = await page.evaluate(() => document.getAnimations().filter((a) => a.effect.target.matches("[data-testid=shell-layer]")).map((a) => a.animationName));
+    const animated = await page.evaluate(() => document.getAnimations().filter((a) => a.effect.target.matches("[data-testid=shell-layer], [data-testid=shell-layer] > *")).map((a) => a.animationName));
     assert.deepEqual(animated, [], "no screen animation runs under reduced motion");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await back(); await back();
