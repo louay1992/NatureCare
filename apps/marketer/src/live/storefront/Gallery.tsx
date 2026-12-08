@@ -528,7 +528,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
         <SwipeDeck testID="product-deck" count={media.length} index={index} onIndex={setSelected} height={height} reduced={reduced} nudge={nudge}
           renderItem={(at) => <DeckFace item={media[at]} cover={cover} label={product.name} />}
           onOpen={open} labelOf={counter} hint="اضغطي مرتين لفتح المعاينة، واسحبي للتنقل بين الصور"
-          overlay={<>
+          overlay={(position) => <>
             <View style={styles.stageTools} pointerEvents="box-none">
               <View style={styles.counter} accessible={false}><FrontIcon size={14} color={color.brand} /><Txt kind="caption" tone="brand" testID="deck-counter">{index + 1} من {media.length}</Txt></View>
               <View style={styles.toolPair} pointerEvents="box-none">
@@ -542,7 +542,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
               <View style={styles.deckNav} pointerEvents="box-none">
                 <IconButton icon={ChevronRight} label="الصورة السابقة" disabled={index === 0} onPress={() => setSelected(deckStep(index, -1, media.length))} />
                 <View style={styles.dotsPill}>
-                  <DeckDots count={media.length} index={index} onPick={setSelected} color={color.brand} idle={color.line} labelOf={(at) => counter(at)} />
+                  <DeckDots count={media.length} index={index} position={position} onPick={setSelected} color={color.brand} idle={color.line} labelOf={(at) => counter(at)} />
                 </View>
                 <IconButton icon={ChevronLeft} label="الصورة التالية" disabled={index === media.length - 1} onPress={() => setSelected(deckStep(index, 1, media.length))} />
               </View>

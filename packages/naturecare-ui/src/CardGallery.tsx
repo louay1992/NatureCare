@@ -22,6 +22,7 @@ import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow, T } from "./internal";
 import { cardPose, focusIndex, galleryCounter, galleryPosition, galleryTarget, galleryWindow } from "./gallery";
 import { GradientFill } from "./GradientFill";
+import { PageDots } from "./PageDots";
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
@@ -89,12 +90,16 @@ export type CardGalleryProps<T> = {
   prefetch?: (items: readonly T[]) => void;
   /** Feedback as another item takes the middle (the app's tick). */
   onStep?: () => void;
+  /** Page dots in place of the counter (reference 2.50 «Dots»): the item in the middle stretches into a bar that
+   *  follows the drag, a tap on a dot moves there, and past seven items a window of dots with «3 من 12». The function
+   *  says what a screen reader reads for each dot; `place` is «3 من 7». */
+  dots?: (item: T, place: string) => string;
   /** The gallery's testID; the middle card is `${testID}-card`. */
   testID: string;
 };
 
 export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, renderOverlay, renderBackdrop, backdropFallback, edgeOf, labelOf, hint, steps, onOpen, footer,
-  page, dim = false, bleed, reduced: reducedProp, prefetch, onStep, testID }: CardGalleryProps<T>) {
+  page, dim = false, bleed, reduced: reducedProp, prefetch, onStep, dots, testID }: CardGalleryProps<T>) {
   const theme = useUITheme();
   const kitReduced = useReduceMotion();
   const reduced = reducedProp ?? kitReduced;
@@ -227,7 +232,10 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
           );
         })}
       </Animated.View>
-      {count > 1 && <T size={13} color={theme.inkSoft} center style={tabular} accessible={false} importantForAccessibility="no">{galleryCounter(index, count)}</T>}
+      {count > 1 && (dots
+        ? <PageDots count={count} index={index} position={position} reduced={reduced} onPick={(at) => go(at - index)} color={theme.brand} idle={theme.line}
+            labelOf={(at) => dots(items[at], galleryCounter(at, count))} testID={`${testID}-dots`} />
+        : <T size={13} color={theme.inkSoft} center style={tabular} accessible={false} importantForAccessibility="no">{galleryCounter(index, count)}</T>)}
       <View style={styles.action}>{footer(current)}</View>
     </View>
   );

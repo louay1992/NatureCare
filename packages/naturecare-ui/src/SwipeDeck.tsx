@@ -19,7 +19,7 @@ import { PanResponder, Pressable, StyleSheet, View, type AccessibilityActionEven
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useReduceMotion, useUITheme } from "./theme";
-import { rtlRow } from "./internal";
+import { PageDots } from "./PageDots";
 import { axisLock, deckDrag, deckPose, deckRelease, deckStep, releaseSpeed, DECK_THROW } from "./deck";
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
@@ -51,8 +51,9 @@ export type SwipeDeckProps = {
   reduced?: boolean;
   /** Feedback as another picture comes to the front (the app's tick). */
   onStep?: () => void;
-  /** Drawn over the frame (counters, buttons): it never moves with the cards. */
-  overlay?: ReactNode;
+  /** Drawn over the frame (counters, buttons, dots): it never moves with the cards. A function receives the deck's
+   *  fractional position, so page dots can follow the drag. */
+  overlay?: ReactNode | ((position: SharedValue<number>) => ReactNode);
   /** Once, 600 ms after the deck has its width: the front card leans 14pt toward the next picture and springs back,
    *  so she sees the cards move with a drag. Skipped with reduced motion and for a single picture; her touch stops it. */
   nudge?: boolean;
@@ -161,7 +162,7 @@ export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, 
         </DeckCard>
       ))}
       {/* Above every card (each carries its own zIndex for the stack order). */}
-      {overlay && <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { left: SIDE, right: SIDE, bottom: BELOW, zIndex: count + 10, elevation: 6 }]}>{overlay}</View>}
+      {overlay && <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { left: SIDE, right: SIDE, bottom: BELOW, zIndex: count + 10, elevation: 6 }]}>{typeof overlay === "function" ? overlay(position) : overlay}</View>}
     </View>
   );
 }
@@ -195,39 +196,16 @@ const DeckCard = memo(function DeckCard({ at, count, position, reduced, width, h
   );
 });
 
-/** The deck's dots: the front picture's dot stretches; it follows the drag (its leading edge moves first, as the
- *  reference's page indicator), and each dot is a target of its own. First dot on the right. */
-export function DeckDots({ count, index, onPick, color, idle, labelOf }: {
-  count: number; index: number; onPick: (index: number) => void; color: string; idle: string; labelOf: (index: number) => string;
+/** The deck's dots: the kit's PageDots (the front picture's dot stretches into a bar and follows the drag when given the
+ *  deck's position; first dot on the right; each dot a target of its own; a window and «3 من 12» past seven pictures). */
+export function DeckDots({ count, index, onPick, color, idle, labelOf, position }: {
+  count: number; index: number; onPick: (index: number) => void; color: string; idle: string; labelOf: (index: number) => string; position?: SharedValue<number>;
 }) {
-  if (count < 2) return null;
-  return (
-    <View style={styles.dots}>
-      {Array.from({ length: count }, (_, at) => (
-        <Pressable key={at} onPress={() => onPick(at)} accessibilityRole="button" accessibilityLabel={labelOf(at)} accessibilityState={{ selected: at === index }}
-          hitSlop={{ top: 12, bottom: 12 }} style={({ pressed }) => [styles.dotSlot, pressed && styles.pressed]}>
-          <Dot active={at === index} color={color} idle={idle} />
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
-function Dot({ active, color, idle }: { active: boolean; color: string; idle: string }) {
-  const reduced = useReduceMotion();
-  const on = useSharedValue(active ? 1 : 0);
-  useEffect(() => { on.set(reduced ? (active ? 1 : 0) : withTiming(active ? 1 : 0, { duration: 220, easing: EASE_OUT })); }, [active, on, reduced]);
-  // An absolute, childless pill: its width changes alone, so nothing around it is laid out again.
-  const style = useAnimatedStyle(() => ({ width: 6 + on.get() * 12, opacity: 0.55 + on.get() * 0.45 }));
-  return <Animated.View style={[styles.dot, { backgroundColor: active ? color : idle }, style]} />;
+  return <PageDots count={count} index={index} position={position} onPick={onPick} color={color} idle={idle} labelOf={labelOf} testID="deck-dots" />;
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   pressed: { opacity: 0.92 },
   card: { position: "absolute", top: 0, borderWidth: StyleSheet.hairlineWidth },
-  dots: { ...rtlRow, justifyContent: "center", gap: 2 },
-  // Slots give way on a narrow deck (down to 14) rather than push the arrows beside them off the card.
-  dotSlot: { width: 22, minWidth: 14, flexShrink: 1, height: 20, alignItems: "center", justifyContent: "center" },
-  dot: { position: "absolute", height: 6, borderRadius: 3 },
 });

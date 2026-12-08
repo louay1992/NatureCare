@@ -242,8 +242,24 @@ async function runProductDetailsReview({ page, shot, out }) {
   // A short, slow drag (the finger stops before it lifts, so no flick) returns the card.
   await drag(0.4, 0.5, () => page.waitForTimeout(220));
   assert.match(await counter.textContent(), /1.*7/, "a short drag returns the card");
-  await drag(0.25, 0.85, () => snap("05a-deck-dragging"));
+  // The page dots: seven, the first on the right; the bar (18 pt) on the front picture, and mid-drag it slides toward
+  // the next dot (the one she leaves narrows as the next one widens).
+  const pill = (at) => page.evaluate((id) => { const d = document.querySelector(`[data-testid="${id}"] > div`); return d ? d.getBoundingClientRect() : null; }, `deck-dots-${at}`);
+  assert.equal(await page.locator('[data-testid^="deck-dots-"]').count(), 7, "one dot per picture");
+  assert.match(await testId("deck-dots-0").getAttribute("aria-label"), /، الحالية$/, "the front picture's dot is named the current one");
+  const [d0, d1] = [await pill(0), await pill(1)];
+  assert.ok(d0.width > 16 && d1.width < 8, `the front picture's dot is the bar (${d0.width} / ${d1.width})`);
+  assert.ok(d0.left > d1.left, "the first dot is on the right");
+  let midDrag = null;
+  await drag(0.25, 0.85, async () => { midDrag = [await pill(0), await pill(1)]; await snap("05a-deck-dragging"); });
+  assert.ok(midDrag[0].width < 17.5 && midDrag[1].width > 6.5, `the bar follows the drag (${midDrag[0].width} → ${midDrag[1].width})`);
   assert.match(await counter.textContent(), /2.*7/, "a long drag to the right (RTL: forward) throws to the next card");
+  assert.match(await testId("deck-dots-1").getAttribute("aria-label"), /، الحالية$/, "the dots follow the settled picture");
+  await testId("deck-dots-4").click(); await page.waitForTimeout(reduced ? 200 : 450);
+  assert.match(await counter.textContent(), /5.*7/, "a tap on a dot moves the deck to its picture");
+  assert.ok((await pill(4)).width > 16);
+  await testId("deck-dots-1").click(); await page.waitForTimeout(reduced ? 200 : 450);
+  assert.match(await counter.textContent(), /2.*7/);
   await snap("05-deck-second");
   await drag(0.8, 0.2);
   assert.match(await counter.textContent(), /1.*7/, "the reverse drag returns to the previous card");
