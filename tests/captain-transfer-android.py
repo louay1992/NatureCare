@@ -122,7 +122,7 @@ def dismiss_launcher_anr(nodes):
     return True
 
 
-def find(label, editable=False, move=None, exact=True, timeout=45):
+def find(label, editable=False, move=None, exact=True, timeout=45, above=None):
     deadline = time.monotonic() + timeout
     scroll_attempts = 0
     while time.monotonic() < deadline:
@@ -136,7 +136,7 @@ def find(label, editable=False, move=None, exact=True, timeout=45):
             if not any(label == name if exact else label in name for name in names):
                 continue
             position = center(node)
-            if position:
+            if position and (above is None or position[1] < above):
                 return position
         if move and scroll_attempts < 5:
             scroll(move)
@@ -307,9 +307,9 @@ def orders_motion_journey():
         find('محافظة الكابتن')
         find('محافظة الكابتن · ', exact=False)
         snapshot('captain-settings-identity')
-        # Move the settings row clear of the fixed navigation bar before tapping its native test ID.
-        scroll('down')
-        tap('hub-settings', move='down')
+        # A clipped row can still appear in the XML. Scroll until its center clears the raised sale button.
+        sale_tab_y = find('tab-sale')[1]
+        tap('hub-settings', move='down', above=sale_tab_y - 180)
         find('الإشعارات وفحص الاتصال', exact=False)
         shell('input keyevent KEYCODE_BACK')
         find('رجوع إلى حسابي')
