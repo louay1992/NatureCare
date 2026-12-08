@@ -128,7 +128,7 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
     }
   }
   return (
-    <AuthFrame publicAuth title="إنشاء حساب مسوّقة" lead="يصل طلبكِ إلى مشرفة فريقكِ للموافقة" subtitle="تطبيق المسوّقات" alternate
+    <AuthFrame publicAuth title="إنشاء حساب مسوّقة" lead="انضمّي إلى فريقكِ في NatureCare" subtitle="تطبيق المسوّقات" alternate
       mark={<UserPlus size={30} color={color.brand} strokeWidth={1.9} accessibilityLabel="حساب جديد" />}>
             {touched && Object.keys(problems).length > 0 && <Banner tone="warning" message="راجعي الحقول المعلّمة قبل إرسال طلب الانضمام." />}
             <Banner tone="info" message="بعد التسجيل يصل طلبكِ إلى مشرفة الفريق. تظهر المنتجات والأسعار بعد موافقتها." />

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ScrollView, View, type TextInput } from "react-native";
+import { AccessibilityInfo, Platform, ScrollView, View, type TextInput } from "react-native";
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
 import { CheckCircle2, LockKeyhole, Smartphone, UserPlus } from "lucide-react-native";
 import { useNotify } from "../design/Feedback";
@@ -79,6 +79,11 @@ export function AuthScreen({
     notify(false);
     offset.set(withSequence(ReduceMotion.System, timing(10, 55), timing(-9, 70), timing(7, 70), timing(-5, 70), timing(2, 60), timing(0, 80)));
   }, [error, offset, notify]);
+  // The refusal is read out on iOS too: VoiceOver ignores the banner's live region (Android-only), so the words
+  // themselves are announced once per refused attempt.
+  useEffect(() => {
+    if (error && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(error);
+  }, [error]);
   const phoneError = touched ? phoneProblem(phone) : "";
   const passwordError = touched && !password ? "أدخلي كلمة المرور." : "";
   const current = !!error && attempt?.phone === phone && attempt?.password === password;

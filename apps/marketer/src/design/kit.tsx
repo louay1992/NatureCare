@@ -314,6 +314,8 @@ export function Field({
             {
               flex: 1,
               minWidth: 0,
+              // The whole box is the touch target: the input fills its height, so a tap anywhere in it focuses.
+              alignSelf: "stretch",
               outlineWidth: 0,
               outlineStyle: "solid",
               // The Arabic face has no Latin letters; codes and phone numbers use the system face.
