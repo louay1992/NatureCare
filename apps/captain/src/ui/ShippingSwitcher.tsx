@@ -81,8 +81,8 @@ export function ShippingSwitcher({ mode, onChange, deliveryCount, shippingCount,
     return () => run.stop();
   }, [slot, mode, motion, pos]);
   const choose = (m: OrdersMode) => {
-    if (m === mode) return;
-    if (prefs.haptics && native) void Haptics.selectionAsync().catch(() => {});
+    if (m !== mode && prefs.haptics && native) void Haptics.selectionAsync().catch(() => {});
+    // Forward every tap: another tap can still be queued against the last rendered mode.
     onChange(m);
   };
   return (

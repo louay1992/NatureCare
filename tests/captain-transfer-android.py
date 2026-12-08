@@ -293,6 +293,8 @@ def orders_motion_journey():
         find('زبون الشحن التجريبي', exact=False)
         enter_search('shipping-search', '0933000111')
         # Feed successive taps ahead of the animation settling and verify the last choice and both search values.
+        delivery = find('switch-delivery')
+        shipping = find('switch-shipping')
         shell(f'input tap {delivery[0]} {delivery[1]}; input tap {shipping[0]} {shipping[1]}; input tap {delivery[0]} {delivery[1]}')
         search_field('orders-search', value='MotionFixture')
         shell(f'input tap {shipping[0]} {shipping[1]}')
