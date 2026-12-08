@@ -32,8 +32,9 @@ import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
 import { DiscountTag, FreeLineTag, FreeOfferTag, KeyboardRoom, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerSavings, offerTagColors,
-  readBasketTiers, readFreeLineOffer, readLineOffer, orderOfferRows, readOrderOffer, readOrderTiers, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
+  readBasketTiers, readFreeLineOffer, DealLineTag, DealTag, OfferTag, comboSets, dealHint, dealLineTag, dealLineRegular, dealTerms, readCombos, readLineOffer, orderOfferRows, readOrderOffer, readOrderTiers, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
 import { liveOffer, offerQty } from "../storefront/offers";
+import { productHalf } from "../storefront/dealOffers";
 import { cartSavings, keepOfferChoice, linePreview, productFree, removeOffer, restoreOffer } from "../storefront/freeOffers";
 import { CartBasketTiers, FreeOfferBlock, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
 import { CartOrderTiers, OrderOfferRows, QuoteOrderOffer } from "../storefront/OrderOfferParts";
@@ -188,6 +189,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
               {!!preview?.problem && <Txt kind="small" tone="warning" accessibilityLiveRegion="polite">{preview.problem}</Txt>}
               {preview?.free && <FreeOfferBlock free={preview.free} arrive={touched} testID={`cart-free-${i.product_id}`}
                 toggle={(off) => change(off ? removeOffer(i) : restoreOffer(i))} />}
+              {!preview?.free && i.offer !== false && <CartDealHint product={p} qty={i.qty} />}
                 <Pressable accessibilityRole="button" accessibilityLabel={`تعديل ربحك للقطعة، الحالي ${hideAmounts ? "مخفي" : formatMoney(i.profit)}`}
                   onPress={() => setEditing(i.product_id)} style={({ pressed }) => ({ flexDirection: "row-reverse", flexWrap: "wrap",
                     backgroundColor: color.surfaceAlt, borderRadius: corners.sm, paddingHorizontal: space.md,
@@ -204,6 +206,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
           </Card>
         </Animated.View>
       ))}
+      {/* Whole bundles in the cart (8 December 2026): each sells at its bundle price; the review prices them. */}
+      <CartCombos catalog={catalog} cart={sales.cart} />
       {/* Basket gifts (phase 6): the tiers before any quote; the progress comes with the review's quote. */}
       <CartBasketTiers tiers={basketTiers} hideAmounts={hideAmounts} />
       <CartOrderTiers tiers={orderTiers} hideAmounts={hideAmounts} />
@@ -269,22 +273,55 @@ function CartUnit({ product, unit, removed }: { product: Product; unit?: number;
 
 /** A quoted line: name × quantity and its amount (emphasised when a new quote changes it); on an offer, the offer's tag
  *  and the unit price with the regular unit price struck (the server's own figures). */
+/** The half-price piece under a cart line: its tag and what this quantity takes, or how many more pieces it needs. */
+function CartDealHint({ product, qty }: { product: Product; qty: number }) {
+  const offer = productHalf(product);
+  if (!offer) return null;
+  const hint = dealHint(offer, qty, "her");
+  return (
+    <View testID={`cart-deal-${product.id}`} style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
+      <DealTag offer={offer} size="small" />
+      <Txt kind="small" tone="brand" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>{hint || dealTerms(offer)}</Txt>
+    </View>
+  );
+}
+
+/** The bundles the cart holds whole, with how many sets; the server prices them at the review. */
+function CartCombos({ catalog, cart }: { catalog: Catalog; cart: Item[] }) {
+  const held = readCombos(catalog.combos).map((combo) => ({ combo, sets: comboSets(combo, cart) })).filter((entry) => entry.sets > 0);
+  if (!held.length) return null;
+  return (
+    <Card style={{ gap: space.xs }} tone="gold">
+      {held.map(({ combo, sets }) => (
+        <View key={combo.id} testID={`cart-combo-${combo.id}`} style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
+          <OfferTag label={sets > 1 ? `باقة ×${sets}` : "باقة"} tone="gold" size="small" />
+          <Txt kind="small" style={{ flex: 1 }}>{`«${combo.title}» بسعر ${formatMoney(combo.price)} بدل ${formatMoney(combo.regular_price)}`}</Txt>
+        </View>
+      ))}
+      <Txt kind="caption" tone="faint">تُحسب كل باقة كاملة بسعرها عند مراجعة الطلب.</Txt>
+    </Card>
+  );
+}
+
 function QuoteLine({ line }: { line: { product_id?: string; name: string; qty: number; unit_price: number; offer?: unknown } }) {
   const color = usePalette();
   const offer = readLineOffer(line.offer);
   // A free-piece offer's line (phase 5): the paid pieces of a bundle (a normal sale with her profit, owner 7 December 2026)
   // or the product that brings a gift; the free pieces themselves follow the sold lines (QuoteFreeLines).
   const free = readFreeLineOffer(line.offer);
-  const regular = (offer ?? free)?.regular_unit_price;
+  // The half-price piece and a bundle's line (8 December 2026): their own tag, the piece's price struck from its regular.
+  const deal = dealLineTag(line.offer);
+  const dealRegular = dealLineRegular(line.offer);
+  const regular = (offer ?? free)?.regular_unit_price ?? dealRegular;
   return (
-    <View style={{ gap: 2 }} testID={offer ? "quote-offer-line" : free ? `quote-${free.role}-line` : undefined}>
+    <View style={{ gap: 2 }} testID={offer ? "quote-offer-line" : free ? `quote-${free.role}-line` : deal ? "quote-deal-line" : undefined}>
       <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: space.md }}>
         <Txt style={{ flexShrink: 1 }}>{`${line.name} × ${line.qty}`}</Txt>
         {/* The amount keeps its width; a long name wraps instead. */}
         <OfferPrice size="compact" color={color.ink} amount={formatMoney(line.unit_price * line.qty)} emphasize style={{ flexShrink: 0 }} />
       </View>
-      {(offer || free) && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
-        {offer ? <OfferLineTag offer={offer} /> : free && <FreeLineTag offer={free} />}
+      {(offer || free || deal) && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+        {offer ? <OfferLineTag offer={offer} /> : free ? <FreeLineTag offer={free} /> : <DealLineTag offer={line.offer} />}
         <OfferPrice size="compact" label="للقطعة" color={color.brand} amount={formatAmount(line.unit_price)}
           regular={regular != null && regular > line.unit_price ? formatAmount(regular) : undefined} />
       </View>}
@@ -712,7 +749,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 {q.payment_method && <PaymentTags payment={{ delivery_mode: q.delivery_mode ?? "street", door_fee: q.door_fee ?? 0, method: q.payment_method,
                   status: q.payment_method === "shamcash_prepaid" ? "awaiting" : "due" }} />}
                 {!!sales.offerNotice && <Banner tone="warning" message={sales.offerNotice} />}
-                {soldLines(q.items).map((i, n) => <QuoteLine key={i.product_id ?? n} line={i} />)}
+                {soldLines(q.items).map((i, n) => <QuoteLine key={`${i.product_id ?? ""}:${n}`} line={i} />)}
                 <QuoteFreeLines lines={q.items} arrive tiers={tiers} testID="quote-free-lines" />
                 <Row label="قيمة المنتجات" value={formatMoney(q.items_total)} />
                 <OfferSavings amount={offerSavings(q.items.map((i) => ({ qty: i.qty, unit_price: i.unit_price, offer: readLineOffer(i.offer) })))} testID="quote-savings" />

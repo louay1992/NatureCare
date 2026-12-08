@@ -91,7 +91,7 @@ import { BottomNav, tabLabels, type Tab } from "./storefront/BottomNav";
 import type { HomeDestination } from "./storefront/homeCards";
 import { UpdateNotice } from "./updates/Updates";
 import { InstallEntry } from "./web/InstallInvite";
-import { provideLayerBack, useToast } from "@naturecare/ui";
+import { provideLayerBack, readCombos, useToast } from "@naturecare/ui";
 import { useOutbox } from "./outbox";
 import { OfflineBanner } from "./storefront/OfflineBanner";
 import { OutboxPanel, type OutboxActions } from "./storefront/OutboxPanel";
@@ -100,6 +100,7 @@ import { OrderChangesCard } from "./screens/OrderChanges";
 import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 import { cardOf } from "./storefront/options";
+import { addCombo } from "./storefront/dealOffers";
 
 // The layers over the tabs (web/routes.ts, which also writes them into the web address).
 // Web: React Native's BackHandler joins the browser's Back (web/history.ts), so the notification centre, the investment
@@ -985,6 +986,22 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // The catalogue's entry is memoized: everything it is handed keeps its identity between renders.
   const openBannerStable = useStableCallback(openBanner);
   const openAllStable = useStableCallback(openAll);
+  // «أضيفي الباقة» on the home (8 December 2026): one more set of the bundle's pieces in the cart; the cart pulses once.
+  const addComboStable = useStableCallback((id: string) => {
+    const combo = readCombos(catalog.combos).find((entry) => entry.id === id);
+    if (!combo) return;
+    if (sales.pending || !sales.ready) {
+      bagHints.emit({ type: "reject", at: Date.now() });
+      toast.show({ title: "لم تُضف الباقة", message: "أكملي التحقق من الطلب السابق أولاً.", meaning: "problem" });
+      return;
+    }
+    const next = addCombo(sales.cart, combo, (pid) => !!cardOf(catalog, pid), profits);
+    if (!next) { toast.show({ title: "لم تُضف الباقة", message: "أحد منتجاتها لم يعد في الكتالوج. حدّثي الكتالوج ثم حاولي مجدداً.", meaning: "problem" }); return; }
+    sales.changeCart(next);
+    setEmptyCartHint(false);
+    pulseCart();
+    AccessibilityInfo.announceForAccessibility(`أُضيفت الباقة إلى السلة: ${combo.title}`);
+  });
   const showDirectory = useStableCallback(() => setProductsView("directory"));
   const retry = useStableCallback(() => void run(refresh));
   const catalogueOptions: { key: string; icon: LucideIcon; title: string; body: string; run: () => void }[] = [
@@ -1095,7 +1112,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}
             open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openDirectory={showDirectory} openAll={openAllStable}
             openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={busy && !catalog.products.length}
-            failed={!catalog.products.length && error ? error : undefined} onRetry={retry} />
+            failed={!catalog.products.length && error ? error : undefined} onRetry={retry} addCombo={addComboStable} />
         </TabPane>
         <TabPane shown={tab === "products" && !top && productsView === "directory"} enter={paneEnter}>
           <CategoriesScreen offersEntry={offersEntry} catalog={catalog}

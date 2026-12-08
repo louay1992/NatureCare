@@ -161,3 +161,10 @@ export { OptionPicker, OptionSwatches, pickerTiming } from "./OptionPicker";
 export type { PickerOption } from "./OptionPicker";
 export { PackPair, packPairTiming } from "./PackPair";
 export type { PackPairSide, PackFlow } from "./PackPair";
+// The owner's new offers (8 December 2026): the half-price piece, the bundle, free delivery for a product, the 24-hour
+// offer with its countdown, a clearance's counter and governorates, and the basket gift that cancels the others.
+export { DealTag, DeliveryTag, DealLineTag, DealPanel, ClearanceNote, DailyDealCard, ComboCard, dealTiming } from "./Deals";
+export { readDealOffer, halfWords, dealLabel, dealTerms, dealPieces, dealNext, dealHint, dealLineTag, editableLines, followingLines, readDeliveryOffer,
+  deliveryLabel, deliveryNote, readCombos, comboSavingRate, comboPartsText, comboItems, comboSets, readDailyDeals, dailyClock, dailyNextText, readOfferStyle,
+  clearanceLeftText, provincesText, giftCancelsText, dealLineRegular } from "./deals";
+export type { DealOffer, DeliveryOffer, Combo, ComboPart, DailyDeals, DailyLive, DailyNext, OfferStyle } from "./deals";

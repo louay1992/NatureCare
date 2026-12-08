@@ -49,6 +49,12 @@ export type Product = {
   // applies below the condition. Read through storefront/freeOffers.ts (productFree), never directly: an older server
   // sends none.
   free_offer?: FreeOffer | null;
+  // The owner's new offers (20261208120000). `deal_offer`: «اشترِ قطعتين وخذ الثالثة بنصف السعر» (kind multibuy), read
+  // through the kit's readDealOffer. `delivery_offer`: free delivery for any customer order with this product, read
+  // through readDeliveryOffer. A clearance or the 24-hour offer is a style of `offer` (readOfferStyle). An older server
+  // sends none of them.
+  deal_offer?: unknown;
+  delivery_offer?: unknown;
 };
 /** One option of a family: its own product (id, composed name «العنوان · القيمة», images, stock). */
 export type ProductOption = Product & { option_value: string; option_swatch?: string | null; available?: boolean | number | null };
@@ -75,6 +81,10 @@ export type Catalog = {
   // The live tiers that take a discount off a customer order or waive its delivery (20261207150000): read through the
   // kit's readOrderTiers.
   order_offers?: unknown;
+  // Today's 24-hour offer and the next one in the queue (readDailyDeals), and the bundles at her prices (readCombos)
+  // (20261208110000, 20261208120000).
+  daily_deals?: unknown;
+  combos?: unknown;
 };
 export type Order = {
   id: string;

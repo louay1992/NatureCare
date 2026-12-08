@@ -84,7 +84,7 @@ function Action({ label, hint, tone, busy, disabled, onPress, testID }: {
   );
 }
 
-export function BasketGiftOffer({ gifts, chosen, copy, zero, voice = "her", icon, busy = false, arriveOnMount = false, onAdd, onRemove, testID = "basket-gift-offer", style }: {
+export function BasketGiftOffer({ gifts, chosen, copy, zero, voice = "her", icon, busy = false, arriveOnMount = false, cancels, onAdd, onRemove, testID = "basket-gift-offer", style }: {
   /** The gifts the basket may pick (basket.gifts, or basketChoices for the captain's sale). */
   gifts: readonly BasketChoice[];
   /** The gift picked (basketChosen), or null. */
@@ -97,6 +97,8 @@ export function BasketGiftOffer({ gifts, chosen, copy, zero, voice = "her", icon
   /** A pick or a removal is being priced: the actions wait. */
   busy?: boolean;
   arriveOnMount?: boolean;
+  /** The words on the offers a pick would cancel (giftCancelsText of the quote's basket.cancels); shown before a pick. */
+  cancels?: string;
   /** «أضيفي هدية» and «تغيير الهدية»: the app opens its sheet with BasketGiftList. */
   onAdd: () => void;
   onRemove: () => void;
@@ -140,6 +142,7 @@ export function BasketGiftOffer({ gifts, chosen, copy, zero, voice = "her", icon
           <T size={12.5} color={theme.inkSoft} testID={`${testID}-line`}>{line}</T>
         </Animated.View>
       </View>
+      {!chosen && !!cancels && <T size={12.5} color={theme.warning} testID={`${testID}-cancels`} accessibilityLiveRegion="polite">{cancels}</T>}
       <Animated.View style={{ ...rtlRow, gap: 8, opacity: swap }}>
         {chosen ? <>
           {gifts.length > 1 && <Action tone="gold" label={copy.change} hint={copy.addHint} busy={busy} onPress={onAdd} testID={`${testID}-change`} />}

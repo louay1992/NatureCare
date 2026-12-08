@@ -1,7 +1,7 @@
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Gift, Heart, PackageCheck, PackageMinus, Timer } from "lucide-react-native";
-import { DiscountTag, FreeOfferPanel, FreeOfferTag, KeyboardRoom, OfferPanel, OfferPrice, OptionPicker, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
+import { Gift, Heart, PackageCheck, PackageMinus, Tags, Timer, Truck } from "lucide-react-native";
+import { ClearanceNote, DealPanel, DeliveryTag, DiscountTag, FreeOfferPanel, FreeOfferTag, KeyboardRoom, deliveryNote, OfferPanel, OfferPrice, OptionPicker, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
@@ -17,6 +17,7 @@ import { restingScroll, revealTarget } from "../storefront/keyboardRoom";
 import { restingOffset } from "../storefront/viewMemory";
 import { measureList, useKeyboardRoom } from "../storefront/useKeyboardRoom";
 import { RankingTags } from "../storefront/cards";
+import { clearanceOf, productDelivery, productHalf } from "../storefront/dealOffers";
 import { rankingTags } from "../storefront/catalogue";
 import { ProductShare } from "./ProductShare";
 import { Gallery } from "../storefront/Gallery";
@@ -295,6 +296,12 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const deal = liveOffer(product);
   // A free-piece offer: its block (terms, her profit, the points) before the discount's.
   const free = productFree(product);
+  // The owner's new offers (8 December 2026): the half-price piece (its block, with what this quantity takes), free
+  // delivery (a tag and a line under the price) and a clearance's pieces left with its governorates.
+  const half = productHalf(product);
+  const theme = useUITheme();
+  const delivery = productDelivery(product);
+  const clearance = clearanceOf(product);
   const [ended, setEnded] = useState("");
   const offerIcons = {
     clock: (ink: string) => <Timer size={15} color={ink} strokeWidth={2} aria-hidden />,
@@ -414,7 +421,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           <View style={styles.flex}>
             {!!category && <Txt kind="small" tone="brand">{category}</Txt>}
             {/* Both rankings, when both apply: the page has room for what a compact row keeps to one. */}
-            <RankingTags tags={rankingTags(product)} size="regular" style={styles.tags} />
+            <RankingTags tags={rankingTags(product)} size="regular" delivery={!!delivery} style={styles.tags} />
             <Txt kind="title" accessibilityRole="header">{card.name}</Txt>{!deal && !free && <PointCampaign product={product} />}
             {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
             {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
@@ -426,8 +433,17 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         {pick.out && <Banner tone="warning" message={outNotice(pick.options)} />}
         {!!free && <FreeOfferPanel offer={free} notes={freeNotes(free, !!deal)} icons={offerIcons}
           onEnd={() => setEnded(`انتهى عرض «${free.title}»؛ لا قطع مجانية عند مراجعة الطلب.`)} />}
+        {!!half && <DealPanel offer={half} qty={purchase.qty} voice="her" icons={{ tag: <Tags size={13} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />, clock: offerIcons.clock }}
+          notes={["القطعة المخفّضة بلا نقاط، وربحك فيها من سعرها المخفّض."]}
+          onEnd={() => setEnded(`انتهى عرض «${half.title}»؛ تُحسب كل القطع بسعرها عند مراجعة الطلب.`)} />}
         {!!deal && <OfferPanel offer={deal.offer} onEnd={() => setEnded(`انتهى عرض «${deal.offer.title}»؛ يعود السعر العادي عند مراجعة الطلب.`)}
           icons={offerIcons} />}
+        {!!clearance && <ClearanceNote remaining={clearance.remaining} total={clearance.total_limit} provinces={clearance.provinces}
+          icon={(ink) => <PackageMinus size={15} color={ink} strokeWidth={2} aria-hidden />} />}
+        {!!delivery && <View style={styles.deliveryLine} testID="product-delivery">
+          <DeliveryTag icon={<Truck size={13} color={color.brand} strokeWidth={2.2} aria-hidden />} />
+          <Txt kind="small" tone="soft" style={styles.flex}>{deliveryNote()}</Txt>
+        </View>}
         {!!ended && <Banner tone="warning" message={ended} />}
         <View style={styles.priceBar}>
           <View style={styles.flex}>
@@ -533,6 +549,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
   productTitle: { ...rtlRow, gap: space.sm },
   tags: { ...rtlRow, flexWrap: "wrap", gap: 6, marginVertical: 2 },
+  deliveryLine: { ...rtlRow, gap: space.sm, alignItems: "center" },
   priceBar: { ...rtlRow, gap: space.sm },
   bold: { fontFamily: font.bold },
   profitChip: { backgroundColor: color.successSoft, padding: space.sm, paddingHorizontal: space.md, borderRadius: radius.md, flexShrink: 1 },

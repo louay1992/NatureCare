@@ -33,6 +33,8 @@ export type BasketChoice = { tier_id: string; title: string; min_total: number; 
 export type BasketProgress = {
   counted_total: number; reached: BasketStep | null; next: (BasketStep & { missing: number }) | null;
   gifts: BasketChoice[]; chosen: string | null; dropped: boolean;
+  /** The offers that picking a gift would cancel in this order (20261208100000: the gift combines with no other offer). */
+  cancels: { id: string; title: string }[];
 };
 
 /** Who the words speak to: the marketer (a woman, about her customer) or the captain (a man, about his customer). */
@@ -100,7 +102,11 @@ export function readBasket(raw: unknown): BasketProgress | undefined {
   const next = nextStep && missing != null && missing > 0 ? { ...nextStep, missing } : null;
   if (!reached && !next) return undefined;
   const gifts = reached && Array.isArray(o.gifts) ? o.gifts.map(readChoice).filter((g): g is BasketChoice => !!g) : [];
-  return { counted_total: counted, reached, next, gifts, chosen: text(o.chosen) || null, dropped: o.dropped === true };
+  const cancels = Array.isArray(o.cancels) ? o.cancels.flatMap((c) => {
+    const x = c && typeof c === "object" ? c as Record<string, unknown> : {};
+    return text(x.id) && text(x.title) ? [{ id: text(x.id), title: text(x.title) }] : [];
+  }) : [];
+  return { counted_total: counted, reached, next, gifts, chosen: text(o.chosen) || null, dropped: o.dropped === true, cancels };
 }
 
 /** The gifts a basket worth `counted` may pick, as the server's basket_progress lists them: those of every tier it
@@ -136,7 +142,7 @@ export function basketProgressFor(tiers: readonly BasketTier[], counted: number)
   const next = tiers.find((t) => t.min_total > total);
   return { counted_total: total, reached: reached ? step(reached) : null,
     next: next ? { ...step(next), missing: Math.round((next.min_total - total) * 100) / 100 } : null,
-    gifts: basketChoices(tiers, total), chosen: null, dropped: false };
+    gifts: basketChoices(tiers, total), chosen: null, dropped: false, cancels: [] };
 }
 
 // ---- The bar -------------------------------------------------------------------------------------------------------------
@@ -226,8 +232,9 @@ export function basketCountedText(progress: Pick<BasketProgress, "counted_total"
   return `${money(progress.counted_total)} من ${money(target)} ${basketPriceWord(basis)}`;
 }
 
-/** Why some lines are not in the count (the owner's rule: a basket gift combines with no other offer). */
-export const basketNote = "منتجات العروض لا تُحسب في الحد.";
+/** Why every line counts at its regular price (the owner's rule, 8 December 2026: the basket gift combines with no offer,
+ *  and picking it cancels the others). */
+export const basketNote = "هدية السلة لا تجتمع مع أي عرض، فتُحسب كل المنتجات بسعرها العادي.";
 
 /** The cart's word on a tier before any quote: «زيت الأرغان هدية عند بلوغ المنتجات 500,000 ل.س بأسعار اللوحة». */
 export function basketTierText(tier: Pick<BasketTier, "min_total" | "get_qty" | "gift_name"> & { gifts?: BasketGift[] }, money: (n: number) => string, basis: BasketBasis = "board") {

@@ -17,7 +17,7 @@ import { View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { Gift, RotateCcw, X } from "lucide-react-native";
 import {
-  BasketBar, BasketGiftList, BasketGiftOffer, BasketTiers, FreeHint, FreeLine, basketChosen, basketGiftImage, basketOfferCopy, freeLineNote, freeLinesOf, readBasket,
+  BasketBar, BasketGiftList, BasketGiftOffer, BasketTiers, FreeHint, FreeLine, basketChosen, basketGiftImage, basketOfferCopy, freeLineNote, freeLinesOf, readBasket, basketNote, giftCancelsText,
   type BasketChoice, type BasketStep, type BasketTier,
 } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
@@ -116,7 +116,7 @@ export function QuoteBasket({ basket, tiers = [], arrive = false, hideAmounts = 
   return (
     <BasketBar progress={progress} money={hideAmounts ? () => "••••" : formatMoney} voice="her" basis={balance ? "buyer" : "board"} arriveOnMount={arrive} onHaptic={haptic} icon={giftIcon(20)}
       image={picture(progress.next ?? progress.reached)} reachedImage={picture(progress.reached)} testID={testID ?? "quote-basket"}
-      note={progress.reached ? "منتجات العروض لا تُحسب في الحد. الهدية سطر مجاني مع الطلب، بلا ربح ولا نقاط." : undefined} />
+      note={progress.reached ? `${basketNote} الهدية سطر مجاني مع الطلب، بلا ربح ولا نقاط.` : undefined} />
   );
 }
 
@@ -141,7 +141,9 @@ export function QuoteBasketGift({ basket, busy = false, onPick, testID = "basket
   if (!progress || (!progress.gifts.length && !progress.chosen)) return null;
   return (
     <>
+      {/* The gift cancels every other offer in the order (owner, 8 December 2026): the offers it would cancel, before a pick. */}
       <BasketGiftOffer gifts={progress.gifts} chosen={basketChosen(progress)} copy={copy} zero={formatMoney(0)} icon={giftIcon(18)} busy={busy} arriveOnMount
+        cancels={giftCancelsText(progress.cancels, "her") || undefined}
         onAdd={() => { haptic("selection"); picked.current = null; setOpen(true); }} onRemove={() => { haptic("selection"); onPick(null); }} testID={testID} />
       {open && (
         <Sheet title={copy.pickerTitle} onClose={() => {
