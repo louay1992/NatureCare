@@ -15,7 +15,7 @@ const EVERY_MS = 30 * 60_000;
 let last = { owner: "", at: 0 };
 let flight: Promise<void> | null = null;
 
-async function deviceId() {
+export async function deviceId() {
   const saved = await AsyncStorage.getItem(KEY).catch(() => null);
   if (saved && /^[0-9a-f-]{36}$/i.test(saved)) return saved;
   const made = Crypto.randomUUID();
