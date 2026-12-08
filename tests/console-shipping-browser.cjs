@@ -94,7 +94,16 @@ window.supabase={createClient:()=>({
     const seen=await page.evaluate(()=>({rows:[...document.querySelectorAll('#page tbody tr')].map(r=>r.innerText.replace(/\s+/g,' ').slice(0,80)),search:document.querySelector('[data-ship-filter=search]')?.value,active:document.activeElement?.outerHTML?.slice(0,120),hash:location.hash,width:innerWidth,dialog:document.querySelector('#sheet')?.open,calls:window.shipCalls.filter(c=>c.name==='admin_shipping_orders').slice(-3).map(c=>c.args.p_filters)}));
     await fs.mkdir('test-results/console-shipping',{recursive:true});await page.screenshot({path:'test-results/console-shipping/rows-timeout.png',fullPage:true});
     throw new Error(`expected ${n} rows: ${JSON.stringify(seen)}`,{cause:e});}};
-  await page.locator('[data-ship-filter=search]').fill('103');await rows(1);
+  // Closing the sheet can still be redrawing the list (and its filter bar) when the search is typed, which wipes it
+  // on a slow runner: while the box has lost the search and the rows have not narrowed, type it again.
+  const search=page.locator('[data-ship-filter=search]');
+  await search.fill('103');
+  for(let i=0;i<4;i++){
+    const narrowed=await page.waitForFunction(()=>document.querySelectorAll('#page tbody tr').length===1,null,{timeout:3000}).then(()=>true,()=>false);
+    if(narrowed||(await search.inputValue())==='103')break;
+    await search.fill('103');
+  }
+  await rows(1);
   assert.equal(await page.locator('#page tbody tr').count(),1);
   await page.locator('[data-ship-filter=search]').fill('');await rows(5);
 
