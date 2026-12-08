@@ -165,7 +165,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const toolbar = (
     <View ref={bar} onLayout={animated ? measureArea : undefined}>
       <View style={styles.searchArea}>
-        {/* The box shows the focus (a 2-point brand edge, as in the orders search) instead of the browser's ring inside it. */}
+        {/* The box shows the focus (a 2-point brand edge, as in the orders search) instead of the browser's ring inside it. The
+            second point is an inset ring, not a wider border, so the field never moves when it takes the focus. */}
         <View style={[styles.searchBox, searchFocused && styles.searchFocused]}>
           <BrandIcon name="search" classic={{ draw: () => <Search size={20} color={color.inkSoft} /> }} size={20} color={color.inkSoft}
             focus={focusCount} visit={visitKey} />
@@ -251,7 +252,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   searchArea: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, marginTop: space.sm, marginBottom: space.sm },
   searchBox: { ...rtlRow, flex: 1, minHeight: touch + 2, borderRadius: radius.md, borderColor: color.fieldLine, borderWidth: 1, backgroundColor: color.surface, paddingRight: space.md, gap: space.sm },
   // Focus: the edge thickens inward (padding gives back the extra point), so nothing in the row moves.
-  searchFocused: { borderColor: color.brand, borderWidth: 2, paddingRight: space.md - 1 },
+  searchFocused: { borderColor: color.brand, boxShadow: `inset 0 0 0 1px ${color.brand}` },
   // 16 on the web: Safari on iPhone zooms the page into a smaller field on focus and leaves it zoomed.
   searchInput: { minWidth: 0, minHeight: touch, flex: 1, fontSize: inputFontSize(15), fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl",
     paddingHorizontal: space.xs, outlineWidth: 0, outlineStyle: "solid" },
