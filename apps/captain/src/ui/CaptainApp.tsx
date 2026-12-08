@@ -361,21 +361,26 @@ function AppContent() {
   // The shipping officer: a captain with shipping orders or shipping areas also sees «طلبات الشحن», a screen of its own
   // beside «طلبات التوصيل» (the choice is remembered in his preferences).
   const shippingOrders = useMemo(() => work.filter(isShipping), [work]);
-  const [shippingAreas, setShippingAreas] = useState(0);
+  const [shippingAreas, setShippingAreas] = useState<{ owner: string; count: number }>();
   const settingsOwner = data?.owner;
   useEffect(() => {
     if (!settingsOwner || model.readonly) return;
     let live = true;
-    api.captainShippingSettings().then((r) => { if (live) setShippingAreas(r.areas.length); }).catch(() => {});
+    api.captainShippingSettings().then((result) => {
+      if (live) setShippingAreas({ owner: settingsOwner, count: result.areas.length });
+    }).catch(() => {});
     return () => { live = false; };
   }, [settingsOwner, model.readonly]);
   const shippingListMemory = useRef<ShippingListMemory>({ owner: undefined, query: "", toggled: {}, filters: {}, limits: {}, offset: 0 });
   if (shippingListMemory.current.owner !== settingsOwner) {
     shippingListMemory.current = { owner: settingsOwner, query: "", toggled: {}, filters: {}, limits: {}, offset: 0 };
   }
+  const rememberShippingList = useCallback((patch: Partial<Omit<ShippingListMemory, "owner">>) => {
+    if (shippingListMemory.current.owner === settingsOwner) Object.assign(shippingListMemory.current, patch);
+  }, [settingsOwner]);
   const deliveryScroll = useRef({ owner: settingsOwner, offset: 0, initial: { x: 0, y: 0 } });
   if (deliveryScroll.current.owner !== settingsOwner) deliveryScroll.current = { owner: settingsOwner, offset: 0, initial: { x: 0, y: 0 } };
-  const showShip = shippingOrders.length > 0 || shippingAreas > 0;
+  const showShip = shippingOrders.length > 0 || Boolean(shippingAreas && shippingAreas.owner === settingsOwner && shippingAreas.count);
   const ordersMode = showShip ? prefs.ordersMode : "delivery";
   const deliveryVisible = screen === "orders" && ordersMode === "delivery" && !arrange;
   const [deliveryWasVisible, setDeliveryWasVisible] = useState(deliveryVisible);
@@ -502,6 +507,7 @@ function AppContent() {
   };
   const showSwitcher = screen === "orders" && showShip && !arrange;
   const switchBelowHeader = width - insets.left - insets.right < 380 || fontScale > 1.15 || prefs.font === "large";
+  const searchOnOwnRow = width - insets.left - insets.right < 345 || fontScale > 1.3;
   const orderSwitcher = showSwitcher ? (
     <ShippingSwitcher mode={ordersMode} onChange={chooseMode} deliveryCount={deliveryCount} shippingCount={shippingCount} shippingUrgent={shippingNeedsYou} />
   ) : null;
@@ -1384,6 +1390,7 @@ function AppContent() {
     } else if (screen === "orders" && ordersMode === "shipping") {
       page = (
         <ShippingSection
+          key={settingsOwner}
           orders={work}
           due={shippingDue}
           companies={shippingCompanies}
@@ -1419,7 +1426,8 @@ function AppContent() {
               {...extra}
             />
           )}
-          listMemory={shippingListMemory}
+          initialList={shippingListMemory.current}
+          onRememberList={rememberShippingList}
         />
       );
     } else if (screen === "orders") {
@@ -1479,46 +1487,46 @@ function AppContent() {
                 onOpen={(o) => setOverlay({ kind: "details", order: o })}
               />
               <View accessible accessibilityRole="header" accessibilityLabel="الطلبات" style={{ height: 1 }} />
-              <View style={[s.row, { gap: 4, flexWrap: width < 345 || fontScale > 1.3 ? "wrap" : "nowrap" }]}>
-              <View
-                style={[
-                  s.row,
-                  s.input,
-                  { flex: 1, minWidth: width < 345 || fontScale > 1.3 ? "100%" : 0, minHeight: 48, backgroundColor: colors.card, paddingVertical: 0, paddingHorizontal: 8, gap: 4 },
-                ]}
-              >
-                <Icon name="search" color={colors.muted} />
-                <TextInput
-                  testID="orders-search"
-                  accessibilityLabel="بحث في الطلبات"
-                  accessibilityHint="الاسم أو رقم الموبايل أو الطلب"
-                  placeholder="ابحث في الطلبات"
-                  placeholderTextColor={colors.muted}
-                  value={query}
-                  onChangeText={(v) => {
-                    setQuery(v);
-                    setLimit(100);
-                  }}
-                  style={{
-                    flex: 1,
-                    textAlign: "right",
-                    minWidth: 0,
-                    fontSize: 15,
-                    color: colors.text,
-                    minHeight: 44,
-                  }}
-                />
-                {query && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="مسح البحث"
-                    onPress={() => setQuery("")}
-                    style={s.iconButton}
-                  >
-                    <Icon name="x" size={18} />
-                  </Pressable>
-                )}
-              </View>
+              <View style={[s.row, { gap: 4, flexWrap: searchOnOwnRow ? "wrap" : "nowrap" }]}>
+                <View
+                  style={[
+                    s.row,
+                    s.input,
+                    { flex: 1, minWidth: searchOnOwnRow ? "100%" : 0, minHeight: 48, backgroundColor: colors.card, paddingVertical: 0, paddingHorizontal: 8, gap: 4 },
+                  ]}
+                >
+                  <Icon name="search" color={colors.muted} />
+                  <TextInput
+                    testID="orders-search"
+                    accessibilityLabel="بحث في الطلبات"
+                    accessibilityHint="الاسم أو رقم الموبايل أو الطلب"
+                    placeholder="ابحث في الطلبات"
+                    placeholderTextColor={colors.muted}
+                    value={query}
+                    onChangeText={(v) => {
+                      setQuery(v);
+                      setLimit(100);
+                    }}
+                    style={{
+                      flex: 1,
+                      textAlign: "right",
+                      minWidth: 0,
+                      fontSize: 15,
+                      color: colors.text,
+                      minHeight: 44,
+                    }}
+                  />
+                  {query && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="مسح البحث"
+                      onPress={() => setQuery("")}
+                      style={s.iconButton}
+                    >
+                      <Icon name="x" size={18} />
+                    </Pressable>
+                  )}
+                </View>
                 <View style={[s.row, { gap: 4 }]}>
                   {/* 3.7: the state's lens (a gold dot when it is not the default), and hold two seconds to arrange. */}
                   <Pressable

@@ -319,10 +319,11 @@ export type ShippingListMemory = {
 
 export function ShippingSection({
   orders, due, companies, country, template, reminded, matches, readonly, refresh, renderCard, onRemind, onReassign, onOpenShipping, onOpenOrder, onError,
-  currency, areas = [], provinces = [], listMemory,
+  currency, areas = [], provinces = [], initialList, onRememberList,
 }: {
   orders: Order[];
-  listMemory: React.RefObject<ShippingListMemory>;
+  initialList: ShippingListMemory;
+  onRememberList: (patch: Partial<Omit<ShippingListMemory, "owner">>) => void;
   /** Area and province names (captain_operations), for the area headings and the area filter inside each state. */
   areas?: AreaName[];
   provinces?: { id: string; name: string }[];
@@ -348,17 +349,16 @@ export function ShippingSection({
   onError: (m: string) => void;
 }) {
   const { colors, s } = useTheme();
-  const [memory] = useState(() => listMemory.current);
-  const [initialOffset] = useState(() => ({ x: 0, y: memory.offset }));
-  const [query, setQuery] = useState(memory.query);
-  const [toggled, setToggled] = useState(memory.toggled);
-  const [limits, setLimits] = useState(memory.limits);
+  const [initialOffset] = useState(() => ({ x: 0, y: initialList.offset }));
+  const [query, setQuery] = useState(initialList.query);
+  const [toggled, setToggled] = useState(initialList.toggled);
+  const [limits, setLimits] = useState(initialList.limits);
   const [view, setView] = useState<"list" | "stock">("list");
   const [sheet, setSheet] = useState<null | { kind: "remind"; queue: Order[] } | { kind: "follow" }>(null);
-  const [filters, setFilters] = useState(memory.filters);
+  const [filters, setFilters] = useState(initialList.filters);
   React.useLayoutEffect(() => {
-    Object.assign(memory, { query, toggled, limits, filters });
-  }, [memory, query, toggled, limits, filters]);
+    onRememberList({ query, toggled, limits, filters });
+  }, [onRememberList, query, toggled, limits, filters]);
   // «اليوم» and «آخر 7 أيام» count from when the screen opened (a lazy initializer, so render stays pure).
   const [now] = useState(Date.now);
   const q = query.trim();
@@ -413,7 +413,7 @@ export function ShippingSection({
       testID="shipping-list"
       contentOffset={initialOffset}
       scrollEventThrottle={64}
-      onScroll={(event) => { memory.offset = event.nativeEvent.contentOffset.y; }}
+      onScroll={(event) => onRememberList({ offset: event.nativeEvent.contentOffset.y })}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       contentContainerStyle={[s.content, { gap: 0 }]}

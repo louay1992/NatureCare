@@ -270,9 +270,11 @@ def orders_motion_journey():
     finally:
         adb('shell', 'pkill -INT screenrecord', check=False)
         recorder.communicate(timeout=20)
-        adb('pull', remote, str(OUT / 'NatureCare-Captain-Android-Orders-Shipping-Settings.mp4'), check=False)
+        recording = OUT / 'NatureCare-Captain-Android-Orders-Shipping-Settings.mp4'
+        adb('pull', remote, str(recording), check=False)
         for scale in animation_scales:
             shell(f'settings put global {scale} 0')
+    assert recording.is_file() and recording.stat().st_size > 10000, 'Android screen recording is missing'
     # Android's reduced-motion setting applies while the app stays open.
     tap('توصيل: ', exact=False)
     find('AlphaFixture', editable=True)
