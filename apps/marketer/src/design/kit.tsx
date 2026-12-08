@@ -515,6 +515,7 @@ export function Banner({
   action,
   animate = true,
   selectable = tone === "danger" || tone === "warning",
+  announce = tone === "danger",
 }: {
   message: string;
   tone?: Tone;
@@ -523,6 +524,9 @@ export function Banner({
   /** The message can be long-pressed and copied: on by default for a problem (danger, warning), so its exact words reach
    *  a supervisor or support. A banner is never inside a pressable card, so this cannot bring back the web's callout. */
   selectable?: boolean;
+  /** A screen reader hears it as an alert: on by default for a danger. Off where the same problem is already an alert
+   *  under its field, so it is announced once. */
+  announce?: boolean;
 }) {
   const tones = useTones();
   const textScale = useTextScale();
@@ -536,7 +540,7 @@ export function Banner({
     <Container
       {...motion}
       accessibilityLiveRegion="polite"
-      accessibilityRole={tone === "danger" ? "alert" : undefined}
+      accessibilityRole={announce ? "alert" : undefined}
       style={{ backgroundColor: t.bg, borderRadius: radius.md, borderCurve: "continuous", padding: space.md, gap: space.sm }}
     >
       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>

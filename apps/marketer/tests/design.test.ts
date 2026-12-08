@@ -116,7 +116,10 @@ test("the kit's Banner, Row, Txt, Receipt, Skeleton and Empty follow the Apple p
   assert.match(banner, /<Txt\b/, "the banner's message is a Txt: the app's text size and the 1.6 cap apply");
   assert.doesNotMatch(banner, /<Text\b/, "no bare Text left in the banner");
   assert.match(banner, /selectable = tone === "danger" \|\| tone === "warning"/, "problem details can be copied");
-  assert.match(banner, /accessibilityRole=\{tone === "danger" \? "alert"/);
+  // A danger banner is an alert unless the same problem is already announced under its field (main's challenge editor:
+  // one alert, the field's, review-challenges.cjs).
+  assert.match(banner, /announce = tone === "danger"/);
+  assert.match(banner, /accessibilityRole=\{announce \? "alert"/);
   assert.match(banner, /borderCurve: "continuous"/);
   const row = kit.slice(kit.indexOf("export function Row"), kit.indexOf("export function Skeleton"));
   assert.match(row, /selectable\?: boolean/);
