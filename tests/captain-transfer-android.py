@@ -302,7 +302,7 @@ def orders_motion_journey():
         tap('مسح البحث')
         find('زبون الشحن التجريبي', exact=False)
         tap('حسابي')
-        tap('الإعدادات')
+        tap('open-hub')
         find('كابتن الاختبار')
         find('محافظة الكابتن')
         find('محافظة الكابتن · ', exact=False)
@@ -351,7 +351,7 @@ orders_motion_journey()
 tap('حسابي', timeout=60)
 print('The Captain signed in on Android.', flush=True)
 # Native regression: loading must not pass a web-only accessibility role to Android.
-tap('الإعدادات')
+tap('open-hub')
 # «جوائز المسوّقات» became «جوائز NatureCare Plus» (NatureCare Plus, 3 December 2026).
 tap('جوائز NatureCare Plus')
 find('لا جوائز بانتظارك الآن', timeout=60)
