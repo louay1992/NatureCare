@@ -12,6 +12,12 @@ object TrackingRoute {
     "delivered" -> "تم التسليم"; "cancelled" -> "أُلغي الطلب"; "returned" -> "أُعيد الطلب"
     "no_answer" -> "لم يردّ"; "closed" -> "العنوان مغلق"; else -> "ملاحظة"
   }
+  /** One-word stage names for a narrow widget, where five full labels would wrap. */
+  fun shortLabel(status: String) = when(status) {
+    "new" -> "سُجّل"; "assigned" -> "الكابتن"; "in_delivery" -> "التوصيل"
+    "delivered" -> "سُلّم"; "cancelled" -> "أُلغي"; "returned" -> "أُعيد"
+    "no_answer" -> "لم يردّ"; "closed" -> "مغلق"; else -> "ملاحظة"
+  }
   fun icon(status: String) = when(status) {
     "new" -> R.drawable.nc_state_new; "assigned" -> R.drawable.nc_state_assigned
     "no_answer" -> R.drawable.nc_state_no_answer; "closed" -> R.drawable.nc_state_closed

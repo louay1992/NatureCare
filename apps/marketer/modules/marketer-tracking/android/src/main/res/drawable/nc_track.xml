@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A stepper track half: white, tinted and faded per segment (ImageView colour filter and alpha). A shape, so it stretches
+     to any column width; square ends, so two columns' halves meet in one unbroken line. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+  <solid android:color="#FFFFFFFF"/>
+  <size android:height="3dp" android:width="8dp"/>
+</shape>

@@ -29,6 +29,9 @@
       "react-native": [
         "./node_modules/react-native/types_generated/index.d.ts"
       ],
+      "react-native-gesture-handler": [
+        "./node_modules/react-native-gesture-handler/lib/typescript/index.d.ts"
+      ],
       "react-native-svg": [
         "./node_modules/react-native-svg/lib/typescript/index.d.ts"
       ],

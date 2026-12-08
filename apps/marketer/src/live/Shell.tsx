@@ -511,6 +511,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return true;
   }, [protection.locks.wallet, push]);
   const openInvestRoute = useCallback((route: InvestRoute) => { void openInvest(route).catch(() => {}); }, [openInvest]);
+  const openInvestFromHome = useCallback(() => { void openInvest({ k: "hub" }).catch(() => {}); }, [openInvest]);
+  const openProgrammeFromHome = useCallback((target: PlusTarget) => push({ k: "programme", focus: { ...target, at: Date.now() } }), [push]);
   const openingAds = useRef(false);
   const openAds = useCallback(async () => {
     const source = layersNow.current[layersNow.current.length - 1];
@@ -1130,7 +1132,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {revalidating && <RefreshStrip />}
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
         <TabPane shown={tab === "home" && !top} enter={paneEnter}>
-          <HomeScreen offersEntry={offersEntry} owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
+          <HomeScreen offersEntry={offersEntry} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
             trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
             active={tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}

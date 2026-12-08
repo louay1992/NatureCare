@@ -6,7 +6,7 @@
 //   (owner, 7 December 2026: «إضافة للسلة» or «تجاهل العرض»).
 //   Phase 6 adds two basket tiers: 100,000 (a gift of her choice, «تونر ماء الورد» or «قناع الطين الأخضر») and 250,000 (two
 //   «زبدة الشيا للجسم»), counted on the console prices (here 90% of her price) of the lines without an offer, as the
-//   server's basket_apply does. Reaching a tier adds nothing by itself (owner, 7 December 2026; 20261207130000): the
+//   server's basket_apply does; an order with an offer is offered no gift and names it (20261208130000). Reaching a tier adds nothing by itself (owner, 7 December 2026; 20261207130000): the
 //   quote offers the gifts of every tier reached, and only the gift she picks ({"basket_gift": id}) joins at 0.
 // The quote answers like the server: the paid pieces of a bundle at her normal price with her profit (owner, 7 December
 // 2026), the product that brings a gift at its own price, the free pieces as their own lines at zero, `offer: false` leaving every offer, and
@@ -93,7 +93,14 @@ function createFreeOffersFixture(catalog, orders) {
       } else lines.push({ product_id: p.id, name: p.name, qty: item.qty, price: base, unit_price: base + profit, profit, offer: null });
     }
     let basket;
-    if (tiers.length) {
+    // The gift is for baskets of products without offers (owner, 8 December 2026; 20261208130000's gift_blockers): a line
+    // with an offer keeps it away, and so does a product with a live offer below its condition or sold without it.
+    const blocked = [...new Map([...lines.filter((l) => l.offer).map((l) => l.offer), ...items.map((i) => free[i.product_id]).filter(Boolean)]
+      .map((o) => [o.id, { id: o.id, title: o.title }])).values()];
+    if (tiers.length && blocked.length) {
+      const counted = lines.reduce((sum, l) => sum + consolePrice(byId(l.product_id)) * l.qty, 0);
+      basket = { counted_total: counted, reached: null, next: null, gifts: [], chosen: null, dropped: !!pick, blocked };
+    } else if (tiers.length) {
       const counted = lines.filter((l) => !l.offer).reduce((sum, l) => sum + consolePrice(byId(l.product_id)) * l.qty, 0);
       const reached = [...tiers].reverse().find((t) => t.min_total <= counted);
       const next = tiers.find((t) => t.min_total > counted);
@@ -103,7 +110,7 @@ function createFreeOffersFixture(catalog, orders) {
         .map((g) => ({ tier_id: t.id, title: t.title, min_total: t.min_total, get_qty: t.get_qty, ...g })));
       const chosen = pick ? gifts.find((g) => g.product_id === pick) ?? null : null;
       basket = { counted_total: counted, reached: reached ? step(reached) : null, next: next ? { ...step(next), missing: next.min_total - counted } : null,
-        gifts, chosen: chosen?.product_id ?? null, dropped: !!pick && !chosen };
+        gifts, chosen: chosen?.product_id ?? null, dropped: !!pick && !chosen, blocked: [] };
       if (chosen) {
         const tier = tiers.find((t) => t.id === chosen.tier_id);
         for (const l of lines) if (!l.offer) l.offer = tierLine(tier, "basket", l.unit_price);
@@ -323,9 +330,20 @@ async function runFreeOffersReview({ page, shot, out, fixture }) {
     assert.equal(await testId("gift-prompt").count(), 0, "bringing the gift back is her choice already: no window");
     mark("in the cart the gift window opens when the line reaches its gift again; «تجاهل العرض» sells the line at its regular price without the gift (the cart says so) and the toast's «تراجع» brings it back without asking again");
 
+    // «توفير الزبونة بالعروض» (owner, 8 December 2026): every free piece at its usual price, once, the same in both screens.
+    const figure = async (id) => (await visible(testId(id)).innerText()).replace(/[^0-9٠-٩]/g, "");
+    await visible(testId("cart-savings")).scrollIntoViewIfNeeded();
+    const estimated = await figure("cart-savings");
+    assert.ok(estimated.length > 0 && !/^[0٠]+$/.test(estimated), "the free pieces count in the cart's saving");
+    await shot(name("08e-cart-savings"));
+
     // 5. The review: the server's free lines, the paid pieces at the console price, nothing free sent.
     await checkout();
     await visible(testId("quote-free-lines")).waitFor();
+    await visible(testId("quote-savings")).scrollIntoViewIfNeeded();
+    assert.equal(await figure("quote-savings"), estimated, "the review's saving is the cart's: the same pieces at the same usual prices");
+    await shot(name("09a-review-savings"));
+    mark("«توفير الزبونة بالعروض» counts the 1+1 and 2+1 free pieces and the gift at their usual prices, once each, and reads the same in the cart and the review");
     const sent = fixture.quotes.at(-1);
     assert.deepEqual(sent.map((i) => [i.product_id, i.qty, i.offer ?? null]), [["h2", 2, null], ["h4", 1, null], ["h7", 2, null]], "free lines are never sent; the restored offer is sent plain");
     await visible(testId("quote-free-lines")).scrollIntoViewIfNeeded();
@@ -363,16 +381,35 @@ async function runFreeOffersReview({ page, shot, out, fixture }) {
     await visible(testId("cart-basket-tiers")).waitFor();
     await visible(testId("cart-basket-tiers")).scrollIntoViewIfNeeded();
     await shot(name("01-cart-tiers")); await fits("cart");
-    mark("the cart names the live gift tiers from the catalogue (picture, gift, threshold at the console prices) and that offer products are not counted; the progress waits for the review's quote");
+    mark("the cart names the live gift tiers from the catalogue (picture, gift, threshold at the console prices) and that the gift is for orders without offers; the progress waits for the review's quote");
 
-    // 2. The review below the first tier: the bar grows to the server's share and says what is missing.
+    // 2. The review with the 1+1 cream: an order with an offer is offered no basket gift (owner, 8 December 2026), and the
+    //    card says which offer keeps it away.
     await checkout();
+    await visible(testId("quote-basket-blocked")).waitFor();
+    assert.equal(await visible(testId("quote-basket-blocked-title")).textContent(), "لا هدية سلة مع العروض");
+    assert.equal(await visible(testId("quote-basket-blocked-line")).textContent(), "هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب عرض «1+1 كريم الترطيب».");
+    assert.equal(await testId("quote-basket").count(), 0, "no bar toward a gift the order cannot take");
+    assert.equal(await testId("basket-gift-offer").count(), 0, "and nothing to pick");
+    await visible(testId("quote-basket-blocked")).scrollIntoViewIfNeeded();
+    await shot(name("02a-review-blocked")); await fits("review");
+    mark("with the 1+1 cream in the order the review shows no gift bar and no gift, only «لا هدية سلة مع العروض» naming «1+1 كريم الترطيب»");
+
+    // Without the cream the review's bar grows to the server's share and says what is missing.
+    await button("تعديل البيانات").click();
+    await button("رجوع").first().click();
+    await button("رجوع").first().click().catch(() => {});
+    await openCart().catch(() => {});
+    await visible(button("إزالة كريم الترطيب العميق من السلة")).click();
+    await page.waitForTimeout(reduced ? 200 : 600);
+    await checkout(false);
     await visible(testId("quote-basket")).waitFor();
+    assert.equal(await testId("quote-basket-blocked").count(), 0);
     assert.equal((await visible(testId("quote-basket-headline")).textContent()), "بقي 46,000 ل.س للحصول على هدية مجانية مميزة");
     assert.equal(await testId("basket-gift-offer").count(), 0, "below the first tier there is nothing to pick");
     await visible(testId("quote-basket")).scrollIntoViewIfNeeded();
-    await shot(name("02-review-progress")); await fits("review");
-    mark("just before she confirms, the review's bar grows to the counted share (54,000 of 100,000 at the console prices; the 1+1 cream not counted) and says «بقي 46,000 ل.س للحصول على هدية مجانية مميزة»");
+    await shot(name("02b-review-progress")); await fits("review");
+    mark("once the cream leaves, the review's bar grows to the counted share (54,000 of 100,000 at the console prices) and says «بقي 46,000 ل.س للحصول على هدية مجانية مميزة»");
 
     // 3. One more product: the tier reached and celebrated, the suggestion (no gift joins by itself), her pick from the
     //    eligible gifts at 0 with the total unchanged, then «إزالة الهدية» leaving the order as it was.
