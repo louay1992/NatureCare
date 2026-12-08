@@ -486,15 +486,18 @@ state = {}
 
 # The auth pages on the device, recorded (owner's auth brief, 7 December 2026): the wrong-details shake, the card turning
 # to sign-up and back in both directions (the Android back key included), the governorate sheet's search and pick, and
-# the request reaching the pending screen. The video is kept with the report (auth-flow.mp4).
-RECORDING = {"process": None}
+# the request reaching the pending screen. Two clips are kept with the report, because screenrecord stops at 180 s and
+# the emulator is slow: auth-wrong-details.mp4 (the refusal and the shake) and auth-flow.mp4 (the turn and sign-up).
+RECORDING = {"process": None, "name": None}
 
 
-def start_recording():
+def start_recording(name):
     if PART == "prepared":
         return
-    adb("shell", "rm -f /sdcard/auth-flow.mp4", check=False)
-    RECORDING["process"] = subprocess.Popen(["adb", "shell", "screenrecord", "--bit-rate", "4000000", "--time-limit", "170", "/sdcard/auth-flow.mp4"],
+    stop_recording()
+    adb("shell", "rm -f /sdcard/%s.mp4" % name, check=False)
+    RECORDING["name"] = name
+    RECORDING["process"] = subprocess.Popen(["adb", "shell", "screenrecord", "--bit-rate", "4000000", "--time-limit", "175", "/sdcard/%s.mp4" % name],
                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1)
 
@@ -504,13 +507,14 @@ def stop_recording():
     if process is None:
         return
     RECORDING["process"] = None
+    name = RECORDING["name"]
     adb("shell", "pkill -2 screenrecord", check=False)
     try:
         process.wait(timeout=15)
     except subprocess.TimeoutExpired:
         process.terminate()
     time.sleep(1)
-    subprocess.run(["adb", "pull", "/sdcard/auth-flow.mp4", os.path.join(OUT, "auth-flow.mp4")], capture_output=True, timeout=90)
+    subprocess.run(["adb", "pull", "/sdcard/%s.mp4" % name, os.path.join(OUT, name + ".mp4")], capture_output=True, timeout=90)
 
 
 def tap_clickable(desc, timeout=25):
@@ -538,7 +542,7 @@ def _():
 
 @step("wrong details: the sign-in refuses them, says so and shakes both fields")
 def _():
-    start_recording()
+    start_recording("auth-wrong-details")
     type_into("رقم الموبايل", NEW_PHONE)
     type_into("كلمة المرور", "wrong-pass-1")
     hide_keyboard()
@@ -547,6 +551,8 @@ def _():
     adb("shell", "input tap %d %d" % center(action))
     find("رقم الموبايل أو كلمة المرور غير صحيحة", timeout=30)
     shot("01b-wrong-details")
+    time.sleep(1.5)
+    stop_recording()
     type_into("كلمة المرور", "")
     hide_keyboard()
     return {"wrong_details_message": True}
@@ -554,8 +560,7 @@ def _():
 
 @step("register through the app with the team code; lands on the pending screen")
 def _():
-    if RECORDING["process"] is None:
-        start_recording()
+    start_recording("auth-flow")
     tap("مسوّقة جديدة؟ أنشئي حسابًا")
     find("إنشاء حساب مسوّقة")
     time.sleep(1)
