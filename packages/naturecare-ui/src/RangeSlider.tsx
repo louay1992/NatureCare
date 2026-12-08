@@ -1,5 +1,6 @@
 // Choosing an amount on a track (a daily ad budget): the start of the range is on the right (RTL), the filled part
-// grows to the left as the amount rises, and the thumb follows the finger 1:1. A tap on the track jumps to that point.
+// grows to the left as the amount rises, and the thumb follows the finger 1:1. A tap on the track jumps to that point;
+// a grab on the thumb itself keeps it where it is (no jump under the finger) and follows the finger from there.
 // The figure itself is not typed here: the app pairs the slider with its own field and both edit the same value. The
 // thumb grows a little while held (120 ms) and settles on release; reduced motion keeps its size. Screen readers get
 // an adjustable control with increment and decrement steps.
@@ -8,6 +9,8 @@ import { Animated, PanResponder, View, type GestureResponderEvent } from "react-
 import { dragSurface } from "./webTouch";
 import type { HapticHandler } from "./haptics";
 import { T, rtlRow } from "./internal";
+import { kitShadow } from "./shadow";
+import { rangeThumbHit } from "./trackMath";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
@@ -61,7 +64,14 @@ export function RangeSlider({ value, min, max, step = 1, onChange, label, format
       onStartShouldSetPanResponder: () => !live.current.disabled,
       onMoveShouldSetPanResponder: (_, g) => !live.current.disabled && Math.abs(g.dx) > Math.abs(g.dy),
       onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: (event: GestureResponderEvent) => { hold(true); send(at(event.nativeEvent.locationX)); live.current.start = live.current.value; },
+      // On the thumb, the grab takes it where it is; elsewhere on the track it jumps to the touch (the track's tap).
+      onPanResponderGrant: (event: GestureResponderEvent) => {
+        hold(true);
+        const x = event.nativeEvent.locationX;
+        const { width: w, value: now } = live.current;
+        if (!rangeThumbHit(x, w, clamp((now - min) / span, 0, 1), THUMB)) send(at(x));
+        live.current.start = live.current.value;
+      },
       onPanResponderMove: (_, g) => {
         const w = live.current.width - THUMB;
         if (w <= 0) return;
@@ -90,7 +100,7 @@ export function RangeSlider({ value, min, max, step = 1, onChange, label, format
           backgroundColor: theme.brandFill ?? theme.brand }} />
         <Animated.View pointerEvents="none" style={{ position: "absolute", right: ratio * travel, width: THUMB, height: THUMB, borderRadius: THUMB / 2,
           backgroundColor: theme.surface, borderWidth: 3, borderColor: theme.brandFill ?? theme.brand, transform: [{ scale: grow }],
-          shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 }} />
+          boxShadow: kitShadow.knob }} />
       </View>
       <View style={{ ...rtlRow, justifyContent: "space-between" }}>
         <T size={12} color={theme.inkSoft}>{format(min)}</T>

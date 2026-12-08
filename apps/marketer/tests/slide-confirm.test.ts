@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { crossedTicks, firedTicks, slideOffset, slidePhase, slideProgress, slideRelease, slideRules, slideTap } from "../../../packages/naturecare-ui/src/slide.ts";
+import { SLIDE_HEIGHT, slideTrackHeight } from "../../../packages/naturecare-ui/src/trackMath.ts";
 
 // Right to left: the thumb starts on the right and travels left, so moving towards the end is a negative dx.
 
@@ -82,4 +84,20 @@ test("the chevron turns into the send glyph past the morph line, before the slid
   assert.ok(slideRules.morph < slideRules.arm);
   assert.ok(slideRules.fling < slideRules.arm);
   assert.ok(slideRules.disarm < slideRules.arm);
+});
+
+// DS-09 (P3 of the native/Apple plan): the label is the kit's T at 15 with two lines, inside a track that clips. At the
+// app's «أكبر» (×1.24) and the phone's text size at the kit's 1.25 cap, two lines no longer fit 56dp: the track grows.
+test("the slide's track holds the label's two lines at the largest app and phone text sizes, and stays 56dp by default", () => {
+  const twoLines = (k: number, phone: number) => 2 * Math.round(Math.round(15 * k) * 1.5) * Math.min(1.25, phone);
+  assert.equal(SLIDE_HEIGHT, 56);
+  assert.equal(slideTrackHeight(1, 1), 56, "the default size is unchanged");
+  for (const [k, phone] of [[1, 1], [1.12, 1], [1.24, 1], [1.24, 1.25], [1.24, 2]] as const) {
+    const height = slideTrackHeight(k, phone);
+    assert.ok(height >= twoLines(k, phone) + 8, `text ×${k}, phone ×${phone}: ${height}dp holds ${twoLines(k, phone)}dp of label`);
+  }
+  assert.ok(slideTrackHeight(1.24, 1.25) > slideTrackHeight(1.24, 1), "the phone's own size counts too");
+  assert.equal(slideTrackHeight(1.24, 3), slideTrackHeight(1.24, 1.25), "capped like the kit's text");
+  const source = readFileSync(new URL("../../../packages/naturecare-ui/src/SlideToConfirm.tsx", import.meta.url), "utf8");
+  assert.match(source, /slideTrackHeight\(/, "the component uses the rule");
 });

@@ -59,7 +59,9 @@ function sources(dir: string): string[] {
 test("every Modal that can be open while a toast fires draws the toasts above itself", () => {
   const src = fileURLToPath(new URL("../src", import.meta.url));
   const modals = sources(src).filter((path) => readFileSync(path, "utf8").includes("<Modal"));
-  assert.ok(modals.length >= 5, "the marketer's Modals were found");
+  assert.ok(modals.length >= 4, "the marketer's Modals were found");
   for (const path of modals) assert.ok(readFileSync(path, "utf8").includes("<ToastLayer"), `${path} mounts <ToastLayer />`);
+  // The shipping receipt opens in the gallery's full-screen viewer (Gallery.tsx's MediaViewer, which mounts the stack).
+  assert.match(read("../src/live/storefront/ShippingParts.tsx"), /<MediaViewer[\s\S]*?<Zoomable/);
   for (const kit of ["Celebration.tsx", "PlacePicker.tsx"]) assert.match(read(`../../../packages/naturecare-ui/src/${kit}`), /<ToastLayer/);
 });

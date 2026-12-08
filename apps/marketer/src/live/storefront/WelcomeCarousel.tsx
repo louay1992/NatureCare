@@ -1,12 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AppState, Linking, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AppState, Linking, PanResponder, Pressable, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
 import { swipeSurface } from "@naturecare/ui";
+import { fingerTrail, sheetLeave } from "@naturecare/ui/src/sheetDrag";
 import { watchScreenReader } from "../../design/screenReader";
 import { carouselIndex, carouselSettle, carouselStep, type CarouselPlace } from "./carouselPosition";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { ArrowLeft, ArrowUpLeft, ChevronLeft, ChevronRight, Leaf, Pause, Play, type LucideIcon } from "lucide-react-native";
-import Animated, { FadeIn, FadeInLeft, FadeInRight, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, FadeIn, FadeInLeft, FadeInRight, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, useTextScale, themedStyles } from "../../design/Theme";
@@ -18,13 +19,19 @@ import type { Catalog, Profile } from "../model";
 import { coverOf } from "../parts";
 import { IconButton, rtlRow, Sheet } from "./controls";
 import { readHomeCards, type HomeCard, type HomeDestination } from "./homeCards";
-import { timing } from "../../design/motion";
+import { springRelease, useReducedMotionSetting } from "../../design/motion";
+import { pagerStep, pagerTrack } from "./zoomMath";
+import { swallowDragClick } from "./dragClick";
 import { PlaybackIcon } from "../../design/StateIcon";
 import { homeCardTitles, type HomeLayout, type PersonalCard } from "./personalHome";
 
 type Slide = { id: string; campaignId?: string; title: string; description?: string; image?: string; banner?: boolean; action?: string; destination?: HomeDestination; personal?: PersonalCard };
 const blankCards: HomeCard[] = [];
 const dwell = 6800;
+const stampOf = (e: GestureResponderEvent) => {
+  const t = e.nativeEvent.timestamp;
+  return typeof t === "number" && t > 0 ? t : Date.now();
+};
 
 function CarouselControl({ icon, label, onPress, visual }: { icon: LucideIcon; label: string; onPress: () => void; visual?: React.ReactNode }) {
   const color = usePalette();
@@ -61,6 +68,8 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   // The tracking card first when it is offered; a card that leaves while the home loads keeps her place (carouselPosition).
   const [place, setPlace] = useState<CarouselPlace>({ id: "personal:tracking", at: 0, waits: true });
   const [direction, setDirection] = useState(0);
+  // The last turn was a swipe: the next card arrives with the finger's motion (from the other edge), not the fade.
+  const [swiped, setSwiped] = useState(false);
   const [paused, setPaused] = useState(false);
   // Readers can navigate with buttons without automatic changes interrupting focus.
   const [screenReader, setScreenReader] = useState(false);
@@ -70,10 +79,12 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [failedLink, setFailedLink] = useState("");
   const [campaignDetails, setCampaignDetails] = useState<Slide>();
-  const reduced = useReducedMotion();
+  // Followed live: turning «تقليل الحركة» on mid-session stops the turning cards and the swipe's motion at once.
+  const reduced = useReducedMotionSetting();
   const canPlay = !reduced && !screenReader && !pausePromotions;
   const drag = useSharedValue(0);
-  const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateX: drag.value }] }));
+  const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateX: drag.get() }] }));
+  const heroWidth = useRef(0);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => setForeground(state === "active"));
@@ -142,9 +153,10 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const slide: Slide = slides[index];
   const personalVisible = !!slide.personal;
   const showPeek = false; // Full-width card; navigation controls indicate the other cards.
-  const advance = useCallback((by: number, manual = false) => {
+  const advance = useCallback((by: number, manual = false, bySwipe = false) => {
     if (slides.length < 2) return;
     setDirection(by);
+    setSwiped(bySwipe);
     setPlace(carouselStep(ids, { id: ids[index], at: index }, by));
     if (manual) setPaused(true);
   }, [ids, index, slides.length]);
@@ -154,18 +166,85 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
     return () => clearTimeout(timer);
   }, [active, advance, canPlay, foreground, holding, paused, personalVisible, slides.length]);
 
-  const swipe = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, gesture) =>
-      slides.length > 1 && Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
-    onPanResponderGrant: () => setHolding(true),
-    onPanResponderMove: (_, gesture) => { if (!reduced) drag.set(Math.min(42, Math.max(-42, gesture.dx * 0.28))); },
-    onPanResponderRelease: (_, gesture) => {
-      setHolding(false);
-      if (Math.abs(gesture.dx) > 42) { drag.set(0); advance(gesture.dx > 0 ? 1 : -1, true); }
-      else drag.set(timing(0, 160));
-    },
-    onPanResponderTerminate: () => { drag.set(timing(0, 160)); setHolding(false); },
-  }), [advance, drag, reduced, slides.length]);
+  // The swipe (shop-05): the card follows the finger one to one (with only one card it gives with the rubber band), and
+  // the release is judged by where it is heading (zoomMath's pagerStep): a slow drag past half the card or a short quick
+  // flick turns it, anything else springs home with the finger's speed. A turn sends the card off along the swipe at the
+  // finger's speed (sheet.ts's exit curve) and brings the next one in from the other edge on the release spring; right
+  // to left, a finger moving right brings the next card in from the left. A card caught mid-way is taken where it is.
+  // Reduced motion: the card still follows the finger, and the turn or the way back is at once.
+  const live = useRef({ advance, count: slides.length, reduced });
+  useEffect(() => { live.current = { advance, count: slides.length, reduced }; }, [advance, slides.length, reduced]);
+  const [trail] = useState(() => fingerTrail());
+  const grab = useRef(0);
+  // While a card leaves, comes in or springs home, a touch stops it where it is and is no tap (a scroll view in motion).
+  const moving = useRef(false);
+  const halt = useCallback(() => { moving.current = false; }, []);
+  // A swipe that turned the card: the next card enters from -step·width with the release's speed once it is mounted.
+  const entering = useRef<{ step: number; velocity: number } | null>(null);
+  const arrive = useCallback((step: number, velocity: number) => {
+    if (live.current.count < 2) { drag.set(withSpring(0, springRelease(0), (finished) => { if (finished) runOnJS(halt)(); })); return; }
+    entering.current = { step, velocity };
+    live.current.advance(step, true, true);
+  }, [drag, halt]);
+  const swipe = useMemo(() => {
+    const note = (e: GestureResponderEvent) => trail.note(stampOf(e), e.nativeEvent.pageX, e.nativeEvent.pageY);
+    const home = (velocity: number) => {
+      if (live.current.reduced) { cancelAnimation(drag); moving.current = false; drag.set(0); return; }
+      moving.current = true;
+      drag.set(withSpring(0, springRelease(velocity), (finished) => { if (finished) runOnJS(halt)(); }));
+    };
+    // PanResponder stores these callbacks and invokes them only during a gesture.
+    // eslint-disable-next-line react-hooks/refs
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => moving.current,
+      onMoveShouldSetPanResponderCapture: (_, gesture) => Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+      onPanResponderGrant: (e) => {
+        setHolding(true);
+        trail.reset();
+        note(e);
+        cancelAnimation(drag);
+        moving.current = false;
+        grab.current = drag.get();
+      },
+      onPanResponderMove: (e, gesture) => {
+        note(e);
+        const many = live.current.count > 1;
+        drag.set(pagerTrack(grab.current + gesture.dx, heroWidth.current, many, many));
+      },
+      onPanResponderRelease: (e, gesture) => {
+        setHolding(false);
+        // A mouse let go over the card does not open it.
+        swallowDragClick(e);
+        const width = heroWidth.current, many = live.current.count > 1;
+        const offset = grab.current + gesture.dx;
+        const velocity = trail.velocity(stampOf(e)).x;
+        const step = pagerStep({ offset, velocity, width, canNext: many, canPrev: many });
+        if (!step) { home(velocity); return; }
+        if (live.current.reduced) { cancelAnimation(drag); drag.set(0); live.current.advance(step, true); return; }
+        const { duration, bezier } = sheetLeave({ offset: Math.abs(offset), velocity: velocity * step, height: width });
+        moving.current = true;
+        drag.set(withTiming(step * width, { duration, easing: Easing.bezier(...bezier), reduceMotion: ReduceMotion.System }, (finished) => {
+          if (finished) runOnJS(arrive)(step, velocity);
+        }));
+      },
+      onPanResponderTerminate: () => { setHolding(false); home(0); },
+    });
+  }, [arrive, drag, trail, halt]);
+  // The next card, mounted off the other edge, comes in on the release spring. Should the turn not happen (the list
+  // changed under her), the card shown comes back instead of staying off screen.
+  useLayoutEffect(() => {
+    const coming = entering.current;
+    if (!coming) return;
+    entering.current = null;
+    const from = -coming.step * heroWidth.current;
+    moving.current = true;
+    drag.set(withSequence(withTiming(from, { duration: 0 }), withSpring(0, springRelease(coming.velocity), (finished) => { if (finished) runOnJS(halt)(); })));
+  }, [slide.id, drag, halt]);
+  useEffect(() => {
+    if (!entering.current) return;
+    const timer = setTimeout(() => { if (entering.current) { entering.current = null; drag.set(withSpring(0, springRelease(0), (finished) => { if (finished) runOnJS(halt)(); })); } }, 120);
+    return () => clearTimeout(timer);
+  });
 
   const welcome = slide.id === "welcome";
   function runAction() {
@@ -181,7 +260,8 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
     }
   }
 
-  const transition = direction > 0 ? FadeInLeft : direction < 0 ? FadeInRight : FadeIn;
+  // Arrows, pips and the timer turn the card with a short directional fade; a swipe brings it with the finger instead.
+  const transition = swiped ? undefined : (direction > 0 ? FadeInLeft : direction < 0 ? FadeInRight : FadeIn).duration(310).reduceMotion(ReduceMotion.System);
   const ActionIcon = slide.destination?.type === "web" ? ArrowUpLeft : ArrowLeft;
   const trackingNavigation = slide.personal === "tracking" && slides.length > 1 ? <View style={styles.compactControls} testID="tracking-card-navigation">
     <IconButton icon={ChevronRight} label="البطاقة السابقة" dark onPress={()=>advance(-1,true)}/>
@@ -190,10 +270,10 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   </View> : undefined;
   return (
     <View style={styles.rail} >
-    <View style={[styles.hero, styles.fullCard]}>
+    <View style={[styles.hero, styles.fullCard]} onLayout={(event) => { heroWidth.current = event.nativeEvent.layout.width; }}>
       {/* One gradient behind the slide and its controls, so the controls do not read as a separate dark band. */}
       <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Animated.View key={slide.id} entering={transition.duration(310).reduceMotion(ReduceMotion.System)} style={swipeSurface} {...swipe.panHandlers}>
+      <Animated.View key={slide.id} entering={transition} style={swipeSurface} {...swipe.panHandlers} testID="welcome-swipe">
         <Animated.View style={dragStyle}>
         {slide.personal ? renderPersonal(slide.personal,trackingNavigation) : <Pressable
           accessible={!!slide.action}
@@ -273,7 +353,7 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   peekBody: { position: "absolute", top: 0, bottom: 0, right: 0 },
   peekCopy: { flex: 1, padding: space.lg, justifyContent: "center" },
   peekFade: { position: "absolute", top: 0, bottom: 0, left: 0, width: 22 },
-  hero: { borderRadius: corners.xl, backgroundColor: color.heroFrom, overflow: "hidden" },
+  hero: { borderRadius: corners.xl, backgroundColor: color.heroFrom, overflow: "hidden", borderCurve: "continuous" },
   slide: { ...rtlRow, alignItems: "stretch", minHeight: touch * 2 + space.lg, overflow: "hidden" },
   copy: { flex: 1, paddingHorizontal: space.lg, paddingVertical: space.md, justifyContent: "center", gap: space.xs },
   eyebrow: { ...rtlRow, gap: space.xs },
