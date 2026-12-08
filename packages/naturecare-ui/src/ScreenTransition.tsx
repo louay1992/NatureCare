@@ -15,7 +15,7 @@
 // restarts it by switching between two identical animations. `initial={false}` skips the entrance when the view first
 // mounts (a tab that is on screen at launch) and plays it from the next `transitionKey`. Reduced motion (the system
 // setting, kept live, or the app's own) shows the content at once.
-import React, { useEffect, useRef, type ReactNode } from "react";
+import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { cssStep } from "./cssStep";
 import { duration, ease, native } from "./motion";
@@ -74,8 +74,8 @@ export function ScreenTransition({ kind = "fade", transitionKey, children, style
   const reduced = useReduceMotion();
   const ms = length ?? (kind === "pop" ? duration.enter : duration.screen);
   // Browser: which of the two copies runs, and whether anything runs yet.
-  const turn = useRef<{ key: typeof transitionKey; copy: number; started: boolean }>({ key: transitionKey, copy: 0, started: initial });
-  if (web && turn.current.key !== transitionKey) turn.current = { key: transitionKey, copy: 1 - turn.current.copy, started: true };
+  const turn = useRef<{ key: typeof transitionKey; copy: number; started: boolean; n: number }>({ key: transitionKey, copy: 0, started: initial, n: 0 });
+  if (web && turn.current.key !== transitionKey) turn.current = { key: transitionKey, copy: 1 - turn.current.copy, started: true, n: turn.current.n + 1 };
   const t = useRef(new Animated.Value(reduced || !initial ? 1 : 0)).current;
   const mountedOnce = useRef(false);
   useEffect(() => {
@@ -88,8 +88,19 @@ export function ScreenTransition({ kind = "fade", transitionKey, children, style
     run.start();
     return () => run.stop();
   }, [transitionKey, kind, reduced, t, ms]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Browser: once the entrance has run, its animation is taken off the view. Left on, it would play again whenever the
+  // view is moved in the page, and Reanimated's web exit moves a leaving screen's children into a copy of it: a section
+  // or a whole screen that had faded in faded in a second time under the exit (QA, 8 December 2026: the wallet's hero
+  // card vanished for a frame on Back and the screen showed at half opacity while it left).
+  const [settled, setSettled] = useState<number | null>(null);
+  const turnNo = turn.current.n;
+  useEffect(() => {
+    if (!web || !turn.current.started) return;
+    const timer = setTimeout(() => setSettled(turnNo), ms + delay + 50);
+    return () => clearTimeout(timer);
+  }, [transitionKey, ms, delay]); // eslint-disable-line react-hooks/exhaustive-deps
   if (web) {
-    const animated = !reduced && turn.current.started && webAnimations;
+    const animated = !reduced && turn.current.started && settled !== turnNo && webAnimations;
     return <Animated.View style={[fill && { flex: 1 }, animated && [webAnimations[kind + turn.current.copy],
       { animationDuration: ms + "ms", animationDelay: delay + "ms", animationTimingFunction: kind === "pop" ? CSS_EASE.pop : CSS_EASE.out } as ViewStyle], style]}>{children}</Animated.View>;
   }
