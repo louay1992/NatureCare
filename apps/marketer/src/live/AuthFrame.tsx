@@ -69,7 +69,7 @@ function Backdrop() {
   const color = usePalette();
   const styles = useStyles();
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill} accessible={false} importantForAccessibility="no-hide-descendants">
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }]} accessible={false} importantForAccessibility="no-hide-descendants">
       <LinearGradient colors={[color.ivory, color.goldSoft, color.ivory]} start={{ x: 0, y: 0.3 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={styles.band}>
         <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
