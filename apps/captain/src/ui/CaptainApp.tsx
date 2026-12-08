@@ -1712,7 +1712,9 @@ function AppContent() {
                   </View>
                 </Pressable>
               </RtlStrip>
-              <View style={[s.row, { justifyContent: "space-between", minHeight: 48, gap: 8 }]}>
+              {/* Wraps when the sort's name does not fit beside the area switch (320dp, large text): the chip moves to its
+                  own line instead of being cut. */}
+              <View style={[s.row, { justifyContent: "space-between", minHeight: 48, gap: 8, rowGap: 4, flexWrap: "wrap" }]}>
                 {!query.trim() && (
                   // Area is the first choice in every state (owner's decision): one tap, remembered per state.
                   <Pressable
@@ -1742,11 +1744,10 @@ function AppContent() {
                     accessibilityLabel={`ترتيب «${lensLabels[lensKey]}»: ${(lens.group ? "حسب المنطقة، " : "") + (sortChoices[lensKey].find((c) => c.key === lens.sort)?.label || "")}`}
                     onPress={() => setLensOpen(true)}
                     hitSlop={{ top: 4, bottom: 4 }}
-                    style={({ pressed }) => [s.row, { flexShrink: 1, minWidth: 0, minHeight: 40, gap: 4, paddingHorizontal: 8, borderRadius: 20, backgroundColor: pressed ? colors.soft : "transparent" }]}
+                    style={({ pressed }) => [s.row, { flexShrink: 0, maxWidth: "100%", minHeight: 40, gap: 4, paddingHorizontal: 8, borderRadius: 20, backgroundColor: pressed ? colors.soft : "transparent" }]}
                   >
                     <Icon name="sort" size={16} color={colors.primary} />
-                    {/* On a 320dp screen the sort's name wraps inside the chip rather than being cut. */}
-                    <Text style={{ fontSize: 13, lineHeight: 17, fontWeight: "700", color: colors.primary, flexShrink: 1 }} numberOfLines={2}>
+                    <Text style={{ fontSize: 13, lineHeight: 17, fontWeight: "700", color: colors.primary, flexShrink: 1 }}>
                       {sortChoices[lensKey].find((c) => c.key === lens.sort)?.label}
                     </Text>
                     {!isDefaultLens(lensKey, lens) && <View testID="lens-dot" style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent }} />}
