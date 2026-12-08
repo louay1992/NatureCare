@@ -47,10 +47,10 @@ async function runShippingReview({ page, shot }) {
   await page.getByTestId("order-tracking-card").first().waitFor({ timeout: 15000 }).catch(() => {});
   await page.getByTestId("order-tracking-card").first().scrollIntoViewIfNeeded().catch(() => {});
   await page.waitForTimeout(700); await shot("m-00a-home-card-shipping-confirm");
-  for (const label of ["متابعة الطلب 201", "متابعة الطلب 202"]) {
-    await page.getByRole("button", { name: "اختيار طلب للمتابعة" }).first().click().catch(() => {});
-    await page.getByRole("button", { name: label }).first().click().catch(() => {});
-    await page.waitForTimeout(700); await shot(label === "متابعة الطلب 201" ? "m-00b-home-card-shipping-road" : "m-00c-home-card-shipping-returned");
+  // The stage's tracking panel turns her orders with its pager («الطلب 1 من 3، عرض الطلب التالي»).
+  for (const name of ["m-00b-home-card-shipping-road", "m-00c-home-card-shipping-returned"]) {
+    await page.getByRole("button", { name: /عرض الطلب التالي$/ }).first().click().catch(() => {});
+    await page.waitForTimeout(700); await shot(name);
   }
   await page.getByRole("tab", { name: "طلباتي", exact: true }).click();
   await page.waitForTimeout(900);
