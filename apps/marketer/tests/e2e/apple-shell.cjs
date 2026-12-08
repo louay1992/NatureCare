@@ -168,7 +168,7 @@ const server = http.createServer((q, r) => {
       };
       requestAnimationFrame(step);
     });
-    await tap(page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حساباً", exact: true }));
+    await tap(page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حسابًا", exact: true }));
     await page.getByRole("heading", { name: "إنشاء حساب مسوّقة", exact: true }).waitFor();
     if (reduced) {
       // No turn: the new page cross-fades in 160 ms (it used to swap in one frame).
@@ -202,7 +202,7 @@ const server = http.createServer((q, r) => {
     await back();
     await page.getByRole("heading", { name: "تسجيل الدخول", exact: true }).waitFor();
     await page.waitForTimeout(700);
-    await tap(page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حساباً", exact: true }));
+    await tap(page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حسابًا", exact: true }));
     await page.getByRole("heading", { name: "إنشاء حساب مسوّقة", exact: true }).waitFor();
     assert.equal(await field("الاسم الكامل").inputValue(), "سلمى محمد", "the name survives Back and forward");
     assert.equal(await field("رقم الموبايل").inputValue(), "0912", "the phone survives Back and forward");

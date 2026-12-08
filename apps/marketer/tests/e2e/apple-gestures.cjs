@@ -9,13 +9,15 @@
 //   REDUCED_MOTION=1 (the system setting), TEXT_SIZE=larger (the app's «أكبر»), SCALE=2 (screenshots at 2×)
 //
 // Checks, in one visit, with the mouse in both engines (and two fingers in Chromium, through the DevTools protocol):
-// - Home's carousel follows the finger one to one; a slow short drag springs home on the same card; a flick turns it.
+// - Home's stage (main's HeroStage, #272, in place of the Apple pass's welcome carousel) follows the finger one to one;
+//   a slow short drag springs home on the same panel; a flick turns it.
 // - A sheet's handle pulls the panel one to one; a pull up gives with the rubber band; a slow release comes back and is
 //   caught where it is drawn on the way (no run under a held finger); a drag on the content leaves the panel alone; a
 //   flick down closes it.
-// - The product page's stage follows the finger with the next picture coming into view, gives at the first picture,
-//   turns on a flick, is caught where it is mid-spring (no jump), and a thumbnail moves it.
-// - The full-screen viewer grows out of the stage and goes back into it (a fade with reduced motion); a double tap zooms
+// - The product page's deck (main's SwipeDeck, #270s, in place of the Apple pass's paging stage): the front card leaves
+//   one to one under the finger, a slow short drag brings it back, a flick throws it, and a page dot moves the deck.
+//   (Main's deck rounds a caught settle to the nearest picture by design, so the old mid-spring catch is not asked.)
+// - The full-screen viewer grows out of the card and goes back into it (a fade with reduced motion); a double tap zooms
 //   to 2.5×, a pan past the edge gives and comes back inside it, a pinch zooms (Chromium), a flick at 1× turns to the
 //   next picture, and the browser's Back closes it.
 // - With reduced motion every release lands at once while the finger still moves things.
@@ -146,39 +148,53 @@ const server = http.createServer((q, r) => {
     await page.mouse.up();
     return halfway ? { half, end } : end;
   };
+  // A flick for Gesture Handler's pans, which read the speed from the moves' times: four quick moves 8 ms apart (a drag
+  // with no pause at all can reach it as one move, with no speed). Short of a turn's distance, so only the speed turns.
+  const flick = async (x, y, dx) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 4; i++) { await page.mouse.move(x + (dx * i) / 4, y); await page.waitForTimeout(8); }
+    await page.mouse.up();
+  };
   const centre = async (locator) => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2, box }; };
 
   // Where things are drawn (the transforms the gestures write).
+  // Home's stage: the front panel's content moves with the drag (HeroStage's contentLook); the body holds the panels,
+  // the last one is in front (one leaving stays for 180 ms before it).
   const carouselOffset = () => page.evaluate(() => {
-    const host = [...document.querySelectorAll('[data-testid="welcome-swipe"]')].find((el) => el.getBoundingClientRect().width > 0);
-    const hero = host.parentElement.getBoundingClientRect();
-    return host.firstElementChild.getBoundingClientRect().x - hero.x;
+    const frame = [...document.querySelectorAll('[data-testid="home-stage-frame"]')].find((el) => el.getBoundingClientRect().width > 0);
+    const body = [...frame.querySelectorAll("div")].find((el) => el.children.length && [...el.children].every((layer) => getComputedStyle(layer).position === "absolute" && getComputedStyle(layer).overflow === "hidden"));
+    const content = body.lastElementChild.lastElementChild;
+    return new DOMMatrix(getComputedStyle(content).transform).e;
   });
-  // The card's place only («البطاقة 2»), not the count after it: the home's cards can still arrive during the drags
-  // (a flaky «1 من 5» against «1 من 4» on the iPhone SE run, QA 8 December 2026).
+  // The panel's place only («البطاقة 2»), not the count after it: the home's panels can still arrive during the drags.
   const carouselPlace = () => page.evaluate(() => {
-    const host = [...document.querySelectorAll('[data-testid="welcome-swipe"]')].find((el) => el.getBoundingClientRect().width > 0);
-    const label = host.parentElement.querySelector('[aria-label^="البطاقة "][aria-label*=" من "]')?.getAttribute("aria-label");
-    return label ? label.replace(/ من \d+$/, "") : host.textContent.slice(0, 60);
+    const frame = [...document.querySelectorAll('[data-testid="home-stage-frame"]')].find((el) => el.getBoundingClientRect().width > 0);
+    const label = frame.querySelector('[aria-label^="البطاقة "][aria-label*=" من "]')?.getAttribute("aria-label");
+    return label ? label.replace(/ من \d+$/, "") : frame.textContent.slice(0, 60);
   });
-  const stageOffset = () => page.evaluate(() => {
-    const stage = [...document.querySelectorAll('[data-testid="gallery-stage"]')].find((el) => el.getBoundingClientRect().width > 0);
-    return stage.firstElementChild.getBoundingClientRect().x - stage.getBoundingClientRect().x;
-  });
-  const stagePictures = () => page.evaluate(() => {
-    const stage = [...document.querySelectorAll('[data-testid="gallery-stage"]')].find((el) => el.getBoundingClientRect().width > 0);
-    return stage.firstElementChild.childElementCount;
+  // The deck: the front card leaving to the right is the only one moved sideways over it (DeckCard: translateX of the drag).
+  const deckOffset = () => page.evaluate(() => {
+    const deck = [...document.querySelectorAll('[data-testid="product-deck"]')].find((el) => el.getBoundingClientRect().width > 0);
+    // The card thrown before it waits out of view (DECK_THROW × its width): only a card still over the deck counts.
+    const wide = deck.getBoundingClientRect().width;
+    return Math.max(0, ...[...deck.children].map((card) => new DOMMatrix(getComputedStyle(card).transform).e).filter((x) => x < wide));
   });
   const grabTop = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="sheet-grab"]')].find((el) => el.getBoundingClientRect().height > 0)?.getBoundingClientRect().y ?? null);
+  // The media as drawn: the zoom surface (it fills the picture's box) under the viewer's grow-out transform (MediaViewer's body).
   const viewerFrame = () => page.evaluate(() => {
-    const frame = document.querySelector('[data-testid="media-viewer"]');
-    if (!frame) return null;
-    const box = frame.getBoundingClientRect();
-    return { x: box.x, y: box.y, width: box.width, height: box.height, opacity: Number(getComputedStyle(frame).opacity) };
+    const viewer = document.querySelector('[data-testid="media-viewer"]');
+    const surface = viewer && [...viewer.querySelectorAll('[data-testid="viewer-zoom-surface"]')][0];
+    if (!surface) return null;
+    const box = surface.getBoundingClientRect();
+    let opacity = 1;
+    for (let el = surface; el && el !== viewer; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
+    return { x: box.x, y: box.y, width: box.width, height: box.height, opacity };
   });
   const zoomState = () => page.evaluate(() => {
-    const surface = [...document.querySelectorAll('[data-testid="zoom-surface"]')].find((el) => el.getBoundingClientRect().width > 0);
-    const m = new DOMMatrix(getComputedStyle(surface.previousElementSibling).transform);
+    const surface = [...document.querySelectorAll('[data-testid="viewer-zoom-surface"]')].find((el) => el.getBoundingClientRect().width > 0);
+    // The camera (the picture's transform) is drawn just before the gesture's surface, which Gesture Handler wraps.
+    const m = new DOMMatrix(getComputedStyle(surface.parentElement.previousElementSibling).transform);
     const box = surface.getBoundingClientRect();
     return { scale: m.a, x: m.e, y: m.f, width: box.width, height: box.height, left: box.x, top: box.y };
   });
@@ -200,25 +216,35 @@ const server = http.createServer((q, r) => {
       await tap(page.getByRole("tab", { name: "الرئيسية", exact: true }));
     }
 
-    // 1. Home's carousel: one to one under the finger, a slow short drag comes home, a flick turns the card.
-    const swipe = page.getByTestId("welcome-swipe").filter({ visible: true }).first();
+    // 1. Home's stage: one to one under the finger, a slow short drag comes home, a flick turns the panel. Its autoplay
+    // is paused first, so the panel in front is the one she drags.
+    const swipe = page.getByTestId("home-stage-frame").filter({ visible: true }).first();
     await swipe.waitFor({ timeout: 20000 });
     await button("البطاقة التالية").first().waitFor({ timeout: 15000 });
-    await page.waitForTimeout(800);
+    if (await button("إيقاف التنقل التلقائي").count()) await tap(button("إيقاف التنقل التلقائي").first());
+    // The home's panels arrive with its data (a panel that arrives before the one in front moves its place): wait until
+    // the stage's place and count have held still for a while.
+    const fullPlace = () => page.evaluate(() => document.querySelector('[data-testid="home-stage-frame"] [aria-label^="البطاقة "][aria-label*=" من "]')?.getAttribute("aria-label"));
+    for (let still = 0, last = await fullPlace(), tries = 0; still < 1500 && tries < 60; tries++) {
+      await page.waitForTimeout(250);
+      const now = await fullPlace();
+      still = now === last ? still + 250 : 0;
+      last = now;
+    }
     const card = await centre(swipe);
     const rest = await carouselOffset();
     const before = await carouselPlace();
     const held = await drag(card.x, card.y, 80, 0, { halfway: carouselOffset, during: async () => { const at = await carouselOffset(); await shot("01-carousel-drag"); return at; } });
-    near(held.end - held.half, 40, 3, "the card follows the finger one to one");
+    near(held.end - held.half, 40, 3, "the panel follows the finger one to one");
     assert.ok(held.end - rest >= 80 - 21, `and trails it by no more than the claim's slop and one step (${(held.end - rest).toFixed(1)} of 80)`);
     await page.waitForTimeout(reduced ? 60 : 800);
     near(await carouselOffset(), rest, 2, "a slow short drag springs home");
-    assert.equal(await carouselPlace(), before, "and stays on the same card");
-    await drag(card.x, card.y, 96, 0, { steps: 3, hold: 0 });
+    assert.equal(await carouselPlace(), before, "and stays on the same panel");
+    await flick(card.x, card.y, 96);
     if (!reduced) { await page.waitForTimeout(110); await shot("02-carousel-flick-midway"); }
     await page.waitForTimeout(settleTime);
-    assert.notEqual(await carouselPlace(), before, "a flick turns the card");
-    near(await carouselOffset(), rest, 2, "the next card comes to rest");
+    assert.notEqual(await carouselPlace(), before, "a flick turns the panel");
+    near(await carouselOffset(), rest, 2, "the next panel comes to rest");
     await shot("03-carousel-turned");
 
     // 2. A sheet's handle: one to one down, the rubber band up, a slow release comes back, the content does not pull it,
@@ -275,58 +301,46 @@ const server = http.createServer((q, r) => {
     await sheetTitle.waitFor({ state: "hidden", timeout: 2500 });
     await shot("05-sheet-flicked-closed", 300);
 
-    // 3. The product page's stage: the next picture comes into view under the finger; the first picture gives; a flick
-    // turns; caught mid-spring it stays under the finger; a thumbnail moves it.
+    // 3. The product page's deck: the front card leaves one to one under the finger (to the right: forward in Arabic), a
+    // slow short drag brings it back, a flick throws it to the next picture, and a page dot moves the deck.
     await tap(page.getByRole("button", { name: /كريم مرطّب/ }).filter({ visible: true }).first());
-    const stage = page.getByTestId("gallery-stage").filter({ visible: true }).first();
+    const stage = page.getByTestId("product-deck").filter({ visible: true }).first();
     await stage.waitFor({ timeout: 15000 });
     await stage.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(900);
-    const counter = (n) => page.getByText(`${n} / 3`, { exact: true }).filter({ visible: true });
+    await page.waitForTimeout(1600);
+    const counter = (n) => page.getByTestId("deck-counter").filter({ hasText: `${n} من 3` }).filter({ visible: true });
     await counter(1).waitFor();
     const spot = await centre(stage);
-    const start = await stageOffset();
-    const towardFirst = await drag(spot.x, spot.y, -90, 0, { during: stageOffset });
-    assert.ok(towardFirst - start < -4 && towardFirst - start > -60, `the first picture gives with the rubber band (${(towardFirst - start).toFixed(1)} px for 90)`);
-    await page.waitForTimeout(reduced ? 80 : 800);
-    near(await stageOffset(), start, 2, "and comes back");
-    const ahead = await drag(spot.x, spot.y, 96, 0, { halfway: stageOffset, during: async () => {
-      const at = await stageOffset();
-      assert.equal(await stagePictures(), 2, "the next picture is in view while she drags");
-      await shot("06-stage-drag");
-      return at;
-    } });
-    near(ahead.end - ahead.half, 48, 3, "the stage follows the finger one to one");
-    assert.ok(ahead.end - start >= 96 - 25, `and trails it by no more than the claim's slop and one step (${(ahead.end - start).toFixed(1)} of 96)`);
-    await page.waitForTimeout(reduced ? 80 : 800);
+    const start = await deckOffset();
+    near(start, 0, 1, "the front card rests in the deck");
+    const ahead = await drag(spot.x, spot.y, 64, 0, { halfway: deckOffset, during: async () => { const at = await deckOffset(); await shot("06-stage-drag"); return at; } });
+    near(ahead.end - ahead.half, 32, 3, "the front card follows the finger one to one");
+    assert.ok(ahead.end - start >= 64 - 25, `and trails it by no more than the claim's slop and one step (${(ahead.end - start).toFixed(1)} of 64)`);
+    await page.waitForTimeout(reduced ? 120 : 900);
+    near(await deckOffset(), start, 2, "a slow short drag brings the card back");
     await counter(1).waitFor({ timeout: 1000 });
     await drag(spot.x, spot.y, 110, 0, { steps: 3, hold: 0 });
-    await counter(2).waitFor({ timeout: 1500 });
+    await counter(2).waitFor({ timeout: 2000 });
     await page.waitForTimeout(settleTime);
+    near(await deckOffset(), 0, 2, "the next card comes to rest in front");
     if (!reduced) {
-      // Caught on the way: where it stops is where it stays while held.
       await drag(spot.x, spot.y, 110, 0, { steps: 3, hold: 0 });
-      await page.waitForTimeout(70);
-      await page.mouse.move(spot.x, spot.y);
-      await page.mouse.down();
-      const caught = await stageOffset();
-      await page.waitForTimeout(160);
-      const still = await stageOffset();
-      await page.mouse.up();
-      near(still, caught, 3, "a picture caught mid-spring stays under the finger");
-      await page.waitForTimeout(900);
-      await counter(3).waitFor({ timeout: 1500 });
+      await counter(3).waitFor({ timeout: 2000 });
+      await page.waitForTimeout(settleTime);
       await tap(button("صورة 2 من 3"));
-      await counter(2).waitFor({ timeout: 1500 });
+      await counter(2).waitFor({ timeout: 2000 });
     }
     await page.waitForTimeout(settleTime);
     await shot("07-stage-second");
 
-    // 4. The viewer grows out of the stage (fades with reduced motion), zooms, pans with a rubber band, turns at 1×, and
-    // goes back into the stage.
+    // 4. The viewer grows out of the card (fades with reduced motion), zooms, pans with a rubber band, turns at 1×, and
+    // goes back into the card.
     const stageBox = await stage.boundingBox();
-    await tap(button("عرض الوسائط بملء الشاشة"));
+    await tap(button("فتح المعاينة بملء الشاشة"));
     await page.getByTestId("media-viewer").waitFor({ timeout: 3000 });
+    // The first frame drawn with a size (the window lays the media out a frame after it mounts).
+    // Waited for in the page, frame by frame, so the reading is the first sized frame and not one a round trip later.
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="viewer-zoom-surface"]')].some((el) => el.getBoundingClientRect().width > 0), null, { polling: "raf", timeout: 3000 });
     const early = await viewerFrame();
     const { width, height } = size.viewport;
     if (reduced) {
@@ -334,19 +348,26 @@ const server = http.createServer((q, r) => {
       await page.waitForTimeout(60);
       await shot("08-viewer-fading");
     } else {
-      assert.ok(early.width < width - 8, `the viewer starts as the stage (${early.width.toFixed(0)} px wide of ${width})`);
-      assert.ok(early.y > 0 && early.y <= stageBox.y + 2 && early.height < height - 8, `and from where the stage is (top ${early.y.toFixed(0)}, stage ${stageBox.y.toFixed(0)})`);
+      assert.ok(early.width < width - 8, `the viewer starts as the card (${early.width.toFixed(0)} px wide of ${width})`);
+
       await page.waitForTimeout(90);
       await shot("08-viewer-growing");
     }
     await page.waitForTimeout(700);
     const open = await viewerFrame();
     near(open.width, width, 2, "the viewer fills the screen's width");
-    near(open.height, height, 2, "and its height");
+    if (!reduced) {
+      // Main's viewer scales its whole media area about the card's centre (MediaViewer's body): it starts centred
+      // between the card and where it rests, nearer the card.
+      const startsAt = early.y + early.height / 2, cardAt = stageBox.y + stageBox.height / 2, restsAt = open.y + open.height / 2;
+      assert.ok(startsAt < restsAt - 8 && startsAt > cardAt - 8, `and grew from where the card is (centre ${startsAt.toFixed(0)}: card ${cardAt.toFixed(0)}, rest ${restsAt.toFixed(0)})`);
+    }
+    // Main's viewer keeps its header and its navigation row above and below the media (MediaViewer).
+    assert.ok(open.height > height * 0.5 && open.y + open.height <= height + 1, `and most of its height (${open.height.toFixed(0)} of ${height})`);
     assert.ok(open.opacity > 0.99, "and is opaque");
-    await page.getByText("صورة · 2 من 3", { exact: true }).filter({ visible: true }).waitFor().catch(() => {});
+    await page.getByTestId("viewer-counter").filter({ hasText: "2 من 3" }).filter({ visible: true }).waitFor();
     await shot("09-viewer-open");
-    const surface = page.getByTestId("zoom-surface").filter({ visible: true }).first();
+    const surface = page.getByTestId("viewer-zoom-surface").filter({ visible: true }).first();
     const pic = await centre(surface);
     near((await zoomState()).scale, 1, 0.01, "the picture opens at 1×");
     await page.mouse.dblclick(pic.x, pic.y);
@@ -369,8 +390,10 @@ const server = http.createServer((q, r) => {
     let pinched = size.engine === "webkit" ? "not tried (WebKit has no multi-touch in Playwright)" : "not tried (no touch screen)";
     if (size.engine === "chromium" && size.hasTouch) {
       const cdp = await ctx.newCDPSession(page);
-      const points = (gap) => [{ x: pic.x - gap, y: pic.y, id: 0 }, { x: pic.x + gap, y: pic.y, id: 1 }];
-      // The pinch counts from the first move that has both fingers (no jump when the second finger lands).
+      // On the diagonal (the fingers 2 × gap apart), so a wide spread stays on the screen.
+      const points = (gap) => [{ x: pic.x - gap * 0.6, y: pic.y - gap * 0.8, id: 0 }, { x: pic.x + gap * 0.6, y: pic.y + gap * 0.8, id: 1 }];
+      // The pinch counts from where Gesture Handler takes it (main's viewer: once the fingers have spread past its
+      // threshold), so no jump when the second finger lands; the readings allow for that start.
       const spread = async (from, to) => {
         for (let gap = from; gap <= to; gap += 10) {
           await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(gap) });
@@ -380,8 +403,8 @@ const server = http.createServer((q, r) => {
       };
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(40) });
       const inside = await spread(50, 120);
-      assert.ok(inside.scale > 2.2 && inside.scale < 3.1, `two fingers zoom with the pinch (${inside.scale.toFixed(2)})`);
-      const beyond = await spread(130, 260);
+      assert.ok(inside.scale > 1.4 && inside.scale < 3.1, `two fingers zoom with the pinch (${inside.scale.toFixed(2)})`);
+      const beyond = await spread(130, 330);
       assert.ok(beyond.scale > 4.01 && beyond.scale < 5, `past 4× the pinch gives with the rubber band (${beyond.scale.toFixed(2)})`);
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await page.waitForTimeout(settleTime);
@@ -391,21 +414,21 @@ const server = http.createServer((q, r) => {
       near((await zoomState()).scale, 1, 0.02, "and a double tap brings it back to 1×");
       pinched = `pinched to ${inside.scale.toFixed(2)}×, ${beyond.scale.toFixed(2)}× past the limit, rest 4×`;
     }
-    await drag(pic.x, pic.y, 120, 0, { steps: 3, hold: 0 });
+    await flick(pic.x, pic.y, 110);
     if (!reduced) { await page.waitForTimeout(140); await shot("11-viewer-next-arriving"); }
-    await page.getByText(/· 3 من 3$/).filter({ visible: true }).first().waitFor({ timeout: 2000 });
+    await page.getByTestId("viewer-counter").filter({ hasText: /3 من 3$/ }).filter({ visible: true }).first().waitFor({ timeout: 2000 });
     await page.waitForTimeout(settleTime);
     near((await zoomState()).x, 0, 2, "the next picture comes to rest");
-    await tap(button("إغلاق معرض الوسائط"));
+    await tap(button("إغلاق المعاينة"));
     if (!reduced) {
       await page.waitForTimeout(110);
       const leaving = await viewerFrame();
-      assert.ok(leaving && leaving.width < width - 4, "the viewer goes back into the stage");
+      assert.ok(leaving && leaving.width < width - 4, "the viewer goes back into the card");
       await shot("12-viewer-closing");
     }
     await page.getByTestId("media-viewer").waitFor({ state: "detached", timeout: 2000 });
     await counter(3).waitFor({ timeout: 1000 });
-    await tap(button("عرض الوسائط بملء الشاشة"));
+    await tap(button("فتح المعاينة بملء الشاشة"));
     await page.getByTestId("media-viewer").waitFor();
     await page.waitForTimeout(500);
     await page.goBack();

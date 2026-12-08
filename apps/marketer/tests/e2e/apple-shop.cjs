@@ -10,8 +10,8 @@
 //   SCALE=2 (screenshots at 2×)
 //
 // Checks, in one visit:
-// - Home's balance card waits as a block the height of the amount (no loading words), says when the load failed, and
-//   retries by itself.
+// - Home's balance panel joins the stage only once the wallet answers: no loading words and no failure line meanwhile
+//   (main's home stage, #272, replaced the card that waited as a block and offered a retry).
 // - The pricing sheet keeps its decision buttons and its error in the footer with the keyboard down; with it up the field
 //   she types in stays in view (after an error too, 320 px with the largest text included) with the primary action.
 // - The shop cards use the kit's type roles: no text under 13 px, line heights that keep Arabic marks, two lines
@@ -248,35 +248,37 @@ const server = http.createServer((q, r) => {
       wallet.hold = false;
     }
 
-    // 1. Home's balance: a block the height of the amount while it loads (no words), a failure with its own retry.
-    // The welcome carousel turns by itself only when motion is allowed: she turns it to the balance card.
+    // 1. Home's balance. Since main's home stage (#272, HomeStage/StagePanels) the balance is a panel of the stage that
+    // appears only once the wallet has answered: while it loads, or when the load fails, the stage shows its other
+    // panels and never a loading line in words (the Apple pass's waiting block and its retry went with the old card).
+    // She turns the stage through every panel while the wallet is slow, then again once it has answered.
     const width = size.viewport.width;
     const onScreen = async (locator) => { const box = await locator.boundingBox().catch(() => null); return !!box && box.x >= -1 && box.x + box.width <= width + 1; };
     const balanceTitle = page.getByText("رصيدي المالي", { exact: true }).first();
-    await page.getByRole("button", { name: "البطاقة التالية", exact: true }).first().waitFor({ timeout: 15000 });
-    for (let turn = 0; turn < 8 && !(await onScreen(balanceTitle)); turn++) {
-      await tap(page.getByRole("button", { name: "البطاقة التالية", exact: true }).first());
-      await page.waitForTimeout(reduced ? 150 : 600);
-    }
-    const waiting = page.getByTestId("balance-loading").filter({ visible: true });
-    await waiting.waitFor({ timeout: 15000 });
+    const next = page.getByRole("button", { name: "البطاقة التالية", exact: true }).first();
+    await page.getByTestId("home-stage").first().waitFor({ timeout: 15000 });
+    const turnTo = async (locator, turns) => {
+      for (let turn = 0; turn < turns && !(await onScreen(locator)); turn++) {
+        if (!(await next.count())) break;
+        await tap(next);
+        await page.waitForTimeout(reduced ? 150 : 600);
+      }
+      return onScreen(locator);
+    };
+    assert.equal(await turnTo(balanceTitle, 8), false, "no balance panel before the wallet answers");
     assert.equal(await page.getByText(/جارٍ تحميل الرصيد/).count(), 0, "no loading line in words");
-    const block = await waiting.boundingBox();
-    assert.ok(block.height >= 40, `the block keeps the amount's line (${block.height})`);
     await shot("01-balance-waiting", 100);
-    await textOnPage("تعذّر تحميل الرصيد.").waitFor({ timeout: 15000 });
-    const retry = page.getByTestId("balance-retry").filter({ visible: true });
-    const retryBox = await retry.boundingBox();
-    assert.ok(retryBox.height >= 47, `the retry is a full touch target (${retryBox.height})`);
-    await shot("02-balance-failed");
+    await textOnPage("تعذّر تحميل الرصيد.").waitFor({ state: "detached", timeout: 1000 }).catch(() => {});
+    assert.equal(await textOnPage("تعذّر تحميل الرصيد.").count(), 0, "the stage does not speak of a failed wallet load");
     wallet.fails = false;
-    wallet.slow = 1500;
-    await tap(retry);
-    await waiting.waitFor({ timeout: 4000 });
-    await page.getByText(/120[,٬]000/).filter({ visible: true }).first().waitFor({ timeout: 15000 });
-    assert.equal(await retry.count(), 0, "the retry leaves with the failure");
-    await shot("03-balance-loaded");
     wallet.slow = 0;
+    // A fresh page load asks the wallet again (useOverview loads it once per revision); she is still signed in.
+    await page.reload();
+    await page.getByTestId("home-stage").first().waitFor({ timeout: 15000 });
+    const amount = page.getByText(/120[,٬]000/).filter({ visible: true }).first();
+    assert.ok(await turnTo(balanceTitle, 10), "the balance panel joins the stage once the wallet answers");
+    await amount.waitFor({ timeout: 15000 });
+    await shot("03-balance-loaded");
 
     // 2. Her text size (the largest), as a marketer sets it, before the sheets and pages that must keep their actions.
     if (larger) {
