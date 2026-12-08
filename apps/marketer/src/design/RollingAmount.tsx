@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useReducedMotion } from "react-native-reanimated";
 import { Txt } from "./kit";
 import { formatMoney } from "./format";
+import { useReducedMotionSetting } from "./motion";
 import type { TypeRole } from "./tokens";
 
+// A balance that counts to its new value over 400 ms. Tabular digits keep its width on every frame, so the amount does not
+// shimmy sideways. Reduced motion is followed live: turned on mid-roll, the effect re-runs, the frame loop stops and the
+// final amount shows at once (this is a JS loop, so Reanimated's ReduceMotion.System cannot stop it).
 export function RollingAmount({ value, hidden = false, kind = "display", tone = "brand" }: {
   value: number; hidden?: boolean; kind?: TypeRole; tone?: "brand" | "onHero";
 }) {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSetting();
   const previous = useRef(value);
   const [display, setDisplay] = useState(value);
   useEffect(() => {
@@ -27,6 +30,6 @@ export function RollingAmount({ value, hidden = false, kind = "display", tone = 
     frame = requestAnimationFrame(update);
     return () => cancelAnimationFrame(frame);
   }, [value, hidden, reduce]);
-  return <Txt kind={kind} tone={tone} accessibilityLabel={hidden ? "المبلغ مخفي" : formatMoney(value)}
+  return <Txt kind={kind} tone={tone} numeric accessibilityLabel={hidden ? "المبلغ مخفي" : formatMoney(value)}
     accessibilityLiveRegion="polite">{hidden ? "••••" : formatMoney(display)}</Txt>;
 }

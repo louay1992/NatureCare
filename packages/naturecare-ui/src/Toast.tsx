@@ -15,6 +15,7 @@ import { StateGlyph } from "./StateGlyph";
 import { duration, ease, native } from "./motion";
 import { meaningColors, useReduceMotion, useUITheme, type Meaning } from "./theme";
 import { activeLayer, addLayer, removeLayer, toastClock, toastTop, type ToastHost } from "./toast";
+import { kitShadow } from "./shadow";
 
 export type ToastInput = { title: string; message?: string; meaning?: Meaning; action?: { label: string; onPress: () => void }; durationMs?: number;
   /** Drops the notice this far below the top (a hint about the screen, kept under its header's Back and title). */
@@ -128,9 +129,8 @@ function ToastCard({ item, marks, dismiss }: { item: Item; marks: Marks; dismiss
       opacity: enter,
       transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) },
         { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }],
-      backgroundColor: theme.surface, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.line,
-      borderRightWidth: 4, borderRightColor: colors.ink,
-      shadowColor: "#08341d", shadowOpacity: 0.14, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 6,
+      backgroundColor: theme.surface, borderRadius: theme.radius.md, borderCurve: "continuous", borderWidth: 1, borderColor: theme.line,
+      borderRightWidth: 4, borderRightColor: colors.ink, boxShadow: kitShadow.toast,
     }}>
       <Pressable onPress={leave} accessibilityHint="اضغط للإخفاء" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10, paddingVertical: 12, paddingHorizontal: 14 }}>
         <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.fill, alignItems: "center", justifyContent: "center" }}>

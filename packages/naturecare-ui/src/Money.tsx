@@ -15,6 +15,7 @@ import { Animated, Pressable, View } from "react-native";
 import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { digits, rtlRow, T, touch } from "./internal";
+import { kitShadow } from "./shadow";
 
 // ───────── Sync cue ─────────
 
@@ -153,7 +154,7 @@ function QuickAction({ item }: { item: QuickActionItem }) {
       style={{ flex: 1, minWidth: 0, alignItems: "center", gap: 6, minHeight: touch + 24, opacity: item.disabled ? 0.45 : 1 }}>
       <Animated.View style={{ width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: fill,
         borderWidth: item.accent ? 0 : 1, borderColor: theme.line, transform: [{ scale: press }],
-        shadowColor: "#000", shadowOpacity: item.accent ? 0.14 : 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: item.accent ? 3 : 1 }}>
+        boxShadow: item.accent ? kitShadow.action : kitShadow.actionQuiet }}>
         {item.icon(ink)}
         {!!item.badge && (
           <Animated.View style={{ position: "absolute", top: -3, right: -3, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 5, alignItems: "center", justifyContent: "center",
