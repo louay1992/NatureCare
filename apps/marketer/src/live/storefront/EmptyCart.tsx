@@ -5,7 +5,7 @@
 // After the last line was removed the «تراجع» of the removal stays above the scene while it is offered.
 import React from "react";
 import { ShoppingBag } from "lucide-react-native";
-import { StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { EmptyCartScene } from "@naturecare/ui/src/EmptyCartScene";
 import { useReduceMotion } from "@naturecare/ui";
 import { Banner, Button, Txt } from "../../design/kit";
@@ -21,7 +21,8 @@ export function EmptyCart({ browse, undo, undoError, play }: {
 }) {
   const reduced = useReduceMotion();
   return (
-    <View style={styles.page} testID="cart-empty">
+    // A short screen (a phone turned) scrolls instead of letting the centred column spill over the «تراجع» banner.
+    <ScrollView style={styles.fill} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" testID="cart-empty">
       {!!undo && <Banner tone="info" message="أُزيل المنتج من السلة." action={{ title: "تراجع", onPress: undo }} />}
       {!!undoError && <Banner tone="warning" message={undoError} />}
       <View style={styles.center}>
@@ -32,12 +33,13 @@ export function EmptyCart({ browse, undo, undoError, play }: {
         </View>
         <Button icon={ShoppingBag} title="تصفّحي المنتجات" onPress={browse} style={styles.button} testID="cart-empty-browse" />
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, padding: space.md, gap: space.md },
+  fill: { flex: 1 },
+  page: { flexGrow: 1, padding: space.md, gap: space.md },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.xxl },
   words: { gap: space.xs, alignItems: "center", maxWidth: 340 },
   text: { textAlign: "center" },

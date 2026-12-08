@@ -43,7 +43,7 @@ export function EmptyCartScene({ play = 0, reduced: reducedProp, size = 1 }: { p
   const ink = theme.brand, rim = theme.gold, leaf = theme.success;
   const s = (n: number) => n * size;
   return (
-    <View style={{ width: s(W), height: s(H) }} accessible={false} importantForAccessibility="no-hide-descendants">
+    <View style={{ width: s(W), height: s(H), pointerEvents: "none" }} accessible={false} importantForAccessibility="no-hide-descendants">
       {/* The ground, with the identity's small leaf at its end: it stays put while the cart arrives. */}
       <Svg width={s(W)} height={s(H)} viewBox={`0 0 ${W} ${H}`} style={StyleSheet.absoluteFill}>
         <Line x1={22} y1={103} x2={154} y2={103} stroke={theme.line} strokeWidth={3} strokeLinecap="round" />

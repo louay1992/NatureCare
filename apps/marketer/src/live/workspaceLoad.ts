@@ -34,3 +34,11 @@ export function cachedWorkspaceUsable(kept: KeptWorkspace | null | undefined, se
   return !!kept && kept.snapshot.profile.membership === "approved" && !kept.snapshot.profile.must_change_password
     && (sessionExpiresAt ?? 0) * 1000 > now;
 }
+
+/** The role the server confirmed in this run, per account. The copy kept on the phone may name an older role (a
+ *  supervisor made a manager since), so a section a role opens asks the server only once that role is confirmed. */
+export type ConfirmedRole = { owner: string; role: string };
+
+export function roleConfirmed(confirmed: ConfirmedRole | undefined, owner: string, role: string) {
+  return !!confirmed && confirmed.owner === owner && confirmed.role === role;
+}

@@ -27,6 +27,7 @@ import { IconButton, rtlRow } from "./controls";
 import { firstOfKind, mediaKinds, productMedia, wrapFrame, type Media } from "./media";
 import { Panorama } from "./Panorama";
 import { useWebBack } from "../web/history";
+import { playVideo } from "../web/playVideo";
 import { savedKind } from "./mediaFile";
 import { savedWhat, useMediaSaves } from "./useMediaSaves";
 
@@ -374,13 +375,13 @@ function PlayingVideo({ url, retry, back }: { url: string; retry: () => void; ba
     if (Platform.OS !== "web" || started.current) return;
     started.current = true;
     mute(player, true);
-    player.play();
+    playVideo(player);
   }, [player]);
   const [bar, setBar] = useState(1);
   useEffect(() => {
     if (status === "readyToPlay" && !started.current && AppState.currentState !== "background") {
       started.current = true;
-      player.play();
+      playVideo(player);
     }
   }, [status, player]);
   useEffect(() => {
@@ -403,7 +404,7 @@ function PlayingVideo({ url, retry, back }: { url: string; retry: () => void; ba
       )}
       {status !== "error" && (
         <View style={styles.videoBar}>
-          <IconButton dark icon={isPlaying ? Pause : Play} label={isPlaying ? "إيقاف الفيديو مؤقتاً" : "تشغيل الفيديو"} onPress={() => (isPlaying ? player.pause() : player.play())} />
+          <IconButton dark icon={isPlaying ? Pause : Play} label={isPlaying ? "إيقاف الفيديو مؤقتاً" : "تشغيل الفيديو"} onPress={() => (isPlaying ? player.pause() : playVideo(player))} />
           {/* Progress, tap to seek. Read left to right like the time under it. */}
           <Pressable accessibilityRole="adjustable" accessibilityLabel="تقدم الفيديو" accessibilityValue={{ text: `${clock(currentTime)} من ${clock(length)}` }}
             accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}

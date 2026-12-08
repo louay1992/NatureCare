@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { shouldAnnounce, skeletonSheen } from "../../../packages/naturecare-ui/src/skeletonRules.ts";
-import { cachedWorkspaceUsable, finishPart, idleParts, startParts } from "../src/live/workspaceLoad.ts";
+import { cachedWorkspaceUsable, finishPart, idleParts, roleConfirmed, startParts } from "../src/live/workspaceLoad.ts";
 import { productLink } from "../src/live/productLink.ts";
 
 // Loading templates: the shimmer's tone per theme, one announcement per wait, and the staged load of the workspace
@@ -70,4 +70,18 @@ test("a product link opens that product: web query, path, or the app's scheme", 
   assert.equal(productLink("https://marketer.naturecare.app/orders"), null);
   assert.equal(productLink(""), null);
   assert.equal(productLink(null), null);
+});
+
+test("the copy kept on the phone never opens a section of a role the server has not confirmed in this run", () => {
+  assert.equal(roleConfirmed(undefined, "u1", "supervisor"), false, "opened from the kept copy: the server has not answered yet");
+  assert.equal(roleConfirmed({ owner: "u1", role: "manager" }, "u1", "supervisor"), false, "the kept copy names an older role");
+  assert.equal(roleConfirmed({ owner: "u2", role: "supervisor" }, "u1", "supervisor"), false, "another account's answer");
+  assert.equal(roleConfirmed({ owner: "u1", role: "supervisor" }, "u1", "supervisor"), true);
+});
+
+test("the supervisor's «إعلاناتي» asks the server only once her role is confirmed", async () => {
+  const { readFileSync } = await import("node:fs");
+  const app = readFileSync(new URL("../src/live/App.tsx", import.meta.url), "utf8");
+  assert.match(app, /canRequestAds=\{roleConfirmed\(confirmedRole, session\.user\.id, "supervisor"\)\}/);
+  assert.match(app, /setConfirmedRole\(\{ owner: user, role: profile\.role \}\)/);
 });

@@ -32,7 +32,7 @@ import { adsMetaHandoff } from "./ads/metaHandoff";
 import { legacyVaultCleared, requestDurableStorage, vault, vaultIsEphemeral } from "./vault";
 import { criticalEntry } from "./vaultCore";
 import { keepsSnapshot } from "./authStatus";
-import { cachedWorkspaceUsable, finishPart, idleParts, startParts, type WorkspacePart, type WorkspaceParts } from "./workspaceLoad";
+import { cachedWorkspaceUsable, finishPart, idleParts, roleConfirmed, startParts, type ConfirmedRole, type WorkspacePart, type WorkspaceParts } from "./workspaceLoad";
 import { readStorefrontOptions, type InvestLayout, type StorefrontOptions } from "./storefront/preferences";
 import { color, space } from "../design/tokens";
 import { WEB_COLUMN } from "../design/webColumn";
@@ -141,6 +141,8 @@ function Home() {
   // `kept` names the copy kept on the phone while the server has not confirmed it.
   const shown = useRef<{ owner: string; catalog: boolean; orders: boolean; kept?: number }>({ owner: "", catalog: false, orders: false });
   const [parts, setParts] = useState<WorkspaceParts>(idleParts);
+  // The role the server confirmed in this run: the copy kept on the phone may name an older one (workspaceLoad.ts).
+  const [confirmedRole, setConfirmedRole] = useState<ConfirmedRole>();
   const reload = useCallback(async (options?: { keepSnapshot?: boolean }) => {
     const user = owner.current;
     if (!user) return;
@@ -192,6 +194,7 @@ function Home() {
     }
     if (!current()) return;
     const profile = p;
+    setConfirmedRole({ owner: user, role: profile.role });
     const keepLocal = profile.membership === "approved" && !profile.must_change_password;
     const save = (catalog: Catalog, orders: Order[]) => {
       setCachedAt(undefined);
@@ -572,7 +575,7 @@ function Home() {
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
   if (session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
-    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={snapshot.profile.role === "supervisor"} catalog={snapshot.catalog}
+    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
       onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
       preserveMetaOnBackground={locks.app || locks.wallet} logout={leaveGate} /></View></ThemeProvider>;
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locks)
