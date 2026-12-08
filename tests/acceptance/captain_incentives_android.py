@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -240,6 +241,9 @@ class Recorder:
     def join(self):
         self.stop()
         if not self.parts:
+            return None
+        if shutil.which('ffmpeg') is None:
+            note('ffmpeg is not installed here, so the chapters stay separate in video/.')
             return None
         listing = VIDEO / 'parts.txt'
         listing.write_text(''.join(f"file '{p.name}'\n" for p in self.parts), encoding='utf-8')

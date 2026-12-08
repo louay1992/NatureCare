@@ -280,11 +280,13 @@ jobs:
           echo no | "$manager/avdmanager" create avd --name captain-incentives --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd captain-incentives -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/captain-emulator.log" 2>&1 &
       - name: Start a disposable Supabase stack from the same source
+        # A stalled package mirror once held this step for 37 minutes; fail fast instead.
+        timeout-minutes: 12
         run: |
           set -euo pipefail
           printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
           npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
-          npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/captain-stack.env"
+          timeout 120 npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/captain-stack.env"
           . "$RUNNER_TEMP/captain-stack.env"
           if [[ "$PUBLISHABLE_KEY" != "$ACCEPTANCE_PUBLISHABLE_KEY" ]]; then
             echo "::error::The local server's publishable key differs from the one the acceptance APK is built with; update ACCEPTANCE_PUBLISHABLE_KEY in this workflow."
@@ -296,9 +298,12 @@ jobs:
             echo "SERVICE_KEY=$SERVICE_ROLE_KEY"
             echo "DB_URL=$DB_URL"
           } >> "$GITHUB_ENV"
-          # ffmpeg joins the recorded chapters; the runner's package index can be stale, so it is refreshed first.
-          sudo apt-get update -qq
-          sudo apt-get install -y postgresql-client ffmpeg >/dev/null
+          sudo apt-get install -y postgresql-client >/dev/null
+          # ffmpeg only joins the recorded chapters into one video. The runner's package index can be stale and its
+          # mirror slow, so the install is bounded; without ffmpeg the chapters are uploaded separately.
+          sudo timeout 180 apt-get install -y ffmpeg >/dev/null 2>&1 \
+            || { sudo timeout 240 apt-get update -qq && sudo timeout 180 apt-get install -y ffmpeg >/dev/null; } \
+            || echo "::warning::ffmpeg could not be installed in time; the video chapters stay separate."
       - name: Wait for Android 15 to boot
         run: |
           set -euo pipefail
