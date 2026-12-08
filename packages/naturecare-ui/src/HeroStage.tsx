@@ -163,13 +163,16 @@ export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: f
     onDeactivate: (e) => {
       "worklet";
       const by = count > 1 ? stageRelease(e.translationX, e.velocityX, width) : 0;
+      // With reduced motion a release lands at once: the turn happens (its fade still tells a new panel came) and a
+      // short drag is simply back in place.
       if (by !== 0) {
-        drag.set(withTiming(by * width * 0.42, { duration: 140, easing: EASE_OUT, reduceMotion: NEVER }, (finished) => {
+        if (reduced) scheduleOnRN(commitDrag, by);
+        else drag.set(withTiming(by * width * 0.42, { duration: 140, easing: EASE_OUT, reduceMotion: NEVER }, (finished) => {
           "worklet";
           if (finished) scheduleOnRN(commitDrag, by);
         }));
       } else {
-        drag.set(withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: e.velocityX, reduceMotion: NEVER }));
+        drag.set(reduced ? 0 : withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: e.velocityX, reduceMotion: NEVER }));
       }
     },
     onFinalize: () => { "worklet"; scheduleOnRN(setHolding, false); },

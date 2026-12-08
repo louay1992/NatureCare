@@ -174,6 +174,10 @@ test("the stage, the viewer, spin and panorama follow the finger and read reduce
   }
   assert.match(stage, /onUpdate: \(e\) => \{ "worklet"; drag\.set\(stageDrag\(e\.translationX, count\)\); \}/, "the stage tracks the finger");
   assert.match(stage, /withSpring\(0, \{[^}]*velocity: e\.velocityX/, "and springs home at the finger's speed");
+  // With reduced motion every release lands at once (the Apple pass's rule, apple-gestures.cjs): no spring home, no
+  // throw before the turn.
+  assert.match(stage, /drag\.set\(reduced \? 0 : withSpring\(0,/, "with reduced motion a release lands at once");
+  assert.match(stage, /if \(reduced\) scheduleOnRN\(commitDrag, by\);/, "and a turn by drag happens at once");
   assert.doesNotMatch(gallery, /setView\(/, "no React render per pinch or pan move");
   assert.match(gallery, /usePinchGesture\(/);
   assert.match(gallery, /withSpring\(0, \{[^}]*velocity: e\.velocityX/, "a page let go short springs home at the finger's speed");
