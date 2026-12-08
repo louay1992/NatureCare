@@ -11,7 +11,7 @@ import { balanceShort } from "./balance";
 import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, isShipping, optionsPacket, type CheckoutChoice, type CheckoutOptions } from "./storefront/checkoutOptions";
 import { productIndex } from "./storefront/options";
 import { discountLines, endedFree } from "./storefront/freeOffers";
-import { basketOfferCopy, readBasket } from "../../../../packages/naturecare-ui/src/basket.ts";
+import { basketDroppedText, readBasket } from "../../../../packages/naturecare-ui/src/basket.ts";
 
 /** A cart line as the balance functions take it: no profit; a line sold without its offer says so. */
 const personalItem = (item: Item) => ({ product_id: item.product_id, qty: item.qty, ...(item.offer === false ? { offer: false as const } : {}) });
@@ -54,6 +54,8 @@ export function useSales(owner: string) {
   const [giftNotice, setGiftNotice] = useState("");
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState("");
+  // A failed restore can be tried again from the cart (owner's brief, 7 December 2026: the error stays until a result).
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const mounted = useRef(true);
   const saves = useRef(Promise.resolve());
   const sendKey = "send." + owner;
@@ -83,7 +85,8 @@ export function useSales(owner: string) {
     return () => {
       mounted.current = false;
     };
-  }, [sendKey, draftKey]);
+  }, [sendKey, draftKey, restoreAttempt]);
+  const retryRestore = useCallback(() => { setStorageError(""); setRestoreAttempt((attempt) => attempt + 1); }, []);
 
   const saveDraft = useCallback((draft: Draft) => {
     const write = saves.current.then(() => vault.set(draftKey, draft));
@@ -163,12 +166,13 @@ export function useSales(owner: string) {
     if (!q) { setBalanceQuote(null); setEstimate(null); }
   };
 
-  /** A quote that dropped the gift she picked (no reached tier offers it any more): forget it and tell her. */
+  /** A quote that dropped the gift she picked (no reached tier offers it any more, or the order now holds another offer):
+   *  forget it and tell her why. */
   function checkGift(basket: unknown, gift: string | null) {
     if (!gift) { setGiftNotice(""); return; }
     if (quotedGift(basket) === gift) { setGiftNotice(""); return; }
     setBasketGift(null);
-    setGiftNotice(basketOfferCopy("her").dropped);
+    setGiftNotice(basketDroppedText(readBasket(basket)));
   }
 
   /** Picks the basket gift (or removes it, null) and prices the order again with it. */
@@ -330,7 +334,7 @@ export function useSales(owner: string) {
     return id;
   }
 
-  return { offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
+  return { offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
     choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift };
 }
 export type Sales = ReturnType<typeof useSales>;

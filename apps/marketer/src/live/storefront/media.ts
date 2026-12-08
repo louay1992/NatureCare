@@ -24,3 +24,13 @@ export const wrapFrame = (frame: number, count: number) => ((frame % count) + co
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 export const sphereRatio = (width: number, height: number) =>
   height > 0 && Math.abs(width / height - 2) <= 0.02;
+
+/** The kinds a product really has, in the order of their keys beside the gallery (owner's brief, 7 December 2026). */
+const KIND_ORDER: Media["kind"][] = ["image", "video", "panorama", "spin360"];
+export function mediaKinds(media: readonly Media[]): Media["kind"][] {
+  return KIND_ORDER.filter((kind) => media.some((item) => item.kind === kind));
+}
+/** Where a key opens the viewer: the first item of its kind, or -1. */
+export function firstOfKind(media: readonly Media[], kind: Media["kind"]) {
+  return media.findIndex((item) => item.kind === kind);
+}

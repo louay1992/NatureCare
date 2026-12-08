@@ -9,6 +9,7 @@
 // Motion map: the lens answers the field's focus and the × erases (the animated icon style); the filters glyph tunes its
 // sliders when filters change and the count pops (CountBadge); the sort pulses once when it changes (ValuePulse); the
 // chips arrive (FilterChips). Presses dim to 74% and settle in 120ms. All of it stops with reduced motion.
+import { SkeletonBlock } from "@naturecare/ui";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { ArrowDownUp, CheckCircle2, ChevronLeft, History, Plus, Search, SlidersHorizontal, UserRound, UsersRound, WalletCards, type LucideIcon } from "lucide-react-native";
@@ -140,21 +141,23 @@ function SortTurn({ sort, children }: { sort: OrderSort; children: React.ReactNo
  *  a bare digit beside its name, no pill) without leaving the rail. The name screen readers hear
  *  is unchanged: «تم التسليم (3)». */
 export function StatusPill({ title, count, Icon, selected, onPress }: {
-  title: string; count: number; Icon?: LucideIcon; selected: boolean; onPress: () => void;
+  /** Undefined while her orders load: the count waits as a template instead of reading 0. */
+  title: string; count?: number; Icon?: LucideIcon; selected: boolean; onPress: () => void;
 }) {
   const color = usePalette();
   const styles = useStyles();
   const empty = count === 0 && !selected;
   const ink = selected ? color.onBrand : empty ? color.inkFaint : color.brand;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${title} (${count})`} accessibilityState={{ selected }} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityLabel={count == null ? title : `${title} (${count})`} accessibilityState={{ selected }} onPress={onPress}
       style={({ pressed }) => [styles.status, selected && styles.statusSelected, pressed && styles.pressed]}>
       {Icon && <Icon size={15} color={ink} strokeWidth={selected ? 2.2 : 1.9} />}
       <Txt kind="small" style={[styles.statusTitle, { color: selected ? color.onBrand : empty ? color.inkSoft : color.brand }, selected && styles.bold]}
         numberOfLines={1}>{title}</Txt>
-      <View style={[styles.count, selected ? styles.countSelected : empty ? styles.countEmpty : styles.countIdle]}>
+      {count == null ? <SkeletonBlock width={24} height={24} radius={12} />
+        : <View style={[styles.count, selected ? styles.countSelected : empty ? styles.countEmpty : styles.countIdle]}>
         <Txt kind="caption" style={[styles.countText, { color: selected ? color.brand : empty ? color.inkFaint : color.brand }]}>{count}</Txt>
-      </View>
+      </View>}
     </Pressable>
   );
 }

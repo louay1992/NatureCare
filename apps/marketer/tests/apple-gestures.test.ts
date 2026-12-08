@@ -158,20 +158,25 @@ test("the panorama keeps turning after she lets go, slows at iOS's rate and come
   assert.ok(Math.abs(coarse.yaw - state.yaw) / expected < 0.02, "the same glide at 30 frames per second");
 });
 
-test("the carousel, the stage, the viewer, spin and panorama follow the finger and read reduced motion live", () => {
-  const carousel = read("../src/live/storefront/WelcomeCarousel.tsx");
+// Merged with main (8 December 2026): the home's welcome carousel became the home stage (main's #272: the kit's
+// HeroStage, whose drag follows the finger on the UI thread and hands its speed to the spring home), and the product's
+// pager and viewer became main's product-page redesign (#264: the kit's SwipeDeck and a viewer on
+// react-native-gesture-handler). Both keep their scale and position in shared values, never in React state, so the
+// checks on the PanResponder pager (pagerStep, the stage's corner) moved with it; what the Apple pass asked of them is
+// checked on the new parts.
+test("the stage, the viewer, spin and panorama follow the finger and read reduced motion live", () => {
+  const stage = read("../../../packages/naturecare-ui/src/HeroStage.tsx");
   const gallery = read("../src/live/storefront/Gallery.tsx");
   const panorama = read("../src/live/storefront/Panorama.tsx");
   const shipping = read("../src/live/storefront/ShippingParts.tsx");
-  for (const [name, source] of [["WelcomeCarousel", carousel], ["Gallery", gallery], ["Panorama", panorama], ["ShippingParts", shipping]] as const) {
+  for (const [name, source] of [["Gallery", gallery], ["Panorama", panorama], ["ShippingParts", shipping]] as const) {
     assert.doesNotMatch(source, /\buseReducedMotion\b(?!Setting)/, `${name} reads reduced motion live`);
   }
-  assert.doesNotMatch(carousel, /gesture\.dx \* 0\.28/, "the hero tracks the finger one to one");
-  assert.match(carousel, /pagerStep\(/);
-  assert.match(carousel, /hero: \{[^}]*borderCurve: "continuous"/);
-  assert.match(gallery, /pagerStep\(/);
+  assert.match(stage, /onUpdate: \(e\) => \{ "worklet"; drag\.set\(stageDrag\(e\.translationX, count\)\); \}/, "the stage tracks the finger");
+  assert.match(stage, /withSpring\(0, \{[^}]*velocity: e\.velocityX/, "and springs home at the finger's speed");
   assert.doesNotMatch(gallery, /setView\(/, "no React render per pinch or pan move");
-  assert.match(gallery, /stage: \{[^}]*borderCurve: "continuous"/);
+  assert.match(gallery, /usePinchGesture\(/);
+  assert.match(gallery, /withSpring\(0, \{[^}]*velocity: e\.velocityX/, "a page let go short springs home at the finger's speed");
   assert.match(gallery, /grab\.current = g\.dx/, "spin keeps its grab offset");
   assert.match(panorama, /panoramaGlide\(/);
   assert.match(panorama, /grab\.current = \{ dx: g\.dx, dy: g\.dy \}/);

@@ -2,20 +2,19 @@
   "expo": {
     "name": "مسوّقة NatureCare",
     "slug": "naturecare-marketer",
-    "version": "1.4.3",
+    "version": "1.5.1",
     "scheme": "naturecare-marketer",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
       "package": "net.naturecare.marketer",
-      "versionCode": 10403,
+      "versionCode": 10501,
       "softwareKeyboardLayoutMode": "resize",
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
       ],
       "adaptiveIcon": {
@@ -36,8 +35,8 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "يحتاج التطبيق إلى صورك لاختيار صورة منها.",
-          "savePhotosPermission": "يحفظ التطبيق بطاقة البيع في صورك.",
+          "photosPermission": false,
+          "savePhotosPermission": "يحفظ التطبيق في صورك بطاقة البيع وصور المنتجات وفيديوهاتها التي تختارين تحميلها، لتشاركيها مع زبائنك.",
           "granularPermissions": []
         }
       ],
@@ -60,7 +59,8 @@
       ],
       "./plugins/occasion-icons.js",
       "./plugins/live-tracking.js",
-      "./plugins/meta-login.js"
+      "./plugins/meta-login.js",
+      "./plugins/save-media.js"
     ],
     "web": {
       "bundler": "metro",

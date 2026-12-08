@@ -21,7 +21,7 @@ import {
 } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
 import { formatAmount, formatDate, formatMoney } from "../../design/format";
-import { DiscountTag, FreeLineTag, KeyboardRoom, OfferLineTag, OfferPrice, SkeletonBlock, SkeletonList, basketOfferCopy, offerQtyLimit, readBasket, readBasketTiers, readFreeLineOffer, readLineOffer, revealFocusedField, soldLines, useReduceMotion } from "@naturecare/ui";
+import { DiscountTag, FreeLineTag, KeyboardRoom, OfferLineTag, OfferPrice, SkeletonBlock, SkeletonList, basketDroppedText, offerQtyLimit, readBasket, readBasketTiers, readFreeLineOffer, readLineOffer, revealFocusedField, soldLines, useReduceMotion } from "@naturecare/ui";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 import { useKeyboardReveal } from "../storefront/useKeyboardReveal";
 import { CartBasketTiers, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
@@ -237,7 +237,7 @@ export function PersonalShop({
     const kept = readBasket(q.basket)?.chosen ?? null;
     if (gift && kept !== gift) {
       setBasketGift(null);
-      setGiftNotice(basketOfferCopy("her").dropped);
+      setGiftNotice(basketDroppedText(readBasket(q.basket)));
     } else setGiftNotice("");
   }
   function pickGift(gift: string | null) {

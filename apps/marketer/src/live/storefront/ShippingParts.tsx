@@ -1,13 +1,16 @@
 // Shipping orders in the marketer app: the list line, the details block, the shipping notice (private photo,
 // full-screen zoom, share, WhatsApp) and the outcome box. Words, merge and message live in shipping.ts (unit-tested).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Linking, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
+import { StatusBar } from "expo-status-bar";
 import * as Sharing from "expo-sharing";
 import { File, Paths } from "expo-file-system";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Download, ExternalLink, ImageOff, MessageCircle, RefreshCw, Send, Truck, X } from "lucide-react-native";
 import Animated, { cancelAnimation, Easing, FadeIn, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { Banner, Button, Card, Txt } from "../../design/kit";
+import { ToastLayer } from "@naturecare/ui";
 import { NightDim } from "../../design/NightDim";
 import { StateReveal } from "../../design/StateReveal";
 import { radius, space, touch } from "../../design/tokens";
@@ -16,16 +19,18 @@ import { service } from "../api";
 import type { Order } from "../model";
 import { StateBadge } from "../parts";
 import { IconButton, rtlRow, Sheet } from "./controls";
-import { MediaViewer, measureOrigin, Zoomable, type ViewerOrigin } from "./Gallery";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { Zoomable } from "./Gallery";
 import { useReducedMotionSetting } from "../../design/motion";
 import { whatsappLink } from "./contact";
+import { useWebBack } from "../web/history";
 import { isolateLtr } from "../../design/format";
 import { canShareFiles, shareFilesNow } from "../share/webShare";
 import { shareText, textShareNotice } from "../share/shareText";
 import { ImageSaveSheet } from "../share/ImageSaveSheet";
 import { usePendingShare } from "../share/preparedImage";
 import { currentReceipt, isShippingOutcome, noticeUpdatingText, receiptExpired, receiptFileName, receiptProblemText, ReceiptError,
-  shippingById, shippingMeaning, shippingMessage, shippingOutcomeText, shippingStageLabel, shippingBadgeLabel, type ShippingNotice, type ShippingOrder, type SignedReceipt } from "./shipping";
+  shippingById, shippingMeaning, shippingMessage, shippingOutcomeText, shippingBadgeLabel, type ShippingNotice, type ShippingOrder, type SignedReceipt } from "./shipping";
 
 /** Her shipping orders, fetched once with the list (revision = the list's refresh stamp). A failed refresh keeps the last result. */
 export function useShippingOrders(revision: number) {
@@ -147,13 +152,6 @@ function NoticePanel({ order, shipping, notice }: { order: Order; shipping: Ship
   const [problem, setProblem] = useState<string>();
   const [imageFailed, setImageFailed] = useState(false);
   const [viewer, setViewer] = useState<string>();
-  // The receipt opens full screen out of its photo and goes back into it (shop-23).
-  const photo = useRef<React.ComponentRef<typeof View> | null>(null);
-  const [origin, setOrigin] = useState<ViewerOrigin>();
-  const openViewer = (target: string) => {
-    if (reduced) { setOrigin(undefined); setViewer(target); return; }
-    measureOrigin(photo.current, { radius: styles.photo.borderRadius as number, tint: color.surfaceAlt }, (measured) => { setOrigin(measured); setViewer(target); });
-  };
   const [shareOpen, setShareOpen] = useState(false);
   const receiptId = receipt?.id;
   const message = useMemo(() => shippingMessage({ name: order.customer_name, orderNo: order.order_no,
@@ -185,8 +183,8 @@ function NoticePanel({ order, shipping, notice }: { order: Order; shipping: Ship
   if (!receipt) return notice.stage && !isShippingOutcome(shipping) && notice.waybill_no ? <Txt kind="small" tone="soft">لم تُرفع صورة إشعار الشحن بعد.</Txt> : null;
   return <View style={styles.notice}>
     <Txt kind="small" style={styles.bold}>إشعار الشحن</Txt>
-    <Pressable ref={photo} accessibilityRole="button" accessibilityLabel="تكبير صورة إشعار الشحن" disabled={!url || imageFailed}
-      onPress={() => { if (url) openViewer(url); }} style={({ pressed }) => [styles.photo, pressed && { opacity: 0.85 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel="تكبير صورة إشعار الشحن" disabled={!url || imageFailed}
+      onPress={() => setViewer(url)} style={({ pressed }) => [styles.photo, pressed && { opacity: 0.85 }]}>
       {url && !imageFailed ? <Image key={retries} source={{ uri: url }} contentFit="cover" cachePolicy="none" transition={reduced ? 0 : 180}
         recyclingKey={receipt.id} accessibilityLabel="صورة إشعار الشحن" style={StyleSheet.absoluteFill}
         onError={() => { if (retries === 0) { setRetries(1); ensure(true).catch(() => setImageFailed(true)); } else setImageFailed(true); }} />
@@ -201,23 +199,32 @@ function NoticePanel({ order, shipping, notice }: { order: Order; shipping: Ship
         onPress={() => { setLinkFailed(false); void Linking.openURL(whatsapp).catch(() => setLinkFailed(true)); }} />}
     </View>
     {linkFailed && <Banner tone="warning" message="تعذّر فتح واتساب. استخدمي «شارك مع الزبون» بدلاً منه." />}
-    {viewer && <ReceiptViewer ensure={ensure} initial={viewer} origin={origin} onClose={() => setViewer(undefined)} />}
+    {viewer && <ReceiptViewer ensure={ensure} initial={viewer} onClose={() => setViewer(undefined)} />}
     {shareOpen && <ShareSheet order={order} message={message} ensure={ensure} onClose={() => setShareOpen(false)} />}
   </View>;
 }
 
-// The viewer (Gallery's MediaViewer) closes with Android's Back and the browser's, grows out of the photo and keeps a toast
-// fired while it is open above it. One picture: a sideways drag gives with the rubber band and comes back.
-function ReceiptViewer({ ensure, initial, origin, onClose }: { ensure: (force?: boolean) => Promise<string>; initial: string; origin?: ViewerOrigin; onClose: () => void }) {
-  const styles = useStyles();
+function ReceiptViewer({ ensure, initial, onClose }: { ensure: (force?: boolean) => Promise<string>; initial: string; onClose: () => void }) {
+  const styles = useStyles(), reduced = useReducedMotionSetting();
   const [url, setUrl] = useState(initial);
   useEffect(() => { void ensure().then(setUrl).catch(() => {}); }, [ensure]);
-  return <MediaViewer origin={origin} onClosed={onClose} header={(close) => <View style={styles.fullHeader}>
-    <Txt kind="heading" tone="onHero" style={styles.shrink} numberOfLines={1}>إشعار الشحن</Txt>
-    <IconButton dark icon={X} label="إغلاق صورة إشعار الشحن" onPress={close} />
-  </View>}>
-    <Zoomable url={url} label="صورة إشعار الشحن" />
-  </MediaViewer>;
+  // The browser's Back closes the receipt first, like Android's Back.
+  useWebBack(true, onClose);
+  return <Modal visible onRequestClose={onClose} animationType={reduced ? "none" : "fade"}>
+    {/* A Modal is a window of its own: the picture's pinch and pan need their own gesture root. */}
+    <GestureHandlerRootView style={styles.full}>
+    <SafeAreaView style={styles.full} accessibilityViewIsModal>
+      <StatusBar style="light" />
+      <View style={styles.fullHeader}>
+        <Txt kind="heading" tone="onHero" style={styles.shrink} numberOfLines={1}>إشعار الشحن</Txt>
+        <IconButton dark icon={X} label="إغلاق صورة إشعار الشحن" onPress={onClose} />
+      </View>
+      <Zoomable url={url} label="صورة إشعار الشحن" />
+    </SafeAreaView>
+    {/* A toast fired while the receipt is open full screen shows above it, not behind its window. */}
+    <ToastLayer />
+    </GestureHandlerRootView>
+  </Modal>;
 }
 
 /** Web: the receipt photo as a File, fetched when the sheet opens (a signed address on the storage host, which the CSP's
@@ -319,5 +326,6 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   actions: { ...rtlRow, gap: space.sm },
   updating: { ...rtlRow, gap: space.sm, padding: space.md, borderRadius: corners.md },
   message: { padding: space.md, borderRadius: corners.md, backgroundColor: color.surfaceAlt },
+  full: { flex: 1, backgroundColor: color.heroFrom },
   fullHeader: { ...rtlRow, gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm },
 }));

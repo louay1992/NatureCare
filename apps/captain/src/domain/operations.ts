@@ -2,7 +2,7 @@
 // The server stays the authority; these helpers only shape what the screens show before a request is sent.
 import type { CatalogProduct, Order, Withdrawal } from "./types";
 import { money } from "./model.ts";
-import { editMin, isFreeItem, productOffer, saleLine } from "./offers.ts";
+import { editMin, followItems, isFreeItem, productOffer, saleLine } from "./offers.ts";
 
 export const PRIVATE_SOURCE = "captain_sale";
 const open = ["assigned", "in_delivery", "no_answer", "closed", "other"];
@@ -70,7 +70,7 @@ export function cartTotals(lines: CartLine[], withProfit: boolean) {
     pieces = 0;
   for (const l of lines) {
     // A bundle at its condition (phase 5): the regular console price with his profit; the free pieces cost nothing.
-    const sale = saleLine(l.product, l.qty, withProfit ? l.profit : 0);
+    const sale = saleLine(l.product, l.qty, withProfit ? l.profit : 0, Date.now());
     total += (sale.unit + sale.profit) * l.qty;
     owed += sale.unit * l.qty;
     profit += sale.profit * l.qty;
@@ -104,8 +104,11 @@ export interface EditLine {
  *  follow the paid quantity, and they are shown read-only. */
 export function editLines(order: Order): EditLine[] {
   const byProduct = new Map<string, EditLine>();
+  // The reduced pieces of a half-price offer and a bundle's line beside its product (8 December 2026) follow their
+  // product: counting them in its quantity would add pieces on save.
+  const follow = new Set(followItems(order));
   for (const i of order.order_items) {
-    if (isFreeItem(i)) continue;
+    if (isFreeItem(i) || follow.has(i)) continue;
     const key = i.product_id || i.id;
     const prev = byProduct.get(key);
     if (prev) prev.qty += Number(i.qty);
@@ -137,7 +140,11 @@ export function editSummary(order: Order, draft: EditLine[]) {
   // A basket tier on the order (stage C2): the net total holds while nothing changes; a change makes the server recount
   // the tier at the console prices (it stays while the basket reaches it, lapses below, and an edit never adds one).
   const off = order.offer && typeof order.offer === "object" ? Number(order.discount ?? 0) + Number(order.delivery_discount ?? 0) : 0;
-  return { changes, pending, itemsTotal: known, total: known + Number(order.delivery_fee || 0) - (changes.length ? 0 : off), recount: off > 0 && changes.length > 0 };
+  // The reduced pieces and the bundles count at their price while nothing changes; a change makes the server price them again.
+  const follow = followItems(order);
+  const kept = changes.length ? 0 : follow.reduce((sum, i) => sum + Number(i.unit_price) * Number(i.qty), 0);
+  return { changes, pending, itemsTotal: known + kept, total: known + kept + Number(order.delivery_fee || 0) - (changes.length ? 0 : off),
+    recount: (off > 0 || follow.length > 0) && changes.length > 0 };
 }
 /** The order's free pieces in a few words: «ماء الورد ×2، زيت الأرغان ×1». */
 export function freeItemsLabel(order: Order) {

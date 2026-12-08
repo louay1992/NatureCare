@@ -1,9 +1,11 @@
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler, Platform, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { SkeletonBlock, WebForm, WebFormSubmit } from "@naturecare/ui";
-import { Banner, Chip, Field, Txt } from "../design/kit";
-import { radius, space, touch } from "../design/tokens";
+import { ArrowRight, UserPlus } from "lucide-react-native";
+import { Banner, Field } from "../design/kit";
+import { ChoiceField, WebForm, WebFormSubmit, provinceCountLabel, type ChoiceLabels } from "@naturecare/ui";
+import { useCorners, usePalette } from "../design/Theme";
+import { space, touch } from "../design/tokens";
 import { localPhone, registerProblems, type RegisterForm } from "./model";
 import { registerRequestFor, visibleProblems, type RegisterRequest, type RegisterSent } from "./authDrafts";
 import { service, ServerError } from "./api";
@@ -25,8 +27,12 @@ export function savedRegisterDraft(): RegisterDraft | null {
   try { return readDraft(tabStore()?.getItem(REGISTER_DRAFT_KEY)); } catch { return null; }
 }
 
-// Pill placeholders in the widths of short province names, so the row keeps its shape while the list loads.
-const provinceWidths = [72, 88, 64, 80];
+// The governorate field and its sheet (owner's auth brief, 7 December 2026): one field as wide as the form, a sheet with
+// a search box, the count and every governorate the server offers for sign-up (ChoiceField in @naturecare/ui).
+const provinceLabels: ChoiceLabels = {
+  label: "المحافظة", placeholder: "اختاري المحافظة", search: "ابحثي عن محافظة", count: provinceCountLabel,
+  loading: "جارٍ تحميل المحافظات…", noResults: "لا توجد نتائج مطابقة",
+};
 
 type Province = { id: string; name: string };
 
@@ -69,6 +75,9 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
   // details are the ones it was sent with (registerRequestFor).
   const requestId = (details: RegisterSent) => (requestRef.current = registerRequestFor(requestRef.current, details, randomUUID)).id;
   const sending = useRef(false);
+  const color = usePalette();
+  const corners = useCorners();
+  const provinceField = useRef<{ open: () => void }>(null);
   const inputs = useRef<Partial<Record<keyof RegisterForm, React.ComponentRef<typeof TextInput>>>>({});
   const load = () => {
     setLoadError("");
@@ -118,6 +127,8 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
     onTouched();
     const errors = registerProblems(f);
     const first = Object.keys(errors)[0] as keyof RegisterForm | undefined;
+    // The first field to fix takes the focus; for the governorate that is its sheet.
+    if (first === "province") { provinceField.current?.open(); return; }
     if (first) { inputs.current[first]?.focus(); return; }
     if (sending.current) return;
     sending.current = true;
@@ -143,54 +154,38 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
     }
   }
   return (
-    <AuthFrame publicAuth title="إنشاء حساب مسوّقة" subtitle="انضمّي إلى فريق مبيعات" alternate>
+    <AuthFrame publicAuth title="إنشاء حساب مسوّقة" lead="انضمّي إلى فريقكِ في NatureCare" subtitle="تطبيق المسوّقات" alternate
+      mark={<UserPlus size={30} color={color.brand} strokeWidth={1.9} accessibilityLabel="حساب جديد" />}>
       {/* A real form in the browser: the password manager saves the new account under her phone. */}
       <WebForm onSubmit={() => void submit()}>
         <WebFormSubmit fallback={() => void submit()}>{(send) => <>
             {touched && Object.keys(problems).length > 0 && <Banner tone="warning" message="راجعي الحقول المعلّمة قبل إرسال طلب الانضمام." />}
-            <Banner tone="info" message="بعد التسجيل يصل طلبك إلى مشرفة الفريق. تظهر المنتجات والأسعار بعد موافقتها." />
-            <Field editable={!busy} label="الاسم الكامل" inputRef={(input) => { inputs.current.name = input ?? undefined; }} value={f.name} onChangeText={set("name")} error={problems.name} autoComplete="name" textContentType="name" maxLength={120}
+            <Banner tone="info" message="بعد التسجيل يصل طلبكِ إلى مشرفة الفريق. تظهر المنتجات والأسعار بعد موافقتها." />
+            {/* One column, the order the server reads; the gap leaves room for each field's focus glow. */}
+            <View style={{ gap: space.lg + space.xs }}>
+            <Field glow editable={!busy} label="الاسم الكامل" inputRef={(input) => { inputs.current.name = input ?? undefined; }} value={f.name} onChangeText={set("name")} error={problems.name} autoComplete="name" textContentType="name" maxLength={120}
               returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.phone?.focus()} onBlur={left("name")} />
-            <Field editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete={Platform.OS === "web" ? "username" : "tel"} textContentType="telephoneNumber" placeholder="09xx xxx xxx"
+            <Field glow editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete={Platform.OS === "web" ? "username" : "tel"} textContentType="telephoneNumber" placeholder="09xx xxx xxx"
               returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.password?.focus()} onBlur={left("phone")} />
-            <View style={{ gap: space.sm }}>
-              <Txt kind="small" tone="soft">المحافظة</Txt>
-              {/* Four states (listStates.ts): an empty answer used to draw a blank row she could not pick from, with
-                  no reason and no retry; loading is shaped like the chips that will replace it. */}
-              {provinceState === "ready" ? (
-                <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
-                  {provinces?.map((p) => <Chip key={p.id} title={p.name} active={f.province === p.id} onPress={() => set("province")(p.id)} />)}
-                </View>
-              ) : provinceState === "failed" ? (
-                <Banner tone="warning" message={loadError} action={{ title: "إعادة المحاولة", onPress: load }} />
-              ) : provinceState === "empty" ? (
-                <Banner tone="info" message="لا توجد محافظات متاحة للتسجيل الآن. أعيدي المحاولة بعد قليل أو تواصلي مع مشرفة فريقك."
-                  action={{ title: "إعادة المحاولة", onPress: load }} />
-              ) : (
-                <View accessible accessibilityLabel="جارٍ تحميل المحافظات" accessibilityState={{ busy: true }}
-                  style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
-                  {/* Each pill sits in a touch-tall slot like the chip's press area, so the row does not jump when they arrive. */}
-                  {provinceWidths.map((width) => (
-                    <View key={width} style={{ minHeight: touch, justifyContent: "center" }}>
-                      <SkeletonBlock width={width} height={38} radius={radius.pill} />
-                    </View>
-                  ))}
-                </View>
-              )}
-              {!!problems.province && <Txt kind="small" tone="danger">{problems.province}</Txt>}
-            </View>
-            <Field editable={!busy} label="كلمة مرور NatureCare" hint="استخدميها للدخول برقم موبايلك." inputRef={(input) => { inputs.current.password = input ?? undefined; }} password value={f.password} onChangeText={set("password")} error={problems.password} autoComplete="new-password" textContentType="newPassword"
+            <ChoiceField ref={provinceField} labels={provinceLabels} items={provinceState === "ready" ? provinces : null} ordered={false}
+              value={f.province} onChange={(id) => set("province")(id)} error={problems.province} minHeight={touch + 8} radius={corners.md}
+              disabled={provinceState === "failed" || provinceState === "empty"} testID="register-province"
+              notice={provinceState === "failed" ? <Banner tone="warning" message={loadError} action={{ title: "إعادة المحاولة", onPress: load }} />
+                : provinceState === "empty" ? <Banner tone="info" message="لا توجد محافظات متاحة للتسجيل الآن. أعيدي المحاولة بعد قليل أو تواصلي مع مشرفة فريقكِ."
+                  action={{ title: "إعادة المحاولة", onPress: load }} /> : null} />
+            <Field glow editable={!busy} label="كلمة مرور NatureCare" hint="استخدميها للدخول برقم موبايلكِ." inputRef={(input) => { inputs.current.password = input ?? undefined; }} password value={f.password} onChangeText={set("password")} error={problems.password} autoComplete="new-password" textContentType="newPassword"
               returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.confirm?.focus()} onBlur={left("password")} />
-            <Field editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword"
+            <Field glow editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword"
               returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.code?.focus()} onBlur={left("confirm")} />
-            <Field editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقك." maxLength={24} returnKeyType="go" onSubmitEditing={send}
+            <Field glow editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقكِ." maxLength={24} returnKeyType="go" onSubmitEditing={send}
               onBlur={left("code")} />
+            </View>
             {!!error && <Banner tone="danger" message={error} />}
             <AuthAction register loading={busy} onPress={send} />
             {googleEnabled && googleSignup && (
               <GoogleAuthButton title="إنشاء الحساب والمتابعة إلى Google" disabled={busy} onPress={() => void submit(true)} />
             )}
-            <AuthLink publicAuth title="لديّ حساب — تسجيل الدخول" disabled={busy} onPress={onBack} />
+            <AuthLink publicAuth wide icon={ArrowRight} title="لديّ حساب — تسجيل الدخول" disabled={busy} onPress={onBack} />
         </>}</WebFormSubmit>
       </WebForm>
     </AuthFrame>

@@ -99,6 +99,11 @@ test('earnings: accrual on delivery, payouts, rewards, deductions, return after 
    for(const field of ['customer_name','customer_phone','customer_address','captain_id']) assert.equal(tracking[field],undefined);
    await one("select marketer_save_home_preferences(array['tracking','balance'],null)");
    assert.deepEqual((await one('select marketer_home_preferences()')).cards,['tracking','balance']);
+   assert.equal((await one('select marketer_home_preferences()')).smart,true);
+   await one("select marketer_save_home_layout(array['deals','pickup','points','arrivals'],12,false)");
+   assert.deepEqual(await one('select marketer_home_preferences()'),{cards:['deals','pickup','points','arrivals'],goal:12,smart:false});
+   await assert.rejects(one("select marketer_save_home_layout(array['deals','deals'],null,true)"),/البطاقات/);
+   await assert.rejects(one("select marketer_save_home_layout(array['weather'],null,true)"),/check/);
    assert.deepEqual([await balance('marketer'),await balance('supervisor'),await balance('manager'),await balance('deputy')],[20,20,4,2]);
    // The same order cannot be credited again: a repeated delivery is refused.
    await as('captain');await assert.rejects(one('select deliver_order($1,null)',[first]),/جاهز/);

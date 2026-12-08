@@ -154,6 +154,16 @@ const http = require("node:http");
       await tap(page.getByTestId("switch-shipping"));
       await page.getByTestId("shipping-list").waitFor();
       await shot("1-02-shipping-top");
+      await page.evaluate(async () => {
+        const delivery = document.querySelector('[data-testid="switch-delivery"]');
+        const shipping = document.querySelector('[data-testid="switch-shipping"]');
+        delivery.click();
+        shipping.click();
+        delivery.click();
+        shipping.click();
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      await page.getByTestId("shipping-list").waitFor({ timeout: 5000 });
       for (let i = 3; i <= 7; i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 700); await shot("1-0" + i + "-shipping-scroll"); }
       await page.setViewportSize({ width: Number(process.env.W || 390), height: Number(process.env.H || 844) });
     }

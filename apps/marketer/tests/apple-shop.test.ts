@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { releasePinnedLayer } from "../src/live/storefront/layerPinRule.ts";
+import { releasePinnedLayer } from "../src/live/web/unpinLayer.ts";
 import { checkoutBack, checkoutErrors, checkoutStages, decisionPlacement, holdNewestBack, newestBack, previousStage, stageIndex } from "../src/live/storefront/checkoutSteps.ts";
 
 // The shop's commerce screens after the Apple fluid-design pass (plan P2, December 2026): the product page, the cart and
@@ -339,12 +339,18 @@ test("a screen pinned by Reanimated's web entrance is released, so it follows th
   assert.equal(releasePinnedLayer(flowing, {}), false);
 });
 
-test("the shell releases its screens on the web, every time the top screen changes", () => {
+// One mechanism since the merge with main's #269 (8 December 2026): the shell's screens take the same `webUnpin` ref as
+// the Plus layers and the product's cart card (web/unpinLayer.ts, tests/web-layer-pin.test.ts), instead of a second
+// hook that looked the screens up by testID after each change of the top screen. The ref lands on every screen as it
+// mounts, so nothing has to be looked up again.
+test("the shell releases its screens on the web through the shared unpin ref; the phones are untouched", () => {
   const shell = readFileSync(new URL("../src/live/Shell.tsx", import.meta.url), "utf8");
-  assert.match(shell, /useLayersFollowWindow\(layers\.length, top\)/);
-  const hook = source("storefront/layerPin.ts");
-  assert.match(hook, /Platform\.OS !== "web"/, "the phones are untouched");
-  assert.match(hook, /attributeFilter: \["style"\]/, "only the screens' own style is watched, not the whole page");
+  assert.match(shell, /ref=\{webUnpin\}[^>]*testID="shell-layer"/);
+  assert.doesNotMatch(shell, /useLayersFollowWindow/, "no second unpinning system");
+  const unpin = source("web/unpinLayer.ts");
+  assert.match(unpin, /export const webUnpin = typeof document === "undefined" \? undefined/, "the phones are untouched");
+  assert.match(unpin, /attributeFilter: \["style"\]/, "only the layer's own style is watched, not the whole page");
+  assert.match(unpin, /releasePinnedLayer\(element\.style/, "the ref applies the rule tested above");
 });
 
 // ---- Catalogue filter (shop-22) -----------------------------------------------------------------------------------
@@ -376,7 +382,8 @@ test("rounded shop surfaces use continuous corners (iOS), capsules stay round", 
     assert.match(cards, new RegExp(`\\n  ${name}: \\{[^}]*\\.\\.\\.continuous`), `${name} is continuous`);
   assert.doesNotMatch(cards.match(/\n {2}category: \{[^}]*\}/)![0], /continuous/, "a pill keeps its round ends");
   const home = source("screens/Home.tsx");
-  for (const name of ["daily", "categoryCard", "categoryPhoto", "railProduct", "railImage", "pickupShortcut", "followRow"])
+  // The «today» strip («daily») left Home for the home stage in main's #272; the stage's frame is the kit's HeroStage.
+  for (const name of ["categoryCard", "categoryPhoto", "railProduct", "railImage", "pickupShortcut", "followRow"])
     assert.match(home, new RegExp(`\\n  ${name}: \\{[^}]*\\.\\.\\.continuous`), `home ${name} is continuous`);
 });
 
@@ -396,12 +403,13 @@ test("the shop files follow reduced motion live, never Reanimated's start-up rea
 });
 
 // ---- Home's balance card (shop-17) --------------------------------------------------------------------------------
-test("the home balance card waits as a skeleton the size of the amount and retries a failure itself", () => {
-  const home = source("storefront/PersonalHomeCards.tsx");
-  const balance = home.slice(home.indexOf("function BalanceSnapshot"), home.indexOf("const useStyles"));
-  assert.match(balance, /<SkeletonBlock/);
-  assert.doesNotMatch(balance, /جارٍ تحميل الرصيد/, "no loading line in words");
-  assert.match(balance, /\}, \[revised, attempt\]\);/, "a retry loads again");
-  assert.match(balance, /accessibilityRole="button"[^>]*onPress=\{\(\) => setAttempt\(\(n\) => n \+ 1\)\}/);
-  assert.match(balance, /إعادة المحاولة/);
+// Since main's #272 the balance is a panel of the home stage (StagePanels.tsx), drawn from the statement Home already
+// holds: the panel joins the stage only once the statement is there, so it never waits in words or in a blank row, and
+// a failed read leaves the other panels turning (the wallet's own screen keeps its retry). The old card's skeleton and
+// retry (BalanceSnapshot) went with the card.
+test("the home balance panel joins the stage only with a loaded statement, never as a loading line", () => {
+  const panels = source("storefront/StagePanels.tsx");
+  const balance = panels.slice(panels.indexOf("    balance: () => {"), panels.indexOf("    balance: () => {") + 400);
+  assert.match(balance, /if \(!data\.wallet\) return null;/);
+  assert.doesNotMatch(panels, /جارٍ تحميل الرصيد/, "no loading line in words");
 });

@@ -29,11 +29,13 @@ import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
 import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
- offerForm,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
-import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importSignature,importRequestId,importSheet} from './console-orders.js';
+ offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
+import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
+import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,rememberOrderPageSize,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importSignature,importRequestId,importSheet} from './console-orders.js';
 import {createAdminAi} from './console-admin-ai.js';
 import {blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES} from './console-captain-ops.js';
 import {blankCaptainRequests,captainRequestsController,REQUESTS_ROUTE} from './console-captain-requests.js';
+import {blankIncentives,incentivesController,INCENTIVES_ROUTE} from './console-incentives.js';
 import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView} from './console-order-create.js';
 import {personalReturnDialog} from './console-personal-returns.js';
 import {orderReturnDialog} from './console-order-returns.js';
@@ -54,7 +56,7 @@ const adminAi=createAdminAi({
  canManage:()=>state.isOwner===true,
  openSource:openAdminAiSource,
 });
-const state={rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},paymentStats:{result:null,loading:false,error:''},data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest()};
+const state={rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},paymentStats:{result:null,loading:false,error:''},data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),incentives:blankIncentives(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest()};
 function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{return false;}}
 let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
 // Records (an order, a follow-up) open full screen on phones and beside their list on desktop; each record level is a
@@ -71,6 +73,9 @@ const captainWork=captainOps({state,backend,sheet,render:()=>render(),homeChange
 const requestsWork=captainRequestsController({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),notify:m=>notify(m),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},
  edit:v=>edit(v),afterDecision:()=>{if(state.route==='finance'||sheet.querySelector('[data-captain-account]'))void refresh();}});
+// «حوافز التوصيل» (console-incentives.js): the monthly board, the captain's settings, review, approval and payouts.
+const incentivesWork=incentivesController({state,backend,sheet,render:()=>render(),notify:m=>notify(m),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
+ openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
 const peerWork=peerTransfersController({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),notify:m=>notify(m),navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
 const shippingWork=shippingController({state,backend,sheet,render:()=>render(),notify:m=>notify(m),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
@@ -127,7 +132,7 @@ const scopedControls=new MutationObserver(()=>{if(state.scoped)paintSectionContr
 scopedControls.observe(root,{childList:true,subtree:true});
 scopedControls.observe(sheet,{childList:true,subtree:true});
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
-function clean(){state.coverageOptions=null;state.coverageError='';adminAi.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();++generation;OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
+function clean(){state.coverageOptions=null;state.coverageError='';adminAi.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();++generation;OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
@@ -252,7 +257,7 @@ async function refreshScoped(){
    goals:checkProgramme,'my-goals':()=>goalsAdminPage().reload(),points:()=>clubCentre().reload(),
    investments:investWork.load,'ad-funding':()=>adFundingPage().reload(),
    staff:loadUsers,activity:loadAudit,diagnostics:diagnosticWork.load,
-   followups:()=>captainWork.load(route),decisions:()=>captainWork.load(route),[REQUESTS_ROUTE]:()=>requestsWork.load(),
+   followups:()=>captainWork.load(route),decisions:()=>captainWork.load(route),[REQUESTS_ROUTE]:()=>requestsWork.load(),[INCENTIVES_ROUTE]:()=>incentivesWork.load(),
    rounds:()=>captainWork.load(route),versions:()=>captainWork.load(route),
    'peer-stock':()=>peerWork.load(route),'peer-cash':()=>peerWork.load(route),
   };
@@ -266,7 +271,7 @@ async function refresh(){
  if(state.scoped)return refreshScoped();
  if(state.adsOnly){render();await adFundingPage().reload();return;}
  const snapshot=generation;state.loading=true;state.error='';render();document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
- const directory=state.route==='ad-funding'?adFundingPage().reload():state.route==='points'&&club?club.reload():state.route==='my-goals'&&goalsAdmin?goalsAdmin.reload():state.route==='shipping'?shippingWork.load():state.route==='coverage'?loadCoverageOptions(false):state.route==='investments'?investWork.load():PEER_ROUTES.includes(state.route)?peerWork.load(state.route):state.route==='diagnostics'?diagnosticWork.load():state.route==='staff'?loadUsers():state.route==='teams'?Promise.all([loadTeams(),loadTeamOptions()]):state.route==='orders'?Promise.all([loadOrders(),loadOrderLeaders()]):state.route==='catalogue'?loadCatalogue():state.route==='activity'?loadAudit():state.route==='pickups'?loadPickups():state.route==='finance'?loadPaymentStats():OPS_ROUTES.includes(state.route)?captainWork.load(state.route):state.route===REQUESTS_ROUTE?requestsWork.load():null;
+ const directory=state.route==='ad-funding'?adFundingPage().reload():state.route==='points'&&club?club.reload():state.route==='my-goals'&&goalsAdmin?goalsAdmin.reload():state.route==='shipping'?shippingWork.load():state.route==='coverage'?loadCoverageOptions(false):state.route==='investments'?investWork.load():PEER_ROUTES.includes(state.route)?peerWork.load(state.route):state.route==='diagnostics'?diagnosticWork.load():state.route==='staff'?loadUsers():state.route==='teams'?Promise.all([loadTeams(),loadTeamOptions()]):state.route==='orders'?Promise.all([loadOrders(),loadOrderLeaders()]):state.route==='catalogue'?loadCatalogue():state.route==='activity'?loadAudit():state.route==='pickups'?loadPickups():state.route==='finance'?loadPaymentStats():OPS_ROUTES.includes(state.route)?captainWork.load(state.route):state.route===REQUESTS_ROUTE?requestsWork.load():state.route===INCENTIVES_ROUTE?incentivesWork.load():null;
  void loadPendingCaptainInvoices({force:true});void captainWork.loadSummary();if(state.route!==REQUESTS_ROUTE)void requestsWork.loadSummary();if(state.route==='home'){void peerWork.loadSummary();void loadTrends();}
  try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;state.attentionFailed=false;state.attention=await backend.attention().catch(e=>{state.attentionFailed=!/could not find|PGRST202|schema cache/i.test(e?.message||'');return null;});data.stockAttention=await backend.stockAttention().catch(()=>null);if(snapshot!==generation)return;if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();void checkProgramme();if(inventoryRoute())await loadInventory({overview:true});}
  catch(e){if(snapshot===generation)state.error=e.message||'تعذر الاتصال. حاول مجدداً.';}
@@ -327,7 +332,7 @@ function navigate(route,filters={},opts={}){if(!state.user)return;const prev=sta
   nav.commit(route,opts);void refreshScoped();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
   return;
  }
- if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!ROUTES.some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);}
+ if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!ROUTES.some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);}
 // Home charts: the server's daily counts, painted into their own slot so a late answer never redraws the page.
 let trendsRead=0;
 async function loadTrends(){
@@ -406,15 +411,33 @@ async function searchMembers(q,box){
 function paintOrders(){
  if(state.route!=='orders')return;
  const active=document.activeElement,key=active?.dataset?.orderFilter,start=key&&active.type!=='number'&&active.type!=='date'?active.selectionStart:null;
+ const spots=pagerSpots(),pressed=pagerFocus(active);
  render();
+ settlePagers(spots);
  if(key){const next=document.querySelector('[data-order-filter="'+key+'"]');next?.focus({preventScroll:true});if(start!=null)try{next.setSelectionRange(start,start);}catch{}}
+ else restorePagerFocus(pressed);
 }
-async function loadOrders(){
- const o=state.orders,read=++ordersRead,snapshot=generation;
- o.loading=true;o.error='';paintOrders();
- try{const result=await backend.orders(serverFilters(o.filters),o.offset,ORDER_PAGE);if(read===ordersRead&&snapshot===generation)o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};}
- catch(e){if(read===ordersRead&&snapshot===generation)o.error=e.message||'تعذر تحميل الطلبات. أعد المحاولة.';}
- finally{if(read===ordersRead&&snapshot===generation){o.loading=false;paintOrders();}}
+// One page of orders from the server (docs/console-pagination.ar.md). The rows on screen and the highlighted number
+// change together, only when the server answers; until then the table stays and the pressed number shows it is
+// loading. The newest request wins (ordersRead). A page past the end (the results shrank) lands on the last one; a
+// failed fetch keeps the rows on screen and offers a retry of the page that failed.
+async function loadOrders({paging=null}={}){
+ const o=state.orders,read=++ordersRead,snapshot=generation,current=()=>read===ordersRead&&snapshot===generation,size=o.pageSize||ORDER_PAGE;
+ o.loading=true;o.error='';o.paging=paging;o.pageError='';o.failed=null;paintOrders();
+ try{
+  let result=await backend.orders(serverFilters(o.filters),o.offset,size);
+  if(current()&&Array.isArray(result?.rows)&&!result.rows.length&&o.offset>0&&Number(result.total)>0){o.offset=lastOffset(result.total,size);result=await backend.orders(serverFilters(o.filters),o.offset,size);}
+  if(current()){o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};o.offset=Number(o.result.offset)||0;}
+ }catch(e){if(current()){const message=e.message||'تعذر تحميل الطلبات. أعد المحاولة.';if(o.result){o.pageError=message;o.failed=paging;o.offset=Number(o.result.offset)||0;}else o.error=message;}}
+ finally{if(current()){const moved=paging&&!o.failed;o.loading=false;o.paging=null;paintOrders();if(moved)revealPaged($('page')?.querySelector('.orders-panel .paged'));}}
+}
+// A pager press: «السابق»/«التالي» step from the page still loading when she presses again, so quick presses go on.
+function pageOrders(value){
+ const o=state.orders,res=o.result,size=o.pageSize||ORDER_PAGE;if(!res)return;
+ const from=o.loading&&o.paging?(o.paging-1)*size:Number(res.offset)||0;
+ const target=pageTarget(value,from,size,res.total);
+ if(target==null)return;
+ clearTimeout(ordersTimer);o.offset=target;void loadOrders({paging:target/size+1});
 }
 async function loadOrderLeaders(){
  if(state.orders.leaders)return;const snapshot=generation;
@@ -581,7 +604,7 @@ async function loadOffers(){
   if(read!==offersRead||snapshot!==generation)return;
   // The list arrives with a short movement the first time it is seen on its tab, never on later refreshes.
   if(!o.list&&state.catalogue.tab==='offers')o.enter=true;
-  o.list=sortOffers(list);o.error='';
+  o.list=sortOffers(list);o.provinces=list.provinces||o.provinces||[];o.error='';
  }catch(e){
   if(read!==offersRead||snapshot!==generation)return;
   o.error=e.message||'تعذّر تحميل العروض. أعد المحاولة.';
@@ -672,7 +695,7 @@ async function openOffer(id){
  const menu=document.activeElement?.closest?.('details.popover')?.querySelector('summary');
  closePopovers();
  editor=null;dirty=false;offerLast=null;
- openSheet(offerForm(offer,c.data,state.data,canEdit()),{record:{kind:'offer',id:id||'new'}});
+ openSheet(offerForm(offer,{...c.data,provinces:c.offers.provinces||[]},state.data,canEdit()),{record:{kind:'offer',id:id||'new'}});
  if(menu)returnFocus=menu;
  else if(!returnFocus?.closest?.('#page'))returnFocus=null;
  if(id&&!menu&&!returnKey)returnKey={action:'offer-open',value:id};
@@ -749,6 +772,27 @@ async function saveOffer(form){
  }
 }
 // Activate, pause, end, duplicate and delete, from a row's quick button or its menu.
+// Moves a 24-hour offer one place in its queue; the server dates the queue again and answers with the whole list.
+async function offerQueue(id,dir){
+ const o=state.catalogue.offers;if(busy||!canEdit()||!o.list)return;
+ const queue=offerQueueOf(o.list),at=queue.findIndex(x=>x.id===id),to=at+(dir==='up'?-1:1);
+ closePopovers();
+ if(at<0||to<0||to>=queue.length)return;
+ [queue[at],queue[to]]=[queue[to],queue[at]];
+ const snapshot=generation,title=queue[to].title;busy=true;
+ for(const row of document.querySelectorAll(`#page [data-offer-row="${CSS.escape(id)}"]`))row.setAttribute('aria-busy','true');
+ try{
+  const list=await backend.dailyQueue(queue.map(x=>x.id));
+  if(snapshot!==generation)return;
+  o.list=sortOffers(list);o.provinces=list.provinces||o.provinces;busy=false;paintCatalogue();
+  findByKey({action:'offer-open',value:id})?.focus({preventScroll:true});revealOffer(id);
+  const now=o.list.find(x=>x.id===id);
+  notify(`«${title}» صار ${to?`في المكان ${to+1}`:'الأول'} في طابور عرض اليوم${now?.status==='scheduled'?'؛ يبدأ في يومه الجديد تلقائياً':''}.`);
+ }catch(e){
+  if(snapshot!==generation)return;
+  busy=false;paintCatalogue();notify(e.message||'تعذّر ترتيب طابور عرض اليوم. حدّث القائمة وأعد المحاولة.');
+ }
+}
 async function offerAct(action,id){
  const o=state.catalogue.offers,offer=o.list?.find(x=>x.id===id);if(!offer||busy||!canEdit())return;
  const menu=document.querySelector(`#page details.popover[open][data-popover$="-${CSS.escape(id)}"] summary`);
@@ -1610,16 +1654,20 @@ const transferRoute=()=>state.route==='transfers'||(state.route==='stock'&&state
 const invoiceRoute=()=>state.route==='invoices'||(state.route==='stock'&&state.stock.tab==='invoices');
 const inWarehouse=id=>state.user&&state.route==='stock'&&state.stock.warehouse===id;
 
-function paintInventory() {
- const active=document.activeElement;
+function paintInventory({top:resetTop=false}={}) {
+ const active=document.activeElement,spots=pagerSpots(),pressed=pagerFocus(active);
  const attr=['data-stock-search','data-invoice-search','data-stock-field','data-invoice-field','data-transfer-field'].find(a=>active?.hasAttribute(a));
  const previous=attr&&active.getAttribute(attr);
  const from=active?.selectionStart,to=active?.selectionEnd;
  const position=$('page')?.querySelector('.stock-data');
  const top=position?.scrollTop, left=position?.scrollLeft;
  render();
+ settlePagers(spots);
  const table=$('page')?.querySelector('.stock-data');
- if(table&&top!=null){table.scrollTop=top;table.scrollLeft=left;}
+ // A new page starts at its first row; any other repaint keeps the table where she scrolled it.
+ if(table&&top!=null){table.scrollTop=resetTop?0:top;table.scrollLeft=left;}
+ if(resetTop)revealPaged($('page')?.querySelector('.paged'));
+ restorePagerFocus(pressed);
  if(attr){
   const next=[...document.querySelectorAll('['+attr+']')].find(el=>el.getAttribute(attr)===previous);
   next?.focus({preventScroll:true});
@@ -1627,7 +1675,9 @@ function paintInventory() {
  }
 }
 
-async function loadInventory({overview=false,quiet=false}={}) {
+// paging: the page number a pager press asked for. The table on screen stays (dimmed) until that page arrives; a failed
+// page keeps it and offers a retry of that page (pageError, failed), as the orders do.
+async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  if(!state.user||!inventoryRoute())return;
  const revision=++stockRevision,session=generation,route=state.route;
  const stock=state.stock,inv=state.invoices,transfers=state.transfers;
@@ -1635,8 +1685,9 @@ async function loadInventory({overview=false,quiet=false}={}) {
  const target=transferList?transfers:invoices?inv:stock;
  const warehouse=route==='stock'?stock.warehouse:target.warehouse;
  const current=()=>revision===stockRevision&&session===generation&&state.route===route;
+ const shown=()=>transferList?transfers.page:invoices?inv.page:stock.tab==='movements'?stock.movements:stock.page;
  target.loading=true;
- if(!quiet){target.error='';paintInventory();}
+ if(!quiet){target.error='';target.paging=paging;target.pageError='';target.failed=null;paintInventory();}
  try{
   if(route==='stock'&&(overview||!stock.warehouses)){
    const list=await backend.rpc('admin_inventory_warehouses');
@@ -1660,21 +1711,41 @@ async function loadInventory({overview=false,quiet=false}={}) {
     if(current())stock.page=page;
    }
   }
-  if(current())target.error='';
- }catch(e){if(current())target.error=e.message||'تعذر تحميل البيانات.';}
- finally{if(current()){target.loading=false;paintInventory();}}
+  if(current()){target.error='';target.pageError='';target.failed=null;}
+ }catch(e){
+  if(current()){
+   const message=e.message||'تعذر تحميل البيانات.',page=shown();
+   if(page){target.pageError=message;target.failed=paging;}else target.error=message;
+  }
+ }
+ finally{if(current()){const moved=paging&&!target.failed;target.loading=false;target.paging=null;paintInventory({top:!!moved});}}
 }
 
+// One page, stamped with the offset the server answered for (the pager reads it). A page past the end (the results
+// shrank) lands on the last page that has rows.
 async function inventoryPage(rpc,params,model,offsetKey,current) {
+ const size=params.p_limit||STOCK_PAGE_SIZE;
  const page=await backend.rpc(rpc,params);
  if(!Array.isArray(page?.rows))throw Error('تعذر قراءة الصفحة من الخادم.');
  if(current()&&!page.rows.length&&params.p_offset&&page.total>0){
-  const offset=Math.floor((page.total-1)/STOCK_PAGE_SIZE)*STOCK_PAGE_SIZE;
+  const offset=lastOffset(page.total,size);
   model[offsetKey]=offset;
-  return backend.rpc(rpc,{...params,p_offset:offset});
+  const last=await backend.rpc(rpc,{...params,p_offset:offset});
+  if(!Array.isArray(last?.rows))throw Error('تعذر قراءة الصفحة من الخادم.');
+  return {...last,offset};
  }
  if(current()&&page.total===0)model[offsetKey]=0;
- return page;
+ return {...page,offset:page.total===0?0:params.p_offset||0};
+}
+// A pager press on an inventory table: the offset it asks for (from the page still loading when she presses again), or
+// null when it would leave the results.
+function pageMove(value,model,key,shown,size){
+ if(!shown)return null;
+ const from=model.loading&&model.paging?(model.paging-1)*size:(shown.offset??model[key]);
+ const target=pageTarget(value,from,size,shown.total);
+ if(target==null)return null;
+ model[key]=target;
+ return target/size+1;
 }
 
 async function exportInventoryRows(stock) {
@@ -1704,6 +1775,7 @@ async function showProductMovements(id,offset=0) {
  try{
   const page=await backend.rpc('admin_inventory_movements',{p_warehouse:stock.warehouse,p_product:id,p_offset:offset});
   if(modal!==modalGeneration||!sheet.open)return;
+  productMovements.total=page?.total;
   sheet.innerHTML=sheetHead('حركات '+product.name)+`<div class="sheet-body">${movementTable(page,offset,'inventory-product-page')}</div>`;
   sheet.querySelector('button')?.focus({preventScroll:true});
  }catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تعذّر تحميل الحركات')+`<p class="padded" role="alert">${E(e.message)}</p>`;}
@@ -1956,25 +2028,26 @@ async function showStockTransfer(id) {
 async function inventoryClick(action,value) {
  const stock=state.stock,inv=state.invoices,transfers=state.transfers;
  const delta=value==='next'?STOCK_PAGE_SIZE:-STOCK_PAGE_SIZE;
+ let paging=null;
  switch(action){
   case 'inventory-warehouse': selectInventoryWarehouse(value);return;
   case 'inventory-tab':
    if(!['inventory','movements','invoices','transfers'].includes(value))return;
    stock.tab=value;stock.error='';inv.page=null;inv.offset=0;transfers.page=null;transfers.offset=0;
    break;
-  case 'inventory-page': stock.offset=Math.max(0,stock.offset+delta);stock.page=null;break;
-  case 'inventory-move-page': stock.movementOffset=Math.max(0,stock.movementOffset+delta);stock.movements=null;break;
-  case 'transfer-page': transfers.offset=Math.max(0,transfers.offset+delta);transfers.page=null;break;
+  case 'inventory-page': if(!(paging=pageMove(value,stock,'offset',stock.page,stock.pageSize||STOCK_PAGE_SIZE)))return;break;
+  case 'inventory-move-page': if(!(paging=pageMove(value,stock,'movementOffset',stock.movements,STOCK_PAGE_SIZE)))return;break;
+  case 'transfer-page': if(!(paging=pageMove(value,transfers,'offset',transfers.page,STOCK_PAGE_SIZE)))return;break;
   case 'transfer-new': if(!busy&&!state.error){editor=null;dirty=false;transferModal(null,value);}return;
   case 'transfer-view': if(!busy)return showStockTransfer(value);return;
   case 'transfer-low': if(!busy&&!state.error)return lowStockTransfer(value);return;
   case 'transfer-retry': return loadInventory({overview:true});
-  case 'invoice-page': inv.offset=Math.max(0,inv.offset+delta);inv.page=null;break;
+  case 'invoice-page': if(!(paging=pageMove(value,inv,'offset',inv.page,STOCK_PAGE_SIZE)))return;break;
   case 'inventory-product': return showProductMovements(value);
   case 'inventory-pack': return openPack(value);
   case 'inventory-pack-step': return packStep(value);
   case 'inventory-product-page':
-   if(productMovements)return showProductMovements(productMovements.id,Math.max(0,productMovements.offset+delta));
+   if(productMovements){const target=pageTarget(value,productMovements.offset,STOCK_PAGE_SIZE,productMovements.total??Infinity);if(target!=null)return showProductMovements(productMovements.id,target);}
    return;
   case 'invoice-view': if(!busy)return showStockInvoice(value);return;
   case 'invoice-review-page':
@@ -1986,16 +2059,22 @@ async function inventoryClick(action,value) {
   case 'inventory-retry': return loadInventory({overview:true});
   default: return;
  }
- await loadInventory();
+ await loadInventory({paging});
 }
 
+// The page size of a paged table: back to the first page with the new size.
+document.addEventListener('change',e=>{
+ const choice=e.target.closest?.('[data-page-size]'),n=Number(choice?.value);
+ if(!choice||!PAGE_SIZES.includes(n))return;
+ if(choice.dataset.pageSize==='orders-page'){state.orders.pageSize=n;rememberOrderPageSize(n);state.orders.offset=0;void loadOrders();}
+ else if(choice.dataset.pageSize==='inventory-page'){state.stock.pageSize=n;state.stock.offset=0;void loadInventory();}
+});
 document.addEventListener('change',e=>{
  const input=e.target,key=input.dataset.stockField||input.dataset.invoiceField||input.dataset.transferField;
  if(!key||!inventoryRoute())return;
  const model=input.hasAttribute('data-transfer-field')?state.transfers:input.hasAttribute('data-invoice-field')?state.invoices:state.stock;
  model[key]=input.value;
  model.offset=0;
- model.page=null;
  void loadInventory();
 });
 document.addEventListener('input',e=>{
@@ -2004,7 +2083,6 @@ document.addEventListener('input',e=>{
  const model=input.hasAttribute('data-invoice-search')?state.invoices:state.stock;
  model.search=input.value;
  model.offset=0;
- model.page=null;
  stockRevision++;
  clearTimeout(stockTimer);
  const session=generation,route=state.route;
@@ -2098,6 +2176,7 @@ document.addEventListener('click',async e=>{
  if(a==='cat-family'){const c=state.catalogue;c.folded=c.folded.includes(v)?c.folded.filter(x=>x!==v):[...c.folded,v];paintCatalogue();return;}
  if(a.startsWith('ops-'))return captainWork.click(a,v);
  if(a.startsWith('creq-'))return requestsWork.click(a,v);
+ if(a.startsWith('inc-'))return incentivesWork.click(a,v,b);
  if(a.startsWith('peer-'))return peerWork.click(a,v);
  if(a.startsWith('ship-'))return shippingWork.click(a,v);
  if(a.startsWith('inv-'))return investWork.click(a,v,b);
@@ -2195,6 +2274,12 @@ document.addEventListener('click',async e=>{
   const [buy,get]=v.split(':');form.elements.buy_qty.value=buy;form.elements.get_qty.value=get;
   form.elements.get_qty.dispatchEvent(new Event('input',{bubbles:true}));return;
  }
+ if(a==='offer-mb-quick'){
+  const form=b.closest('#offer-form');if(!form||!canEdit())return;
+  const [buy,get]=v.split(':');form.elements.mb_buy.value=buy;form.elements.mb_get.value=get;form.elements.mb_value.value='50';
+  form.elements.mb_value.dispatchEvent(new Event('input',{bubbles:true}));return;
+ }
+ if(a==='offer-queue'){const [id,dir]=v.split(':');await offerQueue(id,dir);return;}
  if(a==='offer-pick-remove'){
   const form=b.closest('#offer-form'),box=form?.querySelector(`[name=product_ids][value="${CSS.escape(v)}"]`);if(!box||!canEdit())return;
   const chip=b.closest('.offer-chip'),next=chip?.nextElementSibling||chip?.previousElementSibling,nextId=next?.dataset.chip;
@@ -2230,7 +2315,7 @@ document.addEventListener('click',async e=>{
  if(a==='order-view'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v);if(view){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters(view[2]);}}
  if(a==='order-filter-clear'){const blank=blankOrderFilters();setOrderFilters(v==='date'?{date:'',from:'',to:''}:{[v]:blank[v]});}
  if(a==='order-filters-reset'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters({});}
- if(a==='orders-page'){state.orders.offset=Math.max(0,state.orders.offset+(v==='next'?ORDER_PAGE:-ORDER_PAGE));await loadOrders();}
+ if(a==='orders-page')pageOrders(v);
  if(a==='orders-reload')await loadOrders();
  if(a==='orders-export'){closePopovers();await exportOrders();}
  if(a==='orders-import'){closePopovers();openImport();}
@@ -2241,9 +2326,12 @@ document.addEventListener('click',async e=>{
  // «إزالة الهدية» marks the free piece to leave, as in the captain app; the same button brings it back before saving.
  if(a==='oe-free-toggle'){dirty=true;const row=b.closest('.oe-free'),off=row.dataset.removed!=='1',note=row.querySelector('[data-free-note]');
   if(off)row.dataset.removed='1';else delete row.dataset.removed;
-  row.querySelector('[data-free-tag]').textContent=off?'تُزال':'هدية';
-  note.textContent=off?'تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.':note.dataset.keep;
-  b.innerHTML=icon(off?'gift':'x')+`<span>${off?'إعادة الهدية':'إزالة الهدية'}</span>`;}
+  // The half-price pieces and a bundle's lines (20261208120000) ride the same row with their own words.
+  const tag=row.querySelector('[data-free-tag]'),kind=row.dataset.role||'free';tag.dataset.label??=tag.textContent;
+  tag.textContent=off?'تُزال':tag.dataset.label;
+  note.textContent=off?(kind==='half'?'تُزال القطع المخفضة عند حفظ التعديل، وتبقى القطع بالسعر الكامل.':kind==='combo'?'يُزال هذا المنتج من الباقة عند الحفظ: أزل منتجات الباقة كلها معاً، فالباقة تبقى كاملة أو تُزال كلها.':'تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.'):note.dataset.keep;
+  const words=kind==='half'?['إعادة القطع المخفضة','إزالة القطع المخفضة']:kind==='combo'?['إعادته إلى الباقة','إزالته من الباقة']:['إعادة الهدية','إزالة الهدية'];
+  b.innerHTML=icon(off?(kind==='combo'?'package':kind==='half'?'tag':'gift'):'x')+`<span>${off?words[0]:words[1]}</span>`;}
  if(a==='team-details')await showTeam(v);if(a==='team-invite')inviteToTeam(v);if(a==='mk-copy'||a==='mk-share')await inviteAction(a,e.target.closest('[data-action]'));if(a==='mk-invite-password'&&recovered?.id===v)showInvite({kind:'password',...recovered},{deeper:true});if(a==='mk-invite-user')inviteUser(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details')await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.route==='pickups'?{status:'pending'}:x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
@@ -2296,11 +2384,11 @@ document.addEventListener('input',e=>{
  const offer=e.target.closest('#offer-form');
  if(offer){
   // Searching the picker changes nothing in the offer.
-  if(e.target.matches('[data-offer-pick-search],[data-offer-gift-search]')){filterOfferPicker(offer,e.target.value,e.target.getAttribute('aria-controls'));return;}
+  if(e.target.matches('[data-offer-pick-search],[data-offer-gift-search],[data-offer-combo-search]')){filterOfferPicker(offer,e.target.value,e.target.getAttribute('aria-controls'));return;}
   if(!canEdit())return;
   dirty=true;
   // Latin digits whatever the keyboard typed, keeping the caret where it was.
-  if(e.target.matches('[name=discount_value],[name=max_per_order],[name=total_limit],[name=buy_qty],[name=get_qty],[name=min_total],[name=bk_value],[name=min_qty]')){const fixed=latinDigits(e.target.value);if(fixed!==e.target.value){const at=e.target.selectionStart;e.target.value=fixed;try{e.target.setSelectionRange(at,at);}catch{}}}
+  if(e.target.matches('[name=discount_value],[name=max_per_order],[name=total_limit],[name=buy_qty],[name=get_qty],[name=min_total],[name=bk_value],[name=min_qty],[name=mb_buy],[name=mb_get],[name=mb_value],[name=clearance_qty],[name=bundle_price],[name^=part_qty_]')){const fixed=latinDigits(e.target.value);if(fixed!==e.target.value){const at=e.target.selectionStart;e.target.value=fixed;try{e.target.setSelectionRange(at,at);}catch{}}}
   showOfferProblem(offer,'','');offerSync(offer,e.target);offerPreview(offer);return;
  }
  if(e.target.matches('[data-audit-filter]')&&e.target.type==='search'){state.audit.filters.search=e.target.value;state.audit.offset=0;clearTimeout(auditTimer);auditTimer=setTimeout(()=>void loadAudit(),300);return;}
@@ -2385,6 +2473,7 @@ document.addEventListener('submit',async e=>{
  if(e.target.id==='pack-form'){e.preventDefault();await savePack(e.target);return;}
  if(e.target.id==='ops-decision-form'||e.target.id==='ops-round-form'){e.preventDefault();await captainWork.submit(e.target,e.submitter);return;}
  if(e.target.id==='creq-reject-form'){e.preventDefault();await requestsWork.submit(e.target);return;}
+ if(['inc-settings-form','inc-pay-form','inc-review-form'].includes(e.target.id)){e.preventDefault();await incentivesWork.submit(e.target);return;}
  if(e.target.id==='order-create'){e.preventDefault();await submitOrder();return;}
  if(e.target.id==='appearance-form'){e.preventDefault();const p=Object.fromEntries(new FormData(e.target));try{localStorage.setItem(preferenceKey,JSON.stringify(p));applyPreferences(p);sheet.close();notify('حُفظ مظهر مساحة العمل.');}catch{notify('تعذر حفظ التفضيل في هذا المتصفح.');}}
  if(e.target.id==='practice-account'){e.preventDefault();await changePractice({action:'create',...Object.fromEntries(new FormData(e.target))});return;}

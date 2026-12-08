@@ -125,17 +125,3 @@ export function discountLines<T extends { product_id?: string; offer?: unknown }
   const removed = new Set(cart.filter((item) => item.offer === false).map((item) => item.product_id));
   return before.filter((line) => !readFreeLineOffer(line.offer) && !(line.product_id && removed.has(line.product_id)));
 }
-
-/** The cart's estimate of what the customer saves on discounts: a line on a bundle or sold without the offer takes no
- *  discount (the server's rule), so it saves nothing here. */
-export function cartSavings(items: readonly Pick<Item, "product_id" | "qty" | "offer">[], catalog: Catalog, now = Date.now()) {
-  const byId = productIndex(catalog);
-  let total = 0;
-  for (const item of items) {
-    const product = byId.get(item.product_id);
-    const live = product && liveOffer(product, now);
-    if (!product || live?.regular == null || item.offer === false || cartFree(product, item, now)?.bundle) continue;
-    total += (live.regular - product.price) * item.qty;
-  }
-  return cents(total);
-}

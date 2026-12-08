@@ -4,6 +4,7 @@
 import type { Customer, Order } from "../model";
 import type { Change } from "./changes";
 import { freeEditMin, freeLinesOf, soldLines } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
+import { dealLineTag, editableLines, followingLines } from "../../../../../packages/naturecare-ui/src/deals.ts";
 
 /** Statuses in which she may still change the order: waiting for a captain, or assigned but not out for delivery. */
 export const editableStatuses = ["new", "assigned"] as const;
@@ -15,8 +16,17 @@ export const canChangeOrder = (o: Pick<Order, "status">) => (editableStatuses as
 export type EditLine = { product_id: string; name: string; qty: number; unit_price: number; profit: number; min: number; max: number; removed: boolean };
 export type EditDraft = { lines: EditLine[]; customer: Customer };
 
-/** The order's lines an edit names: every line but the free pieces. */
-const sold = (o: Pick<Order, "items">) => soldLines(o.items);
+/** The order's lines an edit names: every line but the free pieces, the reduced pieces of a half-price offer and a
+ *  bundle's line beside its product sold apart (8 December 2026: the server keeps those with their product). */
+const sold = (o: Pick<Order, "items">) => editableLines(soldLines(o.items));
+/** The lines that follow their product in an edit (shown read-only): the reduced pieces and a bundle's lines. */
+const following = (o: Pick<Order, "items">) => followingLines(soldLines(o.items));
+
+/** The reduced pieces and a bundle's lines, read-only in the edit: name, quantity and their tag. */
+export function followEditLines(o: Pick<Order, "items">) {
+  return following(o).map((line, n) => ({ key: `${line.product_id ?? line.name}:${n}`, product_id: line.product_id, name: line.name, qty: line.qty,
+    tag: dealLineTag(line.offer)?.label ?? "", offer: line.offer }));
+}
 
 export function editDraft(o: Order, maxOf: (productId: string) => number | null | undefined = () => null): EditDraft {
   return {
@@ -42,11 +52,15 @@ const cents = (n: number) => Math.round(n * 100) / 100;
  *  basket reaches its threshold, lapses below it, and an edit never adds one), so the total is null: «يحسبه النظام». */
 export function editTotals(o: Pick<Order, "delivery_fee"> & Partial<Pick<Order, "items" | "discount" | "delivery_discount" | "offer">>, d: EditDraft) {
   const kept = d.lines.filter((l) => !l.removed);
-  const items = cents(kept.reduce((a, l) => a + l.unit_price * l.qty, 0));
   const off = o.offer && typeof o.offer === "object" ? Number(o.discount ?? 0) + Number(o.delivery_discount ?? 0) : 0;
   const same = d.lines.every((l) => !l.removed && l.qty === sold({ items: o.items ?? [] }).find((i) => i.product_id === l.product_id)?.qty);
-  return { items_total: items, total: off > 0 && !same ? null : cents(items + Number(o.delivery_fee) - off), profit: cents(kept.reduce((a, l) => a + l.profit * l.qty, 0)),
-    pieces: kept.reduce((a, l) => a + l.qty, 0) };
+  // The reduced pieces and the bundles count at their price while nothing changes; once a quantity changes the server
+  // prices them again, so the total is «يحسبه النظام».
+  const follow = following({ items: o.items ?? [] }).map((l) => ({ unit_price: Number(l.unit_price), profit: Number(l.profit), qty: l.qty }));
+  const counted = [...kept, ...(same ? follow : [])];
+  const items = cents(counted.reduce((a, l) => a + l.unit_price * l.qty, 0));
+  return { items_total: items, total: (off > 0 || follow.length > 0) && !same ? null : cents(items + Number(o.delivery_fee) - off),
+    profit: cents(counted.reduce((a, l) => a + l.profit * l.qty, 0)), pieces: counted.reduce((a, l) => a + l.qty, 0) };
 }
 
 const clean = (s: string) => s.trim().replace(/\s+/g, " ");

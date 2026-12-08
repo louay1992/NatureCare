@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Platform, StyleSheet, View, type TextInput } from "react-native";
+import { AccessibilityInfo, Platform, StyleSheet, View, type TextInput } from "react-native";
 import Animated, { FadeIn, ReduceMotion, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
-import { CheckCircle2, CloudOff, Hourglass, LockKeyhole, PauseCircle, Smartphone, UsersRound, XCircle, type LucideIcon } from "lucide-react-native";
+import { CheckCircle2, CloudOff, Hourglass, LockKeyhole, PauseCircle, Smartphone, UserPlus, UsersRound, XCircle, type LucideIcon } from "lucide-react-native";
 import { WebForm, WebFormSubmit } from "@naturecare/ui";
-import { Banner, Button, Field, Txt } from "../design/kit";
-import { space } from "../design/tokens";
-import { usePalette } from "../design/Theme";
 import { useNotify } from "../design/Feedback";
+import { shakesFields } from "./authErrors";
+import { Banner, Button, Field, Txt } from "../design/kit";
+import { font, space } from "../design/tokens";
+import { usePalette } from "../design/Theme";
 import { localPhone, phoneProblem } from "./model";
 import { service } from "./api";
 import { timing, useReducedMotionSetting } from "../design/motion";
@@ -63,18 +64,26 @@ export function AuthScreen({
   const [phoneLeft, setPhoneLeft] = useState(false);
   const [help, setHelp] = useState(false);
   const passwordInput = useRef<React.ComponentRef<typeof TextInput>>(null);
-  // A refused sign-in is felt as well as seen (SA-15): an error haptic on the phone with the shake (the browser plays no
-  // haptics), once per refusal. Reduced motion keeps the message and the haptic, without the movement.
   const notify = useNotify();
+  // Wrong details (owner, 7 December 2026): both fields shake together, once per refused attempt, with an error haptic
+  // and the error border on both until she changes either. A connection problem or the attempt limit does not shake:
+  // it is not what she typed. Reduced motion keeps the border, the message and the haptic, without the movement.
   const offset = useSharedValue(0);
   const shake = useAnimatedStyle(() => ({ transform: [{ translateX: offset.get() }] }));
   useEffect(() => {
-    if (error !== "رقم الموبايل أو كلمة المرور غير صحيحة.") return;
+    if (!shakesFields(error)) return;
     notify(false);
-    offset.set(withSequence(ReduceMotion.System, timing(5, 65), timing(-4, 85), timing(0, 120)));
+    offset.set(withSequence(ReduceMotion.System, timing(10, 55), timing(-9, 70), timing(7, 70), timing(-5, 70), timing(2, 60), timing(0, 80)));
   }, [error, offset, notify]);
+  // The refusal is read out on iOS too: VoiceOver ignores the banner's live region (Android-only), so the words
+  // themselves are announced once per refused attempt.
+  useEffect(() => {
+    if (error && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(error);
+  }, [error]);
   const phoneError = visibleProblems({ phone: phoneProblem(phone) }, { phone }, phoneLeft ? ["phone"] : [], touched).phone ?? "";
   const passwordError = touched && !password ? "أدخلي كلمة المرور." : "";
+  const current = !!error && attempt?.phone === phone && attempt?.password === password;
+  const refused = current && shakesFields(error);
   const submit = () => {
     setTouched(true);
     if (busy || phoneProblem(phone) || !password) return;
@@ -82,16 +91,18 @@ export function AuthScreen({
     onLogin(localPhone(phone), password);
   };
   return (
-    <AuthFrame publicAuth title="تسجيل الدخول" subtitle="تطبيق المسوّقات">
+    <AuthFrame publicAuth title="تسجيل الدخول" lead="أهلًا بعودتكِ" subtitle="تطبيق المسوّقات">
       {!!environment && <Banner tone="warning" message={environment} />}
       {!!notice && <View testID="auth-notice"><Banner tone={notice.tone} message={notice.message} /></View>}
-      <Txt kind="small" tone="soft">أهلاً بعودتك. تابعي طلباتك وأرباحك من مكان واحد.</Txt>
       <WebForm onSubmit={submit}>
         <WebFormSubmit fallback={submit}>{(send) => <>
-          <View style={{ gap: space.lg }}>
+          {/* The gap leaves room for the focus glow around each box and keeps the next label clear of it. */}
+          <Animated.View style={[{ gap: space.lg + space.xs }, shake]} testID="sign-in-fields">
             <Field
               label="رقم الموبايل"
               icon={Smartphone}
+              glow
+              invalid={refused}
               ltr
               value={phone}
               onChangeText={setPhone}
@@ -106,32 +117,32 @@ export function AuthScreen({
               onSubmitEditing={() => passwordInput.current?.focus()}
               onBlur={() => setPhoneLeft(true)}
             />
-            <Animated.View style={shake}>
-              <Field
-                label="كلمة المرور"
-                icon={LockKeyhole}
-                inputRef={passwordInput}
-                password
-                value={password}
-                onChangeText={setPassword}
-                error={passwordError}
-                autoComplete="current-password"
-                textContentType="password"
-                importantForAutofill="yes"
-                returnKeyType="go"
-                onSubmitEditing={send}
-              />
-            </Animated.View>
-          </View>
-          {!!error && attempt?.phone === phone && attempt?.password === password && <Banner tone="danger" message={error} />}
-          <View style={{ gap: space.xs, marginTop: space.lg }}>
+            <Field
+              label="كلمة المرور"
+              icon={LockKeyhole}
+              glow
+              invalid={refused}
+              inputRef={passwordInput}
+              password
+              value={password}
+              onChangeText={setPassword}
+              error={passwordError}
+              autoComplete="current-password"
+              textContentType="password"
+              importantForAutofill="yes"
+              returnKeyType="go"
+              onSubmitEditing={send}
+            />
+          </Animated.View>
+          {current && <Banner tone="danger" message={error} />}
+          <View style={{ gap: space.sm, marginTop: space.sm }}>
             <AuthAction loading={busy && !googleOpening} onPress={send} />
             {onGoogle && <GoogleAuthButton title="الدخول بحساب Google المربوط" disabled={busy} loading={googleOpening} onPress={onGoogle}
               loadingLabel={googleLeavesPage ? "جارٍ فتح صفحة Google…" : "جارٍ الدخول بحساب Google…"} />}
             {onGoogle && googleLeavesPage && <Txt kind="caption" tone="soft" style={styles.center}>{GOOGLE_ROUND_TRIP}</Txt>}
             <AuthLink publicAuth title="نسيتِ كلمة المرور؟" expanded={help} onPress={() => setHelp((v) => !v)} />
-            {help && <Banner tone="info" message="لاستعادة الدخول، اطلبي من مشرفة فريقك أو الإدارة إعادة تعيين كلمة المرور." />}
-            {onRegister && <AuthLink publicAuth title="مسوّقة جديدة؟ أنشئي حساباً" disabled={busy} onPress={onRegister} />}
+            {help && <Banner tone="info" message="لاستعادة الدخول، اطلبي من مشرفة فريقكِ أو الإدارة إعادة تعيين كلمة المرور. بعدها تدخلين بكلمة مؤقتة وتختارين كلمة جديدة." />}
+            {onRegister && <AuthLink publicAuth wide icon={UserPlus} title="مسوّقة جديدة؟ أنشئي حسابًا" disabled={busy} onPress={onRegister} />}
             {/* The marketer web only, while it is not installed: under the links, so «تسجيل الدخول» stays in the first view. */}
             <InstallEntry auth />
           </View>
@@ -212,6 +223,12 @@ export function WaitingScreen({
     <AuthFrame publicAuth title={w.title} subtitle={name || "حساب المبيعات"} alternate>
       <View style={styles.status}>
         <WaitingMark icon={w.icon} busy={busy} tone={w.tone} />
+        {membership === "pending" && (
+          <View style={styles.team} accessible accessibilityRole="text">
+            <CheckCircle2 size={20} color={color.success} aria-hidden />
+            <Txt kind="body" style={{ color: color.success, fontFamily: font.bold, flexShrink: 1 }}>تم إرسال طلب الانضمام</Txt>
+          </View>
+        )}
         {!!team && (
           <View style={styles.team}>
             {(membership === "pending" || membership === "approved") && <CheckCircle2 size={18} color={color.brand} aria-hidden />}

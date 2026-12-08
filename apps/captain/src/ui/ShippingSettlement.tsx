@@ -15,7 +15,7 @@
 //
 // The sheets sit inside the screen: the phone's Back closes the open one, and while a payment or a void is on its way
 // nothing leaves (the sheet, Back and the bottom bar all wait, as in «إيداعات المحفظة»). Every amount follows the
-// hidden balance. The way back leads to where the screen was opened from («حسابي» or «متجرك»).
+// hidden balance. The way back leads to where the screen was opened from («حسابي» or «الإعدادات»).
 //
 // A parcel lost or disputed with its company (20261205210000_carrier_order_flags) is marked from its sheet with what
 // happened: it then shows under its own badge and in «معلّمة», apart from the ordinary unpaid parcels and those on

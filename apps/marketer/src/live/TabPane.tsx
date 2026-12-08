@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useRef, type ReactNode } from "react";
 import { Animated, Platform, View } from "react-native";
 import { ScreenTransition, type TransitionKind } from "@naturecare/ui";
+import { SkeletonActive } from "@naturecare/ui/src/Skeleton";
 
 const native = Platform.OS !== "web";
 
@@ -26,8 +27,9 @@ export const TabPane = memo(function TabPane({ shown, enter, delay = 0, children
   useEffect(() => { if (native) veil.setValue(shown ? 1 : 0); }, [shown, veil]);
   const pane = <ScreenTransition kind={kind ?? "fade"} transitionKey={count} initial={false} delay={wait}
     duration={!kind ? 0 : kind === "fade" || kind === "reveal" ? 180 : 240}>{children}</ScreenTransition>;
-  return <View style={{ flex: 1, display: shown ? "flex" : "none" }}>
+  // A hidden tab's loading templates stop their shimmer (SkeletonActive) so nothing animates off screen.
+  return <SkeletonActive.Provider value={shown}><View style={{ flex: 1, display: shown ? "flex" : "none" }}>
     {/* No entrance (the browser already animated a swipe back): a zero-length one, so the view is never remounted. */}
     {native ? <Animated.View style={{ flex: 1, opacity: veil }}>{pane}</Animated.View> : pane}
-  </View>;
+  </View></SkeletonActive.Provider>;
 }, (previous, next) => !previous.shown && !next.shown);

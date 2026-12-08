@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Ban, Gift, PencilLine, RotateCcw, Trash2 } from "lucide-react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { randomUUID } from "expo-crypto";
-import { ChangesBar, FreeLine, StateGlyph, basketEditNote, basketGiftImage, readBasketTiers, readOrderOffer, useToast } from "@naturecare/ui";
+import { ChangesBar, DealLineTag, FreeLine, StateGlyph, basketEditNote, basketGiftImage, readBasketTiers, readOrderOffer, useToast } from "@naturecare/ui";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { continuous, font, space, touch } from "../../design/tokens";
@@ -12,7 +12,7 @@ import { isMovedOn, service, ServerError } from "../api";
 import { checkoutCustomer, orderStatusLabel, type Catalog, type Order } from "../model";
 import { Stepper } from "../parts";
 import { rtlRow, Sheet } from "../storefront/controls";
-import { cancelReasons, canChangeOrder, editChanges, editDraft, editPayload, editTotals, freeEditLines, otherReason, undoEdit, type EditDraft } from "../storefront/orderEdit";
+import { cancelReasons, canChangeOrder, editChanges, editDraft, editPayload, editTotals, followEditLines, freeEditLines, otherReason, undoEdit, type EditDraft } from "../storefront/orderEdit";
 import { OrderOfferRows } from "../storefront/OrderOfferParts";
 import { ChangeList, LeavePrompt } from "../storefront/DraftSheet";
 import { EASE_IN_OUT } from "../../design/motion";
@@ -76,7 +76,10 @@ function MovedOn({ message, refresh }: { message: string; refresh: () => void })
 
 /** Why the edited total waits for the server: the tier stays while the basket reaches it, lapses below, and is never added. */
 function editOfferNote(order: Order) {
-  const title = readOrderOffer(order).offer?.title ?? "عرض السلة";
+  const offer = readOrderOffer(order).offer;
+  // No order offer: the total waits for the reduced pieces and the bundles (8 December 2026).
+  if (!offer) return "على الطلب قطع بنصف السعر أو باقة، يعيد النظام حسابها مع الكميات الجديدة؛ لذلك يحسب الإجمالي عند الحفظ.";
+  const title = offer.title ?? "عرض السلة";
   return `على الطلب عرض «${title}». يبقى ما دامت المنتجات تبلغ حدّه بأسعار اللوحة، ويسقط تحته، ولا يُضاف عرض بالتعديل؛ لذلك يحسب النظام الإجمالي عند الحفظ.`;
 }
 
@@ -121,6 +124,8 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
   const kept = draft.lines.filter((l) => !l.removed).length;
   // Free pieces (phase 5): read-only; the server makes them follow the paid quantity, and only sold lines are sent.
   const freeLines = useMemo(() => freeEditLines(order), [order]);
+  // The reduced pieces of a half-price offer and a bundle's lines (8 December 2026): read-only, they follow their product.
+  const followLines = useMemo(() => followEditLines(order), [order]);
   // A basket gift's picture, from the catalogue's tiers (the order's lines carry none).
   const tiers = useMemo(() => readBasketTiers(catalog.basket_offers), [catalog.basket_offers]);
   const money = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
@@ -217,6 +222,15 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
           {freeLines.filter((free) => free.offer.kind === "basket").slice(0, 1).map((free) =>
             <Txt key="basket" kind="caption" tone="soft" testID="edit-basket-note">{basketEditNote(free.offer.min_total, money)}</Txt>)}
         </View>}
+        {followLines.length > 0 && <View style={styles.freeLines} testID="edit-deal-lines">
+          {followLines.map((line) => (
+            <View key={line.key} style={styles.dealLine} testID={`edit-deal-${line.key}`}>
+              <DealLineTag offer={line.offer} />
+              <Txt kind="small" style={styles.dealName} numberOfLines={2}>{`${line.name} × ${line.qty}`}</Txt>
+            </View>
+          ))}
+          <Txt kind="caption" tone="soft">القطع بنصف السعر وقطع الباقات يعيد النظام حسابها مع كمية المنتج عند الحفظ، ولا تُعدَّل وحدها.</Txt>
+        </View>}
         {kept <= 1 && <Txt kind="caption" tone="soft">يبقى منتج واحد على الأقل. لإزالة كل المنتجات ألغي الطلب.</Txt>}
         <Txt kind="heading" accessibilityRole="header">بيانات الزبون</Txt>
         <Field label="اسم الزبون" value={draft.customer.name} maxLength={120} onChangeText={(v) => setCustomer("name", v)} />
@@ -303,6 +317,8 @@ function CancelOrderSheet({ order, close, onChanged }: { order: Order; close: ()
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
   actions: { ...rtlRow, gap: space.sm },
   freeLines: { gap: space.sm },
+  dealLine: { ...rtlRow, alignItems: "center", gap: space.sm },
+  dealName: { flex: 1 },
   flex: { flex: 1, minWidth: 0 },
   flexShrink: { flexShrink: 1 },
   bold: { fontFamily: font.bold },

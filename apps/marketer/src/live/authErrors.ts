@@ -6,6 +6,8 @@
 export const CONNECTION_MESSAGE = "تعذر الاتصال بالنظام. تحققي من الإنترنت.";
 export const CREDENTIALS_MESSAGE = "رقم الموبايل أو كلمة المرور غير صحيحة.";
 export const GENERAL_MESSAGE = "تعذّر تسجيل الدخول. أعيدي المحاولة.";
+/** The server's limit on sign-in attempts (HTTP 429), not what she typed (owner's auth brief, 7 December 2026). */
+export const TOO_MANY_ATTEMPTS = "محاولات كثيرة متتالية. انتظري دقيقة ثم أعيدي المحاولة.";
 
 type Problem = { message?: unknown; name?: unknown; status?: unknown } | null | undefined;
 
@@ -23,12 +25,17 @@ export function isConnectionProblem(problem: Problem) {
 export function loginError(problem: string | Problem): string {
   const error = typeof problem === "string" ? { message: problem } : problem;
   const message = String(error?.message ?? "");
+  if (error?.status === 429 || /too many|request rate limit/i.test(message)) return TOO_MANY_ATTEMPTS;
   if (/invalid login|invalid credential|invalid_grant/i.test(message)) return CREDENTIALS_MESSAGE;
   if (isConnectionProblem(error)) return CONNECTION_MESSAGE;
   // Our own messages (and the server's Arabic ones) are already written for her.
   if (/[؀-ۿ]/.test(message)) return message;
   return GENERAL_MESSAGE;
 }
+
+/** The phone and password fields shake and take the error border only for wrong details, never for a lost connection
+ * or the attempt limit (owner's auth brief, 7 December 2026). */
+export const shakesFields = (error: string) => error === CREDENTIALS_MESSAGE;
 
 export const SESSION_ENDED_MESSAGE = "انتهت جلسة الدخول على هذا الجهاز. ادخلي مرة أخرى.";
 

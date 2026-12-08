@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  type DimensionValue,
   type StyleProp,
   type TextInputProps,
   type TextStyle,
@@ -29,10 +30,11 @@ import { CheckCircle2, Eye, EyeOff, Send, type LucideIcon } from "lucide-react-n
 import { MotionIcon } from "./MotionIcon";
 import { ToggleIcon } from "./StateIcon";
 import { font, radius, scale, shadow, space, tabular, touch, type TypeRole } from "./tokens";
-import { SkeletonBlock, StatePanel } from "@naturecare/ui";
+import { FocusGlow, StatePanel } from "@naturecare/ui";
 import { useCorners, usePalette, useTextScale, useThemeName, themedStyles } from "./Theme";
 import { accentInk, isDark } from "./palettes";
 import { timing } from "./motion";
+import { SkeletonBlock } from "@naturecare/ui/src/Skeleton";
 
 // ---- Text -------------------------------------------------------------------------------------------------
 export function Txt({
@@ -242,9 +244,15 @@ export function Field({
   leading,
   hideLabel = false,
   suffix,
+  glow = false,
+  invalid = false,
   ...props
 }: TextInputProps & {
   label: string;
+  /** The shared ivory-gold focus glow while this field holds the focus (the sign-in and sign-up fields). */
+  glow?: boolean;
+  /** The error border without a message under the field: the message is said once for several fields (wrong sign-in). */
+  invalid?: boolean;
   /** A unit shown at the box's far end («ل.س» after an amount); the label already says it to screen readers. */
   suffix?: string;
   /** Keeps the label for screen readers only (a search field whose placeholder says enough). */
@@ -265,6 +273,17 @@ export function Field({
   const [shown, setShown] = useState(false);
   const [focus, setFocus] = useState(false);
   const reveal = useContext(KeyboardFocus);
+  // The eye keeps the focus where it was: on the web a click on it blurs the input first, so the blur waits a moment
+  // there, and the press puts the focus back if she was typing; the glow and the keyboard never flicker off and on.
+  const input = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const typing = useRef(false);
+  const blurLater = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (blurLater.current) clearTimeout(blurLater.current); }, []);
+  const attach = (node: React.ComponentRef<typeof TextInput> | null) => {
+    input.current = node;
+    if (typeof inputRef === "function") inputRef(node);
+  };
+  const refocus = () => (inputRef && typeof inputRef === "object" ? inputRef.current : input.current)?.focus();
   // The whole field (label, box, error line) is what must stay in view above the keyboard and a sheet's footer.
   const whole = useRef<React.ComponentRef<typeof View>>(null);
   // An error arriving on the field being typed in (a «أكملي بيانات الاستلام» tap) brings its line into view too.
@@ -274,6 +293,7 @@ export function Field({
       {!hideLabel && <Txt kind="small" tone="soft">
         {label}
       </Txt>}
+      <FocusGlow active={glow && focus} radius={corners.md}>
       <View
         style={{
           flexDirection: "row-reverse",
@@ -282,7 +302,7 @@ export function Field({
           borderRadius: corners.md,
           borderCurve: "continuous",
           borderWidth: 2,
-          borderColor: error ? color.danger : focus ? color.brand : color.fieldLine,
+          borderColor: error || invalid ? color.danger : focus ? color.brand : color.fieldLine,
           backgroundColor: color.surface,
           paddingHorizontal: space.md,
           gap: space.sm,
@@ -292,17 +312,20 @@ export function Field({
           : Icon && <Icon size={18} strokeWidth={1.8} color={focus ? color.brand : color.inkFaint} aria-hidden />}
         <TextInput
           {...props}
-          ref={inputRef}
+          ref={inputRef && typeof inputRef === "object" ? inputRef : attach}
           accessibilityLabel={label}
           secureTextEntry={password && !shown}
           placeholderTextColor={color.inkFaint}
           onFocus={(e) => {
+            if (blurLater.current) { clearTimeout(blurLater.current); blurLater.current = null; }
             setFocus(true);
             reveal(whole);
             props.onFocus?.(e);
           }}
           onBlur={(e) => {
-            setFocus(false);
+            if (Platform.OS === "web" && password) {
+              blurLater.current = setTimeout(() => { blurLater.current = null; setFocus(false); }, 80);
+            } else setFocus(false);
             props.onBlur?.(e);
           }}
           maxFontSizeMultiplier={1.6}
@@ -310,6 +333,8 @@ export function Field({
             {
               flex: 1,
               minWidth: 0,
+              // The whole box is the touch target: the input fills its height, so a tap anywhere in it focuses.
+              alignSelf: "stretch",
               outlineWidth: 0,
               outlineStyle: "solid",
               // The Arabic face has no Latin letters; codes and phone numbers use the system face.
@@ -334,7 +359,11 @@ export function Field({
             accessibilityRole="button"
             accessibilityLabel={shown ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
             hitSlop={8}
-            onPress={() => setShown((v) => !v)}
+            onPressIn={() => { typing.current = focus; }}
+            onPress={() => {
+              setShown((v) => !v);
+              if (typing.current) refocus();
+            }}
             // The eye only redraws once the state flips, so the touch itself dims it: the finger sees it landed.
             style={({ pressed }) => ({ minHeight: touch, minWidth: touch, justifyContent: "center", alignItems: "center", opacity: pressed ? 0.6 : 1 })}
           >
@@ -345,6 +374,7 @@ export function Field({
           </Pressable>
         )}
       </View>
+      </FocusGlow>
       {!!error && (
         <Animated.View entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}>
           <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
@@ -565,10 +595,10 @@ export function Row({ label, value, strong = false, tone = "ink", ltr = false, s
   );
 }
 
-// A placeholder shaped like the content that is coming: the shared SkeletonBlock (its light sweeps right to left and stops
-// under reduced motion), in the user's corner style. Same props as before, so every call site keeps its shape.
-export function Skeleton({ height = 96 }: { height?: number }) {
+// A placeholder shaped like the content that is coming: the shared SkeletonBlock (one clock, its light sweeps right to
+// left, paused off screen, still under reduced motion), in the user's corner style unless a call site names its own.
+export function Skeleton({ height = 96, width, radius: corner }: { height?: number; width?: DimensionValue; radius?: number }) {
   const corners = useCorners();
-  return <SkeletonBlock height={height} radius={corners.lg} style={continuousCorners} />;
+  return <SkeletonBlock height={height} width={width} radius={corner ?? corners.lg} style={continuousCorners} />;
 }
 const continuousCorners = { borderCurve: "continuous" } as const;

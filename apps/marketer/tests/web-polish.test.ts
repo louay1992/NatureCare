@@ -23,6 +23,26 @@ test("only the shared helper asks whether a screen reader is on (react-native-we
   assert.match(helper, /os === "web"\) return/, "the web never asks");
 });
 
+test("the home stage stands still while any Android accessibility service is on, not only TalkBack", async () => {
+  // Switch Access, Voice Access and UIAutomator read the screen too. A segment that fills every frame never lets the
+  // window go quiet, so they cannot read the screen at all (the device acceptance journey failed on it), and WCAG 2.2.2
+  // asks that content which moves by itself can be stopped by people using them.
+  const helper = readFileSync(join(src, "design/screenReader.ts"), "utf8");
+  assert.match(helper, /export function watchAssistiveService/);
+  assert.match(helper, /isAccessibilityServiceEnabled\(\)/);
+  assert.match(helper, /"accessibilityServiceChanged"/);
+  assert.match(helper, /os !== "android"\) return/, "only Android can tell (the call rejects elsewhere)");
+  const asked: string[] = [];
+  const { watchAssistiveService } = await import("../src/design/screenReader.ts").catch(() => ({ watchAssistiveService: undefined }));
+  if (watchAssistiveService) {
+    for (const os of ["web", "ios"]) watchAssistiveService(() => asked.push(os), os)();
+    assert.deepEqual(asked, [], "the web and iOS report nothing, so the panels keep turning there");
+  }
+  const stage = readFileSync(join(src, "live/storefront/HomeStage.tsx"), "utf8");
+  assert.match(stage, /watchAssistiveService\(setAssisted\)/);
+  assert.match(stage, /const autoplay = [^;]*!assisted/);
+});
+
 test("Meta connect in the browser leads with adding by link, and names Android only to an Android visitor", async () => {
   const { connectReadiness, mentionsAndroidApp } = await import("../src/live/ads/connectFlow.ts");
   const ready = { available: true, app: true };
@@ -99,9 +119,11 @@ test("the browser's reading column: phones and narrow windows keep their width, 
 test("the platform note numbers its steps like the kit's stepper (one numeral style in the kit)", () => {
   const note = readFileSync(join(src, "../../../packages/naturecare-ui/src/PlatformNote.tsx"), "utf8");
   const stepper = readFileSync(join(src, "../../../packages/naturecare-ui/src/Stepper.tsx"), "utf8");
-  assert.match(stepper, /toLocaleString\("ar"\)/);
-  assert.match(note, /toLocaleString\("ar"\)/);
+  // Both number with the kit's one helper (steps.ts arabicDigits), never a digit table of their own.
+  assert.match(stepper, /arabicDigits\(/);
+  assert.match(note, /import \{ arabicDigits \} from "\.\/steps"/);
   assert.doesNotMatch(note, /٠١٢٣٤٥٦٧٨٩/);
+  assert.doesNotMatch(note, /toLocaleString\("ar"\)/);
 });
 
 test("the pages tab keeps the phones' side-by-side connect buttons; only the browser stacks them", () => {

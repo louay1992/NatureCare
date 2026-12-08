@@ -67,6 +67,9 @@ export function readOffer(raw: unknown): PublicOffer | undefined {
 export function readLineOffer(raw: unknown): LineOffer | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const o = raw as Record<string, unknown>;
+  // A half-price offer's lines (20261208120000) carry its percent too, but they are read by ./deals (dealLineTag): its
+  // full-price pieces have no discount, and its reduced piece has its own tag.
+  if (o.kind === "multibuy") return undefined;
   const value = num(o.discount_value);
   if (!text(o.id) || !text(o.title) || (o.discount_type !== "percent" && o.discount_type !== "amount") || !(value > 0)) return undefined;
   const money = (key: string) => { const n = num(o[key]); return Number.isFinite(n) && n >= 0 ? { [key]: n } : {}; };

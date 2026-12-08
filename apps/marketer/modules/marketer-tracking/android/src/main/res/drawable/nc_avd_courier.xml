@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The courier on the widget while an order is out for delivery. It rides toward the left, the forward direction in RTL:
+     the road's dashes stream back to the right, the wheels turn at the road's own speed (one turn per 2 s for a 4.5 wide
+     wheel on a road moving 10 units per 700 ms), the rider and the box bob on the suspension, and three wind lines trail.
+     Played by an indeterminate ProgressBar, the one RemoteViews view that starts an Animatable drawable by itself. Every
+     path is fully drawn in the vector, so a launcher that never starts it still shows the whole scooter. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+  <aapt:attr name="android:drawable">
+    <vector android:width="44dp" android:height="44dp" android:viewportWidth="48" android:viewportHeight="48">
+      <group android:name="roadClip">
+        <clip-path android:pathData="M3 38H45V48H3Z"/>
+        <group android:name="road">
+          <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.42" android:strokeWidth="1.6" android:strokeLineCap="round"
+            android:pathData="M-16 43.5H-11M-6 43.5H-1M4 43.5H9M14 43.5H19M24 43.5H29M34 43.5H39M44 43.5H49"/>
+        </group>
+      </group>
+      <group android:name="wind">
+        <path android:name="wind1" android:strokeColor="#FFFFFF" android:strokeAlpha="0.7" android:strokeWidth="1.6" android:strokeLineCap="round" android:pathData="M44 20.5H47"/>
+        <path android:name="wind2" android:strokeColor="#FFFFFF" android:strokeAlpha="0.7" android:strokeWidth="1.6" android:strokeLineCap="round" android:pathData="M44.8 26H47"/>
+        <path android:name="wind3" android:strokeColor="#FFFFFF" android:strokeAlpha="0.7" android:strokeWidth="1.6" android:strokeLineCap="round" android:pathData="M42.4 31.5H46.4"/>
+      </group>
+      <group android:name="wheelFront" android:pivotX="10" android:pivotY="37">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:pathData="M5.5 37A4.5 4.5 0 1 0 14.5 37A4.5 4.5 0 1 0 5.5 37Z"/>
+        <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.75" android:strokeWidth="1.3" android:strokeLineCap="round" android:pathData="M10 37V34.4M10 37L12.25 38.3M10 37L7.75 38.3"/>
+      </group>
+      <group android:name="wheelRear" android:pivotX="30" android:pivotY="37">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:pathData="M25.5 37A4.5 4.5 0 1 0 34.5 37A4.5 4.5 0 1 0 25.5 37Z"/>
+        <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.75" android:strokeWidth="1.3" android:strokeLineCap="round" android:pathData="M30 37V34.4M30 37L32.25 38.3M30 37L27.75 38.3"/>
+      </group>
+      <group android:name="ride">
+        <!-- Fork and handlebar, then the floorboard and the rear body with the seat on top. -->
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10 37L14 22M12.5 21.5H17"/>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M11.2 32.5H38.2L39.2 28C39.4 27.2 39 26.5 38.2 26.5H29.8L29 30C28.6 31.6 27.5 32.5 26 32.5"/>
+        <!-- The rider: head, back, arm to the grip, thigh and shin to the floor. -->
+        <path android:fillColor="#FFFFFF" android:pathData="M21.6 12.4A2.4 2.4 0 1 0 26.4 12.4A2.4 2.4 0 1 0 21.6 12.4Z"/>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M31 25.6L25.6 16.6M25.6 17.2L16.6 21.5M31 25.6L23 26L20.6 32.5"/>
+        <!-- The delivery box on the rack, with the NatureCare leaf. -->
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineJoin="round" android:pathData="M36 15H41A2 2 0 0 1 43 17V23A2 2 0 0 1 41 25H36A2 2 0 0 1 34 23V17A2 2 0 0 1 36 15ZM38.5 25V26.5"/>
+        <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.6" android:strokeWidth="1.2" android:strokeLineCap="round" android:pathData="M34.8 18.4H42.2"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M37.1 23.4C36.9 21.2 38.3 20.1 40.5 20.2C40.7 22.4 39.3 23.5 37.1 23.4Z"/>
+      </group>
+    </vector>
+  </aapt:attr>
+  <target android:name="road">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="translateX" android:valueFrom="0" android:valueTo="10" android:valueType="floatType"
+        android:duration="700" android:repeatCount="infinite" android:repeatMode="restart" android:interpolator="@android:interpolator/linear"/>
+    </aapt:attr>
+  </target>
+  <target android:name="wheelFront">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="rotation" android:valueFrom="0" android:valueTo="-360" android:valueType="floatType"
+        android:duration="1980" android:repeatCount="infinite" android:repeatMode="restart" android:interpolator="@android:interpolator/linear"/>
+    </aapt:attr>
+  </target>
+  <target android:name="wheelRear">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="rotation" android:valueFrom="0" android:valueTo="-360" android:valueType="floatType"
+        android:duration="1980" android:repeatCount="infinite" android:repeatMode="restart" android:interpolator="@android:interpolator/linear"/>
+    </aapt:attr>
+  </target>
+  <target android:name="ride">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="translateY" android:valueFrom="0" android:valueTo="-0.7" android:valueType="floatType"
+        android:duration="350" android:repeatCount="infinite" android:repeatMode="reverse">
+        <aapt:attr name="android:interpolator">
+          <pathInterpolator android:controlX1="0.37" android:controlY1="0" android:controlX2="0.63" android:controlY2="1"/>
+        </aapt:attr>
+      </objectAnimator>
+    </aapt:attr>
+  </target>
+  <target android:name="wind">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="translateX" android:valueFrom="-1.5" android:valueTo="2" android:valueType="floatType"
+        android:duration="700" android:repeatCount="infinite" android:repeatMode="restart" android:interpolator="@android:interpolator/linear"/>
+    </aapt:attr>
+  </target>
+  <target android:name="wind1">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0.8" android:valueTo="0" android:valueType="floatType"
+        android:duration="700" android:repeatCount="infinite" android:repeatMode="restart" android:interpolator="@android:interpolator/linear"/>
+    </aapt:attr>
+  </target>
+  <target android:name="wind2">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0.55" android:valueTo="0" android:valueType="floatType"
+        android:duration="700" android:repeatCount="infinite" android:repeatMode="restart" android:interpolator="@android:interpolator/linear"/>
+    </aapt:attr>
+  </target>
+  <target android:name="wind3">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0.8" android:valueTo="0" android:valueType="floatType"
+        android:duration="700" android:repeatCount="infinite" android:repeatMode="restart" android:interpolator="@android:interpolator/linear"/>
+    </aapt:attr>
+  </target>
+</animated-vector>

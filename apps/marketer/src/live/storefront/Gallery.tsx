@@ -1,35 +1,44 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { SkeletonBlock, ToastLayer } from "@naturecare/ui";
 import { NightDim } from "../../design/NightDim";
 import { useEvent } from "expo";
 import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
-import { VideoView, useVideoPlayer } from "expo-video";
-import { ChevronLeft, ChevronRight, ImageIcon, Maximize, Play, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react-native";
-import { ActivityIndicator, AppState, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
-import { dragSurface, swipeSurface, ToastLayer } from "@naturecare/ui";
-import { fingerTrail, sheetLeave } from "@naturecare/ui/src/sheetDrag";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { cancelAnimation, Easing, Extrapolation, interpolate, interpolateColor, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
+import { ChevronLeft, ChevronRight, ImageIcon, Maximize, Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX, X, ZoomIn, ZoomOut } from "lucide-react-native";
+import { ActivityIndicator, AppState, Modal, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { dragSurface } from "@naturecare/ui";
+import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from "react-native-gesture-handler";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Animated, { Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import Svg, { Circle } from "react-native-svg";
 import { Button, Txt } from "../../design/kit";
-import { ease, EASE_OUT, springRelease, timing, useReducedMotionSetting } from "../../design/motion";
-import { font, motion, radius, space, tabular, touch } from "../../design/tokens";
-import { usePalette, themedStyles } from "../../design/Theme";
+import { DeckDots, SwipeDeck } from "@naturecare/ui/src/SwipeDeck";
+import { DownloadButton } from "@naturecare/ui/src/DownloadButton";
+import { useKitHaptics } from "../../design/Feedback";
+import { deckStep } from "@naturecare/ui/src/deck";
+import { useReducedMotionSetting } from "../../design/motion";
+import { font, radius, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import type { Product } from "../model";
 import { coverOf } from "../parts";
 import { mediaInfo } from "./cards";
 import { IconButton, rtlRow } from "./controls";
-import { clamp, productMedia, wrapFrame, type Media } from "./media";
+import { firstOfKind, mediaKinds, productMedia, wrapFrame, type Media } from "./media";
 import { Panorama } from "./Panorama";
-import { pagerStep, pagerTrack, panAxis, panRest, pinchScale, restScale, ZOOM, zoomBounds } from "./zoomMath";
-import { swallowDragClick } from "./dragClick";
-import { useWebBack, webBack } from "../web/history";
+import { useWebBack } from "../web/history";
+import { playVideo } from "../web/playVideo";
+import { savedKind } from "./mediaFile";
+import { savedWhat, useMediaSaves } from "./useMediaSaves";
 
-const stampOf = (event: GestureResponderEvent) => {
-  const t = event.nativeEvent.timestamp;
-  return typeof t === "number" && t > 0 ? t : Date.now();
-};
+// Above every worklet: a worklet captures what it uses when the module loads.
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 
-function Picture({ url, label, fallback, onOpen }: { url: string; label: string; fallback?: string; onOpen?: () => void }) {
+/** `onDark`: in the full-screen viewer (a dark stage, the photo usually already in the cache from the deck) the wait is a
+ *  small light spinner; a pale template over the dark would flash. */
+function Picture({ url, label, fallback, onOpen, onDark }: { url: string; label: string; fallback?: string; onOpen?: () => void; onDark?: boolean }) {
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotionSetting();
@@ -39,7 +48,8 @@ function Picture({ url, label, fallback, onOpen }: { url: string; label: string;
     <View style={styles.fill}>
       {status === "failed" ? (
         <>
-          {fallback && fallback !== url && <Image source={fallback} accessibilityLabel={label} contentFit="contain" style={StyleSheet.absoluteFill} />}
+          {fallback && fallback !== url && <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Image source={fallback} accessibilityLabel={label} contentFit="contain" style={StyleSheet.absoluteFill} /></View>}
           {(!fallback || fallback === url) && <View style={styles.state}><ImageIcon color={color.inkFaint} size={36} /></View>}
           <View style={styles.state}>
             <Button small title="إعادة تحميل الصورة" variant="secondary" onPress={() => { setRetry(retry + 1); setStatus("loading"); }} />
@@ -47,10 +57,17 @@ function Picture({ url, label, fallback, onOpen }: { url: string; label: string;
         </>
       ) : (
         <>
-          {status === "loading" && <View style={styles.state}><ActivityIndicator color={color.brand} accessibilityLabel="جاري تحميل الصورة" /></View>}
-          <Image key={retry} source={url} accessibilityLabel={label} contentFit="contain" allowDownscaling
-            cachePolicy="memory-disk" transition={reduced ? 0 : 120} recyclingKey={url}
-            onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} style={StyleSheet.absoluteFill} />
+          {/* The photo loads inside its own place: the place shimmers (the kit's template) until it arrives, so nothing jumps. */}
+          {status === "loading" && onDark && <View style={styles.state}><ActivityIndicator color={color.onHero} accessibilityLabel="جاري تحميل الصورة" /></View>}
+          {status === "loading" && !onDark && <View style={StyleSheet.absoluteFill} accessible accessibilityRole="progressbar" accessibilityLabel="جاري تحميل الصورة"
+            accessibilityState={{ busy: true }} testID="picture-loading"><SkeletonBlock height={0} radius={0} style={StyleSheet.absoluteFill} /></View>}
+          {/* The photo never takes the touch itself: in a browser a pressed <img> starts the page's own image drag, which
+              would swallow the deck's swipe. */}
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Image key={retry} source={url} accessibilityLabel={label} contentFit="contain" allowDownscaling
+              cachePolicy="memory-disk" transition={reduced ? 0 : 120} recyclingKey={url}
+              onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} style={StyleSheet.absoluteFill} />
+          </View>
           <NightDim />
           {/* The zoom layer is clear, so a dim would show nothing: the touch lays a faint veil over the photo instead. A swipe
               to the next photo takes the touch away from it, so a swipe shows at most a flash. */}
@@ -62,190 +79,212 @@ function Picture({ url, label, fallback, onOpen }: { url: string; label: string;
   );
 }
 
-/** How a picture of the viewer arrives: from the side she swiped it in from, at her finger's speed (px per ms; 0 for an
- *  arrow, which slides it in on the motion token instead). Right to left, the next one comes in from the left. */
-export type Arrival = { step: number; velocity: number };
+/** What the viewer hands each media for its gestures (plans 006–008): `lift` follows a vertical drag (down closes the
+ *  viewer), `page` a horizontal one (a far or quick drag turns to the next media, `turn`), both on the UI thread. */
+type ViewerMotion = {
+  lift: SharedValue<number>;
+  page: SharedValue<number>;
+  /** [index, count] of the media in view, for the resistance at the ends. */
+  place: SharedValue<readonly [number, number]>;
+  turn: (step: number) => void;
+  close: () => void;
+  reduced: boolean;
+  haptic: (kind: "light") => void;
+};
 
-function touchDistance(event: GestureResponderEvent) {
-  const [a, b] = event.nativeEvent.touches ?? [];
-  return a && b ? Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY) : 0;
+/** Drag down past 120pt (or flick down faster than 800pt/s) to close; up is resisted (×0.3). */
+const DISMISS_DISTANCE = 120, DISMISS_SPEED = 800;
+/** A turn: past 30% of the width, or a flick faster than 500pt/s. Past the ends the drag is resisted (×0.35). */
+const TURN_SHARE = 0.3, TURN_SPEED = 500, EDGE_RESIST = 0.35;
+const MAX_ZOOM = 4, TAP_ZOOM = 2.5;
+const SNAP = { duration: 400, dampingRatio: 1, reduceMotion: ReduceMotion.Never } as const;
+
+/** The vertical half of the dismiss: shared by the picture's pan and the video's and 360°'s own drag. */
+function liftTo(lift: SharedValue<number>, translationY: number) {
+  "worklet";
+  lift.set(translationY > 0 ? translationY : translationY * 0.3);
 }
-function touchMiddle(event: GestureResponderEvent) {
-  const [a, b] = event.nativeEvent.touches ?? [];
-  return a && b ? { x: (a.pageX + b.pageX) / 2, y: (a.pageY + b.pageY) / 2 } : null;
+function releaseLift(motion: Pick<ViewerMotion, "lift" | "close" | "reduced" | "haptic">, velocityY: number) {
+  "worklet";
+  if (motion.lift.get() > DISMISS_DISTANCE || velocityY > DISMISS_SPEED) {
+    scheduleOnRN(motion.haptic, "light");
+    scheduleOnRN(motion.close);
+    return;
+  }
+  motion.lift.set(motion.reduced ? withTiming(0, { duration: 160, easing: EASE_OUT })
+    : withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: velocityY, reduceMotion: ReduceMotion.Never }));
 }
 
-/**
- * The full-screen picture (the product's gallery, the shipping receipt), driven by the finger on the UI thread (shop-06):
- * scale and position live in shared values, never in React state, so a pinch or a pan does not re-render. A pinch zooms
- * around the point between the fingers and gives with the rubber band past 1x and 4x; a pan follows the finger one to one
- * and gives past the picture's edges. Let go, the picture glides on with her speed and springs back inside its bounds. A
- * double tap zooms to 2.5x around the tapped point, or back to 1x. At 1x a sideways drag moves the picture with the
- * finger and the release turns to the next or previous picture when heading past half the screen (zoomMath's pagerStep);
- * with nothing on that side it gives with the rubber band. Reduced motion: the finger still moves it, and the release,
- * the double tap and the buttons land at once.
- */
-export function Zoomable({ url, label, flat, slide, canNext = false, canPrev = false, arrival }: {
-  url: string; label: string; flat?: boolean;
-  /** Turns to the next (1) or previous (−1) picture at the release's speed (px per ms). */
-  slide?: (step: number, velocity: number) => void;
-  canNext?: boolean; canPrev?: boolean; arrival?: Arrival;
-}) {
+/** The video and the 360° view: only a clearly vertical drag closes the viewer, so the 360°'s own sideways turn, the
+ *  play button and the progress bar keep their touches. */
+function DragToClose({ motion, children }: { motion: ViewerMotion; children: React.ReactNode }) {
   const styles = useStyles();
-  const reduced = useReducedMotionSetting();
-  const { width: screenWidth } = useWindowDimensions();
-  const scale = useSharedValue(1);
-  const x = useSharedValue(arrival && !reduced ? -arrival.step * screenWidth : 0);
-  const y = useSharedValue(0);
-  // Only for the buttons' disabled state: read when a gesture or a button ends, never while the fingers move.
-  const [level, setLevel] = useState(1);
-  const size = useRef({ width: screenWidth, height: 1 });
-  const live = useRef({ reduced, slide, canNext, canPrev, flat: !!flat });
-  useEffect(() => { live.current = { reduced, slide, canNext, canPrev, flat: !!flat }; });
-  const picture = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { translateY: y.get() }, { scale: scale.get() }] }));
-
-  // The picture swiped in comes from its side with the release's speed; an arrow's slides in on the motion token.
-  useEffect(() => {
-    if (!arrival || reduced) return;
-    x.set(arrival.velocity ? withSpring(0, springRelease(arrival.velocity)) : timing(0, motion.slow));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Zoom to `to` keeping the point `focus` (from the centre) where it is; a double tap springs, a button arrives on time.
-  const zoomTo = useCallback((to: number, focus: { x: number; y: number }, how: "spring" | "timing") => {
-    const now = scale.get();
-    const target = restScale(to);
-    const bounds = zoomBounds(target, size.current);
-    const k = target / now;
-    const tx = clamp(focus.x - (focus.x - x.get()) * k, -bounds.x, bounds.x);
-    const ty = clamp(focus.y - (focus.y - y.get()) * k, -bounds.y, bounds.y);
-    setLevel(target);
-    if (live.current.reduced) {
-      cancelAnimation(scale); cancelAnimation(x); cancelAnimation(y);
-      scale.set(target); x.set(tx); y.set(ty);
-      return;
-    }
-    const move = (value: number) => how === "spring" ? withSpring(value, springRelease(0)) : timing(value, motion.base);
-    scale.set(move(target)); x.set(move(tx)); y.set(move(ty));
-  }, [scale, x, y]);
-
-  // PanResponder stores these callbacks and invokes them only during a gesture.
-  // eslint-disable-next-line react-hooks/refs
-  const [gestures] = useState(() => {
-    const trail = fingerTrail();
-    const g = { mode: "idle" as "idle" | "drag" | "pinch", pinched: false, s0: 1, x0: 0, y0: 0, d0: 0, fx: 0, fy: 0, ox: 0, oy: 0, lastTap: -Infinity };
-    const note = (event: GestureResponderEvent) => trail.note(stampOf(event), event.nativeEvent.pageX, event.nativeEvent.pageY);
-    // The middle of the two fingers, measured from the picture's centre.
-    const middle = (event: GestureResponderEvent) => {
-      const m = touchMiddle(event);
-      return m ? { x: m.x - g.ox - size.current.width / 2, y: m.y - g.oy - size.current.height / 2 } : { x: 0, y: 0 };
-    };
-    const beginPinch = (event: GestureResponderEvent, distance: number) => {
-      const m = middle(event);
-      Object.assign(g, { mode: "pinch", pinched: true, s0: scale.get(), x0: x.get(), y0: y.get(), d0: distance, fx: m.x, fy: m.y });
-    };
-    // Back inside the bounds of the scale it rests at, carried on by the release's speed.
-    const settle = (vx: number, vy: number) => {
-      const to = restScale(scale.get());
-      const bounds = zoomBounds(to, size.current);
-      const tx = panRest(x.get(), vx, bounds.x);
-      const ty = panRest(y.get(), vy, bounds.y);
-      setLevel(to);
-      if (live.current.reduced) { scale.set(to); x.set(tx); y.set(ty); return; }
-      scale.set(withSpring(to, springRelease(0)));
-      x.set(withSpring(tx, springRelease(vx)));
-      y.set(withSpring(ty, springRelease(vy)));
-    };
-    const turn = (step: number, velocity: number) => live.current.slide?.(step, velocity);
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (event) => {
-        const n = event.nativeEvent;
-        trail.reset();
-        note(event);
-        cancelAnimation(scale); cancelAnimation(x); cancelAnimation(y);
-        // The picture's top left on the page: the touch's page position less its position inside the picture.
-        g.ox = n.pageX - n.locationX;
-        g.oy = n.pageY - n.locationY;
-        Object.assign(g, { mode: "drag", pinched: false, s0: scale.get(), x0: x.get(), y0: y.get() });
-        const distance = touchDistance(event);
-        if (distance > 0) beginPinch(event, distance);
-      },
-      onPanResponderMove: (event, gesture) => {
-        note(event);
-        const distance = touchDistance(event);
-        const { width, height } = size.current;
-        if (distance > 0) {
-          if (g.mode !== "pinch") beginPinch(event, distance);
-          const s = pinchScale((g.s0 * distance) / g.d0);
-          const k = s / g.s0;
-          const m = middle(event);
-          const bounds = zoomBounds(Math.max(1, s), size.current);
-          scale.set(s);
-          x.set(panAxis(m.x - (g.fx - g.x0) * k, bounds.x, width));
-          y.set(panAxis(m.y - (g.fy - g.y0) * k, bounds.y, height));
-        } else if (g.pinched) {
-          // One finger lifted from a pinch: the picture stays where the pinch left it until she lets go.
-        } else if (g.s0 > 1.001) {
-          const bounds = zoomBounds(g.s0, size.current);
-          x.set(panAxis(g.x0 + gesture.dx, bounds.x, width));
-          y.set(panAxis(g.y0 + gesture.dy, bounds.y, height));
-        } else if (!live.current.flat) {
-          const { canNext: next, canPrev: prev } = live.current;
-          x.set(pagerTrack(g.x0 + gesture.dx, width, !!live.current.slide && next, !!live.current.slide && prev));
-        }
-      },
-      onPanResponderRelease: (event, gesture) => {
-        const v = trail.velocity(stampOf(event));
-        g.mode = "idle";
-        if (g.pinched) { settle(0, 0); return; }
-        const moved = Math.abs(gesture.dx) + Math.abs(gesture.dy);
-        if (moved < 10) {
-          const now = stampOf(event);
-          if (now - g.lastTap < 320) {
-            g.lastTap = -Infinity;
-            const n = event.nativeEvent;
-            const focus = { x: n.pageX - g.ox - size.current.width / 2, y: n.pageY - g.oy - size.current.height / 2 };
-            zoomTo(scale.get() > 1.001 ? ZOOM.min : ZOOM.double, scale.get() > 1.001 ? { x: 0, y: 0 } : focus, "spring");
-          } else {
-            g.lastTap = now;
-            settle(0, 0);
-          }
-          return;
-        }
-        if (g.s0 > 1.001 || live.current.flat) { settle(v.x, v.y); return; }
-        const { width } = size.current;
-        const { canNext: next, canPrev: prev, reduced: still } = live.current;
-        const offset = g.x0 + gesture.dx;
-        const step = pagerStep({ offset, velocity: v.x, width, canNext: !!live.current.slide && next, canPrev: !!live.current.slide && prev });
-        if (!step) { if (still) x.set(0); else x.set(withSpring(0, springRelease(v.x))); return; }
-        if (still) { x.set(0); turn(step, 0); return; }
-        // Off along the swipe at her speed (the sheet's exit curve), then the next picture comes in from the other side.
-        const leave = sheetLeave({ offset: Math.abs(offset), velocity: v.x * step, height: width });
-        x.set(withTiming(step * width, { duration: leave.duration, easing: Easing.bezier(...leave.bezier), reduceMotion: ReduceMotion.System }, (done) => {
-          if (done) runOnJS(turn)(step, v.x);
-        }));
-      },
-      onPanResponderTerminate: () => { g.mode = "idle"; settle(0, 0); },
-    });
+  const drag = usePanGesture({
+    activeOffsetY: [-12, 12],
+    failOffsetX: [-12, 12],
+    onUpdate: (e) => { "worklet"; liftTo(motion.lift, e.translationY); },
+    onDeactivate: (e) => { "worklet"; releaseLift(motion, e.velocityY); },
   });
+  return <GestureDetector gesture={drag}><View style={styles.fill} collapsable={false}>{children}</View></GestureDetector>;
+}
+
+type Pan = "none" | "pending" | "move" | "page" | "lift";
+
+/** The picture in the viewer (plan 008): pinch about the fingers (rubber-banded under 1× and over 4×, settling with a
+ *  spring), a double tap zooms 2.5× toward the tapped point and back, and a zoomed picture pans with resistance past its
+ *  edges. At 1× the first direction of a one-finger drag decides: sideways turns the media (plan 007), down closes the
+ *  viewer (plan 006). Reduced motion: zoom changes at once; her own drags still follow the finger. */
+export function Zoomable({ url, label, flat, motion }: { url: string; label: string; flat?: boolean; motion?: ViewerMotion }) {
+  const styles = useStyles();
+  const systemReduced = useReducedMotionSetting();
+  // Alone (the shipping receipt) the picture only zooms: no media to turn to and no viewer to close by dragging.
+  const ownLift = useSharedValue(0), ownPage = useSharedValue(0);
+  const ownPlace = useSharedValue<readonly [number, number]>([0, 1]);
+  const lift = motion?.lift ?? ownLift, page = motion?.page ?? ownPage, place = motion?.place ?? ownPlace;
+  const reduced = motion?.reduced ?? systemReduced;
+  const turn = motion?.turn;
+  const canPage = !flat && !!motion, canLift = !!motion;
+  const scale = useSharedValue(1), x = useSharedValue(0), y = useSharedValue(0);
+  const size = useSharedValue({ width: 1, height: 1 });
+  const pinching = useSharedValue(false);
+  const mode = useSharedValue<Pan>("none");
+  const origin = useSharedValue({ scale: 1, x: 0, y: 0, fx: 0, fy: 0 });
+  // The zoom buttons' disabled states follow the scale's thresholds (not every frame).
+  const [level, setLevel] = useState(0);
+  useAnimatedReaction(() => (scale.get() <= 1.001 ? 0 : scale.get() >= MAX_ZOOM - 0.001 ? 2 : 1), (now, before) => {
+    if (now !== before) scheduleOnRN(setLevel, now);
+  });
+
+  const bound = (zoom: number) => {
+    "worklet";
+    const box = size.get();
+    return { x: Math.max(0, (zoom - 1) * box.width / 2), y: Math.max(0, (zoom - 1) * box.height / 2) };
+  };
+  /** Moves the camera to a scale and offset (clamped), animated unless reduced motion. */
+  const settle = (zoom: number, toX: number, toY: number, timed = false) => {
+    "worklet";
+    const z = Math.min(MAX_ZOOM, Math.max(1, zoom));
+    const b = bound(z);
+    const nx = Math.min(b.x, Math.max(-b.x, toX)), ny = Math.min(b.y, Math.max(-b.y, toY));
+    if (reduced) { scale.set(z); x.set(nx); y.set(ny); return; }
+    const to = (v: number) => (timed ? withTiming(v, { duration: 240, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }) : withSpring(v, SNAP));
+    scale.set(to(z)); x.set(to(nx)); y.set(to(ny));
+  };
+
+  const pinch = usePinchGesture({
+    onActivate: (e) => {
+      "worklet";
+      pinching.set(true);
+      // A pinch takes over from a page or lift drag the finger had started.
+      if (mode.get() === "page") page.set(withSpring(0, SNAP));
+      if (mode.get() === "lift") lift.set(withSpring(0, SNAP));
+      mode.set("none");
+      const box = size.get();
+      origin.set({ scale: scale.get(), x: x.get(), y: y.get(), fx: e.focalX - box.width / 2, fy: e.focalY - box.height / 2 });
+    },
+    onUpdate: (e) => {
+      "worklet";
+      const o = origin.get(), box = size.get();
+      const raw = o.scale * e.scale;
+      const z = raw < 1 ? 1 - (1 - raw) * 0.4 : raw > MAX_ZOOM ? MAX_ZOOM + (raw - MAX_ZOOM) * 0.4 : raw;
+      // The point that was under the fingers stays under them (and follows them as they move together).
+      const fx = e.focalX - box.width / 2, fy = e.focalY - box.height / 2;
+      scale.set(z);
+      x.set(fx - z * (o.fx - o.x) / o.scale);
+      y.set(fy - z * (o.fy - o.y) / o.scale);
+    },
+    onDeactivate: () => { "worklet"; settle(scale.get(), x.get(), y.get()); },
+    onFinalize: () => { "worklet"; pinching.set(false); },
+  });
+
+  const doubleTap = useTapGesture({
+    numberOfTaps: 2,
+    maxDelay: 320,
+    onActivate: (e) => {
+      "worklet";
+      if (scale.get() > 1.01) { settle(1, 0, 0, true); return; }
+      const box = size.get();
+      const px = e.x - box.width / 2, py = e.y - box.height / 2;
+      settle(TAP_ZOOM, -px * (TAP_ZOOM - 1), -py * (TAP_ZOOM - 1), true);
+    },
+  });
+
+  const pan = usePanGesture({
+    minDistance: 8,
+    onActivate: () => {
+      "worklet";
+      // The direction is read from the first movement (the activation event can carry none, as in a browser).
+      mode.set(scale.get() > 1.01 ? "move" : "pending");
+    },
+    onUpdate: (e) => {
+      "worklet";
+      if (pinching.get()) return;
+      if (mode.get() === "pending") {
+        if (Math.abs(e.translationX) + Math.abs(e.translationY) < 1) return;
+        if (Math.abs(e.translationX) > Math.abs(e.translationY)) mode.set(canPage ? "page" : "none");
+        else mode.set(canLift ? "lift" : "none");
+      }
+      const m = mode.get();
+      if (m === "move") {
+        const b = bound(scale.get());
+        const nx = x.get(), ny = y.get();
+        x.set(nx + e.changeX * (Math.abs(nx) > b.x ? EDGE_RESIST : 1));
+        y.set(ny + e.changeY * (Math.abs(ny) > b.y ? EDGE_RESIST : 1));
+      } else if (m === "page") {
+        const [at, count] = place.get();
+        // In Arabic the next media comes with a drag to the right (as the deck).
+        const blocked = (e.translationX > 0 && at >= count - 1) || (e.translationX < 0 && at <= 0);
+        page.set(blocked ? e.translationX * EDGE_RESIST : e.translationX);
+      } else if (m === "lift") {
+        liftTo(lift, e.translationY);
+      }
+    },
+    onDeactivate: (e) => {
+      "worklet";
+      const m = mode.get();
+      mode.set("none");
+      if (m === "move") { settle(scale.get(), x.get(), y.get()); return; }
+      if (m === "lift") { if (motion) releaseLift(motion, e.velocityY); return; }
+      if (m !== "page" || !turn) return;
+      const [at, count] = place.get();
+      const width = size.get().width;
+      const fling = Math.abs(e.velocityX) > TURN_SPEED;
+      const far = Math.abs(e.translationX) > width * TURN_SHARE;
+      const step = (fling ? e.velocityX : e.translationX) > 0 ? 1 : -1;
+      const target = at + step;
+      if ((far || fling) && target >= 0 && target < count && Math.sign(e.translationX) === step) scheduleOnRN(turn, step);
+      else page.set(reduced ? withTiming(0, { duration: 160, easing: EASE_OUT }) : withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: e.velocityX, reduceMotion: ReduceMotion.Never }));
+    },
+  });
+
+  const gestures = useSimultaneousGestures(pinch, pan, doubleTap);
+  const camera = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { translateY: y.get() }, { scale: scale.get() }] }));
+  const zoomBy = (factor: number) => settle(factor === 0 ? 1 : scale.get() * factor, factor === 0 ? 0 : x.get(), factor === 0 ? 0 : y.get(), true);
   return (
-    <View style={styles.zoomSurface} onLayout={({ nativeEvent }) => { size.current = nativeEvent.layout; }}>
-      <Animated.View style={[styles.fill, picture]}>
-        <Picture url={url} label={label} />
+    <View style={styles.zoomSurface} onLayout={({ nativeEvent }) => { size.set({ width: nativeEvent.layout.width || 1, height: nativeEvent.layout.height || 1 }); }}>
+      <Animated.View style={[styles.fill, camera]}>
+        <Picture url={url} label={label} onDark />
       </Animated.View>
       {/* On the web the pinch, the pan and the double tap belong to the image, never to the page's zoom or scroll. */}
-      <View pointerEvents="box-only" style={[StyleSheet.absoluteFill, dragSurface]} testID="zoom-surface" {...gestures.panHandlers} />
+      <GestureDetector gesture={gestures}>
+        <View style={[StyleSheet.absoluteFill, dragSurface]} collapsable={false} testID="viewer-zoom-surface" />
+      </GestureDetector>
       {flat && <Txt kind="caption" tone="onHero" style={styles.overlayLabel}>عرض مسطّح</Txt>}
-      <View style={styles.toolbar}>
-        <IconButton dark icon={ZoomIn} label="تكبير الصورة" disabled={level >= ZOOM.max} onPress={() => zoomTo(level * 1.5, { x: 0, y: 0 }, "timing")} />
-        <IconButton dark icon={ZoomOut} label="تصغير الصورة" disabled={level <= ZOOM.min} onPress={() => zoomTo(level / 1.5, { x: 0, y: 0 }, "timing")} />
-        <IconButton dark icon={RotateCcw} label="إعادة حجم الصورة" onPress={() => zoomTo(ZOOM.min, { x: 0, y: 0 }, "timing")} />
+      {/* On a dark pill: a zoomed picture fills the screen behind the buttons, often light. */}
+      <View style={styles.toolbar} pointerEvents="box-none">
+        <View style={styles.toolPill}>
+          <IconButton dark icon={ZoomIn} label="تكبير الصورة" disabled={level === 2} onPress={() => zoomBy(1.5)} />
+          <IconButton dark icon={ZoomOut} label="تصغير الصورة" disabled={level === 0} onPress={() => zoomBy(1 / 1.5)} />
+          <IconButton dark icon={RotateCcw} label="إعادة حجم الصورة" onPress={() => zoomBy(0)} />
+        </View>
       </View>
     </View>
   );
 }
 
+/** The product turning between its angles: a horizontal drag turns it (the drag belongs to the product here; the media
+ *  keys move to the pictures and the video), the buttons turn it a step each way, a small arc shows which way it faces,
+ *  and «إعادة للواجهة» brings its front back. The next angles are fetched as she turns. */
 function Spin({ frames, label, cover }: { frames: string[]; label: string; cover?: string }) {
   const color = usePalette();
   const styles = useStyles();
@@ -255,8 +294,7 @@ function Spin({ frames, label, cover }: { frames: string[]; label: string; cover
   const [retry, setRetry] = useState(0);
   const index = useRef(0);
   const start = useRef(0);
-  // The turn counts from where the finger was when the drag was claimed (shop-08). PanResponder starts dx at 0 there on
-  // both platforms today; kept so the product never turns a frame at the grab whatever the responder reports.
+  // The finger has travelled the claim's slop before the drag is granted: that distance is not a turn (no jump).
   const grab = useRef(0);
   const uri = frames[frame];
   const go = (count: number) => { index.current = wrapFrame(count, frames.length); setFrame(index.current); };
@@ -266,6 +304,7 @@ function Spin({ frames, label, cover }: { frames: string[]; label: string; cover
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 7 && Math.abs(g.dx) > Math.abs(g.dy),
     onPanResponderGrant: (_, g) => { start.current = index.current; grab.current = g.dx; },
     onPanResponderMove: (_, g) => go(start.current - Math.round((g.dx - grab.current) / 12)),
+    onPanResponderTerminationRequest: () => false,
   }));
   useEffect(() => {
     // Keep the currently displayed frame and warm just the adjacent frames.
@@ -275,14 +314,22 @@ function Spin({ frames, label, cover }: { frames: string[]; label: string; cover
     }, 125);
     return () => clearTimeout(idle);
   }, [frame, frames, shown, uri]);
+  const angle = (frame / frames.length) * Math.PI * 2;
   return (
-    <View style={styles.fill}>
+    <View style={styles.fill} testID="viewer-spin">
       {!!(shown || cover) && <Image source={shown || cover} contentFit="contain" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />}
-      <Image key={retry} source={uri} accessibilityLabel={label} contentFit="contain" cachePolicy="memory-disk"
+      <Image key={retry} source={uri} accessibilityLabel={`${label}، الزاوية ${frame + 1} من ${frames.length}`} contentFit="contain" cachePolicy="memory-disk"
         recyclingKey={uri} allowDownscaling onLoad={() => setShown(uri)} onError={() => setFailed(uri)}
         style={[StyleSheet.absoluteFill, { opacity: shown === uri ? 1 : 0 }]} />
       <View style={[StyleSheet.absoluteFill, dragSurface]} {...drag.panHandlers} />
-      <Txt kind="caption" tone="onHero" style={[styles.overlayLabel, tabular]}>اسحبي لتدوير المنتج · {frame + 1}/{frames.length}</Txt>
+      <View style={styles.overlayLabel} accessible={false}>
+        {/* Which way it faces: a dot running round a small arc. */}
+        <Svg width={22} height={22} viewBox="0 0 22 22">
+          <Circle cx={11} cy={11} r={8} stroke={color.onHero} strokeOpacity={0.45} strokeWidth={2} fill="none" />
+          <Circle cx={11 + 8 * Math.sin(angle)} cy={11 - 8 * Math.cos(angle)} r={3} fill={color.gold} />
+        </Svg>
+        <Txt kind="caption" tone="onHero">اسحبي لتدوير المنتج · {frame + 1}/{frames.length}</Txt>
+      </View>
       {shown !== uri && (
         <View style={styles.state} pointerEvents="box-none">
           {failed === uri
@@ -291,401 +338,425 @@ function Spin({ frames, label, cover }: { frames: string[]; label: string; cover
         </View>
       )}
       <View style={styles.toolbar}>
-        <IconButton dark icon={ChevronRight} label="الزاوية السابقة" onPress={() => go(frame - 1)} />
-        <IconButton dark icon={ChevronLeft} label="الزاوية التالية" onPress={() => go(frame + 1)} />
-        <IconButton dark icon={RotateCcw} label="إعادة وضع الدوران" onPress={() => go(0)} />
+        <IconButton dark icon={RotateCw} label="تدوير المنتج يميناً" onPress={() => go(frame - 1)} />
+        <Button small variant="secondary" title="إعادة للواجهة" disabled={frame === 0} onPress={() => go(0)} />
+        <IconButton dark icon={RotateCcw} label="تدوير المنتج يساراً" onPress={() => go(frame + 1)} />
       </View>
     </View>
   );
 }
 
-function PlayingVideo({ url, retry }: { url: string; retry: () => void }) {
+/** The player is a native object the controls drive (not React state). */
+function seek(player: VideoPlayer, seconds: number) { player.currentTime = seconds; }
+function mute(player: VideoPlayer, muted: boolean) { player.muted = muted; }
+
+function clock(seconds: number) {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** The video: fetched only once she presses play, with clear controls of its own (play and pause, sound, progress she
+ *  can tap to seek). It pauses when the app leaves the screen, and stops for good when she changes the media or closes
+ *  the viewer (the player goes with its view). Loading and error stay inside the video, with a retry and a way back to
+ *  the pictures. */
+function PlayingVideo({ url, retry, back }: { url: string; retry: () => void; back?: () => void }) {
   const color = usePalette();
   const styles = useStyles();
   const player = useVideoPlayer(url, (ready) => {
-    ready.muted = true;
+    ready.muted = false;
+    ready.timeUpdateEventInterval = 0.25;
     ready.pause();
   });
   const { status } = useEvent(player, "statusChange", { status: player.status });
+  const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
+  const { muted } = useEvent(player, "mutedChange", { muted: player.muted });
+  const { currentTime } = useEvent(player, "timeUpdate", { currentTime: player.currentTime, currentLiveTimestamp: null, currentOffsetFromLive: null, bufferedPosition: 0 });
   const started = useRef(false);
   // Web: started at once, muted and inline. iOS Safari loads nothing until play() is called (readyToPlay would never come)
-  // and allows a muted inline video to start without a tap; the player's own controls unmute it.
+  // and lets only a muted inline video start without a tap; the viewer's sound key unmutes it.
   useEffect(() => {
     if (Platform.OS !== "web" || started.current) return;
     started.current = true;
-    player.play();
+    mute(player, true);
+    playVideo(player);
   }, [player]);
+  const [bar, setBar] = useState(1);
   useEffect(() => {
     if (status === "readyToPlay" && !started.current && AppState.currentState !== "background") {
       started.current = true;
-      player.play();
+      playVideo(player);
     }
   }, [status, player]);
   useEffect(() => {
     const listener = AppState.addEventListener("change", (state) => { if (state !== "active") player.pause(); });
     return () => listener.remove();
   }, [player]);
+  const length = player.duration || 0;
+  const ratio = length > 0 ? Math.min(1, currentTime / length) : 0;
   return (
-    <View style={styles.fill}>
-      {/* playsInline: on iPhone the video plays inside the gallery instead of leaving for the system's full-screen player. */}
-      <VideoView player={player} nativeControls allowsPictureInPicture={false} surfaceType="textureView" playsInline
-        contentFit="contain" style={styles.fill} />
+    <View style={styles.fill} testID="viewer-video">
+      {/* playsInline: on iPhone the video plays inside the viewer instead of leaving for the system's full-screen player. */}
+      <VideoView player={player} nativeControls={false} allowsPictureInPicture={false} surfaceType="textureView" playsInline contentFit="contain" style={styles.fill} />
       {status === "loading" && <View pointerEvents="none" style={styles.state}><ActivityIndicator color={color.onHero} accessibilityLabel="تحميل الفيديو" /></View>}
-      {status === "error" && <View style={styles.state}><Button title="إعادة تحميل الفيديو" variant="secondary" onPress={retry} /></View>}
+      {status === "error" && (
+        <View style={styles.state}>
+          <Txt tone="onHero">تعذّر تشغيل الفيديو.</Txt>
+          <Button title="إعادة المحاولة" variant="secondary" onPress={retry} />
+          {back && <Button title="العودة إلى الصور" variant="ghost" onPress={back} />}
+        </View>
+      )}
+      {status !== "error" && (
+        <View style={styles.videoBar}>
+          <IconButton dark icon={isPlaying ? Pause : Play} label={isPlaying ? "إيقاف الفيديو مؤقتاً" : "تشغيل الفيديو"} onPress={() => (isPlaying ? player.pause() : playVideo(player))} />
+          {/* Progress, tap to seek. Read left to right like the time under it. */}
+          <Pressable accessibilityRole="adjustable" accessibilityLabel="تقدم الفيديو" accessibilityValue={{ text: `${clock(currentTime)} من ${clock(length)}` }}
+            accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+            onAccessibilityAction={(e) => seek(player, Math.max(0, Math.min(length, currentTime + (e.nativeEvent.actionName === "increment" ? 5 : -5))))}
+            onLayout={(e) => setBar(e.nativeEvent.layout.width || 1)}
+            onPress={(e) => { if (length > 0) seek(player, Math.max(0, Math.min(1, e.nativeEvent.locationX / bar)) * length); }}
+            style={({ pressed }) => [styles.track, pressed && styles.pressed]} hitSlop={{ top: 14, bottom: 14 }}>
+            <View style={styles.trackLine}><View style={[styles.trackFill, { width: `${ratio * 100}%`, backgroundColor: color.gold }]} /></View>
+          </Pressable>
+          <Txt kind="caption" tone="onHero" style={styles.time}>{`\u2066${clock(currentTime)} / ${clock(length)}\u2069`}</Txt>
+          <IconButton dark icon={muted ? VolumeX : Volume2} label={muted ? "تشغيل الصوت" : "كتم الصوت"} onPress={() => mute(player, !muted)} />
+        </View>
+      )}
     </View>
   );
 }
 
-function Film({ url, cover }: { url: string; cover?: string }) {
+function Film({ url, cover, back }: { url: string; cover?: string; back?: () => void }) {
   const color = usePalette();
   const styles = useStyles();
   const [playing, setPlaying] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  if (playing) return <PlayingVideo key={attempt} url={url} retry={() => setAttempt(attempt + 1)} />;
+  if (playing) return <PlayingVideo key={attempt} url={url} retry={() => setAttempt(attempt + 1)} back={back} />;
   return (
     <View style={styles.fill}>
       {cover && <Image source={cover} contentFit="contain" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />}
-      <Pressable style={({ pressed }) => [styles.state, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="تشغيل الفيديو" onPress={() => setPlaying(true)}>
-        <View style={styles.play}><Play color={color.onHero} size={21} fill={color.onHero} /></View>
+      <Pressable style={({ pressed }) => [styles.state, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="تشغيل الفيديو" onPress={() => setPlaying(true)} testID="viewer-play">
+        <View style={styles.play}><Play color={color.onHero} size={24} fill={color.onHero} /></View>
         <Txt kind="small" tone="onHero" style={styles.playLabel}>تشغيل الفيديو</Txt>
       </Pressable>
     </View>
   );
 }
 
-function Viewing({ media, cover, label, slide, canNext, canPrev, arrival }: {
-  media: Media; cover?: string; label: string; slide: (step: number, velocity: number) => void;
-  canNext: boolean; canPrev: boolean; arrival?: Arrival;
-}) {
+function Viewing({ media, cover, label, motion, toPictures }: { media: Media; cover?: string; label: string; motion: ViewerMotion; toPictures?: () => void }) {
   const [flat, setFlat] = useState(false);
   const name = media.alt || label;
-  if (media.kind === "spin360") return <Spin frames={media.frames} label={name} cover={cover} />;
-  if (media.kind === "video") return <Film url={media.url} cover={cover} />;
+  if (media.kind === "spin360") return <DragToClose motion={motion}><Spin frames={media.frames} label={name} cover={cover} /></DragToClose>;
+  if (media.kind === "video") return <DragToClose motion={motion}><Film url={media.url} cover={cover} back={toPictures} /></DragToClose>;
+  // The sphere keeps every drag for looking around; its close button and Back still close the viewer.
   if (media.kind === "panorama" && !flat) return <Panorama url={media.url} label={name} onFlat={() => setFlat(true)} />;
-  return <Zoomable url={media.url} label={name} flat={flat} slide={slide} canNext={canNext} canPrev={canPrev} arrival={arrival} />;
+  return <Zoomable url={media.url} label={name} flat={flat} motion={motion} />;
 }
 
-/** The frame, in the window, of the picture a viewer grows out of (radius and colour so the frame starts as that card). */
-export type ViewerOrigin = { x: number; y: number; width: number; height: number; radius: number; tint?: string };
+const KEY_LABEL: Record<Media["kind"], string> = { image: "صور", video: "فيديو", panorama: "بانوراما", spin360: "360°" };
+const KEY_ICON = { image: ImageIcon, video: Play, panorama: Maximize, spin360: RotateCw } as const;
+type Rect = { x: number; y: number; width: number; height: number };
 
-/** Reads where a viewer grows from; undefined when the picture cannot be measured (the viewer then fades in). */
-export function measureOrigin(node: React.ComponentRef<typeof View> | null, look: { radius: number; tint?: string }, done: (origin?: ViewerOrigin) => void) {
-  if (!node?.measureInWindow) { done(undefined); return; }
-  node.measureInWindow((x, y, width, height) => done(width > 0 && height > 0 ? { x, y, width, height, ...look } : undefined));
-}
-
-// The header gets the viewer's own close, so its ✕ goes back into the picture the same way as Back.
-function Slot({ render, close }: { render: (close: () => void) => React.ReactNode; close: () => void }) {
-  return <>{render(close)}</>;
-}
-
-const VIEWER_OPEN = motion.slow;
-const VIEWER_CLOSE = 260;
-const VIEWER_FADE = 200;
-
-/**
- * The full-screen media viewer (the product's gallery, the shipping receipt) grows out of the picture she tapped and goes
- * back into it (shop-23): its frame moves from the picture's frame to the screen's, from the card's corners and colour to
- * the viewer's, and clips what is inside, while the content scales up from the picture's width. The header and the footer
- * come in once the frame is nearly open. Without a measured picture, or with reduced motion, it fades in and out. Back
- * (Android, the browser's, the iOS edge swipe) closes it the same way; after a Back the browser already animated, at once.
- */
-export function MediaViewer({ origin, onClosed, header, footer, children }: {
-  origin?: ViewerOrigin;
-  /** Called once it has gone (after the way back). */
-  onClosed: () => void;
-  header: (close: () => void) => React.ReactNode;
-  footer?: React.ReactNode;
-  children: React.ReactNode;
-}) {
+/** One card of the deck: the picture itself, or a media's cover with its kind's badge (the viewer plays it). */
+function DeckFace({ item, cover, label }: { item: Media; cover?: string; label: string }) {
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotionSetting();
-  const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  // Fixed at the opening: the way back returns to the same picture.
-  const [from] = useState(() => (reduced ? undefined : origin));
-  const tint = from?.tint ?? color.heroFrom;
-  const progress = useSharedValue(0);
-  const closing = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const closed = useRef(onClosed);
-  useEffect(() => { closed.current = onClosed; });
-  const move = useCallback((to: number, ms: number) => from ? timing(to, ms)
-    : withTiming(to, { duration: VIEWER_FADE, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }), [from]);
-  useEffect(() => {
-    progress.set(move(1, VIEWER_OPEN));
-    return () => clearTimeout(timer.current);
-  }, [progress, move]);
-  const close = useCallback((now = false) => {
-    if (closing.current) return;
-    closing.current = true;
-    if (now) { closed.current(); return; }
-    progress.set(move(0, VIEWER_CLOSE));
-    timer.current = setTimeout(() => closed.current(), from ? VIEWER_CLOSE : VIEWER_FADE);
-  }, [progress, move, from]);
-  const closeByButton = useCallback(() => close(), [close]);
-  // The browser's Back (the Android gesture, the iOS swipe) closes the viewer first, like Android's Back.
-  useWebBack(true, () => { close(!!webBack()?.lastBack()?.visual); });
-  const scrim = useAnimatedStyle(() => ({ opacity: progress.get() }));
-  const frame = useAnimatedStyle(() => {
-    const p = progress.get();
-    if (!from) return { left: 0, top: 0, width, height, borderRadius: 0, opacity: p, backgroundColor: color.heroFrom };
-    return {
-      left: from.x * (1 - p), top: from.y * (1 - p),
-      width: from.width + (width - from.width) * p, height: from.height + (height - from.height) * p,
-      borderRadius: from.radius * (1 - p), opacity: 1,
-      backgroundColor: interpolateColor(p, [0, 0.6], [tint, color.heroFrom]),
-    };
-  });
-  const content = useAnimatedStyle(() => {
-    if (!from) return { transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] };
-    const p = progress.get();
-    const fw = from.width + (width - from.width) * p;
-    const fh = from.height + (height - from.height) * p;
-    const start = Math.min(1, from.width / Math.max(1, width));
-    return { transform: [{ translateX: (fw - width) / 2 }, { translateY: (fh - height) / 2 }, { scale: start + (1 - start) * p }] };
-  });
-  const chrome = useAnimatedStyle(() => ({ opacity: from ? interpolate(progress.get(), [0.55, 1], [0, 1], Extrapolation.CLAMP) : 1 }));
+  const url = item.kind === "image" || item.kind === "panorama" ? item.url : item.kind === "spin360" ? item.frames[0] : cover;
+  const Icon = KEY_ICON[item.kind];
   return (
-    <Modal visible transparent statusBarTranslucent animationType="none" onRequestClose={closeByButton}>
-      <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
-        <StatusBar style="light" />
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }, scrim]} />
-        <Animated.View style={[styles.viewerFrame, frame]} testID="media-viewer">
-          <Animated.View style={[styles.viewerContent, { width, height, paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }, content]}>
-            <Animated.View style={chrome}><Slot render={header} close={closeByButton} /></Animated.View>
-            <View style={styles.fill}>{children}</View>
-            {footer && <Animated.View style={chrome}>{footer}</Animated.View>}
-          </Animated.View>
-        </Animated.View>
-      </View>
-      {/* A toast fired while the full-screen viewer is open shows above it, not behind its window. */}
-      <ToastLayer />
-    </Modal>
+    <View style={styles.fill}>
+      {url ? <Picture key={url} url={url} label={item.alt || label} fallback={cover} />
+        : <View style={styles.state}><ImageIcon size={42} strokeWidth={1.2} color={color.inkFaint} /></View>}
+      {item.kind !== "image" && (
+        <View pointerEvents="none" style={styles.state}>
+          <View style={styles.play}><Icon size={22} color={color.onHero} fill={item.kind === "video" ? color.onHero : "none"} /></View>
+          <Txt kind="caption" tone="onHero" style={styles.playLabel}>{mediaInfo[item.kind].label}</Txt>
+        </View>
+      )}
+    </View>
   );
 }
 
-// The stage is measured for the viewer and handed on to the page (the cart's flight starts from it).
-function assignRef<T>(ref: React.Ref<T> | undefined, node: T | null) {
-  if (typeof ref === "function") ref(node);
-  else if (ref) (ref as React.RefObject<T | null>).current = node;
+/** Saves the media at `index` on her phone (owner's brief, 7 December 2026): the kit's animated download button over
+ *  the product's shared download state, so the card and the viewer show the same progress. */
+function SaveButton({ saves, media, index, dark }: { saves: ReturnType<typeof useMediaSaves>; media: Media[]; index: number; dark?: boolean }) {
+  const haptic = useKitHaptics();
+  const state = saves.stateOf(index);
+  return (
+    <DownloadButton phase={state.phase} progress={state.progress} what={savedWhat(savedKind(media[index]))} tone={dark ? "dark" : "light"}
+      onPress={() => void saves.save(index)} onHaptic={haptic} testID={dark ? "viewer-download" : "deck-download"} />
+  );
 }
 
-const previewOf = (item: Media, cover?: string) => item.kind === "spin360" ? item.frames[0] : item.kind === "video" ? cover : item.url;
+/** The deck leans once toward the next picture the first time she meets it in a session (plan 011); never again after. */
+let deckHinted = false;
 
-/**
- * The product page's gallery. The stage is a pager (shop-07): the pictures sit side by side (right to left, the next one
- * to the left), the current one follows the finger one to one with its neighbours coming into view, and gives with the
- * rubber band at the first and the last. Let go, it turns when heading past half the stage (pagerStep) and springs to
- * the picture with the release's speed; a thumbnail or the viewer's arrows move it on the motion token. Reduced motion:
- * the finger still moves it, and it lands at once. Only the current picture and its neighbours are mounted.
- */
+/** The product's media (owner's brief, 7 December 2026): the pictures as a swipe-cards deck (the kit's SwipeDeck) with
+ *  one position indicator, «السابق» and «التالي», and direct keys for the video, the panorama and the 360° view when the
+ *  product has them. A tap on the picture (or the zoom button) grows it into the full-screen viewer from where it is;
+ *  closing it returns her to the same picture, with the page's scroll, quantity and profit untouched. */
 export function Gallery({ product, height, originRef }: { product: Product; height: number; originRef?: React.Ref<React.ComponentRef<typeof View>> }) {
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotionSetting();
   const [selected, setSelected] = useState(0);
-  const [full, setFull] = useState(false);
-  const [origin, setOrigin] = useState<ViewerOrigin>();
-  const [arrival, setArrival] = useState<Arrival>();
-  const [stageWidth, setStageWidth] = useState(0);
+  const viewport = useWindowDimensions();
+  const textScale = useTextScale();
+  const [viewer, setViewer] = useState<{ index: number; from: Rect | null } | null>(null);
+  const stage = useRef<React.ComponentRef<typeof View>>(null);
   const media = productMedia(product);
-  const count = media.length;
-  const index = Math.min(selected, count - 1);
-  const entry = media[index];
+  const index = Math.min(selected, Math.max(0, media.length - 1));
   const cover = coverOf(product);
-  const pos = useSharedValue(0);
-  const track = useAnimatedStyle(() => ({ transform: [{ translateX: pos.get() }] }));
-  // What the responder (made once) reads; `index` is moved at once when a release or a tap chooses a picture.
-  const live = useRef({ index: Math.max(0, index), count, width: 0, reduced });
-  useEffect(() => { live.current = { ...live.current, index: Math.max(0, index), count, reduced }; });
-  const stage = useRef<React.ComponentRef<typeof View> | null>(null);
-  const stageRef = useCallback((node: React.ComponentRef<typeof View> | null) => {
-    stage.current = node;
-    assignRef(originRef, node);
-  }, [originRef]);
-
-  // While the stage glides (a release's spring, a thumbnail's move), a touch stops it where it is and is no tap, as a
-  // scroll view in motion does: the responder takes the touch at once instead of waiting for a move.
-  const moving = useRef(false);
-  const halt = useCallback(() => { moving.current = false; }, []);
-  const spring = useCallback((target: number, velocity: number) => {
-    moving.current = true;
-    pos.set(withSpring(target, springRelease(velocity), (finished) => { if (finished) runOnJS(halt)(); }));
-  }, [pos, halt]);
-  const jump = useCallback((target: number) => { cancelAnimation(pos); moving.current = false; pos.set(target); }, [pos]);
-
-  // `how`: a thumbnail moves the stage on the motion token; while the viewer covers it, the stage just follows.
-  const choose = useCallback((next: number, how: "tap" | "hidden") => {
-    const { width, count: total, reduced: still } = live.current;
-    const to = clamp(next, 0, Math.max(0, total - 1));
-    const from = live.current.index;
-    live.current.index = to;
-    setSelected(to);
-    if (how === "hidden" || still || Math.abs(to - from) !== 1) { jump(to * width); return; }
-    moving.current = true;
-    pos.set(withTiming(to * width, { duration: motion.base, easing: ease, reduceMotion: ReduceMotion.System }, (finished) => { if (finished) runOnJS(halt)(); }));
-  }, [pos, halt, jump]);
-
-  // PanResponder stores these callbacks and invokes them only during a gesture.
-  // eslint-disable-next-line react-hooks/refs
-  const [swipe] = useState(() => {
-    const trail = fingerTrail();
-    let grab = 0;
-    const sides = () => ({ canNext: live.current.index < live.current.count - 1, canPrev: live.current.index > 0 });
-    return PanResponder.create({
-      onStartShouldSetPanResponderCapture: () => moving.current,
-      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > 1.5 * Math.abs(g.dy),
-      onPanResponderGrant: (event) => {
-        trail.reset();
-        trail.note(stampOf(event), event.nativeEvent.pageX, event.nativeEvent.pageY);
-        cancelAnimation(pos);
-        moving.current = false;
-        grab = pos.get() - live.current.index * live.current.width;
-      },
-      onPanResponderMove: (event, g) => {
-        trail.note(stampOf(event), event.nativeEvent.pageX, event.nativeEvent.pageY);
-        const { canNext, canPrev } = sides();
-        pos.set(live.current.index * live.current.width + pagerTrack(grab + g.dx, live.current.width, canNext, canPrev));
-      },
-      onPanResponderRelease: (event, g) => {
-        // A mouse let go over the picture does not open the viewer.
-        swallowDragClick(event);
-        const { width, reduced: still } = live.current;
-        const velocity = trail.velocity(stampOf(event)).x;
-        const step = pagerStep({ offset: grab + g.dx, velocity, width, ...sides() });
-        const next = live.current.index + step;
-        if (step) { live.current.index = next; setSelected(next); }
-        if (still) jump(next * width);
-        else spring(next * width, velocity);
-      },
-      onPanResponderTerminate: () => {
-        const { index: at, width, reduced: still } = live.current;
-        if (still) jump(at * width);
-        else spring(at * width, 0);
-      },
-    });
+  const kinds = mediaKinds(media);
+  const saves = useMediaSaves(product.name, media);
+  const [nudge] = useState(() => {
+    if (deckHinted || reduced || media.length < 2) return false;
+    deckHinted = true;
+    return true;
   });
-
-  const open = useCallback(() => {
-    setArrival(undefined);
-    if (live.current.reduced) { setOrigin(undefined); setFull(true); return; }
-    measureOrigin(stage.current, { radius: radius.xl, tint: color.surfaceAlt }, (measured) => { setOrigin(measured); setFull(true); });
-  }, [color.surfaceAlt]);
-  const viewerSlide = useCallback((step: number, velocity: number) => {
-    setArrival({ step, velocity });
-    choose(live.current.index + step, "hidden");
-  }, [choose]);
-  const previewIcon = entry ? mediaInfo[entry.kind].icon : ImageIcon;
-  const PreviewIcon = previewIcon;
-
-  return (
-    <View style={styles.gallery}>
-      <View ref={stageRef} collapsable={false} style={[styles.stage, { height }, swipeSurface]} testID="gallery-stage" {...swipe.panHandlers}
-        onLayout={({ nativeEvent }) => {
-          const width = nativeEvent.layout.width;
-          if (width === live.current.width) return;
-          live.current.width = width;
-          setStageWidth(width);
-          jump(live.current.index * width);
-        }}>
-        {entry ? (
-          <Animated.View style={[StyleSheet.absoluteFill, track]}>
-            {media.map((item, i) => {
-              if (Math.abs(i - index) > 1 || (i !== index && !stageWidth)) return null;
-              const current = i === index;
-              const preview = previewOf(item, cover);
-              const { icon: Icon, label } = mediaInfo[item.kind];
-              return (
-                <View key={`${i}|${preview ?? ""}`} style={[StyleSheet.absoluteFill, { transform: [{ translateX: -i * stageWidth }] }]}
-                  aria-hidden={!current} accessibilityElementsHidden={!current} importantForAccessibility={current ? "auto" : "no-hide-descendants"}>
-                  {preview
-                    ? <Picture url={preview} label={item.alt || product.name} fallback={cover} onOpen={current && item.kind === "image" ? open : undefined} />
-                    : <View style={styles.state}><ImageIcon size={42} strokeWidth={1.2} color={color.inkFaint} /></View>}
-                  {item.kind !== "image" && (
-                    <Pressable style={({ pressed }) => [styles.overlayCenter, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`فتح ${label}`}
-                      disabled={!current} onPress={open}>
-                      <View style={styles.play}><Icon size={23} color={color.onHero} /></View>
-                    </Pressable>
-                  )}
-                </View>
-              );
-            })}
-          </Animated.View>
-        ) : <View style={styles.state}><ImageIcon size={42} strokeWidth={1.2} color={color.inkFaint} /><Txt tone="soft" kind="small">لا توجد صور لهذا المنتج</Txt></View>}
-        {entry && (
-          <View style={styles.stageTools} pointerEvents="box-none">
-            <View style={styles.counter}><PreviewIcon size={15} color={color.brand} /><Txt kind="caption" tone="brand" style={tabular}>{index + 1} / {count}</Txt></View>
-            <IconButton icon={Maximize} label="عرض الوسائط بملء الشاشة" onPress={open} />
-          </View>
-        )}
+  // The pictures next to the front one are fetched ahead, so a throw shows the next picture already drawn.
+  useEffect(() => {
+    const near = [media[index + 1], media[index - 1]].flatMap((m) => (m?.kind === "image" ? [m.url] : m?.kind === "spin360" ? [m.frames[0]] : []));
+    if (near.length) void Image.prefetch(near, "memory-disk").catch(() => {});
+  }, [index, media]);
+  const open = (at: number) => {
+    const node = stage.current;
+    if (!node) { setViewer({ index: at, from: null }); return; }
+    node.measureInWindow((x, y, width, h) => setViewer({ index: at, from: width > 0 && h > 0 ? { x, y, width, height: h } : null }));
+  };
+  const counter = (at: number) => `${mediaInfo[media[at]?.kind ?? "image"].label} ${at + 1} من ${media.length}`;
+  // The keys stay on one row: on a narrow phone or with large text they keep their words and drop the icons.
+  const roomyKeys = viewport.width / textScale >= 360;
+  if (!media.length) {
+    return (
+      <View ref={originRef} collapsable={false} style={[styles.empty, { height: Math.round(height * 0.7) }]}>
+        {cover ? <Picture url={cover} label={product.name} /> : <><ImageIcon size={42} strokeWidth={1.2} color={color.inkFaint} /><Txt tone="soft" kind="small">لا توجد صور لهذا المنتج</Txt></>}
       </View>
-      {count > 1 && (
-        <ScrollView horizontal fadingEdgeLength={20} style={styles.rtlScroll} contentContainerStyle={styles.thumbRail} showsHorizontalScrollIndicator={false}>
-          {media.map((item, i) => {
-            const { icon: Icon, label } = mediaInfo[item.kind];
-            const image = item.kind === "image" ? item.url : item.kind === "spin360" ? item.frames[0] : undefined;
+    );
+  }
+  const FrontIcon = KEY_ICON[media[index].kind];
+  return (
+    <View style={styles.gallery} testID="product-gallery">
+      <View ref={(node) => {
+        stage.current = node;
+        if (typeof originRef === "function") originRef(node);
+        else if (originRef) (originRef as React.RefObject<React.ComponentRef<typeof View> | null>).current = node;
+      }} collapsable={false}>
+        <SwipeDeck testID="product-deck" count={media.length} index={index} onIndex={setSelected} height={height} reduced={reduced} nudge={nudge}
+          renderItem={(at) => <DeckFace item={media[at]} cover={cover} label={product.name} />}
+          onOpen={open} labelOf={counter} hint="اضغطي مرتين لفتح المعاينة، واسحبي للتنقل بين الصور"
+          overlay={(position) => <>
+            <View style={styles.stageTools} pointerEvents="box-none">
+              <View style={styles.counter} accessible={false}><FrontIcon size={14} color={color.brand} /><Txt kind="caption" tone="brand" testID="deck-counter">{index + 1} من {media.length}</Txt></View>
+              <View style={styles.toolPair} pointerEvents="box-none">
+                <SaveButton saves={saves} media={media} index={index} />
+                <IconButton icon={Maximize} label="فتح المعاينة بملء الشاشة" onPress={() => open(index)} />
+              </View>
+            </View>
+            {/* The way through the pictures sits on the card itself (no row of its own under it), so on a short phone the
+                name and the price card still reach the first screen. */}
+            {media.length > 1 && (
+              <View style={styles.deckNav} pointerEvents="box-none">
+                <IconButton icon={ChevronRight} label="الصورة السابقة" disabled={index === 0} onPress={() => setSelected(deckStep(index, -1, media.length))} />
+                <View style={styles.dotsPill}>
+                  <DeckDots count={media.length} index={index} position={position} onPick={setSelected} color={color.brand} idle={color.line} labelOf={(at) => counter(at)} />
+                </View>
+                <IconButton icon={ChevronLeft} label="الصورة التالية" disabled={index === media.length - 1} onPress={() => setSelected(deckStep(index, 1, media.length))} />
+              </View>
+            )}
+          </>} />
+      </View>
+      {/* Direct keys for the media she has beyond pictures: each opens the viewer on its media. */}
+      {kinds.some((k) => k !== "image") && (
+        <View style={styles.keys}>
+          {kinds.map((kind) => {
+            const Icon = KEY_ICON[kind];
             return (
-              <Pressable key={i} onPress={() => choose(i, "tap")} accessibilityRole="button"
-                accessibilityLabel={`${label} ${i + 1} من ${count}`} accessibilityState={{ selected: i === index }}
-                style={({ pressed }) => [styles.thumb, index === i && styles.thumbActive, pressed && styles.pressed]}>
-                {image && <Image source={image} cachePolicy="memory-disk" recyclingKey={image} contentFit="contain" style={styles.thumbImage} />}
-                <Icon size={15} color={color.brand} />
-                <Txt kind="caption" tone="brand" style={index === i && styles.bold}>{label}</Txt>
+              <Pressable key={kind} accessibilityRole="button" accessibilityLabel={`فتح ${mediaInfo[kind].label}`} onPress={() => open(firstOfKind(media, kind))} testID={`media-key-${kind}`}
+                style={({ pressed }) => [styles.key, pressed && styles.pressed]}>
+                {roomyKeys && <Icon size={15} color={color.brand} />}
+                <Txt kind="caption" tone="brand" style={styles.bold} numberOfLines={1}>{KEY_LABEL[kind]}</Txt>
               </Pressable>
             );
           })}
-        </ScrollView>
+        </View>
       )}
-      {full && entry && (
-        <MediaViewer origin={origin} onClosed={() => setFull(false)}
-          header={(close) => (
-            <View style={styles.fullHeader}>
-              <View style={styles.fill}>
-                <Txt kind="heading" tone="onHero" numberOfLines={1}>{product.name}</Txt>
-                <Txt kind="caption" tone="onHero" style={tabular}>{mediaInfo[entry.kind].label} · {index + 1} من {count}</Txt>
-              </View>
-              <IconButton dark icon={X} label="إغلاق معرض الوسائط" onPress={close} />
-            </View>
-          )}
-          footer={count > 1 ? (
-            <View style={styles.navigation}>
-              <IconButton dark icon={ChevronRight} label="الوسيط السابق" disabled={index === 0} onPress={() => viewerSlide(-1, 0)} />
-              <IconButton dark icon={ChevronLeft} label="الوسيط التالي" disabled={index === count - 1} onPress={() => viewerSlide(1, 0)} />
-            </View>
-          ) : undefined}>
-          <Viewing key={entry.kind === "spin360" ? entry.frames.join("|") : entry.url} media={entry} cover={cover} label={product.name}
-            slide={viewerSlide} canNext={index < count - 1} canPrev={index > 0} arrival={arrival} />
-        </MediaViewer>
+      {viewer && (
+        <MediaViewer media={media} start={viewer.index} from={viewer.from} cover={cover} title={product.name} reduced={reduced} saves={saves}
+          onClosed={(at) => { setSelected(at); setViewer(null); }} />
       )}
     </View>
+  );
+}
+
+
+/** The full-screen viewer. It grows out of the picture she tapped (a quick 260 ms zoom from the card's place) and
+ *  shrinks back into it on close (200 ms); reduced motion fades it instead. A switch of the kinds the product has stays
+ *  at the top; «السابق» and «التالي» step through every media. Android's Back closes it.
+ *
+ *  Gestures (plans 006–008, react-native-gesture-handler on the UI thread): a drag down carries the media with the
+ *  finger, shrinking it a little and fading the dark behind it, and past 120pt (or on a flick) closes the viewer into the
+ *  card; a shorter drag springs back. A sideways drag on a picture follows the finger and turns to the next media (right
+ *  in Arabic) past 30% of the width or on a flick; the buttons and the tabs turn the same way. The panorama sphere keeps
+ *  its own drags. Reduced motion: the turn fades (160 ms) instead of sliding. */
+function MediaViewer({ media, start, from, cover, title, reduced, saves, onClosed }: {
+  media: Media[]; start: number; from: Rect | null; cover?: string; title: string; reduced: boolean; saves: ReturnType<typeof useMediaSaves>;
+  onClosed: (index: number) => void;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
+  const screen = useWindowDimensions();
+  const [index, setIndex] = useState(start);
+  const progress = useSharedValue(0);
+  const lift = useSharedValue(0), page = useSharedValue(0), shown = useSharedValue(1);
+  const place = useSharedValue<readonly [number, number]>([start, media.length]);
+  const closing = useRef(false);
+  const haptic = useKitHaptics();
+  // The media in view, for callbacks a gesture may hold from an earlier render.
+  const current = useRef(start);
+  useEffect(() => { current.current = index; place.set([index, media.length]); }, [index, media.length, place]);
+  const entry = media[index];
+  const kinds = mediaKinds(media);
+  const scale = useTextScale();
+  const roomyKinds = screen.width / scale >= 360;
+  useEffect(() => {
+    progress.set(withTiming(1, { duration: reduced ? 160 : 260, easing: EASE_OUT }));
+  }, [progress, reduced]);
+  const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    const leave = { duration: reduced ? 120 : 200, easing: EASE_IN_OUT };
+    // From a drag down the media travels from where the finger left it back into the card.
+    lift.set(withTiming(0, leave));
+    const at = current.current;
+    progress.set(withTiming(0, leave, (done) => { if (done) scheduleOnRN(onClosed, at); }));
+  };
+  // The browser's Back (the Android gesture, the iOS swipe) closes the viewer first, like Android's Back.
+  useWebBack(true, close);
+  // A drag down lightens the dark behind the media and the chrome (to 40% at most).
+  const backdrop = useAnimatedStyle(() => ({ opacity: progress.get() * (1 - Math.min(0.6, Math.abs(lift.get()) / 400)) }));
+  const chrome = useAnimatedStyle(() => ({ opacity: Math.max(0, progress.get() * 1.4 - 0.4) * (1 - Math.min(0.6, Math.abs(lift.get()) / 400)) }));
+  const body = useAnimatedStyle(() => {
+    const p = progress.get();
+    const l = lift.get();
+    const shrink = 1 - Math.min(0.15, Math.abs(l) / Math.max(1, screen.height) * 0.5);
+    if (reduced || !from) return { opacity: p * shown.get(), transform: [{ translateX: page.get() }, { translateY: l }, { scale: (0.97 + 0.03 * p) * shrink }] };
+    const scale = from.width / Math.max(1, screen.width);
+    const dx = from.x + from.width / 2 - screen.width / 2;
+    const dy = from.y + from.height / 2 - screen.height / 2;
+    return { opacity: shown.get(), transform: [{ translateX: dx * (1 - p) + page.get() }, { translateY: dy * (1 - p) + l }, { scale: (scale + (1 - scale) * p) * shrink }] };
+  });
+  // A turn (plan 007): the media slides out the way it goes (180 ms), the next one comes in from the other side (220 ms).
+  // From a drag the slide starts where the finger let go. Reduced motion: the next media fades in (160 ms).
+  const turning = useRef<number | null>(null);
+  const comeIn = useRef<number | null>(null);
+  const landTurn = (target: number, from: number) => { comeIn.current = from; turning.current = null; current.current = target; setIndex(target); };
+  const turn = (step: number) => {
+    const at = current.current;
+    const target = Math.max(0, Math.min(media.length - 1, at + step));
+    if (target === at || turning.current != null) return;
+    if (reduced) {
+      page.set(0);
+      shown.set(0);
+      current.current = target;
+      setIndex(target);
+      shown.set(withTiming(1, { duration: 160, easing: EASE_OUT }));
+      return;
+    }
+    turning.current = target;
+    const out = step > 0 ? screen.width : -screen.width;
+    page.set(withTiming(out, { duration: 180, easing: EASE_OUT }, (done) => { if (done) scheduleOnRN(landTurn, target, -out); }));
+  };
+  useEffect(() => {
+    const from = comeIn.current;
+    if (from == null) return;
+    comeIn.current = null;
+    // The new media is in place (off screen); it slides in from the side the last one left from.
+    page.set(withSequence(withTiming(from, { duration: 0 }), withTiming(0, { duration: 220, easing: EASE_OUT })));
+  }, [index, page]);
+  const jump = (target: number) => { if (target !== current.current) turn(target - current.current); };
+  const motion: ViewerMotion = { lift, page, place, turn, close, reduced, haptic };
+  return (
+    <Modal visible transparent statusBarTranslucent animationType="none" onRequestClose={close}>
+      {/* A Modal is a window of its own: its gestures need their own root. */}
+      <GestureHandlerRootView style={styles.full}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: color.heroFrom }, backdrop]} />
+      <SafeAreaView style={styles.full} accessibilityViewIsModal testID="media-viewer">
+        <StatusBar style="light" />
+        <Animated.View style={[styles.fullHeader, chrome]}>
+          <View style={styles.fill}>
+            <Txt kind="heading" tone="onHero" numberOfLines={1}>{title}</Txt>
+            <Txt kind="caption" tone="onHero" testID="viewer-counter">{mediaInfo[entry.kind].label} · {index + 1} من {media.length}</Txt>
+          </View>
+          <SaveButton saves={saves} media={media} index={index} dark />
+          <IconButton dark icon={X} label="إغلاق المعاينة" onPress={close} />
+        </Animated.View>
+        {kinds.length > 1 && (
+          <Animated.View style={[styles.switcher, !roomyKinds && styles.switcherTight, chrome]} accessibilityRole="tablist">
+            {kinds.map((kind) => {
+              const on = entry.kind === kind;
+              const Icon = KEY_ICON[kind];
+              return (
+                <Pressable key={kind} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={mediaInfo[kind].label}
+                  onPress={() => jump(firstOfKind(media, kind))} testID={`viewer-kind-${kind}`}
+                  style={({ pressed }) => [styles.kind, !roomyKinds && styles.kindTight, on && { backgroundColor: color.onHero }, pressed && styles.pressed]}>
+                  {roomyKinds && <Icon size={15} color={on ? color.heroFrom : color.onHero} />}
+                  {/* The selected key is a light fill in both themes: its label takes the dark hero colour, never the
+                      night brand green, which is light too. */}
+                  <Txt kind="caption" tone="onHero" numberOfLines={1} style={[styles.bold, on && { color: color.heroFrom }]}>{KEY_LABEL[kind]}</Txt>
+                </Pressable>
+              );
+            })}
+          </Animated.View>
+        )}
+        <Animated.View style={[styles.fill, body]}>
+          <Viewing key={entry.kind === "spin360" ? entry.frames.join("|") : entry.url} media={entry} cover={cover} label={title} motion={motion}
+            toPictures={kinds.includes("image") ? () => jump(firstOfKind(media, "image")) : undefined} />
+        </Animated.View>
+        {media.length > 1 && <Animated.View style={[styles.navigation, chrome]}>
+          <IconButton dark icon={ChevronRight} label="الوسيط السابق" disabled={index === 0} onPress={() => turn(-1)} />
+          <Txt kind="caption" tone="onHero">{index + 1} من {media.length}</Txt>
+          <IconButton dark icon={ChevronLeft} label="الوسيط التالي" disabled={index === media.length - 1} onPress={() => turn(1)} />
+        </Animated.View>}
+      </SafeAreaView>
+      {/* A toast fired while the full-screen viewer is open shows above it, not behind its window. */}
+      <ToastLayer />
+      </GestureHandlerRootView>
+    </Modal>
   );
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
   gallery: { gap: space.sm },
   fill: { flex: 1 },
-  rtlScroll: { direction: "rtl" },
-  stage: { backgroundColor: color.surfaceAlt, borderRadius: radius.xl, overflow: "hidden", borderCurve: "continuous" },
+  empty: { backgroundColor: color.surfaceAlt, borderRadius: radius.xl, overflow: "hidden", alignItems: "center", justifyContent: "center", gap: space.sm },
   state: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: space.sm },
-  overlayCenter: { position: "absolute", top: "50%", left: "50%", marginTop: -26, marginLeft: -26 },
   pressed: { opacity: 0.78 },
   veil: { backgroundColor: color.scrim, opacity: 0.18 },
-  play: { width: 52, height: 52, borderRadius: 26, backgroundColor: color.heroFrom, alignItems: "center", justifyContent: "center" },
-  playLabel: { paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: color.scrim, borderRadius: radius.pill },
+  play: { width: 54, height: 54, borderRadius: 27, backgroundColor: color.heroFrom, alignItems: "center", justifyContent: "center", opacity: 0.92 },
+  playLabel: { paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: color.scrim, borderRadius: radius.pill, overflow: "hidden" },
   counter: { ...rtlRow, gap: space.xs, backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6 },
+  toolPair: { ...rtlRow, gap: space.sm },
   stageTools: { position: "absolute", left: space.sm, right: space.sm, top: space.sm, ...rtlRow, justifyContent: "space-between" },
-  thumbRail: { gap: space.sm },
-  thumb: { ...rtlRow, minHeight: touch, borderWidth: 1, borderColor: color.line, borderRadius: radius.md, paddingHorizontal: space.sm, backgroundColor: color.surface, gap: space.xs },
-  thumbActive: { backgroundColor: color.brandSoft, borderColor: color.brand },
-  thumbImage: { width: 27, height: 27, borderRadius: 6, backgroundColor: color.surfaceAlt },
+  deckNav: { position: "absolute", left: space.sm, right: space.sm, bottom: space.sm, ...rtlRow, justifyContent: "space-between", alignItems: "center" },
+  dotsPill: { flexShrink: 1, minWidth: 0, backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
+  keys: { ...rtlRow, gap: space.xs },
+  key: { ...rtlRow, flex: 1, minWidth: 0, minHeight: touch, gap: space.xs, justifyContent: "center", paddingHorizontal: space.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
   bold: { fontFamily: font.bold },
-  viewerFrame: { position: "absolute", overflow: "hidden", borderCurve: "continuous" },
-  viewerContent: { position: "absolute", left: 0, top: 0 },
+  full: { flex: 1 },
   fullHeader: { ...rtlRow, gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm },
-  overlayLabel: { position: "absolute", right: space.sm, top: space.sm, backgroundColor: color.scrim, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.pill },
+  switcher: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm, flexWrap: "wrap" },
+  // Narrow or large text: one row of keys sharing the width, labels only (as on the page).
+  switcherTight: { flexWrap: "nowrap", gap: space.xs, paddingHorizontal: space.md },
+  kindTight: { flex: 1, minWidth: 0, justifyContent: "center", paddingHorizontal: space.xs },
+  kind: { ...rtlRow, minHeight: touch - 4, gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: color.onHero },
+  overlayLabel: { position: "absolute", right: space.sm, top: space.sm, ...rtlRow, gap: space.xs, backgroundColor: color.scrim, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.pill },
   zoomSurface: { flex: 1, overflow: "hidden" },
   toolbar: { position: "absolute", bottom: space.sm, left: space.sm, right: space.sm, ...rtlRow, justifyContent: "center", gap: space.sm },
+  toolPill: { ...rtlRow, gap: space.xs, backgroundColor: color.scrim, borderRadius: radius.pill, padding: space.xs },
   navigation: { ...rtlRow, justifyContent: "space-between", padding: space.md },
+  videoBar: { position: "absolute", left: space.sm, right: space.sm, bottom: space.sm, ...rtlRow, gap: space.xs, backgroundColor: color.scrim, borderRadius: radius.pill, paddingHorizontal: space.xs },
+  track: { flex: 1, height: touch, justifyContent: "center" },
+  trackLine: { height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.3)", overflow: "hidden", flexDirection: "row" },
+  trackFill: { height: 4 },
+  time: { fontVariant: ["tabular-nums"], minWidth: 72, textAlign: "center" },
 }));

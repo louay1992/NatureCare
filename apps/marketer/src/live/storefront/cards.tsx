@@ -2,9 +2,9 @@ import {PointCampaign} from "./PointCampaign";
 import React, { memo, useState } from "react";
 import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
-import { Box, Check, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw, Sprout, Timer } from "lucide-react-native";
+import { Box, Check, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { DiscountTag, FreeOfferTag, OfferCountdown, OfferPrice, OfferTag, OptionSwatches, offerTagColors, useUITheme, type FreeOffer, type OfferTagSize } from "@naturecare/ui";
+import { DealTag, DeliveryTag, DiscountTag, FreeOfferTag, OfferCountdown, OfferPrice, OfferTag, OptionSwatches, clearanceLeftText, offerTagColors, useUITheme, type DealOffer, type FreeOffer, type OfferTagSize } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
 import { continuous, font, radius, scale, shadow, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
@@ -21,11 +21,16 @@ import { imageFit } from "./productsHome";
 import { MotionIcon } from "../../design/MotionIcon";
 import { cardSwatches, familyLine, familyOptions } from "./options";
 import { productFree } from "./freeOffers";
+import { cardDelivery, cardHalf, clearanceOf } from "./dealOffers";
 
 /** A card's free-piece offer (phase 5): the product's own, else the first option's that has one (a family's card). */
 export function cardFree(product: Product): FreeOffer | undefined {
   return productFree(product) ?? familyOptions(product).map((option) => productFree(option)).find(Boolean);
 }
+
+/** A card's new offers (8 December 2026): the half-price piece, free delivery and a clearance's pieces left. */
+type CardOffers = { half?: DealOffer; delivery: boolean; left?: number };
+const cardOffers = (product: Product): CardOffers => ({ half: cardHalf(product), delivery: !!cardDelivery(product), left: clearanceOf(product)?.remaining });
 
 /** A laid-out view (measureInWindow). */
 export type ViewNode = React.ComponentRef<typeof View>;
@@ -113,7 +118,7 @@ function RankMark({ rank, size }: { rank: number; size: OfferTagSize }) {
  *  further down, then «جديد» in green with a sprout. Laid over a card's picture they are `small`; on the product page
  *  `regular`. `bare` drops the marks, for the narrow pill under a compact row's thumbnail. Tags never animate: the card
  *  is what arrives. */
-export function RankingTags({ tags, size = "small", bare = false, lifted = false, deal, free, style }: {
+export function RankingTags({ tags, size = "small", bare = false, lifted = false, deal, free, half, delivery = false, left, style }: {
   tags: RankingTag[]; size?: OfferTagSize; bare?: boolean;
   /** Laid over a photo: each tag is lifted off it by a soft shadow. */
   lifted?: boolean;
@@ -121,19 +126,32 @@ export function RankingTags({ tags, size = "small", bare = false, lifted = false
   deal?: LiveOffer;
   /** A free-piece offer (phase 5): «1+1», «2+1» or «هدية», before the discount, and the one tag of a compact row. */
   free?: FreeOffer;
+  /** The half-price piece (8 December 2026): «2+1 بنصف السعر», after a free offer and before the discount. */
+  half?: DealOffer;
+  /** Free delivery for an order with this product: after the price tags, never a compact row's one tag. */
+  delivery?: boolean;
+  /** A clearance's pieces left: «باقي 12 قطعة» after the discount, never a compact row's one tag. */
+  left?: number;
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useUITheme();
   const styles = useStyles();
-  if (!tags.length && !deal && !free) return null;
+  if (!tags.length && !deal && !free && !half && !delivery && left == null) return null;
   const mark = size === "small" ? 11 : 13;
-  const shown = (deal || free) && bare ? [] : tags;
+  const priced = !!(deal || free || half);
+  const shown = priced && bare ? [] : tags;
   const ink = offerTagColors(theme, "deal").ink;
+  const lift = [lifted && shadow.card, bare && styles.centred];
   return (
     <View style={style} pointerEvents="none">
-      {!!free && <FreeOfferTag offer={free} size={size} style={[lifted && shadow.card, bare && styles.centred]}
+      {!!free && <FreeOfferTag offer={free} size={size} style={lift}
         icon={bare ? undefined : <Gift size={mark} color={ink} strokeWidth={2.2} aria-hidden />} />}
-      {!!deal && !(free && bare) && <DiscountTag offer={deal.offer} size={size} short={bare} style={[lifted && shadow.card, bare && styles.centred]} />}
+      {!!half && !(free && bare) && <DealTag offer={half} size={size} style={lift}
+        icon={bare ? undefined : <Tags size={mark} color={ink} strokeWidth={2.2} aria-hidden />} />}
+      {!!deal && !((free || half) && bare) && <DiscountTag offer={deal.offer} size={size} short={bare} style={lift} />}
+      {left != null && !bare && <OfferTag testID="tag-clearance" label={clearanceLeftText(left)} tone="attention" size={size} style={lift} />}
+      {delivery && !(bare && priced) && <DeliveryTag size={size} style={lift}
+        icon={bare ? undefined : <Truck size={mark} color={offerTagColors(theme, "brand").ink} strokeWidth={2.2} aria-hidden />} />}
       {shown.map((tag) => {
         const ink = offerTagColors(theme, tag.tone).ink;
         const icon = bare ? undefined : tag.rank != null ? <RankMark rank={tag.rank} size={size} />
@@ -145,8 +163,9 @@ export function RankingTags({ tags, size = "small", bare = false, lifted = false
   );
 }
 /** The card's name for a screen reader: the product's name, then what its tags say. */
-const taggedName = (name: string, tags: RankingTag[], deal?: LiveOffer, free?: FreeOffer) =>
-  [name, ...(free ? [`عرض «${free.title}»`] : []), ...(deal ? [`عرض «${deal.offer.title}»`] : []), ...tags.map((tag) => tag.accessibilityLabel)].join("، ");
+const taggedName = (name: string, tags: RankingTag[], deal?: LiveOffer, free?: FreeOffer, half?: DealOffer, delivery = false, left?: number) =>
+  [name, ...(free ? [`عرض «${free.title}»`] : []), ...(half ? [`عرض «${half.title}»`] : []), ...(deal ? [`عرض «${deal.offer.title}»`] : []),
+    ...(left != null ? [clearanceLeftText(left)] : []), ...(delivery ? ["توصيل مجاني"] : []), ...tags.map((tag) => tag.accessibilityLabel)].join("، ");
 
 // Price and profit in two lines: the base amount, then what she can add on top (priceLines). The catalogue's shop card
 // («shop») draws the amount alone, large, with its label folded into the line under it.
@@ -220,8 +239,9 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
 
 /** The shop card's picture: packaging is contained over a soft, blurred copy of itself so its label is never cut; a
  *  clearly wide photo fills the frame (imageFit). A picture that fails shows the product mark. */
-function ShopImage({ product, uri, name, aspect, visit, frame, tags, deal, free }: {
+function ShopImage({ product, uri, name, aspect, visit, frame, tags, deal, free, more }: {
   product: Product; uri?: string; name: string; aspect: number; visit?: string; frame?: (node: ViewNode | null) => void; tags: RankingTag[]; deal?: LiveOffer; free?: FreeOffer;
+  more: CardOffers;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -241,7 +261,7 @@ function ShopImage({ product, uri, name, aspect, visit, frame, tags, deal, free 
           item={product.id} visit={visit} />
       )}
       <NightDim />
-      <RankingTags tags={tags} deal={deal} free={free} lifted style={styles.cornerTags} />
+      <RankingTags tags={tags} deal={deal} free={free} {...more} lifted style={styles.cornerTags} />
     </View>
   );
 }
@@ -310,7 +330,9 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const deal = liveOffer(product);
   // A free-piece offer (phase 5): «1+1», «2+1» or «هدية» on the picture, and no points either.
   const free = cardFree(product);
-  const label = taggedName(product.name, tags, deal, free);
+  // The owner's new offers (8 December 2026): the half-price piece, free delivery and a clearance's pieces left.
+  const more = cardOffers(product);
+  const label = taggedName(product.name, tags, deal, free, more.half, more.delivery, more.left);
   const media = new Set(product.media.map((entry) => entry.kind));
   const QuickIcon = inCart ? Check : PackagePlus;
   const quickLabel = `${inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
@@ -335,7 +357,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
       <View style={styles.shop} testID={`shop-card-${product.id}`}>
         <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="يفتح تفاصيل المنتج" onPress={() => open(product)}
           style={({ pressed }) => [styles.shopOpen, pressed && styles.shopPressed]}>
-          <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} />
+          <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} more={more} />
           <View style={styles.shopCopy}>
             <Txt kind="small" numberOfLines={2} style={[styles.bold, { minHeight: 2 * Math.round(scale.small.line * textScale) }]}>{product.name}</Txt>
             {!!(deal || free) && <OfferLine deal={deal} free={free} />}
@@ -372,7 +394,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           {/* The one tag sits across the thumbnail's lower edge, inside the row's own padding: the row is no taller. */}
           <View style={styles.rowThumb}>
             <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact item={product.id} visit={visit} />
-            <RankingTags tags={tags} deal={deal} free={free} bare lifted style={styles.rowTag} />
+            <RankingTags tags={tags} deal={deal} free={free} {...more} bare lifted style={styles.rowTag} />
           </View>
           <View style={styles.rowCopy}>
             <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
@@ -394,7 +416,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => open(product)}
         style={({ pressed }) => [styles.tileOpen, pressed && styles.pressed]}>
         <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact={false} item={product.id} visit={visit}>
-          <RankingTags tags={tags} deal={deal} free={free} lifted style={styles.cornerTags} />
+          <RankingTags tags={tags} deal={deal} free={free} {...more} lifted style={styles.cornerTags} />
         </TileImage>
         <View style={styles.tileCopy}>
           <Txt kind="body" numberOfLines={2} style={[styles.bold, { minHeight: 2 * Math.round(scale.body.line * textScale) }]}>{product.name}</Txt>

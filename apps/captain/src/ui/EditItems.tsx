@@ -8,8 +8,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Reanimated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_IN_OUT, EASE_OUT } from "./easing";
-import { ChangeRow, ChangesBar, DiscountTag, FreeLine, FreeLineTag, OfferLineTag, OfferPrice, basketEditNote, changesCount, perOrderLabel } from "@naturecare/ui";
-import { addedOfferPrice, editQtyMax, freeItemNote, isFreeItem, itemFree, itemOffer, productOffer } from "../domain/offers";
+import { ChangeRow, ChangesBar, DealLineTag, DiscountTag, FreeLine, FreeLineTag, OfferLineTag, OfferPrice, basketEditNote, changesCount, perOrderLabel } from "@naturecare/ui";
+import { addedOfferPrice, editQtyMax, followItems, freeItemNote, isFreeItem, itemFree, itemOffer, productOffer } from "../domain/offers";
 import { Image, Pressable, TextInput, View } from "react-native";
 import { Button, Icon, Sheet, Text, useMotion, useTheme } from "./primitives";
 import { api } from "../services/api";
@@ -98,6 +98,8 @@ export function EditItemsForm({
     return byProduct;
   }, [order]);
   const freeItems = useMemo(() => order.order_items.filter(isFreeItem), [order]);
+  // The reduced pieces of a half-price offer and a bundle's lines (8 December 2026): read-only, they follow their product.
+  const followLines = useMemo(() => followItems(order), [order]);
   const set = (id: string, qty: number) => {
     setLeaving(false);
     setSaveError("");
@@ -219,6 +221,17 @@ export function EditItemsForm({
                 onPress={() => { setLeaving(false); setSaveError(""); setDropGifts((v) => !v); }} />
             </View>
           )}
+          {followLines.length > 0 && (
+            <View style={{ gap: 8 }} testID="edit-deal-lines">
+              {followLines.map((i) => (
+                <View key={i.id} testID={"edit-deal-" + i.id} style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
+                  <DealLineTag offer={i.offer} />
+                  <Text style={{ flex: 1 }} numberOfLines={2}>{`${i.products?.name || "منتج"} × ${Number(i.qty)}`}</Text>
+                </View>
+              ))}
+              <Text style={s.muted}>القطع بنصف السعر وقطع الباقات يعيد النظام حسابها مع كمية المنتج عند الحفظ، ولا تُعدَّل وحدها.</Text>
+            </View>
+          )}
           {picking ? (
             <View style={{ gap: 8 }}>
               <TextInput
@@ -307,7 +320,9 @@ export function EditItemsForm({
         <Text style={{ fontWeight: "700" }}>{summary.recount ? "الإجمالي بعد التعديل يحسبه النظام عند الحفظ" : `الإجمالي بعد التعديل ${money(summary.total, currency)}`}</Text>
         {summary.recount && (
           <Text style={s.muted} testID="edit-order-offer-note">
-            على الطلب عرض الإدارة: يبقى ما دامت المنتجات تبلغ حدّه بأسعار اللوحة، ويسقط تحته، ولا يُضاف عرض بالتعديل.
+            {order.offer && typeof order.offer === "object"
+              ? "على الطلب عرض الإدارة: يبقى ما دامت المنتجات تبلغ حدّه بأسعار اللوحة، ويسقط تحته، ولا يُضاف عرض بالتعديل."
+              : "على الطلب قطع بنصف السعر أو باقة، يعيد النظام حسابها مع الكميات الجديدة."}
           </Text>
         )}
         {summary.pending > 0 && (

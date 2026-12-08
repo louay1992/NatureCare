@@ -117,6 +117,8 @@ function makeScene(gl: ExpoWebGLRenderingContext, source: Source): Scene {
 }
 
 type PanoramaProps = { url: string; label: string; onFlat: () => void };
+/** «اسحبي لاستكشاف المشهد» shows on her first panorama of the session, until she first drags it. */
+let panoramaHinted = false;
 
 class ContextBoundary extends React.Component<{ fallback: React.ReactNode; children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -164,6 +166,7 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
   const grab = useRef({ dx: 0, dy: 0 });
   const still = useRef(reduced);
   useEffect(() => { still.current = reduced; }, [reduced]);
+  const [hint, setHint] = useState(!panoramaHinted);
 
   useEffect(() => {
     alive.current = true;
@@ -217,11 +220,15 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) + Math.abs(g.dy) > 7,
       onPanResponderGrant: (event, g) => {
         stopGlide();
+        panoramaHinted = true;
+        setHint(false);
         trail.reset();
         trail.note(stampOf(event), event.nativeEvent.pageX, event.nativeEvent.pageY);
         start.current = camera.current;
         grab.current = { dx: g.dx, dy: g.dy };
       },
+      // The view keeps the finger: a scroll or a sheet around it never takes the drag over.
+      onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (event, g) => {
         trail.note(stampOf(event), event.nativeEvent.pageX, event.nativeEvent.pageY);
         const origin = start.current;
@@ -259,7 +266,8 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
       {status === "fallback" && <PanoramaFallback onFlat={onFlat} />}
       {status === "ready" && (
         <>
-          <View style={[StyleSheet.absoluteFill, dragSurface]} accessibilityLabel={label} {...drag.panHandlers} />
+          <View style={[StyleSheet.absoluteFill, dragSurface]} accessibilityLabel={label} {...drag.panHandlers} testID="viewer-panorama" />
+          {hint && <View pointerEvents="none" style={styles.hint}><Txt kind="small" tone="onHero">اسحبي لاستكشاف المشهد</Txt></View>}
           <View style={styles.toolbar}>
             <IconButton dark icon={ChevronRight} label="تحريك يميناً" onPress={() => press({ ...camera.current, yaw: camera.current.yaw + 0.35 })} />
             <IconButton dark icon={ChevronLeft} label="تحريك يساراً" onPress={() => press({ ...camera.current, yaw: camera.current.yaw - 0.35 })} />
@@ -278,5 +286,6 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { ...StyleSheet.absoluteFill, gap: space.md, alignItems: "center", justifyContent: "center" },
+  hint: { position: "absolute", top: space.md, alignSelf: "center", paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: 999, backgroundColor: "rgba(8,30,18,0.7)" },
   toolbar: { position: "absolute", bottom: space.xs, right: space.xs, left: space.xs, flexDirection: "row-reverse", flexWrap: "wrap", justifyContent: "center" },
 });
