@@ -67,7 +67,7 @@ const returnsReview = process.env.REVIEW_RETURNS === "1" ? require("./review-ret
 // The notification centre after the owner's video audit (6 December 2026): review-notifications.cjs.
 const notificationsReview = process.env.REVIEW_NOTIFICATIONS === "1" ? require("./review-notifications.cjs").createNotificationsFixture() : null;
 const iconsReview = process.env.REVIEW_ICONS === "1" ? require("./review-icons.cjs").createIconsFixture(catalog) : null;
-// Sharing and media on the web build (cards, receipt photo, text, profile photo crop, «عرض المزيد»): review-share.cjs.
+// Sharing and media on the web build (cards, receipt photo, text, profile photo crop, «عن المنتج»): review-share.cjs.
 const shareReview = process.env.REVIEW_SHARE === "1" ? require("./review-share.cjs").createShareFixture(orders, catalog) : null;
 // The account and preference icons (phase 2 of «متحرّك وتفاعلي»): review-icons-account.cjs.
 const accountIconsReview = process.env.REVIEW_ICONS_ACCOUNT === "1" ? require("./review-icons-account.cjs").createAccountIconsFixture() : null;

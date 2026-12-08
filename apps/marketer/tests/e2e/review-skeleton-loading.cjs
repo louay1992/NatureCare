@@ -21,6 +21,21 @@ const LINKED_NAME = "مصل الورد المرطّب";
 const slow = process.env.SLOW_NETWORK === "1";
 const API_MS = Number(process.env.SLOW_API_MS || 2200), PHOTO_MS = Number(process.env.SLOW_PHOTO_MS || 3200);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+// The copy kept on the phone lives in the browser's vault (vault.web.ts): IndexedDB «naturecare-marketer», store «sealed»,
+// under the entry's own name. Forgetting it never creates the database before the app does (the upgrade is aborted).
+const forgetKept = (page, name = "workspace.u1") => page.evaluate((entry) => new Promise((resolve, reject) => {
+  const open = indexedDB.open("naturecare-marketer");
+  open.onupgradeneeded = () => open.transaction.abort();
+  open.onerror = () => resolve();
+  open.onsuccess = () => {
+    const db = open.result;
+    if (!db.objectStoreNames.contains("sealed")) { db.close(); resolve(); return; }
+    const tx = db.transaction("sealed", "readwrite");
+    tx.objectStore("sealed").delete(entry);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  };
+}), name);
 
 function createSkeletonFixture() {
   const gates = {};
@@ -91,7 +106,6 @@ async function runSkeletonReview({ page, shot, out, fixture }) {
   const sweeping = () => page.evaluate(() => [...document.querySelectorAll("div")].some((node) => /translateX\(/.test(node.style.transform || "")
     && node.parentElement && getComputedStyle(node.parentElement).overflow === "hidden" && node.firstElementChild?.style?.backgroundImage?.includes("gradient")));
   const stopFrames = await startFrames(page, out, tag, "skeleton");
-  const workspaceKey = "nc-marketer-v2:workspace.u1";
 
   // ---- First open: the shell with her profile, each region waiting on its own part --------------------------------
   const signIn = async () => {
@@ -111,7 +125,7 @@ async function runSkeletonReview({ page, shot, out, fixture }) {
     await button("اعتماد المظهر").click();
     await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
     await tab("الرئيسية").click();
-    await page.evaluate((key) => localStorage.removeItem(key), workspaceKey);
+    await forgetKept(page);
   }
   let releaseCatalog = fixture.hold("catalog");
   let releaseOrders = fixture.hold("orders");
@@ -208,7 +222,7 @@ async function runSkeletonReview({ page, shot, out, fixture }) {
   await button("رجوع").click();
 
   // ---- A part that fails, its message in its own place, and the retry --------------------------------------------
-  await page.evaluate((key) => localStorage.removeItem(key), workspaceKey);
+  await forgetKept(page);
   releaseOrders = fixture.hold("orders");
   fixture.fail("orders", 1);
   await page.reload();
@@ -241,7 +255,7 @@ async function runSkeletonReview({ page, shot, out, fixture }) {
   mark("cached open: the line goes once the server confirmed both parts");
 
   // ---- A direct link to a product before the catalogue has arrived ----------------------------------------------
-  await page.evaluate((key) => localStorage.removeItem(key), workspaceKey);
+  await forgetKept(page);
   releaseCatalog = fixture.hold("catalog");
   await page.goto(page.url().split("?")[0] + "?product=" + LINKED);
   await page.getByTestId("product-header-title").first().waitFor();
@@ -265,7 +279,6 @@ async function runSkeletonReview({ page, shot, out, fixture }) {
 // SKELETON_DEMO=1 SLOW_NETWORK=1 RECORD_FRAMES=1: one visit at a person's pace, recorded at real speed. Each scene starts
 // the way it happens on a phone: a first sign-in, a reopen with the copy kept, a first open on a new phone, a link.
 async function runSkeletonDemo({ page, out }) {
-  const workspaceKey = "nc-marketer-v2:workspace.u1";
   const stopFrames = await startFrames(page, out, page.viewportSize()?.width ?? "phone", "skeleton-demo");
   const started = Date.now();
   const scenes = [];
@@ -274,7 +287,7 @@ async function runSkeletonDemo({ page, out }) {
   const button = (name) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
   const tab = (name) => page.getByRole("tab", { name, exact: true });
   const pause = (ms) => page.waitForTimeout(ms);
-  const freshOpen = async () => { await page.evaluate((key) => localStorage.removeItem(key), workspaceKey); await page.reload(); };
+  const freshOpen = async () => { await forgetKept(page); await page.reload(); };
   const dismissIntro = async () => {
     const intro = page.getByTestId("portal-intro");
     if (await intro.count()) { await intro.getByRole("button", { name: "لاحقاً", exact: true }).click(); await intro.waitFor({ state: "detached" }); }
@@ -334,7 +347,7 @@ async function runSkeletonDemo({ page, out }) {
   await pause(1800);
 
   scene("a product link opened before the catalogue: the page's template, then the product, then its photo");
-  await page.evaluate((key) => localStorage.removeItem(key), workspaceKey);
+  await forgetKept(page);
   await page.goto(page.url().split("?")[0] + "?product=" + LINKED);
   await page.getByTestId("product-name").filter({ hasText: LINKED_NAME }).first().waitFor({ timeout: 30000 });
   await visible("picture-loading").waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
