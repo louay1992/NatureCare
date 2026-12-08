@@ -830,16 +830,16 @@ const http = require("node:http");
     await home.getByText("نبض يومك", { exact: true }).waitFor();
     await home.getByText("يحتاج تصرفك", { exact: true }).waitFor();
     assert.equal(await home.getByTestId("today-calm-card").count(), 0, "the calm card stays away while work is waiting");
-    const itemsToggle = nextCard.getByRole("button", { name: /قطعة في الطلب، عرض المنتجات/ });
+    const itemsToggle = nextCard.getByRole("button", { name: /في الطلب، عرض المنتجات/ });
     await itemsToggle.waitFor();
     await page.setViewportSize({ width: 390, height: 2000 });
     await page.waitForTimeout(1400);
     await page.screenshot({ path: path.join(out, "today-main.png") });
     await itemsToggle.click();
-    await nextCard.getByRole("button", { name: /قطعة في الطلب، إخفاء المنتجات/ }).waitFor();
+    await nextCard.getByRole("button", { name: /في الطلب، إخفاء المنتجات/ }).waitFor();
     await page.waitForTimeout(300);
     await nextCard.screenshot({ path: path.join(out, "today-items.png") });
-    await nextCard.getByRole("button", { name: /قطعة في الطلب، إخفاء المنتجات/ }).click();
+    await nextCard.getByRole("button", { name: /في الطلب، إخفاء المنتجات/ }).click();
     await page.setViewportSize({ width: 360, height: 2000 });
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(out, "today-360.png") });
@@ -1150,7 +1150,7 @@ const http = require("node:http");
       .getByText(base.customer_address, { exact: true })
       .waitFor();
     await compactCard.getByText(base.note, { exact: true }).waitFor();
-    await compactCard.getByText(/للتحصيل.*2 قطعة/).waitFor();
+    await compactCard.getByText(/للتحصيل.*قطعتان/).waitFor();
     await compactCard.getByText("65,000 ل.س", { exact: true }).waitFor();
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({ width, height: 844 });
@@ -1193,7 +1193,7 @@ const http = require("node:http");
       .click();
     await marketerCard.getByText("ملاحظة الطلب", {exact:true}).waitFor();
     await marketerCard
-      .getByRole("button", { name: "التفاصيل", exact: true })
+      .getByRole("button", { name: /^كل تفاصيل الطلب/ })
       .click();
     await page
       .getByText("أسعار منتجات المسوّقة مثبتة. المنتج المضاف يُسعَّر بربحها المحفوظ أو ينتظر موافقتها.", {
@@ -1493,7 +1493,7 @@ const http = require("node:http");
       .getByRole("button", { name: "توسيع الطلب", exact: true })
       .click();
     await auditedCard
-      .getByRole("button", { name: "التفاصيل", exact: true })
+      .getByRole("button", { name: /^كل تفاصيل الطلب/ })
       .click();
     for (const height of [360, 480, 640]) {
       await page.setViewportSize({ width: 320, height });
@@ -1571,7 +1571,7 @@ const http = require("node:http");
     await card
       .getByRole("button", { name: "توسيع الطلب", exact: true })
       .click();
-    await card.getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await card.getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
     await page.getByRole("button", { name: "سجل الطلب", exact: true }).click();
     await page.getByText("تم إسناد الطلب", { exact: true }).waitFor();
     await page
@@ -1588,7 +1588,7 @@ const http = require("node:http");
         .p_new_total,
       70000,
     );
-    await card.getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await card.getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
     await page
       .getByRole("button", { name: "تعديل السعر مباشرة", exact: true })
       .click();
@@ -1859,7 +1859,7 @@ const http = require("node:http");
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
     await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "توسيع الطلب", exact: true }).click();
-    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
     await page.getByTestId("edit-items").click();
     await page.getByTestId("edit-add").click();
     await page.getByTestId("add-p3").click();
@@ -1895,7 +1895,7 @@ const http = require("node:http");
     await page.getByText("حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة", { exact: true }).waitFor();
     const edit = calls.find((c) => c.path.endsWith("/captain_edit_order"));
     assert.deepEqual(edit.body.p_items.map((i) => i.product_id).sort(), ["p1", "p3"]);
-    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
     await page.getByTestId("edit-pending").waitFor();
     await page.screenshot({ path: path.join(out, "order-details.png") });
     await page.getByTestId("handoff").click();
@@ -2868,7 +2868,7 @@ const http = require("node:http");
     await page.getByTestId("confirm-delivery-hold").waitFor({ state: "detached" });
     assert.equal(calls.filter((c) => c.path.endsWith("/deliver_order") && c.body?.p_order === personal.id).length, 0);
     await personalCard.getByRole("button", { name: "توسيع الطلب", exact: true }).click();
-    await personalCard.getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await personalCard.getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
     await page.getByTestId("order-cash-due").waitFor();
     assert.equal(norm(await page.getByTestId("order-cash-due").innerText()), "المطلوب 0 ل.س");
     assert.match(norm(await page.getByTestId("order-wallet-note").innerText()), /لا تحصيل نقدي من المستلمة[\s\S]*أجرتك 7,000 ل\.س/);
