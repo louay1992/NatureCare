@@ -20,6 +20,8 @@ import { localPhone } from "../model";
 import { safeUrl, StateBadge } from "../parts";
 import { Sheet, useSheetClose } from "../storefront/controls";
 import { investApi, signedProofUrl, uploadProof } from "./api";
+import { imageProblem } from "../media/imagePrep";
+import { compressPhoto, PhotoError } from "../media/webImage";
 import { actorName, channelName, depositCorrected, depositOpen, depositShownLabel, depositShownMeaning, eventMeaning, requestsCount } from "./labels";
 import { AmountInput, BusyBar, DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, StaleNote, tabular, TermLine, when, useSize } from "./parts";
 import { amountProblem, cashProblems, cleanReference, draftKey, parseAmount, proofPath, proofProblem, rangeHint, referenceProblem, writeOutcome } from "./rules";
@@ -553,9 +555,27 @@ function ShamSubmit({ deposit, answering, onDone, reload }: { deposit: Deposit; 
       if (alive.current) setProof({ state: "failed", message: (problem as Error).message, retry: { bytes, mime, uri } });
     }
   }
+  // Web: the browser hands over the original photo (a phone camera's is often over the 5 MB limit), so it is scaled to
+  // 1600 px on its longest side and re-encoded as JPEG on a canvas first, while the proof row shows its uploading state.
+  async function chooseOnWeb() {
+    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: false });
+    if (picked.canceled) return;
+    const asset = picked.assets[0];
+    if (!asset?.file) { setProof({ state: "failed", message: "تعذّرت قراءة الصورة. اختاري صورة أخرى." }); return; }
+    const source = imageProblem(asset.file);
+    if (source) { setProof({ state: "failed", message: source }); return; }
+    setProof({ state: "uploading", uri: asset.uri });
+    let bytes: Uint8Array;
+    try { bytes = await compressPhoto(asset.file, 1600, 0.82); }
+    catch (problem) { setProof({ state: "failed", message: problem instanceof PhotoError ? problem.message : "تعذّر تجهيز الصورة. اختاري صورة أخرى." }); return; }
+    const issue = proofProblem({ mime: "image/jpeg", size: bytes.length });
+    if (issue) { setProof({ state: "failed", message: issue }); return; }
+    await upload(bytes.buffer as ArrayBuffer, "image/jpeg", asset.uri);
+  }
   async function choose() {
     setError("");
     try {
+      if (Platform.OS === "web") { await chooseOnWeb(); return; }
       const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7, base64: true });
       if (picked.canceled) return;
       const asset = picked.assets[0];

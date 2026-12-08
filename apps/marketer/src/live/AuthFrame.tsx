@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { KeyboardRoom } from "@naturecare/ui";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInUp, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import type { LucideIcon } from "lucide-react-native";
@@ -46,7 +47,9 @@ function AuthLayout({ title, subtitle, alternate, publicAuth, children }: {
     transform: [{ translateX: offset.get() }, { skewY: "-8deg" }],
   }));
   return (
-    <KeyboardAvoidingView style={[styles.scene, publicAuth && styles.publicScene]} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+    // On the web the on-screen keyboard ends the scene (KeyboardRoom), and the focused field comes into view with the
+    // form's action under it when both fit («إنشاء الحساب» under «كود الفريق»), so she never closes the keyboard to send.
+    <KeyboardRoom reveal style={[styles.scene, publicAuth && styles.publicScene]} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, publicAuth && {opacity:0.065}]}>
       <LinearGradient colors={[color.heroFrom, color.heroTo, color.heroFrom]}
         start={{ x: 0, y: 0.2 }} end={{ x: 1, y: 0.85 }} style={StyleSheet.absoluteFill} />
@@ -70,7 +73,7 @@ function AuthLayout({ title, subtitle, alternate, publicAuth, children }: {
           </Animated.View>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
 }
 

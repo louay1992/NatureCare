@@ -10,10 +10,13 @@ export { ToastProvider, ToastLayer, useToast } from "./Toast";
 export { TOAST_GAP, toastTop } from "./toast";
 export type { ToastInput } from "./Toast";
 export { Tooltip } from "./Tooltip";
+export { WebForm, WebFormSubmit, useWebFormSubmit } from "./WebForm";
 export { Stepper } from "./Stepper";
 export { SkeletonBlock, SkeletonCard, SkeletonList } from "./Skeleton";
 export { MeaningBadge } from "./Badge";
 export { ScreenTransition } from "./ScreenTransition";
+export { provideLayerBack, useLayerBack } from "./layerBack";
+export type { LayerBackHook } from "./layerBack";
 export type { TransitionKind } from "./ScreenTransition";
 export { OfferTag } from "./OfferTag";
 export { offerTagColors } from "./OfferTag";
@@ -22,6 +25,8 @@ export { Arrival, arrivalTiming } from "./Arrival";
 export { Celebration, celebrationTiming } from "./Celebration";
 export type { CelebrationProps, CelebrationAction, CelebrationArtState } from "./Celebration";
 export { StatePanel } from "./StatePanel";
+export { PlatformNote } from "./PlatformNote";
+export type { PlatformNoteTone } from "./PlatformNote";
 export type { StatePanelTone } from "./StatePanel";
 export { PrefSections, PrefSectionBody, PrefGroup, PrefRow, PrefAction, PrefChoice, PrefDraftFooter } from "./Preferences";
 export type { PrefSectionItem, PrefOption } from "./Preferences";
@@ -109,6 +114,16 @@ export { GradientFill } from "./GradientFill";
 export { FilterChips } from "./FilterChips";
 export type { FilterChipItem } from "./FilterChips";
 export { CountBadge } from "./CountBadge";
+export { KeyboardRoom } from "./KeyboardRoom";
+export type { KeyboardRoomProps } from "./KeyboardRoom";
+export { useWebKeyboard, useWebKeyboardInset, useHoldKeyboardRoom, webKeyboard, installWebKeyboard, revealFocusedField, coarsePointer, focusNow } from "./webKeyboard";
+export type { WebKeyboardState } from "./webKeyboard";
+export { dragSurface, swipeSurface, containScroll, snapRail, snapItem, inputFontSize, endTouchHere } from "./webTouch";
+export { RefreshControl } from "./RefreshControl";
+export { PULL_MIN_SPIN } from "./pull";
+// The «add to the home screen» invitation of the marketer web (7 December 2026).
+export { InstallHero, InstallBanner, InstallChips, InstallBenefits, InstallSteps, PointerArrow, ShareGlyph, AddToHomeGlyph, MoreGlyph, MenuGlyph, WordGlyph, installGuideTiming } from "./InstallGuide";
+export type { InstallStep } from "./InstallGuide";
 // Time-limited discounts (offers phase 2, server 20261207020000): the price with its regular price struck, the discount
 // tag, how long the offer lasts, the pieces left, an order line's offer, the product page's block, the customer's saving,
 // and the pure rules both apps read the server's offers with.

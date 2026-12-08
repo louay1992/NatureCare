@@ -1,13 +1,18 @@
 import React, { useRef, useState } from "react";
-import { Keyboard, View, useWindowDimensions } from "react-native";
+import { Keyboard, Platform, View, useWindowDimensions } from "react-native";
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, ease, ReduceMotion } from "../design/motion";
-import { AuthScreen } from "./AuthScreen";
-import { RegisterScreen } from "./RegisterScreen";
+import { AuthScreen, type AuthNotice } from "./AuthScreen";
+import { RegisterScreen, savedRegisterDraft } from "./RegisterScreen";
 import {
   emptyAuthDrafts, registerFormOf, withLoginPassword, withLoginPhone, withRegisterField, withRegisterTouched, withoutPasswords,
   type RegisterRequest,
 } from "./authDrafts";
+import { turnPhases } from "./authTurn";
+import { authPageHref, readsRegister, withSavedDraft } from "./web/registerDraft";
+import { webBack } from "./web/history";
+
+const webPage = Platform.OS === "web" && typeof location !== "undefined";
 
 /**
  * Turn the visible page at its edge; only the visible form can receive focus or submit.
@@ -15,17 +20,27 @@ import {
  * The page turned away is unmounted (so its fields, hardware-back listener and submit are gone), but what she typed
  * is not: the drafts, the sign-up request id and the province list live here, and AuthPages lives exactly as long as
  * the public auth flow. Sign-in, «مسوّقة جديدة؟» and back again finds her phone, name, province and code where she
- * left them (authDrafts.ts). None of it is ever written to storage.
+ * left them (authDrafts.ts). None of it is written to storage by this module; on the web only, the sign-up fields
+ * that are not secret also wait in this tab's sessionStorage (web/registerDraft.ts, written by RegisterScreen), so a
+ * reload or a discarded Safari tab seeds the drafts from them. Passwords are never stored.
  */
-export function AuthPages({ busy, error, environment, onLogin, onRegistered, onGoogle }: {
-  busy: boolean; error: string; environment?: string;
+export function AuthPages({ busy, error, notice, googleOpening, environment, onLogin, onRegistered, onGoogle }: {
+  busy: boolean; error: string; notice?: AuthNotice | null; googleOpening?: boolean; environment?: string;
   onLogin: (phone: string, password: string) => void;
   onGoogle?: () => void;
   onRegistered: (phone: string, password: string, withGoogle: boolean) => Promise<boolean>;
 }) {
-  const [register, setRegister] = useState(false);
+  // Web: the address names the registration page (?auth=register), so a reload or a discarded Safari tab reopens it.
+  const [register, setRegister] = useState(() => webPage && readsRegister(location.search));
+  React.useEffect(() => {
+    if (webPage) webBack()?.setUrl(authPageHref(location.href, register));
+  }, [register]);
+  // Leaving the sign-in pages (registered, pending or signed in) drops the name, so signing out opens the login page.
+  React.useEffect(() => () => {
+    if (webPage) webBack()?.setUrl(authPageHref(location.href, false));
+  }, []);
   const [turning, setTurning] = useState(false);
-  const [drafts, setDrafts] = useState(emptyAuthDrafts);
+  const [drafts, setDrafts] = useState(() => webPage ? withSavedDraft(emptyAuthDrafts(), savedRegisterDraft()) : emptyAuthDrafts());
   // The sign-up idempotency id, filled by RegisterScreen on its first submit. It has to outlive the page: a retry
   // after a lost reply must reuse it even if she went to sign-in and came back in between.
   const registerRequest = useRef<RegisterRequest | null>(null);
@@ -40,7 +55,7 @@ export function AuthPages({ busy, error, environment, onLogin, onRegistered, onG
   function finish() { running.current = false; setTurning(false); }
   function reveal(next: boolean) {
     setRegister(next);
-    phase.set(next ? 1 : -1);
+    phase.set(turnPhases(next).enter);
     phase.set(withTiming(0,{duration:350,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(finish)();}));
   }
   function flip(next: boolean) {
@@ -48,7 +63,7 @@ export function AuthPages({ busy, error, environment, onLogin, onRegistered, onG
     Keyboard.dismiss();
     if (reduced) { setRegister(next); return; }
     running.current=true;setTurning(true);
-    phase.set(withTiming(next ? -1 : 1,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(reveal)(next);}));
+    phase.set(withTiming(turnPhases(next).leave,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(reveal)(next);}));
   }
   // Once an account is created and signed in, the session screen takes over and unmounts this anyway; dropping the
   // passwords first means they do not outlive the step that needed them even for that last frame.
@@ -63,7 +78,7 @@ export function AuthPages({ busy, error, environment, onLogin, onRegistered, onG
           form={registerFormOf(drafts)} touched={drafts.register.touched}
           onField={(key,value)=>setDrafts((d)=>withRegisterField(d,key,value))} onTouched={()=>setDrafts(withRegisterTouched)}
           requestRef={registerRequest} provinces={provinces} onProvinces={setProvinces} /> :
-        <AuthScreen onRegister={()=>flip(true)} busy={busy} error={error} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
+        <AuthScreen onRegister={()=>flip(true)} busy={busy} error={error} notice={notice} googleOpening={googleOpening} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
           phone={drafts.phone} password={drafts.loginPassword}
           onPhone={(v)=>setDrafts((d)=>withLoginPhone(d,v))} onPassword={(v)=>setDrafts((d)=>withLoginPassword(d,v))} />}
     </Animated.View>

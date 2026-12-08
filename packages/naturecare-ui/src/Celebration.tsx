@@ -16,6 +16,7 @@
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Modal, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import Svg, { Defs, Path, RadialGradient, Rect, Stop } from "react-native-svg";
+import { useLayerBack } from "./layerBack";
 import { ease, native } from "./motion";
 import { T, touch, useType } from "./internal";
 import { useReduceMotion, useUITheme } from "./theme";
@@ -140,6 +141,8 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
 
   const leaving = !visible;
   const close = () => { if (!busy && !leaving) onClose(); };
+  // The browser's Back closes it like Android's Back (stays while busy or already leaving).
+  useLayerBack(!leaving, close);
   const fill = theme.brandFill ?? theme.brand;
   const ringSize = Math.min(heroH, heroW) * 0.82;
   const artState: CelebrationArtState = { entered: entered && visible, reduced, heroHeight: heroH, width: heroW };

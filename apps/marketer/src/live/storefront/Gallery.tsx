@@ -5,11 +5,11 @@ import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { ChevronLeft, ChevronRight, ImageIcon, Maximize, Play, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react-native";
-import { ActivityIndicator, AppState, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { ActivityIndicator, AppState, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { dragSurface, swipeSurface, ToastLayer } from "@naturecare/ui";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReducedMotion } from "react-native-reanimated";
 import { Button, Txt } from "../../design/kit";
-import { ToastLayer } from "@naturecare/ui";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import type { Product } from "../model";
@@ -18,6 +18,7 @@ import { mediaInfo } from "./cards";
 import { IconButton, rtlRow } from "./controls";
 import { clamp, productMedia, wrapFrame, type Media } from "./media";
 import { Panorama } from "./Panorama";
+import { useWebBack } from "../web/history";
 
 function Picture({ url, label, fallback, onOpen }: { url: string; label: string; fallback?: string; onOpen?: () => void }) {
   const color = usePalette();
@@ -119,7 +120,8 @@ export function Zoomable({ url, label, flat, slide }: { url: string; label: stri
       <View style={[styles.fill, { transform: [{ translateX: view.x }, { translateY: view.y }, { scale: view.scale }] }]}>
         <Picture url={url} label={label} />
       </View>
-      <View pointerEvents="box-only" style={StyleSheet.absoluteFill} {...gestures.panHandlers} />
+      {/* On the web the pinch, the pan and the double tap belong to the image, never to the page's zoom or scroll. */}
+      <View pointerEvents="box-only" style={[StyleSheet.absoluteFill, dragSurface]} {...gestures.panHandlers} />
       {flat && <Txt kind="caption" tone="onHero" style={styles.overlayLabel}>عرض مسطّح</Txt>}
       <View style={styles.toolbar}>
         <IconButton dark icon={ZoomIn} label="تكبير الصورة" disabled={view.scale >= 4} onPress={() => update(view.scale * 1.5, view.x, view.y)} />
@@ -162,7 +164,7 @@ function Spin({ frames, label, cover }: { frames: string[]; label: string; cover
       <Image key={retry} source={uri} accessibilityLabel={label} contentFit="contain" cachePolicy="memory-disk"
         recyclingKey={uri} allowDownscaling onLoad={() => setShown(uri)} onError={() => setFailed(uri)}
         style={[StyleSheet.absoluteFill, { opacity: shown === uri ? 1 : 0 }]} />
-      <View style={StyleSheet.absoluteFill} {...drag.panHandlers} />
+      <View style={[StyleSheet.absoluteFill, dragSurface]} {...drag.panHandlers} />
       <Txt kind="caption" tone="onHero" style={styles.overlayLabel}>اسحبي لتدوير المنتج · {frame + 1}/{frames.length}</Txt>
       {shown !== uri && (
         <View style={styles.state} pointerEvents="box-none">
@@ -189,6 +191,13 @@ function PlayingVideo({ url, retry }: { url: string; retry: () => void }) {
   });
   const { status } = useEvent(player, "statusChange", { status: player.status });
   const started = useRef(false);
+  // Web: started at once, muted and inline. iOS Safari loads nothing until play() is called (readyToPlay would never come)
+  // and allows a muted inline video to start without a tap; the player's own controls unmute it.
+  useEffect(() => {
+    if (Platform.OS !== "web" || started.current) return;
+    started.current = true;
+    player.play();
+  }, [player]);
   useEffect(() => {
     if (status === "readyToPlay" && !started.current && AppState.currentState !== "background") {
       started.current = true;
@@ -201,7 +210,8 @@ function PlayingVideo({ url, retry }: { url: string; retry: () => void }) {
   }, [player]);
   return (
     <View style={styles.fill}>
-      <VideoView player={player} nativeControls allowsPictureInPicture={false} surfaceType="textureView"
+      {/* playsInline: on iPhone the video plays inside the gallery instead of leaving for the system's full-screen player. */}
+      <VideoView player={player} nativeControls allowsPictureInPicture={false} surfaceType="textureView" playsInline
         contentFit="contain" style={styles.fill} />
       {status === "loading" && <View pointerEvents="none" style={styles.state}><ActivityIndicator color={color.onHero} accessibilityLabel="تحميل الفيديو" /></View>}
       {status === "error" && <View style={styles.state}><Button title="إعادة تحميل الفيديو" variant="secondary" onPress={retry} /></View>}
@@ -253,10 +263,12 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
   });
   const previewIcon = entry ? mediaInfo[entry.kind].icon : ImageIcon;
   const PreviewIcon = previewIcon;
+  // The browser's Back (the Android gesture, the iOS swipe) closes the full-screen viewer first, like Android's Back.
+  useWebBack(full && !!entry, () => setFull(false));
 
   return (
     <View style={styles.gallery}>
-      <View ref={originRef} collapsable={false} style={[styles.stage, { height }]} {...swipe.panHandlers}>
+      <View ref={originRef} collapsable={false} style={[styles.stage, { height }, swipeSurface]} {...swipe.panHandlers}>
         {previewUrl
           ? <Picture key={previewUrl} url={previewUrl} label={entry?.alt || product.name} fallback={cover} onOpen={entry?.kind === "image" ? () => setFull(true) : undefined} />
           : <View style={styles.state}><ImageIcon size={42} strokeWidth={1.2} color={color.inkFaint} />{!entry && <Txt tone="soft" kind="small">لا توجد صور لهذا المنتج</Txt>}</View>}

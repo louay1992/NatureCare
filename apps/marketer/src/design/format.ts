@@ -32,16 +32,33 @@ export function formatPhone(local: string) {
     : local;
 }
 const pad = (n: number) => String(n).padStart(2, "0");
+// Every visible date and time reads in Damascus time (as the notification centre, the order review and the calendar
+// do), whatever the device's own time zone: a phone set elsewhere, a trip, a computer's browser.
+const damascus = (() => {
+  try {
+    return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Damascus", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  } catch { return null; }
+})();
+function clock(d: Date) {
+  if (damascus) {
+    const p: Record<string, string> = {};
+    for (const part of damascus.formatToParts(d)) p[part.type] = part.value;
+    if (p.year && p.month && p.day && p.hour && p.minute) return { y: p.year, m: p.month, d: p.day, h: p.hour === "24" ? "00" : p.hour, min: p.minute };
+  }
+  return { y: String(d.getFullYear()), m: pad(d.getMonth() + 1), d: pad(d.getDate()), h: pad(d.getHours()), min: pad(d.getMinutes()) };
+}
 export function formatDate(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const c = clock(d);
+  return `${c.y}/${c.m}/${c.d} · ${c.h}:${c.min}`;
 }
 // The day alone, for one-line rows that already carry a reference (the full time is in the details).
 export function formatDay(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
+  const c = clock(d);
+  return `${c.y}/${c.m}/${c.d}`;
 }
 /** Arabic count of points with Latin digits: «نقطة واحدة»، «نقطتان»، «3 نقاط»، «11 نقطة»، «1,200 نقطة». */
 export function pointsCount(n: number) {
@@ -59,6 +76,14 @@ export function pointsUnit(n: number) {
  * a bare number and start the next one with its unit. For display; spoken labels keep plain spaces. */
 export function keepUnit(text: string) {
   return text.replace(/([0-9٠-٩%]) (ل\.س|نقطة|نقاط|قطع|قطعة|يوماً|أيام|يومين|طلب)/g, "$1\u00A0$2");
+}
+/** «اسم المنتج × 2»: the quantity stays with its sign and the name's last word, never alone on the next line. */
+export function keepTimes(text: string) {
+  return text.replace(/ × ([0-9٠-٩]+)/g, "\u00A0×\u00A0$1");
+}
+/** One group that never breaks inside (a phone number «0933 111 333», a code). */
+export function unbroken(text: string) {
+  return text.replace(/ /g, "\u00A0");
 }
 /** A signed figure isolated left to right (U+2066…U+2069) inside an RTL line, unit after it: «+36,000 ل.س». */
 export function signedMoney(n: number) {

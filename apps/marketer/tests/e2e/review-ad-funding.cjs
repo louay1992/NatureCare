@@ -399,10 +399,19 @@ async function runInstantReview({ page, shot, ui, button, admin, getWorkspace, w
   };
   await reopen();
   await ui("tab-pages").click();
+  // The browser build (connectFlow.linkOnly): adding by link leads, and the two connect buttons, which open the
+  // explanation of that path, follow it and say so.
+  const byLink = await ui("add-page").boundingBox(), facebookEntry = await ui("connect-facebook").boundingBox();
+  assert.ok(byLink.y + byLink.height <= facebookEntry.y + 1, "«إضافة بالرابط» leads the pages tab in the browser");
+  await ui("connect-facebook").getByText("فيسبوك: كيف أضيفها؟", { exact: true }).waitFor();
   await ui("connect-facebook").click();
   await ui("connect-sheet-facebook").waitFor();
   const windows = page.context().pages().length;
-  await page.getByText("الربط من تطبيق فيسبوك غير متاح هون", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "كيف أضيف صفحتي؟", exact: true }).waitFor();
+  const webIntro = ui("connect-web");
+  await webIntro.getByRole("heading", { name: "أضيفي صفحتكِ بالرابط", exact: true }).waitFor();
+  assert.equal(await webIntro.getByRole("listitem").count(), 4, "the four steps of adding by link, as they run");
+  await ui("connect-manual").waitFor();
   assert.equal(await ui("connect-begin").count(), 0, "without the server's Facebook app login there is nothing to open");
   assert.equal(page.context().pages().length, windows, "the connect sheet opens no browser window or tab");
   await ui("simulate-ready").click();

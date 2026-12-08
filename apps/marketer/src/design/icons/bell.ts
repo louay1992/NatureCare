@@ -103,11 +103,13 @@ export function bellBeat(memory: BellBeatMemory, state: Pick<BellState, "motion"
   }
 }
 
-type PushStatus = { configured: boolean; bound: boolean; permission: string };
-/** The phone's notification state as the bell shows it. Without push on this build (the web, a build without Firebase)
- *  there is no choice to show, so the bell is plain. A refusal in the phone's settings wins over her own switch. */
+type PushStatus = { configured: boolean; bound: boolean; permission: string; web?: string };
+/** The phone's notification state as the bell shows it. Without push on this build (a build without Firebase) there is
+ *  no choice to show, so the bell is plain. On the web app a browser that cannot receive them yet (an iPhone tab before
+ *  the app is on the home screen, an in-app browser) is muted: she gets no alerts there, and the centre says why. A
+ *  refusal in the phone's or the browser's settings wins over her own switch. */
 export function bellMode(status: PushStatus | null | undefined): BellMode {
-  if (!status?.configured) return "on";
+  if (!status?.configured) return status?.web && status.web !== "ready" ? "muted" : "on";
   if (status.permission === "denied") return "denied";
   return status.bound ? "on" : "muted";
 }

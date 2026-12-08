@@ -1,0 +1,147 @@
+// The web address of the screen she is on, so a reload, an iOS tab the browser discarded and reopened, or a shared
+// window comes back to the same tab and screens (owner, 7 December 2026: the web app works like the phone app).
+//
+//   ?s=<tab>[:<products view>]/<screen>[:<arg>]/<screen>…     e.g. ?s=orders/order:6f1c…   ?s=account/wallet:pickups
+//
+// - Only what identifies a screen is written: an order or product id, the wallet's two views, a few named screens. No
+//   customer's name or phone (the customer details key), no receipt a link opened, no club focus or celebration.
+// - Reading is strict: the tab must be known, every segment is checked (ids by their shape), and parsing stops at the
+//   first unknown segment, so a damaged or foreign address opens what it can and never guesses a screen. The order
+//   screen shows only her own orders, and the money screens (wallet, investment, ads) are dropped while the wallet lock
+//   is on, so a reload never skips the device check.
+// - A checkout comes back as its cart: a reload never lands on a sent order's confirmation.
+// - Push links (/marketer.html?order=…, ?pickup=…, ?club=…, ?notification=1, ?invest=1) are opened once and taken out
+//   of the address (cleanDeepLink); the `s` parameter is never confused with them.
+//
+// Pure: tests/web-routes.test.ts.
+import type { InvestRoute } from "../invest/routes.ts";
+import type { AdsEntry } from "../ads/AdsRoot.tsx";
+import type { ClubFocus } from "../screens/Programme.tsx";
+import type { Tab } from "../storefront/BottomNav.tsx";
+
+export type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
+  { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus; via?: "portal" }
+  // The investment section: its own header and stack of screens, started at the screen she opened. `from` names where
+  // «back to …» leads when it was opened from the financial wallet (a transfer receipt).
+  | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "ads"; entry?: AdsEntry };
+export type ProductsView = "home" | "catalog" | "directory";
+export type ShellRoute = { tab: Tab; productsView: ProductsView; layers: Layer[] };
+export type NavDirection = "forward" | "back" | "replace" | "none";
+
+export const ROUTE_PARAM = "s";
+/** The parameters of a push link, opened once and then removed from the address. */
+export const DEEP_LINK_PARAMS = ["order", "pickup", "club", "celebrate", "notification", "invest", "binding_id", "app_scope"] as const;
+const TABS: readonly Tab[] = ["home", "products", "orders", "account"];
+const MAX_LAYERS = 8;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const productId = /^[A-Za-z0-9_-]{1,64}$/;
+const MONEY = new Set<Layer["k"]>(["wallet", "invest", "ads"]);
+
+function segment(layer: Layer): string {
+  switch (layer.k) {
+    case "product": return "product:" + layer.id;
+    case "order": return "order:" + layer.id;
+    case "personalShop": return layer.view === "history" ? "personalShop:history" : "personalShop";
+    case "wallet": return "wallet:" + layer.view;
+    // The section's inner screens are its own stack; the address keeps the section.
+    case "invest": return "invest:hub";
+    default: return layer.k;
+  }
+}
+
+/** The `s` value for a route, or "" at the root (home, nothing open). */
+export function routeToParam(route: ShellRoute): string {
+  const root = route.tab === "products" && route.productsView !== "home" ? "products:" + route.productsView : route.tab;
+  if (root === "home" && !route.layers.length) return "";
+  return [root, ...route.layers.slice(0, MAX_LAYERS).map(segment)].join("/");
+}
+
+/** The address (path, search, hash) for a route, keeping the page's path and any other parameter except a push link's
+ *  (already opened by then: it must never come back into the address with a later history entry). */
+export function routeHref(href: string, route: ShellRoute): string {
+  const url = new URL(href);
+  // «auth» names the sign-in pages (web/registerDraft.ts): the signed-in app never keeps it.
+  const others = [...url.searchParams].filter(([name]) => name !== ROUTE_PARAM && name !== "auth" && !(DEEP_LINK_PARAMS as readonly string[]).includes(name))
+    .map(([name, value]) => encodeURIComponent(name) + "=" + encodeURIComponent(value));
+  const param = routeToParam(route);
+  // Written by hand: «/» and «:» stay readable (URLSearchParams would escape them).
+  const query = [...others, ...(param ? [ROUTE_PARAM + "=" + param.split("/").map((part) => part.split(":").map(encodeURIComponent).join(":")).join("/")] : [])].join("&");
+  return url.pathname + (query ? "?" + query : "") + url.hash;
+}
+
+function readLayer(text: string): Layer | null {
+  const [kind, arg, extra] = text.split(":");
+  if (extra !== undefined) return null;
+  switch (kind) {
+    case "product": return arg && productId.test(arg) ? { k: "product", id: arg } : null;
+    case "order": return arg && uuid.test(arg) ? { k: "order", id: arg } : null;
+    case "wallet": return arg === "statement" || arg === "pickups" ? { k: "wallet", view: arg } : null;
+    case "invest": return arg === "hub" ? { k: "invest", route: { k: "hub" } } : null;
+    case "personalShop": return arg === undefined ? { k: "personalShop" } : arg === "history" ? { k: "personalShop", view: "history" } : null;
+    case "cart": case "checkout": case "offers": case "settings": case "customers": case "activity": case "programme": case "ads":
+      return arg === undefined ? { k: kind } : null;
+    default: return null;
+  }
+}
+
+/** The route an address asks for, or null when it names none. */
+export function readRoute(search: string, { walletLocked }: { walletLocked: boolean }): ShellRoute | null {
+  const value = new URLSearchParams(search).get(ROUTE_PARAM);
+  if (!value) return null;
+  const [root, ...rest] = value.split("/");
+  const [tab, view, more] = root.split(":") as [Tab, string | undefined, string | undefined];
+  if (!TABS.includes(tab) || more !== undefined) return null;
+  const productsView: ProductsView = tab === "products" && (view === "catalog" || view === "directory") ? view : "home";
+  if (view !== undefined && productsView === "home") return null;
+  const layers: Layer[] = [];
+  for (const text of rest) {
+    if (layers.length >= MAX_LAYERS || layers.at(-1)?.k === "activity") break;
+    const layer = readLayer(text);
+    if (!layer || (walletLocked && MONEY.has(layer.k))) break;
+    // «إعلاناتي» opens only from Plus (the shell's openAds), so only directly above the programme.
+    if (layer.k === "ads" && layers.at(-1)?.k !== "programme") break;
+    // A checkout is restored as its cart (already below it); its confirmation is never replayed.
+    if (layer.k === "checkout") continue;
+    // The same screen twice in a row (a hand-made or stale address) is one screen.
+    if (same(layers.at(-1), layer)) continue;
+    layers.push(layer);
+  }
+  return { tab, productsView, layers };
+}
+
+/** What the account can open, known only once its personal-shop context has loaded. */
+export type RestoreGates = { personalShop: boolean; personalMarketer: boolean; offers: boolean };
+/**
+ * A restored stack cut at the first screen whose entry this account does not have (the shell's own gates): the personal
+ * shop itself only for the leadership roles («حسابي»), its order history for anyone while it is open («طلباتي»), and
+ * «العروض» only while there are offers. Returns the same array when nothing is cut.
+ */
+export function gateRestored(layers: Layer[], gates: RestoreGates): Layer[] {
+  const cut = layers.findIndex((layer) =>
+    (layer.k === "personalShop" && (!gates.personalShop || (layer.view !== "history" && gates.personalMarketer))) ||
+    (layer.k === "offers" && !gates.offers));
+  return cut < 0 ? layers : layers.slice(0, cut);
+}
+
+/** The address without a push link's parameters, or null when it carries none. */
+export function cleanDeepLink(href: string): string | null {
+  const url = new URL(href);
+  if (!DEEP_LINK_PARAMS.some((name) => url.searchParams.has(name))) return null;
+  for (const name of DEEP_LINK_PARAMS) url.searchParams.delete(name);
+  const raw = url.searchParams.get(ROUTE_PARAM);
+  url.searchParams.delete(ROUTE_PARAM);
+  const query = [url.searchParams.toString(), raw ? ROUTE_PARAM + "=" + raw : ""].filter(Boolean).join("&");
+  return url.pathname + (query ? "?" + query : "") + url.hash;
+}
+
+/** The screens under the notification centre, which opens over a screen without being one. */
+const screens = (layers: readonly Layer[]) => (layers.at(-1)?.k === "activity" ? layers.slice(0, -1) : layers);
+const same = (a: Layer | undefined, b: Layer | undefined) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Which way a change of the layer stack moves: deeper is forward, shallower is back, a swap of the top is a replacement. */
+export function navDirection(before: readonly Layer[], after: readonly Layer[]): NavDirection {
+  const from = screens(before), to = screens(after);
+  if (to.length > from.length) return "forward";
+  if (to.length < from.length) return "back";
+  return same(from.at(-1), to.at(-1)) ? "none" : "replace";
+}

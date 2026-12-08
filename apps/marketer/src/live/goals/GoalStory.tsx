@@ -2,8 +2,9 @@
 // stations she passed with their days. Sharing is her choice and carries no figure of her income unless she switches
 // «أضيف الرقم» on (off every time the sheet opens); it never carries her reason or a customer's name.
 import React, { useState } from "react";
-import { Platform, Share, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { Flag, Share2 } from "lucide-react-native";
+import { shareText, textShareNotice } from "../share/shareText";
 import { useToast } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -23,19 +24,19 @@ export function GoalStorySheet({ goal, today, hidden, onClose }: { goal: Persona
   const money = goal.metric === "profit";
   const mask = (text: string) => maskMoney(text, hidden && money);
   const text = storyText(goal, withFigure);
-  async function share() {
+  function share() {
     if (busy) return;
     setBusy(true);
-    try { await Share.share({ message: text }); }
-    catch (e) {
-      // Closing the share sheet is not a failure.
-      if (!/abort|cancel/i.test(String((e as Error)?.name) + String((e as Error)?.message)))
+    // Called inside the tap (iOS Safari). Closing the share sheet is not a failure; a browser without one copies the text.
+    void shareText(text).then((result) => {
+      setBusy(false);
+      if (result === "copied") toast.show({ title: textShareNotice(result) ?? "", meaning: "done" });
+      else if (result === "failed" || result === "unavailable")
         toast.show({ title: "تعذّرت المشاركة من هذا الجهاز", message: Platform.OS === "web" ? "يمكنكِ نسخ النص من الأعلى." : undefined, meaning: "attention" });
-    }
-    setBusy(false);
+    });
   }
   return (
-    <Sheet title="قصة إنجازي" onClose={onClose} expanded footer={<Button title="مشاركة" icon={Share2} loading={busy} onPress={() => void share()} hint="يفتح المشاركة بالنص المعروض" />}>
+    <Sheet title="قصة إنجازي" onClose={onClose} expanded footer={<Button title="مشاركة" icon={Share2} loading={busy} onPress={share} hint="يفتح المشاركة بالنص المعروض" />}>
       <View style={s.hero}>
         <GoalArrivalArt icon={goal.icon} reached height={120} entered reduced />
         <Txt kind="title" accessibilityRole="header" style={s.center} testID="goal-story-title">{goal.title}</Txt>

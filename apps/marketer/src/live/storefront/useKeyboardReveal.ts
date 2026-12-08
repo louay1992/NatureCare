@@ -49,6 +49,9 @@ export function useKeyboardReveal(reduced: boolean) {
   useEffect(() => { still.current = reduced; }, [reduced]);
 
   const reveal = useCallback((target?: FieldRef, delay = 160) => {
+    // The web's reveal is the kit KeyboardRoom's (Checkout's frame there), which knows the browser's keyboard: two
+    // scrolls would race.
+    if (Platform.OS === "web") return;
     if (target) { field.current = target; last.current = target; }
     const at = Math.max(Date.now() + delay, timer.current ? due.current : 0);
     due.current = at;

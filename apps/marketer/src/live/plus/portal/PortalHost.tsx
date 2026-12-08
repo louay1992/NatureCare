@@ -7,11 +7,13 @@
 // toast at the bottom, and while the keyboard is open; quiet (still, no scene) for 2.5 s after any touch on the content,
 // so scrolling and typing are never accompanied.
 import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, Platform } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, useWindowDimensions } from "react-native";
 import {
   DEFAULT_SPOT, PORTAL_MOTION, portalVisibility, spotOnSide, type PortalSpot, type PortalSurface, type Rect, type SceneId, type Size,
 } from "@naturecare/ui";
 import { useReducedMotionSetting } from "../../../design/motion";
+import { useTextScale } from "../../../design/Theme";
+import { portalIntro } from "../../../design/webLayout";
 import { useImpact } from "../../../design/Feedback";
 import { vault } from "../../vault";
 import type { Notice } from "../../storefront/activity";
@@ -30,8 +32,10 @@ export const usePortalInset = () => useContext(PortalInset);
 /** How long a capsule stays beside the mark before it counts as announced (a tap announces it at once). */
 const CAPSULE_SHOWN = 7000;
 /** How long the first-time introduction stays in view before it counts as answered (a touch on the page answers it at
- * once: it is a passing word beside the flower, never something she has to deal with first). */
-const INTRO_SHOWN = 9000;
+ * once: it is a passing word beside the flower, never something she has to deal with first), and whether its bubble has
+ * room beside the flower. The web: 6 s, and not drawn on a screen narrower than 360 px or with the larger text (it would
+ * cover a heading, an amount or a badge; it still counts as answered after its time). The phones: 9 s at every width
+ * (design/webLayout.ts portalIntro). */
 
 /** The portal's memory for this account on this phone: read once (the mark waits for it, so it never jumps from the
  * default place to hers), written in order, and a failed write reported once so the shell can say so. */
@@ -154,11 +158,19 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
     return () => clearTimeout(timer);
   }, [capsuleKey, visibility, masked, update]);
 
+  // Its time adds up across tabs and screens (a tab switch hides the mark for a moment): it is shown once, for a few
+  // seconds in all, never again from the start on every screen.
+  const introSeen = useRef(0);
+  const { width: screenWidth } = useWindowDimensions();
+  const textScale = useTextScale();
+  const intro = portalIntro(screenWidth, textScale, Platform.OS);
   useEffect(() => {
     if (!introPending || visibility !== "shown" || masked) return;
-    const timer = setTimeout(() => update((m) => (m.intro ? m : { ...m, intro: true })), INTRO_SHOWN);
-    return () => clearTimeout(timer);
-  }, [introPending, visibility, masked, update]);
+    const started = Date.now();
+    const timer = setTimeout(() => update((m) => (m.intro ? m : { ...m, intro: true })), Math.max(0, intro.shownMs - introSeen.current));
+    return () => { clearTimeout(timer); introSeen.current += Date.now() - started; };
+  }, [introPending, visibility, masked, update, intro.shownMs]);
+  const introRoom = intro.room;
 
   const moveBy = useCallback((action: "left" | "right" | "reset") => {
     update((m) => ({ ...m, spot: action === "reset" ? null : spotOnSide(m.spot ?? DEFAULT_SPOT, action) }));
@@ -175,7 +187,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
           if (origin) open(origin, capsule.target, capsule.notice);
         },
       } : null}
-      intro={introPending ? {
+      intro={introPending && introRoom ? {
         onEnter: () => {
           update((m) => ({ ...m, intro: true }));
           const origin = portal.current?.restRect();

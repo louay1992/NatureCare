@@ -1,12 +1,13 @@
 import { PersonalShop } from "./screens/PersonalShop";
 import { personalOrders } from "./personalOrders";
-import { personalShopOpen, personalUnavailable } from "./personalAccess";
+import { personalShopOpen } from "./personalAccess";
 import { DiagnosticBoundary } from "../diagnostics";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
   BackHandler,
   Platform,
+  ScrollView,
   View,
 } from "react-native";
 import { useFonts } from "expo-font";
@@ -14,21 +15,25 @@ import { installWebFontFallback } from "../design/webFontFallback";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { Chrome, ChromeTop } from "../design/Chrome";
-import { ThemeProvider } from "../design/Theme";
+import { ThemeProvider, usePalette } from "../design/Theme";
+import { StatePanel } from "@naturecare/ui";
 import { KitBridge } from "../design/KitBridge";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
 import { type Catalog, type Profile, type Order } from "./model";
 import { Banner, Button, Txt } from "../design/kit";
-import { ChevronRight } from "lucide-react-native";
+import { ChevronRight, ShoppingBag } from "lucide-react-native";
 import { IconButton } from "./storefront/controls";
 import { AdsEntry } from "./ads/Presentation";
 import { AdsRoot } from "./ads/AdsRoot";
 import { adsMetaHandoff } from "./ads/metaHandoff";
-import { vault } from "./vault";
+import { legacyVaultCleared, requestDurableStorage, vault, vaultIsEphemeral } from "./vault";
+import { criticalEntry } from "./vaultCore";
+import { keepsSnapshot } from "./authStatus";
 import { readStorefrontOptions, type InvestLayout, type StorefrontOptions } from "./storefront/preferences";
 import { color, space } from "../design/tokens";
+import { WEB_COLUMN } from "../design/webColumn";
 import { defaultAppearance, readAppearance, type AppearanceOptions } from "../design/appearance";
 import { CatalogSkeleton } from "./storefront/CatalogSkeleton";
 import { BrandLoading } from "../design/BrandLoading";
@@ -45,13 +50,33 @@ import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { tracking } from "./tracking";
 import { push } from "./push";
 import { AccessGate } from "./AccessGate";
-import { ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
+import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallation, syncCampaigns } from "./programme";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { PreviewTools } from "./preview/PreviewTools";
 import { clearUnlock, confirmOnDevice, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin, noLocks, unlockBiometricLogin, webReviewLocks, type LocalLocks } from "./authProtection";
-import { googleAvailable, googleError, GoogleCancelled, signInWithGoogle } from "./google";
+import { completeGoogleReturn, googleAvailable, googleError, GoogleCancelled, GoogleReturnError, googleReturnPending, holdGoogleLinkResult, signInWithGoogle, takeGoogleLinkResult } from "./google";
+import { loginError, sessionError } from "./authErrors";
+import type { AuthNotice } from "./AuthScreen";
+import { SessionNotice } from "./SessionNotice";
+import { finishBoot, paintBrowserChrome } from "./web/pwa";
+import { InstallInvite } from "./web/InstallInvite";
+import { PushSheetHost } from "./web/PushSheet";
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+/** Shown once on the sign-in page of a browser that had a session in the earlier vault (vault.web.ts). */
+const VAULT_UPDATED = "حدّثنا طريقة حفظ دخولك على هذا المتصفح لتبقي مسجّلة بعد إغلاقه وفي كل نافذة. ادخلي مرة واحدة الآن، ولن نطلب ذلك مجدداً على هذا الجهاز.";
+const VAULT_ORDERS = "إن كان لديكِ طلب محفوظ دون اتصال، فراجعي «طلباتي» بعد الدخول.";
+/** A browser that refuses storage (Safari's «Block All Cookies», some private windows): said on the sign-in page. */
+const STORAGE_BLOCKED = "هذا المتصفح يمنع حفظ الدخول، فستحتاجين إلى الدخول في كل مرة تفتحين فيها التطبيق. للبقاء مسجّلة، اسمحي بحفظ البيانات من إعدادات المتصفح.";
+const GOOGLE_LINKED = "رُبط حساب Google. يمكنك الدخول به من شاشة تسجيل الدخول.";
+/** Runs once when it appears (after the sibling Shell read its first state). */
+function OnMount({ run }: { run: () => void }) {
+  const first = useRef(run);
+  useEffect(() => { first.current(); }, []);
+  return null;
+}
+/** Her phone, the name she signs in with (accounts are <phone>@sales.naturecare.local), for the password manager. */
+const phoneOf = (session: Session | null) => session?.user.email?.split("@")[0] ?? "";
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
 type CachedWorkspace = { at: number; snapshot: Snapshot };
 const cacheKey = (owner: string) => "workspace." + owner;
@@ -61,13 +86,6 @@ const empty: Catalog = {
   provinces: [],
   areas: [],
 };
-function loginError(message: string) {
-  return /invalid login|invalid credential/i.test(message)
-    ? "رقم الموبايل أو كلمة المرور غير صحيحة."
-    : /fetch|network|timeout/i.test(message)
-      ? "تعذر الاتصال بالنظام. تحققي من الإنترنت."
-      : message;
-}
 function Home() {
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(false),
@@ -86,10 +104,32 @@ function Home() {
   const lockRef = useRef(noLocks);
   const [error, fail] = useState(""),
     [busy, setBusy] = useState(false);
+  // A message for the sign-in page that is not about her last attempt (the session ended, Google came back, the
+  // browser's vault was updated); a message in the signed-in app (Google linked from «حسابي»).
+  const [notice, setNotice] = useState<AuthNotice | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<AuthNotice | null>(null);
+  const [googleOpening, setGoogleOpening] = useState(false);
+  const [googleReturning, setGoogleReturning] = useState(googleReturnPending);
+  const [signupGoogleNotice, setSignupGoogleNotice] = useState("");
+  const signupLink = useRef<string | null>(null);
+  // «تحديث الحالة» on the approval waiting screen: its own waiting state and the time of the last answer.
+  const [refreshing, setRefreshing] = useState(false);
+  const [checkedAt, setCheckedAt] = useState<number>();
+  // A refresh that could not reach the server, and the last time her account was read successfully (sign-in counts).
+  const [failedAt, setFailedAt] = useState<number>();
+  const [loadedAt, setLoadedAt] = useState<number>();
+  // «إعادة تحميل الحساب» when the account could not be read at all: its own waiting state, not the sign-in flag.
+  const [retrying, setRetrying] = useState(false);
+  // A browser that refuses storage keeps the session in memory only: the sign-in page says so (vault.web.ts).
+  const [ephemeral, setEphemeral] = useState(false);
+  // Where the signed-in app opens after Google came back to «حسابي › الملف والأمان» (production web).
+  const [landing, setLanding] = useState<"settings">();
+  const shown = useRef<Snapshot | null>(null);
+  useEffect(() => { shown.current = snapshot; }, [snapshot]);
   const owner = useRef(""),
     version = useRef(0),
     signing = useRef(false);
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (options?: { keepSnapshot?: boolean }) => {
     const user = owner.current;
     if (!user) return;
     const seq = ++version.current;
@@ -108,6 +148,7 @@ function Home() {
         const next = { profile: p, catalog, orders };
         setSnapshot(next);
         setCachedAt(undefined);
+        setLoadedAt(Date.now());
         fail("");
         if (p.membership === "approved" && !p.must_change_password) {
           void reportInstallation().catch(() => {});
@@ -119,6 +160,8 @@ function Home() {
         }
       }
     } catch (e) {
+      // «تحديث الحالة» that cannot reach the server keeps the screen she sees; the caller says it failed and when.
+      if (options?.keepSnapshot && shown.current && keepsSnapshot(e)) throw e;
       const localSession = sessionRef.current;
       const cache = e instanceof ServerError && e.connection && (localSession?.expires_at ?? 0) * 1000 > Date.now()
         ? await vault.get<CachedWorkspace>(cacheKey(user)).catch(() => null) : null;
@@ -145,12 +188,18 @@ function Home() {
       const id = next?.user.id || "";
       if (owner.current !== id) {
         adsMetaHandoff.clear(owner.current);
-        if (owner.current) tracking.clear();
+        // Left without «تسجيل الخروج» (a revoked session, the Google link's other account): the web's notifications of
+        // the earlier account stop here too (push.ts forget; nothing changes on the phone).
+        if (owner.current) { tracking.clear(); void push.forget(); }
         version.current++;
         owner.current = id;
-        setGoogleSignupUser(null);
+        // Back from linking Google during registration (browser): the waiting screen keeps the Google step.
+        setGoogleSignupUser(id && signupLink.current === id ? id : null);
         setSnapshot(null);
         setCachedAt(undefined);
+        setCheckedAt(undefined);
+        setFailedAt(undefined);
+        setLoadedAt(undefined);
         setLocks(null);
         setGateAppearance(defaultAppearance);
         setLocked(false);
@@ -158,24 +207,65 @@ function Home() {
         fail("");
       }
       if (id && passwordLogin.current) biometricOwner.current = id;
+      if (id) setNotice(null);
       sessionRef.current = next;
       setSession(next);
       setAuthReady(true);
     });
+    // A saved session that cannot be restored is told on the sign-in page itself, not only after a new attempt.
     client.auth
       .getSession()
       .then(({ error }) => {
         if (error && active) {
-          fail(loginError(error.message));
+          setNotice({ tone: "warning", message: sessionError(error) });
           setAuthReady(true);
         }
       })
       .catch((e) => {
         if (active) {
-          fail(e.message);
+          setNotice({ tone: "warning", message: sessionError(e) });
           setAuthReady(true);
         }
       });
+    // The browser's earlier vault could not keep a session after the tab closed: she is asked once, with a reason.
+    void legacyVaultCleared().then((names) => {
+      if (!active || !names.includes(server.sessionKey) || sessionRef.current) return;
+      // An order kept offline that could not be carried over: she is asked to check «طلباتي» once she is in.
+      const orders = names.some((name) => criticalEntry(name) === "outbox" || criticalEntry(name) === "send");
+      setNotice({ tone: "info", message: orders ? VAULT_UPDATED + " " + VAULT_ORDERS : VAULT_UPDATED });
+    }).catch(() => {});
+    void vaultIsEphemeral().then((value) => { if (active) setEphemeral(value); }).catch(() => {});
+    // Back from Google's page (production web): finish what she started there.
+    void completeGoogleReturn().then((started) => {
+      if (!active || !started) return;
+      void requestDurableStorage();
+      if (started.purpose === "link" && started.from === "signup") {
+        signupLink.current = started.account;
+        if (owner.current === started.account) setGoogleSignupUser(started.account);
+      } else if (started.purpose === "link") {
+        // Back where she started: «حسابي › الملف والأمان», the result on the «حساب Google» row (GoogleAccount.tsx).
+        holdGoogleLinkResult({ tone: "success", message: GOOGLE_LINKED });
+        setLanding("settings");
+      }
+    }).catch(async (problem: unknown) => {
+      if (!active) return;
+      const started = problem instanceof GoogleReturnError ? problem.intent : null;
+      const message = googleError((problem as Error).message || "");
+      // A link from «حسابي» that failed while she is still signed in (the saved session is restored first): back on
+      // «الملف والأمان», the reason on the «حساب Google» row. Signed out meanwhile: the sign-in page says it.
+      const signedIn = started?.purpose === "link" && started.from === "account"
+        && !!(await client.auth.getSession().catch(() => null))?.data.session;
+      if (!active) return;
+      if (started?.purpose === "link" && started.from === "signup") {
+        signupLink.current = started.account;
+        if (owner.current === started.account) setGoogleSignupUser(started.account);
+        setSignupGoogleNotice(message);
+      } else if (signedIn) {
+        holdGoogleLinkResult({ tone: "warning", message });
+        setLanding("settings");
+      }
+      else setNotice({ tone: /أُلغي/.test(message) ? "info" : "danger", message });
+    }).finally(() => { if (active) setGoogleReturning(false); });
     client.auth.startAutoRefresh();
     const sub = AppState.addEventListener("change", (st) => {
       if (st === "active") {
@@ -235,18 +325,21 @@ function Home() {
           auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "nc-marketer-verify" },
         });
         const { data, error } = await verifier.auth.signInWithPassword(credentials);
-        if (error || !data.session) throw Error(loginError(error?.message || "تعذّر تسجيل الدخول."));
+        if (error || !data.session) throw Error(loginError(error ?? "تعذّر تسجيل الدخول."));
         await disableBiometricLogin(server.sessionKey);
         setSavedLogin(false);
         const restored = await client.auth.setSession(data.session);
-        if (restored.error) throw Error(loginError(restored.error.message));
+        if (restored.error) throw Error(loginError(restored.error));
         return restored.data.session?.user.id ?? null;
       }
+      // The error object, not only its text: Safari words a lost connection "Load failed" (authErrors.ts).
       const { data, error } = await client.auth.signInWithPassword(credentials);
-      if (error) throw Error(loginError(error.message));
+      if (error) throw Error(loginError(error));
+      // The browser is asked to keep the saved session under storage pressure (Safari's 7-day purge).
+      void requestDurableStorage();
       return data.session?.user.id ?? null;
     } catch (e) {
-      fail((e as Error).message);
+      fail(loginError(e as Error));
       return null;
     } finally {
       signing.current = false;
@@ -271,13 +364,18 @@ function Home() {
     if (signing.current) return;
     signing.current = true;
     setBusy(true);
+    setGoogleOpening(true);
     fail("");
+    setNotice(null);
     try {
       await signInWithGoogle();
+      void requestDurableStorage();
     } catch (e) {
-      if (!(e instanceof GoogleCancelled)) fail(googleError((e as Error).message || ""));
+      // Shown on the page itself: the form's error banner belongs to her last password attempt.
+      if (!(e instanceof GoogleCancelled)) setNotice({ tone: "danger", message: googleError((e as Error).message || "") });
     } finally {
       signing.current = false;
+      setGoogleOpening(false);
       setBusy(false);
     }
   }
@@ -297,7 +395,7 @@ function Home() {
       // Nothing of this account's investment wallet stays in memory for the next account on this phone.
       if (current) forgetInvest(current);
     } catch (e) {
-      throw Error(loginError((e as Error).message));
+      throw Error(loginError(e as Error));
     }
   }
   async function loginWithBiometric() {
@@ -340,9 +438,30 @@ function Home() {
     setLocks(updated);
   }
   const leaveGate = () => { void logout().catch((problem: Error) => fail(problem.message)); };
+  // «تحديث الحالة»: the button waits for the answer, then the screen says what it found and when.
+  // A refresh that cannot reach the server keeps the screen and says so in the same line (authStatus.ts).
+  const refreshStatus = () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    void reload({ keepSnapshot: true }).then(() => setCheckedAt(Date.now())).catch(() => setFailedAt(Date.now()))
+      .finally(() => setRefreshing(false));
+  };
+  // «إعادة تحميل الحساب» when her account could not be read at all (AccountLoadError).
+  const retryLoad = () => {
+    if (retrying) return;
+    setRetrying(true);
+    void reload().catch(() => {}).finally(() => setRetrying(false));
+  };
+  // The result of linking Google is shown on its row; if the row does not appear (Google turned off meanwhile), it is
+  // shown over the app instead, so it is never lost.
+  const landed = () => {
+    setLanding(undefined);
+    setTimeout(() => { const left = takeGoogleLinkResult(); if (left) setSessionNotice(left); }, 4000);
+  };
+  if (googleReturning) return <BrandLoading label="جارٍ إكمال الدخول بحساب Google…" />;
   if (!authReady || !biometricReady) return <BrandLoading />;
   if (session && snapshot?.profile.must_change_password)
-    return <ChangePasswordScreen name={snapshot.profile.name} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
+    return <ChangePasswordScreen name={snapshot.profile.name} phone={phoneOf(session)} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
   const membership = snapshot?.profile.membership;
   const finishingGoogleSignup = !!session && session.user.id === googleSignupUser
     && (membership === "pending" || membership === "approved");
@@ -353,18 +472,20 @@ function Home() {
         name={snapshot.profile.name}
         team={snapshot.profile.team ?? null}
         membership={membership ?? null}
-        busy={false}
+        busy={refreshing}
         error={error}
-        onRefresh={() => void reload().catch(() => {})}
+        checkedAt={checkedAt}
+        failedAt={failedAt}
+        lastGoodAt={loadedAt}
+        googleNotice={signupGoogleNotice}
+        onRefresh={refreshStatus}
         onLogout={leaveGate}
-        onGoogleContinue={finishingGoogleSignup ? () => setGoogleSignupUser(null) : undefined}
+        onGoogleContinue={finishingGoogleSignup ? () => { signupLink.current = null; setSignupGoogleNotice(""); setGoogleSignupUser(null); } : undefined}
       />
     );
   }
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && !locks) return (
-    <View style={{ padding: space.lg }}>
-      {error ? <><Banner tone="warning" message={error} /><Button title="تسجيل الخروج" onPress={leaveGate} /></> : <BrandLoading />}
-    </View>
+    error ? <AccountLoadError phone={phoneOf(session)} error={error} onLogout={leaveGate} /> : <BrandLoading />
   );
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locked) return <AccessGate
     appearance={gateAppearance} name={snapshot.profile.name} busy={busy} error={error} logout={leaveGate} unlock={() => {
@@ -384,9 +505,12 @@ function Home() {
     return (
       <View style={{ flex: 1 }}>
         {!!error && <Banner tone="danger" message={error} />}
+        {!!sessionNotice && <SessionNotice notice={sessionNotice} onDone={() => setSessionNotice(null)} />}
+        {!!landing && <OnMount run={landed} />}
         <SessionEntry><Shell
           key={session.user.id}
           owner={session.user.id}
+          landing={landing}
           initialAppearance={gateAppearance}
           onAppearance={(value)=>{setGateAppearance(value);if(savedLogin) void vault.set("biometric-appearance",value).catch(()=>{});}}
           {...snapshot}
@@ -397,22 +521,21 @@ function Home() {
         /></SessionEntry>
       </View>
     );
-  if (session && !snapshot) return error ? (
-    <View style={{ flex: 1, justifyContent: "center", padding: space.lg }}>
-      <Banner tone="warning" message={error} />
-      <Button title="إعادة تحميل الحساب" loading={busy} onPress={() => void reload().catch(() => {})} />
-      <Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate} />
-    </View>
-  ) : <CatalogSkeleton kind="categories" />;
+  if (session && !snapshot) return error
+    ? <AccountLoadError phone={phoneOf(session)} error={error} busy={retrying} onRetry={retryLoad} onLogout={leaveGate} />
+    : <CatalogSkeleton kind="categories" />;
   if (session)
     return (
       <WaitingScreen
         name={snapshot?.profile.name || ""}
         team={snapshot?.profile.team ?? null}
         membership={membership ?? null}
-        busy={!snapshot && !error}
+        busy={(!snapshot && !error) || refreshing}
         error={error}
-        onRefresh={() => void reload().catch(() => {})}
+        checkedAt={checkedAt}
+        failedAt={failedAt}
+        lastGoodAt={loadedAt}
+        onRefresh={refreshStatus}
         onLogout={leaveGate}
       />
     );
@@ -420,9 +543,9 @@ function Home() {
     unlock={() => void loginWithBiometric()} password={() => { fail(""); setPreferPassword(true); }} />;
   return <View style={{flex:1}}>
     <UpdateNotice />
-    <AuthPages busy={busy} error={error} environment={server.label}
+    <AuthPages busy={busy} error={error} notice={notice ?? (ephemeral ? { tone: "info", message: STORAGE_BLOCKED } : null)} googleOpening={googleOpening} environment={server.label}
       onLogin={(phone,password)=>void login(phone,password)} onRegistered={loginAfterRegistration}
-      onGoogle={google ? () => void loginWithGoogle() : undefined} />
+      onGoogle={google && !ephemeral ? () => void loginWithGoogle() : undefined} />
   </View>;
 }
 installWebFontFallback();
@@ -433,8 +556,11 @@ export default function App() {
     Wordmark: require("../../assets/fonts/PlayfairDisplay-Bold.ttf"),
   });
   // The splash (logo on forest green) stays until the fonts are ready, so the first frame is the real screen.
+  // On the web the page's own splash (scripts/build-marketer-web.cjs) fades out at the same moment.
   useEffect(() => {
-    if (loaded || fontError) void SplashScreen.hideAsync().catch(() => undefined);
+    if (!loaded && !fontError) return;
+    void SplashScreen.hideAsync().catch(() => undefined);
+    finishBoot();
   }, [loaded, fontError]);
   const [chrome, setChrome] = useState({ page: color.ivory as string, dark: false, appearance: defaultAppearance });
   const report = useCallback((page: string, dark: boolean, appearance = defaultAppearance) => setChrome((c) => (
@@ -444,6 +570,8 @@ export default function App() {
   // The status bar area takes the colour of a brand bar drawn right under it (the catalogue's entry), else the page's.
   const [top, setTop] = useState<string>();
   const reportTop = useCallback((value?: string) => setTop(value), []);
+  // The browser's bar (Android Chrome and the installed app, iPhone Safari's tint) takes the same colour on the web.
+  useEffect(() => { paintBrowserChrome(top ?? chrome.page); }, [top, chrome.page]);
   return (
     <DiagnosticBoundary><SafeAreaProvider>
       <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
@@ -451,7 +579,7 @@ export default function App() {
         <StatusBar style={chrome.dark || top ? "light" : "dark"} />
         {(loaded || fontError) && <ThemeProvider value={chrome.appearance}><PreviewTools /></ThemeProvider>}
         <ThemeProvider value={chrome.appearance}><KitBridge><Chrome.Provider value={report}><ChromeTop.Provider value={reportTop}>
-          {loaded || fontError ? <UpdateProvider production={server.production}><Home /></UpdateProvider> : <BrandLoading />}
+          {loaded || fontError ? <UpdateProvider production={server.production}><Home /><InstallInvite /><PushSheetHost /></UpdateProvider> : <BrandLoading />}
         </ChromeTop.Provider></Chrome.Provider></KitBridge></ThemeProvider>
       </SafeAreaView>
     </SafeAreaProvider></DiagnosticBoundary>
@@ -472,6 +600,7 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
   owner: string; canRequestAds: boolean; catalog: Catalog; onAdsChanged: () => void;
   walletLock: boolean; requireVerification: boolean; preserveMetaOnBackground: boolean; logout: () => void;
 }) {
+  const palette = usePalette();
   const [access, setAccess] = useState<{ open?: boolean; error?: string }>({});
   const [attempt, setAttempt] = useState(0);
   const challenges = useResource("challenges", owner, loadChallengesPage);
@@ -535,7 +664,7 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
       .catch((problem: Error) => { if (current) setAccess({ open: false, error: problem.message }); });
     return () => { current = false; };
   }, [owner, attempt]);
-  if (advertising && canRequestAds) return <View style={{ flex: 1 }}>
+  if (advertising && canRequestAds) return <View style={[{ flex: 1 }, leaderColumn]}>
     <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
       <IconButton icon={ChevronRight} label="رجوع" onPress={goBackFromAds} />
       <Txt kind="title" accessibilityRole="header" testID="ads-section-title">إعلاناتي</Txt>
@@ -549,22 +678,33 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
   const shop = access.open === undefined ? <BrandLoading />
     : access.open ? <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />
       : (
-        <View style={{ flex: 1, justifyContent: "center", padding: space.lg, gap: space.sm }}>
-          <Banner tone="info" message={access.error || personalUnavailable} />
-          <Button title="إعادة المحاولة" variant="ghost" onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />
-        </View>
+        // A designed state (the kit's panel), not a bare banner: what is closed, why, and the one next step.
+        // Scrolls on a short screen (a phone turned sideways), so the panel never spills over the tabs or the sign-out.
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: space.lg }}>
+          <StatePanel testID="leader-shop-closed" tone={access.error ? "problem" : "neutral"}
+            icon={<ShoppingBag size={26} color={access.error ? palette.danger : palette.brand} strokeWidth={1.8} aria-hidden />}
+            title={access.error ? "تعذّر فتح مشترياتي" : "الشراء من الرصيد مغلق الآن"}
+            // Closed is not a failure: who opens it and what stays as it is, and a quiet «تحديث» rather than a retry.
+            body={access.error || "بتفتحه إدارة NatureCare لفريقكِ، وبيظهر هون أول ما ينفتح. رصيدكِ محفوظ، وباقي الأقسام شغّالة متل العادة."}
+            action={<Button title={access.error ? "إعادة المحاولة" : "تحديث"} variant="ghost" testID="leader-shop-recheck"
+              onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />} />
+        </ScrollView>
       );
   // The first answer about challenges decides which of the two she sees; a read that failed leaves her where she was.
   if (challenges.data === undefined && challenges.loading) return <BrandLoading />;
   const sponsor = challenges.data?.enabled && challenges.data.role === "sponsor";
-  return (
+  const body = (
     <>
       {canRequestAds && <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}><AdsEntry owner={owner} open={openAds} turn={attempt} /></View>}
       {(sponsor || access.open !== undefined) && <LeaderInvestEntry owner={owner} hidden={hideAmounts || walletLock} onOpen={openInvest} />}
       <View style={{ flex: 1 }}>
         {sponsor ? <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop} /> : shop}
       </View>
-      <Button title="تسجيل الخروج" variant="ghost" onPress={logout} />
+      {/* Inside the page's margins and above the bottom edge, like the marketer's own «تسجيل الخروج». */}
+      <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}><Button title="تسجيل الخروج" variant="ghost" onPress={logout} /></View>
     </>
   );
+  // A wide browser window: the supervisor's screens read in the same centred column as the marketer's (design/webColumn).
+  return Platform.OS === "web" ? <View style={leaderColumn}>{body}</View> : body;
 }
+const leaderColumn = Platform.OS === "web" ? ({ flex: 1, width: "100%", maxWidth: WEB_COLUMN, alignSelf: "center" } as const) : null;

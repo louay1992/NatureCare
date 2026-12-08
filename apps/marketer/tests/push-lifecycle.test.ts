@@ -44,7 +44,7 @@ function setup() {
     "expo-constants":{expoConfig:{extra:{firebaseConfigured:true}}},
     "expo-crypto":{randomUUID:()=>"synthetic-installation",getRandomBytesAsync:async()=>new Uint8Array(32)},
     "./api":{client,server:{url:"https://isolated.test",key:"public-test-key"}},
-    "./storefront/notificationDestination":{},"./tracking":{tracking},"./vault":{vault},
+    "./storefront/notificationDestination":{},"./web/routes":{},"./web/webPush":{webPush:{}},"./tracking":{tracking},"./vault":{vault},
   },{fetch:async(_url: string,options:{body:string})=>{
     const body=JSON.parse(options.body);
     if(body.action==="unbind") {
@@ -108,4 +108,16 @@ test("explicit account cleanup still discards the previous account's configurati
   await push.enable();
   assert.equal(state.configuration,undefined);
   assert.equal(calls.filter(c=>c.name==="marketer_enable_tracking_notes").at(-1)?.args.p_enabled,false);
+});
+
+test("an account left without «تسجيل الخروج» changes nothing on the phone (the web's forget is web-only)",async()=>{
+  const {state,push,calls}=setup();
+  await push.enable();
+  const binding=state.nativeBinding;
+  const before=calls.length;
+  await push.forget();
+  assert.equal(state.nativeBinding,binding,"the phone's binding is untouched");
+  assert.equal(state.bound,true);
+  assert.equal(state.dismissed,0);
+  assert.equal(calls.length,before,"no server call");
 });

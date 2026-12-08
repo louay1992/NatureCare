@@ -1,0 +1,164 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const vm = require('node:vm');
+
+// The marketer web's service worker (apps/marketer/web/sw.js, filled in by scripts/build-marketer-web.cjs) run against a
+// fake browser: caches, the network and the worker's events. Opening offline, a slow network, hashed files kept once,
+// the server's answers never kept, and an update that waits for her word.
+const ORIGIN = 'https://web.nature-care.net';
+const PRECACHE = ['/marketer/index.html', '/marketer/offline.html', '/marketer/boot.0123456789ab.js', '/marketer/_expo/static/js/web/index-abc.js', '/marketer/assets/assets/fonts/Arabic-Regular.abc.ttf', '/marketer/icons/icon-192.png'];
+
+function worker({ network } = {}) {
+  const { workerSource } = require('../scripts/build-marketer-web.cjs');
+  const addAllModes = [];
+  const stores = new Map();
+  const open = (name) => {
+    if (!stores.has(name)) stores.set(name, new Map());
+    const store = stores.get(name);
+    const key = (request) => new URL(typeof request === 'string' ? request : request.url, ORIGIN).pathname;
+    return {
+      store,
+      async match(request) { const hit = store.get(key(request)); return hit ? hit.clone() : undefined; },
+      async put(request, response) { store.set(key(request), response); },
+      async addAll(requests) {
+        for (const request of requests) {
+          // Hashed files never change under their name: the page has just downloaded them, so the worker reads them
+          // from the HTTP cache instead of downloading the bundle a second time. The page and the offline page change
+          // under the same name, so they skip it.
+          const hashed = /\/_expo\/static\/|\/assets\/|\/boot\.[0-9a-f]+\.js$/.test(key(request));
+          assert.equal(request.cache, hashed ? 'default' : 'reload', `${key(request)}: ${hashed ? 'from the HTTP cache' : 'past the HTTP cache'}`);
+          addAllModes.push([key(request), request.cache]);
+          store.set(key(request), await fetcher(request));
+        }
+      },
+    };
+  };
+  const caches = { open: async (name) => open(name), keys: async () => [...stores.keys()], delete: async (name) => stores.delete(name) };
+  const fetched = [];
+  const fetcher = async (request) => {
+    const url = typeof request === 'string' ? request : request.url;
+    fetched.push(new URL(url, ORIGIN).pathname);
+    if (network) return network(url);
+    return new Response('file ' + url, { status: 200, headers: { 'content-type': url.endsWith('.html') || !/\.[a-z]+$/.test(url) ? 'text/html' : 'text/javascript' } });
+  };
+  const listeners = {};
+  const self = {
+    location: new URL(ORIGIN + '/marketer/sw.js'),
+    addEventListener: (type, listener) => { listeners[type] = listener; },
+    clients: { claim: async () => { self.claimed = true; } },
+    skipWaiting: () => { self.skipped = true; },
+  };
+  // The worker's own waits run a hundred times faster here.
+  const fastTimeout = (fn, ms, ...args) => setTimeout(fn, ms / 100, ...args);
+  // A worker's relative URLs resolve against its own origin, as in the browser.
+  const WorkerRequest = class extends Request { constructor(input, init) { super(typeof input === 'string' ? new URL(input, ORIGIN) : input, init); } };
+  vm.runInNewContext(workerSource(PRECACHE, 'v2'), { self, caches, fetch: fetcher, Request: WorkerRequest, Response, URL, setTimeout: fastTimeout, clearTimeout, Promise });
+  const dispatch = async (type, data = {}) => {
+    const waits = [];
+    let responded;
+    const event = { ...data, waitUntil: (p) => waits.push(p), respondWith: (p) => { responded = p; } };
+    listeners[type](event);
+    const response = responded ? await responded : undefined;
+    await Promise.all(waits);
+    return { response, responded: !!responded };
+  };
+  return { dispatch, stores, fetched, self, addAllModes, cache: () => stores.get('naturecare-marketer-v2') };
+}
+
+test('install keeps the page, the offline page, the bundle and the icons; activate drops older versions only', async () => {
+  const w = worker();
+  w.stores.set('naturecare-marketer-v1', new Map());
+  w.stores.set('someone-else', new Map());
+  await w.dispatch('install');
+  assert.deepEqual([...w.cache().keys()].sort(), [...PRECACHE].sort());
+  assert.deepEqual(w.addAllModes.filter(([, mode]) => mode === 'reload').map(([url]) => url).sort(),
+    ['/marketer/icons/icon-192.png', '/marketer/index.html', '/marketer/offline.html'], 'only the files that change under their name skip the HTTP cache');
+  await w.dispatch('activate');
+  assert.deepEqual([...w.stores.keys()].sort(), ['naturecare-marketer-v2', 'someone-else']);
+  assert.equal(w.self.claimed, true);
+});
+
+test('the server and other origins are never answered by the worker, nor anything but GET', async () => {
+  const w = worker();
+  await w.dispatch('install');
+  for (const url of ['https://kppfaheorfkpifihjcpw.supabase.co/rest/v1/rpc/staff_my_profile', 'https://img.test/p.png'])
+    assert.equal((await w.dispatch('fetch', { request: new Request(url) })).responded, false, url);
+  assert.equal((await w.dispatch('fetch', { request: new Request(ORIGIN + '/marketer/build.json', { method: 'POST', body: '{}' }) })).responded, false);
+  // The build stamp and the worker itself always come from the network (update checks).
+  for (const path of ['/marketer/build.json', '/marketer/sw.js', '/marketer/manifest.webmanifest'])
+    assert.equal((await w.dispatch('fetch', { request: new Request(ORIGIN + path) })).responded, false, path);
+});
+
+test('a hashed file is served from the worker once kept, without the network', async () => {
+  const w = worker();
+  await w.dispatch('install');
+  const before = w.fetched.length;
+  const { response } = await w.dispatch('fetch', { request: new Request(ORIGIN + '/marketer/_expo/static/js/web/index-abc.js') });
+  assert.equal(await response.text(), 'file ' + ORIGIN + '/marketer/_expo/static/js/web/index-abc.js');
+  assert.equal(w.fetched.length, before, 'no request reached the network');
+  // A chunk not kept yet (loaded on first share) is fetched once and kept.
+  await w.dispatch('fetch', { request: new Request(ORIGIN + '/marketer/_expo/static/js/web/html2canvas-pro-1.js') });
+  assert.ok(w.cache().has('/marketer/_expo/static/js/web/html2canvas-pro-1.js'));
+});
+
+test('opening the app: the network page when online (kept for next time), the kept page offline, the offline page without one', async () => {
+  let online = true;
+  const w = worker({ network: async (url) => {
+    if (!online) throw new TypeError('Failed to fetch');
+    return new Response('<html>page ' + new URL(url).pathname + '</html>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
+  } });
+  const navigate = (path) => { const r = new Request(ORIGIN + path); Object.defineProperty(r, 'mode', { value: 'navigate' }); return w.dispatch('fetch', { request: r }); };
+  await w.dispatch('install');
+  assert.equal(await (await navigate('/orders')).response.text(), '<html>page /orders</html>');
+  assert.equal(await (await w.cache().get('/marketer/index.html')).clone().text(), '<html>page /orders</html>', 'the copy follows the latest page');
+  online = false;
+  assert.equal(await (await navigate('/')).response.text(), '<html>page /orders</html>', 'offline: the kept page');
+  w.cache().delete('/marketer/index.html');
+  assert.match(await (await navigate('/')).response.text(), /page \/marketer\/offline\.html|offline/, 'nothing kept: the offline page');
+});
+
+test('a network too slow to answer opens the kept page instead of a blank screen', async () => {
+  let release;
+  const w = worker({ network: (url) => (url.includes('/marketer/') && !url.endsWith('/')
+    ? Promise.resolve(new Response('kept ' + new URL(url).pathname, { headers: { 'content-type': 'text/html' } }))
+    : new Promise((resolve) => { release = () => resolve(new Response('late', { headers: { 'content-type': 'text/html' } })); })) });
+  await w.dispatch('install');
+  const r = new Request(ORIGIN + '/'); Object.defineProperty(r, 'mode', { value: 'navigate' });
+  const pending = w.dispatch('fetch', { request: r });
+  setTimeout(() => release && release(), 200);
+  assert.equal(await (await pending).response.text(), 'kept /marketer/index.html');
+});
+
+test('a new version waits until the page asks it to take over', async () => {
+  const w = worker();
+  await w.dispatch('message', { data: { type: 'something-else' } });
+  assert.equal(w.self.skipped, undefined);
+  await w.dispatch('message', { data: { type: 'naturecare:activate-update' } });
+  assert.equal(w.self.skipped, true);
+});
+
+test('the reload of «تحديث الآن» waits for the network: the kept page would be the build she is leaving', async () => {
+  let release;
+  const w = worker({ network: (url) => (new URL(url).pathname.startsWith('/marketer/')
+    ? Promise.resolve(new Response('kept ' + new URL(url).pathname, { headers: { 'content-type': 'text/html' } }))
+    : new Promise((resolve) => { release = () => resolve(new Response('new build', { headers: { 'content-type': 'text/html' } })); })) });
+  await w.dispatch('install');
+  const r = new Request(ORIGIN + '/?nc-update=1'); Object.defineProperty(r, 'mode', { value: 'navigate' });
+  const pending = w.dispatch('fetch', { request: r });
+  // Far past the worker's wait for a navigation (35 ms here, 3.5 s in the browser).
+  setTimeout(() => release && release(), 200);
+  assert.equal(await (await pending).response.text(), 'new build');
+  assert.equal(await (await w.cache().get('/marketer/index.html')).clone().text(), 'new build', 'the copy follows the new build');
+});
+
+test('the update reload still opens offline: the kept page when the network fails', async () => {
+  let online = true;
+  const w = worker({ network: async (url) => {
+    if (!online) throw new TypeError('Failed to fetch');
+    return new Response('page ' + new URL(url).pathname, { headers: { 'content-type': 'text/html' } });
+  } });
+  await w.dispatch('install');
+  online = false;
+  const r = new Request(ORIGIN + '/?nc-update=1'); Object.defineProperty(r, 'mode', { value: 'navigate' });
+  assert.equal(await (await w.dispatch('fetch', { request: r })).response.text(), 'page /marketer/index.html');
+});

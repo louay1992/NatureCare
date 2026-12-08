@@ -1,0 +1,114 @@
+name: Marketer web navigation
+# The production marketer web (web.nature-care.net) built exactly as it ships (scripts/build-marketer-web.cjs) and served
+# with the site's CSP from netlify.toml, against a fake NatureCare server: the browser's Back (the Android gesture and
+# the iOS edge swipe go through the same history) closes the topmost layer first (a sheet, a sheet with unsaved changes,
+# a push-opened pickup, an order, a tab) and only then leaves; the address restores the screen; push links open their
+# screen once; and the edges (tests/e2e/web-hardening.cjs). Chromium for Android Chrome and the installed app, WebKit for iPhone Safari, plus 320 px and desktop.
+# Split by device (owner's decision, 6 December 2026): each job builds what it needs and fail-fast is off, so «Re-run
+# failed jobs» repeats only the device that failed.
+on:
+  pull_request:
+    # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
+    # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
+    paths:
+      - 'packages/diagnostics-native/**'
+      - 'diagnostics-core.*'
+      - 'apps/marketer/**'
+      - 'app-config.js'
+      - 'netlify.toml'
+      - 'scripts/build-marketer-web.cjs'
+      - 'docs/marketer-audit-*'
+      - 'scripts/verify-marketer-design-gate.cjs'
+      - 'tests/marketer-design-gate.test.cjs'
+      - '.github/workflows/marketer-*.yml'
+      - 'packages/naturecare-ui/**'
+      - 'config/shared-preview.public.json'
+      - 'scripts/shared-preview-config.cjs'
+      - 'supabase/functions/_shared/diagnostics-core.js'
+      - 'tests/database-fixture.cjs'
+      - 'tests/goals-fixture.cjs'
+      - 'supabase/migrations/20261203020000_club_tier_push.sql'
+      - 'index.html'
+      - 'console-assets/marketer-icon-*.png'
+permissions:
+  contents: read
+concurrency:
+  group: marketer-web-navigation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # A push that changes none of the files this check reads (its paths filter above, plus the CI files) since it last
+  # passed on the pull request does not run it again (owner's decision, 6 December 2026; scripts/ci/check-gate.cjs).
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/check-gate.cjs .github/workflows/marketer-web-navigation.yml
+  navigation:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    name: navigation (${{ matrix.device }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: android
+            engine: chromium
+          - device: iphone
+            engine: webkit
+          - device: narrow
+            engine: chromium
+          - device: desktop
+            engine: chromium
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/marketer/package-lock.json
+      - run: npm ci
+        working-directory: apps/marketer
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+        working-directory: apps/marketer
+      # Only the marketer web is needed: the site build (npm run build) is not, so dist/ is created empty first.
+      - name: Build the production marketer web
+        run: mkdir -p dist && node scripts/build-marketer-web.cjs
+      - name: Back, the address and push links (${{ matrix.device }}, ${{ matrix.engine }})
+        working-directory: apps/marketer
+        env:
+          DEVICE: ${{ matrix.device }}
+          ENGINE: ${{ matrix.engine }}
+        run: node tests/e2e/web-navigation.cjs ../../dist/marketer out/shots/navigation ../../netlify.toml
+      # The edges: 320 px and a page zoomed to 260 px (header and tab names never cut), a finger on the Plus badge and on a
+      # sheet's backdrop (nothing under them pressed), a failed refresh that keeps the screen, a slow first send, an order
+      # that is not hers, and registration across a reload.
+      - name: Small screens, touch and slow answers (${{ matrix.device }}, ${{ matrix.engine }})
+        working-directory: apps/marketer
+        env:
+          DEVICE: ${{ matrix.device }}
+          ENGINE: ${{ matrix.engine }}
+        run: node tests/e2e/web-hardening.cjs ../../dist/marketer out/shots/navigation/hardening ../../netlify.toml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: marketer-web-navigation-${{ matrix.device }}
+          path: apps/marketer/out/shots/navigation
+          retention-days: 7
+          if-no-files-found: ignore

@@ -5,7 +5,7 @@ import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 // issues a short ticket; this function then creates the Auth identity <phone>@sales.naturecare.local with the
 // ticket, and a database trigger turns it into a marketer profile with a *pending* membership.
 import {createClient} from "npm:@supabase/supabase-js@2.89.0";
-import {businessRequestOrigin} from "../_shared/app-origins.ts";
+import {marketerRequestOrigin} from "../_shared/app-origins.ts";
 import {corsHeaders, passwordProblem} from "../_shared/admin-set-password.ts";
 
 const url = Deno.env.get("SUPABASE_URL")!;
@@ -22,9 +22,9 @@ async function clientKey(req: Request) {
 }
 
 serveWithDiagnostics("marketer-register", async req => {
-  // A native app sends no Origin; a browser must come from a NatureCare origin.
+  // A native app sends no Origin; a browser must come from a NatureCare origin or the marketer web.
   const sent = req.headers.get("origin");
-  const origin = sent ? businessRequestOrigin(sent, runtimeSettings(Deno.env).appOrigin) : "*";
+  const origin = sent ? marketerRequestOrigin(sent, runtimeSettings(Deno.env).appOrigin) : "*";
   const headers = corsHeaders(origin || "");
   const reply = (body: object, status = 200) => Response.json(body, {status, headers});
   if (!origin) return reply({error: "غير مسموح"}, 403);

@@ -576,6 +576,9 @@ async function runIconsProductsReview({ page, shot, out }) {
   await tab("الرئيسية").click();
   await page.waitForTimeout(400);
   await tab("المنتجات").click();
+  // In the browser every tab fades in as it shows again (TabPane, 180 ms; none with reduced motion). Let that short fade
+  // end first: the products' own entrance (placeholders, lids, staggered cards) runs far longer, so a replay still shows.
+  if (!reduced) await page.waitForTimeout(240);
   const back = await moved(await catalogueArea(), 120);
   assert.ok(back < 0.002, `coming back within the visit replays no entrance (${(back * 100).toFixed(3)}%)`);
   mark(says("products: entrance once per real visit; coming back within it replays nothing", "products (reduced): no entrance; coming back changes nothing"));
@@ -743,16 +746,24 @@ async function runIconsProductsReview({ page, shot, out }) {
     const button = [...document.querySelectorAll('[aria-label="إضافة إلى المفضلة"]')].find((el) => el.getBoundingClientRect().width > 0);
     const glyph = button?.querySelector('[data-testid="brand-icon-heart"]');
     // On the same clock as the frames: the tap, and the save's storage write (vault.set ends with it; the save's promise
-    // resolves right after it, so nothing can answer the save before this time).
+    // resolves right after it, so nothing can answer the save before this time). The web vault seals its entries into
+    // IndexedDB (vault.web.ts): the write ends when its put succeeds. A plain localStorage write is watched as well.
     window.__heartAt = { tap: null, saved: null };
     button?.addEventListener("pointerdown", () => { window.__heartAt.tap ??= Math.round(performance.now() - start); }, { capture: true, once: true });
     if (!window.__setItemWatch) {
       window.__setItemWatch = true;
+      const seen = (key) => { if (window.__heartWatch && String(key).includes("prefs.") && window.__heartAt.saved === null) window.__heartAt.saved = Math.round(performance.now() - window.__heartWatch); };
       const original = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
         const result = original.call(this, key, value);
-        if (window.__heartWatch && String(key).includes("prefs.") && window.__heartAt.saved === null) window.__heartAt.saved = Math.round(performance.now() - window.__heartWatch);
+        seen(key);
         return result;
+      };
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value, key) {
+        const request = put.call(this, value, key);
+        request.addEventListener("success", () => seen(key));
+        return request;
       };
     }
     window.__heartWatch = start;

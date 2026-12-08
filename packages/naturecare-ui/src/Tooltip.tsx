@@ -3,6 +3,7 @@
 // flips below the target near the top edge. The child keeps its own press behaviour.
 import React, { cloneElement, isValidElement, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { Animated, Modal, Pressable, Text, View, useWindowDimensions, type LayoutRectangle } from "react-native";
+import { useLayerBack } from "./layerBack";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
@@ -20,6 +21,8 @@ export function Tooltip({ label, children, trigger = "longPress", maxWidth = 240
   const hide = useCallback(() => {
     Animated.timing(appear, { toValue: 0, duration: reduced ? 0 : duration.exit, easing: ease.in, useNativeDriver: native }).start(() => setRect(null));
   }, [appear, reduced]);
+  // The browser's Back hides an open tip, like Android's Back.
+  useLayerBack(!!rect, hide);
   const open = useCallback(() => {
     anchor.current?.measureInWindow((x: number, y: number, width: number, height: number) => setRect({ x, y, width, height }));
   }, []);

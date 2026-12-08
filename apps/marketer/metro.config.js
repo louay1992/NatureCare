@@ -20,4 +20,21 @@ if (process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1") {
     return context.resolveRequest(context,name,platform);
   };
 }
+// The web export ships only the icons the app imports (build/lucide-web-subset.cjs): Metro does not tree-shake, and the
+// whole of lucide was a third of the browser bundle. Written once per export; the phones and the dev server keep the
+// package as it is (a dev server would not see an icon added after it started).
+const argv = process.argv || [];
+if ((argv.includes("export") && argv.includes("web")) || process.env.NATURECARE_LUCIDE_SUBSET === "1") {
+  const { writeSubset, PACKAGE } = require("./build/lucide-web-subset.cjs");
+  const subset = writeSubset({
+    dirs: [path.join(__dirname, "src"), path.join(__dirname, "index.ts"), path.resolve(__dirname, "../../packages/naturecare-ui/src")],
+    packageDir: path.join(__dirname, "node_modules", PACKAGE),
+    outFile: path.join(__dirname, "node_modules/.naturecare/lucide-web.mjs"),
+  });
+  const previous = config.resolver.resolveRequest;
+  config.resolver.resolveRequest = (context, name, platform) => {
+    if (platform === "web" && name === PACKAGE) return { type: "sourceFile", filePath: subset.file };
+    return previous ? previous(context, name, platform) : context.resolveRequest(context, name, platform);
+  };
+}
 module.exports = config;

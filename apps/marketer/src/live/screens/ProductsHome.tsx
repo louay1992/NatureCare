@@ -11,13 +11,14 @@ import { inCartIds } from "../storefront/options";
 // nothing in it is not drawn. They arrive once as one short wave (railEntrance), the first time the entry is on screen.
 // Phase 2 puts «عروض محدودة» first (the live offers, the soonest ending first; «عرض الكل» opens «العروض أولاً»).
 import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated";
 import { ArrowLeft, BadgePercent, Droplets, Flame, LayoutGrid, Leaf, Pill, Scale, Search, SearchX, Smile, Sparkles, Sprout, Sun, Wind, type LucideIcon } from "lucide-react-native";
-import { CategoryCircles, PromoBanner, duration, offerTagColors, useUITheme, type CircleItem } from "@naturecare/ui";
+import { CategoryCircles, PromoBanner, duration, inputFontSize, offerTagColors, useUITheme, type CircleItem } from "@naturecare/ui";
 import { Button, Empty, Skeleton, Txt } from "../../design/kit";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -34,6 +35,9 @@ import type { PriceDisplay } from "../storefront/pricing";
 import { RtlRail } from "../storefront/RtlRail";
 import { categoryMark, categoryRow, homeBanner, homeLayout, homeProducts, homeRails, matchCategories, railCardWidth, railEntrance, searchScope, sectionTitle,
   type CategoryMark, type HomeBanner, type HomeRail } from "../storefront/productsHome";
+
+// A wide browser window: the band stays full width, its row and search read in the centred column like the screen.
+const webColumn = Platform.OS === "web" ? ({ width: "100%", maxWidth: WEB_COLUMN, alignSelf: "center" } as const) : null;
 
 /** What «عرض الكل» (and the search's «في كل المنتجات») opens: the full list with its filters and sort. A rail's «عرض الكل»
  *  names its sort («الأحدث», «الأكثر طلباً»), kept for that visit of the list only. */
@@ -71,7 +75,7 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
     <View testID="products-band">
       <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={styles.band}>
         <View pointerEvents="none" style={styles.bandGlow} />
-        <View style={styles.bandRow}>
+        <View style={[styles.bandRow, webColumn]}>
           <View style={styles.bandSide}>{options}</View>
           <View style={styles.bandTitle} accessible accessibilityRole="header" accessibilityLabel="منتجات NatureCare">
             <LiveBrandMark size={32} animated />
@@ -79,7 +83,7 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
           </View>
           <View style={[styles.bandSide, styles.bandEnd]}>{cart}</View>
         </View>
-        <View style={[styles.pillWrap, { paddingHorizontal: gutter }]}>
+        <View style={[styles.pillWrap, webColumn, { paddingHorizontal: gutter }]}>
           <Pressable accessible={false} onPress={() => inputRef.current?.focus()} style={[styles.pill, focused && styles.pillFocused]}>
             <TextInput ref={inputRef} testID="products-search" accessibilityLabel={placeholder} placeholder={placeholder} value={query} onChangeText={setQuery}
               returnKeyType="search" placeholderTextColor={color.inkFaint} maxLength={140} style={styles.pillInput}
@@ -265,7 +269,9 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotion();
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width: windowWidth, height, fontScale } = useWindowDimensions();
+  // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
+  const width = columnWidth(windowWidth, Platform.OS);
   const layout = homeLayout(width, height, fontScale);
   const aspect = layout.columns === 1 ? 1.9 : 1.45;
   const search = useDeferredValue(query).trim();
@@ -277,11 +283,12 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const matches = useMemo(() => (entrySearch ? matchCategories(catalog, search) : []), [catalog, search, entrySearch]);
   // Each category's count and picture, for the search's results (the same rule as the circles).
   const places = useMemo(() => new Map(categoryRow(catalog, "", catalog.categories.length).items.map((item) => [item.id, item])), [catalog]);
+  const columns = layout.columns;
   const rows = useMemo(() => {
     const result: Product[][] = [];
-    for (let index = 0; index < items.length; index += layout.columns) result.push(items.slice(index, index + layout.columns));
+    for (let index = 0; index < items.length; index += columns) result.push(items.slice(index, index + columns));
     return result;
-  }, [items, layout.columns]);
+  }, [items, columns]);
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
   const rails = useMemo(() => homeRails(catalog), [catalog]);
@@ -476,7 +483,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
     borderWidth: 2, borderColor: "transparent" },
   // Gold, the band's accent (as the cart's count on it): a brand-green edge vanished into the band's own green.
   pillFocused: { borderColor: color.gold },
-  pillInput: { flex: 1, minWidth: 0, minHeight: touch, fontSize: 15, fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", outlineWidth: 0, outlineStyle: "solid" },
+  // 16 on the web: Safari on iPhone zooms the page into a smaller field on focus and leaves it zoomed.
+  pillInput: { flex: 1, minWidth: 0, minHeight: touch, fontSize: inputFontSize(15), fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", outlineWidth: 0, outlineStyle: "solid" },
   pillIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" },
   circles: { marginTop: 6 },
   rail: { marginBottom: space.sm },

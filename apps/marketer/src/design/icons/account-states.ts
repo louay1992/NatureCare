@@ -117,11 +117,13 @@ export type AlertEvent =
   | { type: "end"; ok: boolean; mode: AlertMode };
 export const initialAlerts = (mode: AlertMode = "unknown"): AlertState => ({ mode, waiting: null, motion: "none", seq: 0 });
 
-type PushStatus = { configured: boolean; bound: boolean; permission: string } | null | undefined;
+type PushStatus = { configured: boolean; bound: boolean; permission: string; web?: string } | null | undefined;
 /** The row's mark from the phone's real state. A refusal in the phone's settings wins over her own switch. */
 export function alertMode(status: PushStatus): AlertMode {
   if (!status) return "unknown";
-  if (!status.configured) return "unavailable";
+  // An iPhone tab: off until the app is added to the home screen (she can turn them on there); other browsers that cannot
+  // receive them are unavailable, like a build without push.
+  if (!status.configured) return status.web === "install" ? "off" : "unavailable";
   if (status.permission === "denied") return "denied";
   return status.bound ? "on" : "off";
 }

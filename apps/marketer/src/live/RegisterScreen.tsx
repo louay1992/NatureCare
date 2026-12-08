@@ -1,8 +1,8 @@
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
-import { BackHandler, TextInput, View } from "react-native";
+import { BackHandler, Platform, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
+import { SkeletonBlock, WebForm, WebFormSubmit } from "@naturecare/ui";
 import { Banner, Chip, Field, Txt } from "../design/kit";
-import { SkeletonBlock } from "@naturecare/ui";
 import { radius, space, touch } from "../design/tokens";
 import { localPhone, registerProblems, type RegisterForm } from "./model";
 import { registerRequestFor, type RegisterRequest, type RegisterSent } from "./authDrafts";
@@ -12,6 +12,18 @@ import { AuthFrame, AuthLink } from "./AuthFrame";
 import { GoogleAuthButton } from "./GoogleSignup";
 import { googleSignupStatus } from "./google";
 import { provinceView } from "./storefront/listStates";
+import { draftOf, readDraft, REGISTER_DRAFT_KEY, type RegisterDraft } from "./web/registerDraft";
+
+// Web only: the fields that are not secret wait in this tab while she is away (web/registerDraft.ts). AuthPages seeds
+// its drafts from here on a reload, and this page writes them back while it is open.
+const tabStore = (): Storage | null => {
+  if (Platform.OS !== "web") return null;
+  try { return typeof sessionStorage === "undefined" ? null : sessionStorage; } catch { return null; }
+};
+/** The registration draft this tab kept across a reload (web), or null. */
+export function savedRegisterDraft(): RegisterDraft | null {
+  try { return readDraft(tabStore()?.getItem(REGISTER_DRAFT_KEY)); } catch { return null; }
+}
 
 // Pill placeholders in the widths of short province names, so the row keeps its shape while the list loads.
 const provinceWidths = [72, 88, 64, 80];
@@ -39,6 +51,16 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
   provinces: Province[] | null;
   onProvinces: (provinces: Province[] | null) => void;
 }) {
+  const { name, phone, province, code } = f;
+  useEffect(() => {
+    const store = tabStore();
+    if (!store) return;
+    try {
+      const draft = draftOf({ name, phone, province, code });
+      if (Object.values(draft).some(Boolean)) store.setItem(REGISTER_DRAFT_KEY, JSON.stringify(draft));
+      else store.removeItem(REGISTER_DRAFT_KEY);
+    } catch { /* storage refused: the form still works */ }
+  }, [name, phone, province, code]);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -105,6 +127,7 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
         code: f.code.trim().toUpperCase(), name: f.name.trim(), phone,
         province_id: f.province, password: f.password, ...(withGoogle ? { with_google: true } : {}),
       });
+      try { tabStore()?.removeItem(REGISTER_DRAFT_KEY); } catch { /* storage refused */ }
       if (!(await onRegistered(phone, f.password, withGoogle)))
         setError("تم حفظ طلب الانضمام. تعذّر تسجيل الدخول، حاولي مجددًا أو ادخلي برقم موبايلك وكلمة المرور.");
     } catch (e) {
@@ -118,10 +141,13 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
   }
   return (
     <AuthFrame publicAuth title="إنشاء حساب مسوّقة" subtitle="انضمّي إلى فريق مبيعات" alternate>
+      {/* A real form in the browser: the password manager saves the new account under her phone. */}
+      <WebForm onSubmit={() => void submit()}>
+        <WebFormSubmit fallback={() => void submit()}>{(send) => <>
             {touched && Object.keys(problems).length > 0 && <Banner tone="warning" message="راجعي الحقول المعلّمة قبل إرسال طلب الانضمام." />}
             <Banner tone="info" message="بعد التسجيل يصل طلبك إلى مشرفة الفريق. تظهر المنتجات والأسعار بعد موافقتها." />
             <Field editable={!busy} label="الاسم الكامل" inputRef={(input) => { inputs.current.name = input ?? undefined; }} value={f.name} onChangeText={set("name")} error={problems.name} autoComplete="name" textContentType="name" maxLength={120} />
-            <Field editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="09xx xxx xxx" />
+            <Field editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete={Platform.OS === "web" ? "username" : "tel"} textContentType="telephoneNumber" placeholder="09xx xxx xxx" />
             <View style={{ gap: space.sm }}>
               <Txt kind="small" tone="soft">المحافظة</Txt>
               {/* Four states (listStates.ts): an empty answer used to draw a blank row she could not pick from, with
@@ -150,13 +176,15 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
             </View>
             <Field editable={!busy} label="كلمة مرور NatureCare" hint="استخدميها للدخول برقم موبايلك." inputRef={(input) => { inputs.current.password = input ?? undefined; }} password value={f.password} onChangeText={set("password")} error={problems.password} autoComplete="new-password" textContentType="newPassword" />
             <Field editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword" />
-            <Field editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقك." maxLength={24} returnKeyType="go" onSubmitEditing={() => void submit()} />
+            <Field editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقك." maxLength={24} returnKeyType="go" onSubmitEditing={send} />
             {!!error && <Banner tone="danger" message={error} />}
-            <AuthAction register loading={busy} onPress={() => void submit()} />
+            <AuthAction register loading={busy} onPress={send} />
             {googleEnabled && googleSignup && (
               <GoogleAuthButton title="إنشاء الحساب والمتابعة إلى Google" disabled={busy} onPress={() => void submit(true)} />
             )}
             <AuthLink publicAuth title="لديّ حساب — تسجيل الدخول" disabled={busy} onPress={onBack} />
+        </>}</WebFormSubmit>
+      </WebForm>
     </AuthFrame>
   );
 }

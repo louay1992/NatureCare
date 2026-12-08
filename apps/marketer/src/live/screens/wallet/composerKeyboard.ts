@@ -76,3 +76,13 @@ export function deliveryGap({ needsName, nameValid, needsProvince, provinceChose
 /** Web test hook (the browser has no soft keyboard): the journey dispatches this event with `{ height }` to stand in
  * for the keyboard opening (height > 0) or closing (0). Native builds never listen to it. */
 export const SIMULATED_KEYBOARD_EVENT = "naturecare:keyboard";
+
+/**
+ * Compact mode keeps the title bar, the slim strip and the footer, and the form scrolls between them. Whether that space
+ * still holds the focused field and its label with the strip shown; on a very short screen (320 × 568 with its keyboard
+ * up) it does not, and the strip folds away too. Until everything is measured the strip stays.
+ */
+export function stripFits({ body, bar, strip, footer, field }: { body: number; bar: number; strip: number; footer: number; field: number }): boolean {
+  if (!(body > 0 && bar > 0 && strip > 0)) return true;
+  return body - bar - strip - footer >= field;
+}

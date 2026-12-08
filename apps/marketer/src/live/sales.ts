@@ -39,6 +39,9 @@ export function useSales(owner: string) {
   // on the phone to be sent later (see ../outbox.ts).
   const [estimate, setEstimate] = useState<OfflineEstimate | null>(null);
   const [pending, setPending] = useState<Submission | PersonalPacket | null>(null);
+  // True only while this send's own new packet waits for its answer (see ./sendPhase.ts): the stored packet then is
+  // not yet an unconfirmed earlier send.
+  const [sending, setSending] = useState(false);
   // "اطلب وادفع من رصيدي": the same cart and customer, priced and settled through the personal-order functions.
   const [fromBalance, setFromBalanceState] = useState(false);
   const [balanceQuote, setBalanceQuote] = useState<PersonalQuote | null>(null);
@@ -254,6 +257,12 @@ export function useSales(owner: string) {
 
   // Returns the new order id; throws with the server's message when it refused the order for good.
   async function send(): Promise<string> {
+    const fresh = !pending;
+    if (fresh) setSending(true);
+    try { return await deliver(); }
+    finally { if (fresh && mounted.current) setSending(false); }
+  }
+  async function deliver(): Promise<string> {
     let packet = pending;
     if (!packet) {
       if (fromBalance) {
@@ -321,7 +330,7 @@ export function useSales(owner: string) {
     return id;
   }
 
-  return { offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
+  return { offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
     choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift };
 }
 export type Sales = ReturnType<typeof useSales>;

@@ -379,8 +379,14 @@ async function runGoalsReview({ page, shot, fixture }) {
   await heading("طلب 101").first().waitFor();
   await page.getByText(/ريم أحمد/).filter({ visible: true }).first().waitFor();
   await snap("08b-order-opened");
+  // The way back shows the goals she left at once and reads the server again; that read is answered before the next
+  // stage changes what the server says (in the browser it starts a moment later, after the sealed vault is read).
+  const readsBefore = fixture.reads;
   await button("رجوع").first().click();
   await id("goal-card").waitFor();
+  for (let i = 0; i < 100 && fixture.reads === readsBefore; i++) await page.waitForTimeout(50);
+  assert.ok(fixture.reads > readsBefore, "the way back reads her goals again");
+  await page.waitForTimeout(300);
   pass("next step: «افتحي الطلب» opens order 101 and the way back returns to the goals");
 
   // 8. A delivery: 480,000 = 80%. The number and the bar follow; nothing is left as «expected».

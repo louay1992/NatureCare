@@ -35,7 +35,8 @@ async function handle(req){
  }catch(e){if(db)await db.query('rollback').catch(()=>{});return reply({error:e.status?e.message:e instanceof SyntaxError?'طلب غير صالح.':'تعذر الاتصال ببيئة التجربة. حاول مجدداً.'},e.status||(e instanceof SyntaxError?400:503));}
  finally{db?.release();}
 }
-const origins=new Set(['https://dashboard.nature-care.net','https://captain.nature-care.net','https://naturecare-marketer-studio.louay-darweesh.chatgpt.site']);
+// captain.nature-care.net belongs to another project (owner, 7 December 2026); the marketer web never calls this API.
+const origins=new Set(['https://dashboard.nature-care.net','https://naturecare-marketer-studio.louay-darweesh.chatgpt.site']);
 export default async function training(req){
  const origin=req.headers.get('origin');
  const result=req.method==='OPTIONS'?new Response(null,{status:204}):await handle(req);

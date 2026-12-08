@@ -7,8 +7,9 @@ import { Button, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
-import { Sheet, rtlRow } from "../storefront/controls";
+import { Sheet, rtlRow, useSheetClose } from "../storefront/controls";
 import { checkRelease, type MarketerRelease } from "./releases";
+import { applyUpdate, checkWorker, latestBuild, onWorkerUpdate, pwaEnabled, runningBuild } from "../web/pwa";
 
 type Installer = {
   addListener(event: "downloadProgress", listener: (event: { fraction: number }) => void): { remove(): void };
@@ -22,11 +23,98 @@ type Installer = {
 const installer = Platform.OS === "android" && !__DEV__ ? requireOptionalNativeModule<Installer>("MarketerUpdater") : null;
 const wifiPreference = "marketer-updater.wifi";
 const checkInterval = 6 * 60 * 60 * 1000;
+// The web (web.nature-care.net): the build stamp is a tiny file, so it is read on each return to the app (at most every
+// ten minutes) and every half hour while she stays; a new service worker found by the browser is checked at once.
+const webCheckGap = 10 * 60 * 1000;
+const webCheckEvery = 30 * 60 * 1000;
 type Phase = "idle" | "checking" | "current" | "available" | "downloading" | "ready" | "error";
 type UpdateControls = { enabled: boolean; phase: Phase; offer: MarketerRelease | null; open: () => void };
 const Updates = createContext<UpdateControls>({ enabled: false, phase: "idle", offer: null, open: () => {} });
 
 export function UpdateProvider({ children, production }: { children: React.ReactNode; production: boolean }) {
+  if (pwaEnabled) return <WebUpdateProvider>{children}</WebUpdateProvider>;
+  return <NativeUpdateProvider production={production}>{children}</NativeUpdateProvider>;
+}
+
+/** The marketer web: a deploy is offered as «نسخة أحدث جاهزة», applied from her tap (the page reloads on it). Each
+ *  change to main ships the web with the server's changes, so a home-screen app kept open for days must not stay on
+ *  old code. */
+function WebUpdateProvider({ children }: { children: React.ReactNode }) {
+  const running = runningBuild();
+  const [open, setOpen] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [applying, setApplying] = useState(false);
+  const busy = useRef(false);
+  const lastCheck = useRef(0);
+  const check = useCallback(async (manual = false) => {
+    if (!running || busy.current || (!manual && Date.now() - lastCheck.current < webCheckGap)) return;
+    busy.current = true;
+    lastCheck.current = Date.now();
+    if (manual) setPhase((current) => (current === "ready" ? current : "checking"));
+    try {
+      const latest = await latestBuild();
+      if (latest && latest !== running) { checkWorker(); setPhase("ready"); }
+      else setPhase((current) => (current === "ready" ? current : latest ? "current" : manual ? "error" : current === "checking" ? "idle" : current));
+    } finally {
+      busy.current = false;
+    }
+  }, [running]);
+  useEffect(() => {
+    if (!running) return;
+    const first = setTimeout(() => void check(), 4000);
+    const every = setInterval(() => void check(true), webCheckEvery);
+    const resume = AppState.addEventListener("change", (state) => { if (state === "active") void check(); });
+    const worker = onWorkerUpdate(() => void check(true));
+    return () => { clearTimeout(first); clearInterval(every); resume.remove(); worker(); };
+  }, [check, running]);
+  const update = () => {
+    if (applying) return;
+    setApplying(true);
+    void applyUpdate();
+  };
+  return (
+    <Updates.Provider value={{ enabled: !!running, phase, offer: null, open: () => { setOpen(true); void check(true); } }}>
+      {children}
+      {open && <WebUpdateSheet phase={phase} applying={applying} onUpdate={update} onCheck={() => void check(true)} onClose={() => setOpen(false)} />}
+    </Updates.Provider>
+  );
+}
+
+function WebUpdateSheet({ phase, applying, onUpdate, onCheck, onClose }: { phase: Phase; applying: boolean; onUpdate: () => void; onCheck: () => void; onClose: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const ready = phase === "ready";
+  return (
+    <Sheet title={ready ? "نسخة أحدث من NatureCare" : "تحديثات التطبيق"} onClose={onClose} busy={applying} focusKey={phase}
+      footer={<WebUpdateFooter ready={ready} applying={applying} checking={phase === "checking"} onUpdate={onUpdate} onCheck={onCheck} />}>
+      <View style={styles.webHero} testID="web-update-state">
+        <View style={[styles.webBadge, ready && styles.webBadgeReady]}>
+          <ArrowUpCircle size={30} color={ready ? color.onBrand : color.brand} />
+        </View>
+        <View style={styles.flex}>
+          <Txt kind="heading">{ready && applying ? "جارٍ تجهيز النسخة الجديدة…" : ready ? "التحديث جاهز" : phase === "checking" ? "جارٍ التحقق من التحديث…" : phase === "error" ? "تعذّر التحقق الآن" : "التطبيق محدّث"}</Txt>
+          <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">
+            {ready && applying ? "نحفظ النسخة الجديدة على جهازك ليعمل التطبيق حتى مع اتصال ضعيف، ثم يُعاد فتحه عليها تلقائيًا. يبقى دخولك وما حفظتِه كما هو."
+              : ready ? "فيه آخر التحسينات والإصلاحات. يُعاد فتح التطبيق على النسخة الجديدة خلال ثوانٍ، ويبقى دخولك وما حفظتِه كما هو."
+              : phase === "error" ? "تحقّقي من الاتصال، ثم حاولي مجددًا."
+                : "تعملين على آخر نسخة من NatureCare. نتحقق من التحديثات تلقائيًا عند فتح التطبيق."}
+          </Txt>
+        </View>
+      </View>
+    </Sheet>
+  );
+}
+
+function WebUpdateFooter({ ready, applying, checking, onUpdate, onCheck }: { ready: boolean; applying: boolean; checking: boolean; onUpdate: () => void; onCheck: () => void }) {
+  const close = useSheetClose();
+  if (ready) return <>
+    <Button title={applying ? "جارٍ التحديث…" : "تحديث الآن"} icon={ArrowUpCircle} loading={applying} onPress={onUpdate} testID="web-update-now" />
+    {!applying && <Button title="لاحقًا" variant="ghost" onPress={close} testID="web-update-later" />}
+  </>;
+  return <Button title="التحقق الآن" variant="ghost" loading={checking} onPress={onCheck} testID="web-update-check" />;
+}
+
+function NativeUpdateProvider({ children, production }: { children: React.ReactNode; production: boolean }) {
   const color = usePalette();
   const styles = useStyles();
   const module = production ? installer : null;
@@ -175,10 +263,11 @@ export function UpdateNotice({ settings = false }: { settings?: boolean }) {
   const updates = useContext(Updates);
   if (!updates.enabled || (!settings && !["available", "ready", "downloading"].includes(updates.phase))) return null;
   const ready = updates.phase === "ready";
-  const label = settings ? "تحديثات التطبيق" : ready ? "التحديث جاهز للتثبيت" :
+  const label = settings ? (pwaEnabled && ready ? "تحديثات التطبيق · نسخة أحدث جاهزة" : "تحديثات التطبيق")
+    : pwaEnabled && ready ? "نسخة أحدث جاهزة · اضغطي للتحديث" : ready ? "التحديث جاهز للتثبيت" :
     updates.phase === "downloading" ? "جارٍ تنزيل التحديث" : `تحديث ${updates.offer?.version ?? ""} متاح`;
   return (
-    <Pressable accessibilityRole="button" onPress={updates.open} style={({ pressed }) => [styles.notice, pressed && styles.pressed]}>
+    <Pressable accessibilityRole="button" onPress={updates.open} style={({ pressed }) => [styles.notice, pressed && styles.pressed]} testID={settings ? "update-notice-settings" : "update-notice"}>
       {ready ? <ArrowUpCircle size={19} color={color.brand} /> : <ArrowDownToLine size={19} color={color.brand} />}
       <Txt kind="small" tone="brand" style={styles.noticeText}>{label}</Txt>
     </Pressable>
@@ -192,5 +281,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   progress: { backgroundColor: color.brand, height: "100%" },
   notice: { ...rtlRow, gap: space.sm, minHeight: touch, paddingHorizontal: space.md, marginHorizontal: space.lg, marginBottom: space.sm, borderRadius: radius.md, backgroundColor: color.brandSoft },
   noticeText: { fontFamily: font.bold },
+  webHero: { ...rtlRow, gap: space.md, backgroundColor: color.ivory, padding: space.md, borderRadius: radius.md },
+  webBadge: { width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: color.brandSoft },
+  webBadgeReady: { backgroundColor: color.brand },
   pressed: { opacity: 0.74 },
 }));

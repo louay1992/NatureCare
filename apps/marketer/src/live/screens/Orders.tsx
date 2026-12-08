@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
-import { AccessibilityInfo, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
 import Animated, { Easing, FadeIn, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { Banner, Button, Card, Chip, Empty, Row, Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
+import { watchScreenReader } from "../../design/screenReader";
 import { useFeedback } from "../../design/Feedback";
-import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
+import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr, unbroken } from "../../design/format";
 import { orderProfit, orderStatusLabel, type Order, type OrderEvent } from "../model";
 import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
@@ -31,9 +32,10 @@ import { OrderOfferRows } from "../storefront/OrderOfferParts";
 import { totalLabel } from "../storefront/checkoutOptions";
 import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
 import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches, RefreshNote, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
+import { WebRefreshButton } from "../storefront/WebRefresh";
 import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, rememberSearch, toolbarFlags, toolbarScroll, topArea, type OrderPreset, type ToolbarFlags, type ToolbarScroll } from "../storefront/orderToolbar";
 import { vault } from "../vault";
-import { DuplicateMark, FreeLineTag, OfferLineTag, OfferPrice, SkeletonBlock, duplicateNumbers, duplicateSpoken, freeLineNote, isTrustedCustomer, readFreeLineOffer, readLineOffer,
+import { DuplicateMark, FreeLineTag, OfferLineTag, OfferPrice, RefreshControl, SkeletonBlock, duplicateNumbers, duplicateSpoken, freeLineNote, isTrustedCustomer, readFreeLineOffer, readLineOffer,
   TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
 
 const groups = [
@@ -223,9 +225,10 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
     blurTimer.current = setTimeout(() => setSearching(false), 160);
   }
   // iOS lays the keyboard over the window (Android resizes it, so the frame already shrinks): the panel ends above it.
+  // So does Safari on iPhone; on the web the bridged Keyboard reports only the part it covers (0 on Android's browser).
   const [keyboard, setKeyboard] = useState(0);
   useEffect(() => {
-    if (Platform.OS !== "ios") return;
+    if (Platform.OS !== "ios" && Platform.OS !== "web") return;
     const shown = Keyboard.addListener("keyboardWillShow", (event) => setKeyboard(event.endCoordinates.height));
     const hidden = Keyboard.addListener("keyboardWillHide", () => setKeyboard(0));
     return () => { shown.remove(); hidden.remove(); };
@@ -238,11 +241,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   const [reader, setReader] = useState(false);
   useEffect(() => {
     // The web cannot tell (react-native-web always answers «on»); there a focused field brings the toolbar back.
-    if (Platform.OS === "web") return;
-    let current = true;
-    void AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (current) setReader(on); }).catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener("screenReaderChanged", setReader);
-    return () => { current = false; subscription.remove(); };
+    return watchScreenReader(setReader);
   }, []);
   const [frame, setFrame] = useState(0);
   const [bar, setBar] = useState(0);
@@ -322,7 +321,8 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
         <Animated.View style={[frame ? { height: frame + (canTuck ? bar : 0) } : orderStyles.flex, liftStyle]}>
           <View onLayout={(event) => setBar(Math.round(event.nativeEvent.layout.height))} pointerEvents={collapsed ? "none" : "auto"}
             accessibilityElementsHidden={collapsed} importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}>
-            <OrdersToolbar query={query} setQuery={setQuery} active={chips.length} choosing={!!draft} applied={applied}
+            <OrdersToolbar refresh={<WebRefreshButton quiet refreshing={refreshing} onRefresh={() => { setPulled(true); onRefresh(); }} />}
+              query={query} setQuery={setQuery} active={chips.length} choosing={!!draft} applied={applied}
               openFilters={openFilters} openCustomers={openCustomers} onFocusChange={searchFocus} inputRef={searchInput}
               onSubmit={() => { if (list.length) remember(query); }} />
           </View>
@@ -542,7 +542,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         <Row label={moment.label} value={moment.date ? formatDate(moment.date) : "غير متاح"} tone="soft" />
         {moment.date !== o.created_at && <Row label="إنشاء الطلب" value={formatDate(o.created_at)} tone="soft" />}
         <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
-          <Txt style={{ flex: 1 }}>{o.customer_name} · {isolateLtr(formatPhone(o.customer_phone))}</Txt>
+          <Txt style={{ flex: 1 }}>{o.customer_name} · {isolateLtr(unbroken(formatPhone(o.customer_phone)))}</Txt>
           <ContactButtons name={o.customer_name} phone={o.customer_phone} orderNo={o.order_no} />
         </View>
         {(o.area || o.province) && <Row label="المنطقة" value={[o.province, o.area].filter(Boolean).join(" · ")} tone="soft" />}

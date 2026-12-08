@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
-import { businessRequestOrigin } from "../_shared/app-origins.ts";
+import { businessRequestOrigin, isMarketerWebOrigin, marketerRequestOrigin } from "../_shared/app-origins.ts";
 import { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import { adsMetaConnectHandler } from "./handler.ts";
@@ -40,6 +40,7 @@ serveWithDiagnostics("ads-meta-connect", adsMetaConnectHandler({
     return data;
   },
   allowedOrigin: origin => businessRequestOrigin(origin, runtime.appOrigin) === origin,
+  marketerOrigin: origin => isMarketerWebOrigin(origin) && marketerRequestOrigin(origin, runtime.appOrigin) === origin,
   nativeRedirect: runtime.preview ? "naturecare-marketer-preview://ads-meta-callback" : "naturecare-marketer://ads-meta-callback",
   accountProvider: companySettings ? createCompanyMetaProvider(companySettings) : null,
   provider: settings ? createMetaProvider(settings) : null,

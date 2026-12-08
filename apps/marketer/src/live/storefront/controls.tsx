@@ -1,14 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from "react-native";
+import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
-import { ToastLayer } from "@naturecare/ui";
 import { MotionIcon } from "../../design/MotionIcon";
 import { BrandIcon, useIconMotion, useIconStyle, type BrandIconProps } from "../../design/icons";
-import { radius, space, touch } from "../../design/tokens";
+import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
+import { useWebBack } from "../web/history";
+import { endTouchHere, KeyboardRoom, revealFocusedField, ToastLayer } from "@naturecare/ui";
 
 import Animated, { cancelAnimation, Easing, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
@@ -18,7 +19,7 @@ const frameTransition = LinearTransition.duration(200).easing(EASE_IN_OUT).reduc
 
 type BrandOptions = BrandIconProps extends infer P ? P extends unknown ? Omit<P, "classic" | "pressed"> : never : never;
 
-export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual, brand, ref }: {
+export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual, brand, slim, ref }: {
   icon: LucideIcon;
   label: string;
   onPress: () => void;
@@ -30,6 +31,9 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
   visual?: React.ReactNode | ((state: { pressed: boolean; ink: string }) => React.ReactNode);
   /** The icon in both styles (BrandIcon): «كلاسيكي» keeps exactly the lucide icon below; «متحرّك وتفاعلي» draws the family's. */
   brand?: BrandOptions;
+  /** 40dp with a 4dp slop all round: still a 48dp target, in a slim row of 40dp controls (the notification centre's
+   *  filters), which it must not make taller. */
+  slim?: boolean;
   /** The button itself, for a screen that hands the focus back to it (the bell, when the centre it opened closes). */
   ref?: React.Ref<React.ComponentRef<typeof Pressable>>;
 }) {
@@ -44,8 +48,10 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
       onPress={onPress}
+      hitSlop={slim ? 4 : undefined}
       style={({ pressed }) => [
         styles.icon,
+        slim && styles.iconSlim,
         dark ? styles.iconDark : selected ? styles.iconSelected : styles.iconLight,
         (pressed || disabled) && styles.dimmed,
       ]}
@@ -134,7 +140,15 @@ function focusTitle(node: React.ComponentRef<typeof Text> | null, force: boolean
 const titleFocus = Platform.OS === "web" ? ({ tabIndex: -1 } as object) : null;
 const titleRing = Platform.OS === "web" ? ({ outlineStyle: "none" } as unknown as TextStyle) : null;
 
-export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey }: {
+// The Arabic face has no Latin letters: on the web «NatureCare» in a title would fall back to a thin system font, the
+// weakest word of the headline. It is drawn in the brand's Latin face (the header's wordmark) instead.
+function brandedTitle(title: string): React.ReactNode {
+  if (Platform.OS !== "web" || !title.includes("NatureCare")) return title;
+  return title.split(/(NatureCare)/).map((part, index) => part === "NatureCare"
+    ? <Text key={index} style={{ fontFamily: font.wordmark }}>{part}</Text> : part);
+}
+
+export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, opensItself = false }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
@@ -153,6 +167,9 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   /** A step inside the sheet (its content and footer change in place): when it changes, the focus returns to the title,
    *  which names the step, instead of staying on whatever replaced the pressed button. */
   focusKey?: string | number;
+  /** Web: the sheet opens by itself before any touch (the install invitation). Safari's Back and a script's Back still
+   *  close it; Chrome's own Back before a user gesture may skip its entry (web/history.ts). */
+  opensItself?: boolean;
 }) {
   const styles = useStyles();
   const titleRef = useRef<React.ComponentRef<typeof Text>>(null);
@@ -210,6 +227,13 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const list = scroll.current, node = field.current?.current;
+      // The web, while a field has the focus: the field (its label and error line when the kit's Field asked) and, when
+      // both fit, the action that follows it (a form's «حفظ التغيير» in the body), above the keyboard that now ends the
+      // sheet (KeyboardRoom). With nothing being typed (a section the sheet opened on: the orders' dates) it goes on below.
+      if (Platform.OS === "web") {
+        const element = list as unknown as { getScrollableNode?: () => Element } | null;
+        if (revealFocusedField(element?.getScrollableNode?.() ?? (list as unknown as Element | null), { smooth: !still.current, field: node as unknown as Element | null })) return;
+      }
       if (list && node) {
         // The whole field, its error line included, inside the visible list with a margin: the list ends where the
         // footer starts, and the footer sits on the keyboard, so the field stays a footer and a margin above it.
@@ -257,6 +281,11 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   const requestClose = useCallback(() => close(false), [close]);
   const requestBack = useCallback(() => close(false, "back"), [close]);
   const closeNow = useCallback(() => close(true), [close]);
+  // The browser's Back, the Android back gesture and the iOS edge swipe reach the sheet before the screen under it, and
+  // go through the same path as Android's Back (holdClose asks about unsaved changes; busy keeps it open). Answered until
+  // the sheet is gone, so a second Back during its exit never reaches the screen under it either; once the exit has
+  // finished (before React has unregistered it) Back passes on.
+  useWebBack(!closed, () => (closeFinished.current ? false : requestBack()), { beforeGesture: opensItself });
   useEffect(() => {
     if (!closeRef) return;
     closeRef.current = closeNow;
@@ -267,7 +296,9 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   return (
     // The dialog is named by its title (the web's role="dialog"; on the phones the title takes the focus).
     <Modal animationType="none" transparent onRequestClose={requestBack} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} aria-label={title}>
-      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal
+      {/* On the web the room under the footer is the part of the page the on-screen keyboard covers (iPhone); Android's
+          layout shrinks with the keyboard itself (interactive-widget=resizes-content), so the sheet already ends above it. */}
+      <KeyboardRoom style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal
         pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} accessibilityElementsHidden={isClosing}
         importantForAccessibility={isClosing ? "no-hide-descendants" : "auto"} onAccessibilityEscape={requestClose}>
         {/* The scrim closes on a tap but is not a control for the screen reader or the keyboard (it would be the first stop
@@ -275,7 +306,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
             touch responder, not a Pressable, so the web's focus trap never lands on it. */}
         <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[StyleSheet.absoluteFill, shade]} accessible={false}
           importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
-          <View style={styles.scrim} onStartShouldSetResponder={() => !busy && !isClosing} onResponderRelease={requestClose} testID="sheet-scrim" />
+          <View style={styles.scrim} onStartShouldSetResponder={() => !busy && !isClosing} onResponderRelease={(e) => { endTouchHere(e); requestClose(); }} testID="sheet-scrim" />
         </Animated.View>
         {/* The frame carries any change of height (a review row undone, the footer swapping to the leave question) over
             200ms, so the sheet's top edge glides instead of jumping. The panel's background runs on below its foot, so the
@@ -289,7 +320,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, expanded ? styles.flex : held != null && styles.grow]}>
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
           <View style={styles.sheetHeader}>
-            <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing]} {...titleFocus} testID="sheet-title">{title}</Txt>
+            <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
             {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
             <IconButton icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
           </View>
@@ -307,9 +338,9 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         </SafeAreaView>
         </Animated.View>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
       {/* The toasts draw above the sheet (a Modal is its own window, so the app's own stack would sit behind it). A
-          sibling of the keyboard avoidance, so it stays below the status bar while the sheet rises with the keyboard. */}
+          sibling of the keyboard room, so it stays below the status bar while the sheet rises with the keyboard. */}
       <ToastLayer />
     </Modal>
   );
@@ -324,6 +355,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   // change under «اعتماد» (owner's screenshots, 2 December 2026).
   grow: { flexGrow: 1, flexShrink: 1 },
   icon: { width: touch, height: touch, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
+  iconSlim: { width: touch - 8, height: touch - 8 },
   iconLight: { backgroundColor: color.surface },
   iconSelected: { backgroundColor: color.brandSoft },
   iconDark: { backgroundColor: "rgba(255,255,255,0.14)" },

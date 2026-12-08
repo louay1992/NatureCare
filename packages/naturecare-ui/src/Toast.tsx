@@ -16,7 +16,9 @@ import { duration, ease, native } from "./motion";
 import { meaningColors, useReduceMotion, useUITheme, type Meaning } from "./theme";
 import { activeLayer, addLayer, removeLayer, toastClock, toastTop, type ToastHost } from "./toast";
 
-export type ToastInput = { title: string; message?: string; meaning?: Meaning; action?: { label: string; onPress: () => void }; durationMs?: number };
+export type ToastInput = { title: string; message?: string; meaning?: Meaning; action?: { label: string; onPress: () => void }; durationMs?: number;
+  /** Drops the notice this far below the top (a hint about the screen, kept under its header's Back and title). */
+  below?: number };
 type Item = ToastInput & { id: number; shownAt: number };
 type Api = { show: (toast: ToastInput) => number; dismiss: (id: number) => void };
 /** What a card has been through, across the hosts it is drawn in: drawn once (no second entrance), or on its way out. */
@@ -83,7 +85,11 @@ export function ToastLayer() {
 function ToastStack({ host }: { host: Host }) {
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", top: toastTop(host.topInset), left: 12, right: 12, gap: 8, zIndex: 1000, elevation: 1000 }}>
-      {host.items.map(item => <ToastCard key={item.id} item={item} marks={host.marks} dismiss={host.dismiss} />)}
+      {host.items.map(item => (
+        <View key={item.id} pointerEvents="box-none" style={item.below ? { marginTop: item.below } : undefined}>
+          <ToastCard item={item} marks={host.marks} dismiss={host.dismiss} />
+        </View>
+      ))}
     </View>
   );
 }

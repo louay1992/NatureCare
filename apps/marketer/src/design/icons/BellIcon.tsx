@@ -2,6 +2,7 @@
 // wider arc, so a ring reads as a ring and not as the whole icon wobbling. Muted draws a slash; a refusal in the phone's
 // settings shows a warning mark instead. See bell.ts for the event → state → motion → settle map.
 import React, { useEffect, useReducer, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { Circle, Path } from "react-native-svg";
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { usePalette } from "../Theme";
@@ -178,6 +179,6 @@ export function BellGlyph({ state, size = 20, color, pressed = false, delay = 0,
 export function bellLabel(unread: number, mode: BellMode) {
   const count = unread ? `الإشعارات، ${unread} غير مقروء` : "الإشعارات";
   if (mode === "muted") return `${count}، تنبيهات التطبيق متوقفة`;
-  if (mode === "denied") return `${count}، إذن الإشعارات مرفوض في إعدادات الهاتف`;
+  if (mode === "denied") return `${count}، إذن الإشعارات مرفوض في إعدادات ${Platform.OS === "web" ? "المتصفح" : "الهاتف"}`;
   return count;
 }

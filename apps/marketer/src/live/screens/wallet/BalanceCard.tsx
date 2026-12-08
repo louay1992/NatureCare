@@ -15,7 +15,7 @@ import { useFeedback, useImpact } from "../../../design/Feedback";
 import { BrandLoading } from "../../../design/BrandLoading";
 import { rtlRow } from "../../storefront/controls";
 import type { WalletStatement } from "../../storefront/walletRecords";
-import { PumpCounter } from "@naturecare/ui";
+import { PumpCounter, dragSurface } from "@naturecare/ui";
 
 // The balance card: the amount as a running meter, what came in this month (the motivating line), what is held and the
 // pickup minimum. Each time «طلبات القبض» opens, a gold tag falls on a cord from the brass pin at the card's top-left,
@@ -282,7 +282,7 @@ function RopeTag({ grab, settled, active, away, pull, turn, disabled, pending, o
   return (
     <View pointerEvents="box-none" style={styles.ropeLayer} onLayout={(event) => rest.set(Math.max(60, event.nativeEvent.layout.height - BOB - 4))}>
       <Animated.View pointerEvents="none" style={[styles.cord, cord]} />
-      <Animated.View {...responder.panHandlers} onPointerMove={Platform.OS === "web" ? holdDrag : undefined} style={[styles.bobHolder, tag]}>
+      <Animated.View {...responder.panHandlers} onPointerMove={Platform.OS === "web" ? holdDrag : undefined} style={[styles.bobHolder, dragSurface, tag]}>
         <View pointerEvents="none" style={styles.eyelet} />
         <Animated.View pointerEvents="none" style={[styles.halo, halo]} />
         <Pressable accessibilityRole="button" accessibilityLabel={pending ? "التحقق من طلب القبض" : "طلب قبض جديد"}

@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { RefreshControl, StyleSheet, View, type ScrollView } from "react-native";
+import { Platform, StyleSheet, View, type ScrollView } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { ChartNoAxesColumn, CircleHelp, FileText, House, Link2, Megaphone, Wallet } from "lucide-react-native";
-import { Segmented, useToast } from "@naturecare/ui";
+import { RefreshControl, Segmented, useToast } from "@naturecare/ui";
 import { Banner, Button, Card, Empty, Field, Row, Skeleton, Txt } from "../../design/kit";
 import { formatDate } from "../../design/format";
 import { usePalette } from "../../design/Theme";
@@ -14,7 +14,7 @@ import type { Catalog } from "../model";
 import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import { changeAdsWorkspace, readAdsWorkspace, type AdAction } from "./api";
 import { ConnectSheet, connectReadiness, simulationOutcome, type SavedChannel, type SimulationScenario } from "./Connect";
-import { chosenIdentity, type ConnectOrigin } from "./connectFlow";
+import { chosenIdentity, linkOnly, type ConnectOrigin } from "./connectFlow";
 import { linkMetaAssets, metaAvailability, recheckMetaPage, type MetaAvailability } from "./meta";
 import { facebookAppInstalled, metaAppBuilt } from "./metaApp";
 import { beginConnect, cancelConnect, clearConnect, closeConnect, connectRunning, resumeConnect, subscribeConnect, type ConnectView } from "./metaConnect";
@@ -22,6 +22,7 @@ import { AdsDetails, AdMetrics, money, resultsCsv, shareText } from "./Details";
 import { AdsPageRequestSheet, AdsPages } from "./Pages";
 import { AdsWizard, type WizardApproval, type WizardIntent, type WizardSaved } from "./Wizard";
 import { copyAt, newLocal } from "./localDrafts";
+import { WebRefreshBar } from "../storefront/WebRefresh";
 import {
   activeStatuses, campaignTracks, canEdit, closedStatuses, neededStatuses,
   type AdCampaign, type AdDraft, type AdPlatform, type AdsWorkspace,
@@ -467,8 +468,10 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   const resultBanner = connectResult && <View testID="ads-connect-result">
     <AdOutcome {...simulationOutcome[connectResult]} />
   </View>;
+  // The browser without the review journey's login: adding by link is the way in, and the entries say so.
+  const byLinkOnly = linkOnly(Platform.OS, metaAppBuilt);
   const pageOverlay = pageSheet?.kind === "connect" ? <ConnectSheet platform={pageSheet.platform}
-    readiness={connectReadiness(availability, metaAppBuilt, metaAppBuilt && facebookAppInstalled())} view={connectView}
+    readiness={connectReadiness(availability, metaAppBuilt, metaAppBuilt && facebookAppInstalled(), Platform.OS)} view={connectView}
     returnsToDraft={pageSheet.origin.kind === "compose"} draftSaved={pageSheet.origin.kind === "compose" && !!pageSheet.origin.draftId}
     focusKey={pageSheet.focusKey}
     simulation={simulation} busy={busy} operation={operation} error={error}
@@ -485,7 +488,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     <AdScene direction={direction} key={route.key} style={[styles.page, styles.composing]}>
       {operation ? <AdWait action={operation} /> : null}
       {resultBanner}
-      <AdsWizard owner={owner} campaign={draft} pages={pages} catalog={catalog} settings={workspace.settings} wallet={workspace.wallet}
+      <AdsWizard linkOnly={byLinkOnly} owner={owner} campaign={draft} pages={pages} catalog={catalog} settings={workspace.settings} wallet={workspace.wallet}
         busy={busy} operation={operation} error={error} hidden={hidden} onSave={saveWizard} onDelete={deleteDraft}
         onConnect={openConnect} select={selectIdentity && "key" in route && selectIdentity.key === route.key ? selectIdentity.pageId : undefined}
         onSelected={() => setSelectIdentity(undefined)} onClose={closeWizard} registerBack={registerWizardBack} />
@@ -505,6 +508,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     onTouchStart={endRestore}
     onScrollBeginDrag={endRestore}
     refreshControl={<RefreshControl refreshing={refreshing} tintColor={color.brand} onRefresh={() => { if (!guard.current) void refresh(); }} />}>
+    <WebRefreshBar refreshing={refreshing} onRefresh={() => { if (!guard.current) void refresh(); }} />
     {mainTab && <PlusTabs label="أقسام إعلاناتي" items={tabs} value={mainTab} onChange={go} disabled={busy} />}
     {adsRootBanner}
     {resultBanner}
@@ -545,7 +549,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
         </Card>
       </View>}
       {tab === "pages" && <AdsPages pages={pages} enabled={enabled} busy={busy} operation={operation} error={error}
-        onAddPage={() => openManual()} onConnect={openConnect} checkingMetaPage={checkingMetaPage} onCheckMeta={checkMeta}
+        onAddPage={() => openManual()} onConnect={openConnect} linkOnly={byLinkOnly} checkingMetaPage={checkingMetaPage} onCheckMeta={checkMeta}
         onConfirm={async (id) => !!(await act("page_confirm", id, {}, "أُرسلت الموافقة للتحقق"))}
         onDisconnect={async (id) => !!(await act("disconnect_page", id, {}, "أزيلت الصفحة من قائمة الإعلانات"))} />}
       {tab === "campaigns" && <>

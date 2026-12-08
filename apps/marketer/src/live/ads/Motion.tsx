@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Keyboard, Platform, ScrollView, StyleSheet, View } from "react-native";
 import {
   ArrowDownToLine, ArrowLeft, ChevronRight, CircleX, FilePenLine, Headset, Link2, Megaphone, PauseCircle, RefreshCw, Send, Wallet,
   type LucideIcon,
 } from "lucide-react-native";
-import { NatureCareFlower, PlusWord, Stepper, type Meaning } from "@naturecare/ui";
+import { KeyboardRoom, NatureCareFlower, PlusWord, Stepper, type Meaning } from "@naturecare/ui";
 import Animated, { FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutLeft, FadeOutRight, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button } from "../../design/kit";
 import { BrandLoading } from "../../design/BrandLoading";
@@ -136,7 +136,8 @@ export function AdScroll({ scroll, children, ...props }: ComponentProps<typeof S
     const hide = Keyboard.addListener("keyboardDidHide", () => { selected.current = undefined; });
     return () => { show.remove(); hide.remove(); cancelAnimationFrame(frame.current); };
   }, [focused]);
-  return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+  // The web: room for the on-screen keyboard (KeyboardRoom); the reveal above runs on the bridged Keyboard events.
+  return <KeyboardRoom style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <View ref={viewport} collapsable={false} style={styles.flex} onLayout={() => { if (Keyboard.isVisible()) focused(); }}>
       <KeyboardFocus.Provider value={focused}>
         <ScrollView {...props} ref={list} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
@@ -145,7 +146,7 @@ export function AdScroll({ scroll, children, ...props }: ComponentProps<typeof S
         </ScrollView>
       </KeyboardFocus.Provider>
     </View>
-  </KeyboardAvoidingView>;
+  </KeyboardRoom>;
 }
 
 const styles = StyleSheet.create({

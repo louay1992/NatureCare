@@ -4,7 +4,8 @@ import { NightDim } from "../../design/NightDim";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
 import { ArrowLeft, ChevronLeft, ChevronRight, ListChecks, Package, ReceiptText, ShoppingBag } from "lucide-react-native";
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { columnWidth } from "../../design/webColumn";
 import { Txt } from "../../design/kit";
 import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -17,6 +18,7 @@ import { ProductPrice } from "../storefront/cards";
 import { IconButton, rtlRow } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
 import { WelcomeCarousel } from "../storefront/WelcomeCarousel";
+import { SteadyWhilePressed, usePressHeld } from "../SteadyWhilePressed";
 import type { HomeDestination } from "../storefront/homeCards";
 import { PersonalHomeCard } from "../storefront/PersonalHomeCards";
 import type { HomeLayout } from "../storefront/personalHome";
@@ -27,6 +29,11 @@ import type { PriceDisplay } from "../storefront/pricing";
 import { RtlRail } from "../storefront/RtlRail";
 import { railEdges, type RailEdges } from "../storefront/productsHome";
 import { BrandIcon } from "../../design/icons";
+import { snapItem, snapRail } from "@naturecare/ui";
+
+// A right-to-left rail: its first card sits at the start edge, behind the content's gutter.
+const railSnap = snapRail(space.lg);
+const cardSnap = snapItem("start");
 
 function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   const color = usePalette();
@@ -74,7 +81,9 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
   const inset = usePortalInset();
   const color = usePalette();
   const styles = useStyles();
-  const { width, fontScale } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
+  const width = columnWidth(windowWidth, Platform.OS);
   const productWidth = fontScale > 1.3 ? width - space.lg * 2 : Math.max(148, (width - space.lg * 2 - space.sm) / 2);
   const allFollow = orders.filter((order) => needsFollowUp(order.status) && (!managedFollowups || order.status !== "no_answer"));
   const follow = homeTaskKinds.includes("followup") ? allFollow : [];
@@ -119,8 +128,12 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
     const next = (taskIndex + by + taskCards.length) % taskCards.length;
     setSelectedTask(taskKey(taskCards[next], next));
   }
+  const pressHeld = usePressHeld();
   return (
     <ScrollView contentContainerStyle={[styles.page, { paddingTop: inset.top, paddingBottom: space.xl + inset.bottom }]} showsVerticalScrollIndicator={false}>
+      {/* What sits above the carousel arrives with late answers (the offers, the tasks, a pickup to follow): while she is
+          pressing, it waits until her press is delivered, so «البطاقة التالية» never moves away under her finger. */}
+      <SteadyWhilePressed held={pressHeld}>
       {offersEntry}
       {taskCount > 0 && <View style={styles.actionSection}>
         <View style={styles.titleLine}>
@@ -145,6 +158,7 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
         <View style={styles.flex}><Txt kind="body" style={styles.bold}>طلبات القبض</Txt><Txt kind="caption" tone="soft">طلب جديد، متابعة وإيصالات</Txt></View>
         <ArrowLeft size={19} color={color.brand} />
       </Pressable>}
+      </SteadyWhilePressed>
       <WelcomeCarousel owner={owner} profile={profile} catalog={catalog} cartCount={cartCount} active={active}
         revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout} pausePromotions={pausePromotions}
         trackingAvailable={trackingRows.length > 0}
@@ -196,13 +210,14 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
             <HomeLink label="عرض الكل" onPress={() => browse("")} />
           </View>
           <View style={styles.productRailWrap} onLayout={({ nativeEvent }) => { railSize.current = { ...railSize.current, width: nativeEvent.layout.width }; measureRail(); }}>
-          <ScrollView horizontal style={styles.rtlScroll} onContentSizeChange={(content) => { railSize.current = { ...railSize.current, content }; measureRail(); }}
+          {/* The web lands each card on the rail's right edge too (CSS scroll snap; snapToInterval is the phones'). */}
+          <ScrollView horizontal style={[styles.rtlScroll, railSnap]} onContentSizeChange={(content) => { railSize.current = { ...railSize.current, content }; measureRail(); }}
             onScroll={({ nativeEvent }) => { railOffset.current = nativeEvent.contentOffset.x; measureRail(); }} scrollEventThrottle={32} contentContainerStyle={styles.productRail} showsHorizontalScrollIndicator={false} snapToInterval={productWidth + space.sm} decelerationRate="fast" disableIntervalMomentum>
             {catalog.products.slice(0, 8).map((product) => {
               const uri = coverOf(product);
               return (
                 <Pressable key={product.id} accessibilityRole="button" accessibilityLabel={product.name} onPress={() => openProduct(product)}
-                  style={({ pressed }) => [styles.railProduct, { width: productWidth }, pressed && styles.pressed]}>
+                  style={({ pressed }) => [styles.railProduct, { width: productWidth }, cardSnap, pressed && styles.pressed]}>
                   <View style={styles.railImage}>
                     {uri ? (
                       <Image source={uri} contentFit="cover" cachePolicy="memory-disk" transition={140} style={StyleSheet.absoluteFill} />

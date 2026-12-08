@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Platform, Share, View } from "react-native";
 import Animated, { FadeInDown, FadeOutUp, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { Banknote, Check, Copy, House, MapPin, MessageCircle, RefreshCw, Share2, Smartphone, Truck } from "lucide-react-native";
+import { shareText, textShareNotice } from "../share/shareText";
 import { ChoiceCards, MeaningBadge, SkeletonBlock, StateGlyph } from "@naturecare/ui";
 import { Banner, Button, Card, Field, Row, Txt } from "../../design/kit";
 import { space } from "../../design/tokens";
@@ -190,6 +191,7 @@ export function PrepaidCodeCard({ orderId, hideAmounts, refreshKey }: { orderId:
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState("");
+  const [noticeTone, setNoticeTone] = useState<"warning" | "success">("warning");
   const [attempt, setAttempt] = useState(0);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -207,6 +209,7 @@ export function PrepaidCodeCard({ orderId, hideAmounts, refreshKey }: { orderId:
   async function copy() {
     if (!code?.code) return;
     setNotice("");
+    setNoticeTone("warning");
     try {
       const clip = Platform.OS === "web" && typeof navigator !== "undefined" ? navigator.clipboard : undefined;
       if (clip) await clip.writeText(code.code);
@@ -217,6 +220,7 @@ export function PrepaidCodeCard({ orderId, hideAmounts, refreshKey }: { orderId:
   async function whatsapp() {
     if (!code?.code) return;
     setNotice("");
+    setNoticeTone("warning");
     const url = whatsappLink(code.customer_phone, message);
     try { await Linking.openURL(url); } catch { setNotice("تعذّر فتح واتساب. استعملي «مشاركة»."); }
   }
@@ -247,12 +251,18 @@ export function PrepaidCodeCard({ orderId, hideAmounts, refreshKey }: { orderId:
         <Button icon={MessageCircle} title="إرسال الرمز للزبون عبر واتساب" onPress={() => void whatsapp()} />
         <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
           <View style={{ flex: 1 }}><Button icon={copied ? Check : Copy} variant="secondary" title={copied ? "نُسخ الرمز" : "نسخ الرمز"} onPress={() => void copy()} /></View>
-          <View style={{ flex: 1 }}><Button icon={Share2} variant="secondary" title="مشاركة" onPress={() => void Share.share({ message }).catch(() => setNotice("تعذّرت المشاركة."))} /></View>
+          <View style={{ flex: 1 }}><Button icon={Share2} variant="secondary" title="مشاركة" onPress={() => {
+            setNotice("");
+            void shareText(message).then((result) => {
+              const text = textShareNotice(result);
+              if (text) { setNoticeTone(result === "copied" ? "success" : "warning"); setNotice(text); }
+            });
+          }} /></View>
         </View>
         <Txt kind="caption" tone="soft">{admin ? "بعد التحويل تؤكد الإدارة الدفع، فتتحول الحالة إلى «تم الدفع» وتُشحن الطلبية."
           : "بعد التحويل يؤكد الكابتن الدفع، فتتحول الحالة إلى «تم الدفع» ويصلك إشعار."}</Txt>
       </Animated.View>}
-      {!!notice && <Txt kind="small" tone="warning" accessibilityLiveRegion="polite">{notice}</Txt>}
+      {!!notice && <Txt kind="small" tone={noticeTone} accessibilityLiveRegion="polite">{notice}</Txt>}
       {code && code.status !== "paid" && <Button icon={RefreshCw} variant="ghost" small title="تحديث حالة الدفع" loading={loading} onPress={load} />}
     </Card></View>
   );

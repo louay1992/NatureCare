@@ -1,10 +1,11 @@
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Gift, Heart, PackageCheck, PackageMinus, Timer } from "lucide-react-native";
-import { DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, OptionPicker, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
+import { DiscountTag, FreeOfferPanel, FreeOfferTag, KeyboardRoom, OfferPanel, OfferPrice, OptionPicker, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
+import { productStackedAction } from "../../design/webLayout";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { formatMoney, formatAmount } from "../../design/format";
@@ -274,13 +275,22 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const lastView = useRef<ProductViewMemory>(memory ?? { expanded: false, offset: 0 });
   const restored = useRef(false);
   const [longDescription, setLongDescription] = useState(false);
+  // Web: react-native-web never reports text lines (onTextLayout), so the clamped description is compared with an
+  // invisible full copy of itself: taller in full means it was cut, and «عرض المزيد» appears (a narrow 320 px screen, the
+  // larger text size or line breaks, however short the text).
+  const measured = useRef({ clamped: 0, full: 0 });
+  const compare = (part: "clamped" | "full", height: number) => {
+    measured.current[part] = height;
+    const { clamped, full } = measured.current;
+    if (clamped > 0 && full > clamped + 2 && !longDescription) setLongDescription(true);
+  };
   const [sharing, setSharing] = useState(false);
   const { width, fontScale } = useWindowDimensions();
   const height = Math.min(340, Math.max(216, Math.round(width * 0.62)));
   const base = product.description?.trim();
   const total = purchase.preview.total;
   const showRange = priceDisplay === "customer" && !hideAmounts;
-  const stackedAction = width < 360 || fontScale > 1.25;
+  const stackedAction = productStackedAction(width, fontScale, Platform.OS);
   // A time-limited discount: its block under the name, the regular price struck in the price bar, the lower cap.
   const deal = liveOffer(product);
   // A free-piece offer: its block (terms, her profit, the points) before the discount's.
@@ -311,6 +321,8 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const still = useRef(reduced);
   useEffect(() => { still.current = reduced; }, [reduced]);
   const reveal = useCallback((target?: FieldRef, delay = 160) => {
+    // The web's reveal is KeyboardRoom's (pageFrame), which knows the browser's keyboard: two scrolls would race.
+    if (Platform.OS === "web") return;
     if (target) field.current = target;
     // A focus and a keyboard opening ask within a few milliseconds of each other: the later deadline wins, so the list
     // is measured once the keyboard's room has been laid out, not halfway.
@@ -374,10 +386,16 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
     rememberView?.(lastView.current);
   };
 
-  return (
-    // The page's foot is padded by the part of it the keyboard covers: the list and the action bar end on the keyboard.
-    // The padding sits inside this frame, so its outer box (what the keyboard is measured against) never changes.
-    <View ref={frame} collapsable={false} style={[styles.page, { paddingBottom: inset }]}>
+  // The page's foot is padded by the part of it the keyboard covers: the list and the action bar end on the keyboard.
+  // The padding sits inside this frame, so its outer box (what the keyboard is measured against) never changes.
+  // The phones pad the page frame by the keyboard's overlap (useKeyboardRoom). The web (no keyboard events there) wraps it
+  // in KeyboardRoom, which measures the browser's on-screen keyboard (visualViewport), pads the foot so «أضيفي إلى السلة»
+  // rides on it, and keeps the focused field and the action in view (reveal); the page's own reveal-on-focus is then
+  // left to it (reveal stands aside there), so two scrolls never race.
+  const pageFrame = (children: React.ReactNode) => Platform.OS === "web"
+    ? <KeyboardRoom reveal style={styles.page}>{children}</KeyboardRoom>
+    : <View ref={frame} collapsable={false} style={[styles.page, { paddingBottom: inset }]}>{children}</View>;
+  return pageFrame(<>
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
         scrollEventThrottle={100} onScroll={tracked} onScrollEndDrag={tracked} onMomentumScrollEnd={tracked}
         onLayout={(event) => settle(event.nativeEvent.layout.height)} onContentSizeChange={(_, height) => {
@@ -433,9 +451,17 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         {!!base && (
           <View style={styles.description}>
             <Txt kind="heading" accessibilityRole="header">عن المنتج</Txt>
-            <Txt tone="soft" numberOfLines={expanded ? undefined : 3} onTextLayout={(event) => {
-              if (event.nativeEvent.lines.length >= 3 && !longDescription) setLongDescription(true);
-            }}>{base}</Txt>
+            <View>
+              <Txt tone="soft" numberOfLines={expanded ? undefined : 3} onTextLayout={(event) => {
+                if (event.nativeEvent.lines.length >= 3 && !longDescription) setLongDescription(true);
+              }} onLayout={Platform.OS === "web" && !expanded ? (event) => compare("clamped", event.nativeEvent.layout.height) : undefined}
+                testID="product-description">{base}</Txt>
+              {Platform.OS === "web" && !longDescription && (
+                <View pointerEvents="none" accessible={false} aria-hidden importantForAccessibility="no-hide-descendants" style={styles.measure}>
+                  <Txt tone="soft" onLayout={(event) => compare("full", event.nativeEvent.layout.height)}>{base}</Txt>
+                </View>
+              )}
+            </View>
             {(longDescription || base.length > 110) && (
               <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => {
                 setExpanded(!expanded);
@@ -488,8 +514,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}
         </View>
       </View>
-    </View>
-  );
+  </>);
 }
 
 /** A related product's price: struck regular price and the offer's price when it has one. */
@@ -516,6 +541,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   estimate: { backgroundColor: color.brandSoft, borderRadius: radius.md, padding: space.md, gap: space.xs },
   description: { borderTopWidth: 1, borderColor: color.line, gap: space.xs, paddingTop: space.md },
   more: { minHeight: touch, alignSelf: "flex-end", justifyContent: "center" },
+  measure: { position: "absolute", top: 0, left: 0, right: 0, opacity: 0 },
   related: { gap: space.sm },
   quickTitle: { ...rtlRow, gap: space.md, padding: space.sm, backgroundColor: color.ivory, borderRadius: radius.md },
   // «عرض المزيد» and a related product answer the touch at once: the text grows, or the next product opens, a beat later.
