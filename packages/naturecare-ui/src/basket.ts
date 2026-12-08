@@ -8,6 +8,8 @@
 // reached, next with missing, gifts, chosen, dropped}) while a tier is live; an order's counted lines carry role
 // «basket» and the gift its own line (role «free», kind «basket», no for_product). The amounts are the console prices, as the server returns them: the apps never work them
 // out from their own prices (a marketer's price carries her supervisor's margin, which differs by product).
+// Since 8 December 2026 (owner, 20261208130000) the gift is for orders without offers: a quote on an order with any
+// other offer sends `blocked` (the offers that keep the gift away) and offers nothing, and a pick on it is dropped.
 // Pure rules, tested in apps/marketer/tests/basket.test.ts and apps/captain/tests/basket.test.ts.
 
 /** One gift of a tier, on sale. */
@@ -33,6 +35,9 @@ export type BasketChoice = { tier_id: string; title: string; min_total: number; 
 export type BasketProgress = {
   counted_total: number; reached: BasketStep | null; next: (BasketStep & { missing: number }) | null;
   gifts: BasketChoice[]; chosen: string | null; dropped: boolean;
+  /** The offers in this order that keep the gift away (20261208130000: the gift is for orders without offers, owner
+   *  8 December 2026). While any is listed the order is offered no gift: no tier reached or ahead, no gifts, no pick. */
+  blocked: { id: string; title: string }[];
 };
 
 /** Who the words speak to: the marketer (a woman, about her customer) or the captain (a man, about his customer). */
@@ -88,19 +93,25 @@ export function readBasketTiers(raw: unknown, now = Date.now()): BasketTier[] {
   }).sort((a, b) => a.min_total - b.min_total);
 }
 
-/** A quote's `basket`, or undefined when no tier is live (or an edit's quote, which skips it). */
+/** A quote's `basket`, or undefined when no tier is live (or an edit's quote, which skips it). An order with offers comes
+ *  back with the offers that keep the gift away (`blocked`) and nothing else to offer. */
 export function readBasket(raw: unknown): BasketProgress | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const o = raw as Record<string, unknown>;
   const counted = amount(o.counted_total);
   if (counted == null) return undefined;
+  const blocked = Array.isArray(o.blocked) ? o.blocked.flatMap((c) => {
+    const x = c && typeof c === "object" ? c as Record<string, unknown> : {};
+    return text(x.id) && text(x.title) ? [{ id: text(x.id), title: text(x.title) }] : [];
+  }) : [];
+  if (blocked.length) return { counted_total: counted, reached: null, next: null, gifts: [], chosen: null, dropped: o.dropped === true, blocked };
   const reached = readStep(o.reached);
   const nextStep = readStep(o.next);
   const missing = amount((o.next as Record<string, unknown> | null)?.missing);
   const next = nextStep && missing != null && missing > 0 ? { ...nextStep, missing } : null;
   if (!reached && !next) return undefined;
   const gifts = reached && Array.isArray(o.gifts) ? o.gifts.map(readChoice).filter((g): g is BasketChoice => !!g) : [];
-  return { counted_total: counted, reached, next, gifts, chosen: text(o.chosen) || null, dropped: o.dropped === true };
+  return { counted_total: counted, reached, next, gifts, chosen: text(o.chosen) || null, dropped: o.dropped === true, blocked: [] };
 }
 
 /** The gifts a basket worth `counted` may pick, as the server's basket_progress lists them: those of every tier it
@@ -120,23 +131,31 @@ export function withBasketGift<T>(items: readonly T[], gift?: string | null): (T
   return gift ? [...items, { basket_gift: gift }] : [...items];
 }
 
+/** Why a quote dropped the gift picked: the order now holds other offers, or no reached tier offers it any more. */
+export function basketDroppedText(progress: Pick<BasketProgress, "blocked"> | null | undefined, voice: BasketVoice = "her") {
+  const copy = basketOfferCopy(voice);
+  return progress?.blocked.length ? copy.droppedByOffers : copy.dropped;
+}
+
 /** The gift picked on a quote, as a choice (its tier and picture), or null. */
 export function basketChosen(progress: Pick<BasketProgress, "gifts" | "chosen"> | null | undefined) {
   return progress?.chosen ? progress.gifts.find((g) => g.product_id === progress.chosen) ?? null : null;
 }
 
-/** Where a basket worth `counted` (console prices of its lines without an offer) stands among the tiers: the server's
- *  basket_progress, for the one sale with no quote before it is sent (the captain's private sale, whose catalogue
- *  prices are the console prices the server counts). The answer after the sale is the server's word. */
-export function basketProgressFor(tiers: readonly BasketTier[], counted: number): BasketProgress | undefined {
+/** Where a basket worth `counted` (console prices of its lines) stands among the tiers: the server's basket_progress, for
+ *  the one sale with no quote before it is sent (the captain's private sale, whose catalogue prices are the console
+ *  prices the server counts). `blocked`: the offers in the cart, which keep the gift away. The answer after the sale is
+ *  the server's word. */
+export function basketProgressFor(tiers: readonly BasketTier[], counted: number, blocked: readonly { id: string; title: string }[] = []): BasketProgress | undefined {
   if (!tiers.length || !Number.isFinite(counted)) return undefined;
   const total = Math.max(0, Math.round(counted * 100) / 100);
+  if (blocked.length) return { counted_total: total, reached: null, next: null, gifts: [], chosen: null, dropped: false, blocked: [...blocked] };
   const step = (t: BasketTier): BasketStep => ({ id: t.id, title: t.title, min_total: t.min_total, get_qty: t.get_qty, gift_product_id: t.gift_product_id, gift_name: t.gift_name });
   const reached = [...tiers].reverse().find((t) => t.min_total <= total);
   const next = tiers.find((t) => t.min_total > total);
   return { counted_total: total, reached: reached ? step(reached) : null,
     next: next ? { ...step(next), missing: Math.round((next.min_total - total) * 100) / 100 } : null,
-    gifts: basketChoices(tiers, total), chosen: null, dropped: false };
+    gifts: basketChoices(tiers, total), chosen: null, dropped: false, blocked: [] };
 }
 
 // ---- The bar -------------------------------------------------------------------------------------------------------------
@@ -204,6 +223,8 @@ export function basketOfferCopy(voice: BasketVoice = "her") {
     pickerNote: "هدية واحدة للطلب، تُضاف بقيمة 0 ولا تغيّر سعره.",
     picked: "مضافة",
     dropped: her ? "لم تعد الهدية المختارة ضمن هدايا هذه السلة، فأُزيلت. اختاري هدية أخرى." : "لم تعد الهدية المختارة ضمن هدايا هذه السلة، فأُزيلت. اختر هدية أخرى.",
+    /** A pick dropped because the order now holds another offer (20261208130000). */
+    droppedByOffers: "أُزيلت هدية السلة: لا تُجمع مع العروض التي في هذا الطلب.",
   };
 }
 
@@ -226,8 +247,19 @@ export function basketCountedText(progress: Pick<BasketProgress, "counted_total"
   return `${money(progress.counted_total)} من ${money(target)} ${basketPriceWord(basis)}`;
 }
 
-/** Why some lines are not in the count (the owner's rule: a basket gift combines with no other offer). */
-export const basketNote = "منتجات العروض لا تُحسب في الحد.";
+/** The owner's rule (8 December 2026, 20261208130000): the basket gift never combines with another offer, so it is
+ *  offered only to orders without offers. */
+export const basketNote = "هدية السلة لا تُجمع مع العروض: تظهر للسلة التي ليس فيها منتج عليه عرض.";
+
+/** Instead of the gift, on an order with offers: the offers that keep it away. The same for her and for the captain. */
+export function basketBlockedText(blocked: readonly { title: string }[]) {
+  if (!blocked.length) return "";
+  const names = blocked.length === 1 ? `«${blocked[0].title}»`
+    : `${blocked.slice(0, -1).map((b) => `«${b.title}»`).join("، ")} و«${blocked[blocked.length - 1].title}»`;
+  return `هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب ${blocked.length === 1 ? "عرض" : "عروض"} ${names}.`;
+}
+/** The blocked card's title. */
+export const basketBlockedTitle = "لا هدية سلة مع العروض";
 
 /** The cart's word on a tier before any quote: «زيت الأرغان هدية عند بلوغ المنتجات 500,000 ل.س بأسعار اللوحة». */
 export function basketTierText(tier: Pick<BasketTier, "min_total" | "get_qty" | "gift_name"> & { gifts?: BasketGift[] }, money: (n: number) => string, basis: BasketBasis = "board") {

@@ -51,8 +51,13 @@ export function flightPosition(flight: DrumFlight | null, now: number, ease: (t:
   return flight.start + (flight.end - flight.start) * ease(elapsed / flight.duration);
 }
 
-/** The units lead and each higher place follows 30ms later; a longer roll takes a little longer (capped). */
-export function rollTiming(steps: number, place: number): { delay: number; duration: number } {
+/** How a counter rolls: `default` for balances and goals (a calm meter), `brisk` where the figure answers her typing
+ *  (the product page's customer price, owner's brief of 7 December 2026: every wheel lands within 220–320 ms). */
+export type RollPace = "default" | "brisk";
+
+/** The units lead and each higher place follows (30ms, or 20ms brisk); a longer roll takes a little longer (capped). */
+export function rollTiming(steps: number, place: number, pace: RollPace = "default"): { delay: number; duration: number } {
+  if (pace === "brisk") return { delay: Math.max(0, place) * 20, duration: steps > 0 ? Math.min(320, 220 + steps * 11) : 0 };
   return { delay: Math.max(0, place) * 30, duration: steps > 0 ? Math.min(440, 240 + steps * 20) : 0 };
 }
 

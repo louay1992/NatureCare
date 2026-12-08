@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Animated, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { withAlpha } from "./color";
-import { carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming, type DrumFlight, type DrumSlot, type RollDirection } from "./drum";
+import { carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming, type DrumFlight, type DrumSlot, type RollDirection, type RollPace } from "./drum";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
@@ -16,7 +16,7 @@ const FIGURES = drumStrip();
 const outCurve = (t: number) => ease.out(t);
 
 type Widths = { digit: number; separator: number };
-type Look = { height: number; fontSize: number; color: string; drum: boolean; shade?: string; figure: TextStyle; padX: number; gap: number };
+type Look = { height: number; fontSize: number; color: string; drum: boolean; shade?: string; figure: TextStyle; padX: number; gap: number; pace: RollPace };
 
 export type PumpCounterProps = {
   value: number;
@@ -37,11 +37,13 @@ export type PumpCounterProps = {
   shade?: string;
   /** Change at once, without rolling (a locked amount). */
   still?: boolean;
+  /** `brisk` where the figure answers her typing (every wheel lands within 220–320 ms); `default` for balances. */
+  pace?: RollPace;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 };
 
-export function PumpCounter({ value, color, size = 40, hidden = false, currency = "ل.س", accessibilityLabel, accessible = true, drum = false, shade, still = false, testID, style }: PumpCounterProps) {
+export function PumpCounter({ value, color, size = 40, hidden = false, currency = "ل.س", accessibilityLabel, accessible = true, drum = false, shade, still = false, pace = "default", testID, style }: PumpCounterProps) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const moving = !reduced && !still && !hidden;
@@ -62,7 +64,7 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
     fontSize, color, textAlign: "center", fontVariant: ["tabular-nums"],
     fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
   }), [fontSize, color, theme.font.bold]);
-  const look: Look = { height, fontSize, color, drum, shade, figure, padX: drum ? Math.max(2, Math.round(fontSize * 0.12)) : 0, gap: drum ? 2 : 0 };
+  const look: Look = { height, fontSize, color, drum, shade, figure, padX: drum ? Math.max(2, Math.round(fontSize * 0.12)) : 0, gap: drum ? 2 : 0, pace };
   const label = accessibilityLabel ?? (hidden ? "المبلغ مخفي" : currency ? `${text} ${currency}` : text);
   return (
     <View testID={testID} accessible={accessible} accessibilityLabel={accessible ? label : undefined} style={[styles.row, style]}>
@@ -98,12 +100,12 @@ function Slot({ slot, direction, moving, look, widths, onGone }: {
     aim.current = want;
     setSized(true);
     run.current?.stop();
-    run.current = Animated.timing(presence, { toValue: want, duration: want ? duration.enter : duration.exit, easing: want ? ease.out : ease.inOut, useNativeDriver: false });
+    run.current = Animated.timing(presence, { toValue: want, duration: look.pace === "brisk" ? (want ? 220 : 160) : want ? duration.enter : duration.exit, easing: want ? ease.out : ease.inOut, useNativeDriver: false });
     run.current.start(({ finished }) => {
       if (!finished) return;
       if (want) setSized(false); else onGone(slot.key);
     });
-  }, [slot.state, slot.key, moving, presence, onGone]);
+  }, [slot.state, slot.key, moving, presence, onGone, look.pace]);
   useEffect(() => () => run.current?.stop(), []);
   const isDigit = slot.digit != null;
   const measure = !sized && slot.state === "stay"
@@ -146,7 +148,7 @@ function Wheel({ digit, place, direction, entering, moving, look, onWidth }: {
     const roll = drumRoll(at, digit, direction || 1);
     if (!roll.steps) return;
     // A fresh change staggers the places; a roll caught mid-flight carries straight on (no pause).
-    const timing = rollTiming(roll.steps, place);
+    const timing = rollTiming(roll.steps, place, look.pace);
     const delay = rolling ? 0 : timing.delay;
     position.stopAnimation();
     position.setValue(roll.start);

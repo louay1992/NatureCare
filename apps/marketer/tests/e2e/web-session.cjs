@@ -158,10 +158,11 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
   // 3. The RTL page turn to registration: forward leaves to the right; back leaves to the left.
   if (process.env.REDUCED_MOTION !== "1") {
     const turnX = () => page.evaluate(() => {
-      const turning = document.querySelector('[data-testid="auth-pages"] > div');
+      // The glass card turns alone; the scene and the app's name around it stay still (AuthPages.tsx).
+      const turning = document.querySelector('[data-testid="auth-turn"]');
       return new DOMMatrixReadOnly(getComputedStyle(turning).transform === "none" ? undefined : getComputedStyle(turning).transform).m41;
     });
-    await page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حساباً", exact: true }).click();
+    await page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حسابًا", exact: true }).click();
     await page.waitForTimeout(140);
     const forward = await turnX();
     await shot(page, "03a-turn-forward");

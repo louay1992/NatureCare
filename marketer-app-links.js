@@ -11,7 +11,7 @@ export const SALES_ROLES=['marketer','supervisor','manager','deputy'];
 
 // The marketer app's own labels, quoted in the steps so a marketer finds exactly what the message names
 // (AuthScreen.tsx and RegisterScreen.tsx; tests/marketer-app-links.test.cjs keeps them equal).
-export const APP_LABELS=Object.freeze({register:'مسوّقة جديدة؟ أنشئي حساباً',teamCode:'كود الفريق',forgot:'نسيتِ كلمة المرور؟'});
+export const APP_LABELS=Object.freeze({register:'مسوّقة جديدة؟ أنشئي حسابًا',teamCode:'كود الفريق',forgot:'نسيتِ كلمة المرور؟'});
 
 const IPHONE_HINT='على آيفون: افتحي الرابط في Safari، ثم «مشاركة» ← «إضافة إلى الشاشة الرئيسية»، فيعمل كتطبيق وتصلك إشعاراته.';
 

@@ -1,29 +1,33 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { HomeCatalogTemplate, RegionProblem } from "../storefront/LoadingTemplates";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { NightDim } from "../../design/NightDim";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
-import { ArrowLeft, ChevronLeft, ChevronRight, ListChecks, Package, ReceiptText, ShoppingBag } from "lucide-react-native";
+import { ArrowLeft, ChevronLeft, ChevronRight, ListChecks, Package, ReceiptText } from "lucide-react-native";
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { columnWidth } from "../../design/webColumn";
 import { Txt } from "../../design/kit";
 import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
-import { formatMoney } from "../../design/format";
 import { type Catalog, type Order, type Product, type Profile } from "../model";
-import { deliveredProfit } from "../storefront/orderHistory";
 import { coverOf, StatusBadge, needsFollowUp } from "../parts";
 import { ProductPrice } from "../storefront/cards";
 import { IconButton, rtlRow } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
-import { WelcomeCarousel } from "../storefront/WelcomeCarousel";
+import { HomeStage } from "../storefront/HomeStage";
+import type { StageActions } from "../storefront/StagePanels";
+import type { WalletStatement } from "../storefront/walletRecords";
+import type { Programme } from "../programme";
+import type { PlusTarget } from "../plus/place";
+import { refreshAmbience, useAmbience } from "../plus/ambience/useAmbience";
+import { useInvestGate } from "../invest/session";
+import type { OpenHome } from "../invest/types";
 import { SteadyWhilePressed, usePressHeld } from "../SteadyWhilePressed";
 import type { HomeDestination } from "../storefront/homeCards";
-import { PersonalHomeCard } from "../storefront/PersonalHomeCards";
 import type { HomeLayout } from "../storefront/personalHome";
 import { homeTaskKinds as defaultTaskKinds, type HomeTaskKind } from "../storefront/preferences";
-import { HomeTrackingCard } from "../storefront/HomeTrackingCard";
 import type { OrderTracking } from "../storefront/orderTracking";
 import type { PriceDisplay } from "../storefront/pricing";
 import { RtlRail } from "../storefront/RtlRail";
@@ -46,8 +50,18 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry }: {
+export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry, catalogLoading = false, catalogProblem, retryCatalog }: {
   offersEntry?: React.ReactNode;
+  /** Her wallet and her points (the account's overview): the stage's money, pickup, points and rewards panels. */
+  wallet?: WalletStatement | null;
+  programme?: Programme | null;
+  openProgramme: (target: PlusTarget) => void;
+  openInvest: () => void;
+  /** The catalogue is on its way (the staged load): its two sections show templates in their places. */
+  catalogLoading?: boolean;
+  /** Why the catalogue could not load, with its retry, in the catalogue's place on this screen. */
+  catalogProblem?: string;
+  retryCatalog?: () => void;
   trackingRows?: OrderTracking[];
   trackingStale?: boolean;
   owner: string;
@@ -87,15 +101,21 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
   const productWidth = fontScale > 1.3 ? width - space.lg * 2 : Math.max(148, (width - space.lg * 2 - space.sm) / 2);
   const allFollow = orders.filter((order) => needsFollowUp(order.status) && (!managedFollowups || order.status !== "no_answer"));
   const follow = homeTaskKinds.includes("followup") ? allFollow : [];
-  const day = new Intl.DateTimeFormat("ar-SY", { timeZone: "Asia/Damascus", dateStyle: "short" });
-  const today = day.format(new Date());
-  const todays = orders.filter((order) => {
-    const date = Date.parse(order.created_at);
-    return Number.isFinite(date) && day.format(date) === today;
-  });
-  const todayProfit = todays
-    .filter((order) => !["cancelled", "returned"].includes(order.status))
-    .reduce((total, order) => total + deliveredProfit(order), 0);
+  // «استثماري» on the stage asks the section's gate only when she chose that panel.
+  const [investRead, setInvest] = useState<OpenHome>();
+  const wantsInvest = homeLayout.cards.includes("invest");
+  const invest = wantsInvest ? investRead : undefined;
+  const { ambience } = useAmbience(owner, false);
+  // «مناسبة اليوم» asks the server itself (once per refresh of the home), so the panel never waits for Plus to be opened.
+  const wantsOccasion = homeLayout.cards.includes("occasion");
+  useEffect(() => { if (wantsOccasion && active) void refreshAmbience(owner); }, [active, owner, revised, wantsOccasion]);
+  const stageActions = useMemo<StageActions>(() => ({
+    startOrder, openOrder, goOrders, openWallet, openPickups: openPickups ?? openWallet, openProgramme, openInvest, openProduct,
+  }), [goOrders, openInvest, openOrder, openPickups, openProduct, openProgramme, openWallet, startOrder]);
+  const stageData = useMemo(() => ({
+    profile, catalog, orders, cartCount, layout: homeLayout, hidden: hideAmounts, tracking: trackingRows, trackingStale,
+    wallet, programme, invest, ambience,
+  }), [ambience, cartCount, catalog, hideAmounts, homeLayout, invest, orders, profile, programme, trackingRows, trackingStale, wallet]);
   // The catalogue rail's measurements and offset live in refs; only its two edge fades are state, and they change only
   // when an edge flips. As state, the offset re-rendered this whole screen on every 32ms scroll event while she swiped
   // the rail (railEdges).
@@ -159,26 +179,12 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
         <ArrowLeft size={19} color={color.brand} />
       </Pressable>}
       </SteadyWhilePressed>
-      <WelcomeCarousel owner={owner} profile={profile} catalog={catalog} cartCount={cartCount} active={active}
-        revised={revised} startOrder={startOrder} open={openPromotion} layout={homeLayout} pausePromotions={pausePromotions}
-        trackingAvailable={trackingRows.length > 0}
-        renderPersonal={(card,navigation) => card === "tracking" ? <HomeTrackingCard navigation={navigation} rows={trackingRows} hidden={hideAmounts} stale={trackingStale} open={openOrder} /> : <PersonalHomeCard card={card} layout={homeLayout} orders={orders} hidden={hideAmounts}
-          revised={revised} openOrder={openOrder} openWallet={openWallet} />} />
+      {wantsInvest && <InvestProbe owner={owner} turn={revised} onHome={setInvest} />}
+      <HomeStage owner={owner} data={stageData} actions={stageActions} active={active} revised={revised} open={openPromotion} pausePromotions={pausePromotions} />
 
-      {todays.length > 0 && (
-        <View style={styles.daily}>
-          <View style={styles.metric}>
-            <View style={styles.metricLabel}><Package size={16} color={color.brand} /><Txt kind="small" tone="soft">طلبات اليوم</Txt></View>
-            <Txt kind="title">{todays.length}</Txt>
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.metric}>
-            <View style={styles.metricLabel}><ShoppingBag size={16} color={color.brand} /><Txt kind="small" tone="soft">ربح متوقّع اليوم</Txt></View>
-            <Txt kind="heading" tone="brand" numberOfLines={1}>{hideAmounts ? "••••" : formatMoney(todayProfit)}</Txt>
-          </View>
-        </View>
-      )}
-
+      {catalogLoading && !catalog.products.length && <HomeCatalogTemplate productWidth={productWidth} />}
+      {!catalogLoading && !catalog.products.length && catalogProblem && retryCatalog &&
+        <RegionProblem title="تعذّر تحميل الكتالوج" message={catalogProblem} retry={retryCatalog} testID="home-catalog-problem" />}
       {catalog.categories.length > 0 && (
         <View style={styles.categoryArea}>
           <View style={[styles.titleLine, styles.categoryTitle]}>
@@ -247,10 +253,6 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
   pressed: { opacity: 0.78 },
-  daily: { ...rtlRow, alignItems: "stretch", backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: corners.lg, paddingVertical: space.md },
-  metric: { flex: 1, paddingHorizontal: space.md, gap: 1 },
-  metricLabel: { ...rtlRow, gap: 6 },
-  divider: { width: 1, backgroundColor: color.line },
   titleLine: { ...rtlRow, justifyContent: "space-between", gap: space.sm, minHeight: touch },
   categoryArea: { marginHorizontal: -space.lg, marginTop: -space.xs, gap: space.xs },
   homeCategories: { paddingHorizontal: space.lg, gap: space.sm, flexDirection: "row", flexGrow: 1 },
@@ -273,3 +275,11 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   followRow: { backgroundColor: color.surface, borderRadius: corners.lg, borderWidth: 1, borderColor: color.line, ...rtlRow, padding: space.sm, gap: space.sm, minHeight: 58 },
   followText: { flex: 1, minWidth: 0, minHeight: touch, justifyContent: "center", alignItems: "flex-end", gap: space.xs },
 }));
+
+/** Reads the investment section's gate for the stage's «استثماري» panel: open sections only, nothing on «off». */
+function InvestProbe({ owner, turn, onHome }: { owner: string; turn: number; onHome: (home: OpenHome | undefined) => void }) {
+  const { gate, home } = useInvestGate(owner, turn);
+  const open = gate?.k === "open" ? gate.home : gate?.k === "error" ? home : undefined;
+  useEffect(() => { onHome(open && !open.stopped ? open : undefined); }, [onHome, open]);
+  return null;
+}

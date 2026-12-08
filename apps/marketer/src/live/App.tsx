@@ -19,6 +19,7 @@ import { ThemeProvider, usePalette } from "../design/Theme";
 import { StatePanel } from "@naturecare/ui";
 import { KitBridge } from "../design/KitBridge";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { client, server, service, ServerError } from "./api";
 import { type Catalog, type Profile, type Order } from "./model";
@@ -31,11 +32,12 @@ import { adsMetaHandoff } from "./ads/metaHandoff";
 import { legacyVaultCleared, requestDurableStorage, vault, vaultIsEphemeral } from "./vault";
 import { criticalEntry } from "./vaultCore";
 import { keepsSnapshot } from "./authStatus";
+import { cachedWorkspaceUsable, finishPart, idleParts, roleConfirmed, startParts, type ConfirmedRole, type WorkspacePart, type WorkspaceParts } from "./workspaceLoad";
 import { readStorefrontOptions, type InvestLayout, type StorefrontOptions } from "./storefront/preferences";
 import { color, space } from "../design/tokens";
 import { WEB_COLUMN } from "../design/webColumn";
 import { defaultAppearance, readAppearance, type AppearanceOptions } from "../design/appearance";
-import { CatalogSkeleton } from "./storefront/CatalogSkeleton";
+import { ShellTemplate } from "./storefront/LoadingTemplates";
 import { BrandLoading } from "../design/BrandLoading";
 import { Shell } from "./Shell";
 import { plusPlaceKey } from "./plus/place";
@@ -86,6 +88,12 @@ const empty: Catalog = {
   provinces: [],
   areas: [],
 };
+/** A part that could not load says so in its own region, with a retry there. */
+function partProblem(part: WorkspacePart, problem: unknown) {
+  const what = part === "catalog" ? "المنتجات" : "الطلبات";
+  return problem instanceof ServerError && !problem.connection && problem.message
+    ? problem.message : `تعذّر تحميل ${what}. تحققي من الاتصال ثم أعيدي المحاولة.`;
+}
 function Home() {
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(false),
@@ -124,54 +132,59 @@ function Home() {
   const [ephemeral, setEphemeral] = useState(false);
   // Where the signed-in app opens after Google came back to «حسابي › الملف والأمان» (production web).
   const [landing, setLanding] = useState<"settings">();
-  const shown = useRef<Snapshot | null>(null);
-  useEffect(() => { shown.current = snapshot; }, [snapshot]);
+  const snapshotRef = useRef<Snapshot | null>(null);
+  useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
   const owner = useRef(""),
     version = useRef(0),
     signing = useRef(false);
+  // What is on screen for the account, per part (workspaceLoad.ts): a part shown is never sent back to its template, and
+  // `kept` names the copy kept on the phone while the server has not confirmed it.
+  const shown = useRef<{ owner: string; catalog: boolean; orders: boolean; kept?: number }>({ owner: "", catalog: false, orders: false });
+  const [parts, setParts] = useState<WorkspaceParts>(idleParts);
+  // The role the server confirmed in this run: the copy kept on the phone may name an older one (workspaceLoad.ts).
+  const [confirmedRole, setConfirmedRole] = useState<ConfirmedRole>();
   const reload = useCallback(async (options?: { keepSnapshot?: boolean }) => {
     const user = owner.current;
     if (!user) return;
     const seq = ++version.current;
+    const current = () => seq === version.current && user === owner.current;
+    const onScreen = () => (shown.current.owner === user ? shown.current : { owner: user, catalog: false, orders: false, kept: undefined });
+    // Nothing on screen yet: the copy kept on the phone opens the workspace at once while the server is asked, with a
+    // light refresh indicator; a part the server already answered is never replaced by the older copy.
+    if (!onScreen().catalog && !onScreen().orders) {
+      void vault.get<CachedWorkspace>(cacheKey(user)).then((kept) => {
+        const now = onScreen();
+        if (!kept || !current() || now.catalog || now.orders || !cachedWorkspaceUsable(kept, sessionRef.current?.expires_at, Date.now())) return;
+        shown.current = { owner: user, catalog: true, orders: true, kept: kept.at };
+        setSnapshot((s) => (s ? { ...s, catalog: kept.snapshot.catalog, orders: kept.snapshot.orders } : kept.snapshot));
+        setParts(startParts({ catalog: true, orders: true }, true));
+      }).catch(() => {});
+    }
+    let p: Profile | null;
     try {
-      const p = await service.profile();
+      p = await service.profile();
       if (!p || !["marketer","supervisor","manager","deputy"].includes(p.role))
         throw new ServerError(
           "يتطلب حساب فريق مبيعات فعّالاً. راجعي نوع الحساب والاشتراك في اللوحة.",
           true,
         );
-      const [catalog, orders] =
-        p.membership === "approved"
-          ? await Promise.all([service.catalog(), service.orders()])
-          : [empty, []];
-      if (seq === version.current && user === owner.current) {
-        const next = { profile: p, catalog, orders };
-        setSnapshot(next);
-        setCachedAt(undefined);
-        setLoadedAt(Date.now());
-        fail("");
-        if (p.membership === "approved" && !p.must_change_password) {
-          void reportInstallation().catch(() => {});
-          void syncCampaigns(user).catch(() => {});
-          void vault.set(cacheKey(user), { at: Date.now(), snapshot: next }).catch(() => {});
-        } else {
-          tracking.clear();
-          void vault.remove(cacheKey(user)).catch(() => {});
-        }
-      }
     } catch (e) {
       // «تحديث الحالة» that cannot reach the server keeps the screen she sees; the caller says it failed and when.
-      if (options?.keepSnapshot && shown.current && keepsSnapshot(e)) throw e;
+      if (options?.keepSnapshot && snapshotRef.current && keepsSnapshot(e)) throw e;
       const localSession = sessionRef.current;
       const cache = e instanceof ServerError && e.connection && (localSession?.expires_at ?? 0) * 1000 > Date.now()
         ? await vault.get<CachedWorkspace>(cacheKey(user)).catch(() => null) : null;
-      if (seq === version.current && user === owner.current) {
+      if (current()) {
         if (cache?.snapshot.profile.membership === "approved") {
+          shown.current = { owner: user, catalog: true, orders: true, kept: cache.at };
           setSnapshot(cache.snapshot);
+          setParts(idleParts);
           setCachedAt(cache.at);
           fail("");
         } else {
+          shown.current = { owner: user, catalog: false, orders: false };
           setSnapshot(null);
+          setParts(idleParts);
           setCachedAt(undefined);
           if (e instanceof ServerError && e.definitive) void vault.remove(cacheKey(user)).catch(() => {});
           fail((e as Error).message);
@@ -179,6 +192,68 @@ function Home() {
       }
       throw e;
     }
+    if (!current()) return;
+    const profile = p;
+    setConfirmedRole({ owner: user, role: profile.role });
+    const keepLocal = profile.membership === "approved" && !profile.must_change_password;
+    const save = (catalog: Catalog, orders: Order[]) => {
+      setCachedAt(undefined);
+      setLoadedAt(Date.now());
+      fail("");
+      if (keepLocal) {
+        void reportInstallation().catch(() => {});
+        void syncCampaigns(user).catch(() => {});
+        void vault.set(cacheKey(user), { at: Date.now(), snapshot: { profile, catalog, orders } }).catch(() => {});
+      } else {
+        tracking.clear();
+        void vault.remove(cacheKey(user)).catch(() => {});
+      }
+    };
+    if (profile.membership !== "approved") {
+      shown.current = { owner: user, catalog: false, orders: false };
+      setSnapshot({ profile, catalog: empty, orders: [] });
+      setParts(idleParts);
+      save(empty, []);
+      return;
+    }
+    // A leader's shop waits for both parts as before; a marketer's shell opens with her profile and each region shows
+    // its template until its own part lands.
+    if (profile.role !== "marketer") {
+      const [catalog, orders] = await Promise.all([service.catalog(), service.orders()]);
+      if (!current()) return;
+      shown.current = { owner: user, catalog: true, orders: true };
+      setSnapshot({ profile, catalog, orders });
+      setParts(idleParts);
+      save(catalog, orders);
+      return;
+    }
+    const before = onScreen();
+    setSnapshot((s) => (s ? { ...s, profile } : { profile, catalog: empty, orders: [] }));
+    setParts(startParts(before, before.kept !== undefined));
+    const load = <K extends WorkspacePart>(part: K, fetch: () => Promise<Snapshot[K]>) => fetch().then((value) => {
+      if (current()) {
+        shown.current = { ...onScreen(), [part]: true };
+        setSnapshot((s) => (s ? { ...s, [part]: value } : s));
+        setParts((x) => finishPart(x, part));
+      }
+      return value;
+    }, (problem: unknown) => {
+      if (current()) setParts((x) => finishPart(x, part, partProblem(part, problem)));
+      throw problem;
+    });
+    const [catalog, orders] = await Promise.allSettled([load("catalog", () => service.catalog()), load("orders", () => service.orders())]);
+    if (!current()) return;
+    if (catalog.status === "fulfilled" && orders.status === "fulfilled") {
+      shown.current = { owner: user, catalog: true, orders: true };
+      save(catalog.value, orders.value);
+      return;
+    }
+    const problem = catalog.status === "rejected" ? catalog.reason : (orders as PromiseRejectedResult).reason;
+    // Opened from the copy kept on the phone and the server is out of reach: the offline mode takes over (its banner,
+    // its check every 15 seconds), as when the profile itself could not be read.
+    const kept = onScreen().kept;
+    if (kept !== undefined && problem instanceof ServerError && problem.connection) setCachedAt(kept);
+    throw problem;
   }, []);
   useEffect(() => {
     let active = true;
@@ -195,6 +270,8 @@ function Home() {
         owner.current = id;
         // Back from linking Google during registration (browser): the waiting screen keeps the Google step.
         setGoogleSignupUser(id && signupLink.current === id ? id : null);
+        shown.current = { owner: id, catalog: false, orders: false };
+        setParts(idleParts);
         setSnapshot(null);
         setCachedAt(undefined);
         setCheckedAt(undefined);
@@ -498,7 +575,7 @@ function Home() {
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
   if (session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
-    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={snapshot.profile.role === "supervisor"} catalog={snapshot.catalog}
+    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
       onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
       preserveMetaOnBackground={locks.app || locks.wallet} logout={leaveGate} /></View></ThemeProvider>;
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locks)
@@ -517,13 +594,22 @@ function Home() {
           reload={reload}
           logout={logout}
           cachedAt={cachedAt}
+          parts={parts}
           protection={{ saved: savedLogin, remember: rememberLogin, locks, setLock: changeLock }}
         /></SessionEntry>
       </View>
     );
   if (session && !snapshot) return error
     ? <AccountLoadError phone={phoneOf(session)} error={error} busy={retrying} onRetry={retryLoad} onLogout={leaveGate} />
-    : <CatalogSkeleton kind="categories" />;
+    : (
+      // The app's frame waits in the shell's own place (the same View and SessionEntry, after the same three slots as the
+      // shell's banner, notice and landing), so the shell takes over without a second entrance; in the colours she chose
+      // on this phone.
+      <View style={{ flex: 1 }}>
+        {false}{false}{false}
+        <SessionEntry><ThemeProvider value={gateAppearance}><ShellTemplate appearance={gateAppearance} /></ThemeProvider></SessionEntry>
+      </View>
+    );
   if (session)
     return (
       <WaitingScreen
@@ -573,7 +659,9 @@ export default function App() {
   // The browser's bar (Android Chrome and the installed app, iPhone Safari's tint) takes the same colour on the web.
   useEffect(() => { paintBrowserChrome(top ?? chrome.page); }, [top, chrome.page]);
   return (
-    <DiagnosticBoundary><SafeAreaProvider>
+    // Gesture Handler's root (owner's decision, 7 December 2026: drags that follow the finger on the UI thread). A
+    // gesture inside a React Native Modal needs a root of its own there too, because a Modal is a separate window.
+    <DiagnosticBoundary><GestureHandlerRootView style={{ flex: 1 }}><SafeAreaProvider>
       <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
         <TopInset color={top ?? chrome.page} />
         <StatusBar style={chrome.dark || top ? "light" : "dark"} />
@@ -582,7 +670,7 @@ export default function App() {
           {loaded || fontError ? <UpdateProvider production={server.production}><Home /><InstallInvite /><PushSheetHost /></UpdateProvider> : <BrandLoading />}
         </ChromeTop.Provider></Chrome.Provider></KitBridge></ThemeProvider>
       </SafeAreaView>
-    </SafeAreaProvider></DiagnosticBoundary>
+    </SafeAreaProvider></GestureHandlerRootView></DiagnosticBoundary>
   );
 }
 

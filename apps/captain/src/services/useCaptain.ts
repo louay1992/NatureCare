@@ -482,6 +482,8 @@ export function useCaptain() {
     if (!owner) return;
     const previous = savedPreferences.current;
     const normalized = normalizePreferences({ ...previous, ...changes });
+    const preferenceKeys = Object.keys(normalized) as (keyof Preferences)[];
+    if (preferenceKeys.every((key) => previous[key] === normalized[key])) return;
     savedPreferences.current = normalized;
     setPrefs(normalized);
     try {

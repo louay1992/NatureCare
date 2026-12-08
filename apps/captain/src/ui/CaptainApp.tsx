@@ -20,12 +20,13 @@ import {
   Pressable,
   ScrollView,
   Dimensions,
-  StyleSheet,
+  Keyboard,
+  useWindowDimensions,
   TextInput,
   View,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { BlurTargetView, BlurView } from "expo-blur";
+import { BlurTargetView } from "expo-blur";
 import {
   SafeAreaProvider,
   useSafeAreaInsets,
@@ -52,6 +53,7 @@ import {
   useSystemReducedMotion,
   themes,
   type Anchor,
+  type ScreenMotionKind,
 } from "./primitives";
 import { Login } from "./Login";
 import { activeTab, backTarget, barTabs, hiddenDestinations, openedFrom, parseTabs, tabCatalog } from "../domain/navigation";
@@ -87,7 +89,7 @@ import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
 import { ShippingSheet } from "./ShippingSheet";
 import { shippingCall } from "./shippingActions";
-import { ShippingSection, shippingUrgent, useShippingCompanies, useShippingDue } from "./ShippingSection";
+import { ShippingSection, shippingUrgent, useShippingCompanies, useShippingDue, type ShippingListMemory } from "./ShippingSection";
 import { ModeStage, ShippingSwitcher } from "./ShippingSwitcher";
 import { ShippingReassign } from "./ShippingReassign";
 import { ShippingSettings } from "./ShippingSettings";
@@ -105,6 +107,10 @@ import { holdsByOrder, type StockHold } from "../domain/supply";
 import {ClubRewards} from "./ClubRewards";
 import { InvestDepositsScreen } from "./InvestDeposits";
 import { PaymentRequestsScreen } from "./PaymentRequests";
+import { AffectingOrders, IncentivesScreen, type IncentiveAction } from "./Incentives";
+import { IncentiveCelebrationWindow, useIncentiveCelebration } from "./IncentiveCelebration";
+import { calmMoment, type OrdersGroup } from "../domain/incentives";
+import { deviceId } from "../services/deviceReport";
 import { ShippingSettlementScreen } from "./ShippingSettlement";
 import { depositEntry } from "../domain/invest-deposits";
 import { WithdrawalsScreen } from "./Withdrawals";
@@ -144,7 +150,7 @@ const permissionText = (p: string) =>
   p === "granted" ? "مسموح" : p === "denied" ? "مرفوض: اسمح بها من إعدادات الجهاز" : p === "undetermined" ? "لم يُطلب بعد" : p;
 /** The header's way back, named after where it leads. */
 const backLabelTo = (screen: string) =>
-  ({ settings: "رجوع إلى الإعدادات", hub: "رجوع إلى متجرك", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
+  ({ settings: "رجوع إلى الأمان والتحديثات", hub: "رجوع إلى الإعدادات", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
 type Screen =
   | "finance-log"
   | "statement"
@@ -169,6 +175,8 @@ type Screen =
   | "club-rewards"
   | "invest-deposits"
   | "payment-requests"
+  | "incentives"
+  | "incentive-orders"
   | "shipping-accounts"
   | "supply";
 type Overlay =
@@ -224,6 +232,7 @@ function AppContent() {
     bell = useRef<React.ElementRef<typeof View> | null>(null),
     list = useRef<FlatList<Order>>(null);
   const { colors, s } = themes[prefs.theme];
+  const { width, fontScale } = useWindowDimensions();
   const systemReducedMotion = useSystemReducedMotion();
   const motion = prefs.motion === "full" && !systemReducedMotion;
   const updates = useUpdates(
@@ -253,6 +262,8 @@ function AppContent() {
       "club-rewards",
       "invest-deposits",
       "payment-requests",
+      "incentives",
+      "incentive-orders",
       "shipping-accounts",
       "finance-log",
       "statement",
@@ -263,10 +274,11 @@ function AppContent() {
   ).includes(route)
     ? (route as Screen)
     : "home";
-  const setScreen = useCallback(
-    (to: Screen) => router.replace(to === "home" ? "/" : `/${to}`),
-    [],
-  );
+  const pendingTransition = useRef<{ from: Screen; to: Screen; kind: ScreenMotionKind } | null>(null);
+  const setScreen = useCallback((to: Screen, kind: ScreenMotionKind = "forward") => {
+    pendingTransition.current = to === screen ? null : { from: screen, to, kind };
+    router.replace(to === "home" ? "/" : `/${to}`);
+  }, [screen]);
   const [filter, setFilter] = useState<OrderFilter>("assigned"),
     [stockFilter, setStockFilter] = useState<"all" | "out" | "low">("all"),
     [query, setQuery] = useState(""),
@@ -296,6 +308,7 @@ function AppContent() {
     [saleTiers, setSaleTiers] = useState<BasketTier[]>([]),
     // The tiers that take a discount off the private sale (stage C2).
     [saleOrderTiers, setSaleOrderTiers] = useState<OrderTier[]>([]),
+    [saleDaily, setSaleDaily] = useState<unknown>(null),
     [saleError, setSaleError] = useState(""),
     [cart, setCart] = useState<CartLine[]>([]),
     [flight, setFlight] = useState<{ from: Rect; to: Rect; image?: string | null; label: string; key: number } | null>(null),
@@ -326,12 +339,19 @@ function AppContent() {
     !overlay &&
     !confirmation &&
     !model.busy;
+  // A sheet opened from «الطلبات المؤثرة» or «حوافز التوصيل» closed: the list and the numbers reload in place.
+  const hadOverlay = useRef(false);
+  useEffect(() => {
+    if (overlay) { hadOverlay.current = true; return; }
+    if (hadOverlay.current && (screen === "incentive-orders" || screen === "incentives")) setIncentiveTick((n) => n + 1);
+    hadOverlay.current = false;
+  }, [overlay, screen]);
   const confirmFlight = useRef(false);
   const refreshFlight = useRef(false);
+  const overlayClose = useRef<(() => void) | null>(null);
   const navPos = useAnimatedValue(0),
     [navWidth, setNavWidth] = useState(0),
-    shake = useAnimatedValue(0),
-    transition = useAnimatedValue(0);
+    shake = useAnimatedValue(0);
   // The captain's own bar (3.3.0): his four tabs in his order, with the «+» in the middle when he keeps it.
   const myTabs = parseTabs(prefs.navTabs, prefs.privateProfit);
   const tabs = barTabs(myTabs, prefs.navPlus);
@@ -342,14 +362,22 @@ function AppContent() {
   const index = Math.max(0, tabs.length - 1 - tabs.findIndex(([id]) => id === active));
   const currency = data?.settings.currency || "";
   const business = data?.settings.business_name || "NatureCare";
+  const province = data?.captain.province || "المحافظة غير محددة";
+  const captainContactLine = [province, data?.captain.phone || data?.captain.email].filter(Boolean).join(" · ");
   const brandSource = useBrandSource();
-  // Screen transitions follow the way taken: a deeper screen enters from the left (right-to-left reading), going back
-  // enters from the right, and the bar's peers fade. Adjusted during render, so the first frame already knows its way.
-  const [seen, setSeen] = useState<{ screen: string; kind: "fade" | "forward" | "back" }>({ screen, kind: "fade" });
+  // The actual action decides the direction, even when two screens can both be opened from the tab bar.
+  const [seen, setSeen] = useState<{ screen: Screen; kind: ScreenMotionKind }>({ screen, kind: "fade" });
   if (seen.screen !== screen) {
+    const request = pendingTransition.current;
     const d = (x: string) => screenDepth[x] ?? 1;
-    setSeen({ screen, kind: d(screen) > d(seen.screen) ? "forward" : d(screen) < d(seen.screen) ? "back" : "fade" });
+    const kind = request?.from === seen.screen && request.to === screen
+      ? request.kind
+      : d(screen) > d(seen.screen) ? "forward" : d(screen) < d(seen.screen) ? "back" : "fade";
+    setSeen({ screen, kind });
   }
+  useEffect(() => {
+    if (pendingTransition.current?.to === screen) pendingTransition.current = null;
+  }, [screen]);
   const unread =
     data?.notifications.filter((n) => notificationUnread(n, data.captain.email))
       .length || 0;
@@ -359,16 +387,34 @@ function AppContent() {
   // The shipping officer: a captain with shipping orders or shipping areas also sees «طلبات الشحن», a screen of its own
   // beside «طلبات التوصيل» (the choice is remembered in his preferences).
   const shippingOrders = useMemo(() => work.filter(isShipping), [work]);
-  const [shippingAreas, setShippingAreas] = useState(0);
+  const [shippingAreas, setShippingAreas] = useState<{ owner: string; count: number }>();
   const settingsOwner = data?.owner;
   useEffect(() => {
     if (!settingsOwner || model.readonly) return;
     let live = true;
-    api.captainShippingSettings().then((r) => { if (live) setShippingAreas(r.areas.length); }).catch(() => {});
+    api.captainShippingSettings().then((result) => {
+      if (live) setShippingAreas({ owner: settingsOwner, count: result.areas.length });
+    }).catch(() => {});
     return () => { live = false; };
   }, [settingsOwner, model.readonly]);
-  const showShip = shippingOrders.length > 0 || shippingAreas > 0;
+  const shippingListMemory = useRef<ShippingListMemory>({ owner: undefined, query: "", toggled: {}, filters: {}, limits: {}, offset: 0 });
+  if (shippingListMemory.current.owner !== settingsOwner) {
+    shippingListMemory.current = { owner: settingsOwner, query: "", toggled: {}, filters: {}, limits: {}, offset: 0 };
+  }
+  const rememberShippingList = useCallback((patch: Partial<Omit<ShippingListMemory, "owner">>) => {
+    if (shippingListMemory.current.owner === settingsOwner) Object.assign(shippingListMemory.current, patch);
+  }, [settingsOwner]);
+  const deliveryScroll = useRef({ owner: settingsOwner, offset: 0, initial: { x: 0, y: 0 } });
+  const deliveryHeaderHeight = useRef(0);
+  if (deliveryScroll.current.owner !== settingsOwner) deliveryScroll.current = { owner: settingsOwner, offset: 0, initial: { x: 0, y: 0 } };
+  const showShip = shippingOrders.length > 0 || Boolean(shippingAreas && shippingAreas.owner === settingsOwner && shippingAreas.count);
   const ordersMode = showShip ? prefs.ordersMode : "delivery";
+  const deliveryVisible = screen === "orders" && ordersMode === "delivery" && !arrange;
+  const [deliveryWasVisible, setDeliveryWasVisible] = useState(deliveryVisible);
+  if (deliveryWasVisible !== deliveryVisible) {
+    setDeliveryWasVisible(deliveryVisible);
+    if (deliveryVisible) deliveryScroll.current.initial = { x: 0, y: deliveryScroll.current.offset };
+  }
   const shippingOnline = Boolean(data) && !model.readonly && showShip;
   const dueKey = useMemo(() => shippingOrders.map((o) => o.id + ":" + o.shipping_stage).join(","), [shippingOrders]);
   const shippingDue = useShippingDue(shippingOnline, dueKey);
@@ -482,15 +528,16 @@ function AppContent() {
   const remindedIds = useMemo(() => remindedToday(prefs.pickupReminded, damascusDay(now)), [prefs.pickupReminded, now]);
   const markReminder = (o: Order) =>
     void model.savePreferences({ pickupReminded: markReminded(prefs.pickupReminded, damascusDay(), o.id) }).catch(() => {});
-  const chooseMode = (m: "delivery" | "shipping") => void model.savePreferences({ ordersMode: m }).catch(() => {});
-  const withSwitcher = (inner: React.ReactNode) => (
-    <View style={{ flex: 1 }}>
-      <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 2 }}>
-        <ShippingSwitcher mode={ordersMode} onChange={chooseMode} deliveryCount={deliveryCount} shippingCount={shippingCount} shippingUrgent={shippingNeedsYou} />
-      </View>
-      <ModeStage mode={ordersMode}>{inner}</ModeStage>
-    </View>
-  );
+  const chooseMode = (mode: "delivery" | "shipping") => {
+    Keyboard.dismiss();
+    void model.savePreferences({ ordersMode: mode }).catch((error) => show(error.message, true));
+  };
+  const showSwitcher = screen === "orders" && showShip && !arrange;
+  const switchBelowHeader = width - insets.left - insets.right < 380 || fontScale > 1.15 || prefs.font === "large";
+  const searchOnOwnRow = width - insets.left - insets.right < 345 || fontScale > 1.3;
+  const orderSwitcher = showSwitcher ? (
+    <ShippingSwitcher mode={ordersMode} onChange={chooseMode} deliveryCount={deliveryCount} shippingCount={shippingCount} shippingUrgent={shippingNeedsYou} />
+  ) : null;
   const rows = useMemo(
       () => (data ? pickingRows(work, model.prepared) : []),
       [data, work, model.prepared],
@@ -515,6 +562,13 @@ function AppContent() {
   const [investBack, setInvestBack] = useState<Screen>("account");
   const [payBack, setPayBack] = useState<Screen>("account");
   const payBusy = useRef(false);
+  // «حوافز التوصيل»: where it was opened from, the orders list on screen, a tick that reloads them after an action,
+  // and this phone's id for the one-time celebration.
+  const [incentiveBack, setIncentiveBack] = useState<Screen>("hub");
+  const [incentiveList, setIncentiveList] = useState<{ month: string; group: OrdersGroup; open: boolean }>({ month: "", group: "affecting", open: true });
+  const [incentiveTick, setIncentiveTick] = useState(0);
+  const [phoneId, setPhoneId] = useState("");
+  useEffect(() => { void deviceId().then(setPhoneId).catch(() => setPhoneId("device")); }, []);
   // «الشحن والتسوية» returns the same way: to «حسابي» or «متجرك», wherever it was opened from.
   const [shipBack, setShipBack] = useState<Screen>("account");
   const [transferTarget, setTransferTarget] = useState<string | undefined>();
@@ -549,11 +603,11 @@ function AppContent() {
   const setPrefsGuard = useCallback((guard: ((proceed: () => void) => boolean) | null) => {
     prefsGuard.current = guard;
   }, []);
-  const go = (to: Screen) => {
+  const go = (to: Screen, kind: ScreenMotionKind) => {
     // The stock tab opens on everything, unless the home alert asked for what ran out (it sets the filter after this).
     if (to === "stock") setStockFilter("all");
     if (to === "sale" && screen === "sale") {
-      setScreen(saleBack);
+      setScreen(saleBack, "back");
       return;
     }
     if (to === "sale") setSaleBack(screen);
@@ -569,17 +623,20 @@ function AppContent() {
       setShipBack(openedFrom(screen));
     if (to === "payment-requests" && screen !== "payment-requests")
       setPayBack(openedFrom(screen));
+    if (to === "incentives" && screen !== "incentives" && screen !== "incentive-orders")
+      setIncentiveBack(screen === "orders" || screen === "home" || screen === "account" ? screen : "hub");
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
-    setScreen(to);
+    setScreen(to, kind);
   };
-  const navigate = (to: Screen) => {
+  const navigate = (to: Screen, kind: ScreenMotionKind = "forward") => {
     // A deposit confirmation is on its way to the server: he stays on its screen until the answer (its receipt) shows.
     if (investBusy.current && screen === "invest-deposits" && to !== "invest-deposits") { show("انتظر لحظة: يُسجَّل الإيداع الآن وسيظهر وصله هنا."); return; }
     if (shipBusy.current && screen === "shipping-accounts" && to !== "shipping-accounts") { show("انتظر لحظة حتى يصل رد الخادم على الدفعة."); return; }
     if (payBusy.current && screen === "payment-requests" && to !== "payment-requests") { show("انتظر لحظة: يُرسَل طلبك أو تُرفع صورته الآن."); return; }
-    if (screen === "preferences" && to !== "preferences" && prefsGuard.current?.(() => go(to))) return;
-    go(to);
+    if (screen === "preferences" && to !== "preferences" && prefsGuard.current?.(() => go(to, kind))) return;
+    go(to, kind);
   };
+  const navigateBack = (to: Screen) => navigate(to, "back");
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3600);
@@ -594,13 +651,7 @@ function AppContent() {
         stiffness: 230,
         useNativeDriver: Platform.OS !== "web",
       }).start();
-    transition.setValue(motion ? 1 : 0);
-    Animated.timing(transition, {
-      toValue: 0,
-      duration: 260,
-      useNativeDriver: Platform.OS !== "web",
-    }).start();
-  }, [screen, index, navWidth, motion, navPos, transition, tabCount]);
+  }, [index, navWidth, motion, navPos, tabCount]);
   useEffect(() => {
     shake.setValue(0);
     // The bell swings once when a new notification arrives (Motion UI 6: ±24°, settles in 760 ms), not on a loop.
@@ -625,7 +676,7 @@ function AppContent() {
     setConfirmation(null);
     setQuery("");
     setLimit(100);
-    if (data) setScreen(prefs.home);
+    if (data) setScreen(prefs.home, "fade");
     if (data)
       setFilter(
         statusFilters.find(
@@ -655,43 +706,52 @@ function AppContent() {
         return true;
       }
       if (overlay) {
-        setOverlay(null);
+        if (overlayClose.current) overlayClose.current();
+        else setOverlay(null);
+        return true;
+      }
+      if (screen === "peer-transfers") {
+        setScreen(peerBack, "back");
         return true;
       }
       if (screen === "supply") {
-        setScreen(supplyBack);
+        setScreen(supplyBack, "back");
         return true;
       }
       if (screen === "sale") {
-        setScreen(saleBack);
+        setScreen(saleBack, "back");
         return true;
       }
       if (screen === "preferences") {
-        if (!prefsGuard.current?.(() => setScreen(preferencesBack))) setScreen(preferencesBack);
+        if (!prefsGuard.current?.(() => setScreen(preferencesBack, "back"))) setScreen(preferencesBack, "back");
         return true;
       }
       if (screen === "updates") {
-        setScreen(updatesBack);
+        setScreen(updatesBack, "back");
         return true;
       }
       if (screen === "invest-deposits") {
-        setScreen(investBack);
+        setScreen(investBack, "back");
         return true;
       }
       if (screen === "payment-requests") {
-        if (!payBusy.current) setScreen(payBack);
+        if (!payBusy.current) setScreen(payBack, "back");
+        return true;
+      }
+      if (screen === "incentives") {
+        setScreen(incentiveBack);
         return true;
       }
       // The screen is asked first, from this one listener (it adds none of its own): a payment or a void on its way keeps
       // him there, and an open sheet steps back or closes. Only then does Back leave to where the screen was opened from.
       if (screen === "shipping-accounts") {
         if (shipBusy.current || shipScreenBack.current?.()) return true;
-        setScreen(shipBack);
+        setScreen(shipBack, "back");
         return true;
       }
       const parent = backTarget(screen);
       if (!parent) return false;
-      setScreen(parent as Screen);
+      setScreen(parent as Screen, "back");
       return true;
     });
     return () => sub.remove();
@@ -701,15 +761,36 @@ function AppContent() {
     confirmation,
     setScreen,
     preferencesBack,
+    peerBack,
     updatesBack,
     saleBack,
     supplyBack,
     investBack,
     shipBack,
     payBack,
+    incentiveBack,
     updatePrompt,
     dismissUpdate,
   ]);
+  // «الطلبات المؤثرة»: each card's action opens the same sheet the order card does (call, WhatsApp, «ذكّرني أتصل»,
+  // postpone, a decision from the administration) over the list, which stays where it was; closing reloads it.
+  const actOnIncentiveOrder = async (kind: IncentiveAction, id: string) => {
+    if (!data) return;
+    try {
+      const o = data.orders.find((o) => o.id === id) || (!model.readonly ? await api.order(id, data.captain.id) : null);
+      if (!o) throw Error("هذا الطلب غير متاح لحسابك الحالي أو غير محفوظ على الجهاز");
+      if (kind === "call") {
+        const dial = (o.customer_phone || "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^+0-9]/g, "");
+        if (!dial) throw Error("لا يوجد رقم مسجّل لهذا الطلب");
+        await Linking.openURL("tel:" + dial).catch(() => { throw Error("تعذّر فتح الاتصال"); });
+        return;
+      }
+      if (kind === "details") { setOverlay({ kind: "details", order: o }); return; }
+      setOverlay({ kind: kind === "remind" ? "call" : kind, order: o });
+    } catch (e) {
+      show((e as Error).message, true);
+    }
+  };
   const openOrder = async (id: string) => {
     if (!data) return;
     try {
@@ -1161,6 +1242,16 @@ function AppContent() {
   // minutes in the background. Logout, another account or new fingerprints remove it.
   const [bioOwner, setBioOwner] = useState<string | null>(null);
   const [bioLocked, setBioLocked] = useState(false);
+  // «مبروك يا كابتن!»: one window per tier per month, asked for only at a calm moment.
+  const celebration = useIncentiveCelebration({
+    owner: data?.owner ?? null,
+    device: phoneId || "device",
+    haptics: prefs.haptics,
+    calm: !!phoneId && calmMoment({
+      loaded: !!data && !model.loading, readonly: model.readonly, gated: !!model.gate || !!model.stopped, locked: bioLocked,
+      busy: model.busy, overlay: !!overlay, confirmation: !!confirmation, updatePrompt: !!updatePrompt, arranging: !!arrange || lensOpen, screen,
+    }),
+  });
   const bioChecked = useRef<string | null>(null),
     awayAt = useRef(0);
   useEffect(() => {
@@ -1245,7 +1336,7 @@ function AppContent() {
     let live = true;
     api
       .saleCatalog()
-      .then((v) => { if (!live) return; setSaleProducts(v.products); setSaleTiers(readBasketTiers(v.basket_offers)); setSaleOrderTiers(readOrderTiers(v.order_offers)); })
+      .then((v) => { if (!live) return; setSaleProducts(v.products); setSaleTiers(readBasketTiers(v.basket_offers)); setSaleOrderTiers(readOrderTiers(v.order_offers)); setSaleDaily(v.daily_deals ?? null); })
       .catch((e) => live && setSaleError(e.message));
     return () => {
       live = false;
@@ -1321,7 +1412,7 @@ function AppContent() {
           { key: "stock-invoices" as const, label: "فواتير المنتجات" },
         ]}
         value={screen === "stock-transfers" || screen === "stock-invoices" ? screen : "stock"}
-        onChange={(k) => { setTransferTarget(undefined); navigate(k); }}
+        onChange={(k) => { setTransferTarget(undefined); navigate(k, "fade"); }}
       />
     </View>
   );
@@ -1374,8 +1465,9 @@ function AppContent() {
     } else if (screen === "orders" && arrange) {
       page = renderArrange();
     } else if (screen === "orders" && ordersMode === "shipping") {
-      page = withSwitcher(
+      page = (
         <ShippingSection
+          key={settingsOwner}
           orders={work}
           due={shippingDue}
           companies={shippingCompanies}
@@ -1411,10 +1503,24 @@ function AppContent() {
               {...extra}
             />
           )}
-        />,
+          initialList={shippingListMemory.current}
+          onRememberList={rememberShippingList}
+        />
       );
     } else if (screen === "orders") {
       const filtered = shownOrders;
+      const freshBadge = freshOrders.length > 0 ? (
+        <Pressable testID="fresh-orders" accessibilityRole="button" accessibilityLabel={`طلبات جديدة (${freshOrders.length})، اضغط لعرضها`}
+          onPress={applyFresh}
+          style={({ pressed }) => [s.row, { gap: 5, minHeight: 48, paddingHorizontal: 10, borderRadius: 16,
+            maxWidth: "100%", backgroundColor: colors.navy, opacity: pressed ? 0.85 : 1 }]}
+        >
+          <Icon name="inbox" size={16} color="#fff" />
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, color: "#fff", fontWeight: "700", fontSize: 13 }}>
+            طلبات جديدة ({freshOrders.length})
+          </Text>
+        </Pressable>
+      ) : null;
       // «حسب المنطقة» in every state (3.7): headers by the real area and province ids, in the captain's own order of
       // areas when he arranged them; folded groups remembered.
       const grouped = lens.group && !query.trim();
@@ -1435,6 +1541,7 @@ function AppContent() {
         <View style={{ flex: 1 }}>
         <FlatList
           ref={list}
+          testID="orders-list"
           data={rowsData as Order[]}
           keyExtractor={(o) => ("header" in o ? (o as unknown as { key: string }).key : o.id)}
           extraData={[prefs, ops, now, flash]}
@@ -1443,7 +1550,12 @@ function AppContent() {
           onScrollBeginDrag={() => setScrolling(true)}
           onMomentumScrollEnd={() => setScrolling(false)}
           onScrollEndDrag={() => setTimeout(() => setScrolling(false), 400)}
-          onScroll={(e) => { const d = e.nativeEvent.contentOffset.y > 320; if (d !== deep) setDeep(d); }}
+          contentOffset={deliveryScroll.current.initial}
+          onScroll={(e) => {
+            deliveryScroll.current.offset = e.nativeEvent.contentOffset.y;
+            const d = deliveryScroll.current.offset > Math.max(320, deliveryHeaderHeight.current);
+            if (d !== deep) setDeep(d);
+          }}
           scrollEventThrottle={64}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -1453,7 +1565,10 @@ function AppContent() {
           ]}
           ItemSeparatorComponent={() => <View style={{ height: 7 }} />}
           ListHeaderComponent={
-            <View style={{ gap: 12, marginBottom: 12 }}>
+            <View style={{ gap: 12, marginBottom: 12 }} onLayout={(e) => {
+              deliveryHeaderHeight.current = e.nativeEvent.layout.height;
+              setDeep(deliveryScroll.current.offset > Math.max(320, deliveryHeaderHeight.current));
+            }}>
               <PrivateSection
                 orders={privateOrders}
                 currency={currency}
@@ -1463,11 +1578,48 @@ function AppContent() {
                 onDeliver={(o) => changeStatus(o, "delivered")}
                 onOpen={(o) => setOverlay({ kind: "details", order: o })}
               />
-              <View style={[s.row, { justifyContent: "space-between" }]}>
-                <Text accessibilityRole="header" style={s.pageTitle}>
-                  الطلبات
-                </Text>
-                <View style={[s.row, { gap: 8 }]}>
+              <View accessible accessibilityRole="header" accessibilityLabel="الطلبات" style={{ position: "absolute", top: 0, right: 0, width: 1, height: 1 }} />
+              <View style={[s.row, { gap: 4, flexWrap: searchOnOwnRow ? "wrap" : "nowrap" }]}>
+                <View
+                  style={[
+                    s.row,
+                    s.input,
+                    { flex: 1, minWidth: searchOnOwnRow ? "100%" : 0, minHeight: 48, backgroundColor: colors.card, paddingVertical: 0, paddingHorizontal: 8, gap: 4 },
+                  ]}
+                >
+                  <Icon name="search" color={colors.muted} />
+                  <TextInput
+                    testID="orders-search"
+                    accessibilityLabel="بحث في الطلبات"
+                    accessibilityHint="الاسم أو رقم الموبايل أو الطلب"
+                    placeholder="ابحث في الطلبات"
+                    placeholderTextColor={colors.muted}
+                    value={query}
+                    onChangeText={(v) => {
+                      setQuery(v);
+                      setLimit(100);
+                    }}
+                    style={{
+                      flex: 1,
+                      textAlign: "right",
+                      minWidth: 0,
+                      fontSize: 15,
+                      color: colors.text,
+                      minHeight: 44,
+                    }}
+                  />
+                  {query && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="مسح البحث"
+                      onPress={() => setQuery("")}
+                      style={s.iconButton}
+                    >
+                      <Icon name="x" size={18} />
+                    </Pressable>
+                  )}
+                </View>
+                <View style={[s.row, { gap: 4 }]}>
                   {/* 3.7: the state's lens (a gold dot when it is not the default), and hold two seconds to arrange. */}
                   <Pressable
                     testID="lens-open"
@@ -1562,45 +1714,7 @@ function AppContent() {
                   </View>
                 </Pressable>
               </RtlStrip>
-              <View
-                style={[
-                  s.row,
-                  s.input,
-                  { backgroundColor: colors.card, paddingVertical: 4 },
-                ]}
-              >
-                <Icon name="search" color={colors.muted} />
-                <TextInput
-                  testID="orders-search"
-                  accessibilityLabel="بحث في الطلبات"
-                  placeholder="بحث بالاسم أو الموبايل أو الرقم"
-                  placeholderTextColor={colors.muted}
-                  value={query}
-                  onChangeText={(v) => {
-                    setQuery(v);
-                    setLimit(100);
-                  }}
-                  style={{
-                    flex: 1,
-                    textAlign: "right",
-                    minWidth: 0,
-                    fontSize: 15,
-                    color: colors.text,
-                    minHeight: 44,
-                  }}
-                />
-                {query && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="مسح البحث"
-                    onPress={() => setQuery("")}
-                    style={s.iconButton}
-                  >
-                    <Icon name="x" size={18} />
-                  </Pressable>
-                )}
-              </View>
-              <View style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
+              <View style={[s.row, { justifyContent: "space-between", minHeight: 48, gap: 8 }]}>
                 {!query.trim() && (
                   // Area is the first choice in every state (owner's decision): one tap, remembered per state.
                   <Pressable
@@ -1615,11 +1729,15 @@ function AppContent() {
                     <Text style={{ fontWeight: "700", fontSize: 13, color: lens.group ? "#fff" : colors.text }}>حسب المنطقة</Text>
                   </Pressable>
                 )}
-                <Text style={[s.muted, { flex: 1, fontSize: 13 }]} numberOfLines={1}>
-                  {query.trim()
-                    ? "نتائج البحث في جميع الحالات"
-                    : sortChoices[lensKey].find((c) => c.key === lens.sort)?.label}
-                </Text>
+                {!deep && freshBadge ? (
+                  <View style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}>{freshBadge}</View>
+                ) : (
+                  <Text style={[s.muted, { flex: 1, fontSize: 13 }]} numberOfLines={1}>
+                    {query.trim()
+                      ? "نتائج البحث في جميع الحالات"
+                      : sortChoices[lensKey].find((c) => c.key === lens.sort)?.label}
+                  </Text>
+                )}
                 <Text style={[s.muted, { fontWeight: "700" }]}>
                   {filtered.length} طلب
                 </Text>
@@ -1713,20 +1831,12 @@ function AppContent() {
             ) : undefined
           }
         />
-        {/* A fixed strip above the list (it never pushes the cards): new orders and due follow-ups, counted apart. */}
-        {(freshOrders.length > 0 || (dueCount > 0 && deep)) && (
+        {/* Dock below the app header once the list header has scrolled out of view. */}
+        {deep && (freshBadge || dueCount > 0) && (
           <View pointerEvents="box-none" style={{ position: "absolute", top: 8, left: 0, right: 0, alignItems: "center", zIndex: 5 }}>
             <View style={[s.row, { gap: 8 }]}>
-              {freshOrders.length > 0 && (
-                <Pressable testID="fresh-orders" accessibilityRole="button" accessibilityLabel={`طلبات جديدة (${freshOrders.length})، اضغط لعرضها`}
-                  onPress={applyFresh}
-                  style={({ pressed }) => [s.row, { gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.navy, opacity: pressed ? 0.85 : 1,
-                    shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 }]}>
-                  <Icon name="inbox" size={16} color="#fff" />
-                  <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>طلبات جديدة ({freshOrders.length})</Text>
-                </Pressable>
-              )}
-              {dueCount > 0 && deep && (
+              {freshBadge}
+              {dueCount > 0 && (
                 <Pressable testID="due-followups" accessibilityRole="button" accessibilityLabel={`متابعات مستحقة (${dueCount})، اضغط للانتقال إليها`}
                   onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
                   style={({ pressed }) => [s.row, { gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1,
@@ -1745,6 +1855,7 @@ function AppContent() {
       page = (
         <SaleGallery
           products={saleProducts}
+          daily={saleDaily}
           error={model.readonly && saleProducts === null ? "قائمة المنتجات تحتاج اتصالًا بالخادم" : saleError}
           withProfit={prefs.privateProfit}
           currency={currency}
@@ -1782,7 +1893,7 @@ function AppContent() {
         />
       );
     } else if (screen === "club-rewards") {
-      page=<ClubRewards prefs={prefs} readonly={model.readonly} onBack={() => navigate("hub")}/>;
+      page=<ClubRewards prefs={prefs} readonly={model.readonly} onBack={() => navigateBack("hub")}/>;
     } else if (screen === "invest-deposits") {
       page = (
         <InvestDepositsScreen
@@ -1793,7 +1904,7 @@ function AppContent() {
           readonly={model.readonly}
           hideBalance={prefs.hideBalance}
           backLabel={backLabelTo(investBack)}
-          onBack={() => navigate(investBack)}
+          onBack={() => navigateBack(investBack)}
           onOpenAccount={() => navigate("account")}
           onChanged={() => void model.refresh().catch(() => {})}
           onBusy={(busy) => { investBusy.current = busy; }}
@@ -1808,10 +1919,49 @@ function AppContent() {
           hidden={prefs.hideBalance}
           readonly={model.readonly}
           backLabel={backLabelTo(payBack)}
-          onBack={() => navigate(payBack)}
+          onBack={() => navigateBack(payBack)}
           onChanged={() => void model.refresh().catch(() => {})}
           onBusy={(busy) => { payBusy.current = busy; }}
           onNotice={(text, error) => show(text, error)}
+        />
+      );
+    } else if (screen === "incentives") {
+      page = (
+        <IncentivesScreen
+          key={data.owner}
+          hidden={prefs.hideBalance}
+          readonly={model.readonly}
+          backLabel={backLabelTo(incentiveBack)}
+          onBack={() => navigate(incentiveBack)}
+          onOrders={(month, group, open) => { setIncentiveList({ month, group, open }); navigate("incentive-orders"); }}
+          onNotice={(text, error) => show(text, error)}
+          refreshKey={incentiveTick}
+        />
+      );
+    } else if (screen === "incentive-orders") {
+      page = incentiveList.month ? (
+        <AffectingOrders
+          key={data.owner + incentiveList.month}
+          month={incentiveList.month}
+          open={incentiveList.open}
+          initial={incentiveList.group}
+          readonly={model.readonly}
+          backLabel="رجوع إلى حوافز التوصيل"
+          onBack={() => navigate("incentives")}
+          onAction={(kind, id) => void actOnIncentiveOrder(kind, id)}
+          onNotice={(text, error) => show(text, error)}
+          refreshKey={incentiveTick}
+        />
+      ) : (
+        <IncentivesScreen
+          key={data.owner}
+          hidden={prefs.hideBalance}
+          readonly={model.readonly}
+          backLabel={backLabelTo(incentiveBack)}
+          onBack={() => navigate(incentiveBack)}
+          onOrders={(month, group, open) => setIncentiveList({ month, group, open })}
+          onNotice={(text, error) => show(text, error)}
+          refreshKey={incentiveTick}
         />
       );
     } else if (screen === "shipping-accounts") {
@@ -1822,7 +1972,7 @@ function AppContent() {
           hidden={prefs.hideBalance}
           readonly={model.readonly}
           backLabel={backLabelTo(shipBack)}
-          onBack={() => navigate(shipBack)}
+          onBack={() => navigateBack(shipBack)}
           onOrder={(id) => void openOrder(id)}
           onNotice={(text, error) => show(text, error)}
           onBusy={(busy) => { shipBusy.current = busy; }}
@@ -1847,6 +1997,7 @@ function AppContent() {
           onPeer={data.peerAvailable ? () => openPeer("cash") : undefined}
           pickupsOpen={badgeFor("withdrawals")}
           onInvestDeposits={invest.visible ? () => navigate("invest-deposits") : undefined}
+          onIncentives={() => navigate("incentives")}
           investOpen={invest.open}
           onOrder={(id) => void openOrder(id)}
           onPeerTransfer={(id) => openPeer("cash", id)}
@@ -1855,25 +2006,25 @@ function AppContent() {
         />
       );
     else if (screen === "finance-log")
-      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} onBack={() => navigate("account")} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
+      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} onBack={() => navigateBack("account")} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
     else if (screen === "statement")
-      page = <StatementScreen key={statementKind} currency={currency} hidden={prefs.hideBalance} start={statementKind} onBack={() => navigate("account")} />;
+      page = <StatementScreen key={statementKind} currency={currency} hidden={prefs.hideBalance} start={statementKind} onBack={() => navigateBack("account")} />;
     else if (screen === "round")
-      page = <RoundCloseScreen currency={currency} hidden={prefs.hideBalance} onBack={() => navigate("account")} onOrder={(id) => void openOrder(id)}
+      page = <RoundCloseScreen currency={currency} hidden={prefs.hideBalance} onBack={() => navigateBack("account")} onOrder={(id) => void openOrder(id)}
         onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }} />;
     else if (screen === "hub")
-      // «متجرك» (was «المزيد والإعدادات»): the store at the top, then every destination that is not on the captain's bar
+      // Settings hub: the captain's identity, then every destination that is not on the captain's bar
       // (the stock never hides), then the account and the app, as grouped rows from the shared kit.
       page = (
         <ScrollView contentContainerStyle={s.content} testID="hub-screen">
-          <BackBar label="رجوع إلى حسابي" onPress={() => navigate("account")} title="متجرك" />
+          <BackBar label="رجوع إلى حسابي" onPress={() => navigateBack("account")} title="الإعدادات" />
           <View testID="store-card" style={[s.card, s.row, { gap: 14, padding: 16 }]}>
             <View style={{ width: 64, height: 64, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
               <KitLogo size={64} image={brandSource} label={"شعار " + business} />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text numberOfLines={1} style={{ fontWeight: "700", fontSize: 18 }}>{business}</Text>
-              <Text numberOfLines={1} style={s.muted}>{data.captain.name} · {data.captain.phone || data.captain.email}</Text>
+              <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 18 }}>{data.captain.name}</Text>
+              <Text numberOfLines={2} style={s.muted}>{captainContactLine}</Text>
               <View style={[s.row, { gap: 6, marginTop: 2 }]}>
                 <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: colors.soft }}>
                   <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary }}>{appVersion}{config.preview ? " · معاينة" : ""}</Text>
@@ -1895,6 +2046,8 @@ function AppContent() {
             <PrefAction testID="hub-club-rewards" icon={<Icon name="gift" size={18} color={colors.primary} />} title="جوائز NatureCare Plus" detail="هدايا المسوّقات المسندة إليك وتسليمها" onPress={() => navigate("club-rewards")} />
             {invest.visible && <PrefAction testID="hub-invest-deposits" icon={<Icon name="walletin" size={18} color={colors.primary} />} title="إيداعات المحفظة" detail="نقد تستلمه لمحفظة صاحبة الطلب ويزيد عهدتك"
               badge={invest.open} onPress={() => navigate("invest-deposits")} />}
+            <PrefAction testID="hub-incentives" icon={<Icon name="star" size={18} color={colors.primary} />} title="حوافز التوصيل" detail="باقتك هذا الشهر، حافز الطلب والطلبات المؤثرة"
+              onPress={() => navigate("incentives")} />
             <PrefAction testID="hub-payment-requests" icon={<Icon name="cash" size={18} color={colors.primary} />} title="تسجيل دفعة" detail="تحويل للشركة أو مصاريف عمل، تؤكدها الإدارة"
               onPress={() => navigate("payment-requests")} />
             {showShip && <PrefAction testID="hub-shipping-accounts" icon={<Icon name="truck" size={18} color={colors.primary} />} title="الشحن والتسوية" detail="حساباتك مع شركات الشحن: المقبوض وغير المقبوض والدفعات"
@@ -1903,7 +2056,7 @@ function AppContent() {
           </PrefGroup>
           <PrefGroup order={2} title="الحساب والتطبيق">
             <PrefAction testID="hub-preferences" icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
-            <PrefAction testID="hub-settings" icon={<Icon name="lock" size={18} color={colors.primary} />} title="الإعدادات والأمان والتحديثات" detail="الإشعارات والبصمة والتحديث والخروج"
+            <PrefAction testID="hub-settings" icon={<Icon name="lock" size={18} color={colors.primary} />} title="الأمان والتحديثات" detail="الإشعارات والبصمة والتحديث والخروج"
               badge={release ? 1 : 0} onPress={() => navigate("settings")} />
           </PrefGroup>
           <View style={[s.row, { justifyContent: "center", gap: 8, paddingVertical: 8 }]}>
@@ -1940,12 +2093,12 @@ function AppContent() {
               {!prefs.navPlus && menu("بيع خاص: إضافة طلب لصالحك", "plus", () => navigate("sale"))}
               {prefs.privateProfit && menu("أرباحي الخاصة", "chart", () => navigate("profits"))}
               {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
-              {menu("الإعدادات", "lock", () => navigate("settings"))}
+              {menu("الإعدادات", "lock", () => navigate("hub"), "open-hub")}
               <Card style={s.row}>
                 <BrandImage style={{ width: 48, height: 48, borderRadius: 14 }} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontWeight: "700" }}>{data.captain.name}</Text>
-                  <Text style={s.muted}>{business} · {data.captain.phone || data.captain.email}</Text>
+                  <Text style={s.muted}>{captainContactLine}</Text>
                 </View>
               </Card>
               <Text style={[s.muted, { textAlign: "center" }]}>
@@ -1974,9 +2127,9 @@ function AppContent() {
       page = <PeerTransfers key={data.owner + ":" + data.captain.id} captainId={data.captain.id}
         ownerId={data.owner} readonly={model.readonly} hidden={prefs.hideBalance} initialKind={peerKind} initialId={peerId}
         initialRequestId={peerRequestId}
-        onBack={() => navigate(peerBack)} onChanged={() => { void model.refresh(); }} />;
+        onBack={() => navigateBack(peerBack)} onChanged={() => { void model.refresh(); }} />;
     else if (screen === "supply")
-      page = data.captain.warehouse_id ? <SupplyScreen key={data.owner} readonly={model.readonly} onBack={() => navigate(supplyBack)}
+      page = data.captain.warehouse_id ? <SupplyScreen key={data.owner} readonly={model.readonly} onBack={() => navigateBack(supplyBack)}
         onTransfer={(id) => openTransfer(id)} /> : <View style={s.content}><Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." /></View>;
     else if (screen === "stock-transfers")
       page = data.captain.warehouse_id ? <StockTransfers
@@ -1996,7 +2149,7 @@ function AppContent() {
           data={data}
           section={ledger}
           readonly={model.readonly}
-          onBack={() => navigate("account")}
+          onBack={() => navigateBack("account")}
           onOrder={(id) => void openOrder(id)}
         />
       );
@@ -2007,7 +2160,7 @@ function AppContent() {
           // The shipping keys are saved by their own cards (the reminder message, the mode switch, the reminded marks), so the
           // draft never writes back a stale copy of them.
           save={(next) => { const { pickupReminderTemplate: _t, pickupReminded: _r, ordersMode: _m, ...rest } = next; return model.savePreferences(rest); }}
-          onBack={() => go(preferencesBack)}
+          onBack={() => go(preferencesBack, "back")}
           onGuard={setPrefsGuard}
           followups={ops ? (order) => <FollowupPreferences order={order} settings={ops.settings || {}} captain={data.captain.name} onSaved={(st) => patchOps((x) => ({ ...x, settings: st }))} /> : undefined}
           shipping={showShip ? <ShippingSettings prefs={prefs} readonly={model.readonly} onSave={(c) => model.savePreferences(c)} /> : undefined}
@@ -2017,9 +2170,9 @@ function AppContent() {
               : preferencesBack === "orders"
                 ? "رجوع إلى الطلبات"
                 : preferencesBack === "settings"
-                  ? "رجوع إلى الإعدادات"
+                  ? "رجوع إلى الأمان والتحديثات"
                   : preferencesBack === "hub"
-                    ? "رجوع إلى متجرك"
+                    ? "رجوع إلى الإعدادات"
                     : "رجوع إلى حسابي"
           }
         />
@@ -2028,7 +2181,7 @@ function AppContent() {
       // Settings as three groups: the app, the security of this phone, and the account (signing out is the one red row).
       page = (
         <ScrollView contentContainerStyle={s.content} testID="settings-screen">
-          <BackBar label="رجوع إلى متجرك" onPress={() => navigate("hub")} title="الإعدادات" />
+          <BackBar label="رجوع إلى الإعدادات" onPress={() => navigateBack("hub")} title="الأمان والتحديثات" />
           <PrefGroup order={0} title="التطبيق">
             <PrefAction icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
             <PrefAction icon={<Icon name="bell" size={18} color={colors.primary} />} title="الإشعارات وفحص الاتصال" detail="تأكد أن الإشعارات تصل إلى هذا الهاتف"
@@ -2044,7 +2197,7 @@ function AppContent() {
             </PrefGroup>
           )}
           <PrefGroup order={2} title="الحساب">
-            <PrefRow icon={<Icon name="user" size={18} color={colors.primary} />} title={data.captain.name} detail={`${business} · ${data.captain.phone || data.captain.email}`} />
+            <PrefRow icon={<Icon name="user" size={18} color={colors.primary} />} title={data.captain.name} detail={captainContactLine} />
             <PrefAction testID="sign-out" tone="danger" icon={<Icon name="logout" size={18} color={colors.red} />} title="تسجيل الخروج" detail="تحتاج كلمة المرور للدخول مجدداً"
               onPress={() => setConfirmation({ title: "تسجيل الخروج", message: "هل تريد الخروج من حسابك؟", label: "نعم، خروج", danger: true, work: () => signOut() })} />
           </PrefGroup>
@@ -2055,7 +2208,7 @@ function AppContent() {
       // (permission, Firebase in this build, the account binding) as a row with its own state.
       page = (
         <ScrollView contentContainerStyle={s.content} testID="diagnostics-screen">
-          <BackBar label="رجوع إلى الإعدادات" onPress={() => navigate("settings")} title="الإشعارات وفحص الاتصال" />
+          <BackBar label="رجوع إلى الإعدادات" onPress={() => navigateBack("settings")} title="الإشعارات وفحص الاتصال" />
           <Text style={s.muted}>تصل إشعارات الطلبات إلى هذا الهاتف وحسابك فقط، وتفتح الطلب المرتبط بها.</Text>
           <PrefGroup order={0} title="الإشعارات على هذا الهاتف">
             <PrefAction testID="diag-enable" icon={<Icon name="bell" size={18} color={colors.primary} />} title="تفعيل إشعارات الجهاز" detail="يطلب الإذن ويربط هذا الهاتف بحسابك"
@@ -2098,7 +2251,7 @@ function AppContent() {
       // ready to install), then the interface update delivered over the air.
       page = (
         <ScrollView contentContainerStyle={s.content} testID="updates-screen">
-          <BackBar label={backLabelTo(updatesBack)} onPress={() => navigate(updatesBack)} title="تحديث التطبيق" />
+          <BackBar label={backLabelTo(updatesBack)} onPress={() => navigateBack(updatesBack)} title="تحديث التطبيق" />
           <View style={[s.card, s.row, { gap: 14, padding: 16 }]}>
             <View style={{ width: 56, height: 56, borderRadius: 18, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
               <KitLogo size={56} image={brandSource} label={"شعار " + business} />
@@ -2150,8 +2303,8 @@ function AppContent() {
           )}
         </ScrollView>
       );
-    // The delivery list stays as it was; with the officer's switch on, it sits under the switch.
-    if (screen === "orders" && showShip && !arrange && ordersMode === "delivery") page = withSwitcher(page);
+    // The mode animates only the list; the switch lives in the fixed header.
+    if (showSwitcher) page = <ModeStage mode={ordersMode}>{page}</ModeStage>;
   }
   function renderOverlay() {
     if (!data || !overlay) return null;
@@ -2284,6 +2437,8 @@ function AppContent() {
       );
     return (
       <Sheet
+        key={overlay.kind}
+        closeRef={overlayClose}
         title={
           overlay.kind === "notifications"
             ? "الإشعارات"
@@ -2320,6 +2475,7 @@ function AppContent() {
             onTransfer={() => { setOverlay(null); navigate("stock-transfers"); }}
             onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
             onInvestDeposits={invest.visible ? () => { setOverlay(null); navigate("invest-deposits"); } : undefined}
+            onIncentives={() => { setOverlay(null); navigate("incentives"); }}
             onEnable={() => enablePush(false)}
           />
         ) : overlay.kind === "basket" ? (
@@ -2545,7 +2701,7 @@ function AppContent() {
                     accessibilityLabel="NatureCare كابتن التوصيل"
                     style={{ width: 40, height: 40, borderRadius: 12 }}
                   />
-                  <View style={{ flex: 1, minWidth: 0 }}>
+                  {showSwitcher && !switchBelowHeader ? orderSwitcher : <View testID="captain-header-identity" style={{ flex: 1, minWidth: 0 }}>
                     <Text
                       style={{ fontSize: 16, fontWeight: "700", color: colors.text }}
                       numberOfLines={1}
@@ -2556,9 +2712,9 @@ function AppContent() {
                       style={{ fontSize: 12, lineHeight: 18, color: colors.muted }}
                       numberOfLines={1}
                     >
-                      {business}
+                      {province}
                     </Text>
-                  </View>
+                  </View>}
                   <View ref={bell} collapsable={false}>
                     <Pressable
                       accessibilityRole="button"
@@ -2632,6 +2788,7 @@ function AppContent() {
                     )}
                   </Pressable>
                 </View>
+                {switchBelowHeader && orderSwitcher && <View style={{ marginTop: 6, minHeight: 54 }}>{orderSwitcher}</View>}
               </View>
               {(model.readonly || model.error) && (
                 <Pressable
@@ -2673,7 +2830,7 @@ function AppContent() {
               >
                 {/* A sheet inside this target cannot use it as its Android blur backdrop. */}
                 <UiContext.Provider value={{ prefs, motion, blurTarget: null }}>
-                  <Motion identity={screen} kind={seen.kind}>{page}</Motion>
+                  <Motion testID="captain-screen-motion" identity={screen} kind={seen.kind}>{page}</Motion>
                 </UiContext.Provider>
               </View>
               {/* The preferences are a task of their own, like the marketer's sheet: their footer is the last thing on the
@@ -2762,7 +2919,7 @@ function AppContent() {
                       accessibilityRole="tab"
                       accessibilityLabel={label}
                       accessibilityState={{ selected: active === id }}
-                      onPress={() => navigate(id)}
+                      onPress={() => navigate(id, "fade")}
                       style={{
                         flex: 1,
                         alignItems: "center",
@@ -2817,26 +2974,6 @@ function AppContent() {
               )}
               </View>
             </BlurTargetView>
-            {motion && (
-              <Animated.View
-                pointerEvents="none"
-                style={{
-                  position: "absolute",
-                  left: 0,
-                  right: 0,
-                  top: 90,
-                  bottom: 70,
-                  opacity: transition,
-                }}
-              >
-                <BlurView
-                  blurTarget={blurTarget}
-                  blurMethod="dimezisBlurViewSdk31Plus"
-                  intensity={20}
-                  style={StyleSheet.absoluteFill}
-                />
-              </Animated.View>
-            )}
             {screen === "sale" && (
               <CartButton
                 count={cart.reduce((n, l) => n + l.qty, 0)}
@@ -2970,6 +3107,17 @@ function AppContent() {
             />
           </Sheet>
         )}
+        {celebration.current && (
+          <IncentiveCelebrationWindow
+            celebration={celebration.current}
+            visible={celebration.visible}
+            hiddenAmounts={prefs.hideBalance || prefs.hideNotificationAmounts}
+            onShown={celebration.shown}
+            onClose={celebration.close}
+            onHidden={celebration.hidden}
+            onOpen={() => navigate("incentives")}
+          />
+        )}
         {bioLocked && data && (
           <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 100, elevation: 100 }}>
             <BiometricGate
@@ -2990,7 +3138,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 const screenDepth: Record<string, number> = {
   home: 0, orders: 0, stock: 0, account: 0, withdrawals: 0, "stock-transfers": 0, "stock-invoices": 0, profits: 0, sale: 0,
   hub: 1, ledger: 1, "finance-log": 1, statement: 1, round: 1, "peer-transfers": 1, arrange: 1,
-  settings: 2, preferences: 2, "club-rewards": 2, "invest-deposits": 2, "payment-requests": 2,
+  settings: 2, preferences: 2, "club-rewards": 2, "invest-deposits": 2, "payment-requests": 2, incentives: 2, "incentive-orders": 3,
   updates: 3, diagnostics: 3,
 };
 export default function CaptainApp({

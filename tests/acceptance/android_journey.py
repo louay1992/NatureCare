@@ -211,7 +211,14 @@ def type_into(field_label, value):
     # Showing the keyboard can move the form between the UI dump and the tap.
     # Confirm the intended editor has focus before clearing or typing into it.
     for attempt in range(4):
-        adb("shell", "input tap %d %d" % center(find_input(field_label)))
+        target = find_input(field_label)
+        if under_keyboard(target):
+            # The keyboard opened for the field above covers this one (the sign-up card is taller than the screen left
+            # above the keyboard): a tap would land on the keyboard's suggestion strip and type a word into the other
+            # field. Close the keyboard as she would, then tap the field itself.
+            hide_keyboard()
+            target = find_input(field_label)
+        adb("shell", "input tap %d %d" % center(target))
         time.sleep(0.5)
         focused = next((node for node in nodes(dump())
             if node.get("class") == "android.widget.EditText" and node.get("focused") == "true"), None)
@@ -236,6 +243,17 @@ def keyboard_shown():
         return True
     except ValueError:
         return False
+
+
+def under_keyboard(node):
+    # The node's middle at or below the keyboard's visible top (an edge-to-edge window keeps its height, so the field's
+    # bounds are not clipped by the keyboard and on_screen() still accepts it).
+    from keyboard_geometry import keyboard_content_top
+    try:
+        keyboard_top = keyboard_content_top(sh("dumpsys window windows"))
+    except ValueError:
+        return False
+    return center(node)[1] >= keyboard_top - 8
 
 
 def wait_keyboard_hidden():
@@ -466,6 +484,56 @@ NEW_PHONE = "0933000333"
 state = {}
 
 
+# The auth pages on the device, recorded (owner's auth brief, 7 December 2026): the wrong-details shake, the card turning
+# to sign-up and back in both directions (the Android back key included), the governorate sheet's search and pick, and
+# the request reaching the pending screen. Two clips are kept with the report, because screenrecord stops at 180 s and
+# the emulator is slow: auth-wrong-details.mp4 (the refusal and the shake) and auth-flow.mp4 (the turn and sign-up).
+RECORDING = {"process": None, "name": None}
+
+
+def start_recording(name):
+    if PART == "prepared":
+        return
+    stop_recording()
+    adb("shell", "rm -f /sdcard/%s.mp4" % name, check=False)
+    RECORDING["name"] = name
+    RECORDING["process"] = subprocess.Popen(["adb", "shell", "screenrecord", "--bit-rate", "4000000", "--time-limit", "175", "/sdcard/%s.mp4" % name],
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+
+
+def stop_recording():
+    process = RECORDING["process"]
+    if process is None:
+        return
+    RECORDING["process"] = None
+    name = RECORDING["name"]
+    adb("shell", "pkill -2 screenrecord", check=False)
+    try:
+        process.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        process.terminate()
+    time.sleep(1)
+    subprocess.run(["adb", "pull", "/sdcard/%s.mp4" % name, os.path.join(OUT, name + ".mp4")], capture_output=True, timeout=90)
+
+
+def tap_clickable(desc, timeout=25):
+    # The field and its caption share a word; tap the control itself (its accessibility label), not the caption.
+    # Android reads a choice field as its label and then its value ("المحافظة, اختاري المحافظة"), so the label may be
+    # followed by a comma and what it holds.
+    end = time.time() + timeout
+    while time.time() < end:
+        for n in nodes(dump()):
+            label = n.get("content-desc") or ""
+            if n.get("clickable") == "true" and (label == desc or re.match(re.escape(desc) + r"\s*[,،]", label)) and on_screen(n):
+                adb("shell", "input tap %d %d" % center(n))
+                time.sleep(0.6)
+                return n
+        adb("shell", "input swipe 95 1450 95 850 300", check=False)
+        time.sleep(0.5)
+    raise RuntimeError("no control labelled " + desc)
+
+
 @step("install and launch: the acceptance sign-in screen renders with its environment label")
 def _():
     launch()
@@ -475,24 +543,50 @@ def _():
     return {"unlabelled_controls": unlabelled_controls()}
 
 
+@step("wrong details: the sign-in refuses them, says so and shakes both fields")
+def _():
+    start_recording("auth-wrong-details")
+    type_into("رقم الموبايل", NEW_PHONE)
+    type_into("كلمة المرور", "wrong-pass-1")
+    hide_keyboard()
+    scroll_to("تسجيل الدخول")
+    action = next(n for n in nodes(dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and on_screen(n))
+    adb("shell", "input tap %d %d" % center(action))
+    find("رقم الموبايل أو كلمة المرور غير صحيحة", timeout=30)
+    shot("01b-wrong-details")
+    time.sleep(1.5)
+    stop_recording()
+    type_into("كلمة المرور", "")
+    hide_keyboard()
+    return {"wrong_details_message": True}
+
+
 @step("register through the app with the team code; lands on the pending screen")
 def _():
-    tap("مسوّقة جديدة؟ أنشئي حساباً")
+    start_recording("auth-flow")
+    tap("مسوّقة جديدة؟ أنشئي حسابًا")
     find("إنشاء حساب مسوّقة")
+    time.sleep(1)
     sh("input keyevent KEYCODE_BACK")
     find("تسجيل الدخول")
-    tap("مسوّقة جديدة؟ أنشئي حساباً")
+    time.sleep(1)
+    tap("مسوّقة جديدة؟ أنشئي حسابًا")
     find("إنشاء حساب مسوّقة")
+    shot("02a-register-face")
     type_into("الاسم الكامل", "Device Marketer")
     type_into("رقم الموبايل", NEW_PHONE)
     hide_keyboard()
-    try:
-        tap("دمشق", exact=True)
-    except RuntimeError:
-        if not visible("تعذّر تحميل المحافظات"):
-            raise
+    # The governorate: one field, a sheet with a search box; part of the name finds it.
+    if visible("تعذّر تحميل المحافظات", timeout=2):
         tap("إعادة المحاولة", exact=True)
-        tap("دمشق", exact=True, timeout=40)
+    tap_clickable("المحافظة", timeout=40)
+    find("اختاري المحافظة")
+    find_input("ابحثي عن محافظة")
+    # adb cannot type Arabic, so the device picks from the list; the search itself is covered by the browser journey.
+    shot("02b-province-sheet")
+    tap("دمشق", exact=True)
+    wait_gone("ابحثي عن محافظة", timeout=10)
+    find("دمشق", exact=True)
     type_into("كلمة مرور NatureCare", fx["password"])
     type_into("تأكيد كلمة المرور", fx["password"])
     type_into("كود الفريق", fx["code"].lower())
@@ -501,7 +595,10 @@ def _():
     scroll_to("إنشاء الحساب")
     tap("إنشاء الحساب", exact=True)
     find("بانتظار موافقة المشرفة", timeout=40)
+    find("تم إرسال طلب الانضمام")
     shot("03-pending")
+    time.sleep(1.5)
+    stop_recording()
     assert psql("select status from marketer_memberships where phone='%s'" % NEW_PHONE) == "pending"
     return {"membership": "pending"}
 
@@ -1172,6 +1269,10 @@ def _():
     return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25, "phone_keyboard": phone_keyboard, "amount_keyboard": amount_keyboard}
 
 
+try:
+    stop_recording()  # a journey stopped early still keeps what was recorded
+except Exception:
+    pass
 ok = bool(results) and all(r[0] for r in results)  # a part that ran no step is a failure, not a pass
 with open(os.path.join(OUT, "report.md"), "w") as f:
     f.write("## Android device journey (emulator, local acceptance stack)%s\n\n" % ("" if PART == "all" else ", part: " + PART))

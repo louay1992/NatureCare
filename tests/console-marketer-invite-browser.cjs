@@ -89,7 +89,7 @@ const MINT='rgb(232, 238, 231)',FOREST='rgb(23, 63, 54)';
    assert.equal(await back.isVisible(),true,label+': the invitation opened from the team has a back control');
    await page.waitForTimeout(450);
    const text=await invite.locator('[data-mk-message]').inputValue();
-   for(const part of ['«فريق الياسمين الدمشقي للعناية الطبيعية»','JASMINE26','https://web.nature-care.net','/downloads/naturecare-marketer.apk','إضافة إلى الشاشة الرئيسية','«مسوّقة جديدة؟ أنشئي حساباً»','«كود الفريق»'])assert.ok(text.includes(part),part);
+   for(const part of ['«فريق الياسمين الدمشقي للعناية الطبيعية»','JASMINE26','https://web.nature-care.net','/downloads/naturecare-marketer.apk','إضافة إلى الشاشة الرئيسية','«مسوّقة جديدة؟ أنشئي حسابًا»','«كود الفريق»'])assert.ok(text.includes(part),part);
    assert.equal(await invite.locator('[data-mk-code]').textContent(),'JASMINE26');
    const whatsapp=await sheet.locator('.mk-whatsapp').getAttribute('href');
    assert.ok(whatsapp.startsWith('https://wa.me/?text='),whatsapp);assert.equal(decodeURIComponent(whatsapp.split('text=')[1]),text);

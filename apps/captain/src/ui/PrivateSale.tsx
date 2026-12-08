@@ -21,10 +21,10 @@ import { useAnimatedValue } from "./animation";
 import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
-import { cartSavings, isFreeItem, privateQtyMax, productOffer, saleBasket, saleFree, saleLine, saleOrderNext, saleOrderOffer } from "../domain/offers";
+import { cartSavings, isFreeItem, privateQtyMax, productClearance, productOffer, saleBasket, saleFree, saleLine, saleOrderNext, saleOrderOffer } from "../domain/offers";
 import { sachetMark, saleOpensBox } from "../domain/packs";
-import { BasketBar, BasketGiftList, BasketGiftOffer, DiscountTag, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
-  freeLineNote, freeOfferSpoken, offerQtyLimit, OrderOfferNext, OrderOfferReached, perOrderLabel, remainingHint, type BasketChoice, type BasketTier, type OrderTier } from "@naturecare/ui";
+import { BasketBar, BasketGiftList, BasketGiftOffer, ClearanceNote, DailyDealCard, DiscountTag, readDailyDeals, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
+  freeLineNote, freeOfferSpoken, offerQtyLimit, basketNote, basketDroppedText, BasketBlocked, OrderOfferNext, OrderOfferReached, perOrderLabel, remainingHint, type BasketChoice, type BasketTier, type OrderTier } from "@naturecare/ui";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
 import { ListLoading, SummaryLoading } from "./Loading";
 
@@ -46,8 +46,11 @@ export function SaleGallery({
   onAdd,
   onRetry,
   header,
+  daily,
 }: {
   products: CatalogProduct[] | null;
+  /** captain_catalog's daily_deals: today's 24-hour offer, drawn above the products (8 December 2026). */
+  daily?: unknown;
   error: string;
   withProfit: boolean;
   currency: string;
@@ -69,6 +72,10 @@ export function SaleGallery({
   }, [products, query, category]);
   const tile = Math.floor((Math.min(width, 760) - 16 * 2 - 12) / 2);
   const inCart = (id: string) => cart.find((l) => l.product.id === id)?.qty || 0;
+  // Today's 24-hour offer (a discount the private sale applies): its card opens the product by name in the search.
+  const deals = useMemo(() => readDailyDeals(daily), [daily]);
+  const today = deals.live ? (products || []).find((p) => p.id === deals.live!.product_id) : undefined;
+  const todayDeal = today && productOffer(today);
   return (
     <FlatList
       data={shown}
@@ -86,6 +93,13 @@ export function SaleGallery({
               ? "اختر ما بعته من مخزونك. السعر سعر الإدارة ويمكنك إضافة ربحك ضمن سقف كل منتج."
               : "اختر ما بعته من مخزونك بسعر الإدارة. يُنشأ الطلب باسمك ورقمك."}
           </Text>
+          {!!deals.live && !query && (
+            <DailyDealCard deals={deals} price={today ? money(today.admin_price, currency) : undefined}
+              regular={todayDeal?.regular != null ? money(todayDeal.regular, "") : undefined}
+              icons={{ clock: (ink) => <Icon name="hourglass" size={15} color={ink} />, image: (ink) => <Icon name="box" size={26} color={ink} />,
+                next: (ink) => <Icon name="calendar" size={14} color={ink} /> }}
+              onOpen={today ? () => { setCategory(null); setQuery(today.name); } : undefined} />
+          )}
           <TextInput
             value={query}
             onChangeText={setQuery}
@@ -151,6 +165,9 @@ function GalleryCard({
   const deal = productOffer(p);
   // A free-piece offer (1+1, 2+1, a gift) on the product: its tag on the picture, its terms said with the name.
   const free = saleFree(p);
+  // A clearance (8 December 2026): its pieces left and the governorates where it is found. (Free delivery for a product
+  // is not shown: a private sale has no delivery fee.)
+  const clearance = productClearance(p);
   const max = privateQtyMax(p);
   const out = max - count <= 0;
   const press = useAnimatedValue(1);
@@ -200,6 +217,8 @@ function GalleryCard({
         ) : (
           <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(p.admin_price, currency)}</Text>
         )}
+        {clearance && <ClearanceNote remaining={clearance.remaining} total={clearance.total_limit} provinces={clearance.provinces} size={12}
+          testID={"sale-clearance-" + p.id} />}
         {opensBox && !out ? (
           <View testID={"sale-opens-box-" + p.id} style={[s.row, { gap: 4 }]}>
             <Icon name="unpack" size={13} color={colors.muted} />
@@ -334,25 +353,27 @@ export function CartForm({
   onSubmit: (note: string, gift: string | null) => Promise<void>;
 }) {
   const { colors, s } = useTheme();
+  const motion = useMotion();
   const [note, setNote] = useState(""),
     [giftId, setGiftId] = useState<string | null>(null),
-    [giftDropped, setGiftDropped] = useState(false),
+    [giftDropped, setGiftDropped] = useState(""),
     [saving, setSaving] = useState(false),
     [texts, setTexts] = useState<Record<string, string>>({});
-  const totals = cartTotals(lines, withProfit);
-  const problem = cartProblem(lines, withProfit);
-  // What the customer saves on the offer lines (regular price less the offer's).
-  const saved = cartSavings(lines);
-  // Basket gifts (phase 6): the cart's lines without an offer, at the console price, toward the next tier.
+  // Basket gifts (phase 6): the cart's console value toward the next tier. The gift is for sales without offers (owner,
+  // 8 December 2026): a cart with an offer is offered none, and the card names the offers that keep it away.
   const basket = saleBasket(lines, tiers);
   // The basket gift is a suggestion (owner, 7 December 2026): none is added until he picks one of the gifts of every tier
-  // the cart reaches. A pick the cart no longer reaches is dropped, and said.
+  // the cart reaches. A pick the cart no longer reaches, or that an offer now keeps away, is dropped, and said.
   const choices = basket?.gifts ?? [];
   const gift = giftId ? choices.find((g) => g.product_id === giftId) ?? null : null;
   if (giftId && !gift) {
     setGiftId(null);
-    setGiftDropped(true);
+    setGiftDropped(basketDroppedText(basket, "him"));
   }
+  const totals = cartTotals(lines, withProfit);
+  const problem = cartProblem(lines, withProfit);
+  // What the customer saves on the offer lines (regular price less the offer's).
+  const saved = cartSavings(lines);
   // The basket tier's order discount (stage C2): off what the customer pays and what he owes, never his profit. With a
   // gift picked only the gift's tier applies. The server counts the same lines and says the last word with the sale.
   const tierOff = saleOrderOffer(lines, orderTiers, gift?.tier_id ?? null);
@@ -422,12 +443,12 @@ export function CartForm({
       })}
       {gift && <FreeLine key={gift.product_id} name={gift.name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} zero={money(0, currency)} message={`أُضيفت هدية السلة: ${gift.name}`} arriveOnMount
         image={gift.image} icon={(ink) => <Icon name="gift" size={17} color={ink} />} testID="cart-basket-gift" />}
-      {basket && <BasketBar progress={basket} money={(n) => money(n, currency)} voice="him" arriveOnMount testID="cart-basket"
+      <BasketBlocked progress={basket} arriveOnMount={motion} icon={(ink) => <Icon name="gift" size={18} color={ink} />} testID="cart-basket-blocked" />
+      {basket && !basket.blocked.length && <BasketBar progress={basket} money={(n) => money(n, currency)} voice="him" arriveOnMount testID="cart-basket"
         image={basketGiftImage(tiers, basket.next ?? basket.reached)} reachedImage={basketGiftImage(tiers, basket.reached)} icon={(ink) => <Icon name="gift" size={20} color={ink} />}
-        note={`منتجات العروض لا تُحسب في الحد. ${gift ? "الهدية مجانية بلا ربح، وتُحجز من مستودعك. " : ""}يؤكد النظام الهدية عند إتمام الطلب.`} />}
-      <SaleBasketGift choices={choices} chosen={gift} currency={currency}
-        onPick={(id) => { setGiftId(id); setGiftDropped(false); }} />
-      {giftDropped && <Text style={{ color: colors.warning, fontSize: 13 }} accessibilityLiveRegion="polite" testID="cart-basket-gift-dropped">{basketOfferCopy("him").dropped}</Text>}
+        note={`${basketNote} ${gift ? "الهدية مجانية بلا ربح، وتُحجز من مستودعك. " : ""}يؤكد النظام الهدية عند إتمام الطلب.`} />}
+      <SaleBasketGift choices={choices} chosen={gift} currency={currency} onPick={(id) => { setGiftId(id); setGiftDropped(""); }} />
+      {!!giftDropped && <Text style={{ color: colors.warning, fontSize: 13 }} accessibilityLiveRegion="polite" testID="cart-basket-gift-dropped">{giftDropped}</Text>}
       {tierOff && <OrderOfferReached key={tierOff.tier.id} offer={{ id: tierOff.tier.id, title: tierOff.tier.title, min: tierOff.tier.min_total, kind: tierOff.tier.kind,
         value: tierOff.tier.value, free_delivery: false }} money={(n) => money(n, currency)} arriveOnMount icon={(ink) => <Icon name="tag" size={17} color={ink} />} testID="cart-order-offer" />}
       {tierNext && <OrderOfferNext key={tierNext.id} next={tierNext} money={(n) => money(n, currency)} arriveOnMount icon={(ink) => <Icon name="tag" size={17} color={ink} />}

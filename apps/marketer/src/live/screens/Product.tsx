@@ -1,34 +1,47 @@
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Gift, Heart, PackageCheck, PackageMinus, Timer } from "lucide-react-native";
-import { DiscountTag, FreeOfferPanel, FreeOfferTag, KeyboardRoom, OfferPanel, OfferPrice, OptionPicker, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
-import Animated, { Easing, FadeIn } from "react-native-reanimated";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { BookmarkPlus, BookmarkX, Gift, Heart, PackageCheck, PackageMinus, RefreshCw, Share2, Tags, Timer, Truck, type LucideIcon } from "lucide-react-native";
+import { ClearanceNote, DealPanel, DeliveryTag, DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, KeyboardRoom, OptionPicker, PumpCounter, deliveryNote, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
+import { Disclosure } from "@naturecare/ui/src/Disclosure";
+import { pieces } from "../storefront/stockWords";
+import Animated, { Easing, FadeIn, FadeInDown, LinearTransition } from "react-native-reanimated";
+import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { productStackedAction } from "../../design/webLayout";
 import { font, radius, space, touch } from "../../design/tokens";
-import { themedStyles, usePalette } from "../../design/Theme";
+import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
 import { formatMoney, formatAmount } from "../../design/format";
 import type { Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
+import { webUnpin } from "../web/unpinLayer";
+import { productDeckHeight, stackedProductAction } from "../storefront/productLayout";
 import { IconButton, Sheet, rtlRow, windowFrame } from "../storefront/controls";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 import { restingScroll, revealTarget } from "../storefront/keyboardRoom";
 import { restingOffset } from "../storefront/viewMemory";
+import { nameKind, nameUnderHeader } from "../storefront/productName";
 import { measureList, useKeyboardRoom } from "../storefront/useKeyboardRoom";
 import { RankingTags } from "../storefront/cards";
+import { clearanceOf, productDelivery, productHalf } from "../storefront/dealOffers";
 import { rankingTags } from "../storefront/catalogue";
 import { ProductShare } from "./ProductShare";
 import { Gallery } from "../storefront/Gallery";
-import { ProfitInput } from "../storefront/ProfitInput";
+import { PriceCard } from "../storefront/PriceCard";
 import { customerPriceRange, type PriceDisplay } from "../storefront/pricing";
 import { liveOffer, offerLimitNote, offerPrefill, offerQty } from "../storefront/offers";
 import { keepOfferChoice, linePreview, productFree } from "../storefront/freeOffers";
 import { FreeOfferBlock, freeNotes } from "../storefront/FreeOfferParts";
 import { familyOptions, initialOption, optionAvailable, optionDoc, optionSwatch, outNotice, unavailableNote } from "../storefront/options";
 
+// «عرض السلة» arrives after the add button's tick (plan 009): it rises 6pt and fades in once the confirmation has
+// landed, and the column grows to make room instead of jumping. With reduced motion it only fades.
+const CART_ENTER = FadeInDown.duration(200).delay(360).easing(Easing.bezier(0.23, 1, 0.32, 1)).withInitialValues({ opacity: 0, transform: [{ translateY: 6 }] });
+const CART_ENTER_QUIET = FadeIn.duration(160);
+const ACTION_GROW = LinearTransition.duration(220).easing(Easing.bezier(0.77, 0, 0.175, 1));
+
 export type CartOrigin = { x: number; y: number; size: number; uri?: string };
-export type ProductViewMemory = { expanded: boolean; offset: number };
+/** What the page keeps for Back: the open sections (`expanded`: the description, kept for older memories) and the scroll. */
+export type ProductViewMemory = { expanded: boolean; offset: number; sections?: string[] };
 
 /** The input being typed in. React Native has currentlyFocusedInput; react-native-web only currentlyFocusedField. */
 function focusedInput(): unknown {
@@ -128,6 +141,25 @@ type SalesProps = {
   remember: (amount: number | null) => Promise<void>;
 };
 
+
+/** A secondary action set in the text's own line: an icon and a bold brand label, no frame or fill, 40dp tall with 6dp
+ *  of reach above and below (52dp to press). Presses dim it; a busy one turns its icon into the spinner. */
+function QuietAction({ icon: Icon, title, hint, onPress, busy, disabled, soft }: {
+  icon: LucideIcon; title: string; hint?: string; onPress: () => void; busy?: boolean; disabled?: boolean; soft?: boolean;
+}) {
+  const styles = useStyles();
+  const color = usePalette();
+  const off = !!disabled || !!busy;
+  const tint = soft ? color.inkSoft : color.brand;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={hint} accessibilityState={{ disabled: off, busy: !!busy }}
+      disabled={off} onPress={onPress} hitSlop={{ top: 6, bottom: 6 }} style={({ pressed }) => [styles.quiet, (pressed || disabled) && { opacity: 0.6 }]}>
+      {busy ? <ActivityIndicator size="small" color={tint} /> : <Icon size={16} color={tint} strokeWidth={2.2} />}
+      <Txt kind="small" tone={soft ? "soft" : "brand"} style={{ fontFamily: font.bold }}>{title}</Txt>
+    </Pressable>
+  );
+}
+
 function ProfitPreference({ purchase, remembered, remember, max, deal }: {
   purchase: Purchase;
   remembered?: number;
@@ -150,17 +182,22 @@ function ProfitPreference({ purchase, remembered, remember, max, deal }: {
     catch (problem) { setError((problem as Error).message); }
     finally { setBusy(false); }
   }
+  const canSave = amount != null && amount !== remembered && !keptForRegular;
+  const status = keptForRegular ? "ربحك المحفوظ أعلى من سقف العرض، ويبقى محفوظاً لطلبات السعر العادي."
+    : refreshRequired ? "الربح المحفوظ يحتاج مراجعة بعد تغيير سقف المنتج." : remembered == null ? "الربح غير محدد للطلبات القادمة." : "ربح هذا المنتج محفوظ للطلبات القادمة.";
+  // A compact secondary action under the price, not a full-width button: with nothing saved, «حفظ الربح للمرات القادمة»
+  // says it all (the status becomes its hint); once saved, the status leads and «تحديث»/«إلغاء» follow on the same line.
+  const quiet = remembered == null && canSave && !refreshRequired;
   return (
     <View style={styles.preference}>
-      <Txt kind="caption" tone={keptForRegular ? "soft" : refreshRequired ? "warning" : remembered == null ? "soft" : "success"}>
-        {keptForRegular ? "ربحك المحفوظ أعلى من سقف العرض، ويبقى محفوظاً لطلبات السعر العادي."
-          : refreshRequired ? "الربح المحفوظ يحتاج مراجعة بعد تغيير سقف المنتج." : remembered == null ? "الربح غير محدد للطلبات القادمة." : "ربح هذا المنتج محفوظ للطلبات القادمة."}
-      </Txt>
-      {amount != null && amount !== remembered && !keptForRegular && (
-        <Button small variant="secondary" title={remembered == null ? "حفظ الربح للمرات القادمة" : "تحديث الربح المحفوظ"}
-          loading={busy} onPress={() => void save(amount)} />
+      {!quiet && <Txt kind="caption" style={styles.preferenceStatus} tone={keptForRegular ? "soft" : refreshRequired ? "warning" : remembered == null ? "soft" : "success"}>{status}</Txt>}
+      {(canSave || remembered != null) && (
+        <View style={styles.preferenceActions}>
+          {canSave && <QuietAction icon={remembered == null ? BookmarkPlus : RefreshCw} title={remembered == null ? "حفظ الربح للمرات القادمة" : "تحديث الربح المحفوظ"}
+            hint={quiet ? status : undefined} busy={busy} onPress={() => void save(amount)} />}
+          {remembered != null && <QuietAction icon={BookmarkX} title="إلغاء حفظ الربح" soft disabled={busy} onPress={() => void save(null)} />}
+        </View>
       )}
-      {remembered != null && <Button small variant="ghost" title="إلغاء حفظ الربح" disabled={busy} onPress={() => void save(null)} />}
       {!!error && <Banner tone="danger" message={error} />}
     </View>
   );
@@ -177,6 +214,12 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
   const quantityInvalid = purchase.qty > max;
   return (
     <>
+      {/* The price first (owner's brief, 7 December 2026): what the customer pays for one piece, her profit typed inside
+          the equation, before the quantity. */}
+      <PriceCard product={product} qty={purchase.qty} value={purchase.profit} onChange={purchase.setProfit}
+        preview={{ unit, profit: line?.profit, total: purchase.preview.total, problem }} remembered={remembered} hideAmounts={hideAmounts}
+        note={purchase.clampNote} bundle={bundle} quantityInvalid={quantityInvalid}
+        footer={<ProfitPreference purchase={purchase} remembered={remembered} remember={remember} max={product.max_profit} deal={!!deal} />} />
       <View style={styles.quantity}>
         <View style={styles.flex}>
           <Txt kind="heading">الكمية</Txt>
@@ -187,17 +230,33 @@ function Terms({ product, hideAmounts, purchase, remembered, remember }: { produ
         <Stepper label="الكمية" value={purchase.qty} min={1} max={max} onChange={purchase.setQty} />
       </View>
       {free && <FreeOfferBlock free={free} arrive={purchase.touched} testID="product-free" />}
-      <ProfitInput product={product} value={purchase.profit} onChange={purchase.setProfit}
-        amount={line?.profit} problem={quantityInvalid ? "" : problem} remembered={remembered} hideAmounts={hideAmounts} note={purchase.clampNote} />
-      <View style={styles.estimate}>
-        <Row label={bundle ? "سعر الزبون للقطعة المدفوعة" : "سعر الزبون للقطعة"} value={unit == null ? "—" : formatMoney(unit)} />
-        <Row label="ربحك الكلي (تقدير)" value={!line ? "—" : hideAmounts ? "••••" : formatMoney((purchase.preview.profit ?? line.profit) * line.qty)}
-          tone="success" strong />
-        {bundle && <Txt kind="caption" tone="soft" testID="free-normal-sale">القطع المدفوعة بيع عادي بربحك ونقاطها، والقطع المجانية بلا ربح.</Txt>}
-      </View>
+      {bundle && <Txt kind="caption" tone="soft" testID="free-normal-sale">القطع المدفوعة بيع عادي بربحك ونقاطها، والقطع المجانية بلا ربح.</Txt>}
       {!!deal && !bundle && <Txt kind="caption" tone="soft" testID="offer-no-points">لا نقاط على منتجات العروض.</Txt>}
-      <ProfitPreference purchase={purchase} remembered={remembered} remember={remember} max={product.max_profit} deal={!!deal} />
     </>
+  );
+}
+
+/** The action bar's figure: the customer's total for every piece, before delivery, rolling with the price card. */
+function ActionTotal({ total, unit, qty, inline }: { total?: number; unit?: number; qty: number;
+  /** Above a full-width add (a narrow phone or large text): the words and the figure share one line. */
+  inline?: boolean }) {
+  const color = usePalette();
+  const textScale = useTextScale();
+  const figure = total == null
+    ? <Txt kind="heading" tone="brand">—</Txt>
+    : <PumpCounter testID="action-total" value={total} color={color.brand} size={formatAmount(total).length > 9 ? 18 : 21} pace="brisk" accessible={false}
+        style={inline ? undefined : { alignSelf: "flex-end" }} />;
+  const label = <Txt kind="caption" tone="soft" numberOfLines={1}>إجمالي المنتجات للزبون</Txt>;
+  const perPiece = qty > 1 && unit != null
+    ? <Txt kind="caption" tone="soft" testID="action-pieces" numberOfLines={1} style={{ fontSize: Math.round(12 * Math.min(textScale, 1.2)) }}>
+        {qty} × {formatAmount(unit)}</Txt>
+    : null;
+  return (
+    <View accessible testID="action-summary" style={inline ? { ...rtlRow, alignItems: "center", justifyContent: "space-between", gap: space.sm } : undefined}
+      accessibilityLabel={total == null ? "إجمالي المنتجات للزبون غير متاح حتى يصح الربح"
+      : `إجمالي المنتجات للزبون ${formatMoney(total)}${qty > 1 && unit != null ? `، ${pieces(qty)} بسعر ${formatMoney(unit)} للقطعة` : ""}، قبل أجرة التوصيل`}>
+      {inline ? <><View style={{ flexShrink: 1 }}>{label}{perPiece}</View>{figure}</> : <>{label}{figure}{perPiece}</>}
+    </View>
   );
 }
 
@@ -252,7 +311,7 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   );
 }
 
-export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart }: SalesProps & {
+export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart, nameShown }: SalesProps & {
   memory?: ProductViewMemory;
   rememberView?: (value: ProductViewMemory) => void;
   openCart: () => void;
@@ -262,6 +321,8 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   related: { complements: Product[]; alternatives: Product[] };
   sameCategory: Product[];
   open: (product: Product) => void;
+  /** Told when the page's name scrolls under the header (true) or back into view (false): the header then carries it. */
+  nameShown?: (shown: boolean) => void;
 }) {
   const styles = useStyles();
   const color = usePalette();
@@ -270,31 +331,28 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const pick = useOption(card, cart, cardLine);
   const product = pick.active, current = pick.line;
   const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out);
-  const [expanded, setExpanded] = useState(memory?.expanded ?? false);
+  const [openSections, setOpenSections] = useState<string[]>(memory?.sections ?? (memory?.expanded ? ["about"] : []));
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const lastView = useRef<ProductViewMemory>(memory ?? { expanded: false, offset: 0 });
   const restored = useRef(false);
-  const [longDescription, setLongDescription] = useState(false);
-  // Web: react-native-web never reports text lines (onTextLayout), so the clamped description is compared with an
-  // invisible full copy of itself: taller in full means it was cut, and «عرض المزيد» appears (a narrow 320 px screen, the
-  // larger text size or line breaks, however short the text).
-  const measured = useRef({ clamped: 0, full: 0 });
-  const compare = (part: "clamped" | "full", height: number) => {
-    measured.current[part] = height;
-    const { clamped, full } = measured.current;
-    if (clamped > 0 && full > clamped + 2 && !longDescription) setLongDescription(true);
-  };
   const [sharing, setSharing] = useState(false);
-  const { width, fontScale } = useWindowDimensions();
-  const height = Math.min(340, Math.max(216, Math.round(width * 0.62)));
+  const { width, height: windowHeight, fontScale } = useWindowDimensions();
+  const appTextScale = useTextScale();
+  // The web stacks at 360 px too: a 360 px phone in a browser has less room (its toolbar and scrollbar; design/webLayout).
+  const stackedAction = stackedProductAction(width, fontScale * appTextScale) || productStackedAction(width, fontScale, Platform.OS);
+  const height = productDeckHeight(width, windowHeight, stackedAction);
   const base = product.description?.trim();
   const total = purchase.preview.total;
-  const showRange = priceDisplay === "customer" && !hideAmounts;
-  const stackedAction = productStackedAction(width, fontScale, Platform.OS);
   // A time-limited discount: its block under the name, the regular price struck in the price bar, the lower cap.
   const deal = liveOffer(product);
   // A free-piece offer: its block (terms, her profit, the points) before the discount's.
   const free = productFree(product);
+  // The owner's new offers (8 December 2026): the half-price piece (its block, with what this quantity takes), free
+  // delivery (a tag and a line under the price) and a clearance's pieces left with its governorates.
+  const half = productHalf(product);
+  const theme = useUITheme();
+  const delivery = productDelivery(product);
+  const clearance = clearanceOf(product);
   const [ended, setEnded] = useState("");
   const offerIcons = {
     clock: (ink: string) => <Timer size={15} color={ink} strokeWidth={2} aria-hidden />,
@@ -374,11 +432,24 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
       if (y != null) list.scrollTo({ y, animated: !still.current });
     });
   }, []);
+  // The name's bottom edge in the scrolled content (the title block's top + the name's bottom within it), and whether
+  // the header carries it now. Told only when that changes, so scrolling redraws nothing.
+  const titleTop = useRef(0), nameEnd = useRef(0), nameAway = useRef(false);
+  const passName = (at: number) => {
+    const away = nameUnderHeader(at, titleTop.current + nameEnd.current);
+    if (away === nameAway.current) return;
+    nameAway.current = away;
+    nameShown?.(away);
+  };
+  // Another product (an option or a related one) starts with its name in the page; leaving the page gives the header back.
+  useEffect(() => { nameAway.current = false; nameShown?.(false); }, [card.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => nameShown?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
   // Every place the list reports where it stands: a throttled scroll event, and the end of a drag and of a fling, which
   // Android reports only there (it drops scroll events within the throttle and sends no trailing one), so both the
   // fallback offset and the place remembered for Back are where the list really stopped.
   const tracked = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     offset.current = event.nativeEvent.contentOffset.y;
+    passName(offset.current);
     if (!restored.current) return;
     // Shell keeps this in a ref (viewMemory.ts), so reporting each event redraws nothing; the offset kept is never above
     // the top, so a bounce she leaves on is not restored as a page pulled down.
@@ -386,6 +457,13 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
     rememberView?.(lastView.current);
   };
 
+  const titleActions = (
+    <View style={styles.titleActions}>
+      <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite}
+        brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: card.id }} />
+      <IconButton icon={Share2} label="مشاركة المنتج" onPress={() => setSharing(true)} />
+    </View>
+  );
   // The page's foot is padded by the part of it the keyboard covers: the list and the action bar end on the keyboard.
   // The padding sits inside this frame, so its outer box (what the keyboard is measured against) never changes.
   // The phones pad the page frame by the keyboard's overlap (useKeyboardRoom). The web (no keyboard events there) wraps it
@@ -410,76 +488,57 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         <Animated.View key={product.id} entering={pick.changed.current && !reduced ? FadeIn.duration(220).easing(Easing.bezier(0.23, 1, 0.32, 1)) : undefined}>
           <Gallery product={product} height={height} originRef={source} />
         </Animated.View>
-        <View style={styles.productTitle}>
-          <View style={styles.flex}>
-            {!!category && <Txt kind="small" tone="brand">{category}</Txt>}
-            {/* Both rankings, when both apply: the page has room for what a compact row keeps to one. */}
-            <RankingTags tags={rankingTags(product)} size="regular" style={styles.tags} />
-            <Txt kind="title" accessibilityRole="header">{card.name}</Txt>{!deal && !free && <PointCampaign product={product} />}
-            {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
-            {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
+        <View style={styles.productTitle} onLayout={(e) => { titleTop.current = e.nativeEvent.layout.y; }}>
+          {/* The category and the two actions share one line above the name, so the name has the full width: a long
+              one wraps across the page instead of a narrow column beside the buttons. */}
+          <View style={styles.categoryRow}>
+            {category ? <Txt kind="small" tone="brand" style={styles.flex} numberOfLines={1}>{category}</Txt> : <View style={styles.flex} />}{titleActions}
           </View>
-          <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite}
-            brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: card.id }} />
+          {/* Both rankings, when both apply: the page has room for what a compact row keeps to one. */}
+          <RankingTags tags={rankingTags(product)} size="regular" delivery={!!delivery} style={styles.tags} />
+          {/* A long name takes the heading size, so it keeps to about two lines (productName.ts). */}
+          <Txt kind={nameKind(card.name)} accessibilityRole="header" testID="product-name" selectable
+            onLayout={(e) => { nameEnd.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height; passName(offset.current); }}>{card.name}</Txt>
+          {!deal && !free && <PointCampaign product={product} />}
+          {!!product.summary && <Txt kind="small" tone="soft">{product.summary}</Txt>}
+          {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
         </View>
         <OptionChoice card={card} pick={pick} />
         {pick.out && <Banner tone="warning" message={outNotice(pick.options)} />}
         {!!free && <FreeOfferPanel offer={free} notes={freeNotes(free, !!deal)} icons={offerIcons}
           onEnd={() => setEnded(`انتهى عرض «${free.title}»؛ لا قطع مجانية عند مراجعة الطلب.`)} />}
+        {!!half && <DealPanel offer={half} qty={purchase.qty} voice="her" icons={{ tag: <Tags size={13} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />, clock: offerIcons.clock }}
+          notes={["القطعة المخفّضة بلا نقاط، وربحك فيها من سعرها المخفّض."]}
+          onEnd={() => setEnded(`انتهى عرض «${half.title}»؛ تُحسب كل القطع بسعرها عند مراجعة الطلب.`)} />}
         {!!deal && <OfferPanel offer={deal.offer} onEnd={() => setEnded(`انتهى عرض «${deal.offer.title}»؛ يعود السعر العادي عند مراجعة الطلب.`)}
           icons={offerIcons} />}
+        {!!clearance && <ClearanceNote remaining={clearance.remaining} total={clearance.total_limit} provinces={clearance.provinces}
+          icon={(ink) => <PackageMinus size={15} color={ink} strokeWidth={2} aria-hidden />} />}
+        {!!delivery && <View style={styles.deliveryLine} testID="product-delivery">
+          <DeliveryTag icon={<Truck size={13} color={color.brand} strokeWidth={2.2} aria-hidden />} />
+          <Txt kind="small" tone="soft" style={styles.flex}>{deliveryNote()}</Txt>
+        </View>}
         {!!ended && <Banner tone="warning" message={ended} />}
-        <View style={styles.priceBar}>
-          <View style={styles.flex}>
-            <Txt kind="caption" tone="soft">{showRange ? "سعر الزبون للقطعة" : deal ? "سعر القطعة بالعرض قبل ربحك" : "سعر القطعة قبل ربحك"}</Txt>
-            {deal && !showRange
-              ? <OfferPrice size="large" color={color.brand} amount={formatMoney(product.price)} drawKey={`${product.id}:${deal.offer.id}`}
-                  regular={deal.regular == null ? undefined : formatAmount(deal.regular)} testID="product-offer-price" />
-              : <Txt kind="title" tone="brand">{showRange ? customerPriceRange(product)
-                : <>{formatAmount(product.price)}<Txt kind="small" tone="brand"> ل.س</Txt></>}</Txt>}
-          </View>
-          {!showRange && !hideAmounts && <View style={styles.profitChip}>
-            <Txt kind="caption" tone="success">{deal ? "سقف ربحك بالعرض" : "+ ربحك حتى"}</Txt>
-            <Txt kind="body" tone="success" style={styles.bold}>{formatMoney(product.max_profit)}</Txt>
-          </View>}
-        </View>
-        <View style={styles.purchase}>
-          <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
-          <Txt kind="caption" tone="soft">تُحسب أجرة التوصيل عند مراجعة الطلب.</Txt>
-        </View>
-        <Button title="مشاركة المنتج" variant="ghost" onPress={() => setSharing(true)} />
-        {!!base && (
-          <View style={styles.description}>
-            <Txt kind="heading" accessibilityRole="header">عن المنتج</Txt>
-            <View>
-              <Txt tone="soft" numberOfLines={expanded ? undefined : 3} onTextLayout={(event) => {
-                if (event.nativeEvent.lines.length >= 3 && !longDescription) setLongDescription(true);
-              }} onLayout={Platform.OS === "web" && !expanded ? (event) => compare("clamped", event.nativeEvent.layout.height) : undefined}
-                testID="product-description">{base}</Txt>
-              {Platform.OS === "web" && !longDescription && (
-                <View pointerEvents="none" accessible={false} aria-hidden importantForAccessibility="no-hide-descendants" style={styles.measure}>
-                  <Txt tone="soft" onLayout={(event) => compare("full", event.nativeEvent.layout.height)}>{base}</Txt>
-                </View>
-              )}
-            </View>
-            {(longDescription || base.length > 110) && (
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => {
-                setExpanded(!expanded);
-                lastView.current = { ...lastView.current, expanded: !expanded };
-                rememberView?.(lastView.current);
-              }} style={({ pressed }) => [styles.more, pressed && styles.pressed]}>
-                <Txt tone="brand" kind="small" style={styles.bold}>{expanded ? "عرض أقل" : "عرض المزيد"}</Txt>
-              </Pressable>
-            )}
-          </View>
-        )}
-        {[[ "طريقة الاستخدام", product.usage ], [ "المكوّنات", product.ingredients ]].map(([label, content]) => !!content &&
-          <View key={label} style={styles.description}>
-            <Txt kind="heading">{label}</Txt>
-            <Txt tone="soft">{content}</Txt>
-          </View>
-        )}
+        <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
+        {/* The approved warning stays in sight; the rest folds into light sections (the description shows its first lines). */}
         {!!product.warnings && <Banner tone="warning" message={product.warnings} />}
+        <View>
+          {[
+            { key: "about", title: "عن المنتج", content: base, preview: true },
+            { key: "usage", title: "طريقة الاستخدام", content: product.usage?.trim(), preview: false },
+            { key: "ingredients", title: "المكوّنات", content: product.ingredients?.trim(), preview: false },
+          ].map(({ key, title, content, preview }) => !!content && (
+            <Disclosure key={key} title={title} open={openSections.includes(key)} preview={preview ? content : undefined} testID={`product-section-${key}`}
+              onToggle={() => {
+                const next = openSections.includes(key) ? openSections.filter((k) => k !== key) : [...openSections, key];
+                setOpenSections(next);
+                lastView.current = { ...lastView.current, expanded: next.includes("about"), sections: next };
+                rememberView?.(lastView.current);
+              }}>
+              <Txt tone="soft">{content}</Txt>
+            </Disclosure>
+          ))}
+        </View>
         {[
           { title: "منتجات مكملة", items: related.complements },
           { title: "بدائل", items: related.alternatives },
@@ -503,16 +562,21 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
       </ScrollView>
       {sharing && <ProductShare product={card} profit={purchase.profit} remembered={remembered} close={() => setSharing(false)} />}
       {!!purchase.submitError && <Txt accessibilityRole="alert" accessibilityLiveRegion="polite" tone="danger" kind="small" style={styles.error}>{purchase.submitError}</Txt>}
-      <View style={[styles.action, stackedAction && styles.stackedAction]}>
-        <View style={!stackedAction && styles.actionTotal}>
-          <Txt kind="caption" tone="soft">إجمالي الزبون</Txt>
-          <Txt kind="heading" tone="brand">{total == null ? "—" : formatMoney(total)}</Txt>
+      <View style={styles.action}>
+        <View style={[styles.actionRow, stackedAction && styles.stackedAction]}>
+          <View style={!stackedAction && styles.actionTotal}>
+            <ActionTotal total={total} unit={purchase.preview.unit} qty={purchase.qty} inline={stackedAction} />
+          </View>
+          <Animated.View layout={reduced ? undefined : ACTION_GROW} style={!stackedAction && styles.actionButton}>
+            <Button title={pick.out ? "نفد حالياً" : purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved}
+              disabled={!purchase.preview.line || pick.out} onPress={purchase.submit} testID="product-add" />
+            {!!purchase.saved && <Animated.View entering={reduced ? CART_ENTER_QUIET : CART_ENTER} ref={webUnpin}>
+              <Button title="عرض السلة" variant="secondary" onPress={openCart} testID="product-open-cart" />
+            </Animated.View>}
+          </Animated.View>
         </View>
-        <View style={!stackedAction && styles.actionButton}>
-          <Button title={pick.out ? "نفد حالياً" : purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved}
-            disabled={!purchase.preview.line || pick.out} onPress={purchase.submit} />
-          {!!purchase.saved && <Button title="عرض السلة" variant="secondary" onPress={openCart} />}
-        </View>
+        {/* One quiet line under the bar: the total is the products' only; the delivery comes at the review. */}
+        <Txt kind="caption" tone="faint" numberOfLines={2} style={styles.deliveryNote} testID="delivery-note">أجرة التوصيل تُحسب عند المراجعة</Txt>
       </View>
   </>);
 }
@@ -529,10 +593,16 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
   quickDeal: { ...rtlRow, flexWrap: "wrap", gap: space.xs },
   page: { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" },
-  preference: { gap: space.sm },
+  preference: { gap: 2 },
+  preferenceStatus: { paddingTop: space.xs },
+  preferenceActions: { ...rtlRow, flexWrap: "wrap", columnGap: space.lg },
+  quiet: { ...rtlRow, minHeight: 40, gap: space.xs },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
-  productTitle: { ...rtlRow, gap: space.sm },
+  productTitle: { gap: 2 },
+  titleActions: { ...rtlRow, gap: space.xs, alignItems: "center" },
+  categoryRow: { ...rtlRow, alignItems: "center", gap: space.sm },
   tags: { ...rtlRow, flexWrap: "wrap", gap: 6, marginVertical: 2 },
+  deliveryLine: { ...rtlRow, gap: space.sm, alignItems: "center" },
   priceBar: { ...rtlRow, gap: space.sm },
   bold: { fontFamily: font.bold },
   profitChip: { backgroundColor: color.successSoft, padding: space.sm, paddingHorizontal: space.md, borderRadius: radius.md, flexShrink: 1 },
@@ -541,14 +611,15 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   estimate: { backgroundColor: color.brandSoft, borderRadius: radius.md, padding: space.md, gap: space.xs },
   description: { borderTopWidth: 1, borderColor: color.line, gap: space.xs, paddingTop: space.md },
   more: { minHeight: touch, alignSelf: "flex-end", justifyContent: "center" },
-  measure: { position: "absolute", top: 0, left: 0, right: 0, opacity: 0 },
   related: { gap: space.sm },
   quickTitle: { ...rtlRow, gap: space.md, padding: space.sm, backgroundColor: color.ivory, borderRadius: radius.md },
   // «عرض المزيد» and a related product answer the touch at once: the text grows, or the next product opens, a beat later.
   pressed: { opacity: 0.74 },
   quickImage: { width: 64 },
   error: { paddingHorizontal: space.lg, paddingVertical: space.xs, backgroundColor: color.dangerSoft },
-  action: { ...rtlRow, padding: space.md, paddingHorizontal: space.lg, gap: space.md, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  action: { paddingTop: space.md, paddingBottom: space.sm, paddingHorizontal: space.lg, gap: space.xs, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  actionRow: { ...rtlRow, gap: space.md, alignItems: "center" },
+  deliveryNote: { textAlign: "center" },
   stackedAction: { flexDirection: "column", alignItems: "stretch", gap: space.xs },
   actionTotal: { flex: 1 },
   actionButton: { flex: 1.15 },

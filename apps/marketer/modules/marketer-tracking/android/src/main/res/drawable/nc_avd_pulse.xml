@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A slow ping around the current stage while the order waits on someone (registered, with the captain, a follow-up):
+     the only repeating motion besides the courier, because it stands for waiting (design-quality-standard §3). The ring
+     widens from the node's edge to 1.5x and fades on a strong ease-out, so most of each 1.8 s cycle is still. Invisible
+     at rest: it is decoration only. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+  <aapt:attr name="android:drawable">
+    <vector android:width="34dp" android:height="34dp" android:viewportWidth="34" android:viewportHeight="34">
+      <group android:name="ping" android:pivotX="17" android:pivotY="17">
+        <path android:name="ring" android:strokeColor="#FFFFFF" android:strokeAlpha="0" android:strokeWidth="1.5"
+          android:pathData="M6 17A11 11 0 1 0 28 17A11 11 0 1 0 6 17Z"/>
+      </group>
+    </vector>
+  </aapt:attr>
+  <target android:name="ping">
+    <aapt:attr name="android:animation">
+      <set>
+        <objectAnimator android:propertyName="scaleX" android:valueFrom="1" android:valueTo="1.5" android:valueType="floatType" android:duration="1800" android:repeatCount="infinite">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.23" android:controlY1="1" android:controlX2="0.32" android:controlY2="1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="scaleY" android:valueFrom="1" android:valueTo="1.5" android:valueType="floatType" android:duration="1800" android:repeatCount="infinite">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.23" android:controlY1="1" android:controlX2="0.32" android:controlY2="1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="ring">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0.6" android:valueTo="0" android:valueType="floatType" android:duration="1800" android:repeatCount="infinite">
+        <aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.23" android:controlY1="1" android:controlX2="0.32" android:controlY2="1"/></aapt:attr>
+      </objectAnimator>
+    </aapt:attr>
+  </target>
+</animated-vector>

@@ -75,6 +75,7 @@ import { SteadyWhilePressed, usePressHeld } from "../SteadyWhilePressed";
 import { nearestStep, plusVisitKey, readVisit, sinceVisit, type NearestStep, type VisitEvent } from "../plus/summary";
 import { InvestIntro } from "../plus/Intros";
 import { MyGoals } from "../goals/MyGoals";
+import { webUnpin } from "../web/unpinLayer";
 import { TeamChallenges } from "../goals/TeamChallenges";
 import { InvestTab } from "../invest/Hub";
 import type { InvestRoute } from "../invest/routes";
@@ -290,6 +291,12 @@ export function ProgrammeScreen({
       [data, now, historyFilter]),
     fresh = useMemo(() => (seenVouchers === undefined ? new Set<string>() : freshVoucherIds(data?.vouchers, seenVouchers, now)),
       [data?.vouchers, seenVouchers, now]);
+  // A new filter, search or refresh keeps the reward she was on when it is still among the results; otherwise the
+  // gallery starts from the first result.
+  const shownFocus = rewardFocus && offers.some((r) => r.id === rewardFocus) ? rewardFocus : undefined;
+  /** Before the results change, hold on to the reward on screen now (the first one when she has not moved), so a reward
+   *  she left two filters ago never comes back in its place. */
+  const keepShown = () => setRewardFocus(shownFocus ?? offers[0]?.id);
 
   // ---- where she is ----
   /** A place chosen for her (a link, a celebration, a redeem): shown, never remembered. */
@@ -728,13 +735,13 @@ export function ProgrammeScreen({
       refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} tintColor={c.brand} />}
     >
       <WebRefreshBar refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} />
-      <Animated.View entering={enter(0)} layout={reduced ? undefined : glide}>
+      <Animated.View entering={enter(0)} layout={reduced ? undefined : glide} ref={webUnpin}>
         <PlusHeader owner={owner} name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
           onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={leadId != null || !!party}
           still={!!offer || !!selected || !!voucher || !!party?.open} />
       </Animated.View>
       {placeReady && (
-        <Animated.View entering={enter(1)} layout={reduced ? undefined : glide} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
+        <Animated.View entering={enter(1)} layout={reduced ? undefined : glide} ref={webUnpin} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
           <PlusTabs label="أقسام NatureCare Plus" items={tabs} value={tab} onChange={(next) => {
             if (next === "ads") onAds?.();
             else choose(next);
@@ -753,7 +760,7 @@ export function ProgrammeScreen({
       {placeReady && (
         // The arriving tab starts at 40% and settles in 160 ms (a CSS animation on mount: no layout animation, so nothing is
         // lifted or offset while the page scrolls): never an empty frame, and no leaving copy that could still take a tap.
-        <Animated.View key={tab} entering={byPortal && !tabChanged ? enter(2) : undefined} layout={reduced ? undefined : glide}
+        <Animated.View key={tab} entering={byPortal && !tabChanged ? enter(2) : undefined} layout={reduced ? undefined : glide} ref={webUnpin}
           style={[s.section, !reduced && (!byPortal || tabChanged) && softIn(PLUS_MOTION.content)]} testID={`plus-tab-${tab}`}
           onLayout={(e) => { layout.current.section = e.nativeEvent.layout.y; revealGarden(); }}>
           {/* «استثماري»: the introduction exactly as before while the server has no section or keeps it off; the wallet
@@ -764,9 +771,9 @@ export function ProgrammeScreen({
           {tab === "rewards" && (waiting ? <ClubSkeleton layout={rewardsLayout ?? "cards"} /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
               <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy}
                 section={place.section} onSection={(section) => choose("rewards", section)}
-                filter={filter} setFilter={(next) => { setFilter(next); setRewardFocus(undefined); }}
-                search={search} setSearch={(next) => { setSearch(next); setRewardFocus(undefined); }} searchOpen={searchOpen} setSearchOpen={setSearchOpen}
-                rewardsLayout={rewardsLayout ?? "cards"} onRewardsLayout={(next) => onRewardsLayout?.(next)} rewardFocus={rewardFocus} onRewardFocus={setRewardFocus}
+                filter={filter} setFilter={(next) => { keepShown(); setFilter(next); }}
+                search={search} setSearch={(next) => { keepShown(); setSearch(next); }} searchOpen={searchOpen} setSearchOpen={setSearchOpen}
+                rewardsLayout={rewardsLayout ?? "cards"} onRewardsLayout={(next) => onRewardsLayout?.(next)} rewardFocus={shownFocus} onRewardFocus={setRewardFocus}
                 viewport={rewardsViewport} scrollBy={scrollPageBy}
                 historyFilter={historyFilter} setHistoryFilter={setHistoryFilter} offers={offers} favourites={favourites} days={days}
                 fresh={fresh} arrived={arrived} onReview={onReview} onFavourite={onFavourite} onClaim={onClaim} onUseVoucher={onUseVoucher} onArrived={onArrived}

@@ -703,7 +703,17 @@ async function newOffer(page,kindLabel){
      await tier.locator('.offer-free-grid').scrollIntoViewIfNeeded();
      await settle(page);await noOverflow(page,'phone basket editor');
      // The balance benefits on the phone: the discount kinds side by side, the value full width, the switch in reach.
-     await tier.locator('.offer-perk .offer-seg-opt',{hasText:'نسبة'}).click();
+     // The sticky footer covers the sheet's bottom edge, where scrolling into view leaves the option: centre it first.
+     const percent=tier.locator('.offer-perk .offer-seg-opt',{hasText:'نسبة'});
+     await percent.evaluate(e=>e.scrollIntoView({block:'center'}));await settle(page);
+     await percent.click();
+     // The value field shows once «نسبة» is chosen; if it does not, say what the form held, with a screenshot.
+     try{await tier.locator('[data-bk-field]').waitFor({state:'visible',timeout:8000});}catch(e){
+      const seen=await page.evaluate(()=>{const f=document.querySelector('#offer-form'),o=f?.querySelector('.offer-perk .offer-seg-opt:nth-child(2)'),r=o?.getBoundingClientRect(),hit=r?document.elementFromPoint(r.x+r.width/2,r.y+r.height/2):null;
+       return {kind:f?.querySelector('[name=kind]:checked')?.value,bk:f?.querySelector('[name=bk_discount]:checked')?.value,fieldHidden:f?.querySelector('[data-bk-field]')?.hidden,perksHidden:f?.querySelector('.offer-perks')?.hidden,
+        option:r&&{x:r.x,y:r.y,w:r.width,h:r.height},hit:hit?.outerHTML?.slice(0,160),scroll:document.querySelector('#sheet .sheet-body,#sheet')?.scrollTop,active:document.activeElement?.outerHTML?.slice(0,120)};});
+      await fs.mkdir('test-results/console-free-offers',{recursive:true});await page.screenshot({path:'test-results/console-free-offers/bk-field-hidden.png'});
+      throw new Error('the «نسبة» choice did not show its value field: '+JSON.stringify(seen),{cause:e});}
      await tier.locator('[name=bk_value]').fill('5');
      await tier.locator('.offer-perks').scrollIntoViewIfNeeded();
      await settle(page);await noOverflow(page,'phone basket benefits');

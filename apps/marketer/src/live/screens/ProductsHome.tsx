@@ -10,6 +10,7 @@ import { inCartIds } from "../storefront/options";
 // «الأكثر طلباً», each a right-to-left rail of shop cards with «عرض الكل» opening the full list in its own sort. A rail with
 // nothing in it is not drawn. They arrive once as one short wave (railEntrance), the first time the entry is on screen.
 // Phase 2 puts «عروض محدودة» first (the live offers, the soonest ending first; «عرض الكل» opens «العروض أولاً»).
+import { SkeletonRegion } from "@naturecare/ui";
 import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
@@ -33,6 +34,7 @@ import { SearchClear, rtlRow } from "../storefront/controls";
 import type { Sort } from "../storefront/catalogue";
 import type { PriceDisplay } from "../storefront/pricing";
 import { RtlRail } from "../storefront/RtlRail";
+import { HomeDeals } from "../storefront/HomeDeals";
 import { categoryMark, categoryRow, homeBanner, homeLayout, homeProducts, homeRails, matchCategories, railCardWidth, railEntrance, searchScope, sectionTitle,
   type CategoryMark, type HomeBanner, type HomeRail } from "../storefront/productsHome";
 
@@ -212,9 +214,8 @@ function Notice({ icon: Icon, title, body, primary, secondary }: {
 function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: number; circle: number; columns: number; aspect: number; gutter: number }) {
   const styles = useStyles();
   return (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel="جارٍ تحميل المنتجات" accessibilityState={{ busy: true }}
-      style={[styles.skeleton, { paddingHorizontal: gutter }]} testID="products-home-skeleton">
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.skeletonBody}>
+    <SkeletonRegion label="جارٍ تحميل المنتجات" style={[styles.skeleton, { paddingHorizontal: gutter }]} testID="products-home-skeleton">
+      <View style={styles.skeletonBody}>
         <View style={{ borderRadius: radius.lg, overflow: "hidden" }}><Skeleton height={banner} /></View>
         <View style={styles.skeletonCircles}>
           {Array.from({ length: 5 }, (_, index) => <View key={index} style={styles.skeletonCircle}>
@@ -232,13 +233,13 @@ function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: num
           </View>)}
         </View>
       </View>
-    </View>
+    </SkeletonRegion>
   );
 }
 
 /** Memoized: Shell hands it stable callbacks, so it re-renders only when what it shows changes. */
 export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, priceDisplay, category, setCategory, query, setQuery, open, quickAdd,
-  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry }: {
+  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo }: {
   catalog: Catalog;
   cart: Item[];
   favorites: string[];
@@ -263,6 +264,8 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   /** Why the last refresh failed, when the catalogue is still empty. */
   failed?: string;
   onRetry: () => void;
+  /** One more set of a bundle in the cart (HomeDeals). */
+  addCombo?: (comboId: string) => void;
 }) {
   // Room for the floating NatureCare Plus mark at rest, so the last row's button is never under it (plus/portal).
   const inset = usePortalInset();
@@ -400,6 +403,8 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
       {!entrySearch && <CategoryCircles testID="category-circles" label="التصنيفات" items={circles} selected={category} size={layout.circle}
         onSelect={(key) => (key === MORE ? openDirectory() : setCategory(key === category ? "" : key))}
         style={[styles.circles, { paddingHorizontal: layout.gutter - 4 }]} />}
+      {/* Today's 24-hour offer and the bundles (8 December 2026), above the rails; out of the way of a search. */}
+      {!search && !category && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} refresh={onRetry} />}
       {railsShown && (
         <GridRow appear={appear}>
           {rails.map((rail, order) => (

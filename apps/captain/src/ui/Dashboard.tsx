@@ -281,7 +281,7 @@ export function Dashboard({
   const needsAction = actionCount > 0;
   const counts = [
     { status: "assigned", label: "جديد", count: assigned.length, icon: "inbox" },
-    { status: "in_delivery", label: "قيد التوصيل", count: enRoute.length, icon: "truck" },
+    { status: "in_delivery", label: "قيد التوصيل", count: enRoute.length, icon: "motorcycle" },
     { status: "followup", label: "للمتابعة", count: followup.length, icon: "phoneoff" },
   ] as const;
   const open = (url: string | null) => url && void Linking.openURL(url).catch(() => {});
@@ -432,7 +432,7 @@ export function Dashboard({
               {onAction && (
                 <Button
                   accent
-                  icon={next.status === "in_delivery" ? "checkc" : "truck"}
+                  icon={next.status === "in_delivery" ? "checkc" : "motorcycle"}
                   label={next.status === "in_delivery" ? "تم التسليم" : "ابدأ التوصيل"}
                   testID="today-primary"
                   onPress={() => onAction(next, next.status === "in_delivery" ? "delivered" : "in_delivery")}

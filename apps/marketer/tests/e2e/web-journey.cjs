@@ -67,12 +67,15 @@ const returnsReview = process.env.REVIEW_RETURNS === "1" ? require("./review-ret
 // The notification centre after the owner's video audit (6 December 2026): review-notifications.cjs.
 const notificationsReview = process.env.REVIEW_NOTIFICATIONS === "1" ? require("./review-notifications.cjs").createNotificationsFixture() : null;
 const iconsReview = process.env.REVIEW_ICONS === "1" ? require("./review-icons.cjs").createIconsFixture(catalog) : null;
-// Sharing and media on the web build (cards, receipt photo, text, profile photo crop, «عرض المزيد»): review-share.cjs.
+// Sharing and media on the web build (cards, receipt photo, text, profile photo crop, «عن المنتج»): review-share.cjs.
 const shareReview = process.env.REVIEW_SHARE === "1" ? require("./review-share.cjs").createShareFixture(orders, catalog) : null;
 // The account and preference icons (phase 2 of «متحرّك وتفاعلي»): review-icons-account.cjs.
 const accountIconsReview = process.env.REVIEW_ICONS_ACCOUNT === "1" ? require("./review-icons-account.cjs").createAccountIconsFixture() : null;
 const placeReview = process.env.REVIEW_PLACE === "1" ? require("./review-place.cjs").createPlaceFixture() : null;
 // «المنتجات», the tab's entry (owner's catalogue brief, 5 December 2026): review-products-home.cjs.
+// The home's hero stage (review-home-stage.cjs): every panel filled with synthetic data, for the owner's preview.
+const homeStageReview = process.env.REVIEW_HOME_STAGE === "1" ? require("./review-home-stage.cjs").createHomeStageFixture(catalog) : null;
+homeStageReview?.install(catalog);
 const productsHomeReview = process.env.REVIEW_PRODUCTS_HOME === "1" ? require("./review-products-home.cjs").createProductsHomeFixture(catalog) : null;
 productsHomeReview?.install(catalog);
 // Time-limited discounts (offers phase 2, 7 December 2026): review-offers.cjs, on top of the products entry's fixture.
@@ -84,6 +87,12 @@ optionsReview?.install(catalog);
 // Free-piece offers (phase 5) and basket gifts (phase 6, FREE_OFFERS_PHASE=6), 7 December 2026: review-free-offers.cjs.
 const freeOffersReview = process.env.REVIEW_FREE_OFFERS === "1" ? require("./review-free-offers.cjs").createFreeOffersFixture(catalog, orders) : null;
 freeOffersReview?.install(catalog);
+// The product page's price card, deck and viewer, and the empty cart (7 December 2026): review-product-details.cjs.
+const productDetailsReview = process.env.REVIEW_PRODUCT_DETAILS === "1" ? require("./review-product-details.cjs").createProductDetailsFixture(catalog) : null;
+productDetailsReview?.install(catalog);
+// Loading templates, each region waiting on its own part (7 December 2026): review-skeleton-loading.cjs.
+const skeletonReview = process.env.REVIEW_SKELETON === "1" ? require("./review-skeleton-loading.cjs").createSkeletonFixture() : null;
+skeletonReview?.install(catalog);
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
@@ -128,7 +137,10 @@ const server = http.createServer((q, r) => {
   const width = Number(process.env.VIEWPORT_WIDTH || 390), height = Number(process.env.VIEWPORT_HEIGHT || 800);
   const scale = process.env.RECORD_MOTION === "1" ? Number(process.env.RECORD_SCALE || 0) : 0;
   // BROWSER_ENGINE=webkit: Safari's engine (the iPhone checks), with IS_MOBILE=1 and an iPhone USER_AGENT.
+  // A UTF-8 locale, as on any phone or desktop: without one (a bare CI container) Chromium cannot write a download's
+  // Arabic file name and calls every saved file «download».
   const browser = process.env.BROWSER_ENGINE === "webkit" ? await playwright.webkit.launch() : await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined,
+    env: { ...process.env, LANG: process.env.LANG || "C.UTF-8", LC_ALL: process.env.LC_ALL || "C.UTF-8" },
     args: [...(process.env.BROWSER_ARGS ? JSON.parse(process.env.BROWSER_ARGS) : []),
       ...(scale ? [`--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`] : [])] });
   const ctx = await browser.newContext({
@@ -158,13 +170,18 @@ const server = http.createServer((q, r) => {
   // Registered later, so it wins for the console logo: the launcher icon file stands in for an occasion logo.
   await page.route("https://img.test/occasion-logo.png", (r) => r.fulfill({ path: path.join(__dirname, "../../assets/marketer-icon.png"), contentType: "image/png" }));
   if (productsHomeReview) await productsHomeReview.images(page);
+  if (homeStageReview) await homeStageReview.images(page);
   if (offersReview) await offersReview.images(page);
   if (optionsReview) await optionsReview.images(page);
   if (freeOffersReview) await freeOffersReview.images(page);
+  if (productDetailsReview) await productDetailsReview.images(page);
+  if (skeletonReview) await skeletonReview.images(page);
   const fixtureServer = (process.env.TEST_SERVER_URL || "https://kppfaheorfkpifihjcpw.supabase.co").replace(/\/$/, "");
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    if (skeletonReview && await skeletonReview.route(r, u)) return;
+    if (homeStageReview?.route(r, u, j)) return;
     if (adReview && await adReview.route(r, u, j)) return;
     if (supervisorAdsReview && await supervisorAdsReview.route(r, u, j)) return;
     if (ordersToolbarReview?.route(r, u, j)) return;
@@ -211,7 +228,8 @@ const server = http.createServer((q, r) => {
       if (b.code !== "DAM2026") return j({ error: "كود الفريق غير صحيح. تأكدي منه مع مشرفتك." }, 400);
       registered = b; return j({ created: true });
     }
-    if (u.pathname.endsWith("/marketer_register_provinces")) return j([{ id: "pr1", name: "دمشق" }, { id: "pr2", name: "حلب" }]);
+    if (u.pathname.endsWith("/marketer_register_provinces")) return j(process.env.REVIEW_AUTH === "1" ? require("./review-auth.cjs").authProvinces
+      : [{ id: "pr1", name: "دمشق" }, { id: "pr2", name: "حلب" }]);
     if (u.pathname.endsWith("/auth/v1/user") && r.request().method() === "PUT") { changedTo = JSON.parse(r.request().postData()).password; return j(user); }
     if (u.pathname.endsWith("/auth/v1/user")) return j({ ...user, identities: [] });
     if (u.pathname.endsWith("/staff_password_changed")) { mustChange = !changedTo; return j({ must_change_password: mustChange }); }
@@ -226,10 +244,10 @@ const server = http.createServer((q, r) => {
       }
     }
     if (u.pathname.endsWith("/marketer_home_preferences")) return j(homeLayout);
-    if (u.pathname.endsWith("/marketer_save_home_preferences")) {
+    if (u.pathname.endsWith("/marketer_save_home_preferences") || u.pathname.endsWith("/marketer_save_home_layout")) {
       if (draftsReview?.failHome) { draftsReview.failHome--; return j({ message: "unavailable" }, 503); }
-      const {p_cards, p_goal} = JSON.parse(r.request().postData());
-      homeLayout = { cards: p_cards, goal: p_goal };
+      const {p_cards, p_goal, p_smart} = JSON.parse(r.request().postData());
+      homeLayout = { cards: p_cards, goal: p_goal, smart: p_smart !== false };
       return j(null);
     }
     if (modern && u.pathname.endsWith("/marketer_order_edit_requests")) return j(priceDecision ? [] : [request]);
@@ -426,6 +444,11 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "the sharing and media review has no browser runtime errors");
     return;
   }
+  if (process.env.REVIEW_HOME_STAGE === "1") {
+    await require("./review-home-stage.cjs").runHomeStageReview({ page, shot, out });
+    assert.deepEqual(errors, [], "the home stage review has no browser runtime errors");
+    return;
+  }
   if (process.env.REVIEW_SHIPPING === "1") {
     await require("./review-shipping.cjs").runShippingReview({ page, shot, out });
     assert.deepEqual(errors, [], "shipping review has no browser runtime errors");
@@ -541,6 +564,17 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "the options review has no browser runtime errors");
     return;
   }
+  if (skeletonReview) {
+    if (process.env.SKELETON_DEMO === "1") await require("./review-skeleton-loading.cjs").runSkeletonDemo({ page, out });
+    else await require("./review-skeleton-loading.cjs").runSkeletonReview({ page, shot, out, fixture: skeletonReview });
+    assert.deepEqual(errors, [], "the loading templates review has no browser runtime errors");
+    return;
+  }
+  if (productDetailsReview) {
+    await require("./review-product-details.cjs").runProductDetailsReview({ page, shot, out });
+    assert.deepEqual(errors, [], "the product details review has no browser runtime errors");
+    return;
+  }
   if (freeOffersReview) {
     await require("./review-free-offers.cjs").runFreeOffersReview({ page, shot, out, fixture: freeOffersReview });
     assert.deepEqual(errors, [], "the free offers review has no browser runtime errors");
@@ -561,6 +595,12 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "products, tab bar and preview icons review has no browser runtime errors");
     return;
   }
+  if (process.env.REVIEW_AUTH === "1") {
+    membership = "pending";
+    await require("./review-auth.cjs").runAuthReview({ page, shot, registered: () => registered });
+    assert.deepEqual(errors, [], "the auth review has no browser runtime errors");
+    return;
+  }
   if (process.env.REVIEW_UI === "1") {
     await require("./review-ui.cjs").runUIReview({ page, shot, out });
     assert.deepEqual(errors, [], "December UI review has no browser runtime errors");
@@ -577,25 +617,40 @@ const server = http.createServer((q, r) => {
   }
   // Self-registration: wrong code is refused by the server, the right one leads to the pending screen.
   assert.equal(await page.getByTestId("biometric-mark").count(),0,"public login has no decorative fingerprint");
-  await page.click('[aria-label="مسوّقة جديدة؟ أنشئي حساباً"]');
+  await page.click('[aria-label="مسوّقة جديدة؟ أنشئي حسابًا"]');
   await page.waitForSelector("text=إنشاء حساب مسوّقة");
   assert.equal(await page.getByTestId("biometric-mark").count(),0,"registration has no biometric entry");
   await page.getByRole("button",{name:"لديّ حساب — تسجيل الدخول",exact:true}).click();
   await page.getByRole("heading",{name:"تسجيل الدخول",exact:true}).waitFor();
-  await page.getByRole("button",{name:"مسوّقة جديدة؟ أنشئي حساباً",exact:true}).click();
+  await page.getByRole("button",{name:"مسوّقة جديدة؟ أنشئي حسابًا",exact:true}).click();
   await page.getByRole("heading",{name:"إنشاء حساب مسوّقة",exact:true}).waitFor();
   await page.click('[aria-label="إنشاء الحساب"]');
   await page.waitForSelector("text=اختاري محافظتك");
   await page.fill('input[aria-label="الاسم الكامل"]', "سلمى محمد");
   await page.fill('input[aria-label="رقم الموبايل"]', "0933000111");
+  // The governorate is one field and a sheet (owner's auth brief, 7 December 2026): search by part of the name, pick,
+  // and the name lands in the field; reopening shows the choice marked, and closing changes nothing.
+  await page.getByRole("button", { name: "المحافظة", exact: true }).click();
+  await page.getByRole("heading", { name: "اختاري المحافظة", exact: true }).waitFor();
+  await page.getByText("محافظتان", { exact: true }).waitFor();
+  await page.fill('input[aria-label="ابحثي عن محافظة"]', "باريس");
+  await page.getByText("لا توجد نتائج مطابقة").waitFor();
+  await page.getByRole("button", { name: "مسح البحث" }).first().click();
+  await page.fill('input[aria-label="ابحثي عن محافظة"]', "حل");
   await page.getByRole("button", { name: "حلب", exact: true }).click();
+  await page.getByRole("heading", { name: "اختاري المحافظة", exact: true }).waitFor({ state: "detached" });
+  await page.getByText("حلب", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "المحافظة", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "حلب", exact: true }).getAttribute("aria-selected"), "true", "reopening marks the current governorate");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByRole("heading", { name: "اختاري المحافظة", exact: true }).waitFor({ state: "detached" });
   await page.fill('input[aria-label="كود الفريق"]', "dam2026");
   // Turning to sign-in and back keeps what she typed (authDrafts.ts): the phone is shared with sign-in, and the
   // sign-up fields and chosen province are still there when she returns.
   await page.getByRole("button",{name:"لديّ حساب — تسجيل الدخول",exact:true}).click();
   await page.getByRole("heading",{name:"تسجيل الدخول",exact:true}).waitFor();
   assert.equal(await page.inputValue('input[aria-label="رقم الموبايل"]'), "0933000111", "sign-in shows the phone typed on sign-up");
-  await page.getByRole("button",{name:"مسوّقة جديدة؟ أنشئي حساباً",exact:true}).click();
+  await page.getByRole("button",{name:"مسوّقة جديدة؟ أنشئي حسابًا",exact:true}).click();
   await page.getByRole("heading",{name:"إنشاء حساب مسوّقة",exact:true}).waitFor();
   assert.equal(await page.inputValue('input[aria-label="الاسم الكامل"]'), "سلمى محمد", "a page turn keeps the name");
   assert.equal(await page.inputValue('input[aria-label="كود الفريق"]'), "dam2026", "a page turn keeps the team code");
@@ -668,16 +723,15 @@ const server = http.createServer((q, r) => {
     assert.equal(await page.getByTestId("order-tracking-card").count(),1);
     await page.getByRole("progressbar",{name:"مراحل الطلب 8429"}).waitFor();
     await shot("tracking-in-delivery");
-    const compactCard=await page.getByTestId("order-tracking-card").boundingBox();
-    const compactNav=await page.getByTestId("tracking-card-navigation").boundingBox();
-    const compactDetails=await page.getByRole("button",{name:"تفاصيل الطلب 8429",exact:true}).boundingBox();
-    assert.ok(Math.abs(compactNav.y-compactDetails.y)<8,"card navigation and details share one footer row");
-    if(page.viewportSize().width>=360) assert.ok(compactCard.height<390,"normal delivery card has no surplus navigation rows");
-    await page.getByRole("button",{name:"اختيار طلب للمتابعة",exact:true}).click();
-    await page.getByRole("button",{name:"متابعة الطلب 8430",exact:true}).click();
+    // The stage keeps one size whatever the panel: the tracking panel is drawn inside it, its pager turns the orders.
+    const stage=await page.getByTestId("home-stage-frame").boundingBox();
+    assert.ok(stage.height>=228&&stage.height<=420,"the stage keeps its fixed size: "+stage.height);
+    await page.getByRole("button",{name:"تفاصيل الطلب 8429",exact:true}).waitFor();
+    await page.getByRole("button",{name:"الطلب 1 من 2، عرض الطلب التالي",exact:true}).click();
     await page.getByRole("progressbar",{name:"مراحل الطلب 8430",exact:true}).waitFor();
-    await page.getByRole("button",{name:"اختيار طلب للمتابعة",exact:true}).click();
-    await page.getByRole("button",{name:"متابعة الطلب 8429",exact:true}).click();
+    assert.equal(Math.round((await page.getByTestId("home-stage-frame").boundingBox()).height),Math.round(stage.height),"turning orders never resizes the stage");
+    await page.getByRole("button",{name:"الطلب 2 من 2، عرض الطلب التالي",exact:true}).click();
+    await page.getByRole("progressbar",{name:"مراحل الطلب 8429",exact:true}).waitFor();
     trackingFeed = [{...live,status:"delivered",revision:4,profit_recorded:true}];
     await page.reload(); await page.getByRole("heading",{name:"تم توصيل طلبك",exact:true}).waitFor();
     assert.match(await page.getByTestId("tracking-profit").innerText(),/4,500/);
@@ -707,6 +761,8 @@ const server = http.createServer((q, r) => {
     await page.getByRole("button",{name:"حفظ ترتيب البطاقات",exact:true}).click();
     await page.getByRole("heading",{name:"تخصيص بطاقات الرئيسية",exact:true}).waitFor({state:"hidden"});
     await page.getByRole("tab",{name:"الرئيسية",exact:true}).click();
+    // The panel leaves with the stage's exit (180 ms), then it is gone from the page.
+    await page.getByTestId("order-tracking-card").waitFor({state:"detached",timeout:3000});
     assert.equal(await page.getByTestId("order-tracking-card").count(),0);
     assert.deepEqual(homeLayout.cards,[]);
     trackingFeed = []; await page.reload(); await page.getByRole("heading",{name:"أهلاً ليلى",exact:true}).waitFor();
@@ -730,11 +786,15 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "حفظ ترتيب البطاقات", exact: true }).click();
   await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor();
   await page.getByRole("heading", { name: "تخصيص بطاقات الرئيسية", exact: true }).waitFor({ state: "hidden" });
-  assert.deepEqual(homeLayout, { cards: ["orders", "goal"], goal: 5 });
+  assert.deepEqual(homeLayout, { cards: ["orders", "goal"], goal: 5, smart: true });
   await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
-  await page.getByRole("button", { name: "البطاقة السابقة", exact: true }).click();
-  await page.getByRole("heading", { name: "هدفي الشهري", exact: true }).waitFor();
-  await page.getByText("20%", { exact: true }).waitFor();
+  // The goal's panel is a turn or two away whatever panel the stage stands on.
+  for (let turn = 0; turn < 5 && !(await page.getByTestId("stage-goal-ring").filter({ visible: true }).count()); turn++) {
+    await page.getByRole("button", { name: "البطاقة السابقة", exact: true }).click();
+    await page.waitForTimeout(450);
+  }
+  await page.getByTestId("stage-goal-ring").filter({ visible: true }).waitFor();
+  await page.getByText("20%", { exact: true }).filter({ visible: true }).waitFor();
   await shot("02b-personal-goal");
   const account = page.getByRole("tab", { name: "حسابي", exact: true });
   await account.click();
@@ -857,19 +917,21 @@ const server = http.createServer((q, r) => {
   assert.equal(savedProfit.p1, 0);
   await page.getByRole("button", { name: "نصف السقف", exact: true }).click();
   assert.equal(await profit.inputValue(), "2500");
-  await page.getByText("47,500 ل.س", { exact: true }).filter({ visible: true }).first().waitFor();
+  await page.locator('[aria-label*="يساوي سعر الزبون 47,500 ل.س للقطعة"]').first().waitFor();
   await page.getByRole("button", { name: "السقف كاملاً", exact: true }).click();
   assert.equal(await profit.inputValue(), "5000");
   await page.getByRole("button", { name: "تحديث الربح المحفوظ", exact: true }).click();
   await page.getByText("ربح هذا المنتج محفوظ للطلبات القادمة.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "تحديث الربح المحفوظ", exact: true }).waitFor({ state: "hidden" });
   assert.equal(savedProfit.p1, 5000);
-  await page.getByRole("button", { name: "عرض المزيد", exact: true }).click();
-  await page.getByRole("button", { name: "عرض أقل", exact: true }).waitFor();
+  // The description is a section that opens in place («عن المنتج»), and the page remembers it open.
+  const about = page.getByRole("button", { name: "عن المنتج", exact: true });
+  await about.click();
+  assert.equal(await about.getAttribute("aria-expanded"), "true");
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
   assert.equal(await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).inputValue(), "5000");
-  assert.equal(await page.getByRole("button", { name: "عرض أقل", exact: true }).getAttribute("aria-expanded"), "true");
+  assert.equal(await page.getByRole("button", { name: "عن المنتج", exact: true }).getAttribute("aria-expanded"), "true");
   await addToCart.click();
   const added = page.getByRole("button", { name: "أُضيف إلى السلة", exact: true });
   await added.waitFor();

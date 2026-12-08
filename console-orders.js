@@ -7,6 +7,7 @@ import {escapeHTML as E,number as N,money as M,date,lookup} from './console-mode
 import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {holdFlag,heldOrders} from './console-supply.js';
+import {pager,PAGE_SIZES} from './console-pager.js';
 
 export const ORDER_PAGE=50;
 export const STATUS_META={waiting:['بانتظار الإسناد','waiting'],new:['جديد','new'],assigned:['مسند','assigned'],in_delivery:['قيد التوصيل','delivery'],
@@ -23,7 +24,13 @@ export const blankOrderFilters=()=>({search:'',statuses:[],date:'',from:'',to:''
  product:'',team:'',supervisor:'',manager:'',deputy:'',marketer:'',min_total:'',max_total:'',note:'',cancelled_by:'',payment_method:'',payment_status:'',delivery_mode:'',stale:false,duplicate:false,trusted:false,sort:'newest'});
 export function savedOrderFilters(){try{const v=JSON.parse(localStorage.getItem(STORE)||'null');return v&&typeof v==='object'?{...blankOrderFilters(),...v,statuses:Array.isArray(v.statuses)?v.statuses:[]}:null;}catch{return null;}}
 export function rememberOrderFilters(f){try{localStorage.setItem(STORE,JSON.stringify(f));}catch{}}
-export const blankOrders=()=>({filters:savedOrderFilters()||blankOrderFilters(),offset:0,result:null,loading:false,error:'',popover:null,leaders:null,details:null});
+// The page size she chose stays on this browser; the server allows up to 100 rows a page.
+const SIZE_STORE='naturecare-console-orders-page-size';
+export function savedOrderPageSize(){try{const n=Number(localStorage.getItem(SIZE_STORE));return PAGE_SIZES.includes(n)?n:ORDER_PAGE;}catch{return ORDER_PAGE;}}
+export function rememberOrderPageSize(n){try{localStorage.setItem(SIZE_STORE,String(n));}catch{}}
+// offset is the page asked for; result.offset the page on screen. paging is the page number still loading after a
+// pager press, and failed the page whose fetch broke (pageError), so the table keeps its rows and offers a retry.
+export const blankOrders=()=>({filters:savedOrderFilters()||blankOrderFilters(),offset:0,pageSize:savedOrderPageSize(),result:null,loading:false,error:'',paging:null,pageError:'',failed:null,popover:null,leaders:null,details:null});
 
 // Calendar days in Damascus, the business clock.
 // 3.7: the captain's planned time for an order in delivery, read in Damascus time («٤:١٥ م»).
@@ -244,9 +251,10 @@ export function ordersPage(s){
  else if(!res)body='<p class="padded" role="status">جارٍ تحميل الطلبات…</p>';
  else if(!res.rows.length)body=`<div class="empty"><span class="empty-icon">${icon('package')}</span><h3>لا توجد طلبات مطابقة</h3><p>${active.length||chosen.size?'غيّر الفلاتر أو امسحها.':'تظهر الطلبات هنا عند إنشائها.'}</p>${active.length||chosen.size?button('مسح كل الفلاتر','order-filters-reset','','secondary'):''}</div>`;
  else{
-  const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
-  body=`${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>المنتجات</th><th>الكابتن</th><th>الفريق · المسوّقة</th><th>المبلغ</th><th>الحالة</th><th>الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}
-   <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)} طلب · مجموع المبالغ <b class="amount">${M(res.amount||0)}</b></span><span class="button-row">${res.offset>0?button('السابق','orders-page','prev','secondary'):''}${to<total?button('التالي','orders-page','next','secondary'):''}</span></div>`;
+  const size=st.pageSize||ORDER_PAGE,busy=st.loading?' aria-busy="true"':'';
+  body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>المنتجات</th><th>الكابتن</th><th>الفريق · المسوّقة</th><th>المبلغ</th><th>الحالة</th><th>الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}</div>
+   ${pager({total:res.total,offset:res.offset,size,action:'orders-page',noun:'طلب',label:'صفحات الطلبات',extra:` · مجموع المبالغ <b class="amount">${M(res.amount||0)}</b>`,
+    pending:st.loading?st.paging:null,error:st.pageError,failed:st.failed,sizes:PAGE_SIZES,compact:compact()})}`;
  }
  return `<section class="panel orders-panel">${bar}${chipRow}${body}</section>`;
 }
@@ -259,11 +267,14 @@ const KIND={personal_order_hold:'حجز شراء من الرصيد',personal_ord
 // A line sold with an offer (order_items.offer, 20261207020000): the offer's title in a gold tag on the product, and the
 // regular prices struck under the prices it was sold at. The line keeps what it was sold with; later edits of the offer
 // never change it.
-const lineDeal=o=>o?.role==='free'?(o.kind==='basket'?'هدية السلة':o.kind==='bundle'?`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi>`:''):o?.kind==='bundle'?`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi>`:o?.kind==='gift'?'هدية':o?.discount_type==='percent'?`<bdi dir="ltr">−${N(o.discount_value)}%</bdi>`:`خصم <bdi dir="ltr">${N(o?.discount_value)}</bdi>`;
+const lineDeal=o=>o?.kind==='multibuy'?(o.role==='half'?`<bdi dir="ltr">−${N(o.discount_value)}%</bdi>`:`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi>`):o?.kind==='combo'?'باقة':o?.role==='free'?(o.kind==='basket'?'هدية السلة':o.kind==='bundle'?`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi>`:''):o?.kind==='bundle'?`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi>`:o?.kind==='gift'?'هدية':o?.discount_type==='percent'?`<bdi dir="ltr">−${N(o.discount_value)}%</bdi>`:`خصم <bdi dir="ltr">${N(o?.discount_value)}</bdi>`;
 // A line counted toward a basket gift keeps its price: a light mark says so; the gift itself carries the tier's tag.
 // A line whose gift was removed (the captain's «إزالة الهدية» or an edit, 20261207110000) keeps its price; an amber mark
 // says the gift left the order.
 const lineOffer=i=>!i.offer?'':i.offer.gift_removed?`<span class="offer-tag line removed" title="${E((i.offer.kind==='basket'?'أُزيلت هدية السلة «':'أُزيلت القطع المجانية من عرض «')+i.offer.title+'»')}">${icon('gift')}<span class="clip">${i.offer.kind==='basket'?'أُزيلت هدية السلة':'أُزيلت الهدية · '+E(i.offer.title)}</span></span>`
+ // A half-price piece and a bundle's line (20261208120000): their own tag, the struck price under it as for a discount.
+ :i.offer.role==='half'?`<span class="offer-tag line" title="${E('قطعة بنصف السعر بعرض «'+i.offer.title+'»')}">${icon('tag')}<b>نصف السعر</b> <span class="clip">${E(i.offer.title)}</span></span>`
+ :i.offer.role==='combo'?`<span class="offer-tag line" title="${E('من الباقة «'+i.offer.title+'»')}">${icon('package')}<b>باقة</b> <span class="clip">${E(i.offer.title)}</span></span>`
  :i.offer.role==='basket'?`<span class="offer-tag line soft" title="${E('حُسب في حد هدية السلة «'+i.offer.title+'»')}">${icon('basket')}<span class="clip">محسوب في هدية السلة</span></span>`
  // Every free piece opens with the same «هدية» word as the apps' tag (owner, 7 December 2026), then its offer.
  :i.offer.role==='free'?`<span class="offer-tag line free" title="${E((i.offer.kind==='basket'?'هدية السلة «':'هدية مجانية بعرض «')+i.offer.title+'»')}">${icon('gift')}<b data-free-tag>هدية</b> <span class="clip">${E(i.offer.title)}</span> ${i.offer.kind==='bundle'&&String(i.offer.title).includes(i.offer.buy_qty+'+'+i.offer.get_qty)?'':lineDeal(i.offer)}</span>`

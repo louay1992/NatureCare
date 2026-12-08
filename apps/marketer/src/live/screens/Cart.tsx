@@ -1,12 +1,14 @@
 import { customerArea, recentAreas, recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { FlexSwitch } from "../../design/FlexSwitch";
-import Animated, { FadeInUp, FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, ZoomIn } from "react-native-reanimated";
+import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { shareText, textShareNotice } from "../share/shareText";
 import { ArrowLeft, Gift, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
 import { Banner, Button, Card, Field, Row, Txt } from "../../design/kit";
+import { EmptyCart } from "../storefront/EmptyCart";
+import { cartView } from "../storefront/cartView";
 import { Receipt } from "../../design/Receipt";
 import { radius, space, touch } from "../../design/tokens";
 import { useCorners, usePalette, useTextScale } from "../../design/Theme";
@@ -31,10 +33,12 @@ import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
-import { DiscountTag, FreeLineTag, FreeOfferTag, KeyboardRoom, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerSavings, offerTagColors,
-  readBasketTiers, readFreeLineOffer, readLineOffer, orderOfferRows, readOrderOffer, readOrderTiers, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
+import { DiscountTag, FreeLineTag, FreeOfferTag, KeyboardRoom, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerTagColors,
+  readBasketTiers, readFreeLineOffer, DealLineTag, DealTag, OfferTag, comboSets, dealHint, dealLineTag, dealLineRegular, dealTerms, readCombos, readLineOffer, orderOfferRows, readOrderOffer, readOrderTiers, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
 import { liveOffer, offerQty } from "../storefront/offers";
-import { cartSavings, keepOfferChoice, linePreview, productFree, removeOffer, restoreOffer } from "../storefront/freeOffers";
+import { productHalf } from "../storefront/dealOffers";
+import { cartSavingsOf, quoteSavings } from "../storefront/savings";
+import { keepOfferChoice, linePreview, productFree, removeOffer, restoreOffer } from "../storefront/freeOffers";
 import { CartBasketTiers, FreeOfferBlock, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
 import { CartOrderTiers, OrderOfferRows, QuoteOrderOffer } from "../storefront/OrderOfferParts";
 import { priceMoved } from "../storefront/outboxModel";
@@ -64,25 +68,6 @@ function DeleteButton({ label, remove }: { label: string; remove: () => void }) 
   </Pressable>;
 }
 
-// The empty cart: the bag itself, empty, at the screen's optical middle (it springs in), what to do in one line, and the
-// way to the catalogue at the bottom, in reach of her thumb. Reduced motion shows it at once.
-function EmptyCart({ browse }: { browse: () => void }) {
-  const color = usePalette();
-  return <View style={{ flex: 1, padding: space.lg, gap: space.lg }} testID="cart-empty">
-    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: space.sm, paddingBottom: "8%" }}>
-      <Animated.View entering={ZoomIn.springify().damping(14).reduceMotion(ReduceMotion.System)} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={{ width: 104, height: 104, borderRadius: 52, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", marginBottom: space.sm }}>
-        <BagGlyph state={{ count: 0 }} size={52} color={color.brand} />
-      </Animated.View>
-      <Animated.View entering={FadeInUp.duration(260).delay(80).reduceMotion(ReduceMotion.System)} style={{ alignItems: "center", gap: space.xs }}>
-        <Txt kind="title" accessibilityRole="header" style={{ textAlign: "center" }}>سلّتك فارغة</Txt>
-        <Txt tone="soft" style={{ textAlign: "center", maxWidth: 320 }}>اختاري منتجات من الكتالوج وحدّدي ربحك لكل قطعة.</Txt>
-      </Animated.View>
-    </View>
-    <Button title="تصفّح المنتجات" onPress={browse} />
-  </View>;
-}
-
 export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout, onLine }: {
   sales: Sales; catalog: Catalog; hideAmounts: boolean; profits: Record<string, number>; browse: () => void; checkout: () => void;
   /** A line she changed here (its quantity, its offer): the host asks about a gift it has just reached. */
@@ -96,6 +81,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const [undo, setUndo] = useState<Item | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [undoError, setUndoError] = useState("");
+  // Counts the times the last line was removed here: the empty scene replays its arrival on each.
+  const [emptied, setEmptied] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   // She changed a quantity here: free pieces that appear now play their arrival (not those already in the cart on open).
@@ -120,7 +107,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const stale = lines.filter((l) => !l.p).length;
   const needsReview = lines.some(({ p, preview }) => p && !preview?.line);
   // What the customer saves on the offers, estimated from the catalogue until the server quotes it.
-  const saving = cartSavings(sales.cart, catalog);
+  const saving = cartSavingsOf(sales.cart, catalog);
   // Each change by her hand: the host asks about a gift the line has just reached (GiftAsk.tsx).
   const change = (item: Item) => {
     const before = sales.cart.find((line) => line.product_id === item.product_id);
@@ -131,11 +118,21 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const total = stale || needsReview ? "—" : formatMoney(estimate);
   const longAmount = total.length > 20;
   const stack = compactWidth || longAmount;
-  if (sendPhase(sales) === "recovering") return <PendingCard sales={sales} resume={checkout} />;
-  if (!sales.ready) return <BrandLoading label="جارٍ استعادة سلّتك…" />;
-  if (!lines.length && !undo && !undoError)
-    return <EmptyCart browse={browse} />;
+  // The empty scene only once the cart is known to be empty: the restoring wait and its error until then (cartView.ts).
+  // Only an unconfirmed earlier send shows the recovery card; a send in flight keeps the cart (sendPhase.ts).
+  const view = cartView({ ready: sales.ready, storageError: sales.storageError, lines: lines.length, pending: sendPhase(sales) === "recovering" });
+  if (view === "pending") return <PendingCard sales={sales} resume={checkout} />;
+  if (view === "loading") return <BrandLoading label="جارٍ استعادة سلّتك…" />;
+  if (view === "error") return (
+    <View style={{ flex: 1, padding: space.md, gap: space.md, justifyContent: "center" }} testID="cart-restore-error">
+      <Banner tone="danger" message={`تعذّر استعادة سلّتك من الجهاز. ${sales.storageError}`} />
+      <Button title="إعادة المحاولة" onPress={sales.retryRestore} />
+    </View>
+  );
+  if (view === "empty") return <EmptyCart browse={browse} undo={undo ? restore : undefined} undoError={undoError} play={emptied} />;
   function remove(i: Item) {
+    // The last line removed: the empty scene plays its arrival (the «تراجع» stays above it).
+    if (sales.cart.length === 1 && sales.cart[0].product_id === i.product_id) setEmptied((n) => n + 1);
     sales.remove(i.product_id);
     if (editing === i.product_id) setEditing(null);
     setUndoError("");
@@ -188,6 +185,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
               {!!preview?.problem && <Txt kind="small" tone="warning" accessibilityLiveRegion="polite">{preview.problem}</Txt>}
               {preview?.free && <FreeOfferBlock free={preview.free} arrive={touched} testID={`cart-free-${i.product_id}`}
                 toggle={(off) => change(off ? removeOffer(i) : restoreOffer(i))} />}
+              {!preview?.free && i.offer !== false && <CartDealHint product={p} qty={i.qty} />}
                 <Pressable accessibilityRole="button" accessibilityLabel={`تعديل ربحك للقطعة، الحالي ${hideAmounts ? "مخفي" : formatMoney(i.profit)}`}
                   onPress={() => setEditing(i.product_id)} style={({ pressed }) => ({ flexDirection: "row-reverse", flexWrap: "wrap",
                     backgroundColor: color.surfaceAlt, borderRadius: corners.sm, paddingHorizontal: space.md,
@@ -204,6 +202,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
           </Card>
         </Animated.View>
       ))}
+      {/* Whole bundles in the cart (8 December 2026): each sells at its bundle price; the review prices them. */}
+      <CartCombos catalog={catalog} cart={sales.cart} />
       {/* Basket gifts (phase 6): the tiers before any quote; the progress comes with the review's quote. */}
       <CartBasketTiers tiers={basketTiers} hideAmounts={hideAmounts} />
       <CartOrderTiers tiers={orderTiers} hideAmounts={hideAmounts} />
@@ -269,22 +269,55 @@ function CartUnit({ product, unit, removed }: { product: Product; unit?: number;
 
 /** A quoted line: name × quantity and its amount (emphasised when a new quote changes it); on an offer, the offer's tag
  *  and the unit price with the regular unit price struck (the server's own figures). */
+/** The half-price piece under a cart line: its tag and what this quantity takes, or how many more pieces it needs. */
+function CartDealHint({ product, qty }: { product: Product; qty: number }) {
+  const offer = productHalf(product);
+  if (!offer) return null;
+  const hint = dealHint(offer, qty, "her");
+  return (
+    <View testID={`cart-deal-${product.id}`} style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
+      <DealTag offer={offer} size="small" />
+      <Txt kind="small" tone="brand" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>{hint || dealTerms(offer)}</Txt>
+    </View>
+  );
+}
+
+/** The bundles the cart holds whole, with how many sets; the server prices them at the review. */
+function CartCombos({ catalog, cart }: { catalog: Catalog; cart: Item[] }) {
+  const held = readCombos(catalog.combos).map((combo) => ({ combo, sets: comboSets(combo, cart) })).filter((entry) => entry.sets > 0);
+  if (!held.length) return null;
+  return (
+    <Card style={{ gap: space.xs }} tone="gold">
+      {held.map(({ combo, sets }) => (
+        <View key={combo.id} testID={`cart-combo-${combo.id}`} style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
+          <OfferTag label={sets > 1 ? `باقة ×${sets}` : "باقة"} tone="gold" size="small" />
+          <Txt kind="small" style={{ flex: 1 }}>{`«${combo.title}» بسعر ${formatMoney(combo.price)} بدل ${formatMoney(combo.regular_price)}`}</Txt>
+        </View>
+      ))}
+      <Txt kind="caption" tone="faint">تُحسب كل باقة كاملة بسعرها عند مراجعة الطلب.</Txt>
+    </Card>
+  );
+}
+
 function QuoteLine({ line }: { line: { product_id?: string; name: string; qty: number; unit_price: number; offer?: unknown } }) {
   const color = usePalette();
   const offer = readLineOffer(line.offer);
   // A free-piece offer's line (phase 5): the paid pieces of a bundle (a normal sale with her profit, owner 7 December 2026)
   // or the product that brings a gift; the free pieces themselves follow the sold lines (QuoteFreeLines).
   const free = readFreeLineOffer(line.offer);
-  const regular = (offer ?? free)?.regular_unit_price;
+  // The half-price piece and a bundle's line (8 December 2026): their own tag, the piece's price struck from its regular.
+  const deal = dealLineTag(line.offer);
+  const dealRegular = dealLineRegular(line.offer);
+  const regular = (offer ?? free)?.regular_unit_price ?? dealRegular;
   return (
-    <View style={{ gap: 2 }} testID={offer ? "quote-offer-line" : free ? `quote-${free.role}-line` : undefined}>
+    <View style={{ gap: 2 }} testID={offer ? "quote-offer-line" : free ? `quote-${free.role}-line` : deal ? "quote-deal-line" : undefined}>
       <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: space.md }}>
         <Txt style={{ flexShrink: 1 }}>{`${line.name} × ${line.qty}`}</Txt>
         {/* The amount keeps its width; a long name wraps instead. */}
         <OfferPrice size="compact" color={color.ink} amount={formatMoney(line.unit_price * line.qty)} emphasize style={{ flexShrink: 0 }} />
       </View>
-      {(offer || free) && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
-        {offer ? <OfferLineTag offer={offer} /> : free && <FreeLineTag offer={free} />}
+      {(offer || free || deal) && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
+        {offer ? <OfferLineTag offer={offer} /> : free ? <FreeLineTag offer={free} /> : <DealLineTag offer={line.offer} />}
         <OfferPrice size="compact" label="للقطعة" color={color.brand} amount={formatAmount(line.unit_price)}
           regular={regular != null && regular > line.unit_price ? formatAmount(regular) : undefined} />
       </View>}
@@ -477,10 +510,18 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   function pickGift(gift: string | null) {
     void run(async () => { await sales.pickBasketGift(gift, catalog, sendOptions); });
   }
+  // The first field that needs a fix takes the focus (and so the keyboard and the reveal above it), so she never hunts
+  // for it under a banner. A picker has no field to focus: its error line says what to choose.
+  const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null), phoneInput = useRef<React.ComponentRef<typeof TextInput>>(null), addressInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const focusField = (field: React.RefObject<React.ComponentRef<typeof TextInput> | null>) => setTimeout(() => field.current?.focus(), 0);
   function next() {
     setFieldError("");
     try {
-      if (stage === "customer") { checkoutCustomer({ ...c, address: c.address || "---" }); setStage("place"); }
+      if (stage === "customer") {
+        try { checkoutCustomer({ ...c, address: c.address || "---" }); }
+        catch (e) { focusField(c.name.trim().length < 1 ? nameInput : phoneInput); throw e; }
+        setStage("place");
+      }
       else if (stage === "place") {
         if (!sales.province || !sales.area) throw Error("اختاري المحافظة والمنطقة.");
         if (shipping) checkoutCustomer(c, true);
@@ -488,7 +529,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           if (Object.keys(doorProblems(choice.door)).length) { setDoorErrors(true); throw Error("أكملي عنوان باب المنزل: الشارع والبناء والطابق."); }
           checkoutCustomer({ ...c, address: doorSentence(choice.door) });
         } else {
-          if (c.address.trim().length < 3) throw Error(choices ? "اكتبي عنوان نقطة الاستلام في الشارع." : "اكتبي عنواناً تفصيلياً.");
+          if (c.address.trim().length < 3) { focusField(addressInput); throw Error(choices ? "اكتبي عنوان نقطة الاستلام في الشارع." : "اكتبي عنواناً تفصيلياً."); }
           checkoutCustomer(c);
         }
         if (choices) setStage("payment"); else review();
@@ -590,8 +631,12 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
         if (index >= stepIndex) return;
         setFieldError(""); if (stage === "review") sales.setQuote(null); setStage(stages[index]);
       }} />
+      {/* The server's answer stays where she acts, with the way to try again: a moved price is reviewed anew; a review that
+          did not go through (no connection, a refusal) is asked again from the same step, the inputs untouched. */}
       {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error}
-        action={stage === "review" && !wallet && !sales.pending && !!q && !fieldError && priceMoved(error) ? { title: "مراجعة السعر الجديد", onPress: () => void run(async () => { await sales.review(catalog, sendOptions); }) } : undefined} />}
+        action={fieldError || !error || sales.pending ? undefined
+          : stage === "review" && !wallet && !!q && priceMoved(error) ? { title: "مراجعة السعر الجديد", onPress: () => void run(async () => { await sales.review(catalog, sendOptions); }) }
+          : !busy && (stage === "place" || stage === "payment") ? { title: "إعادة المحاولة", onPress: next } : undefined} />}
       {stage === "review" && !wallet && !recovering && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, sendOptions); })} />}
       {stage === "customer" && (
         <Card style={{ gap: space.md }}>
@@ -620,8 +665,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
               setSelectedCustomer(phone); setFieldError("");
             } }} />}
           {selectedCustomer && <Txt kind="small" tone="brand">رقم الزبون المختار {isolateLtr(formatPhone(c.phone))}</Txt>}
-          <Field error={fieldError && c.name.trim().length < 2 ? "اكتبي اسم الزبون" : undefined} label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
-          <Field error={fieldError && localPhone(c.phone).length !== 10 ? "راجعي رقم الموبايل" : undefined} label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
+          <Field inputRef={nameInput} error={fieldError && c.name.trim().length < 2 ? "اكتبي اسم الزبون" : undefined} label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
+          <Field inputRef={phoneInput} error={fieldError && localPhone(c.phone).length !== 10 ? "راجعي رقم الموبايل" : undefined} label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
           <View ref={keyboardAction} collapsable={false}>
             <Button title="التالي" disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
           </View>
@@ -636,7 +681,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           {choices && !shipping && options && <DeliveryModeChoice options={options} choice={choice} onChange={(next) => { setFieldError(""); setDoorErrors(false); sales.setChoice(next); }} />}
           {shipping ? <ShippingNotice company={options?.shipping_company} methods={allowedMethods(options)} />
           : door ? <DoorFields door={choice.door} showErrors={doorErrors} onChange={(d) => { setFieldError(""); sales.setChoice({ ...choice, door: d }); }} />
-          : <Field error={fieldError && c.address.trim().length < 3 ? (choices ? "اكتبي عنوان نقطة الاستلام" : "اكتبي عنواناً تفصيلياً") : undefined} label={choices ? "عنوان نقطة الاستلام في الشارع" : "العنوان التفصيلي"} multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />}
+          : <Field inputRef={addressInput} error={fieldError && c.address.trim().length < 3 ? (choices ? "اكتبي عنوان نقطة الاستلام" : "اكتبي عنواناً تفصيلياً") : undefined} label={choices ? "عنوان نقطة الاستلام في الشارع" : "العنوان التفصيلي"} multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />}
           <Field label={shipping ? "ملاحظة للطلب (اختياري)" : "ملاحظة للكابتن (اختياري)"} multiline maxLength={1000} value={c.note} onChangeText={(v) => set("note", v)} />
           {estimate && <OffersCard offers={context?.offers} items={estimate.counted} applied={estimate.applied} hidden={hideAmounts} />}
           {estimate?.short && <Banner tone="danger" message={balanceShort} />}
@@ -712,10 +757,10 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 {q.payment_method && <PaymentTags payment={{ delivery_mode: q.delivery_mode ?? "street", door_fee: q.door_fee ?? 0, method: q.payment_method,
                   status: q.payment_method === "shamcash_prepaid" ? "awaiting" : "due" }} />}
                 {!!sales.offerNotice && <Banner tone="warning" message={sales.offerNotice} />}
-                {soldLines(q.items).map((i, n) => <QuoteLine key={i.product_id ?? n} line={i} />)}
+                {soldLines(q.items).map((i, n) => <QuoteLine key={`${i.product_id ?? ""}:${n}`} line={i} />)}
                 <QuoteFreeLines lines={q.items} arrive tiers={tiers} testID="quote-free-lines" />
                 <Row label="قيمة المنتجات" value={formatMoney(q.items_total)} />
-                <OfferSavings amount={offerSavings(q.items.map((i) => ({ qty: i.qty, unit_price: i.unit_price, offer: readLineOffer(i.offer) })))} testID="quote-savings" />
+                <OfferSavings amount={quoteSavings(q, catalog)} label="توفير الزبونة بالعروض" testID="quote-savings" />
                 {q.delivery_mode === "door" && q.area_fee != null ? <>
                   <Row label="أجرة المنطقة" value={formatMoney(q.area_fee)} />
                   <Row label="توصيل لباب المنزل" value={plusMoney(q.door_fee ?? 0)} />

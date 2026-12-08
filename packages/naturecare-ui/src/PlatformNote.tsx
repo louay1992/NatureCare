@@ -12,10 +12,11 @@ import { Animated, View } from "react-native";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme, type UITheme } from "./theme";
 import { T, rtlRow } from "./internal";
+import { arabicDigits } from "./steps";
 
 export type PlatformNoteTone = "gold" | "brand" | "info";
 /** The step's number, written as the kit's Stepper writes it, so the kit numbers steps one way. */
-const numeral = (n: number) => n.toLocaleString("ar");
+const numeral = arabicDigits;
 
 function tileOf(theme: UITheme, tone: PlatformNoteTone) {
   return tone === "brand" ? theme.brandSoft : tone === "info" ? theme.infoSoft : theme.goldSoft;

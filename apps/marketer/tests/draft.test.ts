@@ -89,15 +89,17 @@ test("account card: its style and each figure", () => {
 });
 
 test("home cards: shown cards are a set, their order is its own change, and the goal reads as typed digits", () => {
-  const current: HomeCardsDraft = { cards: ["tracking", "orders"], goal: "5" };
-  assert.deepEqual(draftChanges(current, { cards: ["orders", "tracking"], goal: "٥" }, homeCardFields).map((c) => c.key), ["order"]);
-  const added = draftChanges(current, { cards: ["tracking", "orders", "goal"], goal: "12" }, homeCardFields);
+  const current: HomeCardsDraft = { cards: ["tracking", "orders"], goal: "5", smart: true };
+  assert.deepEqual(draftChanges(current, { cards: ["orders", "tracking"], goal: "٥", smart: true }, homeCardFields).map((c) => c.key), ["order"]);
+  const added = draftChanges(current, { cards: ["tracking", "orders", "goal"], goal: "12", smart: true }, homeCardFields);
   assert.deepEqual(added.map((c) => c.key), ["cards", "goal"], "a new card is not also counted as a new order");
   assert.equal(added[1].after, "12 طلباً");
   assert.equal(draftChanges(current, { ...current, goal: "" }, homeCardFields)[0].after, "بلا هدف");
-  const reordered = { cards: ["orders", "tracking"] as HomeCardsDraft["cards"], goal: "7" };
-  assert.deepEqual(undoChange(reordered, current, homeCardFields, "order"), { cards: ["tracking", "orders"], goal: "7" });
+  const reordered = { cards: ["orders", "tracking"] as HomeCardsDraft["cards"], goal: "7", smart: true };
+  assert.deepEqual(undoChange(reordered, current, homeCardFields, "order"), { cards: ["tracking", "orders"], goal: "7", smart: true });
   assert.ok(!fieldChanged(homeCardFields[2], current, { ...current, goal: " 05 " }));
+  // «الأهم أولاً» is its own change, read as on or off.
+  assert.deepEqual(draftChanges(current, { ...current, smart: false }, homeCardFields).map((c) => `${c.label}: ${c.after}`), ["الأهم أولاً: متوقف"]);
 });
 
 test("club preferences: server defaults, only the changed fields sent together", () => {
