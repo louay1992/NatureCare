@@ -5,6 +5,7 @@ import React, { cloneElement, isValidElement, useCallback, useEffect, useRef, us
 import { Animated, Modal, Pressable, Text, View, useWindowDimensions, type LayoutRectangle } from "react-native";
 import { useLayerBack } from "./layerBack";
 import { duration, ease, native } from "./motion";
+import { tooltipOrigin } from "./trackMath";
 import { useReduceMotion, useUITheme } from "./theme";
 
 type Props = { label: string; children: ReactElement<any>; trigger?: "longPress" | "press"; maxWidth?: number };
@@ -53,8 +54,7 @@ export function Tooltip({ label, children, trigger = "longPress", maxWidth = 240
             style={{ position: "absolute", top, left, maxWidth: Math.min(maxWidth, window.width - 16), opacity: appear,
               // It grows from its arrow's tip, which points at the target, even when the bubble is held off the screen's
               // edge and the arrow sits off its centre.
-              // Whole pixels: RN parses "12px" but not an exponent such as "1e-7px".
-              transformOrigin: `${Math.round(arrowLeft + 6)}px ${below ? "0%" : "100%"}`,
+              transformOrigin: tooltipOrigin(arrowLeft, below),
               transform: [{ translateY: appear.interpolate({ inputRange: [0, 1], outputRange: [below ? -6 : 6, 0] }) },
                 { scale: appear.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }}>
             <View style={{ backgroundColor: theme.ink, borderRadius: theme.radius.sm, borderCurve: "continuous", paddingHorizontal: 12, paddingVertical: 8 }}>

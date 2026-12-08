@@ -6,7 +6,7 @@
     - من أين تبدأ (`claimsSheetDrag`) وكم تتبع الإصبع (`sheetPull`)، مع الإمساك بلا قفزة (`grabbedOffset`).
     - متى تُغلق بالمسافة أو بالسرعة (`sheetLetGo`)، وخروجها بسرعة الإصبع (`sheetLeave`).
     - مسار الإصبع لحساب السرعة بالبكسل (`fingerTrail`).
-  - `packages/naturecare-ui/src/trackMath.ts`: ارتفاع مسار SlideToConfirm مع حجم الخط، وهل اللمسة على مقبض RangeSlider.
+  - `packages/naturecare-ui/src/trackMath.ts`: ارتفاع مسار SlideToConfirm مع حجم الخط، وهل اللمسة على مقبض RangeSlider، ونقطة نمو فقاعة Tooltip (`tooltipOrigin`).
   - `apps/marketer/src/live/storefront/zoomMath.ts`: حدود التكبير والقرص، والسحب بمقاومة الحافة، وقلب الصفحات (`pagerTrack`/`pagerStep`)، وانزلاق البانوراما.
   - `apps/marketer/src/live/storefront/dragClick.ts`: على الويب فقط. إفلات الفأرة بعد سحب لا يُحسب نقرة على البطاقة تحته.
 - **شريط الترحيب في الرئيسية (shop-05, shop-14, shop-19):**
@@ -39,9 +39,9 @@
   - DS-06: لمسة على مقبض RangeSlider لا تقفز به.
   - DS-12 (RangeSlider): ظل المقبض `kitShadow.knob` بدل خصائص الظل القديمة وelevation.
   - DS-07: PlacePicker يُمسَك أثناء رجوعه من مكانه.
-  - DS-09 (الجزء الثاني): SlideToConfirm يكمل الرمية بسرعتها، ومساره يكبر مع حجم الخط.
+  - DS-09: مسار SlideToConfirm يكبر مع حجم الخط (الجزء الثاني). الجزء الأول أُسقط كما يقول البند: الرسوّ بعد التسليح ما زال حركة مؤقتة ثابتة (140 مللي ثانية)، لا نابضًا بسرعة الرمية.
   - DS-10: سرعة رجوع SwipeConfirm بالإشارة الصحيحة. صار له `onHaptic`، ويمرّره الكابتن عبر تفضيل الاهتزاز عنده (`DeliveryConfirm` و`KitGallery`).
-  - DS-13 وDS-15: فقاعة Tooltip تنمو من رأس سهمها حتى وهي محصورة عند حافة الشاشة، وزواياها متصلة.
+  - DS-13 وDS-15: فقاعة Tooltip تنمو من رأس سهمها حتى وهي محصورة عند حافة الشاشة، وزواياها متصلة. النقطة بأعداد صحيحة من `tooltipOrigin` (React Native لا يقرأ الأُس مثل `1e-7px`).
 - **تقليل الحركة في ShippingParts:** المؤشر والنبض يقفان في وضع السكون.
 - **قرارات المالك المطبّقة افتراضيًا** (له أن يغيّرها):
   - O-1: FlexSwitch معكوس.
@@ -50,9 +50,9 @@
   - O-3 وO-4 خارج هذه الحزمة.
 - **خارج ملفات الحزمة:**
   - `tests/toast-inset.test.ts`: عدد النوافذ صار 4 بعد توحيد العارضين، وأُضيف تأكيد أن الإيصال يستعمل `MediaViewer`.
-  - ملفّا الكابتن المذكوران (اهتزاز السحب عبر تفضيله).
+  - ملفّا الكابتن المذكوران (اهتزاز السحب عبر تفضيله)، واختبارهما `apps/captain/tests/swipe-haptics.test.ts` في فحص الكابتن، لأن فحص المسوّق لا يقرأ ملفات خارج مرشّحه.
 - **اختبارات:**
-  - جديد: `tests/apple-gestures.test.ts` (18 اختبارًا)، وزيادات في `tests/slide-confirm.test.ts`.
+  - جديد: `tests/apple-gestures.test.ts` (18 اختبارًا)، وزيادات في `tests/slide-confirm.test.ts`، و`apps/captain/tests/swipe-haptics.test.ts`.
   - رحلة ويب جديدة: `tests/e2e/apple-gestures.cjs` على البناء الإنتاجي مع CSP الموقع، والخادم مُحاكى بالكامل.
     - الشريط، والنافذة السفلية، والمسرح (مع الإمساك أثناء النابض)، والعارض.
     - القرص عبر CDP في Chromium، والإغلاق بالرجوع، ولا أخطاء في الصفحة.

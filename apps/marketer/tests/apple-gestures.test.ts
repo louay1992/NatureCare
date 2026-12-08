@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { SHEET_GIVE, claimsSheetDrag, exitBezier, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "../../../packages/naturecare-ui/src/sheetDrag.ts";
-import { rangeThumbHit } from "../../../packages/naturecare-ui/src/trackMath.ts";
+import { rangeThumbHit, tooltipOrigin } from "../../../packages/naturecare-ui/src/trackMath.ts";
 import { PANORAMA, ZOOM, pagerStep, pagerTrack, panAxis, panRest, panoramaGlide, panoramaPitch, pinchScale, restScale, zoomBounds } from "../src/live/storefront/zoomMath.ts";
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
@@ -194,13 +194,17 @@ test("the swipe to confirm hands its own speed back on the way home, critically 
   assert.match(swipe, /withSpring\(0, \{ duration: 400, dampingRatio: 1, velocity: v \}\)/);
   assert.doesNotMatch(swipe, /velocity: -v/);
   assert.match(swipe, /onHaptic\?: HapticHandler/);
-  for (const file of ["../../captain/src/ui/DeliveryConfirm.tsx", "../../captain/src/review/KitGallery.tsx"]) {
-    assert.match(read(file), /<SwipeConfirm[\s\S]*?onHaptic=/, `${file} passes the app's haptics`);
-  }
 });
 
 test("the tooltip grows from its arrow's tip and has continuous corners", () => {
   const tip = read("../../../packages/naturecare-ui/src/Tooltip.tsx");
-  assert.match(tip, /transformOrigin: `\$\{arrowLeft \+ 6\}px \$\{below \? "0%" : "100%"\}`/);
+  // The origin is the arrow's tip (6dp into the 12dp arrow), at the bubble's top when it sits below the target and at
+  // its bottom when above, in whole pixels: RN parses "12px" but not an exponent such as "1e-7px".
+  assert.equal(tooltipOrigin(30, true), "36px 0%");
+  assert.equal(tooltipOrigin(30, false), "36px 100%");
+  assert.equal(tooltipOrigin(-6 + 1e-7, true), "0px 0%");
+  assert.equal(tooltipOrigin(12.6, false), "19px 100%");
+  assert.equal(tooltipOrigin(Number.NaN, true), "50% 0%", "not laid out: the bubble's middle");
+  assert.match(tip, /transformOrigin: tooltipOrigin\(arrowLeft, below\)/);
   assert.match(tip, /borderCurve: "continuous"/);
 });
