@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "37a4ef63d5500c92018664a146f2392957729577",
-  "generatedAt": "2026-12-08T09:10:00.000Z",
+  "sourceCommit": "4c7819f7441828efd1bd4e8b6fc09072a4f1ad48",
+  "generatedAt": "2026-12-08T19:21:16.000Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "3.8.0",
-      "versionCode": 38000,
+      "versionName": "3.8.1",
+      "versionCode": 38001,
       "minSdk": 24,
-      "size": 66796832,
-      "sha256": "ace51cc3e1dafcbfedae01a91868c35d5c62bdb4e3f2f7c7788dc5d36942b2cb",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.8.0/Delivery-Captain-3.8.0.apk",
+      "size": 66886944,
+      "sha256": "d1425941954f6f984d2c52ad59f972c5bb0668c9944693d6b549a41e2bd34f74",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.8.1/Delivery-Captain-3.8.1.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "يضم الإصدار العروض، وماسح الباركود، والصناديق والمغلفات، والدفعات، مع توهّج الحقل واهتزاز الحقلين عند رفض الدخول."
+      "notes": "إصلاح ومضة وتمويه الانتقالات والرجوع باتجاه RTL، وتبديل التوصيل والشحن مع بحث مستقل، وإظهار اسم الكابتن والمحافظة، وحوافز التوصيل الشهرية."
     }
   }
 }
