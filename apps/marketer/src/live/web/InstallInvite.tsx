@@ -12,7 +12,7 @@ import { BellRing, ChevronLeft, Copy, Download, ExternalLink, Maximize2, Zap } f
 import { AddToHomeGlyph, AnimatedLogo, InstallBanner, InstallBenefits, InstallChips, InstallHero, InstallSteps, MenuGlyph, MoreGlyph, PointerArrow, ShareGlyph, WordGlyph,
   type InstallStep } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
-import { font, radius, space, touch } from "../../design/tokens";
+import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import { Sheet, rtlRow, useSheetClose } from "../storefront/controls";
@@ -290,7 +290,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   coachBottom: { bottom: space.lg },
   coachTop: { top: space.lg },
   coach: { maxWidth: 420, alignItems: "center", gap: space.xs, paddingHorizontal: space.lg, paddingVertical: space.md, borderRadius: radius.lg,
-    backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } },
+    backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, ...shadow.raised },
   coachPressed: { opacity: 0.82, transform: [{ scale: 0.98 }] },
   coachRow: { ...rtlRow, gap: space.sm },
   coachText: { flexShrink: 1 },
