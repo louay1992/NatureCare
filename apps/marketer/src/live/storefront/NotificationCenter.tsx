@@ -4,13 +4,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
 import { Bell, BellOff, X } from "lucide-react-native";
-import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
-import { timing } from "../../design/motion";
+import Animated, { interpolate, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { timing, useReducedMotionSetting } from "../../design/motion";
 import { Txt } from "../../design/kit";
 import { ToastLayer } from "@naturecare/ui";
 import { ValuePulse } from "../../design/ValuePulse";
 import { usePalette } from "../../design/Theme";
-import { font, radius, space, touch } from "../../design/tokens";
+import { continuous, font, radius, space, touch } from "../../design/tokens";
 import { IconButton, rtlRow } from "./controls";
 import type { NoticeOrigin } from "./NotificationBell";
 import { bellMode, pushStatus, useSignal } from "../../design/icons";
@@ -77,7 +77,7 @@ export function NotificationCenter({ origin, unread, close, openAlerts, children
   const problem = useAlertProblem();
   const insets = useSafeAreaInsets();
   const viewport = useWindowDimensions();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const progress = useSharedValue(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const closing = useRef(false);
@@ -89,7 +89,9 @@ export function NotificationCenter({ origin, unread, close, openAlerts, children
   const left = 8 + insets.left;
   const top = 8 + insets.top;
   const from = { x: origin?.x ?? left + width - 52, y: origin?.y ?? top + 4, width: origin?.width ?? 48, height: origin?.height ?? 48 };
-  useEffect(() => { progress.set(timing(1, 340)); return () => clearTimeout(timer.current); }, [progress]);
+  // Reduced motion is read live: turned on while the centre grows, the frame jumps to its place (never while closing).
+  useEffect(() => { if (!closing.current) progress.set(reduced ? 1 : timing(1, 340)); }, [progress, reduced]);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const backdrop = useAnimatedStyle(() => ({ opacity: progress.get() }));
   // The surface grows out of the bell: its frame moves from the bell's to the final one, and clips what is inside.
   const surface = useAnimatedStyle(() => {
@@ -112,7 +114,7 @@ export function NotificationCenter({ origin, unread, close, openAlerts, children
   function dismiss() {
     if (closing.current) return;
     closing.current = true;
-    progress.set(timing(0, 220));
+    progress.set(reduced ? 0 : timing(0, 220));
     timer.current = setTimeout(close, reduced ? 0 : 220);
   }
   useEffect(() => {
@@ -135,7 +137,7 @@ export function NotificationCenter({ origin, unread, close, openAlerts, children
             <View style={[styles.mark, { backgroundColor: color.brandSoft }]}><Bell color={color.brand} size={20} /></View>
             <View style={styles.fill}>
               <Txt kind="heading" accessibilityRole="header">الإشعارات</Txt>
-              <ValuePulse value={unread}><Txt kind="caption" tone={unread ? "brand" : "soft"} style={unread ? styles.bold : undefined}>
+              <ValuePulse value={unread}><Txt kind="caption" numeric tone={unread ? "brand" : "soft"} style={unread ? styles.bold : undefined}>
                 {unread ? `${unread} غير مقروء` : "كل إشعاراتك مقروءة"}</Txt></ValuePulse>
             </View>
             <IconButton icon={X} label="إغلاق مركز الإشعارات" onPress={dismiss} />
@@ -159,7 +161,7 @@ export function NotificationCenter({ origin, unread, close, openAlerts, children
 }
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
-  surface: { position: "absolute", borderWidth: 1, overflow: "hidden" },
+  surface: { position: "absolute", borderWidth: 1, overflow: "hidden", ...continuous },
   content: { position: "absolute", left: 0, top: 0 },
   header: { ...rtlRow, paddingHorizontal: space.md, paddingVertical: space.xs, gap: space.sm, borderBottomWidth: 1 },
   mark: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },

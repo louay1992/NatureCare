@@ -12,10 +12,11 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { ArrowDownUp, CheckCircle2, ChevronLeft, History, Plus, Search, SlidersHorizontal, UserRound, UsersRound, WalletCards, type LucideIcon } from "lucide-react-native";
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { CountBadge, FilterChips, inputFontSize, type FilterChipItem } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
+import { EASE_OUT, motionDuration, useReducedMotionSetting } from "../../design/motion";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
 import { ValuePulse } from "../../design/ValuePulse";
@@ -119,19 +120,17 @@ export function OrdersSummary({ sort, openSort, openWalletOrders, compact, offli
   );
 }
 
-const settle = Easing.bezier(0.16, 1, 0.3, 1);
-
-/** The sort glyph turns half a turn when the order changes (280ms, ease.out): the list was just re-sorted. Still with
- *  reduced motion. */
+/** The sort glyph turns half a turn when the order changes (220ms, the strong ease-out): the list was just re-sorted.
+ *  Still with reduced motion, read live so a change mid-session is followed at once. */
 function SortTurn({ sort, children }: { sort: OrderSort; children: React.ReactNode }) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const turn = useSharedValue(0);
   const shown = useRef(sort);
   useEffect(() => {
     if (shown.current === sort) return;
     shown.current = sort;
     if (reduced) return;
-    turn.set(withTiming(turn.get() + 180, { duration: 280, easing: settle }));
+    turn.set(withTiming(turn.get() + 180, { duration: motionDuration.reveal, easing: EASE_OUT }));
   }, [sort, reduced, turn]);
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get()}deg` }] }));
   return <Animated.View style={style}>{children}</Animated.View>;
@@ -164,9 +163,11 @@ export function StatusPill({ title, count, Icon, selected, onPress }: {
  *  motion), so the fixed part reads as a bar only when it needs to. */
 export function ScrollEdge({ raised }: { raised: boolean }) {
   const styles = useStyles();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const shown = useSharedValue(raised ? 1 : 0);
-  useEffect(() => { shown.set(reduced ? (raised ? 1 : 0) : withTiming(raised ? 1 : 0, { duration: 180 })); }, [raised, reduced, shown]);
+  useEffect(() => {
+    shown.set(reduced ? (raised ? 1 : 0) : withTiming(raised ? 1 : 0, { duration: motionDuration.feedback, easing: EASE_OUT }));
+  }, [raised, reduced, shown]);
   const style = useAnimatedStyle(() => ({ opacity: shown.get() }));
   return <Animated.View pointerEvents="none" style={[styles.edge, style]} />;
 }
@@ -226,17 +227,22 @@ function PresetChip({ preset, onPress }: { preset: OrderPreset; onPress: () => v
 }
 
 /** A part of the filters sheet opened from its chip: brought into view once the sheet has risen, and lit for a moment
- *  (a soft brand wash that fades over 1.2s), so the eye lands on the filter being edited. */
+ *  (a soft brand wash that fades over 1.2s), so the eye lands on the filter being edited. With reduced motion (read
+ *  live, so the web follows a change mid-session) the wash goes out at once instead of fading. */
 export function FocusSection({ active, children }: { active: boolean; children: React.ReactNode }) {
   const styles = useStyles();
   const reveal = useContext(KeyboardFocus);
   const whole = useRef<React.ComponentRef<typeof View>>(null);
+  const reduced = useReducedMotionSetting();
+  const stillNow = useRef(reduced);
+  useEffect(() => { stillNow.current = reduced; }, [reduced]);
   const wash = useSharedValue(active ? 1 : 0);
   useEffect(() => {
     if (!active) return;
     const timer = setTimeout(() => {
       reveal(whole);
-      wash.set(withTiming(0, { duration: 1200, easing: Easing.in(Easing.quad) }));
+      const still = stillNow.current;
+      wash.set(still ? 0 : withTiming(0, { duration: 1200, easing: Easing.in(Easing.quad) }));
     }, 320);
     return () => clearTimeout(timer);
   }, [active, reveal, wash]);
@@ -259,9 +265,9 @@ export function RecentSearches({ recent: allRecent, frequent: allFrequent, pick,
   const recent = allRecent.slice(0, rows), frequent = allFrequent.slice(0, rows);
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const shown = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => { if (!reduced) shown.set(withTiming(1, { duration: 180, easing: settle })); }, [reduced, shown]);
+  useEffect(() => { shown.set(reduced ? 1 : withTiming(1, { duration: motionDuration.feedback, easing: EASE_OUT })); }, [reduced, shown]);
   const style = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateY: (1 - shown.get()) * -4 }] }));
   if (!recent.length && !frequent.length) return null;
   const row = (text: string, Icon: LucideIcon, label: string) => (
@@ -300,14 +306,14 @@ export function RecentSearches({ recent: allRecent, frequent: allFrequent, pick,
 export function RefreshNote({ label }: { label: string }) {
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const [gone, setGone] = useState(false);
   const shown = useSharedValue(0);
   useEffect(() => {
     // Android reads the live region; VoiceOver needs the announcement.
     if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(label);
-    shown.set(withTiming(1, { duration: reduced ? 0 : 200, easing: settle }));
-    const fade = setTimeout(() => shown.set(withTiming(0, { duration: reduced ? 0 : 180 })), 2600);
+    shown.set(reduced ? 1 : withTiming(1, { duration: motionDuration.feedback, easing: EASE_OUT }));
+    const fade = setTimeout(() => shown.set(reduced ? 0 : withTiming(0, { duration: motionDuration.feedback, easing: EASE_OUT })), 2600);
     const end = setTimeout(() => setGone(true), 2900);
     return () => { clearTimeout(fade); clearTimeout(end); };
   }, [label, reduced, shown]);

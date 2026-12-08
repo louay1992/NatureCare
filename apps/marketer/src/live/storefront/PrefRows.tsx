@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { PendingDot } from "@naturecare/ui";
@@ -90,6 +90,14 @@ export function PrefChoice<K extends string>({ icon: Icon, title, detail, option
   const index = Math.max(0, options.findIndex((option) => option.key === value));
   const segment = options.length ? (width - 8) / options.length : 0;
   const offset = useSharedValue(index * segment);
+  // The first measured layout puts the pill under the chosen option at once: opening the preferences with the second or
+  // third option chosen shows it resting there, not sliding over from the first. Later changes slide (200ms).
+  const measured = useRef(false);
+  const measure = (w: number) => {
+    const next = options.length ? (w - 8) / options.length : 0;
+    if (!measured.current) { measured.current = true; offset.set(index * next); }
+    setWidth(w);
+  };
   useEffect(() => { offset.set(timing(index * segment, 200)); }, [index, segment, offset]);
   // The track is laid out right to left; the pill starts at the right edge and moves towards the left.
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: -offset.get() }] }));
@@ -103,7 +111,7 @@ export function PrefChoice<K extends string>({ icon: Icon, title, detail, option
           {!!detail && <Txt kind="caption" tone="soft">{detail}</Txt>}
         </View>
       </View>
-      <View accessibilityRole="radiogroup" accessibilityLabel={title} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      <View accessibilityRole="radiogroup" accessibilityLabel={title} onLayout={(event) => measure(event.nativeEvent.layout.width)}
         style={[styles.track, wrap && styles.trackWrap]}>
         {!wrap && width > 0 && <Animated.View pointerEvents="none" style={[styles.pill, { width: segment }, pill]} />}
         {options.map((option) => {
