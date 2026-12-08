@@ -20,7 +20,7 @@ import { facebookAppInstalled, metaAppBuilt } from "./metaApp";
 import { beginConnect, cancelConnect, clearConnect, closeConnect, connectRunning, resumeConnect, subscribeConnect, type ConnectView } from "./metaConnect";
 import { AdsDetails, AdMetrics, money, resultsCsv, shareText } from "./Details";
 import { AdsPageRequestSheet, AdsPages } from "./Pages";
-import { AdsWizard, type WizardApproval, type WizardIntent, type WizardSaved } from "./Wizard";
+import { AdsWizard, type WizardApproval, type WizardIntent, type WizardSaved, type DraftDeletion } from "./Wizard";
 import { copyAt, newLocal } from "./localDrafts";
 import { WebRefreshBar } from "../storefront/WebRefresh";
 import {
@@ -328,16 +328,17 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     move({ id: savedId, from: "campaigns" }, "forward");
     return { id: savedId, version: versionIn(sent, savedId), done: true };
   }
-  async function deleteDraft(id: string) {
+  async function deleteDraft(id: string): Promise<DraftDeletion> {
     // A retry after the archive step failed: the draft is already cancelled, so only the archive is asked again.
     if (deleted.current !== id) {
-      if (!await act("cancel", id)) return false;
+      if (!await act("cancel", id)) return "failed";
       // Closing follows at once, before the workspace without the draft has rendered: closeWizard reads this instead.
       deleted.current = id;
     }
     // The wizard closes only once the draft has left her list; a failed archive keeps the sheet open with its error
-    // (go() would otherwise clear it on the way out, and she would see neither the toast nor the failure).
-    return !!(await act("archive", id, {}, "حُذفت المسودة"));
+    // (go() would otherwise clear it on the way out, and she would see neither the toast nor the failure). The draft
+    // is cancelled by then, so the wizard stops editing it ("cancelled"): the server takes no more saves for it.
+    return await act("archive", id, {}, "حُذفت المسودة") ? "removed" : "cancelled";
   }
 
   function go(next: Tab, movement: AdDirection = "peer") {

@@ -21,7 +21,7 @@ import { rtlRow, Sheet } from "../storefront/controls";
 import { AdButton, AdOutcome, AdScene, AdScroll, AdStepper, AdWait, type AdDirection } from "./Motion";
 import { AdCreativePreview } from "./Preview";
 import { connectWording } from "./connectFlow";
-import { joinArabic, modeSwitchPlan, quickModeLoses } from "./wizardMode";
+import { modeSwitchPlan, quickModeSentence } from "./wizardMode";
 import { dropLocal, keepLocal, moveLocal, readLocal } from "./localDrafts";
 import {
   afterSave, autosaveRetryMs, copyPlan, leaveOutcome, localKey, olderKey, restoredForm, sameDraft, sameForm, savedCopies, seed, type Form, type LocalEntry,
@@ -66,6 +66,9 @@ export type WizardApproval = { approved_total: number; pricing_version: string }
  * phone records), and whether what was asked after it went through too. `done` is false only when the draft was saved
  * but sending it failed (refused, short of funds): the form is safe on the server, the request is not sent. */
 export type WizardSaved = { id: string; version: string | null; done: boolean };
+/** How deleting a draft ended: gone from her list, cancelled but still listed (the archive step failed), or nothing
+ * changed (the cancel failed). */
+export type DraftDeletion = "removed" | "cancelled" | "failed";
 
 /** The wizard's inputs that change what Meta would run; a change after approval needs a new approval. */
 export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, busy, operation, error, hidden, onSave, onDelete,
@@ -74,7 +77,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   wallet?: AdsWorkspace["wallet"]; busy: boolean; operation?: AdAction; error: string; hidden: boolean;
   /** Saves the draft (auto: quietly), then sends it for «submit». Null when the save itself failed. */
   onSave: (draft: AdDraft, id: string | null, intent: WizardIntent, approval?: WizardApproval) => Promise<WizardSaved | null>;
-  onDelete: (id: string) => Promise<boolean>;
+  onDelete: (id: string) => Promise<DraftDeletion>;
   /** Connecting from the wizard: the draft is saved first, so the connection is bound to it and she returns to this step. */
   onConnect: (platform: AdPlatform, context: { draftId: string | null; step: number }) => void;
   /** Adding by link is the only way in here (the browser): the connect button says it opens that explanation. */
@@ -101,6 +104,9 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   const [modeSwitch, setModeSwitch] = useState<AdDraft["mode"]>();
   const [deleteReview, setDeleteReview] = useState(false);
   const [deleteTried, setDeleteTried] = useState(false);
+  // The cancel went through and only the archive failed: the draft is dead (the server takes no more saves for it), so
+  // nothing here edits or saves it again, and every way out of the sheet closes the wizard instead of returning to it.
+  const [cancelled, setCancelled] = useState(false);
   const [exitReview, setExitReview] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [sending, setSending] = useState<WizardIntent>();
@@ -243,6 +249,8 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   // Saving -------------------------------------------------------------------------------------------------------
   async function persist(intent: WizardIntent, approval?: WizardApproval) {
     if (saving.current) await saving.current.catch(() => null);
+    // A cancelled draft takes no saves (the server refuses them): nothing is sent, so no retry loop starts.
+    if (discarded.current) return draftRef.current;
     const snapshot = form;
     const before = draftRef.current;
     const run = onSave(toPayload(snapshot), before, intent, approval);
@@ -287,17 +295,17 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   const savable = !fields.page && !fields.title;
   const autosave = useEffectEvent(() => { void persist("auto"); });
   useEffect(() => {
-    if (!dirty || !savable || busy || uploading || sending) return;
+    if (!dirty || !savable || busy || uploading || sending || cancelled) return;
     const timer = setTimeout(autosave, AUTOSAVE_MS);
     return () => clearTimeout(timer);
-  }, [dirty, savable, busy, uploading, sending, form]);
+  }, [dirty, savable, busy, uploading, sending, cancelled, form]);
   // A failed quiet save tries again by itself, backing off (3 s, 6 s … 30 s), until it lands or she edits (the
   // debounce above then saves sooner). Without this the failure waited for her next keystroke and was lost on leaving.
   useEffect(() => {
-    if (autoState.kind !== "failed" || !dirty || !savable || busy || uploading || sending) return;
+    if (autoState.kind !== "failed" || !dirty || !savable || busy || uploading || sending || cancelled) return;
     const timer = setTimeout(autosave, autosaveRetryMs(autoFailures));
     return () => clearTimeout(timer);
-  }, [autoState.kind, autoFailures, dirty, savable, busy, uploading, sending]);
+  }, [autoState.kind, autoFailures, dirty, savable, busy, uploading, sending, cancelled]);
 
   // The copy on the phone ----------------------------------------------------------------------------------------
   /** Writes what is on screen as this draft's copy, unless it is what the server already holds. Refs only, so the
@@ -441,6 +449,13 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     setExitReview(false);
     onClose();
   }
+  /** «اتركيها بالقائمة», the scrim or Back once the draft is cancelled but still listed: the wizard closes, and the
+   * list shows the cancelled draft, which she can archive from its details. */
+  function leaveCancelled() {
+    discarded.current = true;
+    setDeleteReview(false);
+    onClose();
+  }
   /** «اخرجي دون حفظ»: she chose to lose the edits, so the phone forgets them too. */
   function leaveWithout() {
     discarded.current = true;
@@ -451,6 +466,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     registerBack(() => {
       if (uploading || busy || sending || leaveSaving || leaving) return true;
       if (tour !== null) { setTour(null); return true; }
+      if (cancelled) { leaveCancelled(); return true; }
       if (modeSwitch || deleteReview || exitReview || leaveFailed) {
         setModeSwitch(undefined); setDeleteReview(false); setExitReview(false); setLeaveFailed(false); return true;
       }
@@ -820,22 +836,31 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
         <AdButton title="حوّلي للسريع" mark="forward" testID="ads-mode-confirm" onPress={() => applyMode(modeSwitch)} />
         <AdButton title="ابقي بالمتقدّم" mark="back" variant="ghost" testID="ads-mode-stay" onPress={() => setModeSwitch(undefined)} />
       </View>
-    }><Txt testID="ads-mode-lost">{`بترجعي للخطوات الثلاث. ${joinArabic(quickModeLoses(form))} ما بتنحفظ مع الترويج السريع، وMeta بتختارها تلقائياً. باقي ما أدخلتِه بيبقى بنفس المسودة، وإذا رجعتِ للمتقدّم قبل ما تطلعي بترجعلكِ.`}</Txt></Sheet>}
-    {deleteReview && draftId && <Sheet title="حذف المسودة" busy={busy} onClose={() => setDeleteReview(false)} footer={
+    }><Txt testID="ads-mode-lost">{`بترجعي للخطوات الثلاث. ${quickModeSentence(form)} باقي ما أدخلتِه بيبقى بنفس المسودة، وإذا رجعتِ للمتقدّم قبل ما تطلعي بترجعلكِ.`}</Txt></Sheet>}
+    {deleteReview && draftId && <Sheet title={cancelled ? "انلغت المسودة" : "حذف المسودة"} busy={busy}
+      onClose={() => { if (cancelled) leaveCancelled(); else setDeleteReview(false); }} footer={
       <View style={styles.group}>
-        <AdButton title="احذفي المسودة" mark="cancel" testID="ads-delete-confirm" loading={busy && (operation === "cancel" || operation === "archive")} disabled={busy}
+        <AdButton title={cancelled ? "أعيدي المحاولة" : "احذفي المسودة"} mark={cancelled ? "retry" : "cancel"} testID="ads-delete-confirm"
+          loading={busy && (operation === "cancel" || operation === "archive")} disabled={busy}
           onPress={async () => {
             setDeleteTried(true);
-            if (!await onDelete(draftId)) { notify(false); return; }
+            const result = await onDelete(draftId);
+            if (result === "failed") { notify(false); return; }
+            // Cancelled from here on, whatever the archive did: the edits on screen and on the phone are of no use.
             discarded.current = true;
             void AsyncStorage.removeItem(stepKey(draftId)).catch(() => {});
             void dropLocal(owner, [draftId, olderKey(draftId)]);
+            if (result === "cancelled") { setCancelled(true); notify(false); return; }
             setDeleteReview(false); onClose();
           }} />
-        <AdButton title="تراجعي" mark="back" variant="ghost" disabled={busy} onPress={() => setDeleteReview(false)} />
+        {cancelled
+          ? <AdButton title="اتركيها بالقائمة" mark="back" variant="ghost" testID="ads-delete-leave" disabled={busy} onPress={leaveCancelled} />
+          : <AdButton title="تراجعي" mark="back" variant="ghost" testID="ads-delete-back" disabled={busy} onPress={() => setDeleteReview(false)} />}
       </View>
     }>
-      <Txt>بتنحذف المسودة من قائمتكِ. ما في حجز أو خصم عليها.</Txt>
+      <Txt testID="ads-delete-body">{cancelled
+        ? "انلغت المسودة، بس ما قدرنا نشيلها من قائمتكِ. أعيدي المحاولة، أو اتركيها ملغاة بالقائمة وأرشفيها بعدين من تفاصيلها."
+        : "بتنحذف المسودة من قائمتكِ. ما في حجز أو خصم عليها."}</Txt>
       {/* A failed step keeps the sheet open with its reason (a cancelled draft that could not leave the list says so). */}
       {deleteTried && !busy && !!error && <AdOutcome meaning="problem" label={error} />}
     </Sheet>}

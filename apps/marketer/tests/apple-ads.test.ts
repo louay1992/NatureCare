@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { joinArabic, modeSwitchPlan, quickModeLoses } from "../src/live/ads/wizardMode.ts";
+import { joinArabic, modeSwitchPlan, quickModeLoses, quickModeSentence } from "../src/live/ads/wizardMode.ts";
 
 const read = (name: string) => readFileSync(new URL("../src/live/ads/" + name, import.meta.url), "utf8");
 const root = read("AdsRoot.tsx");
@@ -29,20 +29,51 @@ test("only advanced → quick asks, and only when quick would leave something ou
   assert.equal(joinArabic(["المواضع"]), "المواضع");
 });
 
+test("the mode sheet's sentence is honest per item: Meta picks audience and placements, the start follows approval", () => {
+  assert.equal(quickModeSentence(blank), "");
+  assert.equal(quickModeSentence({ ...blank, audience: "نساء", placements: ["facebook_feed"], start_at: "2026-12-10T12:00+03:00" }),
+    "اللي حددتِه في الجمهور والمواضع وموعد البدء ما بينحفظ مع الترويج السريع: Meta بتختار الجمهور والمواضع تلقائياً، والإعلان بيبدأ أول ما ينقبل.");
+  // One item: no plural verb, and nothing claims Meta chooses the start time.
+  assert.equal(quickModeSentence({ ...blank, placements: ["facebook_feed"] }),
+    "اللي حددتِه في المواضع ما بينحفظ مع الترويج السريع: Meta بتختار المواضع تلقائياً.");
+  assert.equal(quickModeSentence({ ...blank, start_at: "2026-12-10T12:00+03:00" }),
+    "اللي حددتِه في موعد البدء ما بينحفظ مع الترويج السريع: الإعلان بيبدأ أول ما ينقبل.");
+  assert.doesNotMatch(wizard, /وMeta بتختارها تلقائياً/);
+  assert.match(wizard, /quickModeSentence\(form\)/);
+});
+
 test("the mode sheet says what quick leaves out instead of promising that everything stays", () => {
   assert.doesNotMatch(wizard, /كل ما أدخلتِه بيبقى بنفس المسودة/);
   assert.match(wizard, /modeSwitchPlan\(/);
-  assert.match(wizard, /quickModeLoses\(/);
+  assert.match(wizard, /quickModeSentence\(/);
 });
 
 test("deleting a draft reports the archive step's result, and the sheet stays open with its error", () => {
   const body = root.slice(root.indexOf("async function deleteDraft"), root.indexOf("function go("));
-  assert.match(body, /return !!\(await act\("archive"/);
+  assert.match(body, /return await act\("archive", id, \{\}, "حُذفت المسودة"\) \? "removed" : "cancelled"/);
   assert.doesNotMatch(body, /\n\s*return true;/);
   // A retry after a cancelled-but-not-archived draft does not cancel it a second time.
   assert.match(body, /deleted\.current !== id/);
   const sheet = wizard.slice(wizard.indexOf("{deleteReview && draftId"), wizard.indexOf("{exitReview &&"));
   assert.match(sheet, /AdOutcome meaning="problem"/);
+});
+
+test("a draft cancelled but not archived is never edited again: every way out of its sheet closes the wizard", () => {
+  const sheet = wizard.slice(wizard.indexOf("{deleteReview && draftId"), wizard.indexOf("{exitReview &&"));
+  assert.match(sheet, /onClose=\{\(\) => \{ if \(cancelled\) leaveCancelled\(\); else setDeleteReview\(false\); \}\}/);
+  assert.match(sheet, /if \(result === "cancelled"\) \{ setCancelled\(true\)/);
+  assert.match(sheet, /testID="ads-delete-leave"[^>]*onPress=\{leaveCancelled\}/);
+  // Back from the sheet, and no quiet save for a draft the server no longer takes saves for.
+  assert.match(wizard, /if \(cancelled\) \{ leaveCancelled\(\); return true; \}/);
+  assert.match(wizard, /if \(discarded\.current\) return draftRef\.current;/);
+  assert.match(wizard, /\|\| sending \|\| cancelled\) return;\n\s*const timer = setTimeout\(autosave, AUTOSAVE_MS\)/);
+});
+
+test("a page request that was sent closes the sheet once busy drops, and cannot be sent twice", () => {
+  assert.match(pages, /useEffect\(\(\) => \{ if \(sent && !busy\)/);
+  assert.match(pages, /label: label.trim\(\) \}\)\) setSent\(true\)/);
+  assert.match(pages, /holdClose=\{\(\) => \{ if \(!typed \|\| busy \|\| sent\) return false;/);
+  assert.match(pages, /disabled=\{sent \|\|/);
 });
 
 test("leaving the wizard shows its wait on the button she pressed", () => {

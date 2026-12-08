@@ -22,3 +22,16 @@ export function modeSwitchPlan(form: ModeFields, next: ModeFields["mode"]): "sam
 export function joinArabic(items: string[]): string {
   return items.join(" و");
 }
+
+/** The mode sheet's sentence, honest per item: quick sends no audience or placements (Meta picks them) and no start
+ * time (the ad starts once it is approved, so Meta is never said to choose it). Empty when nothing would be lost. */
+export function quickModeSentence(form: ModeFields): string {
+  const lost = quickModeLoses(form);
+  if (!lost.length) return "";
+  const picked = lost.filter((item) => item !== "موعد البدء");
+  const results = [
+    ...(picked.length ? [`Meta بتختار ${joinArabic(picked)} تلقائياً`] : []),
+    ...(picked.length < lost.length ? ["الإعلان بيبدأ أول ما ينقبل"] : []),
+  ];
+  return `اللي حددتِه في ${joinArabic(lost)} ما بينحفظ مع الترويج السريع: ${results.join("، و")}.`;
+}

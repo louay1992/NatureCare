@@ -15,9 +15,10 @@
 // - a failed «احفظي واخرجي» shows its message by the button, inside the viewport (320 px too);
 // - advanced → quick asks and names what quick leaves out; quick → advanced switches at once;
 // - the tour card never covers the last actions once scrolled to the end;
-// - deleting a draft whose archive step fails keeps the sheet open with the error; the retry closes it;
-// - a typed page request survives the close button (keep / discard question);
-// - connecting from the wizard shows its pending state.
+// - deleting a draft whose archive step fails keeps the sheet open, says the draft is cancelled, and the retry closes it;
+// - dismissing that sheet (Back) closes the wizard, and nothing saves the cancelled draft again;
+// - a typed page request survives the close button (keep / discard question); a sent one closes the sheet, once;
+// - connecting from the wizard shows its pending state and cannot be pressed twice.
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
@@ -55,7 +56,7 @@ function createAdsServer() {
       campaigns: Array.from({ length: 24 }, (_, i) => campaign(i + 1)),
       settings: { min_budget: 10000, max_budget: 500000, max_duration_days: 14, currency: "ل.س", objectives: ["messages", "traffic"] },
     },
-    failSaves: 0, saveDelay: 0, failArchive: 0, saves: [], actions: [], firstDelay: process.env.SLOW === "1" ? 2500 : 0,
+    failSaves: 0, saveDelay: 0, failArchive: 0, saves: [], actions: [], rejectedSaves: 0, firstDelay: process.env.SLOW === "1" ? 2500 : 0,
   };
   let made = 0;
   function act(action, id, payload) {
@@ -93,6 +94,12 @@ function createAdsServer() {
           state.saves.push(input.p_payload?.title ?? "");
           if (state.saveDelay) await new Promise((r) => setTimeout(r, state.saveDelay));
           if (state.failSaves) { state.failSaves--; return json({ message: "تعذّر الوصول إلى الخادم" }, 503), true; }
+          // As the server does (ads_instant_funding): a campaign that is no longer a draft takes no draft saves.
+          const target = input.p_id && state.workspace.campaigns.find((c) => c.id === input.p_id);
+          if (target && !["draft", "changes_needed"].includes(target.status)) {
+            state.rejectedSaves++;
+            return json({ message: "الحملة لا تقبل تعديل المسودة" }, 400), true;
+          }
         }
         if (input.p_action === "archive" && state.failArchive) { state.failArchive--; return json({ message: "تعذّر أرشفة المسودة الآن" }, 503), true; }
         return json(act(input.p_action, input.p_id, input.p_payload ?? {})), true;
@@ -244,7 +251,7 @@ async function main() {
     await leaveButton.scrollIntoViewIfNeeded();
     await leaveButton.click();
     await page.waitForTimeout(300);
-    assert.equal(await leaveButton.getAttribute("aria-busy").catch(() => null) ?? "true", "true", "the back button shows its wait");
+    assert.equal(await leaveButton.getAttribute("aria-busy"), "true", "the back button shows its wait");
     await shot("ads-leave-waiting-on-button");
     await ui("ads-leave-retry").waitFor({ timeout: 8000 });
     await shot("ads-leave-failed-sheet");
@@ -285,7 +292,8 @@ async function main() {
     await ui("ads-mode-quick").click();
     await ui("ads-mode-lost").waitFor();
     const lost = await ui("ads-mode-lost").innerText();
-    assert.match(lost, /الجمهور والمواضع ما بتنحفظ/);
+    assert.match(lost, /اللي حددتِه في الجمهور والمواضع ما بينحفظ مع الترويج السريع: Meta بتختار الجمهور والمواضع تلقائياً\./);
+    assert.doesNotMatch(lost, /وMeta بتختارها/);
     assert.doesNotMatch(lost, /كل ما أدخلتِه بيبقى/);
     await shot("ads-mode-switch-honest-copy");
     await ui("ads-mode-stay").click();
@@ -332,12 +340,43 @@ async function main() {
     await ui("ads-delete-confirm").click();
     await page.locator('[aria-modal="true"] [data-testid="ads-outcome-problem"]').waitFor({ timeout: 8000 });
     assert.ok(await ui("ads-delete-confirm").isVisible(), "the delete sheet stays open on a failed archive");
+    assert.match(await ui("ads-delete-body").innerText(), /انلغت المسودة، بس ما قدرنا نشيلها من قائمتكِ/, "the sheet says the draft is cancelled");
+    assert.equal(await ui("ads-delete-back").count(), 0, "no «تراجعي» back into a cancelled draft");
     await shot("ads-delete-archive-failed-sheet-open");
     const cancels = ads.state.actions.filter((a) => a === "cancel").length;
     await ui("ads-delete-confirm").click();
     await ui("ads-delete-confirm").waitFor({ state: "hidden", timeout: 8000 });
     assert.equal(ads.state.actions.filter((a) => a === "cancel").length, cancels, "the retry only archives (no second cancel)");
     await page.waitForTimeout(500);
+
+    // 7b. The archive fails again on another draft, and she leaves the sheet with Back: the wizard closes (no editing a
+    // cancelled draft), and nothing tries to save it again.
+    await closeInvites();
+    if (!await ui("ads-tab-home").isVisible().catch(() => false)) await back();
+    await ui("ads-tab-home").click();
+    await ui("ads-create").first().click();
+    await ui("ads-title").waitFor();
+    await ui("ads-title").fill("مسودة ستُلغى");
+    await page.getByText("محفوظة كمسودة", { exact: true }).waitFor({ timeout: 9000 });
+    await ui("ads-title").fill("مسودة ستُلغى بعد تعديل");
+    // The toast of the deletion in 7 has gone, so nothing on screen claims this one was removed.
+    await page.getByText("حُذفت المسودة", { exact: true }).waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
+    ads.state.failArchive = 1;
+    await ui("ads-delete-draft").scrollIntoViewIfNeeded();
+    await ui("ads-delete-draft").click();
+    await ui("ads-delete-confirm").click();
+    await ui("ads-delete-leave").waitFor({ timeout: 8000 });
+    const cancelAt = ads.state.actions.lastIndexOf("cancel");
+    assert.ok(cancelAt >= 0, "the draft was cancelled");
+    assert.equal(await page.getByText("حُذفت المسودة", { exact: true }).count(), 0, "no «removed» toast for a draft still listed");
+    await shot("ads-delete-cancelled-archive-failed");
+    await back();
+    await ui("ads-title").waitFor({ state: "hidden", timeout: 8000 });
+    await page.waitForTimeout(4500);
+    assert.equal(await ui("ads-title").count(), 0, "the wizard stays closed");
+    assert.deepEqual(ads.state.actions.slice(cancelAt + 1).filter((a) => a === "save_draft"), [], "no save is sent for the cancelled draft");
+    assert.equal(ads.state.rejectedSaves, 0, "the server refused no save");
+    await shot("ads-delete-cancelled-wizard-closed");
 
     // 8. A typed page request survives the close button.
     await closeInvites();
@@ -355,17 +394,39 @@ async function main() {
     await ui("ads-page-discard").click();
     await ui("ads-page-label").waitFor({ state: "hidden" });
 
+    // 8b. A request that was sent closes the sheet by itself, past the question, and is sent once.
+    await ui("ads-add-page").click();
+    await ui("ads-page-label").fill("صفحة ليلى الثانية");
+    await ui("ads-page-url").fill("https://facebook.com/layla.second");
+    ads.state.saveDelay = 0;
+    await ui("ads-page-request").click();
+    await ui("ads-page-label").waitFor({ state: "hidden", timeout: 8000 });
+    await page.waitForTimeout(800);
+    assert.equal(ads.state.actions.filter((a) => a === "request_page").length, 1, "request_page was sent exactly once");
+    assert.equal(await ui("ads-page-leave").count(), 0, "no leave question for a sent request");
+    assert.equal(ads.state.workspace.pages.filter((p) => p.label === "صفحة ليلى الثانية").length, 1, "one new page");
+    await shot("ads-page-request-sent-sheet-closed");
+
     // 9. Connecting from the wizard shows its wait on the button.
     await ui("ads-tab-home").click();
     await ui("ads-create").first().click();
     await ui("ads-title").waitFor();
+    // Two identities by now (8b added one): choose hers, so the draft is savable and connecting saves it first.
+    const identity = ui("ads-identity-page-1");
+    if (await identity.count()) { await identity.scrollIntoViewIfNeeded(); await identity.click(); }
     ads.state.saveDelay = 1500;
     await ui("ads-title").fill("إعلان جديد للربط");
     const connect = ui("ads-wizard-connect-facebook");
     await connect.scrollIntoViewIfNeeded();
+    const savesBefore = ads.state.actions.filter((a) => a === "save_draft").length;
     await connect.click();
     await page.waitForTimeout(250);
+    assert.equal(await connect.getAttribute("aria-busy"), "true", "the connect button shows its wait");
+    assert.equal(await connect.getAttribute("aria-disabled"), "true", "the connect button is disabled while pending");
+    await connect.click({ force: true, timeout: 2000 }).catch(() => {});
+    await page.waitForTimeout(200);
     await shot("ads-connect-pending");
+    assert.ok(ads.state.actions.filter((a) => a === "save_draft").length - savesBefore <= 1, "a second press sends no second save");
     ads.state.saveDelay = 0;
     await page.waitForTimeout(2000);
 
