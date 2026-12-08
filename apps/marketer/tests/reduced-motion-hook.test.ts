@@ -11,24 +11,9 @@ const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 // motion.ts wraps the hook; the preview tools are not part of the marketer's app.
 const ALLOWED = (file: string) => file === "design/motion.ts" || file.startsWith("live/preview/");
 
-// Files whose packages of the Apple pass have not merged yet (each swaps the hook in the files it owns). This list may
-// only shrink: once a package lands, its files stop importing the hook and the second test asks for their removal.
-const PENDING: Record<string, string> = {
-  "live/AccessGate.tsx": "P1",
-  "live/AuthAction.tsx": "P1",
-  "live/AuthPages.tsx": "P1",
-  "live/AuthScreen.tsx": "P1",
-  "live/GoogleSignup.tsx": "P1",
-  "live/Shell.tsx": "P1",
-  "live/parts.tsx": "P1",
-  "live/storefront/OfflineBanner.tsx": "P1",
-  "live/storefront/Gallery.tsx": "P3",
-  "live/storefront/ShippingParts.tsx": "P3",
-  "live/storefront/WelcomeCarousel.tsx": "P3",
-  "live/screens/GoogleAccount.tsx": "P6",
-  "live/rank/RankBadge.tsx": "P7",
-  "live/storefront/ClubGarden.tsx": "P7",
-};
+// Files whose packages of the Apple pass had not merged yet. Every package has landed, so the list is empty and may stay
+// so: a file that imports the hook again fails the second test.
+const PENDING: Record<string, string> = {};
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
