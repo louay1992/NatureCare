@@ -385,7 +385,7 @@ export function OrderCard({
         <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب " + o.order_no} onPress={() => onDetail(o)} style={{ flex: 1, minWidth: 0, minHeight: 44, paddingVertical: dense ? 2 : 6, paddingHorizontal: 6, justifyContent: "center" }}>
           {/* Never cut: the name is how the captain tells orders apart. */}
           <View style={[s.row, { gap: 4 }]}>
-            <Text style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.7), flexShrink: 1 }]}>
+            <Text testID={"card-name-" + o.id} style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.7), flexShrink: 1 }]}>
               {o.customer_name}
             </Text>
             {/* Compact and dense cards keep «زبون دائم وموثوق» as the check beside the name, not a row of its own. */}

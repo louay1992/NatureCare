@@ -1415,7 +1415,7 @@ async function unfoldQuick(page, id) {
     // Height of a card with a one-line name: a longer name's extra lines are its own, not the density's.
     const cardHeight = async () => {
       const card = page.locator('[data-testid^="order-0000"]').first();
-      const name = card.getByRole("button", { name: /^تفاصيل الطلب / }).locator("div").first();
+      const name = card.locator('[data-testid^="card-name-"]').first();
       const lines = await name.evaluate((e) => { const st = getComputedStyle(e); return Math.max(1, Math.round(e.getBoundingClientRect().height / parseFloat(st.lineHeight))); });
       const lineHeight = await name.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
       return (await card.boundingBox()).height - (lines - 1) * lineHeight;
