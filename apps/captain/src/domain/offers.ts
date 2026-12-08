@@ -8,7 +8,7 @@ import {
 } from "../../../../packages/naturecare-ui/src/freeOffer.ts";
 import { basketProgressFor, type BasketProgress, type BasketTier } from "../../../../packages/naturecare-ui/src/basket.ts";
 import { readOrderOffer, type OrderOfferNext, type OrderTier } from "../../../../packages/naturecare-ui/src/orderOffer.ts";
-import { dealLineTag, followingLines, readDeliveryOffer, readOfferStyle } from "../../../../packages/naturecare-ui/src/deals.ts";
+import { dealLineTag, followingLines, readOfferStyle } from "../../../../packages/naturecare-ui/src/deals.ts";
 import { money } from "./model.ts";
 import type { CatalogProduct, Item, Order } from "./types.ts";
 
@@ -212,8 +212,6 @@ export const itemDeal = (item: Pick<Item, "offer">) => dealLineTag(item.offer);
 /** The lines that follow their product in an edit: the reduced pieces and a bundle's lines beside a line sold apart. */
 export const followItems = (order: Pick<Order, "order_items">) => followingLines(order.order_items.filter((i) => !isFreeItem(i)));
 
-/** The product's free delivery while it runs (for any customer order with it, private sales included). */
-export const productDelivery = (p: Pick<CatalogProduct, "delivery_offer">, now = Date.now()) => readDeliveryOffer(p.delivery_offer, now);
 /** A clearance discount with its pieces left and the governorates where it is found; undefined for any other. */
 export function productClearance(p: Pick<CatalogProduct, "offer">) {
   const style = readOfferStyle(p.offer);

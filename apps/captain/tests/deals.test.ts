@@ -1,10 +1,10 @@
 // The owner's new offers in the captain app (8 December 2026; server 20261208110000 and 20261208120000): an order's
 // reduced pieces and bundle lines follow their product in «تعديل المنتجات», a half-price offer's lines are not read as a
-// discount, and the catalogue's free delivery, clearance and 24-hour offer are read from the product.
+// discount, and the catalogue's clearance is read from the product.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { editLines, editSummary } from "../src/domain/operations.ts";
-import { followItems, itemDeal, itemOffer, productClearance, productDelivery } from "../src/domain/offers.ts";
+import { followItems, itemDeal, itemOffer, productClearance } from "../src/domain/offers.ts";
 import type { CatalogProduct, Item, Order } from "../src/domain/types.ts";
 
 const m = { id: "m1", kind: "multibuy", title: "الثالثة بنصف السعر", buy_qty: 2, get_qty: 1, discount_type: "percent", discount_value: 50, ends_at: null };
@@ -37,10 +37,8 @@ test("a half-price offer's lines carry no discount tag; a bundle's line has its 
   assert.equal(itemDeal(order.order_items[1])?.label, "نصف السعر");
 });
 
-test("the catalogue's free delivery and clearance are read from the product", () => {
+test("the catalogue's clearance is read from the product", () => {
   const product = (patch: Partial<CatalogProduct>) => ({ id: "rose", name: "ماء الورد", admin_price: 100, available: 5, ...patch }) as CatalogProduct;
-  assert.equal(productDelivery(product({ delivery_offer: { id: "d1", kind: "delivery", title: "توصيل مجاني", ends_at: null } }))?.id, "d1");
-  assert.equal(productDelivery(product({})), undefined);
   const clearance = productClearance(product({ offer: { id: "o", kind: "discount", title: "تصفية", ends_at: null, discount_type: "percent", discount_value: 30,
     style: "clearance", remaining: 12, total_limit: 40, provinces: ["حلب"] } as never }));
   assert.deepEqual([clearance?.remaining, clearance?.provinces], [12, ["حلب"]]);

@@ -21,9 +21,9 @@ import { useAnimatedValue } from "./animation";
 import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
-import { cartSavings, isFreeItem, privateQtyMax, productClearance, productDelivery, productOffer, saleBasket, saleFree, saleLine, saleOrderNext, saleOrderOffer } from "../domain/offers";
+import { cartSavings, isFreeItem, privateQtyMax, productClearance, productOffer, saleBasket, saleFree, saleLine, saleOrderNext, saleOrderOffer } from "../domain/offers";
 import { sachetMark, saleOpensBox } from "../domain/packs";
-import { BasketBar, BasketGiftList, BasketGiftOffer, ClearanceNote, DailyDealCard, DeliveryTag, DiscountTag, readDailyDeals, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
+import { BasketBar, BasketGiftList, BasketGiftOffer, ClearanceNote, DailyDealCard, DiscountTag, readDailyDeals, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
   freeLineNote, freeOfferSpoken, offerQtyLimit, basketNote, giftCancelsText, OrderOfferNext, OrderOfferReached, perOrderLabel, remainingHint, type BasketChoice, type BasketTier, type OrderTier } from "@naturecare/ui";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
 import { ListLoading, SummaryLoading } from "./Loading";
@@ -165,9 +165,9 @@ function GalleryCard({
   const deal = productOffer(p);
   // A free-piece offer (1+1, 2+1, a gift) on the product: its tag on the picture, its terms said with the name.
   const free = saleFree(p);
-  // The owner's new offers (8 December 2026): a clearance's pieces left and free delivery for the customer's order.
+  // A clearance (8 December 2026): its pieces left and the governorates where it is found. (Free delivery for a product
+  // is not shown: a private sale has no delivery fee.)
   const clearance = productClearance(p);
-  const delivery = productDelivery(p);
   const max = privateQtyMax(p);
   const out = max - count <= 0;
   const press = useAnimatedValue(1);
@@ -178,7 +178,7 @@ function GalleryCard({
       <Pressable
         testID={"sale-product-" + p.id}
         accessibilityRole="button"
-        accessibilityLabel={`${p.name}، ${free ? `${freeOfferSpoken(free)}، ` : ""}${deal ? `عرض «${deal.offer.title}»، ${discountSpoken(deal.offer)}، ` : ""}${deal?.regular != null ? `السعر قبل العرض ${money(deal.regular, currency)}، السعر الآن ` : ""}${money(p.admin_price, currency)}${delivery ? "، توصيل مجاني" : ""}، المتاح ${p.available}${opensBox && !out ? "، يُفتح من علبة" : ""}`}
+        accessibilityLabel={`${p.name}، ${free ? `${freeOfferSpoken(free)}، ` : ""}${deal ? `عرض «${deal.offer.title}»، ${discountSpoken(deal.offer)}، ` : ""}${deal?.regular != null ? `السعر قبل العرض ${money(deal.regular, currency)}، السعر الآن ` : ""}${money(p.admin_price, currency)}، المتاح ${p.available}${opensBox && !out ? "، يُفتح من علبة" : ""}`}
         accessibilityHint={out ? "لا كمية متاحة" : "يضيف قطعة إلى السلة"}
         disabled={out}
         onPressIn={() => motion && Animated.spring(press, { toValue: 0.95, useNativeDriver: native, speed: 40, bounciness: 0 }).start()}
@@ -219,7 +219,6 @@ function GalleryCard({
         )}
         {clearance && <ClearanceNote remaining={clearance.remaining} total={clearance.total_limit} provinces={clearance.provinces} size={12}
           testID={"sale-clearance-" + p.id} />}
-        {delivery && <DeliveryTag size="small" testID={"sale-delivery-" + p.id} icon={<Icon name="truck" size={11} color={colors.primary} />} />}
         {opensBox && !out ? (
           <View testID={"sale-opens-box-" + p.id} style={[s.row, { gap: 4 }]}>
             <Icon name="unpack" size={13} color={colors.muted} />

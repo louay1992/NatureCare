@@ -296,8 +296,8 @@ export interface CatalogProduct {
    *  private sale reads it (domain/offers.ts, saleFree), and the server adds the free pieces on submit either way. */
   free_offer?: FreeOffer | null;
   /** The owner's new offers (20261208120000): `deal_offer` («اشترِ قطعتين وخذ الثالثة بنصف السعر») and `delivery_offer`
-   *  (free delivery for any customer order with this product); read through domain/offers.ts. The private sale does not
-   *  apply the half-price piece (captain_sale_submit), so the app shows it on orders only. */
+   *  (free delivery for any customer order with this product). The private sale applies neither (captain_sale_submit; it
+   *  has no delivery fee), so the app shows the half-price piece on orders only. */
   deal_offer?: unknown;
   delivery_offer?: unknown;
   /** A marketer's product: on an offer, price is discounted, regular_price the price without it, max_profit the lower
