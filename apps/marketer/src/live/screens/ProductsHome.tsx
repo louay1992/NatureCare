@@ -10,6 +10,7 @@ import { inCartIds } from "../storefront/options";
 // «الأكثر طلباً», each a right-to-left rail of shop cards with «عرض الكل» opening the full list in its own sort. A rail with
 // nothing in it is not drawn. They arrive once as one short wave (railEntrance), the first time the entry is on screen.
 // Phase 2 puts «عروض محدودة» first (the live offers, the soonest ending first; «عرض الكل» opens «العروض أولاً»).
+import { SkeletonRegion } from "@naturecare/ui";
 import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
@@ -212,9 +213,8 @@ function Notice({ icon: Icon, title, body, primary, secondary }: {
 function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: number; circle: number; columns: number; aspect: number; gutter: number }) {
   const styles = useStyles();
   return (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel="جارٍ تحميل المنتجات" accessibilityState={{ busy: true }}
-      style={[styles.skeleton, { paddingHorizontal: gutter }]} testID="products-home-skeleton">
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.skeletonBody}>
+    <SkeletonRegion label="جارٍ تحميل المنتجات" style={[styles.skeleton, { paddingHorizontal: gutter }]} testID="products-home-skeleton">
+      <View style={styles.skeletonBody}>
         <View style={{ borderRadius: radius.lg, overflow: "hidden" }}><Skeleton height={banner} /></View>
         <View style={styles.skeletonCircles}>
           {Array.from({ length: 5 }, (_, index) => <View key={index} style={styles.skeletonCircle}>
@@ -232,7 +232,7 @@ function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: num
           </View>)}
         </View>
       </View>
-    </View>
+    </SkeletonRegion>
   );
 }
 

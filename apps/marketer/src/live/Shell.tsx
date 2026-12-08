@@ -5,7 +5,7 @@ import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
-import { AccessibilityInfo, AppState, BackHandler, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { ArrowLeft, ChevronRight, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
 import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion, SlideInLeft, ZoomIn, useReducedMotion } from "react-native-reanimated";
 import { installBackHandlerBridge, useWebBack, webBack } from "./web/history";
@@ -91,7 +91,7 @@ import { BottomNav, tabLabels, type Tab } from "./storefront/BottomNav";
 import type { HomeDestination } from "./storefront/homeCards";
 import { UpdateNotice } from "./updates/Updates";
 import { InstallEntry } from "./web/InstallInvite";
-import { provideLayerBack, useToast } from "@naturecare/ui";
+import { provideLayerBack, RefreshStrip, SkeletonRegion, useToast } from "@naturecare/ui";
 import { useOutbox } from "./outbox";
 import { OfflineBanner } from "./storefront/OfflineBanner";
 import { OutboxPanel, type OutboxActions } from "./storefront/OutboxPanel";
@@ -100,6 +100,9 @@ import { OrderChangesCard } from "./screens/OrderChanges";
 import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 import { cardOf } from "./storefront/options";
+import { idleParts, type WorkspaceParts } from "./workspaceLoad";
+import { productLink } from "./productLink";
+import { CartTemplate, OrderCardTemplate, ProductTemplate, RegionProblem } from "./storefront/LoadingTemplates";
 
 // The layers over the tabs (web/routes.ts, which also writes them into the web address).
 // Web: React Native's BackHandler joins the browser's Back (web/history.ts), so the notification centre, the investment
@@ -113,7 +116,7 @@ if (Platform.OS === "web") { installBackHandlerBridge(BackHandler); provideLayer
 type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
-type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: { keepSnapshot?: boolean }) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
+type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: { keepSnapshot?: boolean }) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
   /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الملف والأمان» after Google came back from linking. */
   landing?: "settings" };
 
@@ -136,7 +139,7 @@ export function Shell(props: ShellProps) {
   </IconRuntime></ThemeProvider>;
 }
 
-function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
+function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, parts = idleParts, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
   appearance: AppearanceOptions; previewAppearance: (value?: AppearanceOptions) => void; saveAppearance: (value: AppearanceOptions) => Promise<void>;
 }) {
   const color = usePalette();
@@ -282,6 +285,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // entry's brand bar that replaces it.
   const [contentArea, setContentArea] = useState<{ width: number; height: number; y: number } | null>(null);
   const [topBars, setTopBars] = useState({ header: 0, band: 0 });
+  // The product page's name has scrolled under the header: the header shows it in place of «تفاصيل المنتج».
+  const [productNamed, setProductNamed] = useState(false);
   const [plusFlight, setPlusFlightState] = useState<FlightPlan>();
   const plusFlightRef = useRef<FlightHandle>(null);
   const plusFlightNow = useRef<{ plan: FlightPlan; covered: boolean; focus?: ClubFocus } | null>(null);
@@ -375,6 +380,15 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const portalArea = portalFramed?.area ?? null;
   const push = useCallback((l: Layer) => setLayers((ls) =>
     JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), [setLayers]);
+  // A link to one product (productLink.ts) opens its page over the home tab: the link she launched the app with, and any
+  // opened while it runs. Before the catalogue has arrived the page shows its template (ProductTemplate), then the product.
+  useEffect(() => {
+    let current = true;
+    const follow = (url: string | null | undefined) => { const id = productLink(url); if (current && id) setLayers([{ k: "product", id }]); };
+    void Linking.getInitialURL().then(follow).catch(() => {});
+    const subscription = Linking.addEventListener("url", (event) => follow(event.url));
+    return () => { current = false; subscription.remove(); };
+  }, [setLayers]);
   // Statement and pickups are peers inside one wallet. Replacing the peer view
   // retains its loaded balance, filters and scroll context without growing Back.
   const walletView = useCallback((view: "statement" | "pickups") => setLayers((current) => {
@@ -417,6 +431,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   };
   // A category from anywhere (home cards, a promotion, the cart): the catalogue's entry with that category chosen.
   const browse = (id: string) => { setCategory(id); setHomeQuery(""); setProductsView("home"); go("products"); };
+  /** «تصفّحي المنتجات» and «إضافة منتج آخر» from the cart: back to where she was browsing (the products tab keeps its
+   *  view, its category and its search while she is away), or the products tab's entry when she never browsed. */
+  const resumeBrowse = () => go("products");
   /** «عرض الكل», the banner's collection, the search in every product, the options: the full list, opened where asked. */
   const openAll = (scope: HomeScope & { favorites?: boolean }) => {
     setCategory(scope.category);
@@ -603,6 +620,15 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // the phone are sent as soon as the server answers again.
   const offline = !!cachedAt || stale;
   const syncedAt = cachedAt ?? updatedAt;
+  // The staged load (workspaceLoad.ts): each region shows its template while its part is on its way, and a part that
+  // could not load offers a retry in its own region; that retry reloads without turning the screen offline.
+  const catalogWaiting = parts.catalog.loading;
+  const ordersWaiting = parts.orders.loading;
+  const retryParts = useCallback(() => {
+    void reload().then(() => { if (mounted.current) setUpdatedAt(Date.now()); }).catch(() => {});
+  }, [reload]);
+  // Opened with the copy kept on the phone: a light line over the content while the server confirms it.
+  const revalidating = parts.refreshing.length > 0 && !offline;
   const refreshRef = useRef(refresh);
   useEffect(() => { refreshRef.current = refresh; }, [refresh]);
   const onSent = useCallback((entry: OutboxEntry) => {
@@ -1043,8 +1069,17 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           ) : top?.k === "programme" ? (
             // NatureCare Plus: its mark (Plus above the original logo) is the screen's title.
             <View style={styles.flex}><PlusMark compact={viewportWidth < 380} veiled={plusFlying} onPlaced={placePlusMark} /></View>
+          ) : top?.k === "product" ? (
+            // The name, once it has scrolled away from the page (one line; the page keeps it whole), faded in over
+            // «تفاصيل المنتج» in 160ms ease-out, and back. Reduced motion keeps the fade: it explains the change.
+            <Animated.View key={productNamed ? "name" : "screen"} style={styles.flex}
+              entering={FadeIn.duration(160).easing(Easing.bezier(0.23, 1, 0.32, 1)).reduceMotion(ReduceMotion.Never)}>
+              <Txt kind={productNamed ? "heading" : "title"} numberOfLines={1} style={styles.screenTitle} accessibilityRole="header" testID="product-header-title">
+                {productNamed && product ? product.name : "تفاصيل المنتج"}
+              </Txt>
+            </Animated.View>
           ) : <Animated.View key={title} entering={headerEnter} style={styles.flex}><Txt kind="title" numberOfLines={top?.k === "ads" ? undefined : header.titleLines} style={[styles.flex, styles.screenTitle]} accessibilityRole="header" testID="shell-title">
-            {top?.k === "product" ? "تفاصيل المنتج" : title}
+            {title}
           </Txt></Animated.View>}
         </View>
         {/* The settings entry includes the separate home-card customisation screen. */}
@@ -1074,6 +1109,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       <PortalInset.Provider value={listInset}>
       {/* A wide browser window: the screens read in the centred column, like the header above and the bar below. */}
       <View style={[{ flex: 1 }, web && styles.column]} onTouchStart={() => portalHost.current?.touched()}>
+        {revalidating && <RefreshStrip />}
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
         <TabPane shown={tab === "home" && !top} enter={paneEnter}>
           <HomeScreen offersEntry={offersEntry} owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
@@ -1088,17 +1124,18 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
                   else push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } });
                 }} />)]} actionCount={pricingRequests.length + extraAttention.length + (activity?.followups.filter((task) => orders.some((order) => order.id === task.order_id)).length ?? 0)} openActions={() => push({ k: "activity" })} managedFollowups={!!activity}
             startOrder={() => (cartCount || sales.pending ? newOrder() : browse(""))} browse={browse} openProduct={openProduct}
-            openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")} />
+            openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")}
+            catalogLoading={catalogWaiting} catalogProblem={parts.catalog.error} retryCatalog={retryParts} />
         </TabPane>
         <TabPane shown={homeShown} enter={paneEnter}>
           <ProductsHome catalog={catalog} cart={sales.cart} favorites={prefs.favorites} profits={profits} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}
             open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openDirectory={showDirectory} openAll={openAllStable}
-            openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={busy && !catalog.products.length}
-            failed={!catalog.products.length && error ? error : undefined} onRetry={retry} />
+            openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={catalogWaiting || (busy && !catalog.products.length)}
+            failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} />
         </TabPane>
         <TabPane shown={tab === "products" && !top && productsView === "directory"} enter={paneEnter}>
-          <CategoriesScreen offersEntry={offersEntry} catalog={catalog}
+          <CategoriesScreen offersEntry={offersEntry} catalog={catalog} loading={catalogWaiting} problem={parts.catalog.error} retry={retryParts}
             layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
             browse={(id) => { if (!id) { openAll({ category: "" }); return; } setCategory(id); setHomeQuery(""); setProductsView("home"); }} />
         </TabPane>
@@ -1107,12 +1144,14 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             quickAdd={quickFromCatalog} profits={profits} category={category} setCategory={setCategory} openCategories={() => setProductsView("directory")} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
             initialCollection={catalogStart.collection} initialQuery={catalogStart.query} initialFavorites={catalogStart.favorites} initialSort={catalogStart.sort}
-            setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={() => void run(refresh)} />
+            setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={parts.catalog.error ? retryParts : () => void run(refresh)}
+            loading={catalogWaiting} problem={parts.catalog.error} />
         </TabPane>
         <TabPane shown={tab === "orders" && !top} enter={paneEnter}>
           <OrdersScreen owner={owner} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
             outbox={<OutboxPanel entries={outbox.entries} hideAmounts={prefs.hideAmounts} actions={outboxActions} offline={offline} />}
-            density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })} openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />
+            density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error}
+            loading={ordersWaiting} problem={parts.orders.error} retryLoad={retryParts} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })} openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />
         </TabPane>
         <TabPane shown={tab === "account" && !top} enter={paneEnter}>
           {!top && tab === "account" && <UpdateNotice settings />}
@@ -1141,12 +1180,14 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               priceDisplay={prefs.storefront.priceDisplay}
               remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
               category={catalog.categories.find((place) => place.id === product.category_id)?.name}
-              favorite={prefs.favorites.includes(product.id)} toggleFavorite={() => toggleFav(product.id)}
+              favorite={prefs.favorites.includes(product.id)} toggleFavorite={() => toggleFav(product.id)} nameShown={setProductNamed}
               related={relatedOf(catalog, product)}
               sameCategory={catalog.products.filter((item) => item.category_id === product.category_id && item.id !== product.id).slice(0, 3)}
               open={openProduct}
               openCart={() => push({ k: "cart" })}
-              save={saveItem} /> : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
+              save={saveItem} /> : catalogWaiting ? <ProductTemplate />
+              : parts.catalog.error ? <RegionProblem title="تعذّر تحميل المنتج" message={parts.catalog.error} retry={retryParts} testID="product-problem" />
+              : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
             {top.k === "offers" && <OffersScreen offers={personalOffers} hidden={prefs.hideAmounts} onPick={pickOffer} />}
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
             {top.k === "settings" && <AccountSettings protection={protection} amounts={{ hidden: prefs.hideAmounts, set: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
@@ -1172,10 +1213,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "cart" && <>
               {!!repeatNotes.length && <View style={styles.toast}><Banner tone="warning" message={repeatNotes.join(" ")}
                 action={{ title: "حسناً", onPress: () => setRepeatNotes([]) }} /></View>}
-              <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} profits={profits}
-                browse={() => browse(category)} checkout={openCheckout} onLine={(before, after) => giftAsks.check(before, after, "tap")} />
+              {catalogWaiting ? <CartTemplate /> : <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} profits={profits}
+                browse={resumeBrowse} checkout={openCheckout} onLine={(before, after) => giftAsks.check(before, after, "tap")} />}
             </>}
-            {top.k === "checkout" && <CheckoutScreen cartShape={prefs.storefront.cartIcon} queued={outbox.entries.find((entry) => entry.id === queuedId)} keepOffline={keepOffline}
+            {top.k === "checkout" && catalogWaiting && <CartTemplate />}
+            {top.k === "checkout" && !catalogWaiting && <CheckoutScreen cartShape={prefs.storefront.cartIcon} queued={outbox.entries.find((entry) => entry.id === queuedId)} keepOffline={keepOffline}
               outboxActions={outboxActions} newOrder={() => { setQueuedId(undefined); browse(""); }} sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
               confirmationId={confirmationId} confirmationWallet={confirmationWallet} walletLocked={protection.locks.wallet} autofill={prefs.storefront.autofillFromBalance}
               openWalletOrders={() => { setConfirmationId(undefined); setLayers([{ k: "personalShop", view: "history" }]); }} backToOrders={() => go("orders")} refresh={() => void run(refresh)}
@@ -1185,7 +1227,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               }} />}
             {top.k === "order" && (order ? <OrderDetail order={order} shipping={shippingOrders.get(order.id)} offline={offline}
               manage={<OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={refresh} />}
-              actionCards={<>{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : <OrderMissing key={top.id} refresh={refresh} back={() => go("orders")} />)}
+              actionCards={<>{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : ordersWaiting ? <SkeletonRegion label="جارٍ تحميل الطلب" style={{ padding: space.lg }}><OrderCardTemplate density="detailed" /></SkeletonRegion>
+              : parts.orders.error ? <RegionProblem title="تعذّر تحميل الطلب" message={parts.orders.error} retry={retryParts} /> : <OrderMissing key={top.id} refresh={refresh} back={() => go("orders")} />)}
           </Animated.View>
         )}
         {emptyCartHint && !top && tab === "products" && (

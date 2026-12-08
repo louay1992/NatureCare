@@ -84,6 +84,12 @@ optionsReview?.install(catalog);
 // Free-piece offers (phase 5) and basket gifts (phase 6, FREE_OFFERS_PHASE=6), 7 December 2026: review-free-offers.cjs.
 const freeOffersReview = process.env.REVIEW_FREE_OFFERS === "1" ? require("./review-free-offers.cjs").createFreeOffersFixture(catalog, orders) : null;
 freeOffersReview?.install(catalog);
+// The product page's price card, deck and viewer, and the empty cart (7 December 2026): review-product-details.cjs.
+const productDetailsReview = process.env.REVIEW_PRODUCT_DETAILS === "1" ? require("./review-product-details.cjs").createProductDetailsFixture(catalog) : null;
+productDetailsReview?.install(catalog);
+// Loading templates, each region waiting on its own part (7 December 2026): review-skeleton-loading.cjs.
+const skeletonReview = process.env.REVIEW_SKELETON === "1" ? require("./review-skeleton-loading.cjs").createSkeletonFixture() : null;
+skeletonReview?.install(catalog);
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
@@ -128,7 +134,10 @@ const server = http.createServer((q, r) => {
   const width = Number(process.env.VIEWPORT_WIDTH || 390), height = Number(process.env.VIEWPORT_HEIGHT || 800);
   const scale = process.env.RECORD_MOTION === "1" ? Number(process.env.RECORD_SCALE || 0) : 0;
   // BROWSER_ENGINE=webkit: Safari's engine (the iPhone checks), with IS_MOBILE=1 and an iPhone USER_AGENT.
+  // A UTF-8 locale, as on any phone or desktop: without one (a bare CI container) Chromium cannot write a download's
+  // Arabic file name and calls every saved file «download».
   const browser = process.env.BROWSER_ENGINE === "webkit" ? await playwright.webkit.launch() : await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined,
+    env: { ...process.env, LANG: process.env.LANG || "C.UTF-8", LC_ALL: process.env.LC_ALL || "C.UTF-8" },
     args: [...(process.env.BROWSER_ARGS ? JSON.parse(process.env.BROWSER_ARGS) : []),
       ...(scale ? [`--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`] : [])] });
   const ctx = await browser.newContext({
@@ -161,10 +170,13 @@ const server = http.createServer((q, r) => {
   if (offersReview) await offersReview.images(page);
   if (optionsReview) await optionsReview.images(page);
   if (freeOffersReview) await freeOffersReview.images(page);
+  if (productDetailsReview) await productDetailsReview.images(page);
+  if (skeletonReview) await skeletonReview.images(page);
   const fixtureServer = (process.env.TEST_SERVER_URL || "https://kppfaheorfkpifihjcpw.supabase.co").replace(/\/$/, "");
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    if (skeletonReview && await skeletonReview.route(r, u)) return;
     if (adReview && await adReview.route(r, u, j)) return;
     if (supervisorAdsReview && await supervisorAdsReview.route(r, u, j)) return;
     if (ordersToolbarReview?.route(r, u, j)) return;
@@ -542,6 +554,17 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "the options review has no browser runtime errors");
     return;
   }
+  if (skeletonReview) {
+    if (process.env.SKELETON_DEMO === "1") await require("./review-skeleton-loading.cjs").runSkeletonDemo({ page, out });
+    else await require("./review-skeleton-loading.cjs").runSkeletonReview({ page, shot, out, fixture: skeletonReview });
+    assert.deepEqual(errors, [], "the loading templates review has no browser runtime errors");
+    return;
+  }
+  if (productDetailsReview) {
+    await require("./review-product-details.cjs").runProductDetailsReview({ page, shot, out });
+    assert.deepEqual(errors, [], "the product details review has no browser runtime errors");
+    return;
+  }
   if (freeOffersReview) {
     await require("./review-free-offers.cjs").runFreeOffersReview({ page, shot, out, fixture: freeOffersReview });
     assert.deepEqual(errors, [], "the free offers review has no browser runtime errors");
@@ -879,19 +902,21 @@ const server = http.createServer((q, r) => {
   assert.equal(savedProfit.p1, 0);
   await page.getByRole("button", { name: "نصف السقف", exact: true }).click();
   assert.equal(await profit.inputValue(), "2500");
-  await page.getByText("47,500 ل.س", { exact: true }).filter({ visible: true }).first().waitFor();
+  await page.locator('[aria-label*="يساوي سعر الزبون 47,500 ل.س للقطعة"]').first().waitFor();
   await page.getByRole("button", { name: "السقف كاملاً", exact: true }).click();
   assert.equal(await profit.inputValue(), "5000");
   await page.getByRole("button", { name: "تحديث الربح المحفوظ", exact: true }).click();
   await page.getByText("ربح هذا المنتج محفوظ للطلبات القادمة.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "تحديث الربح المحفوظ", exact: true }).waitFor({ state: "hidden" });
   assert.equal(savedProfit.p1, 5000);
-  await page.getByRole("button", { name: "عرض المزيد", exact: true }).click();
-  await page.getByRole("button", { name: "عرض أقل", exact: true }).waitFor();
+  // The description is a section that opens in place («عن المنتج»), and the page remembers it open.
+  const about = page.getByRole("button", { name: "عن المنتج", exact: true });
+  await about.click();
+  assert.equal(await about.getAttribute("aria-expanded"), "true");
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
   assert.equal(await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).inputValue(), "5000");
-  assert.equal(await page.getByRole("button", { name: "عرض أقل", exact: true }).getAttribute("aria-expanded"), "true");
+  assert.equal(await page.getByRole("button", { name: "عن المنتج", exact: true }).getAttribute("aria-expanded"), "true");
   await addToCart.click();
   const added = page.getByRole("button", { name: "أُضيف إلى السلة", exact: true });
   await added.waitFor();

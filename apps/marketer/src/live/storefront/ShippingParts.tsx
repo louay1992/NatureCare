@@ -19,6 +19,7 @@ import { service } from "../api";
 import type { Order } from "../model";
 import { StateBadge } from "../parts";
 import { IconButton, rtlRow, Sheet } from "./controls";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Zoomable } from "./Gallery";
 import { whatsappLink } from "./contact";
 import { useWebBack } from "../web/history";
@@ -28,7 +29,7 @@ import { shareText, textShareNotice } from "../share/shareText";
 import { ImageSaveSheet } from "../share/ImageSaveSheet";
 import { usePendingShare } from "../share/preparedImage";
 import { currentReceipt, isShippingOutcome, noticeUpdatingText, receiptExpired, receiptFileName, receiptProblemText, ReceiptError,
-  shippingById, shippingMeaning, shippingMessage, shippingOutcomeText, shippingStageLabel, shippingBadgeLabel, type ShippingNotice, type ShippingOrder, type SignedReceipt } from "./shipping";
+  shippingById, shippingMeaning, shippingMessage, shippingOutcomeText, shippingBadgeLabel, type ShippingNotice, type ShippingOrder, type SignedReceipt } from "./shipping";
 
 /** Her shipping orders, fetched once with the list (revision = the list's refresh stamp). A failed refresh keeps the last result. */
 export function useShippingOrders(revision: number) {
@@ -206,16 +207,19 @@ function ReceiptViewer({ ensure, initial, onClose }: { ensure: (force?: boolean)
   // The browser's Back closes the receipt first, like Android's Back.
   useWebBack(true, onClose);
   return <Modal visible onRequestClose={onClose} animationType={reduced ? "none" : "fade"}>
+    {/* A Modal is a window of its own: the picture's pinch and pan need their own gesture root. */}
+    <GestureHandlerRootView style={styles.full}>
     <SafeAreaView style={styles.full} accessibilityViewIsModal>
       <StatusBar style="light" />
       <View style={styles.fullHeader}>
         <Txt kind="heading" tone="onHero" style={styles.shrink} numberOfLines={1}>إشعار الشحن</Txt>
         <IconButton dark icon={X} label="إغلاق صورة إشعار الشحن" onPress={onClose} />
       </View>
-      <Zoomable url={url} label="صورة إشعار الشحن" slide={() => {}} />
+      <Zoomable url={url} label="صورة إشعار الشحن" />
     </SafeAreaView>
     {/* A toast fired while the receipt is open full screen shows above it, not behind its window. */}
     <ToastLayer />
+    </GestureHandlerRootView>
   </Modal>;
 }
 

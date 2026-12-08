@@ -57,6 +57,10 @@ function createPaymentFixture() {
       return true;
     }
     if (name === "commerce_quote_order_v2") {
+      // One review the server turns down for the moment (a conflict while the settings change), to try again from the
+      // same step. (A lost connection prices the order from the phone's copy instead: the offline review.)
+      if (state.failQuoteOnce) { state.failQuoteOnce = false; r.fulfill({ status: 409, contentType: "application/json",
+        body: JSON.stringify({ code: "40001", message: "تتغيّر إعدادات التوصيل الآن، أعيدي المحاولة بعد لحظة." }) }); return true; }
       const input = body(); state.quotes.push(input);
       const items = input.p_items.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 45000 + i.profit, profit: i.profit }));
       const itemsTotal = items.reduce((a, i) => a + i.unit_price * i.qty, 0);
@@ -167,9 +171,31 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   await button("أضيفي إلى السلة").click();
   await button("عرض السلة").click();
   await button("إتمام الطلب").click();
+  // The steps of order creation (reference 2.50 «Steps»): named from the journey, the first one current.
+  const track = page.getByTestId("step-track");
+  const where = () => track.getAttribute("aria-valuetext");
+  const focusedField = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  await track.waitFor();
+  assert.match(await where(), /^الخطوة ١ من [٣٤]: الزبون$/);
+  // «التالي» with nothing filled: the first field that needs a fix takes the focus; then the phone.
+  await button("التالي").click();
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "اسم الزبون");
+  assert.match(await where(), /^الخطوة ١ من/, "the progress moves only once the step is valid");
   await page.fill('input[aria-label="اسم الزبون"]', "نور الهدى");
+  await button("التالي").click();
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "رقم موبايل الزبون");
+  assert.equal(await focusedField(), "رقم موبايل الزبون", "then the phone");
+  await shot("payment-03b-steps-focus");
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944555666");
   await button("التالي").click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="step-track"]')?.getAttribute("aria-valuetext")?.startsWith("الخطوة ٢"));
+  assert.match(await track.getByRole("button", { name: /^الزبون، مكتملة$/ }).getAttribute("aria-label"), /مكتملة$/, "the finished step shows its check");
+  // Back to the customer from the track: what she typed is there; forward again.
+  await track.getByRole("button", { name: /^الزبون، مكتملة$/ }).click();
+  assert.equal(await page.inputValue('input[aria-label="اسم الزبون"]'), "نور الهدى", "going back keeps the inputs");
+  assert.equal(await page.inputValue('input[aria-label="رقم موبايل الزبون"]'), "0944555666");
+  await button("التالي").click();
+  mark("steps: named from the journey, progress only after validation, focus on the first field to fix, back keeps the inputs");
   // The place sheet (owner, 3 December 2026): the governorate tile, then the area; the sheet goes down after «غرس الدبوس».
   await button("اختاري المحافظة").click();
   await button("دمشق").click();
@@ -205,8 +231,24 @@ async function runPaymentReview({ page, shot, out, fixture }) {
 
   await page.getByRole("radio", { name: /^شام كاش/ }).click();
   await page.getByTestId("shamcash-timing").waitFor();
+  // Four steps now (the payment step joined once the area allowed choices); on a 320 px screen they fold into one line.
+  assert.match(await where(), /^الخطوة ٣ من ٤: الدفع$/);
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: wide.height });
+  await visible("الخطوة ٣ من ٤").waitFor();
+  await page.mouse.wheel(0, -4000);
+  await shot("payment-08b-steps-compact-320");
+  await page.setViewportSize(wide);
+  await track.getByRole("button", { name: /^الزبون، مكتملة$/ }).waitFor();
   await shot("payment-09-shamcash-cod");
+  // A review that does not go through: the server's message where she acts, with «إعادة المحاولة» on the same step.
+  fixture.failQuoteOnce = true;
   await button("مراجعة السعر وأجرة التوصيل").click();
+  await button("إعادة المحاولة").waitFor();
+  await visible("تتغيّر إعدادات التوصيل الآن، أعيدي المحاولة بعد لحظة.").waitFor();
+  assert.match(await where(), /^الخطوة ٣ من ٤/, "a failed review stays on its step");
+  await shot("payment-09b-review-failed");
+  await button("إعادة المحاولة").click();
   await visible("شام كاش عند الاستلام").waitFor();
   assert.deepEqual(fixture.quotes.at(-1).p_options, { delivery_mode: "door", payment_method: "shamcash_cod",
     door_address: { street: "المزة، شارع الفيلات الغربية", building: "12", floor: "3", landmark: "قرب الفرن" } });

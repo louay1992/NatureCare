@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { HomeCatalogTemplate, RegionProblem } from "../storefront/LoadingTemplates";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { NightDim } from "../../design/NightDim";
 import { LinearGradient } from "expo-linear-gradient";
@@ -46,8 +47,13 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry }: {
+export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry, catalogLoading = false, catalogProblem, retryCatalog }: {
   offersEntry?: React.ReactNode;
+  /** The catalogue is on its way (the staged load): its two sections show templates in their places. */
+  catalogLoading?: boolean;
+  /** Why the catalogue could not load, with its retry, in the catalogue's place on this screen. */
+  catalogProblem?: string;
+  retryCatalog?: () => void;
   trackingRows?: OrderTracking[];
   trackingStale?: boolean;
   owner: string;
@@ -179,6 +185,9 @@ export function HomeScreen({ owner, profile, catalog, orders, cartCount, hideAmo
         </View>
       )}
 
+      {catalogLoading && !catalog.products.length && <HomeCatalogTemplate productWidth={productWidth} />}
+      {!catalogLoading && !catalog.products.length && catalogProblem && retryCatalog &&
+        <RegionProblem title="تعذّر تحميل الكتالوج" message={catalogProblem} retry={retryCatalog} testID="home-catalog-problem" />}
       {catalog.categories.length > 0 && (
         <View style={styles.categoryArea}>
           <View style={[styles.titleLine, styles.categoryTitle]}>

@@ -99,9 +99,11 @@ test("the browser's reading column: phones and narrow windows keep their width, 
 test("the platform note numbers its steps like the kit's stepper (one numeral style in the kit)", () => {
   const note = readFileSync(join(src, "../../../packages/naturecare-ui/src/PlatformNote.tsx"), "utf8");
   const stepper = readFileSync(join(src, "../../../packages/naturecare-ui/src/Stepper.tsx"), "utf8");
-  assert.match(stepper, /toLocaleString\("ar"\)/);
-  assert.match(note, /toLocaleString\("ar"\)/);
+  // Both number with the kit's one helper (steps.ts arabicDigits), never a digit table of their own.
+  assert.match(stepper, /arabicDigits\(/);
+  assert.match(note, /import \{ arabicDigits \} from "\.\/steps"/);
   assert.doesNotMatch(note, /٠١٢٣٤٥٦٧٨٩/);
+  assert.doesNotMatch(note, /toLocaleString\("ar"\)/);
 });
 
 test("the pages tab keeps the phones' side-by-side connect buttons; only the browser stacks them", () => {
