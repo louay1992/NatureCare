@@ -1722,12 +1722,12 @@ function AppContent() {
                     accessibilityState={{ checked: lens.group }}
                     onPress={() => setLens({ ...lens, group: !lens.group })}
                     // A switch, drawn as one (a knob in a track), so it does not read as a fifth state chip.
-                    style={[s.chip, { minHeight: 40, paddingHorizontal: 10, gap: 8, backgroundColor: lens.group ? colors.soft : colors.card, borderWidth: 1, borderColor: lens.group ? colors.primary : colors.border }]}
+                    style={[s.chip, { minHeight: 40, paddingHorizontal: width < 360 ? 8 : 10, gap: width < 360 ? 6 : 8, backgroundColor: lens.group ? colors.soft : colors.card, borderWidth: 1, borderColor: lens.group ? colors.primary : colors.border }]}
                   >
                     <View style={{ width: 30, height: 18, borderRadius: 9, padding: 2, backgroundColor: lens.group ? colors.primary : colors.border, alignItems: lens.group ? "flex-start" : "flex-end" }}>
                       <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: "#fff" }} />
                     </View>
-                    <Text style={{ fontWeight: "700", fontSize: 13, color: colors.text }}>حسب المنطقة</Text>
+                    <Text style={{ fontWeight: "700", fontSize: 13, color: colors.text }}>{width < 360 ? "المنطقة" : "حسب المنطقة"}</Text>
                   </Pressable>
                 )}
                 {!deep && freshBadge ? (
