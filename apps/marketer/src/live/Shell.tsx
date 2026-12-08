@@ -2,12 +2,12 @@ import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
 import type { CheckoutOptions } from "./storefront/checkoutOptions";
 import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen, CatalogScreen, CategoriesScreen, OrderDetail, OrdersScreen, ProductScreen, QuickProduct } from "../workspace/surfaces";
-import React, { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AccessibilityInfo, AppState, BackHandler, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { ArrowLeft, ChevronRight, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
-import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion, SlideInLeft, ZoomIn, useReducedMotion } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion } from "react-native-reanimated";
 import { installBackHandlerBridge, useWebBack, webBack } from "./web/history";
 import { gateRestored, navDirection, readRoute, routeHref, type Layer, type ProductsView, type RestoreGates } from "./web/routes";
 import { commitNow } from "./web/flush";
@@ -76,8 +76,9 @@ import { PortalHost, PortalInset, usePortalMemory, type PortalHostHandle } from 
 import type { PortalWord } from "./plus/portal/PlusPortal";
 import { markEstimate } from "./plus/portal/flight";
 import { PortalFlight, type FlightHandle, type FlightPlan } from "./plus/portal/PortalFlight";
-import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, restingPoint, type PortalSurface, type Rect, type TransitionKind } from "@naturecare/ui";
+import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, restingPoint, type PortalSurface, type Rect } from "@naturecare/ui";
 import { EASE_OUT, useReducedMotionSetting } from "../design/motion";
+import { layerEntrance, layerExit, moveCommitsFirst, paneEntrance } from "./layerMotion";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
 import { Appearance } from "./screens/Appearance";
@@ -170,9 +171,23 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const lastTap = useRef<{ x: number; y: number; at: number } | null>(null);
   const contentView = useRef<React.ComponentRef<typeof View>>(null);
   const contentBox = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
-  /** Records how the screen is about to change. When a screen is on top and the move differs from the last one, the
-   *  change is committed first (web), so the leaving screen exits the way she is going (Reanimated reads `exiting`
-   *  from its last props). On the phone the exits stay a plain fade. */
+  // The phone's way of committing a move before the stack (React Native has no flushSync): the new stack is held for one
+  // layout effect, so the leaving screen first re-renders with the new move's exit, then leaves; both commits land before
+  // anything is drawn.
+  const holdStack = useRef(false);
+  const [heldLayers, setHeldLayers] = useState<Layer[] | null>(null);
+  // A move with no stack change after it (the products' own views) holds nothing: cleared after every commit.
+  useLayoutEffect(() => { holdStack.current = false; });
+  useLayoutEffect(() => {
+    if (!heldLayers) return;
+    // The second commit of a held move, on purpose: the leaving screen has just rendered with the new exit.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLayersState(heldLayers);
+    setHeldLayers(null);
+  }, [heldLayers]);
+  /** Records how the screen is about to change. When a screen is on top and the move differs from the last one
+   *  (moveCommitsFirst), the move is committed before the stack, so the leaving screen exits the way she is going
+   *  (Reanimated reads `exiting` from its last props): at once in the browser, through the held stack on the phone. */
   const moveAs = useCallback((dir: Move) => {
     const system = dir === "back" && !!webBack()?.lastBack()?.visual;
     const tap = lastTap.current, box = contentBox.current;
@@ -182,8 +197,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const next: NavMotion = { dir, system, origin };
     motionNow.current = next;
     if (previous.dir === next.dir && previous.system === next.system && previous.origin?.fx === origin?.fx && previous.origin?.fy === origin?.fy) return;
-    if (Platform.OS === "web" && layersNow.current.length) commitNow(() => setMotion(next));
+    const first = moveCommitsFirst(previous, next, layersNow.current.length);
+    if (first && Platform.OS === "web") commitNow(() => setMotion(next));
     else setMotion(next);
+    if (first && Platform.OS !== "web") holdStack.current = true;
   }, []);
   /** The layer stack's setter: the move's direction comes from the stack itself (deeper, shallower, swapped) unless the
    *  caller names it (a tab chosen). */
@@ -194,7 +211,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const dir = as ?? navDirection(before, after);
     if (dir !== "none") moveAs(dir);
     layersNow.current = after;
-    setLayersState(after);
+    if (holdStack.current) setHeldLayers(after);
+    else setLayersState(after);
   }, [moveAs]);
   const setProductsView = useCallback((next: ProductsView) => {
     if (productsViewNow.current === next) return;
@@ -301,7 +319,6 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   useOrderHoldsRefresh(updatedAt);
   const extraAttention = accountAttention(overview.wallet, overview.programme);
   const [stale, setStale] = useState(false);
-  const reducedTrackingMotion = useReducedMotion();
   const liveOrders = useOrderTracking(owner, orders, updatedAt, !!cachedAt || stale);
   // «طلب لنفسي» appears only while the administration enables it (or a held purchase still needs follow-up).
   const [personalShop, setPersonalShop] = useState(false);
@@ -349,8 +366,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }, [owner, updatedAt, settleRestore]);
   useEffect(() => { void tracking.restore().catch(() => {}); }, [owner]);
   useEffect(() => {
-    tracking.configure(prefs.storefront.liveTracking, prefs.storefront.trackingProfit && !prefs.hideAmounts && !protection.locks.wallet && !protection.locks.app, prefs.storefront.trackingNotes && !protection.locks.app, appearance, reducedTrackingMotion);
-  }, [prefs.storefront.liveTracking, prefs.storefront.trackingProfit, prefs.storefront.trackingNotes, prefs.hideAmounts, protection.locks.wallet, protection.locks.app, appearance, reducedTrackingMotion]);
+    tracking.configure(prefs.storefront.liveTracking, prefs.storefront.trackingProfit && !prefs.hideAmounts && !protection.locks.wallet && !protection.locks.app, prefs.storefront.trackingNotes && !protection.locks.app, appearance, motionReduced);
+  }, [prefs.storefront.liveTracking, prefs.storefront.trackingProfit, prefs.storefront.trackingNotes, prefs.hideAmounts, protection.locks.wallet, protection.locks.app, appearance, motionReduced]);
   const locked = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -852,7 +869,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 
   // An option's id (a notice, an order line) opens its family's card (options.ts).
   const product = top?.k === "product" ? cardOf(catalog, top.id) : undefined;
-  const paneEnter = tabEntrance(prefs.storefront.transition, motion);
+  const paneEnter = paneEntrance(prefs.storefront.transition, motion);
   // «المنتجات»: one of its two inner views (homeShown, above, is its entry).
   const productsSub = !top && tab === "products" && productsView !== "home";
   // The status bar area takes the brand bar's colour while the entry is on screen.
@@ -1062,7 +1079,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />}
         {top?.k === "cart" && <View testID="cart-state" accessible accessibilityRole="text" accessibilityLiveRegion="polite"
           accessibilityLabel={`السلة، ${cartCount} قطعة`} style={[styles.cartState, { backgroundColor: color.brandSoft }]}>
-          <CartStateMark icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length} visit={cartVisit ? `cart:${cartVisit}` : undefined} /><Txt kind="small" tone="brand">{cartCount}</Txt>
+          <CartStateMark icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length} visit={cartVisit ? `cart:${cartVisit}` : undefined} /><Txt kind="small" tone="brand" numeric>{cartCount}</Txt>
         </View>}
         {top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={(!top && tab === "home") || header.compactCart} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           visit={!top && tab === "home" ? homeKey : undefined} delay={headerDelay("bag")} onPress={() => push({ k: "cart" })} /></View>}
@@ -1342,9 +1359,9 @@ const wordAbove = (logo: Rect): Rect => ({
 });
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
-/** One live source for reduced motion (useReducedMotionSetting follows the system setting while the app is open; on the
- *  web Reanimated's own reading is taken once, at load). The phones keep Reanimated's own live reading of the system. */
-const reduceMotionOf = (reduced: boolean) => (Platform.OS !== "web" ? ReduceMotion.System : reduced ? ReduceMotion.Always : ReduceMotion.Never);
+/** One live source for reduced motion on both platforms: useReducedMotionSetting follows the system setting while the app
+ *  is open (Reanimated's own reading on the web is taken once, at load), so a builder is told outright. */
+const reduceMotionOf = (reduced: boolean) => (reduced ? ReduceMotion.Always : ReduceMotion.Never);
 const EXIT_EASE = Easing.bezier(0.4, 0, 1, 1);
 /** A keyframe's curve. React Native reads it from the last step; react-native-web's Reanimated turns a step's curve into
  *  CSS only for a few named ease-in curves, never a bezier, so EASE_OUT ran linear there (QA, 8 December 2026). In the
@@ -1394,51 +1411,40 @@ const LEAN_IN_FORWARD = leanIn(-12);
 const LEAN_IN_BACK = leanIn(12);
 const LEAN_OUT_FORWARD = leanOut(12);
 const LEAN_OUT_BACK = leanOut(-12);
-/** How long the entering screen waits for the leaving one (exit 110 ms): it passes 40 % opacity only once the old is gone.
- *  Nothing to wait for when it opens over a tab (the tab hides and plays no exit). */
-const LEAN_WAIT = 60;
 
-/** A screen's entrance, by the move and her «حركة التنقل» (development plan §8). In right-to-left, forward enters from
- *  the left and Back from the right; «صعود» rises, «توسّع» grows from the tapped card; a tab or a swap fades. Nothing
- *  when the browser already animated the move (the iOS edge swipe). */
+/** A screen's entrance (layerMotion.ts holds the table, shared by the phone and the browser): in right-to-left, forward
+ *  enters from the left and Back from the right; «صعود» rises, «توسّع» grows from the tapped card; a tab or a swap fades.
+ *  Nothing when the browser already animated the move (the iOS edge swipe). */
 function layerEntering(mode: TransitionMode, motion: NavMotion, reduced: boolean, area: { width: number; height: number } | null, overTab = false) {
-  // The phones keep the entrances they always had (one per «حركة التنقل», 190 ms, whatever the direction) until the
-  // directional ones are tried on a device.
-  if (Platform.OS !== "web") return ({ fade: FadeIn, slide: SlideInLeft, lift: FadeInUp, expand: ZoomIn }[mode]).duration(190).reduceMotion(ReduceMotion.System);
-  if (motion.system) return undefined;
+  const entrance = layerEntrance(mode, motion, Platform.OS === "web" ? "web" : "native", !!area, overTab);
+  if (!entrance) return undefined;
   const rm = reduceMotionOf(reduced);
-  if (motion.dir === "forward") {
-    if (mode === "slide") return FadeInLeft.duration(240).easing(EASE_OUT).reduceMotion(rm);
-    if (mode === "lift") return FadeInUp.duration(240).easing(EASE_OUT).reduceMotion(rm);
-    if (mode === "expand" && motion.origin && area) return expandFrom(motion.origin, area).duration(260).reduceMotion(rm);
+  switch (entrance.kind) {
+    case "fadeInLeft": return FadeInLeft.duration(entrance.duration).easing(EASE_OUT).reduceMotion(rm);
+    case "fadeInRight": return FadeInRight.duration(entrance.duration).easing(EASE_OUT).reduceMotion(rm);
+    case "fadeInUp": return FadeInUp.duration(entrance.duration).easing(EASE_OUT).reduceMotion(rm);
+    case "expand": return area ? expandFrom(entrance.origin, area).duration(entrance.duration).reduceMotion(rm) : FadeIn.duration(170).easing(EASE_OUT).reduceMotion(rm);
+    case "leanForward": return LEAN_IN_FORWARD.duration(entrance.duration).delay(entrance.delay).reduceMotion(rm);
+    case "leanBack": return LEAN_IN_BACK.duration(entrance.duration).delay(entrance.delay).reduceMotion(rm);
+    default: return FadeIn.duration(entrance.duration).easing(EASE_OUT).reduceMotion(rm);
   }
-  if (motion.dir === "back" && mode === "slide") return FadeInRight.duration(240).easing(EASE_OUT).reduceMotion(rm);
-  if (motion.dir === "forward") return LEAN_IN_FORWARD.duration(220).delay(overTab ? 0 : LEAN_WAIT).reduceMotion(rm);
-  if (motion.dir === "back") return LEAN_IN_BACK.duration(220).delay(LEAN_WAIT).reduceMotion(rm);
-  return FadeIn.duration(170).easing(EASE_OUT).reduceMotion(rm);
 }
-/** A screen's exit, shorter than the entrances. On the web it follows the move (the shell commits the move before the
- *  screen leaves): forward pushes it out to the right, Back to the left, «صعود» sinks back, «توسّع» shrinks away. On the
- *  phone it stays the plain fade it always was. */
+/** A screen's exit, shorter than the entrances. In the browser it follows the move (the shell commits the move before the
+ *  screen leaves), on the phone as in the browser: forward pushes it out to the right, Back to the left, «صعود» sinks back,
+ *  «توسّع» shrinks away. */
 function layerExiting(mode: TransitionMode, motion: NavMotion, reduced: boolean) {
+  const exit = layerExit(mode, motion, Platform.OS === "web" ? "web" : "native");
+  if (!exit) return undefined;
   const rm = reduceMotionOf(reduced);
-  if (Platform.OS !== "web") return FadeOut.duration(120).reduceMotion(rm);
-  if (motion.system) return undefined;
-  if (mode === "slide" && motion.dir === "forward") return FadeOutRight.duration(160).easing(EXIT_EASE).reduceMotion(rm);
-  if (mode === "slide" && motion.dir === "back") return FadeOutLeft.duration(160).easing(EXIT_EASE).reduceMotion(rm);
-  if (mode === "lift" && motion.dir === "back") return FadeOutDown.duration(160).easing(EXIT_EASE).reduceMotion(rm);
-  if (mode === "expand" && motion.dir === "back") return SHRINK_BACK.duration(160).reduceMotion(rm);
-  if (motion.dir === "forward") return LEAN_OUT_FORWARD.duration(110).reduceMotion(rm);
-  if (motion.dir === "back") return LEAN_OUT_BACK.duration(110).reduceMotion(rm);
-  return FadeOut.duration(120).easing(EXIT_EASE).reduceMotion(rm);
-}
-/** The entrance of a tab's screen as it shows again: a fade from another tab, Back from the right, deeper from the left
- *  (the products' entry into its full list), as «حركة التنقل» says. */
-function tabEntrance(mode: TransitionMode, motion: NavMotion): TransitionKind | null {
-  if (motion.system) return null;
-  if (motion.dir === "back") return mode === "slide" ? "back" : "fade";
-  if (motion.dir === "forward") return mode === "slide" ? "forward" : mode === "lift" ? "rise" : mode === "expand" ? "expand" : "fade";
-  return "fade";
+  switch (exit.kind) {
+    case "fadeOutRight": return FadeOutRight.duration(exit.duration).easing(EXIT_EASE).reduceMotion(rm);
+    case "fadeOutLeft": return FadeOutLeft.duration(exit.duration).easing(EXIT_EASE).reduceMotion(rm);
+    case "fadeOutDown": return FadeOutDown.duration(exit.duration).easing(EXIT_EASE).reduceMotion(rm);
+    case "shrink": return SHRINK_BACK.duration(exit.duration).reduceMotion(rm);
+    case "leanForward": return LEAN_OUT_FORWARD.duration(exit.duration).reduceMotion(rm);
+    case "leanBack": return LEAN_OUT_BACK.duration(exit.duration).reduceMotion(rm);
+    default: return FadeOut.duration(exit.duration).easing(EXIT_EASE).reduceMotion(rm);
+  }
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({

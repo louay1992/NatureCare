@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { Keyboard, Platform, View, useWindowDimensions } from "react-native";
-import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
-import { timing, ease, ReduceMotion } from "../design/motion";
+import Animated, { FadeIn, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { timing, ease, ReduceMotion, useReducedMotionSetting } from "../design/motion";
 import { AuthScreen, type AuthNotice } from "./AuthScreen";
 import { RegisterScreen, savedRegisterDraft } from "./RegisterScreen";
 import {
@@ -48,12 +48,15 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   const [provinces, setProvinces] = useState<{ id: string; name: string }[] | null>(null);
   const running = useRef(false);
   const phase = useSharedValue(0);
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const { width } = useWindowDimensions();
   const pageStyle = useAnimatedStyle(() => ({ opacity: 1 - Math.abs(phase.get()) * 0.25,
     transform: [{ perspective: Math.max(900,width*3) }, { rotateY: `${phase.get()*87}deg` }, { translateX: phase.get()*width*0.12 }] }));
   function finish() { running.current = false; setTurning(false); }
   function reveal(next: boolean) {
+    // The new page takes touches as soon as it starts turning in, and a tap on it turns it back from where it is
+    // (withTiming starts from the current phase; this turn's end is then cancelled).
+    running.current = false; setTurning(false);
     setRegister(next);
     phase.set(turnPhases(next).enter);
     phase.set(withTiming(0,{duration:350,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(finish)();}));
@@ -74,6 +77,8 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   }
   return <View style={{flex:1}} testID="auth-pages">
     <Animated.View style={[{flex:1,backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
+      {/* Reduced motion swaps the page without the turn, as a short cross-fade so the change is still seen. */}
+      <Animated.View key={register ? "register" : "login"} testID="auth-page" style={{flex:1}} entering={reduced ? FadeIn.duration(160).reduceMotion(ReduceMotion.Never) : undefined}>
       {register ? <RegisterScreen googleEnabled={!!onGoogle} onBack={()=>flip(false)} onRegistered={registered}
           form={registerFormOf(drafts)} touched={drafts.register.touched}
           onField={(key,value)=>setDrafts((d)=>withRegisterField(d,key,value))} onTouched={()=>setDrafts(withRegisterTouched)}
@@ -81,6 +86,7 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
         <AuthScreen onRegister={()=>flip(true)} busy={busy} error={error} notice={notice} googleOpening={googleOpening} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
           phone={drafts.phone} password={drafts.loginPassword}
           onPhone={(v)=>setDrafts((d)=>withLoginPhone(d,v))} onPassword={(v)=>setDrafts((d)=>withLoginPassword(d,v))} />}
+      </Animated.View>
     </Animated.View>
   </View>;
 }

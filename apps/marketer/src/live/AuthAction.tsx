@@ -2,14 +2,14 @@ import React, { useEffect } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { ArrowLeft, UserPlus } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeIn, ReduceMotion, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
+import Animated, { FadeIn, ReduceMotion, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
 import { Txt } from "../design/kit";
 import { usePalette } from "../design/Theme";
-import { timing } from "../design/motion";
+import { timing, useReducedMotionSetting } from "../design/motion";
 import { font, space } from "../design/tokens";
 
 export function AuthAction({ loading, onPress, register=false }: {loading:boolean;onPress:()=>void;register?:boolean}) {
-  const color=usePalette(), reduced=useReducedMotion();
+  const color=usePalette(), reduced=useReducedMotionSetting();
   const press=useSharedValue(0), shine=useSharedValue(-1);
   useEffect(()=>{
     if(loading && !reduced) shine.set(withRepeat(withSequence(ReduceMotion.System,timing(1,1000),timing(-1,0)),-1));

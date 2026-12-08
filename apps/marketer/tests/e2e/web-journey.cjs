@@ -785,8 +785,12 @@ const server = http.createServer((q, r) => {
   await page.mouse.move(box.x + box.width - 28, box.y + 36);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + 36, { steps: 12 });
+  // A finger held over the + before it lifts cancels; a throw would carry on to a tab (navigationGeometry.projectedTab).
+  await page.waitForTimeout(160);
   await page.mouse.up();
   await page.waitForTimeout(400);
+  // The marker settles on a spring (springRelease): its last fraction of a pixel lands a little after its 380 ms.
+  for (let waited = 0; waited < 1500 && await activePath.getAttribute("d") !== homePath; waited += 100) await page.waitForTimeout(100);
   assert.equal(await navPreview.getByRole("tab", { name: "الرئيسية", exact: true }).getAttribute("aria-selected"), "true");
   assert.equal(await activePath.getAttribute("d"), homePath);
   await shot("nav-cancelled-gap");

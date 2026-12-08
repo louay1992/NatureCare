@@ -13,6 +13,7 @@
 // setting, kept live, or the app's own) shows the content at once.
 import React, { useEffect, useRef, type ReactNode } from "react";
 import { Animated, Platform, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { cssStep } from "./cssStep";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion } from "./theme";
 
@@ -41,8 +42,9 @@ const to: Record<TransitionKind, ViewStyle> = {
 // restarts the entrance without remounting the screen. react-native-web compiles `animationKeyframes` only through
 // StyleSheet.create. "backwards": once it ends no transform stays on the screen (a transform would become the containing
 // block of anything fixed inside it).
+// A keyframe's transform is written as CSS (cssStep.ts says why).
 const webAnimations = web ? StyleSheet.create(Object.fromEntries((Object.keys(from) as TransitionKind[]).flatMap((kind) =>
-  [0, 1].map((copy) => [kind + copy, { animationKeyframes: [copy ? { from: from[kind], to: to[kind] } : { "0%": from[kind], "100%": to[kind] }], animationFillMode: "backwards" } as ViewStyle]))) as Record<string, ViewStyle>) : null;
+  [0, 1].map((copy) => [kind + copy, { animationKeyframes: [copy ? { from: cssStep(from[kind]), to: cssStep(to[kind]) } : { "0%": cssStep(from[kind]), "100%": cssStep(to[kind]) }], animationFillMode: "backwards" } as ViewStyle]))) as Record<string, ViewStyle>) : null;
 const bezier = (points: readonly number[]) => `cubic-bezier(${points.join(",")})`;
 const CSS_EASE = { out: bezier([0.16, 1, 0.3, 1]), pop: bezier([0.34, 1.56, 0.64, 1]) };
 
