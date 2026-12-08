@@ -27,15 +27,15 @@ export function useIncentiveCelebration({ owner, device, calm, haptics }: { owne
     } catch { /* a celebration never blocks work: the next calm moment asks again */ }
     finally { asking.current = false; }
   }, [owner, device, current]);
-  useEffect(() => { if (calm) void ask(); }, [calm, ask]);
+  useEffect(() => { if (calm) queueMicrotask(() => void ask()); }, [calm, ask]);
   // Back from the background (the tier may have been reached meanwhile): asked at once, at the first calm moment.
   const calmNow = useRef(calm);
-  calmNow.current = calm;
+  useEffect(() => { calmNow.current = calm; }, [calm]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => { if (next === "active" && calmNow.current) void ask(true); });
     return () => sub.remove();
   }, [ask]);
-  useEffect(() => { setCurrent(null); setVisible(false); }, [owner]);
+  useEffect(() => { queueMicrotask(() => { setCurrent(null); setVisible(false); }); }, [owner]);
   const shown = useCallback(() => {
     if (!current) return;
     if (haptics && Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});

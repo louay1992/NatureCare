@@ -17,7 +17,7 @@ import {
   amount, classLabel, groupTitle, headline, incentiveState, itemActions, lastResult, monthName, percent, sectionTitles,
   type IncentiveHome, type IncentiveItem, type IncentivePage, type ItemClass, type ItemSection, type OrdersGroup,
 } from "../domain/incentives";
-import { Card, Icon, SegmentTabs, Sheet, StatusBadge, Text, useTheme } from "./primitives";
+import { Card, Icon, Sheet, StatusBadge, Text, useTheme } from "./primitives";
 import { PullRefresh, Stagger } from "./motion";
 import { FieldError, PillButton, Reveal, buzz, native, useStill } from "./ShippingKit";
 import { NatureLogoLoader } from "./ShippingMotion";
@@ -101,7 +101,7 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
       if (mounted.current) setLoadError(message(e));
     }
   }, [month]);
-  useEffect(() => { void load(month); }, [month, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { queueMicrotask(() => void load(month)); }, [month, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const header = <Header testID="incentives-back" title="حوافز التوصيل" detail="حافز شهري فوق أجر التوصيل، حسب نسبة تسليمك من 80%." backLabel={backLabel} onBack={onBack} />;
   if (home === undefined && !loadError) {
@@ -390,9 +390,9 @@ export function AffectingOrders({ month, open, initial, readonly, backLabel, onB
     } catch (e) { if (mounted.current) setLoadError(message(e)); }
   }, [month, group, page]);
   // A new group starts from its own remembered place; a refresh after an action keeps the place he is at.
-  useEffect(() => { restored.current = false; setPage(undefined); }, [group]);
-  useEffect(() => { if (page === undefined) void load(); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (refreshKey) void load(); }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { queueMicrotask(() => { restored.current = false; setPage(undefined); }); }, [group]);
+  useEffect(() => { if (page === undefined) queueMicrotask(() => void load()); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (refreshKey) queueMicrotask(() => void load()); }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!page || restored.current) return;
     restored.current = true;
