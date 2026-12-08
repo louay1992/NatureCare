@@ -88,7 +88,7 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   }
   return <View style={{flex:1}} testID="auth-pages"><AuthScene subtitle="تطبيق المسوّقات">
     <Animated.View style={entryStyle}>
-    <Animated.View style={[{backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
+    <Animated.View testID="auth-turn" style={[{backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
       {register ? <RegisterScreen googleEnabled={!!onGoogle} onBack={()=>flip(false)} onRegistered={registered}
           form={registerFormOf(drafts)} touched={drafts.register.touched}
           onField={(key,value)=>setDrafts((d)=>withRegisterField(d,key,value))} onTouched={()=>setDrafts(withRegisterTouched)}
