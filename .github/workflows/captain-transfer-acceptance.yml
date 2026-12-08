@@ -296,6 +296,8 @@ jobs:
             echo "SERVICE_KEY=$SERVICE_ROLE_KEY"
             echo "DB_URL=$DB_URL"
           } >> "$GITHUB_ENV"
+          # ffmpeg joins the recorded chapters; the runner's package index can be stale, so it is refreshed first.
+          sudo apt-get update -qq
           sudo apt-get install -y postgresql-client ffmpeg >/dev/null
       - name: Wait for Android 15 to boot
         run: |
