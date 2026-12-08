@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { createPaneOffset } from "../web/paneOffset";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
 import Animated, { FadeIn, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Banner, Button, Card, Chip, Empty, Row, Txt } from "../../design/kit";
@@ -298,6 +299,9 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
   // A new search, filter or sort starts its results from the top (a status chip remounts the list on its own).
   const listRef = useRef<FlashListRef<Order>>(null);
   useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [query, filters]);
+  // The web hides this tab with display:none while an order is open, and the browser forgets the list's offset: it is
+  // kept here and put back when the tab shows again (web/paneOffset.ts). The phones keep their native scroll.
+  const [paneOffset] = useState(() => (Platform.OS === "web" ? createPaneOffset() : null));
   // «بانتظار المخزون» joins the filters only while an order waits.
   const shownGroups = counts.stock || group === "stock" ? [...groups.slice(0, 2), { key: "stock", title: "بانتظار المخزون", matches: () => false, Icon: Hourglass }, ...groups.slice(2)] : groups;
   const openFilters = useCallback(() => { setDraft({ ...filters }); setFocus(undefined); setFilterError(""); }, [filters]);
@@ -372,9 +376,14 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
               <FlashList ref={listRef} data={list} extraData={holds} maintainVisibleContentPosition={{ disabled: true }}
                 // The offset inside the content: iOS bounces past either end, and a bounce back from the bottom is not
                 // a scroll up that should bring the toolbar back.
-                onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) =>
-                  onListScroll(Math.max(0, Math.min(contentOffset.y, contentSize.height - layoutMeasurement.height)))} scrollEventThrottle={32}
-                onContentSizeChange={(_w, height) => setContent(Math.round(height))} onLayout={(event) => setViewport(Math.round(event.nativeEvent.layout.height))} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
+                onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+                  paneOffset?.scrolled(contentOffset.y);
+                  onListScroll(Math.max(0, Math.min(contentOffset.y, contentSize.height - layoutMeasurement.height)));
+                }} scrollEventThrottle={32}
+                onContentSizeChange={(_w, height) => setContent(Math.round(height))} onLayout={(event) => {
+                  setViewport(Math.round(event.nativeEvent.layout.height));
+                  paneOffset?.laidOut(event.nativeEvent.layout.height, (offset) => listRef.current?.scrollToOffset({ offset, animated: false }));
+                }} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={retry} tintColor={color.brand}
                   title={updatedText ? `آخر تحديث ${updatedText}` : undefined} titleColor={color.inkSoft} />}
                 contentContainerStyle={{ ...orderStyles.records, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom + (canTuck ? bar : 0) }}

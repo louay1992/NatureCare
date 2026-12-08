@@ -3,6 +3,7 @@ import { usePortalInset } from "../plus/portal/PortalHost";
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { columnWidth } from "../../design/webColumn";
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
+import { createPaneOffset } from "../web/paneOffset";
 import { Grid2X2, List, Search, SlidersHorizontal, Sparkles } from "lucide-react-native";
 import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -140,6 +141,9 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const active = filterCount(filters);
   const hasFilters = Boolean(query || active || category || current);
   useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, collection, filters, shown.sort]);
+  // The web hides this tab with display:none while a product is open, and the browser forgets the list's offset: it is
+  // kept here and put back when the tab shows again (web/paneOffset.ts). The phones keep their native scroll.
+  const [paneOffset] = useState(() => (Platform.OS === "web" ? createPaneOffset() : null));
   // «متحرّك وتفاعلي»: the visit of the catalogue (entrances once per real visit), its focus and filter events, and
   // which products are on screen (list icons enter on first visibility only, never off screen).
   const animated = useIconStyle() === "animated";
@@ -227,7 +231,11 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
       {!scrollToolbar && toolbar}
       <FlashList ref={listRef} key={columns} data={rows} keyExtractor={(row) => row[0].id}
         initialScrollIndex={place.startRow(columns, rows.length)}
-        viewabilityConfig={viewability} onViewableItemsChanged={onViewable} onScroll={animated ? () => settle(() => { measureArea(); catalogueSight.tick(); }) : undefined}
+        viewabilityConfig={viewability} onViewableItemsChanged={onViewable} onScroll={animated || paneOffset ? (event) => {
+          paneOffset?.scrolled(event.nativeEvent.contentOffset.y);
+          if (animated) settle(() => { measureArea(); catalogueSight.tick(); });
+        } : undefined}
+        onLayout={paneOffset ? (event) => paneOffset.laidOut(event.nativeEvent.layout.height, (offset) => listRef.current?.scrollToOffset({ offset, animated: false })) : undefined}
         keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...styles.list, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom }}
         ListHeaderComponent={scrollToolbar ? toolbar : undefined}
         ListEmptyComponent={
