@@ -1,4 +1,13 @@
+import { DECELERATION, isFlick, project } from "../../../../../packages/naturecare-ui/src/physics.ts";
+
 const actionWidth = 74;
+/** Slower than this (px per ms) a release is a finger at rest, not a throw. */
+const STILL = 0.1;
+/** A throw below this speed (px per ms) lands on the next tab centre ahead of the finger, never further. */
+const FIRM = 1;
+/** PanResponder keeps the last move's speed while the finger rests on the glass; a release this long (ms) after the last
+ *  move is a finger that had stopped. */
+const RESTED = 100;
 
 /** Physical tab centre for the RTL order, with the independent + action in the middle. */
 export function navigationCenter(width: number, tab: number) {
@@ -25,13 +34,64 @@ export function dragPosition(origin: number, dx: number, width: number) {
   return Math.max(0, Math.min(width, origin + dx));
 }
 
+/** The tab a release chooses from where the finger lifted (physical x) and how fast it moved along the bar (vx, px per
+ *  ms, PanResponder's). The release is judged by where it is heading, as iOS judges a scroll: the projection with the
+ *  commit rate (sheets, pagers; about 99 × vx px), kept on the bar. A throw (from 0.3 px/ms, physics.isFlick) lands on
+ *  the next tab centre ahead of the finger the way it travels, as a pager turns to the next page however short the flick
+ *  (dragged past the middle toward a tab and flicked on, that tab, not one past it); a firm one (from 1 px/ms) may go
+ *  further and cross the bar. A slow drift is judged by its
+ *  projection alone, so a drag that slows near a tab lands on it. The + gap keeps its cancel: lifted over it and drifting
+ *  into it chooses nothing (she aimed at it); a throw out of it lands on the tab beside it that way, and a drift from a
+ *  tab that would only reach the gap stops on the last tab before it. A finger at rest chooses exactly what
+ *  navigationTarget chooses. */
+export function projectedTab(width: number, x: number, vx: number) {
+  const here = navigationTarget(width, x);
+  const speed = Number.isFinite(vx) ? vx : 0;
+  if (x < 0 || x > width || Math.abs(speed) < STILL) return here;
+  const projected = navigationTarget(width, Math.min(width, Math.max(0, project(x, speed, DECELERATION.fast))));
+  const firm = Math.abs(speed) >= FIRM;
+  // Tabs count from the right (RTL): a throw to the right (vx > 0) goes toward tab 0. Beside the gap are tab 2 (its left)
+  // and tab 1 (its right).
+  if (here == null) {
+    if (projected == null && !isFlick(speed)) return null;
+    return firm && projected != null ? projected : speed > 0 ? 1 : 2;
+  }
+  let heading = projected ?? (speed > 0 ? 2 : 1);
+  if (isFlick(speed)) {
+    // A pager's turn: the next tab centre ahead of the finger the way it travels (the one she was heading for, past
+    // the + if need be), or the end tab when the bar ends that way. A firm throw may go further, never less far.
+    const next = aheadTab(width, x, speed) ?? here;
+    return firm ? (speed > 0 ? Math.min(heading, next) : Math.max(heading, next)) : next;
+  }
+  if (firm) return heading;
+  return Math.min(here + 1, Math.max(here - 1, heading));
+}
+
+/** The tab whose centre is the first one ahead of x the way the finger travels (vx > 0: to the right), or null at the
+ *  bar's end. */
+function aheadTab(width: number, x: number, vx: number) {
+  let best: number | null = null;
+  for (let tab = 0; tab < 4; tab++) {
+    const centre = navigationCenter(width, tab);
+    if (vx < 0 ? centre >= x : centre <= x) continue;
+    if (best == null || Math.abs(centre - x) < Math.abs(navigationCenter(width, best) - x)) best = tab;
+  }
+  return best;
+}
+
 /** What a drag chooses when the finger lifts at physical x, and the centre the marker settles on. A release well off
- *  the bar (|dy| ≥ its height), over the + gap or outside the dock chooses nothing and settles on the current tab.
- *  `settle` is always a tab centre, the one the bar will show once the choice lands, so the marker never starts back
- *  toward the old tab before the selection retargets it. */
-export function navigationRelease(width: number, height: number, current: number, x: number, dy: number) {
-  const target = Math.abs(dy) < height ? navigationTarget(width, x) : null;
+ *  the bar (|dy| ≥ its height), heading into the + gap or outside the dock chooses nothing and settles on the current
+ *  tab; vx (px per ms) judges it by where it is heading (projectedTab). `settle` is always a tab centre, the one the bar
+ *  will show once the choice lands, so the marker never starts back toward the old tab before the selection retargets it. */
+export function navigationRelease(width: number, height: number, current: number, x: number, dy: number, vx = 0) {
+  const target = Math.abs(dy) < height ? projectedTab(width, x, vx) : null;
   return { target, settle: navigationCenter(width, target ?? current) };
+}
+
+/** The speed (px per ms) the release spring starts with: the finger's, when it points to where the marker settles, else
+ *  none, so a throw outward at the end of the bar (or a release far off it) never pushes the marker past the bar. */
+export function releaseVelocity(from: number, to: number, vx: number) {
+  return Number.isFinite(vx) && (to - from) * vx > 0 ? vx : 0;
 }
 
 /** One finger's drag of the bar's marker, from grant to release, kept on the JS side where PanResponder runs.
@@ -46,23 +106,32 @@ export function navigationRelease(width: number, height: number, current: number
  *  that centre with its short settle, and a second, longer travel started from mid-settle gave the marker another burst
  *  of speed a frame after the finger lifted. It answers once, and a new grant forgets it, so it only ever skips a retarget
  *  to the exact centre the marker is already heading for: every other write to the marker (a drag, its termination, the
- *  bar's own retarget) clears it first or goes through it. */
+ *  bar's own retarget) clears it first or goes through it.
+ *
+ *  The release reads the finger's speed (vx, px per ms) only if it was still moving when it lifted: PanResponder keeps
+ *  the last move's speed while a finger rests, so a release more than RESTED ms after the last move is no throw. It
+ *  returns the speed the release spring starts with (releaseVelocity), so the marker carries the throw into its settle. */
 export function markerDrag(catchMarker: () => number) {
   let origin = 0;
   let settling: number | null = null;
+  let movedAt = 0;
   return {
-    grant() {
+    grant(at = Date.now()) {
       settling = null;
+      movedAt = at;
       origin = catchMarker();
       return origin;
     },
-    position(dx: number, width: number) {
+    position(dx: number, width: number, at = Date.now()) {
+      movedAt = at;
       return dragPosition(origin, dx, width);
     },
-    release(width: number, height: number, current: number, dx: number, dy: number) {
-      const result = navigationRelease(width, height, current, dragPosition(origin, dx, width), dy);
+    release(width: number, height: number, current: number, dx: number, dy: number, vx = 0, at = Date.now()) {
+      const from = dragPosition(origin, dx, width);
+      const speed = at - movedAt <= RESTED ? vx : 0;
+      const result = navigationRelease(width, height, current, from, dy, speed);
       settling = result.target != null && result.target !== current ? result.settle : null;
-      return result;
+      return { ...result, velocity: releaseVelocity(from, result.settle, speed) };
     },
     settlingTo(center: number) {
       const already = settling === center;

@@ -41,8 +41,17 @@ const to: Record<TransitionKind, ViewStyle> = {
 // restarts the entrance without remounting the screen. react-native-web compiles `animationKeyframes` only through
 // StyleSheet.create. "backwards": once it ends no transform stays on the screen (a transform would become the containing
 // block of anything fixed inside it).
+// A keyframe's transform is written as CSS: react-native-web turns a transform array into CSS for a view's own style but
+// not inside keyframes, where it dropped it, so every entrance in the browser was a plain fade (no slide, rise or scale).
+const cssStep = (style: ViewStyle): ViewStyle => !Array.isArray(style.transform) ? style : {
+  ...style,
+  transform: (style.transform as Record<string, number>[]).map((step) => {
+    const [name, value] = Object.entries(step)[0];
+    return `${name}(${name.startsWith("translate") ? `${value}px` : value})`;
+  }).join(" ") as unknown as ViewStyle["transform"],
+};
 const webAnimations = web ? StyleSheet.create(Object.fromEntries((Object.keys(from) as TransitionKind[]).flatMap((kind) =>
-  [0, 1].map((copy) => [kind + copy, { animationKeyframes: [copy ? { from: from[kind], to: to[kind] } : { "0%": from[kind], "100%": to[kind] }], animationFillMode: "backwards" } as ViewStyle]))) as Record<string, ViewStyle>) : null;
+  [0, 1].map((copy) => [kind + copy, { animationKeyframes: [copy ? { from: cssStep(from[kind]), to: cssStep(to[kind]) } : { "0%": cssStep(from[kind]), "100%": cssStep(to[kind]) }], animationFillMode: "backwards" } as ViewStyle]))) as Record<string, ViewStyle>) : null;
 const bezier = (points: readonly number[]) => `cubic-bezier(${points.join(",")})`;
 const CSS_EASE = { out: bezier([0.16, 1, 0.3, 1]), pop: bezier([0.34, 1.56, 0.64, 1]) };
 

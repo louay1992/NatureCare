@@ -7,6 +7,8 @@ import { createReporter, observeGlobals, safeToken } from "../../../diagnostics-
 import { diagnosticRouteTemplate, expectedDiagnosticFailure, markDiagnosticReported, wasDiagnosticReported } from "./diagnosticPolicy";
 import { createDiagnosticDelivery } from "./diagnosticTransport";
 import { webDeviceInfo } from "./live/installationReport";
+import { color, font, radius, scale, space, touch } from "./design/tokens";
+import { pressFeedback } from "./design/press";
 const config = Constants.expoConfig;
 const native = Platform.OS === "android" ? requireOptionalNativeModule<{context(route:string,operation:string):void;persist(event:string):void;deviceInfo():{model:string;os:string}}>("NatureCareDiagnostics") : null;
 let device={model:"unknown",os:Platform.OS+"-"+String(Platform.Version)};
@@ -75,11 +77,29 @@ export function attachDiagnosticClient(value:any){
  }).catch(() => {});
 }
 export function diagnosticContext(route?:string,operation?:string){currentRoute=diagnosticRouteTemplate(route,currentRoute);currentOperation=safeToken(operation,currentOperation);diagnostics.context({route:currentRoute,operation:currentOperation});try{native?.context(currentRoute,currentOperation);}catch{}}
-export class DiagnosticBoundary extends React.Component<React.PropsWithChildren,{failed:boolean}> {
- state={failed:false};
+/** The screen after a render crash. It draws outside ThemeProvider and must not crash again, so it reads the static
+ *  NatureCare tokens (plain objects: ivory page, ink text, the brand button, the Arabic face) rather than the theme
+ *  hooks, and keeps the report id diagnostics.capture returned: a selectable Latin line she can quote to support. */
+export class DiagnosticBoundary extends React.Component<React.PropsWithChildren,{failed:boolean;report:string|null}> {
+ state={failed:false,report:null as string|null};
  static getDerivedStateFromError(){return {failed:true};}
- componentDidCatch(error:Error){diagnostics.capture(error,{category:"ui_render",severity:"fatal"});}
- render(){return this.state.failed?<View style={{flex:1,padding:24,justifyContent:"center",backgroundColor:"#f4f3ed"}}><Text style={{fontSize:20,textAlign:"center",color:"#153e35"}}>تعذّر عرض هذه الصفحة</Text><Text style={{marginVertical:16,textAlign:"center",color:"#334b43"}}>تُرسَل التفاصيل التقنية تلقائياً عند توفر الاتصال. يمكنك إعادة المحاولة.</Text><Pressable accessibilityRole="button" onPress={()=>this.setState({failed:false})} style={({pressed})=>({padding:16,backgroundColor:"#153e35",borderRadius:16,opacity:pressed?0.8:1})}><Text style={{color:"white",textAlign:"center"}}>إعادة المحاولة</Text></Pressable></View>:this.props.children;}
+ componentDidCatch(error:Error){this.setState({report:diagnostics.capture(error,{category:"ui_render",severity:"fatal"})});}
+ render(){
+  if(!this.state.failed)return this.props.children;
+  const {report}=this.state;
+  return <View style={{flex:1,padding:space.xl,justifyContent:"center",gap:space.lg,backgroundColor:color.ivory}}>
+   <Text accessibilityRole="header" style={{fontFamily:font.bold,fontSize:scale.heading.size,lineHeight:scale.heading.line,textAlign:"center",color:color.ink}}>تعذّر عرض هذه الصفحة</Text>
+   <Text style={{fontFamily:font.regular,fontSize:scale.body.size,lineHeight:scale.body.line,textAlign:"center",color:color.inkSoft}}>تُرسَل التفاصيل التقنية تلقائياً عند توفر الاتصال. يمكنك إعادة المحاولة.</Text>
+   {!!report&&<View style={{alignItems:"center",gap:space.xs}}>
+    <Text style={{fontFamily:font.regular,fontSize:scale.small.size,lineHeight:scale.small.line,textAlign:"center",color:color.inkSoft}}>رمز البلاغ إن احتجتِ التواصل مع الدعم:</Text>
+    <Text selectable style={{fontSize:scale.small.size,lineHeight:scale.small.line,textAlign:"center",writingDirection:"ltr",color:color.ink}}>{report}</Text>
+   </View>}
+   <Pressable accessibilityRole="button" onPress={()=>this.setState({failed:false,report:null})}
+    style={({pressed})=>[{minHeight:touch,padding:space.lg,justifyContent:"center",backgroundColor:color.brand,borderRadius:radius.lg,borderCurve:"continuous"},pressFeedback(pressed)]}>
+    <Text style={{fontFamily:font.bold,fontSize:scale.body.size,lineHeight:scale.body.line,color:color.onBrand,textAlign:"center"}}>إعادة المحاولة</Text>
+   </Pressable>
+  </View>;
+ }
 }
 
 export async function diagnosticFetch(input: RequestInfo|URL,init?:RequestInit):Promise<Response>{

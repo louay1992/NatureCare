@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { CloudOff, RefreshCw } from "lucide-react-native";
-import Animated, { cancelAnimation, FadeInUp, FadeOutUp, LinearTransition, ReduceMotion, useAnimatedStyle, useReducedMotion,
+import Animated, { cancelAnimation, FadeInUp, FadeOutUp, LinearTransition, ReduceMotion, useAnimatedStyle,
   useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
+import { useReducedMotionSetting } from "../../design/motion";
 import { formatDate } from "../../design/format";
 import { font, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -27,7 +28,7 @@ export function OfflineBanner({ syncedAt, waiting, checking, retry, openQueue }:
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);

@@ -1,17 +1,17 @@
 import React, { useEffect, useRef } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { Fingerprint, LockKeyhole, ShieldCheck } from "lucide-react-native";
-import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
+import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
 import { Banner, Button, Txt } from "../design/kit";
 import { usePalette } from "../design/Theme";
-import { timing } from "../design/motion";
+import { timing, useReducedMotionSetting } from "../design/motion";
 import { space } from "../design/tokens";
 import type { AppearanceOptions } from "../design/appearance";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 
 export function AccessMark({ busy, compact = false }: { busy: boolean; compact?: boolean }) {
   const color = usePalette();
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSetting();
   const phase = useSharedValue(0);
   useEffect(() => {
     if (busy && !reduce) phase.set(withRepeat(withSequence(ReduceMotion.System, timing(1, 650), timing(0, 650)), -1));

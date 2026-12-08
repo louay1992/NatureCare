@@ -5,7 +5,7 @@ import { SkeletonBlock, WebForm, WebFormSubmit } from "@naturecare/ui";
 import { Banner, Chip, Field, Txt } from "../design/kit";
 import { radius, space, touch } from "../design/tokens";
 import { localPhone, registerProblems, type RegisterForm } from "./model";
-import { registerRequestFor, type RegisterRequest, type RegisterSent } from "./authDrafts";
+import { registerRequestFor, visibleProblems, type RegisterRequest, type RegisterSent } from "./authDrafts";
 import { service, ServerError } from "./api";
 import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
@@ -108,7 +108,10 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
     });
     return () => h.remove();
   }, []);
-  const problems = touched ? registerProblems(f) : {};
+  // A field speaks once she has left it with something typed, never while she types (SA-11); «إنشاء الحساب» shows all.
+  const [leftKeys, setLeftKeys] = useState<(keyof RegisterForm)[]>([]);
+  const left = (k: keyof RegisterForm) => () => setLeftKeys((keys) => (keys.includes(k) ? keys : [...keys, k]));
+  const problems = visibleProblems(registerProblems(f), f, leftKeys, touched);
   const provinceState = provinceView(provinces, loadError);
   const set = (k: keyof RegisterForm) => (v: string) => { onField(k, v); setError(""); };
   async function submit(withGoogle = false) {
@@ -146,8 +149,10 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
         <WebFormSubmit fallback={() => void submit()}>{(send) => <>
             {touched && Object.keys(problems).length > 0 && <Banner tone="warning" message="راجعي الحقول المعلّمة قبل إرسال طلب الانضمام." />}
             <Banner tone="info" message="بعد التسجيل يصل طلبك إلى مشرفة الفريق. تظهر المنتجات والأسعار بعد موافقتها." />
-            <Field editable={!busy} label="الاسم الكامل" inputRef={(input) => { inputs.current.name = input ?? undefined; }} value={f.name} onChangeText={set("name")} error={problems.name} autoComplete="name" textContentType="name" maxLength={120} />
-            <Field editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete={Platform.OS === "web" ? "username" : "tel"} textContentType="telephoneNumber" placeholder="09xx xxx xxx" />
+            <Field editable={!busy} label="الاسم الكامل" inputRef={(input) => { inputs.current.name = input ?? undefined; }} value={f.name} onChangeText={set("name")} error={problems.name} autoComplete="name" textContentType="name" maxLength={120}
+              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.phone?.focus()} onBlur={left("name")} />
+            <Field editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete={Platform.OS === "web" ? "username" : "tel"} textContentType="telephoneNumber" placeholder="09xx xxx xxx"
+              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.password?.focus()} onBlur={left("phone")} />
             <View style={{ gap: space.sm }}>
               <Txt kind="small" tone="soft">المحافظة</Txt>
               {/* Four states (listStates.ts): an empty answer used to draw a blank row she could not pick from, with
@@ -174,9 +179,12 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
               )}
               {!!problems.province && <Txt kind="small" tone="danger">{problems.province}</Txt>}
             </View>
-            <Field editable={!busy} label="كلمة مرور NatureCare" hint="استخدميها للدخول برقم موبايلك." inputRef={(input) => { inputs.current.password = input ?? undefined; }} password value={f.password} onChangeText={set("password")} error={problems.password} autoComplete="new-password" textContentType="newPassword" />
-            <Field editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword" />
-            <Field editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقك." maxLength={24} returnKeyType="go" onSubmitEditing={send} />
+            <Field editable={!busy} label="كلمة مرور NatureCare" hint="استخدميها للدخول برقم موبايلك." inputRef={(input) => { inputs.current.password = input ?? undefined; }} password value={f.password} onChangeText={set("password")} error={problems.password} autoComplete="new-password" textContentType="newPassword"
+              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.confirm?.focus()} onBlur={left("password")} />
+            <Field editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword"
+              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.code?.focus()} onBlur={left("confirm")} />
+            <Field editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقك." maxLength={24} returnKeyType="go" onSubmitEditing={send}
+              onBlur={left("code")} />
             {!!error && <Banner tone="danger" message={error} />}
             <AuthAction register loading={busy} onPress={send} />
             {googleEnabled && googleSignup && (
