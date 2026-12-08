@@ -83,6 +83,10 @@ test('hashed bundles, fonts and the boot script are immutable; the page, its sta
   assert.deepEqual(headerFor('/marketer/sw.js'), { 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
 });
 
+test('the manifest is served with its own type, not as a download (Netlify does not know .webmanifest)', () => {
+  assert.equal(headerFor('/marketer/manifest.webmanifest')['Content-Type'], 'application/manifest+json; charset=utf-8');
+});
+
 test('the manifest carries everything the richer Android install dialog reads', () => {
   const { manifest } = require('../scripts/build-marketer-web.cjs');
   for (const key of ['id', 'name', 'short_name', 'description', 'start_url', 'scope', 'background_color', 'theme_color']) assert.ok(manifest[key], key);
