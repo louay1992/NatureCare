@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "c2d4656a3ca9c4e9173b0b6040458cee410ba56d",
-  "generatedAt": "2026-12-06T01:19:25.000Z",
+  "sourceCommit": "37a4ef63d5500c92018664a146f2392957729577",
+  "generatedAt": "2026-12-08T09:10:00.000Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "3.7.0",
-      "versionCode": 37000,
+      "versionName": "3.8.0",
+      "versionCode": 38000,
       "minSdk": 24,
-      "size": 66489632,
-      "sha256": "1ddd03e95cdc78641bedcc412d995c758dab790c11ff31647518539941b8834e",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.7.0/Delivery-Captain-3.7.0.apk",
+      "size": 66796832,
+      "sha256": "ace51cc3e1dafcbfedae01a91868c35d5c62bdb4e3f2f7c7788dc5d36942b2cb",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v3.8.0/Delivery-Captain-3.8.0.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "يضيف الإصدار قسم «الشحن والتسوية» لطلبات شركات الشحن: تسويات الشركات وكشوفها بصيغة PDF وExcel، وتعليم الطرود الضائعة أو المتنازع عليها، ورصيدين منفصلين للتوصيل وللشحن في «حسابي»."
+      "notes": "يضم الإصدار العروض، وماسح الباركود، والصناديق والمغلفات، والدفعات، مع توهّج الحقل واهتزاز الحقلين عند رفض الدخول."
     }
   }
 }
