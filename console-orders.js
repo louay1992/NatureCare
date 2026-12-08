@@ -7,6 +7,7 @@ import {escapeHTML as E,number as N,money as M,date,lookup} from './console-mode
 import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {holdFlag,heldOrders} from './console-supply.js';
+import {pager,PAGE_SIZES} from './console-pager.js';
 
 export const ORDER_PAGE=50;
 export const STATUS_META={waiting:['بانتظار الإسناد','waiting'],new:['جديد','new'],assigned:['مسند','assigned'],in_delivery:['قيد التوصيل','delivery'],
@@ -23,7 +24,13 @@ export const blankOrderFilters=()=>({search:'',statuses:[],date:'',from:'',to:''
  product:'',team:'',supervisor:'',manager:'',deputy:'',marketer:'',min_total:'',max_total:'',note:'',cancelled_by:'',payment_method:'',payment_status:'',delivery_mode:'',stale:false,duplicate:false,trusted:false,sort:'newest'});
 export function savedOrderFilters(){try{const v=JSON.parse(localStorage.getItem(STORE)||'null');return v&&typeof v==='object'?{...blankOrderFilters(),...v,statuses:Array.isArray(v.statuses)?v.statuses:[]}:null;}catch{return null;}}
 export function rememberOrderFilters(f){try{localStorage.setItem(STORE,JSON.stringify(f));}catch{}}
-export const blankOrders=()=>({filters:savedOrderFilters()||blankOrderFilters(),offset:0,result:null,loading:false,error:'',popover:null,leaders:null,details:null});
+// The page size she chose stays on this browser; the server allows up to 100 rows a page.
+const SIZE_STORE='naturecare-console-orders-page-size';
+export function savedOrderPageSize(){try{const n=Number(localStorage.getItem(SIZE_STORE));return PAGE_SIZES.includes(n)?n:ORDER_PAGE;}catch{return ORDER_PAGE;}}
+export function rememberOrderPageSize(n){try{localStorage.setItem(SIZE_STORE,String(n));}catch{}}
+// offset is the page asked for; result.offset the page on screen. paging is the page number still loading after a
+// pager press, and failed the page whose fetch broke (pageError), so the table keeps its rows and offers a retry.
+export const blankOrders=()=>({filters:savedOrderFilters()||blankOrderFilters(),offset:0,pageSize:savedOrderPageSize(),result:null,loading:false,error:'',paging:null,pageError:'',failed:null,popover:null,leaders:null,details:null});
 
 // Calendar days in Damascus, the business clock.
 // 3.7: the captain's planned time for an order in delivery, read in Damascus time («٤:١٥ م»).
@@ -244,9 +251,10 @@ export function ordersPage(s){
  else if(!res)body='<p class="padded" role="status">جارٍ تحميل الطلبات…</p>';
  else if(!res.rows.length)body=`<div class="empty"><span class="empty-icon">${icon('package')}</span><h3>لا توجد طلبات مطابقة</h3><p>${active.length||chosen.size?'غيّر الفلاتر أو امسحها.':'تظهر الطلبات هنا عند إنشائها.'}</p>${active.length||chosen.size?button('مسح كل الفلاتر','order-filters-reset','','secondary'):''}</div>`;
  else{
-  const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
-  body=`${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>المنتجات</th><th>الكابتن</th><th>الفريق · المسوّقة</th><th>المبلغ</th><th>الحالة</th><th>الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}
-   <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)} طلب · مجموع المبالغ <b class="amount">${M(res.amount||0)}</b></span><span class="button-row">${res.offset>0?button('السابق','orders-page','prev','secondary'):''}${to<total?button('التالي','orders-page','next','secondary'):''}</span></div>`;
+  const size=st.pageSize||ORDER_PAGE,busy=st.loading?' aria-busy="true"':'';
+  body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>المنتجات</th><th>الكابتن</th><th>الفريق · المسوّقة</th><th>المبلغ</th><th>الحالة</th><th>الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}</div>
+   ${pager({total:res.total,offset:res.offset,size,action:'orders-page',noun:'طلب',label:'صفحات الطلبات',extra:` · مجموع المبالغ <b class="amount">${M(res.amount||0)}</b>`,
+    pending:st.loading?st.paging:null,error:st.pageError,failed:st.failed,sizes:PAGE_SIZES,compact:compact()})}`;
  }
  return `<section class="panel orders-panel">${bar}${chipRow}${body}</section>`;
 }

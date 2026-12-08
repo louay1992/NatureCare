@@ -8,7 +8,7 @@
 //     «اضغطي للمشاركة»; where pictures cannot be shared, «حفظ الصورة» opens.
 //     A product photo on a host without CORS shows the NatureCare mark in the card, and says so. A slow photo host keeps
 //     the button waiting, then offers to send the card with the mark (never the CORS sentence).
-//  2. «عرض المزيد» appears for a short description that still wraps past three lines.
+//  2. «عن المنتج» folds to its first lines and opens in place.
 //  3. The shipping receipt: the photo is fetched when the sheet opens and shared from the tap with the message; the
 //     message alone is copied where the browser has no share sheet.
 //  4. «شاركي إنجازك» (a new tier): the card is captured after the tap; when the browser no longer counts that tap
@@ -405,13 +405,13 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
   await button("إغلاق").last().click();
   await page.getByTestId("product-share-send").waitFor({ state: "detached" });
 
-  // 2. «عرض المزيد» for a short description of four lines.
-  const more = button("عرض المزيد");
-  await more.scrollIntoViewIfNeeded();
-  await more.waitFor({ timeout: 8000 });
+  // 2. «عن المنتج» folds to its first lines and opens in place (the product page's sections, product-details-redesign).
+  const about = page.getByTestId("product-section-about");
+  await about.scrollIntoViewIfNeeded();
+  await about.waitFor({ timeout: 8000 });
   await snap("06-description-clamped");
-  await more.click();
-  await button("عرض أقل").waitFor();
+  await about.getByRole("button", { name: "عن المنتج" }).click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="product-section-about"] [aria-expanded="true"]'), null, { timeout: 8000 });
   await snap("07-description-open");
   await button("رجوع").first().click().catch(() => {});
 

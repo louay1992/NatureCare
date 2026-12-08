@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Text, Icon, Button, useTheme, useMotion } from "./primitives";
 import { BrandImage } from "../services/branding";
+import { FocusGlow } from "@naturecare/ui";
 export function Login({
   busy,
   error,
@@ -41,6 +42,7 @@ export function Login({
   // Keep the focused field (not just the end of the form) above the keyboard.
   const spots = useRef({ card: 0, inner: 0, phone: 0, password: 0 });
   const focusedRef = useRef<"phone" | "password" | null>(null);
+  const typingPassword = useRef(false);
   const revealForm = (target?: unknown) =>
     requestAnimationFrame(() => {
       // The web build lets the browser centre the focused field; native uses the measured positions.
@@ -101,10 +103,11 @@ export function Login({
     a.start();
     return () => a.stop();
   }, [drive, motion]);
-  // Shake the password field when the server refuses the credentials (Motion UI 7B), unless motion is reduced.
+  // Shake both fields together when the server refuses the credentials (Motion UI 7B; owner's auth brief, 7 December
+  // 2026): a quick decaying side-to-side, unless motion is reduced. The refusal itself is said under the password.
   useEffect(() => {
     if (!error || !motion) return;
-    Animated.sequence([10, -10, 6, -6, 0].map((toValue) => Animated.timing(shake, { toValue, duration: 60, useNativeDriver: Platform.OS !== "web" }))).start();
+    Animated.sequence([10, -9, 7, -5, 2, 0].map((toValue, i) => Animated.timing(shake, { toValue, duration: i === 0 ? 55 : 70, useNativeDriver: Platform.OS !== "web" }))).start();
   }, [error, motion, shake]);
   if(training)return <TrainingAccess onExit={()=>setTraining(false)} />;
   return (
@@ -194,9 +197,12 @@ export function Login({
               }}
             >
               {/* Motion UI "login": labels above the fields, 56px fields, 16 between and 32 before the one primary
-                  action, a 2px focus ring, and a short shake when the password is refused. */}
+                  action, a 2px focus ring under the shared ivory-gold glow (FocusGlow, one field at a time), and a
+                  short shake of both fields when the credentials are refused. */}
+              <Animated.View testID="login-fields" style={{ gap: 12, transform: [{ translateX: shake }] }}>
               <View style={{ gap: 6 }} onLayout={(e) => (spots.current.phone = e.nativeEvent.layout.y)}>
                 <Text style={{ fontSize: 13, fontWeight: "700" }}>رقم الموبايل</Text>
+                <FocusGlow active={focused === "phone"} radius={14}>
                 <TextInput
                   testID="login-phone"
                   accessibilityLabel="رقم الموبايل"
@@ -216,16 +222,24 @@ export function Login({
                   returnKeyType="next"
                   submitBehavior="submit"
                   onSubmitEditing={() => passwordInput.current?.focus()}
-                  style={[s.input, { textAlign: "left" }, focused === "phone" && { borderWidth: 2, borderColor: colors.primary }]}
+                  style={[s.input, { textAlign: "left" }, focused === "phone" && { borderWidth: 2, borderColor: colors.primary }, !!error && focused !== "phone" && { borderColor: colors.red }]}
                 />
+                </FocusGlow>
               </View>
-              <Animated.View style={{ gap: 6, transform: [{ translateX: shake }] }} onLayout={(e) => (spots.current.password = e.nativeEvent.layout.y)}>
+              <View style={{ gap: 6 }} onLayout={(e) => (spots.current.password = e.nativeEvent.layout.y)}>
                 <Text style={{ fontSize: 13, fontWeight: "700" }}>كلمة المرور</Text>
+                <FocusGlow active={focused === "password"} radius={14}>
                 <View style={[s.input, { flexDirection: "row", alignItems: "center", paddingVertical: 0, paddingHorizontal: 4, gap: 4 }, focused === "password" && { borderWidth: 2, borderColor: colors.primary }, !!error && { borderColor: colors.red }]}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={visible ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
-                    onPress={() => setVisible(!visible)}
+                    // The eye keeps the focus in the password: a tap while typing puts it back (on the web the
+                    // click blurs the input first), so the glow and the keyboard stay put.
+                    onPressIn={() => { typingPassword.current = focusedRef.current === "password" && focused === "password"; }}
+                    onPress={() => {
+                      setVisible(!visible);
+                      if (typingPassword.current) passwordInput.current?.focus();
+                    }}
                     style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
                   >
                     <Icon name={visible ? "lock" : "eye"} color={colors.muted} />
@@ -250,11 +264,13 @@ export function Login({
                     style={{ flex: 1, minHeight: 52, fontSize: 16, fontFamily: "Arabic", color: colors.text, textAlign: "left" }}
                   />
                 </View>
+                </FocusGlow>
                 {!!error && (
                   <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>
                     {error}
                   </Text>
                 )}
+              </View>
               </Animated.View>
               <View style={{ height: 16 }} />
               <Button

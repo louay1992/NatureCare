@@ -1,6 +1,7 @@
 import React, { memo, useRef, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import { ScreenTransition, type TransitionKind } from "@naturecare/ui";
+import { SkeletonActive } from "@naturecare/ui/src/Skeleton";
 
 /** A tab's screen. It stays mounted while hidden, so its scroll, filters and search survive moving around, but it is not
  *  re-rendered while it stays hidden: a change in the app's root (a category chosen, the cart, a sheet) no longer
@@ -17,9 +18,10 @@ export const TabPane = memo(function TabPane({ shown, enter, children }: { shown
   if (shown && !turn.current.shown) turn.current = { shown, count: turn.current.count + 1, kind: enter ?? null };
   else if (!shown && turn.current.shown) turn.current = { ...turn.current, shown };
   const { count, kind } = turn.current;
-  if (Platform.OS !== "web") return <View style={{ flex: 1, display: shown ? "flex" : "none" }}>{children}</View>;
-  return <View style={{ flex: 1, display: shown ? "flex" : "none" }}>
+  // A hidden tab's loading templates stop their shimmer (SkeletonActive) so nothing animates off screen.
+  if (Platform.OS !== "web") return <SkeletonActive.Provider value={shown}><View style={{ flex: 1, display: shown ? "flex" : "none" }}>{children}</View></SkeletonActive.Provider>;
+  return <SkeletonActive.Provider value={shown}><View style={{ flex: 1, display: shown ? "flex" : "none" }}>
     {/* No entrance (the browser already animated a swipe back): a zero-length one, so the view is never remounted. */}
     <ScreenTransition kind={kind ?? "fade"} transitionKey={count} initial={false} duration={!kind ? 0 : kind === "fade" ? 180 : 240}>{children}</ScreenTransition>
-  </View>;
+  </View></SkeletonActive.Provider>;
 }, (previous, next) => !previous.shown && !next.shown);

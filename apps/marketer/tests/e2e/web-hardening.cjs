@@ -274,7 +274,7 @@ const files = http.createServer((q, r) => {
     const fresh = await open();
     await fresh.goto(base + "/");
     await fresh.waitForSelector('input[aria-label="رقم الموبايل"]');
-    await tap(fresh.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حساباً", exact: true }));
+    await tap(fresh.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حسابًا", exact: true }));
     await fresh.getByRole("heading", { name: "إنشاء حساب مسوّقة", exact: true }).waitFor();
     await fresh.waitForFunction(() => location.search.includes("auth=register"));
     await fresh.fill('input[aria-label="الاسم الكامل"]', "سلمى محمد");
