@@ -387,7 +387,7 @@ export function CartForm({
         // A free-piece offer: the free pieces the line brings now, the hint below the condition, and at a bundle's
         // condition the paid pieces sell normally: the regular console price (no discount) with his profit, within the
         // cap of that price (the server's rule, owner 7 December 2026).
-        const sale = saleLine(l.product, l.qty, l.profit, Date.now(), !!gift);
+        const sale = saleLine(l.product, l.qty, l.profit, undefined, !!gift);
         const deal = sale.bundle || gift ? undefined : productOffer(l.product);
         const max = privateMaxProfit(sale.bundle || gift ? { admin_price: sale.unit, profit_cap: l.product.profit_cap } : l.product);
         const gain = withProfit && Number.isFinite(l.profit) ? l.profit : 0;
