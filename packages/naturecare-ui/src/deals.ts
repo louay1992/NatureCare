@@ -7,7 +7,7 @@
 //   * free delivery for a product: a product's `delivery_offer`; the quote's order offer then has scope «product»;
 //   * the 24-hour offer: the catalogue's `daily_deals` ({live, next}), today's from Damascus midnight to the next;
 //   * a clearance: a product offer of style «clearance» with the pieces left and the governorates where it is found;
-//   * the basket gift, which cancels every other offer in the order: the quote's `basket.cancels` names them.
+//   * the basket gift, offered only to orders without offers: the quote's `basket.blocked` names the offers that keep it away.
 // Pure rules, tested in apps/marketer/tests/deals.test.ts.
 
 export type DealOffer = {
@@ -234,10 +234,3 @@ export function provincesText(names: readonly string[]) {
   return `متوفر في ${names.slice(0, -1).join("، ")} و${names[names.length - 1]}`;
 }
 
-// ---- The basket gift cancels every other offer ---------------------------------------------------------------------------
-/** Beside the gift's suggestion: the offers that picking it cancels in this order (nothing when none would be). */
-export function giftCancelsText(cancels: readonly { id?: string; title: string }[], voice: Voice = "her") {
-  if (!cancels.length) return "";
-  const names = cancels.map((c) => `«${c.title}»`).join(" و");
-  return `هدية السلة لا تجتمع مع أي عرض: إن ${voice === "her" ? "اخترتِها" : "اخترتها"} يُلغى ${names} في هذا الطلب، وتُباع المنتجات بسعرها العادي.`;
-}

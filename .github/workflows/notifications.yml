@@ -112,6 +112,20 @@ jobs:
         if: always()
         with: { name: captain-requests-screenshots, path: test-results/captain-requests/, if-no-files-found: ignore }
 
+  # «حوافز التوصيل»: the console's board, settings, approval and payouts, a short job of its own.
+  incentives-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build && node tests/console-incentives-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: incentives-console-screenshots, path: test-results/incentives/, if-no-files-found: ignore }
+
   # The shared pager of the console's orders and inventory tables: a short job of its own, beside the long browser job.
   console-pagination-browser:
     runs-on: ubuntu-latest

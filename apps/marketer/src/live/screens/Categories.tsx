@@ -12,11 +12,10 @@ import { radius, space, touch } from "../../design/tokens";
 import type { Catalog } from "../model";
 import { coverOf } from "../parts";
 import { RegionProblem } from "../storefront/LoadingTemplates";
-import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui";
+import { SkeletonBlock, SkeletonRegion, snapItem } from "@naturecare/ui";
 import { fold } from "../storefront/catalogue";
 import { rtlRow } from "../storefront/controls";
 import { BrandIcon, useIconStyle } from "../../design/icons";
-import { snapItem } from "@naturecare/ui";
 
 // The web: each card of the rail lands on the rail's edge, as snapToInterval does on the phones (RtlRail).
 const railSnap = snapItem("end");

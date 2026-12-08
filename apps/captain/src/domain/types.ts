@@ -115,6 +115,7 @@ export interface Captain {
   phone?: string;
   active: boolean;
   warehouse_id?: string;
+  province?: string;
 }
 export interface Payment {
   id: string;

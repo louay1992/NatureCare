@@ -63,15 +63,14 @@ export function cartProblem(lines: CartLine[], withProfit: boolean, now = Date.n
   }
   return null;
 }
-/** `giftPicked`: a basket gift is picked, so every line sells at its regular console price (owner, 8 December 2026). */
-export function cartTotals(lines: CartLine[], withProfit: boolean, giftPicked = false) {
+export function cartTotals(lines: CartLine[], withProfit: boolean) {
   let total = 0,
     owed = 0,
     profit = 0,
     pieces = 0;
   for (const l of lines) {
     // A bundle at its condition (phase 5): the regular console price with his profit; the free pieces cost nothing.
-    const sale = saleLine(l.product, l.qty, withProfit ? l.profit : 0, Date.now(), giftPicked);
+    const sale = saleLine(l.product, l.qty, withProfit ? l.profit : 0, Date.now());
     total += (sale.unit + sale.profit) * l.qty;
     owed += sale.unit * l.qty;
     profit += sale.profit * l.qty;

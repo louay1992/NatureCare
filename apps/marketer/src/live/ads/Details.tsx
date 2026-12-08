@@ -4,7 +4,7 @@ import { CopyCode, EventTimeline, PumpCounter, Segmented } from "@naturecare/ui"
 import { Card, Field, Row, Txt } from "../../design/kit";
 import { formatAmount, formatDate, formatQty } from "../../design/format";
 import { Receipt } from "../../design/Receipt";
-import { space } from "../../design/tokens";
+import { continuous, space } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { AdCreativePreview } from "./Preview";
@@ -48,21 +48,22 @@ export function AdMetrics({ campaign, currency, hidden }: { campaign: AdCampaign
   const ratios = adRatios(spend, report?.impressions, report?.clicks);
   const ratio = (value: number | null, kind: "ctr" | "money") => !reported ? "لا نتائج بعد" : value === null ? "غير متاح"
     : kind === "ctr" ? `${percent.format(value * 100)}٪` : money(Math.round(value * 100) / 100, currency, hidden);
+  const finance = useFinanceStyles();
   return <Card style={styles.group}>
     <Txt kind="heading" accessibilityRole="header">نتائج الحملة</Txt>
     {report || receipt ? <>
-      <Row label={receipt ? "مصروف الإعلان الفعلي" : "مصروف الإعلان حتى آخر تقرير"} value={money(Number(spend), currency, hidden)} stacked />
-      {!receipt && report?.provider_spent != null && report.provider_currency && <Row label="المصروف بعملة Meta" value={money(report.provider_spent, report.provider_currency, hidden)} stacked />}
+      <Row label={receipt ? "مصروف الإعلان الفعلي" : "مصروف الإعلان حتى آخر تقرير"} value={money(Number(spend), currency, hidden)} stacked selectable numeric />
+      {!receipt && report?.provider_spent != null && report.provider_currency && <Row label="المصروف بعملة Meta" value={money(report.provider_spent, report.provider_currency, hidden)} stacked selectable numeric />}
       {report ? <Txt kind="small" tone="soft">آخر تحديث موثّق · {formatDate(report.created_at)}</Txt> : null}
     </> : <Txt kind="small" tone="soft">ما وصلنا تقرير موثّق لهالحملة لسا.</Txt>}
-    <Row label="مرات الظهور" value={metricText(report?.impressions, reported)} />
-    <Row label="نقرات الرابط" value={metricText(report?.clicks, reported)} />
-    {campaign.objective === "messages" && <Row label="المحادثات" value={metricText(report?.messages, reported)} />}
-    <Row label="نسبة النقر (النقرات ÷ الظهور)" value={ratio(ratios.ctr, "ctr")} stacked />
-    <Row label="تكلفة النقرة (المصروف ÷ النقرات)" value={ratio(ratios.cpc, "money")} stacked />
-    <Row label="تكلفة الألف ظهور" value={ratio(ratios.cpm, "money")} stacked />
+    <Row label="مرات الظهور" value={metricText(report?.impressions, reported)} numeric />
+    <Row label="نقرات الرابط" value={metricText(report?.clicks, reported)} numeric />
+    {campaign.objective === "messages" && <Row label="المحادثات" value={metricText(report?.messages, reported)} numeric />}
+    <Row label="نسبة النقر (النقرات ÷ الظهور)" value={ratio(ratios.ctr, "ctr")} stacked numeric />
+    <Row label="تكلفة النقرة (المصروف ÷ النقرات)" value={ratio(ratios.cpc, "money")} stacked numeric />
+    <Row label="تكلفة الألف ظهور" value={ratio(ratios.cpm, "money")} stacked numeric />
     {report?.note ? <Txt kind="small" tone="soft">{report.note}</Txt> : null}
-    <View style={styles.divider} />
+    <View style={finance.divider} />
     <Txt kind="small" tone="soft">مبيعات NatureCare</Txt>
     <Row label="الطلبات المسلّمة المنسوبة" value={campaign.delivered_orders == null ? "لا طلبات منسوبة بعد" : Number(campaign.delivered_orders) === 0 ? "صفر مؤكد" : formatQty(Number(campaign.delivered_orders))} />
     <Row label="تكلفة الطلب المسلّم" value={campaign.cost_per_delivered_order == null ? "غير متاح" : money(Number(campaign.cost_per_delivered_order), currency, hidden)} stacked />
@@ -122,15 +123,15 @@ function QuoteAmounts({ quote, hidden }: { quote: AdQuote; hidden: boolean }) {
   const color = usePalette();
   const finance = useFinanceStyles();
   return <>
-    <Row label="ميزانية الإعلان" value={money(quote.media_budget, wallet, hidden)} />
-    <Row label="رسوم الخدمة" value={money(quote.fee, wallet, hidden)} />
-    <Row label="الضرائب" value={money(quote.tax, wallet, hidden)} />
+    <Row label="ميزانية الإعلان" value={money(quote.media_budget, wallet, hidden)} selectable numeric />
+    <Row label="رسوم الخدمة" value={money(quote.fee, wallet, hidden)} selectable numeric />
+    <Row label="الضرائب" value={money(quote.tax, wallet, hidden)} selectable numeric />
     <View style={finance.total}>
       <Txt kind="small" tone="brand">إجمالي الحجز</Txt>
       <PumpCounter value={Number(quote.total)} size={26} hidden={hidden} currency={wallet} color={color.brand}
         testID="ads-quote-total" />
     </View>
-    {!!quote.fx_rate && (quote.requires_provider_spent || Number(quote.fx_rate) !== 1) && <Row label={`سعر التحويل لكل ${quote.currency}`} value={hidden ? "••••" : `${rateFormat.format(quote.fx_rate)} ${wallet}`} stacked />}
+    {!!quote.fx_rate && (quote.requires_provider_spent || Number(quote.fx_rate) !== 1) && <Row label={`سعر التحويل لكل ${quote.currency}`} value={hidden ? "••••" : `${rateFormat.format(quote.fx_rate)} ${wallet}`} stacked selectable numeric />}
   </>;
 }
 
@@ -208,10 +209,10 @@ export function AdsDetails({ campaign, page, currency, available, hidden, enable
       <View style={styles.row}><Txt kind="heading" accessibilityRole="header" style={styles.flex}>{campaign.title}</Txt><StatusBadge campaign={campaign} animate /></View>
       <Row label="الصفحة" value={page ? `${page.label} · ${platformName[page.platform]}` : "الصفحة المسجّلة للحملة"} stacked />
       <Row label="المنطقة" value={campaign.region} />
-      {!!campaign.destination && <Row label="وجهة الإعلان" value={campaign.destination} stacked />}
+      {!!campaign.destination && <Row label="وجهة الإعلان" value={campaign.destination} stacked selectable />}
       <Row label="الهدف" value={objectiveInfo[campaign.objective]?.title ?? campaign.objective} />
       <Row label="المدة المطلوبة" value={`${campaign.duration_days} يوم`} />
-      <Row label="مرجع الطلب" value={campaign.id} stacked ltr />
+      <Row label="مرجع الطلب" value={campaign.id} stacked ltr selectable />
     </Card>
     <CampaignTracks campaign={campaign} />
     {funded && <AdOutcome meaning="done" label="حُجزت ميزانية الحملة"
@@ -239,7 +240,7 @@ export function AdsDetails({ campaign, page, currency, available, hidden, enable
       detail={campaign.approval ? `موافقتكِ على سقف ${money(Number(campaign.approval.approved_total), currency, hidden)} محفوظة. بنتحقق من الرصيد والشروط ونحجز مرة واحدة بعد ما تصير الهوية جاهزة.` : undefined} />}
     {campaign.approval && !campaign.hold_pending && <Card style={styles.group}>
       <Txt kind="heading" accessibilityRole="header">موافقتكِ على الحجز</Txt>
-      <Row label="السقف الذي وافقتِ عليه" value={money(Number(campaign.approval.approved_total), currency, hidden)} stacked />
+      <Row label="السقف الذي وافقتِ عليه" value={money(Number(campaign.approval.approved_total), currency, hidden)} stacked selectable numeric />
       <Row label="وقت الموافقة" value={formatDate(campaign.approval.approved_at)} stacked />
     </Card>}
     {!quote && !receipt && !campaign.hold_pending && <Txt kind="small" tone="soft">ما في حجز على هالطلب بعد.</Txt>}
@@ -270,8 +271,8 @@ export function AdsDetails({ campaign, page, currency, available, hidden, enable
           <PumpCounter value={Number(receipt.total)} hidden={hidden} color={color.brand} size={26} currency={currency}
             testID="ads-receipt-total" />
         </View>
-        <Row label="عاد إلى الرصيد المتاح" value={money(receipt.released, currency, hidden)} stacked />
-        <Row label="تاريخ التسوية" value={formatDate(receipt.settled_at)} stacked />
+        <Row label="عاد إلى الرصيد المتاح" value={money(receipt.released, currency, hidden)} stacked selectable numeric />
+        <Row label="تاريخ التسوية" value={formatDate(receipt.settled_at)} stacked selectable />
         {receipt.note && <Txt kind="small" tone="soft">{receipt.note}</Txt>}
       </Receipt>
       <AdButton title={Platform.OS === "web" ? "نزّلي الإيصال" : "شاركي الإيصال"} mark="receipt" variant="secondary" onPress={shareReceipt} />
@@ -298,7 +299,7 @@ export function AdsDetails({ campaign, page, currency, available, hidden, enable
     }>
       {dialog === "quote" && quote && <>
         <Txt>سيظهر الإعلان باسم «{page?.label}».</Txt>
-        <Row label="وجهة الاستفسارات" value={campaign.destination} stacked />
+        <Row label="وجهة الاستفسارات" value={campaign.destination} stacked selectable />
         <QuoteAmounts quote={quote} hidden={false} />
         <Txt kind="small" tone="soft">يتحول الحجز إلى خصم وتسوية موثّقة عند الإقفال.</Txt>
       </>}
@@ -314,10 +315,10 @@ const styles = StyleSheet.create({
   group: { gap: space.md },
   row: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
   flex: { flex: 1, minWidth: 105 },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(127,127,127,0.4)" },
 });
 
 
 const useFinanceStyles = themedStyles((color, corners) => StyleSheet.create({
-  total: { gap: space.xs, padding: space.sm, borderRadius: corners.sm, backgroundColor: color.brandSoft, alignItems: "flex-end" },
+  total: { gap: space.xs, padding: space.sm, borderRadius: corners.sm, ...continuous, backgroundColor: color.brandSoft, alignItems: "flex-end" },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.line },
 }));

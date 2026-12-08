@@ -28,7 +28,8 @@ class TrackingGraphicsTest {
   }
 
   @Test fun everyShippedIconInflatesAndActuallyDrawsPixels() {
-    val icons = statuses.map { TrackingRoute.icon(it) } + listOf(R.drawable.nc_bike_0,R.drawable.nc_bike_1,R.drawable.nc_bike_2,R.drawable.nc_tracking_leaf,R.drawable.nc_tracking_truck)
+    val icons = statuses.map { TrackingRoute.icon(it) } + listOf(R.drawable.nc_tracking_leaf,R.drawable.nc_tracking_truck,R.drawable.nc_flower,
+      R.drawable.nc_emblem_check,R.drawable.nc_chevron,R.drawable.nc_avd_courier,R.drawable.nc_avd_check)
     for (id in icons) {
       val bitmap=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888)
       requireNotNull(context.getDrawable(id)).apply { setBounds(0,0,64,64);draw(Canvas(bitmap)) }
@@ -68,5 +69,18 @@ class TrackingGraphicsTest {
     store.clear()
     assertFalse(store.bound())
     assertTrue(store.rows().isEmpty())
+  }
+  /** The owner's phone showed oval corners: a 240px-wide backdrop was stretched to the full cell width. */
+  @Test fun backdropKeepsTheCellsAspectSoItsCornersStayRound() {
+    val palette=TrackingPalette.parse(null)
+    for((width,height) in listOf(250f to 122f,370f to 198f,412f to 272f,230f to 300f)) {
+      val bitmap=TrackingWidget.backdrop(palette,width,height,2.625f)
+      assertEquals(width/height,bitmap.width.toFloat()/bitmap.height,0.02f)
+      assertEquals("corner pixel must be transparent",0,bitmap.getPixel(0,0) ushr 24)
+      val firstOnTop=(0 until bitmap.width).first { bitmap.getPixel(it,0) ushr 24 > 127 }
+      val firstOnSide=(0 until bitmap.height).first { bitmap.getPixel(0,it) ushr 24 > 127 }
+      assertEquals("corner must be a circle, not an ellipse",firstOnTop.toFloat(),firstOnSide.toFloat(),2f)
+      assertTrue("bitmap must stay small enough for the launcher",bitmap.width<=width*2+1 && bitmap.height<=height*2+1)
+    }
   }
 }

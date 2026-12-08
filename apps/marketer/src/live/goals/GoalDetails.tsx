@@ -144,7 +144,7 @@ function Body({ details, home, hidden, leader }: { details: Details; home: Goals
               row.reversal ? `أُرجع ${money ? mask(goalAmount(goal, Math.abs(row.reversal.amount))) : "الطلب"}${row.reversal.reason ? `، ${row.reversal.reason}` : ""}` : ""].filter(Boolean).join("، ")}>
             <View style={[s.rowTop, large && s.stack]}>
               <View style={s.flex}>
-                <Txt kind="small" style={[s.bold, tabular]}>طلب رقم {row.order_no}</Txt>
+                <Txt kind="small" selectable style={[s.bold, tabular]}>طلب رقم {row.order_no}</Txt>
                 <Txt kind="caption" tone="soft" style={tabular}>{day(row.at)}</Txt>
               </View>
               {money && <Txt kind="small" style={[s.bold, tabular, row.state === "reversed" && { textDecorationLine: "line-through", color: c.inkSoft }]}>{mask(goalAmount(goal, row.amount))}</Txt>}
@@ -169,7 +169,7 @@ function Body({ details, home, hidden, leader }: { details: Details; home: Goals
               accessibilityLabel={[`طلب رقم ${row.order_no}`, money ? `${mask(goalAmount(goal, row.amount))} متوقعة بعد التسليم` : "يُحتسب بعد التسليم", orderStatusLabel(row.status)].filter(Boolean).join("، ")}>
               <View style={[s.rowTop, large && s.stack]}>
                 <View style={s.flex}>
-                  <Txt kind="small" style={[s.bold, tabular]}>طلب رقم {row.order_no}</Txt>
+                  <Txt kind="small" selectable style={[s.bold, tabular]}>طلب رقم {row.order_no}</Txt>
                   <Txt kind="caption" tone="soft">{orderStatusLabel(row.status)}</Txt>
                 </View>
                 {money && <Txt kind="small" tone="soft" style={[s.bold, tabular]}>{mask(goalAmount(goal, row.amount))}</Txt>}

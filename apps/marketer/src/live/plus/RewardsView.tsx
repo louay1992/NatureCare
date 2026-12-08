@@ -21,7 +21,7 @@ import { EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/mo
 import { keepUnit, pointsCount } from "../../design/format";
 import { themedStyles, usePalette, useThemeName } from "../../design/Theme";
 import { isDark } from "../../design/palettes";
-import { radius, space } from "../../design/tokens";
+import { radius, space, tabular } from "../../design/tokens";
 import type { Reward } from "../programme";
 import { OfferCard, RewardTag } from "../storefront/ClubParts";
 import { offerBadge, rewardLabel } from "../storefront/club";
@@ -133,7 +133,7 @@ function RewardCardBody({ reward: r, inner, available, hidden }: { reward: Rewar
           <Txt kind="body" tone={soldOut ? "soft" : "ink"} numberOfLines={2} style={s.centred}>{rewardLabel(r.name, r.kind, hidden)}</Txt>
         </View>
         <View style={s.cardGroup}>
-          <Txt kind="heading" tone={soldOut ? "soft" : "brand"} style={s.centred}>{keepUnit(pointsCount(r.points))}</Txt>
+          <Txt kind="heading" tone={soldOut ? "soft" : "brand"} style={[s.centred, tabular]}>{keepUnit(pointsCount(r.points))}</Txt>
           <StandingChip standing={offerStanding(r, available)} soldOut={soldOut} />
         </View>
       </View>

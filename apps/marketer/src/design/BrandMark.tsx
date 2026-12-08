@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
-import { motionDuration, timing } from "./motion";
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { motionDuration, timing, useReducedMotionSetting } from "./motion";
 import { Image } from "expo-image";
 import { usePalette } from "./Theme";
 
@@ -13,7 +13,7 @@ const mark = require("../../assets/marketer-mark.png");
 
 export function BrandMark({ size = 46, label, uri, animated = false }: { size?: number; label?: string; uri?: string; animated?: boolean }) {
   const color = usePalette();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const [failed, setFailed] = useState<string>();
   const reveal = useSharedValue(animated && !reduced ? 0 : 1);
   useEffect(() => {

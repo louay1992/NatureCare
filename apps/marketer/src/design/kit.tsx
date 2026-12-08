@@ -29,11 +29,11 @@ import { LinearGradient } from "expo-linear-gradient";
 import { CheckCircle2, Eye, EyeOff, Send, type LucideIcon } from "lucide-react-native";
 import { MotionIcon } from "./MotionIcon";
 import { ToggleIcon } from "./StateIcon";
-import { font, radius, scale, shadow, space, touch, type TypeRole } from "./tokens";
+import { font, radius, scale, shadow, space, tabular, touch, type TypeRole } from "./tokens";
+import { FocusGlow, StatePanel } from "@naturecare/ui";
 import { useCorners, usePalette, useTextScale, useThemeName, themedStyles } from "./Theme";
-import { accentInk } from "./palettes";
+import { accentInk, isDark } from "./palettes";
 import { timing } from "./motion";
-import { FocusGlow } from "@naturecare/ui";
 import { SkeletonBlock } from "@naturecare/ui/src/Skeleton";
 
 // ---- Text -------------------------------------------------------------------------------------------------
@@ -42,12 +42,15 @@ export function Txt({
   tone = "ink",
   style,
   children,
+  numeric = false,
   ...rest
 }: {
   kind?: TypeRole;
   tone?: "ink" | "soft" | "faint" | "brand" | "onBrand" | "onHero" | "gold" | "danger" | "success" | "warning" | "info";
   style?: StyleProp<TextStyle>;
   children: React.ReactNode;
+  /** A figure that changes (a balance rolling, a total repricing): tabular digits keep its width. */
+  numeric?: boolean;
 } & Omit<React.ComponentProps<typeof Text>, "style" | "children">) {
   const color = usePalette();
   const textScale = useTextScale();
@@ -81,6 +84,7 @@ export function Txt({
           textAlign: "right",
           writingDirection: "rtl",
         },
+        numeric && tabular,
         style,
       ]}
     >
@@ -115,6 +119,7 @@ export function Button({
   completedIcon,
   glyph,
   brandIcon,
+  haptic = send || accent || variant === "danger",
 }: {
   title: string;
   onPress: () => void;
@@ -138,6 +143,10 @@ export function Button({
   /** The animated family's icon in place of both the lucide icon and the spinner, one instance through loading, so its
    *  motion can follow the real wait and result. */
   brandIcon?: (state: { pressed: boolean; ink: string }) => React.ReactNode;
+  /** A selection tick on the phones when pressed (never on the web, Feedback.tsx). On by default only where a press commits
+   *  something: a send, the accent action and a destructive one (owner item O-2); an ordinary button (back, cancel, open)
+   *  answers with its press dip alone, so the commit haptics keep their meaning. */
+  haptic?: boolean;
 }) {
   const color = usePalette();
   const look = useLook();
@@ -179,7 +188,7 @@ export function Button({
         onPressIn={() => { scale.set(timing(0.97, 90)); depth.set(timing(2, 90)); }}
         onPressOut={() => { scale.set(timing(1, 140)); depth.set(timing(0, 140)); }}
         onPress={() => {
-          feedback();
+          if (haptic) feedback();
           onPress();
         }}
         style={{
@@ -187,6 +196,7 @@ export function Button({
           paddingHorizontal: send && loading ? space.md : small ? space.md : space.xl,
           paddingVertical: space.xs,
           borderRadius: variant === "primary" || send ? radius.pill : corners.md,
+          borderCurve: variant === "primary" || send ? "circular" : "continuous",
           overflow: send || accent ? "hidden" : "visible",
           backgroundColor: l.bg,
           borderWidth: 1,
@@ -290,6 +300,7 @@ export function Field({
           alignItems: "center",
           minHeight: touch + 8,
           borderRadius: corners.md,
+          borderCurve: "continuous",
           borderWidth: 2,
           borderColor: error || invalid ? color.danger : focus ? color.brand : color.fieldLine,
           backgroundColor: color.surface,
@@ -392,6 +403,8 @@ export function Card({
 }) {
   const color = usePalette();
   const corners = useCorners();
+  // The card ink's shadow vanishes on a dark surface: the night theme lifts its cards with a deeper, neutral one.
+  const dark = isDark(useThemeName());
   const bg = tone === "brand" ? color.brand : tone === "gold" ? color.goldSoft : color.surface;
   return (
     <View
@@ -399,12 +412,13 @@ export function Card({
         {
           backgroundColor: bg,
           borderRadius: corners.lg,
+          borderCurve: "continuous",
           padding: space.lg,
           gap: space.sm,
           borderWidth: tone === "plain" ? 1 : 0,
           borderColor: color.line,
         },
-        tone === "plain" && shadow.card,
+        tone === "plain" && (dark ? darkCard : shadow.card),
         style,
       ]}
     >
@@ -412,6 +426,8 @@ export function Card({
     </View>
   );
 }
+
+const darkCard = { boxShadow: "0 3px 10px rgba(0,0,0,0.32)" } as const;
 
 export function Chip({
   title,
@@ -498,13 +514,22 @@ export function Banner({
   tone = "warning",
   action,
   animate = true,
+  selectable = tone === "danger" || tone === "warning",
+  announce = tone === "danger",
 }: {
   message: string;
   tone?: Tone;
   action?: { title: string; onPress: () => void };
   animate?: boolean;
+  /** The message can be long-pressed and copied: on by default for a problem (danger, warning), so its exact words reach
+   *  a supervisor or support. A banner is never inside a pressable card, so this cannot bring back the web's callout. */
+  selectable?: boolean;
+  /** A screen reader hears it as an alert: on by default for a danger. Off where the same problem is already an alert
+   *  under its field, so it is announced once. */
+  announce?: boolean;
 }) {
   const tones = useTones();
+  const textScale = useTextScale();
   const t = tones[tone];
   const Container = animate ? Animated.View : View;
   const motion = animate ? {
@@ -515,43 +540,45 @@ export function Banner({
     <Container
       {...motion}
       accessibilityLiveRegion="polite"
-      style={{ backgroundColor: t.bg, borderRadius: radius.md, padding: space.md, gap: space.sm }}
+      accessibilityRole={announce ? "alert" : undefined}
+      style={{ backgroundColor: t.bg, borderRadius: radius.md, borderCurve: "continuous", padding: space.md, gap: space.sm }}
     >
       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
         {tone === "success" && <MotionIcon icon={CheckCircle2} size={19} color={t.fg} selected />}
-        <Text style={{ flex: 1, fontFamily: font.regular, fontSize: 14, lineHeight: 24, color: t.fg, textAlign: "right", writingDirection: "rtl" }}>
+        {/* Txt brings the app's text size («حجم الخط»), the 1.6 cap, the Arabic face and RTL; 14/24 as before. */}
+        <Txt kind="small" selectable={selectable}
+          style={{ flex: 1, color: t.fg, fontSize: Math.round(14 * textScale), lineHeight: Math.round(24 * textScale) }}>
           {message}
-        </Text>
+        </Txt>
       </View>
       {action && <Button small variant="ghost" title={action.title} onPress={action.onPress} />}
     </Container>
   );
 }
 
-export function Empty({ title, body, action }: { title: string; body?: string; action?: { title: string; onPress: () => void } }) {
-  return (
-    <View style={{ alignItems: "center", gap: space.sm, paddingVertical: space.xxl, paddingHorizontal: space.lg }}>
-      <Txt kind="heading" style={{ textAlign: "center" }}>
-        {title}
-      </Txt>
-      {!!body && (
-        <Txt tone="soft" style={{ textAlign: "center" }}>
-          {body}
-        </Txt>
-      )}
-      {action && <Button title={action.title} onPress={action.onPress} style={{ alignSelf: "stretch" }} />}
-    </View>
-  );
+// An empty list or a missing record: the shared StatePanel (icon tile, one title, one line of help, one next action, a
+// short rise-in that stops under reduced motion), so every empty state in both apps speaks one visual language.
+export function Empty({ title, body, action, icon }: { title: string; body?: string; action?: { title: string; onPress: () => void };
+  /** The tile's icon (lucide, 26 px in the brand ink); without one the panel shows the words alone. */
+  icon?: React.ReactNode }) {
+  return <StatePanel title={title} body={body} icon={icon}
+    action={action && <Button title={action.title} onPress={action.onPress} style={{ alignSelf: "stretch" }} />} />;
 }
 
 // A label and a value on one row, value on the left: used for prices, totals, order lines.
-export function Row({ label, value, strong = false, tone = "ink", ltr = false, stacked = false }: { label: string; value: string; strong?: boolean; ltr?: boolean; tone?: "ink" | "brand" | "success" | "danger" | "soft";
+export function Row({ label, value, strong = false, tone = "ink", ltr = false, stacked = false, selectable = false, numeric = false }: { label: string; value: string; strong?: boolean; ltr?: boolean; tone?: "ink" | "brand" | "success" | "danger" | "soft";
   /** Label above value (large text): the value keeps its whole line instead of wrapping into a squeezed column. */
-  stacked?: boolean }) {
+  stacked?: boolean;
+  /** The value can be long-pressed and copied (an order number, a phone, a receipt amount). Off by default: a Row inside a
+   *  pressable card must not select its text on a long press on the web. The label is never selectable. */
+  selectable?: boolean;
+  /** The value changes in place (a total repricing while a slider moves): tabular digits keep the column still. */
+  numeric?: boolean }) {
   if (stacked) return (
     <View style={{ gap: 2 }}>
       <Txt kind={strong ? "small" : "caption"} tone="soft">{label}</Txt>
-      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ writingDirection: ltr ? "ltr" : "rtl" }}>{value}</Txt>
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} selectable={selectable} numeric={numeric}
+        style={{ writingDirection: ltr ? "ltr" : "rtl" }}>{value}</Txt>
     </View>
   );
   // The web: an amount («80,000 ل.س») or a short figure never wraps or shrinks: the label gives the room and wraps between
@@ -564,6 +591,7 @@ export function Row({ label, value, strong = false, tone = "ink", ltr = false, s
         {layout.label}
       </Txt>
       <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} numberOfLines={layout.valueLines}
+        selectable={selectable} numeric={numeric}
         style={{ textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: layout.valueShrink }}>
         {layout.value}
       </Txt>
@@ -571,8 +599,10 @@ export function Row({ label, value, strong = false, tone = "ink", ltr = false, s
   );
 }
 
-/** A placeholder block with the shared sweep (the kit's SkeletonBlock: one clock, right to left, paused off screen,
- *  still with reduced motion). */
+// A placeholder shaped like the content that is coming: the shared SkeletonBlock (one clock, its light sweeps right to
+// left, paused off screen, still under reduced motion), in the user's corner style unless a call site names its own.
 export function Skeleton({ height = 96, width, radius: corner }: { height?: number; width?: DimensionValue; radius?: number }) {
-  return <SkeletonBlock height={height} width={width} radius={corner ?? radius.lg} />;
+  const corners = useCorners();
+  return <SkeletonBlock height={height} width={width} radius={corner ?? corners.lg} style={continuousCorners} />;
 }
+const continuousCorners = { borderCurve: "continuous" } as const;

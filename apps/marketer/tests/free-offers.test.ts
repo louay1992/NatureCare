@@ -10,10 +10,11 @@ import {
   freePieces, freeRoleTag, freeTerms, giftPromptCopy, isFreeLine, liveFreeOffer, readFreeLineOffer, readFreeOffer, soldLines,
 } from "../../../packages/naturecare-ui/src/freeOffer.ts";
 import {
-  cartFree, cartSavings, discountLines, endedFree, giftToAsk, keepOfferChoice, linePreview, productFree, quoteParts, removeOffer, restoreOffer,
+  cartFree, discountLines, endedFree, giftToAsk, keepOfferChoice, linePreview, productFree, quoteParts, removeOffer, restoreOffer,
 } from "../src/live/storefront/freeOffers.ts";
 import { editChanges, editDraft, editPayload, editTotals, freeEditLines, undoEdit } from "../src/live/storefront/orderEdit.ts";
-import type { Catalog, Order, Product } from "../src/live/model.ts";
+import type { Catalog, Item, Order, Product } from "../src/live/model.ts";
+import { cartSavingsOf } from "../src/live/storefront/savings.ts";
 
 const LRI = "⁦", PDI = "⁩";
 const bundle = (over: Record<string, unknown> = {}) => ({
@@ -224,15 +225,16 @@ test("an edit names the sold lines only; the free pieces stay read-only and foll
   assert.equal(editDraft(twoForOne).lines[0].min, 2, "the paid pieces never drop below the offer's condition");
 });
 
-test("the cart's discount saving leaves out a line on a bundle and a line sold without the offer", () => {
+test("the cart's saving: the discount below a bundle's condition, the free piece at it, nothing sold without the offer", () => {
   const discount = { id: "d", kind: "discount", title: "خصم", description: "", discount_type: "percent" as const, discount_value: 20, ends_at: null, max_per_order: null, remaining: null };
   const catalog: Catalog = { categories: [], provinces: [], areas: [], products: [
     product({ price: 88, regular_price: 110, offer: discount, free_offer: bundle({ buy_qty: 2 }) as never }),
     product({ id: "oil", price: 40, regular_price: 50, offer: discount }),
   ] };
-  assert.equal(cartSavings([{ product_id: "rose", qty: 1 }, { product_id: "oil", qty: 2 }], catalog), 22 + 20, "below the condition the discount applies");
-  assert.equal(cartSavings([{ product_id: "rose", qty: 2 }, { product_id: "oil", qty: 2 }], catalog), 20, "the 2+1 takes the discount's place");
-  assert.equal(cartSavings([{ product_id: "rose", qty: 1, offer: false }], catalog), 0, "sold without the offer");
+  const saving = (items: Item[]) => cartSavingsOf(items, catalog);
+  assert.equal(saving([{ product_id: "rose", qty: 1, profit: 0 }, { product_id: "oil", qty: 2, profit: 0 }]), 22 + 20, "below the condition the discount applies");
+  assert.equal(saving([{ product_id: "rose", qty: 2, profit: 0 }, { product_id: "oil", qty: 2, profit: 0 }]), 110 + 20, "the 2+1 takes the discount's place: the free piece at its usual price");
+  assert.equal(saving([{ product_id: "rose", qty: 1, profit: 0, offer: false }]), 0, "sold without the offer");
 });
 
 test("the gift window names the product she added and the gift, in her words or his (owner, 7 December 2026)", () => {

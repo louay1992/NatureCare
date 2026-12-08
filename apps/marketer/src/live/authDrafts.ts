@@ -60,6 +60,20 @@ export function withoutPasswords(d: AuthDrafts): AuthDrafts {
   return { ...d, loginPassword: "", register: { ...d.register, password: "", confirm: "" } };
 }
 
+/**
+ * Which field problems to show now. Before the first submit a field speaks only once she has left it (blur) with something
+ * typed: never while she is still typing in it, and never for a field she merely passed through empty (the province chips
+ * have no blur, so theirs waits for the submit). After «إنشاء الحساب» every problem shows, as before. A field she fixes
+ * drops its line at once, because the problems are worked out again from what is typed.
+ */
+export function visibleProblems<K extends string>(problems: Partial<Record<K, string>>, values: Partial<Record<K, string>>,
+  left: readonly K[], submitted: boolean): Partial<Record<K, string>> {
+  if (submitted) return problems;
+  const shown: Partial<Record<K, string>> = {};
+  for (const key of left) if (problems[key] && values[key]?.trim()) shown[key] = problems[key];
+  return shown;
+}
+
 /** What a sign-up attempt sent, as far as its request id is concerned. */
 export type RegisterSent = { code: string; name: string; phone: string; province: string; password: string; withGoogle: boolean };
 /** A sign-up request id and the details it was first sent with (memory only, like every value in this module). */

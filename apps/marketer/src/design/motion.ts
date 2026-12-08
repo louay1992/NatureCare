@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 import { Easing, ReduceMotion, useReducedMotion, withTiming } from "react-native-reanimated";
+import { DECELERATION, grabOrigin, isFlick, project, releaseSpring, rubberClamp, rubberband } from "@naturecare/ui/src/physics";
 import { motion } from "./tokens";
 // Every transition goes through here. ReduceMotion.System makes Reanimated skip the animation (it jumps to the
 // end value) when the user turned animations off in the system settings.
@@ -24,6 +25,14 @@ export const timing = (to: number, ms: number = motion.base) =>
     reduceMotion: ReduceMotion.System,
   });
 export { ReduceMotion };
+// Where a finger lets go (a sheet, a carousel, a zoom, the rope's weight, the bottom bar's marker), the motion is a
+// spring that carries the finger's speed; everything that simply arrives keeps `timing`. PanResponder's vx/vy are px per
+// ms; pass them as they are: `x.set(withSpring(target, springRelease(gesture.vx)))`. Critically damped, 0.8 after a flick,
+// and Reanimated jumps to the end under the system's reduced motion.
+export function springRelease(velocityPxPerMs: number, opts?: { duration?: number; flick?: boolean }) {
+  return { ...releaseSpring(velocityPxPerMs, opts), reduceMotion: ReduceMotion.System };
+}
+export { DECELERATION, grabOrigin, isFlick, project, rubberClamp, rubberband };
 // The system's reduced-motion setting, followed live: Reanimated's own hook reads it once at start-up, so turning it on
 // mid-session (Android «إزالة الرسوم المتحركة», iOS «تقليل الحركة», the browser's prefers-reduced-motion) would leave the
 // endless weather and an entrance moving until the app restarts. One listener for the whole app.

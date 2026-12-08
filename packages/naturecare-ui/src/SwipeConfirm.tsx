@@ -5,12 +5,15 @@
 //     which is forward in Arabic. A gold-to-green fill grows behind it; the label and its arrows fade and drift ahead.
 //   - Past 82% of the track, or flicked past half with speed, it commits: a click haptic as the threshold is crossed,
 //     a firm one on release, the thumb springs to the end, its arrow turns into a check, and a ring turns while the
-//     server answers. Short of that it springs home with the finger's speed (rubber-banding at both ends).
+//     server answers. Short of that it springs home with its own speed, critically damped (rubber-banding at both
+//     ends); only the committed throw keeps a little life (0.8).
 //   - First sight: the thumb nudges forward once to teach the gesture. A tap on the track instead of a drag repeats
 //     the nudge and says «اسحب الدائرة».
 //   - If the confirmation fails (pending ends and the parent stays), the thumb returns home and the label comes back.
 // Reduced motion: no nudge, no springs, no press dip; the thumb still follows the finger and the result settles at once.
 // Screen readers get a button: a double tap confirms. On the web, Enter or Space confirms.
+// Haptics go through the app (`onHaptic`, the kit's HapticHandler contract), so its haptics preference governs them;
+// `haptics` with no `onHaptic` still plays them here for one release, then goes.
 // Needs react-native-gesture-handler and react-native-reanimated (the captain app); imported from its own path so the
 // marketer app, which has neither gesture handler nor a use for this yet, never bundles it.
 import React, { useEffect, useRef, useState } from "react";
@@ -22,6 +25,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle, Path } from "react-native-svg";
 import * as Haptics from "expo-haptics";
+import type { HapticHandler } from "./haptics";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T } from "./internal";
 
@@ -80,13 +84,16 @@ function Chevrons({ color }: { color: string }) {
   );
 }
 
-export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, onConfirm, haptics = true, hint = "اسحب الدائرة إلى آخر الشريط", testID }: {
+export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, onConfirm, onHaptic, haptics = true, hint = "اسحب الدائرة إلى آخر الشريط", testID }: {
   /** What the swipe does, e.g. «اسحب لتأكيد التسليم». Also the screen reader's button label. */
   label: string;
   pendingLabel: string;
   pending: boolean;
   disabled?: boolean;
   onConfirm: () => void;
+  /** The app's haptics: «selection» as the thumb crosses the point of no return, «medium» on the confirm. */
+  onHaptic?: HapticHandler;
+  /** Deprecated: without `onHaptic`, plays the haptics here directly (true by default). Kept for one release. */
   haptics?: boolean;
   hint?: string;
   testID?: string;
@@ -112,6 +119,7 @@ export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, o
   const toldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (toldTimer.current) clearTimeout(toldTimer.current); }, []);
   const buzz = (strong: boolean) => {
+    if (onHaptic) { onHaptic(strong ? "medium" : "selection"); return; }
     if (!haptics || !native) return;
     void (strong ? Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium) : Haptics.selectionAsync()).catch(() => {});
   };
@@ -200,7 +208,8 @@ export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, o
         x.set(withSpring(maxV.get(), { duration: 300, dampingRatio: 0.8, overshootClamping: true, velocity: v }));
         scheduleOnRN(commitByGesture);
       } else {
-        x.set(withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: -v }));
+        // Home at its own speed (x grows forward, and v is x's own velocity), with no bounce: nothing was thrown.
+        x.set(withSpring(0, { duration: 400, dampingRatio: 1, velocity: v }));
       }
     });
 

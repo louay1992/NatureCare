@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { commitNow } from "../web/flush";
 import { randomUUID } from "expo-crypto";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
@@ -15,7 +15,8 @@ import { submitPickup, type PickupSubmission } from "../pickupApi";
 import { vault } from "../vault";
 import { rtlRow } from "../storefront/controls";
 import { LinearGradient } from "expo-linear-gradient";
-import { PlacePicker, PumpCounter, PumpMeter, SlideToConfirm, focusNow, pumpMeterModel, type HapticHandler, type MeterMark, type PlacePickerHandle, type PlaceSuggestion } from "@naturecare/ui";
+import { PlacePicker, PumpCounter, PumpMeter, SlideToConfirm, focusNow, pumpMeterModel, useToast, type HapticHandler, type MeterMark, type PlacePickerHandle, type PlaceSuggestion } from "@naturecare/ui";
+import { composerBack, draftKeyFor, draftWorthKeeping, forgetDraft, readDraft, resumeStep, writeDraft, type ComposerStep, type PickupDraft } from "./wallet/memory";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKitHaptics } from "../../design/Feedback";
 import { ComposerFrame, ExpandedOnly, UndockedAccessory, useComposerCompact, type ComposerHandle, type Rect } from "./wallet/ComposerFrame";
@@ -100,19 +101,56 @@ function WrapRow({ label, value }: { label: string; value: string }) {
   </View>;
 }
 
+// The close's «احتفظنا…» notice outlives the form: the next opening takes it down, since its banner says the same in place.
+const keptNotice = { id: 0 };
+
 export function WithdrawalForm({ statement, existing, catalog, preference, storageKey, hidden, close, onPending, done, onReview, requirePayout, editing, origin, front: frontFace, registerClose }: {
   registerClose?: (close: (() => void) | null) => void; front?: React.ReactNode; origin?: Rect | null; editing?: Withdrawal; statement: WalletStatement; existing: PendingPickup | null; requirePayout: boolean; catalog: Catalog; preference: PickupPreference; storageKey: string; hidden: boolean; close: () => void;
   onPending: (value: PendingPickup | null) => void; done: (statement: WalletStatement, item: Withdrawal | undefined) => void; onReview: (statement: WalletStatement) => void;
 }) {
   const styles = useStyles();
-  // The amount as a plain figure (the field shows it grouped).
-  const [value, setValue] = useState(rawAmountText((existing?.amount ?? editing?.amount)?.toString() ?? ""));
-  const [fee, setFee] = useState(existing?.fee ?? editing?.fee ?? statement.settings?.fee ?? 0);
   const suggestion = suggestedArea(preference, catalog.areas, statement.last_area);
-  const initialArea = existing?.area ?? editing?.area_id ?? suggestion?.id;
-  const [area, setArea] = useState(initialArea ?? "");
-  const [province, setProvince] = useState(catalog.areas.find((place) => place.id === initialArea)?.province_id ?? "");
-  const [step, setStep] = useState<"delivery" | "amount" | "confirm">(existing ? "confirm" : statement.settings?.fee == null ? "amount" : "delivery");
+  const needsArea = statement.settings?.fee != null;
+  const modern = (statement.settings?.pickup_version ?? 0) >= 2;
+  const accountPhone = statement.recipient?.phone ?? "";
+  const editableBalance = Math.max(editing?.amount ?? 0, statement.balance + (editing?.amount ?? 0));
+  const minimum = editing ? Math.min(statement.settings?.min ?? 0, editing.amount) : statement.settings?.min ?? 0;
+  // What she wrote before closing the composer without sending (kept in memory per account and per request, memory.ts):
+  // it comes back after a request being verified and before the request being edited and the statement's defaults, on
+  // the furthest step it can honestly show. `defaults` is the form as it would open without it.
+  const draftKey = draftKeyFor(storageKey, editing?.id);
+  const [openedWith] = useState(() => {
+    const formFrom = (kept?: PickupDraft): PickupDraft => {
+      const keptArea = kept?.area && catalog.areas.some((place) => place.id === kept.area) ? kept.area : undefined;
+      const area = existing?.area ?? keptArea ?? editing?.area_id ?? suggestion?.id ?? "";
+      const phone = existing?.recipient?.phone ?? kept?.phone ?? editing?.recipient_phone ?? accountPhone;
+      const name = existing?.recipient?.name ?? kept?.name ?? editing?.recipient_name ?? statement.recipient?.name ?? "";
+      const note = existing?.recipient?.note ?? kept?.note ?? editing?.recipient_note ?? "";
+      const value = kept && !existing ? kept.value : rawAmountText((existing?.amount ?? editing?.amount)?.toString() ?? "");
+      const province = catalog.areas.find((place) => place.id === area)?.province_id ?? (area ? "" : kept?.province ?? "");
+      const alternatePhone = !!kept?.alternatePhone || !/^09[0-9]{8}$/.test(localPhone(accountPhone)) || localPhone(phone) !== localPhone(accountPhone);
+      const first = existing ? "confirm" : needsArea ? "delivery" : "amount";
+      if (!kept) return { value, area, province, name, phone, alternatePhone, note, step: first };
+      const fee = editing && area === editing.area_id ? editing.fee ?? 0 : statement.settings?.fee ?? 0;
+      const recipientReady = !modern || (name.trim().length >= 2 && name.trim().length <= 100 && /^09[0-9]{8}$/.test(localPhone(phone)) && note.length <= 300);
+      const step = resumeStep(kept.step, { needsArea, retry: false, deliveryReady: recipientReady && (!needsArea || catalog.areas.some((place) => place.id === area)),
+        amountReady: pickupAmount(value, editableBalance, minimum, fee) != null });
+      return { value, area, province, name, phone, alternatePhone, note, step };
+    };
+    const kept = existing ? undefined : readDraft(draftKey);
+    const defaults = formFrom();
+    return { defaults, form: kept ? formFrom(kept) : defaults, restored: !!kept };
+  });
+  // The amount as a plain figure (the field shows it grouped).
+  const [value, setValue] = useState(openedWith.form.value);
+  const initialArea = openedWith.form.area;
+  const [fee, setFee] = useState(existing?.fee ?? (editing && initialArea === editing.area_id ? editing.fee : undefined) ?? statement.settings?.fee ?? 0);
+  const [area, setArea] = useState(initialArea);
+  const [province, setProvince] = useState(openedWith.form.province);
+  const [step, setStep] = useState<ComposerStep>(openedWith.form.step);
+  // «أكملي من حيث توقفتِ»: shown on the step the kept draft reopened on, until she moves on or starts afresh.
+  const [restored, setRestored] = useState(openedWith.restored);
+  if (restored && step !== openedWith.form.step) setRestored(false);
   // The step shown before this one: the amount step's meter rises once the hero has folded away (from delivery), after
   // the card has turned (on opening), or at once (back from the confirm step).
   const [trail, setTrail] = useState<{ step: typeof step; previous: typeof step | null }>({ step, previous: null });
@@ -123,13 +161,10 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const exit = useRef<"close" | "done">("close");
   const finished = useRef<{ next: WalletStatement; item: Withdrawal | undefined } | null>(null);
   const palette = usePalette();
-  const modern = (statement.settings?.pickup_version ?? 0) >= 2;
-  const accountPhone = statement.recipient?.phone ?? "";
-  const [name, setName] = useState(existing?.recipient?.name ?? editing?.recipient_name ?? statement.recipient?.name ?? "");
-  const [phone, setPhone] = useState(existing?.recipient?.phone ?? editing?.recipient_phone ?? accountPhone);
-  const [alternatePhone, setAlternatePhone] = useState(() => !/^09[0-9]{8}$/.test(localPhone(accountPhone))
-    || localPhone(phone) !== localPhone(accountPhone));
-  const [note, setNote] = useState(existing?.recipient?.note ?? editing?.recipient_note ?? "");
+  const [name, setName] = useState(openedWith.form.name);
+  const [phone, setPhone] = useState(openedWith.form.phone);
+  const [alternatePhone, setAlternatePhone] = useState(openedWith.form.alternatePhone);
+  const [note, setNote] = useState(openedWith.form.note);
   const phoneValid = /^09[0-9]{8}$/.test(localPhone(phone));
   const recipientValid = !modern || (name.trim().length >= 2 && name.trim().length <= 100 && phoneValid && note.length <= 300);
   const [busy, setBusy] = useState(false);
@@ -138,9 +173,8 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const [retryAtOpen] = useState(!!existing);
   const [error, setError] = useState("");
   const running = useRef(false);
-  const needsArea = statement.settings?.fee != null;
-  const editableBalance = Math.max(editing?.amount ?? 0, statement.balance + (editing?.amount ?? 0));
-  const minimum = editing ? Math.min(statement.settings?.min ?? 0, editing.amount) : statement.settings?.min ?? 0;
+  // Sent: the kept draft is forgotten and never written again.
+  const sent = useRef(false);
   const amount = existing?.amount ?? pickupAmount(value, editableBalance, minimum, fee);
   const money = (n: number) => hidden ? "••••" : formatMoney(n);
   const place = catalog.areas.find((region) => region.id === area);
@@ -244,6 +278,8 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
         onPending(draft);
       }
       const next = draft.recipient ? await submitPickup(draft) : await askForWithdrawal(draft.id, draft.amount, draft.area, draft.fee);
+      sent.current = true;
+      forgetDraft(draftKey);
       await vault.remove(storageKey).catch(() => {});
       onPending(null);
       finished.current = { next, item: next.withdrawals.find(({ id }) => id === draft?.id) };
@@ -266,22 +302,68 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const steps = needsArea && !retry ? ["بيانات التسليم", "المبلغ", "التأكيد"] : retry ? ["التأكيد"] : ["المبلغ", "التأكيد"];
   const stepIndex = Math.max(0, steps.indexOf(step === "delivery" ? "بيانات التسليم" : step === "amount" ? "المبلغ" : "التأكيد"));
   const remaining = statement.balance + (editing?.amount ?? 0) - (amount ?? 0);
-  const requestClose = useCallback(() => { if (!busy && !checking) { exit.current = "close"; setVisible(false); } }, [busy, checking]);
-  // The app header's back arrow closes the composer the same way its own close does (and is refused while sending).
-  useEffect(() => { registerClose?.(requestClose); return () => registerClose?.(null); }, [registerClose, requestClose]);
+  // The unsent form is kept as she writes (never for a request being verified, which has its own record, and never once
+  // sent); the form as it opened, or merely moved through, is not a draft.
+  useEffect(() => {
+    if (existing || success || sent.current) return;
+    const draft: PickupDraft = { value, area, province, name, phone, alternatePhone, note, step };
+    if (draftWorthKeeping(draft, openedWith.defaults)) writeDraft(draftKey, draft);
+    else forgetDraft(draftKey);
+  }, [existing, success, value, area, province, name, phone, alternatePhone, note, step, draftKey, openedWith.defaults]);
+  const toasts = useToast();
+  // The X: closes and keeps what she wrote, and says so (it comes back when she opens the composer again).
+  const requestClose = useCallback(() => {
+    if (busy || checking) return;
+    exit.current = "close";
+    setVisible(false);
+    if (!existing && !success && readDraft(draftKey)) {
+      keptNotice.id = toasts.show({ title: editing ? "احتفظنا بتعديلك، ويعود عند تعديل الطلب مجدداً." : "احتفظنا بما كتبتِه، ويعود عند فتح طلب قبض جديد.", meaning: "info", durationMs: 3200 });
+    }
+  }, [busy, checking, existing, success, draftKey, editing, toasts]);
+  useEffect(() => {
+    if (!keptNotice.id) return;
+    toasts.dismiss(keptNotice.id);
+    keptNotice.id = 0;
+  }, [toasts]);
+  // Back (Android's, the browser's and the app header's arrow) steps back through the composer, and closes it only from
+  // its first step. The keyboard goes away when the step it served leaves; the amount step focuses its own field.
+  const stepBack = useCallback(() => {
+    if (busy || checking || success) return;
+    const previous = composerBack(step, { needsArea, retry });
+    if (!previous) { requestClose(); return; }
+    if (previous === "delivery") Keyboard.dismiss();
+    setError("");
+    setStep(previous);
+  }, [busy, checking, success, step, needsArea, retry, requestClose]);
+  useEffect(() => { registerClose?.(stepBack); return () => registerClose?.(null); }, [registerClose, stepBack]);
+  // «بدء طلب جديد»: the kept draft is dropped and the form opens as new.
+  const startAfresh = () => {
+    forgetDraft(draftKey);
+    const fresh = openedWith.defaults;
+    setValue(fresh.value); setArea(fresh.area); setProvince(fresh.province); setName(fresh.name); setPhone(fresh.phone);
+    setAlternatePhone(fresh.alternatePhone); setNote(fresh.note); setError(""); setRestored(false);
+    setFee(editing && fresh.area === editing.area_id ? editing.fee ?? 0 : statement.settings?.fee ?? 0);
+    setStep(fresh.step);
+  };
+  const restoredBanner = restored && <Banner tone="info" animate={false} message="أكملي من حيث توقفتِ: احتفظنا بما كتبتِه في المرة السابقة."
+    action={{ title: "بدء طلب جديد", onPress: startAfresh }} />;
   const exited = useCallback(() => {
     if (exit.current === "done" && finished.current) done(finished.current.next, finished.current.item);
     else close();
   }, [close, done]);
   // The hero belongs to the delivery step: the balance until there is an amount, then what stays available after it
-  // (the same words as the meter, the strip and the summary).
+  // (the same words as the meter, the strip and the summary). Three chips side by side leave about 88 px each on a narrow
+  // screen: with larger text, or under 360 px, they become three full-width rows so no amount is ever cut.
+  const textScale = useTextScale();
+  const screenWidth = useWindowDimensions().width;
+  const stackChips = textScale > 1.05 || screenWidth < 360;
   const hero = <View style={styles.hero}>
     <Txt kind="caption" tone="onHero" style={styles.heroCaption}>{retry ? "طلب سابق بانتظار التحقق" : amount != null ? "المتاح بعد الطلب" : "رصيدك المتاح"}</Txt>
     <HeroCounter value={Math.max(0, remaining)} hidden={hidden} locked={!!existing || step !== "delivery"} />
-    <View style={styles.heroChips}>
-      <HeroChip label="المبلغ" value={amount == null ? "—" : money(amount)} />
-      <HeroChip label="الأجرة" value={money(fee)} />
-      <HeroChip label="الصافي" value={amount == null ? "—" : money(netPickup(amount, fee))} strong />
+    <View style={[styles.heroChips, stackChips && styles.heroChipsStacked]}>
+      <HeroChip label="المبلغ" value={amount == null ? "—" : money(amount)} stacked={stackChips} />
+      <HeroChip label="الأجرة" value={money(fee)} stacked={stackChips} />
+      <HeroChip label="الصافي" value={amount == null ? "—" : money(netPickup(amount, fee))} strong stacked={stackChips} />
     </View>
   </View>;
   const front = frontFace ?? <LinearGradient colors={[palette.heroFrom, palette.heroTo]} style={styles.front}>
@@ -321,11 +403,12 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const strip = composerStrip(step, { available: editableBalance, requested, net: amount == null ? null : netPickup(amount, fee),
     gauge: { ratio: meter.ratio, ticks: meter.ticks } });
   return (
-    <ComposerFrame visible={visible} origin={origin ?? null} onExited={exited} onClose={requestClose} busy={busy || checking || success}
+    <ComposerFrame visible={visible} origin={origin ?? null} onExited={exited} onClose={requestClose} onBack={stepBack} busy={busy || checking || success}
       title={retry ? "التحقق من طلب القبض" : editing ? "تعديل طلب القبض" : "طلب قبض جديد"} hero={hero} steps={steps} step={stepIndex} front={front} footer={footer}
       handle={composer} strip={{ ...strip, hidden, over: meter.isOver }}
       heroAway={step !== "delivery"} floatFooter={floatSlide}
       accessory={step === "amount" && !success ? quick : undefined}>
+      {restoredBanner}
       {step === "delivery" && <>
         {modern && <Field label="اسم المستلم" error={name.length > 0 && name.trim().length < 2 ? "اكتبي اسم المستلم بحرفين على الأقل." : undefined}
           value={name} onChangeText={setName} maxLength={100} autoComplete="name" inputRef={nameInput}
@@ -386,13 +469,13 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
       </>}
       {step === "confirm" && <>
         <Card style={styles.summary}>
-          {modern && !!name.trim() && <Row label="المستلم" value={name.trim()} />}
-          {modern && phoneValid && <Row label="رقم التواصل" value={formatPhone(localPhone(phone))} ltr />}
-          {!!destination && <Row label="منطقة التسليم" value={destination} />}
-          {modern && !!note.trim() && <Row label="ملاحظة التسليم" value={note.trim()} />}
+          {modern && !!name.trim() && <Row selectable label="المستلم" value={name.trim()} />}
+          {modern && phoneValid && <Row selectable label="رقم التواصل" value={formatPhone(localPhone(phone))} ltr />}
+          {!!destination && <Row selectable label="منطقة التسليم" value={destination} />}
+          {modern && !!note.trim() && <Row selectable label="ملاحظة التسليم" value={note.trim()} />}
           <View style={styles.divider} />
-          <Row label="المبلغ المطلوب" value={amount == null ? "—" : money(amount)} />
-          <Row label="أجرة توصيل القبض" value={money(fee)} tone="soft" />
+          <Row selectable label="المبلغ المطلوب" value={amount == null ? "—" : money(amount)} />
+          <Row selectable label="أجرة توصيل القبض" value={money(fee)} tone="soft" />
           <View style={styles.net}>
             <Txt kind="small" tone="brand" style={styles.bold}>صافي ما تستلمينه</Txt>
             {amount == null ? <Txt kind="display" tone="brand">—</Txt> : <RollingAmount value={netPickup(amount, fee)} hidden={hidden} />}
@@ -410,11 +493,12 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   );
 }
 
-function HeroChip({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+/** One of the hero's figures. The value wraps rather than ending in an ellipsis; stacked, label and value share a row. */
+function HeroChip({ label, value, strong, stacked }: { label: string; value: string; strong?: boolean; stacked: boolean }) {
   const styles = useStyles();
-  return <View style={[styles.heroChip, strong && styles.heroChipStrong]}>
+  return <View style={[styles.heroChip, stacked && styles.heroChipRow, strong && styles.heroChipStrong]}>
     <Txt kind="caption" tone="onHero" style={styles.heroChipLabel}>{label}</Txt>
-    <Txt kind="small" tone="onHero" style={styles.bold} numberOfLines={1}>{value}</Txt>
+    <Txt kind="small" tone="onHero" numeric selectable style={[styles.bold, styles.heroChipValue]}>{value}</Txt>
   </View>;
 }
 
@@ -446,9 +530,12 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   heroCaption: { opacity: 0.85 },
   successRow: { ...rtlRow, gap: space.sm },
   heroChips: { ...rtlRow, gap: space.xs, marginTop: space.xs, alignSelf: "stretch" },
-  heroChip: { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: space.xs, paddingHorizontal: 4, borderRadius: radius.md, backgroundColor: "rgba(255,250,240,0.1)" },
+  heroChipsStacked: { flexDirection: "column", alignItems: "stretch" },
+  heroChip: { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: space.xs, paddingHorizontal: 4, borderRadius: radius.md, borderCurve: "continuous", backgroundColor: "rgba(255,250,240,0.1)" },
+  heroChipRow: { ...rtlRow, flex: 0, justifyContent: "space-between", flexWrap: "wrap", columnGap: space.sm, paddingHorizontal: space.md },
   heroChipStrong: { backgroundColor: "rgba(212,170,92,0.28)" },
   heroChipLabel: { opacity: 0.8 },
+  heroChipValue: { textAlign: "center" },
   front: { flex: 1, borderRadius: radius.xl, padding: space.lg, gap: space.sm, alignItems: "flex-end", justifyContent: "center" },
   doneNote: { textAlign: "center", fontFamily: font.bold, paddingVertical: space.sm },
   quick: { ...rtlRow, gap: space.xs },

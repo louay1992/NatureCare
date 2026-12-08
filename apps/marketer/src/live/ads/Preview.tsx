@@ -3,7 +3,7 @@ import { Image, Linking, StyleSheet, View } from "react-native";
 import { Link2, Megaphone } from "lucide-react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { Button, Card, Txt } from "../../design/kit";
-import { space } from "../../design/tokens";
+import { continuous, space } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { rtlRow } from "../storefront/controls";
 import { creativePreview } from "./api";
@@ -71,5 +71,5 @@ const styles = StyleSheet.create({
 const usePreviewStyles = themedStyles((color, corners) => StyleSheet.create({
   iconTile: { width: 44, height: 44, borderRadius: corners.md, borderCurve: "continuous", backgroundColor: color.brandSoft,
     alignItems: "center", justifyContent: "center", flexShrink: 0 },
-  media: { borderRadius: corners.md, backgroundColor: color.surfaceAlt, overflow: "hidden" },
+  media: { borderRadius: corners.md, ...continuous, backgroundColor: color.surfaceAlt, overflow: "hidden" },
 }));

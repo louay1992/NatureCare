@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View, type TextInput } from "react-native";
-import Animated, { FadeIn, ReduceMotion, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
+import Animated, { FadeIn, ReduceMotion, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
 import { CheckCircle2, CloudOff, Hourglass, LockKeyhole, PauseCircle, Smartphone, UserPlus, UsersRound, XCircle, type LucideIcon } from "lucide-react-native";
 import { WebForm, WebFormSubmit } from "@naturecare/ui";
 import { useNotify } from "../design/Feedback";
@@ -10,12 +10,13 @@ import { font, space } from "../design/tokens";
 import { usePalette } from "../design/Theme";
 import { localPhone, phoneProblem } from "./model";
 import { service } from "./api";
-import { timing } from "../design/motion";
+import { timing, useReducedMotionSetting } from "../design/motion";
 import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 import { GOOGLE_ROUND_TRIP, GoogleAuthButton, GoogleSignup } from "./GoogleSignup";
 import { googleLeavesPage } from "./google";
 import { refreshFailed, refreshResult } from "./authStatus";
+import { visibleProblems } from "./authDrafts";
 import { InstallEntry } from "./web/InstallInvite";
 export { refreshResult } from "./authStatus";
 
@@ -59,6 +60,8 @@ export function AuthScreen({
   const setPassword = onPassword ?? setOwnPassword;
   const [attempt, setAttempt] = useState<{ phone: string; password: string }>();
   const [touched, setTouched] = useState(false);
+  // The phone speaks once she has left it with something typed, never while she types (SA-11).
+  const [phoneLeft, setPhoneLeft] = useState(false);
   const [help, setHelp] = useState(false);
   const passwordInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const notify = useNotify();
@@ -77,7 +80,7 @@ export function AuthScreen({
   useEffect(() => {
     if (error && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(error);
   }, [error]);
-  const phoneError = touched ? phoneProblem(phone) : "";
+  const phoneError = visibleProblems({ phone: phoneProblem(phone) }, { phone }, phoneLeft ? ["phone"] : [], touched).phone ?? "";
   const passwordError = touched && !password ? "أدخلي كلمة المرور." : "";
   const current = !!error && attempt?.phone === phone && attempt?.password === password;
   const refused = current && shakesFields(error);
@@ -112,6 +115,7 @@ export function AuthScreen({
               returnKeyType="next"
               submitBehavior="submit"
               onSubmitEditing={() => passwordInput.current?.focus()}
+              onBlur={() => setPhoneLeft(true)}
             />
             <Field
               label="كلمة المرور"
@@ -165,7 +169,7 @@ const unlinked: Waiting = {
 /** The state mark: the request's icon in a soft seal, with a ring that breathes while it is checked. */
 function WaitingMark({ icon: Icon, busy, tone }: { icon: LucideIcon; busy: boolean; tone: Waiting["tone"] }) {
   const color = usePalette();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const phase = useSharedValue(0);
   useEffect(() => {
     if (busy && !reduced) phase.set(withRepeat(withSequence(ReduceMotion.System, timing(1, 620), timing(0, 620)), -1));
@@ -291,6 +295,7 @@ export function ChangePasswordScreen({ name, phone, onDone, onLogout }: { name: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const saving = useRef(false);
+  const confirmInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const pError = touched && password.length < 8 ? "كلمة المرور 8 أحرف على الأقل." : "";
   const cError = touched && !pError && confirm !== password ? "كلمتا المرور غير متطابقتين." : "";
   async function save() {
@@ -315,8 +320,10 @@ export function ChangePasswordScreen({ name, phone, onDone, onLogout }: { name: 
       {/* The browser saves the new password under her phone, the name she signs in with. */}
       <WebForm onSubmit={() => void save()} username={Platform.OS === "web" ? phone ?? "" : undefined}>
         <WebFormSubmit fallback={() => void save()}>{(send) => <>
-          <Field label="كلمة المرور الجديدة" password value={password} onChangeText={setPassword} error={pError} autoComplete="new-password" textContentType="newPassword" />
-          <Field label="تأكيد كلمة المرور" password value={confirm} onChangeText={setConfirm} error={cError} autoComplete="new-password" textContentType="newPassword" onSubmitEditing={send} />
+          <Field label="كلمة المرور الجديدة" password value={password} onChangeText={setPassword} error={pError} autoComplete="new-password" textContentType="newPassword"
+            returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => confirmInput.current?.focus()} />
+          <Field label="تأكيد كلمة المرور" inputRef={confirmInput} password value={confirm} onChangeText={setConfirm} error={cError} autoComplete="new-password" textContentType="newPassword"
+            returnKeyType="go" onSubmitEditing={send} />
           {!!error && <Banner tone="danger" message={error} />}
           <Button accent title="حفظ ومتابعة" loading={busy} onPress={send} />
         </>}</WebFormSubmit>

@@ -13,10 +13,10 @@ import Animated, { FadeIn, ReduceMotion, ZoomIn } from "react-native-reanimated"
 import Svg, { Circle, Path } from "react-native-svg";
 import { Button, Txt } from "../../design/kit";
 import { themedStyles, usePalette } from "../../design/Theme";
-import { font, radius, space, touch } from "../../design/tokens";
+import { continuous, font, radius, space, touch } from "../../design/tokens";
 import { iconStyleNotes, iconStyles, type IconStyle } from "../../design/appearance";
 import { CartMark } from "../../design/CartMark";
-import { useReducedMotionSetting } from "../../design/motion";
+import { motionDuration, useReducedMotionSetting } from "../../design/motion";
 import { BagGlyph, BellGlyph, EyeDemo, GearIcon, IconBadge, bagBeat, iconTiming } from "../../design/icons";
 import { bagReducer, initialBag } from "../../design/icons/bag";
 import { BELL_BATCH_MS, bellReducer, initialBell } from "../../design/icons/bell";
@@ -96,7 +96,7 @@ function StyleCard({ style, selected, savedHere, busy, demo, counts, cartShape, 
       </View>
       <View style={styles.titleRow}>
         <View style={[styles.mark, selected && styles.markOn]}>
-          {selected && <Animated.View entering={reduced ? undefined : ZoomIn.duration(180).reduceMotion(ReduceMotion.System)}>
+          {selected && <Animated.View entering={reduced ? undefined : ZoomIn.duration(motionDuration.feedback).reduceMotion(ReduceMotion.System)}>
             <Check size={13} strokeWidth={3} color={color.onBrand} aria-hidden />
           </Animated.View>}
         </View>
@@ -104,7 +104,8 @@ function StyleCard({ style, selected, savedHere, busy, demo, counts, cartShape, 
       </View>
       <Txt kind="caption" tone="soft">{iconStyleNotes[style]}</Txt>
       <View style={styles.tags}>
-        {selected && <Animated.View entering={reduced ? undefined : FadeIn.duration(150).reduceMotion(ReduceMotion.System)} style={styles.tagOn}>
+        {/* The tag arrives with the check (one choice, one beat). */}
+        {selected && <Animated.View entering={reduced ? undefined : FadeIn.duration(motionDuration.feedback).reduceMotion(ReduceMotion.System)} style={styles.tagOn}>
           <Txt kind="caption" style={styles.tagOnText}>مختار</Txt>
         </Animated.View>}
         {style === "classic" && <Txt kind="caption" tone="soft">الافتراضي</Txt>}
@@ -197,10 +198,10 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   section: { gap: space.sm },
   cards: { ...rtlRow, alignItems: "stretch", flexWrap: "wrap", gap: space.sm },
   card: { flexBasis: "46%", flexGrow: 1, minWidth: 150, minHeight: touch, padding: space.sm, gap: space.xs,
-    borderRadius: corners.md, borderWidth: 2, borderColor: color.lineStrong, backgroundColor: color.surface },
+    borderRadius: corners.md, ...continuous, borderWidth: 2, borderColor: color.lineStrong, backgroundColor: color.surface },
   cardSelected: { borderColor: color.brand, backgroundColor: color.brandSoft },
   pressed: { opacity: 0.8 },
-  strip: { ...rtlRow, justifyContent: "space-around", height: 52, borderRadius: corners.sm, backgroundColor: color.surfaceAlt, paddingHorizontal: space.xs },
+  strip: { ...rtlRow, justifyContent: "space-around", height: 52, borderRadius: corners.sm, ...continuous, backgroundColor: color.surfaceAlt, paddingHorizontal: space.xs },
   stripSelected: { backgroundColor: color.surface },
   cell: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
   // Badges at 80 % so they stay inside their own cell.

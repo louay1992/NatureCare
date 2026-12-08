@@ -2,14 +2,18 @@ import { damascusDay, recentDays } from "../storefront/calendar";
 import { fold } from "../storefront/catalogue";
 import { RtlRail } from "../storefront/RtlRail";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Platform, Pressable, StyleSheet, View } from "react-native";
-import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import { AppState, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import { EASE_OUT } from "../../design/motion";
+import { restingOffset } from "../storefront/viewMemory";
+import { forgetWallet, readWallet, walletReturn, writeWallet } from "./wallet/memory";
 import { shareText, textShareNotice } from "../share/shareText";
-import { BalanceCard, BalanceFace, CardPin } from "./wallet/BalanceCard";
-import { RefreshControl, useToast } from "@naturecare/ui";
+import { BalanceCard, BalanceFace, CardPin, WEIGHT_BELOW_CARD } from "./wallet/BalanceCard";
+import { RefreshControl, toastTop, useToast } from "@naturecare/ui";
 import type { Rect } from "./wallet/ComposerFrame";
 import { randomUUID } from "expo-crypto";
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { ChevronLeft } from "lucide-react-native";
 import { Banner, Button, Card, Chip, Empty, Field, Row, Skeleton, Txt } from "../../design/kit";
 import { StateBadge } from "../parts";
@@ -24,7 +28,7 @@ import { useIconStyle } from "../../design/icons";
 import { PickupStateMark } from "../../design/icons/ReceiptIcon";
 import { pickupStage } from "../../design/icons/account-states";
 import { formatDate, formatMoney, formatDay } from "../../design/format";
-import { font, radius, space, touch } from "../../design/tokens";
+import { continuous, font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { loadWallet } from "../account";
 import type { Catalog } from "../model";
@@ -63,14 +67,33 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const [actionError, setActionError] = useState("");
   const cancelOperation = useRef<string | undefined>(undefined);
   const cancelRunning = useRef(false);
-  const [statement, setStatement] = useState<WalletStatement | null>(null);
-  const [query, setQuery] = useState("");
-  const [period, setPeriod] = useState<"all" | "week" | "month">("all");
-  const [filter, setFilter] = useState<WalletFilter>("all");
-  const [pickupFilter, setPickupFilter] = useState<PickupFilter>("all");
-  const [selected, setSelected] = useState<WalletRecord | null>(null);
+  // Back from a linked receipt (a transfer with the investment wallet) remounts this screen: it comes back where she left
+  // it (the search, the period, the filters, the record she had open, the list's position and the statement as it was,
+  // quietly read again), never on a skeleton. Read once, then forgotten.
+  const [back] = useState(() => walletReturn(readWallet(owner), Date.now()));
+  useEffect(() => { forgetWallet(owner); }, [owner]);
+  const [statement, setStatement] = useState<WalletStatement | null>(back?.statement ?? null);
+  const [query, setQuery] = useState(back?.query ?? "");
+  const [period, setPeriod] = useState<"all" | "week" | "month">(back?.period ?? "all");
+  const [filter, setFilter] = useState<WalletFilter>(back?.filter ?? "all");
+  const [pickupFilter, setPickupFilter] = useState<PickupFilter>(() =>
+    pickupFilterKeys.find((status) => status === back?.pickupFilter) ?? "all");
+  const [selected, setSelected] = useState<WalletRecord | null>(() => back?.statement && back.reopen
+    ? walletRecords(back.statement, "all").find((row) => row.family + ":" + row.id === back.reopen) ?? null : null);
   const [submittedId, setSubmittedId] = useState<string>();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!back?.statement);
+  // Each list's resting offset as she scrolls (a ref: no render per scroll event), and the offset to return to once.
+  const offsets = useRef({ statement: back?.offset.statement ?? 0, pickups: back?.offset.pickups ?? 0 });
+  const restore = useRef({ statement: back?.offset.statement ?? 0, pickups: back?.offset.pickups ?? 0 });
+  const lists = useRef<{ statement: FlashListRef<WalletRecord> | null; pickups: FlashListRef<WalletRecord> | null }>({ statement: null, pickups: null });
+  const keepOffset = useCallback((view: "statement" | "pickups", y: number) => { offsets.current[view] = restingOffset(y); }, []);
+  // Back from a linked receipt: once the list is tall enough, it returns to where she was, without animating.
+  const restoreOffset = useCallback((view: "statement" | "pickups", height: number) => {
+    const target = restore.current[view];
+    if (target <= 0 || height <= target) return;
+    restore.current[view] = 0;
+    lists.current[view]?.scrollToOffset({ offset: target, animated: false });
+  }, []);
   const [failed, setFailed] = useState(false);
   const [withdraw, setWithdraw] = useState(false);
   const [pending, setPending] = useState<PendingPickup | null>(null);
@@ -98,12 +121,15 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const statementRows = useMemo(() => statement ? walletRecords(statement, filter).filter(inRange) : [], [statement, filter, inRange]);
   const pickupRows = useMemo(() => statement ? pickupRecords(statement.withdrawals).filter((row) => pickupFilter === "all" ||
     (pickupFilter === "cancelled" ? row.withdrawal?.cancelled_by_owner : row.status === pickupFilter && !row.withdrawal?.cancelled_by_owner)).filter(inRange) : [], [statement, pickupFilter, inRange]);
+  // A search or a period can empty a list that has history: its empty state says so and clears every narrowing at once.
+  const narrowed = !!query.trim() || period !== "all";
+  const showEverything = () => { setQuery(""); setPeriod("all"); setFilter("all"); setPickupFilter("all"); };
   // Both views stay mounted once visited, so switching never reloads or loses scroll; they cross-fade on one progress.
   const [mounted, setMounted] = useState({ statement: !pickups, pickups });
   const progress = useSharedValue(pickups ? 1 : 0);
   if (!mounted[pickups ? "pickups" : "statement"]) setMounted({ ...mounted, [pickups ? "pickups" : "statement"]: true });
   useEffect(() => {
-    progress.set(withTiming(pickups ? 1 : 0, { duration: 200, easing: Easing.bezier(0.23, 1, 0.32, 1), reduceMotion: ReduceMotion.System }));
+    progress.set(withTiming(pickups ? 1 : 0, { duration: 200, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
   }, [pickups, progress]);
   const statementFade = useAnimatedStyle(() => ({ opacity: 1 - progress.get(), transform: [{ scale: 1 - progress.get() * 0.015 }] }));
   const pickupsFade = useAnimatedStyle(() => ({ opacity: progress.get(), transform: [{ scale: 0.985 + progress.get() * 0.015 }] }));
@@ -124,12 +150,22 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const hintToast = useRef(0);
   const canPull = pickups && !!statement && !withdraw && (!!pending || !disabledReason);
   const dismissHint = useCallback(() => { if (hintToast.current) toasts.dismiss(hintToast.current); hintToast.current = 0; }, [toasts]);
+  const { top: safeTop } = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const hint = useCallback(() => {
     if (!canPull || selected || pullHints.shown >= 3) return;
     pullHints.shown += 1;
-    // The web: under the screen's header (64 px), so Back and «طلبات القبض» stay in reach while it shows.
-    hintToast.current = toasts.show({ title: pending ? "اسحبي الزر الذهبي للتحقق من طلبك" : "اسحبي لطلب قبض جديد", meaning: "info", durationMs: 3800, below: walletHintBelow(Platform.OS) });
-  }, [canPull, selected, pending, toasts]);
+    const title = pending ? "اسحبي الزر الذهبي للتحقق من طلبك" : "اسحبي لطلب قبض جديد";
+    const show = (below: number | undefined) => { hintToast.current = toasts.show({ title, meaning: "info", durationMs: 3800, below }); };
+    // The web: measured, under the gold weight it describes (or under the header's real bottom edge when there is no
+    // room), so the balance, the title and Back stay clear while it shows (webLayout.ts). The phones keep it at the top.
+    const root = rootRef.current, card = pickupCard.current;
+    if (Platform.OS !== "web" || !root || !card) { show(walletHintBelow(Platform.OS)); return; }
+    root.measureInWindow((_, headerBottom) => card.measureInWindow((__, y, ___, h) => {
+      show(h > 0 ? walletHintBelow(Platform.OS, { stackTop: toastTop(safeTop), headerBottom, weightBottom: y + h + WEIGHT_BELOW_CARD,
+        windowHeight, toastHeight: 72, bottomRoom: 88 }) : walletHintBelow(Platform.OS));
+    }));
+  }, [canPull, selected, pending, toasts, safeTop, windowHeight]);
   useEffect(() => { if (!canPull || selected) dismissHint(); }, [canPull, selected, dismissHint]);
   useEffect(() => dismissHint, [dismissHint]);
   const money = (amount: number) => hidden ? "••••" : formatMoney(amount);
@@ -169,6 +205,9 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
       setCancelling(false);
     }
   }
+  // Leaving for a linked receipt: what Back should bring her back to (this record open, over the same list).
+  const rememberPlace = (record: WalletRecord) => writeWallet(owner, { query, period, filter, pickupFilter,
+    reopen: record.family + ":" + record.id, offset: { statement: offsets.current.statement, pickups: offsets.current.pickups }, statement });
   const closeDetails = () => { setSelected(null); setSubmittedId(undefined); setCancelConfirm(false); setActionError(""); cancelOperation.current = undefined; };
   const submitted = !!selected && selected.id === submittedId;
   const area = catalog.areas.find((place) => place.id === selected?.withdrawal?.area_id);
@@ -203,12 +242,13 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         <BalanceCard ref={forPickups ? pickupCard : statementCard} statement={statement} loading={loading} hidden={hidden} pickups={forPickups} active={forPickups && pickups} away={withdraw}
           pending={!!pending} disabledReason={disabledReason} open={openComposer} grab={dismissHint} settled={hint} />
         {failed && forPickups === pickups && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} animate={false} />}
-        {!statement && loading && <View accessibilityLabel="جارٍ تحميل كشف الحركات" accessibilityState={{ busy: true }} style={styles.header}>
-          <Skeleton height={48} /><Skeleton height={76} /><Skeleton height={76} />
-        </View>}
         {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." animate={false} />}
         {!!notice && forPickups === pickups && <Banner tone="success" message={notice} animate={false} />}
         <WalletTabs progress={progress} pickups={pickups} openStatement={openStatement} openPickups={openPickups} />
+        {/* Under the tabs, so the card (loaded height while it waits) and the tabs stay where they land. */}
+        {!statement && loading && <View accessibilityLabel="جارٍ تحميل كشف الحركات" accessibilityState={{ busy: true }} style={styles.header}>
+          <Skeleton height={48} /><Skeleton height={76} /><Skeleton height={76} />
+        </View>}
         {forPickups && statement && !pending && !!disabledReason && <Txt kind="small" tone="soft">{disabledReason}</Txt>}
         {statement && <>
           <Field label="بحث في السجل" value={query} onChangeText={setQuery} placeholder="رقم العملية أو نوع الحركة" />
@@ -248,9 +288,17 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
     const forPickups = view === "pickups";
     const rows = forPickups ? pickupRows : statementRows;
     return <FlashList data={rows} keyExtractor={(row) => row.family + ":" + row.id}
+      ref={(node) => { lists.current[view] = node; }}
+      // The first tap on a record found by the search opens it (the keyboard stays until a drag puts it away). Never
+      // on-drag on the web: react-native-web closes the keyboard on any scroll, even the one that keeps a field in view.
+      keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "web" ? undefined : "on-drag"}
+      onScroll={(event) => keepOffset(view, event.nativeEvent.contentOffset.y)} scrollEventThrottle={100}
+      onContentSizeChange={(_, height) => restoreOffset(view, height)}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor={color.brand} />}
       contentContainerStyle={styles.page} ListHeaderComponent={header(view)}
-      ListEmptyComponent={statement && !loading && !failed ? <Empty title={forPickups ? "لا توجد طلبات قبض" : "لا توجد حركات"} body={forPickups ? (pickupFilter === "all" ? "اسحبي الزر الذهبي للأسفل، أو اضغطي الزر، لإنشاء أول طلب قبض." : "لا توجد طلبات بهذه الحالة.") : "ستظهر الحركات المسجّلة في هذه الفئة هنا."}
+      ListEmptyComponent={statement && !loading && !failed ? narrowed ? <Empty title="لا توجد نتائج"
+        body={query.trim() ? `لا شيء يطابق «${query.trim()}»${period !== "all" ? " في هذه الفترة" : ""}.` : "لا شيء مسجّل في هذه الفترة."}
+        action={{ title: "عرض الكل", onPress: showEverything }} /> : <Empty title={forPickups ? "لا توجد طلبات قبض" : "لا توجد حركات"} body={forPickups ? (pickupFilter === "all" ? "اسحبي الزر الذهبي للأسفل، أو اضغطي الزر، لإنشاء أول طلب قبض." : "لا توجد طلبات بهذه الحالة.") : "ستظهر الحركات المسجّلة في هذه الفئة هنا."}
         action={forPickups && pickupFilter === "all" && !disabledReason ? { title: "إنشاء طلب قبض", onPress: () => openComposer(false) } : undefined} /> : undefined}
       renderItem={({ item }) => (
         <Pressable accessibilityRole="button" accessibilityLabel={item.reference ? `${item.label}، ${item.reference}` : item.label} onPress={() => { setSelected(item); setCancelConfirm(false); setActionError(""); }}
@@ -297,7 +345,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
             else if (notice) setActionError(result === "failed" ? "تعذّرت مشاركة الإيصال. حاولي مجدداً." : notice);
           })} />
         </> : selected.withdrawal ? <Card>
-          {selected.withdrawal.request_no != null && <Row label="رقم الطلب" value={String(selected.withdrawal.request_no)} />}
+          {selected.withdrawal.request_no != null && <Row selectable label="رقم الطلب" value={String(selected.withdrawal.request_no)} />}
           {!!selected.state && <View style={styles.statusRow}>
             <Txt>الحالة</Txt>{animatedIcons ? <View style={styles.stageMark}>
               <PickupStateMark stage={pickupStage(selected.withdrawal)} size={28} color={color.brand} />
@@ -305,32 +353,38 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
             </View> : <StateBadge label={selected.state} meaning={pickupMeaning(selected.status, selected.withdrawal?.cancelled_by_owner)} align="auto" />}
           </View>}
           {!!selected.requested && <Row label="تاريخ طلب القبض" value={formatDate(selected.requested)} />}
-          {!!destination && <Row label="منطقة التسليم" value={destination} />}
+          {!!destination && <Row selectable label="منطقة التسليم" value={destination} />}
           {!submitted && <>
-          {!!selected.withdrawal?.recipient_name && <Row label="المستلم" value={selected.withdrawal.recipient_name} />}
-          {!!selected.withdrawal?.recipient_phone && <Row label="رقم التواصل" value={selected.withdrawal.recipient_phone} ltr />}
-          {!!selected.withdrawal?.recipient_note && <Row label="ملاحظة التسليم" value={selected.withdrawal.recipient_note} />}
-          {selected.withdrawal?.captain && <Row label="الكابتن" value={selected.withdrawal.captain} />}
+          {!!selected.withdrawal?.recipient_name && <Row selectable label="المستلم" value={selected.withdrawal.recipient_name} />}
+          {!!selected.withdrawal?.recipient_phone && <Row selectable label="رقم التواصل" value={selected.withdrawal.recipient_phone} ltr />}
+          {!!selected.withdrawal?.recipient_note && <Row selectable label="ملاحظة التسليم" value={selected.withdrawal.recipient_note} />}
+          {selected.withdrawal?.captain && <Row selectable label="الكابتن" value={selected.withdrawal.captain} />}
           </>}
-          <Row label={selected.status === "pending" ? "المبلغ المحجوز" : "المبلغ المطلوب"} value={money(selected.amount)} />
-          {selected.withdrawal.fee != null && <Row label="أجرة توصيل القبض" value={money(selected.withdrawal.fee)} />}
+          <Row selectable label={selected.status === "pending" ? "المبلغ المحجوز" : "المبلغ المطلوب"} value={money(selected.amount)} />
+          {selected.withdrawal.fee != null && <Row selectable label="أجرة توصيل القبض" value={money(selected.withdrawal.fee)} />}
           {selected.withdrawal.net != null && <View style={styles.net}>
-            <Row label="صافي القبض" value={money(selected.withdrawal.net)} strong tone="brand" />
+            <Row selectable label="صافي القبض" value={money(selected.withdrawal.net)} strong tone="brand" />
           </View>}
         </Card> : <>
-          <Row label="المبلغ" value={money(selected.amount)} strong />
-          {!!selected.reference && <Row label="الطلب" value={selected.reference} />}
+          <Row selectable label="المبلغ" value={money(selected.amount)} strong />
+          {!!selected.reference && <Row selectable label="الطلب" value={selected.reference} />}
         </>}
         {submitted ? <>
           {selected.status === "pending" && <Txt kind="small" tone="soft">حُجز مبلغ الطلب من رصيدك حتى التسليم أو الإلغاء.</Txt>}
           <Button title="عرض طلبات القبض" onPress={() => { closeDetails(); if (!pickups) openPickups(); }} />
           <Button title="عرض كشف الحركات" variant="ghost" onPress={() => { closeDetails(); if (pickups) openStatement(); }} />
         </> : <>
-        {!!selected.detail && <Row label="السبب أو الملاحظة" value={selected.detail} />}
+        {!!selected.detail && <Row selectable label="السبب أو الملاحظة" value={selected.detail} />}
         {!!selected.investTransfer && !!openInvestReceipt && (
-          <Button title="عرض إيصال التحويل" variant="secondary" onPress={() => { const transfer = selected.investTransfer!; closeDetails(); openInvestReceipt(transfer); }} />
+          <Button title="عرض إيصال التحويل" variant="secondary" onPress={() => {
+            const transfer = selected.investTransfer!;
+            // Back from the receipt returns here: this record open, over the same list, filters and position.
+            rememberPlace(selected);
+            closeDetails();
+            openInvestReceipt(transfer);
+          }} />
         )}
-        {!!selected.withdrawal?.stage_note && <Row label="ملاحظة الكابتن" value={selected.withdrawal.stage_note} />}
+        {!!selected.withdrawal?.stage_note && <Row selectable label="ملاحظة الكابتن" value={selected.withdrawal.stage_note} />}
         {!!selected.withdrawal?.stage_at && <Row label="وقت المتابعة" value={formatDate(selected.withdrawal.stage_at)} />}
         {!!selected.withdrawal?.events?.length && <View style={{ gap: space.sm }}>
           <Txt kind="heading">متابعة الطلب</Txt>
@@ -411,7 +465,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   rtlScroll: { direction: "rtl" },
   filter: { minHeight: touch, justifyContent: "center", paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: color.brandSoft },
   filterSelected: { backgroundColor: color.brand },
-  record: { ...rtlRow, borderRadius: radius.lg, padding: space.md, gap: space.sm, marginBottom: space.sm, minHeight: 68,
+  record: { ...rtlRow, borderRadius: radius.lg, ...continuous, padding: space.md, gap: space.sm, marginBottom: space.sm, minHeight: 68,
     borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
   pressed: { opacity: 0.74 },
   amountColumn: { alignItems: "flex-start", gap: 2, maxWidth: "43%" }, amount: { writingDirection: "ltr", textAlign: "left" },
@@ -419,5 +473,5 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   bold: { fontFamily: font.bold },
   statusRow: { ...rtlRow, justifyContent: "space-between", gap: space.sm },
   stageMark: { ...rtlRow, gap: space.sm },
-  net: { backgroundColor: color.brandSoft, padding: space.sm, borderRadius: radius.sm },
+  net: { backgroundColor: color.brandSoft, padding: space.sm, borderRadius: radius.sm, ...continuous },
 }));

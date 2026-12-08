@@ -73,6 +73,9 @@ const shareReview = process.env.REVIEW_SHARE === "1" ? require("./review-share.c
 const accountIconsReview = process.env.REVIEW_ICONS_ACCOUNT === "1" ? require("./review-icons-account.cjs").createAccountIconsFixture() : null;
 const placeReview = process.env.REVIEW_PLACE === "1" ? require("./review-place.cjs").createPlaceFixture() : null;
 // «المنتجات», the tab's entry (owner's catalogue brief, 5 December 2026): review-products-home.cjs.
+// The home's hero stage (review-home-stage.cjs): every panel filled with synthetic data, for the owner's preview.
+const homeStageReview = process.env.REVIEW_HOME_STAGE === "1" ? require("./review-home-stage.cjs").createHomeStageFixture(catalog) : null;
+homeStageReview?.install(catalog);
 const productsHomeReview = process.env.REVIEW_PRODUCTS_HOME === "1" ? require("./review-products-home.cjs").createProductsHomeFixture(catalog) : null;
 productsHomeReview?.install(catalog);
 // Time-limited discounts (offers phase 2, 7 December 2026): review-offers.cjs, on top of the products entry's fixture.
@@ -167,6 +170,7 @@ const server = http.createServer((q, r) => {
   // Registered later, so it wins for the console logo: the launcher icon file stands in for an occasion logo.
   await page.route("https://img.test/occasion-logo.png", (r) => r.fulfill({ path: path.join(__dirname, "../../assets/marketer-icon.png"), contentType: "image/png" }));
   if (productsHomeReview) await productsHomeReview.images(page);
+  if (homeStageReview) await homeStageReview.images(page);
   if (offersReview) await offersReview.images(page);
   if (optionsReview) await optionsReview.images(page);
   if (freeOffersReview) await freeOffersReview.images(page);
@@ -177,6 +181,7 @@ const server = http.createServer((q, r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (skeletonReview && await skeletonReview.route(r, u)) return;
+    if (homeStageReview?.route(r, u, j)) return;
     if (adReview && await adReview.route(r, u, j)) return;
     if (supervisorAdsReview && await supervisorAdsReview.route(r, u, j)) return;
     if (ordersToolbarReview?.route(r, u, j)) return;
@@ -239,10 +244,10 @@ const server = http.createServer((q, r) => {
       }
     }
     if (u.pathname.endsWith("/marketer_home_preferences")) return j(homeLayout);
-    if (u.pathname.endsWith("/marketer_save_home_preferences")) {
+    if (u.pathname.endsWith("/marketer_save_home_preferences") || u.pathname.endsWith("/marketer_save_home_layout")) {
       if (draftsReview?.failHome) { draftsReview.failHome--; return j({ message: "unavailable" }, 503); }
-      const {p_cards, p_goal} = JSON.parse(r.request().postData());
-      homeLayout = { cards: p_cards, goal: p_goal };
+      const {p_cards, p_goal, p_smart} = JSON.parse(r.request().postData());
+      homeLayout = { cards: p_cards, goal: p_goal, smart: p_smart !== false };
       return j(null);
     }
     if (modern && u.pathname.endsWith("/marketer_order_edit_requests")) return j(priceDecision ? [] : [request]);
@@ -437,6 +442,11 @@ const server = http.createServer((q, r) => {
   if (shareReview) {
     await require("./review-share.cjs").runShareReview({ page, ctx, shot, out, fixture: shareReview });
     assert.deepEqual(errors, [], "the sharing and media review has no browser runtime errors");
+    return;
+  }
+  if (process.env.REVIEW_HOME_STAGE === "1") {
+    await require("./review-home-stage.cjs").runHomeStageReview({ page, shot, out });
+    assert.deepEqual(errors, [], "the home stage review has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_SHIPPING === "1") {
@@ -713,16 +723,15 @@ const server = http.createServer((q, r) => {
     assert.equal(await page.getByTestId("order-tracking-card").count(),1);
     await page.getByRole("progressbar",{name:"مراحل الطلب 8429"}).waitFor();
     await shot("tracking-in-delivery");
-    const compactCard=await page.getByTestId("order-tracking-card").boundingBox();
-    const compactNav=await page.getByTestId("tracking-card-navigation").boundingBox();
-    const compactDetails=await page.getByRole("button",{name:"تفاصيل الطلب 8429",exact:true}).boundingBox();
-    assert.ok(Math.abs(compactNav.y-compactDetails.y)<8,"card navigation and details share one footer row");
-    if(page.viewportSize().width>=360) assert.ok(compactCard.height<390,"normal delivery card has no surplus navigation rows");
-    await page.getByRole("button",{name:"اختيار طلب للمتابعة",exact:true}).click();
-    await page.getByRole("button",{name:"متابعة الطلب 8430",exact:true}).click();
+    // The stage keeps one size whatever the panel: the tracking panel is drawn inside it, its pager turns the orders.
+    const stage=await page.getByTestId("home-stage-frame").boundingBox();
+    assert.ok(stage.height>=228&&stage.height<=420,"the stage keeps its fixed size: "+stage.height);
+    await page.getByRole("button",{name:"تفاصيل الطلب 8429",exact:true}).waitFor();
+    await page.getByRole("button",{name:"الطلب 1 من 2، عرض الطلب التالي",exact:true}).click();
     await page.getByRole("progressbar",{name:"مراحل الطلب 8430",exact:true}).waitFor();
-    await page.getByRole("button",{name:"اختيار طلب للمتابعة",exact:true}).click();
-    await page.getByRole("button",{name:"متابعة الطلب 8429",exact:true}).click();
+    assert.equal(Math.round((await page.getByTestId("home-stage-frame").boundingBox()).height),Math.round(stage.height),"turning orders never resizes the stage");
+    await page.getByRole("button",{name:"الطلب 2 من 2، عرض الطلب التالي",exact:true}).click();
+    await page.getByRole("progressbar",{name:"مراحل الطلب 8429",exact:true}).waitFor();
     trackingFeed = [{...live,status:"delivered",revision:4,profit_recorded:true}];
     await page.reload(); await page.getByRole("heading",{name:"تم توصيل طلبك",exact:true}).waitFor();
     assert.match(await page.getByTestId("tracking-profit").innerText(),/4,500/);
@@ -752,6 +761,8 @@ const server = http.createServer((q, r) => {
     await page.getByRole("button",{name:"حفظ ترتيب البطاقات",exact:true}).click();
     await page.getByRole("heading",{name:"تخصيص بطاقات الرئيسية",exact:true}).waitFor({state:"hidden"});
     await page.getByRole("tab",{name:"الرئيسية",exact:true}).click();
+    // The panel leaves with the stage's exit (180 ms), then it is gone from the page.
+    await page.getByTestId("order-tracking-card").waitFor({state:"detached",timeout:3000});
     assert.equal(await page.getByTestId("order-tracking-card").count(),0);
     assert.deepEqual(homeLayout.cards,[]);
     trackingFeed = []; await page.reload(); await page.getByRole("heading",{name:"أهلاً ليلى",exact:true}).waitFor();
@@ -775,11 +786,15 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "حفظ ترتيب البطاقات", exact: true }).click();
   await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor();
   await page.getByRole("heading", { name: "تخصيص بطاقات الرئيسية", exact: true }).waitFor({ state: "hidden" });
-  assert.deepEqual(homeLayout, { cards: ["orders", "goal"], goal: 5 });
+  assert.deepEqual(homeLayout, { cards: ["orders", "goal"], goal: 5, smart: true });
   await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
-  await page.getByRole("button", { name: "البطاقة السابقة", exact: true }).click();
-  await page.getByRole("heading", { name: "هدفي الشهري", exact: true }).waitFor();
-  await page.getByText("20%", { exact: true }).waitFor();
+  // The goal's panel is a turn or two away whatever panel the stage stands on.
+  for (let turn = 0; turn < 5 && !(await page.getByTestId("stage-goal-ring").filter({ visible: true }).count()); turn++) {
+    await page.getByRole("button", { name: "البطاقة السابقة", exact: true }).click();
+    await page.waitForTimeout(450);
+  }
+  await page.getByTestId("stage-goal-ring").filter({ visible: true }).waitFor();
+  await page.getByText("20%", { exact: true }).filter({ visible: true }).waitFor();
   await shot("02b-personal-goal");
   const account = page.getByRole("tab", { name: "حسابي", exact: true });
   await account.click();
@@ -830,8 +845,12 @@ const server = http.createServer((q, r) => {
   await page.mouse.move(box.x + box.width - 28, box.y + 36);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + 36, { steps: 12 });
+  // A finger held over the + before it lifts cancels; a throw would carry on to a tab (navigationGeometry.projectedTab).
+  await page.waitForTimeout(160);
   await page.mouse.up();
   await page.waitForTimeout(400);
+  // The marker settles on a spring (springRelease): its last fraction of a pixel lands a little after its 380 ms.
+  for (let waited = 0; waited < 1500 && await activePath.getAttribute("d") !== homePath; waited += 100) await page.waitForTimeout(100);
   assert.equal(await navPreview.getByRole("tab", { name: "الرئيسية", exact: true }).getAttribute("aria-selected"), "true");
   assert.equal(await activePath.getAttribute("d"), homePath);
   await shot("nav-cancelled-gap");
@@ -882,6 +901,8 @@ const server = http.createServer((q, r) => {
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
   await page.fill('input[aria-label="بحث"] >> nth=0', "شامبو");
   await page.getByRole("button", { name: /^شامبو بالأعشاب/ }).waitFor();
+  // The search is deferred (useDeferredValue): the shampoo shows before the filter lands, so wait for the serum to leave.
+  await page.getByRole("button", { name: "سيروم فيتامين سي", exact: true }).waitFor({ state: "detached", timeout: 5000 });
   assert.equal(await page.getByRole("button", { name: "سيروم فيتامين سي", exact: true }).count(), 0);
   await page.fill('input[aria-label="بحث"] >> nth=0', "");
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
@@ -953,6 +974,8 @@ const server = http.createServer((q, r) => {
   await page.getByText("\u202A0933 100 199\u202C", { exact: true }).waitFor();
   await shot("05b-customer-picker");
   await page.getByRole("radio", { name: "ريم القبّاني", exact: true }).click();
+  // A pick closes the picker with its own exit; until it is gone its focus trap keeps the focus (react-native-web's Modal).
+  await page.getByRole("textbox", { name: "بحث في زبون سابق", exact: true, includeHidden: true }).waitFor({ state: "detached" });
   assert.equal(await page.getByRole("textbox", { name: "رقم موبايل الزبون", exact: true }).inputValue(), "0933100199");
   await page.fill('input[aria-label="اسم الزبون"]', "سلمى");
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944000111");
@@ -997,6 +1020,8 @@ const server = http.createServer((q, r) => {
   await shot("07a-calendar");
   await page.getByRole("button", { name: "اليوم", exact: true }).last().click();
   await page.getByTestId("orders-apply-filters").click();
+  // «تطبيق» closes the sheet with its own exit; until it is gone its focus trap keeps the focus (react-native-web's Modal).
+  await page.locator('[aria-label="تصفية وترتيب الطلبات"]').waitFor({ state: "detached" });
   await page.getByRole("textbox", { name: "بحث", exact: true }).fill("سلمى");
   await shot("07b-orders-compact");
   await page.getByRole("button", { name: "طلب 102، سلمى، بانتظار الإسناد", exact: true }).click();
@@ -1323,6 +1348,8 @@ const server = http.createServer((q, r) => {
   {
     // Measured together in one frame: the meter's fold above can still be gliding (200 ms after a re-measure), which
     // moves the whole row; three separate measurements on a slow runner then caught it at three heights.
+    // The quick picks fade out of the footer (100ms) when they return to the form: one row once that ends.
+    await page.waitForFunction(() => [...document.querySelectorAll('[role="button"]')].filter((b) => b.textContent.trim() === "ربع المتاح").length === 1);
     const chips = await Promise.all(["ربع المتاح", "نصف المتاح", "كل المتاح"].map((name) => page.getByRole("button", { name, exact: true }).elementHandle()));
     const tops = await page.evaluate((elements) => elements.map((element) => element.getBoundingClientRect().top), chips);
     assert.ok(tops.every((top) => Math.abs(top - tops[0]) < 1), "the quick picks share one row");
@@ -1342,6 +1369,8 @@ const server = http.createServer((q, r) => {
   await shot("11d-pickup-meter-over");
   await amount.fill("3000");
   await page.getByText(/^أقل من الحد الأدنى للقبض \(5,000\sل\.س\)$/).waitFor();
+  // The quick picks docked on the footer fade out (100ms) as they return to the form: one row once that ends.
+  await page.waitForFunction(() => [...document.querySelectorAll('[role="button"]')].filter((b) => b.textContent.trim() === "كل المتاح").length === 1);
   await page.getByRole("button", { name: "كل المتاح", exact: true }).click();
   assert.equal(await amount.inputValue(), "70,425");
   await meterSays("المتاح بعد الطلب 0 ليرة سورية");

@@ -8,7 +8,8 @@
 // under 300 ms because the choice is made many times a day; reduced motion keeps crossfades and the ✓ only. Nothing is
 // chosen for her: an empty order shows «اختاري المحافظة» and «اختاري المنطقة». The sheet follows the finger from its
 // header and closes when pulled down: by where the release would carry it (sheet.ts), so a quick flick closes from a
-// short pull, a slow one must pass half the panel, and a pull that ends moving back up stays.
+// short pull, a slow one must pass half the panel, and a pull that ends moving back up stays. Pulled up, it gives with
+// the rubber band (sheetDrag.ts); let go short of closing, it comes home at its own speed with no bounce.
 import React, { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Animated, Easing, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, SectionList, Text, TextInput, View, useWindowDimensions,
   type GestureResponderEvent, type LayoutRectangle } from "react-native";
@@ -18,7 +19,8 @@ import type { HapticHandler } from "./haptics";
 import { Chevron, T, rtlRow, touch, useType } from "./internal";
 import { useLayerBack } from "./layerBack";
 import { ease, native } from "./motion";
-import { sheetDrag, sheetExit, sheetRelease, sheetRules } from "./sheet";
+import { sheetExit, sheetRelease } from "./sheet";
+import { grabbedOffset, pullSpeed, sheetPull } from "./sheetDrag";
 import { releaseVelocity, type PointerSample } from "./toss";
 import { areaCountLabel, groupByLetter, placeSuggestions, provinceCountLabel, resultsLabel, searchPlaces, sortPlaces,
   type PlaceArea, type PlaceProvince, type PlaceSuggestion } from "./place";
@@ -166,6 +168,11 @@ function PlaceField({ label, placeholder, value, error, onPress, delay, area = f
 }
 
 // When a touch event happened (ms): the platform's own stamp, so the moves and the lift share one clock.
+// The way home after a pull let go short of closing: a critically damped spring (no bounce, the quickest settle without
+// passing the open position), carrying the panel's speed.
+const HOME_STIFFNESS = 300;
+const home = { stiffness: HOME_STIFFNESS, damping: 2 * Math.sqrt(HOME_STIFFNESS), mass: 1 } as const;
+
 const stampOf = (e: GestureResponderEvent) => {
   const t = e.nativeEvent.timestamp;
   return typeof t === "number" && t > 0 ? t : Date.now();
@@ -229,6 +236,8 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   // asynchronously), which grab that answer belongs to, and her finger's recent positions for its speed on release.
   const grabbed = useRef<number | null>(0);
   const grabs = useRef(0);
+  const moving = useRef(false);
+  const springs = useRef(0);
   const trail = useRef<PointerSample[]>([]);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const later = (fn: () => void, ms: number) => { timers.current.push(setTimeout(fn, ms)); };
@@ -278,18 +287,33 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
       if (trail.current.length > 16) trail.current.shift();
     };
     // Until the caught position has come back (a frame at most), the release counts from the open position.
-    const at = (g: { dy: number }) => sheetDrag({ grabbed: grabbed.current ?? 0, dy: g.dy });
+    const at = (g: { dy: number }) => sheetPull({ grabbed: grabbed.current ?? 0, dy: g.dy });
+    // While the panel springs home, a touch on the handle stops it where it is (a scroll view in motion): the responder
+    // takes the touch start, not only a move past the slop, or the spring would carry the panel on under a held finger
+    // and the grab would start from wherever it had got to.
+    const goHome = (velocity: number) => {
+      const run = ++springs.current;
+      moving.current = true;
+      Animated.spring(drag, { toValue: 0, velocity, ...home, useNativeDriver: native }).start(() => {
+        if (springs.current === run) moving.current = false;
+      });
+    };
     return PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => moving.current && !closing.current,
+      onStartShouldSetPanResponder: () => moving.current && !closing.current,
       // A sheet already on its way down is not caught: a release then would spring the panel back against the close.
       onMoveShouldSetPanResponder: (_, g) => !closing.current && Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
       // Caught mid-spring, it stops where it is and follows the finger from there: the moves count from the position it
-      // was caught at (sheetDrag), not from the open position, or a sheet caught at 150 dp would jump up to the pull.
+      // was caught at (sheetPull), not from the open position, or a sheet caught at 150 dp would jump up to the pull. A
+      // panel caught above the open position (in the rubber band) is taken where it is drawn (grabbedOffset).
       onPanResponderGrant: (e) => {
         trail.current = [];
         note(e);
         grabbed.current = null;
+        springs.current += 1;
+        moving.current = false;
         const grab = ++grabs.current;
-        drag.stopAnimation((value) => { if (grabs.current === grab) grabbed.current = value; });
+        drag.stopAnimation((value) => { if (grabs.current === grab) grabbed.current = grabbedOffset(value); });
       },
       // Down follows the finger one to one; up gives a little and comes back. No move is drawn before the caught
       // position is known: drawn from 0, the panel would flash to the top for a frame.
@@ -301,8 +325,8 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
       // her finger's over its last moments (releaseVelocity), not PanResponder's `vy`: that one is the last two moves
       // only (one 8-16 ms step, so a 3 dp jitter reads as a fling) and is not updated on lift, so a pull that stopped
       // before she let go would still carry its old speed. A finger that stopped lets go with none. The way back starts
-      // at the panel's own speed: the finger's below the open position, `give` of it above (dp per ms here, dp per
-      // second for the spring).
+      // at the panel's own speed: the finger's below the open position, the rubber band's share of it above (pullSpeed;
+      // dp per ms here, dp per second for the spring).
       onPanResponderRelease: (e, g) => {
         const { offset } = at(g);
         const velocity = releaseVelocity(trail.current, stampOf(e)).y / 1000;
@@ -310,11 +334,11 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
           closeRef.current(undefined, { offset, velocity });
           return;
         }
-        const speed = offset > 0 ? velocity : velocity * sheetRules.give;
-        Animated.spring(drag, { toValue: 0, velocity: speed * 1000, speed: 18, bounciness: 4, useNativeDriver: native }).start();
+        // Home critically damped (nothing was thrown toward home), starting at the panel's own speed.
+        goHome(pullSpeed(offset, velocity) * 1000);
       },
       // Another view took the touch: its last speed is not hers to keep, so the panel comes back from rest.
-      onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, speed: 18, bounciness: 4, useNativeDriver: native }).start(),
+      onPanResponderTerminate: () => goHome(0),
     });
   }, [drag]);
 

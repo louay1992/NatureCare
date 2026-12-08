@@ -10,11 +10,12 @@
 // live in the provider, so a toast shown inside a sheet outlives the sheet, and a card that changes host keeps its
 // clock (toast.ts): no second drop-in, no fresh timer.
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Pressable, Text, View } from "react-native";
+import { Animated, Platform, Pressable, Text, View } from "react-native";
 import { StateGlyph } from "./StateGlyph";
 import { duration, ease, native } from "./motion";
 import { meaningColors, useReduceMotion, useUITheme, type Meaning } from "./theme";
 import { activeLayer, addLayer, removeLayer, toastClock, toastTop, type ToastHost } from "./toast";
+import { kitShadow } from "./shadow";
 
 export type ToastInput = { title: string; message?: string; meaning?: Meaning; action?: { label: string; onPress: () => void }; durationMs?: number;
   /** Drops the notice this far below the top (a hint about the screen, kept under its header's Back and title). */
@@ -82,11 +83,15 @@ export function ToastLayer() {
   return <ToastStack host={host} />;
 }
 
+// In a wide browser window the stack keeps a phone's width, centred over the app's column, so a short confirmation
+// never turns into a strip across the whole screen; on a phone it still spans the width, 12 px from each edge.
+const webItem = Platform.OS === "web" ? { width: "100%" as const, maxWidth: 560, alignSelf: "center" as const } : null;
+
 function ToastStack({ host }: { host: Host }) {
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", top: toastTop(host.topInset), left: 12, right: 12, gap: 8, zIndex: 1000, elevation: 1000 }}>
       {host.items.map(item => (
-        <View key={item.id} pointerEvents="box-none" style={item.below ? { marginTop: item.below } : undefined}>
+        <View key={item.id} pointerEvents="box-none" style={[webItem, item.below ? { marginTop: item.below } : undefined]}>
           <ToastCard item={item} marks={host.marks} dismiss={host.dismiss} />
         </View>
       ))}
@@ -128,9 +133,8 @@ function ToastCard({ item, marks, dismiss }: { item: Item; marks: Marks; dismiss
       opacity: enter,
       transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) },
         { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }],
-      backgroundColor: theme.surface, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.line,
-      borderRightWidth: 4, borderRightColor: colors.ink,
-      shadowColor: "#08341d", shadowOpacity: 0.14, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 6,
+      backgroundColor: theme.surface, borderRadius: theme.radius.md, borderCurve: "continuous", borderWidth: 1, borderColor: theme.line,
+      borderRightWidth: 4, borderRightColor: colors.ink, boxShadow: kitShadow.toast,
     }}>
       <Pressable onPress={leave} accessibilityHint="اضغط للإخفاء" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10, paddingVertical: 12, paddingHorizontal: 14 }}>
         <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.fill, alignItems: "center", justifyContent: "center" }}>

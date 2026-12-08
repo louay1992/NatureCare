@@ -7,7 +7,7 @@ import { ChoiceField, WebForm, WebFormSubmit, provinceCountLabel, type ChoiceLab
 import { useCorners, usePalette } from "../design/Theme";
 import { space, touch } from "../design/tokens";
 import { localPhone, registerProblems, type RegisterForm } from "./model";
-import { registerRequestFor, type RegisterRequest, type RegisterSent } from "./authDrafts";
+import { registerRequestFor, visibleProblems, type RegisterRequest, type RegisterSent } from "./authDrafts";
 import { service, ServerError } from "./api";
 import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
@@ -117,7 +117,10 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
     });
     return () => h.remove();
   }, []);
-  const problems = touched ? registerProblems(f) : {};
+  // A field speaks once she has left it with something typed, never while she types (SA-11); «إنشاء الحساب» shows all.
+  const [leftKeys, setLeftKeys] = useState<(keyof RegisterForm)[]>([]);
+  const left = (k: keyof RegisterForm) => () => setLeftKeys((keys) => (keys.includes(k) ? keys : [...keys, k]));
+  const problems = visibleProblems(registerProblems(f), f, leftKeys, touched);
   const provinceState = provinceView(provinces, loadError);
   const set = (k: keyof RegisterForm) => (v: string) => { onField(k, v); setError(""); };
   async function submit(withGoogle = false) {
@@ -161,8 +164,9 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
             {/* One column, the order the server reads; the gap leaves room for each field's focus glow. */}
             <View style={{ gap: space.lg + space.xs }}>
             <Field glow editable={!busy} label="الاسم الكامل" inputRef={(input) => { inputs.current.name = input ?? undefined; }} value={f.name} onChangeText={set("name")} error={problems.name} autoComplete="name" textContentType="name" maxLength={120}
-              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.phone?.focus()} />
-            <Field glow editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete={Platform.OS === "web" ? "username" : "tel"} textContentType="telephoneNumber" placeholder="09xx xxx xxx" />
+              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.phone?.focus()} onBlur={left("name")} />
+            <Field glow editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete={Platform.OS === "web" ? "username" : "tel"} textContentType="telephoneNumber" placeholder="09xx xxx xxx"
+              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.password?.focus()} onBlur={left("phone")} />
             <ChoiceField ref={provinceField} labels={provinceLabels} items={provinceState === "ready" ? provinces : null} ordered={false}
               value={f.province} onChange={(id) => set("province")(id)} error={problems.province} minHeight={touch + 8} radius={corners.md}
               disabled={provinceState === "failed" || provinceState === "empty"} testID="register-province"
@@ -170,10 +174,11 @@ export function RegisterScreen({ googleEnabled, onBack, onRegistered, form: f, t
                 : provinceState === "empty" ? <Banner tone="info" message="لا توجد محافظات متاحة للتسجيل الآن. أعيدي المحاولة بعد قليل أو تواصلي مع مشرفة فريقكِ."
                   action={{ title: "إعادة المحاولة", onPress: load }} /> : null} />
             <Field glow editable={!busy} label="كلمة مرور NatureCare" hint="استخدميها للدخول برقم موبايلكِ." inputRef={(input) => { inputs.current.password = input ?? undefined; }} password value={f.password} onChangeText={set("password")} error={problems.password} autoComplete="new-password" textContentType="newPassword"
-              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.confirm?.focus()} />
+              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.confirm?.focus()} onBlur={left("password")} />
             <Field glow editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword"
-              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.code?.focus()} />
-            <Field glow editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقكِ." maxLength={24} returnKeyType="go" onSubmitEditing={send} />
+              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.code?.focus()} onBlur={left("confirm")} />
+            <Field glow editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقكِ." maxLength={24} returnKeyType="go" onSubmitEditing={send}
+              onBlur={left("code")} />
             </View>
             {!!error && <Banner tone="danger" message={error} />}
             <AuthAction register loading={busy} onPress={send} />

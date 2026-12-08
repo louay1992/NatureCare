@@ -87,7 +87,8 @@ function FitNote({ fit, hidden }: { fit: GoalFit; hidden: boolean }) {
 export function GoalEditor({ start, home, hidden, leader, onClose, onSaved }: {
   start: EditorStart; home: GoalsHome; hidden: boolean; leader?: boolean; onClose: () => void;
   /** The server kept the goal: the page as it stands now, and what to tell her. */
-  onSaved: (home: GoalsHome, message: string) => void;
+  /** `partial`: the goal was saved but the step chosen with it was not (said in an attention toast, never as done). */
+  onSaved: (home: GoalsHome, message: string, partial?: string) => void;
 }) {
   const c = usePalette();
   const s = useStyles();
@@ -105,6 +106,7 @@ export function GoalEditor({ start, home, hidden, leader, onClose, onSaved }: {
   const [leaving, setLeaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const closeRef = useRef<(() => void) | null>(null);
+  const reasonRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const presets = editing ? [] : periodPresets(today);
   const preset = presets.find((p) => p.starts_on === draft.starts_on && p.ends_on === draft.ends_on);
   const [custom, setCustom] = useState(() => editing || !preset);
@@ -134,10 +136,17 @@ export function GoalEditor({ start, home, hidden, leader, onClose, onSaved }: {
     try {
       let next = await saveGoal(id, draftInput(draft));
       // What she chose with the new goal (it leads, or the goal it renews goes to the record). The goal itself is
-      // saved either way; if this second step is lost she can still do it from the goal's menu.
+      // saved either way; if this second step is lost she is told what is left (never a plain «done») and does it from
+      // the goal's menu.
       const then = start.mode === "create" ? start.then : undefined;
-      if (then) next = await goalAction(then.action === "archive" ? then.goal : id, then.action).catch(() => next);
-      onSaved(next, editing ? "حُفظ تعديل هدفكِ" : "أُضيف هدفكِ");
+      let followed = true;
+      if (then) next = await goalAction(then.action === "archive" ? then.goal : id, then.action).catch(() => { followed = false; return next; });
+      if (then && !followed) {
+        notify(false);
+        onSaved(next, "أُضيف هدفكِ", then.action === "archive"
+          ? "لم يُؤرشف الهدف السابق بعد. أرشفيه من قائمته."
+          : "لم يصر هدفكِ الأول بعد. اجعليه الأول من قائمته.");
+      } else onSaved(next, editing ? "حُفظ تعديل هدفكِ" : "أُضيف هدفكِ");
       setBusy(false);
       setSaved(true);
     } catch (e) {
@@ -167,9 +176,11 @@ export function GoalEditor({ start, home, hidden, leader, onClose, onSaved }: {
   return (
     <Sheet title={editing ? "تعديل الهدف" : start.title ?? "هدف جديد"} onClose={onClose} busy={busy} expanded closeRef={closeRef} footer={footer}
       holdClose={() => { if (!dirty || saved) return false; setLeaving(true); return true; }}>
+      {/* «التالي» on the keyboard moves on to the reason, as the key promises. */}
       <Field label="اسم الهدف" value={draft.title} onChangeText={(title) => set({ title })} maxLength={80} placeholder="مثال: قسط البيت" returnKeyType="next"
+        submitBehavior="submit" onSubmitEditing={() => reasonRef.current?.focus()}
         hint={draft.title.length > 60 ? `${draft.title.length} من 80 حرفاً` : undefined} error={problem && !draft.title.trim() ? " " : undefined} />
-      <Field label="لماذا هذا الهدف؟ (اختياري)" value={draft.reason} onChangeText={(reason) => set({ reason })} maxLength={140} multiline placeholder="كلمات تذكّركِ بما يعنيه لكِ"
+      <Field label="لماذا هذا الهدف؟ (اختياري)" inputRef={reasonRef} value={draft.reason} onChangeText={(reason) => set({ reason })} maxLength={140} multiline placeholder="كلمات تذكّركِ بما يعنيه لكِ"
         hint={`لا يراه أحد غيركِ${draft.reason.length > 100 ? ` · ${draft.reason.length} من 140 حرفاً` : ""}`} />
 
       <View style={s.group}>

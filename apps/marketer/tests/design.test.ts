@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { color, touch } from "../src/design/tokens.ts";
+import { color, continuous, rounded, shadow, tabular, touch } from "../src/design/tokens.ts";
 import { accentInk, readThemeName, schemes, themeNames } from "../src/design/palettes.ts";
 
 // WCAG relative luminance contrast, the measure the Android accessibility guide uses.
@@ -82,3 +82,93 @@ test("hero surfaces keep light text at 4.5:1 in every theme; light themes are un
   assert.ok(contrast(night.brand, night.surface) >= 4.5, "night prices and links");
 });
 
+
+// ---- The design system's Apple pass (package P0, December 2026) ----------------------------------------------------
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("shadows are boxShadow only: the same depth on Android, iOS and the web, no legacy props or elevation", () => {
+  assert.deepEqual(Object.keys(shadow).sort(), ["card", "knob", "none", "raised", "weight"]);
+  for (const [name, value] of Object.entries(shadow)) assert.deepEqual(Object.keys(value), ["boxShadow"], name);
+  // The same colour and depth as the legacy tokens they replace (#1a2c21 at 7% and 14%).
+  assert.equal(shadow.card.boxShadow, "0 3px 10px rgba(26,44,33,0.07)");
+  assert.equal(shadow.raised.boxShadow, "0 8px 18px rgba(26,44,33,0.14)");
+  assert.equal(shadow.none.boxShadow, "none");
+  const kitFiles = ["Toast", "CardGallery", "ChangesBar", "Celebration", "Money", "Preferences", "Brand"]
+    .map((name) => [name, read(`../../../packages/naturecare-ui/src/${name}.tsx`)] as const);
+  for (const [name, source] of kitFiles) {
+    assert.doesNotMatch(source, /shadowOpacity|shadowColor|shadowRadius|shadowOffset/, name + " uses the kit's boxShadow");
+    assert.match(source, /kitShadow\./, name + " reads the shared kit shadow");
+  }
+  const flex = read("../src/design/FlexSwitch.tsx");
+  assert.doesNotMatch(flex, /shadowOpacity|elevation/, "the switch knob uses boxShadow");
+  assert.match(flex, /shadow\.knob/);
+});
+
+test("one tabular style, continuous corners and a rounded() helper for every screen", () => {
+  assert.deepEqual(tabular, { fontVariant: ["tabular-nums"] });
+  assert.deepEqual(continuous, { borderCurve: "continuous" });
+  assert.deepEqual(rounded(14), { borderRadius: 14, borderCurve: "continuous" });
+});
+
+test("the kit's Banner, Row, Txt, Receipt, Skeleton and Empty follow the Apple pass", () => {
+  const kit = read("../src/design/kit.tsx");
+  const banner = kit.slice(kit.indexOf("export function Banner"), kit.indexOf("export function Empty"));
+  assert.match(banner, /<Txt\b/, "the banner's message is a Txt: the app's text size and the 1.6 cap apply");
+  assert.doesNotMatch(banner, /<Text\b/, "no bare Text left in the banner");
+  assert.match(banner, /selectable = tone === "danger" \|\| tone === "warning"/, "problem details can be copied");
+  // A danger banner is an alert unless the same problem is already announced under its field (main's challenge editor:
+  // one alert, the field's, review-challenges.cjs).
+  assert.match(banner, /announce = tone === "danger"/);
+  assert.match(banner, /accessibilityRole=\{announce \? "alert"/);
+  assert.match(banner, /borderCurve: "continuous"/);
+  const row = kit.slice(kit.indexOf("export function Row"), kit.indexOf("export function Skeleton"));
+  assert.match(row, /selectable\?: boolean/);
+  assert.match(row, /numeric\?: boolean/);
+  assert.equal(row.match(/selectable=\{selectable\}/g)?.length, 2, "the value is selectable in both the stacked and the inline row");
+  assert.equal(row.match(/numeric=\{numeric\}/g)?.length, 2, "and tabular in both");
+  const txt = kit.slice(kit.indexOf("export function Txt"), kit.indexOf("// ---- Button"));
+  assert.match(txt, /numeric && tabular/, "Txt numeric draws tabular digits");
+  const skeleton = kit.slice(kit.indexOf("export function Skeleton"));
+  assert.match(skeleton, /<SkeletonBlock\b/);
+  assert.match(skeleton, /useCorners\(\)/);
+  const empty = kit.slice(kit.indexOf("export function Empty"), kit.indexOf("export function Row"));
+  assert.match(empty, /<StatePanel\b/);
+  assert.match(empty, /icon\?: React\.ReactNode/);
+  const card = kit.slice(kit.indexOf("export function Card"), kit.indexOf("export function Chip"));
+  assert.match(card, /borderCurve: "continuous"/);
+  const field = kit.slice(kit.indexOf("export function Field"), kit.indexOf("// ---- Surfaces"));
+  assert.match(field, /borderCurve: "continuous"/);
+  const receipt = read("../src/design/Receipt.tsx");
+  assert.match(receipt, /<Txt kind="title" tone="brand" selectable numeric/);
+  assert.match(receipt, /<Row key=\{row\.label\} selectable numeric \{\.\.\.row\} \/>/);
+  assert.match(receipt, /borderCurve: "continuous"/);
+  assert.match(read("../src/design/RollingAmount.tsx"), /<Txt[^>]*\bnumeric\b/, "a rolling amount keeps its width");
+});
+
+test("haptics: none on the web, and a native tick only where a press commits something", () => {
+  const feedback = read("../src/design/Feedback.tsx");
+  assert.match(feedback, /export const webHaptics: "none" \| "outcomes" = "none"/);
+  assert.match(feedback, /Platform\.OS === "web"/);
+  const kit = read("../src/design/kit.tsx");
+  const button = kit.slice(kit.indexOf("export function Button"), kit.indexOf("// ---- Field"));
+  assert.match(button, /haptic\?: boolean/);
+  assert.match(button, /haptic = send \|\| accent \|\| variant === "danger"/);
+  assert.match(button, /if \(haptic\) feedback\(\)/);
+});
+
+test("the toast stack reads the status bar itself and every design component follows reduced motion live", () => {
+  assert.match(read("../src/design/KitBridge.tsx"), /useSafeAreaInsets\(\)/);
+  for (const name of ["RollingAmount", "ValuePulse", "StateReveal", "CartMark", "BrandMark", "BrandLoading"]) {
+    const source = read(`../src/design/${name}.tsx`);
+    assert.doesNotMatch(source, /\buseReducedMotion\b/, name + " does not read Reanimated's start-up value");
+    assert.match(source, /useReducedMotionSetting\(\)/, name);
+  }
+});
+
+test("switches are mirrored for Arabic: «on» sits on the left, like the phone's own settings (owner item O-1)", () => {
+  const flex = read("../src/design/FlexSwitch.tsx");
+  assert.match(flex, /export const MIRROR_SWITCHES = true/);
+  // The track keeps its own left-to-right coordinates, so the knob's travel is mirrored explicitly: on at x 3, off at x 27.
+  assert.match(flex, /const travel = MIRROR_SWITCHES \? 1 - position\.get\(\) : position\.get\(\)/);
+  assert.match(flex, /translateX: 3 \+ 24 \* travel/);
+});

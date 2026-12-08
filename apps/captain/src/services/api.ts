@@ -7,6 +7,7 @@ import { config } from "./config";
 import {guardPreviewApi} from "../domain/preview";
 import {previewOperations} from "./previewOperations";
 import { authStorage } from "./vault";
+import type { IncentiveCelebration, IncentiveHome, IncentivePage, OrdersGroup } from "../domain/incentives";
 import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
 import type {
   Captain,
@@ -197,6 +198,29 @@ const methods = {
    *  amount once; the same call again (after a lost reply) returns the same receipt. */
   async confirmInvestDeposit(id: string, revision: number, received: number, reason: string | null) {
     return unwrap<InvestDepositReceipt>(await client.rpc("captain_confirm_invest_deposit", { p_id: id, p_revision: revision, p_received: received, p_reason: reason }));
+  },
+  // «حوافز التوصيل» (reference 2.62): the month's tier, amounts and statement, the orders that move the ratio, and the
+  // one-time celebration per tier. null: the server has no incentives yet (an older database); the entry then stays hidden.
+  async incentives(month?: string | null): Promise<IncentiveHome | null> {
+    const home = optional<IncentiveHome>(await client.rpc("captain_incentives", { p_month: month || null }));
+    return home && typeof home === "object" && home.summary ? home : null;
+  },
+  async incentiveOrders(month: string | null, group: OrdersGroup, offset = 0, limit = 50): Promise<IncentivePage | null> {
+    const page = optional<IncentivePage>(await client.rpc("captain_incentive_orders", { p_month: month || null, p_group: group, p_limit: limit, p_offset: offset }));
+    return page && Array.isArray(page.items) ? page : null;
+  },
+  /** Claims the pending celebration for this device for two minutes; null when nothing is due (or an older server). */
+  async incentiveCelebration(device: string): Promise<IncentiveCelebration | null> {
+    const c = optional<IncentiveCelebration | null>(await client.rpc("captain_incentive_celebration", { p_device: device }));
+    return c && typeof c === "object" && c.tier ? c : null;
+  },
+  /** Marks the tier (and any lower one still pending this month) as shown: no device shows it again. */
+  async incentiveCelebrationSeen(month: string, tier: string, device: string) {
+    return optional<unknown>(await client.rpc("captain_incentive_celebration_seen", { p_month: month, p_tier: tier, p_device: device }));
+  },
+  /** Safe to repeat with the same request id: the server keeps one open objection per order. */
+  async incentiveObjection(month: string, order: string, note: string, request: string) {
+    return unwrap<unknown>(await client.rpc("captain_incentive_objection", { p_month: month, p_order: order, p_note: note, p_request: request }));
   },
   // «تسجيل دفعة»: a transfer to the company or a work expense, confirmed by the administration before it leaves his
   // balance (captain_payment_request_submit). The photo goes intent -> storage -> confirm, like the shipping notice.
@@ -517,16 +541,31 @@ const methods = {
     return s;
   },
   async profile(session: Session): Promise<Captain> {
-    const c = unwrap(
-      await client
-        .from("captains")
-        .select("*")
-        .eq("auth_user_id", session.user.id)
-        .maybeSingle(),
-    ) as Captain | null;
+    const [profile, staff] = await Promise.all([
+      client.from("captains").select("*").eq("auth_user_id", session.user.id).maybeSingle(),
+      client.rpc("staff_my_profile"),
+    ]);
+    const c = unwrap(profile) as Captain | null;
     if (!c || !c.active)
       throw new AccessError("هذا الحساب غير مرتبط بكابتن فعّال");
-    return { ...c, email: session.user.email || c.email };
+    const staffProvince = staff.data?.role === "captain" && typeof staff.data.province === "string"
+      ? staff.data.province.trim()
+      : "";
+    let province = staffProvince;
+    // Older captain accounts may predate the staff directory; their own warehouse carries their province.
+    if (!province && c.warehouse_id) {
+      const { data: warehouse } = await client.from("warehouses").select("province_id,governorate")
+        .eq("id", c.warehouse_id).maybeSingle();
+      if (warehouse?.province_id) {
+        const { data: provinces } = await client.rpc("marketer_register_provinces");
+        const registered = Array.isArray(provinces)
+          ? provinces.find((entry) => entry?.id === warehouse.province_id)
+          : undefined;
+        if (typeof registered?.name === "string") province = registered.name.trim();
+      }
+      if (!province && typeof warehouse?.governorate === "string") province = warehouse.governorate.trim();
+    }
+    return { ...c, email: session.user.email || c.email, province: province || undefined };
   },
   async load(
     session: Session,

@@ -1,7 +1,7 @@
 // The investment wallet's statement: every entry with its type, direction, amount, status, reference and the balance
 // before and after it; filters by group, direction and period (asked of the server, never filtered on the phone); and a
 // receipt sheet for one entry that leads on to its transfer, deposit or participation.
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { ArrowDownLeft, ArrowUpRight, ListFilter, ReceiptText, RotateCcw, TrendingUp } from "lucide-react-native";
 import { DayHeader, StatePanel } from "@naturecare/ui";
@@ -15,7 +15,7 @@ import { FilterRail } from "../storefront/ClubParts";
 import { Sheet, useSheetClose } from "../storefront/controls";
 import { investApi } from "./api";
 import { DIRECTIONS, directionWord, entryStatus, entryTitle, GROUPS, isProfitKind } from "./labels";
-import { Divider, Line, LoadProblem, money, Page, PressCard, RowsSkeleton, rtl, Shift, StaleNote, tabular, Waiting, when, useSize } from "./parts";
+import { Divider, Line, ListPage, LoadProblem, money, PressCard, RowsSkeleton, rtl, Shift, shrinkToFit, StaleNote, tabular, Waiting, when, useSize } from "./parts";
 import { limitedHome } from "./gate";
 import { useInvest, useLoaded } from "./session";
 import type { Entry, EntryDetail } from "./types";
@@ -49,18 +49,40 @@ export function StatementScreen() {
   const total = first.data?.total ?? 0;
   const currency = first.data?.currency ?? home.currency;
   const groups = useMemo(() => byDay(rows), [rows]);
+  // One recycled list: each day's header, then its entries (two kinds of row, recycled apart).
+  const items = useMemo(() => groups.flatMap((group): StatementItem[] => [
+    { kind: "day", key: "day:" + group.day, day: group.day },
+    ...group.rows.map((entry): StatementItem => ({ kind: "entry", key: "entry:" + entry.id, entry })),
+  ]), [groups]);
   const active = (choice.direction !== "all" ? 1 : 0) + (choice.period !== "all" ? 1 : 0);
+  const fetching = useRef(false);
   async function loadMore() {
+    if (fetching.current) return;
+    fetching.current = true;
     setMore((current) => ({ ...current, loading: true, error: "" }));
     try {
       const page = await investApi.statement(statementFilter(choice), rows.length, PAGE);
       setMore((current) => ({ rows: mergeRows(current.rows, page.rows, 1), loading: false, error: "" }));
     } catch (problem) {
       setMore((current) => ({ ...current, loading: false, error: (problem as Error).message || "تعذّر تحميل المزيد." }));
+    } finally {
+      fetching.current = false;
     }
   }
-  return (
-    <Page testID="invest-statement" refreshing={first.refreshing} onRefresh={() => void first.reload()}>
+  const hasMore = !!first.data && rows.length < total;
+  return (<>
+    <ListPage testID="invest-statement" refreshing={first.refreshing} onRefresh={() => void first.reload()}
+      data={items} keyExtractor={(item) => item.key} getItemType={(item) => item.kind} extraData={`${currency}|${hidden}`}
+      renderItem={(item) => item.kind === "day"
+        ? <View style={{ paddingTop: space.md }}><DayHeader title={dayTitle(item.day)} /></View>
+        : <View style={{ paddingTop: space.sm }}><EntryCard entry={item.entry} currency={currency} hidden={hidden} onPress={() => setOpened(item.entry)} /></View>}
+      // The next 30 arrive as she nears the end; after a failure, only her tap on «عرض المزيد» asks again.
+      onEndReached={() => { if (hasMore && !more.loading && !more.error) void loadMore(); }}
+      more={hasMore && <>
+        {!!more.error && <Banner tone="warning" message={more.error} />}
+        <Button variant="ghost" title={`عرض المزيد (${total - rows.length})`} loading={more.loading} onPress={() => void loadMore()} />
+      </>}
+      header={<>
       <View style={{ gap: space.sm }}>
         <FilterRail options={GROUPS} value={choice.group} onChange={(group) => setChoice((current) => ({ ...current, group }))} />
         <View style={[rtl, { justifyContent: "space-between", gap: space.sm }]}>
@@ -80,18 +102,7 @@ export function StatementScreen() {
           : <StatePanel testID="invest-statement-empty" icon={<ReceiptText size={28} color={color.brand} strokeWidth={1.8} />} title="لا حركات في المحفظة بعد"
             body="أول تحويل أو إيداع مؤكد يظهر هنا برقمه ورصيدكِ قبله وبعده." action={home.features.transfers && !limitedHome(home) ? <Button small variant="secondary" title="تحويل إلى المحفظة" onPress={() => nav.push({ k: "transfer", direction: "to_invest" })} /> : undefined} />
       )}
-      {groups.map((group) => (
-        <View key={group.day} style={{ gap: space.sm }}>
-          <DayHeader title={dayTitle(group.day)} />
-          {group.rows.map((entry) => <EntryCard key={entry.id} entry={entry} currency={currency} hidden={hidden} onPress={() => setOpened(entry)} />)}
-        </View>
-      ))}
-      {!!first.data && rows.length < total && (
-        <View style={{ gap: space.sm }}>
-          {!!more.error && <Banner tone="warning" message={more.error} />}
-          <Button variant="ghost" title={`عرض المزيد (${total - rows.length})`} loading={more.loading} onPress={() => void loadMore()} />
-        </View>
-      )}
+      </>} />
       {filtering && (
         <Sheet title="الاتجاه والفترة" onClose={() => setFiltering(false)}
           footer={<Button title="عرض النتائج" onPress={() => setFiltering(false)} />}>
@@ -107,9 +118,10 @@ export function StatementScreen() {
         </Sheet>
       )}
       {opened && <EntrySheet entry={opened} currency={currency} onClose={() => setOpened(null)} />}
-    </Page>
-  );
+  </>);
 }
+
+type StatementItem = { kind: "day"; key: string; day: string } | { kind: "entry"; key: string; entry: Entry };
 
 function EntryCard({ entry, currency, hidden, onPress }: { entry: Entry; currency: string; hidden: boolean; onPress: () => void }) {
   const size = useSize();
@@ -123,7 +135,7 @@ function EntryCard({ entry, currency, hidden, onPress }: { entry: Entry; currenc
   const title = entryTitle(entry.kind, entry.title);
   const time = when(entry.at).split(" · ")[1] ?? "";
   const figure = (
-    <Txt tone={lookTone[look]} style={[{ fontFamily: "ArabicBold", fontSize: size(15), lineHeight: size(23) }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+    <Txt tone={lookTone[look]} style={[{ fontFamily: "ArabicBold", fontSize: size(15), lineHeight: size(23) }, tabular]} {...shrinkToFit}>
       {signed(entry, currency, hidden)}
     </Txt>
   );
@@ -175,7 +187,7 @@ function EntrySheet({ entry, currency, onClose }: { entry: Entry; currency: stri
       <View testID="invest-entry-sheet" style={{ gap: space.md }}>
         <View style={{ alignItems: "center", gap: space.xs }}>
           <Txt kind="heading" style={{ textAlign: "center" }}>{title}</Txt>
-          <Txt kind="title" tone={lookTone[lookOf(shown)]} style={[{ textAlign: "center" }, tabular]}>{signed(shown, currency, hidden)}</Txt>
+          <Txt kind="title" selectable tone={lookTone[lookOf(shown)]} style={[{ textAlign: "center" }, tabular]}>{signed(shown, currency, hidden)}</Txt>
           <View style={{ alignSelf: "center" }}><StateBadge label={entryStatus(shown.status)} meaning={shown.status === "posted" ? "done" : "info"} align="auto" /></View>
           {(isProfitKind(shown.kind) || PRINCIPAL_KINDS.includes(shown.kind)) && (
             <Txt kind="caption" tone="soft" style={{ textAlign: "center" }}>{isProfitKind(shown.kind) ? "ربح محقق من تسوية" : "أصل عائد إلى المتاح، وليس ربحاً"}</Txt>

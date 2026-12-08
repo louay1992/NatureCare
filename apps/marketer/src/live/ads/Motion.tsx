@@ -31,10 +31,16 @@ const inlineLabels: Record<AdAction, string> = {
 };
 
 export type AdDirection = "forward" | "back" | "peer";
-const arriveForward = FadeInLeft.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
-  .withInitialValues({ opacity: 0.6, transform: [{ translateX: -16 }] });
-const arriveBack = FadeInRight.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
-  .withInitialValues({ opacity: 0.6, transform: [{ translateX: 16 }] });
+// On the web, Reanimated pins an element that entered with a custom keyframe (withInitialValues) to an absolute position
+// once its cleanup timer runs, measured from where it arrived: a step opened while the page was scrolled would then sit
+// over the content above it, out of reach. The web uses the plain presets; Android keeps the shorter, softer arrival.
+const webArrival = Platform.OS === "web";
+const arriveForward = webArrival ? FadeInLeft.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
+  : FadeInLeft.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
+    .withInitialValues({ opacity: 0.6, transform: [{ translateX: -16 }] });
+const arriveBack = webArrival ? FadeInRight.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
+  : FadeInRight.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
+    .withInitialValues({ opacity: 0.6, transform: [{ translateX: 16 }] });
 const leaveLeft = FadeOutLeft.duration(motion.fast).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
   .withInitialValues({ opacity: 0.3 });
 const leaveRight = FadeOutRight.duration(motion.fast).easing(EASE_OUT).reduceMotion(ReduceMotion.System)

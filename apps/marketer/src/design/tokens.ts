@@ -57,23 +57,27 @@ export const scale = {
 export type TypeRole = keyof typeof scale;
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const radius = { sm: 10, md: 14, lg: 20, xl: 28, pill: 999 } as const;
-// Android elevation plus the iOS shadow, kept subtle so cards read as paper on ivory.
+// Shadows, kept subtle so cards read as paper on ivory. boxShadow draws the same depth on Android (API 28 and up), iOS
+// and the web; the legacy shadowColor/Opacity/Radius/Offset props plus Android elevation drew a different shadow per
+// platform. Below API 28 (Android 7.0 to 8.1) boxShadow is not drawn: accepted while there are no live users (owner
+// item O-5), with no elevation fallback. A surface that drops its shadow spreads `shadow.none`, never shadowOpacity 0.
 export const shadow = {
-  card: {
-    shadowColor: "#1a2c21",
-    shadowOpacity: 0.07,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
-  },
-  raised: {
-    shadowColor: "#1a2c21",
-    shadowOpacity: 0.14,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-  },
+  card: { boxShadow: "0 3px 10px rgba(26,44,33,0.07)" },
+  raised: { boxShadow: "0 8px 18px rgba(26,44,33,0.14)" },
+  /** The brass pin and the gold weight on the wallet's rope. */
+  weight: { boxShadow: "0 4px 8px rgba(0,0,0,0.28)" },
+  /** A switch's knob. */
+  knob: { boxShadow: "0 2px 3px rgba(0,0,0,0.16)" },
+  none: { boxShadow: "none" },
 } as const;
+// Changing figures (a balance that rolls, a total that reprices while a slider moves, a countdown) keep their width with
+// tabular digits. Kit Txt and Row take `numeric` for this; other text spreads `tabular`. Static amounts need nothing: the
+// bundled Arabic face already gives every Latin digit the same advance. Never letter-spacing.
+export const tabular = { fontVariant: ["tabular-nums"] } as const;
+// Continuous (squircle) corners for rounded, non-capsule surfaces. iOS only; Android and the web ignore it, so it is safe
+// in shared styles. Capsules (radius.pill, height / 2) stay circular.
+export const continuous = { borderCurve: "continuous" } as const;
+export const rounded = (r: number) => ({ borderRadius: r, borderCurve: "continuous" as const });
 // Durations are short; every animation also has a reduced-motion form (see motion.ts).
 export const motion = { fast: 140, base: 220, slow: 360 } as const;
 // Minimum touch target in dp (Android 48, Apple 44).

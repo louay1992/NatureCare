@@ -68,6 +68,6 @@ export function SinceVisitCard({ events, onOpen }: { events: readonly VisitEvent
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
   row: { ...rtlRow, gap: space.sm },
   flex: { flex: 1, minWidth: 0 },
-  visit: { alignItems: "center", minHeight: 44, marginHorizontal: -space.sm, paddingHorizontal: space.sm, borderRadius: corners.sm },
+  visit: { alignItems: "center", minHeight: 44, marginHorizontal: -space.sm, paddingHorizontal: space.sm, borderRadius: corners.sm, borderCurve: "continuous" },
   tile: { width: 44, height: 44, borderRadius: corners.md, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
 }));

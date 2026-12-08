@@ -4,13 +4,13 @@ import { NightDim } from "../design/NightDim";
 import { useImpact } from "../design/Feedback";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { MeaningBadge } from "@naturecare/ui";
 import { Txt } from "../design/kit";
 import { radius, space, touch } from "../design/tokens";
 import { usePalette, useThemeName } from "../design/Theme";
 import { accentInk } from "../design/palettes";
-import { timing } from "../design/motion";
+import { timing, useReducedMotionSetting } from "../design/motion";
 import { CartMark } from "../design/CartMark";
 import { BagGlyph, IconBadge, bagBeat, bagTarget, useBag, useIconStyle } from "../design/icons";
 import { orderStatusLabel, type Product } from "./model";
@@ -38,7 +38,7 @@ export const needsFollowUp = (status: string) => ["new", "no_answer", "closed", 
 
 export function Photo({ uri, label, height, fit = "contain" }: { uri?: string; label: string; height: number; fit?: "contain" | "cover" }) {
   const color = usePalette();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const [failed, setFailed] = useState<string>();
   return (
     <View style={{ height, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
@@ -74,7 +74,7 @@ export function Stepper({ value, min, max, onChange, label }: { value: number; m
       onAccessibilityAction={(e) => onChange(Math.min(max, Math.max(min, value + (e.nativeEvent.actionName === "increment" ? 1 : -1))))}
       style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
       {btn("+", Math.min(max, value + 1), value >= max, "زيادة")}
-      <Txt kind="heading" style={{ minWidth: 36, textAlign: "center", writingDirection: "ltr" }}>{value}</Txt>
+      <Txt kind="heading" numeric style={{ minWidth: 36, textAlign: "center", writingDirection: "ltr" }}>{value}</Txt>
       {btn("−", Math.max(min, Math.min(max, value - 1)), value <= min, "إنقاص")}
     </View>
   );
@@ -145,7 +145,7 @@ function AnimatedCartButton({ count, lines = count ? 1 : 0, onPress, icon = "bag
 function ClassicCartButton({ count, onPress, icon = "bag", compact = false, hero = false, beat }: { count: number; onPress: () => void; icon?: StorefrontOptions["cartIcon"]; compact?: boolean; hero?: boolean; beat?: number }) {
   const color = usePalette();
   const onGold = accentInk(useThemeName());
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const pop = useSharedValue(1);
   // On the brand bar the pulse follows the landing (`beat`), once; elsewhere every change of the count pops it.
   const trigger = beat ?? count;
@@ -168,7 +168,7 @@ function ClassicCartButton({ count, onPress, icon = "bag", compact = false, hero
         {!compact && <Txt kind="small" tone={hero ? "onHero" : "brand"} style={{ fontFamily: "ArabicBold" }}>السلة</Txt>}
         {count > 0 && (
           <Animated.View testID="cart-count" style={[style, compact && { position: "absolute", top: hero ? 2 : -2, left: hero ? 0 : -3 }, { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: hero ? color.gold : color.brand, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }]}>
-            <Txt kind="caption" tone="onBrand" maxFontSizeMultiplier={1} style={[{ textAlign: "center", fontFamily: "ArabicBold", lineHeight: 20 }, hero && { color: onGold }]}>{count}</Txt>
+            <Txt kind="caption" tone="onBrand" numeric maxFontSizeMultiplier={1} style={[{ textAlign: "center", fontFamily: "ArabicBold", lineHeight: 20 }, hero && { color: onGold }]}>{count}</Txt>
           </Animated.View>
         )}
       </>}

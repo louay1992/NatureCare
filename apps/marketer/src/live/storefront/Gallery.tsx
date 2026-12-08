@@ -10,7 +10,7 @@ import { ActivityIndicator, AppState, Modal, PanResponder, Platform, Pressable, 
 import { dragSurface } from "@naturecare/ui";
 import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Animated, { Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Circle } from "react-native-svg";
 import { Button, Txt } from "../../design/kit";
@@ -18,6 +18,7 @@ import { DeckDots, SwipeDeck } from "@naturecare/ui/src/SwipeDeck";
 import { DownloadButton } from "@naturecare/ui/src/DownloadButton";
 import { useKitHaptics } from "../../design/Feedback";
 import { deckStep } from "@naturecare/ui/src/deck";
+import { useReducedMotionSetting } from "../../design/motion";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import type { Product } from "../model";
@@ -40,7 +41,7 @@ const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 function Picture({ url, label, fallback, onOpen, onDark }: { url: string; label: string; fallback?: string; onOpen?: () => void; onDark?: boolean }) {
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [retry, setRetry] = useState(0);
   return (
@@ -135,7 +136,7 @@ type Pan = "none" | "pending" | "move" | "page" | "lift";
  *  viewer (plan 006). Reduced motion: zoom changes at once; her own drags still follow the finger. */
 export function Zoomable({ url, label, flat, motion }: { url: string; label: string; flat?: boolean; motion?: ViewerMotion }) {
   const styles = useStyles();
-  const systemReduced = useReducedMotion() ?? false;
+  const systemReduced = useReducedMotionSetting();
   // Alone (the shipping receipt) the picture only zooms: no media to turn to and no viewer to close by dragging.
   const ownLift = useSharedValue(0), ownPage = useSharedValue(0);
   const ownPlace = useSharedValue<readonly [number, number]>([0, 1]);
@@ -293,14 +294,16 @@ function Spin({ frames, label, cover }: { frames: string[]; label: string; cover
   const [retry, setRetry] = useState(0);
   const index = useRef(0);
   const start = useRef(0);
+  // The finger has travelled the claim's slop before the drag is granted: that distance is not a turn (no jump).
+  const grab = useRef(0);
   const uri = frames[frame];
   const go = (count: number) => { index.current = wrapFrame(count, frames.length); setFrame(index.current); };
   // PanResponder stores these callbacks and invokes them only during a gesture.
   // eslint-disable-next-line react-hooks/refs
   const [drag] = useState(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 7 && Math.abs(g.dx) > Math.abs(g.dy),
-    onPanResponderGrant: () => { start.current = index.current; },
-    onPanResponderMove: (_, g) => go(start.current - Math.round(g.dx / 12)),
+    onPanResponderGrant: (_, g) => { start.current = index.current; grab.current = g.dx; },
+    onPanResponderMove: (_, g) => go(start.current - Math.round((g.dx - grab.current) / 12)),
     onPanResponderTerminationRequest: () => false,
   }));
   useEffect(() => {
@@ -494,7 +497,7 @@ let deckHinted = false;
 export function Gallery({ product, height, originRef }: { product: Product; height: number; originRef?: React.Ref<React.ComponentRef<typeof View>> }) {
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotion() ?? false;
+  const reduced = useReducedMotionSetting();
   const [selected, setSelected] = useState(0);
   const viewport = useWindowDimensions();
   const textScale = useTextScale();

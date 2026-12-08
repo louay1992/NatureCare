@@ -49,3 +49,17 @@ test("the wallet's pull hint drops under the header on the web only", () => {
   assert.equal(walletHintBelow("android"), undefined);
   assert.equal(walletHintBelow("ios"), undefined);
 });
+
+test("measured, the wallet's pull hint sits under the gold weight it describes, or under the real header (QA, 8 December 2026)", () => {
+  // A fixed 64 px hid a two-line title at 320 px with the largest text and covered «رصيدك المتاح» at every size.
+  const place = { stackTop: 8, headerBottom: 112, weightBottom: 330, windowHeight: 844, toastHeight: 72, bottomRoom: 88 };
+  assert.equal(walletHintBelow("web", place), 330 + 8 - 8, "under the weight: the balance and the title stay clear");
+  // No room under the weight above the bottom bar: under the header's measured bottom edge instead.
+  assert.equal(walletHintBelow("web", { ...place, weightBottom: 470, windowHeight: 568 }), 112 + 8 - 8);
+  // A title on two lines pushes the header down, and the hint with it.
+  assert.equal(walletHintBelow("web", { ...place, headerBottom: 150, weightBottom: 470, windowHeight: 568 }), 150);
+  // Never above the stack's own top.
+  assert.equal(walletHintBelow("web", { ...place, stackTop: 200, headerBottom: 20, weightBottom: 700, windowHeight: 568 }), 0);
+  // The phones keep the hint where it always was.
+  assert.equal(walletHintBelow("android", place), undefined);
+});

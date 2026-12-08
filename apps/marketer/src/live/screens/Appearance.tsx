@@ -7,7 +7,7 @@ import { Banner, Button, Card, Chip, Field, Txt } from "../../design/kit";
 import { schemes, themeNames } from "../../design/palettes";
 import { cornerStyles, defaultAppearance, textSizes, type AppearanceOptions } from "../../design/appearance";
 import { themedStyles, usePalette } from "../../design/Theme";
-import { radius, space, touch } from "../../design/tokens";
+import { continuous, motion, radius, space, touch } from "../../design/tokens";
 import { formatMoney } from "../../design/format";
 import { rtlRow } from "../storefront/controls";
 import { DraftSheet } from "../storefront/DraftSheet";
@@ -40,7 +40,7 @@ export function Appearance({ current, preview, save, close, cartShape = "bag" }:
         {schemes[side === "before" ? current.theme : draft.theme].swatches.map((hex, index) => <View key={hex} style={{ flex: [6, 3, 1][index], backgroundColor: hex }} />)}
       </View> : change.key === "icons" ? <IconStyleMini style={side === "before" ? current.icons : draft.icons} /> : null}>
       <View style={styles.preview}>
-        {draft.theme === "night" && <Animated.View pointerEvents="none" entering={ZoomIn.duration(360).reduceMotion(ReduceMotion.System)}
+        {draft.theme === "night" && <Animated.View pointerEvents="none" entering={ZoomIn.duration(motion.slow).reduceMotion(ReduceMotion.System)}
           style={styles.nightReveal} />}
         <Txt kind="small" tone="soft">{`معاينة ${schemes[draft.theme].label}`}</Txt>
         <Card style={styles.previewCard}>
@@ -92,14 +92,14 @@ export function Appearance({ current, preview, save, close, cartShape = "bag" }:
 }
 
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
-  preview: { padding: space.md, gap: space.sm, backgroundColor: color.surfaceAlt, borderRadius: corners.lg, overflow: "hidden" },
+  preview: { padding: space.md, gap: space.sm, backgroundColor: color.surfaceAlt, borderRadius: corners.lg, ...continuous, overflow: "hidden" },
   nightReveal: { position: "absolute", width: 276, height: 276, borderRadius: 138, right: -95, top: -136, backgroundColor: color.heroTo },
   previewCard: { ...rtlRow, gap: space.md },
-  previewIcon: { width: 48, height: 48, alignItems: "center", justifyContent: "center", borderRadius: corners.md, backgroundColor: color.brandSoft },
+  previewIcon: { width: 48, height: 48, alignItems: "center", justifyContent: "center", borderRadius: corners.md, ...continuous, backgroundColor: color.brandSoft },
   flex: { flex: 1, minWidth: 0 },
   options: { ...rtlRow, gap: space.sm, flexWrap: "wrap" },
   swatch: { minWidth: 125, minHeight: touch, flexBasis: "41%", flexGrow: 1, padding: space.sm,
-    borderRadius: corners.md, borderWidth: 2, borderColor: color.lineStrong, gap: space.xs },
+    borderRadius: corners.md, ...continuous, borderWidth: 2, borderColor: color.lineStrong, gap: space.xs },
   selected: { borderColor: color.brand, backgroundColor: color.brandSoft },
   dabs: { height: 20, flexDirection: "row-reverse", borderRadius: radius.pill, overflow: "hidden", borderWidth: 1, borderColor: color.lineStrong },
   pressed: { opacity: 0.70 },

@@ -75,7 +75,13 @@ const GIFT_COUNTS=['هدية واحدة','هديتين','هدايا','هدية',
 function basketView(b){
   if(!b||typeof b!=='object')return '';
   const gifts=Array.isArray(b.gifts)?b.gifts:[];
-  const dropped=b.dropped?`<p class="info-note warn">${icon('warning-circle')} لم تعد الهدية المختارة ضمن هدايا هذه السلة، فأُزيلت. اختر هدية أخرى.</p>`:'';
+  // The gift is for orders without offers (owner, 8 December 2026; 20261208130000): the quote names the offers that keep it away.
+  const blocked=Array.isArray(b.blocked)?b.blocked.filter(o=>o&&o.title):[];
+  const dropped=b.dropped?`<p class="info-note warn">${icon('warning-circle')} ${blocked.length?'أُزيلت هدية السلة: لا تُجمع مع العروض التي في هذا الطلب.':'لم تعد الهدية المختارة ضمن هدايا هذه السلة، فأُزيلت. اختر هدية أخرى.'}</p>`:'';
+  if(blocked.length){
+    const names=blocked.map(o=>`«${E(o.title)}»`),list=names.length===1?names[0]:`${names.slice(0,-1).join('، ')} و${names[names.length-1]}`;
+    return `<p class="quote-basket-next quote-basket-blocked">${icon('gift')}<span><b>لا هدية سلة مع العروض</b> هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب ${names.length===1?'عرض':'عروض'} ${list}.</span></p>${dropped}`;
+  }
   if(!gifts.length)return b.next&&!b.reached?`<p class="quote-basket-next">${icon('gift')}<span>بقي ${M(b.next.missing)} للحصول على هدية مجانية مميزة</span></p>${dropped}`:dropped;
   const tiers=new Set(gifts.map(g=>g.tier_id)).size;
   const pick=g=>{const on=g.product_id===b.chosen;return `<button type="button" class="quote-gift${on?' on':''}" data-action="order-gift" data-value="${E(g.product_id)}" aria-pressed="${on}">${icon(on?'check-circle':'gift')}<span><b>${E(g.name)}</b><small>${Number(g.get_qty)>1?N(g.get_qty)+' قطع · ':''}${tiers>1?'من هدايا '+M(g.min_total)+' · ':''}بقيمة ${M(0)}</small></span></button>`;};

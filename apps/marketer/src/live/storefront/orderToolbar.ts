@@ -4,7 +4,7 @@
 import { formatDay } from "../../design/format.ts";
 import { recentDays } from "./calendar.ts";
 import { fold } from "./catalogue.ts";
-import { defaultOrderFilters, orderSortLabels, type OrderFilters, type OrderSort } from "./orderHistory.ts";
+import { defaultOrderFilters, orderDate, orderSortLabels, type OrderFilters, type OrderSort } from "./orderHistory.ts";
 
 /** `spoken` names what the × does, `edit` what the chip's name does (it opens the sheet on that filter). */
 export type OrderFilterChip = { key: "area" | "dates"; label: string; spoken: string; edit: string };
@@ -61,6 +61,24 @@ export const ordersCount = (n: number) => (Math.round(n) <= 0 ? "لا طلبات
 
 /** The sheet's primary button: what applying it will show. */
 export const applyLabel = (n: number) => (Math.round(n) <= 0 ? "تطبيق التصفية · لا نتائج" : `عرض ${counted(n, "طلب واحد", "طلبين", "طلبات", "طلباً")}`);
+
+const rangeBackwards = "تاريخ البداية بعد تاريخ النهاية. اختاري بداية قبل النهاية أو في يومها.";
+/** What is wrong with the sheet's dates, said while she picks them (null when nothing is): a start after the end, or a
+ *  day that cannot be read. One day (the same start and end) is a range. */
+export function dateRangeProblem(from: string, until: string): string | null {
+  try {
+    const start = orderDate(from), end = orderDate(until);
+    return start && end && start > end ? rangeBackwards : null;
+  } catch (problem) {
+    return (problem as Error).message;
+  }
+}
+
+/** The sheet's button: the count it will show, or, while the dates are wrong, the problem in a few words and no press. */
+export function applyButton(count: number | undefined, problem: string | null): { title: string; disabled: boolean } {
+  if (problem) return { title: problem === rangeBackwards ? "تاريخ البداية بعد النهاية" : problem.replace(/[.،]\s*$/, ""), disabled: true };
+  return { title: count == null ? "تطبيق التصفية" : applyLabel(count), disabled: false };
+}
 
 /** The search hint that fits the field's width (points, divided by the text scale): the full one, then shorter ones. */
 export function searchPlaceholder(width: number, scale = 1) {

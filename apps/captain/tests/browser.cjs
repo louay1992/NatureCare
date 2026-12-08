@@ -72,6 +72,7 @@ const http = require("node:http");
   const committedReceipts=new Set();
   let loseReceiptResponse=true;
   let owner = "u1",
+    staffProvince = "حلب",
     allowed = true,
     networkDown = false,
     sessionCutoff = false,
@@ -302,9 +303,16 @@ const http = require("node:http");
         id: "captain1",
         auth_user_id: owner,
         name: owner === "u1" ? "محمد التجريبي" : "كابتن ثانٍ",
+        phone: "0991234567",
         active: true,
         warehouse_id: "w1",
       };
+    else if (p.endsWith("/staff_my_profile"))
+      result = owner === "u1" && staffProvince ? { role: "captain", province: staffProvince } : null;
+    else if (p.endsWith("/warehouses"))
+      result = owner === "u1" ? { province_id: "warehouse-province", governorate: "الاسم السابق" } : null;
+    else if (p.endsWith("/marketer_register_provinces"))
+      result = [{ id: "warehouse-province", name: "حمص" }, { id: "order-province", name: "دمشق" }];
     else if (p.endsWith("/working_orders")) {
       const loaded = owner === "u1" ? orders : [];
       if (orderReadBarrier) await orderReadBarrier;
@@ -518,6 +526,8 @@ const http = require("node:http");
     else if (p.endsWith("/native-device")) result = { ok: true };
     else if (p.endsWith("/captain_report_app")) { appReports.push(body); result = null; }
     else if (p.endsWith("/app_brand_logo")) result = null;
+    // «حوافز التوصيل»: these journeys run without incentives, as on an older server (no celebration is due).
+    else if (/\/captain_incentives?(_[a-z_]+)?$/.test(p)) result = null;
     // Shipping settings in the preferences: this captain has no shipping areas, so no days and no collection fees.
     else if (p.endsWith("/captain_shipping_settings")) result = { defaults: { pickup_days: 7, return_days: 14 }, areas: [] };
     else if (p.endsWith("/captain_shipping_fees") || p.endsWith("/captain_save_shipping_fees")) result = [];
@@ -721,6 +731,97 @@ const http = require("node:http");
       await page.mouse.up();
     };
     await home.waitFor();
+    const identity = page.getByTestId("captain-header-identity");
+    const identityCard = page.getByTestId("store-card");
+    const openSettings = page.getByTestId("open-hub");
+    const backToAccount = page.getByRole("button", { name: "رجوع إلى حسابي", exact: true });
+    const observeTransition = (destination) => page.evaluate(async (id) => {
+      const readFrame = () => {
+        const motionView = document.querySelector('[data-testid="captain-screen-motion"]');
+        const destination = motionView?.querySelector('[data-testid="' + id + '"]');
+        if (!destination) return null;
+        const style = getComputedStyle(motionView);
+        let custodyOpacity = null;
+        const custodyCard = destination.querySelector('[data-testid="custody-card"]');
+        if (custodyCard) {
+          custodyOpacity = 1;
+          for (let element = custodyCard; element && element !== motionView; element = element.parentElement) {
+            custodyOpacity *= Number(getComputedStyle(element).opacity);
+          }
+        }
+        return { x: new DOMMatrixReadOnly(style.transform).m41, opacity: Number(style.opacity), custodyOpacity };
+      };
+      const frames = [];
+      const deadline = performance.now() + 2000;
+      while (performance.now() < deadline && frames.length < 24) {
+        await new Promise(requestAnimationFrame);
+        const frame = readFrame();
+        if (frame) frames.push(frame);
+      }
+      return frames;
+    }, destination);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    ops34 = {
+      followups: [], revisions: [], decisions: [], settings: {}, areas: [], ledger: [],
+      overview: {
+        currency: "ل.س", balance: 0, as_of: now(), opening: 0, closing: 0, days: [], recent: [],
+        flow: { count: 0, in: 0, out: 0, net: 0 }, orders: { count: 0, value: 0, collected: 0 },
+        pickups: { count: 0, deducted: 0, net: 0, fees: 0 }, payments: { count: 0, total: 0 },
+        wages: { delivery: 0, pickup: 0, paid: null }, adjustments: { count: 0, total: 0 },
+      },
+    };
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await page.getByTestId("tab-account").click();
+    await page.getByTestId("custody-card").waitFor();
+    const entering = observeTransition("hub-screen");
+    await openSettings.click();
+    const entranceFrames = await entering;
+    assert.ok(entranceFrames.some(({ x }) => x < -1), "settings enter from the left in RTL");
+    assert.ok(entranceFrames.every(({ opacity }) => opacity >= 0.87), "content stays visible throughout the opening");
+    await identity.getByText("محمد التجريبي", { exact: true }).waitFor();
+    await identity.getByText("حلب", { exact: true }).waitFor();
+    await identityCard.getByText("محمد التجريبي", { exact: true }).waitFor();
+    await identityCard.getByText("حلب · 0991234567", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.screenshot({ path: path.join(out, "captain-settings-identity.png") });
+    await page.setViewportSize({ width: 812, height: 375 });
+    await identityCard.getByText("حلب · 0991234567", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const returning = observeTransition("account-screen");
+    await backToAccount.click();
+    const returnFrames = await returning;
+    assert.ok(returnFrames.some(({ x }) => x > 1), "back enters from the right in RTL");
+    assert.ok(returnFrames.every(({ custodyOpacity }) => custodyOpacity === 1), "the custody card stays visible while returning to the account");
+    assert.equal(returnFrames.at(-1)?.x, 0, "back settles in place");
+    const switching = observeTransition("dashboard-screen");
+    await page.getByTestId("tab-home").click();
+    const tabFrames = await switching;
+    assert.ok(tabFrames.some(({ opacity }) => opacity < 1));
+    assert.ok(tabFrames.every(({ x }) => x === 0), "tab switches never slide sideways");
+    await page.getByTestId("tab-orders").click();
+    await page.getByTestId("tab-stock").click();
+    await page.getByTestId("tab-account").click();
+    await openSettings.waitFor();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const reduced = observeTransition("hub-screen");
+    await openSettings.click();
+    const reducedFrames = await reduced;
+    assert.ok(reducedFrames.length > 0 && reducedFrames.every(({ x, opacity }) => x === 0 && opacity === 1), "system reduce motion makes the opening immediate");
+    ops34 = null;
+    staffProvince = null;
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await identity.getByText("حمص", { exact: true }).waitFor();
+    await identityCard.getByText("حمص · 0991234567", { exact: true }).waitFor();
+    staffProvince = "حلب";
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await identity.getByText("حلب", { exact: true }).waitFor();
+    await page.getByTestId("tab-home").click();
+    await home.waitFor();
+    if (process.env.CAPTAIN_SETTINGS_MOTION_ONLY === "1") {
+      assert.deepEqual(errors, []);
+      console.log("PASS Captain settings identity, warehouse fallback, RTL screen transitions and reduced motion.");
+      return;
+    }
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
     // 3.7: Today answers in order: the day pulse, the next order (products folded), then what needs action.
     const pulse = home.getByTestId("today-pulse"), nextCard = home.getByTestId("today-next");
@@ -1890,7 +1991,7 @@ const http = require("node:http");
     await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
     // Pull to refresh: a short pull does nothing, a full pull refreshes once and the list settles back.
     const reads = () => calls.filter((c) => c.path.endsWith("/captain_workbench")).length;
-    const box = await page.getByRole("heading", { name: "الطلبات", exact: true }).boundingBox();
+    const box = await page.getByTestId("orders-list").boundingBox();
     const drag = async (distance) => {
       await page.mouse.move(box.x + box.width / 2, box.y + 4);
       await page.mouse.down();
@@ -2081,6 +2182,10 @@ const http = require("node:http");
     await page.getByTestId("fresh-orders").waitFor();
     assert.match(norm(await page.getByTestId("fresh-orders").innerText()), /طلبات جديدة \(1\)/);
     assert.equal(await page.getByTestId("order-" + fresh.id).count(), 0, "the new order is not inserted while working");
+    const ordersSearch = page.getByTestId("orders-search");
+    await ordersSearch.click({ timeout: 5000 });
+    assert.ok(await ordersSearch.evaluate((input) => input === document.activeElement), "the new-orders badge must leave search tappable");
+    await ordersSearch.blur();
     await page.screenshot({ path: path.join(out, "ops-fresh-badge.png") });
     await page.getByTestId("fresh-orders").click();
     await page.getByTestId("order-" + fresh.id).waitFor();
@@ -2225,9 +2330,9 @@ const http = require("node:http");
     await page.getByTestId("open-hub").click();
     await page.getByTestId("hub-screen").getByRole("button", { name: /طلبات القبض/ }).waitFor();
     await page.screenshot({ path: path.join(out, "ops-hub.png") });
-    // Preferences opened from «متجرك» say where back goes, and go there.
+    // Preferences opened from «الإعدادات» say where back goes, and go there.
     await page.getByTestId("hub-preferences").click();
-    await page.getByRole("button", { name: "رجوع إلى متجرك", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
     await page.getByTestId("hub-screen").waitFor();
     // «جوائز NatureCare Plus»: marketers' Plus rewards use their own delivery task, without entering the sale/cash path.
     await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز NatureCare Plus",exact:true}).click();
@@ -2311,7 +2416,7 @@ const http = require("node:http");
     await club.getByTestId("club-task-900").getByText("ليلى حسن",{exact:true}).waitFor();
     await club.getByTestId("club-task-903").waitFor();
     assert.equal(clubDeliveries,2);
-    await page.getByRole("button",{name:"رجوع إلى متجرك",exact:true}).click();
+    await page.getByRole("button",{name:"رجوع إلى الإعدادات",exact:true}).click();
     await page.getByTestId("hub-screen").waitFor();
     await page.getByTestId("tab-account").click();await page.getByTestId("open-hub").click();
     // Pickups: every state as a filter, the floating custody counter.
@@ -2375,7 +2480,7 @@ const http = require("node:http");
     // References and signed amounts are wrapped in direction isolates on screen; the comparisons read the plain text.
     const inorm = (v) => norm(v).replace(/[\u2066-\u2069\u202a-\u202e]/g, "");
     const invCalls = (fn, dep) => calls.filter((c) => c.path.endsWith("/" + fn) && (!dep || c.body.p_id === dep));
-    // The ways in: «متجرك», «اليوم» while something waits, the financial centre, and its notification.
+    // The ways in: «الإعدادات», «اليوم» while something waits, the financial centre, and its notification.
     await page.getByTestId("hub-invest-deposits").waitFor();
     assert.match(inorm(await page.getByTestId("hub-invest-deposits").innerText()), /إيداعات المحفظة/);
     await page.getByTestId("tab-home").click();
@@ -2977,6 +3082,7 @@ const http = require("node:http");
     stockServer = true;
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
+    await page.getByTestId("hub-settings").click();
     // Settings' two inner screens: the notification check lists each link with its state; the update screen
     // leads with the version. Both name their way back.
     await page.getByTestId("settings-screen").waitFor();
@@ -2990,7 +3096,7 @@ const http = require("node:http");
     await page.getByRole("button", { name: /^تحديث التطبيق/ }).click();
     await page.getByTestId("updates-screen").getByText("الإصدار الحالي", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "settings-updates.png") });
-    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى الأمان والتحديثات", exact: true }).click();
     await page.getByTestId("settings-screen").waitFor();
     await page
       .getByRole("button", { name: "تسجيل الخروج", exact: true })
@@ -3004,6 +3110,7 @@ const http = require("node:http");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
     await page.getByText("كابتن ثانٍ", { exact: true }).first().waitFor();
+    await identity.getByText("المحافظة غير محددة", { exact: true }).waitFor();
     // 3.7: with nothing waiting, the animated logo breathes in a calm card instead of an empty screen.
     await page.getByTestId("tab-home").click();
     await page.getByTestId("today-calm-card").waitFor();
