@@ -13,6 +13,7 @@ import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
 import { formatMoney, formatAmount } from "../../design/format";
 import type { Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
+import { webUnpin } from "../web/unpinLayer";
 import { productDeckHeight, stackedProductAction } from "../storefront/productLayout";
 import { IconButton, Sheet, rtlRow, windowFrame } from "../storefront/controls";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
@@ -569,7 +570,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           <Animated.View layout={reduced ? undefined : ACTION_GROW} style={!stackedAction && styles.actionButton}>
             <Button title={pick.out ? "نفد حالياً" : purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved}
               disabled={!purchase.preview.line || pick.out} onPress={purchase.submit} testID="product-add" />
-            {!!purchase.saved && <Animated.View entering={reduced ? CART_ENTER_QUIET : CART_ENTER}>
+            {!!purchase.saved && <Animated.View entering={reduced ? CART_ENTER_QUIET : CART_ENTER} ref={webUnpin}>
               <Button title="عرض السلة" variant="secondary" onPress={openCart} testID="product-open-cart" />
             </Animated.View>}
           </Animated.View>

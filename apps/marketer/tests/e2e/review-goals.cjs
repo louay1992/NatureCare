@@ -171,6 +171,23 @@ async function runGoalsReview({ page, shot, fixture }) {
     await id("plus-mark").waitFor();
     // The place she chose last is remembered: the tab is tapped only when it is not the one open.
     if ((await tab("أهدافي").getAttribute("aria-selected")) !== "true") await tab("أهدافي").click();
+    await plusInFlow();
+  };
+  // Reanimated's web cleanup pinned the card, the section tabs and the section once their entrance ended
+  // (position:absolute at their size then), so the section slid up over the card (owner's screenshots, 8 December 2026).
+  const plusInFlow = async () => {
+    await page.waitForTimeout(1500);
+    const layout = await page.evaluate(() => {
+      const tabs = document.querySelector('[role="tablist"][aria-label="أقسام NatureCare Plus"]');
+      const mark = document.querySelector('[data-testid="plus-mark"]');
+      const section = document.querySelector('[data-testid^="plus-tab-"]');
+      // Reanimated's pin: inline position:absolute with margin 0 and the size it had (web/unpinLayer.ts).
+      const pinned = [...document.querySelectorAll("div")].filter((el) => el.style.position === "absolute" && el.style.margin === "0px" && el.style.width && el.contains(tabs ?? section)).length;
+      const r = (el) => el?.getBoundingClientRect();
+      return { pinned, tabsTop: r(tabs)?.top, tabsBottom: r(tabs)?.bottom, sectionTop: r(section)?.top, markBottom: r(mark)?.bottom };
+    });
+    assert.equal(layout.pinned, 0, "no Plus layer is pinned out of the flow: " + JSON.stringify(layout));
+    assert.ok(layout.sectionTop >= layout.tabsBottom - 1, "the section starts below the section tabs: " + JSON.stringify(layout));
   };
   const back = async () => {
     await button("رجوع").click();
@@ -583,6 +600,19 @@ async function runGoalsReview({ page, shot, fixture }) {
   await back();
   await page.getByRole("switch", { name: "إخفاء المبالغ والأرباح", exact: true }).click();
   pass("hidden amounts: nothing shown or read out, the percentage stays");
+
+  // From the home portal (the way the owner came): the card, the section tabs and the section enter one after another,
+  // and once their entrances end they stay in the flow at every width.
+  await tab("الرئيسية").click();
+  await button("NatureCare Plus — المكافآت والنمو").click();
+  await id("plus-mark").waitFor();
+  await plusInFlow();
+  await snap("21-portal-in-flow");
+  const height = page.viewportSize().height;
+  await page.setViewportSize({ width: 320, height: 700 });
+  await plusInFlow();
+  await page.setViewportSize({ width: w, height });
+  pass("from the home portal: the card, the section tabs and the section stay in the flow after their entrances, also at 320");
   console.log(`goals-review: done at ${tag} · goals_home reads ${fixture.reads}, goal_save ${fixture.saves.length}, goal_seen ${fixture.seen.length}, goal_action ${fixture.actions.length}`);
 }
 
