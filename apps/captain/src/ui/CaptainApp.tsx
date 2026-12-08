@@ -1946,6 +1946,7 @@ function AppContent() {
           onPeer={data.peerAvailable ? () => openPeer("cash") : undefined}
           pickupsOpen={badgeFor("withdrawals")}
           onInvestDeposits={invest.visible ? () => navigate("invest-deposits") : undefined}
+          onIncentives={() => navigate("incentives")}
           investOpen={invest.open}
           onOrder={(id) => void openOrder(id)}
           onPeerTransfer={(id) => openPeer("cash", id)}
@@ -2421,6 +2422,7 @@ function AppContent() {
             onTransfer={() => { setOverlay(null); navigate("stock-transfers"); }}
             onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
             onInvestDeposits={invest.visible ? () => { setOverlay(null); navigate("invest-deposits"); } : undefined}
+            onIncentives={() => { setOverlay(null); navigate("incentives"); }}
             onEnable={() => enablePush(false)}
           />
         ) : overlay.kind === "basket" ? (

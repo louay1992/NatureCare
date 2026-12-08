@@ -29,6 +29,7 @@ const categories = [
   ["invoices", "فواتير", "receipt"],
   // Wallet deposit requests assigned to this captain (investment section): shown only when he has that task.
   ["deposits", "إيداعات", "walletin"],
+  ["incentives", "الحوافز", "star"],
 ];
 const categoryOf = noticeCategory;
 
@@ -48,6 +49,7 @@ export function NotificationsPanel({
   onTransfer,
   onInvoice,
   onInvestDeposits,
+  onIncentives,
 }: {
   data: Snapshot;
   readonly: boolean;
@@ -57,6 +59,8 @@ export function NotificationsPanel({
   onEnable: () => Promise<void>;
   onPeer?: (id: string) => void;
   onStockRequest?: (id: string) => void;
+  /** «حوافز التوصيل»: a tier, approval or payout notice opens the incentive screen. */
+  onIncentives?: () => void;
   onTransfer?: () => void;
   onInvoice?: () => void;
   /** Opens «إيداعات المحفظة»; absent when the captain has no such task (older server, section off, never assigned). */
@@ -237,6 +241,9 @@ export function NotificationsPanel({
               </View>}
               {open && n.inventory_invoice_id && onInvoice && <View style={{ paddingHorizontal: 13, paddingBottom: 13 }}>
                 <Button label="عرض فواتير المنتجات" icon="receipt" outline onPress={onInvoice} />
+              </View>}
+              {open && categoryOf(n.kind) === "incentives" && onIncentives && <View style={{ paddingHorizontal: 13, paddingBottom: 13 }}>
+                <Button label="شوف حافزك ومتابعاتك" icon="star" outline onPress={onIncentives} />
               </View>}
               {open && investNoticeKind(n.kind) && onInvestDeposits && <View style={{ paddingHorizontal: 13, paddingBottom: 13 }}>
                 <Button label="عرض إيداعات المحفظة" icon="walletin" outline onPress={onInvestDeposits} />
