@@ -17,10 +17,27 @@ begin
   execute replace(d, p_from, p_to);
 end $$;
 
--- 1) The kind ----------------------------------------------------------------------------------------------------------
+-- 1) The kinds ---------------------------------------------------------------------------------------------------------
+-- A bundle's console price for one set; its products and their quantities are its parts.
+alter table public.product_offers add column bundle_price numeric check (bundle_price > 0);
+create table public.product_offer_parts (
+  offer_id uuid not null references public.product_offers(id) on delete cascade,
+  product_id uuid not null references public.products(id) on delete restrict,
+  qty integer not null check (qty between 1 and 100),
+  position integer not null check (position between 0 and 11),
+  primary key (offer_id, product_id)
+);
+create index product_offer_parts_product on public.product_offer_parts (product_id);
+alter table public.product_offer_parts enable row level security;
+revoke all on public.product_offer_parts from public, anon, authenticated;
+create policy subscription_required on public.product_offer_parts as restrictive for all to authenticated
+  using ((select public.subscription_is_current())) with check ((select public.subscription_is_current()));
+create policy owner_runtime_required on public.product_offer_parts as restrictive for all to authenticated
+  using ((select public.owner_runtime_available())) with check ((select public.owner_runtime_available()));
+
 alter table public.product_offers drop constraint product_offers_kind_check;
 alter table public.product_offers add constraint product_offers_kind_check
-  check (kind in ('discount', 'bundle', 'gift', 'basket', 'multibuy'));
+  check (kind in ('discount', 'bundle', 'gift', 'basket', 'multibuy', 'combo'));
 alter table public.product_offers drop constraint product_offers_kind_terms;
 alter table public.product_offers add constraint product_offers_kind_terms check (case kind
   when 'discount' then discount_type is not null and discount_value is not null and buy_qty is null and get_qty is null
@@ -35,22 +52,37 @@ alter table public.product_offers add constraint product_offers_kind_terms check
     and (discount_type is distinct from 'amount' or discount_value < min_total) and (gift_product_id is not null or total_limit is null)
   when 'multibuy' then discount_type = 'percent' and discount_value is not null and buy_qty is not null and get_qty is not null
     and gift_product_id is null and min_total is null and min_qty is null and not free_delivery
+  when 'combo' then discount_type is null and discount_value is null and buy_qty is null and get_qty is null and gift_product_id is null
+    and min_total is null and min_qty is null and not free_delivery and scope = 'products' and bundle_price is not null
   else false end);
+alter table public.product_offers add constraint product_offers_bundle_price check ((kind = 'combo') = (bundle_price is not null));
 alter table public.product_offers add constraint product_offers_deal_channels
-  check (kind <> 'multibuy' or channels = '{customer}');
+  check (kind not in ('multibuy', 'combo') or channels = '{customer}');
 
 alter function naturecare_private.offer_parse(jsonb, uuid) rename to offer_parse_before_deals;
 create function naturecare_private.offer_parse(p jsonb, p_id uuid) returns public.product_offers
 language plpgsql stable security definer set search_path = '' as $$
-declare f public.product_offers; kind text; buy numeric; got numeric;
+declare f public.product_offers; kind text; buy numeric; got numeric; parts jsonb; price numeric; regular numeric;
 begin
   if jsonb_typeof(p) is distinct from 'object' then raise exception 'قيمة غير صالحة في العرض'; end if;
   kind := coalesce(nullif(p ->> 'kind', ''), 'discount');
-  if kind <> 'multibuy' then return naturecare_private.offer_parse_before_deals(p, p_id); end if;
+  if kind not in ('multibuy', 'combo') then return naturecare_private.offer_parse_before_deals(p, p_id); end if;
   if coalesce(nullif(p ->> 'style', ''), 'regular') <> 'regular' then raise exception 'عرض اليوم والتصفية خصم على منتج'; end if;
   if nullif(p ->> 'min_qty', '') is not null then raise exception 'الحد الأدنى للكمية لعروض الخصم فقط'; end if;
   if jsonb_typeof(p -> 'channels') = 'array' and naturecare_private.offer_channels(p -> 'channels') <> '{customer}'::text[] then
     raise exception 'هذا العرض لطلبات الزبائن فقط: اختر قناة «طلبات الزبائن»';
+  end if;
+  if kind = 'combo' then
+    parts := naturecare_private.combo_parts_parse(p -> 'parts');
+    begin price := (p ->> 'bundle_price')::numeric; exception when others then raise exception 'قيمة غير صالحة في العرض'; end;
+    if price is null or price <= 0 or price <> round(price, 2) then raise exception 'سعر الباقة مبلغ موجب'; end if;
+    select sum(g.price * (k ->> 'qty')::int) into regular from jsonb_array_elements(parts) k join public.products g on g.id = (k ->> 'product_id')::uuid;
+    if price >= regular then raise exception 'سعر الباقة يجب أن يكون أقل من مجموع أسعار منتجاتها (%)', trim_scale(regular); end if;
+    f := naturecare_private.offer_parse_before_deals((p - 'style' - 'province_ids' - 'channels' - 'parts' - 'bundle_price' - 'scope' - 'product_ids')
+      || jsonb_build_object('kind', 'discount', 'scope', 'products', 'discount_type', 'percent', 'discount_value', 1,
+        'product_ids', (select jsonb_agg(k -> 'product_id') from jsonb_array_elements(parts) k), 'channels', jsonb_build_array('customer')), p_id);
+    f.kind := 'combo'; f.discount_type := null; f.discount_value := null; f.bundle_price := price;
+    return f;
   end if;
   begin
     buy := (p ->> 'buy_qty')::numeric; got := coalesce(nullif(p ->> 'get_qty', '')::numeric, 1);
@@ -274,44 +306,336 @@ select naturecare_private.deal_patch('naturecare_private.drop_free_lines(uuid,uu
 -- The edit functions match a product to its full-price line and keep a reduced line while its product stays.
 select naturecare_private.deal_patch('naturecare_private.captain_edit_order_before_gifts(uuid,jsonb,text)'::regprocedure,
   $x$product_id=it.product_id and coalesce(offer->>'role','')<>'free' order by id limit 1;$x$,
-  $x$product_id=it.product_id and coalesce(offer->>'role','') not in ('free','half') order by id limit 1;$x$);
+  $x$product_id=it.product_id and coalesce(offer->>'role','') not in ('free','half') order by coalesce(offer->>'role','')='combo', id limit 1;$x$);
 select naturecare_private.deal_patch('naturecare_private.captain_edit_order_before_gifts(uuid,jsonb,text)'::regprocedure,
   $x$not (coalesce(i.offer->>'role','')='free' and exists$x$,
-  $x$not (coalesce(i.offer->>'role','') in ('free','half') and exists$x$);
+  $x$not (coalesce(i.offer->>'role','')='combo' and exists(select 1 from public.order_items k where k.order_id=p_order and k.id=any(kept)
+   and k.product_id=i.product_id)) and not (coalesce(i.offer->>'role','') in ('free','half') and exists$x$);
 select naturecare_private.deal_patch('naturecare_private.captain_edit_order_before_gifts(uuid,jsonb,text)'::regprocedure,
   $x$else t.product_id=(i.offer->>'for_product')::uuid and coalesce(t.offer->>'role','')<>'free' end)) loop$x$,
   $x$else t.product_id=(i.offer->>'for_product')::uuid and coalesce(t.offer->>'role','') not in ('free','half') end)) loop$x$);
 
 select naturecare_private.deal_patch('public.marketer_edit_order(uuid,uuid,text,jsonb,jsonb)'::regprocedure,
   $x$product_id = it.product_id and coalesce(offer ->> 'role', '') <> 'free' order by id limit 1;$x$,
-  $x$product_id = it.product_id and coalesce(offer ->> 'role', '') not in ('free', 'half') order by id limit 1;$x$);
+  $x$product_id = it.product_id and coalesce(offer ->> 'role', '') not in ('free', 'half') order by coalesce(offer ->> 'role', '') = 'combo', id limit 1;$x$);
 select naturecare_private.deal_patch('public.marketer_edit_order(uuid,uuid,text,jsonb,jsonb)'::regprocedure,
   $x$not (coalesce(i.offer ->> 'role', '') = 'free' and exists($x$,
-  $x$not (coalesce(i.offer ->> 'role', '') in ('free', 'half') and exists($x$);
+  $x$not (coalesce(i.offer ->> 'role', '') = 'combo' and exists(select 1 from public.order_items k where k.order_id = p_order
+      and k.id = any(kept) and k.product_id = i.product_id)) and not (coalesce(i.offer ->> 'role', '') in ('free', 'half') and exists($x$);
 select naturecare_private.deal_patch('public.marketer_edit_order(uuid,uuid,text,jsonb,jsonb)'::regprocedure,
   $x$else t.product_id = (i.offer ->> 'for_product')::uuid and coalesce(t.offer ->> 'role', '') <> 'free' end)) loop$x$,
   $x$else t.product_id = (i.offer ->> 'for_product')::uuid and coalesce(t.offer ->> 'role', '') not in ('free', 'half') end)) loop$x$);
 
 select naturecare_private.deal_patch('naturecare_private.edit_order(uuid,jsonb,jsonb)'::regprocedure,
   $x$order by (coalesce(offer->>'role','')='free'), $x$,
-  $x$order by (coalesce(offer->>'role','') in ('free','half')), $x$);
+  $x$order by (coalesce(offer->>'role','') in ('free','half')), (coalesce(offer->>'role','')='combo'), $x$);
 select naturecare_private.deal_patch('naturecare_private.edit_order(uuid,jsonb,jsonb)'::regprocedure,
   $x$and not (i.id=any(kept)) and i.offer->>'role'='free'));$x$,
   $x$and not (i.id=any(kept)) and i.offer->>'role' in ('free','half')));$x$);
 
 select naturecare_private.deal_patch('public.edit_order(uuid,jsonb,jsonb)'::regprocedure,
   $x$f.id::text=x.value->>'item_id' and f.offer->>'role'='free')<>$x$,
-  $x$f.id::text=x.value->>'item_id' and f.offer->>'role' in ('free','half'))<>$x$);
+  $x$f.id::text=x.value->>'item_id' and f.offer->>'role' in ('free','half','combo'))<>$x$);
 select naturecare_private.deal_patch('public.edit_order(uuid,jsonb,jsonb)'::regprocedure,
   $x$f.id::text=it->>'item_id' and f.offer->>'role'='free')
-    then id::text=it->>'item_id' else coalesce(offer->>'role','')<>'free' end$x$,
-  $x$f.id::text=it->>'item_id' and f.offer->>'role' in ('free','half'))
-    then id::text=it->>'item_id' else coalesce(offer->>'role','') not in ('free','half') end$x$);
+    then id::text=it->>'item_id' else coalesce(offer->>'role','')<>'free' end order by id limit 1;$x$,
+  $x$f.id::text=it->>'item_id' and f.offer->>'role' in ('free','half','combo'))
+    then id::text=it->>'item_id' else coalesce(offer->>'role','') not in ('free','half') end order by coalesce(offer->>'role','')='combo', id limit 1;$x$);
+
+-- 5) The bundle --------------------------------------------------------------------------------------------------------
+-- Its parts as entered: two products or more, each once, with its quantity in one set.
+create function naturecare_private.combo_parts_parse(p jsonb) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare k jsonb; out jsonb := '[]'; pid uuid; q numeric;
+begin
+  if jsonb_typeof(p) is distinct from 'array' then raise exception 'الباقة من منتجين على الأقل: أضف منتجاتها وكمياتها'; end if;
+  for k in select value from jsonb_array_elements(p) loop
+    begin
+      pid := (k ->> 'product_id')::uuid; q := coalesce(nullif(k ->> 'qty', '')::numeric, 1);
+    exception when others then raise exception 'قيمة غير صالحة في العرض';
+    end;
+    if pid is null or not exists(select 1 from public.products g where g.id = pid and g.active and g.archived_at is null) then
+      raise exception 'اختر منتجات الباقة من المنتجات المتاحة';
+    end if;
+    if q <> trunc(q) or q not between 1 and 100 then raise exception 'كمية كل منتج في الباقة من 1 إلى 100'; end if;
+    if exists(select 1 from jsonb_array_elements(out) e where e ->> 'product_id' = pid::text) then raise exception 'كل منتج يرد في الباقة مرة واحدة: اجمع كميته'; end if;
+    out := out || jsonb_build_array(jsonb_build_object('product_id', pid, 'qty', q::int));
+  end loop;
+  if jsonb_array_length(out) < 2 then raise exception 'الباقة من منتجين على الأقل: أضف منتجاً آخر'; end if;
+  if jsonb_array_length(out) > 12 then raise exception 'الباقة 12 منتجاً على الأكثر'; end if;
+  return out;
+end $$;
+
+create function naturecare_private.combo_parts_save(f public.product_offers, p jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.product_offer_parts where offer_id = f.id;
+  if f.kind = 'combo' then
+    insert into public.product_offer_parts (offer_id, product_id, qty, position)
+    select f.id, (k ->> 'product_id')::uuid, (k ->> 'qty')::int, n::int - 1
+    from jsonb_array_elements(naturecare_private.combo_parts_parse(p -> 'parts')) with ordinality x(k, n);
+  end if;
+end $$;
+
+-- Whole sets of a bundle sold and not returned.
+create function naturecare_private.combo_used(p_offer uuid) returns bigint
+language sql stable security definer set search_path = '' as $$
+  select coalesce(floor(sum((i.qty - i.wallet_returned_qty)::numeric / (i.offer ->> 'part_qty')::int) / max((i.offer ->> 'parts')::int)), 0)::bigint
+  from public.order_items i join public.orders o on o.id = i.order_id
+  where i.offer ->> 'id' = p_offer::text and i.offer ->> 'role' = 'combo' and o.status not in ('cancelled', 'returned')
+$$;
+
+-- The bundles on sale now, each with its parts and the console price of each part: its share of the bundle price.
+create function naturecare_private.combo_offers(p_channel text default 'customer') returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(x.j order by x.position, x.created_at, x.id), '[]'::jsonb) from (
+    select f.position, f.created_at, f.id, jsonb_build_object('id', f.id, 'kind', f.kind, 'title', f.title, 'description', f.description,
+      'starts_at', f.starts_at, 'ends_at', f.ends_at, 'max_per_order', f.max_per_order, 'bundle_price', f.bundle_price,
+      'remaining', case when f.total_limit is not null then f.total_limit - naturecare_private.combo_used(f.id) end,
+      'parts', (select jsonb_agg(jsonb_build_object('product_id', g.id, 'name', g.name, 'qty', k.qty,
+          'image', (select coalesce(v.thumb_url, v.url) from public.product_media v where v.product_id = g.id and v.kind = 'image'
+            order by (v.role = 'card') desc, v.position, v.id limit 1),
+          'regular_admin_price', g.price, 'admin_price', round(g.price * f.bundle_price / r.total, 2)) order by k.position)
+        from public.product_offer_parts k join public.products g on g.id = k.product_id where k.offer_id = f.id)) j
+    from public.product_offers f
+      cross join lateral (select sum(g.price * k.qty) total, bool_and(g.active and g.archived_at is null) ok, count(*) n
+        from public.product_offer_parts k join public.products g on g.id = k.product_id where k.offer_id = f.id) r
+    where f.kind = 'combo' and f.active and f.starts_at <= now() and (f.ends_at is null or f.ends_at > now()) and p_channel = any(f.channels)
+      and r.n >= 2 and r.ok and r.total > f.bundle_price
+      and (f.total_limit is null or naturecare_private.combo_used(f.id) < f.total_limit)) x
+$$;
+
+-- The bundles for the catalogue, at the marketer's prices (a team's margin on each part; none for a captain).
+create function naturecare_private.combo_list(p_team uuid, p_channel text default 'customer') returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(c.j || jsonb_build_object('price', t.price, 'regular_price', t.regular, 'saving', t.regular - t.price) order by c.n), '[]'::jsonb)
+  from jsonb_array_elements(naturecare_private.combo_offers(p_channel)) with ordinality o(f, n)
+    cross join lateral (select jsonb_agg(jsonb_build_object('product_id', k ->> 'product_id', 'name', k ->> 'name', 'image', k -> 'image',
+        'qty', (k ->> 'qty')::int, 'price', m.price, 'regular_price', m.regular) order by y.i) parts,
+        sum(m.price * (k ->> 'qty')::int) price, sum(m.regular * (k ->> 'qty')::int) regular
+      from jsonb_array_elements(o.f -> 'parts') with ordinality y(k, i)
+        cross join lateral (select coalesce(case when p_team is null then 0 else naturecare_private.team_margin(p_team, (k ->> 'product_id')::uuid) end, 0) mg) g
+        cross join lateral (select round((k ->> 'admin_price')::numeric * (1 + g.mg / 100), 2) price,
+          round((k ->> 'regular_admin_price')::numeric * (1 + g.mg / 100), 2) regular) m) t
+    cross join lateral (select (o.f - 'parts' - 'bundle_price' - 'starts_at' - 'max_per_order') || jsonb_build_object('parts', t.parts) j, o.n) c
+$$;
+
+-- The items of a quote with the pieces of every whole set taken out, and the sets: the first bundle takes its sets first.
+create function naturecare_private.combo_split(p_items jsonb) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare it jsonb; f jsonb; k jsonb; avail jsonb := '{}'; used jsonb := '{}'; sets integer; combos jsonb := '[]'; out jsonb := '[]'; rest integer;
+begin
+  if jsonb_typeof(p_items) is distinct from 'array' then return jsonb_build_object('items', p_items, 'combos', '[]'::jsonb); end if;
+  for it in select value from jsonb_array_elements(p_items) loop
+    if jsonb_typeof(it) = 'object' and it -> 'offer' is distinct from 'false'::jsonb and it -> 'free_offer' is distinct from 'false'::jsonb
+      and it ->> 'product_id' ~* '^[0-9a-f-]{36}$' and coalesce(it ->> 'qty', '') ~ '^[0-9]{1,5}$' and not avail ? (it ->> 'product_id') then
+      avail := avail || jsonb_build_object(it ->> 'product_id', (it ->> 'qty')::int);
+    end if;
+  end loop;
+  if avail = '{}'::jsonb then return jsonb_build_object('items', p_items, 'combos', '[]'::jsonb); end if;
+  for f in select value from jsonb_array_elements(naturecare_private.combo_offers('customer')) loop
+    select min(coalesce((avail ->> (x.e ->> 'product_id'))::int, 0) / (x.e ->> 'qty')::int) into sets from jsonb_array_elements(f -> 'parts') x(e);
+    sets := least(sets, coalesce((f ->> 'max_per_order')::int, 1000000), coalesce((f ->> 'remaining')::int, 1000000));
+    if sets > 0 then
+      for k in select value from jsonb_array_elements(f -> 'parts') loop
+        avail := avail || jsonb_build_object(k ->> 'product_id', (avail ->> (k ->> 'product_id'))::int - sets * (k ->> 'qty')::int);
+        used := used || jsonb_build_object(k ->> 'product_id', coalesce((used ->> (k ->> 'product_id'))::int, 0) + sets * (k ->> 'qty')::int);
+      end loop;
+      combos := combos || jsonb_build_array(f || jsonb_build_object('sets', sets));
+    end if;
+  end loop;
+  if combos = '[]'::jsonb then return jsonb_build_object('items', p_items, 'combos', '[]'::jsonb); end if;
+  for it in select value from jsonb_array_elements(p_items) loop
+    if jsonb_typeof(it) = 'object' and used ? (it ->> 'product_id') then
+      rest := (it ->> 'qty')::int - (used ->> (it ->> 'product_id'))::int;
+      used := used - (it ->> 'product_id');
+      if rest > 0 then out := out || jsonb_build_array(it || jsonb_build_object('qty', rest)); end if;
+    else
+      out := out || jsonb_build_array(it);
+    end if;
+  end loop;
+  return jsonb_build_object('items', out, 'combos', combos);
+end $$;
+
+-- The items of one bundle's sets, to quote at the regular price before the bundle prices them.
+create function naturecare_private.combo_items(p_combo jsonb, p_items jsonb) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_agg(jsonb_build_object('product_id', k ->> 'product_id', 'qty', (k ->> 'qty')::int * (p_combo ->> 'sets')::int, 'offer', false, 'free_offer', false)
+      || coalesce((select jsonb_build_object('profit', e -> 'profit') from jsonb_array_elements(p_items) e
+        where jsonb_typeof(e) = 'object' and e ->> 'product_id' = k ->> 'product_id' and e ? 'profit' limit 1), '{}'::jsonb) order by y.i)
+  from jsonb_array_elements(p_combo -> 'parts') with ordinality y(k, i)
+$$;
+
+-- A quoted line of a bundle's set at its share of the bundle price.
+create function naturecare_private.combo_line(ln jsonb, p_combo jsonb, p_direct boolean) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare k jsonb; a numeric; b numeric; x numeric; mx numeric; o jsonb;
+begin
+  select x.e into k from jsonb_array_elements(p_combo -> 'parts') x(e) where x.e ->> 'product_id' = ln ->> 'product_id';
+  a := (k ->> 'admin_price')::numeric;
+  o := naturecare_private.offer_line(p_combo - 'parts' - 'bundle_price' - 'sets', 'combo', (ln ->> 'unit_price')::numeric)
+    || jsonb_build_object('for_product', ln -> 'product_id', 'sets', (p_combo ->> 'sets')::int, 'part_qty', (k ->> 'qty')::int,
+      'parts', jsonb_array_length(p_combo -> 'parts'), 'admin_price', a);
+  if p_direct then
+    return ln || jsonb_build_object('unit_price', a, 'offer', o || jsonb_build_object('regular_price', (ln ->> 'unit_price')::numeric,
+      'regular_admin_price', (ln ->> 'unit_price')::numeric));
+  end if;
+  x := coalesce((ln ->> 'profit')::numeric, 0);
+  b := round(a * (1 + (ln ->> 'supervisor_margin')::numeric / 100), 2);
+  mx := trunc(b * (ln ->> 'profit_cap')::numeric / 100, 2);
+  if x > mx then raise exception 'مبلغ الربح يتجاوز السقف المسموح للمنتج % بسعر الباقة (الحد %)', ln ->> 'name', mx; end if;
+  return ln || jsonb_build_object('price', b, 'unit_price', b + x, 'admin_price', a,
+    'offer', o || jsonb_build_object('regular_price', (ln ->> 'price')::numeric, 'regular_admin_price', (ln ->> 'admin_price')::numeric));
+end $$;
+
+-- A quote with its bundles: the pieces apart go down the other offers, each bundle's sets are quoted on their own.
+create function naturecare_private.combo_settle(q jsonb, p_lines jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select q || jsonb_build_object('items', p_lines, 'items_total', t.sub, 'total', t.sub + coalesce((q ->> 'delivery_fee')::numeric, 0))
+  from (select coalesce(sum((e ->> 'unit_price')::numeric * (e ->> 'qty')::numeric), 0) sub from jsonb_array_elements(p_lines) e) t
+$$;
+
+-- The bundle layer sits above the free pieces: a whole set takes its pieces first.
+alter function naturecare_private.quote_order_before_basket(uuid, uuid, uuid, jsonb) rename to quote_order_before_combo;
+create function naturecare_private.quote_order_before_basket(p_member uuid, p_province uuid, p_area uuid, p_items jsonb) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare s jsonb := naturecare_private.combo_split(p_items); c jsonb; q jsonb; qc jsonb; ln jsonb; lines jsonb := '[]';
+begin
+  if s -> 'combos' = '[]'::jsonb then return naturecare_private.quote_order_before_combo(p_member, p_province, p_area, p_items); end if;
+  if jsonb_array_length(s -> 'items') > 0 then
+    q := naturecare_private.quote_order_before_combo(p_member, p_province, p_area, s -> 'items'); lines := q -> 'items';
+  end if;
+  for c in select value from jsonb_array_elements(s -> 'combos') loop
+    qc := naturecare_private.quote_order_before_combo(p_member, p_province, p_area, naturecare_private.combo_items(c, p_items));
+    q := coalesce(q, qc);
+    for ln in select value from jsonb_array_elements(qc -> 'items') loop
+      lines := lines || jsonb_build_array(naturecare_private.combo_line(ln, c, false));
+    end loop;
+  end loop;
+  return naturecare_private.combo_settle(q, lines);
+end $$;
+
+alter function naturecare_private.quote_direct_order_before_basket(uuid, uuid, jsonb) rename to quote_direct_order_before_combo;
+create function naturecare_private.quote_direct_order_before_basket(p_province uuid, p_area uuid, p_items jsonb) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare s jsonb := naturecare_private.combo_split(p_items); c jsonb; q jsonb; qc jsonb; ln jsonb; lines jsonb := '[]';
+begin
+  if s -> 'combos' = '[]'::jsonb then return naturecare_private.quote_direct_order_before_combo(p_province, p_area, p_items); end if;
+  if jsonb_array_length(s -> 'items') > 0 then
+    q := naturecare_private.quote_direct_order_before_combo(p_province, p_area, s -> 'items'); lines := q -> 'items';
+  end if;
+  for c in select value from jsonb_array_elements(s -> 'combos') loop
+    qc := naturecare_private.quote_direct_order_before_combo(p_province, p_area, naturecare_private.combo_items(c, p_items));
+    q := coalesce(q, qc);
+    for ln in select value from jsonb_array_elements(qc -> 'items') loop
+      lines := lines || jsonb_build_array(naturecare_private.combo_line(ln, c, true));
+    end loop;
+  end loop;
+  return naturecare_private.combo_settle(q, lines);
+end $$;
+
+-- The catalogue lists the bundles at the marketer's prices.
+create or replace function public.commerce_catalog() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select naturecare_private.with_deal_offers(public.commerce_catalog_before_basket(), 'customer') || jsonb_build_object('basket_offers', naturecare_private.basket_tiers(),
+    'order_offers', naturecare_private.order_tiers('customer'), 'daily_deals', naturecare_private.daily_deals('customer'),
+    'combos', naturecare_private.combo_list((select m.team_id from public.marketer_memberships m where m.id = naturecare_private.member_id())))
+$$;
+
+create or replace function public.captain_catalog(p_order uuid default null) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select naturecare_private.with_deal_offers(naturecare_private.with_free_offers(public.captain_catalog_before_free_offers(p_order)), 'customer')
+    || jsonb_build_object('order_offers', naturecare_private.order_tiers('customer'), 'daily_deals', naturecare_private.daily_deals('customer'),
+      'combos', naturecare_private.combo_list(null))
+$$;
+
+-- Saving, duplicating and showing a bundle.
+select naturecare_private.deal_patch('public.admin_save_offer(uuid,jsonb)'::regprocedure,
+  $x$min_total, channels, min_qty, free_delivery,
+      style,$x$, $x$min_total, channels, min_qty, free_delivery, bundle_price,
+      style,$x$);
+select naturecare_private.deal_patch('public.admin_save_offer(uuid,jsonb)'::regprocedure,
+  $x$f.min_total, f.channels, f.min_qty, f.free_delivery,
+      f.style,$x$, $x$f.min_total, f.channels, f.min_qty, f.free_delivery, f.bundle_price,
+      f.style,$x$);
+select naturecare_private.deal_patch('public.admin_save_offer(uuid,jsonb)'::regprocedure,
+  $x$free_delivery = f.free_delivery, province_ids$x$, $x$free_delivery = f.free_delivery, bundle_price = f.bundle_price, province_ids$x$);
+select naturecare_private.deal_patch('public.admin_save_offer(uuid,jsonb)'::regprocedure,
+  $x$  perform naturecare_private.basket_gifts_save(f, p);$x$,
+  $x$  perform naturecare_private.basket_gifts_save(f, p);
+  perform naturecare_private.combo_parts_save(f, p);$x$);
+
+select naturecare_private.deal_patch('public.admin_offer_action(uuid,text)'::regprocedure,
+  $x$min_total, channels, min_qty, free_delivery,
+      starts_at,$x$, $x$min_total, channels, min_qty, free_delivery, bundle_price,
+      starts_at,$x$);
+select naturecare_private.deal_patch('public.admin_offer_action(uuid,text)'::regprocedure,
+  $x$f.min_qty, f.free_delivery, case when$x$, $x$f.min_qty, f.free_delivery, f.bundle_price, case when$x$);
+select naturecare_private.deal_patch('public.admin_offer_action(uuid,text)'::regprocedure,
+  $x$    select copy.id, k.product_id, k.position from public.product_offer_gifts k where k.offer_id = f.id;$x$,
+  $x$    select copy.id, k.product_id, k.position from public.product_offer_gifts k where k.offer_id = f.id;
+    insert into public.product_offer_parts (offer_id, product_id, qty, position)
+    select copy.id, k.product_id, k.qty, k.position from public.product_offer_parts k where k.offer_id = f.id;$x$);
+
+select naturecare_private.deal_patch('naturecare_private.offer_json(public.product_offers)'::regprocedure,
+  $x$'gifts', case when f.kind = 'basket'$x$,
+  $x$'parts', coalesce((select jsonb_agg(jsonb_build_object('product_id', g.id, 'name', g.name, 'price', g.price, 'qty', k.qty) order by k.position)
+      from public.product_offer_parts k join public.products g on g.id = k.product_id where k.offer_id = f.id), '[]'::jsonb),
+    'gifts', case when f.kind = 'basket'$x$);
+
+-- Bundle lines: no per-line limit (the limits count whole sets, at the quote), and they stay whole.
+select naturecare_private.deal_patch('naturecare_private.offer_line_limits()'::regprocedure,
+  $x$in ('paid', 'trigger', 'basket') then return new; end if;$x$, $x$in ('paid', 'trigger', 'basket', 'combo') then return new; end if;$x$);
+select naturecare_private.deal_patch('naturecare_private.offer_used(uuid,uuid)'::regprocedure,
+  $x$not in ('paid', 'trigger', 'basket')$x$, $x$not in ('paid', 'trigger', 'basket', 'combo')$x$);
+
+create function naturecare_private.combo_whole() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare oid uuid := case when tg_op = 'DELETE' then old.order_id else new.order_id end; bad text;
+begin
+  if not exists(select 1 from public.orders where id = oid) then return null; end if;
+  select min(c.offer ->> 'title') into bad from public.order_items c
+  where c.order_id = oid and c.offer ->> 'role' = 'combo' and c.qty > c.wallet_returned_qty
+  group by c.offer ->> 'id'
+  having count(*) <> min((c.offer ->> 'parts')::int)
+    or bool_or((c.qty - c.wallet_returned_qty) % (c.offer ->> 'part_qty')::int <> 0)
+    or count(distinct (c.qty - c.wallet_returned_qty) / (c.offer ->> 'part_qty')::int) > 1
+  limit 1;
+  if bad is not null then
+    raise exception 'الباقة «%» تبقى كاملة: منتجاتها بكمياتها معاً، أو أزل منتجاتها كلها', bad;
+  end if;
+  return null;
+end $$;
+create constraint trigger nc_combo_whole after insert or update of qty, wallet_returned_qty, offer, product_id or delete
+  on public.order_items deferrable initially deferred for each row execute function naturecare_private.combo_whole();
+
+alter function naturecare_private.offer_return_check(uuid, jsonb) rename to offer_return_check_before_combo;
+create function naturecare_private.offer_return_check(p_order uuid, p_items jsonb) returns void
+language plpgsql stable security definer set search_path = '' as $$
+declare bad text;
+begin
+  perform naturecare_private.offer_return_check_before_combo(p_order, p_items);
+  select min(i.offer ->> 'title') into bad
+  from public.order_items i left join naturecare_private.order_return_pick(p_items) k on k.item_id = i.id
+  where i.order_id = p_order and i.offer ->> 'role' = 'combo'
+  group by i.offer ->> 'id'
+  having bool_or(coalesce(k.qty, 0) > 0) and bool_or(coalesce(k.qty, 0) <> i.qty - i.wallet_returned_qty)
+  limit 1;
+  if bad is not null then
+    raise exception 'الباقة «%» تُسترجع معاً كاملة بكل منتجاتها، ولا يُسترجع جزء منها وحده', bad;
+  end if;
+end $$;
 
 revoke all on function naturecare_private.multibuy_for(uuid, text), naturecare_private.multibuy_pieces(jsonb, integer),
   naturecare_private.multibuy_split(jsonb), naturecare_private.multibuy_lines(jsonb, jsonb, boolean),
   naturecare_private.quote_order_before_free_pieces(uuid, uuid, uuid, jsonb), naturecare_private.quote_direct_order_before_free_pieces(uuid, uuid, jsonb),
   naturecare_private.with_deal_offer(jsonb, text), naturecare_private.with_deal_offers(jsonb, text),
-  naturecare_private.offer_parse(jsonb, uuid) from public, anon, authenticated;
+  naturecare_private.offer_parse(jsonb, uuid), naturecare_private.combo_parts_parse(jsonb),
+  naturecare_private.combo_parts_save(public.product_offers, jsonb), naturecare_private.combo_used(uuid), naturecare_private.combo_offers(text),
+  naturecare_private.combo_list(uuid, text), naturecare_private.combo_split(jsonb), naturecare_private.combo_items(jsonb, jsonb),
+  naturecare_private.combo_line(jsonb, jsonb, boolean), naturecare_private.combo_settle(jsonb, jsonb), naturecare_private.combo_whole(),
+  naturecare_private.offer_return_check(uuid, jsonb),
+  naturecare_private.quote_order_before_basket(uuid, uuid, uuid, jsonb), naturecare_private.quote_direct_order_before_basket(uuid, uuid, jsonb)
+  from public, anon, authenticated;
 
 drop function naturecare_private.deal_patch(regprocedure, text, text);

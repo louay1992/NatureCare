@@ -134,3 +134,49 @@ test('the half-price pieces follow their product: edits shrink them, returns tak
   await back(id(83),[{item_id:paid.id,qty:2},{item_id:half.id,qty:1}]);
  }finally{await c.db.close();}
 });
+
+// A bundle of several products at one price below their prices apart, showing the saving (owner, 8 December 2026). The
+// administration sets the bundle's console price; each part sells at its share of it, with the supervisor's margin and the
+// marketer's profit on top like a discount, and no points. The system applies it to every whole set in the order.
+const combo=(extra={})=>({title:'باقة العناية',kind:'combo',parts:[{product_id:ROSE,qty:1},{product_id:OIL,qty:2}],bundle_price:160,
+ starts_at:iso(-day),active:true,...extra});
+
+test('a bundle sells every whole set at its price, shows the saving, and its pieces stay and return together',async()=>{
+ const c=await shop('dlcombo');
+ try{
+  await c.call('admin',"select earnings_save_settings('{\"manager_rate\":2,\"deputy_rate\":1}'::jsonb)");
+  await assert.rejects(c.saveOffer(combo({bundle_price:200})),/أقل من مجموع أسعار منتجاتها \(200\)/,'a bundle costs less than its parts');
+  await assert.rejects(c.saveOffer(combo({parts:[{product_id:ROSE,qty:2}]})),/منتجين على الأقل/,'a bundle has two products or more');
+  const saved=await c.saveOffer(combo());
+  assert.deepEqual([saved.kind,Number(saved.bundle_price),saved.parts.map(p=>[p.product_id,p.qty]),saved.status],['combo',160,[[ROSE,1],[OIL,2]],'active']);
+  const listed=(await c.catalog()).combos;
+  assert.deepEqual(listed.map(b=>[b.title,Number(b.price),Number(b.regular_price),Number(b.saving)]),[['باقة العناية',176,220,44]],'the marketer sees the bundle price and the saving');
+  assert.deepEqual(listed[0].parts.map(p=>[p.product_id,p.qty,Number(p.price),Number(p.regular_price)]),[[ROSE,1,88,110],[OIL,2,44,55]]);
+  const q=await c.quote([{product_id:ROSE,qty:3,profit:5},{product_id:OIL,qty:4,profit:1}]);
+  const sorted=q.items.map(i=>[i.product_id,i.qty,Number(i.unit_price),i.offer?.role??null]).sort();
+  assert.deepEqual(sorted,[[ROSE,1,115,null],[ROSE,2,93,'combo'],[OIL,4,45,'combo']].sort(),'two whole sets at the bundle price, the third rose apart');
+  const part=q.items.find(i=>i.offer?.role==='combo'&&i.product_id===OIL).offer;
+  assert.deepEqual([part.sets,part.part_qty,part.parts,Number(part.regular_unit_price)],[2,2,2,56]);
+  assert.deepEqual(brief(await c.quote([{product_id:ROSE,qty:1,profit:0},{product_id:OIL,qty:1,profit:0}])).map(l=>l[4]),[null,null],'no whole set, no bundle');
+  const direct=await c.call('admin','select commerce_admin_quote_direct_order($1,$2,$3::jsonb)',[c.province,c.area,JSON.stringify([{product_id:ROSE,qty:1},{product_id:OIL,qty:2}])]);
+  assert.deepEqual(direct.items.map(i=>[i.product_id,Number(i.unit_price),i.offer?.role]).sort(),[[ROSE,80,'combo'],[OIL,40,'combo']].sort(),'a direct order pays the console bundle price');
+
+  const o=await c.place('Mira',id(731),[{product_id:ROSE,qty:2,profit:5},{product_id:OIL,qty:4,profit:1}]);
+  await c.deliver(o);
+  const points=await c.raw("select coalesce(sum(k.marketer_points),0)::float8 n from order_items i left join order_item_capital k on k.item_id=i.id where i.order_id=$1",[o]);
+  assert.equal(points[0].n,0,'no points on bundle pieces');
+  const rows=await c.raw("select id,product_id from order_items where order_id=$1",[o]);
+  const rose=rows.find(x=>x.product_id===ROSE),oil=rows.find(x=>x.product_id===OIL);
+  const back=async(key,items)=>{const ctx=await c.call('admin','select order_return_context($1)',[o]);
+   return c.call('admin','select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[key,o,ctx.revision,JSON.stringify(items),'مرتجع',true]);};
+  await assert.rejects(back(id(91),[{item_id:oil.id,qty:2}]),/الباقة «باقة العناية».*تُسترجع معاً/,'a bundle never returns in part');
+  await back(id(92),[{item_id:rose.id,qty:2},{item_id:oil.id,qty:4}]);
+
+  const e=await c.place('Mira',id(732),[{product_id:ROSE,qty:2,profit:0},{product_id:OIL,qty:2,profit:0}]);
+  const edit=items=>c.call('cap1','select captain_edit_order($1,$2::jsonb,$3)',[e,JSON.stringify(items),null]);
+  await assert.rejects(edit([{product_id:ROSE,qty:1}]),/الباقة «باقة العناية»/,'an edit keeps the bundle whole');
+  await assert.rejects(edit([{product_id:ROSE,qty:1},{product_id:OIL,qty:1}]),/الباقة «باقة العناية»/);
+  await edit([{product_id:ROSE,qty:3},{product_id:OIL,qty:2}]);
+  assert.deepEqual((await c.lines(e)).map(l=>[l.product_id,l.qty,l.role]).sort(),[[ROSE,3,null],[ROSE,1,'combo'],[OIL,2,'combo']].sort(),'the pieces apart change around it');
+ }finally{await c.db.close();}
+});
