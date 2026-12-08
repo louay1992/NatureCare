@@ -496,6 +496,9 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   const switched = await apply("اعتماد المظهر");
   await heading("مظهر التطبيق").waitFor({ state: "hidden" });
   await iconOf("palette").waitFor();
+  // In the browser the account tab comes back with the screen's way back (TabPane, 240 ms from the right; none with
+  // reduced motion). Let it land first: what is checked here is the rows' own icons, which must not replay.
+  if (!reduced) await page.waitForTimeout(300);
   const settled = await strip(name("02-switch-settled"), await union([row("مظهر التطبيق"), row("تخصيص بطاقات الرئيسية")], 6), reduced ? 2 : 6, 80, { since: switched });
   assert.ok(await moving(settled) < 0.01, "switching the style does not replay the rows' entrances");
   mark("switching the style: the rows come up settled, nothing replays at once");
