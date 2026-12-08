@@ -48,7 +48,7 @@ export const tracking = {
   },
   configure(enabled: boolean, showProfit: boolean, notes: boolean, appearance: AppearanceOptions, reduced: boolean) {
     const p = schemes[appearance.theme].palette;
-    configuration = [enabled,showProfit,notes,JSON.stringify({from:p.heroFrom,to:p.heroTo,ink:p.onHero,muted:p.heroMuted}),reduced];
+    configuration = [enabled,showProfit,notes,JSON.stringify({from:p.heroFrom,to:p.heroTo,ink:p.onHero,muted:p.heroMuted,accent:p.heroAccent}),reduced];
     native?.configure(...configuration);
     notePreference = enabled && notes;
     if (native) noteWrites = noteWrites.catch(() => {}).then(configureNotes).catch(() => {});
