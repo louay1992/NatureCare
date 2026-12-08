@@ -304,6 +304,9 @@ export function LongPressMenu({
         {children(show)}
       </Animated.View>
       <Modal visible={open} transparent animationType="none" onRequestClose={close} statusBarTranslucent>
+        {/* A modal renders outside the app root, which fixes the direction to ltr (rows mirror with row-reverse); without
+            the same direction here the web page's rtl mirrors the menu a second time. */}
+        <View style={{ flex: 1, direction: "ltr" }}>
         <Pressable accessibilityRole="button" accessibilityLabel="إغلاق القائمة" onPress={close} style={{ flex: 1 }}>
           {/* The same backdrop as the sheets: navy dim with a blur where it can be drawn inside a modal; Android has no
               blur target there, so its dim is a little deeper instead. */}
@@ -427,6 +430,7 @@ export function LongPressMenu({
             <Text style={{ fontWeight: "700", textAlign: "center", alignSelf: "stretch" }}>إلغاء</Text>
           </Pressable>
         </Animated.View>
+        </View>
       </Modal>
     </>
   );
