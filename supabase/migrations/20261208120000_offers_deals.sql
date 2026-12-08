@@ -37,7 +37,7 @@ create policy owner_runtime_required on public.product_offer_parts as restrictiv
 
 alter table public.product_offers drop constraint product_offers_kind_check;
 alter table public.product_offers add constraint product_offers_kind_check
-  check (kind in ('discount', 'bundle', 'gift', 'basket', 'multibuy', 'combo'));
+  check (kind in ('discount', 'bundle', 'gift', 'basket', 'multibuy', 'combo', 'delivery'));
 alter table public.product_offers drop constraint product_offers_kind_terms;
 alter table public.product_offers add constraint product_offers_kind_terms check (case kind
   when 'discount' then discount_type is not null and discount_value is not null and buy_qty is null and get_qty is null
@@ -54,10 +54,12 @@ alter table public.product_offers add constraint product_offers_kind_terms check
     and gift_product_id is null and min_total is null and min_qty is null and not free_delivery
   when 'combo' then discount_type is null and discount_value is null and buy_qty is null and get_qty is null and gift_product_id is null
     and min_total is null and min_qty is null and not free_delivery and scope = 'products' and bundle_price is not null
+  when 'delivery' then discount_type is null and discount_value is null and buy_qty is null and get_qty is null and gift_product_id is null
+    and min_total is null and min_qty is null and free_delivery and max_per_order is null and total_limit is null
   else false end);
 alter table public.product_offers add constraint product_offers_bundle_price check ((kind = 'combo') = (bundle_price is not null));
 alter table public.product_offers add constraint product_offers_deal_channels
-  check (kind not in ('multibuy', 'combo') or channels = '{customer}');
+  check (kind not in ('multibuy', 'combo', 'delivery') or channels = '{customer}');
 
 alter function naturecare_private.offer_parse(jsonb, uuid) rename to offer_parse_before_deals;
 create function naturecare_private.offer_parse(p jsonb, p_id uuid) returns public.product_offers
@@ -66,11 +68,20 @@ declare f public.product_offers; kind text; buy numeric; got numeric; parts json
 begin
   if jsonb_typeof(p) is distinct from 'object' then raise exception 'قيمة غير صالحة في العرض'; end if;
   kind := coalesce(nullif(p ->> 'kind', ''), 'discount');
-  if kind not in ('multibuy', 'combo') then return naturecare_private.offer_parse_before_deals(p, p_id); end if;
+  if kind not in ('multibuy', 'combo', 'delivery') then return naturecare_private.offer_parse_before_deals(p, p_id); end if;
   if coalesce(nullif(p ->> 'style', ''), 'regular') <> 'regular' then raise exception 'عرض اليوم والتصفية خصم على منتج'; end if;
   if nullif(p ->> 'min_qty', '') is not null then raise exception 'الحد الأدنى للكمية لعروض الخصم فقط'; end if;
   if jsonb_typeof(p -> 'channels') = 'array' and naturecare_private.offer_channels(p -> 'channels') <> '{customer}'::text[] then
     raise exception 'هذا العرض لطلبات الزبائن فقط: اختر قناة «طلبات الزبائن»';
+  end if;
+  if kind = 'delivery' then
+    if nullif(p ->> 'max_per_order', '') is not null or nullif(p ->> 'total_limit', '') is not null then
+      raise exception 'التوصيل المجاني للطلب كله: بلا حد للقطع';
+    end if;
+    f := naturecare_private.offer_parse_before_deals((p - 'style' - 'province_ids' - 'channels' - 'free_delivery')
+      || jsonb_build_object('kind', 'discount', 'discount_type', 'percent', 'discount_value', 1, 'channels', jsonb_build_array('customer')), p_id);
+    f.kind := 'delivery'; f.discount_type := null; f.discount_value := null; f.free_delivery := true;
+    return f;
   end if;
   if kind = 'combo' then
     parts := naturecare_private.combo_parts_parse(p -> 'parts');
@@ -626,6 +637,91 @@ begin
   end if;
 end $$;
 
+-- 6) Free delivery for a product ---------------------------------------------------------------------------------------
+-- The free-delivery offer of a product now.
+create function naturecare_private.delivery_offer_for(p_product uuid, p_channel text default 'customer') returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', f.id, 'kind', f.kind, 'title', f.title, 'description', f.description, 'ends_at', f.ends_at)
+  from public.products p
+    join public.product_offers f on f.kind = 'delivery' and f.active and f.starts_at <= now()
+      and (f.ends_at is null or f.ends_at > now()) and p_channel = any(f.channels) and naturecare_private.offer_covers(f, p)
+  where p.id = p_product
+  order by f.position, f.created_at, f.id limit 1
+$$;
+
+-- The free-delivery offer that the lines of a quote reach, with the products of the order it covers.
+create function naturecare_private.delivery_offer_in(p_items jsonb) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', f.id, 'title', f.title, 'products', jsonb_agg(distinct p.id))
+  from public.product_offers f
+    join public.products p on p.id in (select (e ->> 'product_id')::uuid from jsonb_array_elements(p_items) e
+      where e ->> 'product_id' ~* '^[0-9a-f-]{36}$' and coalesce(e -> 'offer' ->> 'role', '') <> 'free') and naturecare_private.offer_covers(f, p)
+  where f.kind = 'delivery' and f.active and f.starts_at <= now() and (f.ends_at is null or f.ends_at > now()) and 'customer' = any(f.channels)
+  group by f.id, f.title, f.position, f.created_at
+  order by f.position, f.created_at, f.id limit 1
+$$;
+
+-- The order's offer with the free delivery of a product: alone, or added to a basket tier that gives no free delivery.
+-- A picked basket gift cancels it like every other offer.
+alter function naturecare_private.order_benefit(jsonb) rename to order_benefit_before_delivery;
+create function naturecare_private.order_benefit(q jsonb) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare r jsonb := naturecare_private.order_benefit_before_delivery(q); f jsonb; fee numeric; o jsonb;
+begin
+  if jsonb_typeof(r -> 'items') is distinct from 'array' or coalesce((r -> 'offer' ->> 'free_delivery')::boolean, false)
+    or exists(select 1 from jsonb_array_elements(r -> 'items') e where e -> 'offer' ->> 'kind' = 'basket' and e -> 'offer' ->> 'role' = 'free') then
+    return r;
+  end if;
+  fee := case when naturecare_private.area_ships(nullif(r ->> 'area_id', '')::uuid) then 0 else coalesce((r ->> 'delivery_fee')::numeric, 0) end;
+  if fee <= 0 then return r; end if;
+  f := naturecare_private.delivery_offer_in(r -> 'items');
+  if f is null then return r; end if;
+  if jsonb_typeof(r -> 'offer') = 'object' then
+    o := (r -> 'offer') || jsonb_build_object('free_delivery', true, 'delivery_discount', fee, 'delivery_offer', f);
+  else
+    o := jsonb_build_object('id', f -> 'id', 'title', f -> 'title', 'label', f -> 'title', 'scope', 'product', 'kind', 'none', 'value', 0,
+      'free_delivery', true, 'products', f -> 'products', 'discount', 0, 'delivery_discount', fee);
+  end if;
+  return r || jsonb_build_object('delivery_discount', fee, 'offer', o, 'offers_applied', jsonb_build_array(o),
+    'total', (r ->> 'total')::numeric - fee);
+end $$;
+
+-- On an edit the free delivery stays while one of its products stays, and goes with the last one.
+alter function naturecare_private.order_offer_now(uuid) rename to order_offer_now_before_delivery;
+create function naturecare_private.order_offer_now(p_order uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare o public.orders; f jsonb; d jsonb; r jsonb; keep boolean;
+begin
+  select * into o from public.orders where id = p_order;
+  f := o.offer;
+  if jsonb_typeof(f) is distinct from 'object' then return null; end if;
+  d := case when f ->> 'scope' = 'product' then f else f -> 'delivery_offer' end;
+  if jsonb_typeof(d) is distinct from 'object' then return naturecare_private.order_offer_now_before_delivery(p_order); end if;
+  keep := exists(select 1 from public.order_items i where i.order_id = p_order and coalesce(i.offer ->> 'role', '') <> 'free'
+    and d -> 'products' ? i.product_id::text);
+  if f ->> 'scope' = 'product' then
+    if not keep then return null; end if;
+    return f || jsonb_build_object('delivery_discount', case when o.fulfillment_type is distinct from 'shipping' then coalesce(o.delivery_fee, 0) else 0 end);
+  end if;
+  r := naturecare_private.order_offer_now_before_delivery(p_order);
+  if r is null then
+    if not keep then return null; end if;
+    return jsonb_build_object('id', d -> 'id', 'title', d -> 'title', 'label', d -> 'title', 'scope', 'product', 'kind', 'none', 'value', 0,
+      'free_delivery', true, 'products', d -> 'products', 'discount', 0,
+      'delivery_discount', case when o.fulfillment_type is distinct from 'shipping' then coalesce(o.delivery_fee, 0) else 0 end);
+  end if;
+  if not keep then return (r - 'delivery_offer') || jsonb_build_object('free_delivery', false, 'delivery_discount', 0); end if;
+  return r;
+end $$;
+
+-- The catalogue names each product's free-delivery offer.
+create or replace function naturecare_private.with_deal_offer(p jsonb, p_channel text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select p || case when x.f is null then '{}'::jsonb else jsonb_build_object('deal_offer', x.f) end
+    || case when x.d is null then '{}'::jsonb else jsonb_build_object('delivery_offer', x.d) end
+  from (select naturecare_private.multibuy_for((p ->> 'id')::uuid, p_channel) f, naturecare_private.delivery_offer_for((p ->> 'id')::uuid, p_channel) d) x
+$$;
+
 revoke all on function naturecare_private.multibuy_for(uuid, text), naturecare_private.multibuy_pieces(jsonb, integer),
   naturecare_private.multibuy_split(jsonb), naturecare_private.multibuy_lines(jsonb, jsonb, boolean),
   naturecare_private.quote_order_before_free_pieces(uuid, uuid, uuid, jsonb), naturecare_private.quote_direct_order_before_free_pieces(uuid, uuid, jsonb),
@@ -635,7 +731,8 @@ revoke all on function naturecare_private.multibuy_for(uuid, text), naturecare_p
   naturecare_private.combo_list(uuid, text), naturecare_private.combo_split(jsonb), naturecare_private.combo_items(jsonb, jsonb),
   naturecare_private.combo_line(jsonb, jsonb, boolean), naturecare_private.combo_settle(jsonb, jsonb), naturecare_private.combo_whole(),
   naturecare_private.offer_return_check(uuid, jsonb),
-  naturecare_private.quote_order_before_basket(uuid, uuid, uuid, jsonb), naturecare_private.quote_direct_order_before_basket(uuid, uuid, jsonb)
-  from public, anon, authenticated;
+  naturecare_private.quote_order_before_basket(uuid, uuid, uuid, jsonb), naturecare_private.quote_direct_order_before_basket(uuid, uuid, jsonb),
+  naturecare_private.delivery_offer_for(uuid, text), naturecare_private.delivery_offer_in(jsonb), naturecare_private.order_benefit(jsonb),
+  naturecare_private.order_offer_now(uuid) from public, anon, authenticated;
 
 drop function naturecare_private.deal_patch(regprocedure, text, text);

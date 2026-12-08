@@ -180,3 +180,35 @@ test('a bundle sells every whole set at its price, shows the saving, and its pie
   assert.deepEqual((await c.lines(e)).map(l=>[l.product_id,l.qty,l.role]).sort(),[[ROSE,3,null],[ROSE,1,'combo'],[OIL,2,'combo']].sort(),'the pieces apart change around it');
  }finally{await c.db.close();}
 });
+
+// Free delivery for a product (owner, 8 December 2026); free delivery above an invoice amount is a basket tier's free
+// delivery. An order with a product of the offer pays no delivery; a picked basket gift cancels it like every offer.
+test('free delivery for a product waives the order delivery fee while the product stays in the order',async()=>{
+ const c=await shop('dldelivery');
+ try{
+  await assert.rejects(c.saveOffer({title:'توصيل',kind:'delivery',scope:'products',product_ids:[OIL],channels:['personal'],active:true}),/طلبات الزبائن فقط/);
+  const saved=await c.saveOffer({title:'توصيل مجاني مع الزيت',kind:'delivery',scope:'products',product_ids:[OIL],starts_at:iso(-day),active:true});
+  assert.deepEqual([saved.kind,saved.free_delivery,saved.status],['delivery',true,'active']);
+  const cat=await c.catalog();
+  assert.equal(product(cat,OIL).delivery_offer.title,'توصيل مجاني مع الزيت');
+  assert.equal(product(cat,ROSE).delivery_offer,undefined);
+  const plain=await c.quote([{product_id:ROSE,qty:1,profit:0}]);
+  assert.deepEqual([Number(plain.delivery_fee),Number(plain.delivery_discount),Number(plain.total)],[7,0,117]);
+  const q=await c.quote([{product_id:ROSE,qty:1,profit:0},{product_id:OIL,qty:1,profit:0}]);
+  assert.deepEqual([Number(q.delivery_discount),Number(q.total),q.offer.scope,q.offer.title,q.offer.free_delivery],[7,165,'product','توصيل مجاني مع الزيت',true]);
+  const direct=await c.call('admin','select commerce_admin_quote_direct_order($1,$2,$3::jsonb)',[c.province,c.area,JSON.stringify([{product_id:OIL,qty:1}])]);
+  assert.equal(Number(direct.delivery_discount),7,'a direct order too');
+
+  await c.saveOffer({title:'هدية 100',kind:'basket',min_total:100,gift_product_id:OIL,get_qty:1,starts_at:iso(-day),active:true});
+  const gifted=await c.quote([{product_id:ROSE,qty:1,profit:0},{product_id:OIL,qty:1,profit:0},{basket_gift:OIL}]);
+  assert.deepEqual([gifted.basket.chosen,Number(gifted.delivery_discount)],[OIL,0],'a picked gift cancels the free delivery');
+
+  const o=await c.place('Mira',id(741),[{product_id:ROSE,qty:1,profit:0},{product_id:OIL,qty:1,profit:0}]);
+  const order=async()=>(await c.raw('select delivery_discount::float8 dd,total::float8 t,offer from orders where id=$1',[o]))[0];
+  assert.deepEqual([(await order()).dd,(await order()).offer.scope],[7,'product']);
+  await c.call('cap1','select captain_edit_order($1,$2::jsonb,$3)',[o,JSON.stringify([{product_id:ROSE,qty:2},{product_id:OIL,qty:1}]),null]);
+  assert.equal((await order()).dd,7,'it stays while the product stays');
+  await c.call('cap1','select captain_edit_order($1,$2::jsonb,$3)',[o,JSON.stringify([{product_id:ROSE,qty:2}]),null]);
+  assert.deepEqual([(await order()).dd,(await order()).offer],[0,null],'removing the product ends it');
+ }finally{await c.db.close();}
+});
