@@ -78,11 +78,14 @@ test("the finger's speed comes from its last moments, and is zero when it stoppe
   assert.deepEqual(trail.velocity(0), { x: 0, y: 0 });
 });
 
-test("the Sheet claims its handle only on a move (never on touch start), is off while busy, closing or typing, and adds its drag to the panel", () => {
+test("the Sheet claims its handle on a move, and on the touch start only while it springs home (caught where it is), is off while busy, closing or typing, and adds its drag to the panel", () => {
   const controls = read("../src/live/storefront/controls.tsx");
   const sheet = controls.slice(controls.indexOf("export function Sheet("));
   assert.match(sheet, /onMoveShouldSetPanResponder: \(_, g\) => [^\n]*claimsSheetDrag\(g\.dx, g\.dy\)/);
-  assert.doesNotMatch(sheet, /onStartShouldSetPanResponder/);
+  // A tap on ✕ or the title stays theirs at rest; a touch during the way home stops the panel (apple-gestures.cjs).
+  assert.match(sheet, /const catchable = \(\) => moving\.current && !\(busyRef\.current/);
+  assert.match(sheet, /onStartShouldSetPanResponderCapture: catchable/);
+  assert.doesNotMatch(sheet, /onStartShouldSetPanResponder(Capture)?: \(\) => true/);
   assert.match(sheet, /busyRef\.current \|\| closing\.current \|\| keyboardRef\.current/);
   assert.match(sheet, /translateY: \(1 - progress\.get\(\)\) \* 36 \+ drag\.get\(\)/);
   assert.match(sheet, /closeLatest\.current\(false, "close", \{ offset, velocity \}\)/, "a dismiss by the handle goes through holdClose and busy");

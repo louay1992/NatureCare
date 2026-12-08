@@ -236,6 +236,8 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   // asynchronously), which grab that answer belongs to, and her finger's recent positions for its speed on release.
   const grabbed = useRef<number | null>(0);
   const grabs = useRef(0);
+  const moving = useRef(false);
+  const springs = useRef(0);
   const trail = useRef<PointerSample[]>([]);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const later = (fn: () => void, ms: number) => { timers.current.push(setTimeout(fn, ms)); };
@@ -286,7 +288,19 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
     };
     // Until the caught position has come back (a frame at most), the release counts from the open position.
     const at = (g: { dy: number }) => sheetPull({ grabbed: grabbed.current ?? 0, dy: g.dy });
+    // While the panel springs home, a touch on the handle stops it where it is (a scroll view in motion): the responder
+    // takes the touch start, not only a move past the slop, or the spring would carry the panel on under a held finger
+    // and the grab would start from wherever it had got to.
+    const goHome = (velocity: number) => {
+      const run = ++springs.current;
+      moving.current = true;
+      Animated.spring(drag, { toValue: 0, velocity, ...home, useNativeDriver: native }).start(() => {
+        if (springs.current === run) moving.current = false;
+      });
+    };
     return PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => moving.current && !closing.current,
+      onStartShouldSetPanResponder: () => moving.current && !closing.current,
       // A sheet already on its way down is not caught: a release then would spring the panel back against the close.
       onMoveShouldSetPanResponder: (_, g) => !closing.current && Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
       // Caught mid-spring, it stops where it is and follows the finger from there: the moves count from the position it
@@ -296,6 +310,8 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
         trail.current = [];
         note(e);
         grabbed.current = null;
+        springs.current += 1;
+        moving.current = false;
         const grab = ++grabs.current;
         drag.stopAnimation((value) => { if (grabs.current === grab) grabbed.current = grabbedOffset(value); });
       },
@@ -319,10 +335,10 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
           return;
         }
         // Home critically damped (nothing was thrown toward home), starting at the panel's own speed.
-        Animated.spring(drag, { toValue: 0, velocity: pullSpeed(offset, velocity) * 1000, ...home, useNativeDriver: native }).start();
+        goHome(pullSpeed(offset, velocity) * 1000);
       },
       // Another view took the touch: its last speed is not hers to keep, so the panel comes back from rest.
-      onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, ...home, useNativeDriver: native }).start(),
+      onPanResponderTerminate: () => goHome(0),
     });
   }, [drag]);
 

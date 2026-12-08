@@ -10,8 +10,9 @@
 //
 // Checks, in one visit, with the mouse in both engines (and two fingers in Chromium, through the DevTools protocol):
 // - Home's carousel follows the finger one to one; a slow short drag springs home on the same card; a flick turns it.
-// - A sheet's handle pulls the panel one to one; a pull up gives with the rubber band; a slow release comes back; a drag
-//   on the content leaves the panel alone; a flick down closes it.
+// - A sheet's handle pulls the panel one to one; a pull up gives with the rubber band; a slow release comes back and is
+//   caught where it is drawn on the way (no run under a held finger); a drag on the content leaves the panel alone; a
+//   flick down closes it.
 // - The product page's stage follows the finger with the next picture coming into view, gives at the first picture,
 //   turns on a flick, is caught where it is mid-spring (no jump), and a thumbnail moves it.
 // - The full-screen viewer grows out of the stage and goes back into it (a fade with reduced motion); a double tap zooms
@@ -234,6 +235,28 @@ const server = http.createServer((q, r) => {
     await page.waitForTimeout(reduced ? 80 : 800);
     near(await grabTop(), top, 2, "a slow release brings the panel back");
     assert.ok(await sheetTitle.isVisible(), "and the sheet stays open");
+    if (!reduced) {
+      // Caught on its way home, 40 ms and 120 ms after a slow release at 150 px: the touch stops it where it is drawn (no
+      // run home under a held finger), and the next move carries it from there one to one (QA, 8 December 2026).
+      for (const after of [40, 120]) {
+        await drag(handle.x, handle.y, 0, 150, { steps: 10 });
+        await page.waitForTimeout(after);
+        const drawn = await grabTop();
+        await page.mouse.move(handle.x, drawn + (handle.y - top));
+        await page.mouse.down();
+        const caught = await grabTop();
+        assert.ok(caught - top > 20, `the panel is still on its way home when caught (${(caught - top).toFixed(1)} px)`);
+        await page.waitForTimeout(110);
+        near(await grabTop(), caught, 3, `a panel caught ${after} ms into its way home stays under the still finger`);
+        for (let i = 1; i <= 4; i++) { await page.mouse.move(handle.x, drawn + (handle.y - top) + 5 * i); await page.waitForTimeout(16); }
+        near(await grabTop(), caught + 20, 4, "and follows the next move from where it was caught");
+        await page.waitForTimeout(300);
+        await page.mouse.up();
+        await page.waitForTimeout(800);
+        near(await grabTop(), top, 2, "let go still, it comes home");
+        assert.ok(await sheetTitle.isVisible(), "and the sheet stays open");
+      }
+    }
     const lifted = await drag(handle.x, handle.y, 0, -140, { during: grabTop });
     assert.ok(top - lifted > 4 && top - lifted < 56, `a pull up gives with the rubber band (${(top - lifted).toFixed(1)} px for 140)`);
     await page.waitForTimeout(reduced ? 80 : 800);

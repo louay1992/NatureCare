@@ -332,15 +332,26 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   useEffect(() => { closeLatest.current = close; }, [close]);
   const [trail] = useState(() => fingerTrail());
   const grabbed = useRef(0);
+  // While the panel springs home, a touch on the handle stops it where it is (a scroll view in motion): the responder
+  // takes the touch start then, not only a move past the slop, or the spring would carry the panel on under a held
+  // finger and the grab would start from wherever it had got to. Cleared when the spring ends or the finger takes it.
+  const moving = useRef(false);
+  const springs = useRef(0);
+  const homeDone = useCallback((run: number) => { if (springs.current === run) moving.current = false; }, []);
   const pull = useMemo(() => {
     const note = (e: GestureResponderEvent) => trail.note(stampOf(e), e.nativeEvent.pageX, e.nativeEvent.pageY);
     const settle = (offset: number, velocity: number) => {
-      if (still.current) { cancelAnimation(drag); drag.set(0); return; }
-      drag.set(withSpring(0, springRelease(pullSpeed(offset, velocity))));
+      const run = ++springs.current;
+      if (still.current) { cancelAnimation(drag); moving.current = false; drag.set(0); return; }
+      moving.current = true;
+      drag.set(withSpring(0, springRelease(pullSpeed(offset, velocity)), (finished) => { if (finished) runOnJS(homeDone)(run); }));
     };
+    const catchable = () => moving.current && !(busyRef.current || closing.current || keyboardRef.current || typingOnWeb());
     // PanResponder stores these callbacks and invokes them only during a gesture.
     // eslint-disable-next-line react-hooks/refs
     return PanResponder.create({
+      onStartShouldSetPanResponderCapture: catchable,
+      onStartShouldSetPanResponder: catchable,
       onMoveShouldSetPanResponder: (_, g) => !(busyRef.current || closing.current || keyboardRef.current || typingOnWeb()) && claimsSheetDrag(g.dx, g.dy),
       // Once she holds the sheet, the scroll view or the page does not take the finger away.
       onPanResponderTerminationRequest: () => false,
@@ -348,6 +359,8 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
       onPanResponderGrant: (e) => {
         trail.reset();
         note(e);
+        springs.current += 1;
+        moving.current = false;
         cancelAnimation(drag);
         grabbed.current = grabbedOffset(drag.get());
       },
@@ -366,7 +379,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
       // Another view took the touch: the panel comes home from rest.
       onPanResponderTerminate: () => settle(0, 0),
     });
-  }, [drag, panelHeight, trail]);
+  }, [drag, panelHeight, trail, homeDone]);
   // The browser's Back, the Android back gesture and the iOS edge swipe reach the sheet before the screen under it, and
   // go through the same path as Android's Back (holdClose asks about unsaved changes; busy keeps it open). Answered until
   // the sheet is gone, so a second Back during its exit never reaches the screen under it either; once the exit has
