@@ -32,7 +32,8 @@ export function GoalStorySheet({ goal, today, hidden, onClose }: { goal: Persona
       setBusy(false);
       if (result === "copied") toast.show({ title: textShareNotice(result) ?? "", meaning: "done" });
       else if (result === "failed" || result === "unavailable")
-        toast.show({ title: "تعذّرت المشاركة من هذا الجهاز", message: Platform.OS === "web" ? "يمكنكِ نسخ النص من الأعلى." : undefined, meaning: "attention" });
+        // The quote below is selectable on every platform, so the way out she is given really works.
+        toast.show({ title: "تعذّرت المشاركة من هذا الجهاز", message: Platform.OS === "web" ? "حدّدي النص من الأعلى وانسخيه." : "اضغطي مطوّلاً على النص في الأعلى لنسخه.", meaning: "attention" });
     });
   }
   return (
@@ -60,8 +61,9 @@ export function GoalStorySheet({ goal, today, hidden, onClose }: { goal: Persona
       <View style={s.share}>
         <Txt kind="small" tone="soft" accessibilityRole="header" style={s.bold}>مشاركة اختيارية</Txt>
         <SwitchRow title="أضيف الرقم" detail={withFigure ? "يظهر في النص ما حققتِه." : "مطفأ: النص بلا أي رقم من دخلكِ."} value={withFigure} onChange={setWithFigure} />
-        <View style={s.quote} accessible accessibilityLabel={`النص الذي سيُشارَك: ${mask(text)}`}>
-          <Txt kind="small" style={tabular} testID="goal-story-text">{mask(text)}</Txt>
+        {/* The label sits on the text itself (not on a focusable box around it), so the text stays selectable. */}
+        <View style={s.quote}>
+          <Txt kind="small" style={tabular} selectable accessibilityLabel={`النص الذي سيُشارَك: ${mask(text)}`} testID="goal-story-text">{mask(text)}</Txt>
         </View>
         <Txt kind="caption" tone="soft">لا يُشارَك سببكِ الخاص ولا اسم أي عميل.</Txt>
       </View>

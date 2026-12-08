@@ -7,20 +7,21 @@
 // Reduced motion shows the open flower, still.
 //
 // «شاركي إنجازك» shares an image card drawn off screen and captured: the NatureCare identity (always the NatureCare
-// palette, whatever the app theme, with the NatureCare Plus mark: «Plus» above the original logo), the bloomed plant,
+// palette, whatever the app theme, with the NatureCare Plus mark of 3 December 2026: the company's flower and «PLUS»,
+// nothing else, in one gold that reads on the green band; plus/PlusMark.tsx), the bloomed plant,
 // «أزهر مستوى … في NatureCare Plus» and the day on the Damascus
 // clock. Never balances, money, phone numbers or other private data. Waiting has its own state on the button; a failure
 // says so in Arabic and the window stays. On the web the image goes to the browser's share: straight from the tap when
 // the browser still allows it after the capture, otherwise the button turns into «شاركي الصورة الآن» (the gold ring
 // breathes) and the next tap shares the image already made. Where pictures cannot be shared it opens to be saved.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Image, Platform, Share, StyleSheet, Text, View } from "react-native";
+import { AppState, Platform, Share, StyleSheet, Text, View } from "react-native";
 import * as Sharing from "expo-sharing";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Ellipse } from "react-native-svg";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { Celebration, type CelebrationArtState } from "@naturecare/ui";
+import { Celebration, NatureCareFlower, PlusWord, type CelebrationArtState } from "@naturecare/ui";
 import { usePalette, useThemeName } from "../../design/Theme";
 import { schemes } from "../../design/palettes";
 import { font } from "../../design/tokens";
@@ -33,7 +34,6 @@ import { celebrationCopy, celebrationLoop, shareCardCopy } from "./celebration";
 import { activationActive, dataUriToFile, shareFilesNow } from "../share/webShare";
 import { ImageSaveSheet } from "../share/ImageSaveSheet";
 
-const mark = require("../../../assets/marketer-mark.png");
 const SEED: PlantScript = { from: 0, steps: [] };
 const OPEN: PlantScript = { from: 1, steps: [] };
 const SHARE = { width: 360, height: 450, scale: 3 } as const;
@@ -229,17 +229,19 @@ const ShareCard = React.forwardRef<React.ComponentRef<typeof View>, { tier: Gard
     // «NatureCare Plus» stays on one line, the brand in its own wordmark face (as in the band above).
     const brandAt = copy.headline.lastIndexOf(" NatureCare Plus");
     const lead = brandAt >= 0 ? copy.headline.slice(0, brandAt) + "\u00A0" : copy.headline;
+    // The Plus mark in one colour: the band is the brand's green, where the logo's own green would vanish.
+    const gold = useMemo(() => ({ crest: p.gold, body: p.gold, edge: p.gold, side: p.goldInk, rim: p.goldInk }), [p]);
+    // Ready once laid out (two frames later the SVG marks have painted): no image to wait for, so the capture never hangs.
+    const laidOut = useRef(false);
     return (
       <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden style={styles.offscreen}>
-        <View ref={ref} collapsable={false} style={[styles.card, { backgroundColor: "#faf4e5" }]}>
+        <View ref={ref} collapsable={false} style={[styles.card, { backgroundColor: "#faf4e5" }]}
+          onLayout={() => { if (!laidOut.current) { laidOut.current = true; requestAnimationFrame(onReady); } }}>
           <LinearGradient colors={[p.heroFrom, p.heroTo]} style={styles.band}>
-            <View style={styles.brandRow}>
-              <Image source={mark} style={styles.mark} onLoad={onReady} onError={onReady} accessibilityIgnoresInvertColors />
-              {/* The NatureCare Plus mark: the original wordmark with «Plus» smaller above it (plus/PlusMark.tsx). */}
-              <View style={styles.lockup}>
-                <Text style={[styles.plus, { color: p.gold }]}>Plus</Text>
-                <Text style={[styles.wordmark, { color: p.goldSoft }]}>NatureCare</Text>
-              </View>
+            {/* The NatureCare Plus mark (owner, 3 December 2026): the flower and «PLUS», nothing else; RTL like the header. */}
+            <View style={styles.brandRow} testID="share-card-mark">
+              <NatureCareFlower size={36} color={p.gold} />
+              <PlusWord cap={14} halo={null} relief={gold} />
             </View>
             <View style={[styles.medallion, { backgroundColor: "#faf4e5", borderColor: p.gold }]}>
               <GardenPlant form={form} origin={origin} width={180} height={180} colors={colors} script={OPEN} token={0} reduced silhouette={false} />
@@ -262,11 +264,7 @@ const styles = StyleSheet.create({
   offscreen: { position: "absolute", top: 0, left: -10000, width: SHARE.width, height: SHARE.height },
   card: { width: SHARE.width, height: SHARE.height, overflow: "hidden" },
   band: { height: 268, alignItems: "center", paddingTop: 18, gap: 14 },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  mark: { width: 34, height: 34, borderRadius: 8 },
-  wordmark: { fontFamily: font.wordmark, fontSize: 24, lineHeight: 30, letterSpacing: 0.3, writingDirection: "ltr" },
-  lockup: { alignItems: "flex-end" },
-  plus: { fontFamily: font.wordmark, fontSize: 13, lineHeight: 15, letterSpacing: 1.8, writingDirection: "ltr" },
+  brandRow: { flexDirection: "row-reverse", alignItems: "center", gap: 8, minHeight: 36 },
   medallion: { width: 196, height: 196, borderRadius: 98, borderWidth: 3, alignItems: "center", justifyContent: "center", overflow: "hidden", paddingTop: 4 },
   copy: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24, gap: 8 },
   eyebrow: { fontFamily: font.bold, fontSize: 13, lineHeight: 20, paddingHorizontal: 12, paddingVertical: 2, borderRadius: 999, overflow: "hidden", textAlign: "center", writingDirection: "rtl" },

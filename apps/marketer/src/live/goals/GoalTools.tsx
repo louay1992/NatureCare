@@ -76,7 +76,7 @@ export function PlansSheet({ home, onClose, onChanged }: ToolProps) {
           </View>
         );
       })}
-      {!!problem && <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">{problem}</Txt>}
+      {!!problem && <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite" selectable>{problem}</Txt>}
       <Note icon="shield" text="الخطة التزام منكِ لنفسكِ. لا نرسل تذكيرات، ولا يُحسب تفعيلها إنجازاً ولا تقصيراً." />
     </Sheet>
   );
@@ -105,7 +105,7 @@ export function RhythmSheet({ home, onClose, onChanged }: ToolProps) {
   }
   return (
     <Sheet title="إيقاعي" onClose={onClose} busy={busy} closeRef={closeRef} footer={<>
-      {!!problem && <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">{problem}</Txt>}
+      {!!problem && <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite" selectable>{problem}</Txt>}
       <Button title="حفظ إيقاعي" loading={busy} onPress={() => void save()} />
     </>}>
       <Txt kind="small" tone="soft" accessibilityRole="header" style={s.bold}>أين أنتِ الآن؟</Txt>

@@ -157,7 +157,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
   ) : data ? (
     <>
       {problem && <Banner tone="danger" animate={false} message={problem.message} />}
-      <Button title="تعديل المسودة" onPress={onEdit} />
+      <Button title="تعديل المسودة" onPress={() => { onEdit(); close.current?.(); }} />
       <Button title="إعادة الفحص" variant="ghost" small onPress={recheck} />
     </>
   ) : check.error ? (

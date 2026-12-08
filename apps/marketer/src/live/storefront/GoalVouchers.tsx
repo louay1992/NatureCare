@@ -10,7 +10,7 @@ import { Arrival, MeaningBadge, OfferTag, StatePanel } from "@naturecare/ui";
 import { Banner, Button, Card, Row, Txt } from "../../design/kit";
 import { usePalette, useCorners, useTextScale } from "../../design/Theme";
 import { formatMoney, isolateLtr, keepUnit, signedMoney } from "../../design/format";
-import { space, touch } from "../../design/tokens";
+import { shadow, space, tabular, touch } from "../../design/tokens";
 import { rtlRow, Sheet } from "./controls";
 import { AnimatedChevron, Collapsible } from "./ClubParts";
 import { programmeDate, programmeDateOnly } from "./pointsHistory";
@@ -21,7 +21,6 @@ import { expiryPhrase, readyVouchersLine, sortedVouchers, usableStatus, validity
 const masked = (hidden: boolean, amount: number) => (hidden ? "••••" : keepUnit(formatMoney(amount)));
 // The code is read out or typed by staff: a fixed-width face keeps its letters and digits distinct.
 const codeFace = { fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, Menlo, Consolas, monospace" }), letterSpacing: 1 };
-const tabular = { fontVariant: ["tabular-nums" as const] };
 const NBSP = "\u00A0";
 const source = (v: GoalVoucher) => (v.source === "manual" ? "قسيمة من الإدارة" : "قسيمة هدف");
 const statusIcons: Record<VoucherStatus, typeof TicketPercent> = { active: TicketPercent, soon: TicketPercent, used: TicketCheck, expired: CalendarX, cancelled: TicketX };
@@ -85,9 +84,9 @@ const VoucherCard = memo(function VoucherCard({ voucher, now, hidden, busy, fres
     <Arrival play={arrive} onDone={done} radius={corners.lg}>
       <Card style={[{ gap: space.xs, padding: space.md, borderStyle: usable ? "dashed" : "solid", borderColor: usable ? c.gold : c.line },
         // Retired: the card dims (flat, on the alternate surface), the text keeps its contrast.
-        retired && { backgroundColor: c.surfaceAlt, boxShadow: "none" }]}>
+        retired && { backgroundColor: c.surfaceAlt, ...shadow.none }]}>
         <View style={{ ...rtlRow, gap: space.md, alignItems: "flex-start" }}>
-          <View accessible={false} style={{ width: 40, height: 40, borderRadius: corners.sm, alignItems: "center", justifyContent: "center",
+          <View accessible={false} style={{ width: 40, height: 40, borderRadius: corners.sm, borderCurve: "continuous", alignItems: "center", justifyContent: "center",
             backgroundColor: usable ? c.goldSoft : retired ? c.surface : c.surfaceAlt }}>
             <Icon size={20} color={usable ? c.goldInk : c.inkSoft} strokeWidth={1.7} aria-hidden />
           </View>
@@ -107,7 +106,7 @@ const VoucherCard = memo(function VoucherCard({ voucher, now, hidden, busy, fres
         {/* One line of actions: use (when usable) and «التفاصيل»; a past voucher puts its status in place of the button. */}
         <View style={{ ...rtlRow, gap: space.sm, alignItems: "center" }}>
           {usable ? <View style={{ flex: 1 }}><Button small title={voucher.kind === "fixed" ? "أضيفي إلى رصيدي" : "اختاري طلباً"} disabled={busy} onPress={() => onUse(voucher)} /></View> : (
-            <Txt kind="caption" tone="soft" style={[tabular, { flex: 1 }]}>
+            <Txt kind="caption" tone="soft" selectable={status === "used"} style={[tabular, { flex: 1 }]}>
               {status === "used"
                 ? `استُخدمت ${voucher.used_at ? programmeDateOnly(voucher.used_at, now) : ""} · أُضيف ${masked(hidden, Number(voucher.amount))}${voucher.order_no ? ` · طلب ${voucher.order_no}` : ""}`
                 : status === "cancelled"
@@ -212,7 +211,9 @@ export function VoucherSheet({ voucher, data, now, hidden, busy, error, onClose,
         <View style={{ flex: 1, minWidth: 0 }}>
           <Txt kind="heading" style={tabular}>{voucherHeadline(live)}</Txt>
           <Txt kind="small" tone="soft">{keepUnit(voucherDetail(live))}</Txt>
-          <Txt kind="caption" tone="soft">{live.title} · <Txt kind="caption" tone="soft" style={codeFace}>{isolateLtr(live.code)}</Txt></Txt>
+          <Txt kind="caption" tone="soft">{live.title}</Txt>
+          {/* The code on its own line, selectable like the card's details: she may quote it to support. */}
+          <Txt kind="caption" tone="soft" selectable style={codeFace} accessibilityLabel={`رمز القسيمة ${live.code.split("").join(" ")}`}>{isolateLtr(live.code)}</Txt>
         </View>
       </View>
       {!usable && <Banner tone="warning" message={voucherStatus(live, now) === "cancelled" ? "أُلغيت هذه القسيمة ولم تعد قابلة للاستخدام." : "لم تعد هذه القسيمة قابلة للاستخدام."} />}
@@ -227,7 +228,7 @@ export function VoucherSheet({ voucher, data, now, hidden, busy, error, onClose,
               return (
                 <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: active, disabled: busy }} aria-checked={active}
                   accessibilityLabel={`طلب ${o.order_no}، تضيف القسيمة ${hidden ? "مبلغاً مخفياً" : formatMoney(voucherCredit(live, o))}`} disabled={busy} onPress={() => setSelected(o.id)}
-                  style={({ pressed }) => ({ ...rtlRow, gap: space.md, minHeight: touch + 8, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: corners.md,
+                  style={({ pressed }) => ({ ...rtlRow, gap: space.md, minHeight: touch + 8, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: corners.md, borderCurve: "continuous",
                     borderWidth: active ? 2 : 1, borderColor: active ? c.brand : c.line, backgroundColor: active ? c.brandSoft : c.surface, opacity: pressed ? 0.8 : 1 })}>
                   <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: active ? c.brand : c.lineStrong, backgroundColor: active ? c.brand : "transparent",
                     alignItems: "center", justifyContent: "center" }}>{active && <Check size={14} color={c.onBrand} strokeWidth={3} />}</View>

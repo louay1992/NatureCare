@@ -62,6 +62,7 @@ import { WebRefreshBar } from "../storefront/WebRefresh";
 import { freshVoucherIds, voucherCredit } from "../storefront/vouchers";
 import { clubLevel, clubRewards, goalClaimAction, rewardProgress, type RewardFilter } from "../storefront/club";
 import { historyDays, pointsHistory, type PointsFilter } from "../storefront/pointsHistory";
+import { historyClockKey } from "../plus/historyClock";
 import { focusPlace, openingPlace, plusPlaceKey, readPlace, type PlusFocus, type PlusPlace, type PlusTab, type RewardsSection } from "../plus/place";
 import { PlusHeader } from "../plus/PlusHeader";
 import { plusClosed, plusOpened, plusSettled, plusShown, setCardAway, useCoversScene } from "../plus/ambience/screen";
@@ -209,6 +210,8 @@ export function ProgrammeScreen({
   const [recipient, setRecipient] = useState<RewardRecipient>({ name, phone: "", address: "" }),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
+    // Which server action is running, so only its own button shows the spinner (choosing a target never looks like spending).
+    [acting, setActing] = useState<"redeem" | "preference" | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [settings, setSettings] = useState(false),
@@ -283,11 +286,16 @@ export function ProgrammeScreen({
   // The living rank (level points over the rolling window, never the balance), in the membership card and the level card.
   const rank = useMemo(() => (hasClub ? rankOf(data) : null), [data, hasClub]);
   const gardenProgress = target?.available_now ? rewardProgress(data!.available, target) : data ? clubLevel(data).progress : 0;
+  // The history's own clock (the Damascus day and the expiries passed), not the minute tick: between its steps the days
+  // keep their identity and the memoised day groups do not render again every minute while she reads.
+  const historyKey = historyClockKey(data, now);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const historyNow = useMemo(() => now, [historyKey]);
   // Derived during render (no effect + state): filtered offers, favourites, history by day and new vouchers.
   const offers = useMemo(() => (data ? clubRewards(data, filter, search) : []), [data, filter, search]),
     favourites = useMemo(() => new Set(data?.favourites ?? []), [data?.favourites]),
-    days = useMemo(() => (data ? historyDays(pointsHistory(data, now).filter((r) => historyFilter === "all" || r.kind === historyFilter), now) : []),
-      [data, now, historyFilter]),
+    days = useMemo(() => (data ? historyDays(pointsHistory(data, historyNow).filter((r) => historyFilter === "all" || r.kind === historyFilter), historyNow) : []),
+      [data, historyNow, historyFilter]),
     fresh = useMemo(() => (seenVouchers === undefined ? new Set<string>() : freshVoucherIds(data?.vouchers, seenVouchers, now)),
       [data?.vouchers, seenVouchers, now]);
 
@@ -531,15 +539,23 @@ export function ProgrammeScreen({
     running.current = true;
     ++generation.current;
     setBusy(true);
+    setActing("preference");
     setError("");
+    // A tap in the gallery or the list (a heart) has no sheet: its failure is said where she is, not in the page banner.
+    const inSheet = !!offer;
     try {
       accept(await saveClubPreference(action, reward, value));
     } catch (e) {
-      if (mounted.current) setError((e as Error).message);
+      if (mounted.current) {
+        notify(false);
+        if (inSheet) setError((e as Error).message);
+        else toast.show({ title: "تعذّر حفظ اختياركِ", message: (e as Error).message, meaning: "problem" });
+      }
     } finally {
       running.current = false;
       if (mounted.current) {
         setBusy(false);
+        setActing(null);
         setLoading(false);
       }
     }
@@ -555,6 +571,7 @@ export function ProgrammeScreen({
     running.current = true;
     ++generation.current;
     setBusy(true);
+    setActing("redeem");
     setError("");
     // The id is kept on the phone before the request leaves: a lost answer is checked with the same id, never charged twice.
     const claim = pending ?? {
@@ -594,6 +611,7 @@ export function ProgrammeScreen({
       running.current = false;
       if (mounted.current) {
         setBusy(false);
+        setActing(null);
         setLoading(false);
       }
     }
@@ -792,6 +810,7 @@ export function ProgrammeScreen({
       {!placeReady && <ClubSkeleton layout={rewardsLayout ?? "cards"} />}
       {offer && (
         <RewardSheet offer={offer} data={data} hasClub={hasClub} pending={!!pending} goal={!!goalOffer} busy={busy} error={error} hidden={hidden}
+          redeeming={busy && acting === "redeem"} targeting={busy && acting === "preference"}
           recipient={recipient} setRecipient={setRecipient} largeText={largeText} onClose={() => setOffer(undefined)} onRedeem={() => void redeem()}
           onTarget={(reward) => void preference("target", reward)} />
       )}
