@@ -5,7 +5,7 @@
 // It is asked for only at a calm moment (domain/incentives.ts `calmMoment`), never over a sheet, a draft or a delivery.
 // Amounts follow «إخفاء المبالغ»; reduced motion shows the medal at rest; TalkBack hears the title once.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Celebration, IncentiveMedal, type MedalTier } from "@naturecare/ui";
 import { api } from "../services/api";
@@ -28,6 +28,13 @@ export function useIncentiveCelebration({ owner, device, calm, haptics }: { owne
     finally { asking.current = false; }
   }, [owner, device, current]);
   useEffect(() => { if (calm) void ask(); }, [calm, ask]);
+  // Back from the background (the tier may have been reached meanwhile): asked at once, at the first calm moment.
+  const calmNow = useRef(calm);
+  calmNow.current = calm;
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (next) => { if (next === "active" && calmNow.current) void ask(true); });
+    return () => sub.remove();
+  }, [ask]);
   useEffect(() => { setCurrent(null); setVisible(false); }, [owner]);
   const shown = useCallback(() => {
     if (!current) return;

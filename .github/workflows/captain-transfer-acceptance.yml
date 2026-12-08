@@ -8,6 +8,7 @@ on:
       - 'apps/captain/**'
       - 'supabase/migrations/**'
       - 'tests/captain-transfer-android.py'
+      - 'tests/acceptance/captain_incentives_android.py'
       - '.github/workflows/captain-transfer-acceptance.yml'
       - 'packages/naturecare-ui/**'
       - 'config/shared-preview.public.json'
@@ -233,4 +234,93 @@ jobs:
         with:
           name: captain-transfer-device-evidence
           path: captain-android-report/
+          retention-days: 14
+
+  # Monthly delivery incentives on the device, recorded as a video: one celebration per tier per month at the first
+  # calm open, never again after a cold restart, the highest tier only when several were reached, and the console's
+  # approval and documented payouts as the captain sees them. Animations stay on so the video shows the motion.
+  incentives:
+    needs: [changes, apk]
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CI: '1'
+      SUPABASE_CLI: supabase@2.122.1
+      ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: captain-transfer-apk
+          path: captain-android-report
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Start Android 15 (it boots while the server starts)
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/captain-android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/captain-android-user/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$manager/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' >/dev/null
+          echo no | "$manager/avdmanager" create avd --name captain-incentives --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-incentives -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/captain-emulator.log" 2>&1 &
+      - name: Start a disposable Supabase stack from the same source
+        run: |
+          set -euo pipefail
+          printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
+          npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
+          npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/captain-stack.env"
+          . "$RUNNER_TEMP/captain-stack.env"
+          if [[ "$PUBLISHABLE_KEY" != "$ACCEPTANCE_PUBLISHABLE_KEY" ]]; then
+            echo "::error::The local server's publishable key differs from the one the acceptance APK is built with; update ACCEPTANCE_PUBLISHABLE_KEY in this workflow."
+            exit 1
+          fi
+          {
+            echo "API_URL=$API_URL"
+            echo "PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
+            echo "SERVICE_KEY=$SERVICE_ROLE_KEY"
+            echo "DB_URL=$DB_URL"
+          } >> "$GITHUB_ENV"
+          sudo apt-get install -y postgresql-client ffmpeg >/dev/null
+      - name: Wait for Android 15 to boot
+        run: |
+          set -euo pipefail
+          timeout 180 adb wait-for-device
+          for attempt in $(seq 1 80); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell settings put secure anr_show_background 0
+      - name: One celebration per tier per month, approval as a separate accrual, «مدفوع» after the full payout
+        run: python3 tests/acceptance/captain_incentives_android.py captain-android-report/NatureCare-Captain-acceptance.apk incentives-report
+      - name: Collect device evidence
+        if: always()
+        run: |
+          mkdir -p incentives-report
+          cat incentives-report/report.md >> "$GITHUB_STEP_SUMMARY" || true
+          timeout 15 adb logcat -d -s AndroidRuntime ReactNativeJS > incentives-report/logcat.txt 2>/dev/null || true
+          timeout 15 adb exec-out screencap -p > incentives-report/last-screen.png 2>/dev/null || rm -f incentives-report/last-screen.png
+          cp "$RUNNER_TEMP/captain-emulator.log" incentives-report/emulator.txt 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captain-incentives-android-video
+          path: incentives-report/
           retention-days: 14
