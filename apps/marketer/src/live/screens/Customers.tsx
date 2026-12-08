@@ -1,11 +1,13 @@
 import React, { useMemo, useRef, useState } from "react";
 import { ChevronLeft, UserRound } from "lucide-react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { Button, Empty, Field, Txt } from "../../design/kit";
 import { formatDate, formatPhone, isolateLtr } from "../../design/format";
-import { radius, space, touch } from "../../design/tokens";
-import { usePalette, themedStyles } from "../../design/Theme";
+import { continuous, radius, space, touch } from "../../design/tokens";
+import { useReducedMotionSetting } from "../../design/motion";
+import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { type Order } from "../model";
 import { latestOrder } from "../storefront/activity";
 import { deliveredCustomers, matchesCustomer } from "../storefront/orderHistory";
@@ -45,7 +47,12 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
   }
   const customers = useMemo(() => deliveredCustomers(orders), [orders]);
   const customer = details ? customers.find(({ phone }) => phone === details) : undefined;
-  const matching = customers.filter(({ name, phone }) => matchesCustomer(name, phone, query));
+  const matching = useMemo(() => customers.filter(({ name, phone }) => matchesCustomer(name, phone, query)), [customers, query]);
+  // A narrow window or a large text: the call and WhatsApp buttons take their own line under the name, so the name and the
+  // phone keep the row's width instead of breaking into fragments beside two 48-point buttons.
+  const { width } = useWindowDimensions();
+  const textScale = useTextScale();
+  const stacked = width / textScale < 360;
   if (details) {
     // Opened from a link or a notice after the customer left the delivered history (a return, a refresh): say why the
     // page is empty and where to go, instead of a bare title. Back stays in the header.
@@ -60,11 +67,11 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
               <View style={styles.avatar}><UserRound size={25} color={color.brand} /></View>
               <View style={styles.flex}>
                 <Txt kind="title" tone="onHero">{customer.name}</Txt>
-                <Txt tone="onHero">{isolateLtr(formatPhone(customer.phone))}</Txt>
+                <Txt tone="onHero" selectable>{isolateLtr(formatPhone(customer.phone))}</Txt>
               </View>
               <ContactButtons name={customer.name} phone={customer.phone} dark />
             </View>
-            {!!customer.address && <Txt kind="small" tone="onHero">{customer.address}</Txt>}
+            {!!customer.address && <Txt kind="small" tone="onHero" selectable>{customer.address}</Txt>}
             {previous && <Button title="اطلبي له مجدداً" small onPress={() => repeat(previous)} />}
             <Txt kind="small" tone="onHero">{customer.delivered} طلبات مسلّمة من {customer.orders.length}</Txt>
           </View>
@@ -91,20 +98,44 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
         contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
         ListEmptyComponent={<Empty title={empty.title} body={empty.body}
           action={empty.clear ? { title: "مسح البحث", onPress: () => setQuery("") } : undefined} />}
-        renderItem={({ item }) => (
-          <Pressable accessibilityRole="button" accessibilityLabel={`طلبات ${item.name}`} onPress={() => openCustomer(item.phone)}
-            style={({ pressed }) => [styles.customer, pressed && styles.pressed]}>
-            <View style={styles.avatar}><UserRound size={22} color={color.brand} /></View>
-            <View style={styles.flex}>
-              <Txt kind="heading" numberOfLines={2}>{item.name}</Txt>
-              <Txt kind="caption" tone="soft">{isolateLtr(formatPhone(item.phone))} · {item.delivered} مسلّمة</Txt>
-              {!!item.lastDelivery && <Txt kind="caption" tone="soft">آخر تسليم {formatDate(item.lastDelivery)}</Txt>}
-            </View>
-            <ContactButtons name={item.name} phone={item.phone} />
-            <ChevronLeft size={17} color={color.brand} />
-          </Pressable>
-        )} />
+        renderItem={({ item }) => <CustomerRow item={item} stacked={stacked} open={() => openCustomer(item.phone)} />} />
     </View>
+  );
+}
+
+type Customer = ReturnType<typeof deliveredCustomers>[number];
+
+/** One customer in the list. The card opens her orders; call and WhatsApp sit beside the opening button, not inside it, so
+ *  TalkBack, VoiceOver and the browser's screen reader reach them from the list (a button's children are hidden from
+ *  them). The chevron opens too but is no stop of its own. A touch anywhere that opens dips the whole card, as the order
+ *  cards do: opacity 0.74, and a 0.98 shrink unless reduced motion asks for stillness. */
+function CustomerRow({ item, stacked, open }: { item: Customer; stacked: boolean; open: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const reduced = useReducedMotionSetting();
+  const held = useSharedValue(0);
+  const dip = useAnimatedStyle(() => held.get() ? { opacity: 0.74, transform: [{ scale: reduced ? 1 : 0.98 }] } : { opacity: 1, transform: [{ scale: 1 }] });
+  const contact = <ContactButtons name={item.name} phone={item.phone} />;
+  return (
+    <Animated.View style={[styles.customer, dip]}>
+      <View style={styles.customerTop}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`طلبات ${item.name}`} onPress={open}
+          onPressIn={() => held.set(1)} onPressOut={() => held.set(0)} style={styles.customerOpen}>
+          <View style={styles.avatar}><UserRound size={22} color={color.brand} /></View>
+          <View style={styles.flex}>
+            <Txt kind="heading" numberOfLines={2}>{item.name}</Txt>
+            <Txt kind="caption" tone="soft">{isolateLtr(formatPhone(item.phone))} · {item.delivered} مسلّمة</Txt>
+            {!!item.lastDelivery && <Txt kind="caption" tone="soft">آخر تسليم {formatDate(item.lastDelivery)}</Txt>}
+          </View>
+        </Pressable>
+        {!stacked && contact}
+        <Pressable accessible={false} focusable={false} importantForAccessibility="no" aria-hidden onPress={open}
+          onPressIn={() => held.set(1)} onPressOut={() => held.set(0)} hitSlop={{ top: 12, bottom: 12, left: 8 }} style={styles.chevron}>
+          <ChevronLeft size={17} color={color.brand} aria-hidden />
+        </Pressable>
+      </View>
+      {stacked && <View style={styles.contactLine}>{contact}</View>}
+    </Animated.View>
   );
 }
 
@@ -115,8 +146,11 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   profile: { ...rtlRow, gap: space.md },
   detail: { padding: space.lg, gap: space.md, backgroundColor: color.heroFrom, borderRadius: corners.xl, marginBottom: space.sm },
   avatar: { width: touch, height: touch, borderRadius: radius.pill, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
-  customer: { ...rtlRow, minHeight: touch + 15, gap: space.md, padding: space.md, backgroundColor: color.surface,
-    borderWidth: 1, borderColor: color.line, borderRadius: corners.lg, marginBottom: space.sm },
-  // The same touch dim as the order cards, so a customer row answers the finger before her orders open.
-  pressed: { opacity: 0.74 },
+  customer: { minHeight: touch + 15, gap: space.sm, padding: space.md, backgroundColor: color.surface,
+    borderWidth: 1, borderColor: color.line, borderRadius: corners.lg, ...continuous, marginBottom: space.sm },
+  customerTop: { ...rtlRow, gap: space.md },
+  customerOpen: { ...rtlRow, flex: 1, minWidth: 0, gap: space.md, minHeight: touch },
+  chevron: { minHeight: touch, justifyContent: "center" },
+  // Under the name and the phone, from the text's edge (the avatar's width and the gap in from the right).
+  contactLine: { ...rtlRow, paddingRight: touch + space.md },
 }));

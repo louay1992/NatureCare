@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion, useReducedMotion } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { ChangeRow, ChangesBar, changesCount, useToast, type Change, type Draft } from "@naturecare/ui";
 import { Banner, Button, Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
 import { themedStyles } from "../../design/Theme";
 import { useNotify } from "../../design/Feedback";
-import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
+import { EASE_IN_OUT, EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { Sheet, useSheetClose } from "./controls";
 import { preferenceSaves } from "../../design/icons/signals";
 
@@ -112,7 +112,7 @@ export function LeavePrompt({ busy, count, apply, stay, leave, applyTitle = "ا�
 }) {
   const styles = useStyles();
   const closeNow = useSheetClose();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   return (
     <Animated.View entering={reduced ? quietIn : FadeInDown.duration(220).easing(EASE_OUT)} exiting={quietOut} layout={glide} style={styles.leaving} testID="changes-leave">
       <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{`لم تُعتمد تغييراتك بعد (${changesCount(count)}). ${question}`}</Txt>

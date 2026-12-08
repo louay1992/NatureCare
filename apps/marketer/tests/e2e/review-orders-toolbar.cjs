@@ -246,6 +246,9 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   await shot("orders-toolbar-05-sheet-live-count");
   await apply.click();
   await page.getByRole("heading", { name: "تصفية وترتيب الطلبات", exact: true }).waitFor({ state: "hidden" });
+  // «تطبيق» closes the sheet with its own exit (180ms): its heading leaves the accessibility tree at once, its chips stay
+  // drawn until the panel is gone.
+  await page.locator('[aria-label="تصفية وترتيب الطلبات"]').waitFor({ state: "detached" });
   await button("تصفية وترتيب، فلتر واحد مفعّل").waitFor();
   await visible("الأقدم أولاً").waitFor();
   await button("إزالة فلتر المنطقة: المزة").waitFor();
