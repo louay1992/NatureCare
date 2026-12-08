@@ -4,9 +4,13 @@ import Animated, { interpolateColor, ReduceMotion, useAnimatedStyle, useSharedVa
 import { Check, Minus } from "lucide-react-native";
 import { usePalette } from "./Theme";
 import { timing } from "./motion";
-import { touch } from "./tokens";
+import { shadow, touch } from "./tokens";
 import { useIconStyle } from "./icons/runtime";
 import { SwitchMark } from "./icons/SupportIcons";
+
+// Arabic switches read like the phone's own Arabic settings: «on» puts the knob on the left, «off» on the right (owner
+// item O-1, applied by default). One constant, so the old direction is a one-line change back.
+export const MIRROR_SWITCHES = true;
 
 type Props = Pick<SwitchProps, "value" | "onValueChange" | "disabled" | "accessibilityLabel" | "accessibilityState" | "trackColor">;
 
@@ -23,9 +27,10 @@ export function FlexSwitch({ value = false, onValueChange, disabled = false, acc
     position.set(timing(value ? 1 : 0, 280));
     stretch.set(withSequence(ReduceMotion.System, timing(1, 85), timing(0, 230)));
   }, [position, stretch, value]);
-  const knob = useAnimatedStyle(() => ({
-    transform: [{ translateX: 3 + 24 * position.get() }, { scaleX: 1 + stretch.get() * 0.22 }, { scaleY: 1 - stretch.get() * 0.1 }],
-  }));
+  const knob = useAnimatedStyle(() => {
+    const travel = MIRROR_SWITCHES ? 1 - position.get() : position.get();
+    return { transform: [{ translateX: 3 + 24 * travel }, { scaleX: 1 + stretch.get() * 0.22 }, { scaleY: 1 - stretch.get() * 0.1 }] };
+  });
   const offColor = typeof trackColor?.false === "string" ? trackColor.false : color.surfaceAlt;
   const onColor = typeof trackColor?.true === "string" ? trackColor.true : color.brand;
   const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(position.get(), [0, 1], [offColor, onColor]) }));
@@ -54,7 +59,8 @@ export function FlexSwitch({ value = false, onValueChange, disabled = false, acc
 const styles = StyleSheet.create({
   target: { width: 64, minHeight: touch, borderWidth: 2, borderColor: "transparent", borderRadius: 22,
     alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  // The track keeps its own left-to-right coordinates; the knob's travel is mirrored above, not by the layout direction.
   track: { width: 58, height: 34, borderWidth: 1, borderRadius: 18, direction: "ltr" },
-  knob: { position: "absolute", left: 0, top: 3, width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.16, shadowOffset: { width: 0, height: 2 }, shadowRadius: 3, elevation: 2 },
+  knob: { position: "absolute", left: 0, top: 3, width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", ...shadow.knob },
   dimmed: { opacity: 0.5 },
 });

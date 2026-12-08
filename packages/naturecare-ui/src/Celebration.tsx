@@ -21,6 +21,7 @@ import { ease, native } from "./motion";
 import { T, touch, useType } from "./internal";
 import { useReduceMotion, useUITheme } from "./theme";
 import { ToastLayer } from "./Toast";
+import { kitShadow } from "./shadow";
 
 export type CelebrationAction = {
   label: string;
@@ -227,8 +228,8 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
           <Pressable style={{ flex: 1 }} accessible={false} importantForAccessibility="no" aria-hidden disabled={busy || leaving} onPress={close} />
         </Animated.View>
         <Animated.View testID={testID} accessibilityViewIsModal aria-modal style={{
-          width: cardW, maxHeight: screenH - 48, borderRadius: theme.radius.lg, backgroundColor: theme.surface, overflow: "hidden",
-          shadowColor: "#08341d", shadowOpacity: 0.28, shadowRadius: 28, shadowOffset: { width: 0, height: 14 }, elevation: 12,
+          width: cardW, maxHeight: screenH - 48, borderRadius: theme.radius.lg, borderCurve: "continuous", backgroundColor: theme.surface, overflow: "hidden",
+          boxShadow: kitShadow.modal,
           opacity: fade,
           transform: [
             { translateY: leaving ? fade.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) : lift.interpolate({ inputRange: [0, 1], outputRange: [celebrationTiming.rise, 0] }) },

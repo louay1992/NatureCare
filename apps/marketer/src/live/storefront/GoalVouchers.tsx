@@ -85,7 +85,7 @@ const VoucherCard = memo(function VoucherCard({ voucher, now, hidden, busy, fres
     <Arrival play={arrive} onDone={done} radius={corners.lg}>
       <Card style={[{ gap: space.xs, padding: space.md, borderStyle: usable ? "dashed" : "solid", borderColor: usable ? c.gold : c.line },
         // Retired: the card dims (flat, on the alternate surface), the text keeps its contrast.
-        retired && { backgroundColor: c.surfaceAlt, shadowOpacity: 0, elevation: 0 }]}>
+        retired && { backgroundColor: c.surfaceAlt, boxShadow: "none" }]}>
         <View style={{ ...rtlRow, gap: space.md, alignItems: "flex-start" }}>
           <View accessible={false} style={{ width: 40, height: 40, borderRadius: corners.sm, alignItems: "center", justifyContent: "center",
             backgroundColor: usable ? c.goldSoft : retired ? c.surface : c.surfaceAlt }}>

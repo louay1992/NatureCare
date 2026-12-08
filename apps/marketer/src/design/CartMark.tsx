@@ -1,8 +1,8 @@
 import React, { useEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
-import Animated, { ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence } from "react-native-reanimated";
-import { timing } from "./motion";
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
+import { timing, useReducedMotionSetting } from "./motion";
 import { usePalette } from "./Theme";
 
 // The actual cart change drives the mark, including deletion and undo. It never changes the cart. On the catalogue's
@@ -17,7 +17,7 @@ export function CartMark({ count, icon, pressed = false, ink, glow, beat }: { co
   const bounce = useSharedValue(0);
   const shine = useSharedValue(0);
   const direction = useSharedValue(1);
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const trigger = beat ?? count;
   useEffect(() => {
     if (previous.current === trigger) return;
