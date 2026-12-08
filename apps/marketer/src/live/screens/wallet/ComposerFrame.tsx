@@ -9,7 +9,7 @@ import { PumpCounter, coarsePointer, useHoldKeyboardRoom, withAlpha } from "@nat
 import { Txt } from "../../../design/kit";
 import { formatMoney } from "../../../design/format";
 import { font, radius, space, touch } from "../../../design/tokens";
-import { EASE_IN_OUT, EASE_OUT } from "../../../design/motion";
+import { EASE_IN_OUT, EASE_OUT, useReducedMotionSetting } from "../../../design/motion";
 import { themedStyles, usePalette, useTextScale } from "../../../design/Theme";
 import { rtlRow } from "../../storefront/controls";
 import { SIMULATED_KEYBOARD_EVENT, focusScrollTarget, keepVisibleTarget, keyboardOverlap, stepCaption, stripFits, type ComposerStripModel } from "./composerKeyboard";
@@ -306,6 +306,20 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
   // other steps' footer fades away and back rather than popping. While typing it stays a plain footer on the keyboard.
   const floating = floatFooter && !compact;
   useEffect(() => { covered.current = floating ? footerHeight : 0; }, [floating, footerHeight]);
+  // The floating footer grew while it floats (a failure shown above the slide): the content's padding grows with it, and
+  // the view scrolls by as much, so what was just above the footer (the confirm step's hold note) stays in view instead
+  // of slipping under the banner (QA, 8 December 2026: covered at 375 × 667 until she scrolled).
+  const reduceMotion = useReducedMotionSetting();
+  const lastFooter = useRef({ floating, height: footerHeight });
+  useEffect(() => {
+    const before = lastFooter.current;
+    lastFooter.current = { floating, height: footerHeight };
+    const grew = floating && before.floating ? footerHeight - before.height : 0;
+    if (grew <= 2) return;
+    const at = viewport.current.y;
+    const frame = requestAnimationFrame(() => scroll.current?.scrollTo({ y: at + grew, animated: !reduceMotion }));
+    return () => cancelAnimationFrame(frame);
+  }, [floating, footerHeight, reduceMotion]);
   const surface = useSharedValue(floating ? 0 : 1);
   useEffect(() => {
     surface.set(withTiming(floating ? 0 : 1, { duration: SURFACE_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
