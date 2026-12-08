@@ -71,6 +71,19 @@ test("Google: a failed read is never shown as «not linked», and the row keeps 
   assert.match(google, /useReducedMotionSetting\(\)/);
 });
 
+test("Google: a done unlink or link is never taken over by the read that follows it", () => {
+  const body = (name: string) => google.slice(google.indexOf(`async function ${name}()`), google.indexOf("} finally", google.indexOf(`async function ${name}()`)));
+  for (const name of ["link", "unlink"]) {
+    assert.doesNotMatch(body(name), /await read\(\)/, `${name}: a failed re-read cannot unmount the sheet or drop the success message`);
+    assert.match(body(name), /refresh\(\)/, `${name}: the row is refreshed in the background`);
+  }
+  assert.match(body("unlink"), /setState\(\{ email: null \}\)/, "unlinked: the row says so at once");
+  assert.match(google, /const refresh = useCallback/, "a quiet refresh that keeps what is shown when it fails");
+  assert.match(google, /const leaveRow = \(next: "failed" \| "hidden"\) => \{ setConfirm\(false\); setUnlinked\(false\); setState\(next\)/,
+    "leaving the linked form closes the confirm state, so a retry never brings the sheet back");
+  assert.doesNotMatch(google, /setState\("(failed|hidden)"\)/, "every way out of the linked form goes through leaveRow");
+});
+
 test("the delivery actions on the phone wait, confirm and refuse a second tap (ASM-05)", () => {
   assert.match(storefront, /running\.current/);
   assert.match(storefront, /ActivityIndicator/);

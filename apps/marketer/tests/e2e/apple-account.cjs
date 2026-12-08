@@ -25,7 +25,9 @@
 //   along the throw; two fingers (Chromium touch) zoom past ×3 with resistance and settle on ×3; a trackpad pinch
 //   (ctrl + wheel, computer) zooms and a plain wheel does not; the save leaves with the sheet's exit and its toast.
 // - «حساب Google» (GOOGLE=1): a check that fails says «تعذّر التحقق من ربط Google» with a retry that brings the row back;
-//   without the owner's switch the row never shows.
+//   a refused unlink keeps its sheet open with the reason, and «إبقاء الربط» leaves with the sheet's exit taking it along;
+//   a done unlink leaves with the sheet's exit and says so even when the read after it fails, and the sheet never comes
+//   back; without the owner's switch the row never shows.
 // PLAYWRIGHT_PATH: a Playwright install whose browsers are present (default: require("playwright")).
 /* global Buffer */
 const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
@@ -55,7 +57,7 @@ const session = { access_token: jwt, refresh_token: "r", token_type: "bearer", e
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 // What the journey turns on and off: a profile that cannot be read or is slow, a save the server refuses, Google's
 // identities that cannot be read, and a refresh that takes its time.
-const state = { accountFail: false, accountHold: false, nameFail: false, identityFail: false, slow: 0, name: "ليلى حسن", avatar: null, uploads: 0, passwords: [] };
+const state = { accountFail: false, accountHold: false, nameFail: false, identityFail: false, linked: false, unlinkFail: false, failAfterUnlink: false, slow: 0, name: "ليلى حسن", avatar: null, uploads: 0, passwords: [] };
 const calls = {};
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const account = () => ({ id: "u1", name: state.name, phone: "0912345678", avatar_path: state.avatar ? "u1/avatar.jpg" : null });
@@ -69,10 +71,20 @@ async function answer(u, method, body) {
     return body.password === "good" || body.refresh_token ? session : [{ error_description: "Invalid login credentials", error: "invalid_grant" }, 400];
   }
   if (u.pathname.endsWith("/auth/v1/settings")) return { external: { google }, disable_signup: true };
+  // Unlinking Google: refused (the server's switch is off), or done, with the read that follows failing once.
+  if (u.pathname.includes("/auth/v1/user/identities/") && method === "DELETE") {
+    if (state.unlinkFail) return [{ code: 422, error_code: "manual_linking_disabled", msg: "Manual linking is disabled" }, 422];
+    state.linked = false;
+    if (state.failAfterUnlink) { state.failAfterUnlink = false; state.identityFail = true; }
+    return {};
+  }
   if (u.pathname.endsWith("/auth/v1/user")) {
-    if (method === "PUT") return { ...user, identities: [] };
+    const identities = state.linked ? [
+      { id: "g1", identity_id: "gi1", user_id: "u1", provider: "google", identity_data: { email: "layla@example.com" }, created_at: "2026-01-01T00:00:00Z" },
+      { id: "e1", identity_id: "ei1", user_id: "u1", provider: "email", identity_data: {}, created_at: "2026-01-01T00:00:00Z" }] : [];
+    if (method === "PUT") return { ...user, identities };
     if (state.identityFail) return [{ code: 500, error_code: "unexpected_failure", msg: "upstream unavailable" }, 500];
-    return { ...user, identities: [] };
+    return { ...user, identities };
   }
   if (u.pathname.endsWith("/auth/v1/logout")) return [null, 204];
   if (u.pathname.endsWith("/functions/v1/app-diagnostics")) return [{ accepted: true }, 202];
@@ -342,6 +354,49 @@ const server = http.createServer((q, r) => {
       await tap(button("تعذّر التحقق من ربط Google، إعادة المحاولة").first());
       await button("ربط حساب Google").first().waitFor({ timeout: 15000 });
       await shot("06-google-check-retried");
+
+      // A linked account: the row shows its email; «فك الربط» asks first in a sheet.
+      state.linked = true;
+      await page.goBack();
+      await button("الملف والأمان").first().waitFor();
+      await tap(button("الملف والأمان").first());
+      const linkedRow = button("حساب Google مربوط، فك الربط").first();
+      await linkedRow.waitFor({ timeout: 15000 });
+      await linkedRow.scrollIntoViewIfNeeded();
+      const sheetOpen = () => page.locator('[data-testid="sheet-title"]').filter({ hasText: "فك ربط حساب Google" }).filter({ visible: true }).count();
+      const unlinkButton = () => button("فك الربط").last();
+      // a. Refused: the sheet stays, the reason inside it; «إبقاء الربط» leaves with its exit and takes the reason along.
+      state.unlinkFail = true;
+      await tap(linkedRow);
+      await unlinkButton().waitFor();
+      await shot("06a-google-unlink-sheet", 500);
+      await tap(unlinkButton());
+      await textOnPage("ربط Google غير مفعّل على الخادم بعد. أبلغي الإدارة.").first().waitFor({ timeout: 8000 });
+      assert.equal(await sheetOpen(), 1, "a refused unlink keeps the sheet open with its reason");
+      await shot("06b-google-unlink-refused");
+      state.unlinkFail = false;
+      const keepExit = sampleExit("فك ربط حساب Google");
+      await tap(button("إبقاء الربط").last());
+      assertExit(await keepExit, "google keep");
+      await page.waitForTimeout(300);
+      assert.equal(await textOnPage("ربط Google غير مفعّل على الخادم بعد. أبلغي الإدارة.").count(), 0, "the refusal does not stay behind on the row");
+      // b. Done, then the read that follows fails: the sheet still leaves with its own exit, the success is said, the
+      //    row says «not linked» (never «تعذّر التحقق»), and nothing brings the sheet back.
+      state.failAfterUnlink = true;
+      await tap(linkedRow);
+      await unlinkButton().waitFor();
+      await page.waitForTimeout(500);
+      const unlinkExit = sampleExit("فك ربط حساب Google");
+      await tap(unlinkButton());
+      assertExit(await unlinkExit, "google unlink");
+      await textOnPage("فُكّ ربط حساب Google. الدخول برقمك وكلمة المرور كما هو.").first().waitFor({ timeout: 6000 });
+      assert.equal(await textOnPage("تعذّر التحقق من ربط Google. اضغطي لإعادة المحاولة.").count(), 0, "a failed re-read never takes the row over");
+      await button("ربط حساب Google").first().waitFor({ timeout: 6000 });
+      await shot("06c-google-unlinked-reread-failed");
+      state.identityFail = false;
+      await page.waitForTimeout(2500);
+      assert.equal(await sheetOpen(), 0, "the unlink sheet never comes back");
+      report.googleUnlink = { exitMs: report.exits && report.exits["google unlink"] };
     } else {
       await page.waitForTimeout(1500);
       assert.equal(await page.getByTestId("google-account").count() + await page.getByTestId("google-account-loading").count(), 0, "no «حساب Google» row before the owner's switch");

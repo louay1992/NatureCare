@@ -39,20 +39,32 @@ export function GoogleAccount() {
   const [returned, setReturned] = useState(false);
   const frame = useRef<React.ComponentRef<typeof View>>(null);
   const reduced = useReducedMotionSetting();
+  // The row leaves its linked form (a read that failed, or Google no longer offered): no unlink sheet waits behind it,
+  // so a retry that brings the row back never brings the sheet back with it.
+  const leaveRow = (next: "failed" | "hidden") => { setConfirm(false); setUnlinked(false); setState(next); };
   const read = useCallback(async () => {
-    if (!(await googleAvailable())) { setState("hidden"); return; }
+    if (!(await googleAvailable())) { leaveRow("hidden"); return; }
     setState((now) => (now === "checking" || now === "failed" ? "loading" : now));
     try {
       const linked = await googleIdentity();
       setState({ email: linked ? linked.email || "مربوط" : null });
     } catch {
-      setState("failed");
+      leaveRow("failed");
     }
     const result = takeGoogleLinkResult();
     if (result) {
       setReturned(true);
       if (result.tone === "success") setMessage(result.message); else setError(result.message);
     }
+  }, []);
+  // After a link or an unlink that the server has done: the row says so at once, and this reads the account behind it
+  // without ever taking the row over (a read that fails then keeps what is shown, so the success message and the
+  // sheet's own exit stay; a failed re-read never unmounts the sheet in one frame).
+  const refresh = useCallback(async () => {
+    try {
+      const linked = await googleIdentity();
+      setState({ email: linked ? linked.email || "مربوط" : null });
+    } catch { /* keep what is shown: the server already answered the change itself */ }
   }, []);
   useEffect(() => {
     void Promise.resolve().then(read);
@@ -86,7 +98,8 @@ export function GoogleAccount() {
     try {
       // In the browser the page leaves for Google here; the result is shown when it comes back (App.tsx).
       await linkGoogle("account");
-      await read();
+      setState({ email: "مربوط" });
+      void refresh();
       notify(true);
       setMessage("رُبط حساب Google. يمكنك الدخول به من شاشة تسجيل الدخول.");
     } catch (e) {
@@ -97,7 +110,8 @@ export function GoogleAccount() {
     setBusy(true); setError(""); setMessage("");
     try {
       await unlinkGoogle();
-      await read();
+      setState({ email: null });
+      void refresh();
       notify(true);
       setUnlinked(true);
       setMessage("فُكّ ربط حساب Google. الدخول برقمك وكلمة المرور كما هو.");

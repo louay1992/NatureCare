@@ -96,6 +96,10 @@ test("a release lands inside the frame, further along a flick, and where she let
   // Thrown: it carries on the way it was thrown (projection), still inside the frame.
   const thrown = releasePan(photo, 280, 1, { x: 0, y: 0 }, { x: 0.2, y: 0 }).x;
   assert.ok(thrown > 5 && thrown <= edge, `carried along the flick: ${thrown}`);
+  // The project's momentum projection (0.998, as a list's fling): zoomed ×3 so the edge is far, a 0.1 px/ms throw
+  // carries about 50 px (0.99 would stop it near 10).
+  const far = releasePan(photo, 280, 3, { x: 0, y: 0 }, { x: 0.1, y: 0 }).x;
+  assert.ok(Math.abs(far - (0.1 * 0.998) / 0.002) < 1e-6, `a throw carries as far as 0.998 projects: ${far}`);
   assert.equal(releasePan(photo, 280, 1, { x: 0, y: 0 }, { x: 5, y: 0 }).x, edge, "a hard flick stops at the edge");
 });
 

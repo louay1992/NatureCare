@@ -64,10 +64,10 @@ export function grabZoom(shown: number): number {
   return unrubberClamp(shown, ZOOM_MIN, ZOOM_MAX, ZOOM_GIVE);
 }
 
-/** Where a release lands: carried on along the throw (the quick deceleration of a small surface, px per ms), then kept
+/** Where a release lands: carried on along the throw (the project's momentum projection, 0.998, px per ms), then kept
  *  inside the frame. A release at rest stays where she let go; one past an edge returns to it. */
 export function releasePan(photo: Size, frame: number, zoom: number, raw: Pan, velocity: Pan): Pan {
-  return clampPan(photo, frame, zoom, { x: project(raw.x, velocity.x, DECELERATION.fast), y: project(raw.y, velocity.y, DECELERATION.fast) });
+  return clampPan(photo, frame, zoom, { x: project(raw.x, velocity.x, DECELERATION.normal), y: project(raw.y, velocity.y, DECELERATION.normal) });
 }
 
 /** The speed a release carries: the last move's (px per ms) while the finger was still moving as it lifted. A finger
