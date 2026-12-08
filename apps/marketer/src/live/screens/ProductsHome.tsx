@@ -16,7 +16,7 @@ import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated";
 import { ArrowLeft, BadgePercent, Droplets, Flame, LayoutGrid, Leaf, Pill, Scale, Search, SearchX, Smile, Sparkles, Sprout, Sun, Wind, type LucideIcon } from "lucide-react-native";
 import { CategoryCircles, PromoBanner, duration, inputFontSize, offerTagColors, useUITheme, type CircleItem } from "@naturecare/ui";
 import { Button, Empty, Skeleton, Txt } from "../../design/kit";
@@ -268,7 +268,6 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const inset = usePortalInset();
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotion();
   const { width: windowWidth, height, fontScale } = useWindowDimensions();
   // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
   const width = columnWidth(windowWidth, Platform.OS);
@@ -321,10 +320,10 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const firstChoice = useRef(true);
   useEffect(() => {
     if (firstChoice.current) { firstChoice.current = false; return; }
-    if (reduced) { appear.set(1); return; }
+    if (motionOff) { appear.set(1); return; }
     appear.set(0);
     appear.set(withTiming(1, { duration: gridSettleMs, easing: settleCurve, reduceMotion: ReduceMotion.System }));
-  }, [category, reduced, appear]);
+  }, [category, motionOff, appear]);
 
   // Her place in the list survives a visit to a product (the tab stays mounted; this also covers a host that forgets).
   const listRef = useRef<FlashListRef<Product[]>>(null);

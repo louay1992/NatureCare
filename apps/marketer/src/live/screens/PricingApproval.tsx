@@ -22,7 +22,7 @@ export function PricingNotice({ request, open }: { request: PricingRequest; open
         <Calculator color={color.brand} size={20} />
         <Txt kind="heading" style={styles.flex}>منتجات بانتظار تسعيرك</Txt>
       </View>
-      <Txt kind="small" tone="soft">طلب {request.order_no} · {request.customer_name}</Txt>
+      <Txt kind="small" tone="soft" selectable>طلب {request.order_no} · {request.customer_name}</Txt>
       <Txt kind="small">{request.items.map((item) => `${item.name} × ${item.qty}`).join("، ")}</Txt>
       <Button title="مراجعة المنتجات المضافة" onPress={open} small />
     </Card>
@@ -74,13 +74,27 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
     }
   }
 
+  // The decision stays above the keyboard while she types a profit: the error and both buttons sit in the sheet's footer
+  // (as in the other sheets of the shop), and the scrolling body keeps only the products and the totals.
+  const footer = decision ? <Button title="رجوع إلى الطلب" onPress={openOrder} /> : (
+    <View style={styles.footer}>
+      {!!error && <Banner tone="danger" message={error} animate={false} />}
+      {rejecting ? <>
+        <Button title="تأكيد الرفض" variant="danger" loading={busy} onPress={() => void send(false)} />
+        <Button title="العودة للتسعير" variant="ghost" disabled={busy} onPress={() => { setRejecting(false); setError(""); }} />
+      </> : <>
+        <Button title="اعتماد الربح والإضافات" send disabled={!valid} loading={busy} onPress={() => void send(true)} />
+        <Button title="رفض الإضافات" variant="ghost" disabled={busy} onPress={() => { setRejecting(true); setError(""); }} />
+      </>}
+    </View>
+  );
+
   return (
-    <Sheet title={`تسعير إضافات طلب ${request.order_no}`} onClose={close} busy={busy}>
+    <Sheet title={`تسعير إضافات طلب ${request.order_no}`} onClose={close} busy={busy} footer={footer} focusKey={decision ? "decided" : rejecting ? "rejecting" : "pricing"}>
       {decision ? <View style={styles.result}>
         <SuccessCheck size={34} />
         <Txt kind="title" tone="success" accessibilityLiveRegion="polite">{decision.status === "approved" ? "اعتُمدت الإضافات" : "سُجّل رفض الإضافات"}</Txt>
         {decision.total != null && <Row label="إجمالي الطلب المعتمد" value={money(decision.total)} strong />}
-        <Button title="رجوع إلى الطلب" onPress={openOrder} />
       </View> : <>
         <Txt tone="soft">{request.customer_name}{request.captain ? ` · أضافها ${request.captain}` : ""}</Txt>
         {!!request.note && <Txt kind="small">{request.note}</Txt>}
@@ -103,14 +117,6 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
           <Row label="الزيادة في ربحك المتوقع" value={valid ? money(lines.reduce((sum, item) => sum + (item.amount ?? 0) * item.line.qty, 0)) : "—"} tone="success" />
           {currentTotal != null && <Row label="إجمالي الطلب بعد الإضافة" value={valid ? money(currentTotal + addedTotal) : "—"} strong />}
         </>}
-        {!!error && <Banner tone="danger" message={error} animate={false} />}
-        {rejecting ? <>
-          <Button title="تأكيد الرفض" variant="danger" loading={busy} onPress={() => void send(false)} />
-          <Button title="العودة للتسعير" variant="ghost" disabled={busy} onPress={() => { setRejecting(false); setError(""); }} />
-        </> : <>
-          <Button title="اعتماد الربح والإضافات" send disabled={!valid} loading={busy} onPress={() => void send(true)} />
-          <Button title="رفض الإضافات" variant="ghost" disabled={busy} onPress={() => { setRejecting(true); setError(""); }} />
-        </>}
       </>}
     </Sheet>
   );
@@ -120,4 +126,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   heading: { ...rtlRow, gap: space.sm },
   result: { gap: space.md, paddingBottom: space.md },
+  footer: { gap: space.sm },
 });

@@ -489,7 +489,8 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           <View key={title} style={styles.related}>
             <Txt kind="heading" accessibilityRole="header">{title}</Txt>
             {items.map((item) => (
-              <Pressable key={item.id} accessibilityRole="button" onPress={() => open(item)} style={({ pressed }) => [styles.quickTitle, pressed && styles.pressed]}>
+              <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={relatedLabel(item)} accessibilityHint="يفتح تفاصيل المنتج"
+                onPress={() => open(item)} style={({ pressed }) => [styles.quickTitle, pressed && styles.pressed]}>
                 <View style={styles.quickImage}><Photo uri={coverOf(item)} label={item.name} height={64} /></View>
                 <View style={styles.flex}>
                   <Txt kind="small" style={styles.bold} numberOfLines={2}>{item.name}</Txt>
@@ -515,6 +516,14 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         </View>
       </View>
   </>);
+}
+
+/** A related product's row for a screen reader: one name with its price (and the price before an offer), not the photo's
+ *  label and loose text read one by one. */
+function relatedLabel(item: Product) {
+  const deal = liveOffer(item);
+  const before = deal?.regular != null ? `، السعر قبل العرض ${formatAmount(deal.regular)}` : "";
+  return `${item.name}، ${formatMoney(item.price)}${before}`;
 }
 
 /** A related product's price: struck regular price and the offer's price when it has one. */

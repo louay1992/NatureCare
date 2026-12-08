@@ -2,16 +2,17 @@ import React, { useEffect } from "react";
 import { StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { ShoppingBag } from "lucide-react-native";
-import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, Easing, ReduceMotion } from "react-native-reanimated";
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming, Easing, ReduceMotion } from "react-native-reanimated";
 import { usePalette } from "../../design/Theme";
 import { bagHints } from "../../design/icons";
+import { useReducedMotionSetting } from "../../design/motion";
 import type { CartOrigin } from "../screens/Product";
 import { cartBeat, cartFlight, useCartFlight } from "./cartFlight";
 
 export type CartFlight = { origin: CartOrigin; x: number; y: number };
 export function CartFly({ flight, done }: { flight: CartFlight; done: () => void }) {
   const color = usePalette();
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSetting();
   const progress = useSharedValue(0);
   useEffect(() => {
     if (reduce) { done(); return; }

@@ -17,6 +17,16 @@ import type { PriceDisplay } from "../storefront/pricing";
 import { BrandIcon, catalogueSight, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
 import { inCartIds } from "../storefront/options";
 
+/** Both price bounds readable and «إلى» below «من». A bound that cannot be read is explained when she applies (priceBound). */
+function boundsInverted(minimum: string, maximum: string) {
+  try {
+    const low = priceBound(minimum), high = priceBound(maximum);
+    return low != null && high != null && low > high;
+  } catch {
+    return false;
+  }
+}
+
 function Filters({ filters, display, options, close, apply, countResults }: {
   countResults: (filters: CatalogueFilters, display: CatalogueDisplay) => number;
   filters: CatalogueFilters;
@@ -32,9 +42,12 @@ function Filters({ filters, display, options, close, apply, countResults }: {
   const [minimum, setMinimum] = useState(filters.minimum?.toString() ?? "");
   const [maximum, setMaximum] = useState(filters.maximum?.toString() ?? "");
   const [error, setError] = useState("");
+  // «إلى» below «من» is said under «إلى» while she types, and «عرض النتائج» waits until it is fixed (before, the count
+  // only vanished from the button and the reason came after the tap).
+  const inverted = boundsInverted(minimum, maximum);
   let count: number | null = null;
   try { const low = priceBound(minimum), high = priceBound(maximum);
-    if (low == null || high == null || low <= high) count = countResults({ onlyFavorites, minimum: low, maximum: high }, draft);
+    if (!inverted) count = countResults({ onlyFavorites, minimum: low, maximum: high }, draft);
   } catch { /* Invalid drafts are explained when applying. */ }
   function submit() {
     try {
@@ -46,7 +59,7 @@ function Filters({ filters, display, options, close, apply, countResults }: {
     }
   }
   return (
-    <Sheet title="تصفية وترتيب المنتجات" onClose={close} footer={<Button title={count == null ? "عرض النتائج" : `عرض النتائج (${count})`} onPress={submit} />}>
+    <Sheet title="تصفية وترتيب المنتجات" onClose={close} footer={<Button title={count == null ? "عرض النتائج" : `عرض النتائج (${count})`} disabled={inverted} onPress={submit} />}>
       <Txt kind="heading">ترتيب العرض</Txt>
       <View style={styles.options}>
         {options.map(({ key, label }) => <Chip key={key} title={label} active={draft.sort === key} onPress={() => setDraft({ ...draft, sort: key })} />)}
@@ -60,7 +73,7 @@ function Filters({ filters, display, options, close, apply, countResults }: {
       <Txt kind="heading">نطاق سعر القطعة (ل.س)</Txt>
       <View style={styles.bounds}>
         <View style={styles.flex}><Field label="من" value={minimum} onChangeText={(text) => { setMinimum(text); setError(""); }} keyboardType="decimal-pad" ltr /></View>
-        <View style={styles.flex}><Field label="إلى" value={maximum} onChangeText={(text) => { setMaximum(text); setError(""); }} keyboardType="decimal-pad" ltr /></View>
+        <View style={styles.flex}><Field label="إلى" value={maximum} onChangeText={(text) => { setMaximum(text); setError(""); }} keyboardType="decimal-pad" ltr error={inverted ? "أقل من الحد الأدنى. صحّحي أحد الحدّين." : undefined} /></View>
       </View>
       {!!error && <Txt tone="danger" accessibilityRole="alert">{error}</Txt>}
       <Button title="إعادة الضبط" variant="ghost" onPress={() => apply(defaultFilters, defaultDisplay)} />
