@@ -296,6 +296,7 @@ function AppContent() {
     [saleTiers, setSaleTiers] = useState<BasketTier[]>([]),
     // The tiers that take a discount off the private sale (stage C2).
     [saleOrderTiers, setSaleOrderTiers] = useState<OrderTier[]>([]),
+    [saleDaily, setSaleDaily] = useState<unknown>(null),
     [saleError, setSaleError] = useState(""),
     [cart, setCart] = useState<CartLine[]>([]),
     [flight, setFlight] = useState<{ from: Rect; to: Rect; image?: string | null; label: string; key: number } | null>(null),
@@ -1245,7 +1246,7 @@ function AppContent() {
     let live = true;
     api
       .saleCatalog()
-      .then((v) => { if (!live) return; setSaleProducts(v.products); setSaleTiers(readBasketTiers(v.basket_offers)); setSaleOrderTiers(readOrderTiers(v.order_offers)); })
+      .then((v) => { if (!live) return; setSaleProducts(v.products); setSaleTiers(readBasketTiers(v.basket_offers)); setSaleOrderTiers(readOrderTiers(v.order_offers)); setSaleDaily(v.daily_deals ?? null); })
       .catch((e) => live && setSaleError(e.message));
     return () => {
       live = false;
@@ -1745,6 +1746,7 @@ function AppContent() {
       page = (
         <SaleGallery
           products={saleProducts}
+          daily={saleDaily}
           error={model.readonly && saleProducts === null ? "قائمة المنتجات تحتاج اتصالًا بالخادم" : saleError}
           withProfit={prefs.privateProfit}
           currency={currency}

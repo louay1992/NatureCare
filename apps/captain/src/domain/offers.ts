@@ -8,6 +8,7 @@ import {
 } from "../../../../packages/naturecare-ui/src/freeOffer.ts";
 import { basketProgressFor, type BasketProgress, type BasketTier } from "../../../../packages/naturecare-ui/src/basket.ts";
 import { readOrderOffer, type OrderOfferNext, type OrderTier } from "../../../../packages/naturecare-ui/src/orderOffer.ts";
+import { dealLineTag, followingLines, readDeliveryOffer, readOfferStyle } from "../../../../packages/naturecare-ui/src/deals.ts";
 import { money } from "./model.ts";
 import type { CatalogProduct, Item, Order } from "./types.ts";
 
@@ -99,12 +100,12 @@ export const saleFree = (p: Pick<CatalogProduct, "free_offer">, now = Date.now()
 /** A private sale line with its free offer: the free pieces it brings, the hint below the condition, the limit, the
  *  arrival message, and the price: a bundle at its condition sells at the regular console price (the server drops the
  *  discount on it) with his profit, as a normal sale. */
-export function saleLine(p: CatalogProduct, qty: number, profit: number, now = Date.now()) {
-  const offer = saleFree(p, now);
+export function saleLine(p: CatalogProduct, qty: number, profit: number, now = Date.now(), giftPicked = false) {
+  // A picked basket gift cancels every other offer (owner, 8 December 2026): no free pieces, the regular console price.
+  const offer = giftPicked ? undefined : saleFree(p, now);
   const pieces = offer ? freePieces(offer, qty) : 0;
   const bundle = offer?.kind === "bundle" && pieces > 0;
-  const regular = Number(p.regular_admin_price);
-  const unit = bundle ? (Number.isFinite(regular) && regular > 0 ? regular : Number(p.admin_price)) : Number(p.admin_price);
+  const unit = bundle || giftPicked ? regularPrice(p) : Number(p.admin_price);
   return {
     offer, pieces, bundle, unit, profit,
     hint: offer ? freeHint(offer, qty, "him") : null,
@@ -122,10 +123,36 @@ export function saleCounted(lines: readonly { product: CatalogProduct; qty: numb
   return Math.round(total * 100) / 100;
 }
 
+/** A product's regular console price: the price without its discount. */
+const regularPrice = (p: Pick<CatalogProduct, "admin_price" | "regular_admin_price">) => {
+  const regular = Number(p.regular_admin_price);
+  return Number.isFinite(regular) && regular > 0 ? regular : Number(p.admin_price);
+};
+
+/** The console value a private sale counts toward a basket gift (owner, 8 December 2026; captain_sale_submit since
+ *  20261208100000): every line at its regular console price, since picking the gift sells every line at that price. */
+export function saleGiftCounted(lines: readonly { product: CatalogProduct; qty: number }[]) {
+  return Math.round(lines.reduce((sum, l) => sum + regularPrice(l.product) * l.qty, 0) * 100) / 100;
+}
+
+/** The offers a basket gift would cancel in the private cart, each once in the order of their first line: a free-piece
+ *  offer at its condition, else a live discount. */
+export function saleCancels(lines: readonly { product: CatalogProduct; qty: number }[], now = Date.now()) {
+  const out: { id: string; title: string }[] = [];
+  for (const l of lines) {
+    const sale = saleLine(l.product, l.qty, 0, now);
+    const offer = sale.pieces > 0 && sale.offer ? sale.offer : productOffer(l.product, now)?.offer;
+    if (offer && !out.some((o) => o.id === offer.id)) out.push({ id: offer.id, title: offer.title });
+  }
+  return out;
+}
+
 /** Where the private cart stands toward the basket gift tiers (captain_catalog's basket_offers), before the sale is
- *  sent: the server counts the same lines at the same prices, and its answer after the sale is its word. */
+ *  sent, with the offers a gift would cancel: the server counts the same lines at the same prices, and its answer after
+ *  the sale is its word. */
 export function saleBasket(lines: readonly { product: CatalogProduct; qty: number }[], tiers: readonly BasketTier[], now = Date.now()): BasketProgress | undefined {
-  return lines.length ? basketProgressFor(tiers, saleCounted(lines, now)) : undefined;
+  const progress = lines.length ? basketProgressFor(tiers, saleGiftCounted(lines)) : undefined;
+  return progress && { ...progress, cancels: saleCancels(lines, now) };
 }
 
 const tierDiscount = (tier: Pick<OrderTier, "kind" | "value">, counted: number) =>
@@ -137,7 +164,8 @@ const tierDiscount = (tier: Pick<OrderTier, "kind" | "value">, counted: number) 
  *  gives nothing here. The total and what he owes both drop by the discount; his profit stays. */
 export function saleOrderOffer(lines: readonly { product: CatalogProduct; qty: number }[], tiers: readonly OrderTier[], giftTier: string | null = null, now = Date.now()) {
   if (!lines.length) return null;
-  const counted = saleCounted(lines, now);
+  // With a gift picked no line keeps an offer, so every line counts at its regular price.
+  const counted = giftTier ? saleGiftCounted(lines) : saleCounted(lines, now);
   let best: { tier: OrderTier; discount: number } | null = null;
   for (const tier of tiers) {
     if (tier.min_total > counted || (giftTier && tier.id !== giftTier)) continue;
@@ -172,4 +200,22 @@ export function orderOfferWage(o: Pick<Order, "discount" | "delivery_discount" |
   if (!t.offer) return null;
   if (t.delivery_discount > 0) return `التوصيل مجاني للزبون بعرض الإدارة، وأجرتك ${money(o.delivery_fee, currency)} تدفعها الإدارة: تُخصم من المستحق عليك.`;
   return t.discount > 0 ? "الخصم على حساب الإدارة: تحصّل المبلغ بعد الخصم، ويُخصم من المستحق عليك، وأجرتك كما هي." : null;
+}
+
+// ---- The owner's new offers (8 December 2026; server 20261208110000 and 20261208120000) ---------------------------------
+// An order's lines: the half-price offer's full-price pieces (role «paid») and reduced pieces (role «half»), and a
+// bundle's lines (role «combo»). An edit names the full-price pieces only; the server keeps the reduced piece and a
+// bundle's line beside its product with them (followItems, shown read-only).
+
+/** A reduced piece's or a bundle line's tag («نصف السعر», «باقة»), or undefined. */
+export const itemDeal = (item: Pick<Item, "offer">) => dealLineTag(item.offer);
+/** The lines that follow their product in an edit: the reduced pieces and a bundle's lines beside a line sold apart. */
+export const followItems = (order: Pick<Order, "order_items">) => followingLines(order.order_items.filter((i) => !isFreeItem(i)));
+
+/** The product's free delivery while it runs (for any customer order with it, private sales included). */
+export const productDelivery = (p: Pick<CatalogProduct, "delivery_offer">, now = Date.now()) => readDeliveryOffer(p.delivery_offer, now);
+/** A clearance discount with its pieces left and the governorates where it is found; undefined for any other. */
+export function productClearance(p: Pick<CatalogProduct, "offer">) {
+  const style = readOfferStyle(p.offer);
+  return style.style === "clearance" && style.remaining != null ? { ...style, remaining: style.remaining } : undefined;
 }
