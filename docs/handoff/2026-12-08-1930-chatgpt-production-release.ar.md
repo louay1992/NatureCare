@@ -1,0 +1,21 @@
+# التحقق من نشر دفعة NatureCare في 8 ديسمبر 2026
+
+**ما تغيّر:**
+
+- اكتمل دمج [#268](https://github.com/louay1992/NatureCare/pull/268) لإصلاح ومضة وتمويه الانتقالات في الكابتن. شجرة الدمج `6beb631f08f5370696ac21d0b209c6b59e3da9f4` تطابق رأس الاختبار `ad1bd1dc5d158377924de6a7e7d4362239bbaa46`. نجح اختبار Android 15 وراجعت التسجيل للتنقل والرجوع بزر النظام واتجاه RTL والحركة المخفّضة والتبديل بين التوصيل والشحن. [معاينة Android](https://github.com/louay1992/NatureCare/actions/runs/48122637009/artifacts/16196577696).
+- دمجت [#276](https://github.com/louay1992/NatureCare/pull/276) عند `4c7819f7441828efd1bd4e8b6fc09072a4f1ad48` بعد نجاح 14 سير عمل ومعاينة Netlify. يتضمن ذلك التغييرات التي سبقت في #266 و#269 و#270 و#271 و#272 و#275، وتوثيق الحوافز واختبارها في [#277](https://github.com/louay1992/NatureCare/pull/277). كانت موافقة لؤي على #275 بعد المعاينة موثقة في #277، وكان دمج #275 قد اكتمل عند `9b3f1bec603904e81ce38be34f805e88a7b81b41`. نجح [اختبار شاشة الحوافز](https://github.com/louay1992/NatureCare/actions/runs/48107147318/artifacts/16194085059) بعد إعادة تشغيل المهمة الفاشلة إثر تعذّر فك أرشيف Android SDK.
+- وصل [#263](https://github.com/louay1992/NatureCare/pull/263) لاحقًا إلى `3313a6d1f7ee01681bc95be8e65d180e4b7ccd99`. الفرق عن مصدر الحزمتين ملف توثيق دخول Google على ويب المسوّقة.
+
+**ما مسّ الإنتاج:**
+
+- الكابتن `3.8.1`، البناء `38001`، معرّف الإصدار `474216349` وأصل APK `851913672`. SHA-256 للحزمة `d1425941954f6f984d2c52ad59f972c5bb0668c9944693d6b549a41e2bd34f74`، ولشهادة التوقيع `a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62`. تطابق APK المنشور مع مرشح البناء في محتوى ملفات الحزمة، وطابقت الشهادة الإصدار 3.8.0. ينتقل بيان القناة عند `7c18cb402c60dbee9192480ee6d25c163e57afb0` من 38000 إلى 38001 وتطابق APK المنزل عبر الموقع مع GitHub. [البناء](https://github.com/louay1992/NatureCare/actions/runs/48135505596) · [الإصدار](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.8.1) · [القناة الحية](https://captain.nature-care.net/downloads/latest.json).
+- المسوّقة `1.5.1`، البناء `10501`، معرّف الإصدار `474217050` وأصل APK `851915814`. SHA-256 للحزمة `4b68fb2c0f51dbfe1cd2d859a4e60b4ac6e4c7d2f3bd258b51f964e837b4896a`، ولشهادة التوقيع `f719c7c445aa07dd4845fc074eb197abb93e8bf527aebcc2b092ff41774f5b66`. نجح التثبيت على Android 11 و15 والترقية الموقعة من 1.5.0. أظهر بيان التحديث الحي أن البناء 10500 يتلقى 10501. [البناء](https://github.com/louay1992/NatureCare/actions/runs/48135085850) · [التثبيت](https://github.com/louay1992/NatureCare/actions/runs/48138712809) · [التوقيع والترقية](https://github.com/louay1992/NatureCare/actions/runs/48139504190) · [الإصدار](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.5.1).
+- يشير وسمَا الحزمتين إلى مصدر واحد هو `4c7819f7441828efd1bd4e8b6fc09072a4f1ad48`. تطابق ويب المسوّقة مع نشر Netlify لهذا المصدر، ثم جرى تحديث نشر موقع التنزيل بالنشر `6b185905597df3c8ec3e4671` والبناء `6b185905597df3c8ec3e466f`. نشر Netlify الحالي `6b1859d3426b9231bd4dbb22`، البناء `6b1859d3426b9231bd4dbb20` عند `3313a6d1f7ee01681bc95be8e65d180e4b7ccd99` بعد التوثيق. [نشر المصدر الأصلي](https://app.netlify.com/projects/naturecare-operations/deploys/6b18518fae05ad2f1c53138e) · [نشر الإنتاج الحالي](https://app.netlify.com/projects/naturecare-operations/deploys/6b1859d3426b9231bd4dbb22) · [بيان مصدر الويب](https://web.nature-care.net/marketer/build.json).
+- تأكدت من الترحيلات `20261208100000` و`20261208110000` و`20261208120000` و`20261208130000` و`20261208150000` و`20261208160000` على قاعدة الإنتاج، وطابقت بصمات SQL المحتفظ بها مع GitHub. [سجل Supabase](https://supabase.com/dashboard/project/kppfaheorfkpifihjcpw/database/migrations).
+
+**ما بقي:**
+
+- نجحت مطابقة التوقيع ومحتوى حزمة الكابتن وفحوص ترقية الإصدار الساكنة. ترقية الحزمة الموقعة على جهاز ARM فعلي تحتاج جهازًا متاحًا لاختبارها. راجعت تشغيل Android 15 للإصلاح على المحاكي.
+- دخول Google من حساب مسوّقة مرتبط فعليًا يحتاج تحققًا مستقلًا. ترحيل Meta `20261205040000` مؤجل حسب تدقيق الإصدار، و[#254](https://github.com/louay1992/NatureCare/pull/254) مسودة.
+- تعذّر التحقق من جلسات Claude الخاصة بسبب شاشة تسجيل الدخول. راجعت ما ظهر من فروع وطلبات دمج وGitHub Actions ونشر Netlify أثناء العمل.
+- اقتراح للإصدار التالي: إضافة ترقية حزمة الكابتن الموقعة على جهاز ARM إلى فحص الإصدار لتوثيق قبول الحزمة من Android إلى جانب تطابق الشهادة.
