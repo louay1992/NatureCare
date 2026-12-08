@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { unpinLayer } from "../src/live/web/unpinLayer.ts";
+import { unpinLayer, unpinRef } from "../src/live/web/unpinLayer.ts";
 
 // Reanimated's web layout animations pin a screen that has both a Keyframe entrance and an exit: once the entrance ends
 // it writes position:absolute and the size it had then. A phone turned or a window resized then left the screen at its
@@ -47,6 +47,31 @@ test("an element that is not pinned is left untouched", () => {
 
 test("the shell's screens are unpinned on the web through their ref", () => {
   const shell = readFileSync(new URL("../src/live/Shell.tsx", import.meta.url), "utf8");
-  assert.match(shell, /import \{ unpinLayer \} from "\.\/web\/unpinLayer"/);
-  assert.match(shell, /ref=\{layerRef\}[^>]*testID="shell-layer"|testID="shell-layer"[^>]*ref=\{layerRef\}/);
+  assert.match(shell, /import \{ webUnpin \} from "\.\/web\/unpinLayer"/);
+});
+
+// Any entrance outside Reanimated's built-in set (a Keyframe, or a preset given withInitialValues) is pinned the same way
+// when it ends, exit or not. On «NatureCare Plus» the card and the section tabs left the flow and the section slid up
+// over them (owner's screenshots, 8 December 2026). Every such layer takes the shared ref.
+test("unpinRef unpins a node and hands back the cleanup; nothing for a missing node", () => {
+  assert.equal(unpinRef(null), undefined);
+  const element = pinned();
+  const stop = unpinRef(element, FakeObserver as never);
+  assert.equal(element.style.position, "");
+  assert.equal(typeof stop, "function");
+});
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const refs = (text: string) => (text.match(/ref=\{webUnpin\}/g) ?? []).length;
+
+test("every layer with a custom entrance on the web takes the shared unpin ref", () => {
+  const programme = source("../src/live/screens/Programme.tsx");
+  assert.match(programme, /import \{ webUnpin \} from "\.\.\/web\/unpinLayer"/);
+  assert.equal(refs(programme), 3, "the card, the section tabs and the section");
+  const product = source("../src/live/screens/Product.tsx");
+  assert.match(product, /entering=\{reduced \? CART_ENTER_QUIET : CART_ENTER\} ref=\{webUnpin\}/);
+  const ads = source("../src/live/ads/Motion.tsx");
+  assert.match(ads, /entering=\{reduced \? undefined : entering\} ref=\{webUnpin\}/);
+  const shell = source("../src/live/Shell.tsx");
+  assert.match(shell, /ref=\{webUnpin\}[^>]*testID="shell-layer"/);
 });

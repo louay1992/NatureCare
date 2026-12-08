@@ -9,7 +9,7 @@ import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable,
 import { ArrowLeft, ChevronRight, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
 import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion, SlideInLeft, ZoomIn, useReducedMotion } from "react-native-reanimated";
 import { installBackHandlerBridge, useWebBack, webBack } from "./web/history";
-import { unpinLayer } from "./web/unpinLayer";
+import { webUnpin } from "./web/unpinLayer";
 import { gateRestored, navDirection, readRoute, routeHref, type Layer, type ProductsView, type RestoreGates } from "./web/routes";
 import { commitNow } from "./web/flush";
 import Constants from "expo-constants";
@@ -1192,7 +1192,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           // balance or campaign controls alongside the next workspace.
           <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)}
             entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea)}
-            exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} ref={layerRef} testID="shell-layer">
+            exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} ref={webUnpin} testID="shell-layer">
             {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
               priceDisplay={prefs.storefront.priceDisplay}
@@ -1372,9 +1372,6 @@ function WebColumn({ children }: { children: React.ReactNode }) {
   return web ? <View style={columnStyle}>{children}</View> : <>{children}</>;
 }
 const columnStyle = { width: "100%", maxWidth: WEB_COLUMN, alignSelf: "center" } as const;
-/** Web: a screen's Keyframe entrance must not pin it at the size it had (web/unpinLayer.ts); on the phones nothing. React
- *  calls the returned cleanup when the screen leaves. */
-const layerRef = web ? (node: unknown) => (node && typeof (node as { style?: unknown }).style === "object" ? unpinLayer(node as { style: Record<string, string> }) : undefined) : undefined;
 /** Where the Plus header's logo and word last were (the root's coordinates), for this window width. */
 let plusMarkPlace: { width: number; logo: Rect; word: Rect } | null = null;
 /** Before the Plus header has been laid out once: where it will draw its flower and «PLUS» (flight.ts). */
