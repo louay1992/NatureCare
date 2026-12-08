@@ -34,6 +34,7 @@ import { SearchClear, rtlRow } from "../storefront/controls";
 import type { Sort } from "../storefront/catalogue";
 import type { PriceDisplay } from "../storefront/pricing";
 import { RtlRail } from "../storefront/RtlRail";
+import { HomeDeals } from "../storefront/HomeDeals";
 import { categoryMark, categoryRow, homeBanner, homeLayout, homeProducts, homeRails, matchCategories, railCardWidth, railEntrance, searchScope, sectionTitle,
   type CategoryMark, type HomeBanner, type HomeRail } from "../storefront/productsHome";
 
@@ -238,7 +239,7 @@ function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: num
 
 /** Memoized: Shell hands it stable callbacks, so it re-renders only when what it shows changes. */
 export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, priceDisplay, category, setCategory, query, setQuery, open, quickAdd,
-  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry }: {
+  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo }: {
   catalog: Catalog;
   cart: Item[];
   favorites: string[];
@@ -263,6 +264,8 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   /** Why the last refresh failed, when the catalogue is still empty. */
   failed?: string;
   onRetry: () => void;
+  /** One more set of a bundle in the cart (HomeDeals). */
+  addCombo?: (comboId: string) => void;
 }) {
   // Room for the floating NatureCare Plus mark at rest, so the last row's button is never under it (plus/portal).
   const inset = usePortalInset();
@@ -400,6 +403,8 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
       {!entrySearch && <CategoryCircles testID="category-circles" label="التصنيفات" items={circles} selected={category} size={layout.circle}
         onSelect={(key) => (key === MORE ? openDirectory() : setCategory(key === category ? "" : key))}
         style={[styles.circles, { paddingHorizontal: layout.gutter - 4 }]} />}
+      {/* Today's 24-hour offer and the bundles (8 December 2026), above the rails; out of the way of a search. */}
+      {!search && !category && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} refresh={onRetry} />}
       {railsShown && (
         <GridRow appear={appear}>
           {rails.map((rail, order) => (

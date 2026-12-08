@@ -3825,20 +3825,20 @@ small.offer-was{display:block;font-size:11px}
 .offer-pick-search input{flex:1;min-width:0;min-height:42px;border:0;outline:0;background:none}
 .offer-pick-search:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px #e3ece1}
 .offer-pick-list{display:grid;max-height:min(300px,40vh);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:12px}
-:is(.offer-pick,.offer-gift-pick){position:relative;display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 12px;border-bottom:1px solid #eff1e9;cursor:pointer;transition:background-color .15s}
-:is(.offer-pick,.offer-gift-pick):last-of-type{border-bottom:0}
-:is(.offer-pick,.offer-gift-pick)[hidden]{display:none}
-:is(.offer-pick,.offer-gift-pick) input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-:is(.offer-pick,.offer-gift-pick):hover{background:#f8faf6}
-:is(.offer-pick,.offer-gift-pick):has(input:checked){background:#f2f7f0}
-:is(.offer-pick,.offer-gift-pick):has(input:focus-visible){outline:2px solid var(--brand);outline-offset:-2px}
+:is(.offer-pick,.offer-gift-pick,.offer-part){position:relative;display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 12px;border-bottom:1px solid #eff1e9;cursor:pointer;transition:background-color .15s}
+:is(.offer-pick,.offer-gift-pick,.offer-part):last-of-type{border-bottom:0}
+:is(.offer-pick,.offer-gift-pick,.offer-part)[hidden]{display:none}
+:is(.offer-pick,.offer-gift-pick,.offer-part) input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+:is(.offer-pick,.offer-gift-pick,.offer-part):hover{background:#f8faf6}
+:is(.offer-pick,.offer-gift-pick,.offer-part):has(input:checked){background:#f2f7f0}
+:is(.offer-pick,.offer-gift-pick,.offer-part):has(input:focus-visible){outline:2px solid var(--brand);outline-offset:-2px}
 .offer-pick-text{display:grid;flex:1;min-width:0}
 .offer-pick-text b{font-size:13px;overflow-wrap:anywhere}
 .offer-pick-text small{font-size:11px;color:#66706a}
 .offer-pick-mark{display:grid;place-items:center;flex:none;width:22px;height:22px;border:1.5px solid #c9d2c4;border-radius:7px;background:#fff;color:#fff;transition:background-color .15s,border-color .15s}
 .offer-pick-mark .icon{width:14px;height:14px;transform:scale(0);transition:transform .18s var(--ease-pop)}
-:is(.offer-pick,.offer-gift-pick):has(input:checked) .offer-pick-mark{background:var(--forest);border-color:var(--forest)}
-:is(.offer-pick,.offer-gift-pick):has(input:checked) .offer-pick-mark .icon{transform:none}
+:is(.offer-pick,.offer-gift-pick,.offer-part):has(input:checked) .offer-pick-mark{background:var(--forest);border-color:var(--forest)}
+:is(.offer-pick,.offer-gift-pick,.offer-part):has(input:checked) .offer-pick-mark .icon{transform:none}
 .offer-pick-none{margin:0;padding:14px 12px;font-size:13px;color:#66706a;text-align:center}
 
 /* The discount: its value with its unit, and the usual percentages one tap away. */
@@ -3951,7 +3951,7 @@ small.offer-was{display:block;font-size:11px}
 .offer-kind-fixed b{font-size:13px;color:var(--forest)}
 .offer-kind-fixed small{font-size:12px;line-height:1.6;color:#62705e}
 .offer-section[data-kind-panel].swap{animation:offer-swap .22s var(--ease-out)}
-.offer-free-grid{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start;gap:8px}
+.offer-free-grid,.offer-mb-grid{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start;gap:8px}
 .offer-free-plus{display:grid;place-items:center;width:32px;height:32px;margin-top:34px;border-radius:50%;background:var(--gold);color:var(--forest)}
 .offer-free-plus .icon{width:16px;height:16px}
 #offer-form [data-free-quick]{padding-top:0}
@@ -4016,21 +4016,21 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
  .offer-kind-section .offer-seg{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:1fr}
  .offer-kind-section .offer-seg-opt{justify-content:flex-start;min-height:48px;padding-inline:14px}
  .offer-free-plus{width:28px;height:28px}
- .offer-free-grid .field-help{font-size:11px}
+ .offer-free-grid .field-help,.offer-mb-grid .field-help{font-size:11px}
 }
-@media(max-width:359px){.offer-preview-sum{grid-template-columns:1fr 1fr}.offer-preview-sum>div:last-child{grid-column:1/-1}.offer-free-grid{grid-template-columns:minmax(0,1fr)}.offer-free-plus{margin:-4px auto}}
+@media(max-width:359px){.offer-preview-sum{grid-template-columns:1fr 1fr}.offer-preview-sum>div:last-child{grid-column:1/-1}.offer-free-grid,.offer-mb-grid{grid-template-columns:minmax(0,1fr)}.offer-free-plus{margin:-4px auto}}
 :root[data-type=large] :is(.offer-card-line,.offer-pick-text b,.offer-menu-item b,.opr-name,.opr-price){font-size:15px}
 :root[data-type=large] :is(.offer-table td>small,.offer-pick-text small,.opr-margin,.opr-other,.offer-impact,.opr-free,.opr-cost,small.offer-free-terms,.offer-kind-fixed small){font-size:13px}
 :root[data-type=large] :is(.offer-free-line,.offer-kind-fixed b){font-size:15px}
-:root[data-type=large] .offer-free-grid{grid-template-columns:minmax(0,1fr)}
+:root[data-type=large] :is(.offer-free-grid,.offer-mb-grid){grid-template-columns:minmax(0,1fr)}
 :root[data-type=large] .offer-free-plus{margin:-4px auto}
 @media(prefers-reduced-motion:reduce){
  .offer-skeleton i::after,.offer-preview-wait i::after,.offer-empty.entering .offer-empty-art,.offer-empty.entering .offer-empty-art b,.offer-list.entering .offer-meter i,.offer-list.entering .offer-row,.offer-list.entering .offer-card,.offer-row[data-saved]>td,.offer-card[data-saved],.offer-scope.swap,.offer-section[data-kind-panel].swap,.offer-chip.pop,.offer-more[open]>:not(summary),.opr,.opr-price s::after,#offer-form .button.is-busy>.icon{animation:none!important}
- .offer-card,.offer-seg-opt,.offer-pick,.offer-gift-pick,.offer-pick-mark,.offer-pick-mark .icon,.offer-chip-btn,.offer-toggle-track,.offer-toggle-track i,.offer-more>summary>.icon:last-child,.offer-preview-list,.offer-impact,.orders-bar [data-action=offer-new],.orders-bar [data-action=offer-new] span{transition:none!important}
+ .offer-card,.offer-seg-opt,.offer-pick,.offer-gift-pick,.offer-part,.offer-pick-mark,.offer-pick-mark .icon,.offer-chip-btn,.offer-toggle-track,.offer-toggle-track i,.offer-more>summary>.icon:last-child,.offer-preview-list,.offer-impact,.orders-bar [data-action=offer-new],.orders-bar [data-action=offer-new] span{transition:none!important}
 }
 :root[data-motion=reduced] :is(.offer-empty.entering .offer-empty-art,.offer-empty.entering .offer-empty-art b,.offer-list.entering .offer-meter i,.offer-list.entering .offer-row,.offer-list.entering .offer-card,.offer-row[data-saved]>td,.offer-card[data-saved],.offer-scope.swap,.offer-section[data-kind-panel].swap,.offer-chip.pop,.offer-more[open]>:not(summary),.opr,#offer-form .button.is-busy>.icon){animation:none!important}
 :root[data-motion=reduced] .offer-skeleton i::after,:root[data-motion=reduced] .offer-preview-wait i::after,:root[data-motion=reduced] .opr-price s::after{animation:none!important}
-:root[data-motion=reduced] :is(.offer-card,.offer-seg-opt,.offer-pick,.offer-gift-pick,.offer-pick-mark,.offer-pick-mark .icon,.offer-chip-btn,.offer-toggle-track,.offer-toggle-track i,.offer-more>summary>.icon:last-child,.offer-preview-list,.offer-impact,.orders-bar [data-action=offer-new],.orders-bar [data-action=offer-new] span){transition:none!important}
+:root[data-motion=reduced] :is(.offer-card,.offer-seg-opt,.offer-pick,.offer-gift-pick,.offer-part,.offer-pick-mark,.offer-pick-mark .icon,.offer-chip-btn,.offer-toggle-track,.offer-toggle-track i,.offer-more>summary>.icon:last-child,.offer-preview-list,.offer-impact,.orders-bar [data-action=offer-new],.orders-bar [data-action=offer-new] span){transition:none!important}
 
 /* Boxes that open into sachets: the pair under a stock row's name, its two actions, and the sheet that opens or
    assembles (docs/packs.ar.md). */
@@ -4662,6 +4662,45 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 :root[data-motion=reduced] .offer-view[data-swap]{animation-name:ofr-fade;animation-duration:.18s}
 :root[data-motion=reduced] :is(.ofr-body.entering .ofr-kpi-value,.ofr-body.entering .ofr-share>i,.ofr-busy .icon,.ofr-skeleton i::after){animation:none!important}
 :root[data-motion=reduced] :is(.ofr-body,.ofr-row,.ofr-card,.offer-view-opt,.ofr-switch-track,.ofr-switch-track i){transition:none!important}
+
+/* The new offers (20261208110000, 20261208120000): «عرض اليوم» and «تصفية» beside a title, a clearance's quantity and
+   governorates, a bundle's parts with their quantities and saving, and the half-price and bundle lines of an order. */
+.offer-style-tag{display:inline-flex;align-items:center;gap:3px;margin-inline-start:6px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.7;white-space:nowrap;vertical-align:middle}
+.offer-style-tag .icon{width:12px;height:12px}
+.offer-style-tag.daily{background:#fbf3dc;color:#7a5a1c;border:1px solid #e3cf95}
+.offer-style-tag.clearance{background:#fdecea;color:#8f2a1f;border:1px solid #f0c4be}
+.offer-card-top .offer-style-tag{margin-inline-start:0}
+.offer-clearance{display:grid;gap:12px;padding:12px;border:1px dashed #f0c4be;border-radius:12px;background:#fffaf9}
+.offer-provinces{min-width:0;margin:0;padding:0;border:0}
+.offer-provinces>legend{margin-bottom:6px;font-size:13px;font-weight:600}
+.offer-provinces>legend small{font-weight:400;color:#66706a}
+.offer-province-list{display:flex;flex-wrap:wrap;gap:6px}
+.offer-chip-check{position:relative;display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:#4f5f55;font-size:13px;font-weight:600;cursor:pointer;transition:background-color .15s,border-color .15s,color .15s}
+.offer-chip-check input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.offer-chip-check:has(input:checked){background:var(--forest);border-color:var(--forest);color:#fff}
+.offer-chip-check:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
+.offer-combo-row{display:flex;align-items:center;gap:8px;border-bottom:1px solid #eff1e9;padding-inline-end:10px}
+.offer-combo-row:last-of-type{border-bottom:0}
+.offer-combo-row[hidden]{display:none}
+.offer-combo-row>.offer-part{flex:1;min-width:0;border-bottom:0}
+.offer-combo-qty{display:flex;align-items:center;gap:6px;flex:none;font-size:12px;color:#66706a}
+.offer-combo-qty[hidden]{display:none}
+.offer-combo-qty input{width:56px;min-height:36px;padding:0 8px;border:1px solid #dfe4d6;border-radius:8px;background:#fff;text-align:center;font:600 14px/1 Arial,sans-serif}
+.offer-combo-qty input:focus{outline:0;border-color:var(--brand);box-shadow:0 0 0 3px #e3ece1}
+.offer-combo-qty.swap{animation:offer-pop .2s var(--ease-pop)}
+.offer-combo-sum{margin:0;font-size:13px;line-height:1.9;color:#4f5f55}
+.offer-combo-sum:empty{display:none}
+.offer-combo-sum s{color:#8b938a}
+.offer-combo-sum .icon{width:14px;height:14px;vertical-align:-2px}
+.offer-combo-sum .bad{color:#b42318}
+.offer-save{color:var(--brand)}
+.offer-daily-note{margin:0}
+.offer-preview-sum>div.good dd{color:var(--brand)}
+.quote-free-tag.deal{border-color:#cfdccb;background:#eef4ec;color:var(--forest)}
+.oe-line.oe-half,.oe-line.oe-combo{background:#f4f7f2}
+:root[data-type=large] :is(.offer-style-tag,.offer-combo-qty,.offer-combo-sum,.offer-chip-check){font-size:14px}
+@media(max-width:640px){.offer-chip-check{min-height:40px;font-size:14px}.offer-combo-qty input{min-height:40px}}
+@media(prefers-reduced-motion:reduce){.offer-combo-qty.swap{animation:none}.offer-chip-check{transition:none}}
 /* ---- Shared pager of the paged tables (console-pager.js; docs/console-pagination.ar.md) ----
    Numbered pills, softly rounded; the current page's pill slides from the previous one (transform only, 220ms
    ease-out); the pressed page shows a ring while it loads; the table on screen dims in place (no layout change). */

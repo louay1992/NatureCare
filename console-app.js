@@ -29,7 +29,7 @@ import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
 import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
- offerForm,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
+ offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
 import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
 import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,rememberOrderPageSize,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importSignature,importRequestId,importSheet} from './console-orders.js';
 import {createAdminAi} from './console-admin-ai.js';
@@ -600,7 +600,7 @@ async function loadOffers(){
   if(read!==offersRead||snapshot!==generation)return;
   // The list arrives with a short movement the first time it is seen on its tab, never on later refreshes.
   if(!o.list&&state.catalogue.tab==='offers')o.enter=true;
-  o.list=sortOffers(list);o.error='';
+  o.list=sortOffers(list);o.provinces=list.provinces||o.provinces||[];o.error='';
  }catch(e){
   if(read!==offersRead||snapshot!==generation)return;
   o.error=e.message||'تعذّر تحميل العروض. أعد المحاولة.';
@@ -691,7 +691,7 @@ async function openOffer(id){
  const menu=document.activeElement?.closest?.('details.popover')?.querySelector('summary');
  closePopovers();
  editor=null;dirty=false;offerLast=null;
- openSheet(offerForm(offer,c.data,state.data,canEdit()),{record:{kind:'offer',id:id||'new'}});
+ openSheet(offerForm(offer,{...c.data,provinces:c.offers.provinces||[]},state.data,canEdit()),{record:{kind:'offer',id:id||'new'}});
  if(menu)returnFocus=menu;
  else if(!returnFocus?.closest?.('#page'))returnFocus=null;
  if(id&&!menu&&!returnKey)returnKey={action:'offer-open',value:id};
@@ -768,6 +768,27 @@ async function saveOffer(form){
  }
 }
 // Activate, pause, end, duplicate and delete, from a row's quick button or its menu.
+// Moves a 24-hour offer one place in its queue; the server dates the queue again and answers with the whole list.
+async function offerQueue(id,dir){
+ const o=state.catalogue.offers;if(busy||!canEdit()||!o.list)return;
+ const queue=offerQueueOf(o.list),at=queue.findIndex(x=>x.id===id),to=at+(dir==='up'?-1:1);
+ closePopovers();
+ if(at<0||to<0||to>=queue.length)return;
+ [queue[at],queue[to]]=[queue[to],queue[at]];
+ const snapshot=generation,title=queue[to].title;busy=true;
+ for(const row of document.querySelectorAll(`#page [data-offer-row="${CSS.escape(id)}"]`))row.setAttribute('aria-busy','true');
+ try{
+  const list=await backend.dailyQueue(queue.map(x=>x.id));
+  if(snapshot!==generation)return;
+  o.list=sortOffers(list);o.provinces=list.provinces||o.provinces;busy=false;paintCatalogue();
+  findByKey({action:'offer-open',value:id})?.focus({preventScroll:true});revealOffer(id);
+  const now=o.list.find(x=>x.id===id);
+  notify(`«${title}» صار ${to?`في المكان ${to+1}`:'الأول'} في طابور عرض اليوم${now?.status==='scheduled'?'؛ يبدأ في يومه الجديد تلقائياً':''}.`);
+ }catch(e){
+  if(snapshot!==generation)return;
+  busy=false;paintCatalogue();notify(e.message||'تعذّر ترتيب طابور عرض اليوم. حدّث القائمة وأعد المحاولة.');
+ }
+}
 async function offerAct(action,id){
  const o=state.catalogue.offers,offer=o.list?.find(x=>x.id===id);if(!offer||busy||!canEdit())return;
  const menu=document.querySelector(`#page details.popover[open][data-popover$="-${CSS.escape(id)}"] summary`);
@@ -2248,6 +2269,12 @@ document.addEventListener('click',async e=>{
   const [buy,get]=v.split(':');form.elements.buy_qty.value=buy;form.elements.get_qty.value=get;
   form.elements.get_qty.dispatchEvent(new Event('input',{bubbles:true}));return;
  }
+ if(a==='offer-mb-quick'){
+  const form=b.closest('#offer-form');if(!form||!canEdit())return;
+  const [buy,get]=v.split(':');form.elements.mb_buy.value=buy;form.elements.mb_get.value=get;form.elements.mb_value.value='50';
+  form.elements.mb_value.dispatchEvent(new Event('input',{bubbles:true}));return;
+ }
+ if(a==='offer-queue'){const [id,dir]=v.split(':');await offerQueue(id,dir);return;}
  if(a==='offer-pick-remove'){
   const form=b.closest('#offer-form'),box=form?.querySelector(`[name=product_ids][value="${CSS.escape(v)}"]`);if(!box||!canEdit())return;
   const chip=b.closest('.offer-chip'),next=chip?.nextElementSibling||chip?.previousElementSibling,nextId=next?.dataset.chip;
@@ -2294,9 +2321,12 @@ document.addEventListener('click',async e=>{
  // «إزالة الهدية» marks the free piece to leave, as in the captain app; the same button brings it back before saving.
  if(a==='oe-free-toggle'){dirty=true;const row=b.closest('.oe-free'),off=row.dataset.removed!=='1',note=row.querySelector('[data-free-note]');
   if(off)row.dataset.removed='1';else delete row.dataset.removed;
-  row.querySelector('[data-free-tag]').textContent=off?'تُزال':'هدية';
-  note.textContent=off?'تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.':note.dataset.keep;
-  b.innerHTML=icon(off?'gift':'x')+`<span>${off?'إعادة الهدية':'إزالة الهدية'}</span>`;}
+  // The half-price pieces and a bundle's lines (20261208120000) ride the same row with their own words.
+  const tag=row.querySelector('[data-free-tag]'),kind=row.dataset.role||'free';tag.dataset.label??=tag.textContent;
+  tag.textContent=off?'تُزال':tag.dataset.label;
+  note.textContent=off?(kind==='half'?'تُزال القطع المخفضة عند حفظ التعديل، وتبقى القطع بالسعر الكامل.':kind==='combo'?'يُزال هذا المنتج من الباقة عند الحفظ: أزل منتجات الباقة كلها معاً، فالباقة تبقى كاملة أو تُزال كلها.':'تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.'):note.dataset.keep;
+  const words=kind==='half'?['إعادة القطع المخفضة','إزالة القطع المخفضة']:kind==='combo'?['إعادته إلى الباقة','إزالته من الباقة']:['إعادة الهدية','إزالة الهدية'];
+  b.innerHTML=icon(off?(kind==='combo'?'package':kind==='half'?'tag':'gift'):'x')+`<span>${off?words[0]:words[1]}</span>`;}
  if(a==='team-details')await showTeam(v);if(a==='team-invite')inviteToTeam(v);if(a==='mk-copy'||a==='mk-share')await inviteAction(a,e.target.closest('[data-action]'));if(a==='mk-invite-password'&&recovered?.id===v)showInvite({kind:'password',...recovered},{deeper:true});if(a==='mk-invite-user')inviteUser(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details')await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.route==='pickups'?{status:'pending'}:x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
@@ -2349,11 +2379,11 @@ document.addEventListener('input',e=>{
  const offer=e.target.closest('#offer-form');
  if(offer){
   // Searching the picker changes nothing in the offer.
-  if(e.target.matches('[data-offer-pick-search],[data-offer-gift-search]')){filterOfferPicker(offer,e.target.value,e.target.getAttribute('aria-controls'));return;}
+  if(e.target.matches('[data-offer-pick-search],[data-offer-gift-search],[data-offer-combo-search]')){filterOfferPicker(offer,e.target.value,e.target.getAttribute('aria-controls'));return;}
   if(!canEdit())return;
   dirty=true;
   // Latin digits whatever the keyboard typed, keeping the caret where it was.
-  if(e.target.matches('[name=discount_value],[name=max_per_order],[name=total_limit],[name=buy_qty],[name=get_qty],[name=min_total],[name=bk_value],[name=min_qty]')){const fixed=latinDigits(e.target.value);if(fixed!==e.target.value){const at=e.target.selectionStart;e.target.value=fixed;try{e.target.setSelectionRange(at,at);}catch{}}}
+  if(e.target.matches('[name=discount_value],[name=max_per_order],[name=total_limit],[name=buy_qty],[name=get_qty],[name=min_total],[name=bk_value],[name=min_qty],[name=mb_buy],[name=mb_get],[name=mb_value],[name=clearance_qty],[name=bundle_price],[name^=part_qty_]')){const fixed=latinDigits(e.target.value);if(fixed!==e.target.value){const at=e.target.selectionStart;e.target.value=fixed;try{e.target.setSelectionRange(at,at);}catch{}}}
   showOfferProblem(offer,'','');offerSync(offer,e.target);offerPreview(offer);return;
  }
  if(e.target.matches('[data-audit-filter]')&&e.target.type==='search'){state.audit.filters.search=e.target.value;state.audit.offset=0;clearTimeout(auditTimer);auditTimer=setTimeout(()=>void loadAudit(),300);return;}

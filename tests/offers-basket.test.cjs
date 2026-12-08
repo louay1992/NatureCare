@@ -32,18 +32,17 @@ test('the marketer quote offers the gifts of every tier reached, and adds only t
  try{
   const low=await c.saveOffer(basket({title:'هدية 300',min_total:300,gift_product_ids:[OIL,ROSE]}));
   const high=await c.saveOffer(basket({get_qty:2}));
-  await c.saveOffer({title:'خصم الزيت',kind:'discount',scope:'products',product_ids:[OIL],discount_type:'percent',discount_value:10,starts_at:iso(-day),active:true});
-  const items=[{product_id:ROSE,qty:4,profit:5},{product_id:OIL,qty:2,profit:1}];
+  const items=[{product_id:ROSE,qty:4,profit:5}];
   const q=await c.quote(items);
-  assert.deepEqual(brief(q),[[ROSE,4,115,5,null],[OIL,2,50.5,1,'discount']],'reaching a tier adds nothing by itself: the gift is her choice');
+  assert.deepEqual(brief(q),[[ROSE,4,115,5,null]],'reaching a tier adds nothing by itself: the gift is her choice');
   assert.deepEqual([Number(q.basket.counted_total),tier(q.basket.reached),tier(q.basket.next),Number(q.basket.next.missing),q.basket.chosen],
-   [400,[low.id,300,1,'Oil'],[high.id,500,2,'Oil'],100,null],'four roses (400 at console prices) reach the 300 tier; the discounted oil stays out');
+   [400,[low.id,300,1,'Oil'],[high.id,500,2,'Oil'],100,null],'four roses (400 at console prices) reach the 300 tier');
   assert.deepEqual(q.basket.gifts.map(g=>[g.tier_id,g.product_id,g.name,g.get_qty]),[[low.id,OIL,'Oil',1],[low.id,ROSE,'Rose',1]],
    'the gifts of the tier reached, in the order the administration set');
   const picked=await c.quote([...items,{basket_gift:ROSE}]);
-  assert.deepEqual(brief(picked),[[ROSE,4,115,5,'basket'],[OIL,2,50.5,1,'discount'],[ROSE,1,0,0,'free']],'the gift she picks follows the counted lines at zero');
+  assert.deepEqual(brief(picked),[[ROSE,4,115,5,'basket'],[ROSE,1,0,0,'free']],'the gift she picks follows the counted lines at zero');
   assert.equal(picked.basket.chosen,ROSE);
-  assert.deepEqual([Number(picked.items_total),Number(picked.total)],[561,568],'the gift adds nothing to the totals');
+  assert.deepEqual([Number(picked.items_total),Number(picked.total)],[460,467],'the gift adds nothing to the totals');
   const out=[{product_id:ROSE,qty:4,profit:5},{product_id:OIL,qty:2,profit:1,offer:false}];
   const all=await c.quote([...out,{basket_gift:OIL}]);
   assert.deepEqual(brief(all),[[ROSE,4,115,5,'basket'],[OIL,2,56,1,'basket'],[OIL,2,0,0,'free']],'an item out of its offer counts: 500 reaches the higher tier, whose oil comes two by two');
@@ -54,7 +53,7 @@ test('the marketer quote offers the gifts of every tier reached, and adds only t
   assert.deepEqual(brief(lower).at(-1),[ROSE,1,0,0,'free']);
   assert.ok(lower.items.every(i=>Number(i.offer?.min_total??300)===300),'a gift of a lower tier binds its lines to that lower threshold');
   const wrong=await c.quote([...items,{basket_gift:id(9)}]);
-  assert.deepEqual([brief(wrong).length,wrong.basket.chosen,wrong.basket.dropped],[2,null,true],'a gift no tier offers is dropped, and the quote says so');
+  assert.deepEqual([brief(wrong).length,wrong.basket.chosen,wrong.basket.dropped],[1,null,true],'a gift no tier offers is dropped, and the quote says so');
   const below=await c.quote([{product_id:ROSE,qty:2,profit:5},{basket_gift:OIL}]);
   assert.deepEqual([brief(below).length,below.basket.reached,below.basket.gifts,below.basket.dropped,Number(below.basket.next.missing)],[1,null,[],true,100],
    'below every tier the choice brings nothing');
@@ -67,14 +66,15 @@ test('the placed order keeps the gift line: it leaves the same stock and pays no
   await c.saveOffer(basket({get_qty:2}));
   await c.saveOffer({title:'خصم الزيت',kind:'discount',scope:'products',product_ids:[OIL],discount_type:'percent',discount_value:10,starts_at:iso(-day),active:true});
   const o=await c.place('Mira',id(501),[{product_id:ROSE,qty:5,profit:5},{product_id:OIL,qty:2,profit:1},{basket_gift:OIL}]);
-  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,5,115,'basket'],[OIL,2,50.5,'discount'],[OIL,2,0,'free']]);
+  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,5,115,'basket'],[OIL,2,56,'basket'],[OIL,2,0,'free']],
+   'the gift cancels the discount of the oil, which counts at its regular price (owner, 8 December 2026)');
   await c.deliver(o);
   assert.equal(Number((await c.raw('select qty from stock where product_id=$1',[OIL]))[0].qty),56,'the gift leaves the same stock');
   const shares=await c.raw("select role,sum(amount)::float8 n from naturecare_private.ledger_entries where order_id=$1 group by role order by role",[o]);
-  assert.deepEqual(shares.map(s=>[s.role,s.n]),[['deputy',5.9],['manager',11.8],['marketer',27],['supervisor',59]],'the counted lines pay their shares; the gift pays none');
+  assert.deepEqual(shares.map(s=>[s.role,s.n]),[['deputy',6],['manager',12],['marketer',27],['supervisor',60]],'the counted lines pay their shares; the gift pays none');
   const points=await c.raw("select offer->>'role' role,sum(k.marketer_points*i.qty)::int n from order_items i join order_item_capital k on k.item_id=i.id where i.order_id=$1 group by 1 order by 1",[o]);
-  assert.deepEqual(points.map(p=>[p.role,p.n]),[['basket',25],['discount',0],['free',0]],'the counted lines keep their points; no point on the gift');
-  assert.equal(Number((await c.raw('select earned from naturecare_private.marketer_point_lots where order_id=$1',[o]))[0].earned),25);
+  assert.deepEqual(points.map(p=>[p.role,p.n]),[['basket',45],['free',0]],'the counted lines keep their points; no point on the gift');
+  assert.equal(Number((await c.raw('select earned from naturecare_private.marketer_point_lots where order_id=$1',[o]))[0].earned),45);
   const gift=(await c.raw("select offer from order_items where order_id=$1 and offer->>'role'='free'",[o]))[0].offer;
   assert.deepEqual([gift.kind,Number(gift.min_total),Number(gift.regular_admin_price),Number(gift.admin_price),gift.for_product??null],['basket',500,50,0,null],'the gift keeps its console value for the cost of the offer');
  }finally{await c.db.close();}
@@ -153,9 +153,9 @@ test('the captain private sale adds the basket gift he picks and holds it from h
   await c.saveOffer({title:'خصم الزيت',kind:'discount',scope:'products',product_ids:[OIL],discount_type:'percent',discount_value:10,starts_at:iso(-day),active:true});
   assert.deepEqual((await c.call('cap1','select captain_catalog(null)')).basket_offers.map(b=>b.id),[t.id]);
   const sale=await c.call('cap1','select captain_sale_submit($1,$2::jsonb,null)',[id(551),JSON.stringify([{product_id:ROSE,qty:3,profit:4},{product_id:OIL,qty:2,profit:0},{basket_gift:OIL}])]);
-  assert.deepEqual([Number(sale.total),Number(sale.owed),Number(sale.profit)],[402,390,12],'the gift adds nothing to what the captain owes');
-  assert.deepEqual([sale.basket.reached.id,Number(sale.basket.counted_total),sale.basket.chosen],[t.id,300,OIL],'the discounted oil stays out of the threshold');
-  assert.deepEqual((await c.lines(sale.order_id)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,3,104,'basket'],[OIL,2,45,'discount'],[OIL,1,0,'free']]);
+  assert.deepEqual([Number(sale.total),Number(sale.owed),Number(sale.profit)],[412,400,12],'the gift adds nothing to what the captain owes');
+  assert.deepEqual([sale.basket.reached.id,Number(sale.basket.counted_total),sale.basket.chosen],[t.id,400,OIL],'the gift cancels the discount of the oil, which counts');
+  assert.deepEqual((await c.lines(sale.order_id)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,3,104,'basket'],[OIL,2,50,'basket'],[OIL,1,0,'free']]);
   assert.equal(Number((await c.raw('select qty from stock_reservations where order_id=$1 and product_id=$2',[sale.order_id,OIL]))[0].qty),3,'the gift is held too');
   const small=await c.call('cap1','select captain_sale_submit($1,$2::jsonb,null)',[id(552),JSON.stringify([{product_id:ROSE,qty:2,profit:0},{basket_gift:OIL}])]);
   assert.deepEqual([(await c.lines(small.order_id)).length,small.basket.reached,small.basket.dropped,Number(small.basket.next.missing)],[1,null,true,100]);
@@ -168,20 +168,18 @@ test('the gift and the lines counted toward it return together and whole, or sta
  const c=await shop('bkback');
  try{
   await c.saveOffer(basket({title:'هدية 300',min_total:300}));
-  await c.saveOffer({title:'خصم الزيت',kind:'discount',scope:'products',product_ids:[OIL],discount_type:'percent',discount_value:10,starts_at:iso(-day),active:true});
-  const o=await c.place('Mira',id(561),[{product_id:ROSE,qty:3,profit:0},{product_id:OIL,qty:2,profit:0},{basket_gift:OIL}]);
+  const o=await c.place('Mira',id(561),[{product_id:ROSE,qty:3,profit:0},{basket_gift:OIL}]);
   await c.deliver(o);
   const rows=await c.raw("select id,product_id,offer->>'role' role from order_items where order_id=$1",[o]);
-  const gift=rows.find(r=>r.role==='free'),rose=rows.find(r=>r.role==='basket'),oil=rows.find(r=>r.role==='discount');
+  const gift=rows.find(r=>r.role==='free'),rose=rows.find(r=>r.role==='basket');
   const back=async(key,items)=>{const ctx=await c.call('admin','select order_return_context($1)',[o]);
    return c.call('admin','select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[key,o,ctx.revision,JSON.stringify(items),'مرتجع',true]);};
   await assert.rejects(back(id(61),[{item_id:gift.id,qty:1}]),/هدية السلة «هدية 300».*تُسترجع معاً/,'the gift never returns alone');
   await assert.rejects(back(id(62),[{item_id:rose.id,qty:1}]),/تُسترجع معاً/,'nor one counted piece');
   await assert.rejects(back(id(63),[{item_id:rose.id,qty:3}]),/تُسترجع معاً/,'nor the counted lines without their gift');
-  await back(id(64),[{item_id:oil.id,qty:1}]);
   await back(id(65),[{item_id:rose.id,qty:3},{item_id:gift.id,qty:1}]);
   const stock=await c.raw('select product_id,qty from stock order by product_id');
-  assert.deepEqual(stock.map(s=>Number(s.qty)),[2000,59],'the whole offer came back, and the discounted oil returned on its own');
+  assert.deepEqual(stock.map(s=>Number(s.qty)),[2000,60],'the whole offer came back');
  }finally{await c.db.close();}
 });
 
@@ -215,12 +213,13 @@ test('a captain edit keeps the gift while its lines stay above the threshold, an
   const edit=items=>c.call('cap1','select captain_edit_order($1,$2::jsonb,$3)',[o,JSON.stringify(items),null]);
   const lines=async()=>(await c.lines(o)).map(l=>[l.product_id,l.qty,l.role]);
   await edit([{product_id:ROSE,qty:3},{product_id:OIL,qty:1}]);
-  assert.deepEqual(await lines(),[[ROSE,3,'basket'],[OIL,1,'discount'],[OIL,1,'free']],'300 still reaches the tier: the gift stays');
+  assert.deepEqual(await lines(),[[ROSE,3,'basket'],[OIL,1,'basket'],[OIL,1,'free']],'350 still reaches the tier: the gift stays (the oil counts, its discount cancelled by the gift)');
   await edit([{product_id:ROSE,qty:5},{product_id:OIL,qty:1}]);
   await assert.rejects(edit([{product_id:ROSE,qty:2},{product_id:OIL,qty:1}]),/هدية السلة «هدية 300»/,'the counted lines never drop below the threshold');
-  await edit([{product_id:OIL,qty:1}]);
-  assert.deepEqual(await lines(),[[OIL,1,'discount']],'removing every counted line removes the whole offer');
-  assert.equal(Number((await c.raw('select total from orders where id=$1',[o]))[0].total),57.5);
+  await assert.rejects(edit([{product_id:OIL,qty:1}]),/هدية السلة «هدية 300»/,'the oil counts too');
+  await c.call('cap1','select captain_edit_order($1,$2::jsonb,$3,true)',[o,JSON.stringify([{product_id:OIL,qty:1}]),null]);
+  assert.deepEqual(await lines(),[[OIL,1,'basket']],'removing the gift lets the order shrink');
+  assert.equal(Number((await c.raw('select total from orders where id=$1',[o]))[0].total),63);
  }finally{await c.db.close();}
 });
 
@@ -282,5 +281,57 @@ test('a spent tier gives way to the next one down, and the administration counts
   assert.deepEqual([listed.usage.orders,listed.usage.units,Number(listed.usage.discount_total)],[1,2,200],'orders, gift pieces and their console value');
   const copy=await c.call('admin','select admin_offer_action($1,$2)',[high.id,'duplicate']);
   assert.deepEqual([copy.kind,Number(copy.min_total),copy.gift_product_id,copy.get_qty,copy.status,copy.gifts.map(g=>g.id)],['basket',500,ROSE,2,'draft',[ROSE]],'the copy keeps its gifts');
+ }finally{await c.db.close();}
+});
+
+// The gift cancels every other offer (owner, 8 December 2026: «الهدية تلغي غيرها»).
+test('before a pick the quote names the offers the gift would cancel',async()=>{
+ const c=await shop('bkcancel');
+ try{
+  await c.saveOffer(basket());
+  const d=await c.saveOffer({title:'خصم الزيت',kind:'discount',scope:'products',product_ids:[OIL],discount_type:'percent',discount_value:10,starts_at:iso(-day),active:true});
+  const q=await c.quote([{product_id:ROSE,qty:4,profit:5},{product_id:OIL,qty:2,profit:1}]);
+  assert.deepEqual(q.basket.cancels,[{id:d.id,title:'خصم الزيت'}]);
+ }finally{await c.db.close();}
+});
+
+test('a picked gift sells every line at its regular price and counts it, and a placed order keeps that',async()=>{
+ const c=await shop('bkexclusive');
+ try{
+  const t=await c.saveOffer(basket());
+  await c.saveOffer({title:'خصم الزيت',kind:'discount',scope:'products',product_ids:[OIL],discount_type:'percent',discount_value:10,starts_at:iso(-day),active:true});
+  const items=[{product_id:ROSE,qty:4,profit:5},{product_id:OIL,qty:2,profit:1}];
+  const q=await c.quote(items);
+  assert.deepEqual(brief(q),[[ROSE,4,115,5,null],[OIL,2,50.5,1,'discount']],'without a pick every offer stays');
+  assert.deepEqual([Number(q.basket.counted_total),q.basket.reached.id],[500,t.id],'every line counts at its console price: 400 and 100');
+  const picked=await c.quote([...items,{basket_gift:OIL}]);
+  assert.deepEqual(brief(picked),[[ROSE,4,115,5,'basket'],[OIL,2,56,1,'basket'],[OIL,1,0,0,'free']],'the gift cancels the discount');
+  assert.deepEqual([picked.basket.chosen,picked.basket.cancels,Number(picked.items_total)],[OIL,[],572]);
+  const o=await c.place('Mira',id(601),[...items,{basket_gift:OIL}]);
+  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,4,115,'basket'],[OIL,2,56,'basket'],[OIL,1,0,'free']]);
+ }finally{await c.db.close();}
+});
+
+test('a picked gift cancels 1+1 and another tier, in the direct order, the balance purchase and the captain sale too',async()=>{
+ const c=await shop('bkexall');
+ try{
+  const t=await c.saveOffer(basket({min_total:300}));
+  await c.saveOffer({title:'1+1 ماء الورد',kind:'bundle',scope:'products',product_ids:[ROSE],buy_qty:1,get_qty:1,starts_at:iso(-day),active:true});
+  await c.saveOffer({title:'خصم 300',kind:'basket',min_total:300,discount_type:'amount',discount_value:20,starts_at:iso(-day),active:true});
+  await c.saveOffer({title:'خصم الزيت',kind:'discount',scope:'products',product_ids:[OIL],discount_type:'percent',discount_value:10,starts_at:iso(-day),active:true});
+  const plain=await c.quote([{product_id:ROSE,qty:3,profit:0}]);
+  assert.deepEqual([brief(plain),plain.basket.cancels.map(o=>o.title)],[[[ROSE,3,110,0,'paid'],[ROSE,3,0,0,'free']],['1+1 ماء الورد']]);
+  const q=await c.quote([{product_id:ROSE,qty:3,profit:0},{basket_gift:OIL}]);
+  assert.deepEqual([brief(q),Number(q.discount),Number(q.total)],[[[ROSE,3,110,0,'basket'],[OIL,1,0,0,'free']],0,337],'no free roses and no order discount with the gift');
+  const direct=await c.call('admin','select commerce_admin_quote_direct_order($1,$2,$3::jsonb)',[c.province,c.area,JSON.stringify([{product_id:ROSE,qty:2},{product_id:OIL,qty:2},{basket_gift:OIL}])]);
+  assert.deepEqual(direct.items.map(i=>[i.product_id,i.qty,Number(i.unit_price),i.offer?.role]),[[ROSE,2,100,'basket'],[OIL,2,50,'basket'],[OIL,1,0,'free']]);
+  await c.call('admin','select earnings_save_settings($1::jsonb)',[JSON.stringify({personal_orders_enabled:true})]);
+  const own=await c.call('Mira','select personal_order_quote($1,$2,$3::jsonb)',[c.teams.A,c.area,JSON.stringify([{product_id:ROSE,qty:2},{product_id:OIL,qty:2},{basket_gift:OIL}])]);
+  assert.deepEqual(own.items.map(i=>[i.product_id,i.qty,Number(i.unit_price),i.offer?.role]),[[ROSE,2,110,'basket'],[OIL,2,55,'basket'],[OIL,1,0,'free']]);
+  const sale=await c.call('cap1','select captain_sale_submit($1,$2::jsonb,null)',[id(651),JSON.stringify([{product_id:ROSE,qty:2,profit:4},{product_id:OIL,qty:2,profit:0},{basket_gift:OIL}])]);
+  assert.deepEqual([sale.basket.reached.id,Number(sale.basket.counted_total),sale.basket.chosen,Number(sale.discount)],[t.id,300,OIL,0]);
+  assert.deepEqual((await c.lines(sale.order_id)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,2,104,'basket'],[OIL,2,50,'basket'],[OIL,1,0,'free']]);
+  const far=await c.call('cap1','select captain_sale_submit($1,$2::jsonb,null)',[id(652),JSON.stringify([{product_id:OIL,qty:2,profit:0},{basket_gift:OIL}])]);
+  assert.deepEqual([(await c.lines(far.order_id)).map(l=>l.role),far.basket.dropped],[['discount'],true],'a pick the sale does not reach keeps its offers');
  }finally{await c.db.close();}
 });

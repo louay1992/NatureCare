@@ -240,6 +240,13 @@ export function orderEditLine(d,item){
  // A free piece (offers, 20261207050000): its own row, never edited, tagged «هدية» with its value 0 like every free piece
  // (owner, 7 December 2026); it follows its paid pieces when saved, and its
  // remove button takes it out alone (20261207110000). Sent back with its line id so the same product may also be sold.
+ // A half-price piece and a bundle's line (20261208120000) are derived the same way: their own row, kept at their price,
+ // and sent back with their line id.
+ if(item?.offer?.role==='half'||item?.offer?.role==='combo'){
+  const o=item.offer,name=item.name||lookup(d.products,item.product_id,'منتج'),half=o.role==='half';
+  const why=half?'بنصف السعر بعرض «'+o.title+'» · تتبع كمية القطع بالسعر الكامل عند الحفظ ولا تزيد':'من الباقة «'+o.title+'» · تبقى الباقة كاملة: منتجاتها معاً أو تُزال كلها';
+  return `<div class="oe-line oe-free oe-${half?'half':'combo'}" data-free="1" data-role="${half?'half':'combo'}" data-item="${E(item.id||'')}"><div class="field compact"><span class="oe-free-name">${icon(half?'tag':'package')}<b>${E(name)} × ${N(item.qty)}</b><span class="offer-tag" data-free-tag>${half?'نصف السعر':'باقة'}</span><small class="oe-free-zero">${M(item.unit_price)} للقطعة</small></span><small aria-live="polite" data-free-note data-keep="${E(why)}">${E(why)}</small><input type="hidden" name="oe_product" value="${E(item.product_id)}"><input type="hidden" name="oe_qty" value="${E(item.qty)}"><input type="hidden" name="oe_price" value="${E(item.unit_price)}"></div>${button(half?'إزالة القطع المخفضة':'إزالته من الباقة','oe-free-toggle','','text','x')}</div>`;
+ }
  if(item?.offer?.role==='free'){
   const o=item.offer,name=item.name||lookup(d.products,item.product_id,'منتج');
   // Which offer brought it, as the apps' note says it (freeLineNote): a bundle always names its 1+1 or 2+1.

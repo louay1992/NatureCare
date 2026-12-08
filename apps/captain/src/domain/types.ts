@@ -295,6 +295,11 @@ export interface CatalogProduct {
   /** A free-piece offer (20261207050000): «1+1», «2+1» or «هدية». captain_catalog sends it since 20261207070000; the
    *  private sale reads it (domain/offers.ts, saleFree), and the server adds the free pieces on submit either way. */
   free_offer?: FreeOffer | null;
+  /** The owner's new offers (20261208120000): `deal_offer` («اشترِ قطعتين وخذ الثالثة بنصف السعر») and `delivery_offer`
+   *  (free delivery for any customer order with this product). The private sale applies neither (captain_sale_submit; it
+   *  has no delivery fee), so the app shows the half-price piece on orders only. */
+  deal_offer?: unknown;
+  delivery_offer?: unknown;
   /** A marketer's product: on an offer, price is discounted, regular_price the price without it, max_profit the lower
    *  cap, and saved_profit null when her saved profit is above that cap. */
   marketer?: { price: number; regular_price?: number | null; max_profit: number; saved_profit: number | null } | null;

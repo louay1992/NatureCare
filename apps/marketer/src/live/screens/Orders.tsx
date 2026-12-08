@@ -36,7 +36,7 @@ import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches
 import { WebRefreshButton } from "../storefront/WebRefresh";
 import { activeOrderFilters, applyLabel, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, rememberSearch, toolbarFlags, toolbarScroll, topArea, type OrderPreset, type ToolbarFlags, type ToolbarScroll } from "../storefront/orderToolbar";
 import { vault } from "../vault";
-import { DuplicateMark, FreeLineTag, OfferLineTag, OfferPrice, RefreshControl, SkeletonBlock, duplicateNumbers, duplicateSpoken, freeLineNote, isTrustedCustomer, readFreeLineOffer, readLineOffer,
+import { DealLineTag, DuplicateMark, FreeLineTag, dealLineRegular, dealLineTag, OfferLineTag, OfferPrice, RefreshControl, SkeletonBlock, duplicateNumbers, duplicateSpoken, freeLineNote, isTrustedCustomer, readFreeLineOffer, readLineOffer,
   TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
 
 const groups = [
@@ -581,7 +581,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
               <FreeLineTag offer={free} />
               <Txt kind="caption" tone="soft">{freeLineNote(free, o.items.find((x) => x.product_id === free.for_product && readFreeLineOffer(x.offer)?.role !== "free")?.name)}</Txt>
             </View> : <OfferLineRow offer={i.offer} unit={i.unit_price} hidden={hideAmounts} />}
-            {!readLineOffer(i.offer) && !free && <Row label="سعر القطعة للزبون" value={hide(i.unit_price)} tone="soft" />}
+            {!readLineOffer(i.offer) && !free && !dealLineTag(i.offer) && <Row label="سعر القطعة للزبون" value={hide(i.unit_price)} tone="soft" />}
             {!gift && <Row label="ربح القطعة المسجّل" value={hide(i.profit)} tone="soft" />}
             {free?.role === "paid" && <Txt kind="caption" tone="soft">قطع عرض {free.title} المدفوعة: بيع عادي بربحك ونقاطها.</Txt>}
             {Number(i.returned_qty ?? 0) > 0 && <Row label="عاد منه" value={`${i.returned_qty} من ${i.qty} · ${hide(i.unit_price * Number(i.returned_qty))}`} tone="danger" />}
@@ -625,12 +625,15 @@ function OfferLineRow({ offer: raw, unit, hidden }: { offer: unknown; unit: numb
   const offer = readLineOffer(raw);
   // The paid pieces of a bundle, or the product that brings a gift (phase 5).
   const free = offer ? undefined : readFreeLineOffer(raw);
-  if (!offer && !free) return null;
-  const base = (offer ?? free)?.regular_unit_price;
+  // The half-price piece and a bundle's line (8 December 2026).
+  const deal = offer || free ? undefined : dealLineTag(raw);
+  if (!offer && !free && !deal) return null;
+  const base = (offer ?? free)?.regular_unit_price ?? dealLineRegular(raw);
   const regular = base != null && base > unit ? formatAmount(base) : undefined;
   return (
-    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.xs }} testID={offer ? "order-offer-line" : `order-${free?.role}-line`}>
-      {offer ? <OfferLineTag offer={offer} /> : free && <FreeLineTag offer={free} />}
+    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.xs }}
+      testID={offer ? "order-offer-line" : free ? `order-${free.role}-line` : "order-deal-line"}>
+      {offer ? <OfferLineTag offer={offer} /> : free ? <FreeLineTag offer={free} /> : <DealLineTag offer={raw} />}
       {hidden ? <Txt kind="small" tone="soft">سعر القطعة ••••</Txt>
         : <OfferPrice size="compact" label="سعر القطعة للزبون" color={color.inkSoft} amount={formatMoney(unit)} regular={regular} />}
     </View>
