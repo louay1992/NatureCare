@@ -8,7 +8,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View 
 import { columnWidth } from "../../design/webColumn";
 import { Txt } from "../../design/kit";
 import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
-import { font, radius, space, touch } from "../../design/tokens";
+import { continuous, font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { type Catalog, type Order, type Product, type Profile } from "../model";
@@ -247,29 +247,29 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
   pressed: { opacity: 0.78 },
-  daily: { ...rtlRow, alignItems: "stretch", backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: corners.lg, paddingVertical: space.md },
+  daily: { ...rtlRow, alignItems: "stretch", backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: corners.lg, ...continuous, paddingVertical: space.md },
   metric: { flex: 1, paddingHorizontal: space.md, gap: 1 },
   metricLabel: { ...rtlRow, gap: 6 },
   divider: { width: 1, backgroundColor: color.line },
   titleLine: { ...rtlRow, justifyContent: "space-between", gap: space.sm, minHeight: touch },
   categoryArea: { marginHorizontal: -space.lg, marginTop: -space.xs, gap: space.xs },
   homeCategories: { paddingHorizontal: space.lg, gap: space.sm, flexDirection: "row", flexGrow: 1 },
-  categoryCard: { ...rtlRow, minHeight: touch + space.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: corners.md, padding: space.sm, gap: space.sm },
-  categoryPhoto: { width: touch, height: touch, borderRadius: corners.sm, overflow: "hidden", backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
+  categoryCard: { ...rtlRow, minHeight: touch + space.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: corners.md, ...continuous, padding: space.sm, gap: space.sm },
+  categoryPhoto: { width: touch, height: touch, borderRadius: corners.sm, ...continuous, overflow: "hidden", backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
   categoryTitle: { paddingHorizontal: space.lg },
   link: { ...rtlRow, gap: space.xs, minHeight: touch, paddingHorizontal: space.xs },
   productRailWrap: { marginHorizontal: -space.lg },
   railFade: { position: "absolute", top: 0, bottom: 0, width: space.lg },
   rtlScroll: { direction: "rtl" },
   productRail: { gap: space.sm, paddingHorizontal: space.lg },
-  railProduct: { width: 148, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: corners.lg, padding: space.sm, gap: space.xs },
-  railImage: { width: "100%", aspectRatio: 1.4, borderRadius: corners.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  pickupShortcut: { ...rtlRow, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.md, borderRadius: corners.lg, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
-  shortcutIcon: { width: 36, height: 36, borderRadius: corners.sm, alignItems: "center", justifyContent: "center", backgroundColor: color.brandSoft },
+  railProduct: { width: 148, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: corners.lg, ...continuous, padding: space.sm, gap: space.xs },
+  railImage: { width: "100%", aspectRatio: 1.4, borderRadius: corners.md, ...continuous, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  pickupShortcut: { ...rtlRow, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.md, borderRadius: corners.lg, ...continuous, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  shortcutIcon: { width: 36, height: 36, borderRadius: corners.sm, ...continuous, alignItems: "center", justifyContent: "center", backgroundColor: color.brandSoft },
   actionSection: { gap: space.xs },
   taskControls: { ...rtlRow, justifyContent: "space-between" },
   followTitle: { ...rtlRow, gap: space.sm, flex: 1, minWidth: 0 },
   count: { fontFamily: font.bold, backgroundColor: color.brandSoft, borderRadius: radius.pill, minWidth: 28, paddingHorizontal: space.sm, textAlign: "center" },
-  followRow: { backgroundColor: color.surface, borderRadius: corners.lg, borderWidth: 1, borderColor: color.line, ...rtlRow, padding: space.sm, gap: space.sm, minHeight: 58 },
+  followRow: { backgroundColor: color.surface, borderRadius: corners.lg, ...continuous, borderWidth: 1, borderColor: color.line, ...rtlRow, padding: space.sm, gap: space.sm, minHeight: 58 },
   followText: { flex: 1, minWidth: 0, minHeight: touch, justifyContent: "center", alignItems: "flex-end", gap: space.xs },
 }));

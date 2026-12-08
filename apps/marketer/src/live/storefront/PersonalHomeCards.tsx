@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { draftProblem, useDraft } from "@naturecare/ui";
+import { SkeletonBlock, draftProblem, useDraft } from "@naturecare/ui";
 import { Pressable, StyleSheet, View } from "react-native";
-import { ArrowDown, ArrowLeft, ArrowUp, ChartNoAxesColumnIncreasing, ClipboardList, Target, Truck, Wallet } from "lucide-react-native";
+import { ArrowDown, ArrowLeft, ArrowUp, ChartNoAxesColumnIncreasing, ClipboardList, RotateCw, Target, Truck, Wallet } from "lucide-react-native";
 import Animated, { FadeIn, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { MotionIcon } from "../../design/MotionIcon";
 import { Button, Field, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { formatMoney } from "../../design/format";
-import { font, radius, space, touch } from "../../design/tokens";
-import { usePalette, themedStyles } from "../../design/Theme";
+import { font, radius, scale, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { loadWallet, saveHomePreferences } from "../account";
 import { digits, type Order } from "../model";
 import { StatusBadge } from "../parts";
@@ -177,27 +177,48 @@ function SalesSnapshot({ goalOnly, goal, orders, revised, hidden }: {
   );
 }
 
+/** The balance on the hero band. It waits as a block the height of the amount (no words), keeps the last amount while a
+ *  change reloads it, and a failed load says so and offers its own retry; the rest of Home is unaffected. */
+type BalanceLoad = { key: string; balance: number | null; failed: boolean };
 function BalanceSnapshot({ hidden, revised, open }: { hidden: boolean; revised: number; open: () => void }) {
   const color = usePalette();
   const styles = useStyles();
-  const [balance, setBalance] = useState<number | null>(null);
-  const [status, setStatus] = useState("جارٍ تحميل الرصيد…");
+  const textScale = useTextScale();
+  const [attempt, setAttempt] = useState(0);
+  const [load, setLoad] = useState<BalanceLoad | null>(null);
   useEffect(() => {
     let current = true;
+    const key = `${revised}:${attempt}`;
     void loadWallet().then((statement) => {
-      if (!current) return;
-      setBalance(statement?.balance ?? null);
-      if (!statement) setStatus("بانتظار تفعيل السجل المالي.");
+      if (current) setLoad({ key, balance: statement?.balance ?? null, failed: false });
     }).catch(() => {
-      if (current) { setBalance(null); setStatus("تعذّر تحميل الرصيد."); }
+      if (current) setLoad({ key, balance: null, failed: true });
     });
     return () => { current = false; };
-  }, [revised]);
+  }, [revised, attempt]);
+  const pending = load?.key !== `${revised}:${attempt}`;
+  const waiting = !load || (pending && (load.failed || load.balance == null));
+  const amountLine = Math.round(scale.display.line * textScale);
   return (
     <>
-      {balance == null ? <Txt kind="small" tone="onHero">{status}</Txt> :
-        <Txt kind="display" tone="onHero">{hidden ? "••••" : formatMoney(balance)}</Txt>}
-      <Pressable accessibilityRole="button" onPress={open} style={styles.walletLink}>
+      {waiting ? (
+        <View accessible accessibilityLabel="الرصيد قيد التحميل" testID="balance-loading" style={[styles.balanceWait, { height: amountLine }]}>
+          <SkeletonBlock width="55%" height={Math.round(amountLine * 0.7)} radius={radius.sm} style={styles.balanceSkeleton} />
+        </View>
+      ) : load.failed ? (
+        <View accessibilityLiveRegion="polite" style={[styles.balanceFailed, { minHeight: amountLine }]}>
+          <Txt kind="small" tone="onHero" selectable style={styles.balanceProblem}>تعذّر تحميل الرصيد.</Txt>
+          <Pressable accessibilityRole="button" accessibilityLabel="إعادة المحاولة: تحميل الرصيد" onPress={() => setAttempt((n) => n + 1)}
+            testID="balance-retry" style={({ pressed }) => [styles.balanceRetry, pressed && styles.pressed]}>
+            {({ pressed }) => <>
+              <MotionIcon icon={RotateCw} size={16} color={color.goldSoft} pressed={pressed} />
+              <Txt kind="small" tone="onHero" style={styles.bold}>إعادة المحاولة</Txt>
+            </>}
+          </Pressable>
+        </View>
+      ) : load.balance == null ? <Txt kind="small" tone="onHero">بانتظار تفعيل السجل المالي.</Txt> :
+        <Txt kind="display" tone="onHero" selectable={!hidden}>{hidden ? "••••" : formatMoney(load.balance)}</Txt>}
+      <Pressable accessibilityRole="button" onPress={open} style={({ pressed }) => [styles.walletLink, pressed && styles.pressed]}>
         {({ pressed }) => <>
           <Txt kind="small" tone="onHero" style={styles.bold}>عرض كشف الحركات</Txt>
           <MotionIcon icon={ArrowLeft} size={17} color={color.goldSoft} pressed={pressed} />
@@ -221,6 +242,12 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   barSlot: { flex: 1, minHeight: 56, paddingTop: space.xs, alignItems: "center", justifyContent: "flex-end", gap: 3 },
   bar: { width: "60%", maxWidth: 21, borderRadius: radius.pill },
   walletLink: { ...rtlRow, gap: space.xs, minHeight: touch },
+  balanceWait: { justifyContent: "center", alignItems: "flex-end" },
+  // On the green hero band the block is a veil of white, so the shimmer reads and the band keeps its colour.
+  balanceSkeleton: { backgroundColor: "rgba(255,255,255,0.14)" },
+  balanceFailed: { ...rtlRow, alignItems: "center", gap: space.sm, flexWrap: "wrap" },
+  balanceProblem: { flexShrink: 1 },
+  balanceRetry: { ...rtlRow, gap: space.xs, minHeight: touch, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: "rgba(255,255,255,0.32)" },
   setting: { ...rtlRow, minHeight: touch, gap: space.xs, borderBottomWidth: 1, borderColor: color.line },
   settingText: { flex: 1, minWidth: 0 },
   intro: { ...rtlRow, gap: space.sm },
