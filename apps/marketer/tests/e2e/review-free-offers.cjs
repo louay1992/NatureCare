@@ -328,9 +328,20 @@ async function runFreeOffersReview({ page, shot, out, fixture }) {
     assert.equal(await testId("gift-prompt").count(), 0, "bringing the gift back is her choice already: no window");
     mark("in the cart the gift window opens when the line reaches its gift again; «تجاهل العرض» sells the line at its regular price without the gift (the cart says so) and the toast's «تراجع» brings it back without asking again");
 
+    // «توفير الزبونة بالعروض» (owner, 8 December 2026): every free piece at its usual price, once, the same in both screens.
+    const figure = async (id) => (await visible(testId(id)).innerText()).replace(/[^0-9٠-٩]/g, "");
+    await visible(testId("cart-savings")).scrollIntoViewIfNeeded();
+    const estimated = await figure("cart-savings");
+    assert.ok(estimated.length > 0 && !/^[0٠]+$/.test(estimated), "the free pieces count in the cart's saving");
+    await shot(name("08e-cart-savings"));
+
     // 5. The review: the server's free lines, the paid pieces at the console price, nothing free sent.
     await checkout();
     await visible(testId("quote-free-lines")).waitFor();
+    await visible(testId("quote-savings")).scrollIntoViewIfNeeded();
+    assert.equal(await figure("quote-savings"), estimated, "the review's saving is the cart's: the same pieces at the same usual prices");
+    await shot(name("09a-review-savings"));
+    mark("«توفير الزبونة بالعروض» counts the 1+1 and 2+1 free pieces and the gift at their usual prices, once each, and reads the same in the cart and the review");
     const sent = fixture.quotes.at(-1);
     assert.deepEqual(sent.map((i) => [i.product_id, i.qty, i.offer ?? null]), [["h2", 2, null], ["h4", 1, null], ["h7", 2, null]], "free lines are never sent; the restored offer is sent plain");
     await visible(testId("quote-free-lines")).scrollIntoViewIfNeeded();

@@ -142,6 +142,8 @@ export { DiscountTag, OfferCountdown, OfferStock, OfferLineTag, OfferPanel, Offe
 export { discountLabel, discountSpoken, readOffer, readLineOffer, offerCountdown, countdownTick, remainingHint, perOrderLabel, offerQtyLimit, offerSavings,
   clampSavedProfit, endedOffers, endedMessage, readableInk } from "./offer";
 export type { DiscountType, OfferDiscount, PublicOffer, LineOffer, Countdown, EndedOffer } from "./offer";
+// What the customer saves on the offers, one rule for the cart and the review (owner, 8 December 2026).
+export { customerSavings, usualPrices, type SavingsLine } from "./savings";
 // Free-piece offers (offers phase 5, server 20261207050000): «1+1», «2+1» and «هدية», a line's role (paid, free,
 // trigger), the free pieces as their own line with the message that they arrived, the hint below the condition, and the
 // pure rules both apps count and word them with.
