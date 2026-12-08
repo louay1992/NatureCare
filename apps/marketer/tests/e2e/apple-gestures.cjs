@@ -154,9 +154,12 @@ const server = http.createServer((q, r) => {
     const hero = host.parentElement.getBoundingClientRect();
     return host.firstElementChild.getBoundingClientRect().x - hero.x;
   });
+  // The card's place only («البطاقة 2»), not the count after it: the home's cards can still arrive during the drags
+  // (a flaky «1 من 5» against «1 من 4» on the iPhone SE run, QA 8 December 2026).
   const carouselPlace = () => page.evaluate(() => {
     const host = [...document.querySelectorAll('[data-testid="welcome-swipe"]')].find((el) => el.getBoundingClientRect().width > 0);
-    return host.parentElement.querySelector('[aria-label^="البطاقة "][aria-label*=" من "]')?.getAttribute("aria-label") || host.textContent.slice(0, 60);
+    const label = host.parentElement.querySelector('[aria-label^="البطاقة "][aria-label*=" من "]')?.getAttribute("aria-label");
+    return label ? label.replace(/ من \d+$/, "") : host.textContent.slice(0, 60);
   });
   const stageOffset = () => page.evaluate(() => {
     const stage = [...document.querySelectorAll('[data-testid="gallery-stage"]')].find((el) => el.getBoundingClientRect().width > 0);
