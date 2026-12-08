@@ -722,6 +722,47 @@ language sql stable security definer set search_path = '' as $$
   from (select naturecare_private.multibuy_for((p ->> 'id')::uuid, p_channel) f, naturecare_private.delivery_offer_for((p ->> 'id')::uuid, p_channel) d) x
 $$;
 
+-- 7) The console's preview of the three kinds --------------------------------------------------------------------------
+alter function public.admin_offer_preview(jsonb) rename to admin_offer_preview_before_deals;
+create function public.admin_offer_preview(p jsonb) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare f public.product_offers; k text; parts jsonb; regular numeric; cost numeric; costed boolean;
+begin
+  if not public.is_admin() then raise exception 'غير مسموح: العروض للإدارة'; end if;
+  k := case when jsonb_typeof(p) = 'object' then coalesce(p ->> 'kind', '') else '' end;
+  if k not in ('multibuy', 'combo', 'delivery') then return public.admin_offer_preview_before_deals(p); end if;
+  f := naturecare_private.offer_parse(p, nullif(p ->> 'id', '')::uuid);
+  if k = 'combo' then
+    select jsonb_agg(jsonb_build_object('product_id', g.id, 'name', g.name, 'qty', (e ->> 'qty')::int, 'regular_price', g.price,
+        'price', round(g.price * f.bundle_price / t.total, 2), 'cost', g.cost) order by x.n),
+      sum(g.price * (e ->> 'qty')::int), sum(g.cost * (e ->> 'qty')::int), bool_and(g.cost is not null)
+      into parts, regular, cost, costed
+    from jsonb_array_elements(naturecare_private.combo_parts_parse(p -> 'parts')) with ordinality x(e, n)
+      join public.products g on g.id = (e ->> 'product_id')::uuid
+      cross join lateral (select sum(h.price * (y.value ->> 'qty')::int) total from jsonb_array_elements(naturecare_private.combo_parts_parse(p -> 'parts')) y
+        join public.products h on h.id = (y.value ->> 'product_id')::uuid) t;
+    return jsonb_build_object('status', naturecare_private.offer_status(f), 'products', '[]'::jsonb, 'combo', jsonb_build_object(
+      'parts', parts, 'regular_total', regular, 'bundle_price', f.bundle_price, 'saving', regular - f.bundle_price,
+      'saving_rate', round((regular - f.bundle_price) * 100 / regular, 2),
+      'cost_total', case when costed then cost end, 'margin', case when costed then f.bundle_price - cost end,
+      'below_cost', costed and f.bundle_price < cost));
+  end if;
+  return jsonb_build_object('status', naturecare_private.offer_status(f), 'products', coalesce((select jsonb_agg(jsonb_build_object(
+      'product_id', x.id, 'name', x.name, 'regular_price', x.price, 'price', y.price, 'cost', x.cost,
+      'margin', case when x.cost is null then null else y.price - x.cost end,
+      'group_margin', case when k = 'multibuy' and x.cost is not null then f.buy_qty * x.price + f.get_qty * y.price - (f.buy_qty + f.get_qty) * x.cost end,
+      'below_cost', x.cost is not null and y.price < x.cost, 'invalid', y.price <= 0,
+      'other_offers', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'title', o.title, 'kind', o.kind, 'status', naturecare_private.offer_status(o)) order by o.created_at)
+        from public.product_offers o where o.id <> f.id and o.kind = f.kind and naturecare_private.offer_status(o) in ('active', 'scheduled')
+          and naturecare_private.offer_covers(o, x)), '[]'::jsonb)) order by x.name, x.id)
+    from naturecare_private.offer_scope_products(f) x
+      cross join lateral (select case when k = 'multibuy' then naturecare_private.offer_price('percent', f.discount_value, x.price) else x.price end price) y), '[]'::jsonb),
+    k, jsonb_build_object('buy_qty', f.buy_qty, 'get_qty', f.get_qty, 'discount_value', f.discount_value));
+end $$;
+revoke all on function public.admin_offer_preview_before_deals(jsonb) from public, anon, authenticated;
+revoke all on function public.admin_offer_preview(jsonb) from public, anon;
+grant execute on function public.admin_offer_preview(jsonb) to authenticated;
+
 revoke all on function naturecare_private.multibuy_for(uuid, text), naturecare_private.multibuy_pieces(jsonb, integer),
   naturecare_private.multibuy_split(jsonb), naturecare_private.multibuy_lines(jsonb, jsonb, boolean),
   naturecare_private.quote_order_before_free_pieces(uuid, uuid, uuid, jsonb), naturecare_private.quote_direct_order_before_free_pieces(uuid, uuid, jsonb),

@@ -212,3 +212,17 @@ test('free delivery for a product waives the order delivery fee while the produc
   assert.deepEqual([(await order()).dd,(await order()).offer],[0,null],'removing the product ends it');
  }finally{await c.db.close();}
 });
+
+test('the console preview shows the reduced piece, the bundle saving and the products with free delivery',async()=>{
+ const c=await shop('dlpreview');
+ try{
+  const preview=data=>c.call('admin','select admin_offer_preview($1::jsonb)',[JSON.stringify(data)]);
+  const m=await preview(multibuy());
+  assert.deepEqual(m.products.map(p=>[p.product_id,Number(p.regular_price),Number(p.price),Number(p.group_margin)]),[[ROSE,100,50,130]],'two at 100 and one at 50, less three costs of 40');
+  const b=await preview(combo());
+  assert.deepEqual([Number(b.combo.regular_total),Number(b.combo.bundle_price),Number(b.combo.saving),Number(b.combo.saving_rate),Number(b.combo.cost_total),Number(b.combo.margin)],[200,160,40,20,80,80]);
+  assert.deepEqual(b.combo.parts.map(p=>[p.product_id,p.qty,Number(p.price)]),[[ROSE,1,80],[OIL,2,40]]);
+  const d=await preview({title:'توصيل',kind:'delivery',scope:'products',product_ids:[OIL]});
+  assert.deepEqual([d.status,d.products.map(p=>p.product_id)],['draft',[OIL]]);
+ }finally{await c.db.close();}
+});
