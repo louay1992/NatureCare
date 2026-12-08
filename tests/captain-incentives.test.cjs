@@ -159,12 +159,14 @@ test('appointments, follow-ups, management decisions and carried orders are clas
    ('${id(203)}','Admin','0933','${C.hadi}','in_delivery',1,1,1,now()-interval '1 minute'),
    ('${id(204)}','Carried','0933','${C.hadi}','in_delivery',1,1,1,naturecare_private.day_start('${month}'::date)-interval '2 days'),
    ('${id(205)}','Missed','0933','${C.hadi}','no_answer',1,1,1,naturecare_private.day_start('${month}'::date)-interval '2 days')`);
-  await raw(`insert into naturecare_private.order_followups(order_id,captain_id,kind,due_at,deliver_from,deliver_to,confirmed,reason) values
-    ('${id(201)}','${C.hadi}','postpone',now()+interval '1 hour',now()+interval '1 hour',now()+interval '3 hours',true,'customer_request'),
-    ('${id(202)}','${C.hadi}','postpone',now()+interval '1 hour',now()+interval '1 hour',now()+interval '3 hours',false,'no_answer')`);
-  await raw(`insert into naturecare_private.order_followups(order_id,captain_id,kind,due_at) values
-    ('${id(205)}','${C.hadi}','call',greatest(naturecare_private.day_start('${month}'::date),now()-interval '30 seconds'))`);
-  await raw(`insert into naturecare_private.order_decisions(order_id,captain_id,reason) values('${id(203)}','${C.hadi}','address')`);
+  // Recorded a second before the measurement: a fast runner's clock can give two statements the same instant, and the
+  // classification counts only what existed before the moment it measures.
+  await raw(`insert into naturecare_private.order_followups(order_id,captain_id,kind,due_at,deliver_from,deliver_to,confirmed,reason,created_at) values
+    ('${id(201)}','${C.hadi}','postpone',now()+interval '1 hour',now()+interval '1 hour',now()+interval '3 hours',true,'customer_request',now()-interval '1 second'),
+    ('${id(202)}','${C.hadi}','postpone',now()+interval '1 hour',now()+interval '1 hour',now()+interval '3 hours',false,'no_answer',now()-interval '1 second')`);
+  await raw(`insert into naturecare_private.order_followups(order_id,captain_id,kind,due_at,created_at) values
+    ('${id(205)}','${C.hadi}','call',greatest(naturecare_private.day_start('${month}'::date),now()-interval '30 seconds'),now()-interval '1 second')`);
+  await raw(`insert into naturecare_private.order_decisions(order_id,captain_id,reason,created_at) values('${id(203)}','${C.hadi}','address',now()-interval '1 second')`);
   const rows=await raw(`select order_id,class,reason,section from naturecare_private.incentive_classify('${C.hadi}','${month}'::date,now())`);
   const by=Object.fromEntries(rows.map(r=>[r.order_id,r]));
   assert.equal(by[id(201)].class,'on_time','a confirmed customer appointment that has not come');
