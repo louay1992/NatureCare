@@ -193,7 +193,8 @@ const server = http.createServer((q, r) => {
       if (b.code !== "DAM2026") return j({ error: "كود الفريق غير صحيح. تأكدي منه مع مشرفتك." }, 400);
       registered = b; return j({ created: true });
     }
-    if (u.pathname.endsWith("/marketer_register_provinces")) return j([{ id: "pr1", name: "دمشق" }, { id: "pr2", name: "حلب" }]);
+    if (u.pathname.endsWith("/marketer_register_provinces")) return j(process.env.REVIEW_AUTH === "1" ? require("./review-auth.cjs").authProvinces
+      : [{ id: "pr1", name: "دمشق" }, { id: "pr2", name: "حلب" }]);
     if (u.pathname.endsWith("/auth/v1/user") && r.request().method() === "PUT") { changedTo = JSON.parse(r.request().postData()).password; return j(user); }
     if (u.pathname.endsWith("/auth/v1/user")) return j({ ...user, identities: [] });
     if (u.pathname.endsWith("/staff_password_changed")) { mustChange = !changedTo; return j({ must_change_password: mustChange }); }
@@ -538,6 +539,12 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "products, tab bar and preview icons review has no browser runtime errors");
     return;
   }
+  if (process.env.REVIEW_AUTH === "1") {
+    membership = "pending";
+    await require("./review-auth.cjs").runAuthReview({ page, shot, registered: () => registered });
+    assert.deepEqual(errors, [], "the auth review has no browser runtime errors");
+    return;
+  }
   if (process.env.REVIEW_UI === "1") {
     await require("./review-ui.cjs").runUIReview({ page, shot, out });
     assert.deepEqual(errors, [], "December UI review has no browser runtime errors");
@@ -554,25 +561,40 @@ const server = http.createServer((q, r) => {
   }
   // Self-registration: wrong code is refused by the server, the right one leads to the pending screen.
   assert.equal(await page.getByTestId("biometric-mark").count(),0,"public login has no decorative fingerprint");
-  await page.click('[aria-label="مسوّقة جديدة؟ أنشئي حساباً"]');
+  await page.click('[aria-label="مسوّقة جديدة؟ أنشئي حسابًا"]');
   await page.waitForSelector("text=إنشاء حساب مسوّقة");
   assert.equal(await page.getByTestId("biometric-mark").count(),0,"registration has no biometric entry");
   await page.getByRole("button",{name:"لديّ حساب — تسجيل الدخول",exact:true}).click();
   await page.getByRole("heading",{name:"تسجيل الدخول",exact:true}).waitFor();
-  await page.getByRole("button",{name:"مسوّقة جديدة؟ أنشئي حساباً",exact:true}).click();
+  await page.getByRole("button",{name:"مسوّقة جديدة؟ أنشئي حسابًا",exact:true}).click();
   await page.getByRole("heading",{name:"إنشاء حساب مسوّقة",exact:true}).waitFor();
   await page.click('[aria-label="إنشاء الحساب"]');
   await page.waitForSelector("text=اختاري محافظتك");
   await page.fill('input[aria-label="الاسم الكامل"]', "سلمى محمد");
   await page.fill('input[aria-label="رقم الموبايل"]', "0933000111");
+  // The governorate is one field and a sheet (owner's auth brief, 7 December 2026): search by part of the name, pick,
+  // and the name lands in the field; reopening shows the choice marked, and closing changes nothing.
+  await page.getByRole("button", { name: "المحافظة", exact: true }).click();
+  await page.getByRole("heading", { name: "اختاري المحافظة", exact: true }).waitFor();
+  await page.getByText("محافظتان", { exact: true }).waitFor();
+  await page.fill('input[aria-label="ابحثي عن محافظة"]', "باريس");
+  await page.getByText("لا توجد نتائج مطابقة").waitFor();
+  await page.getByRole("button", { name: "مسح البحث" }).first().click();
+  await page.fill('input[aria-label="ابحثي عن محافظة"]', "حل");
   await page.getByRole("button", { name: "حلب", exact: true }).click();
+  await page.getByRole("heading", { name: "اختاري المحافظة", exact: true }).waitFor({ state: "detached" });
+  await page.getByText("حلب", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "المحافظة", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "حلب", exact: true }).getAttribute("aria-selected"), "true", "reopening marks the current governorate");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByRole("heading", { name: "اختاري المحافظة", exact: true }).waitFor({ state: "detached" });
   await page.fill('input[aria-label="كود الفريق"]', "dam2026");
   // Turning to sign-in and back keeps what she typed (authDrafts.ts): the phone is shared with sign-in, and the
   // sign-up fields and chosen province are still there when she returns.
   await page.getByRole("button",{name:"لديّ حساب — تسجيل الدخول",exact:true}).click();
   await page.getByRole("heading",{name:"تسجيل الدخول",exact:true}).waitFor();
   assert.equal(await page.inputValue('input[aria-label="رقم الموبايل"]'), "0933000111", "sign-in shows the phone typed on sign-up");
-  await page.getByRole("button",{name:"مسوّقة جديدة؟ أنشئي حساباً",exact:true}).click();
+  await page.getByRole("button",{name:"مسوّقة جديدة؟ أنشئي حسابًا",exact:true}).click();
   await page.getByRole("heading",{name:"إنشاء حساب مسوّقة",exact:true}).waitFor();
   assert.equal(await page.inputValue('input[aria-label="الاسم الكامل"]'), "سلمى محمد", "a page turn keeps the name");
   assert.equal(await page.inputValue('input[aria-label="كود الفريق"]'), "dam2026", "a page turn keeps the team code");

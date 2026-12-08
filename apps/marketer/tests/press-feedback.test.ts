@@ -36,6 +36,8 @@ const exceptions: { file: string; fragment: string; reason: string }[] = [
     reason: "the scrim behind the notification centre: the centre leaving is the response to the tap" },
   { file: "packages/naturecare-ui/src/PlacePicker.tsx", fragment: 'accessibilityLabel="إغلاق النافذة"',
     reason: "the scrim behind the place picker sheet: the sheet sliding away is the response" },
+  { file: "packages/naturecare-ui/src/ChoiceField.tsx", fragment: 'accessibilityLabel="إغلاق القائمة"',
+    reason: "the scrim behind the choice sheet (the province picker): the sheet sliding away is the response" },
   { file: "packages/naturecare-ui/src/Celebration.tsx", fragment: "onPress={close}",
     reason: "the hidden scrim behind a celebration card: the card leaving is the response" },
   { file: "packages/naturecare-ui/src/Tooltip.tsx", fragment: 'accessibilityLabel="إغلاق التلميح"',

@@ -466,6 +466,49 @@ NEW_PHONE = "0933000333"
 state = {}
 
 
+# The auth pages on the device, recorded (owner's auth brief, 7 December 2026): the wrong-details shake, the card turning
+# to sign-up and back in both directions (the Android back key included), the governorate sheet's search and pick, and
+# the request reaching the pending screen. The video is kept with the report (auth-flow.mp4).
+RECORDING = {"process": None}
+
+
+def start_recording():
+    if PART == "prepared":
+        return
+    adb("shell", "rm -f /sdcard/auth-flow.mp4", check=False)
+    RECORDING["process"] = subprocess.Popen(["adb", "shell", "screenrecord", "--bit-rate", "4000000", "--time-limit", "170", "/sdcard/auth-flow.mp4"],
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+
+
+def stop_recording():
+    process = RECORDING["process"]
+    if process is None:
+        return
+    RECORDING["process"] = None
+    adb("shell", "pkill -2 screenrecord", check=False)
+    try:
+        process.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        process.terminate()
+    time.sleep(1)
+    subprocess.run(["adb", "pull", "/sdcard/auth-flow.mp4", os.path.join(OUT, "auth-flow.mp4")], capture_output=True, timeout=90)
+
+
+def tap_clickable(desc, timeout=25):
+    # The field and its caption share a word; tap the control itself (its accessibility label), not the caption.
+    end = time.time() + timeout
+    while time.time() < end:
+        for n in nodes(dump()):
+            if n.get("clickable") == "true" and n.get("content-desc") == desc and on_screen(n):
+                adb("shell", "input tap %d %d" % center(n))
+                time.sleep(0.6)
+                return n
+        adb("shell", "input swipe 95 1450 95 850 300", check=False)
+        time.sleep(0.5)
+    raise RuntimeError("no control labelled " + desc)
+
+
 @step("install and launch: the acceptance sign-in screen renders with its environment label")
 def _():
     launch()
@@ -475,24 +518,49 @@ def _():
     return {"unlabelled_controls": unlabelled_controls()}
 
 
+@step("wrong details: the sign-in refuses them, says so and shakes both fields")
+def _():
+    start_recording()
+    type_into("رقم الموبايل", NEW_PHONE)
+    type_into("كلمة المرور", "wrong-pass-1")
+    hide_keyboard()
+    scroll_to("تسجيل الدخول")
+    action = next(n for n in nodes(dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and on_screen(n))
+    adb("shell", "input tap %d %d" % center(action))
+    find("رقم الموبايل أو كلمة المرور غير صحيحة", timeout=30)
+    shot("01b-wrong-details")
+    type_into("كلمة المرور", "")
+    hide_keyboard()
+    return {"wrong_details_message": True}
+
+
 @step("register through the app with the team code; lands on the pending screen")
 def _():
-    tap("مسوّقة جديدة؟ أنشئي حساباً")
+    if RECORDING["process"] is None:
+        start_recording()
+    tap("مسوّقة جديدة؟ أنشئي حسابًا")
     find("إنشاء حساب مسوّقة")
+    time.sleep(1)
     sh("input keyevent KEYCODE_BACK")
     find("تسجيل الدخول")
-    tap("مسوّقة جديدة؟ أنشئي حساباً")
+    time.sleep(1)
+    tap("مسوّقة جديدة؟ أنشئي حسابًا")
     find("إنشاء حساب مسوّقة")
+    shot("02a-register-face")
     type_into("الاسم الكامل", "Device Marketer")
     type_into("رقم الموبايل", NEW_PHONE)
     hide_keyboard()
-    try:
-        tap("دمشق", exact=True)
-    except RuntimeError:
-        if not visible("تعذّر تحميل المحافظات"):
-            raise
+    # The governorate: one field, a sheet with a search box; part of the name finds it.
+    if visible("تعذّر تحميل المحافظات", timeout=2):
         tap("إعادة المحاولة", exact=True)
-        tap("دمشق", exact=True, timeout=40)
+    tap_clickable("المحافظة", timeout=40)
+    find("اختاري المحافظة")
+    find_input("ابحثي عن محافظة")
+    # adb cannot type Arabic, so the device picks from the list; the search itself is covered by the browser journey.
+    shot("02b-province-sheet")
+    tap("دمشق", exact=True)
+    wait_gone("ابحثي عن محافظة", timeout=10)
+    find("دمشق", exact=True)
     type_into("كلمة مرور NatureCare", fx["password"])
     type_into("تأكيد كلمة المرور", fx["password"])
     type_into("كود الفريق", fx["code"].lower())
@@ -501,7 +569,10 @@ def _():
     scroll_to("إنشاء الحساب")
     tap("إنشاء الحساب", exact=True)
     find("بانتظار موافقة المشرفة", timeout=40)
+    find("تم إرسال طلب الانضمام")
     shot("03-pending")
+    time.sleep(1.5)
+    stop_recording()
     assert psql("select status from marketer_memberships where phone='%s'" % NEW_PHONE) == "pending"
     return {"membership": "pending"}
 
@@ -1172,6 +1243,10 @@ def _():
     return {"requested": 25, "fee": 5, "net": 20, "custody_debit": 25, "phone_keyboard": phone_keyboard, "amount_keyboard": amount_keyboard}
 
 
+try:
+    stop_recording()  # a journey stopped early still keeps what was recorded
+except Exception:
+    pass
 ok = bool(results) and all(r[0] for r in results)  # a part that ran no step is a failure, not a pass
 with open(os.path.join(OUT, "report.md"), "w") as f:
     f.write("## Android device journey (emulator, local acceptance stack)%s\n\n" % ("" if PART == "all" else ", part: " + PART))

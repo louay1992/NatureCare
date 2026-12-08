@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, View, type TextInput } from "react-native";
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
-import { CheckCircle2, LockKeyhole, Smartphone } from "lucide-react-native";
+import { CheckCircle2, LockKeyhole, Smartphone, UserPlus } from "lucide-react-native";
+import { useNotify } from "../design/Feedback";
+import { shakesFields } from "./authErrors";
 import { Banner, Button, Card, Field, Txt } from "../design/kit";
 import { LiveBrandMark } from "./BrandLogo";
 import { font, space } from "../design/tokens";
@@ -66,14 +68,21 @@ export function AuthScreen({
   const [touched, setTouched] = useState(false);
   const [help, setHelp] = useState(false);
   const passwordInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const notify = useNotify();
+  // Wrong details (owner, 7 December 2026): both fields shake together, once per refused attempt, with an error haptic
+  // and the error border on both until she changes either. A connection problem or the attempt limit does not shake:
+  // it is not what she typed. Reduced motion keeps the border, the message and the haptic, without the movement.
   const offset = useSharedValue(0);
   const shake = useAnimatedStyle(() => ({ transform: [{ translateX: offset.get() }] }));
   useEffect(() => {
-    if (error !== "رقم الموبايل أو كلمة المرور غير صحيحة.") return;
-    offset.set(withSequence(ReduceMotion.System, timing(5, 65), timing(-4, 85), timing(0, 120)));
-  }, [error, offset]);
+    if (!shakesFields(error)) return;
+    notify(false);
+    offset.set(withSequence(ReduceMotion.System, timing(10, 55), timing(-9, 70), timing(7, 70), timing(-5, 70), timing(2, 60), timing(0, 80)));
+  }, [error, offset, notify]);
   const phoneError = touched ? phoneProblem(phone) : "";
   const passwordError = touched && !password ? "أدخلي كلمة المرور." : "";
+  const current = !!error && attempt?.phone === phone && attempt?.password === password;
+  const refused = current && shakesFields(error);
   const submit = () => {
     setTouched(true);
     if (busy || phoneProblem(phone) || !password) return;
@@ -81,14 +90,16 @@ export function AuthScreen({
     onLogin(localPhone(phone), password);
   };
   return (
-    <AuthFrame publicAuth title="تسجيل الدخول" subtitle="تطبيق المسوّقات">
+    <AuthFrame publicAuth title="تسجيل الدخول" lead="أهلًا بعودتكِ" subtitle="تطبيق المسوّقات">
       {!!environment && <Banner tone="warning" message={environment} />}
       {!!notice && <Banner tone="info" message={notice} />}
-      <Txt kind="small" tone="soft">أهلاً بعودتك. تابعي طلباتك وأرباحك من مكان واحد.</Txt>
-      <View style={{ gap: space.lg }}>
+      {/* The gap leaves room for the focus glow around each box and keeps the next label clear of it. */}
+      <Animated.View style={[{ gap: space.lg + space.xs }, shake]} testID="sign-in-fields">
         <Field
           label="رقم الموبايل"
           icon={Smartphone}
+          glow
+          invalid={refused}
           ltr
           value={phone}
           onChangeText={setPhone}
@@ -102,30 +113,30 @@ export function AuthScreen({
           submitBehavior="submit"
           onSubmitEditing={() => passwordInput.current?.focus()}
         />
-        <Animated.View style={shake}>
-          <Field
-            label="كلمة المرور"
-            icon={LockKeyhole}
-            inputRef={passwordInput}
-            password
-            value={password}
-            onChangeText={setPassword}
-            error={passwordError}
-            autoComplete="current-password"
-            textContentType="password"
-            importantForAutofill="yes"
-            returnKeyType="go"
-            onSubmitEditing={submit}
-          />
-        </Animated.View>
-      </View>
-      {!!error && attempt?.phone === phone && attempt?.password === password && <Banner tone="danger" message={error} />}
-      <View style={{ gap: space.xs, marginTop: space.lg }}>
+        <Field
+          label="كلمة المرور"
+          icon={LockKeyhole}
+          glow
+          invalid={refused}
+          inputRef={passwordInput}
+          password
+          value={password}
+          onChangeText={setPassword}
+          error={passwordError}
+          autoComplete="current-password"
+          textContentType="password"
+          importantForAutofill="yes"
+          returnKeyType="go"
+          onSubmitEditing={submit}
+        />
+      </Animated.View>
+      {current && <Banner tone="danger" message={error} />}
+      <View style={{ gap: space.sm, marginTop: space.sm }}>
         <AuthAction loading={busy} onPress={submit} />
         {onGoogle && <GoogleAuthButton title="الدخول بحساب Google المربوط" disabled={busy} onPress={onGoogle} />}
         <AuthLink publicAuth title="نسيتِ كلمة المرور؟" expanded={help} onPress={() => setHelp((v) => !v)} />
-        {help && <Banner tone="info" message="لاستعادة الدخول، اطلبي من مشرفة فريقك أو الإدارة إعادة تعيين كلمة المرور." />}
-        {onRegister && <AuthLink publicAuth title="مسوّقة جديدة؟ أنشئي حساباً" disabled={busy} onPress={onRegister} />}
+        {help && <Banner tone="info" message="لاستعادة الدخول، اطلبي من مشرفة فريقكِ أو الإدارة إعادة تعيين كلمة المرور. بعدها تدخلين بكلمة مؤقتة وتختارين كلمة جديدة." />}
+        {onRegister && <AuthLink publicAuth wide icon={UserPlus} title="مسوّقة جديدة؟ أنشئي حسابًا" disabled={busy} onPress={onRegister} />}
       </View>
     </AuthFrame>
   );
@@ -167,6 +178,12 @@ export function WaitingScreen({
     <ScrollView contentContainerStyle={{ flexGrow: 1, padding: space.lg, justifyContent: "center", backgroundColor: color.ivory }}>
       <Brand subtitle={name || "حساب المبيعات"} />
       <Card style={{ gap: space.md }}>
+        {membership === "pending" && (
+          <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }} accessible accessibilityRole="text">
+            <CheckCircle2 size={20} color={color.success} aria-hidden />
+            <Txt kind="body" style={{ color: color.success, fontFamily: font.bold, flexShrink: 1 }}>تم إرسال طلب الانضمام</Txt>
+          </View>
+        )}
         <Txt kind="title">{w.title}</Txt>
         {!!team && (
           <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>

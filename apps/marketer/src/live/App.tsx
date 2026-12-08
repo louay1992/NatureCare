@@ -48,6 +48,7 @@ import { AccessGate } from "./AccessGate";
 import { ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallation, syncCampaigns } from "./programme";
 import { AuthPages, SessionEntry } from "./AuthPages";
+import { loginError } from "./authErrors";
 import { PreviewTools } from "./preview/PreviewTools";
 import { clearUnlock, confirmOnDevice, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin, noLocks, unlockBiometricLogin, webReviewLocks, type LocalLocks } from "./authProtection";
 import { googleAvailable, googleError, GoogleCancelled, signInWithGoogle } from "./google";
@@ -61,13 +62,6 @@ const empty: Catalog = {
   provinces: [],
   areas: [],
 };
-function loginError(message: string) {
-  return /invalid login|invalid credential/i.test(message)
-    ? "رقم الموبايل أو كلمة المرور غير صحيحة."
-    : /fetch|network|timeout/i.test(message)
-      ? "تعذر الاتصال بالنظام. تحققي من الإنترنت."
-      : message;
-}
 function Home() {
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(false),
@@ -235,15 +229,15 @@ function Home() {
           auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "nc-marketer-verify" },
         });
         const { data, error } = await verifier.auth.signInWithPassword(credentials);
-        if (error || !data.session) throw Error(loginError(error?.message || "تعذّر تسجيل الدخول."));
+        if (error || !data.session) throw Error(loginError(error?.message || "تعذّر تسجيل الدخول.", error?.status));
         await disableBiometricLogin(server.sessionKey);
         setSavedLogin(false);
         const restored = await client.auth.setSession(data.session);
-        if (restored.error) throw Error(loginError(restored.error.message));
+        if (restored.error) throw Error(loginError(restored.error.message, restored.error.status));
         return restored.data.session?.user.id ?? null;
       }
       const { data, error } = await client.auth.signInWithPassword(credentials);
-      if (error) throw Error(loginError(error.message));
+      if (error) throw Error(loginError(error.message, error.status));
       return data.session?.user.id ?? null;
     } catch (e) {
       fail((e as Error).message);
