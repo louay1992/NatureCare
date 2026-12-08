@@ -1,7 +1,7 @@
 import { customerArea, recentAreas, recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Pressable, ScrollView, Share, useWindowDimensions, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, Share, TextInput, useWindowDimensions, View } from "react-native";
 import { FlexSwitch } from "../../design/FlexSwitch";
 import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { ArrowLeft, Gift, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
@@ -465,10 +465,18 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   function pickGift(gift: string | null) {
     void run(async () => { await sales.pickBasketGift(gift, catalog, sendOptions); });
   }
+  // The first field that needs a fix takes the focus (and so the keyboard and the reveal above it), so she never hunts
+  // for it under a banner. A picker has no field to focus: its error line says what to choose.
+  const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null), phoneInput = useRef<React.ComponentRef<typeof TextInput>>(null), addressInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const focusField = (field: React.RefObject<React.ComponentRef<typeof TextInput> | null>) => setTimeout(() => field.current?.focus(), 0);
   function next() {
     setFieldError("");
     try {
-      if (stage === "customer") { checkoutCustomer({ ...c, address: c.address || "---" }); setStage("place"); }
+      if (stage === "customer") {
+        try { checkoutCustomer({ ...c, address: c.address || "---" }); }
+        catch (e) { focusField(c.name.trim().length < 1 ? nameInput : phoneInput); throw e; }
+        setStage("place");
+      }
       else if (stage === "place") {
         if (!sales.province || !sales.area) throw Error("اختاري المحافظة والمنطقة.");
         if (shipping) checkoutCustomer(c, true);
@@ -476,7 +484,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           if (Object.keys(doorProblems(choice.door)).length) { setDoorErrors(true); throw Error("أكملي عنوان باب المنزل: الشارع والبناء والطابق."); }
           checkoutCustomer({ ...c, address: doorSentence(choice.door) });
         } else {
-          if (c.address.trim().length < 3) throw Error(choices ? "اكتبي عنوان نقطة الاستلام في الشارع." : "اكتبي عنواناً تفصيلياً.");
+          if (c.address.trim().length < 3) { focusField(addressInput); throw Error(choices ? "اكتبي عنوان نقطة الاستلام في الشارع." : "اكتبي عنواناً تفصيلياً."); }
           checkoutCustomer(c);
         }
         if (choices) setStage("payment"); else review();
@@ -567,8 +575,12 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
         if (index >= stepIndex) return;
         setFieldError(""); if (stage === "review") sales.setQuote(null); setStage(stages[index]);
       }} />
+      {/* The server's answer stays where she acts, with the way to try again: a moved price is reviewed anew; a review that
+          did not go through (no connection, a refusal) is asked again from the same step, the inputs untouched. */}
       {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error}
-        action={stage === "review" && !wallet && !sales.pending && !!q && !fieldError && priceMoved(error) ? { title: "مراجعة السعر الجديد", onPress: () => void run(async () => { await sales.review(catalog, sendOptions); }) } : undefined} />}
+        action={fieldError || !error || sales.pending ? undefined
+          : stage === "review" && !wallet && !!q && priceMoved(error) ? { title: "مراجعة السعر الجديد", onPress: () => void run(async () => { await sales.review(catalog, sendOptions); }) }
+          : !busy && (stage === "place" || stage === "payment") ? { title: "إعادة المحاولة", onPress: next } : undefined} />}
       {stage === "review" && !wallet && !sales.pending && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, sendOptions); })} />}
       {stage === "customer" && (
         <Card style={{ gap: space.md }}>
@@ -597,8 +609,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
               setSelectedCustomer(phone); setFieldError("");
             } }} />}
           {selectedCustomer && <Txt kind="small" tone="brand">رقم الزبون المختار {isolateLtr(formatPhone(c.phone))}</Txt>}
-          <Field error={fieldError && c.name.trim().length < 2 ? "اكتبي اسم الزبون" : undefined} label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
-          <Field error={fieldError && localPhone(c.phone).length !== 10 ? "راجعي رقم الموبايل" : undefined} label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
+          <Field inputRef={nameInput} error={fieldError && c.name.trim().length < 2 ? "اكتبي اسم الزبون" : undefined} label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
+          <Field inputRef={phoneInput} error={fieldError && localPhone(c.phone).length !== 10 ? "راجعي رقم الموبايل" : undefined} label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
           <View ref={keyboardAction} collapsable={false}>
             <Button title="التالي" disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
           </View>
@@ -613,7 +625,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           {choices && !shipping && options && <DeliveryModeChoice options={options} choice={choice} onChange={(next) => { setFieldError(""); setDoorErrors(false); sales.setChoice(next); }} />}
           {shipping ? <ShippingNotice company={options?.shipping_company} methods={allowedMethods(options)} />
           : door ? <DoorFields door={choice.door} showErrors={doorErrors} onChange={(d) => { setFieldError(""); sales.setChoice({ ...choice, door: d }); }} />
-          : <Field error={fieldError && c.address.trim().length < 3 ? (choices ? "اكتبي عنوان نقطة الاستلام" : "اكتبي عنواناً تفصيلياً") : undefined} label={choices ? "عنوان نقطة الاستلام في الشارع" : "العنوان التفصيلي"} multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />}
+          : <Field inputRef={addressInput} error={fieldError && c.address.trim().length < 3 ? (choices ? "اكتبي عنوان نقطة الاستلام" : "اكتبي عنواناً تفصيلياً") : undefined} label={choices ? "عنوان نقطة الاستلام في الشارع" : "العنوان التفصيلي"} multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />}
           <Field label={shipping ? "ملاحظة للطلب (اختياري)" : "ملاحظة للكابتن (اختياري)"} multiline maxLength={1000} value={c.note} onChangeText={(v) => set("note", v)} />
           {estimate && <OffersCard offers={context?.offers} items={estimate.counted} applied={estimate.applied} hidden={hideAmounts} />}
           {estimate?.short && <Banner tone="danger" message={balanceShort} />}

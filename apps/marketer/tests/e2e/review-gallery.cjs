@@ -188,7 +188,7 @@ async function runGalleryReview({ page, shot, fixture }) {
   assert.ok(restDots[0].w > 16 && restDots.slice(1).every((d) => d.w < 8), `the reward in front is the bar: ${JSON.stringify(restDots)}`);
   assert.ok(restDots[0].x > restDots[5].x, "the first dot is on the right");
   assert.deepEqual(await currentDot(), [0], "the first dot is the current one");
-  assert.match(await dot(0).getAttribute("aria-label"), /^العرض الاول.*، الجائزة 1 من 6، الحالية$/);
+  assert.match(await dot(0).getAttribute("aria-label"), /^الجائزة 1 من 6: العرض الاول، الحالية$/);
 
   // 2. A slow drag to the right (the next reward waits on the left in Arabic): halfway, both cards are half turned and
   //    the two backdrops are mixed; back again; then all the way, and it settles on the second reward.
