@@ -761,6 +761,8 @@ const server = http.createServer((q, r) => {
     await page.getByRole("button",{name:"حفظ ترتيب البطاقات",exact:true}).click();
     await page.getByRole("heading",{name:"تخصيص بطاقات الرئيسية",exact:true}).waitFor({state:"hidden"});
     await page.getByRole("tab",{name:"الرئيسية",exact:true}).click();
+    // The panel leaves with the stage's exit (180 ms), then it is gone from the page.
+    await page.getByTestId("order-tracking-card").waitFor({state:"detached",timeout:3000});
     assert.equal(await page.getByTestId("order-tracking-card").count(),0);
     assert.deepEqual(homeLayout.cards,[]);
     trackingFeed = []; await page.reload(); await page.getByRole("heading",{name:"أهلاً ليلى",exact:true}).waitFor();

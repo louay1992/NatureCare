@@ -379,8 +379,9 @@ function TrackingPanel({ rows, stale, hidden, open, accents, roomy }: { roomy: b
           ))}
         </View>
         <View style={styles.routeText}>
+          <Txt kind="caption" numberOfLines={1} style={{ color: soft, flexShrink: 0 }}>#{row.order_no} ·</Txt>
           <Txt kind="caption" numberOfLines={1} style={[styles.flex, { color: soft }]}>
-            {`#${row.order_no} · `}{(stage ? !state.success : state.exception && !state.success) && state.detail ? state.detail : route.stops[route.current].label}
+            {(stage ? !state.success : state.exception && !state.success) && state.detail ? state.detail : route.stops[route.current].label}
           </Txt>
           {state.success && <Txt kind="caption" testID="tracking-profit" numberOfLines={1} style={{ color: ink, fontFamily: font.bold }}>
             {hidden ? "••••" : row.profit == null ? "بانتظار التحقق" : formatMoney(row.profit)}
@@ -733,7 +734,7 @@ export function PromoPanel({ slide, run, accent }: { slide: PromoSlide; run: () 
       <Headline label={slide.title}>{slide.title}</Headline>
       {!!slide.description && <Support>{slide.description}</Support>}
       <Actions>
-        <Action label={slide.action} icon={slide.web ? ArrowUpLeft : ArrowLeft} onPress={run} spoken={`${slide.action}: ${slide.title}`} />
+        <Action label={slide.action} icon={slide.web ? ArrowUpLeft : ArrowLeft} onPress={run} />
         {slide.failed && <Txt kind="caption" tone="onHero" accessibilityLiveRegion="polite">تعذّر فتح الرابط. حاولي مجدداً.</Txt>}
       </Actions>
     </Frame>
