@@ -9,7 +9,6 @@ import React, {
 } from "react";
 import {
   Animated,
-  Easing,
   Pressable,
   Text as NativeText,
   View,
