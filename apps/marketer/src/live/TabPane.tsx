@@ -11,19 +11,21 @@ const native = Platform.OS !== "web";
  *
  *  Each time it shows again it enters the way she moved (development plan §8), on the phone as in the browser: a fade
  *  from another tab, from the right when a screen over it closed (Back, in right-to-left), from the left when it opens
- *  deeper (the products' entry into its full list). The tab on screen at launch has no entrance. `enter` is read when it
- *  shows and kept until it hides, so a change elsewhere never replays it. */
-export const TabPane = memo(function TabPane({ shown, enter, children }: { shown: boolean; enter?: TransitionKind | null; children: ReactNode }) {
-  const turn = useRef({ shown, count: 0, kind: "fade" as TransitionKind | null });
-  if (shown && !turn.current.shown) turn.current = { shown, count: turn.current.count + 1, kind: enter ?? null };
+ *  deeper (the products' entry into its full list). The tab on screen at launch has no entrance. `enter` and `delay` (a
+ *  screen still leaving over it: layerMotion's paneUncovered) are read when it shows and kept until it hides, so a change
+ *  elsewhere never replays it. */
+export const TabPane = memo(function TabPane({ shown, enter, delay = 0, children }: { shown: boolean; enter?: TransitionKind | null; delay?: number; children: ReactNode }) {
+  const turn = useRef({ shown, count: 0, kind: "fade" as TransitionKind | null, delay: 0 });
+  if (shown && !turn.current.shown) turn.current = { shown, count: turn.current.count + 1, kind: enter ?? null, delay: enter ? delay : 0 };
   else if (!shown && turn.current.shown) turn.current = { ...turn.current, shown };
-  const { count, kind } = turn.current;
+  const { count, kind, delay: wait } = turn.current;
   // On the phone the entrance starts from an effect, one frame after the pane is drawn, and the pane last ended fully
   // shown: without a veil that first frame would flash the whole screen before it fades in. The veil drops while the
   // pane is hidden (nothing to see) and lifts in the same batch as the entrance starts.
   const veil = useRef(new Animated.Value(shown ? 1 : 0)).current;
   useEffect(() => { if (native) veil.setValue(shown ? 1 : 0); }, [shown, veil]);
-  const pane = <ScreenTransition kind={kind ?? "fade"} transitionKey={count} initial={false} duration={!kind ? 0 : kind === "fade" ? 180 : 240}>{children}</ScreenTransition>;
+  const pane = <ScreenTransition kind={kind ?? "fade"} transitionKey={count} initial={false} delay={wait}
+    duration={!kind ? 0 : kind === "fade" || kind === "reveal" ? 180 : 240}>{children}</ScreenTransition>;
   return <View style={{ flex: 1, display: shown ? "flex" : "none" }}>
     {/* No entrance (the browser already animated a swipe back): a zero-length one, so the view is never remounted. */}
     {native ? <Animated.View style={{ flex: 1, opacity: veil }}>{pane}</Animated.View> : pane}

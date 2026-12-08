@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { layerEntrance, layerExit, moveCommitsFirst, paneEntrance, type LayerMode, type LayerMove } from "../src/live/layerMotion.ts";
+import { exitWait, LEAN_WAIT, layerEntrance, layerExit, moveCommitsFirst, paneEntrance, paneUncovered, type LayerMode, type LayerMove } from "../src/live/layerMotion.ts";
 import { visibleProblems } from "../src/live/authDrafts.ts";
 import { registerProblems } from "../src/live/model.ts";
 
@@ -23,8 +23,9 @@ function webBefore(mode: LayerMode, move: LayerMove, area: boolean) {
     if (mode === "expand" && move.origin && area) return { kind: "expand", duration: 260, origin: move.origin };
   }
   if (move.dir === "back" && mode === "slide") return { kind: "fadeInRight", duration: 240 };
-  if (move.dir === "forward") return { kind: "leanForward", duration: 220, delay: 60 };
-  if (move.dir === "back") return { kind: "leanBack", duration: 220, delay: 60 };
+  // The lean waits for most of the lean exit (QA, 8 December 2026: at 60 ms both screens showed at once).
+  if (move.dir === "forward") return { kind: "leanForward", duration: 220, delay: 88 };
+  if (move.dir === "back") return { kind: "leanBack", duration: 220, delay: 88 };
   return { kind: "fadeIn", duration: 170 };
 }
 function webExitBefore(mode: LayerMode, move: LayerMove) {
@@ -69,9 +70,16 @@ test("on the phone a screen enters the way she moved: forward from the left, Bac
 test("a screen opened over a tab enters at once: nothing leaves, so nothing is waited for", () => {
   const forward: LayerMove = { dir: "forward", system: false };
   for (const platform of ["web", "native"] as const) {
-    assert.deepEqual(layerEntrance("fade", forward, platform, true, true), { kind: "leanForward", duration: 220, delay: 0 });
+    // The tab hides at once, so the screen starts at 30 % rather than from nothing: no blank frame between the two (QA,
+    // 8 December 2026), in every «حركة التنقل».
+    assert.deepEqual(layerEntrance("fade", forward, platform, true, true), { kind: "leanForward", duration: 220, delay: 0, from: 0.3 });
+    assert.deepEqual(layerEntrance("slide", forward, platform, true, true), { kind: "fadeInLeft", duration: 240, from: 0.3 });
+    assert.deepEqual(layerEntrance("lift", forward, platform, true, true), { kind: "fadeInUp", duration: 240, from: 0.3 });
+    assert.deepEqual(layerEntrance("expand", { ...forward, origin }, platform, true, true), { kind: "expand", duration: 260, origin, from: 0.3 });
+    // Back and swaps never come from over a tab this way.
+    assert.equal(layerEntrance("fade", { dir: "back", system: false }, platform, true, true)?.from, undefined);
     // Over another screen it still waits for that screen's exit.
-    assert.deepEqual(layerEntrance("fade", forward, platform, true, false), { kind: "leanForward", duration: 220, delay: 60 });
+    assert.deepEqual(layerEntrance("fade", forward, platform, true, false), { kind: "leanForward", duration: 220, delay: LEAN_WAIT });
   }
 });
 
@@ -121,6 +129,31 @@ test("a tab shown again enters the way she moved, on both platforms", () => {
   assert.match(shell, /layerEntrance\(/);
   assert.match(shell, /layerExit\(/);
   assert.doesNotMatch(shell, /SlideInLeft|ZoomIn/, "the phone's direction-blind entrances are gone");
+});
+
+test("a tab uncovered by a screen leaving over it waits for that exit, so no frame shows both screens", () => {
+  const back: LayerMove = { dir: "back", system: false };
+  // The leaving screen fades on an ease-in curve: the entrance starts once it is four fifths through (under a quarter of
+  // its opacity left) and, from nothing, passes 40 % only after the exit has ended (QA, 8 December 2026: the tab used to
+  // start at once at 30 % under the full-opacity screen still leaving over it).
+  assert.equal(exitWait({ kind: "leanBack", duration: 110 }), 88);
+  assert.equal(exitWait({ kind: "fadeOutLeft", duration: 160 }), 128);
+  assert.equal(exitWait(null), 0);
+  assert.equal(LEAN_WAIT, exitWait(layerExit("fade", back, "web")));
+  assert.deepEqual(paneUncovered("fade", back), { kind: "reveal", delay: 88 }, "from nothing, not from 30 % as after a tab switch");
+  assert.deepEqual(paneUncovered("slide", back), { kind: "back", delay: 128 });
+  assert.deepEqual(paneUncovered("lift", back), { kind: "reveal", delay: 128 });
+  assert.deepEqual(paneUncovered("expand", back), { kind: "reveal", delay: 128 });
+  // A tab chosen while a screen is on top: that screen fades out, the tab fades in after it.
+  assert.deepEqual(paneUncovered("fade", { dir: "tab", system: false }), { kind: "reveal", delay: 96 });
+  // The iOS edge swipe already animated the move: nothing plays, nothing waits.
+  assert.equal(paneUncovered("fade", { dir: "back", system: true }), null);
+  for (const mode of modes) for (const dir of dirs) {
+    const move: LayerMove = { dir, system: false };
+    const uncovered = paneUncovered(mode, move);
+    const exit = layerExit(mode, move, "web");
+    assert.ok(uncovered && exit && uncovered.delay >= exit.duration * 0.75 && uncovered.delay < exit.duration, `${mode} ${dir}`);
+  }
 });
 
 // ---- SA-11: a field speaks when she leaves it, not while she types and not before she has been there ----
