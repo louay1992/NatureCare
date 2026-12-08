@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path } from "react-native-svg";
+import { GradientFill } from "@naturecare/ui";
 import Animated, { FadeInUp, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import type { LucideIcon } from "lucide-react-native";
 import { useChrome } from "../design/Chrome";
@@ -70,9 +71,11 @@ function Backdrop() {
   const styles = useStyles();
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }]} accessible={false} importantForAccessibility="no-hide-descendants">
-      <LinearGradient colors={[color.ivory, color.goldSoft, color.ivory]} start={{ x: 0, y: 0.3 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      {/* The gradients here are SVG (GradientFill), drawn once: expo-linear-gradient on Android redraws under anything
+          that moves over it (the logo, the flip, the glow), and that took the emulator's renderer down (#260). */}
+      <GradientFill colors={[color.ivory, color.goldSoft, color.ivory]} start={{ x: 0, y: 0.3 }} end={{ x: 1, y: 1 }} />
       <View style={styles.band}>
-        <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+        <GradientFill colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} />
         <Leaf size={150} tint={color.heroMuted} opacity={0.07} style={{ top: -24, left: -36, transform: [{ rotate: "-28deg" }] }} />
         <Leaf size={92} tint={color.gold} opacity={0.12} style={{ top: 70, right: -18, transform: [{ rotate: "34deg" }] }} />
         <Leaf size={56} tint={color.heroMuted} opacity={0.08} style={{ bottom: 36, left: "38%", transform: [{ rotate: "12deg" }] }} />
@@ -94,9 +97,11 @@ export function AuthCard({ title, lead, mark, children }: { title: string; lead?
   return (
     <View style={styles.card}>
       <View pointerEvents="none" style={styles.cardSheen} accessible={false} importantForAccessibility="no-hide-descendants">
-        <LinearGradient colors={["rgba(255,255,255,0.78)", "rgba(255,255,255,0.18)", "rgba(255,255,255,0)", "rgba(255,255,255,0.06)", "rgba(240,214,160,0.28)"]}
-          locations={[0, 0.22, 0.5, 0.8, 1]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-        <LinearGradient colors={["rgba(255,255,255,0)", "rgba(255,255,255,0.95)", "rgba(255,255,255,0)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.topEdge} />
+        <GradientFill colors={["#ffffffc7", "#ffffff2e", "#ffffff00", "#ffffff0f", "#f0d6a047"]}
+          locations={[0, 0.22, 0.5, 0.8, 1]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} />
+        <View style={styles.topEdge}>
+          <GradientFill colors={["#ffffff00", "#fffffff2", "#ffffff00"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} />
+        </View>
       </View>
       <View style={styles.cardHead}>
         <View style={styles.medallion}>
