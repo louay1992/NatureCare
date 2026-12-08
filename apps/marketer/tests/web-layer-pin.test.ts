@@ -70,8 +70,10 @@ test("every layer with a custom entrance on the web takes the shared unpin ref",
   assert.equal(refs(programme), 3, "the card, the section tabs and the section");
   const product = source("../src/live/screens/Product.tsx");
   assert.match(product, /entering=\{reduced \? CART_ENTER_QUIET : CART_ENTER\} ref=\{webUnpin\}/);
+  // The ad scene keeps Reanimated's own layout: unpinning it pushed the composer's submit out of view
+  // (the ad-funding journey, 8 December 2026).
   const ads = source("../src/live/ads/Motion.tsx");
-  assert.match(ads, /entering=\{reduced \? undefined : entering\} ref=\{webUnpin\}/);
+  assert.equal(refs(ads), 0, "the ad scene is left to Reanimated");
   const shell = source("../src/live/Shell.tsx");
   assert.match(shell, /ref=\{webUnpin\}[^>]*testID="shell-layer"/);
 });

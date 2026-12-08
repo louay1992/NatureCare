@@ -4,7 +4,7 @@
 فتح Plus من زر البوابة في الرئيسية. السبب: Reanimated 4 على الويب يثبّت أي دخول مخصّص (`withInitialValues` أو Keyframe)
 بموضع مطلق ثابت (`position:absolute` مع top/left/width/height) بعد انتهاء الحركة، فتخرج الطبقة من التدفق. أُضيف `webUnpin`
 في `apps/marketer/src/live/web/unpinLayer.ts` (يعيد الطبقة إلى التدفق) وطُبّق على ترويسة Plus وتبويباته وقسمه، وعلى بطاقة
-السلة في صفحة المنتج، ومشهد الإعلانات، وطبقة الغلاف (بدل `layerRef` السابق). اختبار الوحدة `tests/web-layer-pin.test.ts`
+السلة في صفحة المنتج، وطبقة الغلاف (بدل `layerRef` السابق). اختبار الوحدة `tests/web-layer-pin.test.ts`
 ورحلة `tests/e2e/review-goals.cjs` (خطوة جديدة تفتح Plus من البوابة وتتحقق من بقاء الطبقات في التدفق على 390 و320) تفشل على
 البناء القديم وتنجح على الجديد.
 

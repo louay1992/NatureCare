@@ -13,7 +13,6 @@ import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { usePalette } from "../../design/Theme";
 import { motion, space } from "../../design/tokens";
 import type { AdAction } from "./api";
-import { webUnpin } from "../web/unpinLayer";
 
 const inlineLabels: Record<AdAction, string> = {
   request_page: "جارٍ تسجيل طلب التفويض…",
@@ -55,7 +54,7 @@ export function AdScene({ direction, style, children }: {
   const color = usePalette();
   const entering = direction === "forward" ? arriveForward : direction === "back" ? arriveBack : arrivePeer;
   const exiting = direction === "forward" ? leaveLeft : direction === "back" ? leaveRight : leavePeer;
-  return <Animated.View entering={reduced ? undefined : entering} ref={webUnpin} style={style} collapsable={false}>
+  return <Animated.View entering={reduced ? undefined : entering} style={style} collapsable={false}>
     {children}
     {/* Keep only a visual trace on departure. Retaining the outgoing panel would leave two active Next buttons on web. */}
     {!reduced && <Animated.View exiting={exiting} style={[styles.departureTrace, { backgroundColor: color.brand }]}
