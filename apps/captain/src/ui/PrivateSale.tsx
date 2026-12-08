@@ -24,7 +24,7 @@ import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../dom
 import { cartSavings, isFreeItem, privateQtyMax, productClearance, productOffer, saleBasket, saleFree, saleLine, saleOrderNext, saleOrderOffer } from "../domain/offers";
 import { sachetMark, saleOpensBox } from "../domain/packs";
 import { BasketBar, BasketGiftList, BasketGiftOffer, ClearanceNote, DailyDealCard, DiscountTag, readDailyDeals, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
-  freeLineNote, freeOfferSpoken, offerQtyLimit, basketNote, giftCancelsText, OrderOfferNext, OrderOfferReached, perOrderLabel, remainingHint, type BasketChoice, type BasketTier, type OrderTier } from "@naturecare/ui";
+  freeLineNote, freeOfferSpoken, offerQtyLimit, basketNote, basketDroppedText, BasketBlocked, OrderOfferNext, OrderOfferReached, perOrderLabel, remainingHint, type BasketChoice, type BasketTier, type OrderTier } from "@naturecare/ui";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
 import { ListLoading, SummaryLoading } from "./Loading";
 
@@ -353,26 +353,27 @@ export function CartForm({
   onSubmit: (note: string, gift: string | null) => Promise<void>;
 }) {
   const { colors, s } = useTheme();
+  const motion = useMotion();
   const [note, setNote] = useState(""),
     [giftId, setGiftId] = useState<string | null>(null),
-    [giftDropped, setGiftDropped] = useState(false),
+    [giftDropped, setGiftDropped] = useState(""),
     [saving, setSaving] = useState(false),
     [texts, setTexts] = useState<Record<string, string>>({});
-  // Basket gifts (phase 6): every line at its regular console price toward the next tier (owner, 8 December 2026).
+  // Basket gifts (phase 6): the cart's console value toward the next tier. The gift is for sales without offers (owner,
+  // 8 December 2026): a cart with an offer is offered none, and the card names the offers that keep it away.
   const basket = saleBasket(lines, tiers);
   // The basket gift is a suggestion (owner, 7 December 2026): none is added until he picks one of the gifts of every tier
-  // the cart reaches. A pick the cart no longer reaches is dropped, and said. A picked gift cancels every other offer:
-  // every line sells at its regular console price, without free pieces (owner, 8 December 2026).
+  // the cart reaches. A pick the cart no longer reaches, or that an offer now keeps away, is dropped, and said.
   const choices = basket?.gifts ?? [];
   const gift = giftId ? choices.find((g) => g.product_id === giftId) ?? null : null;
   if (giftId && !gift) {
     setGiftId(null);
-    setGiftDropped(true);
+    setGiftDropped(basketDroppedText(basket, "him"));
   }
-  const totals = cartTotals(lines, withProfit, !!gift);
+  const totals = cartTotals(lines, withProfit);
   const problem = cartProblem(lines, withProfit);
-  // What the customer saves on the offer lines (regular price less the offer's); nothing once a gift cancels them.
-  const saved = gift ? 0 : cartSavings(lines);
+  // What the customer saves on the offer lines (regular price less the offer's).
+  const saved = cartSavings(lines);
   // The basket tier's order discount (stage C2): off what the customer pays and what he owes, never his profit. With a
   // gift picked only the gift's tier applies. The server counts the same lines and says the last word with the sale.
   const tierOff = saleOrderOffer(lines, orderTiers, gift?.tier_id ?? null);
@@ -387,9 +388,9 @@ export function CartForm({
         // A free-piece offer: the free pieces the line brings now, the hint below the condition, and at a bundle's
         // condition the paid pieces sell normally: the regular console price (no discount) with his profit, within the
         // cap of that price (the server's rule, owner 7 December 2026).
-        const sale = saleLine(l.product, l.qty, l.profit, undefined, !!gift);
-        const deal = sale.bundle || gift ? undefined : productOffer(l.product);
-        const max = privateMaxProfit(sale.bundle || gift ? { admin_price: sale.unit, profit_cap: l.product.profit_cap } : l.product);
+        const sale = saleLine(l.product, l.qty, l.profit);
+        const deal = sale.bundle ? undefined : productOffer(l.product);
+        const max = privateMaxProfit(sale.bundle ? { admin_price: sale.unit, profit_cap: l.product.profit_cap } : l.product);
         const gain = withProfit && Number.isFinite(l.profit) ? l.profit : 0;
         // The offer's own limits, said under the stepper when they are what stops it.
         const limit = deal ? offerQtyLimit({ max_order_qty: l.product.max_order_qty || null, offer: deal.offer }) : null;
@@ -399,7 +400,7 @@ export function CartForm({
           <View key={l.product.id} style={[s.card, { padding: 12, gap: 8 }]} testID={"cart-line-" + l.product.id}>
             <View style={s.row}>
               <Text style={{ fontWeight: "700", flex: 1 }}>{l.product.name}</Text>
-              {sale.bundle || gift ? <Text style={{ fontVariant: ["tabular-nums"] }} testID={(gift ? "cart-regular-unit-" : "cart-free-unit-") + l.product.id}>{money(sale.unit + gain, currency)}</Text>
+              {sale.bundle ? <Text style={{ fontVariant: ["tabular-nums"] }} testID={"cart-free-unit-" + l.product.id}>{money(sale.unit + gain, currency)}</Text>
                 : deal ? <OfferPrice size="compact" color={colors.text} amount={money(Number(l.product.admin_price) + gain, currency)} drawKey={`sale:${l.product.id}:${deal.offer.id}`}
                 regular={deal.regular == null ? undefined : money(deal.regular + gain, "")} />
                 : <Text style={{ fontVariant: ["tabular-nums"] }}>{money(Number(l.product.admin_price) + (withProfit ? l.profit : 0), currency)}</Text>}
@@ -442,12 +443,12 @@ export function CartForm({
       })}
       {gift && <FreeLine key={gift.product_id} name={gift.name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} zero={money(0, currency)} message={`أُضيفت هدية السلة: ${gift.name}`} arriveOnMount
         image={gift.image} icon={(ink) => <Icon name="gift" size={17} color={ink} />} testID="cart-basket-gift" />}
-      {basket && <BasketBar progress={basket} money={(n) => money(n, currency)} voice="him" arriveOnMount testID="cart-basket"
+      <BasketBlocked progress={basket} arriveOnMount={motion} icon={(ink) => <Icon name="gift" size={18} color={ink} />} testID="cart-basket-blocked" />
+      {basket && !basket.blocked.length && <BasketBar progress={basket} money={(n) => money(n, currency)} voice="him" arriveOnMount testID="cart-basket"
         image={basketGiftImage(tiers, basket.next ?? basket.reached)} reachedImage={basketGiftImage(tiers, basket.reached)} icon={(ink) => <Icon name="gift" size={20} color={ink} />}
         note={`${basketNote} ${gift ? "الهدية مجانية بلا ربح، وتُحجز من مستودعك. " : ""}يؤكد النظام الهدية عند إتمام الطلب.`} />}
-      <SaleBasketGift choices={choices} chosen={gift} currency={currency} cancels={giftCancelsText(basket?.cancels ?? [], "him")}
-        onPick={(id) => { setGiftId(id); setGiftDropped(false); }} />
-      {giftDropped && <Text style={{ color: colors.warning, fontSize: 13 }} accessibilityLiveRegion="polite" testID="cart-basket-gift-dropped">{basketOfferCopy("him").dropped}</Text>}
+      <SaleBasketGift choices={choices} chosen={gift} currency={currency} onPick={(id) => { setGiftId(id); setGiftDropped(""); }} />
+      {!!giftDropped && <Text style={{ color: colors.warning, fontSize: 13 }} accessibilityLiveRegion="polite" testID="cart-basket-gift-dropped">{giftDropped}</Text>}
       {tierOff && <OrderOfferReached key={tierOff.tier.id} offer={{ id: tierOff.tier.id, title: tierOff.tier.title, min: tierOff.tier.min_total, kind: tierOff.tier.kind,
         value: tierOff.tier.value, free_delivery: false }} money={(n) => money(n, currency)} arriveOnMount icon={(ink) => <Icon name="tag" size={17} color={ink} />} testID="cart-order-offer" />}
       {tierNext && <OrderOfferNext key={tierNext.id} next={tierNext} money={(n) => money(n, currency)} arriveOnMount icon={(ink) => <Icon name="tag" size={17} color={ink} />}
@@ -494,12 +495,10 @@ export function CartForm({
 /** Once the cart reaches a basket tier: «قيمة السلة مؤهلة للحصول على هدية مجانية مميزة» with «أضف هدية», which opens the
  *  eligible gifts right under it (the cart is already a sheet). A pick joins at 0 and never changes the total; removing it
  *  leaves the order as it was. */
-function SaleBasketGift({ choices, chosen, currency, cancels, onPick }: {
+function SaleBasketGift({ choices, chosen, currency, onPick }: {
   choices: readonly BasketChoice[];
   chosen: BasketChoice | null;
   currency: string;
-  /** The offers a pick would cancel, said before the pick (owner, 8 December 2026). */
-  cancels?: string;
   onPick: (id: string | null) => void;
 }) {
   const motion = useMotion();
@@ -509,7 +508,7 @@ function SaleBasketGift({ choices, chosen, currency, cancels, onPick }: {
   return (
     <View style={{ gap: 8 }}>
       <BasketGiftOffer gifts={choices} chosen={chosen} copy={copy} zero={money(0, currency)} voice="him" arriveOnMount={motion}
-        icon={(ink) => <Icon name="gift" size={18} color={ink} />} testID="cart-basket-offer" cancels={cancels || undefined}
+        icon={(ink) => <Icon name="gift" size={18} color={ink} />} testID="cart-basket-offer"
         onAdd={() => setOpen((o) => !o)} onRemove={() => { setOpen(false); onPick(null); }} />
       {open && (
         <GiftListIn>

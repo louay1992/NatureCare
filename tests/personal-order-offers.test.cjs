@@ -157,12 +157,14 @@ test('personal order offers: tiers, net hold, free delivery, proportional refund
   await t.test('one basket benefit per order: her gift brings its own tier, otherwise the best discount tier applies',async()=>{
    const disc=await tier(200,{discount_type:'amount',discount_value:10});
    const gift=await tier(300,{title:'هدية 300',gift_product_ids:[id(1)],get_qty:1,free_delivery:true});
+   // A product with a live offer keeps the gift away, below the offer's quantity too (owner, 8 December 2026: «عرض هدية
+   // السلة يضاف فقط لسلة منتجات لا تحتوي منتجات بعروض»), so the rose's quantity discounts end first.
+   await db.exec('reset role');await db.query("update product_offers set active=false where kind='discount'");
    await as('marketer');const ctx=await one('select personal_order_context($1)',[team]);
    assert.deepEqual(ctx.basket_offers.map(b=>b.id),[gift.id],'the gift tier is a gift tier for the balance purchase');
    const plain=await quoteOf([{product_id:id(1),qty:1}]);
    assert.equal(plain.basket.next.id,gift.id);
    const items3=[{product_id:id(1),qty:3}];
-   await db.exec('reset role');await db.query("update product_offers set active=false where kind='discount'");
    const q=await quoteOf(items3);
    assert.deepEqual([Number(q.discount),Number(q.delivery_discount),q.offer.id,q.basket.gifts.map(g=>g.product_id),q.items.length],[10,0,disc.id,[id(1)],1],
     'without a pick the best benefit applies (10 beats a 7 delivery) and the gift is only offered');

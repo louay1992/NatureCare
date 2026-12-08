@@ -33,11 +33,12 @@ import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
-import { DiscountTag, FreeLineTag, FreeOfferTag, KeyboardRoom, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerSavings, offerTagColors,
+import { DiscountTag, FreeLineTag, FreeOfferTag, KeyboardRoom, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerTagColors,
   readBasketTiers, readFreeLineOffer, DealLineTag, DealTag, OfferTag, comboSets, dealHint, dealLineTag, dealLineRegular, dealTerms, readCombos, readLineOffer, orderOfferRows, readOrderOffer, readOrderTiers, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
 import { liveOffer, offerQty } from "../storefront/offers";
 import { productHalf } from "../storefront/dealOffers";
-import { cartSavings, keepOfferChoice, linePreview, productFree, removeOffer, restoreOffer } from "../storefront/freeOffers";
+import { cartSavingsOf, quoteSavings } from "../storefront/savings";
+import { keepOfferChoice, linePreview, productFree, removeOffer, restoreOffer } from "../storefront/freeOffers";
 import { CartBasketTiers, FreeOfferBlock, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
 import { CartOrderTiers, OrderOfferRows, QuoteOrderOffer } from "../storefront/OrderOfferParts";
 import { priceMoved } from "../storefront/outboxModel";
@@ -106,7 +107,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const stale = lines.filter((l) => !l.p).length;
   const needsReview = lines.some(({ p, preview }) => p && !preview?.line);
   // What the customer saves on the offers, estimated from the catalogue until the server quotes it.
-  const saving = cartSavings(sales.cart, catalog);
+  const saving = cartSavingsOf(sales.cart, catalog);
   // Each change by her hand: the host asks about a gift the line has just reached (GiftAsk.tsx).
   const change = (item: Item) => {
     const before = sales.cart.find((line) => line.product_id === item.product_id);
@@ -759,7 +760,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 {soldLines(q.items).map((i, n) => <QuoteLine key={`${i.product_id ?? ""}:${n}`} line={i} />)}
                 <QuoteFreeLines lines={q.items} arrive tiers={tiers} testID="quote-free-lines" />
                 <Row label="قيمة المنتجات" value={formatMoney(q.items_total)} />
-                <OfferSavings amount={offerSavings(q.items.map((i) => ({ qty: i.qty, unit_price: i.unit_price, offer: readLineOffer(i.offer) })))} testID="quote-savings" />
+                <OfferSavings amount={quoteSavings(q, catalog)} label="توفير الزبونة بالعروض" testID="quote-savings" />
                 {q.delivery_mode === "door" && q.area_fee != null ? <>
                   <Row label="أجرة المنطقة" value={formatMoney(q.area_fee)} />
                   <Row label="توصيل لباب المنزل" value={plusMoney(q.door_fee ?? 0)} />

@@ -142,6 +142,8 @@ export { DiscountTag, OfferCountdown, OfferStock, OfferLineTag, OfferPanel, Offe
 export { discountLabel, discountSpoken, readOffer, readLineOffer, offerCountdown, countdownTick, remainingHint, perOrderLabel, offerQtyLimit, offerSavings,
   clampSavedProfit, endedOffers, endedMessage, readableInk } from "./offer";
 export type { DiscountType, OfferDiscount, PublicOffer, LineOffer, Countdown, EndedOffer } from "./offer";
+// What the customer saves on the offers, one rule for the cart and the review (owner, 8 December 2026).
+export { customerSavings, usualPrices, type SavingsLine } from "./savings";
 // Free-piece offers (offers phase 5, server 20261207050000): «1+1», «2+1» and «هدية», a line's role (paid, free,
 // trigger), the free pieces as their own line with the message that they arrived, the hint below the condition, and the
 // pure rules both apps count and word them with.
@@ -153,12 +155,12 @@ export { readFreeOffer, liveFreeOffer, readFreeLineOffer, isFreeLine, soldLines,
   freeHint, freeAddedMessage, freeLimitNote, freeRemainingHint, freePerOrderLabel, freeRoleTag, freeLineNote, freeLinesOf, freeEditMin, giftPromptCopy } from "./freeOffer";
 export type { FreeOffer, FreeOfferKind, FreeLineOffer, FreeRole, FreeVoice, FreeRoleTag } from "./freeOffer";
 // Basket-value gifts (phase 6): the bar toward the next tier, its celebration, and the tiers before any quote.
-export { BasketBar, BasketTiers, basketTiming } from "./Basket";
+export { BasketBar, BasketBlocked, BasketTiers, basketTiming } from "./Basket";
 export { BasketGiftOffer, BasketGiftList, GiftStack, basketGiftTiming } from "./BasketGift";
 export type { BasketOfferCopy } from "./BasketGift";
 export { readBasketTiers, readBasket, basketProgressFor, basketChoices, withBasketGift, basketChosen, basketShare, basketGift, basketGiftsText,
   basketMissingText, basketEligibleText, basketReachedText, basketHeadline, basketNudge, basketOfferCopy, basketOfferLine,
-  basketCountedText, basketNote, basketTierText, basketGiftImage, basketSpoken, basketEditNote, basketPriceWord, type BasketBasis } from "./basket";
+  basketCountedText, basketNote, basketDroppedText, basketBlockedText, basketBlockedTitle, basketTierText, basketGiftImage, basketSpoken, basketEditNote, basketPriceWord, type BasketBasis } from "./basket";
 export type { BasketTier, BasketStep, BasketProgress, BasketVoice, BasketGift, BasketChoice } from "./basket";
 // The order discount and free delivery of a basket tier on customer orders (stage C2): the tiers before any quote, the
 // tier a quote took and what still reaches the next one.
@@ -171,9 +173,9 @@ export type { PickerOption } from "./OptionPicker";
 export { PackPair, packPairTiming } from "./PackPair";
 export type { PackPairSide, PackFlow } from "./PackPair";
 // The owner's new offers (8 December 2026): the half-price piece, the bundle, free delivery for a product, the 24-hour
-// offer with its countdown, a clearance's counter and governorates, and the basket gift that cancels the others.
+// offer with its countdown, a clearance's counter and governorates, and the basket gift that no other offer joins.
 export { DealTag, DeliveryTag, DealLineTag, DealPanel, ClearanceNote, DailyDealCard, ComboCard, dealTiming } from "./Deals";
 export { readDealOffer, halfWords, dealLabel, dealTerms, dealPieces, dealNext, dealHint, dealLineTag, editableLines, followingLines, readDeliveryOffer,
   deliveryLabel, deliveryNote, readCombos, comboSavingRate, comboPartsText, comboItems, comboSets, readDailyDeals, dailyClock, dailyNextText, readOfferStyle,
-  clearanceLeftText, provincesText, giftCancelsText, dealLineRegular } from "./deals";
+  clearanceLeftText, provincesText, dealLineRegular } from "./deals";
 export type { DealOffer, DeliveryOffer, Combo, ComboPart, DailyDeals, DailyLive, DailyNext, OfferStyle } from "./deals";
