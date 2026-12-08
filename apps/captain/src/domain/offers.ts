@@ -128,15 +128,17 @@ const regularPrice = (p: Pick<CatalogProduct, "admin_price" | "regular_admin_pri
   return Number.isFinite(regular) && regular > 0 ? regular : Number(p.admin_price);
 };
 
-/** The offers in the private cart that keep the basket gift away (owner, 8 December 2026; captain_sale_submit since
- *  20261208130000: the gift is for sales without offers), each once in the order of their first line: a free-piece offer
- *  at its condition, else a live discount. */
+/** The offers in the private cart that keep the basket gift away (owner, 8 December 2026: «عرض هدية السلة يضاف فقط لسلة
+ *  منتجات لا تحتوي منتجات بعروض»; captain_sale_submit's gift_blockers since 20261208130000), each once in the order of
+ *  their first line: the offer the line takes (a free-piece offer at its condition), then every live offer its product
+ *  has, applied or not (a discount, a free-piece offer below its condition). */
 export function saleBlockers(lines: readonly { product: CatalogProduct; qty: number }[], now = Date.now()) {
   const out: { id: string; title: string }[] = [];
   for (const l of lines) {
-    const sale = saleLine(l.product, l.qty, 0, now);
-    const offer = sale.pieces > 0 && sale.offer ? sale.offer : productOffer(l.product, now)?.offer;
-    if (offer && !out.some((o) => o.id === offer.id)) out.push({ id: offer.id, title: offer.title });
+    const free = saleFree(l.product, now), taken = free && freePieces(free, l.qty) > 0 ? free : undefined;
+    for (const offer of [taken, productOffer(l.product, now)?.offer, free]) {
+      if (offer && !out.some((o) => o.id === offer.id)) out.push({ id: offer.id, title: offer.title });
+    }
   }
   return out;
 }

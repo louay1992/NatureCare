@@ -93,8 +93,10 @@ function createFreeOffersFixture(catalog, orders) {
       } else lines.push({ product_id: p.id, name: p.name, qty: item.qty, price: base, unit_price: base + profit, profit, offer: null });
     }
     let basket;
-    // The gift is for orders without offers (owner, 8 December 2026; 20261208130000): a line with an offer keeps it away.
-    const blocked = [...new Map(lines.filter((l) => l.offer).map((l) => [l.offer.id, { id: l.offer.id, title: l.offer.title }])).values()];
+    // The gift is for baskets of products without offers (owner, 8 December 2026; 20261208130000's gift_blockers): a line
+    // with an offer keeps it away, and so does a product with a live offer below its condition or sold without it.
+    const blocked = [...new Map([...lines.filter((l) => l.offer).map((l) => l.offer), ...items.map((i) => free[i.product_id]).filter(Boolean)]
+      .map((o) => [o.id, { id: o.id, title: o.title }])).values()];
     if (tiers.length && blocked.length) {
       const counted = lines.reduce((sum, l) => sum + consolePrice(byId(l.product_id)) * l.qty, 0);
       basket = { counted_total: counted, reached: null, next: null, gifts: [], chosen: null, dropped: !!pick, blocked };

@@ -34,9 +34,10 @@ test("a private cart with another offer is offered no gift and names the offers;
   assert.equal(basketBlockedText(offered.blocked), "هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب عروض «خصم» و«1+1».");
   assert.equal(basketDroppedText(offered, "him"), "أُزيلت هدية السلة: لا تُجمع مع العروض التي في هذا الطلب.");
   const bundleBelow = [{ product: product("rose", 100000, { free_offer: { ...bundle, buy_qty: 2 } as never }), qty: 1, profit: 0 }];
-  assert.deepEqual(saleBlockers(bundleBelow, NOW), [], "a bundle below its condition is no offer yet");
+  assert.deepEqual(saleBlockers(bundleBelow, NOW).map((c) => c.title), ["1+1"],
+    "«عرض هدية السلة يضاف فقط لسلة منتجات لا تحتوي منتجات بعروض»: a product with an offer, below its condition too");
   assert.equal(saleCounted(bundleBelow, NOW), 100000, "a bundle below its condition sells plainly and is counted");
-  const plain = [{ product: product("cream", 120000), qty: 2, profit: 0 }, { product: product("rose", 100000, { free_offer: { ...bundle, buy_qty: 2 } as never }), qty: 1, profit: 0 }];
+  const plain = [{ product: product("cream", 120000), qty: 2, profit: 0 }, { product: product("mask", 100000), qty: 1, profit: 0 }];
   const below = saleBasket(plain.slice(0, 1), tiers, NOW)!;
   assert.deepEqual([below.reached, below.next?.missing, below.gifts, below.blocked], [null, 60000, [], []]);
   assert.equal(basketHeadline(below, money, "him"), "بقي 60,000 ل.س للحصول على هدية مجانية مميزة");

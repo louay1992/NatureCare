@@ -1,16 +1,17 @@
 -- The basket gift is for orders without offers (owner, 8 December 2026, replacing «الهدية تلغي غيرها» of 20261208100000):
 -- «عروض هدية السلة لا يمكن جمعها مع أي عروض أخرى. هذا يعني أن عندما يكون في السلة عرض بخصم أو عرض 1+1 أو عرض 2+1، لا يمكن
--- إضافة هدية السلة ولا تظهر للمسوق لإضافتها. عرض هدية السلة للطلبات التي بدون عروض».
+-- إضافة هدية السلة ولا تظهر للمسوق لإضافتها. عرض هدية السلة للطلبات التي بدون عروض»، then «عرض هدية السلة يضاف فقط لسلة
+-- منتجات لا تحتوي منتجات بعروض».
 --
 -- What this does, in every channel (the marketer's order, the administration's orders, the balance purchase and the
 -- captain's private sale):
---   1) an order with a product offer on any line (a discount, the 24-hour offer, a clearance, 1+1, 2+1, a gift product,
---      half price, a bundle) or with a product's free delivery offers no basket gift: its quote sends no gifts, no tier
---      reached or ahead, and names the offers that keep the gift away (basket.blocked);
+--   1) an order with a product that has a live offer in its channel (a discount, the 24-hour offer, a clearance, 1+1,
+--      2+1, a gift product, half price, free delivery), whether or not the offer applies to its line (below its
+--      condition or its group, or sold without it: «إزالة العرض»), or with a bundle's whole set, offers no basket gift: its
+--      quote sends no gifts, no tier reached or ahead, and names the offers that keep the gift away (basket.blocked);
 --   2) a pick on such an order is dropped (basket.dropped) and the order keeps its offers; nothing is cancelled any more;
---   3) an order without offers is offered the gifts as before; the basket tiers' own order discount and free delivery are
---      the same family of offer as the gift and keep their rule (a picked gift takes only its own tier).
--- A line the marketer took out of its offer («إزالة العرض», offer:false) carries no offer.
+--   3) an order of products without offers is offered the gifts as before; the basket tiers' own order discount and free
+--      delivery are the same family of offer as the gift and keep their rule (a picked gift takes only its own tier).
 begin;
 set local lock_timeout = '5s';
 
@@ -24,21 +25,25 @@ begin
 end $$;
 
 -- 1) What keeps the gift away ------------------------------------------------------------------------------------------
--- The offers on the lines of a quote, each once in the order of its first line, and the product's free delivery the
--- order would take (the captain's delivery only, as order_benefit gives it).
+-- The offers of an order, each once in the order of its first line: an offer on a line (a bundle's set among them), then
+-- every live offer its product has in the channel, applied or not (a discount whatever its quantity, a free-piece offer,
+-- half price, free delivery). A free piece and the basket's own lines are not products of the order.
 create function naturecare_private.gift_blockers(q jsonb, p_personal boolean) returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
-declare b jsonb := naturecare_private.offer_cancels(q -> 'items'); f jsonb;
-begin
-  if not p_personal and coalesce((q ->> 'delivery_fee')::numeric, 0) > 0
-      and not naturecare_private.area_ships(nullif(q ->> 'area_id', '')::uuid) then
-    f := naturecare_private.delivery_offer_in(q -> 'items');
-    if f is not null and not b @> jsonb_build_array(jsonb_build_object('id', f ->> 'id')) then
-      b := b || jsonb_build_array(jsonb_build_object('id', f ->> 'id', 'title', f ->> 'title'));
-    end if;
-  end if;
-  return b;
-end $$;
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'title', x.title) order by x.n, x.k), '[]'::jsonb)
+  from (select distinct on (v.o ->> 'id') v.o ->> 'id' id, v.o ->> 'title' title, t.n, v.k
+    from jsonb_array_elements(case when jsonb_typeof(q -> 'items') = 'array' then q -> 'items' else '[]'::jsonb end) with ordinality t(e, n)
+      cross join lateral (select case when t.e ->> 'product_id' ~* '^[0-9a-f-]{36}$' then (t.e ->> 'product_id')::uuid end pid,
+        case when p_personal then 'personal' else 'customer' end ch) p
+      cross join lateral (values
+        (1, case when jsonb_typeof(t.e -> 'offer') = 'object' and t.e -> 'offer' ->> 'kind' is distinct from 'basket' then t.e -> 'offer' end),
+        (2, naturecare_private.offer_for(p.pid, p.ch, 1000000)),
+        (3, naturecare_private.free_offer_for(p.pid, p.ch)),
+        (4, naturecare_private.multibuy_for(p.pid, p.ch)),
+        (5, naturecare_private.delivery_offer_for(p.pid, p.ch))) v(k, o)
+    where v.o ->> 'id' is not null and coalesce(t.e -> 'offer' ->> 'role', '') <> 'free'
+    order by v.o ->> 'id', t.n, v.k) x
+$$;
 
 select naturecare_private.gift_rule_patch('naturecare_private.basket_apply(jsonb,boolean,uuid)'::regprocedure,
 $x$declare total numeric;$x$,
@@ -89,7 +94,8 @@ $x$  ofr := naturecare_private.offer_for(pr.id);
 select naturecare_private.gift_rule_patch('public.captain_sale_submit(uuid,jsonb,text)'::regprocedure,
 $x$ select coalesce(sum(p.price*i.qty),0) into bt from public.order_items i join public.products p on p.id=i.product_id where i.order_id=oid;$x$,
 $x$ select coalesce(sum(p.price*i.qty),0) into bt from public.order_items i join public.products p on p.id=i.product_id where i.order_id=oid;
- bb := naturecare_private.offer_cancels((select jsonb_agg(jsonb_build_object('offer', i.offer) order by i.id) from public.order_items i where i.order_id = oid));
+ bb := naturecare_private.gift_blockers(jsonb_build_object('items', (select jsonb_agg(jsonb_build_object('product_id', i.product_id, 'offer', i.offer) order by i.id)
+   from public.order_items i where i.order_id = oid)), false);
  if bc is not null and jsonb_array_length(bb) > 0 then bd := true; bc := null; end if;$x$);
 select naturecare_private.gift_rule_patch('public.captain_sale_submit(uuid,jsonb,text)'::regprocedure,
 $x$ if bp is not null then bp := bp || jsonb_build_object('chosen', bg->'gift_product_id', 'dropped', bd or (bc is not null and bg is null),

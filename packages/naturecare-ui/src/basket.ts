@@ -249,7 +249,7 @@ export function basketCountedText(progress: Pick<BasketProgress, "counted_total"
 
 /** The owner's rule (8 December 2026, 20261208130000): the basket gift never combines with another offer, so it is
  *  offered only to orders without offers. */
-export const basketNote = "هدية السلة لا تُجمع مع أي عرض آخر: تظهر للطلبات التي بلا عروض.";
+export const basketNote = "هدية السلة لا تُجمع مع العروض: تظهر للسلة التي ليس فيها منتج عليه عرض.";
 
 /** Instead of the gift, on an order with offers: the offers that keep it away. The same for her and for the captain. */
 export function basketBlockedText(blocked: readonly { title: string }[]) {

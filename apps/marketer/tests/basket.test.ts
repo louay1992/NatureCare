@@ -65,7 +65,7 @@ test("the quote's basket is read as sent, and the bar says it in the server's am
   assert.equal(basketShare(progress), 0.7);
   assert.equal(basketHeadline(progress, money), "بقي 150 ل.س لهدية مجانية أكبر", "a tier reached, a higher one ahead");
   assert.equal(basketCountedText(progress, money), "350 ل.س من 500 ل.س بأسعار اللوحة");
-  assert.equal(basketSpoken(progress, money), "بقي 150 ل.س لهدية مجانية أكبر، 350 ل.س من 500 ل.س بأسعار اللوحة، هدية السلة لا تُجمع مع أي عرض آخر: تظهر للطلبات التي بلا عروض.");
+  assert.equal(basketSpoken(progress, money), "بقي 150 ل.س لهدية مجانية أكبر، 350 ل.س من 500 ل.س بأسعار اللوحة، هدية السلة لا تُجمع مع العروض: تظهر للسلة التي ليس فيها منتج عليه عرض.");
   const below = readBasket({ ...quoteBasket, counted_total: 120, reached: null, next: { ...quoteBasket.reached, missing: 180 } })!;
   assert.equal(basketHeadline(below, money), "بقي 180 ل.س للحصول على هدية مجانية مميزة", "the owner's words");
   assert.equal(basketShare(below), 0.4);

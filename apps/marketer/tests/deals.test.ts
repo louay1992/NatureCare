@@ -133,7 +133,7 @@ test("an order with offers is offered no basket gift: the quote names the offers
   const plain = readBasket({ counted_total: 10, reached: null, next: { id: "t", title: "هدية", min_total: 200, get_qty: 1, gift_product_id: "oil", gift_name: "زيت", missing: 190 } })!;
   assert.deepEqual(plain.blocked, []);
   assert.equal(basketDroppedText(plain), "لم تعد الهدية المختارة ضمن هدايا هذه السلة، فأُزيلت. اختاري هدية أخرى.");
-  assert.equal(basketNote, "هدية السلة لا تُجمع مع أي عرض آخر: تظهر للطلبات التي بلا عروض.");
+  assert.equal(basketNote, "هدية السلة لا تُجمع مع العروض: تظهر للسلة التي ليس فيها منتج عليه عرض.");
 });
 
 // ---- The storefront finds the offers on a product or a family's card (src/live/storefront/dealOffers.ts) ---------------
