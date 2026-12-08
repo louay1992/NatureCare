@@ -87,9 +87,12 @@ window.supabase={createClient:()=>({
   assert.ok(await page.locator('#page td[data-label="الزبون"]').first().isVisible(),'cells carry their labels as cards');
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-mobile.png',fullPage:true});
   await page.setViewportSize({width:1280,height:840});
-  await page.locator('[data-ship-filter=search]').fill('103');await page.waitForTimeout(600);
+  // The search waits 350 ms after typing, then loads and redraws: wait for the redrawn list, not a fixed time, which a
+  // slow runner overran (5 rows still shown at 600 ms).
+  const rows=(n)=>page.waitForFunction((n)=>document.querySelectorAll('#page tbody tr').length===n,n,{timeout:10000});
+  await page.locator('[data-ship-filter=search]').fill('103');await rows(1);
   assert.equal(await page.locator('#page tbody tr').count(),1);
-  await page.locator('[data-ship-filter=search]').fill('');await page.waitForTimeout(600);
+  await page.locator('[data-ship-filter=search]').fill('');await rows(5);
 
   // before the hand-over the officer's app does the work: the console explains it and offers no form
   await page.locator('tr',{hasText:'#101'}).getByRole('button',{name:'إجراء'}).click();

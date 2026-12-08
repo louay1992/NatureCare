@@ -88,6 +88,7 @@ export function RewardGallery({ offers, available, favourites, club, busy, hidde
       steps={{ next: "الجائزة التالية", previous: "الجائزة السابقة" }}
       hint={{ one: "يفتح تفاصيل المكافأة", many: "يفتح تفاصيل المكافأة. الجائزة التالية والسابقة في إجراءات البطاقة" }}
       labelOf={(r, place) => `${rewardLabel(r.name, r.kind, hidden)}، ${pointsCount(r.points)}، ${offerStanding(r, available).text}${place ? `، الجائزة ${place}` : ""}`}
+      dots={(r, place) => `الجائزة ${place}: ${rewardLabel(r.name, r.kind, hidden)}`}
       edgeOf={(r) => (offerBadge(r) === "featured" && r.quantity > 0 ? { color: c.gold, width: 1.5 } : undefined)}
       renderBackdrop={(r) => (r.image_url ? <GalleryBackdrop uri={r.image_url} /> : null)} backdropFallback={<GalleryBackdropFallback />}
       renderCard={(r, { inner }) => <RewardCardBody reward={r} inner={inner} available={available} hidden={hidden} />}

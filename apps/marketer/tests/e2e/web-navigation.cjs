@@ -125,7 +125,7 @@ const server = http.createServer((q, r) => {
     await page.waitForSelector('input[aria-label="رقم الموبايل"]');
 
     // Registration: Back returns to sign-in, with the app still loaded (it used to leave the site and lose the form).
-    await tap(page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حساباً", exact: true }));
+    await tap(page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حسابًا", exact: true }));
     await page.getByRole("heading", { name: "إنشاء حساب مسوّقة", exact: true }).waitFor();
     await page.fill('input[aria-label="الاسم الكامل"]', "سلمى محمد");
     // The page turn ends first (a Back during the turn is ignored, as on the phone).

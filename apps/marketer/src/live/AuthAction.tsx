@@ -16,12 +16,12 @@ export function AuthAction({ loading, onPress, register=false }: {loading:boolea
     else {cancelAnimation(shine);shine.set(-1);}
     return ()=>cancelAnimation(shine);
   },[loading,reduced,shine]);
-  const scale=useAnimatedStyle(()=>({transform:[{scale:1-press.get()*0.025}]}));
+  const scale=useAnimatedStyle(()=>({transform:[{scale:1-press.get()*0.02}]}));
   const sheen=useAnimatedStyle(()=>({transform:[{translateX:shine.get()*300}],opacity:loading?0.12:0}));
   const Icon=register?UserPlus:ArrowLeft;
   return <Animated.View style={scale}>
     <Pressable accessibilityRole="button" accessibilityLabel={register?"إنشاء الحساب":"تسجيل الدخول"} accessibilityState={{busy:loading,disabled:loading}} disabled={loading}
-      onPressIn={()=>press.set(timing(1,90))} onPressOut={()=>press.set(timing(0,160))} onPress={onPress} style={{minHeight:58,borderRadius:20,overflow:"hidden"}}>
+      onPressIn={()=>press.set(timing(1,90))} onPressOut={()=>press.set(timing(0,150))} onPress={onPress} style={{minHeight:58,borderRadius:20,overflow:"hidden"}}>
       <LinearGradient colors={[color.brandDeep,color.brand]} start={{x:1,y:0}} end={{x:0,y:1}} style={StyleSheet.absoluteFill}/>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:color.onBrand,width:85},sheen]}/>
       <Animated.View key={loading?"busy":"ready"} entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)} style={{minHeight:58,paddingVertical:space.sm,paddingHorizontal:space.lg,flexDirection:"row-reverse",alignItems:"center",gap:space.md}}>

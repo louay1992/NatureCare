@@ -290,6 +290,12 @@ export function ProgrammeScreen({
       [data, now, historyFilter]),
     fresh = useMemo(() => (seenVouchers === undefined ? new Set<string>() : freshVoucherIds(data?.vouchers, seenVouchers, now)),
       [data?.vouchers, seenVouchers, now]);
+  // A new filter, search or refresh keeps the reward she was on when it is still among the results; otherwise the
+  // gallery starts from the first result.
+  const shownFocus = rewardFocus && offers.some((r) => r.id === rewardFocus) ? rewardFocus : undefined;
+  /** Before the results change, hold on to the reward on screen now (the first one when she has not moved), so a reward
+   *  she left two filters ago never comes back in its place. */
+  const keepShown = () => setRewardFocus(shownFocus ?? offers[0]?.id);
 
   // ---- where she is ----
   /** A place chosen for her (a link, a celebration, a redeem): shown, never remembered. */
@@ -764,9 +770,9 @@ export function ProgrammeScreen({
           {tab === "rewards" && (waiting ? <ClubSkeleton layout={rewardsLayout ?? "cards"} /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
               <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy}
                 section={place.section} onSection={(section) => choose("rewards", section)}
-                filter={filter} setFilter={(next) => { setFilter(next); setRewardFocus(undefined); }}
-                search={search} setSearch={(next) => { setSearch(next); setRewardFocus(undefined); }} searchOpen={searchOpen} setSearchOpen={setSearchOpen}
-                rewardsLayout={rewardsLayout ?? "cards"} onRewardsLayout={(next) => onRewardsLayout?.(next)} rewardFocus={rewardFocus} onRewardFocus={setRewardFocus}
+                filter={filter} setFilter={(next) => { keepShown(); setFilter(next); }}
+                search={search} setSearch={(next) => { keepShown(); setSearch(next); }} searchOpen={searchOpen} setSearchOpen={setSearchOpen}
+                rewardsLayout={rewardsLayout ?? "cards"} onRewardsLayout={(next) => onRewardsLayout?.(next)} rewardFocus={shownFocus} onRewardFocus={setRewardFocus}
                 viewport={rewardsViewport} scrollBy={scrollPageBy}
                 historyFilter={historyFilter} setHistoryFilter={setHistoryFilter} offers={offers} favourites={favourites} days={days}
                 fresh={fresh} arrived={arrived} onReview={onReview} onFavourite={onFavourite} onClaim={onClaim} onUseVoucher={onUseVoucher} onArrived={onArrived}

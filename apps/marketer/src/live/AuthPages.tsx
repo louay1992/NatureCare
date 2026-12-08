@@ -1,9 +1,10 @@
-import React, { useRef, useState } from "react";
-import { Keyboard, Platform, View, useWindowDimensions } from "react-native";
-import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
-import { timing, ease, ReduceMotion } from "../design/motion";
+import React, { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Keyboard, Platform, View, useWindowDimensions } from "react-native";
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { timing, ease, ReduceMotion, useReducedMotionSetting } from "../design/motion";
 import { AuthScreen, type AuthNotice } from "./AuthScreen";
 import { RegisterScreen, savedRegisterDraft } from "./RegisterScreen";
+import { AuthScene } from "./AuthFrame";
 import {
   emptyAuthDrafts, registerFormOf, withLoginPassword, withLoginPhone, withRegisterField, withRegisterTouched, withoutPasswords,
   type RegisterRequest,
@@ -23,6 +24,12 @@ const webPage = Platform.OS === "web" && typeof location !== "undefined";
  * left them (authDrafts.ts). None of it is written to storage by this module; on the web only, the sign-up fields
  * that are not secret also wait in this tab's sessionStorage (web/registerDraft.ts, written by RegisterScreen), so a
  * reload or a discarded Safari tab seeds the drafts from them. Passwords are never stored.
+ *
+ * Only the glass card turns (owner's auth brief, 7 December 2026): the backdrop and the app's name are AuthScene's and
+ * stay still, so the eye keeps its place. The card turns out on its vertical axis with perspective (230 ms), the face is
+ * swapped near the edge, and it turns back in (350 ms); a screen reader hears the new title once the turn has ended.
+ * The keyboard is put away first, and the card takes no touch while it turns. Reduced motion swaps the face at once.
+ * On first arrival the card fades up 8 dp in 280 ms.
  */
 export function AuthPages({ busy, error, notice, googleOpening, environment, onLogin, onRegistered, onGoogle }: {
   busy: boolean; error: string; notice?: AuthNotice | null; googleOpening?: boolean; environment?: string;
@@ -32,6 +39,7 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
 }) {
   // Web: the address names the registration page (?auth=register), so a reload or a discarded Safari tab reopens it.
   const [register, setRegister] = useState(() => webPage && readsRegister(location.search));
+  const registerRef = useRef(register);
   React.useEffect(() => {
     if (webPage) webBack()?.setUrl(authPageHref(location.href, register));
   }, [register]);
@@ -48,12 +56,18 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   const [provinces, setProvinces] = useState<{ id: string; name: string }[] | null>(null);
   const running = useRef(false);
   const phase = useSharedValue(0);
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const { width } = useWindowDimensions();
   const pageStyle = useAnimatedStyle(() => ({ opacity: 1 - Math.abs(phase.get()) * 0.25,
-    transform: [{ perspective: Math.max(900,width*3) }, { rotateY: `${phase.get()*87}deg` }, { translateX: phase.get()*width*0.12 }] }));
-  function finish() { running.current = false; setTurning(false); }
+    transform: [{ perspective: Math.max(900,width*3) }, { rotateY: `${phase.get()*87}deg` }, { translateX: phase.get()*width*0.06 }] }));
+  // The first arrival: the card fades up a few dp while the fields are already usable.
+  const entry = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => { entry.set(withTiming(1,{duration:280,easing:ease,reduceMotion:ReduceMotion.System})); }, [entry]);
+  const entryStyle = useAnimatedStyle(() => ({ opacity: entry.get(), transform: [{ translateY: (1 - entry.get()) * 8 }] }));
+  const announce = (next: boolean) => AccessibilityInfo.announceForAccessibility(next ? "إنشاء حساب مسوّقة" : "تسجيل الدخول");
+  function finish() { running.current = false; setTurning(false); announce(registerRef.current); }
   function reveal(next: boolean) {
+    registerRef.current = next;
     setRegister(next);
     phase.set(turnPhases(next).enter);
     phase.set(withTiming(0,{duration:350,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(finish)();}));
@@ -61,7 +75,7 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   function flip(next: boolean) {
     if (busy || running.current) return;
     Keyboard.dismiss();
-    if (reduced) { setRegister(next); return; }
+    if (reduced) { registerRef.current = next; setRegister(next); announce(next); return; }
     running.current=true;setTurning(true);
     phase.set(withTiming(turnPhases(next).leave,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(reveal)(next);}));
   }
@@ -72,8 +86,9 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
     if (ok) setDrafts(withoutPasswords);
     return ok;
   }
-  return <View style={{flex:1}} testID="auth-pages">
-    <Animated.View style={[{flex:1,backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
+  return <View style={{flex:1}} testID="auth-pages"><AuthScene subtitle="تطبيق المسوّقات">
+    <Animated.View style={entryStyle}>
+    <Animated.View testID="auth-turn" style={[{backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
       {register ? <RegisterScreen googleEnabled={!!onGoogle} onBack={()=>flip(false)} onRegistered={registered}
           form={registerFormOf(drafts)} touched={drafts.register.touched}
           onField={(key,value)=>setDrafts((d)=>withRegisterField(d,key,value))} onTouched={()=>setDrafts(withRegisterTouched)}
@@ -82,7 +97,8 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
           phone={drafts.phone} password={drafts.loginPassword}
           onPhone={(v)=>setDrafts((d)=>withLoginPhone(d,v))} onPassword={(v)=>setDrafts((d)=>withLoginPassword(d,v))} />}
     </Animated.View>
-  </View>;
+    </Animated.View>
+  </AuthScene></View>;
 }
 export function SessionEntry({ children }: {children:React.ReactNode}) {
   const progress=useSharedValue(0);

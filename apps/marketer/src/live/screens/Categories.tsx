@@ -11,7 +11,8 @@ import { themedStyles, usePalette } from "../../design/Theme";
 import { radius, space, touch } from "../../design/tokens";
 import type { Catalog } from "../model";
 import { coverOf } from "../parts";
-import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
+import { RegionProblem } from "../storefront/LoadingTemplates";
+import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui";
 import { fold } from "../storefront/catalogue";
 import { rtlRow } from "../storefront/controls";
 import { BrandIcon, useIconStyle } from "../../design/icons";
@@ -36,8 +37,11 @@ const layouts = { grid: "شبكة", rail: "بطاقات", list: "قائمة" } a
 const layoutIcons = { grid: Grid2X2, rail: Rows3, list: List } as const;
 export type CategoryLayout = keyof typeof layouts;
 
-export function CategoriesScreen({ catalog, layout, setLayout, browse, loading = false, offersEntry }: {
-  offersEntry?: React.ReactNode; loading?: boolean; catalog: Catalog; layout: CategoryLayout; setLayout: (layout: CategoryLayout) => void; browse: (category: string) => void;
+export function CategoriesScreen({ catalog, layout, setLayout, browse, loading = false, problem, retry, offersEntry }: {
+  offersEntry?: React.ReactNode; loading?: boolean;
+  /** Why the catalogue could not load (the staged load), with its retry: said in the categories' own place. */
+  problem?: string; retry?: () => void;
+  catalog: Catalog; layout: CategoryLayout; setLayout: (layout: CategoryLayout) => void; browse: (category: string) => void;
 }) {
   // Room for the floating NatureCare Plus mark at rest, so it never covers the first or last row (plus/portal).
   const inset = usePortalInset();
@@ -58,7 +62,9 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
       ...category, count: inventory.get(category.id)?.count ?? 0, image: category.image_url ?? inventory.get(category.id)?.image, fallback: inventory.get(category.id)?.image,
     }));
   }, [catalog]);
-  if (loading && !catalog.categories.length) return <CatalogSkeleton categoryLayout={layout} />;
+  // While the catalogue loads, the search and the layout switch stay usable and the categories' place shows templates in
+  // the chosen layout (the same tiles, photo, name and count), so the real tiles land where they were.
+  const waiting = loading && !catalog.categories.length;
   const visible = rows.filter((item) => fold(item.name).includes(fold(query)));
   const single = width < 355 || fontScale > 1.25;
   const railWidth = Math.min(280, Math.max(200, (width - space.lg * 2) * 0.76));
@@ -91,7 +97,7 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
           <BrandIcon name="layers" selected={false} pressed={pressed} classic={{ draw: () => <ShoppingBag size={18} color={color.brand} aria-hidden /> }}
             size={18} color={color.brand} testID="brand-icon-layers-all-products" />
           <Txt kind="small" tone="brand" style={styles.toolbarCopy}>كل المنتجات</Txt>
-          <Txt kind="caption" tone="soft">{catalog.products.length}</Txt>
+          {waiting ? <SkeletonBlock width={22} height={12} /> : <Txt kind="caption" tone="soft">{catalog.products.length}</Txt>}
           <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft size={16} color={color.brand} aria-hidden /> }} size={16} color={color.brand} pressed={pressed} />
         </>}
       </Pressable>
@@ -105,7 +111,20 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
         </Pressable>)}
       </View>
     </View>
-    {!items.length ? <Empty title={query ? "لا توجد تصنيفات مطابقة" : "التصنيفات قيد التجهيز"}
+    {waiting ? <SkeletonRegion label="جارٍ تحميل التصنيفات" testID="categories-template"
+        style={layout === "grid" ? styles.gridRow : layout === "rail" ? [styles.railRow, styles.railClip] : styles.listRow}>
+        {Array.from({ length: layout === "rail" ? 3 : layout === "list" ? 5 : single ? 3 : 6 }, (_, index) => (
+          <View key={index} style={[styles.tile, layout === "list" ? styles.listTile : layout === "rail" ? { width: railWidth } : single ? styles.wide : styles.grid]}>
+            {layout === "list" ? <SkeletonBlock width={64} height={60} radius={radius.md} /> : <SkeletonBlock height={102} radius={0} />}
+            <View style={[styles.text, styles.templateText]}>
+              <SkeletonBlock width="68%" height={layout === "list" ? 15 : 18} />
+              <SkeletonBlock width="38%" height={11} />
+            </View>
+          </View>
+        ))}
+      </SkeletonRegion>
+      : !catalog.categories.length && problem && retry ? <RegionProblem title="تعذّر تحميل التصنيفات" message={problem} retry={retry} testID="categories-problem" />
+      : !items.length ? <Empty title={query ? "لا توجد تصنيفات مطابقة" : "التصنيفات قيد التجهيز"}
       body={query ? "جرّبي اسم صنف آخر أو امسحي البحث." : "ستظهر هنا أصناف المنتجات المتاحة من الإدارة."}
       action={query ? { title: "مسح البحث", onPress: () => setQuery("") } : undefined} />
       : layout === "rail" ? <RtlRail fadingEdgeLength={20} decelerationRate="fast"
@@ -135,4 +154,6 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   grid: { width: "48%" },
   wide: { width: "100%" },
   pressed: { opacity: 0.75 },
+  railClip: { overflow: "hidden" },
+  templateText: { gap: space.sm, alignItems: "flex-end" },
 }));
