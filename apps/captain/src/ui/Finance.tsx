@@ -10,9 +10,10 @@
 // while the very first numbers load and rests as a faint watermark after; the balance rolls to new values; the split bar
 // grows from the right; the eye turns as it hides the amounts; the period pill slides and the summary dims while new
 // numbers load (keeping its context); day groups fade in one after another; «كيف تكوّن؟» builds its waterfall step by
-// step; the receipt's stamp draws itself. Reduced motion lands everything at once.
+// step; the receipt's stamp draws itself. Route transitions own opacity so the financial blocks stay visible.
+// Reduced motion lands everything at once.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, FlatList, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, FlatList, Platform, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
 import { AnimatedLogo as KitLogo, DayHeader, FilterChips, FlowBars, QuickActions, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
@@ -583,9 +584,11 @@ function Rise({ order = 0, children }: { order?: number; children: React.ReactNo
   const a = useAnimatedValue(motion ? 0 : 1);
   useEffect(() => {
     if (!motion) return;
-    Animated.timing(a, { toValue: 1, duration: 300, delay: order * 50, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+    const reveal = Animated.timing(a, { toValue: 1, duration: 300, delay: order * 50, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: Platform.OS !== "web", isInteraction: false });
+    reveal.start();
+    return () => reveal.stop();
   }, [a, motion, order]);
-  return <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
+  return <Animated.View style={motion ? { transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] } : undefined}>{children}</Animated.View>;
 }
 
 /** The eye that hides the amounts: it turns and swaps between open and struck as the amounts hide or show. */

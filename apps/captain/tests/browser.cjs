@@ -736,9 +736,18 @@ const http = require("node:http");
     const observeTransition = (destination) => page.evaluate(async (id) => {
       const readFrame = () => {
         const motionView = document.querySelector('[data-testid="captain-screen-motion"]');
-        if (!motionView?.querySelector('[data-testid="' + id + '"]')) return null;
+        const destination = motionView?.querySelector('[data-testid="' + id + '"]');
+        if (!destination) return null;
         const style = getComputedStyle(motionView);
-        return { x: new DOMMatrixReadOnly(style.transform).m41, opacity: Number(style.opacity) };
+        let custodyOpacity = null;
+        const custodyCard = destination.querySelector('[data-testid="custody-card"]');
+        if (custodyCard) {
+          custodyOpacity = 1;
+          for (let element = custodyCard; element && element !== motionView; element = element.parentElement) {
+            custodyOpacity *= Number(getComputedStyle(element).opacity);
+          }
+        }
+        return { x: new DOMMatrixReadOnly(style.transform).m41, opacity: Number(style.opacity), custodyOpacity };
       };
       const frames = [];
       const deadline = performance.now() + 2000;
@@ -750,7 +759,18 @@ const http = require("node:http");
       return frames;
     }, destination);
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    ops34 = {
+      followups: [], revisions: [], decisions: [], settings: {}, areas: [], ledger: [],
+      overview: {
+        currency: "ل.س", balance: 0, as_of: now(), opening: 0, closing: 0, days: [], recent: [],
+        flow: { count: 0, in: 0, out: 0, net: 0 }, orders: { count: 0, value: 0, collected: 0 },
+        pickups: { count: 0, deducted: 0, net: 0, fees: 0 }, payments: { count: 0, total: 0 },
+        wages: { delivery: 0, pickup: 0, paid: null }, adjustments: { count: 0, total: 0 },
+      },
+    };
+    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
     await page.getByTestId("tab-account").click();
+    await page.getByTestId("custody-card").waitFor();
     const entering = observeTransition("hub-screen");
     await openSettings.click();
     const entranceFrames = await entering;
@@ -769,6 +789,7 @@ const http = require("node:http");
     await backToAccount.click();
     const returnFrames = await returning;
     assert.ok(returnFrames.some(({ x }) => x > 1), "back enters from the right in RTL");
+    assert.ok(returnFrames.every(({ custodyOpacity }) => custodyOpacity === 1), "the custody card stays visible while returning to the account");
     assert.equal(returnFrames.at(-1)?.x, 0, "back settles in place");
     const switching = observeTransition("dashboard-screen");
     await page.getByTestId("tab-home").click();
@@ -784,6 +805,7 @@ const http = require("node:http");
     await openSettings.click();
     const reducedFrames = await reduced;
     assert.ok(reducedFrames.length > 0 && reducedFrames.every(({ x, opacity }) => x === 0 && opacity === 1), "system reduce motion makes the opening immediate");
+    ops34 = null;
     staffProvince = null;
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
     await identity.getByText("حمص", { exact: true }).waitFor();
