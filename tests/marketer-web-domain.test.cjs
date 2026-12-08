@@ -19,6 +19,16 @@ test('web.nature-care.net opens only the marketer web: its files pass through, e
   assert.ok(redirects.findIndex((r) => r.from === 'https://web.nature-care.net/*') < first);
 });
 
+test('the console origins never serve the marketer web: its path there moves to web.nature-care.net', () => {
+  for (const host of ['https://dashboard.nature-care.net', 'https://control.nature-care.net', 'https://naturecare-operations.netlify.app']) {
+    const i = redirects.findIndex((r) => r.from === host + '/marketer/*');
+    assert.ok(i >= 0, host);
+    // The app lives at the root of web.nature-care.net, so an old /marketer/ link lands on its start page.
+    assert.deepEqual([redirects[i].to, redirects[i].status, redirects[i].force], ['https://web.nature-care.net/', '301', 'true']);
+    assert.ok(i < redirects.findIndex((r) => r.from === '/console'), host + ' rule comes before the path rules');
+  }
+});
+
 test('the production build installs and exports the marketer web after the site build', () => {
   const command = toml.match(/^command = '(.+)'$/m)[1];
   assert.match(command, /^npm run build && npm ci --prefix apps\/marketer --no-audit --no-fund && node scripts\/build-marketer-web\.cjs/);

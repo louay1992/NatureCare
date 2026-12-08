@@ -51,3 +51,32 @@ test('the team invitation names the real controls of the marketer app, so the st
   assert.ok(team.includes(`«${links.APP_LABELS.teamCode}»: JAS-42`));
   assert.doesNotMatch(team, /«انضمام»/);
 });
+
+test('an existing account gets a sign-in message that promises no password', async () => {
+  const links = await import('../marketer-app-links.js');
+  const signin = links.inviteMessage({ kind: 'signin', name: 'سارة', phone: '0999123456' });
+  assert.ok(signin.includes('0999123456'));
+  assert.doesNotMatch(signin, /رسالة منفصلة|جاهز/);
+  assert.match(signin, /التي اخترتِها/);
+  assert.ok(signin.includes(`«${links.APP_LABELS.forgot}»`));
+  assert.doesNotMatch(links.inviteMessage({ kind: 'signin', phone: '0999123456' }), /موافقة مشرفة/);
+  assert.match(links.inviteMessage({ kind: 'signin', phone: '0999123456', status: 'pending' }), /موافقة مشرفة/);
+  const sheet = links.inviteSheet(() => '', { kind: 'signin', name: 'سارة', phone: '0999123456' });
+  assert.doesNotMatch(sheet, /الحساب جاهز|وسلّم كلمة المرور/);
+  assert.match(sheet, /أرسل طريقة الدخول/);
+  // The other kinds keep their own truth: a new account and a temporary password are handed over separately.
+  assert.match(links.inviteMessage({ kind: 'account', phone: '0999123456' }), /جاهز[\s\S]*رسالة منفصلة/);
+  assert.match(links.inviteMessage({ kind: 'password', phone: '0999123456' }), /المؤقتة.*رسالة منفصلة/);
+  assert.match(fs.readFileSync(path.join(root, 'console-app.js'), 'utf8'), /kind:'signin'/);
+});
+
+test('a rejected or suspended account, or one without a sign-in, is not offered the sign-in message', async () => {
+  const links = await import('../marketer-app-links.js');
+  for (const d of [{ user_id: 'u', status: 'approved' }, { user_id: 'u', status: 'pending' }, { user_id: 'u', status: 'no_team' }, { user_id: 'u', suspended: false }]) {
+    assert.equal(links.signinInvitable(d), true, JSON.stringify(d));
+  }
+  for (const d of [{ user_id: 'u', status: 'rejected' }, { user_id: 'u', status: 'suspended' }, { user_id: 'u', suspended: true }, { status: 'approved' }]) {
+    assert.equal(links.signinInvitable(d), false, JSON.stringify(d));
+  }
+  assert.match(fs.readFileSync(path.join(root, 'console-users.js'), 'utf8'), /signinInvitable\(d\)/);
+});

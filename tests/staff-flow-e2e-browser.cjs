@@ -172,6 +172,10 @@ window.supabase={createClient:()=>({
   // 3) Sales manager.
   await page.goto(origin+'/console#staff');
   let form=await create({role:'manager',name:'مديرة مبيعات',phone:'0911000001'});await submit();await form.waitFor({state:'hidden'});
+  // The new account hands over with the marketer app invitation: its sign-in number, and the password sent separately.
+  const handover=sheet.locator('[data-mk-invite][data-mk-kind="account"]');await handover.waitFor();
+  const handoverText=await handover.locator('[data-mk-message]').inputValue();
+  assert.ok(handoverText.includes('0911000001')&&handoverText.includes('رسالة منفصلة')&&!handoverText.includes('Journey#2026'),'the handover names the number, never the password');
   let accounts=await sql("select role,name,phone from naturecare_private.staff_accounts order by phone");
   assert.deepEqual(accounts.map(a=>a.role),['manager'],'the manager account exists');
   assert.equal((await sql("select email from auth.users where raw_app_meta_data->>'sales_role'='manager'"))[0].email,'0911000001@sales.naturecare.local');
