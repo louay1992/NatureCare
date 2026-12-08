@@ -33,7 +33,7 @@
 // drag stays on the touch responder (no gesture library) so the change reaches the owner's preview build by OTA; moving
 // it to react-native-gesture-handler (one more frame of latency saved) waits for the next app build.
 import React, { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
-import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { AppState, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, {
   cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withSequence, withTiming, type FrameInfo,
   type SharedValue,
@@ -41,7 +41,7 @@ import Animated, {
 import { Gift, X } from "lucide-react-native";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import {
-  CUE_STRIDE, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, NO_TOSS_ROWS, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, WORD_STRIDE, boundsOf, buildScene, clampPoint,
+  CUE_STRIDE, endTouchHere, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, NO_TOSS_ROWS, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, WORD_STRIDE, boundsOf, buildScene, clampPoint,
   cueStart, flushRelief, followStep, isLight, isThrow, nearestFree, nextSeat, pickScene, planToss, portalStep, releaseVelocity, restingPoint, sampleRows, sceneGap, sceneRoom,
   settleMs, spotOf, tiltOf, tossRows as typedRows, wordAnchor,
   FlowerShade as FlowerShadeDrawing, FlowerSide as FlowerSideDrawing, NatureCareFlower as FlowerDrawing, PlusWord as PlusWordDrawing, type Bounds, type Personality,
@@ -51,6 +51,7 @@ import {
 import { Txt } from "../../../design/kit";
 import { usePalette } from "../../../design/Theme";
 import { EASE_IN_OUT, EASE_OUT } from "../../../design/motion";
+import { watchScreenReader } from "../../../design/screenReader";
 import { font, radius, space } from "../../../design/tokens";
 // «PLUS»'s capitals and the arc they ride round the flower (the flight flies the same word).
 import { WORD_ARC, WORD_CAP } from "./PortalFlight";
@@ -759,16 +760,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   // TalkBack on: no scenes (its focus box would sit on a moving button); off again, they come back. (The web build, for
   // the browser journeys only, always answers "on", so it is not asked there.)
   useEffect(() => {
-    if (Platform.OS === "web") return;
-    let alive = true;
-    const apply = (on: boolean) => {
+    return watchScreenReader((on: boolean) => {
       screenReader.current = on;
       if (on) { clearTimer("scene"); if (phase.current === "scene") restScene(true); stopTurn(); stopToss(); }
       else schedule(false);
-    };
-    AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (alive) apply(on); }).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener("screenReaderChanged", apply);
-    return () => { alive = false; sub.remove(); };
+    });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -922,6 +918,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   };
 
   const onRelease = (e: GestureResponderEvent) => {
+    // The badge answers the finger and flies away (pointerEvents none): the browser's click after it would press the card under it.
+    endTouchHere(e);
     clearTimer("long");
     // A drag let go while still moving fast is a throw (when one may play); a drag that ends still keeps its place.
     let toss = false;

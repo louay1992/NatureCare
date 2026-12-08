@@ -66,11 +66,14 @@ export async function avatarUrl(path: string | null) {
   return (await photos().createSignedUrl(path, 15 * 60)).data?.signedUrl;
 }
 export async function uploadAvatar(owner: string, base64: string) {
-  const bytes = Uint8Array.from(Buffer.from(base64, "base64"));
+  return uploadAvatarBytes(owner, Uint8Array.from(Buffer.from(base64, "base64")));
+}
+/** The web build crops and re-encodes the photo itself (media/webImage.ts) and hands over its JPEG bytes. */
+export async function uploadAvatarBytes(owner: string, bytes: Uint8Array) {
   if (!bytes.length || bytes.length > 2 * 1024 * 1024 || bytes[0] !== 255 || bytes[1] !== 216) {
     throw Error("اختاري صورة JPG بحجم لا يتجاوز 2 ميغابايت.");
   }
-  const result = await photos().upload(owner + "/avatar.jpg", bytes.buffer, { upsert: true, contentType: "image/jpeg" });
+  const result = await photos().upload(owner + "/avatar.jpg", bytes.buffer as ArrayBuffer, { upsert: true, contentType: "image/jpeg" });
   if (result.error) throw Error("تعذّر رفع الصورة. حاولي مجدداً.");
 }
 

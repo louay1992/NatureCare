@@ -244,6 +244,12 @@ test("bell: app alerts off (slash) and the phone's refusal (warning) are differe
   assert.equal(bellMode({ configured: true, bound: false, permission: "granted" }), "muted");
   assert.equal(bellMode({ configured: true, bound: true, permission: "denied" }), "denied", "the phone's refusal wins");
   assert.equal(bellMode({ configured: true, bound: false, permission: "denied" }), "denied");
+  // The web app: a browser that cannot receive alerts yet is muted (she gets none there); a ready browser follows her choice.
+  assert.equal(bellMode({ configured: false, bound: false, permission: "undetermined", web: "install" }), "muted", "an iPhone tab: no alerts until the home-screen app");
+  assert.equal(bellMode({ configured: false, bound: false, permission: "unavailable", web: "inapp" }), "muted");
+  assert.equal(bellMode({ configured: true, bound: false, permission: "undetermined", web: "ready" }), "muted");
+  assert.equal(bellMode({ configured: true, bound: true, permission: "granted", web: "ready" }), "on");
+  assert.equal(bellMode({ configured: true, bound: false, permission: "denied", web: "ready" }), "denied", "the browser's refusal");
   let bell = initialBell(0, "on");
   assert.equal(bellReducer(bell, { type: "mode", mode: "on", at: 0 }), bell, "the same mode moves nothing");
   bell = bellReducer(bell, { type: "mode", mode: "muted", at: 0 });

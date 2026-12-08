@@ -1,11 +1,12 @@
 import { customerArea, recentAreas, recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Pressable, ScrollView, Share, useWindowDimensions, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { FlexSwitch } from "../../design/FlexSwitch";
-import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { FadeInUp, FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, ZoomIn } from "react-native-reanimated";
+import { shareText, textShareNotice } from "../share/shareText";
 import { ArrowLeft, Gift, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
-import { Banner, Button, Card, Empty, Field, Row, Txt } from "../../design/kit";
+import { Banner, Button, Card, Field, Row, Txt } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
 import { radius, space, touch } from "../../design/tokens";
 import { useCorners, usePalette, useTextScale } from "../../design/Theme";
@@ -25,11 +26,12 @@ import { SearchSelect } from "../storefront/SearchSelect";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { purchasePreview } from "../storefront/pricing";
 import type { Sales } from "../sales";
+import { sendPhase } from "../sendPhase";
 import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
-import { DiscountTag, FreeLineTag, FreeOfferTag, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerSavings, offerTagColors,
+import { DiscountTag, FreeLineTag, FreeOfferTag, KeyboardRoom, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerSavings, offerTagColors,
   readBasketTiers, readFreeLineOffer, readLineOffer, orderOfferRows, readOrderOffer, readOrderTiers, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
 import { liveOffer, offerQty } from "../storefront/offers";
 import { cartSavings, keepOfferChoice, linePreview, productFree, removeOffer, restoreOffer } from "../storefront/freeOffers";
@@ -60,6 +62,25 @@ function DeleteButton({ label, remove }: { label: string; remove: () => void }) 
       alignItems: "center", justifyContent: "center" })}>
     <Animated.View style={visual}><Trash2 color={color.danger} size={20} strokeWidth={1.8} /></Animated.View>
   </Pressable>;
+}
+
+// The empty cart: the bag itself, empty, at the screen's optical middle (it springs in), what to do in one line, and the
+// way to the catalogue at the bottom, in reach of her thumb. Reduced motion shows it at once.
+function EmptyCart({ browse }: { browse: () => void }) {
+  const color = usePalette();
+  return <View style={{ flex: 1, padding: space.lg, gap: space.lg }} testID="cart-empty">
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: space.sm, paddingBottom: "8%" }}>
+      <Animated.View entering={ZoomIn.springify().damping(14).reduceMotion(ReduceMotion.System)} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={{ width: 104, height: 104, borderRadius: 52, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", marginBottom: space.sm }}>
+        <BagGlyph state={{ count: 0 }} size={52} color={color.brand} />
+      </Animated.View>
+      <Animated.View entering={FadeInUp.duration(260).delay(80).reduceMotion(ReduceMotion.System)} style={{ alignItems: "center", gap: space.xs }}>
+        <Txt kind="title" accessibilityRole="header" style={{ textAlign: "center" }}>سلّتك فارغة</Txt>
+        <Txt tone="soft" style={{ textAlign: "center", maxWidth: 320 }}>اختاري منتجات من الكتالوج وحدّدي ربحك لكل قطعة.</Txt>
+      </Animated.View>
+    </View>
+    <Button title="تصفّح المنتجات" onPress={browse} />
+  </View>;
 }
 
 export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout, onLine }: {
@@ -110,10 +131,10 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const total = stale || needsReview ? "—" : formatMoney(estimate);
   const longAmount = total.length > 20;
   const stack = compactWidth || longAmount;
-  if (sales.pending) return <PendingCard sales={sales} resume={checkout} />;
+  if (sendPhase(sales) === "recovering") return <PendingCard sales={sales} resume={checkout} />;
   if (!sales.ready) return <BrandLoading label="جارٍ استعادة سلّتك…" />;
   if (!lines.length && !undo && !undoError)
-    return <Empty title="سلّتك فارغة" body="اختاري منتجات من الكتالوج وحدّدي ربحك لكل قطعة." action={{ title: "تصفّح المنتجات", onPress: browse }} />;
+    return <EmptyCart browse={browse} />;
   function remove(i: Item) {
     sales.remove(i.product_id);
     if (editing === i.product_id) setEditing(null);
@@ -345,6 +366,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const [fieldError, setFieldError] = useState("");
   const [duplicateApproved, setDuplicateApproved] = useState("");
   const [shareError, setShareError] = useState("");
+  const [shareCopied, setShareCopied] = useState("");
   // «متحرّك وتفاعلي»: the send button waits, confirms and refuses with the family's bag. The check appears only on the
   // confirmation, which exists only once the server created the order; a failed send shows the bag objecting.
   const animatedIcons = useIconStyle() === "animated";
@@ -368,6 +390,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     return [...(own ? [{ area: own, tag: "منطقة الزبون", tone: "gold" as const }] : []), ...recentAreas(orders, 4).map((area) => ({ area, tag: "سابقاً" }))];
   }, [orders, c.phone]);
   const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
+  // A send in flight keeps the summary with a waiting state; only an unconfirmed earlier send shows the recovery card.
+  const phase = sendPhase(sales);
+  const recovering = phase === "recovering";
   // The balance and role prices are read once the checkout opens; the toggle appears only while the administration enables it.
   const [context, setContext] = useState<PersonalContext | null>(null);
   const [contextFailed, setContextFailed] = useState(false);
@@ -499,7 +524,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     return <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
       <View style={{ alignItems: "center", gap: space.sm, paddingTop: space.md }} accessibilityLiveRegion="polite">
         <StateGlyph key={queued.state} meaning={sent ? "done" : queued.state === "failed" ? "problem" : queued.state === "review" ? "attention" : "info"} size={52} />
-        <Txt kind="title" style={{ textAlign: "center" }} accessibilityRole="header">{sent ? "أُرسل الطلب المحفوظ" : "حُفظ الطلب على هذا الهاتف"}</Txt>
+        <Txt kind="title" style={{ textAlign: "center" }} accessibilityRole="header">{sent ? "أُرسل الطلب المحفوظ" : (Platform.OS === "web" ? "حُفظ الطلب على هذا الجهاز" : "حُفظ الطلب على هذا الهاتف")}</Txt>
         <Txt tone="soft" style={{ textAlign: "center" }}>{sent
           ? "عاد الاتصال واستلم النظام الطلب."
           : "يُرسل تلقائياً حين يعود الاتصال، بالمعرّف نفسه فلا يتكرر. إن تغيّر السعر نطلب موافقتك أولاً."}</Txt>
@@ -527,11 +552,18 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       ]}>
         <Button title="مشاركة تأكيد الطلب" variant="ghost" onPress={() => {
           setShareError("");
-          void Share.share({ message: `NatureCare · طلب ${placed.order_no}\n${placed.customer_name}\n${hide(placed.total)}\n${formatDate(placed.created_at)}` })
-            .catch(() => setShareError("تعذّرت المشاركة. حاولي مجدداً."));
+          setShareCopied("");
+          // A dismissed share sheet is not a failure; a browser without one copies the text instead.
+          void shareText(`NatureCare · طلب ${placed.order_no}\n${placed.customer_name}\n${hide(placed.total)}\n${formatDate(placed.created_at)}`)
+            .then((result) => {
+              const notice = textShareNotice(result);
+              if (result === "copied") setShareCopied(notice ?? "");
+              else if (notice) setShareError(notice);
+            });
         }} />
       </Receipt> : <Banner tone="success" message="استلم النظام طلبك. جارٍ تحميل رقمه وتفاصيله." />}
       {!!shareError && <Banner tone="warning" message={shareError} />}
+      {!!shareCopied && <Banner tone="success" message={shareCopied} />}
       {(placed ? placed.payment?.method === "shamcash_prepaid" : prepaidSent) && <PrepaidCodeCard orderId={confirmationId} hideAmounts={hideAmounts} refreshKey={placed?.payment?.status} />}
       <Button send completed title="أُرسل الطلب" onPress={() => {}} completedIcon={sendBag("sent")} />
       {placed && openOrder && <Button title="فتح تفاصيل الطلب" onPress={() => openOrder(confirmationId)} />}
@@ -539,16 +571,20 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       {backToOrders && <Button title="العودة إلى طلباتي" variant="ghost" onPress={backToOrders} />}
     </ScrollView>;
   }
-  return (
-    // The foot is padded by the part of the page the keyboard covers, so the list ends on the keyboard and everything in
-    // it, «التالي» included, can be scrolled above it. The padding sits inside this frame, whose outer box (what the
-    // keyboard is measured against) never changes.
-    <View ref={keyboardFrame} collapsable={false} style={{ flex: 1, paddingBottom: keyboardInset }}>
-    <ScrollView ref={keyboardList} contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled"
+  // The foot is padded by the part of the page the keyboard covers, so the list ends on the keyboard and everything in
+  // it, «التالي» included, can be scrolled above it. The padding sits inside this frame, whose outer box (what the
+  // keyboard is measured against) never changes. The web has no keyboard events: KeyboardRoom measures the browser's
+  // on-screen keyboard (visualViewport) instead and keeps the field and the step's action above it (reveal).
+  const checkoutFrame = (children: React.ReactNode) => Platform.OS === "web"
+    ? <KeyboardRoom reveal style={{ flex: 1 }}>{children}</KeyboardRoom>
+    : <View ref={keyboardFrame} collapsable={false} style={{ flex: 1, paddingBottom: keyboardInset }}>{children}</View>;
+  return checkoutFrame(<>
+    <ScrollView ref={keyboardList} style={{ flex: 1 }} contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled"
       scrollEventThrottle={32} onScroll={keyboardScrolled} onScrollEndDrag={keyboardScrolled} onMomentumScrollEnd={keyboardScrolled}
       onLayout={(event) => keyboardSettle(event.nativeEvent.layout.height)}>
       {/* The kit Fields ask to be revealed on focus and when an error arrives: this page answers with the field and the
-          step's primary action (wrapped below in keyboardAction) kept above the keyboard. */}
+          step's primary action (wrapped below in keyboardAction) kept above the keyboard. On the web KeyboardRoom does
+          that (checkoutFrame) and useKeyboardReveal's own answer stands aside. */}
       <KeyboardFocus.Provider value={reveal}>
       <StepTrack steps={steps} current={stepIndex} onStep={sales.pending ? undefined : (index) => {
         if (index >= stepIndex) return;
@@ -556,7 +592,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       }} />
       {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error}
         action={stage === "review" && !wallet && !sales.pending && !!q && !fieldError && priceMoved(error) ? { title: "مراجعة السعر الجديد", onPress: () => void run(async () => { await sales.review(catalog, sendOptions); }) } : undefined} />}
-      {stage === "review" && !wallet && !sales.pending && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, sendOptions); })} />}
+      {stage === "review" && !wallet && !recovering && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, sendOptions); })} />}
       {stage === "customer" && (
         <Card style={{ gap: space.md }}>
           {(canPayFromBalance || sales.fromBalance) && <View style={{ gap: space.sm }}>
@@ -620,7 +656,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       )}
       {stage === "review" && (
         <Card style={{ gap: space.sm }}>
-          {sales.pending ? (
+          {recovering ? (
             <Banner tone="warning" message="هذا طلب سبق إرساله ولم يصلنا تأكيده. اضغطي للتحقق من نفس الإرسال، ولن يُنشأ طلب ثانٍ." />
           ) : wallet ? (
             sales.balanceQuote && (
@@ -649,7 +685,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           ) : sales.estimate && !q ? (
             <>
               <Txt kind="title">مراجعة الطلب دون اتصال</Txt>
-              <Banner tone="warning" message="لا يوجد اتصال بالنظام. الأسعار تقديرية من النسخة المحفوظة على الهاتف، ويتحقق منها النظام عند الإرسال؛ إن تغيّرت نطلب موافقتك قبل الإرسال." />
+              <Banner tone="warning" message={`لا يوجد اتصال بالنظام. الأسعار تقديرية من النسخة المحفوظة على ${Platform.OS === "web" ? "هذا الجهاز" : "الهاتف"}، ويتحقق منها النظام عند الإرسال؛ إن تغيّرت نطلب موافقتك قبل الإرسال.`} />
               <Txt>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
               <Txt tone="soft">{[sales.estimate.place, shipping ? shippingLine(options) : c.address].filter(Boolean).join(" · ")}</Txt>
               {soldLines(sales.estimate.lines).map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
@@ -705,17 +741,20 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             {openOrder && <Button title="عرض الطلب السابق" small variant="ghost" onPress={() => openOrder(duplicate.id)} />}
             <Button title="أريد إنشاء طلب ثانٍ" small variant="ghost" onPress={() => setDuplicateApproved(duplicate.id)} />
           </Card>}
+          {/* The send button below already shows its waiting bag: this line only says what is happening. */}
+          {phase === "sending" && <View accessibilityLiveRegion="polite" accessible accessibilityRole="text" testID="checkout-sending">
+            <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>جارٍ إرسال الطلب… انتظري تأكيد النظام، ولن يُرسل مرتين.</Txt>
+          </View>}
           {sales.estimate && !q && !sales.pending && !wallet && keepOffline ? <>
             <Button send title="حفظ الطلب وإرساله عند الاتصال" loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline(sendOptions)} />
             <Button variant="secondary" title="إعادة المحاولة بالاتصال الآن" disabled={busy} onPress={() => void run(async () => { await sales.review(catalog, sendOptions); })} />
-          </> : <Button send title={sales.pending ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
+          </> : <Button send title={recovering ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
             loadingIcon={sendBag("sending")} glyph={sendBag(sendFailed ? "failed" : undefined)}
             disabled={!sales.ready || !!duplicate || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
-          {!sales.pending && <Button variant="ghost" title="تعديل البيانات" onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
+          {!recovering && <Button variant="ghost" title="تعديل البيانات" disabled={phase === "sending"} onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
         </Card>
       )}
       </KeyboardFocus.Provider>
     </ScrollView>
-    </View>
-  );
+  </>);
 }

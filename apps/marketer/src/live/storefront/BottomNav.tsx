@@ -1,12 +1,14 @@
 import React, { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, StyleSheet, View } from "react-native";
+import { swipeSurface, useWebKeyboard } from "@naturecare/ui";
 import { ClipboardList, House, Plus, ShoppingBasket, UserRound, type LucideIcon } from "lucide-react-native";
-import Animated, { cancelAnimation, Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, type SharedValue } from "react-native-reanimated";
+import Animated, { cancelAnimation, Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { runOnUISync } from "react-native-worklets";
 import { useFeedback } from "../../design/Feedback";
 import { Txt } from "../../design/kit";
-import { timing } from "../../design/motion";
+import { navLabelFit } from "./navLabel";
+import { EASE_OUT, timing, useReducedMotionSetting } from "../../design/motion";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { usePalette, useTextScale, useThemeName, themedStyles } from "../../design/Theme";
 import { accentInk } from "../../design/palettes";
@@ -91,7 +93,7 @@ function MarkerInk({ pill, center, children }: { pill: SharedValue<Pill>; center
   return <Animated.View pointerEvents="none" style={[styles.inkWindow, opening]}><Animated.View style={[styles.inkLayer, inside]}>{children}</Animated.View></Animated.View>;
 }
 
-function NavTab({ name, Icon, label, active, disabled, attention, floating, play, wait, pill, center, onPress }: {
+function NavTab({ name, Icon, label, active, disabled, attention, floating, play, wait, pill, center, onPress, cell }: {
   name: Tab;
   /** «متحرّك وتفاعلي»: changes only when this tab is chosen (useTabMotion); the icon plays then, once. */
   play: number;
@@ -107,10 +109,12 @@ function NavTab({ name, Icon, label, active, disabled, attention, floating, play
   attention: boolean;
   floating: boolean;
   onPress: () => void;
+  cell?: number;
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const size = navLabelSize(useTextScale());
+  const fit = navLabelFit(navLabelSize(useTextScale()), cell ?? 0);
+  const size = fit.size;
   const lift = useSharedValue(active ? 1 : 0);
   useEffect(() => { lift.set(timing(active ? 1 : 0, 240)); }, [active, lift]);
   const iconStyle = useAnimatedStyle(() => ({
@@ -140,7 +144,9 @@ function NavTab({ name, Icon, label, active, disabled, attention, floating, play
             classic={{ draw: () => <MotionIcon icon={Icon} pressed={pressed} selected={active} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75} /> }} />}
           {attention && <View style={styles.dot} />}
         </Animated.View>
-        <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, { fontSize: size, lineHeight: Math.round(size * 1.5) }, active && styles.activeLabel]}>{label}</Txt>
+        {/* Only the selected tab named (the narrowest pages): its name may use its neighbours' empty room. */}
+        {(active || fit.inactive) && <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, { fontSize: size, lineHeight: Math.round(size * 1.5) }, active && styles.activeLabel,
+          !fit.inactive && cell ? { width: Math.round(cell * 1.8), maxWidth: Math.round(cell * 1.8), alignSelf: "center" } : null]}>{label}</Txt>}
       </>}
     </Pressable>
   );
@@ -256,9 +262,13 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
     transform: animatedIcons ? [{ scale: 1 - press.get() * 0.06 + rebound.get() * 0.03 }] : [{ scale: 1 - press.get() * 0.09 }, { rotate: `${press.get() * 10}deg` }],
   }));
 
+  // In the browser, while the on-screen keyboard is up, the bar steps aside: Android's resized layout would otherwise
+  // carry it on top of the keyboard, taking the room of the field being typed in (the phones keep it under the keyboard).
+  const keyboard = useWebKeyboard();
+  const stepAside = useStepAside(keyboard.open);
   return (
-    <View style={styles.container}>
-      <View ref={dock} testID="bottom-navigation" style={[styles.dock, mode === "compact" && styles.compactDock]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {
+    <Animated.View style={[styles.container, stepAside.motion, stepAside.collapsed && hiddenBar]} pointerEvents={stepAside.away ? "none" : "auto"}>
+      <View ref={dock} testID="bottom-navigation" style={[styles.dock, mode === "compact" && styles.compactDock, swipeSurface]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {
         const { width, height } = nativeEvent.layout;
         setLayout((value) => value.width === width && value.height === height ? value : { width, height });
         // «متحرّك وتفاعلي»: list icons behind the bar are not seen (the catalogue's placeholders measure against it).
@@ -284,7 +294,9 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
               {index === 2 && <View style={styles.gap} />}
               <NavTab name={key} play={tabPlay(tabMotion, key)} wait={key === selected ? travel.wait : 0} pill={animatedIcons && layout.width > 0 ? pill : null}
                 center={navigationCenter(layout.width, index)} Icon={Icon} label={tabLabels[key]} active={key === selected} disabled={disabled}
-                floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => select(key)} />
+                floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => select(key)}
+                  /* The browser (a 320 px page, a zoomed page) fits the labels to the cell; the phones keep theirs. */
+                  cell={Platform.OS === "web" ? cell : undefined} />
             </Fragment>
           ))}
         </View>
@@ -306,8 +318,44 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
           </Pressable>
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
+}
+
+const hiddenBar = { display: "none" } as const;
+const ASIDE_MS = 150;
+const BACK_MS = 220;
+// Wait for the keyboard to have gone before the bar comes back, so it never rides up on a closing keyboard.
+const BACK_AFTER_MS = 120;
+
+/**
+ * The bar stepping aside for the web's on-screen keyboard: it slides down a little and fades (150 ms), then gives its
+ * room to the screen; after the keyboard has gone it takes its room back and rises in (220 ms). Reduced motion: at once.
+ * The phones never see the keyboard here (useWebKeyboard stays closed), so nothing moves there.
+ */
+function useStepAside(open: boolean) {
+  const reduced = useReducedMotionSetting();
+  const away = useSharedValue(0);
+  const [collapsed, setCollapsed] = useState(false);
+  const [aside, setAside] = useState(false);
+  useEffect(() => {
+    if (open) {
+      // The step aside follows the web's on-screen keyboard (outside React) and its own timers.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setAside(true);
+      away.set(withTiming(1, { duration: reduced ? 0 : ASIDE_MS, easing: EASE_OUT }));
+      const timer = setTimeout(() => setCollapsed(true), reduced ? 0 : ASIDE_MS);
+      return () => clearTimeout(timer);
+    }
+    const timer = setTimeout(() => {
+      setCollapsed(false);
+      setAside(false);
+      away.set(withTiming(0, { duration: reduced ? 0 : BACK_MS, easing: EASE_OUT }));
+    }, reduced ? 0 : BACK_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [open, reduced, away]);
+  const motion = useAnimatedStyle(() => ({ opacity: 1 - away.get(), transform: [{ translateY: away.get() * 28 }] }));
+  return { motion, collapsed, away: aside };
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({

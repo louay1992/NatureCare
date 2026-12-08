@@ -10,6 +10,14 @@ module.exports = ({ config }) => {
   const preview = process.env.EXPO_PUBLIC_MARKETER_PREVIEW === "1";
   const sharedPreview = process.env.NATURECARE_SHARED_PREVIEW === "1";
   if (sharedPreview && !preview) throw Error("Shared web preview must use the isolated marketer variant.");
+  // The production marketer web (web.nature-care.net, served under /marketer) uses the production backend only.
+  const marketerWeb = process.env.NATURECARE_MARKETER_WEB === "1";
+  if (marketerWeb && (preview || sharedPreview || process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1"))
+    throw Error("The production marketer web is its own variant: no preview, shared preview or acceptance build.");
+  // Google on the production web returns to https://web.nature-care.net/, which must first be in Supabase Auth's Redirect
+  // URLs (otherwise GoTrue sends her to the Site URL and she never comes back). Off until the owner adds it, then built
+  // with NATURECARE_MARKETER_GOOGLE_WEB=1 (docs/google-sign-in.ar.md).
+  const googleWebRedirect = marketerWeb && process.env.NATURECARE_MARKETER_GOOGLE_WEB === "1";
   if (preview) config = require("./build/preview-config.cjs")(config, process.env);
   const google = process.env.GOOGLE_SERVICES_FILE || path.join(__dirname, preview ? "firebase-preview.public.json" : "firebase-client.public.json");
   if (preview && !fs.existsSync(google)) throw Error("Preview needs its own Firebase Android configuration for net.naturecare.marketer.preview; never reuse the production client.");
@@ -33,8 +41,8 @@ module.exports = ({ config }) => {
     name: acceptance ? config.name + " (قبول)" : config.name,
     plugins: [...(config.plugins || []), ["../../packages/diagnostics-native/plugin.cjs", {url:process.env.EXPO_PUBLIC_SUPABASE_URL, key:process.env.EXPO_PUBLIC_SUPABASE_KEY, environment:preview?"preview":acceptance?"acceptance":"production"}], ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
     android: { ...config.android, ...(firebaseConfigured ? { googleServicesFile: google } : {}) },
-    extra: { ...config.extra, firebaseConfigured, marketerPreview: preview, sourceCommit: preview ? undefined : process.env.EXPO_PUBLIC_SOURCE_COMMIT },
+    extra: { ...config.extra, firebaseConfigured, marketerPreview: preview, marketerWeb, googleWebRedirect, sourceCommit: preview ? undefined : process.env.EXPO_PUBLIC_SOURCE_COMMIT },
     // tsconfig "paths" only give TypeScript the shared kit's React types; Metro resolves "@naturecare/ui" itself (metro.config.js).
-    experiments: { ...config.experiments, tsconfigPaths: false, ...(sharedPreview ? { baseUrl: "/marketer" } : {}) },
+    experiments: { ...config.experiments, tsconfigPaths: false, ...(sharedPreview || marketerWeb ? { baseUrl: "/marketer" } : {}) },
   };
 };

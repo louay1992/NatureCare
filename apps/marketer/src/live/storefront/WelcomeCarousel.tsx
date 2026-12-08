@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, AppState, Linking, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { AppState, Linking, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { swipeSurface } from "@naturecare/ui";
+import { watchScreenReader } from "../../design/screenReader";
+import { carouselIndex, carouselSettle, carouselStep, type CarouselPlace } from "./carouselPosition";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { ArrowLeft, ArrowUpLeft, ChevronLeft, ChevronRight, Leaf, Pause, Play, type LucideIcon } from "lucide-react-native";
@@ -52,18 +55,17 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const textScale = useTextScale();
   const showArtwork = width >= 360 && fontScale * textScale <= 1.25;
   const [cards, setCards] = useState(blankCards);
+  // Until the campaigns' feed has answered once, the list can still shrink and grow under her (carouselSettle).
+  const [feedAnswered, setFeedAnswered] = useState(false);
   const [time, setTime] = useState(Date.now);
-  const [selected, setSelected] = useState("personal:tracking");
+  // The tracking card first when it is offered; a card that leaves while the home loads keeps her place (carouselPosition).
+  const [place, setPlace] = useState<CarouselPlace>({ id: "personal:tracking", at: 0, waits: true });
   const [direction, setDirection] = useState(0);
   const [paused, setPaused] = useState(false);
   // Readers can navigate with buttons without automatic changes interrupting focus.
   const [screenReader, setScreenReader] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (active) setScreenReader(on); }).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener("screenReaderChanged", setScreenReader);
-    return () => { active = false; sub.remove(); };
-  }, []);
+  // The web cannot tell, so there the cards keep turning (watchScreenReader); reduced motion still stops them.
+  useEffect(() => watchScreenReader(setScreenReader), []);
   const [holding, setHolding] = useState(false);
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [failedLink, setFailedLink] = useState("");
@@ -88,8 +90,10 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
       return response;
     };
     void feed().then(({ data, error }) => {
-      if (!controller.signal.aborted && !error) { setTime(Date.now()); setCards(readHomeCards(data)); }
-    }).then(undefined, () => {});
+      if (controller.signal.aborted) return;
+      setFeedAnswered(true);
+      if (!error) { setTime(Date.now()); setCards(readHomeCards(data)); }
+    }).then(undefined, () => { if (!controller.signal.aborted) setFeedAnswered(true); });
     return () => controller.abort();
   }, [active, foreground, revised]);
 
@@ -130,16 +134,20 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
     ];
   }, [cards, catalog.categories, catalog.products, cartCount, greeting, layout.cards, time, trackingAvailable]);
 
-  const index = Math.max(0, slides.findIndex((slide) => slide.id === selected));
+  const ids = useMemo(() => slides.map((item) => item.id), [slides]);
+  const index = carouselIndex(ids, place);
+  // Her card left the list: the card shown takes its place now, while rendering (React's adjust-on-change pattern).
+  const settled = carouselSettle(ids, place, !feedAnswered);
+  if (settled !== place) setPlace(settled);
   const slide: Slide = slides[index];
   const personalVisible = !!slide.personal;
   const showPeek = false; // Full-width card; navigation controls indicate the other cards.
   const advance = useCallback((by: number, manual = false) => {
     if (slides.length < 2) return;
     setDirection(by);
-    setSelected(slides[(index + by + slides.length) % slides.length].id);
+    setPlace(carouselStep(ids, { id: ids[index], at: index }, by));
     if (manual) setPaused(true);
-  }, [index, slides]);
+  }, [ids, index, slides.length]);
   useEffect(() => {
     if (!active || !foreground || !canPlay || paused || holding || personalVisible || slides.length < 2) return;
     const timer = setTimeout(() => advance(1), dwell);
@@ -185,7 +193,7 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
     <View style={[styles.hero, styles.fullCard]}>
       {/* One gradient behind the slide and its controls, so the controls do not read as a separate dark band. */}
       <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Animated.View key={slide.id} entering={transition.duration(310).reduceMotion(ReduceMotion.System)} {...swipe.panHandlers}>
+      <Animated.View key={slide.id} entering={transition.duration(310).reduceMotion(ReduceMotion.System)} style={swipeSurface} {...swipe.panHandlers}>
         <Animated.View style={dragStyle}>
         {slide.personal ? renderPersonal(slide.personal,trackingNavigation) : <Pressable
           accessible={!!slide.action}

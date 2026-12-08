@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { commitNow } from "../web/flush";
 import { randomUUID } from "expo-crypto";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney, formatPhone, isolateLtr } from "../../design/format";
@@ -14,7 +15,7 @@ import { submitPickup, type PickupSubmission } from "../pickupApi";
 import { vault } from "../vault";
 import { rtlRow } from "../storefront/controls";
 import { LinearGradient } from "expo-linear-gradient";
-import { PlacePicker, PumpCounter, PumpMeter, SlideToConfirm, pumpMeterModel, type HapticHandler, type MeterMark, type PlacePickerHandle, type PlaceSuggestion } from "@naturecare/ui";
+import { PlacePicker, PumpCounter, PumpMeter, SlideToConfirm, focusNow, pumpMeterModel, type HapticHandler, type MeterMark, type PlacePickerHandle, type PlaceSuggestion } from "@naturecare/ui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKitHaptics } from "../../design/Feedback";
 import { ComposerFrame, ExpandedOnly, UndockedAccessory, useComposerCompact, type ComposerHandle, type Rect } from "./wallet/ComposerFrame";
@@ -173,14 +174,16 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
     const gap = deliveryGap({ needsName: modern, nameValid: name.trim().length >= 2 && name.trim().length <= 100,
       needsProvince: !!catalog.provinces.length, provinceChosen: !!province, placeChosen: !!place,
       needsPhone: modern, phoneValid, noteValid: note.length <= 300 });
-    if (gap === "ready") { setError(""); setStep("amount"); return; }
+    if (gap === "ready") { setError(""); toAmount(); return; }
     if (gap === "name") nameInput.current?.focus();
     else if (gap === "phone") { if (alternatePhone) phoneInput.current?.focus(); else switchToAlternatePhone(); }
     else if (gap === "note") noteInput.current?.focus();
     else openPicker(gap);
   };
   // The amount step opens with its field focused: right away when the keyboard is already up (no flicker), otherwise
-  // after the step has arrived (or, when the composer opens on it, after the card has turned).
+  // after the step has arrived (or, when the composer opens on it, after the card has turned). In the browser the step
+  // is committed and the field focused inside the tap itself (toAmount): Safari on iPhone raises the keyboard only for a
+  // focus made during a gesture, and a timer's focus there leaves a caret with no keyboard.
   const opening = useRef(true);
   useEffect(() => { const timer = setTimeout(() => { opening.current = false; }, 520); return () => clearTimeout(timer); }, []);
   useEffect(() => {
@@ -190,6 +193,11 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
     const timer = setTimeout(() => amountInput.current?.focus(), typing ? 0 : opening.current ? 560 : 260);
     return () => clearTimeout(timer);
   }, [step, existing]);
+  const toAmount = () => {
+    if (Platform.OS !== "web") { setStep("amount"); return; }
+    commitNow(() => setStep("amount"));
+    focusNow(amountInput.current);
+  };
   const retry = !!existing && (retryAtOpen || !busy);
   const useSlide = !retry && !editing && needsArea;
   const haptic = useKitHaptics();
@@ -298,7 +306,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
     : success ? doneNote
     : step === "delivery" ? <Button title="متابعة إلى المبلغ" disabled={!place || !recipientValid} onPress={() => {
       // The keyboard stays as it is: the amount field takes the focus on arrival.
-      setError(""); setStep("amount");
+      setError(""); toAmount();
     }} />
     : step === "amount" ? <Button title="مراجعة وتأكيد" disabled={amount == null} onPress={() => { Keyboard.dismiss(); setError(""); setStep("confirm"); }} />
     : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy || checking}
@@ -393,7 +401,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
         </Card>
         {!retry && <View style={styles.edits}>
           {needsArea && <PickupAction title="تعديل بيانات التسليم" disabled={busy || success} onPress={() => setStep("delivery")} />}
-          <PickupAction title="تعديل المبلغ" disabled={busy || success || !!existing} onPress={() => setStep("amount")} />
+          <PickupAction title="تعديل المبلغ" disabled={busy || success || !!existing} onPress={toAmount} />
         </View>}
         <Txt kind="small" tone="soft">يُحجز المبلغ من رصيدك حتى التسليم، ويمكنك إلغاء الطلب قبل أن يبدأ الكابتن.</Txt>
       </>}

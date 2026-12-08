@@ -62,7 +62,8 @@ export type BagHint = { type: "undo" | "flight" | "reject" | "landed"; at: numbe
 /** Cart hints: an undo pressed, a thumbnail flying and landing, an add refused. */
 export const bagHints = createEmitter<BagHint>();
 
-export type PushStatus = { configured: boolean; bound: boolean; permission: string };
+/** `web`: on the web app, what the browser can do (src/live/web/pushSupport.ts); absent on the phones. */
+export type PushStatus = { configured: boolean; bound: boolean; permission: string; web?: string };
 /** The phone's notification state, written by whoever read it last (the bell, the account switch). */
 export const pushStatus = createSignal<PushStatus | null>(null);
 

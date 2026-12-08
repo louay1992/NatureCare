@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
+import { rowLayout } from "./webLayout";
 import { KeyboardFocus } from "./KeyboardFocus";
 import {
   ActivityIndicator,
@@ -65,6 +66,9 @@ export function Txt({
   return (
     <Text
       maxFontSizeMultiplier={1.6}
+      // Not selectable unless asked, as on the phones: on the web a long press on a card or a button otherwise selects
+      // its Arabic label and opens the browser's callout. Codes, receipts and problem details pass `selectable`.
+      selectable={false}
       {...rest}
       style={[
         {
@@ -167,6 +171,8 @@ export function Button({
         accessibilityLabel={title}
         accessibilityHint={hint}
         accessibilityState={{ disabled: off, busy: loading }}
+        // The web build does not pass accessibilityState on: the browser's screen reader (and the journeys) read these.
+        {...(Platform.OS === "web" ? { "aria-busy": loading, "aria-disabled": off } : {})}
         disabled={off}
         onPressIn={() => { scale.set(timing(0.97, 90)); depth.set(timing(2, 90)); }}
         onPressOut={() => { scale.set(timing(1, 140)); depth.set(timing(0, 140)); }}
@@ -546,13 +552,18 @@ export function Row({ label, value, strong = false, tone = "ink", ltr = false, s
       <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ writingDirection: ltr ? "ltr" : "rtl" }}>{value}</Txt>
     </View>
   );
+  // The web: an amount («80,000 ل.س») or a short figure never wraps or shrinks: the label gives the room and wraps between
+  // words, its «× الكمية» kept together. A long value (a sentence) still wraps beside the label. The phones keep the row
+  // as it was (webLayout.ts rowLayout).
+  const layout = rowLayout(label, value, Platform.OS);
   return (
     <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "baseline", gap: space.md }}>
-      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" ? "soft" : "ink"} style={{ flexShrink: 1 }}>
-        {label}
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" ? "soft" : "ink"} style={layout.labelFill ? { flex: 1, flexShrink: 1, minWidth: 0 } : { flexShrink: 1 }}>
+        {layout.label}
       </Txt>
-      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} style={{ textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: 1 }}>
-        {value}
+      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} numberOfLines={layout.valueLines}
+        style={{ textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: layout.valueShrink }}>
+        {layout.value}
       </Txt>
     </View>
   );

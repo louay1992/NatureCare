@@ -137,10 +137,16 @@ async function runNotificationsReview({ page, shot, out, fixture }) {
   const viewport = page.viewportSize() ?? await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   const name = (n) => `${before ? "before" : "after"}-${n}`;
 
+  // The inbox's first answer (the rows the bell opens on) arrives before the centre opens, so its refresh below runs with
+  // rows on screen. The web app reads its sealed session (vault.web.ts) before each request, so the greeting can be drawn
+  // a moment before the home's first loads have answered.
+  const inboxLoaded = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/marketer_activity"), { timeout: 15000 });
   await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
   await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
   await button("تسجيل الدخول").click();
   await heading("أهلاً ليلى").waitFor();
+  await inboxLoaded;
+  await pause(150);
   if (report.theme === "night" || report.text === "larger") {
     await page.getByRole("tab", { name: "حسابي", exact: true }).click();
     await button("مظهر التطبيق").click();

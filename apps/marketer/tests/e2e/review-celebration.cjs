@@ -274,11 +274,16 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
     console.log(`celebration-review: share open ${Math.round(ended - clicked)} ms at replay ${was}, ${during.length} frames, no replay started; replay ${was + 1}: ${restart.stages}`);
   }
   await page.evaluate(() => { window.__plantStop = true; });
-  // A failed share explains itself in Arabic and keeps the popup.
+  // A failed share explains itself in Arabic and offers the picture to save instead («حفظ الصورة»), over the popup.
   await page.evaluate(() => { navigator.share = async () => { throw new Error("share failed"); }; });
   await celebration.getByRole("button", { name: "شاركي إنجازك", exact: true }).click();
-  await celebration.getByText("تعذّر تجهيز صورة إنجازك. أعيدي المحاولة بعد لحظة.", { exact: true }).waitFor({ timeout: 15000 });
+  await page.getByText("تعذّر فتح المشاركة، فاحفظي صورة إنجازك وأرسليها بنفسك.", { exact: true }).waitFor({ timeout: 15000 });
+  await page.getByTestId("image-save-picture").waitFor();
+  await page.waitForTimeout(500);
   await snap("03-share-problem");
+  await page.getByTestId("image-save-done").click();
+  await page.getByTestId("image-save-picture").waitFor({ state: "detached", timeout: 8000 });
+  assert.equal(await celebration.count(), 1, "the popup stays after the save sheet");
   // A cancelled share is silent.
   await page.evaluate(() => { navigator.share = async () => { throw new DOMException("cancelled", "AbortError"); }; });
   await celebration.getByRole("button", { name: "شاركي إنجازك", exact: true }).click();
@@ -306,7 +311,8 @@ async function runCelebrationReview({ page, shot, fixture, out }) {
   await page.goto(base + "/?club=goals&celebrate=2&notification=1");
   await arrive(tab("مستواي"));
   await page.waitForFunction(() => [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].some((e) => e.getAttribute("aria-label") === "مستواي"), null, { timeout: 10000 });
-  assert.equal(await page.evaluate(() => location.search), "", "the push link is cleaned from the address");
+  // The link's parameters leave the address, which then names the screen it opened (src/live/web/routes.ts).
+  assert.equal(await page.evaluate(() => location.search), "?s=home/programme", "the push link is cleaned from the address");
   await noPopupFor(5000, "a tier already celebrated is not celebrated again");
   await back();
 

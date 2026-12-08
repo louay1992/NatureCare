@@ -26,6 +26,7 @@ import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet,orderE
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
 import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteControl} from './console-permissions.js';
 import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
+import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
  offerForm,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
@@ -856,11 +857,49 @@ async function loadTeamOptions(){
  const snapshot=generation;
  try{const options=await backend.teamFilters();if(snapshot===generation){state.teams.options=options;paintTeams();}}catch{}
 }
+// The marketer invitation: the web app for iPhone, the Android APK and the ready WhatsApp message (marketer-app-links.js).
+let shownTeam=null;
+// Opened from a sheet (the team, an account, the temporary password) the invitation is one level deeper: back returns
+// to that sheet as it was, the temporary password still shown (it lives only in this page's memory, never stored).
+// After creating an account it replaces the finished form instead.
+function inviteHead(back){
+ return `<header class="sheet-head mk-invite-head">${back?`<button type="button" class="record-back icon-button" data-action="record-back" aria-label="رجوع">${icon('arrow-right')}</button>`:''}<div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">دعوة إلى تطبيق المسوّقات</h2><p>رابط للآيفون وأي متصفح، وتطبيق أندرويد، ورسالة جاهزة.</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+}
+function showInvite(options,{deeper=false}={}){
+ const nested=deeper&&sheet.open,content=inviteHead(nested)+inviteSheet(icon,{...options,share:phone()&&typeof navigator.share==='function'});
+ editor=null;dirty=false;
+ if(!nested){openSheet(content);return;}
+ ++modalGeneration;
+ sheetStack.push({html:sheet.innerHTML,top:sheet.scrollTop,record:currentRecord});
+ sheet.innerHTML=content;sheet.scrollTop=0;nav.push({ncSheet:++sheetDepth});settle('forward');
+ sheet.querySelector('.mk-invite-head .record-back')?.focus({preventScroll:true});
+}
+function inviteToTeam(id){
+ const t=shownTeam?.id===id?shownTeam:state.teams.result?.rows.find(r=>r.id===id);
+ if(!t)return notify('افتح تفاصيل الفريق أولاً.');
+ showInvite({kind:'team',team:t.name,code:t.code},{deeper:true});
+}
+// An existing sales account: the sign-in message (her own password, the way to recover it), with her approval state.
+function inviteUser(userId){
+ const p=findPerson(userId),d=state.users.details;
+ if(p)showInvite({kind:'signin',name:p.name,phone:p.phone||'',status:d?.user_id===userId?d.status||'':''},{deeper:true});
+}
+async function inviteAction(a,target){
+ const box=sheet.querySelector('[data-mk-invite]'),text=box?.querySelector('[data-mk-message]')?.value||'',live=box?.querySelector('[data-mk-live]');
+ if(!box)return;
+ const say=m=>{if(!live)return;live.textContent='';requestAnimationFrame(()=>{live.textContent=m;});};
+ if(a==='mk-share'){try{await navigator.share({text});say('فُتحت المشاركة.');}catch(e){if(e?.name!=='AbortError')say('تعذّرت المشاركة. انسخ الرسالة بدلاً منها.');}return;}
+ const label=target.querySelector('span');
+ try{await navigator.clipboard.writeText(text);}
+ catch{const area=box.querySelector('[data-mk-message]');area.focus();area.select();if(!document.execCommand?.('copy')){say('حدّدنا الرسالة؛ انسخها يدوياً.');return;}}
+ target.classList.add('is-done');if(label)label.textContent='نُسخت الرسالة';say('نُسخت الرسالة. ألصقها في المحادثة.');
+ clearTimeout(inviteAction.timer);inviteAction.timer=setTimeout(()=>{if(target.isConnected){target.classList.remove('is-done');if(label)label.textContent='نسخ الرسالة';}},2400);
+}
 async function showTeam(id){
  const row=state.teams.result?.rows.find(r=>r.id===id);
  editor=null;dirty=false;openSheet(sheetHead(row?.name||'تفاصيل الفريق')+teamSheet(null,{loading:true}));
  const modal=modalGeneration,snapshot=generation;
- try{const d=await backend.teamDetails(id);if(modal===modalGeneration&&snapshot===generation&&sheet.open)sheet.innerHTML=sheetHead(d.name)+teamSheet(d);}
+ try{const d=await backend.teamDetails(id);shownTeam=d;if(modal===modalGeneration&&snapshot===generation&&sheet.open)sheet.innerHTML=sheetHead(d.name)+teamSheet(d);}
  catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تفاصيل الفريق')+teamSheet(null,{error:e.message||'تعذر تحميل تفاصيل الفريق.'});}
 }
 function showMarketers(search){const u=state.users;u.role='marketer';u.query=search||'';u.offset=0;u.details=null;if(sheet.open)sheet.close();navigate('staff');}
@@ -1101,6 +1140,7 @@ function orderActionText(o,act){
  return ['ملاحظة الطلب #'+o.order_no,'يراها الكابتن على الطلب، وتراها المسوّقة في سجل طلبها. إن كانت المسوّقة كتبت ملاحظة للكابتن عند الإرسال فالحفظ يستبدلها. تُسجَّل في سجل الطلب. اترك الحقل فارغاً لحذف الملاحظة.','حفظ الملاحظة'];
 }
 // Administrator-assisted access recovery. The temporary password appears once in this sheet and is never stored.
+let recovered=null;
 async function recoverAccess(userId){
  const a=findPerson(userId);
  if(!a||busy)return;
@@ -1115,10 +1155,12 @@ async function recoverAccess(userId){
   const result=await backend.recoverAccess(crypto.randomUUID(),a.id,answer.note);
   if(snapshot!==generation)return;
   editor=null;dirty=false;
-  openSheet(sheetHead('كلمة المرور المؤقتة')+'<div class="sheet-body"><p>للحساب: <b>'+E(a.name)+'</b> · <bdi>'+E(a.phone||'')+'</bdi></p>'+
+  openSheet(sheetHead('كلمة المرور المؤقتة')+'<div class="sheet-body mk-temp"><p>للحساب: <b>'+E(a.name)+'</b> · <bdi>'+E(a.phone||'')+'</bdi></p>'+
    '<p class="temp-password" dir="ltr" style="font:700 1.6rem/1.4 ui-monospace,monospace;letter-spacing:.06em;text-align:center;padding:16px;border:1px dashed currentColor;border-radius:12px">'+E(result.password)+'</p>'+
    '<p>تظهر هذه الكلمة الآن فقط ولا تُحفظ في أي مكان. سلّمها لصاحبة الحساب مباشرة، وستختار كلمة جديدة عند أول دخول.</p>'+
-   '<div class="button-row">'+button('نسخ','copy-temp',result.password,'secondary')+button('تم التسليم','close','','primary')+'</div></div>');
+   '<p class="muted">تدخل من تطبيق المسوّقات: <bdi dir="ltr">web.nature-care.net</bdi> على آيفون وأي متصفح، أو تطبيق أندرويد.</p>'+
+   '<div class="button-row wrap">'+button('نسخ الكلمة','copy-temp',result.password,'secondary','copy')+button('رسالة طريقة الدخول','mk-invite-password',a.id,'secondary','share-network')+button('تم التسليم','close','','primary')+'</div></div>');
+  recovered={id:a.id,name:a.name,phone:a.phone||''};
  }catch(e){notify(e.message);}finally{busy=false;}
 }
 // ---- Sales-team earnings: statements, withdrawals and booking of orders delivered before the ledger ----
@@ -1534,6 +1576,9 @@ async function saveEditor(form){
    }
    else await backend.save(activeEditor.kind,activeEditor.id,data);
    if(snapshot!==generation)return;
+   // A marketer created without a team is placed first; her invitation is then offered from her account sheet.
+   const welcome=activeEditor.kind==='staff'&&!trainingTeam&&SALES_ROLES.includes(data.role)&&(data.role!=='marketer'||data.team_id)?{kind:'account',name:data.name,phone:data.phone}:null;
+   if(welcome){saved=true;dirty=false;editor=null;notify('أُنشئ الحساب. أرسل له طريقة الدخول.');showInvite(welcome);if(state.route==='staff')await loadUsers();return;}
    saved=true;dirty=false;editor=null;sheet.close();notify(investNote?investNote:activeEditor.kind==='payment'?'سُجّل استلام الدفعة من الكابتن.':activeEditor.coverage?(activeEditor.coverage.bulk?'حُفظ إعداد المناطق المحددة.':'حُفظت المنطقة.'):
      activeEditor.kind==='staff'?'حُفظ حساب المستخدم.':activeEditor.kind==='captain-password'?'حُفظت كلمة المرور الجديدة. سلّمها للكابتن مباشرة.':'حُفظت التغييرات على الخادم.');
    if(activeEditor.kind==='captain-password'){}else if(state.loading){if(state.route==='staff')await loadUsers();}else await refresh();
@@ -2199,7 +2244,7 @@ document.addEventListener('click',async e=>{
   row.querySelector('[data-free-tag]').textContent=off?'تُزال':'هدية';
   note.textContent=off?'تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.':note.dataset.keep;
   b.innerHTML=icon(off?'gift':'x')+`<span>${off?'إعادة الهدية':'إزالة الهدية'}</span>`;}
- if(a==='team-details')await showTeam(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details')await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
+ if(a==='team-details')await showTeam(v);if(a==='team-invite')inviteToTeam(v);if(a==='mk-copy'||a==='mk-share')await inviteAction(a,e.target.closest('[data-action]'));if(a==='mk-invite-password'&&recovered?.id===v)showInvite({kind:'password',...recovered},{deeper:true});if(a==='mk-invite-user')inviteUser(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details')await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.route==='pickups'?{status:'pending'}:x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:{});}
  if(a==='stage')navigate('orders',{status:v});

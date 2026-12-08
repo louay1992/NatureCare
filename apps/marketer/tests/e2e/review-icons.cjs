@@ -411,7 +411,12 @@ async function runIconsReview({ page, shot, out, fixture }) {
     return changed;
   };
   const received = () => page.evaluate(() => window.dispatchEvent(new Event("naturecare:notification-received")));
-  const pushState = (detail) => page.evaluate((d) => window.dispatchEvent(new CustomEvent("naturecare:push-status", { detail: d })), detail);
+  // The phone's notification state, stood in: the bell takes the event at once, and on the web the centre reads the state
+  // again when it opens (push.status, which answers with the stand-in while one is set), so both hold the same state.
+  const pushState = (detail) => page.evaluate((d) => {
+    window.__naturecarePushReview = { ...d };
+    window.dispatchEvent(new CustomEvent("naturecare:push-status", { detail: d }));
+  }, detail);
   // The phone's encrypted storage on the web uses WebCrypto: a review switch makes the next writes slow or refused.
   const storageSwitch = () => page.evaluate(() => {
     const original = crypto.subtle.encrypt.bind(crypto.subtle);
@@ -837,13 +842,18 @@ async function runIconsReview({ page, shot, out, fixture }) {
   await strip(name("21-bell-muted-arrival"), bellBox, { count: reduced ? 3 : 10, every: 40, trigger: async () => { fixture.add(1); await received(); } });
   await page.getByRole("button", { name: "الإشعارات، 1 غير مقروء، تنبيهات التطبيق متوقفة", exact: true }).waitFor();
   await strip(name("22-bell-muted-to-denied"), bellBox, { count: reduced ? 3 : 12, every: 50, trigger: () => pushState({ configured: true, bound: true, permission: "denied" }) });
-  await page.getByRole("button", { name: "الإشعارات، 1 غير مقروء، إذن الإشعارات مرفوض في إعدادات الهاتف", exact: true }).waitFor();
+  // The web build names the browser's settings in the bell's label (BellIcon bellLabel); the phones keep «الهاتف». The
+  // centre's line below follows the state this review stands in for (the phone's, no browser state): the centre reads it
+  // again as it opens and keeps it.
+  await page.getByRole("button", { name: "الإشعارات، 1 غير مقروء، إذن الإشعارات مرفوض في إعدادات المتصفح", exact: true }).waitFor();
   await bellButton().click();
   await testId("bell-mode-note").getByText(/إذن الإشعارات مرفوض في إعدادات الهاتف/).waitFor();
   await shot(name("23-centre-denied-note"));
   await button("إغلاق مركز الإشعارات").click();
   await heading("الإشعارات").waitFor({ state: "hidden" });
   await pushState({ configured: false, bound: false, permission: "unavailable" });
+  // Back to the build's own answer (a build without web push answers the same plain state).
+  await page.evaluate(() => { delete window.__naturecarePushReview; });
   fixture.readAll();
   await received();
   await page.getByRole("button", { name: "الإشعارات", exact: true }).waitFor();

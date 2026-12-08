@@ -279,6 +279,11 @@ const gated={
   'marketer-acceptance':['apk','http','acceptance'],
   'marketer-apk':['marketer'],
   'marketer-tracking-native':['native'],
+  // Back, the address and push links in the production marketer web, one job per device (Chromium and WebKit).
+  'marketer-web-navigation':['navigation'],
+  // The marketer web as an installable app (splash, manifest, worker, offline, updates, the install invitation), one
+  // job per device (Chromium and WebKit).
+  'marketer-web':['pwa'],
   'captain-native':['preview','production-candidate','web-fixtures'],
   'captain-transfer-acceptance':['apk','android'],
   'captain-peer-validation':['database','captain'],

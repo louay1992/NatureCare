@@ -1,5 +1,5 @@
 import { normalizeDiagnostic } from './diagnostics-core.js';
-import { businessRequestOrigin } from './app-origins.ts';
+import { isMarketerWebOrigin, marketerRequestOrigin } from './app-origins.ts';
 // Public apps may never claim the server identity; only service-side edge wrappers report app='server'.
 const PUBLIC_APPS=['marketer','captain','console','owner','staff','diagnostics'];
 // The platform edge (Cloudflare) sets cf-connecting-ip and overwrites any client-sent value; x-forwarded-for's
@@ -15,7 +15,8 @@ export async function sourceKey(secret:string,day:string,address:string):Promise
 }
 export function diagnosticsHandler(deps:{authenticate:(jwt:string)=>Promise<string|null>;ingest:(event:unknown,actor:string|null,source:string)=>Promise<{accepted?:boolean;limited?:boolean}>;sourceSecret:string}) {
  return async (req:Request):Promise<Response>=>{
-  const origin=businessRequestOrigin(req.headers.get('origin'));
+  // The marketer web may report only marketer events; the other public apps keep their administrative origins.
+  const origin=marketerRequestOrigin(req.headers.get('origin'));
   const headers={'content-type':'application/json','cache-control':'no-store',...(origin?{'access-control-allow-origin':origin,'vary':'Origin'}:{}),'access-control-allow-headers':'authorization, apikey, content-type','access-control-allow-methods':'POST, OPTIONS'};
   const reply=(status:number,v:unknown)=>new Response(JSON.stringify(v),{status,headers});
   if(req.headers.has('origin')&&!origin)return reply(403,{error:'ORIGIN'});
@@ -31,6 +32,7 @@ export function diagnosticsHandler(deps:{authenticate:(jwt:string)=>Promise<stri
    const bytes=new Uint8Array(total);let at=0;for(const c of chunks){bytes.set(c,at);at+=c.length;}
    event=normalizeDiagnostic(JSON.parse(new TextDecoder().decode(bytes)));
    if(!event.event_id||!event.installation||!PUBLIC_APPS.includes(event.app))return reply(400,{error:'EVENT'});
+   if(isMarketerWebOrigin(origin)&&event.app!=='marketer')return reply(403,{error:'ORIGIN'});
   }catch{return reply(400,{error:'INVALID_DIAGNOSTIC'});}
   try{
    let actor=null;const jwt=req.headers.get('authorization')?.replace(/^Bearer\s+/i,'');

@@ -3,6 +3,7 @@ import { Asset } from "expo-asset";
 import { GLView, type ExpoWebGLRenderingContext } from "expo-gl";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, RotateCcw, ZoomIn, ZoomOut } from "lucide-react-native";
 import { ActivityIndicator, Image, PanResponder, Platform, StyleSheet, View } from "react-native";
+import { dragSurface } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
@@ -176,7 +177,10 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
   }));
   async function load(gl: ExpoWebGLRenderingContext) {
     try {
-      const source = await loadSource(url);
+      // Web: a host that serves the photo without CORS cannot give WebGL its pixels (crossOrigin "anonymous" fails), but a
+      // plain <img> still shows it: the flat, zoomable view opens instead of an error.
+      const source = await loadSource(url).catch((error) => { if (Platform.OS === "web") return "flat" as const; throw error; });
+      if (source === "flat") { if (alive.current) onFlat(); return; }
       if (!alive.current) return;
       if (!source || !sphereRatio(source.width, source.height)) { onFlat(); return; }
       scene.current?.dispose();
@@ -194,7 +198,7 @@ function Sphere({ url, label, onFlat }: PanoramaProps) {
       {status === "fallback" && <PanoramaFallback onFlat={onFlat} />}
       {status === "ready" && (
         <>
-          <View style={StyleSheet.absoluteFill} accessibilityLabel={label} {...drag.panHandlers} />
+          <View style={[StyleSheet.absoluteFill, dragSurface]} accessibilityLabel={label} {...drag.panHandlers} />
           <View style={styles.toolbar}>
             <IconButton dark icon={ChevronRight} label="تحريك يميناً" onPress={() => point({ ...camera.current, yaw: camera.current.yaw + 0.35 })} />
             <IconButton dark icon={ChevronLeft} label="تحريك يساراً" onPress={() => point({ ...camera.current, yaw: camera.current.yaw - 0.35 })} />

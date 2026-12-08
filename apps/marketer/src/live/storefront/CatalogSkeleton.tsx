@@ -1,5 +1,6 @@
 import React from "react";
-import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { columnWidth } from "../../design/webColumn";
 import { Skeleton } from "../../design/kit";
 import { radius, space } from "../../design/tokens";
 import { themedStyles } from "../../design/Theme";
@@ -11,7 +12,9 @@ export function CatalogSkeleton({ kind = "categories", categoryLayout = "grid", 
   productView?: "grid" | "list";
 }) {
   const styles = useStyles();
-  const { width, fontScale } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
+  const width = columnWidth(windowWidth, Platform.OS);
   const categories = kind === "categories";
   const list = categories ? categoryLayout === "list" : productView === "list" || width < 340 || fontScale > 1.25;
   const columns = categories ? (width < 355 || fontScale > 1.25 ? 1 : 2) : width >= 900 ? 4 : width >= 650 ? 3 : 2;

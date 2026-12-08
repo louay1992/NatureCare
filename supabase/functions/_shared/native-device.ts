@@ -1,5 +1,5 @@
 import type { NativeTarget, PushPayload } from "./fcm.ts";
-import { businessRequestOrigin, normalizeAppOrigin } from "./app-origins.ts";
+import { isMarketerWebOrigin, marketerRequestOrigin, normalizeAppOrigin } from "./app-origins.ts";
 type Account = { userId: string; captainId: string | null; email: string | null };
 type Services = {
   configured?: boolean;
@@ -10,7 +10,7 @@ type Services = {
 };
 export function nativeDeviceHandler(services: Services) {
   return async (request: Request) => {
-    const allowedOrigin = businessRequestOrigin(request.headers.get("origin"), services.allowedOrigin);
+    const allowedOrigin = marketerRequestOrigin(request.headers.get("origin"), services.allowedOrigin);
     const headers = { "content-type": "application/json", "access-control-allow-origin": allowedOrigin || normalizeAppOrigin(services.allowedOrigin),
       "access-control-allow-headers": "authorization,apikey,content-type", "access-control-allow-methods": "POST, OPTIONS",
       "cache-control": "no-store", "vary": "Origin" };
@@ -26,6 +26,8 @@ export function nativeDeviceHandler(services: Services) {
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.installation_id || "") ||
         !/^[0-9a-f]{64}$/.test(body.secret || "") || !["admin", "captain", "marketer"].includes(body.app_scope) ||
         !["bind", "sync", "unbind", "test"].includes(body.action)) return json({ error: "invalid device" }, 400);
+      // The marketer web may register only marketer devices, never the admin or captain scopes.
+      if (isMarketerWebOrigin(allowedOrigin) && body.app_scope !== "marketer") return json({ error: "forbidden origin" }, 403);
       if (["bind", "sync"].includes(body.action) && (typeof body.fcm_token !== "string" || body.fcm_token.length < 20 || body.fcm_token.length > 4096)) return json({ error: "invalid token" }, 400);
       if (["bind", "test"].includes(body.action) && services.configured === false) return json({ error: "إعداد حساب خدمة Firebase بالخادم غير مكتمل" }, 503);
       let account: Account | null = null;

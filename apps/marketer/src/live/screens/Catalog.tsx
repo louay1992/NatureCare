@@ -1,6 +1,7 @@
 import React, { useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
-import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { columnWidth } from "../../design/webColumn";
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
 import { Grid2X2, List, Search, SlidersHorizontal, Sparkles } from "lucide-react-native";
 import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
@@ -11,6 +12,7 @@ import { Categories, ProductTile } from "../storefront/cards";
 import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, sortsFor, type CatalogueDisplay, type CatalogueFilters, type Sort } from "../storefront/catalogue";
 import { CatalogSkeleton } from "../storefront/CatalogSkeleton";
 import { IconButton, SearchClear, Sheet, rtlRow } from "../storefront/controls";
+import { inputFontSize } from "@naturecare/ui";
 import type { PriceDisplay } from "../storefront/pricing";
 import { BrandIcon, catalogueSight, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
 import { inCartIds } from "../storefront/options";
@@ -96,7 +98,9 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const inset = usePortalInset();
   const color = usePalette();
   const styles = useStyles();
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width: windowWidth, height, fontScale } = useWindowDimensions();
+  // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
+  const width = columnWidth(windowWidth, Platform.OS);
   const scrollToolbar = width > height && width >= 500 && height < 470;
   const [query, setQuery] = useState(initialQuery);
   const [collection, setCollection] = useState(initialCollection);
@@ -129,6 +133,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const visit = useVisit("products", here);
   const visitKey = visit ? `products:${visit}` : undefined;
   const [focusCount, setFocusCount] = useState(0);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [applied, setApplied] = useState(0);
   // Grid ↔ list keeps her place: the first product on screen stays the first one after the change of columns
   // (createListPlace); the same report tells the animated icons what is on screen.
@@ -160,11 +165,13 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const toolbar = (
     <View ref={bar} onLayout={animated ? measureArea : undefined}>
       <View style={styles.searchArea}>
-        <View style={styles.searchBox}>
+        {/* The box shows the focus (a 2-point brand edge, as in the orders search) instead of the browser's ring inside it. The
+            second point is an inset ring, not a wider border, so the field never moves when it takes the focus. */}
+        <View style={[styles.searchBox, searchFocused && styles.searchFocused]}>
           <BrandIcon name="search" classic={{ draw: () => <Search size={20} color={color.inkSoft} /> }} size={20} color={color.inkSoft}
             focus={focusCount} visit={visitKey} />
           <TextInput accessibilityLabel="بحث" placeholder="ابحثي عن منتج" value={query} onChangeText={setQuery} returnKeyType="search"
-            onFocus={animated ? () => setFocusCount((count) => count + 1) : undefined}
+            onFocus={() => { setSearchFocused(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => setSearchFocused(false)}
             placeholderTextColor={color.inkFaint} style={styles.searchInput} maxLength={140} />
           <SearchClear query={query} clear={() => setQuery("")} />
         </View>
@@ -244,7 +251,11 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
   searchArea: { ...rtlRow, gap: space.sm, paddingHorizontal: space.lg, marginTop: space.sm, marginBottom: space.sm },
   searchBox: { ...rtlRow, flex: 1, minHeight: touch + 2, borderRadius: radius.md, borderColor: color.fieldLine, borderWidth: 1, backgroundColor: color.surface, paddingRight: space.md, gap: space.sm },
-  searchInput: { minWidth: 0, minHeight: touch, flex: 1, fontSize: 15, fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", paddingHorizontal: space.xs },
+  // Focus: the edge thickens inward (padding gives back the extra point), so nothing in the row moves.
+  searchFocused: { borderColor: color.brand, boxShadow: `inset 0 0 0 1px ${color.brand}` },
+  // 16 on the web: Safari on iPhone zooms the page into a smaller field on focus and leaves it zoomed.
+  searchInput: { minWidth: 0, minHeight: touch, flex: 1, fontSize: inputFontSize(15), fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl",
+    paddingHorizontal: space.xs, outlineWidth: 0, outlineStyle: "solid" },
   resultsBar: { ...rtlRow, gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xs, minHeight: 32 },
   sortInfo: { minHeight: touch, justifyContent: "center", flexShrink: 1 },
   list: { paddingHorizontal: space.md, paddingBottom: space.lg },

@@ -13,9 +13,10 @@
 | لوحة الإدارة | [dashboard.nature-care.net/console](https://dashboard.nature-care.net/console) | إدارة حسابات المستخدمين والفرق والمناطق والمنتجات والمستودعات والطلبات والتحصيل |
 | لوحة المالك | [control.nature-care.net](https://control.nature-care.net/) | الاشتراك وحسابات الإدارة وإدارة النسخ والاستعادة بحسب الصلاحية |
 | الكابتن على Android | [Captain 3.5.3](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.5.3) | APK موقّع للحزمة `net.naturecare.delivery.captain`، بناء 35003، من Android 7 |
+| المسوّقة على الويب | [web.nature-care.net](https://web.nature-care.net/) | تطبيق المسوّقة نفسه على iPhone وAndroid وأي متصفح: يُثبَّت على الشاشة الرئيسية، ويعمل دون اتصال بعد أول زيارة، ويستقبل الإشعارات بعد السماح |
 | المسوّقة على Android | [Marketer 1.3.1](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.3.1) | APK موقّع للحزمة `net.naturecare.marketer`، بناء 10301؛ ترقية موقّعة مختبرة من 1.3.0 |
 
-يحوّل `netlify.toml` كل نطاق إلى واجهته. النطاق `captain.nature-care.net` تابع لمشروع آخر وليس لـ NatureCare (المالك، 7 كانون الأول 2026)، فلا يحوّله المستودع ولا تثق به خدمات الخادم. نقطة دخول الموظفات بحساب الموبايل هي `/staff-access.html`. شاشة التدريب في `/console/practice` تستخدم خدمة `/api/training` وقاعدة Netlify مستقلة. مصدر تطبيقي المسوّقة والكابتن موجود في هذا المستودع تحت `apps/`، ويستخدمان قاعدة NatureCare وصلاحيات أدوارهما نفسها. مستودع المسوّقة القديم باقٍ للتاريخ فقط.
+يحوّل `netlify.toml` كل نطاق إلى واجهته. يخدم `web.nature-care.net` نسخة الويب من تطبيق المسوّقة (`scripts/build-marketer-web.cjs` إلى `dist/marketer`)، وتحوّل أصول اللوحة مسار `/marketer/*` إليه، ولا تثق دوال الإدارة بأصله. النطاق `captain.nature-care.net` تابع لمشروع آخر وليس لـ NatureCare (المالك، 7 كانون الأول 2026)، فلا يحوّله المستودع ولا تثق به خدمات الخادم. نقطة دخول الموظفات بحساب الموبايل هي `/staff-access.html`. شاشة التدريب في `/console/practice` تستخدم خدمة `/api/training` وقاعدة Netlify مستقلة. مصدر تطبيقي المسوّقة والكابتن موجود في هذا المستودع تحت `apps/`، ويستخدمان قاعدة NatureCare وصلاحيات أدوارهما نفسها. مستودع المسوّقة القديم باقٍ للتاريخ فقط.
 
 ### العمليات المتاحة في لوحة الإدارة
 

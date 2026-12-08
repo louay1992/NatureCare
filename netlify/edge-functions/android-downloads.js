@@ -1,4 +1,5 @@
 import { downloadApk, latestPath, readRelease, siteManifest } from '../../scripts/android-downloads.mjs';
+import { marketerAliasPath, marketerApkRedirect } from '../../scripts/marketer-downloads.mjs';
 
 const latestAlias = /^\/downloads\/delivery-(captain)\.apk$/;
 const versioned = /^\/downloads\/releases\/(\d{1,9}\.\d{1,9}(?:\.\d{1,9})?)\/([a-f0-9]{64})\/delivery-(captain)\.apk$/;
@@ -6,6 +7,8 @@ const latestCache = 'public, max-age=0, s-maxage=60, must-revalidate';
 
 export default async function androidDownloads(request, context) {
   const { pathname } = new URL(request.url);
+  // tests/marketer-apk-download.test.cjs: the marketer invitation's stable Android link.
+  if (pathname === marketerAliasPath) return marketerApkRedirect(request);
   const alias = pathname.match(latestAlias);
   const pinned = pathname.match(versioned);
   const manifestRequested = pathname === latestPath;

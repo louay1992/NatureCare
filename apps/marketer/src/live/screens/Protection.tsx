@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Platform, View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
+import { EyeOff, ShieldCheck } from "lucide-react-native";
+import { PlatformNote } from "@naturecare/ui";
 import { Banner, Button, Card, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { usePalette } from "../../design/Theme";
@@ -15,7 +17,30 @@ export type Protection = {
   setLock: (scope: keyof LocalLocks, value: boolean) => Promise<void>;
 };
 
-export function ProtectionSettings({ protection }: { protection: Protection }) {
+/** Her «إخفاء المبالغ والأرباح» preference (the same one as on «حسابي»), offered beside the web explanation. */
+export type AmountsPreference = { hidden: boolean; set: (hidden: boolean) => void };
+
+/** The browser has no device lock: the biometric sign-in and the app, wallet and payout locks live in the phone app, and a
+ *  lock set on her phone stays on her phone. Said here instead of the card vanishing, with what protects her on a shared
+ *  computer: hiding the amounts (right here) and signing out when she is done. */
+export function WebProtectionNote({ amounts }: { amounts?: AmountsPreference }) {
+  const color = usePalette();
+  return <PlatformNote testID="protection-web" tone="gold" icon={<ShieldCheck size={22} color={color.goldInk} aria-hidden />}
+    title="حماية هذا الجهاز"
+    body="البصمة وقفل التطبيق وقفل المحفظة تعمل في تطبيق الهاتف، والأقفال المفعّلة على هاتفك تبقى عليه ولا تنتقل إلى المتصفح. على جهاز مشترك أخفي المبالغ وسجّلي الخروج عند الانتهاء.">
+    {amounts && <View style={{ ...rtlRow, minHeight: 48, gap: space.md }}>
+      <EyeOff size={20} color={color.brand} aria-hidden />
+      <View style={{ flex: 1 }}>
+        <Txt>إخفاء المبالغ والأرباح</Txt>
+        <Txt kind="caption" tone="soft">{amounts.hidden ? "المبالغ مخفية في كل الشاشات." : "تظهر المبالغ لمن يرى الشاشة."}</Txt>
+      </View>
+      <Switch value={amounts.hidden} accessibilityLabel="إخفاء المبالغ والأرباح"
+        trackColor={{ true: color.brand, false: color.lineStrong }} onValueChange={amounts.set} />
+    </View>}
+  </PlatformNote>;
+}
+
+export function ProtectionSettings({ protection, amounts }: { protection: Protection; amounts?: AmountsPreference }) {
   const color = usePalette();
   const [pending, setPending] = useState("");
   const [level, setLevel] = useState<number>();
@@ -32,7 +57,7 @@ export function ProtectionSettings({ protection }: { protection: Protection }) {
     const listener = AppState.addEventListener("change", (state) => { if (state === "active") inspect(); });
     return () => { live = false; listener.remove(); };
   }, []);
-  if (Platform.OS === "web") return null;
+  if (Platform.OS === "web") return <WebProtectionNote amounts={amounts} />;
   async function apply(label: string, action: () => Promise<void>) {
     if (running.current) return;
     running.current = true;

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { CloudOff, RefreshCw } from "lucide-react-native";
 import Animated, { cancelAnimation, FadeInUp, FadeOutUp, LinearTransition, ReduceMotion, useAnimatedStyle, useReducedMotion,
   useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
@@ -15,6 +15,9 @@ import { rtlRow } from "./controls";
 // Shown above every tab while the app works from the copy saved on the phone: what is cached, from when, and how many
 // orders wait to be sent. It slides down from the header when the connection drops and back up when it returns.
 // While a check is running the cloud breathes (waiting is the only motion that repeats); reduced motion keeps it still.
+// The web app may run on a computer as well as a phone: it names «هذا الجهاز» there.
+const savedPlace = Platform.OS === "web" ? "هذا الجهاز" : "الهاتف";
+
 export function OfflineBanner({ syncedAt, waiting, checking, retry, openQueue }: {
   syncedAt: number;
   waiting: number;
@@ -42,7 +45,7 @@ export function OfflineBanner({ syncedAt, waiting, checking, retry, openQueue }:
     <Animated.View entering={FadeInUp.duration(240).reduceMotion(ReduceMotion.System)} exiting={FadeOutUp.duration(170).reduceMotion(ReduceMotion.System)}
       layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}
       accessibilityRole="summary" accessibilityLiveRegion="polite" testID="offline-banner"
-      accessibilityLabel={`دون اتصال. البيانات المعروضة محفوظة على الهاتف ${since}${waiting ? `، و${ordersCount(waiting)} بانتظار الإرسال` : ""}`}
+      accessibilityLabel={`دون اتصال. البيانات المعروضة محفوظة على ${savedPlace} ${since}${waiting ? `، و${ordersCount(waiting)} بانتظار الإرسال` : ""}`}
       style={styles.banner}>
       <View style={styles.row}>
         <Animated.View style={[styles.icon, cloud]} aria-hidden><CloudOff size={18} strokeWidth={2} color={color.warning} /></Animated.View>

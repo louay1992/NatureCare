@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useEffect } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path } from "react-native-svg";
-import { GradientFill } from "@naturecare/ui";
+import { GradientFill, KeyboardRoom } from "@naturecare/ui";
 import Animated, { FadeInUp, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import type { LucideIcon } from "lucide-react-native";
 import { useChrome } from "../design/Chrome";
@@ -43,7 +43,9 @@ function PublicScene({ subtitle, children }: { subtitle: string; children: React
     return () => report(color.ivory, false);
   }, [color.heroFrom, color.ivory, report]);
   return (
-    <KeyboardAvoidingView style={styles.publicScene} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+    // On the web the on-screen keyboard ends the scene (KeyboardRoom), and the focused field comes into view with the
+    // form's action under it when both fit («إنشاء الحساب» under «كود الفريق»), so she never closes the keyboard to send.
+    <KeyboardRoom reveal style={styles.publicScene} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <Backdrop />
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.publicScroll}>
         <View style={styles.publicColumn}>
@@ -54,7 +56,7 @@ function PublicScene({ subtitle, children }: { subtitle: string; children: React
           {children}
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
 }
 
@@ -155,7 +157,7 @@ function AuthLayout({ title, subtitle, alternate, children }: {
     transform: [{ translateX: offset.get() }, { skewY: "-8deg" }],
   }));
   return (
-    <KeyboardAvoidingView style={styles.scene} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+    <KeyboardRoom reveal style={styles.scene} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop]}>
       <LinearGradient colors={[color.heroFrom, color.heroTo, color.heroFrom]}
         start={{ x: 0, y: 0.2 }} end={{ x: 1, y: 0.85 }} style={StyleSheet.absoluteFill} />
@@ -178,7 +180,7 @@ function AuthLayout({ title, subtitle, alternate, children }: {
           </Animated.View>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
 }
 

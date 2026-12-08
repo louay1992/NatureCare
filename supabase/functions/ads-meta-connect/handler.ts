@@ -12,6 +12,9 @@ type Dependencies = {
   callerRpc?(bearer: string, name: string, params: Data): Promise<unknown>;
   primaryAccount?(): Promise<string | null>;
   allowedOrigin(origin: string): boolean;
+  // The marketer web (web.nature-care.net): trusted for the marketer's own Page actions only, never the agency or
+  // company account actions, which belong to the console.
+  marketerOrigin?(origin: string): boolean;
   nativeRedirect: "naturecare-marketer://ads-meta-callback" | "naturecare-marketer-preview://ads-meta-callback";
   accountProvider?: null | {
     listAccounts(): Promise<MetaAdAccount[]>;
@@ -292,11 +295,12 @@ export function adsMetaConnectHandler(deps: Dependencies) {
     return callbackText(outcome === "ready" ? "تمت الموافقة. عودي إلى NatureCare لاختيار صفحتكِ." : "عودي إلى NatureCare لمتابعة الربط.");
   }
 
-  async function callerAction(owner: string, payload: Data, reply: (body: Data, status?: number) => Response) {
+  async function callerAction(owner: string, payload: Data, reply: (body: Data, status?: number) => Response, browser = false) {
     const action = payload.action;
     if (action === "availability") {
       const available = !!deps.provider && await deps.rpc("ads_meta_eligible", { p_owner: owner }) === true;
-      return reply({ available, app: available && !!deps.provider?.appLogin && !!deps.provider.discoverToken });
+      // The Facebook app login needs the Android app; a browser is offered the Page link path instead.
+      return reply({ available, app: available && !browser && !!deps.provider?.appLogin && !!deps.provider.discoverToken });
     }
     if (!deps.provider) return reply({ error: startError }, 503);
     if (action === "start" && payload.surface === "meta_app") {
@@ -436,7 +440,8 @@ export function adsMetaConnectHandler(deps: Dependencies) {
     const origin = request.headers.get("origin");
     const headers: Record<string, string> = { ...securityHeaders, vary: "Origin" };
     const reply = (body: Data, status = 200) => Response.json(body, { status, headers });
-    if (origin && !deps.allowedOrigin(origin)) return reply({ error: "غير مسموح." }, 403);
+    const marketerWeb = !!origin && !deps.allowedOrigin(origin) && !!deps.marketerOrigin?.(origin);
+    if (origin && !deps.allowedOrigin(origin) && !marketerWeb) return reply({ error: "غير مسموح." }, 403);
     if (origin) {
       headers["access-control-allow-origin"] = origin;
       headers["access-control-allow-methods"] = "POST, OPTIONS";
@@ -457,6 +462,8 @@ export function adsMetaConnectHandler(deps: Dependencies) {
       let payload: Data;
       try { payload = valueAsData(JSON.parse(body)); }
       catch { return reply({ error: requestError }, 400); }
+      const consoleAction = ["partner_start", "partner_check", "list_accounts", "verify_account", "verify_launch"];
+      if (marketerWeb && consoleAction.includes(String(payload.action))) return reply({ error: "غير مسموح." }, 403);
       if (payload.action === "partner_start" || payload.action === "partner_check") {
         return await partnerAction(owner, bearer, origin, payload, reply);
       }
@@ -467,7 +474,7 @@ export function adsMetaConnectHandler(deps: Dependencies) {
           return reply({ verified: false, message: accountCheckError }, 503);
         }
       }
-      return await callerAction(owner, payload, reply);
+      return await callerAction(owner, payload, reply, marketerWeb);
     } catch {
       return reply({ error: requestError }, 503);
     }

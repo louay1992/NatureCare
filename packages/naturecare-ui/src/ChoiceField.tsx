@@ -9,11 +9,12 @@
 // the current choice marked and scrolled into view. Closing (✕, the scrim, Android back) changes nothing and returns
 // to the field. Reduced motion: the sheet appears and goes without sliding, the glow is a still frame.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Animated, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View, findNodeHandle,
+import { AccessibilityInfo, ActivityIndicator, Animated, FlatList, Keyboard, Modal, Platform, Pressable, TextInput, View, findNodeHandle,
   StyleSheet, useWindowDimensions } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { choiceName, choiceOrder, filterChoices, type ChoiceItem } from "./choice.ts";
 import { FocusGlow } from "./FocusGlow";
+import { KeyboardRoom } from "./KeyboardRoom";
 import { T, rtlRow, touch, useType } from "./internal";
 import { ease, native } from "./motion";
 import { resultsLabel } from "./place";
@@ -155,7 +156,9 @@ function ChoiceSheet({ labels, list, value, bottomInset, onSearching, onClose, o
   const count = query ? resultsLabel(shown.length, 0) : labels.count(list.length);
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={() => close()}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center" }}>
+      {/* KeyboardRoom: on the web it also leaves room for the on-screen keyboard, so the search box and the list sit on
+          it instead of under it (iPhone Safari does not shrink the page). */}
+      <KeyboardRoom behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center" }}>
         <Animated.View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, opacity: rise }}>
           <Pressable style={{ flex: 1, backgroundColor: theme.scrim }} accessibilityRole="button" accessibilityLabel="إغلاق القائمة" onPress={() => close()} />
         </Animated.View>
@@ -214,7 +217,7 @@ function ChoiceSheet({ labels, list, value, bottomInset, onSearching, onClose, o
               );
             }} />
         </Animated.View>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   );
 }

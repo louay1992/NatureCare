@@ -26,6 +26,8 @@ for(const file of fs.readdirSync(path.join(root,'apps/captain/src/app'))){
  fs.writeFileSync(path.join(output,'captain',file.replace('.tsx','.html')),captainIndex);
 }
 fs.writeFileSync(path.join(output,'captain.html'),'<!doctype html><html lang="ar"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/captain/"><title>كابتن المعاينة</title><a href="/captain/">افتح الكابتن</a></html>');
+// dist/marketer is the production marketer web (production backend) when it was built in this tree: never in a preview.
+fs.rmSync(path.join(output,'marketer'),{recursive:true,force:true});
 fs.cpSync(path.join(root,'apps/marketer/out/shared-preview'),path.join(output,'marketer'),{recursive:true});
 for(const name of ['index.html','preview.css'])fs.copyFileSync(path.join(root,'preview',name),path.join(output,name));
 const commit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();

@@ -411,7 +411,12 @@ async function runChallengesReview({ page, shot, fixture }) {
   await noHorizontalOverflow("empty studio");
   await snap("20-studio-empty");
   await tab("مشترياتي").click();
-  await text("الشراء من الرصيد غير متاح حالياً.").waitFor();
+  // Closed is a designed state now (the kit's panel): what is closed, who opens it, and a quiet «تحديث», not a bare line.
+  const closedShop = page.getByTestId("leader-shop-closed");
+  await closedShop.waitFor();
+  await closedShop.getByRole("heading", { name: "الشراء من الرصيد مغلق الآن", exact: true }).waitFor();
+  await closedShop.getByText("بتفتحه إدارة NatureCare لفريقكِ", { exact: false }).waitFor();
+  await closedShop.getByRole("button", { name: "تحديث", exact: true }).waitFor();
   await snap("21-shop-as-before");
   await tab("أهدافي").click();
   await page.waitForTimeout(400);

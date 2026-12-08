@@ -3,6 +3,7 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { requestRpc, rpc } from "./api";
 import { vault } from "./vault";
+import { installationReport } from "./installationReport";
 
 export type Reward = { id: string; name: string; description: string; kind: "cash" | "product" | "gift"; points: number; cash: number; quantity: number; image_url?: string | null; ends_at?: string | null; category?: "product"|"sales"|"cash"|"gift"; terms?:string; delivery_method?:string; available_now?:boolean;
   /** Store order and tag (20261202120000_club_admin_controls.sql); the server already sends rewards in sort_order. */
@@ -49,10 +50,9 @@ export const saveClubPreference=(action:string,reward:string|null=null,value:str
 export const saveClubPreferences=(changes:Record<string,string|boolean|number>)=>rpc<Programme>("marketer_club_preferences_save",{p:changes});
 let installation: Promise<string> | undefined;
 export async function reportInstallation() {
-  const config = Constants.expoConfig;
-  const version = config?.version;
-  const build = config?.android?.versionCode;
-  if (Platform.OS !== "android" || !version || !build) return;
+  // Android keeps its released three-argument report; the web adds its platform and deploy commit.
+  const report = installationReport(Platform.OS, Constants.expoConfig, process.env.EXPO_PUBLIC_SOURCE_COMMIT);
+  if (!report) return;
   installation ??= (async () => {
     const saved = await vault.get<string>("install.report");
     if (saved) return saved;
@@ -60,7 +60,7 @@ export async function reportInstallation() {
     await vault.set("install.report", id);
     return id;
   })().catch((problem) => { installation = undefined; throw problem; });
-  await rpc("marketer_report_installation", { p_installation: await installation, p_version: version, p_build: build });
+  await rpc(report.rpc, { p_installation: await installation, ...report.params });
 }
 
 type CampaignEvent = { id: string; card: string; kind: "open" | "click" };
