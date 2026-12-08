@@ -24,7 +24,8 @@ jobs:
           set -euo pipefail
           mkdir -p evidence
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=30")
-          asset=$(jq -er -s '[.[][] | select(.draft and .tag_name == "captain-v3.8.1" and .target_commitish == "release/captain-3.8.1") | .assets[] | select(.name == "Delivery-Captain-3.8.1.apk") | .id] | if length == 1 then .[0] else error("Expected one matching draft asset") end' <<< "$releases")
+          jq -c -s '[.[][] | select(.draft) | {name, tag_name, target_commitish, assets: [.assets[].name]}]' <<< "$releases"
+          asset=$(jq -er -s '[.[][] | select(.draft and (.name == "NatureCare Captain 3.8.1" or .tag_name == "captain-v3.8.1")) | .assets[] | select(.name == "Delivery-Captain-3.8.1.apk") | .id] | if length == 1 then .[0] else error("Expected one matching draft asset") end' <<< "$releases")
           gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > captain-381.apk
           echo 'd1425941954f6f984d2c52ad59f972c5bb0668c9944693d6b549a41e2bd34f74  captain-381.apk' | sha256sum -c -
           gh release download captain-v3.8.0 --repo "$GITHUB_REPOSITORY" --pattern Delivery-Captain-3.8.0.apk --output captain-380.apk
