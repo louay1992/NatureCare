@@ -1,0 +1,78 @@
+name: Verify Captain 3.8.1 signed installation and upgrade
+on:
+  push:
+    branches: ['verify/captain-381-signed']
+permissions:
+  contents: write # GitHub requires this to download the owner's existing draft assets.
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PACKAGE: net.naturecare.delivery.captain
+      CERT: a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Download the preserved signed APK and the previous published version
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=30")
+          asset=$(jq -er -s '[.[][] | select(.draft and .tag_name == "captain-v3.8.1" and .target_commitish == "release/captain-3.8.1") | .assets[] | select(.name == "Delivery-Captain-3.8.1.apk") | .id] | if length == 1 then .[0] else error("Expected one matching draft asset") end' <<< "$releases")
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > captain-381.apk
+          echo 'd1425941954f6f984d2c52ad59f972c5bb0668c9944693d6b549a41e2bd34f74  captain-381.apk' | sha256sum -c -
+          gh release download captain-v3.8.0 --repo "$GITHUB_REPOSITORY" --pattern Delivery-Captain-3.8.0.apk --output captain-380.apk
+          echo 'ace51cc3e1dafcbfedae01a91868c35d5c62bdb4e3f2f7c7788dc5d36942b2cb  captain-380.apk' | sha256sum -c -
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          for version in 380 381; do
+            "$tools/apksigner" verify --verbose --print-certs "captain-$version.apk" > "evidence/signature-$version.txt"
+            test "$(grep -m1 'certificate SHA-256 digest' "evidence/signature-$version.txt" | awk '{print $NF}')" = "$CERT"
+            "$tools/aapt2" dump badging "captain-$version.apk" > "evidence/badging-$version.txt"
+          done
+          grep -F "package: name='$PACKAGE' versionCode='38001' versionName='3.8.1'" evidence/badging-353.txt
+      - name: Start Android 15 with the standard Google system image
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$manager/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' >/dev/null
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$manager/avdmanager" create avd --name captain-upgrade --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 180 adb wait-for-device
+          for attempt in $(seq 1 90); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - name: Upgrade the exact signed APK without rebuilding or resigning
+        run: |
+          set -euo pipefail
+          adb shell getprop ro.product.cpu.abilist > evidence/device-abis.txt
+          adb install captain-380.apk
+          adb install -r captain-381.apk
+          test "$(adb shell dumpsys package "$PACKAGE" | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2)" = 38001
+          adb shell dumpsys package "$PACKAGE" > evidence/installed-package.txt
+          python3 - <<'PYTHON'
+          import json,zipfile
+          with zipfile.ZipFile('captain-381.apk') as apk:
+              abis=sorted({name.split('/')[1] for name in apk.namelist() if name.startswith('lib/') and name.endswith('/libreactnative.so')})
+          assert abis==['arm64-v8a','armeabi-v7a'],abis
+          with open('evidence/result.json','w') as out:
+              json.dump({'from':38000,'to':38001,'sha256':'d1425941954f6f984d2c52ad59f972c5bb0668c9944693d6b549a41e2bd34f74','signed_upgrade':True,'apk_abis':abis,'runtime_acceptance':False,'runtime_note':'ARM-only production APK; the x86_64 emulator accepts the signed package replacement but cannot validate its DirectApkSoSource runtime. Runtime behavior was tested with the x86_64 acceptance build in run 48126775351. Physical ARM acceptance is separate.','physical_phone':False},out,indent=2)
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captain-381-preserved-signed-upgrade
+          path: evidence/
+          retention-days: 30
