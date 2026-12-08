@@ -232,7 +232,7 @@ const server = http.createServer((q, r) => {
     await blur();
 
     // Registration: the last field focused, «إنشاء الحساب» stays reachable above the keyboard.
-    await tap(page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حساباً", exact: true }));
+    await tap(page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حسابًا", exact: true }));
     await page.getByRole("heading", { name: "إنشاء حساب مسوّقة", exact: true }).waitFor();
     await page.waitForTimeout(700);
     await fieldsAtLeast16("registration");

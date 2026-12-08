@@ -161,7 +161,7 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
       const turning = document.querySelector('[data-testid="auth-pages"] > div');
       return new DOMMatrixReadOnly(getComputedStyle(turning).transform === "none" ? undefined : getComputedStyle(turning).transform).m41;
     });
-    await page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حساباً", exact: true }).click();
+    await page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حسابًا", exact: true }).click();
     await page.waitForTimeout(140);
     const forward = await turnX();
     await shot(page, "03a-turn-forward");
