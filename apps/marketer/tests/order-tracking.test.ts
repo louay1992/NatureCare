@@ -20,7 +20,9 @@ test("only actual delivery journeys show; recent terminal results expire and act
   assert.equal(trackingPresentation({ ...row, status: "delivered", profit_recorded: true }).detail,"ربحك المُسجّل لهذا الطلب");
 });
 test("the delivery card belongs to announcement preferences and preserves an explicit hidden setting", () => {
-  assert.deepEqual(decodeHomeLayout(null).cards,["tracking"]);
+  // Before the server answers: every panel but the monthly goal, the delivery card first.
+  assert.equal(decodeHomeLayout(null).cards[0],"tracking");
+  assert.ok(!decodeHomeLayout(null).cards.includes("goal"));
   assert.deepEqual(decodeHomeLayout({cards:[]}).cards,[]);
   assert.deepEqual(decodeHomeLayout({cards:["balance","tracking","tracking","unknown"]}).cards,["balance","tracking"]);
   assert.equal(readStorefrontOptions().trackingProfit,false);

@@ -189,7 +189,8 @@
       "implemented": "رأس الرئيسية يفتح إعدادات الحساب مع مدخل مستقل لتخصيص البطاقات؛ سلة مختصرة تحافظ على مساحة الاسم.",
       "code": [
         "apps/marketer/src/live/screens/Home.tsx",
-        "apps/marketer/src/live/storefront/WelcomeCarousel.tsx",
+        "apps/marketer/src/live/storefront/HomeStage.tsx",
+        "apps/marketer/src/live/storefront/StagePanels.tsx",
         "apps/marketer/src/live/storefront/PersonalHomeCards.tsx",
         "apps/marketer/src/live/Shell.tsx"
       ],
@@ -206,7 +207,8 @@
       "implemented": "مهام حقيقية للقبض المعلق وانتهاء النقاط، مع وجهة واحترام نوع المهمة المحدد؛ لا تشمل المصروف والملغى.",
       "code": [
         "apps/marketer/src/live/screens/Home.tsx",
-        "apps/marketer/src/live/storefront/WelcomeCarousel.tsx",
+        "apps/marketer/src/live/storefront/HomeStage.tsx",
+        "apps/marketer/src/live/storefront/StagePanels.tsx",
         "apps/marketer/src/live/storefront/PersonalHomeCards.tsx",
         "apps/marketer/src/live/storefront/homeAttention.ts"
       ],
@@ -223,7 +225,8 @@
       "implemented": "تنفيذ جزئي في مكونات المجال؛ لا يحتسب مكتملًا قبل إغلاق معيار البند.",
       "code": [
         "apps/marketer/src/live/screens/Home.tsx",
-        "apps/marketer/src/live/storefront/WelcomeCarousel.tsx",
+        "apps/marketer/src/live/storefront/HomeStage.tsx",
+        "apps/marketer/src/live/storefront/StagePanels.tsx",
         "apps/marketer/src/live/storefront/PersonalHomeCards.tsx"
       ],
       "evidence": [],
@@ -239,7 +242,8 @@
       "implemented": "تنفيذ جزئي في مكونات المجال؛ لا يحتسب مكتملًا قبل إغلاق معيار البند.",
       "code": [
         "apps/marketer/src/live/screens/Home.tsx",
-        "apps/marketer/src/live/storefront/WelcomeCarousel.tsx",
+        "apps/marketer/src/live/storefront/HomeStage.tsx",
+        "apps/marketer/src/live/storefront/StagePanels.tsx",
         "apps/marketer/src/live/storefront/PersonalHomeCards.tsx"
       ],
       "evidence": [],
@@ -255,7 +259,8 @@
       "implemented": "تنفيذ جزئي في مكونات المجال؛ لا يحتسب مكتملًا قبل إغلاق معيار البند.",
       "code": [
         "apps/marketer/src/live/screens/Home.tsx",
-        "apps/marketer/src/live/storefront/WelcomeCarousel.tsx",
+        "apps/marketer/src/live/storefront/HomeStage.tsx",
+        "apps/marketer/src/live/storefront/StagePanels.tsx",
         "apps/marketer/src/live/storefront/PersonalHomeCards.tsx"
       ],
       "evidence": [],
@@ -271,7 +276,8 @@
       "implemented": "تنفيذ جزئي في مكونات المجال؛ لا يحتسب مكتملًا قبل إغلاق معيار البند.",
       "code": [
         "apps/marketer/src/live/screens/Home.tsx",
-        "apps/marketer/src/live/storefront/WelcomeCarousel.tsx",
+        "apps/marketer/src/live/storefront/HomeStage.tsx",
+        "apps/marketer/src/live/storefront/StagePanels.tsx",
         "apps/marketer/src/live/storefront/PersonalHomeCards.tsx"
       ],
       "evidence": [],
@@ -305,7 +311,8 @@
       "implemented": "تنفيذ جزئي في مكونات المجال؛ لا يحتسب مكتملًا قبل إغلاق معيار البند.",
       "code": [
         "apps/marketer/src/live/screens/Home.tsx",
-        "apps/marketer/src/live/storefront/WelcomeCarousel.tsx",
+        "apps/marketer/src/live/storefront/HomeStage.tsx",
+        "apps/marketer/src/live/storefront/StagePanels.tsx",
         "apps/marketer/src/live/storefront/PersonalHomeCards.tsx"
       ],
       "evidence": [],
@@ -321,7 +328,8 @@
       "implemented": "تنفيذ جزئي في مكونات المجال؛ لا يحتسب مكتملًا قبل إغلاق معيار البند.",
       "code": [
         "apps/marketer/src/live/screens/Home.tsx",
-        "apps/marketer/src/live/storefront/WelcomeCarousel.tsx",
+        "apps/marketer/src/live/storefront/HomeStage.tsx",
+        "apps/marketer/src/live/storefront/StagePanels.tsx",
         "apps/marketer/src/live/storefront/PersonalHomeCards.tsx"
       ],
       "evidence": [],

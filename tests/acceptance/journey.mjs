@@ -161,7 +161,7 @@ try {
     assert.equal((await rpc(ids.marketer, "marketer_profit_preferences"))[ids.product], 10);
     await rpcFails(ids.marketer, "marketer_save_profit", { p_product: ids.product, p_amount: 999 }, /سقف/);
     await rpc(ids.marketer, "marketer_save_home_preferences", { p_cards: ["goal","orders"], p_goal: 24 });
-    assert.deepEqual(await rpc(ids.marketer, "marketer_home_preferences"), { cards: ["goal","orders"], goal: 24 });
+    assert.deepEqual(await rpc(ids.marketer, "marketer_home_preferences"), { cards: ["goal","orders"], goal: 24, smart: true });
     await rpcFails(ids.marketer, "marketer_save_home_preferences", { p_cards: ["goal","goal"], p_goal: 24 }, /البطاقات/);
     return { published: shown.length, privateProfit: true };
   });

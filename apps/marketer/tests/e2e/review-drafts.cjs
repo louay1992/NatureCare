@@ -135,7 +135,7 @@ async function runDraftsReview({ page, shot, out, fixture, club, homeLayout }) {
   await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor();
   await heading("تخصيص بطاقات الرئيسية").waitFor({ state: "hidden" });
   await shot("drafts-13-home-applied");
-  assert.deepEqual(homeLayout(), { cards: ["goal", "orders"], goal: 8 });
+  assert.deepEqual(homeLayout(), { cards: ["goal", "orders"], goal: 8, smart: true });
   mark("home cards: the goal problem and a failed save keep the draft and say why; the retry applies once");
 
   // 5) Club preferences: no request before she applies; one request per change.

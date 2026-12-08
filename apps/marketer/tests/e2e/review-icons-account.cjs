@@ -895,10 +895,10 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   let slotsAt = Date.now();
   await page.getByRole("switch", { name: "آخر طلباتي", exact: true }).click();
   await strip(name("22-slots-chosen"), slotsBox, reduced ? 2 : 6, 60, { since: slotsAt });
-  await page.getByRole("switch", { name: "المبيعات اليومية", exact: true }).click();
+  await page.getByRole("switch", { name: "مبيعاتي", exact: true }).click();
   await page.waitForTimeout(400);
   slotsAt = Date.now();
-  await button("رفع بطاقة المبيعات اليومية").click();
+  await button("رفع بطاقة مبيعاتي").click();
   await strip(name("23-slots-moved"), slotsBox, reduced ? 2 : 6, 60, { since: slotsAt });
   await button("مراجعة التغييرات").click();
   await heading("مراجعة التغييرات").waitFor();
