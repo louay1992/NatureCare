@@ -2201,7 +2201,7 @@ async function unfoldQuick(page, id) {
     // «لم يتم الرد»: the WhatsApp offer once after the save, then «ذكّرني أتصل».
     await page.getByTestId("order-" + fresh.id).getByRole("button", { name: "تغيير حالة الطلب", exact: true }).click();
     await page.getByTestId("sheet-panel").getByRole("radio", { name: "لم يتم الرد" }).click();
-    await page.getByTestId("sheet-panel").getByRole("button", { name: "حفظ", exact: true }).click();
+    await page.getByTestId("sheet-panel").getByRole("button", { name: "احفظ: لم يتم الرد", exact: true }).click();
     await page.getByText("إبلاغ الزبون عبر واتساب؟", { exact: true }).waitFor();
     assert.match(await page.getByTestId("wa-text").inputValue(), /مرحباً زبون جديد/);
     assert.match(await page.getByTestId("wa-text").inputValue(), /رقم 1299/);
