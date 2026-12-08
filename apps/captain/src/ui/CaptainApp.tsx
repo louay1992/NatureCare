@@ -2230,7 +2230,7 @@ function AppContent() {
       // (permission, Firebase in this build, the account binding) as a row with its own state.
       page = (
         <ScrollView contentContainerStyle={s.content} testID="diagnostics-screen">
-          <BackBar label="رجوع إلى الإعدادات" onPress={() => navigateBack("settings")} title="الإشعارات وفحص الاتصال" />
+          <BackBar label="رجوع إلى الأمان والتحديثات" onPress={() => navigateBack("settings")} title="الإشعارات وفحص الاتصال" />
           <Text style={s.muted}>تصل إشعارات الطلبات إلى هذا الهاتف وحسابك فقط، وتفتح الطلب المرتبط بها.</Text>
           <PrefGroup order={0} title="الإشعارات على هذا الهاتف">
             <PrefAction testID="diag-enable" icon={<Icon name="bell" size={18} color={colors.primary} />} title="تفعيل إشعارات الجهاز" detail="يطلب الإذن ويربط هذا الهاتف بحسابك"

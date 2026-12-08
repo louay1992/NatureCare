@@ -3102,7 +3102,7 @@ async function unfoldQuick(page, id) {
     await page.getByText("ربط الهاتف بحسابك", { exact: true }).waitFor();
     await page.getByRole("button", { name: "إعادة الفحص", exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "settings-diagnostics.png") });
-    await page.getByRole("button", { name: "رجوع إلى الأقسام", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى الأمان والتحديثات", exact: true }).click();
     await page.getByRole("button", { name: /^تحديث التطبيق/ }).click();
     await page.getByTestId("updates-screen").getByText("الإصدار الحالي", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "settings-updates.png") });
