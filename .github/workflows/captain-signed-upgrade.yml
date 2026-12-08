@@ -24,7 +24,6 @@ jobs:
           set -euo pipefail
           mkdir -p evidence
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=30")
-          jq -c -s '[.[][] | select(.draft) | {name, tag_name, target_commitish, assets: [.assets[].name]}]' <<< "$releases"
           asset=$(jq -er -s '[.[][] | select(.draft and (.name == "NatureCare Captain 3.8.1" or .tag_name == "captain-v3.8.1")) | .assets[] | select(.name == "Delivery-Captain-3.8.1.apk") | .id] | if length == 1 then .[0] else error("Expected one matching draft asset") end' <<< "$releases")
           gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > captain-381.apk
           echo 'd1425941954f6f984d2c52ad59f972c5bb0668c9944693d6b549a41e2bd34f74  captain-381.apk' | sha256sum -c -
@@ -36,7 +35,7 @@ jobs:
             test "$(grep -m1 'certificate SHA-256 digest' "evidence/signature-$version.txt" | awk '{print $NF}')" = "$CERT"
             "$tools/aapt2" dump badging "captain-$version.apk" > "evidence/badging-$version.txt"
           done
-          grep -F "package: name='$PACKAGE' versionCode='38001' versionName='3.8.1'" evidence/badging-353.txt
+          grep -F "package: name='$PACKAGE' versionCode='38001' versionName='3.8.1'" evidence/badging-381.txt
       - name: Start Android 15 with the standard Google system image
         run: |
           set -euo pipefail
