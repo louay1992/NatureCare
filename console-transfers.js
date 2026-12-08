@@ -1,7 +1,7 @@
 import {escapeHTML as E, number as N, date} from './console-model.js';
 import {badge, button, empty, panelHead} from './console-views.js';
 import {sheetHead} from './console-forms.js';
-import {stockPager} from './console-stock.js';
+import {stockPager,paged} from './console-stock.js';
 
 export const blankTransfers = () => ({warehouse:'',status:'all',offset:0,page:null,loading:false,error:''});
 const states = {
@@ -31,14 +31,14 @@ export function transferWorkspace(s,inside=false) {
   const warehouse = inside ? s.stock.warehouse : t.warehouse;
   const body = t.error ? `<div class="inventory-status" role="alert"><p>${E(t.error)}</p>${button('إعادة المحاولة','transfer-retry')}</div>` :
     !t.page ? '<p class="padded" role="status">جارٍ تحميل المناقلات…</p>' : !t.page.rows.length ?
-      empty('لا توجد مناقلات مطابقة','يمكنك إنشاء مناقلة أو تغيير الفلاتر.') : `<div class="table-scroll stock-data"><table>
+      empty('لا توجد مناقلات مطابقة','يمكنك إنشاء مناقلة أو تغيير الفلاتر.') : `${paged(t,`<div class="table-scroll stock-data"><table>
         <thead><tr><th>المناقلة</th><th>المصدر والوجهة</th><th>الكابتن المسند</th><th>الحالة</th><th>في الطريق</th><th>الفروقات المفتوحة</th><th>أرسَل / استلم</th></tr></thead>
         <tbody>${t.page.rows.map(r=>`<tr data-transfer-row="${E(r.id)}"><td>${button('مناقلة '+N(r.transfer_no),'transfer-view',r.id,'text')}
           <small class="inventory-code"><bdi>${E(r.shipping_reference||'')}</bdi></small></td>
           <td><strong>${E(r.source_name)}</strong><small class="inventory-note">إلى ${E(r.destination_name)}</small></td>
           <td>${E(r.captain_name)}</td><td>${status(r.status)}</td><td>${N(r.remaining)}</td><td>${N(r.differences)}</td>
-          <td>${E(r.dispatched_by||'—')}<small class="inventory-note">${E(r.last_received_by||'—')}</small></td></tr>`).join('')}</tbody></table></div>
-        ${stockPager(t.page.total,t.offset,'transfer-page')}`;
+          <td>${E(r.dispatched_by||'—')}<small class="inventory-note">${E(r.last_received_by||'—')}</small></td></tr>`).join('')}</tbody></table></div>`)}
+        ${stockPager(t.page,'transfer-page',t,{noun:'مناقلة'})}`;
   return `<section class="panel">${panelHead('مناقلات المستودعات','',button('مناقلة جديدة','transfer-new',warehouse,'primary','plus'))}
     <div class="inventory-toolbar">${inside?'':picker('المستودع','warehouse',option('','كل المستودعات',t.warehouse)+
       s.data.warehouses.map(w=>option(w.id,w.name,t.warehouse)).join(''))}

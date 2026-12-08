@@ -4590,3 +4590,34 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 :root[data-motion=reduced] .offer-view[data-swap]{animation-name:ofr-fade;animation-duration:.18s}
 :root[data-motion=reduced] :is(.ofr-body.entering .ofr-kpi-value,.ofr-body.entering .ofr-share>i,.ofr-busy .icon,.ofr-skeleton i::after){animation:none!important}
 :root[data-motion=reduced] :is(.ofr-body,.ofr-row,.ofr-card,.offer-view-opt,.ofr-switch-track,.ofr-switch-track i){transition:none!important}
+/* ---- Shared pager of the paged tables (console-pager.js; docs/console-pagination.ar.md) ----
+   Numbered pills, softly rounded; the current page's pill slides from the previous one (transform only, 220ms
+   ease-out); the pressed page shows a ring while it loads; the table on screen dims in place (no layout change). */
+.pages-nav{padding:10px 16px;border-block-start:1px solid var(--line);row-gap:8px}
+.pages-nav .pager-range{color:var(--muted);font-size:12.5px;line-height:1.7}.pages-nav .pager-range b{color:var(--ink)}
+.pager-pages{display:flex;align-items:center;gap:4px;margin-inline-start:auto}
+.pager-list{display:flex;align-items:center;gap:2px;margin:0;padding:0;list-style:none}
+.pager-page,.pager-step{position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:40px;min-height:40px;padding:0 10px;border:0;border-radius:10px;background:transparent;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;transition:color .18s var(--curve),transform .12s var(--curve),opacity .18s var(--curve)}
+.pager-step{padding-inline:10px 12px;color:var(--brand)}.pager-step .icon{width:16px;height:16px}.pager-step[data-value=prev] .icon{transform:scaleX(-1)}
+.pager-page::before{content:"";position:absolute;inset:2px;z-index:-1;border-radius:9px;background:transparent;transition:background-color .18s var(--curve)}
+.pager-page.current{color:#fff}.pager-page.current::before{background:var(--forest);box-shadow:0 2px 0 #102c24}
+.pager-page.current.moved::before{animation:pager-pill .22s var(--ease-out,cubic-bezier(.16,1,.3,1))}
+@keyframes pager-pill{from{transform:translateX(var(--pill-from,0))}to{transform:translateX(0)}}
+@media(hover:hover) and (pointer:fine){.pager-page:not(.current):hover::before{background:var(--mint)}.pager-step:not([aria-disabled=true]):hover{background:var(--mint)}}
+.pager-page:active:not(.current),.pager-step:active:not([aria-disabled=true]){transform:scale(.94)}
+.pager-step[aria-disabled=true]{color:var(--muted);opacity:.45;cursor:default}.pager-step[aria-disabled=true]:active{transform:none}
+.pager-gap{min-width:24px;text-align:center;color:var(--muted);letter-spacing:1px}
+.pager-page[aria-busy=true]::after,.pager-step[aria-busy=true]::after{content:"";position:absolute;top:50%;left:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:2px solid var(--brand);border-top-color:transparent;animation:pager-spin .7s linear infinite}
+.pager-step[aria-busy=true]::after{inset:auto;left:auto;inset-inline-end:2px;top:4px;margin:0;width:8px;height:8px;border-radius:50%;border:0;background:var(--brand);animation:pulse .6s ease-in-out infinite alternate}
+@keyframes pager-spin{to{transform:rotate(360deg)}}
+.pager-size{position:relative;display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}
+.pager-size select{appearance:none;min-height:36px;padding:4px 10px;padding-inline-end:28px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font-weight:600}
+.pager-size .icon{position:absolute;inset-inline-end:8px;width:14px;height:14px;pointer-events:none}
+.pager-error{flex-basis:100%;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:#f7eae5;color:#8a3f31;font-size:13px}.pager-error .icon{width:18px;height:18px}.pager-error span{flex:1}
+.paged{position:relative}.paged>*{transition:opacity .16s var(--curve)}.paged.is-loading>*{opacity:.55}
+.paged.is-loading::before{content:"";position:absolute;z-index:3;inset-inline:0;top:0;height:2px;background:linear-gradient(90deg,transparent,var(--brand),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:paged-bar 1s var(--curve) infinite}
+@keyframes paged-bar{from{background-position:-40% 0}to{background-position:140% 0}}
+.paged{scroll-margin-top:72px}
+@media(max-width:760px){.pager-page,.pager-step{min-width:44px;min-height:44px}.pages-nav{padding-inline:12px}.pager-pages{margin-inline:auto}}
+@media(max-width:420px){.pager-pages{flex:1 1 100%;justify-content:space-between;margin:0}.pager-list{flex:1;justify-content:center;min-width:0}.pager-step{min-width:40px;padding-inline:8px}.pager-step span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.pager-list>li{display:flex;flex:0 1 44px;min-width:0}.pager-list>li.pager-gap{flex:0 0 14px;justify-content:center}.pager-page{flex:1;min-width:0;padding:0}.pages-nav{padding-inline:8px}}
+@media(prefers-reduced-motion:reduce){.pager-page.current.moved::before{animation:none}.pager-page[aria-busy=true]::after{animation:none;border-style:dashed;border-top-color:var(--brand)}.pager-step[aria-busy=true]::after{animation:none}.paged.is-loading::before{animation:none;background:var(--brand);opacity:.5}.paged>*{transition:none}}

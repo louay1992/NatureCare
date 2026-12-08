@@ -29,7 +29,8 @@ import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
  offerForm,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
-import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importSignature,importRequestId,importSheet} from './console-orders.js';
+import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
+import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,rememberOrderPageSize,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importSignature,importRequestId,importSheet} from './console-orders.js';
 import {createAdminAi} from './console-admin-ai.js';
 import {blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES} from './console-captain-ops.js';
 import {blankCaptainRequests,captainRequestsController,REQUESTS_ROUTE} from './console-captain-requests.js';
@@ -405,15 +406,33 @@ async function searchMembers(q,box){
 function paintOrders(){
  if(state.route!=='orders')return;
  const active=document.activeElement,key=active?.dataset?.orderFilter,start=key&&active.type!=='number'&&active.type!=='date'?active.selectionStart:null;
+ const spots=pagerSpots(),pressed=pagerFocus(active);
  render();
+ settlePagers(spots);
  if(key){const next=document.querySelector('[data-order-filter="'+key+'"]');next?.focus({preventScroll:true});if(start!=null)try{next.setSelectionRange(start,start);}catch{}}
+ else restorePagerFocus(pressed);
 }
-async function loadOrders(){
- const o=state.orders,read=++ordersRead,snapshot=generation;
- o.loading=true;o.error='';paintOrders();
- try{const result=await backend.orders(serverFilters(o.filters),o.offset,ORDER_PAGE);if(read===ordersRead&&snapshot===generation)o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};}
- catch(e){if(read===ordersRead&&snapshot===generation)o.error=e.message||'تعذر تحميل الطلبات. أعد المحاولة.';}
- finally{if(read===ordersRead&&snapshot===generation){o.loading=false;paintOrders();}}
+// One page of orders from the server (docs/console-pagination.ar.md). The rows on screen and the highlighted number
+// change together, only when the server answers; until then the table stays and the pressed number shows it is
+// loading. The newest request wins (ordersRead). A page past the end (the results shrank) lands on the last one; a
+// failed fetch keeps the rows on screen and offers a retry of the page that failed.
+async function loadOrders({paging=null}={}){
+ const o=state.orders,read=++ordersRead,snapshot=generation,current=()=>read===ordersRead&&snapshot===generation,size=o.pageSize||ORDER_PAGE;
+ o.loading=true;o.error='';o.paging=paging;o.pageError='';o.failed=null;paintOrders();
+ try{
+  let result=await backend.orders(serverFilters(o.filters),o.offset,size);
+  if(current()&&Array.isArray(result?.rows)&&!result.rows.length&&o.offset>0&&Number(result.total)>0){o.offset=lastOffset(result.total,size);result=await backend.orders(serverFilters(o.filters),o.offset,size);}
+  if(current()){o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};o.offset=Number(o.result.offset)||0;}
+ }catch(e){if(current()){const message=e.message||'تعذر تحميل الطلبات. أعد المحاولة.';if(o.result){o.pageError=message;o.failed=paging;o.offset=Number(o.result.offset)||0;}else o.error=message;}}
+ finally{if(current()){const moved=paging&&!o.failed;o.loading=false;o.paging=null;paintOrders();if(moved)revealPaged($('page')?.querySelector('.orders-panel .paged'));}}
+}
+// A pager press: «السابق»/«التالي» step from the page still loading when she presses again, so quick presses go on.
+function pageOrders(value){
+ const o=state.orders,res=o.result,size=o.pageSize||ORDER_PAGE;if(!res)return;
+ const from=o.loading&&o.paging?(o.paging-1)*size:Number(res.offset)||0;
+ const target=pageTarget(value,from,size,res.total);
+ if(target==null)return;
+ clearTimeout(ordersTimer);o.offset=target;void loadOrders({paging:target/size+1});
 }
 async function loadOrderLeaders(){
  if(state.orders.leaders)return;const snapshot=generation;
@@ -1565,16 +1584,20 @@ const transferRoute=()=>state.route==='transfers'||(state.route==='stock'&&state
 const invoiceRoute=()=>state.route==='invoices'||(state.route==='stock'&&state.stock.tab==='invoices');
 const inWarehouse=id=>state.user&&state.route==='stock'&&state.stock.warehouse===id;
 
-function paintInventory() {
- const active=document.activeElement;
+function paintInventory({top:resetTop=false}={}) {
+ const active=document.activeElement,spots=pagerSpots(),pressed=pagerFocus(active);
  const attr=['data-stock-search','data-invoice-search','data-stock-field','data-invoice-field','data-transfer-field'].find(a=>active?.hasAttribute(a));
  const previous=attr&&active.getAttribute(attr);
  const from=active?.selectionStart,to=active?.selectionEnd;
  const position=$('page')?.querySelector('.stock-data');
  const top=position?.scrollTop, left=position?.scrollLeft;
  render();
+ settlePagers(spots);
  const table=$('page')?.querySelector('.stock-data');
- if(table&&top!=null){table.scrollTop=top;table.scrollLeft=left;}
+ // A new page starts at its first row; any other repaint keeps the table where she scrolled it.
+ if(table&&top!=null){table.scrollTop=resetTop?0:top;table.scrollLeft=left;}
+ if(resetTop)revealPaged($('page')?.querySelector('.paged'));
+ restorePagerFocus(pressed);
  if(attr){
   const next=[...document.querySelectorAll('['+attr+']')].find(el=>el.getAttribute(attr)===previous);
   next?.focus({preventScroll:true});
@@ -1582,7 +1605,9 @@ function paintInventory() {
  }
 }
 
-async function loadInventory({overview=false,quiet=false}={}) {
+// paging: the page number a pager press asked for. The table on screen stays (dimmed) until that page arrives; a failed
+// page keeps it and offers a retry of that page (pageError, failed), as the orders do.
+async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  if(!state.user||!inventoryRoute())return;
  const revision=++stockRevision,session=generation,route=state.route;
  const stock=state.stock,inv=state.invoices,transfers=state.transfers;
@@ -1590,8 +1615,9 @@ async function loadInventory({overview=false,quiet=false}={}) {
  const target=transferList?transfers:invoices?inv:stock;
  const warehouse=route==='stock'?stock.warehouse:target.warehouse;
  const current=()=>revision===stockRevision&&session===generation&&state.route===route;
+ const shown=()=>transferList?transfers.page:invoices?inv.page:stock.tab==='movements'?stock.movements:stock.page;
  target.loading=true;
- if(!quiet){target.error='';paintInventory();}
+ if(!quiet){target.error='';target.paging=paging;target.pageError='';target.failed=null;paintInventory();}
  try{
   if(route==='stock'&&(overview||!stock.warehouses)){
    const list=await backend.rpc('admin_inventory_warehouses');
@@ -1615,21 +1641,41 @@ async function loadInventory({overview=false,quiet=false}={}) {
     if(current())stock.page=page;
    }
   }
-  if(current())target.error='';
- }catch(e){if(current())target.error=e.message||'تعذر تحميل البيانات.';}
- finally{if(current()){target.loading=false;paintInventory();}}
+  if(current()){target.error='';target.pageError='';target.failed=null;}
+ }catch(e){
+  if(current()){
+   const message=e.message||'تعذر تحميل البيانات.',page=shown();
+   if(page){target.pageError=message;target.failed=paging;}else target.error=message;
+  }
+ }
+ finally{if(current()){const moved=paging&&!target.failed;target.loading=false;target.paging=null;paintInventory({top:!!moved});}}
 }
 
+// One page, stamped with the offset the server answered for (the pager reads it). A page past the end (the results
+// shrank) lands on the last page that has rows.
 async function inventoryPage(rpc,params,model,offsetKey,current) {
+ const size=params.p_limit||STOCK_PAGE_SIZE;
  const page=await backend.rpc(rpc,params);
  if(!Array.isArray(page?.rows))throw Error('تعذر قراءة الصفحة من الخادم.');
  if(current()&&!page.rows.length&&params.p_offset&&page.total>0){
-  const offset=Math.floor((page.total-1)/STOCK_PAGE_SIZE)*STOCK_PAGE_SIZE;
+  const offset=lastOffset(page.total,size);
   model[offsetKey]=offset;
-  return backend.rpc(rpc,{...params,p_offset:offset});
+  const last=await backend.rpc(rpc,{...params,p_offset:offset});
+  if(!Array.isArray(last?.rows))throw Error('تعذر قراءة الصفحة من الخادم.');
+  return {...last,offset};
  }
  if(current()&&page.total===0)model[offsetKey]=0;
- return page;
+ return {...page,offset:page.total===0?0:params.p_offset||0};
+}
+// A pager press on an inventory table: the offset it asks for (from the page still loading when she presses again), or
+// null when it would leave the results.
+function pageMove(value,model,key,shown,size){
+ if(!shown)return null;
+ const from=model.loading&&model.paging?(model.paging-1)*size:(shown.offset??model[key]);
+ const target=pageTarget(value,from,size,shown.total);
+ if(target==null)return null;
+ model[key]=target;
+ return target/size+1;
 }
 
 async function exportInventoryRows(stock) {
@@ -1659,6 +1705,7 @@ async function showProductMovements(id,offset=0) {
  try{
   const page=await backend.rpc('admin_inventory_movements',{p_warehouse:stock.warehouse,p_product:id,p_offset:offset});
   if(modal!==modalGeneration||!sheet.open)return;
+  productMovements.total=page?.total;
   sheet.innerHTML=sheetHead('حركات '+product.name)+`<div class="sheet-body">${movementTable(page,offset,'inventory-product-page')}</div>`;
   sheet.querySelector('button')?.focus({preventScroll:true});
  }catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تعذّر تحميل الحركات')+`<p class="padded" role="alert">${E(e.message)}</p>`;}
@@ -1911,25 +1958,26 @@ async function showStockTransfer(id) {
 async function inventoryClick(action,value) {
  const stock=state.stock,inv=state.invoices,transfers=state.transfers;
  const delta=value==='next'?STOCK_PAGE_SIZE:-STOCK_PAGE_SIZE;
+ let paging=null;
  switch(action){
   case 'inventory-warehouse': selectInventoryWarehouse(value);return;
   case 'inventory-tab':
    if(!['inventory','movements','invoices','transfers'].includes(value))return;
    stock.tab=value;stock.error='';inv.page=null;inv.offset=0;transfers.page=null;transfers.offset=0;
    break;
-  case 'inventory-page': stock.offset=Math.max(0,stock.offset+delta);stock.page=null;break;
-  case 'inventory-move-page': stock.movementOffset=Math.max(0,stock.movementOffset+delta);stock.movements=null;break;
-  case 'transfer-page': transfers.offset=Math.max(0,transfers.offset+delta);transfers.page=null;break;
+  case 'inventory-page': if(!(paging=pageMove(value,stock,'offset',stock.page,stock.pageSize||STOCK_PAGE_SIZE)))return;break;
+  case 'inventory-move-page': if(!(paging=pageMove(value,stock,'movementOffset',stock.movements,STOCK_PAGE_SIZE)))return;break;
+  case 'transfer-page': if(!(paging=pageMove(value,transfers,'offset',transfers.page,STOCK_PAGE_SIZE)))return;break;
   case 'transfer-new': if(!busy&&!state.error){editor=null;dirty=false;transferModal(null,value);}return;
   case 'transfer-view': if(!busy)return showStockTransfer(value);return;
   case 'transfer-low': if(!busy&&!state.error)return lowStockTransfer(value);return;
   case 'transfer-retry': return loadInventory({overview:true});
-  case 'invoice-page': inv.offset=Math.max(0,inv.offset+delta);inv.page=null;break;
+  case 'invoice-page': if(!(paging=pageMove(value,inv,'offset',inv.page,STOCK_PAGE_SIZE)))return;break;
   case 'inventory-product': return showProductMovements(value);
   case 'inventory-pack': return openPack(value);
   case 'inventory-pack-step': return packStep(value);
   case 'inventory-product-page':
-   if(productMovements)return showProductMovements(productMovements.id,Math.max(0,productMovements.offset+delta));
+   if(productMovements){const target=pageTarget(value,productMovements.offset,STOCK_PAGE_SIZE,productMovements.total??Infinity);if(target!=null)return showProductMovements(productMovements.id,target);}
    return;
   case 'invoice-view': if(!busy)return showStockInvoice(value);return;
   case 'invoice-review-page':
@@ -1941,16 +1989,22 @@ async function inventoryClick(action,value) {
   case 'inventory-retry': return loadInventory({overview:true});
   default: return;
  }
- await loadInventory();
+ await loadInventory({paging});
 }
 
+// The page size of a paged table: back to the first page with the new size.
+document.addEventListener('change',e=>{
+ const choice=e.target.closest?.('[data-page-size]'),n=Number(choice?.value);
+ if(!choice||!PAGE_SIZES.includes(n))return;
+ if(choice.dataset.pageSize==='orders-page'){state.orders.pageSize=n;rememberOrderPageSize(n);state.orders.offset=0;void loadOrders();}
+ else if(choice.dataset.pageSize==='inventory-page'){state.stock.pageSize=n;state.stock.offset=0;void loadInventory();}
+});
 document.addEventListener('change',e=>{
  const input=e.target,key=input.dataset.stockField||input.dataset.invoiceField||input.dataset.transferField;
  if(!key||!inventoryRoute())return;
  const model=input.hasAttribute('data-transfer-field')?state.transfers:input.hasAttribute('data-invoice-field')?state.invoices:state.stock;
  model[key]=input.value;
  model.offset=0;
- model.page=null;
  void loadInventory();
 });
 document.addEventListener('input',e=>{
@@ -1959,7 +2013,6 @@ document.addEventListener('input',e=>{
  const model=input.hasAttribute('data-invoice-search')?state.invoices:state.stock;
  model.search=input.value;
  model.offset=0;
- model.page=null;
  stockRevision++;
  clearTimeout(stockTimer);
  const session=generation,route=state.route;
@@ -2185,7 +2238,7 @@ document.addEventListener('click',async e=>{
  if(a==='order-view'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v);if(view){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters(view[2]);}}
  if(a==='order-filter-clear'){const blank=blankOrderFilters();setOrderFilters(v==='date'?{date:'',from:'',to:''}:{[v]:blank[v]});}
  if(a==='order-filters-reset'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters({});}
- if(a==='orders-page'){state.orders.offset=Math.max(0,state.orders.offset+(v==='next'?ORDER_PAGE:-ORDER_PAGE));await loadOrders();}
+ if(a==='orders-page')pageOrders(v);
  if(a==='orders-reload')await loadOrders();
  if(a==='orders-export'){closePopovers();await exportOrders();}
  if(a==='orders-import'){closePopovers();openImport();}
