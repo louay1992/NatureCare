@@ -798,20 +798,22 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   const truncated = (log?.rows.length || 0) >= FEED_LIMIT;
   // Two balances (owner, 5 December 2026): delivery orders and shipping orders, each owed to the administration.
   const split = balanceSplit(o);
-  const lastRound = round ? (round.status === "acknowledged" ? "روجعت ✓" : "بانتظار المراجعة") : undefined;
+  const lastRound = round ? (round.status === "acknowledged" ? "رُوجعت" : "بانتظار المراجعة") : undefined;
+  // Four in view (the round, a payment, the statement and «المزيد»), the rest under «المزيد» (owner's review, 9 December
+  // 2026). Each destination keeps the name and the icon it has in «الأقسام والإعدادات».
   const actions: QuickActionItem[] = [
-    { key: "round", testID: "close-round", label: "إقفال الجولة", accent: true, caption: lastRound, icon: (c) => <Icon name="lock" size={22} color={c} />, onPress: onRound },
+    { key: "round", testID: "close-round", label: "إقفال الجولة", accent: true, caption: lastRound, captionDone: round?.status === "acknowledged", icon: (c) => <Icon name="lock" size={22} color={c} />, onPress: onRound },
+    // What he paid towards his balance (cash, postal, Sham Cash) or spent for the work: first, it is what lowers it.
+    ...(onPaymentRequest ? [{ key: "pay", testID: "quick-payment-request", label: "تسجيل دفعة", icon: (c: string) => <Icon name="payout" size={22} color={c} />, onPress: onPaymentRequest }] : []),
+    { key: "statement", testID: "shortcut-كشف حساب", label: "كشف حساب", icon: (c) => <Icon name="receipt" size={22} color={c} />, onPress: () => onStatement("all") },
+    { key: "pickups", testID: "quick-pickups", label: "طلبات القبض", badge: pickupsOpen, icon: (c) => <Icon name="handcash" size={22} color={c} />, onPress: onPickups },
+    // Cash coming in for a wallet: beside the pickups (cash going out), with its own mark.
+    ...(onInvestDeposits ? [{ key: "invest", testID: "quick-invest-deposits", label: "إيداعات المحفظة", badge: investOpen, icon: (c: string) => <Icon name="walletin" size={22} color={c} />, onPress: onInvestDeposits }] : []),
     ...(onPeer ? [{ key: "peer", testID: "finance-peer-transfer", label: "تحويل لكابتن", icon: (c: string) => <Icon name="swap" size={22} color={c} />, onPress: onPeer,
       disabled: !!o && Number(o.peer_available ?? o.balance) <= 0, hint: "لا مبلغ متاح للتحويل الآن" }] : []),
-    // What he paid towards his balance (cash, postal, Sham Cash) or spent for the work: first, it is what lowers it.
-    ...(onPaymentRequest ? [{ key: "pay", testID: "quick-payment-request", label: "تسجيل دفعة", icon: (c: string) => <Icon name="walletin" size={22} color={c} />, onPress: onPaymentRequest }] : []),
-    { key: "pickups", testID: "quick-pickups", label: "طلبات القبض", badge: pickupsOpen, icon: (c) => <Icon name="cash" size={22} color={c} />, onPress: onPickups },
-    // Cash coming in for a wallet: beside the pickups (cash going out), with its own mark.
-    ...(onInvestDeposits ? [{ key: "invest", testID: "quick-invest-deposits", label: "الإيداعات", badge: investOpen, icon: (c: string) => <Icon name="walletin" size={22} color={c} />, onPress: onInvestDeposits }] : []),
     // His accounts with the shipping companies: only for a captain with a shipping balance (two balances below).
     ...(onShippingAccounts && split ? [{ key: "shipping", testID: "quick-shipping-accounts", label: "الشحن والتسوية", icon: (c: string) => <Icon name="truck" size={22} color={c} />, onPress: onShippingAccounts }] : []),
     ...(onIncentives ? [{ key: "incentives", testID: "quick-incentives", label: "حوافز التوصيل", icon: (c: string) => <Icon name="star" size={22} color={c} />, onPress: onIncentives }] : []),
-    { key: "statement", testID: "shortcut-كشف حساب", label: "كشف حساب", icon: (c) => <Icon name="receipt" size={22} color={c} />, onPress: () => onStatement("all") },
   ];
   const wages = o ? Number(o.wages.delivery) + Number(o.wages.pickup) : 0;
   const invest = o ? investSummary(o.invest_deposits) : null;
@@ -827,14 +829,15 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
           <View style={[s.row, { gap: 8 }]}>
             <View style={{ flex: 1 }}>
               <Text accessibilityRole="header" style={s.pageTitle}>حسابي</Text>
-              <Text numberOfLines={1} style={[s.muted, { fontSize: 13 }]}>مركزك المالي · {captain}</Text>
+              <Text numberOfLines={1} style={[s.muted, { fontSize: 13 }]}>مركزك المالي</Text>
             </View>
             <EyeToggle hidden={hidden} onPress={onToggleHidden} />
-            <Pressable testID="open-hub" accessibilityRole="button" accessibilityLabel="الإعدادات" onPress={onHub}
+            {/* Every section that is not on the bar, and the settings: one door, with its own icon (the sliders are the filters'). */}
+            <Pressable testID="open-hub" accessibilityRole="button" accessibilityLabel="الأقسام والإعدادات" onPress={onHub}
               style={({ pressed }) => [s.row, { minHeight: 48, paddingHorizontal: 10, gap: 5, borderWidth: 1,
                 borderColor: colors.border, borderRadius: 16, backgroundColor: pressed ? colors.soft : colors.card }]}>
-              <Icon name="sliders" size={18} />
-              <Text style={{ fontSize: 13, fontWeight: "700" }}>الإعدادات</Text>
+              <Icon name="grid" size={18} />
+              <Text style={{ fontSize: 13, fontWeight: "700" }}>الأقسام</Text>
             </Pressable>
           </View>
         </Rise>
@@ -843,7 +846,8 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
           <LinearGradient testID="custody-card" colors={colors.dark ? ["#123528", "#1E4F3E"] : [colors.navy, colors.action]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }}
             style={{ borderRadius: 24, padding: 18, gap: 10, overflow: "hidden" }}>
             {/* The NatureCare emblem rests as a faint watermark; it breathes in the middle while the first numbers load. */}
-            {o && <View pointerEvents="none" style={{ position: "absolute", left: -24, bottom: -28, opacity: 0.1 }}><KitLogo size={150} active={false} label="" /></View>}
+            {/* Up in the far corner, behind nothing that is read (it lay over «رصيد الشحن» and the note under it). */}
+            {o && <View pointerEvents="none" style={{ position: "absolute", left: -46, top: -46, opacity: 0.07 }}><KitLogo size={140} active={false} label="" /></View>}
             <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
               <View style={[s.row, { gap: 6, paddingHorizontal: 10, minHeight: 28, borderRadius: 14, backgroundColor: "rgba(255,255,255,.14)" }]}>
                 <Icon name="wallet" size={14} color="#fff" />
@@ -855,8 +859,12 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             <Text style={{ color: "rgba(255,255,255,.82)", fontSize: 13 }}>المتبقي لتسليمه للإدارة</Text>
             {o ? (
               hidden ? <Text accessibilityLabel="المبلغ مخفي" style={{ color: "#fff", fontSize: 40, lineHeight: 56, fontWeight: "700" }}>••••</Text>
-                : <RollingNumber testID="custody-amount" lines={1} value={Number(o.balance)} format={(n) => money(n, currency)}
-                    style={{ color: "#fff", fontSize: amountSize, lineHeight: Math.round(amountSize * 1.4), fontWeight: "700", fontVariant: ["tabular-nums"] }} />
+                // The digits loud, the currency at half their size beside them.
+                : <View style={[s.row, { gap: 6, alignItems: "baseline" }]} accessible accessibilityLabel={money(Number(o.balance), currency)}>
+                    <RollingNumber testID="custody-amount" lines={1} value={Number(o.balance)} format={(n) => money(n, "").trim()}
+                      style={{ color: "#fff", fontSize: amountSize, lineHeight: Math.round(amountSize * 1.4), fontWeight: "700", fontVariant: ["tabular-nums"] }} />
+                    {!!currency && <Text style={{ color: "rgba(255,255,255,.86)", fontSize: Math.round(amountSize * 0.5), fontWeight: "700" }}>{currency}</Text>}
+                  </View>
             ) : (
               <View style={{ height: 56, alignItems: "center", justifyContent: "center" }}><KitLogo size={44} mode="wait" label="جارٍ تحميل المركز المالي" /></View>
             )}
@@ -864,10 +872,11 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             {!!split && (
               <View testID="custody-scopes" style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
                 {([["delivery", "رصيد التوصيل", "home", split.delivery], ["shipping", "رصيد الشحن", "truck", split.shipping]] as const).map(([key, label, icon, value]) => {
-                  const open = key === "shipping" ? onShippingAccounts : undefined;
+                  // Both balances open their accounts, so both carry the same chevron (only one did).
+                  const open = key === "shipping" ? onShippingAccounts : () => onStatement("all");
                   return (
                     <Pressable key={key} testID={`custody-scope-${key}`} disabled={!open} onPress={open} accessibilityRole={open ? "button" : "text"}
-                      accessibilityLabel={`${label} ${hidden ? "مخفي" : money(value, currency)}`} accessibilityHint={open ? "يفتح الشحن والتسوية" : undefined}
+                      accessibilityLabel={`${label} ${hidden ? "مخفي" : money(value, currency)}`} accessibilityHint={key === "shipping" ? "يفتح الشحن والتسوية" : "يفتح كشف الحساب"}
                       style={({ pressed }) => [{ flexGrow: 1, flexBasis: 130, minHeight: 64, gap: 2, padding: 10, borderRadius: 16,
                         backgroundColor: pressed ? "rgba(255,255,255,.24)" : "rgba(255,255,255,.12)", borderWidth: 1, borderColor: "rgba(255,255,255,.16)" }]}>
                       <View style={[s.row, { gap: 6 }]}>
@@ -901,7 +910,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             </View>
           </LinearGradient>
         </Rise>
-        <Rise order={2}><QuickActions items={actions} /></Rise>
+        <Rise order={2}><QuickActions testID="quick-actions" items={actions} moreIcon={(c) => <Icon name="more" size={22} color={c} />} /></Rise>
         {!!error && (
           <View style={[s.notice, { backgroundColor: colors.dangerFill, gap: 6 }]}>
             <Text accessibilityRole="alert" style={{ color: colors.red, fontWeight: "700" }}>{o ? "تعذّر تحديث المركز المالي. تبقى آخر قيم محفوظة ظاهرة." : error}</Text>

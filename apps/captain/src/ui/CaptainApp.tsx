@@ -1,5 +1,5 @@
 import { useAnimatedValue } from "./animation";
-import { Pull, Stagger, TabIcon, UpdateBanner, type Refresh } from "./motion";
+import { Bump, Pull, Stagger, TabIcon, UpdateBanner, type Refresh } from "./motion";
 import { router, usePathname } from "expo-router";
 import React, {
   useEffect,
@@ -142,7 +142,9 @@ import {
   statuses,
   subscriptionTitle,
   awaitingPayment,
+  cashDue,
 } from "../domain/model";
+import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
 import type { CatalogProduct, Order, Snapshot, Status } from "../domain/types";
 type Diagnostic = { error: string } | { permission: string; configured: boolean; bound: boolean; preview: boolean };
@@ -150,7 +152,7 @@ const permissionText = (p: string) =>
   p === "granted" ? "مسموح" : p === "denied" ? "مرفوض: اسمح بها من إعدادات الجهاز" : p === "undetermined" ? "لم يُطلب بعد" : p;
 /** The header's way back, named after where it leads. */
 const backLabelTo = (screen: string) =>
-  ({ settings: "رجوع إلى الأمان والتحديثات", hub: "رجوع إلى الإعدادات", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
+  ({ settings: "رجوع إلى الأمان والتحديثات", hub: "رجوع إلى الأقسام", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
 type Screen =
   | "finance-log"
   | "statement"
@@ -362,8 +364,11 @@ function AppContent() {
   const index = Math.max(0, tabs.length - 1 - tabs.findIndex(([id]) => id === active));
   const currency = data?.settings.currency || "";
   const business = data?.settings.business_name || "NatureCare";
-  const province = data?.captain.province || "المحافظة غير محددة";
-  const captainContactLine = [province, data?.captain.phone || data?.captain.email].filter(Boolean).join(" · ");
+  // An unset province is not shown as a warning in the header: the captain's phone stands in until the admin sets it.
+  const province = data?.captain.province || "";
+  const captainReach = data?.captain.phone || data?.captain.email || "";
+  const headerLine = province || captainReach;
+  const captainContactLine = [province, captainReach].filter(Boolean).join(" · ");
   const brandSource = useBrandSource();
   // The actual action decides the direction, even when two screens can both be opened from the tab bar.
   const [seen, setSeen] = useState<{ screen: Screen; kind: ScreenMotionKind }>({ screen, kind: "fade" });
@@ -908,7 +913,7 @@ function AppContent() {
             return { id, title: o.customer_name, subtitle: `#${o.order_no}${area ? " · " + area : ""}`, badge: planBadge(o, now)?.text || money(o.total, currency) };
           })
         : arrange.tab === "areas"
-          ? arrange.areas.filter((k) => areaGroups.has(k)).map((k) => ({ id: k, title: areaGroups.get(k)!.area, subtitle: `${areaGroups.get(k)!.orders.length} طلب · ${areaGroups.get(k)!.pieces} قطعة` }))
+          ? arrange.areas.filter((k) => areaGroups.has(k)).map((k) => ({ id: k, title: areaGroups.get(k)!.area, subtitle: `${countAr(areaGroups.get(k)!.orders.length, ORDERS)} · ${countAr(areaGroups.get(k)!.pieces, PIECES)}` }))
           : arrange.states.map((k) => ({ id: k, title: filters.find((f) => f.key === k)?.label || k, badge: String(counts[k as OrderFilter] || 0) }));
     const tabs = [
       { key: "orders" as const, label: "الطلبات" },
@@ -1526,10 +1531,10 @@ function AppContent() {
       const grouped = lens.group && !query.trim();
       const folded = new Set(prefs.collapsedAreas.split(",").filter(Boolean));
       const groups = grouped ? orderBy(groupByArea(filtered, ops?.areas, ops?.provinces), (g) => g.key, parseIdList(prefs.areaOrder)) : [];
-      type Row = Order | { header: true; key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; open: boolean };
+      type Row = Order | { header: true; key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; due: number; open: boolean };
       const rowsData: Row[] = grouped
         ? groups.flatMap((g) => [{ header: true as const, key: "area-" + g.key, area: g.area, province: g.province, showProvince: g.showProvince,
-            count: g.orders.length, pieces: g.pieces, open: !folded.has(g.key) }, ...(folded.has(g.key) ? [] : g.orders)])
+            count: g.orders.length, pieces: g.pieces, due: g.orders.reduce((n, o) => n + (isShipping(o) ? 0 : cashDue(o)), 0), open: !folded.has(g.key) }, ...(folded.has(g.key) ? [] : g.orders)])
         : filtered.slice(0, limit);
       const toggleArea = (key: string) => {
         const k = key.replace(/^area-/, ""), next = new Set(folded);
@@ -1620,17 +1625,7 @@ function AppContent() {
                   )}
                 </View>
                 <View style={[s.row, { gap: 4 }]}>
-                  {/* 3.7: the state's lens (a gold dot when it is not the default), and hold two seconds to arrange. */}
-                  <Pressable
-                    testID="lens-open"
-                    accessibilityRole="button"
-                    accessibilityLabel={`ترتيب «${lensLabels[lensKey]}»: ${(lens.group ? "حسب المنطقة، " : "") + (sortChoices[lensKey].find((c) => c.key === lens.sort)?.label || "")}`}
-                    onPress={() => setLensOpen(true)}
-                    style={s.iconButton}
-                  >
-                    <Icon name="sort" size={20} />
-                    {!isDefaultLens(lensKey, lens) && <View testID="lens-dot" style={{ position: "absolute", top: 8, left: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent }} />}
-                  </Pressable>
+                  {/* 3.7: hold two seconds to arrange; the state's sort is the labelled chip under the states. */}
                   {!query.trim() && filter !== "postponed" && lensKey !== "done" && (
                     <HoldToArrange testID="arrange-hold" onHint={(kind, at = 0) => setArrangeHint({ kind, at })} onStart={() => startArrange(grouped && lens.sort !== "manual" ? "areas" : "orders")} />
                   )}
@@ -1685,13 +1680,15 @@ function AppContent() {
                       >
                         {label}
                       </Text>
+                      <Bump value={counts[k] || 0}>
                       <Text
                         style={{
                           backgroundColor:
                             filter === k
                               ? "rgba(255,255,255,.25)"
                               : colors.soft,
-                          color: filter === k ? "#fff" : colors.text,
+                          // An empty state's 0 is quiet, so the counts that matter stand out.
+                          color: filter === k ? "#fff" : counts[k] ? colors.text : colors.muted,
                           borderRadius: 10,
                           paddingHorizontal: 7,
                           fontSize: 13,
@@ -1699,6 +1696,7 @@ function AppContent() {
                       >
                         {counts[k] || 0}
                       </Text>
+                      </Bump>
                     </Pressable>
                   ))}
                 <Pressable
@@ -1723,23 +1721,38 @@ function AppContent() {
                     accessibilityLabel="تجميع حسب المنطقة"
                     accessibilityState={{ checked: lens.group }}
                     onPress={() => setLens({ ...lens, group: !lens.group })}
-                    style={[s.chip, { minHeight: 40, paddingHorizontal: 12, backgroundColor: lens.group ? colors.navy : colors.card, borderWidth: 1, borderColor: lens.group ? colors.navy : colors.border }]}
+                    // A switch, drawn as one (a knob in a track), so it does not read as a fifth state chip.
+                    style={[s.chip, { minHeight: 40, paddingHorizontal: 10, gap: 8, backgroundColor: lens.group ? colors.soft : colors.card, borderWidth: 1, borderColor: lens.group ? colors.primary : colors.border }]}
                   >
-                    <Icon name="pin" size={15} color={lens.group ? "#fff" : colors.primary} />
-                    <Text style={{ fontWeight: "700", fontSize: 13, color: lens.group ? "#fff" : colors.text }}>حسب المنطقة</Text>
+                    <View style={{ width: 30, height: 18, borderRadius: 9, padding: 2, backgroundColor: lens.group ? colors.primary : colors.border, alignItems: lens.group ? "flex-start" : "flex-end" }}>
+                      <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: "#fff" }} />
+                    </View>
+                    <Text style={{ fontWeight: "700", fontSize: 13, color: colors.text }}>حسب المنطقة</Text>
                   </Pressable>
                 )}
                 {!deep && freshBadge ? (
                   <View style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}>{freshBadge}</View>
+                ) : query.trim() ? (
+                  <Text style={[s.muted, { flex: 1, fontSize: 13 }]} numberOfLines={1}>نتائج البحث في جميع الحالات</Text>
                 ) : (
-                  <Text style={[s.muted, { flex: 1, fontSize: 13 }]} numberOfLines={1}>
-                    {query.trim()
-                      ? "نتائج البحث في جميع الحالات"
-                      : sortChoices[lensKey].find((c) => c.key === lens.sort)?.label}
-                  </Text>
+                  // The sort says itself and opens its choices (it was plain text beside an unlabelled sort icon).
+                  <Pressable
+                    testID="lens-open"
+                    accessibilityRole="button"
+                    accessibilityLabel={`ترتيب «${lensLabels[lensKey]}»: ${(lens.group ? "حسب المنطقة، " : "") + (sortChoices[lensKey].find((c) => c.key === lens.sort)?.label || "")}`}
+                    onPress={() => setLensOpen(true)}
+                    hitSlop={{ top: 4, bottom: 4 }}
+                    style={({ pressed }) => [s.row, { flexShrink: 1, minWidth: 0, minHeight: 40, gap: 4, paddingHorizontal: 8, borderRadius: 20, backgroundColor: pressed ? colors.soft : "transparent" }]}
+                  >
+                    <Icon name="sort" size={16} color={colors.primary} />
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: colors.primary, flexShrink: 1 }} numberOfLines={1}>
+                      {sortChoices[lensKey].find((c) => c.key === lens.sort)?.label}
+                    </Text>
+                    {!isDefaultLens(lensKey, lens) && <View testID="lens-dot" style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent }} />}
+                  </Pressable>
                 )}
                 <Text style={[s.muted, { fontWeight: "700" }]}>
-                  {filtered.length} طلب
+                  {countAr(filtered.length, ORDERS)}
                 </Text>
               </View>
             </View>
@@ -1748,13 +1761,13 @@ function AppContent() {
           viewabilityConfig={{ itemVisiblePercentThreshold: 40 }}
           onScrollToIndexFailed={(info) => setTimeout(() => list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true }), 60)}
           renderItem={({ item, index }) => "header" in item ? (() => {
-            const h = item as unknown as { key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; open: boolean };
+            const h = item as unknown as { key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; due: number; open: boolean };
             return (
               <Pressable
                 testID={h.key}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: h.open }}
-                accessibilityLabel={`${h.area}${h.showProvince && h.province ? "، " + h.province : ""}: ${h.count} طلب، ${h.pieces} قطعة`}
+                accessibilityLabel={`${h.area}${h.showProvince && h.province ? "، " + h.province : ""}: ${countAr(h.count, ORDERS)}، ${countAr(h.pieces, PIECES)}${h.due > 0 && !prefs.hideBalance ? "، للتحصيل " + money(h.due, currency) : ""}`}
                 onPress={() => toggleArea(h.key)}
                 style={({ pressed }) => [s.row, { minHeight: 48, paddingHorizontal: 12, borderRadius: 16, gap: 8, marginTop: index ? 6 : 0,
                   backgroundColor: pressed ? colors.soft : colors.bg, borderWidth: 1, borderColor: colors.border }]}
@@ -1763,8 +1776,13 @@ function AppContent() {
                 <Text style={{ fontWeight: "700", flex: 1 }} numberOfLines={1}>
                   {h.area}{h.showProvince && h.province ? <Text style={[s.muted, { fontWeight: "400" }]}> · {h.province}</Text> : null}
                 </Text>
-                <Text style={[s.muted, { fontSize: 13 }]}>{h.count} طلب · {h.pieces} قطعة</Text>
-                <View style={{ transform: [{ rotate: h.open ? "-90deg" : "90deg" }] }}><Icon name="chev" size={14} color={colors.muted} /></View>
+                <View style={{ alignItems: "flex-start" }}>
+                  <Text style={[s.muted, { fontSize: 12, lineHeight: 19 }]}>{countAr(h.count, ORDERS)} · {countAr(h.pieces, PIECES)}</Text>
+                  {/* What the area brings in cash: the captain plans the round with it. */}
+                  {h.due > 0 && <Text style={{ fontSize: 12, lineHeight: 19, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{prefs.hideBalance ? "••••" : money(h.due, currency)}</Text>}
+                </View>
+                {/* An accordion's chevron: down while folded, up while open. */}
+                <View style={{ transform: [{ rotate: h.open ? "180deg" : "0deg" }] }}><Icon name="chev" size={14} color={colors.muted} /></View>
               </Pressable>
             );
           })() : (
@@ -1773,6 +1791,8 @@ function AppContent() {
             <OrderCard
               key={item.id + prefs.cards}
               order={item}
+              // The list is filtered to this state already (outside a search): the card does not repeat «جديد».
+              statusShown={!!query.trim() || statuses[item.status].label !== filters.find((f) => f.key === filter)?.label}
               currency={currency}
               business={business}
               country={data.settings.phone_country || ""}
@@ -2016,8 +2036,11 @@ function AppContent() {
       // Settings hub: the captain's identity, then every destination that is not on the captain's bar
       // (the stock never hides), then the account and the app, as grouped rows from the shared kit.
       page = (
-        <ScrollView contentContainerStyle={s.content} testID="hub-screen">
-          <BackBar label="رجوع إلى حسابي" onPress={() => navigateBack("account")} title="الإعدادات" />
+        <ScrollView contentContainerStyle={s.content} testID="hub-screen" stickyHeaderIndices={[0]}>
+          {/* The title stays pinned while the long list scrolls under it. */}
+          <View style={{ backgroundColor: colors.bg, paddingVertical: 4 }}>
+            <BackBar label="رجوع إلى حسابي" onPress={() => navigateBack("account")} title="الأقسام والإعدادات" />
+          </View>
           <View testID="store-card" style={[s.card, s.row, { gap: 14, padding: 16 }]}>
             <View style={{ width: 64, height: 64, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
               <KitLogo size={64} image={brandSource} label={"شعار " + business} />
@@ -2025,21 +2048,18 @@ function AppContent() {
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 18 }}>{data.captain.name}</Text>
               <Text numberOfLines={2} style={s.muted}>{captainContactLine}</Text>
-              <View style={[s.row, { gap: 6, marginTop: 2 }]}>
-                <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: colors.soft }}>
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary }}>{appVersion}{config.preview ? " · معاينة" : ""}</Text>
-                </View>
-              </View>
             </View>
           </View>
-          {(hiddenDestinations(myTabs, prefs.privateProfit).length > 0 || !prefs.navPlus) && (
-            <PrefGroup order={0} title="وجهات ليست في شريطك" caption="يمكنك وضع أي منها في القائمة السفلية من التفضيلات.">
+          {(
+            <PrefGroup order={0} title={hiddenDestinations(myTabs, prefs.privateProfit).length > 0 || !prefs.navPlus ? "وجهات ليست في شريطك" : "شريطك"}>
               {hiddenDestinations(myTabs, prefs.privateProfit).map((id) => (
                 <PrefAction key={id} testID={"hub-" + id} icon={<Icon name={tabCatalog[id].icon} size={18} color={colors.primary} />}
                   title={id === "withdrawals" ? "طلبات القبض" : tabCatalog[id].label} detail={tabCatalog[id].hint}
                   badge={id === "withdrawals" ? data.withdrawals?.open.length || 0 : 0} onPress={() => navigate(id as Screen)} />
               ))}
               {!prefs.navPlus && <PrefAction icon={<Icon name="plus" size={18} color={colors.primary} />} title="بيع خاص" detail="طلب لصالحك من مخزونك" onPress={() => navigate("sale")} />}
+              <PrefAction testID="hub-customize-bar" icon={<Icon name="grid" size={18} color={colors.primary} />} title="تخصيص الشريط" detail="اختر ما يظهر في القائمة السفلية"
+                onPress={() => navigate("preferences")} />
             </PrefGroup>
           )}
           <PrefGroup order={1} title="مع الفريق">
@@ -2048,7 +2068,7 @@ function AppContent() {
               badge={invest.open} onPress={() => navigate("invest-deposits")} />}
             <PrefAction testID="hub-incentives" icon={<Icon name="star" size={18} color={colors.primary} />} title="حوافز التوصيل" detail="باقتك هذا الشهر، حافز الطلب والطلبات المؤثرة"
               onPress={() => navigate("incentives")} />
-            <PrefAction testID="hub-payment-requests" icon={<Icon name="cash" size={18} color={colors.primary} />} title="تسجيل دفعة" detail="تحويل للشركة أو مصاريف عمل، تؤكدها الإدارة"
+            <PrefAction testID="hub-payment-requests" icon={<Icon name="payout" size={18} color={colors.primary} />} title="تسجيل دفعة" detail="تحويل للشركة أو مصاريف عمل، تؤكدها الإدارة"
               onPress={() => navigate("payment-requests")} />
             {showShip && <PrefAction testID="hub-shipping-accounts" icon={<Icon name="truck" size={18} color={colors.primary} />} title="الشحن والتسوية" detail="حساباتك مع شركات الشحن: المقبوض وغير المقبوض والدفعات"
               onPress={() => navigate("shipping-accounts")} />}
@@ -2056,7 +2076,7 @@ function AppContent() {
           </PrefGroup>
           <PrefGroup order={2} title="الحساب والتطبيق">
             <PrefAction testID="hub-preferences" icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
-            <PrefAction testID="hub-settings" icon={<Icon name="lock" size={18} color={colors.primary} />} title="الأمان والتحديثات" detail="الإشعارات والبصمة والتحديث والخروج"
+            <PrefAction testID="hub-settings" icon={<Icon name="shield" size={18} color={colors.primary} />} title="الأمان والتحديثات" detail="الإشعارات والبصمة والتحديث والخروج"
               badge={release ? 1 : 0} onPress={() => navigate("settings")} />
           </PrefGroup>
           <View style={[s.row, { justifyContent: "center", gap: 8, paddingVertical: 8 }]}>
@@ -2085,15 +2105,15 @@ function AppContent() {
             <View style={{ gap: 12 }}>
               {menu(
                 data.withdrawals?.open.length ? `طلبات القبض (${data.withdrawals.open.length})` : "طلبات القبض",
-                "cash",
+                "handcash",
                 () => navigate("withdrawals"),
               )}
               {invest.visible && menu(invest.open ? `إيداعات المحفظة (${invest.open})` : "إيداعات المحفظة", "walletin", () => navigate("invest-deposits"), "account-invest-deposits")}
-              {menu("تسجيل دفعة: تحويل أو مصاريف عمل", "cash", () => navigate("payment-requests"), "account-payment-requests")}
+              {menu("تسجيل دفعة: تحويل أو مصاريف عمل", "payout", () => navigate("payment-requests"), "account-payment-requests")}
               {!prefs.navPlus && menu("بيع خاص: إضافة طلب لصالحك", "plus", () => navigate("sale"))}
               {prefs.privateProfit && menu("أرباحي الخاصة", "chart", () => navigate("profits"))}
               {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
-              {menu("الإعدادات", "lock", () => navigate("hub"), "open-hub")}
+              {menu("الأقسام والإعدادات", "grid", () => navigate("hub"), "open-hub")}
               <Card style={s.row}>
                 <BrandImage style={{ width: 48, height: 48, borderRadius: 14 }} />
                 <View style={{ flex: 1 }}>
@@ -2172,7 +2192,7 @@ function AppContent() {
                 : preferencesBack === "settings"
                   ? "رجوع إلى الأمان والتحديثات"
                   : preferencesBack === "hub"
-                    ? "رجوع إلى الإعدادات"
+                    ? "رجوع إلى الأقسام"
                     : "رجوع إلى حسابي"
           }
         />
@@ -2181,7 +2201,7 @@ function AppContent() {
       // Settings as three groups: the app, the security of this phone, and the account (signing out is the one red row).
       page = (
         <ScrollView contentContainerStyle={s.content} testID="settings-screen">
-          <BackBar label="رجوع إلى الإعدادات" onPress={() => navigateBack("hub")} title="الأمان والتحديثات" />
+          <BackBar label="رجوع إلى الأقسام" onPress={() => navigateBack("hub")} title="الأمان والتحديثات" />
           <PrefGroup order={0} title="التطبيق">
             <PrefAction icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
             <PrefAction icon={<Icon name="bell" size={18} color={colors.primary} />} title="الإشعارات وفحص الاتصال" detail="تأكد أن الإشعارات تصل إلى هذا الهاتف"
@@ -2712,7 +2732,7 @@ function AppContent() {
                       style={{ fontSize: 12, lineHeight: 18, color: colors.muted }}
                       numberOfLines={1}
                     >
-                      {province}
+                      {headerLine}
                     </Text>
                   </View>}
                   <View ref={bell} collapsable={false}>
@@ -2832,6 +2852,11 @@ function AppContent() {
                 <UiContext.Provider value={{ prefs, motion, blurTarget: null }}>
                   <Motion testID="captain-screen-motion" identity={screen} kind={seen.kind}>{page}</Motion>
                 </UiContext.Provider>
+                {/* Content fades into the bar instead of being cut by its edge. */}
+                {screen !== "preferences" && /^#[0-9a-f]{6}$/i.test(colors.bg) && (
+                  <LinearGradient pointerEvents="none" colors={[colors.bg + "00", colors.bg]}
+                    style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 14 }} />
+                )}
               </View>
               {/* The preferences are a task of their own, like the marketer's sheet: their footer is the last thing on the
                   screen, never under the raised «+» or the circular indicator; the way out is «رجوع» or Android back, both

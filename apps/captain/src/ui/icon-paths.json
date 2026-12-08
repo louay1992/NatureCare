@@ -55,5 +55,12 @@
   "trash": "<path d=\"M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6\"/>",
   "walletin": "<path d=\"M12 2.5v9.5M8.8 8.8L12 12l3.2-3.2\"/><path d=\"M6.5 10H5a2 2 0 00-2 2v7a2 2 0 002 2h14a1 1 0 001-1v-9a1 1 0 00-1-1h-1.5\"/><path d=\"M20 14.5h-2.5a1.25 1.25 0 000 2.5H20\"/>",
   "unpack": "<path d=\"M20 12v5l-8 4-8-4v-5\"/><path d=\"M4 12l8 4 8-4\"/><path d=\"M12 16v5\"/><path d=\"M12 10V2M9 5l3-3 3 3\"/>",
-  "pack": "<path d=\"M20 12v5l-8 4-8-4v-5\"/><path d=\"M4 12l8 4 8-4\"/><path d=\"M12 16v5\"/><path d=\"M12 2v8M9 7l3 3 3-3\"/>"
+  "pack": "<path d=\"M20 12v5l-8 4-8-4v-5\"/><path d=\"M4 12l8 4 8-4\"/><path d=\"M12 16v5\"/><path d=\"M12 2v8M9 7l3 3 3-3\"/>",
+  "flag": "<path d=\"M5 21V4\"/><path d=\"M5 4h12l-2.5 4.5L17 13H5\"/>",
+  "boxes": "<rect x=\"3\" y=\"13\" width=\"8\" height=\"8\" rx=\"1.5\"/><rect x=\"13\" y=\"13\" width=\"8\" height=\"8\" rx=\"1.5\"/><rect x=\"8\" y=\"3\" width=\"8\" height=\"8\" rx=\"1.5\"/>",
+  "handcash": "<path d=\"M2 15h3.5l3.5 2.5h5.5a1.75 1.75 0 000-3.5H11\"/><path d=\"M5.5 14v7M5.5 21H2\"/><circle cx=\"15.5\" cy=\"7\" r=\"4\"/><path d=\"M15.5 5.5v3\"/>",
+  "payout": "<rect x=\"2\" y=\"6\" width=\"14\" height=\"12\" rx=\"2\"/><circle cx=\"9\" cy=\"12\" r=\"2.2\"/><path d=\"M19 8.5l3 3.5-3 3.5M22 12h-5\"/>",
+  "shield": "<path d=\"M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z\"/><path d=\"M9 12l2 2 4-4\"/>",
+  "inbound": "<path d=\"M3 12v7a2 2 0 002 2h14a2 2 0 002-2v-7\"/><path d=\"M12 3v11M8 10l4 4 4-4\"/><path d=\"M3 12h4l1.5 3h7l1.5-3h4\"/>",
+  "grid": "<rect x=\"3.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/>"
 }

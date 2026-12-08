@@ -2332,7 +2332,7 @@ const http = require("node:http");
     await page.screenshot({ path: path.join(out, "ops-hub.png") });
     // Preferences opened from «الإعدادات» say where back goes, and go there.
     await page.getByTestId("hub-preferences").click();
-    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى الأقسام", exact: true }).click();
     await page.getByTestId("hub-screen").waitFor();
     // «جوائز NatureCare Plus»: marketers' Plus rewards use their own delivery task, without entering the sale/cash path.
     await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز NatureCare Plus",exact:true}).click();
@@ -2416,7 +2416,7 @@ const http = require("node:http");
     await club.getByTestId("club-task-900").getByText("ليلى حسن",{exact:true}).waitFor();
     await club.getByTestId("club-task-903").waitFor();
     assert.equal(clubDeliveries,2);
-    await page.getByRole("button",{name:"رجوع إلى الإعدادات",exact:true}).click();
+    await page.getByRole("button",{name:"رجوع إلى الأقسام",exact:true}).click();
     await page.getByTestId("hub-screen").waitFor();
     await page.getByTestId("tab-account").click();await page.getByTestId("open-hub").click();
     // Pickups: every state as a filter, the floating custody counter.
@@ -3081,7 +3081,7 @@ const http = require("node:http");
     await page.getByTestId("sheet-panel").waitFor({state:"hidden"});
     stockServer = true;
     await page.getByTestId("tab-account").click();
-    await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
+    await page.getByTestId("open-hub").click();
     await page.getByTestId("hub-settings").click();
     // Settings' two inner screens: the notification check lists each link with its state; the update screen
     // leads with the version. Both name their way back.
@@ -3092,7 +3092,7 @@ const http = require("node:http");
     await page.getByText("ربط الهاتف بحسابك", { exact: true }).waitFor();
     await page.getByRole("button", { name: "إعادة الفحص", exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "settings-diagnostics.png") });
-    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى الأقسام", exact: true }).click();
     await page.getByRole("button", { name: /^تحديث التطبيق/ }).click();
     await page.getByTestId("updates-screen").getByText("الإصدار الحالي", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "settings-updates.png") });
@@ -3110,7 +3110,8 @@ const http = require("node:http");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
     await page.getByText("كابتن ثانٍ", { exact: true }).first().waitFor();
-    await identity.getByText("المحافظة غير محددة", { exact: true }).waitFor();
+    // An unset province is not shown as a warning; the phone line stands in.
+    assert.equal(await identity.getByText("المحافظة غير محددة", { exact: true }).count(), 0);
     // 3.7: with nothing waiting, the animated logo breathes in a calm card instead of an empty screen.
     await page.getByTestId("tab-home").click();
     await page.getByTestId("today-calm-card").waitFor();

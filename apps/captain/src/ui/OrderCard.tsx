@@ -16,6 +16,7 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import { useAnimatedValue } from "./animation";
+import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
 import { DuplicateMark, duplicateNumbers, ease, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
 import { OfferLine } from "./OfferLine";
 import { PackLine } from "./PackLine";
@@ -45,9 +46,12 @@ import {
   collectLabel,
   doorLine,
   fulfillmentNote,
+  cardAge,
+  cardTimes,
 } from "../domain/model";
 import { changeSummary, isDue, relative, unseen, when as at, windowLabel, type Decision, type Followup, type RevisionAlert } from "../domain/operations34";
-import { destination as savedDestination, fullAddress } from "../domain/location";
+import { cleanAddress, destination as savedDestination, fullAddress } from "../domain/location";
+import { countAr, PIECES } from "../domain/arabic";
 
 /** What 3.4 adds to a card: follow-ups, the latest edit, a decision and the area names. */
 export interface CardOps {
@@ -122,6 +126,7 @@ export function OrderCard({
   hold,
   onHold,
   onPayment,
+  statusShown = true,
 }: {
   order: Order;
   currency: string;
@@ -160,6 +165,8 @@ export function OrderCard({
   onHold?: (o: Order) => void;
   /** Sham Cash (20261202150000): confirm a prepaid payment or change the payment method. */
   onPayment?: (kind: "confirm" | "method", o: Order) => void;
+  /** False when the list is already filtered to this order's state: the card does not say «جديد» again. */
+  statusShown?: boolean;
 }) {
   const { colors, s } = useTheme();
   const { prefs } = useContext(UiContext),
@@ -168,7 +175,7 @@ export function OrderCard({
   const { width, fontScale } = useWindowDimensions();
   const wideText =
     width / (fontScale * (prefs.font === "large" ? 1.15 : 1)) < 310;
-  const address = o.customer_address?.trim() || doorLine(o.door_address);
+  const address = cleanAddress(o.customer_address) || doorLine(o.door_address);
   // A pin only when a location was saved (coordinates or a known maps link); text addresses are copied instead.
   const saved = savedDestination(o.map_url);
   const destination = saved ? (saved.kind === "coords" ? saved.url : saved.url) : o.map_url?.trim() || address ? mapLink(o) : null;
@@ -251,44 +258,6 @@ export function OrderCard({
     void Clipboard.setStringAsync(value)
       .then(() => AccessibilityInfo.announceForAccessibility?.("نُسخ " + what))
       .catch(() => onError("تعذّر النسخ"));
-  // The same actions the card and its details offer, in one menu (long press or «⋯»).
-  const actions: MenuAction[] = [
-    // Shipping: the same path as the card's main button (no second button on the card), then tracking and the waybill.
-    ...(isShipping(o) && action && !actionsDisabled
-      ? [{ label: shippingActionLabel(o) ?? "تفاصيل الشحنة", icon: "truck", onPress: () => onAction(o, action) }] : []),
-    ...(onRemind && isShipping(o) && shippingDue?.state === "pickup" && o.customer_phone && !actionsDisabled
-      ? [{ label: shippingReminded ? "ذكّر الزبون مجدداً" : "ذكّر الزبون بالاستلام", icon: "wa", onPress: () => onRemind(o) }] : []),
-    ...(onReassign && isShipping(o) && shippingMoves && shippingOps(o).includes("reassign") && !actionsDisabled
-      ? [{ label: "استبدال المستلم", icon: "swap", onPress: () => onReassign(o) }] : []),
-    ...(trackUrl ? [{ label: "تتبّع الشحنة", icon: "pin", onPress: () => link(trackUrl) }] : []),
-    ...(isShipping(o) && o.waybill_no ? [{ label: "نسخ رقم البوليصة", icon: "copy", onPress: () => copy(o.waybill_no!, "رقم البوليصة") }] : []),
-    ...contactButtons.filter((b) => b.url).map((b) => ({ label: b.label, icon: b.icon, onPress: () => link(b.url!) })),
-    ...(o.customer_phone ? [{ label: "نسخ الرقم", icon: "copy", onPress: () => copy(o.customer_phone, "الرقم") }] : []),
-    ...(copyText ? [{ label: "نسخ العنوان", icon: "copy", onPress: copyAddress }] : []),
-    { label: "تفاصيل الطلب", icon: "eye", onPress: () => onDetail(o) },
-    ...(hold && onHold ? [{ label: "إجراء توفر المخزون", icon: "box", onPress: () => onHold(o) }] : []),
-    ...(onOps && isOpen && !actionsDisabled
-      ? [
-          ...((o.status === "no_answer" || o.status === "closed") ? [
-            { label: ops?.call ? "تعديل موعد الاتصال" : "ذكّرني أتصل", icon: "hourglass", onPress: () => onOps("call", o) },
-            { label: "رسالة واتساب للزبون", icon: "wa", onPress: () => onOps("whatsapp", o) },
-          ] : []),
-          ops?.postpone
-            ? { label: "تعديل التأجيل", icon: "hourglass", onPress: () => onOps("postpone", o) }
-            : { label: "أجّل لوقت متفق عليه", icon: "hourglass", onPress: () => onOps("postpone", o) },
-          ...(ops?.postpone ? [{ label: "استئناف الطلب الآن", icon: travelIcon, onPress: () => onOps("resume", o) }] : []),
-          { label: "بحاجة قرار من الإدارة", icon: "msg", onPress: () => onOps("decision", o) },
-          ...(ops?.revision ? [{ label: "سجل تعديلات الطلب", icon: "edit", onPress: () => onOps("revision", o) }] : []),
-        ]
-      : []),
-    ...(onPlan && o.status === "in_delivery" && !actionsDisabled
-      ? [{ label: o.captain_note || o.captain_eta ? "تعديل ملاحظتي ووقتي" : "ملاحظتي ووقتي", icon: "hourglass", onPress: () => onPlan(o) }] : []),
-    ...(isOpen && !actionsDisabled ? [{ label: "الحالة أو ملاحظة", icon: "note", onPress: () => onStatus(o) }] : []),
-    ...(onHandoff && canHandOff(o) && !actionsDisabled ? [{ label: "إسناد لكابتن آخر", icon: "swap", onPress: () => onHandoff(o) }] : []),
-    ...(onEdit && canEditItems(o) && !actionsDisabled ? [{ label: "تعديل المنتجات", icon: "edit", onPress: () => onEdit(o) }] : []),
-    ...(onPayment && officerConfirms(o) && !actionsDisabled ? [{ label: "تأكيد الدفع", icon: "checkc", onPress: () => onPayment("confirm", o) }] : []),
-    ...(onPayment && canChangePayment(o) && !actionsDisabled ? [{ label: "تغيير طريقة الدفع", icon: "wallet", onPress: () => onPayment("method", o) }] : []),
-  ];
   // Density (3.3.0): comfortable ≈ 2 cards a screen, compact ≈ 3, dense ≈ 4 on a 360 phone.
   const density = prefs.cardDensity,
     dense = density === "dense",
@@ -299,17 +268,57 @@ export function OrderCard({
     room = width / (fontScale * (prefs.font === "large" ? 1.15 : 1)),
     // How many contact buttons fit beside the main action: 3 from 380, call and WhatsApp from 350, else the call.
     contactsShown = dense || room < 350 ? 1 : room < 380 ? 2 : 3,
-    statusLabel = comfy && room >= 380;
+    // «الحالة» is said beside its flag wherever it fits, so the button is not a riddle (owner's review, 8 December 2026).
+    statusLabel = !dense && room >= (comfy ? 380 : 400);
   const showAddress = prefs.cardAddress,
     showNote = prefs.cardNote,
     showContacts = prefs.cardContacts,
     showItems = prefs.cardItems,
     note = fulfillmentNote(o)?.trim();
-  const created = new Date(o.created_at);
-  // Today's orders show the time only; older ones the short date and time.
-  const when = Number.isFinite(created.getTime()) && created.toDateString() === new Date().toDateString()
-    ? created.toLocaleTimeString("ar-SY-u-nu-latn", { hour: "numeric", minute: "2-digit" })
-    : date(o.created_at);
+  // «منذ 14 د» within the hour, then the time today and the short date before (owner's review, 8 December 2026).
+  const when = cardAge(o.created_at, ops?.now);
+  // The card's other actions in one menu (long press or «⋯»), in sections, without what the card already shows
+  // (owner's review, 8 December 2026: twelve rows, three of them the card's own buttons).
+  const onCard = new Set(showContacts ? contactButtons.slice(0, shipping ? 1 : contactsShown).map((b) => b.icon) : []);
+  const G = { ship: "الشحنة", talk: "تواصل ونسخ", order: "الطلب", follow: "المتابعة" };
+  const actions: MenuAction[] = [
+    // Shipping: the same path as the card's main button (no second button on the card), then tracking and the waybill.
+    ...(isShipping(o) && action && !actionsDisabled
+      ? [{ group: G.ship, label: shippingActionLabel(o) ?? "تفاصيل الشحنة", icon: "truck", onPress: () => onAction(o, action) }] : []),
+    ...(onRemind && isShipping(o) && shippingDue?.state === "pickup" && o.customer_phone && !actionsDisabled
+      ? [{ group: G.ship, label: shippingReminded ? "ذكّر الزبون مجدداً" : "ذكّر الزبون بالاستلام", icon: "wa", onPress: () => onRemind(o) }] : []),
+    ...(onReassign && isShipping(o) && shippingMoves && shippingOps(o).includes("reassign") && !actionsDisabled
+      ? [{ group: G.ship, label: "استبدال المستلم", icon: "swap", onPress: () => onReassign(o) }] : []),
+    ...(trackUrl ? [{ group: G.ship, label: "تتبّع الشحنة", icon: "pin", onPress: () => link(trackUrl) }] : []),
+    ...(isShipping(o) && o.waybill_no ? [{ group: G.ship, label: "نسخ رقم البوليصة", icon: "copy", onPress: () => copy(o.waybill_no!, "رقم البوليصة") }] : []),
+    ...contactButtons.filter((b) => b.url && !onCard.has(b.icon)).map((b) => ({ group: G.talk, label: b.label, icon: b.icon, onPress: () => link(b.url!) })),
+    ...(o.customer_phone ? [{ group: G.talk, label: "نسخ رقم الزبون", icon: "phone", onPress: () => copy(o.customer_phone, "الرقم") }] : []),
+    ...(copyText ? [{ group: G.talk, label: "نسخ العنوان", icon: "copy", onPress: copyAddress }] : []),
+    ...(onOps && isOpen && !actionsDisabled && (o.status === "no_answer" || o.status === "closed")
+      ? [{ group: G.talk, label: "رسالة واتساب للزبون", icon: "wa", onPress: () => onOps("whatsapp", o) }] : []),
+    { group: G.order, label: "تفاصيل الطلب", icon: "eye", onPress: () => onDetail(o) },
+    ...(hold && onHold ? [{ group: G.order, label: "إجراء توفر المخزون", icon: "box", onPress: () => onHold(o) }] : []),
+    ...(onEdit && canEditItems(o) && !actionsDisabled ? [{ group: G.order, label: "تعديل المنتجات", icon: "edit", onPress: () => onEdit(o) }] : []),
+    ...(onPayment && officerConfirms(o) && !actionsDisabled ? [{ group: G.order, label: "تأكيد الدفع", icon: "checkc", onPress: () => onPayment("confirm", o) }] : []),
+    ...(onPayment && canChangePayment(o) && !actionsDisabled ? [{ group: G.order, label: "تغيير طريقة الدفع", icon: "wallet", onPress: () => onPayment("method", o) }] : []),
+    ...(ops?.revision && onOps ? [{ group: G.order, label: "سجل تعديلات الطلب", icon: "edit", onPress: () => onOps("revision", o) }] : []),
+    ...(isOpen && !actionsDisabled ? [{ group: G.follow, label: "تغيير الحالة أو ملاحظة", icon: "flag", onPress: () => onStatus(o) }] : []),
+    ...(onOps && isOpen && !actionsDisabled
+      ? [
+          ...((o.status === "no_answer" || o.status === "closed") ? [
+            { group: G.follow, label: ops?.call ? "تعديل موعد الاتصال" : "ذكّرني أتصل", icon: "hourglass", onPress: () => onOps("call", o) },
+          ] : []),
+          ops?.postpone
+            ? { group: G.follow, label: "تعديل التأجيل", icon: "calendar", onPress: () => onOps("postpone", o) }
+            : { group: G.follow, label: "أجّل لوقت متفق عليه", icon: "calendar", onPress: () => onOps("postpone", o) },
+          ...(ops?.postpone ? [{ group: G.follow, label: "استئناف الطلب الآن", icon: travelIcon, onPress: () => onOps("resume", o) }] : []),
+          { group: G.follow, label: "بحاجة قرار من الإدارة", icon: "msg", onPress: () => onOps("decision", o) },
+        ]
+      : []),
+    ...(onPlan && o.status === "in_delivery" && !actionsDisabled
+      ? [{ group: G.follow, label: o.captain_note || o.captain_eta ? "تعديل ملاحظتي ووقتي" : "ملاحظتي ووقتي", icon: "hourglass", onPress: () => onPlan(o) }] : []),
+    ...(onHandoff && canHandOff(o) && !actionsDisabled ? [{ group: G.follow, label: "إسناد لكابتن آخر", icon: "swap", onPress: () => onHandoff(o) }] : []),
+  ];
   const badge = (
     <View style={[s.row, { backgroundColor: t.fill, borderRadius: 11, paddingHorizontal: 9, minHeight: 24, gap: 4, flexShrink: 0 }]}>
       <Icon name={k.icon} size={14} color={t.ink} />
@@ -324,7 +333,7 @@ export function OrderCard({
       accessibilityState={{ expanded: full }}
       onPress={() => setExpanded(!expanded)}
       hitSlop={6}
-      style={({ pressed }) => [s.row, { minHeight: 36, paddingHorizontal: 10, borderRadius: 18, gap: 4, backgroundColor: pressed || full ? colors.soft : "transparent", borderWidth: 1, borderColor: colors.border }]}
+      style={({ pressed }) => [s.row, { minHeight: 36, paddingHorizontal: 10, borderRadius: 18, gap: 4, backgroundColor: pressed ? colors.soft : "transparent", borderWidth: 1, borderColor: colors.border }]}
     >
       <Text style={{ fontSize: 13, color: colors.primary, fontWeight: "700" }}>{full ? "أقل" : "المنتجات"}</Text>
       <Turn open={full}>
@@ -337,7 +346,8 @@ export function OrderCard({
       accessibilityLabel={full ? "طي الطلب" : "توسيع الطلب"}
       accessibilityState={{ expanded: full }}
       onPress={() => setExpanded(!expanded)}
-      style={({ pressed }) => [{ width: 44, height: 44, marginVertical: -10, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: pressed || full ? colors.soft : "transparent" }]}
+      // One shape open or closed: only the chevron turns (owner's review, 8 December 2026).
+      style={({ pressed }) => [{ width: 44, height: 44, marginVertical: -10, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: pressed ? colors.soft : "transparent" }]}
     >
       <Turn open={full}>
         <Icon name="chev" size={16} color={colors.primary} />
@@ -345,13 +355,22 @@ export function OrderCard({
     </Pressable>
   );
   return (
-    <LongPressMenu title={`الطلب #${o.order_no} · ${o.customer_name}`} actions={actions}>
+    <LongPressMenu title={`الطلب #${o.order_no} · ${o.customer_name}`} subtitle={[money(isShipping(o) ? Number(o.total) : cashDue(o), currency), address].filter(Boolean).join(" · ")} actions={actions}>
       {(openMenu) => (
+    // Swipe shortcuts (8 December 2026): left calls the customer, right opens the status sheet. Both stay buttons on the
+    // card and rows in its menu; the gesture only saves the reach.
+    <SwipeActions
+      testID={"swipe-" + o.id}
+      radius={20}
+      enabled={!changing}
+      forward={dial ? { label: "اتصال", icon: <Icon name="phone" size={22} color="#fff" />, color: colors.primary, onAction: () => link("tel:" + dial) } : undefined}
+      back={isOpen && !actionsDisabled ? { label: "الحالة", icon: <Icon name="flag" size={22} color="#fff" />, color: colors.navy, onAction: () => onStatus(o) } : undefined}
+    >
     <View testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy, padding: dense ? 8 : comfy ? 16 : 12, gap: dense ? 3 : comfy ? 10 : 6 }]}>
       {/* Head: state, number · time · pieces, and the menu. Dense cards fold this into the name row. */}
       {!dense && (
         <View style={[s.row, { justifyContent: "space-between", gap: 6, minHeight: 28 }]}>
-          {!shipping && badge}
+          {!shipping && statusShown && badge}
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted, flex: 1 }]}>
             #{o.order_no} · {when}
           </Text>
@@ -363,15 +382,18 @@ export function OrderCard({
       )}
       {/* Identity: the name opens the order; the amount sits beside it (one loud element each). */}
       <View style={[s.row, { gap: 8, minHeight: 44 }]}>
-        {dense && <View accessibilityLabel={k.label} style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: t.ink }} />}
         <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب " + o.order_no} onPress={() => onDetail(o)} style={{ flex: 1, minWidth: 0, minHeight: 44, paddingVertical: dense ? 2 : 6, paddingHorizontal: 6, justifyContent: "center" }}>
           {/* Never cut: the name is how the captain tells orders apart. */}
-          <Text style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.7) }]}>
-            {o.customer_name}
-          </Text>
+          <View style={[s.row, { gap: 4 }]}>
+            <Text style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.7), flexShrink: 1 }]}>
+              {o.customer_name}
+            </Text>
+            {/* Compact and dense cards keep «زبون دائم وموثوق» as the check beside the name, not a row of its own. */}
+            {!comfy && <TrustedMark variant="icon" trusted={isTrustedCustomer(o)} play={shippingVisible} testID={"trusted-" + o.id} />}
+          </View>
           {dense && (
             <Text numberOfLines={1} style={[styles.caption, { color: colors.muted, fontSize: 11, lineHeight: 18 }]}>
-              #{o.order_no} · {when}{shipping ? "" : " · " + k.label}
+              #{o.order_no} · {when}{shipping || !statusShown ? "" : " · " + k.label}
             </Text>
           )}
         </Pressable>
@@ -380,14 +402,14 @@ export function OrderCard({
             {money(isShipping(o) ? Number(o.total) : cashDue(o), currency)}
           </Text>
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted }, !comfy && { fontSize: 11, lineHeight: 18 }]}>
-            {isShipping(o) ? shippingAmounts(o).headline : collectLabel(o, isOpen)} · {pieces} قطعة
+            {isShipping(o) ? shippingAmounts(o).headline : collectLabel(o, isOpen)} · {countAr(pieces, PIECES)}
           </Text>
         </View>
       </View>
       {/* Another open order has this customer's phone and these products: the captain checks before going. */}
       <DuplicateMark orders={duplicateNumbers(o)} play={shippingVisible} testID={"duplicate-" + o.id} />
       {/* The customer received two or more other orders. */}
-      <TrustedMark trusted={isTrustedCustomer(o)} play={shippingVisible} testID={"trusted-" + o.id} />
+      {comfy && <TrustedMark trusted={isTrustedCustomer(o)} play={shippingVisible} testID={"trusted-" + o.id} />}
       <WalletPaidNote order={o} currency={currency} testID={"wallet-note-" + o.id} />
       {hold && isOpen && <HoldStrip hold={hold} dense={dense} onPress={() => (onHold ? onHold(o) : onDetail(o))} />}
       {/* Door delivery and the payment method; a prepaid order waiting for the money offers «تأكيد الدفع». */}
@@ -506,7 +528,7 @@ export function OrderCard({
               <Pressable onLongPress={copyAddress} delayLongPress={400} accessibilityLabel={copyText || "لا يوجد عنوان مسجّل"}
                 accessibilityHint={copyText ? "اضغط مطولاً لنسخ العنوان" : undefined}
                 accessibilityActions={copyText ? [{ name: "copy", label: "نسخ العنوان" }] : []} onAccessibilityAction={copyAddress} style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={comfy ? undefined : 1} style={[styles.address, { color: copied ? colors.green : colors.muted }, !comfy && { fontSize: 14, lineHeight: 24 }]}>
+                <Text numberOfLines={comfy ? undefined : 2} style={[styles.address, { color: copied ? colors.green : colors.muted }, !comfy && { fontSize: 14, lineHeight: 24 }]}>
                   {copied ? "تم نسخ العنوان" : address || "لا يوجد عنوان مسجّل"}
                 </Text>
               </Pressable>
@@ -534,42 +556,54 @@ export function OrderCard({
       {full && (
         <Motion identity={o.id + "expanded"} fill={false}>
           <View style={{ gap: 10 }}>
-            <Text style={s.muted}>
-              أُنشئ {date(o.created_at)} · {date(o.status_at)}
-            </Text>
+            {/* The order's times, each named: «أُنشئ 12:28 ص · بدأ التوصيل 12:40 ص». */}
+            <View testID={"card-times-" + o.id} style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
+              {cardTimes(o, ops?.now).map((x, i) => (
+                <View key={x.label} style={[s.row, { gap: 6 }]}>
+                  {i > 0 && <View style={{ width: 14, height: 1, backgroundColor: colors.border }} />}
+                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i ? t.ink : colors.muted }} />
+                  <Text style={{ fontSize: 12, lineHeight: 20, color: colors.muted }}>{x.label} <Text style={{ fontSize: 12, fontWeight: "700", color: colors.text }}>{x.text}</Text></Text>
+                </View>
+              ))}
+            </View>
             <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 12 }}>
               {o.order_items.map((i) => (
                 <View key={i.id} style={{ borderBottomWidth: 1, borderColor: colors.border }}>
                   <View style={[s.row, { paddingVertical: 8 }]}>
                     <Text style={{ fontSize: 13, fontWeight: "700", backgroundColor: colors.soft, color: colors.primary, paddingHorizontal: 8, borderRadius: 8 }}>×{i.qty}</Text>
                     <Text style={{ fontSize: 13, flex: 1 }}>{i.products.name}</Text>
-                    <Text style={{ fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"], color: isFreeItem(i) ? colors.primary : undefined }}>{money(Number(i.unit_price) * i.qty, currency)}</Text>
+                    {/* A free piece says «هدية», not «0 ل.س». */}
+                    <Text style={{ fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"], color: isFreeItem(i) ? colors.primary : undefined }}>{isFreeItem(i) ? "هدية" : money(Number(i.unit_price) * i.qty, currency)}</Text>
                   </View>
                   <PackLine item={i} />
                   <OfferLine item={i} currency={currency} order={o} />
                 </View>
               ))}
-              <View style={{ paddingVertical: 10, gap: 4 }}>
-                {isShipping(o) ? (() => {
-                  // A shipping order: products, shipping and the company's collection fee (on both) make the total.
+              {/* A small receipt: labels on one side, amounts lined up on the other, the total last and loudest. */}
+              <View testID={"card-receipt-" + o.id} style={{ paddingVertical: 10, gap: 2 }}>
+                {(isShipping(o) ? (() => {
                   const a = shippingAmounts(o);
-                  return <>
-                    <Text style={s.muted}>
-                      منتجات {money(a.products, currency)} + شحن {money(a.shipping, currency)}
-                      {a.collection != null && a.collection > 0 ? ` + رسوم التحصيل ${money(a.collection, currency)}` : ""}
-                    </Text>
-                    <Text style={s.muted}>{a.method}</Text>
-                    {!!orderOfferLine(o, currency) && <Text style={{ color: colors.green, fontSize: 13 }} testID={"card-order-offer-" + o.id}>{orderOfferLine(o, currency)}</Text>}
-                    <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>{a.prepaid ? "الإجمالي" : "على الزبون للشركة"}: {money(a.total, currency)}</Text>
-                  </>;
-                })() : <>
-                  <Text style={s.muted}>
-                    منتجات {money(o.items_total, currency)} + توصيل {money(o.delivery_fee, currency)}
-                    {Number(o.door_fee) > 0 ? ` (منها لباب المنزل ${money(o.door_fee, currency)})` : ""}
-                  </Text>
-                  {!!orderOfferLine(o, currency) && <Text style={{ color: colors.green, fontSize: 13 }} testID={"card-order-offer-" + o.id}>{orderOfferLine(o, currency)}</Text>}
-                  <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>المطلوب: {money(cashDue(o), currency)}</Text>
-                </>}
+                  return [
+                    ["المنتجات", money(a.products, currency)],
+                    ["الشحن", money(a.shipping, currency)],
+                    ...(a.collection != null && a.collection > 0 ? [["رسوم التحصيل", money(a.collection, currency)]] : []),
+                  ];
+                })() : [
+                  ["المنتجات", money(o.items_total, currency)],
+                  ["التوصيل", money(o.delivery_fee, currency)],
+                  ...(Number(o.door_fee) > 0 ? [["منها لباب المنزل", money(o.door_fee, currency)]] : []),
+                ]).map(([label, value]) => (
+                  <View key={label} style={[s.row, { justifyContent: "space-between" }]}>
+                    <Text style={{ fontSize: 13, color: colors.muted }}>{label}</Text>
+                    <Text style={{ fontSize: 13, fontVariant: ["tabular-nums"], color: colors.text }}>{value}</Text>
+                  </View>
+                ))}
+                {isShipping(o) && <Text style={[s.muted, { fontSize: 12 }]}>{shippingAmounts(o).method}</Text>}
+                {!!orderOfferLine(o, currency) && <Text style={{ color: colors.green, fontSize: 13 }} testID={"card-order-offer-" + o.id}>{orderOfferLine(o, currency)}</Text>}
+                <View style={[s.row, { justifyContent: "space-between", borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: 6, marginTop: 4 }]}>
+                  <Text style={{ fontWeight: "700", fontSize: 15 }}>{isShipping(o) ? (shippingAmounts(o).prepaid ? "الإجمالي" : "على الزبون للشركة") : "المطلوب"}</Text>
+                  <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 32, fontVariant: ["tabular-nums"] }}>{money(isShipping(o) ? shippingAmounts(o).total : cashDue(o), currency)}</Text>
+                </View>
               </View>
             </View>
             {o.captain_note && o.status !== "delivered" && (
@@ -585,7 +619,12 @@ export function OrderCard({
                 </Text>
               </View>
             )}
-            <Button outline label="التفاصيل" icon="eye" onPress={() => onDetail(o)} />
+            {/* The way into the whole order, quiet: the name and «⋯» lead there too. */}
+            <Pressable accessibilityRole="button" accessibilityLabel={"كل تفاصيل الطلب " + o.order_no} onPress={() => onDetail(o)} hitSlop={6}
+              style={({ pressed }) => [s.row, { alignSelf: "flex-start", minHeight: 44, gap: 4, paddingHorizontal: 4, opacity: pressed ? 0.6 : 1 }]}>
+              <Text style={{ fontSize: 14, fontWeight: "700", color: colors.primary }}>كل التفاصيل</Text>
+              <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={14} color={colors.primary} /></View>
+            </Pressable>
           </View>
         </Motion>
       )}
@@ -618,7 +657,7 @@ export function OrderCard({
               onPress={() => onStatus(o)}
               style={({ pressed }) => [s.row, styles.action, statusLabel ? { flexGrow: action && !shipping ? 0 : 0, flexShrink: 0, paddingHorizontal: 12 } : { width: btn, paddingHorizontal: 0 }, { minHeight: btn, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.65 : 1 }]}
             >
-              <Icon name="note" color={colors.primary} size={18} />
+              <Icon name="flag" color={colors.primary} size={18} />
               {statusLabel && (
                 <Text numberOfLines={1} style={[styles.actionText, { color: colors.primary, flexShrink: 0 }]}>
                   الحالة
@@ -647,6 +686,7 @@ export function OrderCard({
         </View>
       )}
     </View>
+    </SwipeActions>
       )}
     </LongPressMenu>
   );

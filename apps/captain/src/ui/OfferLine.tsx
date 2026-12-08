@@ -36,7 +36,8 @@ export function OfferLine({ item, currency, order }: { item: Item; currency: str
   return (
     <View testID={(offer ? "offer-line-" : free ? `${free.role}-line-` : "deal-line-") + item.id} style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6, paddingBottom: 6 }}>
       {offer ? <OfferLineTag offer={offer} /> : free ? <FreeLineTag offer={free} /> : <DealLineTag offer={item.offer} />}
-      <OfferPrice size="compact" label="للقطعة" color={colors.muted} amount={money(unit, currency)} regular={regular} />
+      {/* One piece at its regular price: the line already says the amount, so «للقطعة» would repeat it. */}
+      {(Number(item.qty) !== 1 || regular) && <OfferPrice size="compact" label="للقطعة" color={colors.muted} amount={money(unit, currency)} regular={regular} />}
     </View>
   );
 }

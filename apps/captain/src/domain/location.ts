@@ -36,3 +36,24 @@ export function fullAddress(o: { customer_address?: string | null; governorate?:
   for (const p of parts) if (!out.some((x) => x === p || x.includes(p))) out.push(p);
   return out.join("، ");
 }
+
+/** The address as it is shown: one line, its parts joined by «، », without a part said twice («Dubai\nDubai» → «Dubai»).
+ *  Typed addresses often carry a line break or the city twice, which made the card cut it («Dubai…») or repeat it. */
+export function cleanAddress(text?: string | null) {
+  const parts = String(text || "")
+    .split(/[\n\r]+|[،,]\s*/)
+    .map((p) => p.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .map((p) => {
+      // «dubai Dubai»: a part that is the same words twice keeps them once.
+      const w = p.split(" ");
+      if (w.length % 2 === 0) {
+        const half = w.length / 2;
+        if (w.slice(0, half).join(" ").toLowerCase() === w.slice(half).join(" ").toLowerCase()) return w.slice(0, half).join(" ");
+      }
+      return p;
+    });
+  const out: string[] = [];
+  for (const p of parts) if (!out.some((x) => x.toLowerCase() === p.toLowerCase())) out.push(p);
+  return out.join("، ");
+}

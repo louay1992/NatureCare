@@ -3,10 +3,10 @@
 export const tabCatalog = {
   home: { label: "اليوم", icon: "home", hint: "الطلب التالي وما يحتاج تصرفك" },
   orders: { label: "الطلبات", icon: "box", hint: "كل طلباتك وحالاتها" },
-  stock: { label: "المخزون", icon: "store", hint: "الجرد والموجود والمتاح" },
+  stock: { label: "المخزون", icon: "boxes", hint: "الجرد والموجود والمتاح" },
   account: { label: "حسابي", icon: "wallet", hint: "الرصيد والكشوف والإعدادات" },
-  withdrawals: { label: "القبض", icon: "cash", hint: "طلبات القبض المسندة إليك" },
-  "stock-transfers": { label: "المناقلات", icon: "truck", hint: "الشحنات الواردة إلى مستودعك" },
+  withdrawals: { label: "القبض", icon: "handcash", hint: "طلبات القبض المسندة إليك" },
+  "stock-transfers": { label: "المناقلات", icon: "inbound", hint: "الشحنات الواردة إلى مستودعك" },
   "stock-invoices": { label: "الفواتير", icon: "receipt", hint: "فواتير المنتجات وحالتها" },
   profits: { label: "أرباحي", icon: "chart", hint: "مبيعاتك وأرباحك الخاصة" },
 } as const;

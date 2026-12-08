@@ -82,9 +82,11 @@ function SegmentButton<K extends string>({ option, index, at, wrap, count, activ
   return (
     <Pressable {...common} hitSlop={dense ? 4 : undefined} style={({ pressed }) => ({ flex: 1, minHeight: dense ? touch - 8 : touch, borderRadius: 999, alignItems: "center", justifyContent: "center", paddingHorizontal: 6,
       opacity: disabled ? 0.45 : pressed ? 0.85 : 1 })}>
-      <Animated.View style={{ opacity: off }}><T size={14} bold center numberOfLines={2} color={idle}>{option.label}</T></Animated.View>
+      {/* Stretched, never shrink-wrapped: Android measured the bold Arabic word narrower than it draws and dropped its last
+          letter onto a hidden line («الشهر» → «الشه», owner's review, 8 December 2026). */}
+      <Animated.View style={{ opacity: off, alignSelf: "stretch" }}><T size={14} bold center numberOfLines={2} color={idle} style={{ alignSelf: "stretch" }}>{option.label}</T></Animated.View>
       <Animated.View pointerEvents="none" style={{ position: "absolute", left: 6, right: 6, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", opacity: on }}>
-        <T size={14} bold center numberOfLines={2} color={chosen}>{option.label}</T>
+        <T size={14} bold center numberOfLines={2} color={chosen} style={{ alignSelf: "stretch" }}>{option.label}</T>
       </Animated.View>
     </Pressable>
   );

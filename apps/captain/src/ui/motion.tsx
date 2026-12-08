@@ -10,6 +10,8 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
+  StyleSheet,
   View,
   useWindowDimensions,
   type GestureResponderEvent,
@@ -17,6 +19,7 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 import * as Haptics from "expo-haptics";
+import { BlurView } from "expo-blur";
 import { Icon, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { ease } from "@naturecare/ui";
@@ -206,17 +209,22 @@ export interface MenuAction {
   icon: string;
   onPress: () => void;
   danger?: boolean;
+  /** The section the action is listed under (owner's review, 8 December 2026: twelve rows in one run were hard to scan). */
+  group?: string;
 }
 
 /** Long press (Motion UI 20): the element dips while held for 400 ms, then lifts to 105% over a dimmed backdrop and
  *  its context menu opens. The same menu opens from the visible «⋯» button and from TalkBack's actions. */
 export function LongPressMenu({
   title,
+  subtitle,
   actions,
   children,
   testID,
 }: {
   title: string;
+  /** A line under the title that says which order this is (amount · place). */
+  subtitle?: string;
   actions: MenuAction[];
   children: (open: () => void) => React.ReactNode;
   testID?: string;
@@ -283,7 +291,12 @@ export function LongPressMenu({
       </Animated.View>
       <Modal visible={open} transparent animationType="none" onRequestClose={close} statusBarTranslucent>
         <Pressable accessibilityRole="button" accessibilityLabel="إغلاق القائمة" onPress={close} style={{ flex: 1 }}>
-          <Animated.View style={{ flex: 1, backgroundColor: "rgba(8,20,14,0.42)", opacity: lift }} />
+          {/* The same backdrop as the sheets: navy dim with a blur where it can be drawn inside a modal; Android has no
+              blur target there, so its dim is a little deeper instead. */}
+          <Animated.View style={{ flex: 1, opacity: lift }}>
+            {Platform.OS !== "android" && <BlurView intensity={24} tint="dark" style={StyleSheet.absoluteFill} />}
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: Platform.OS === "android" ? "rgba(15,23,42,.38)" : "rgba(15,23,42,.22)" }]} />
+          </Animated.View>
         </Pressable>
         <Animated.View
           testID="context-menu"
@@ -308,42 +321,69 @@ export function LongPressMenu({
             elevation: 12,
           }}
         >
-          <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 16, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 }}>
-            {title}
-          </Text>
-          {actions.map((a) => (
-            <Pressable
-              key={a.label}
-              accessibilityRole="menuitem"
-              accessibilityLabel={a.label}
-              onPress={() => {
-                close();
-                // Let the menu close before the action opens its own sheet or app.
-                setTimeout(a.onPress, 60);
-              }}
-              style={({ pressed }) => [
-                s.row,
-                { minHeight: 50, paddingHorizontal: 12, borderRadius: 14, gap: 12, backgroundColor: pressed ? colors.soft : "transparent" },
-              ]}
-            >
-              <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: a.danger ? colors.red + "1F" : colors.soft, alignItems: "center", justifyContent: "center" }}>
-                <Icon name={a.icon} size={18} color={a.danger ? colors.red : colors.primary} />
+          <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 }}>
+            <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 16 }}>
+              {title}
+            </Text>
+            {!!subtitle && <Text numberOfLines={2} style={{ fontSize: 13, color: colors.muted }}>{subtitle}</Text>}
+          </View>
+          <ScrollView style={{ maxHeight: height * 0.62 }} contentContainerStyle={{ gap: 2 }} bounces={false}>
+            {groupActions(actions).map(({ group, items }, gi) => (
+              <View key={group || "g" + gi} style={{ gap: 2 }}>
+                {!!group && (
+                  <Text accessibilityRole="header" style={{ fontSize: 12, fontWeight: "700", color: colors.muted, paddingHorizontal: 12, paddingTop: gi ? 8 : 2 }}>
+                    {group}
+                  </Text>
+                )}
+                {items.map((a) => (
+                  <Pressable
+                    key={a.label}
+                    accessibilityRole="menuitem"
+                    accessibilityLabel={a.label}
+                    onPress={() => {
+                      close();
+                      // Let the menu close before the action opens its own sheet or app.
+                      setTimeout(a.onPress, 60);
+                    }}
+                    style={({ pressed }) => [
+                      s.row,
+                      { minHeight: 48, paddingHorizontal: 12, borderRadius: 14, gap: 12, backgroundColor: pressed ? colors.soft : "transparent" },
+                    ]}
+                  >
+                    <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: a.danger ? colors.dangerFill : colors.soft, alignItems: "center", justifyContent: "center" }}>
+                      <Icon name={a.icon} size={18} color={a.danger ? colors.red : colors.primary} />
+                    </View>
+                    <Text style={{ flex: 1, fontSize: 16, color: a.danger ? colors.red : colors.text }}>{a.label}</Text>
+                  </Pressable>
+                ))}
               </View>
-              <Text style={{ flex: 1, fontSize: 16, color: a.danger ? colors.red : colors.text }}>{a.label}</Text>
-            </Pressable>
-          ))}
+            ))}
+          </ScrollView>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="إلغاء"
             onPress={close}
-            style={{ minHeight: 48, alignItems: "center", justifyContent: "center", marginTop: 4, borderRadius: 14, backgroundColor: colors.soft }}
+            style={({ pressed }) => ({ minHeight: 48, justifyContent: "center", marginTop: 4, borderRadius: 14, backgroundColor: pressed ? colors.border : colors.soft })}
           >
-            <Text style={{ fontWeight: "700" }}>إلغاء</Text>
+            {/* Stretched and centred, not shrink-wrapped: Android measured the bold word narrower than it draws and put its
+                last letter on a hidden second line («إلغا»). */}
+            <Text style={{ fontWeight: "700", textAlign: "center", alignSelf: "stretch" }}>إلغاء</Text>
           </Pressable>
         </Animated.View>
       </Modal>
     </>
   );
+}
+
+/** Actions in their sections, in the order the sections first appear; actions without one lead. */
+export function groupActions(actions: MenuAction[]) {
+  const out: { group?: string; items: MenuAction[] }[] = [];
+  for (const a of actions) {
+    const at = out.find((g) => g.group === a.group);
+    if (at) at.items.push(a);
+    else out.push({ group: a.group, items: [a] });
+  }
+  return out;
 }
 
 /** The visible «⋯» button that opens the same context menu. */
@@ -461,4 +501,23 @@ export function FlashFrame({ on, children }: { on: boolean; children: React.Reac
       {children}
     </View>
   );
+}
+
+/** A count that moves pops once (1 → 1.22 → 1, about 220ms) so the eye sees where an order went; never on first
+ *  render, and not at all with reduced motion. */
+export function Bump({ value, children }: { value: number; children: React.ReactNode }) {
+  const motion = useMotion();
+  const scale = useAnimatedValue(1);
+  const seen = useRef(value);
+  useEffect(() => {
+    if (seen.current === value) return;
+    seen.current = value;
+    if (!motion) return;
+    scale.setValue(1);
+    Animated.sequence([
+      Animated.timing(scale, { toValue: 1.22, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== "web" }),
+      Animated.spring(scale, { toValue: 1, speed: 22, bounciness: 10, useNativeDriver: Platform.OS !== "web" }),
+    ]).start();
+  }, [value, motion, scale]);
+  return <Animated.View style={{ transform: [{ scale }] }}>{children}</Animated.View>;
 }

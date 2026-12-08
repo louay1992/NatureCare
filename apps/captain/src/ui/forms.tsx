@@ -95,6 +95,15 @@ export function Confirm({
     </View>
   );
 }
+/** What each state means, under its name in «تغيير حالة الطلب» (owner's review, 8 December 2026). */
+const statusHelp: Partial<Record<Status, { label: string; hint: string; icon: string }>> = {
+  in_delivery: { label: "قيد التوصيل", hint: "أنت في الطريق إلى الزبون", icon: "motorcycle" },
+  delivered: { label: "تم التسليم", hint: "سلّمت الطلب وحصّلت المطلوب", icon: "checkc" },
+  no_answer: { label: "لم يتم الرد", hint: "اتصلت ولم يجب الزبون", icon: "phoneoff" },
+  closed: { label: "الهاتف مغلق", hint: "هاتف الزبون مغلق أو خارج التغطية", icon: "phoneoff" },
+  other: { label: "حالة أخرى", hint: "سبب آخر يؤخر الطلب، اكتبه في الملاحظة", icon: "info" },
+  cancelled: { label: "إلغاء الطلب", hint: "لا يُسلَّم الطلب، والسبب مطلوب", icon: "xc" },
+};
 export function StatusForm({
   order,
   onSave,
@@ -113,50 +122,68 @@ export function StatusForm({
     ),
     [note, setNote] = useState(order.captain_note || ""),
     [error, setError] = useState("");
+  const allowed = statusActions.filter((k) => orderActionAllowed(order, k));
+  const required = !!chosen && statusNoteRequired(chosen);
+  const row = (k: Status) => {
+    const help = statusHelp[k] || { label: statuses[k].label, hint: "", icon: statuses[k].icon };
+    const on = k === chosen, danger = k === "cancelled";
+    const ink = danger ? colors.red : toneColors(colors, statuses[k].tone === "info" ? "success" : statuses[k].tone).ink;
+    return (
+      <Pressable
+        key={k}
+        testID={"status-choice-" + k}
+        accessibilityRole="radio"
+        accessibilityLabel={help.label + "، " + help.hint}
+        accessibilityState={{ checked: on }}
+        onPress={() => { setChosen(k); setError(""); }}
+        style={({ pressed }) => [s.row, {
+          gap: 12, minHeight: 60, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16,
+          borderWidth: on ? 2 : 1, borderColor: on ? (danger ? colors.red : colors.primary) : colors.border,
+          backgroundColor: on ? (danger ? colors.dangerFill : colors.soft) : pressed ? colors.soft : colors.card,
+        }]}
+      >
+        <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: danger ? colors.dangerFill : colors.soft }}>
+          <Icon name={help.icon} size={18} color={ink} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontSize: 15, fontWeight: "700", color: danger ? colors.red : colors.text }}>{help.label}</Text>
+          {!!help.hint && <Text style={{ fontSize: 12, lineHeight: 20, color: colors.muted }}>{help.hint}</Text>}
+        </View>
+        {/* The radio: a ring, filled when chosen. */}
+        <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? (danger ? colors.red : colors.primary) : colors.field, alignItems: "center", justifyContent: "center" }}>
+          {on && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: danger ? colors.red : colors.primary }} />}
+        </View>
+      </Pressable>
+    );
+  };
+  const chosenLabel = chosen ? (statusHelp[chosen]?.label || statuses[chosen].label) : "";
   return (
-    <View style={{ gap: 12 }}>
-      <View style={[s.row, { flexWrap: "wrap" }]}>
-        {statusActions
-          .filter((k) => orderActionAllowed(order, k))
-          .map((k) => (
-            <Pressable
-              key={k}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: k === chosen }}
-              onPress={() => setChosen(k)}
-              style={[
-                s.chip,
-                {
-                  borderWidth: k === chosen ? 2 : 1,
-                  borderColor: k === chosen ? toneColors(colors, statuses[k].tone).ink : colors.border,
-                  width: "48%",
-                  borderRadius: 14,
-                  minHeight: 54,
-                },
-              ]}
-            >
-              <Icon name={statuses[k].icon} color={toneColors(colors, statuses[k].tone).ink} />
-              <Text style={{ fontSize: 14, fontWeight: "700" }}>
-                {k === "delivered" ? "تم التسليم" : statuses[k].label}
-              </Text>
-            </Pressable>
-          ))}
+    <View style={{ gap: 10 }} accessibilityRole="radiogroup">
+      {allowed.filter((k) => k !== "cancelled").map(row)}
+      {/* The cancel stands apart, last, in the danger colour: it ends the order. */}
+      {allowed.includes("cancelled") && (
+        <View style={{ gap: 10, borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 }}>{row("cancelled")}</View>
+      )}
+      <View style={{ gap: 4 }}>
+        <Text style={{ fontSize: 13, fontWeight: "700", color: required ? (chosen === "cancelled" ? colors.red : colors.text) : colors.muted }}>
+          {chosen === "cancelled" ? "سبب الإلغاء (مطلوب)" : required ? "الملاحظة (مطلوبة)" : "ملاحظة (اختيارية)"}
+        </Text>
+        <TextInput
+          accessibilityLabel={chosen === "cancelled" ? "سبب الإلغاء" : "ملاحظة الحالة"}
+          value={note}
+          onChangeText={(v) => { setNote(v); if (v.trim()) setError(""); }}
+          multiline
+          placeholderTextColor={colors.muted}
+          autoFocus={initial === "cancelled"}
+          placeholder={chosen === "cancelled" ? "لماذا لن يُسلَّم الطلب؟" : "مثلاً: طلب التوصيل بعد الخامسة"}
+          style={[s.input, { height: 96, textAlignVertical: "top" }, error ? { borderColor: colors.red, borderWidth: 2 } : null]}
+        />
       </View>
-      <TextInput
-        accessibilityLabel="ملاحظة الحالة"
-        value={note}
-        onChangeText={setNote}
-        multiline
-        placeholderTextColor={colors.muted}
-        autoFocus={initial === "cancelled"}
-        placeholder={
-          chosen === "cancelled" ? "سبب الإلغاء (مطلوب)" : chosen && statusNoteRequired(chosen) ? "اكتب الملاحظة (مطلوبة)" : "ملاحظة (اختياري)"
-        }
-        style={[s.input, { height: 105, textAlignVertical: "top" }]}
-      />
-      {error && <Text style={{ color: colors.red }}>{error}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
+      {!chosen && <Text style={[s.muted, { fontSize: 13, textAlign: "center" }]}>اختر حالة لحفظها</Text>}
       <Button
-        label="حفظ"
+        label={busy ? "جارٍ الحفظ…" : chosen ? (chosen === "cancelled" ? "تأكيد إلغاء الطلب" : "احفظ: " + chosenLabel) : "احفظ الحالة"}
+        color={chosen === "cancelled" ? colors.dangerAction : undefined}
         disabled={busy || !chosen}
         onPress={() => {
           if (chosen && statusNoteRequired(chosen) && !note.trim()) {

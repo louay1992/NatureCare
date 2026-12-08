@@ -26,7 +26,9 @@ import * as Haptics from "expo-haptics";
 import { Button, Icon, RollingNumber, StatusBadge, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { useAnimatedValue } from "./animation";
-import { followupStatuses, mapLink, money, cashDue, phone, statuses, walletPaid, whatsapp, type OrderFilter } from "../domain/model";
+import { collectLabel, followupStatuses, mapLink, money, cashDue, phone, statuses, walletPaid, whatsapp, type OrderFilter } from "../domain/model";
+import { countAr, ORDERS, PIECES, PRODUCTS } from "../domain/arabic";
+import { cleanAddress } from "../domain/location";
 import { isFreeItem } from "../domain/offers";
 import type { Order, Snapshot, Status } from "../domain/types";
 
@@ -292,7 +294,7 @@ export function Dashboard({
     ? "لا طلبات اليوم بعد"
     : deliveredToday.length >= dayTotal
       ? "أنهيت كل طلبات اليوم"
-      : `بقي ${dayTotal - deliveredToday.length} ${dayTotal - deliveredToday.length === 1 ? "طلب" : "طلبات"} لليوم`;
+      : `بقي ${countAr(dayTotal - deliveredToday.length, ORDERS)} لليوم`;
   const chevron = <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={16} color={colors.muted} /></View>;
   let section = 0;
   return (
@@ -319,7 +321,8 @@ export function Dashboard({
           onPress={() => onOrders("in_delivery")}
           style={[s.card, s.row, { gap: 14, padding: 14 }]}
         >
-          <DayRing play={play} done={deliveredToday.length} total={dayTotal} size={84} track={colors.soft} fill={colors.green} ink={colors.text} muted={colors.muted} />
+          {/* The track is drawn in the border colour so an empty ring (0 of N) still reads as a ring. */}
+          <DayRing play={play} done={deliveredToday.length} total={dayTotal} size={84} track={colors.border} fill={colors.green} ink={colors.text} muted={colors.muted} />
           <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
             <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>نبض يومك</Text>
             <Text style={{ fontWeight: "700", fontSize: 17, lineHeight: 26 }} numberOfLines={2}>{dayLine}</Text>
@@ -344,26 +347,34 @@ export function Dashboard({
             <SwapNext id={next.id}>
               <View style={[s.row, { justifyContent: "space-between" }]}>
                 <Text style={{ color: colors.headerText, fontSize: 13, lineHeight: 21 }}>
-                  الطلب التالي · {queue.length > 1 ? `1 من ${queue.length}` : "الوحيد الآن"}
+                  {queue.length > 1 ? `الطلب التالي · 1 من ${queue.length}` : "طلبك الحالي"}
                 </Text>
                 <View style={[s.row, { backgroundColor: "rgba(255,255,255,.14)", borderRadius: 11, paddingHorizontal: 9, minHeight: 24, gap: 4 }]}>
                   <Icon name={statuses[next.status].icon} size={14} color="#FFFAF0" />
                   <Text style={{ color: "#FFFAF0", fontSize: 12, lineHeight: 20, fontWeight: "700" }}>{statuses[next.status].label}</Text>
                 </View>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={`افتح الطلب ${next.order_no}`} onPress={() => onOrder(next)} style={{ gap: 4 }}>
-                <Text style={{ color: "#FFFAF0", fontSize: 21, lineHeight: 31, fontWeight: "700" }} numberOfLines={2}>
-                  {next.customer_name}
-                </Text>
-                {!!(next.customer_address || next.governorate) && (
-                  <View style={[s.row, { gap: 6, alignItems: "flex-start" }]}>
-                    <Icon name="pin" size={15} color={colors.accent} />
-                    <Text style={{ color: colors.headerText, flex: 1 }} numberOfLines={2}>
-                      {next.customer_address || next.governorate}
-                    </Text>
-                  </View>
-                )}
-              </Pressable>
+              {/* Who, where and how much on one row: the amount beside its label, not across the card from it. */}
+              <View style={[s.row, { gap: 12, alignItems: "flex-start" }]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`افتح الطلب ${next.order_no}`} onPress={() => onOrder(next)} style={{ gap: 4, flex: 1, minWidth: 0 }}>
+                  <Text style={{ color: "#FFFAF0", fontSize: 21, lineHeight: 31, fontWeight: "700" }} numberOfLines={2}>
+                    {next.customer_name}
+                  </Text>
+                  {!!(cleanAddress(next.customer_address) || next.governorate) && (
+                    <View style={[s.row, { gap: 6, alignItems: "flex-start" }]}>
+                      <Icon name="pin" size={15} color={colors.accent} />
+                      <Text style={{ color: colors.headerText, flex: 1 }} numberOfLines={2}>
+                        {cleanAddress(next.customer_address) || next.governorate}
+                      </Text>
+                    </View>
+                  )}
+                </Pressable>
+                <View style={{ alignItems: "flex-start", flexShrink: 0, maxWidth: "50%", gap: 0 }}>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: "#FFFAF0", fontSize: 22, lineHeight: 32, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(cashDue(next), currency)}</Text>
+                  <Text style={{ color: colors.headerText, fontSize: 12, lineHeight: 20 }}>{walletPaid(next) ? "مدفوع من الرصيد" : collectLabel(next, true)}</Text>
+                  <Text style={{ color: colors.headerText, fontSize: 12, lineHeight: 18 }}>#{next.order_no}</Text>
+                </View>
+              </View>
               {!!next.note && (
                 <View style={[s.row, { backgroundColor: "rgba(255,255,255,.1)", borderRadius: 12, padding: 8, alignItems: "flex-start" }]}>
                   <Icon name="note" size={16} color={colors.accent} />
@@ -372,26 +383,19 @@ export function Dashboard({
                   </Text>
                 </View>
               )}
-              <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-end" }]}>
-                <View style={{ gap: 2 }}>
-                  <Text style={{ color: colors.headerText, fontSize: 12, lineHeight: 18 }}>#{next.order_no}</Text>
-                  <Text style={{ color: colors.headerText, fontSize: 13, lineHeight: 20 }}>{walletPaid(next) ? "مدفوع من الرصيد · لا تحصيل نقدي" : "للتحصيل"}</Text>
-                </View>
-                <Text style={{ color: "#FFFAF0", fontSize: 24, lineHeight: 32, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(cashDue(next), currency)}</Text>
-              </View>
               {items.length > 0 && (
                 // Secondary detail, folded by default: what to hand over.
                 <View style={{ borderRadius: 14, backgroundColor: "rgba(255,255,255,.08)" }}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${pieces} قطعة في الطلب، ${itemsOpen ? "إخفاء" : "عرض"} المنتجات`}
+                    accessibilityLabel={`${countAr(pieces, PIECES)} في الطلب، ${itemsOpen ? "إخفاء" : "عرض"} المنتجات`}
                     accessibilityState={{ expanded: itemsOpen }}
                     onPress={() => setItemsOpen(!itemsOpen)}
                     style={[s.row, { minHeight: 44, paddingHorizontal: 12, gap: 8 }]}
                   >
                     <Icon name="box" size={16} color="#FFFAF0" />
                     <Text style={{ color: "#FFFAF0", fontSize: 13, fontWeight: "700", flex: 1 }}>
-                      {pieces} {pieces === 1 ? "قطعة" : "قطع"} · {items.length} {items.length === 1 ? "منتج" : "منتجات"}
+                      {countAr(pieces, PIECES)} · {countAr(items.length, PRODUCTS)}
                     </Text>
                     <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }] }}>
                       <Icon name="chev" size={16} color="#FFFAF0" />
@@ -421,7 +425,8 @@ export function Dashboard({
                       disabled={!c.url}
                       depth={0.92}
                       onPress={() => open(c.url)}
-                      style={[s.row, { minHeight: 48, borderRadius: 14, justifyContent: "center", gap: 6, backgroundColor: "rgba(255,255,255,.12)", opacity: c.url ? 1 : 0.4 }]}
+                      // A visible edge (3:1 against the dark card), not only a faint fill.
+                      style={[s.row, { minHeight: 48, borderRadius: 14, justifyContent: "center", gap: 6, backgroundColor: "rgba(255,255,255,.12)", borderWidth: 1, borderColor: "rgba(255,255,255,.42)", opacity: c.url ? 1 : 0.4 }]}
                     >
                       <Icon name={c.icon} size={18} color="#FFFAF0" />
                       <Text style={{ color: "#FFFAF0", fontSize: 13, fontWeight: "700" }}>{c.label}</Text>
@@ -466,7 +471,7 @@ export function Dashboard({
                 // The late before the coming: overdue and due first, then today's postponed deliveries.
                 <Press
                   testID="today-followups"
-                  accessibilityLabel={`${follow.total} طلب يحتاج متابعتك اليوم، افتح المتابعة`}
+                  accessibilityLabel={`${countAr(follow.total, ORDERS)} ${follow.total === 1 ? "يحتاج" : "تحتاج"} متابعتك اليوم، افتح المتابعة`}
                   depth={0.985}
                   onPress={() => onFollowups?.(follow.due || follow.late ? "followup" : "postponed")}
                   style={[s.row, { gap: 12, padding: 14, alignItems: "flex-start" }]}
@@ -475,7 +480,7 @@ export function Dashboard({
                     <FlipOnce play={play}><Icon name="hourglass" size={20} color={urgentFollow ? colors.red : colors.primary} /></FlipOnce>
                   </View>
                   <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-                    <Text style={{ fontWeight: "700" }}>{follow.total} {follow.total === 1 ? "طلب يحتاج متابعتك اليوم" : "طلبات تحتاج متابعتك اليوم"}</Text>
+                    <Text style={{ fontWeight: "700" }}>{countAr(follow.total, ORDERS)} {follow.total === 1 ? "يحتاج" : "تحتاج"} متابعتك اليوم</Text>
                     <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
                       {follow.due > 0 && <StatusBadge label={follow.due + " اتصال مستحق"} tone="danger" />}
                       {follow.late > 0 && <StatusBadge label={follow.late + " حان موعدها"} tone="danger" />}
@@ -496,7 +501,7 @@ export function Dashboard({
                       <Text style={{ fontWeight: "700", flex: 1 }}>جهّز منتجات الطلبات</Text>
                       <Text style={{ fontWeight: "700", color: colors.primary, fontVariant: ["tabular-nums"] }}>{completion}%</Text>
                     </View>
-                    <Text style={[s.muted, { fontSize: 13 }]}>منتجات {enRoute.length} طلب قيد التوصيل</Text>
+                    <Text style={[s.muted, { fontSize: 13 }]}>منتجات {countAr(enRoute.length, ORDERS)} قيد التوصيل</Text>
                     <FillBar percent={completion} color={colors.accent} track={colors.soft} play={play} />
                   </View>
                   {chevron}
@@ -508,7 +513,7 @@ export function Dashboard({
                 // filtered to them.
                 <Press
                   testID="today-stock-alert"
-                  accessibilityLabel={[out.length ? out.length + " نفد" : "", lowStock.length ? lowStock.length + " منخفض" : ""].filter(Boolean).join("، ") + "، افتح المخزون"}
+                  accessibilityLabel={[out.length ? "نفد " + countAr(out.length, PRODUCTS) : "", lowStock.length ? "منخفض " + countAr(lowStock.length, PRODUCTS) : ""].filter(Boolean).join("، ") + "، افتح المخزون"}
                   depth={0.985}
                   onPress={() => onStock?.(out.length ? "out" : "low")}
                   style={[s.row, { gap: 12, padding: 14, alignItems: "flex-start" }]}
@@ -519,8 +524,8 @@ export function Dashboard({
                   <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
                     <Text style={{ fontWeight: "700" }}>{out.length ? "منتجات نفدت من مستودعك" : "منتجات قاربت على النفاد"}</Text>
                     <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
-                      {out.length > 0 && <StatusBadge label={out.length + " نفد"} tone="danger" />}
-                      {lowStock.length > 0 && <StatusBadge label={lowStock.length + " منخفض"} tone="warning" />}
+                      {out.length > 0 && <StatusBadge label={"نفد · " + countAr(out.length, PRODUCTS)} tone="danger" />}
+                      {lowStock.length > 0 && <StatusBadge label={"منخفض · " + countAr(lowStock.length, PRODUCTS)} tone="warning" />}
                     </View>
                     {short.slice(0, 3).map((i) => (
                       <View key={i.product_id || i.products.name} style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
