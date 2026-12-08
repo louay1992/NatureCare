@@ -519,10 +519,13 @@ def stop_recording():
 
 def tap_clickable(desc, timeout=25):
     # The field and its caption share a word; tap the control itself (its accessibility label), not the caption.
+    # Android reads a choice field as its label and then its value ("المحافظة, اختاري المحافظة"), so the label may be
+    # followed by a comma and what it holds.
     end = time.time() + timeout
     while time.time() < end:
         for n in nodes(dump()):
-            if n.get("clickable") == "true" and n.get("content-desc") == desc and on_screen(n):
+            label = n.get("content-desc") or ""
+            if n.get("clickable") == "true" and (label == desc or re.match(re.escape(desc) + r"\s*[,،]", label)) and on_screen(n):
                 adb("shell", "input tap %d %d" % center(n))
                 time.sleep(0.6)
                 return n
