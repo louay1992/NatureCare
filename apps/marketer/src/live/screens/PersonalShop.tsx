@@ -21,7 +21,9 @@ import {
 } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
 import { formatAmount, formatDate, formatMoney } from "../../design/format";
-import { DiscountTag, FreeLineTag, KeyboardRoom, OfferLineTag, OfferPrice, SkeletonBlock, SkeletonList, basketOfferCopy, offerQtyLimit, readBasket, readBasketTiers, readFreeLineOffer, readLineOffer, soldLines } from "@naturecare/ui";
+import { DiscountTag, FreeLineTag, KeyboardRoom, OfferLineTag, OfferPrice, SkeletonBlock, SkeletonList, basketOfferCopy, offerQtyLimit, readBasket, readBasketTiers, readFreeLineOffer, readLineOffer, revealFocusedField, soldLines, useReduceMotion } from "@naturecare/ui";
+import { KeyboardFocus } from "../../design/KeyboardFocus";
+import { useKeyboardReveal } from "../storefront/useKeyboardReveal";
 import { CartBasketTiers, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
 import { liveOffer } from "../storefront/offers";
 import { personalProductsEmpty } from "../storefront/listStates";
@@ -109,6 +111,10 @@ export function PersonalShop({
     mounted = useRef(true),
     writes = useRef(Promise.resolve()),
     request = useRef(0);
+  // The checkout's form on the phones: the field being typed in and, when both fit, the step's button under it (review or
+  // confirm, wrapped in keyboardAction) above the keyboard, as the cart's checkout does. The web's is KeyboardRoom's.
+  const reducedMotion = useReduceMotion();
+  const { frame: keyboardFrame, scroll: keyboardList, action: keyboardAction, inset: keyboardInset, reveal, onScroll: keyboardScrolled, settle: keyboardSettle } = useKeyboardReveal(reducedMotion);
   const money = (n: number) => (hidden ? "••••" : formatMoney(n));
   const fail = (message: string, at: ErrorAt = "page") => {
     setError(message);
@@ -574,7 +580,9 @@ export function PersonalShop({
               />
               {!quote && items.length > 0 && <CartBasketTiers tiers={readBasketTiers(context.basket_offers)} balance />}
               {!quote ? (
-                <>
+                // The keyboard reveal's action (the phones): the address or the note above the keyboard with this button
+                // and its failure under it, when both fit.
+                <View ref={keyboardAction} collapsable={false} style={{ gap: space.sm }}>
                   {checkoutError}
                   <Button
                     title="مراجعة السعر والرصيد"
@@ -582,7 +590,7 @@ export function PersonalShop({
                     loading={busy}
                     onPress={() => void run(() => review(), "checkout")}
                   />
-                </>
+                </View>
               ) : (
                 <Animated.View
                   entering={FadeInUp.duration(180).reduceMotion(
@@ -644,16 +652,18 @@ export function PersonalShop({
                   <QuoteBasket basket={quote.basket} tiers={readBasketTiers(context.basket_offers)} arrive balance testID="personal-basket" />
                   <QuoteBasketGift basket={quote.basket} busy={busy} testID="personal-basket-gift" onPick={pickGift} />
                   {!!giftNotice && <Banner tone="warning" message={giftNotice} />}
-                  {checkoutError}
-                  <Button
-                    title="تأكيد الطلب والدفع من رصيدي"
-                    send
-                    loading={busy}
-                    disabled={
-                      quote.remaining < 0 || context.enabled === false
-                    }
-                    onPress={() => void run(send, "checkout")}
-                  />
+                  <View ref={keyboardAction} collapsable={false} style={{ gap: space.sm }}>
+                    {checkoutError}
+                    <Button
+                      title="تأكيد الطلب والدفع من رصيدي"
+                      send
+                      loading={busy}
+                      disabled={
+                        quote.remaining < 0 || context.enabled === false
+                      }
+                      onPress={() => void run(send, "checkout")}
+                    />
+                  </View>
                   <Button
                     title="تعديل المنتجات"
                     variant="ghost"
@@ -872,7 +882,32 @@ export function PersonalShop({
       </Card>
     );
   }
+  // The checkout has no rows: its form scrolls in a plain ScrollView that follows the window. Held as an empty FlashList's
+  // header, the list kept the height it had while Android Chrome's keyboard was up after it closed, and cut the review
+  // off under a blank band. Its frame on the phones is useKeyboardReveal's (the field and its button above the keyboard),
+  // on the web KeyboardRoom's, as in the cart's checkout.
+  const checkoutFrame = (children: React.ReactNode) => Platform.OS === "web"
+    ? <KeyboardRoom reveal style={{ flex: 1 }}>{children}</KeyboardRoom>
+    : <View ref={keyboardFrame} collapsable={false} style={{ flex: 1, paddingBottom: keyboardInset }}>{children}</View>;
   return (
+    <View style={{ flex: 1 }}>
+      {view === "checkout" ? (
+        checkoutFrame(
+          <ScrollView ref={keyboardList} style={{ flex: 1 }} contentContainerStyle={{ padding: space.md }} keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={32} onScroll={keyboardScrolled} onScrollEndDrag={keyboardScrolled} onMomentumScrollEnd={keyboardScrolled}
+            onLayout={(event) => {
+              keyboardSettle(event.nativeEvent.layout.height);
+              // The web: the list changes height after the keyboard opened (the bottom bar steps aside a moment later):
+              // the field being typed in, and its button when both fit, are placed again in the new room.
+              if (Platform.OS === "web") {
+                const node = (keyboardList.current as unknown as { getScrollableNode?: () => Element } | null)?.getScrollableNode?.();
+                requestAnimationFrame(() => revealFocusedField(node, { smooth: !reducedMotion }));
+              }
+            }}>
+            <KeyboardFocus.Provider value={reveal}>{header}</KeyboardFocus.Provider>
+          </ScrollView>,
+        )
+      ) : (
     <KeyboardRoom
       reveal
       style={{ flex: 1 }}
@@ -894,6 +929,8 @@ export function PersonalShop({
         // Not a chat: a search or a change of view keeps her where the list puts her, never an anchor of its own.
         maintainVisibleContentPosition={{ disabled: true }}
       />
+    </KeyboardRoom>
+      )}
       {cancel && (
         <Sheet
           title="إلغاء الطلب الشخصي"
@@ -935,7 +972,7 @@ export function PersonalShop({
           </Txt>
         </Sheet>
       )}
-    </KeyboardRoom>
+    </View>
   );
 }
 

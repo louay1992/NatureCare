@@ -17,7 +17,7 @@ import { BagGlyph, bagHints, useIconStyle, type OrderSend } from "../../design/i
 import type { BagShape } from "../../design/icons/bag";
 import { Sheet } from "../storefront/controls";
 import { useKeyboardReveal } from "../storefront/useKeyboardReveal";
-import { checkoutBack, checkoutErrors, checkoutStages, stageIndex, type CheckoutStage } from "../storefront/checkoutSteps";
+import { checkoutBack, checkoutErrors, checkoutStages, holdNewestBack, stageIndex, type CheckoutStage } from "../storefront/checkoutSteps";
 import { useWebBack } from "../web/history";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
@@ -349,9 +349,7 @@ function useStepBack(active: boolean, onBack: () => boolean) {
   useWebBack(Platform.OS === "web" && active, () => handler.current());
   useEffect(() => {
     if (Platform.OS === "web" || !active) return;
-    let subscription: { remove: () => void } | undefined;
-    const timer = setTimeout(() => { subscription = BackHandler.addEventListener("hardwareBackPress", () => handler.current()); }, 0);
-    return () => { clearTimeout(timer); subscription?.remove(); };
+    return holdNewestBack(BackHandler, () => handler.current());
   });
 }
 

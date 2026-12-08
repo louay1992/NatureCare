@@ -52,3 +52,40 @@ export function checkoutErrors({ stage, fieldError, error }: { stage: CheckoutSt
   if (!error) return { top: "", action: "" };
   return stage === "customer" ? { top: error, action: "" } : { top: "", action: error };
 }
+
+type BackSource = { addEventListener: (event: "hardwareBackPress", listener: () => boolean) => { remove: () => void } };
+
+/**
+ * Adds a hardware Back listener that stays the newest (React Native asks the newest first). Called from an effect that
+ * runs after every commit: the shell, the checkout's parent, re-adds its own listener in an effect that runs after the
+ * child's in the same commit, so the checkout's is added on a timer, once that commit's effects are done. Returns the
+ * effect's cleanup (a timer that has not run yet adds nothing). `schedule` and `cancel` are setTimeout and clearTimeout
+ * unless a test gives its own.
+ */
+export function holdNewestBack<T = ReturnType<typeof setTimeout>>(source: BackSource, listener: () => boolean,
+  schedule: (run: () => void) => T = (run) => setTimeout(run, 0) as T,
+  cancel: (timer: T) => void = (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>)): () => void {
+  let subscription: { remove: () => void } | undefined;
+  const timer = schedule(() => { subscription = source.addEventListener("hardwareBackPress", listener); });
+  return () => { cancel(timer); subscription?.remove(); };
+}
+
+export type DecisionPart = "error" | "primary" | "secondary";
+
+/** Below this much room above the keyboard (at the normal text size; it grows with hers), a sheet's title and a fixed
+ *  footer leave a multiline field less than its own height. */
+export const SHEET_ROOM_FOR_FOOTER = 360;
+
+/**
+ * Where a sheet's decision sits (the pricing sheet). Keyboard down: the error above both buttons, all in the footer,
+ * seen without scrolling. Keyboard up: the footer, which never scrolls, keeps only the primary action, so the room left
+ * above the keyboard stays the field's; the error and the way back follow the field in the scrolling body. With too
+ * little room even for that (320 px with the largest text: 308 px above the keyboard, a three-line title), the whole
+ * decision follows the field, the primary action right under it, so the field she types in is never covered.
+ * `roomAbove`: the height above the keyboard's top.
+ */
+export function decisionPlacement({ keyboardOpen, roomAbove, textScale }: { keyboardOpen: boolean; roomAbove: number; textScale: number }): { footer: DecisionPart[]; body: DecisionPart[] } {
+  if (!keyboardOpen) return { footer: ["error", "primary", "secondary"], body: [] };
+  if (roomAbove < SHEET_ROOM_FOR_FOOTER * textScale) return { footer: [], body: ["error", "primary", "secondary"] };
+  return { footer: ["primary"], body: ["error", "secondary"] };
+}

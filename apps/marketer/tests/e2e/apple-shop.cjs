@@ -12,13 +12,17 @@
 // Checks, in one visit:
 // - Home's balance card waits as a block the height of the amount (no loading words), says when the load failed, and
 //   retries by itself.
-// - The pricing sheet keeps its decision buttons and its error above the keyboard (the footer).
+// - The pricing sheet keeps its decision buttons and its error in the footer with the keyboard down; with it up the field
+//   she types in stays in view (after an error too, 320 px with the largest text included) with the primary action.
 // - The shop cards use the kit's type roles: no text under 13 px, line heights that keep Arabic marks, two lines
 //   reserved for the name at her text size.
 // - The catalogue's price filter says that «إلى» is below «من» while she types, and its button waits.
 // - The checkout with a payment step: a refused send shows its reason right above «تأكيد وإرسال الطلب», and the
 //   browser's Back walks review → payment → place → customer before it leaves the checkout.
 // - The personal shop: a search with no result offers to clear it; a failed cancel says so inside its sheet.
+// - The personal checkout: the address and «مراجعة السعر والرصيد» above the keyboard, a refused review right above that
+//   button with the keyboard closed and open, and a page that grows back with the window when the keyboard closes.
+// «In view» is a hit test (elementFromPoint), not only a bounding box: a clipped or covered element fails.
 // PLAYWRIGHT_PATH: a Playwright install whose browsers are present (default: require("playwright")).
 /* global Buffer */
 const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
@@ -61,6 +65,7 @@ const personalOrders = [{ id: "po1", order_no: 501, status: "new", state: "held"
 const refusal = "نفدت الكمية المتاحة من كريم مرطّب. خفّفي الكمية ثم أعيدي المراجعة.";
 // The wallet answers slowly and fails until the journey lets it through; the personal shop's context answers slowly.
 const wallet = { slow: 4000, fails: true, hold: night };
+const personalQuote = { fails: true, refusal: "تعذّرت مراجعة السعر الآن. أعيدي المحاولة بعد قليل." };
 const calls = {};
 
 async function answer(u, body) {
@@ -87,6 +92,13 @@ async function answer(u, body) {
   if (name === "commerce_submit_order_v2" || name === "commerce_submit_order") return [{ message: refusal, code: "P0001" }, 400];
   if (name === "marketer_decide_order_edit") return [{ message: "تعذّر حفظ قرارك الآن. أعيدي المحاولة.", code: "P0001" }, 400];
   if (name === "personal_order_cancel") return [{ message: "تعذّر إلغاء الطلب الآن. بقي الطلب كما هو.", code: "P0001" }, 400];
+  // The personal checkout's price review: refused once (the journey checks where that shows), then answered.
+  if (name === "personal_order_quote") {
+    if (personalQuote.fails) return [{ message: personalQuote.refusal, code: "P0001" }, 400];
+    const items = body.p_items.map((item) => ({ product_id: item.product_id, name: "كريم مرطّب", qty: item.qty, unit_price: 40000 }));
+    const itemsTotal = items.reduce((sum, item) => sum + item.qty * item.unit_price, 0);
+    return { items, items_total: itemsTotal, delivery_fee: 5000, total: itemsTotal + 5000, available: 120000, remaining: 120000 - itemsTotal - 5000 };
+  }
   const rpc = {
     staff_password_changed: { must_change_password: false },
     staff_my_profile: { name: "ليلى حسن", role: "marketer", team: "فريق دمشق", membership: "approved", province: "دمشق", must_change_password: false },
@@ -99,7 +111,7 @@ async function answer(u, body) {
     commerce_checkout_options: { door_enabled: true, door_fee: 3000, shamcash_enabled: false, methods: ["cash"] },
     goals_home: { enabled: false }, team_challenges: { enabled: false },
     marketer_google_signup_status: { available: false, eligible: false },
-    personal_order_list: personalOrders, personal_order_quote: null,
+    personal_order_list: personalOrders,
   };
   if (name in rpc) return rpc[name];
   return [{ message: "not in this fixture: " + u.pathname }, 404];
@@ -196,11 +208,23 @@ const server = http.createServer((q, r) => {
   const focus = async (locator) => { await tap(locator); await androidKeyboard(true); await page.waitForTimeout(500); };
   const blur = async () => { await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur()); await androidKeyboard(false); await page.waitForTimeout(350); };
   const visibleArea = () => page.evaluate(() => { const vv = window.visualViewport; return vv ? { from: vv.offsetTop, to: vv.offsetTop + vv.height } : { from: 0, to: innerHeight }; });
+  // In view: inside the part of the page the keyboard leaves, and really drawn there. A bounding box still reports an
+  // element cut off by a shorter scroll container, or covered by a sheet's footer, so the page is also asked what it shows
+  // at the element's top, middle and foot (elementFromPoint must be the element or inside it).
   const inView = async (locator, what) => {
     const box = await locator.boundingBox();
     assert.ok(box, `${what}: on screen`);
     const { from, to } = await visibleArea();
     assert.ok(box.y >= from - 1 && box.y + box.height <= to + 1, `${what} is in view (${Math.round(box.y)}–${Math.round(box.y + box.height)}, seen ${Math.round(from)}–${Math.round(to)})`);
+    const hidden = await locator.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const inset = Math.min(4, r.height / 4);
+      return [r.top + inset, r.top + r.height / 2, r.bottom - inset].map((y) => {
+        const hit = document.elementFromPoint(r.left + r.width / 2, y);
+        return hit && (hit === el || el.contains(hit)) ? null : `${Math.round(y)}: ${hit ? (hit.getAttribute("aria-label") || hit.textContent || hit.tagName).slice(0, 40) : "nothing"}`;
+      }).filter(Boolean);
+    });
+    assert.deepEqual(hidden, [], `${what} is drawn, not cut off or covered`);
     return box;
   };
   const textOnPage = (text) => page.getByText(text, { exact: true }).filter({ visible: true });
@@ -254,14 +278,38 @@ const server = http.createServer((q, r) => {
     await shot("03-balance-loaded");
     wallet.slow = 0;
 
-    // 2. The pricing sheet: the decision buttons and the error stay above the keyboard (the sheet's footer).
+    // 2. Her text size (the largest), as a marketer sets it, before the sheets and pages that must keep their actions.
+    if (larger) {
+      await tap(page.getByRole("tab", { name: "حسابي", exact: true }));
+      await tap(button("مظهر التطبيق").first());
+      await tap(page.getByRole("radio", { name: "أكبر", exact: true }));
+      await tap(button("مراجعة التغييرات").last());
+      await tap(button("اعتماد المظهر").last());
+      await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
+      await tap(page.getByRole("tab", { name: "الرئيسية", exact: true }));
+    }
+
+    // 3. The pricing sheet: with the keyboard down the error and both decision buttons sit in the footer; with it up the
+    // footer keeps only the primary action, so the field she types in stays in view. With too little room above the
+    // keyboard for a footer (checkoutSteps.ts, decisionPlacement: under 360 px at her text size), the primary action
+    // follows the field in the body instead, right under it.
     await tap(button("مراجعة المنتجات المضافة").first());
     await tap(button("رفض الإضافات").last());
     const reason = page.locator('textarea[aria-label^="سبب الرفض"], input[aria-label^="سبب الرفض"]').first();
     await reason.waitFor();
+    const decideWithKeyboard = async (what, name) => {
+      await inView(reason, `the reason she is typing${what}`);
+      await shot(name);
+      const confirm = button("تأكيد الرفض").last();
+      const { from, to } = await visibleArea();
+      if (desktop || to - from >= 360 * (larger ? 1.24 : 1)) return inView(confirm, `«تأكيد الرفض» with the keyboard up${what}`);
+      const [field, action] = [await reason.boundingBox(), await confirm.boundingBox()];
+      assert.ok(action.y >= field.y + field.height && action.y - (field.y + field.height) < 140, `«تأكيد الرفض» follows the field${what} (${Math.round(field.y + field.height)} → ${Math.round(action.y)})`);
+      await confirm.scrollIntoViewIfNeeded();
+      return inView(confirm, `«تأكيد الرفض» a short scroll under the field${what}`);
+    };
     await focus(reason);
-    await inView(button("تأكيد الرفض").last(), "«تأكيد الرفض» with the keyboard up");
-    await shot("04-pricing-reject-keyboard");
+    await decideWithKeyboard("", "04-pricing-reject-keyboard");
     await page.keyboard.type("الزبونة لا تريد الإضافة");
     await blur();
     await tap(button("تأكيد الرفض").last());
@@ -272,19 +320,17 @@ const server = http.createServer((q, r) => {
     const confirmBox = await inView(button("تأكيد الرفض").last(), "«تأكيد الرفض» after the error");
     assert.ok(errorBox.y + errorBox.height <= confirmBox.y + 1, "the error sits above the button it answers");
     await shot("05-pricing-error");
+    // She edits the reason after the refusal: the field she types in stays in view above the keyboard, the primary
+    // action with it; the error and «العودة للتسعير» follow the field in the body.
+    await focus(reason);
+    await page.keyboard.type(" الآن");
+    await page.waitForTimeout(reduced ? 300 : 700);
+    await decideWithKeyboard(", after the error", "05b-pricing-error-then-keyboard");
+    assert.equal(await page.getByText("تعذّر حفظ قرارك الآن. أعيدي المحاولة.", { exact: true }).count(), 1, "the error is said once");
+    await blur();
     await page.goBack();
     await button("تأكيد الرفض").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(500);
-
-    // 3. Her text size (the largest), as a marketer sets it.
-    if (larger) {
-      await tap(page.getByRole("tab", { name: "حسابي", exact: true }));
-      await tap(button("مظهر التطبيق").first());
-      await tap(page.getByRole("radio", { name: "أكبر", exact: true }));
-      await tap(button("مراجعة التغييرات").last());
-      await tap(button("اعتماد المظهر").last());
-      await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
-    }
 
     // 4. The shop cards: the kit's roles, two lines reserved for the name, nothing under 13 px.
     await tap(page.getByRole("tab", { name: "المنتجات", exact: true }));
@@ -425,6 +471,84 @@ const server = http.createServer((q, r) => {
     assert.equal(await page.getByText("تعذّر إلغاء الطلب الآن. بقي الطلب كما هو.", { exact: true }).count(), 1, "said once, in the sheet");
     await shot("15-personal-cancel-failed");
     await tap(button("الاحتفاظ بالطلب").last());
+    await confirmCancel.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+
+    // 8. The personal checkout: the address and its «مراجعة السعر والرصيد» above the keyboard, a refused review right
+    // above that button with the keyboard closed and open, and a page that grows back with the window once the keyboard
+    // closes (it used to keep the keyboard's height under an empty list and cut the quote off).
+    await tap(page.getByRole("button", { name: /^المنتجات$/ }).filter({ visible: true }).first());
+    await tap(button("أضيفي لطلبك الشخصي").first());
+    await tap(button("متابعة إلى العنوان والدفع").last());
+    const recipient = page.locator('input[aria-label="اسم المستلمة"]').filter({ visible: true });
+    await recipient.waitFor();
+    await recipient.fill("سارة علي");
+    await page.locator('input[aria-label="الموبايل"]').filter({ visible: true }).first().fill("0944000111");
+    await tap(page.getByText("المزة", { exact: true }).filter({ visible: true }).first());
+    const address = page.locator('textarea[aria-label="العنوان التفصيلي"], input[aria-label="العنوان التفصيلي"]').filter({ visible: true }).first();
+    const reviewPersonal = button("مراجعة السعر والرصيد").last();
+    // Do the field (with its label) and the button under it fit in the part of the page's list above the keyboard? The
+    // reveal brings both only when they do (webKeyboard.ts: a 32 px label room and 12 px margins), else the field alone.
+    const fits = async () => {
+      const [field, action, seen] = [await address.boundingBox(), await reviewPersonal.boundingBox(), await visibleArea()];
+      const list = await address.evaluate((el) => {
+        let node = el.parentElement;
+        while (node && !(node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY))) node = node.parentElement;
+        const r = (node || document.documentElement).getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom };
+      });
+      const room = Math.min(seen.to, list.bottom) - Math.max(seen.from, list.top) - 2 * 12;
+      return action.y + action.height - (field.y - 32) <= room;
+    };
+    await focus(address);
+    await page.keyboard.type("شارع الجلاء");
+    await page.waitForTimeout(reduced ? 300 : 800);
+    await inView(address, "the address she is typing");
+    if (!desktop && await fits()) await inView(reviewPersonal, "«مراجعة السعر والرصيد» under the address, above the keyboard");
+    await shot("16-personal-address-keyboard");
+    await blur();
+    await tap(reviewPersonal);
+    const reviewRefused = textOnPage(personalQuote.refusal);
+    await reviewRefused.waitFor({ timeout: 10000 });
+    await page.waitForTimeout(reduced ? 300 : 700);
+    await reviewPersonal.scrollIntoViewIfNeeded();
+    const refusedAt = await inView(reviewRefused, "the refused review, keyboard closed");
+    const reviewAt = await inView(reviewPersonal, "«مراجعة السعر والرصيد» after the refusal");
+    assert.ok(refusedAt.y + refusedAt.height <= reviewAt.y + 1 && reviewAt.y - (refusedAt.y + refusedAt.height) < 48, "the refusal sits right above the button it answers");
+    assert.equal(await page.getByText(personalQuote.refusal, { exact: true }).count(), 1, "said once, where she pressed");
+    await shot("17-personal-review-refused");
+    await focus(address);
+    await page.keyboard.type("، قرب الصيدلية");
+    await page.waitForTimeout(reduced ? 300 : 800);
+    await inView(address, "the address, after the refusal");
+    if (!desktop && await fits()) {
+      await inView(reviewRefused, "the refusal with the keyboard open");
+      await inView(reviewPersonal, "«مراجعة السعر والرصيد» with the keyboard open, after the refusal");
+    }
+    await shot("18-personal-refused-keyboard");
+    await blur();
+    // The page follows the window back: no blank band under a list that kept the keyboard's height.
+    // Its foot: the window's, or the top of the bottom bar when the bar shows.
+    const pageFoot = () => reviewPersonal.evaluate((el) => {
+      let node = el.parentElement;
+      while (node && !(node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY))) node = node.parentElement;
+      const bar = [...document.querySelectorAll('[role="tablist"]')].map((tabs) => tabs.getBoundingClientRect()).find((r) => r.height > 0 && r.top > innerHeight / 2);
+      return { foot: node ? Math.round(node.getBoundingClientRect().bottom) : -1, end: Math.round(bar ? bar.top : innerHeight) };
+    });
+    for (let sample = 0; sample < 4; sample++) {
+      const { foot, end } = await pageFoot();
+      assert.ok(foot >= end - 2, `the checkout's scroll view reaches the foot of the window after the keyboard (${foot} of ${end})`);
+      await page.waitForTimeout(400);
+    }
+    personalQuote.fails = false;
+    await tap(reviewPersonal);
+    const confirmPersonal = button("تأكيد الطلب والدفع من رصيدي").last();
+    await confirmPersonal.waitFor({ timeout: 10000 });
+    await page.waitForTimeout(reduced ? 300 : 800);
+    assert.equal(await page.getByText(personalQuote.refusal, { exact: true }).count(), 0, "the refusal leaves with a review that worked");
+    await confirmPersonal.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    await inView(confirmPersonal, "«تأكيد الطلب والدفع من رصيدي» under the quote");
+    await shot("19-personal-quote");
 
     assert.deepEqual(errors, [], "no browser runtime errors");
     console.log(JSON.stringify({ device, engine: size.engine, larger, reduced, ok: true, calls: Object.keys(calls).length }));

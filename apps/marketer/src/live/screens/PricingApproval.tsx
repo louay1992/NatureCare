@@ -1,10 +1,11 @@
-import React, { useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Keyboard, Platform, StyleSheet, View } from "react-native";
+import { useWebKeyboard } from "@naturecare/ui";
 import { Calculator } from "lucide-react-native";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { space } from "../../design/tokens";
-import { usePalette } from "../../design/Theme";
+import { usePalette, useTextScale } from "../../design/Theme";
 import { decidePricing } from "../account";
 import { Photo, coverOf } from "../parts";
 import { SuccessCheck } from "../../design/SuccessCheck";
@@ -13,6 +14,21 @@ import { ProfitInput } from "../storefront/ProfitInput";
 import { pricingProduct, type PricingRequest } from "../storefront/fulfilment";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { productIndex } from "../storefront/options";
+import { decisionPlacement, type DecisionPart } from "../storefront/checkoutSteps";
+
+/** Whether the keyboard is up and how much room it leaves above its top: the browser's keyboard (react-native-web sends
+ *  no Keyboard events of its own) or the phone's (iOS says before it moves, Android once it has). */
+function useKeyboardAbove(): { keyboardOpen: boolean; roomAbove: number } {
+  const web = useWebKeyboard();
+  const [phone, setPhone] = useState({ keyboardOpen: false, roomAbove: 0 });
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (event) => setPhone({ keyboardOpen: true, roomAbove: event.endCoordinates.screenY }));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setPhone({ keyboardOpen: false, roomAbove: 0 }));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return Platform.OS === "web" ? { keyboardOpen: web.open, roomAbove: web.top } : phone;
+}
 
 export function PricingNotice({ request, open }: { request: PricingRequest; open: () => void }) {
   const color = usePalette();
@@ -74,20 +90,25 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
     }
   }
 
-  // The decision stays above the keyboard while she types a profit: the error and both buttons sit in the sheet's footer
-  // (as in the other sheets of the shop), and the scrolling body keeps only the products and the totals.
-  const footer = decision ? <Button title="رجوع إلى الطلب" onPress={openOrder} /> : (
-    <View style={styles.footer}>
-      {!!error && <Banner tone="danger" message={error} animate={false} />}
-      {rejecting ? <>
-        <Button title="تأكيد الرفض" variant="danger" loading={busy} onPress={() => void send(false)} />
-        <Button title="العودة للتسعير" variant="ghost" disabled={busy} onPress={() => { setRejecting(false); setError(""); }} />
-      </> : <>
-        <Button title="اعتماد الربح والإضافات" send disabled={!valid} loading={busy} onPress={() => void send(true)} />
-        <Button title="رفض الإضافات" variant="ghost" disabled={busy} onPress={() => { setRejecting(true); setError(""); }} />
-      </>}
-    </View>
-  );
+  // The decision stays above the keyboard while she types a profit or the reason (decisionPlacement). Keyboard down: the
+  // error and both buttons sit in the sheet's footer, as in the other sheets of the shop. Keyboard up: the footer, which
+  // never scrolls, keeps only the primary action, and the error and the way back follow the field in the body; with too
+  // little room above the keyboard (320 px with the largest text) the primary action follows the field as well, so the
+  // field she is typing in is never covered.
+  const placement = decisionPlacement({ ...useKeyboardAbove(), textScale: useTextScale() });
+  const parts: Record<DecisionPart, React.ReactNode> = {
+    error: !!error && <Banner key="error" tone="danger" message={error} animate={false} />,
+    primary: rejecting
+      ? <Button key="primary" title="تأكيد الرفض" variant="danger" loading={busy} onPress={() => void send(false)} />
+      : <Button key="primary" title="اعتماد الربح والإضافات" send disabled={!valid} loading={busy} onPress={() => void send(true)} />,
+    secondary: rejecting
+      ? <Button key="secondary" title="العودة للتسعير" variant="ghost" disabled={busy} onPress={() => { setRejecting(false); setError(""); }} />
+      : <Button key="secondary" title="رفض الإضافات" variant="ghost" disabled={busy} onPress={() => { setRejecting(true); setError(""); }} />,
+  };
+  const footer = decision ? <Button title="رجوع إلى الطلب" onPress={openOrder} /> : placement.footer.length > 0 ? (
+    <View style={styles.footer}>{placement.footer.map((part) => parts[part])}</View>
+  ) : undefined;
+  const after = placement.body.length > 0 && <View style={styles.footer}>{placement.body.map((part) => parts[part])}</View>;
 
   return (
     <Sheet title={`تسعير إضافات طلب ${request.order_no}`} onClose={close} busy={busy} footer={footer} focusKey={decision ? "decided" : rejecting ? "rejecting" : "pricing"}>
@@ -98,7 +119,13 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
       </View> : <>
         <Txt tone="soft">{request.customer_name}{request.captain ? ` · أضافها ${request.captain}` : ""}</Txt>
         {!!request.note && <Txt kind="small">{request.note}</Txt>}
-        {rejecting ? <Field label="سبب الرفض (اختياري)" value={note} onChangeText={setNote} maxLength={500} multiline editable={!busy} /> : <>
+        {rejecting ? <>
+          {/* With too little room above the keyboard for a footer, the box is lower (it scrolls its text), so all of it
+              shows under the title. */}
+          <Field label="سبب الرفض (اختياري)" value={note} onChangeText={setNote} maxLength={500} multiline editable={!busy}
+            {...(placement.footer.length === 0 ? { numberOfLines: 1, style: { minHeight: 60 } } : {})} />
+          {after}
+        </> : <>
           {lines.map(({ line, product, value, amount, problem }) => (
             <Card key={product.id}>
               <View style={styles.heading}>
@@ -116,6 +143,7 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
           <Row label="قيمة الإضافات" value={valid ? money(addedTotal) : "—"} />
           <Row label="الزيادة في ربحك المتوقع" value={valid ? money(lines.reduce((sum, item) => sum + (item.amount ?? 0) * item.line.qty, 0)) : "—"} tone="success" />
           {currentTotal != null && <Row label="إجمالي الطلب بعد الإضافة" value={valid ? money(currentTotal + addedTotal) : "—"} strong />}
+          {after}
         </>}
       </>}
     </Sheet>

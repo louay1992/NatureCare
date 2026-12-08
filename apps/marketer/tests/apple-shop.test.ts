@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { checkoutBack, checkoutErrors, checkoutStages, previousStage, stageIndex } from "../src/live/storefront/checkoutSteps.ts";
+import { releasePinnedLayer } from "../src/live/storefront/layerPinRule.ts";
+import { checkoutBack, checkoutErrors, checkoutStages, decisionPlacement, holdNewestBack, previousStage, stageIndex } from "../src/live/storefront/checkoutSteps.ts";
 
 // The shop's commerce screens after the Apple fluid-design pass (plan P2, December 2026): the product page, the cart and
 // checkout, the personal shop, the pricing sheet, the catalogue and its cards, the home and the products entry.
@@ -71,14 +72,79 @@ test("a failed request shows above the button that asked for it; field problems 
   assert.deepEqual(checkoutErrors({ stage: "review", fieldError: "", error: "" }), { top: "", action: "" });
 });
 
+/** React Native's BackHandler as it behaves: the newest listener is asked first, until one answers true. */
+function fakeBackHandler() {
+  const listeners: (() => boolean)[] = [];
+  return {
+    listeners,
+    addEventListener(_event: "hardwareBackPress", listener: () => boolean) {
+      listeners.push(listener);
+      return { remove: () => { const at = listeners.lastIndexOf(listener); if (at >= 0) listeners.splice(at, 1); } };
+    },
+    press() { for (let i = listeners.length - 1; i >= 0; i--) if (listeners[i]()) return true; return false; },
+  };
+}
+/** setTimeout as the JS loop runs it: queued, then run in order once the commit's effects are done. */
+function fakeTimers() {
+  let next = 1;
+  const queue = new Map<number, () => void>();
+  return {
+    schedule: (run: () => void) => { const id = next++; queue.set(id, run); return id; },
+    cancel: (id: number) => { queue.delete(id); },
+    flush() { for (const [id, run] of [...queue]) { queue.delete(id); run(); } },
+    get pending() { return queue.size; },
+  };
+}
+
+test("the phone's Back steps the checkout even though the shell adds its listener after it, on every change", () => {
+  const back = fakeBackHandler();
+  const timers = fakeTimers();
+  const log: string[] = [];
+  const shellBack = () => { log.push("shell closes the checkout"); return true; };
+  const stepBack = () => { log.push("checkout steps back"); return true; };
+  let checkoutCleanup: (() => void) | undefined, shellCleanup: (() => void) | undefined;
+  // One React commit: a child's effects run before its parent's, so the checkout's effect (no deps: every commit) runs,
+  // then the shell's, which re-adds its own listener only when its dependencies changed. Timers run after the commit.
+  const commit = (shellChanged: boolean) => {
+    checkoutCleanup?.();
+    checkoutCleanup = holdNewestBack(back, stepBack, timers.schedule, timers.cancel);
+    if (shellChanged) { shellCleanup?.(); const h = back.addEventListener("hardwareBackPress", shellBack); shellCleanup = () => h.remove(); }
+    timers.flush();
+  };
+  commit(true);
+  assert.equal(back.press(), true);
+  assert.deepEqual(log.splice(0), ["checkout steps back"], "the checkout answers before the shell on its first commit");
+  // The shell's dependencies change while checkout is open (a layer over it): the shell re-renders the checkout with it
+  // and re-adds its own listener, newest for a moment; the checkout's timer puts its listener back on top.
+  commit(true);
+  back.press();
+  assert.deepEqual(log.splice(0), ["checkout steps back"], "and still after the shell re-added its listener");
+  commit(false);
+  back.press();
+  assert.deepEqual(log.splice(0), ["checkout steps back"]);
+  assert.equal(back.listeners.length, 2, "one listener each: the re-adds leave nothing behind");
+  // Checkout leaves (or reaches its first step): its listener goes, and Back is the shell's again.
+  checkoutCleanup!();
+  back.press();
+  assert.deepEqual(log.splice(0), ["shell closes the checkout"]);
+  assert.equal(back.listeners.length, 1);
+});
+
+test("a checkout listener cleaned up before its timer ran is never added", () => {
+  const back = fakeBackHandler();
+  const timers = fakeTimers();
+  const cleanup = holdNewestBack(back, () => true, timers.schedule, timers.cancel);
+  cleanup();
+  timers.flush();
+  assert.equal(back.listeners.length, 0);
+  assert.equal(timers.pending, 0);
+});
+
 test("checkout answers the phone's Back and the browser's Back with the step before, newest of the listeners", () => {
   const cart = source("screens/Cart.tsx");
   assert.match(cart, /checkoutBack\(/, "the pure rule decides");
-  assert.match(cart, /BackHandler\.addEventListener\("hardwareBackPress"/, "the phone's Back");
+  assert.match(cart, /holdNewestBack\(BackHandler, \(\) => handler\.current\(\)\)/, "the phone's Back, kept newest (tested above)");
   assert.match(cart, /useWebBack\(/, "the browser's Back, Android's gesture and the iOS swipe on the web");
-  // The shell adds its own listener again whenever its state changes: the checkout's is added after every commit, on a
-  // timer that runs after the shell's effect, so it stays the newest and answers first.
-  assert.match(cart, /setTimeout\(\(\) => \{ subscription = BackHandler\.addEventListener/);
   assert.doesNotMatch(cart, /const stepIndex = Math\.max\(0, stages\.indexOf/, "the step index comes from checkoutSteps");
 });
 
@@ -147,6 +213,29 @@ test("the personal checkout shows a failed review or payment right above its but
   assert.match(shop, /run\(send, "checkout"\)/);
 });
 
+test("the personal checkout is a plain scroll view that follows the window; FlashList only holds rows", () => {
+  const shop = source("screens/PersonalShop.tsx");
+  // An empty FlashList holding the whole form as its header kept its keyboard-time height after the keyboard closed on
+  // Android Chrome and cut off the review: the checkout, which has no rows, scrolls in a ScrollView as before.
+  const at = shop.indexOf('view === "checkout" ? (');
+  assert.ok(at > 0, "the checkout has its own scroll view");
+  const scroll = element(shop, shop.indexOf("<ScrollView", at), "ScrollView");
+  assert.match(shop.slice(at), /^view === "checkout" \? \(\n\s*checkoutFrame\(\n\s*<ScrollView/, "right where the checkout view starts");
+  assert.match(shop, /const checkoutFrame = [^\n]*\n\s*\? <KeyboardRoom reveal style=\{\{ flex: 1 \}\}>/, "the web keeps its keyboard layer");
+  assert.match(scroll, /keyboardShouldPersistTaps="handled"/);
+  assert.match(scroll, /\{header\}/);
+});
+
+test("the personal checkout's review and confirm buttons are the keyboard reveal's action, with their failure", () => {
+  const shop = source("screens/PersonalShop.tsx");
+  for (const title of ['title="مراجعة السعر والرصيد"', 'title="تأكيد الطلب والدفع من رصيدي"']) {
+    const at = shop.indexOf(title);
+    const box = shop.lastIndexOf("<View", at);
+    assert.match(shop.slice(box, at), /<View ref=\{keyboardAction\} collapsable=\{false\}[^>]*>\s*\{checkoutError\}/, `${title} sits in the reveal's action box with its failure`);
+  }
+  assert.match(shop, /useKeyboardReveal\(/, "the phones keep the action above the keyboard, as the cart does");
+});
+
 test("the personal shop's products and history are a virtualised list with an empty state", () => {
   const shop = source("screens/PersonalShop.tsx");
   assert.match(shop, /<FlashList/);
@@ -159,16 +248,66 @@ test("the personal shop's products and history are a virtualised list with an em
 });
 
 // ---- Pricing sheet (shop-12) --------------------------------------------------------------------------------------
-test("the pricing sheet keeps its error and decision buttons in the footer, above the keyboard", () => {
+test("the pricing decision: everything by the footer while the keyboard is down, only the primary while it is up", () => {
+  // Keyboard down: the error above both buttons, all of them in the footer (seen without scrolling).
+  assert.deepEqual(decisionPlacement({ keyboardOpen: false, roomAbove: 300, textScale: 1.24 }), { footer: ["error", "primary", "secondary"], body: [] });
+  // Keyboard up (a profit or the reason being typed): the footer keeps only the primary action, so the room above the
+  // keyboard stays the field's; the error and the way back follow the field in the body.
+  assert.deepEqual(decisionPlacement({ keyboardOpen: true, roomAbove: 500, textScale: 1 }), { footer: ["primary"], body: ["error", "secondary"] });
+  assert.deepEqual(decisionPlacement({ keyboardOpen: true, roomAbove: 407, textScale: 1 }), { footer: ["primary"], body: ["error", "secondary"] });
+});
+
+test("too little room above the keyboard: the whole decision follows the field, so the field is never covered", () => {
+  // 320 × 568 with the largest text: 308 px above the keyboard, a three-line title and a fixed footer left the reason
+  // field one line (none once an error had joined). The primary action then comes right under the field, in the body.
+  assert.deepEqual(decisionPlacement({ keyboardOpen: true, roomAbove: 308, textScale: 1.24 }), { footer: [], body: ["error", "primary", "secondary"] });
+  assert.deepEqual(decisionPlacement({ keyboardOpen: true, roomAbove: 308, textScale: 1 }), { footer: [], body: ["error", "primary", "secondary"] });
+  assert.deepEqual(decisionPlacement({ keyboardOpen: true, roomAbove: 407, textScale: 1.24 }), { footer: [], body: ["error", "primary", "secondary"] });
+  // The rule reads her text size: the same room is enough at the normal size.
+  assert.deepEqual(decisionPlacement({ keyboardOpen: true, roomAbove: 420, textScale: 1 }).footer, ["primary"]);
+});
+
+test("the pricing sheet places its decision with decisionPlacement and reads the keyboard on both platforms", () => {
   const pricing = source("screens/PricingApproval.tsx");
   const sheet = element(pricing, pricing.indexOf("<Sheet"), "Sheet");
-  const opening = sheet.slice(0, sheet.indexOf(">\n"));
-  assert.match(opening, /footer=\{footer\}/);
-  const footer = pricing.slice(pricing.indexOf("const footer ="), pricing.indexOf("return (\n    <Sheet"));
-  for (const part of ['<Banner tone="danger"', 'title="تأكيد الرفض"', 'title="العودة للتسعير"', 'title="اعتماد الربح والإضافات"', 'title="رفض الإضافات"', 'title="رجوع إلى الطلب"'])
-    assert.ok(footer.includes(part), `${part} is in the footer`);
-  const body = sheet.slice(sheet.indexOf(">\n"));
-  assert.doesNotMatch(body, /<Button /, "no decision button left in the scrolling body");
+  assert.match(sheet.slice(0, sheet.indexOf(">\n")), /footer=\{footer\}/);
+  assert.match(pricing, /decisionPlacement\(\{ \.\.\.useKeyboardAbove\(\), textScale: useTextScale\(\) \}\)/);
+  assert.match(pricing, /\{ keyboardOpen: web\.open, roomAbove: web\.top \}/, "the browser's keyboard (react-native-web sends no Keyboard events of its own)");
+  assert.match(pricing, /Keyboard\.addListener\(Platform\.OS === "ios" \? "keyboardWillShow" : "keyboardDidShow"/, "the phones' keyboard");
+  for (const part of ['title="تأكيد الرفض"', 'title="العودة للتسعير"', 'title="اعتماد الربح والإضافات"', 'title="رفض الإضافات"', 'title="رجوع إلى الطلب"', '<Banner key="error" tone="danger"'])
+    assert.ok(pricing.includes(part), `${part} is still offered`);
+});
+
+// ---- Screens follow the window on the web (Android Chrome's keyboard) ---------------------------------------------
+test("a screen pinned by Reanimated's web entrance is released, so it follows the window again", () => {
+  // Reanimated (web) ends a custom Keyframe entrance by pinning the element at the size it had then: absolute, with px
+  // width and height. A screen entered with the window full height kept that height under Android Chrome's keyboard
+  // (resizes-content), and one entered with the keyboard up kept the short height after it closed.
+  const pinned = () => ({ position: "absolute", top: "64px", left: "0px", width: "412px", height: "762px", margin: "0px" });
+  const style = pinned();
+  assert.equal(releasePinnedLayer(style, {}), true);
+  assert.deepEqual(style, { position: "", top: "", left: "", width: "", height: "", margin: "" });
+  // An entrance in progress whose keyframes move the origin is absolute without a size: left alone.
+  const moving = { position: "absolute", top: "", left: "", width: "", height: "", margin: "" };
+  assert.equal(releasePinnedLayer(moving, {}), false);
+  assert.equal(moving.position, "absolute");
+  // The copy that plays a screen's exit, and a screen kept only for its exit, stay pinned where they were.
+  for (const flags of [{ isDummy: true }, { removedAfterAnimation: true }]) {
+    const exiting = pinned();
+    assert.equal(releasePinnedLayer(exiting, flags), false);
+    assert.equal(exiting.height, "762px");
+  }
+  // A screen laid out by the flex layout (no inline position) is left as it is.
+  const flowing = { position: "", top: "", left: "", width: "", height: "", margin: "" };
+  assert.equal(releasePinnedLayer(flowing, {}), false);
+});
+
+test("the shell releases its screens on the web, every time the top screen changes", () => {
+  const shell = readFileSync(new URL("../src/live/Shell.tsx", import.meta.url), "utf8");
+  assert.match(shell, /useLayersFollowWindow\(layers\.length, top\)/);
+  const hook = source("storefront/layerPin.ts");
+  assert.match(hook, /Platform\.OS !== "web"/, "the phones are untouched");
+  assert.match(hook, /attributeFilter: \["style"\]/, "only the screens' own style is watched, not the whole page");
 });
 
 // ---- Catalogue filter (shop-22) -----------------------------------------------------------------------------------

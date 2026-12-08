@@ -100,6 +100,7 @@ import { OrderChangesCard } from "./screens/OrderChanges";
 import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 import { cardOf } from "./storefront/options";
+import { useLayersFollowWindow } from "./storefront/layerPin";
 
 // The layers over the tabs (web/routes.ts, which also writes them into the web address).
 // Web: React Native's BackHandler joins the browser's Back (web/history.ts), so the notification centre, the investment
@@ -362,6 +363,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const lastLayer = layers[layers.length - 1];
   const notificationVisible = lastLayer?.k === "activity";
   const top = notificationVisible ? layers[layers.length - 2] : lastLayer;
+  // Web: a screen keeps following the window after its entrance (Android Chrome's keyboard), see storefront/layerPin.ts.
+  useLayersFollowWindow(layers.length, top);
   // «المنتجات»: its entry is on screen (the brand bar replaces the header).
   const homeShown = !top && tab === "products" && productsView === "home";
   // The flower's area. Under the entry's taller brand bar it keeps the frame it has under the usual top bar, so her place
