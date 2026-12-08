@@ -99,8 +99,10 @@ function orderNextView(n){
   const what=tierBenefit(n.discount_type,n.discount_value,n.free_delivery);
   return what?`<p class="info-note quote-offer-next">${icon('tag')} بقي ${M(n.missing)} بأسعار اللوحة للحصول على ${what}.</p>`:'';
 }
-const quoteLine=i=>{const free=i.offer?.role==='free';
-  return `<div class="line-item${free?' quote-free':''}"><div><b>${E(i.name)}</b><small>${free?`<b class="quote-free-tag">${icon('gift')}هدية</b> `:''}${N(i.qty)} × ${M(i.unit_price)}</small></div><strong>${M(Number(i.qty)*Number(i.unit_price))}</strong></div>`;};
+const quoteLine=i=>{const free=i.offer?.role==='free',role=i.offer?.role;
+  // The half-price pieces and a bundle's lines (20261208120000) carry their own tag beside the quantity.
+  const tag=free?`<b class="quote-free-tag">${icon('gift')}هدية</b> `:role==='half'?`<b class="quote-free-tag deal">${icon('tag')}نصف السعر</b> `:role==='combo'?`<b class="quote-free-tag deal">${icon('package')}باقة «${E(i.offer.title)}»</b> `:'';
+  return `<div class="line-item${free?' quote-free':''}"><div><b>${E(i.name)}</b><small>${tag}${N(i.qty)} × ${M(i.unit_price)}</small></div><strong>${M(Number(i.qty)*Number(i.unit_price))}</strong></div>`;};
 export function quoteView(quote,d,areaId){
   if(!quote)return '';
   const area=d.areas.find(a=>a.id===areaId);

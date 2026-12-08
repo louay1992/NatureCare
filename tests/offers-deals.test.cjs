@@ -95,6 +95,9 @@ test('buy two and the third is half price: the whole quantity splits into full p
   assert.deepEqual(shares.map(s=>[s.role,s.n]),[['deputy',2.5],['manager',5],['marketer',15],['supervisor',25]],'the half piece pays its shares from the half price');
   const points=await c.raw("select i.offer->>'role' r,coalesce(k.marketer_points,0)::float8 n from order_items i left join order_item_capital k on k.item_id=i.id where i.order_id=$1 order by r",[o]);
   assert.deepEqual(points.map(p=>[p.r,p.n]),[['half',0],['paid',5]],'no points on the half piece');
+  const report=await c.call('admin','select admin_offer_report($1::jsonb)',[JSON.stringify({})]);
+  const kind=report.kinds.find(k=>k.kind==='multibuy');
+  assert.deepEqual([Number(kind.sold_units),Number(kind.discount)],[3,50],'the report counts the half piece\'s discount at the console price');
  }finally{await c.db.close();}
 });
 
@@ -165,6 +168,8 @@ test('a bundle sells every whole set at its price, shows the saving, and its pie
   await c.deliver(o);
   const points=await c.raw("select coalesce(sum(k.marketer_points),0)::float8 n from order_items i left join order_item_capital k on k.item_id=i.id where i.order_id=$1",[o]);
   assert.equal(points[0].n,0,'no points on bundle pieces');
+  const report=await c.call('admin','select admin_offer_report($1::jsonb)',[JSON.stringify({})]);
+  assert.deepEqual(report.kinds.map(k=>[k.kind,Number(k.discount)]),[['combo',80]],'the report counts what two bundles took off the console prices');
   const rows=await c.raw("select id,product_id from order_items where order_id=$1",[o]);
   const rose=rows.find(x=>x.product_id===ROSE),oil=rows.find(x=>x.product_id===OIL);
   const back=async(key,items)=>{const ctx=await c.call('admin','select order_return_context($1)',[o]);

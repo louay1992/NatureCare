@@ -85,7 +85,14 @@ export class ConsoleBackend {
   async offers(){
     const r=await this.rpc('admin_offers');
     if(!r||!Array.isArray(r.offers))throw Error('تعذّر قراءة العروض. أعد المحاولة.');
-    return r.offers;
+    // The governorates a clearance can name (20261208120000) ride along on the list.
+    return Object.assign(r.offers,{provinces:Array.isArray(r.provinces)?r.provinces:[]});
+  }
+  // The 24-hour queue in its new order (admin_daily_queue, 20261208110000): the server dates every waiting offer again.
+  async dailyQueue(ids){
+    const r=await this.rpc('admin_daily_queue',{p_ids:ids});
+    if(!r||!Array.isArray(r.offers))throw Error('تعذّر تأكيد ترتيب طابور عرض اليوم. حدّث القائمة.');
+    return Object.assign(r.offers,{provinces:Array.isArray(r.provinces)?r.provinces:[]});
   }
   async saveOffer(id,offer){
     const saved=await this.rpc('admin_save_offer',{p_id:id||null,p:offer});
@@ -100,6 +107,7 @@ export class ConsoleBackend {
   async offerPreview(offer){
     const r=await this.rpc('admin_offer_preview',{p:offer});
     if(!r||!Array.isArray(r.products))throw Error('تعذّرت قراءة معاينة العرض.');
+    if(offer?.kind==='combo'&&!r.combo)throw Error('تعذّرت قراءة معاينة الباقة.');
     return r;
   }
   // The cost of offers and gifts over a period (admin_offer_report, 20261207080000): what the administration gave off its

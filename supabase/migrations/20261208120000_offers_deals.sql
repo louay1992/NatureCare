@@ -763,6 +763,19 @@ revoke all on function public.admin_offer_preview_before_deals(jsonb) from publi
 revoke all on function public.admin_offer_preview(jsonb) from public, anon;
 grant execute on function public.admin_offer_preview(jsonb) to authenticated;
 
+-- 8) The console's list carries the governorates a clearance may name.
+create or replace function public.admin_offers() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'غير مسموح: العروض للإدارة'; end if;
+  perform naturecare_private.daily_deals_schedule();
+  return jsonb_build_object('offers', coalesce((select jsonb_agg(naturecare_private.offer_json(f)
+    order by array_position(array['active', 'scheduled', 'draft', 'ended'], naturecare_private.offer_status(f)),
+      f.style = 'daily' desc, f.queue_position, f.position, f.created_at desc, f.id)
+    from public.product_offers f), '[]'::jsonb),
+    'provinces', coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name) order by d.name) from public.delivery_provinces d), '[]'::jsonb));
+end $$;
+
 revoke all on function naturecare_private.multibuy_for(uuid, text), naturecare_private.multibuy_pieces(jsonb, integer),
   naturecare_private.multibuy_split(jsonb), naturecare_private.multibuy_lines(jsonb, jsonb, boolean),
   naturecare_private.quote_order_before_free_pieces(uuid, uuid, uuid, jsonb), naturecare_private.quote_direct_order_before_free_pieces(uuid, uuid, jsonb),
@@ -775,5 +788,14 @@ revoke all on function naturecare_private.multibuy_for(uuid, text), naturecare_p
   naturecare_private.quote_order_before_basket(uuid, uuid, uuid, jsonb), naturecare_private.quote_direct_order_before_basket(uuid, uuid, jsonb),
   naturecare_private.delivery_offer_for(uuid, text), naturecare_private.delivery_offer_in(jsonb), naturecare_private.order_benefit(jsonb),
   naturecare_private.order_offer_now(uuid) from public, anon, authenticated;
+
+-- 9) The offers cost report counts what a half-price piece and a bundle's lines took off the console prices, and lists
+-- the new kinds after the older ones.
+select naturecare_private.deal_patch('public.admin_offer_report(jsonb)'::regprocedure,
+$x$case when coalesce(l.offer ->> 'role', '') = 'discount' then$x$,
+$x$case when coalesce(l.offer ->> 'role', '') in ('discount', 'half', 'combo') then$x$);
+select naturecare_private.deal_patch('public.admin_offer_report(jsonb)'::regprocedure,
+$x$array['discount', 'bundle', 'gift', 'basket']$x$,
+$x$array['discount', 'multibuy', 'bundle', 'gift', 'combo', 'basket']$x$);
 
 drop function naturecare_private.deal_patch(regprocedure, text, text);
