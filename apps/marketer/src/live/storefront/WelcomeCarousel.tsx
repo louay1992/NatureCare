@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AppState, Linking, PanResponder, Pressable, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
+import { AppState, Linking, PanResponder, Platform, Pressable, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
 import { swipeSurface } from "@naturecare/ui";
 import { fingerTrail, sheetLeave } from "@naturecare/ui/src/sheetDrag";
 import { watchScreenReader } from "../../design/screenReader";
@@ -25,6 +25,9 @@ import { swallowDragClick } from "./dragClick";
 import { PlaybackIcon } from "../../design/StateIcon";
 import { homeCardTitles, type HomeLayout, type PersonalCard } from "./personalHome";
 
+const web = Platform.OS === "web";
+// In the browser the one growth of the stage (a taller card seen for the first time) glides instead of jumping.
+const stageGrowth = { transitionProperty: "min-height", transitionDuration: "240ms", transitionTimingFunction: "cubic-bezier(0.16, 1, 0.3, 1)" } as object;
 type Slide = { id: string; campaignId?: string; title: string; description?: string; image?: string; banner?: boolean; action?: string; destination?: HomeDestination; personal?: PersonalCard };
 const blankCards: HomeCard[] = [];
 const dwell = 6800;
@@ -85,6 +88,16 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
   const drag = useSharedValue(0);
   const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateX: drag.get() }] }));
   const heroWidth = useRef(0);
+  // The stage keeps the height of the tallest card she has seen at this width and text size, so turning to a shorter
+  // card (by hand or by the timer) never pulls the page under the carousel up and back down. It only grows, once per
+  // taller card, and starts again when the width or the text size changes (stageKey).
+  const stageKey = `${Math.round(width)}:${fontScale * textScale}`;
+  const [stage, setStage] = useState({ key: stageKey, height: 0 });
+  const stageHeight = stage.key === stageKey ? stage.height : 0;
+  const measureSlide = useCallback((height: number) => {
+    setStage((current) => current.key !== stageKey ? { key: stageKey, height }
+      : height > current.height + 0.5 ? { key: stageKey, height } : current);
+  }, [stageKey]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => setForeground(state === "active"));
@@ -273,8 +286,8 @@ export function WelcomeCarousel({ owner, profile, catalog, cartCount, active, re
     <View style={[styles.hero, styles.fullCard]} onLayout={(event) => { heroWidth.current = event.nativeEvent.layout.width; }}>
       {/* One gradient behind the slide and its controls, so the controls do not read as a separate dark band. */}
       <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.97, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Animated.View key={slide.id} entering={transition} style={swipeSurface} {...swipe.panHandlers} testID="welcome-swipe">
-        <Animated.View style={dragStyle}>
+      <Animated.View key={slide.id} entering={transition} style={[swipeSurface, stageHeight > 0 && { minHeight: stageHeight }, web && !reduced && stageGrowth]} {...swipe.panHandlers} testID="welcome-swipe">
+        <Animated.View style={[styles.stage, dragStyle]} onLayout={(event) => measureSlide(event.nativeEvent.layout.height)}>
         {slide.personal ? renderPersonal(slide.personal,trackingNavigation) : <Pressable
           accessible={!!slide.action}
           accessibilityRole={slide.action ? "button" : undefined}
@@ -354,7 +367,8 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   peekCopy: { flex: 1, padding: space.lg, justifyContent: "center" },
   peekFade: { position: "absolute", top: 0, bottom: 0, left: 0, width: 22 },
   hero: { borderRadius: corners.xl, backgroundColor: color.heroFrom, overflow: "hidden", borderCurve: "continuous" },
-  slide: { ...rtlRow, alignItems: "stretch", minHeight: touch * 2 + space.lg, overflow: "hidden" },
+  stage: { flexGrow: 1 },
+  slide: { ...rtlRow, flexGrow: 1, alignItems: "stretch", minHeight: touch * 2 + space.lg, overflow: "hidden" },
   copy: { flex: 1, paddingHorizontal: space.lg, paddingVertical: space.md, justifyContent: "center", gap: space.xs },
   eyebrow: { ...rtlRow, gap: space.xs },
   eyebrowText: { flexShrink: 1, color: color.heroMuted },

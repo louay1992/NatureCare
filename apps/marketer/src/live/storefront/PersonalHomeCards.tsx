@@ -229,7 +229,8 @@ function BalanceSnapshot({ hidden, revised, open }: { hidden: boolean; revised: 
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
-  card: { padding: space.lg, minHeight: 172, gap: space.sm, overflow: "hidden" },
+  // flexGrow: on the home carousel the card fills the stage, which keeps the tallest card's height.
+  card: { flexGrow: 1, padding: space.lg, minHeight: 172, gap: space.sm, overflow: "hidden" },
   top: { ...rtlRow, justifyContent: "space-between", gap: space.sm },
   icon: { height: 40, width: 40, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.13)" },
   heading: { flex: 1, minWidth: 0 },
