@@ -268,9 +268,11 @@ def enter_search(field_id, value):
 
 
 def orders_motion_journey():
+    tap('الطلبات')
+    find('orders-search')
     motion_orders()
     tap('تحديث البيانات')
-    tap('الطلبات')
+    find('fresh-orders')
     delivery = find('توصيل: ', exact=False)
     shipping = find('شحن: ', exact=False)
     assert delivery[0] > shipping[0], 'Delivery belongs on the right in RTL'
@@ -282,8 +284,8 @@ def orders_motion_journey():
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         time.sleep(1)
-        find('MotionFixture', exact=False)
         enter_search('orders-search', 'MotionFixture')
+        find('MotionFixture', exact=False)
         print('Delivery query verified before changing modes.', flush=True)
         shell(f'input tap {shipping[0]} {shipping[1]}')
         find('زبون الشحن التجريبي', exact=False)

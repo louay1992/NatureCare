@@ -379,6 +379,7 @@ function AppContent() {
     if (shippingListMemory.current.owner === settingsOwner) Object.assign(shippingListMemory.current, patch);
   }, [settingsOwner]);
   const deliveryScroll = useRef({ owner: settingsOwner, offset: 0, initial: { x: 0, y: 0 } });
+  const deliveryHeaderHeight = useRef(0);
   if (deliveryScroll.current.owner !== settingsOwner) deliveryScroll.current = { owner: settingsOwner, offset: 0, initial: { x: 0, y: 0 } };
   const showShip = shippingOrders.length > 0 || Boolean(shippingAreas && shippingAreas.owner === settingsOwner && shippingAreas.count);
   const ordersMode = showShip ? prefs.ordersMode : "delivery";
@@ -1432,6 +1433,18 @@ function AppContent() {
       );
     } else if (screen === "orders") {
       const filtered = shownOrders;
+      const freshBadge = freshOrders.length > 0 ? (
+        <Pressable testID="fresh-orders" accessibilityRole="button" accessibilityLabel={`طلبات جديدة (${freshOrders.length})، اضغط لعرضها`}
+          onPress={applyFresh}
+          style={({ pressed }) => [s.row, { gap: 5, minHeight: 48, paddingHorizontal: 10, borderRadius: 16,
+            maxWidth: "100%", backgroundColor: colors.navy, opacity: pressed ? 0.85 : 1 }]}
+        >
+          <Icon name="inbox" size={16} color="#fff" />
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, color: "#fff", fontWeight: "700", fontSize: 13 }}>
+            طلبات جديدة ({freshOrders.length})
+          </Text>
+        </Pressable>
+      ) : null;
       // «حسب المنطقة» in every state (3.7): headers by the real area and province ids, in the captain's own order of
       // areas when he arranged them; folded groups remembered.
       const grouped = lens.group && !query.trim();
@@ -1464,7 +1477,7 @@ function AppContent() {
           contentOffset={deliveryScroll.current.initial}
           onScroll={(e) => {
             deliveryScroll.current.offset = e.nativeEvent.contentOffset.y;
-            const d = deliveryScroll.current.offset > 320;
+            const d = deliveryScroll.current.offset > Math.max(320, deliveryHeaderHeight.current);
             if (d !== deep) setDeep(d);
           }}
           scrollEventThrottle={64}
@@ -1476,7 +1489,10 @@ function AppContent() {
           ]}
           ItemSeparatorComponent={() => <View style={{ height: 7 }} />}
           ListHeaderComponent={
-            <View style={{ gap: 12, marginBottom: 12 }}>
+            <View style={{ gap: 12, marginBottom: 12 }} onLayout={(e) => {
+              deliveryHeaderHeight.current = e.nativeEvent.layout.height;
+              setDeep(deliveryScroll.current.offset > Math.max(320, deliveryHeaderHeight.current));
+            }}>
               <PrivateSection
                 orders={privateOrders}
                 currency={currency}
@@ -1622,7 +1638,7 @@ function AppContent() {
                   </View>
                 </Pressable>
               </RtlStrip>
-              <View style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
+              <View style={[s.row, { justifyContent: "space-between", minHeight: 48, gap: 8 }]}>
                 {!query.trim() && (
                   // Area is the first choice in every state (owner's decision): one tap, remembered per state.
                   <Pressable
@@ -1637,11 +1653,15 @@ function AppContent() {
                     <Text style={{ fontWeight: "700", fontSize: 13, color: lens.group ? "#fff" : colors.text }}>حسب المنطقة</Text>
                   </Pressable>
                 )}
-                <Text style={[s.muted, { flex: 1, fontSize: 13 }]} numberOfLines={1}>
-                  {query.trim()
-                    ? "نتائج البحث في جميع الحالات"
-                    : sortChoices[lensKey].find((c) => c.key === lens.sort)?.label}
-                </Text>
+                {!deep && freshBadge ? (
+                  <View style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}>{freshBadge}</View>
+                ) : (
+                  <Text style={[s.muted, { flex: 1, fontSize: 13 }]} numberOfLines={1}>
+                    {query.trim()
+                      ? "نتائج البحث في جميع الحالات"
+                      : sortChoices[lensKey].find((c) => c.key === lens.sort)?.label}
+                  </Text>
+                )}
                 <Text style={[s.muted, { fontWeight: "700" }]}>
                   {filtered.length} طلب
                 </Text>
@@ -1735,20 +1755,12 @@ function AppContent() {
             ) : undefined
           }
         />
-        {/* A fixed strip above the list (it never pushes the cards): new orders and due follow-ups, counted apart. */}
-        {(freshOrders.length > 0 || (dueCount > 0 && deep)) && (
+        {/* Dock below the app header once the list header has scrolled out of view. */}
+        {deep && (freshBadge || dueCount > 0) && (
           <View pointerEvents="box-none" style={{ position: "absolute", top: 8, left: 0, right: 0, alignItems: "center", zIndex: 5 }}>
             <View style={[s.row, { gap: 8 }]}>
-              {freshOrders.length > 0 && (
-                <Pressable testID="fresh-orders" accessibilityRole="button" accessibilityLabel={`طلبات جديدة (${freshOrders.length})، اضغط لعرضها`}
-                  onPress={applyFresh}
-                  style={({ pressed }) => [s.row, { gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.navy, opacity: pressed ? 0.85 : 1,
-                    shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 }]}>
-                  <Icon name="inbox" size={16} color="#fff" />
-                  <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>طلبات جديدة ({freshOrders.length})</Text>
-                </Pressable>
-              )}
-              {dueCount > 0 && deep && (
+              {freshBadge}
+              {dueCount > 0 && (
                 <Pressable testID="due-followups" accessibilityRole="button" accessibilityLabel={`متابعات مستحقة (${dueCount})، اضغط للانتقال إليها`}
                   onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
                   style={({ pressed }) => [s.row, { gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1,

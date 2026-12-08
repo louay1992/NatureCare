@@ -2081,6 +2081,10 @@ const http = require("node:http");
     await page.getByTestId("fresh-orders").waitFor();
     assert.match(norm(await page.getByTestId("fresh-orders").innerText()), /طلبات جديدة \(1\)/);
     assert.equal(await page.getByTestId("order-" + fresh.id).count(), 0, "the new order is not inserted while working");
+    const ordersSearch = page.getByTestId("orders-search");
+    await ordersSearch.click({ timeout: 5000 });
+    assert.ok(await ordersSearch.evaluate((input) => input === document.activeElement), "the new-orders badge must leave search tappable");
+    await ordersSearch.blur();
     await page.screenshot({ path: path.join(out, "ops-fresh-badge.png") });
     await page.getByTestId("fresh-orders").click();
     await page.getByTestId("order-" + fresh.id).waitFor();
@@ -2990,7 +2994,7 @@ const http = require("node:http");
     await page.getByRole("button", { name: /^تحديث التطبيق/ }).click();
     await page.getByTestId("updates-screen").getByText("الإصدار الحالي", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "settings-updates.png") });
-    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى الأمان والتحديثات", exact: true }).click();
     await page.getByTestId("settings-screen").waitFor();
     await page
       .getByRole("button", { name: "تسجيل الخروج", exact: true })
