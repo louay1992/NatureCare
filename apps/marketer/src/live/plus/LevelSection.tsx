@@ -10,6 +10,8 @@ import { StatePanel } from "@naturecare/ui";
 import { Button, Card, Txt } from "../../design/kit";
 import { formatQty, pointsUnit } from "../../design/format";
 import { themedStyles, usePalette } from "../../design/Theme";
+import { useReducedMotionSetting } from "../../design/motion";
+import { pressFeedback, pressTint } from "../../design/press";
 import { radius, space, touch } from "../../design/tokens";
 import type { Goal, Programme } from "../programme";
 import { RankBadge } from "../rank/RankBadge";
@@ -43,6 +45,7 @@ export function LevelSection(p: LevelSectionProps) {
   const { data, hasClub, rank, now, busy } = p;
   const c = usePalette();
   const s = useStyles();
+  const reduced = useReducedMotionSetting();
   const [levelDetails, setLevelDetails] = useState(false);
   const level = clubLevel(data);
   const goalsWithVoucher = new Set((data.vouchers ?? []).map((v) => v.goal_id));
@@ -66,14 +69,15 @@ export function LevelSection(p: LevelSectionProps) {
                 </>
               )}
               <Pressable accessibilityRole="button" accessibilityLabel="تفضيلات NatureCare Plus" onPress={p.onSettings}
-                style={({ pressed }) => [s.iconButton, pressed && { backgroundColor: c.surfaceAlt }]}>
-                <Settings2 color={c.brand} size={22} />
+                // Answers on pressIn like the rest of the card: a tint and a slight shrink (the shrink drops with reduced motion).
+                style={({ pressed }) => [s.iconButton, pressTint(pressed, c.surfaceAlt), pressFeedback(pressed, { reduced, opacity: 1 })]}>
+                <Settings2 color={c.brand} size={22} aria-hidden />
               </Pressable>
             </View>
             <Progress value={level.progress} label="التقدم للمستوى التالي" />
             {/* Unknown achievement points say nothing rather than a false distance. */}
             {(levelPoints != null || !level.next) && (
-              <Txt kind="small" tone="soft">
+              <Txt kind="small" tone="soft" style={tabular}>
                 {level.next
                   ? (() => { const left = Math.max(0, level.next.threshold - (levelPoints ?? 0)); return `${formatQty(left)} ${pointsUnit(left)} إنجاز للوصول إلى ${level.next.title}`; })()
                   : "وصلتِ إلى أعلى مستوى تقدير"}
@@ -127,7 +131,7 @@ export function LevelSection(p: LevelSectionProps) {
               </View>
             ))}
             {g.metric === "team_orders" && (
-              <Txt kind="caption" tone="soft">
+              <Txt kind="caption" tone="soft" style={tabular}>
                 {typeof g.contribution === "number" ? `مساهمتكِ ${g.contribution} طلب` : "مساهمتكِ —"} · الحد الأدنى {g.minimum_contribution ?? 1}
               </Txt>
             )}
@@ -147,5 +151,5 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   row: { ...rtlRow, gap: space.sm, flexWrap: "wrap" },
   flex: { flex: 1, minWidth: 0 },
   iconButton: { width: touch, height: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.pill },
-  voucherLine: { ...rtlRow, gap: space.sm, paddingVertical: space.xs, paddingHorizontal: space.sm, borderRadius: corners.sm, backgroundColor: c.goldSoft },
+  voucherLine: { ...rtlRow, gap: space.sm, paddingVertical: space.xs, paddingHorizontal: space.sm, borderRadius: corners.sm, borderCurve: "continuous", backgroundColor: c.goldSoft },
 }));

@@ -35,7 +35,7 @@
 import React, { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import { AppState, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, {
-  cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withSequence, withTiming, type FrameInfo,
+  cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withSequence, withSpring, withTiming, type FrameInfo,
   type SharedValue,
 } from "react-native-reanimated";
 import { Gift, X } from "lucide-react-native";
@@ -50,7 +50,7 @@ import {
 } from "@naturecare/ui";
 import { Txt } from "../../../design/kit";
 import { usePalette } from "../../../design/Theme";
-import { EASE_IN_OUT, EASE_OUT } from "../../../design/motion";
+import { EASE_IN_OUT, EASE_OUT, rubberClamp, springRelease } from "../../../design/motion";
 import { watchScreenReader } from "../../../design/screenReader";
 import { font, radius, space } from "../../../design/tokens";
 // «PLUS»'s capitals and the arc they ride round the flower (the flight flies the same word).
@@ -104,6 +104,8 @@ const SEAT_MS = 520;
 const SLEEP_AFTER = 12;
 /** How far her finger moves (dp) while a flower caught outside its area (at a jump's peak) eases back inside. */
 const CATCH_UP = 48;
+/** The smallest span (dp) the drag's rubber band measures against, so a thin area still gives a gentle pull. */
+const RUBBER_MIN = 120;
 /** A caught throw: «PLUS» flies back to the flower's head in this long (ms), from wherever it was lying or flying. */
 const RECALL_MS = 360;
 /** The anger mark (the four strokes of a vein) and the daze stars, in dp. */
@@ -844,9 +846,13 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const moved = Math.hypot(target.x - dropped.x, target.y - dropped.y) > 0.5;
     // No throw: the flower stays where she let go (a short move only out of a reserved zone); the word does the settling.
     if (moved) {
-      const config = { duration: live.current.reduced ? 0 : 220, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
-      bx.set(withTiming(target.x, config));
-      by.set(withTiming(target.y, config));
+      // Her finger let go: a critically damped spring that carries the hand's speed (px/s from the trail → px/ms), so a
+      // mark pulled past the edge (the rubber band in onMove) settles back from where it is, never from a fresh start.
+      if (live.current.reduced) { bx.set(target.x); by.set(target.y); }
+      else {
+        bx.set(withSpring(target.x, springRelease(fling.current.x / 1000, { duration: 220, flick: false })));
+        by.set(withSpring(target.y, springRelease(fling.current.y / 1000, { duration: 220, flick: false })));
+      }
     }
     putDown(220);
     live.current.onMove(spotOf(target, limitsNow));
@@ -910,7 +916,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     g.t = now; g.lx = pageX; g.ly = pageY;
     const travelled = Math.hypot(pageX - g.x0, pageY - g.y0);
     const outside = Math.max(0, 1 - travelled / CATCH_UP);
-    const next = clampPoint({ x: g.bx - g.ox + pageX - g.x0, y: g.by - g.oy + pageY - g.y0 }, boundsRef.current);
+    // Past an edge of its area the mark follows her finger with resistance (a rubber band), never a dead stop; letting
+    // go brings it back inside (commitDrop's nearestFree). The resistance is measured against the area's span.
+    const b = boundsRef.current;
+    const rawX = g.bx - g.ox + pageX - g.x0, rawY = g.by - g.oy + pageY - g.y0;
+    const next = { x: rubberClamp(rawX, b.minX, b.maxX, Math.max(RUBBER_MIN, b.maxX - b.minX)), y: rubberClamp(rawY, b.minY, b.maxY, Math.max(RUBBER_MIN, b.maxY - b.minY)) };
     g.px = next.x + g.ox * outside;
     g.py = next.y + g.oy * outside;
     bx.set(g.px);
@@ -1198,7 +1208,7 @@ const styles = StyleSheet.create({
   side: { position: "absolute", left: INSET, top: INSET + (FLOWER_SIDE_DROP * LOGO) / 56, width: LOGO, height: LOGO },
   capsule: {
     minHeight: 34, maxWidth: "100%", flexDirection: "row-reverse", alignItems: "center", gap: 6, paddingHorizontal: space.md, paddingVertical: 4,
-    borderRadius: radius.pill, borderWidth: 1, shadowColor: "#0b1a10", shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4,
+    borderRadius: radius.pill, borderWidth: 1, boxShadow: "0 3px 8px rgba(11,26,16,0.12)",
   },
   introBubble: { minHeight: 40, paddingVertical: 6, paddingEnd: 6, gap: space.xs },
   introClose: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },

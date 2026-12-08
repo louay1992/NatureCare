@@ -299,10 +299,10 @@ function ResultCard({ c, hidden }: { c: Challenge; hidden: boolean }) {
               <ReceiptText size={18} color={color.brand} strokeWidth={1.8} aria-hidden />
               <Txt kind="small" tone="soft" accessibilityRole="header" style={[s.flex, s.bold]}>إيصال حصتكِ</Txt>
             </View>
-            {receipt.rows.map(([label, value]) => <Fact key={label} label={label} value={maskMoney(value, hidden)} stacked={stacked} />)}
+            {receipt.rows.map(([label, value]) => <Fact key={label} label={label} value={maskMoney(value, hidden)} stacked={stacked} selectable />)}
             {receipt.amount ? (
               <View style={s.amount}>
-                <Fact label={receipt.paid ? "حصتكِ" : "حصتكِ المحفوظة"} value={maskMoney(receipt.amount, hidden)} strong stacked={stacked} tone={receipt.paid ? "success" : "ink"} />
+                <Fact label={receipt.paid ? "حصتكِ" : "حصتكِ المحفوظة"} value={maskMoney(receipt.amount, hidden)} strong stacked={stacked} tone={receipt.paid ? "success" : "ink"} selectable />
                 {!!receipt.note && <IconLine icon={receipt.paid ? CircleCheck : Hourglass} tone={receipt.paid ? "success" : "soft"} text={receipt.note} strong={receipt.paid} />}
                 {receipt.paid && <Txt kind="caption" tone="soft">تجدينها في كشف رصيدكِ باسم «حصتكِ من جائزة تحدّي الفريق».</Txt>}
               </View>

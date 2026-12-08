@@ -7,7 +7,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 import { Clock3, Leaf, LockKeyhole, Target, Trophy, UsersRound, type LucideIcon } from "lucide-react-native";
 import { PeopleRow, Timeline, type Person } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
-import { EASE_OUT, ReduceMotion } from "../../design/motion";
+import { EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
 import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
 import { font, space } from "../../design/tokens";
 import { ServerError } from "../api";
@@ -138,9 +138,11 @@ export function TeamTrack({ c, hidden = false }: { c: Challenge; hidden?: boolea
   const s = useStyles();
   const value = Math.max(0, Math.min(1, c.percent / 100));
   const p = useSharedValue(value);
+  // Reduced motion read live (a change mid-session, the web): the bar takes its new value at once.
+  const reduced = useReducedMotionSetting();
   useEffect(() => {
-    p.set(withTiming(value, { duration: GOALS_MOTION.bar, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
-  }, [p, value]);
+    p.set(reduced ? value : withTiming(value, { duration: GOALS_MOTION.bar, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+  }, [p, value, reduced]);
   const fill = useAnimatedStyle(() => ({ width: `${p.get() * 100}%` as `${number}%` }));
   const line = maskMoney(trackLine(c), hidden);
   return (
@@ -204,12 +206,13 @@ export function SheetHeading({ children }: { children: string }) {
 }
 
 /** A label and its value: side by side, or stacked at large text so the value keeps its whole line. */
-export function Fact({ label, value, strong = false, stacked, tone = "ink" }: { label: string; value: string; strong?: boolean; stacked: boolean; tone?: "ink" | "brand" | "gold" | "success" }) {
+export function Fact({ label, value, strong = false, stacked, tone = "ink", selectable = false }: { label: string; value: string; strong?: boolean; stacked: boolean; tone?: "ink" | "brand" | "gold" | "success";
+  /** Receipt amounts she may copy (her paid share); previews stay plain. */ selectable?: boolean }) {
   const s = useStyles();
   return (
     <View style={stacked ? s.factStacked : s.fact}>
       <Txt kind="small" tone="soft" style={stacked ? undefined : s.factLabel}>{label}</Txt>
-      <Txt kind={strong ? "heading" : "body"} tone={tone} style={[tabular, s.bold, !stacked && s.factValue]}>{value}</Txt>
+      <Txt kind={strong ? "heading" : "body"} tone={tone} selectable={selectable} style={[tabular, s.bold, !stacked && s.factValue]}>{value}</Txt>
     </View>
   );
 }

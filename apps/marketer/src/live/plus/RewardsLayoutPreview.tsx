@@ -146,7 +146,7 @@ const useStyles = themedStyles((c) => StyleSheet.create({
   wrap: { paddingHorizontal: space.md, paddingVertical: space.md, gap: space.sm },
   head: { gap: 1 },
   tiles: { ...rtlRow, alignItems: "stretch", gap: space.sm },
-  tile: { flex: 1, minWidth: 0, borderRadius: radius.md, padding: space.sm, gap: 4, backgroundColor: c.surface },
+  tile: { flex: 1, minWidth: 0, borderRadius: radius.md, borderCurve: "continuous", padding: space.sm, gap: 4, backgroundColor: c.surface },
   drawing: { height: 104, borderRadius: radius.sm, overflow: "hidden", backgroundColor: c.surfaceAlt },
   backdrop: { position: "absolute", top: 0, left: 0, right: 0, height: 64 },
   miniCard: { position: "absolute", top: 14, width: 46, height: 66, borderRadius: 7, backgroundColor: c.surface, padding: 4, gap: 3, borderWidth: 1, borderColor: c.line },

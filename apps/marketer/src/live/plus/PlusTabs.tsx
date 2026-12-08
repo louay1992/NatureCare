@@ -5,8 +5,9 @@
 //   the label and icon take the brand colour at once, which reads on the track and on the pill alike, so nothing flashes
 //   while the pill travels. RTL: the first tab is on the right and the pill moves leftwards to the later ones.
 // - SectionTabs: the secondary sections of «مكافآتي» as a quieter underline row (equal widths, one bar sliding under the
-//   chosen label in 180 ms), so the two levels never compete.
-// Both place their indicator at once on the first layout (no slide on mount) and snap with reduced motion.
+//   chosen label in 180 ms), so the two levels never compete. On a narrow phone or with larger text, when the longest
+//   label no longer fits its fifth, the row becomes a right-to-left rail at the labels' own widths (never an ellipsis).
+// Both place their indicator at once on the first layout (no slide on mount) and snap with reduced motion (read live).
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import Animated, { cubicBezier, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -16,6 +17,7 @@ import { useFeedback } from "../../design/Feedback";
 import { useCorners, usePalette, useTextScale } from "../../design/Theme";
 import { EASE_IN_OUT, useReducedMotionSetting } from "../../design/motion";
 import { space, touch } from "../../design/tokens";
+import { RtlRail } from "../storefront/RtlRail";
 import { PLUS_MOTION } from "./motion";
 
 const PAD = space.xs;
@@ -30,7 +32,7 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
   const fourTabs = items.length === 4;
-  const reduced = useReducedMotionSetting() && fourTabs;
+  const reduced = useReducedMotionSetting();
   const available = (width || windowWidth - 2 * space.lg) - 2 * PAD;
   // The longest compact label («استثماري») needs about 4.3 times its font size in the app's Arabic face.
   const labelWidth = Math.ceil(4.3 * size * Math.min(fontScale, 1.6)) + 2 * space.xs;
@@ -81,28 +83,74 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
   );
 }
 
-export function SectionTabs<K extends string>({ items, value, onChange, label }: { items: readonly TabItem<K>[]; value: K; onChange: (key: K) => void; label: string }) {
+// The section labels' horizontal padding, and the room the «جديدة» dot takes beside a label.
+const SECTION_PAD = 6;
+const DOT_ROOM = 11;
+// Labels follow the system's larger text up to 1.6× (the owner's test range), never clipped with an ellipsis: when the
+// longest no longer fits a fifth of the row, the row becomes a rail at the labels' own widths.
+const SECTION_MAX_SCALE = 1.6;
+
+type SectionProps<K extends string> = { items: readonly TabItem<K>[]; value: K; onChange: (key: K) => void; label: string };
+
+export function SectionTabs<K extends string>(props: SectionProps<K>) {
+  const { items } = props;
+  const size = Math.min(14, Math.round(13 * useTextScale()));
+  const { fontScale } = useWindowDimensions();
+  const [width, setWidth] = useState(0);
+  // Each label's own width in its widest state (bold), measured off screen; until then the face's estimate (an Arabic
+  // letter of this face is about 0.55 of the font size wide).
+  const [natural, setNatural] = useState<Partial<Record<K, number>>>({});
+  const need = Math.max(...items.map((item) =>
+    (natural[item.key] ?? Math.ceil(0.55 * item.label.length * size * Math.min(fontScale, SECTION_MAX_SCALE))) + (item.dot ? DOT_ROOM : 0) + 2 * SECTION_PAD));
+  const segment = width > 0 ? width / items.length : 0;
+  const rail = segment > 0 && need > segment;
+  return (
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {/* The measuring copy: invisible, outside the layout and hidden from screen readers. */}
+      <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={{ position: "absolute", left: 0, top: 0, opacity: 0, alignItems: "flex-start" }}>
+        {items.map((item) => (
+          <Txt key={item.key} kind="small" numberOfLines={1} maxFontSizeMultiplier={SECTION_MAX_SCALE}
+            onLayout={(e) => { const w = Math.ceil(e.nativeEvent.layout.width); setNatural((prev) => (prev[item.key] === w ? prev : { ...prev, [item.key]: w })); }}
+            style={{ fontFamily: "ArabicBold", fontSize: size, lineHeight: Math.round(size * 1.6) }}>{item.label}</Txt>
+        ))}
+      </View>
+      {width > 0 && (rail ? <RailSections {...props} size={size} /> : <EqualSections {...props} size={size} segment={segment} />)}
+    </View>
+  );
+}
+
+function SectionLabel({ item, active, size }: { item: TabItem<string>; active: boolean; size: number }) {
+  const c = usePalette();
+  return (
+    <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4, maxWidth: "100%" }}>
+      <Txt kind="small" numberOfLines={1} maxFontSizeMultiplier={SECTION_MAX_SCALE}
+        style={{ flexShrink: 1, textAlign: "center", fontFamily: active ? "ArabicBold" : "Arabic", fontSize: size, lineHeight: Math.round(size * 1.6),
+          color: active ? c.brand : c.inkSoft }}>{item.label}</Txt>
+      {item.dot && <View accessible={false} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c.gold }} />}
+    </View>
+  );
+}
+
+/** Equal fifths, one bar sliding under the chosen label (180 ms ease-in-out; at once with reduced motion). */
+function EqualSections<K extends string>({ items, value, onChange, label, size, segment }: SectionProps<K> & { size: number; segment: number }) {
   const c = usePalette();
   const tick = useFeedback();
-  const size = Math.min(14, Math.round(13 * useTextScale()));
-  const [width, setWidth] = useState(0);
+  const reduced = useReducedMotionSetting();
   const x = useSharedValue(0);
   const placed = useRef(false);
   const index = Math.max(0, items.findIndex((item) => item.key === value));
-  const segment = width > 0 ? width / items.length : 0;
   const bar = Math.max(24, segment - space.xl);
   useEffect(() => {
-    if (!segment) return;
     const to = -index * segment;
-    if (!placed.current) { placed.current = true; x.set(to); return; }
+    if (!placed.current || reduced) { placed.current = true; x.set(to); return; }
     x.set(withTiming(to, { duration: PLUS_MOTION.section, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System }));
-  }, [index, segment, x]);
+  }, [index, segment, reduced, x]);
   const underline = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
-    <View accessibilityRole="tablist" accessibilityLabel={label} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      style={{ flexDirection: "row-reverse", borderBottomWidth: 1, borderBottomColor: c.line }}>
-      {segment > 0 && <Animated.View pointerEvents="none" style={[{ position: "absolute", bottom: -1, height: 3, borderRadius: 2,
-        right: (segment - bar) / 2, width: bar, backgroundColor: c.brand }, underline]} />}
+    <View accessibilityRole="tablist" accessibilityLabel={label} style={{ flexDirection: "row-reverse", borderBottomWidth: 1, borderBottomColor: c.line }}>
+      <Animated.View pointerEvents="none" style={[{ position: "absolute", bottom: -1, height: 3, borderRadius: 2,
+        right: (segment - bar) / 2, width: bar, backgroundColor: c.brand }, underline]} />
       {items.map((item) => {
         const active = item.key === value;
         return (
@@ -111,15 +159,51 @@ export function SectionTabs<K extends string>({ items, value, onChange, label }:
             onPress={() => { if (!active) { tick(); onChange(item.key); } }}
             style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: touch, justifyContent: "center", alignItems: "center", paddingHorizontal: 2,
               opacity: pressed && !active ? 0.65 : 1 })}>
-            <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4, maxWidth: "100%" }}>
-              <Txt kind="small" numberOfLines={1} maxFontSizeMultiplier={1.15}
-                style={{ flexShrink: 1, textAlign: "center", fontFamily: active ? "ArabicBold" : "Arabic", fontSize: size, lineHeight: Math.round(size * 1.6),
-                  color: active ? c.brand : c.inkSoft }}>{item.label}</Txt>
-              {item.dot && <View accessible={false} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c.gold }} />}
-            </View>
+            <SectionLabel item={item} active={active} size={size} />
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+/** Labels at their own widths in a right-to-left rail (the first section on the right, the far edge fading while more
+ * follow), the chosen one kept in view; the bar follows its measured place and width, in the same 180 ms. */
+function RailSections<K extends string>({ items, value, onChange, label, size }: SectionProps<K> & { size: number }) {
+  const c = usePalette();
+  const tick = useFeedback();
+  const reduced = useReducedMotionSetting();
+  const [frames, setFrames] = useState<Partial<Record<K, { x: number; width: number }>>>({});
+  const x = useSharedValue(0), w = useSharedValue(0), shown = useSharedValue(0);
+  const placed = useRef(false);
+  const target = frames[value];
+  useEffect(() => {
+    if (!target) return;
+    const bar = Math.max(24, target.width - 2 * space.sm), to = target.x + (target.width - bar) / 2;
+    if (!placed.current || reduced) { placed.current = true; x.set(to); w.set(bar); shown.set(1); return; }
+    const timing = { duration: PLUS_MOTION.section, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System };
+    x.set(withTiming(to, timing));
+    w.set(withTiming(bar, timing));
+  }, [target, reduced, x, w, shown]);
+  const underline = useAnimatedStyle(() => ({ opacity: shown.get(), width: w.get(), transform: [{ translateX: x.get() }] }));
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel={label} style={{ borderBottomWidth: 1, borderBottomColor: c.line }}>
+      <RtlRail fade={c.ivory} reveal={target} contentContainerStyle={{ position: "relative" }}>
+        <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, bottom: 0, height: 3, borderRadius: 2, backgroundColor: c.brand }, underline]} />
+        {items.map((item) => {
+          const active = item.key === value;
+          return (
+            <Pressable key={item.key} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityHint={item.hint}
+              accessibilityState={{ selected: active }} aria-selected={active}
+              onLayout={(e) => { const { x: lx, width } = e.nativeEvent.layout; setFrames((prev) => (prev[item.key]?.x === lx && prev[item.key]?.width === width ? prev : { ...prev, [item.key]: { x: lx, width } })); }}
+              onPress={() => { if (!active) { tick(); onChange(item.key); } }}
+              style={({ pressed }) => ({ minHeight: touch, justifyContent: "center", alignItems: "center", paddingHorizontal: space.md,
+                opacity: pressed && !active ? 0.65 : 1 })}>
+              <SectionLabel item={item} active={active} size={size} />
+            </Pressable>
+          );
+        })}
+      </RtlRail>
     </View>
   );
 }
