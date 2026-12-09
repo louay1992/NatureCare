@@ -68,6 +68,7 @@ import { SessionNotice } from "./SessionNotice";
 import { finishBoot, paintBrowserChrome } from "./web/pwa";
 import { InstallInvite } from "./web/InstallInvite";
 import { PushSheetHost } from "./web/PushSheet";
+import { validateSyrianMobile } from "./syrianMobile";
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 /** Shown once on the sign-in page of a browser that had a session in the earlier vault (vault.web.ts). */
 const VAULT_UPDATED = "حدّثنا طريقة حفظ دخولك على هذا المتصفح لتبقي مسجّلة بعد إغلاقه وفي كل نافذة. ادخلي مرة واحدة الآن، ولن نطلب ذلك مجدداً على هذا الجهاز.";
@@ -433,12 +434,16 @@ function Home() {
   }, [session?.user.id, reload]);
   async function login(normalized: string, password: string) {
     if (signing.current) return null;
+    // Keep every historical Auth email/password identity intact. Both requested
+    // input forms resolve to its existing local alias; no public lookup is added.
+    const identity = validateSyrianMobile(normalized, { allowLegacyPrefix: true });
+    if (!identity.valid) { fail(identity.message!); return null; }
     passwordLogin.current = true;
     signing.current = true;
     setBusy(true);
     fail("");
     try {
-      const credentials = { email: normalized + "@sales.naturecare.local", password };
+      const credentials = { email: identity.local + "@sales.naturecare.local", password };
       if (await hasBiometricLogin(server.sessionKey)) {
         const verifier = createClient(server.url, server.key, {
           auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "nc-marketer-verify" },

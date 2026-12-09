@@ -2,6 +2,8 @@ import type { OptionsPacket, OrderPayment } from "./storefront/checkoutOptions";
 import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
 import type { FreeOffer } from "../../../../packages/naturecare-ui/src/freeOffer.ts";
 import { liveOffer } from "./storefront/offers.ts";
+import { normalizeSyrianMobileInput, validateSyrianMobile, type SyrianMobileOptions } from "./syrianMobile.ts";
+import { preservesOriginalPhone } from "./phoneEditing.ts";
 // `offer: false` asks the server to sell the line at its regular price, outside every offer (offers phase 2). The cart
 // sends it when she removes a free-piece offer («إزالة العرض», phase 5, storefront/freeOffers.ts); «إعادة العرض» drops it.
 export type Item = { product_id: string; qty: number; profit: number; offer?: false };
@@ -196,8 +198,9 @@ export const digits = (s: string) =>
     .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776))
     .replace("٫", ".");
 export function localPhone(s: string) {
-  return digits(s.trim())
-    .replace(/[ ()-]/g, "")
+  // Historical records/search may contain other unambiguous international forms.
+  // New writes must validate the original input with validateSyrianMobile first.
+  return normalizeSyrianMobileInput(s)
     .replace(/^(?:\+963|00963|963|(?=9\d{8}$))/, "0");
 }
 export function lineFor(product: Product, qty: string, profit: string, now = Date.now()): Item {
@@ -220,8 +223,18 @@ export function lineFor(product: Product, qty: string, profit: string, now = Dat
 /** The customer as the server receives her. A shipping order needs no street address: the customer collects it from the
  * shipping company's branch, so the address is left empty. */
 export function checkoutCustomer(c: Customer, shipping = false) {
-  const phone = localPhone(c.phone);
-  if (c.name.trim().length < 1 || !/^\+?\d{7,16}$/.test(phone))
+  const parsed = validateSyrianMobile(c.phone);
+  if (!parsed.valid) throw Error(parsed.message!);
+  return customerWithPhone(c, parsed.local!, shipping);
+}
+/** A saved order may retain exactly its original legacy phone while its name/address/items change. New orders and
+ * any different phone remain strict. Preserve the stored string as well as its identity for the server's edit guard. */
+export function editedCustomer(c: Customer, originalPhone: string, shipping = false) {
+  return preservesOriginalPhone(c.phone, originalPhone)
+    ? customerWithPhone(c, originalPhone, shipping) : checkoutCustomer(c, shipping);
+}
+function customerWithPhone(c: Customer, phone: string, shipping: boolean) {
+  if (c.name.trim().length < 1)
     throw Error(shipping ? "أدخلي اسم الزبون ورقم موبايل صالحاً." : "أدخلي اسم الزبون ورقم موبايل صالحاً وعنواناً تفصيلياً.");
   if (!shipping && c.address.trim().length < 3) throw Error("أدخلي اسم الزبون ورقم موبايل صالحاً وعنواناً تفصيلياً.");
   return {
@@ -244,8 +257,8 @@ export function orderProfit(o: Pick<Order, "items" | "adjustments">) {
   return { profit, discount, before: cents(profit + discount) };
 }
 
-export function phoneProblem(raw: string) {
-  return /^09\d{8}$/.test(localPhone(raw)) ? "" : "اكتبي رقماً سورياً من 10 خانات يبدأ بـ 09.";
+export function phoneProblem(raw: string, options: SyrianMobileOptions = {}) {
+  return validateSyrianMobile(raw, options).message ?? "";
 }
 export type RegisterForm = { name: string; phone: string; province: string; password: string; confirm: string; code: string };
 // Field checks the app makes before calling the server; the server repeats all of them.

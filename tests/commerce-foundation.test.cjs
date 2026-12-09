@@ -166,6 +166,7 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    const submit=(key,revision=quote.revision,c=customer)=>one('select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[key,revision,province,area,JSON.stringify(c),JSON.stringify(items(2))]);
    await assert.rejects(submit(id(30),'stale'),/تغيّر السعر/);
    order=await submit(id(31));assert.equal(await submit(id(31)),order);
+   assert.equal(await submit(id(31),quote.revision,{...customer,phone:'+٩٦٣ ٩٠٠-٠٠٠-٠١١'}),order,'old submit endpoint also normalizes the retry phone');
    await assert.rejects(submit(id(31),quote.revision,{...customer,name:'Changed'}),/بيانات مختلفة/);
    await as('admin');assert.equal(Number(await one('select count(*) from stock_reservations')),0);
    assert.equal(await one('select captain_id from orders where id=$1',[order]),id(2));

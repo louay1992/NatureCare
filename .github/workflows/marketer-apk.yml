@@ -8,6 +8,7 @@ on:
     # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
     paths:
       - 'apps/marketer/**'
+      - 'supabase/functions/_shared/syrian-mobile.ts'
       - 'app-config.js'
       - '.github/workflows/marketer-apk.yml'
       - 'packages/naturecare-ui/**'
@@ -24,7 +25,7 @@ on:
       - 'console-assets/marketer-icon-*.png'
   push:
     branches: [main]
-    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'app-config.js', '.github/workflows/marketer-apk.yml', 'packages/naturecare-ui/**']
+    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'supabase/functions/_shared/syrian-mobile.ts', 'app-config.js', '.github/workflows/marketer-apk.yml', 'packages/naturecare-ui/**']
 permissions:
   contents: read
 concurrency:

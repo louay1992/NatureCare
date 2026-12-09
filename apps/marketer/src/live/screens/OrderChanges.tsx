@@ -9,7 +9,10 @@ import { formatMoney } from "../../design/format";
 import { continuous, font, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { isMovedOn, service, ServerError } from "../api";
-import { checkoutCustomer, orderStatusLabel, type Catalog, type Order } from "../model";
+import { editedCustomer, orderStatusLabel, type Catalog, type Order } from "../model";
+import { SyrianMobileField } from "../SyrianMobileField";
+import { getSyrianMobileError } from "../syrianMobile";
+import { preservesOriginalPhone } from "../phoneEditing";
 import { Stepper } from "../parts";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { cancelReasons, canChangeOrder, editChanges, editDraft, editPayload, editTotals, followEditLines, freeEditLines, otherReason, undoEdit, type EditDraft } from "../storefront/orderEdit";
@@ -134,7 +137,7 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
   const setCustomer = (key: keyof EditDraft["customer"], value: string) => { setFieldError(""); setDraft((d) => ({ ...d, customer: { ...d.customer, [key]: value } })); };
   function review() {
     setLeftWith(null);
-    try { checkoutCustomer(draft.customer); setFieldError(""); setOutcome(undefined); setStep("review"); }
+    try { editedCustomer(draft.customer, order.customer_phone); setFieldError(""); setOutcome(undefined); setStep("review"); }
     catch (e) { setFieldError((e as Error).message); }
   }
   const discard = () => { setFieldError(""); setOutcome(undefined); setLeftWith(null); setDraft(editDraft(order, maxOf)); setStep("edit"); };
@@ -155,17 +158,17 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
   };
   async function save() {
     setBusy(true); setOutcome(undefined);
-    const payload = editPayload(draft);
-    const customer = checkoutCustomer(draft.customer);
     try {
+      const payload = editPayload(draft);
+      const customer = editedCustomer(draft.customer, order.customer_phone);
       await service.editOrder(requestId({ order: order.id, status: order.status, ...payload, customer }), order.id, order.status, payload.items, customer);
       toast.show({ title: `حُفظ تعديل الطلب ${order.order_no}`, message: order.status === "assigned" ? "وصل الكابتن إشعار بالتعديل." : undefined, meaning: "done" });
-      setBusy(false);
       setClosing(true);
       void Promise.resolve(onChanged()).catch(() => {});
     } catch (problem) {
-      setBusy(false);
       setOutcome(outcomeOf(problem));
+    } finally {
+      setBusy(false);
     }
   }
   const refresh = () => { setClosing(true); void Promise.resolve(onChanged()).catch(() => {}); };
@@ -234,7 +237,8 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
         {kept <= 1 && <Txt kind="caption" tone="soft">يبقى منتج واحد على الأقل. لإزالة كل المنتجات ألغي الطلب.</Txt>}
         <Txt kind="heading" accessibilityRole="header">بيانات الزبون</Txt>
         <Field label="اسم الزبون" value={draft.customer.name} maxLength={120} onChangeText={(v) => setCustomer("name", v)} />
-        <Field label="رقم موبايل الزبون" ltr keyboardType="phone-pad" maxLength={24} value={draft.customer.phone} onChangeText={(v) => setCustomer("phone", v)}
+        <SyrianMobileField label="رقم موبايل الزبون" value={draft.customer.phone} originalPhone={order.customer_phone}
+          error={fieldError && !preservesOriginalPhone(draft.customer.phone, order.customer_phone) ? getSyrianMobileError(draft.customer.phone) ?? undefined : undefined} onChangeText={(v) => setCustomer("phone", v)}
           returnKeyType="next" onSubmitEditing={() => address.current?.focus()} />
         <Field inputRef={address} label="العنوان التفصيلي" multiline maxLength={1000} value={draft.customer.address} onChangeText={(v) => setCustomer("address", v)} />
         <Field label="ملاحظة للكابتن (اختياري)" multiline maxLength={1000} value={draft.customer.note} onChangeText={(v) => setCustomer("note", v)} />

@@ -33,6 +33,8 @@ import { Sheet } from "../storefront/controls";
 import { Photo, StatusBadge, Stepper } from "../parts";
 import { confirmOnDevice } from "../authProtection";
 import { checkoutCustomer, type Customer } from "../model";
+import { SyrianMobileField } from "../SyrianMobileField";
+import { getSyrianMobileError } from "../syrianMobile";
 import { client, ServerError } from "../api";
 import { vault } from "../vault";
 import { OffersCard } from "./PersonalOffers";
@@ -522,13 +524,11 @@ export function PersonalShop({
                   setQuote(undefined);
                 }}
               />
-              <Field
+              <SyrianMobileField
                 label="الموبايل"
                 value={customer.phone}
+                error={errorAt === "checkout" && error ? getSyrianMobileError(customer.phone) ?? undefined : undefined}
                 editable={!busy}
-                maxLength={24}
-                keyboardType="phone-pad"
-                ltr
                 onChangeText={(phone) => {
                   setCustomer({ ...customer, phone });
                   setQuote(undefined);

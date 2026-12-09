@@ -157,16 +157,16 @@ test('order drafts validate early, send exactly what was quoted and never trust 
  Object.assign(d,{provinces:[{id:'p1',name:'دمشق',active:true}],areas:[{id:'a1',province_id:'p1',name:'المزة',delivery_fee:7,active:true,captain_id:null}],
   products:[{id:'x1',name:'<b>وردة</b>',price:100,active:true,app_published:true,marketer_profit_cap:20,max_order_qty:3},{id:'x2',name:'مخفي',price:5,active:true,app_published:false,marketer_profit_cap:null},{id:'x3',name:'موقوف',price:5,active:false}],
   memberships:[{id:'m1',name:'مسوّقة',status:'approved',team_id:'t1'},{id:'m2',name:'منتظرة',status:'pending',team_id:'t1'}],teams:[{id:'t1',name:'فريق'}]});
- const base=()=>({...newOrderDraft('req'),province:'p1',area:'a1',name:' زبون ',phone:'0911111111',address:'عنوان',lines:[{product:'x1',qty:'2',profit:'5'}]});
+ const base=()=>({...newOrderDraft('req'),province:'p1',area:'a1',name:' زبون ',phone:'0941111111',address:'عنوان',lines:[{product:'x1',qty:'2',profit:'5'}]});
  // Direct orders send quantities only: the price comes from the server.
  let payload=draftPayload(base(),d);
- assert.deepEqual(payload,{mode:'direct',member:null,province:'p1',area:'a1',customer:{name:'زبون',phone:'0911111111',address:'عنوان',note:''},items:[{product_id:'x1',qty:2}]});
+ assert.deepEqual(payload,{mode:'direct',member:null,province:'p1',area:'a1',customer:{name:'زبون',phone:'0941111111',address:'عنوان',note:''},items:[{product_id:'x1',qty:2}]});
  // On behalf of a marketer the profit travels with each line.
  payload=draftPayload({...base(),mode:'member',member:'m1'},d);
  assert.deepEqual(payload.items,[{product_id:'x1',qty:2,profit:5}]);assert.equal(payload.member,'m1');
  const reject=(change,pattern)=>assert.match(draftPayload({...base(),...change},d).error,pattern);
  reject({mode:'member'},/المسوّقة/);reject({province:''},/المحافظة/);reject({area:''},/المنطقة/);reject({name:' '},/اسم الزبون/);
- reject({phone:'123'},/هاتف/);reject({address:'ab'},/عنوان/);
+ reject({phone:'123'},/موبايل/);reject({phone:'0911111111'},/بادئة/);reject({address:'ab'},/عنوان/);
  reject({lines:[{product:'',qty:'1',profit:'0'}]},/اختر المنتج/);
  reject({lines:[{product:'x1',qty:'1.5',profit:'0'}]},/عدد صحيح/);reject({lines:[{product:'x1',qty:'0',profit:'0'}]},/عدد صحيح/);
  reject({lines:[{product:'x1',qty:'1',profit:'0'},{product:'x1',qty:'2',profit:'0'}]},/مكرر/);

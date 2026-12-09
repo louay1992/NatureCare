@@ -24,6 +24,8 @@ import { useWebBack } from "../web/history";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { checkoutCustomer, localPhone, type Catalog, type Item, type Order, type Product } from "../model";
+import { SyrianMobileField } from "../SyrianMobileField";
+import { getSyrianMobileError } from "../syrianMobile";
 import { Photo, Stepper, coverOf } from "../parts";
 import { timing } from "../../design/motion";
 import { SearchSelect } from "../storefront/SearchSelect";
@@ -751,7 +753,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             } }} />}
           {selectedCustomer && <Txt kind="small" tone="brand">رقم الزبون المختار {isolateLtr(formatPhone(c.phone))}</Txt>}
           <Field inputRef={nameInput} error={fieldError && c.name.trim().length < 2 ? "اكتبي اسم الزبون" : undefined} label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
-          <Field inputRef={phoneInput} error={fieldError && localPhone(c.phone).length !== 10 ? "راجعي رقم الموبايل" : undefined} label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
+          <SyrianMobileField inputRef={phoneInput} error={fieldError ? getSyrianMobileError(c.phone) ?? undefined : undefined} label="رقم موبايل الزبون" value={c.phone} onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
           <View ref={keyboardAction} collapsable={false}>
             <Button title="التالي" sound={null} disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
           </View>

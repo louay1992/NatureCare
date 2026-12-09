@@ -637,6 +637,11 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "the auth review has no browser runtime errors");
     return;
   }
+  if (process.env.REVIEW_SYRIAN_MOBILE === "1") {
+    await require("./review-syrian-mobile.cjs").runSyrianMobileReview({ page, shot, out, orders });
+    assert.deepEqual(errors, [], "the Syrian mobile input review has no browser runtime errors");
+    return;
+  }
   if (process.env.REVIEW_OTP === "1") {
     otpRequired = true;
     const review = require("./review-otp.cjs");

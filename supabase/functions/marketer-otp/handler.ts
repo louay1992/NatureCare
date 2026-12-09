@@ -1,3 +1,4 @@
+import { validateSyrianMobile } from "../_shared/syrian-mobile.ts";
 // One-time codes for the marketer app: registration, two-factor sign-in and password reset. The database judges every
 // step (marketer_otp_* functions, service role only); this handler validates input, binds login steps to the caller's
 // live session, sends the code through the configured provider and maps outcomes to the app's Arabic messages.
@@ -28,7 +29,6 @@ export type Dependencies = {
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ticketPattern = /^[0-9a-f]{64}$/;
-const phonePattern = /^09[0-9]{8}$/;
 
 export const otpErrors: Record<string, { status: number; error: string }> = {
   mismatch: { status: 400, error: "الرمز غير صحيح." },
@@ -101,10 +101,10 @@ export function marketerOtpHandler(deps: Dependencies) {
             { p_purpose: "login", p_phone: null, p_user: who.user, p_session: who.session, p_client: await deps.clientKey(request) })));
         }
         if (body.purpose !== "register" && body.purpose !== "reset") return fail("invalid");
-        if (typeof body.phone !== "string" || !phonePattern.test(body.phone.trim()))
-          return fail("invalid", {}, "اكتبي رقماً سورياً من 10 خانات يبدأ بـ 09.");
+        const phone = validateSyrianMobile(typeof body.phone === "string" ? body.phone : "", { allowLegacyPrefix: body.purpose === "reset" });
+        if (!phone.valid) return fail("invalid", { field: "phone", phone_error: phone.error }, phone.message ?? undefined);
         return challengeReply(data(await deps.rpc("marketer_otp_start",
-          { p_purpose: body.purpose, p_phone: body.phone.trim(), p_user: null, p_session: null, p_client: await deps.clientKey(request) })));
+          { p_purpose: body.purpose, p_phone: phone.local, p_user: null, p_session: null, p_client: await deps.clientKey(request) })));
       }
 
       if (action === "resend") {

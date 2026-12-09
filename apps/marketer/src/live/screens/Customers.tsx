@@ -9,6 +9,7 @@ import { continuous, radius, space, touch } from "../../design/tokens";
 import { useReducedMotionSetting } from "../../design/motion";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { type Order } from "../model";
+import { SyrianMobileText } from "../SyrianMobileText";
 import { latestOrder } from "../storefront/activity";
 import { deliveredCustomers, matchesCustomer } from "../storefront/orderHistory";
 import { rtlRow } from "../storefront/controls";
@@ -67,7 +68,7 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
               <View style={styles.avatar}><UserRound size={25} color={color.brand} /></View>
               <View style={styles.flex}>
                 <Txt kind="title" tone="onHero">{customer.name}</Txt>
-                <Txt tone="onHero" selectable>{isolateLtr(formatPhone(customer.phone))}</Txt>
+                <SyrianMobileText tone="onHero" value={customer.phone} testID="customer-phone" style={{ alignSelf: "flex-end" }} />
               </View>
               <ContactButtons name={customer.name} phone={customer.phone} dark />
             </View>

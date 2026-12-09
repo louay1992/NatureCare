@@ -9,6 +9,7 @@ Writes screenshots, UI dumps and report.md into the output directory. Synthetic 
 """
 import json, os, re, subprocess, sys, time, traceback, urllib.request
 import xml.etree.ElementTree as ET
+from android_phone_acceptance import AndroidPhoneAcceptance
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -429,12 +430,16 @@ def device_online():
         return False
 
 
-# The journey runs in two independent parts, each on its own emulator in CI (split checks, owner's decision,
+# The journey runs in three independent parts, each on its own emulator in CI (split checks, owner's decision,
 # 6 December 2026): JOURNEY_PART=account is the new account from install to the password sign-in, and
 # JOURNEY_PART=prepared is the prepared marketer's rewards store, pricing and pickup checks, which already start from a
-# clean session. Unset runs both, as before.
+# clean session. JOURNEY_PART=phone runs install plus the pre-sign-up clipboard/validation journey. That phone block
+# took 23m29s on run 48374907992 and pushed account beyond its 45-minute limit; checkout phone evidence stays in account.
+# Unset runs every step, as before. No scenario is removed or marked successful merely because its group did not run.
 PART = os.environ.get("JOURNEY_PART", "all")
-assert PART in ("all", "account", "prepared"), "JOURNEY_PART must be account, prepared or unset"
+assert PART in ("all", "account", "phone", "prepared"), "JOURNEY_PART must be account, phone, prepared or unset"
+INSTALL_STEP = "install and launch: the acceptance sign-in screen renders with its environment label"
+PHONE_STEP = "Syrian phone: native Unicode clipboard, clean copy, inline errors and middle-caret editing before sign-up"
 PREPARED_STEPS = (
     "sign in as the prepared marketer for the independent pricing and pickup checks",
     "rewards store: cards by default, a slow drag stopped halfway and back, the settle, a reward opened and closed, filters, the list on the same reward",
@@ -444,9 +449,19 @@ PREPARED_STEPS = (
 )
 
 
+def should_run_step(name, part):
+    if part == "all":
+        return True
+    if part == "phone":
+        return name in (INSTALL_STEP, PHONE_STEP)
+    if part == "prepared":
+        return name in PREPARED_STEPS
+    return name not in PREPARED_STEPS and name != PHONE_STEP
+
+
 def step(name):
     def wrap(fn):
-        if PART != "all" and (name in PREPARED_STEPS) != (PART == "prepared"):
+        if not should_run_step(name, PART):
             return fn
         start = time.time()
         try:
@@ -543,13 +558,21 @@ def tap_clickable(desc, timeout=25):
     raise RuntimeError("no control labelled " + desc)
 
 
-@step("install and launch: the acceptance sign-in screen renders with its environment label")
+@step(INSTALL_STEP)
 def _():
     launch()
     find("تسجيل الدخول")
     find("بيئة قبول محلية")
     shot("01-sign-in")
     return {"unlabelled_controls": unlabelled_controls()}
+
+
+PHONE_CHECKS = AndroidPhoneAcceptance(APK, OUT, globals())
+
+
+@step(PHONE_STEP)
+def _():
+    return PHONE_CHECKS.login_and_registration()
 
 
 @step("wrong details: the sign-in refuses them, says so and shakes both fields")
@@ -689,7 +712,7 @@ def _():
     find("إتمام الطلب", exact=True)
     tap("إتمام الطلب", exact=True)
     type_into("اسم الزبون", "Device Customer")
-    type_into("رقم موبايل الزبون", "0944000222")
+    phone_evidence = PHONE_CHECKS.checkout()
     # The keyboard stays open: the phone field and «التالي» under it sit above it, and the tap works as it is.
     customer_room = checkout_room_above_ime("رقم موبايل الزبون", "التالي")
     shot("07b-checkout-keyboard")
@@ -706,7 +729,8 @@ def _():
     tap("مراجعة السعر وأجرة التوصيل")
     find("المطلوب من الزبون", timeout=30)
     shot("08-review")
-    return {"product_keyboard": room, "checkout_keyboard": {"customer": customer_room, "place": place_room}}
+    return {"product_keyboard": room, "checkout_keyboard": {"customer": customer_room, "place": place_room},
+            "customer_phone": phone_evidence}
 
 
 @step("connection drops at send: the queued order is sent once automatically after reconnecting")
@@ -1306,6 +1330,11 @@ with open(os.path.join(OUT, "report.md"), "w") as f:
         f.write("- %s %s (%ss) %s\n" % ("✅" if good else "❌", name, secs, json.dumps(facts, ensure_ascii=False)))
     f.write("\nNot covered on the emulator: TalkBack itself (the Google APIs image has no TalkBack); the journey drives the app "
             "through the same accessibility labels TalkBack reads.\n")
+    if PART != "prepared":
+        f.write("\nPhone clipboard clips use a separate, visibly labelled synthetic Android ClipboardManager fixture. "
+                "They exercise native paste, copy and caret keys; WhatsApp is not installed or tested. "
+                "A real WhatsApp copy/paste check and Arabic Gboard/Samsung keyboard typing on an Android test device "
+                "remain required before claiming that coverage.\n")
 if device_online():
     adb("logcat", "-d", check=False)
 sys.exit(0 if ok else 1)

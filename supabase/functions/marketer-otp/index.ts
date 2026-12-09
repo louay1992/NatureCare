@@ -1,7 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
-import { marketerRequestOrigin } from "../_shared/app-origins.ts";
 import { corsHeaders, passwordProblem } from "../_shared/admin-set-password.ts";
-import { runtimeSettings } from "../_shared/runtime-settings.ts";
+import { marketerRequestOriginForAuth } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import { hashedClientKey, marketerOtpHandler } from "./handler.ts";
 import { raselSender } from "./rasel.ts";
@@ -14,7 +13,6 @@ const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(url, serviceKey, options);
-const runtime = runtimeSettings(Deno.env);
 // Rasel carries the codes once the secret RASEL_API_KEY is set and otp_settings.provider is 'sms' or 'whatsapp'.
 const raselKey = Deno.env.get("RASEL_API_KEY") || "";
 const rasel = raselKey ? raselSender({ apiKey: raselKey, smsChannel: Deno.env.get("RASEL_SMS_CHANNEL") || undefined,
@@ -38,7 +36,7 @@ serveWithDiagnostics("marketer-otp", marketerOtpHandler({
   },
   // While otp_settings.provider is 'fixed' this is never called (the demo code 123456).
   send: rasel,
-  allowedOrigin: origin => marketerRequestOrigin(origin, runtime.appOrigin),
+  allowedOrigin: origin => marketerRequestOriginForAuth(origin, Deno.env),
   clientKey: request => hashedClientKey(request, serviceKey.slice(-16)),
   passwordProblem,
   corsHeaders,

@@ -16,6 +16,7 @@ const captainFiles = [
   'vendor/supabase.js', 'vendor/SUPABASE-LICENSE.txt', 'vendor/supabase-version.json',
 ];
 const files = [...captainFiles, 'index.html', '.well-known/assetlinks.json',
+  'syrian-mobile.js',
   'owner-operations.js', 'owner-invitations.js', 'owner.html', 'owner-app.js', 'owner-dashboard.js',
   'owner.css', 'owner-mfa.js', 'owner-cache.html', 'owner-cache.js', 'subscription-utils.js',
   'admin-subscription.css', 'account-setup.html', 'account-setup.js', 'account-setup.css'];

@@ -16,8 +16,8 @@ const {bootstrap,id,claims,userId,seedAccount}=require('./database-fixture.cjs')
    insert into warehouses(id,name,is_main) values('${id(3)}','source',true),('${id(4)}','target',false);
    insert into captains(id,name,email,warehouse_id,auth_user_id)values('${id(2)}','captain','captain@test','${id(3)}','${userId('captain@test')}');
    insert into stock values('${id(3)}','${id(1)}',10),('${id(4)}','${id(1)}',10);`);
-  const create=async(name)=>(await main.query('select create_order($1,$2,null,$3,$4::jsonb,null,null,null,null) id',[name,name,id(2),JSON.stringify([{product_id:id(1),qty:7}])])).rows[0].id;
-  const orders=[await create('race-one'),await create('race-two')];
+  const create=async(name,phone)=>(await main.query('select create_order($1,$2,null,$3,$4::jsonb,null,null,null,null) id',[name,phone,id(2),JSON.stringify([{product_id:id(1),qty:7}])])).rows[0].id;
+  const orders=[await create('race-one','0940000001'),await create('race-two','0940000002')];
   await Promise.all([a.connect(),b.connect()]);
   for(const client of [a,b]){await client.query('set role authenticated');await client.query("select set_config('request.jwt.claims',$1,false)",[claims('captain@test')]);}
   const transaction=async(client,sql,args)=>{await client.query('begin');try{const result=await client.query(sql,args);await client.query('commit');return result;}catch(error){await client.query('rollback');throw error;}};

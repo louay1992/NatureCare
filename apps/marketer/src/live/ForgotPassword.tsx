@@ -6,6 +6,7 @@ import { Banner, Field, Txt } from "../design/kit";
 import { usePalette } from "../design/Theme";
 import { space } from "../design/tokens";
 import { localPhone, phoneProblem } from "./model";
+import { SyrianMobileField } from "./SyrianMobileField";
 import { AuthAction } from "./AuthAction";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 
@@ -36,7 +37,7 @@ export function ForgotScreen({ phone, onPhone, onSend, onBack }: {
   const [touched, setTouched] = useState(false);
   const sending = useRef(false);
   useBack(onBack, () => sending.current);
-  const problem = phoneProblem(phone);
+  const problem = phoneProblem(phone, { allowLegacyPrefix: true });
   const shown = (touched || (left && !!phone)) ? problem ?? "" : "";
   const submit = async () => {
     setTouched(true);
@@ -54,7 +55,7 @@ export function ForgotScreen({ phone, onPhone, onSend, onBack }: {
       mark={<KeyRound size={30} color={color.brand} strokeWidth={1.9} accessibilityLabel="استعادة الدخول" />}>
       <WebForm onSubmit={() => void submit()}>
         <WebFormSubmit fallback={() => void submit()}>{(send) => <View style={{ gap: space.lg }} testID="forgot-screen">
-          <Field label="رقم الموبايل" icon={Smartphone} glow ltr value={phone} onChangeText={(v) => { onPhone(v); setError(""); }} error={shown}
+          <SyrianMobileField allowLegacyPrefix label="رقم الموبايل" icon={Smartphone} glow value={phone} onChangeText={(v) => { onPhone(v); setError(""); }} error={shown}
             keyboardType="phone-pad" autoComplete={Platform.OS === "web" ? "username" : "tel"} textContentType="telephoneNumber" placeholder="09xx xxx xxx"
             returnKeyType="go" onSubmitEditing={send} onBlur={() => setLeft(true)} editable={!busy} />
           {!!error && <Banner tone="danger" message={error} />}

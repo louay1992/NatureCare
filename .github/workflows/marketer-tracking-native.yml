@@ -7,6 +7,7 @@ on:
       - 'packages/diagnostics-native/**'
       - 'diagnostics-core.*'
       - 'apps/marketer/**'
+      - 'supabase/functions/_shared/syrian-mobile.ts'
       - '.github/workflows/marketer-tracking-native.yml'
       - 'packages/naturecare-ui/**'
       - 'config/shared-preview.public.json'

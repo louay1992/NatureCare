@@ -36,7 +36,8 @@ import {createAdminAi} from './console-admin-ai.js';
 import {blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES} from './console-captain-ops.js';
 import {blankCaptainRequests,captainRequestsController,REQUESTS_ROUTE} from './console-captain-requests.js';
 import {blankIncentives,incentivesController,INCENTIVES_ROUTE} from './console-incentives.js';
-import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView} from './console-order-create.js';
+import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView,syncOrderPhone} from './console-order-create.js';
+import {validateSyrianMobile} from './syrian-mobile.js';
 import {personalReturnDialog} from './console-personal-returns.js';
 import {orderReturnDialog} from './console-order-returns.js';
 
@@ -1349,8 +1350,9 @@ function startOrder(){
 }
 async function quoteOrder(){
   if(busy||state.error||!orderDraft)return;
+  syncOrderPhone(orderForm());
   orderSync();const payload=draftPayload(orderDraft,state.data);
-  if(payload.error){orderError(payload.error);return;}
+  if(payload.error){if(payload.field==='phone'){syncOrderPhone(orderForm(),{force:true});orderForm()?.elements.phone.focus();}orderError(payload.error);return;}
   const snapshot=generation,modalSnapshot=modalGeneration;busy=true;orderError('');
   try{
     if(!await verifyAccess()||snapshot!==generation)return;
@@ -1372,8 +1374,9 @@ async function quoteOrder(){
 }
 async function submitOrder(){
   if(busy||state.error||!orderDraft)return;
+  syncOrderPhone(orderForm());
   orderSync();const payload=draftPayload(orderDraft,state.data);
-  if(payload.error){orderError(payload.error);return;}
+  if(payload.error){if(payload.field==='phone'){syncOrderPhone(orderForm(),{force:true});orderForm()?.elements.phone.focus();}orderError(payload.error);return;}
   if(!orderDraft.quote||orderDraft.quoted!==JSON.stringify(payload)){orderError('احسب الملخص أولاً، ثم أنشئ الطلب.');return;}
   const snapshot=generation,modalSnapshot=modalGeneration,draft=orderDraft;busy=true;orderError('');
   const submit=orderForm().querySelector('[type="submit"]');submit.disabled=true;
@@ -2550,7 +2553,15 @@ document.addEventListener('keydown',e=>{
 
 window.visualViewport?.addEventListener('resize',syncInviteViewport);
 window.visualViewport?.addEventListener('scroll',syncInviteViewport);
-sheet.addEventListener('input',e=>{if(e.target.form?.id!=='order-create')return;dirty=true;orderSync();orderInvalidate();});
+sheet.addEventListener('input',e=>{if(e.target.form?.id!=='order-create')return;if(e.target.name==='phone'&&!e.isComposing)syncOrderPhone(e.target.form);dirty=true;orderSync();orderInvalidate();});
+sheet.addEventListener('compositionend',e=>{if(e.target.form?.id!=='order-create'||e.target.name!=='phone')return;syncOrderPhone(e.target.form);dirty=true;orderSync();orderInvalidate();});
+sheet.addEventListener('focusout',e=>{if(e.target.form?.id==='order-create'&&e.target.name==='phone')syncOrderPhone(e.target.form,{force:true});});
+sheet.addEventListener('copy',e=>{
+ const input=e.target;if(input.form?.id!=='order-create'||input.name!=='phone'||!e.clipboardData)return;
+ if(input.selectionStart!==0||input.selectionEnd!==input.value.length)return;
+ const number=validateSyrianMobile(input.value);if(!number.valid)return;
+ e.preventDefault();e.clipboardData.setData('text/plain',number.canonical);
+});
 sheet.addEventListener('change',e=>{
   if(e.target.form?.id!=='order-create')return;
   const before=orderDraft;orderSync();

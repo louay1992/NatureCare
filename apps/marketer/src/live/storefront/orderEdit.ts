@@ -3,6 +3,7 @@
 // before saving and the list of changes in her review. Pure, so it is tested without React Native.
 import type { Customer, Order } from "../model";
 import type { Change } from "./changes";
+import { preservesOriginalPhone, storedPhoneForEditing } from "../phoneEditing.ts";
 import { freeEditMin, freeLinesOf, soldLines } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
 import { dealLineTag, editableLines, followingLines } from "../../../../../packages/naturecare-ui/src/deals.ts";
 
@@ -36,7 +37,7 @@ export function editDraft(o: Order, maxOf: (productId: string) => number | null 
       // The server allows keeping a quantity above a lowered maximum, never raising past it.
       max: Math.max(i.qty, maxOf(i.product_id as string) ?? 10000), removed: false,
     })),
-    customer: { name: o.customer_name, phone: o.customer_phone, address: o.customer_address, note: o.customer_note ?? "" },
+    customer: { name: o.customer_name, phone: storedPhoneForEditing(o.customer_phone), address: o.customer_address, note: o.customer_note ?? "" },
   };
 }
 
@@ -78,6 +79,7 @@ export function editChanges(o: Order, d: EditDraft): Change[] {
     ["address", "العنوان", o.customer_address], ["note", "الملاحظة", o.customer_note ?? ""],
   ];
   for (const [key, label, before] of fields) {
+    if (key === "phone" && preservesOriginalPhone(d.customer.phone, before)) continue;
     const after = clean(d.customer[key]);
     if (after !== clean(before)) out.push({ key, label, before: clean(before) || "—", after: after || "—" });
   }

@@ -1,4 +1,5 @@
-import { runtimeSettings } from "../_shared/runtime-settings.ts";
+import { validateSyrianMobile } from "../_shared/syrian-mobile.ts";
+import { marketerRequestOriginForAuth } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 // Self-registration of a marketer from the mobile app. Public endpoint (no session yet); the app never holds a
 // service key. The database judges the request (team code, team state, phone, existing account, rate limits) and
@@ -7,7 +8,6 @@ import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 // The phone must be verified first: the body carries the one-time ticket marketer-otp issued for purpose register
 // and this phone. It is checked before anything else is judged and spent once the account is confirmed created.
 import {createClient} from "npm:@supabase/supabase-js@2.89.0";
-import {marketerRequestOrigin} from "../_shared/app-origins.ts";
 import {corsHeaders, passwordProblem} from "../_shared/admin-set-password.ts";
 
 const url = Deno.env.get("SUPABASE_URL")!;
@@ -26,7 +26,7 @@ async function clientKey(req: Request) {
 serveWithDiagnostics("marketer-register", async req => {
   // A native app sends no Origin; a browser must come from a NatureCare origin or the marketer web.
   const sent = req.headers.get("origin");
-  const origin = sent ? marketerRequestOrigin(sent, runtimeSettings(Deno.env).appOrigin) : "*";
+  const origin = sent ? marketerRequestOriginForAuth(sent, Deno.env) : "*";
   const headers = corsHeaders(origin || "");
   const reply = (body: object, status = 200) => Response.json(body, {status, headers});
   if (!origin) return reply({error: "غير مسموح"}, 403);
@@ -41,19 +41,20 @@ serveWithDiagnostics("marketer-register", async req => {
       || typeof v.province_id !== "string" || !uuid.test(v.province_id) || typeof v.password !== "string"
       || (v.with_google !== undefined && typeof v.with_google !== "boolean"))
       return reply({error: "أكملي كل الحقول."}, 400);
-    if (!/^09[0-9]{8}$/.test(v.phone.trim())) return reply({error: "اكتبي رقماً سورياً من 10 خانات يبدأ بـ 09."}, 400);
+    const phone = validateSyrianMobile(v.phone);
+    if (!phone.valid) return reply({error: phone.message, field: "phone", code: phone.error}, 400);
     if (typeof v.otp_ticket !== "string" || !/^[0-9a-f]{64}$/.test(v.otp_ticket))
       return reply({error: "تحققي من رقم الموبايل بالرمز أولاً.", code: "otp"}, 400);
     const problem = passwordProblem(v.password);
     if (problem) return reply({error: problem}, 400);
     const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, options);
-    const fields = {p_request: v.request, p_code: v.code, p_name: v.name, p_phone: v.phone, p_province: v.province_id,
+    const fields = {p_request: v.request, p_code: v.code, p_name: v.name, p_phone: phone.local, p_province: v.province_id,
       p_client: await clientKey(req)};
     const status = () => admin.rpc("marketer_register_status", {p_request: v.request});
     // A retry after a lost reply: the account may already exist for this very request.
     const before = await status();
     if (before.data?.created) return reply({created: true});
-    const otp = {p_ticket: v.otp_ticket, p_purpose: "register", p_phone: v.phone.trim()};
+    const otp = {p_ticket: v.otp_ticket, p_purpose: "register", p_phone: phone.local};
     const ticket = await admin.rpc("marketer_otp_ticket_check", otp);
     if (ticket.error) return reply({error: "تعذر إكمال التسجيل الآن. أعيدي المحاولة."}, 503);
     if (!ticket.data?.ok)

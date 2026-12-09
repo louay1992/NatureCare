@@ -4,7 +4,7 @@ name: Marketer acceptance (isolated server and Android)
 # marketer acceptance APK on an Android 15 emulator against that server. Synthetic data only; production is never
 # contacted. The acceptance APK is a separate, labelled build (it allows plain HTTP to the emulator host only).
 # Split checks (owner's decision, 6 December 2026): the APK is built once (apk), the HTTP journey runs on its own (http),
-# and the device parts (acceptance: account, prepared, diagnostics) each start their own server and emulator and install
+# and the device parts (acceptance: account, phone, prepared, diagnostics) each start their own server and emulator and install
 # that APK, so «Re-run failed jobs» repeats only the part that failed, without the nine-minute build. The local stack's
 # publishable key is the Supabase CLI's fixed default for its pinned version; each device part checks that its server
 # hands out the key the APK was built with.
@@ -117,10 +117,12 @@ jobs:
           mkdir -p ../../acceptance-apk
           cp android/app/build/outputs/apk/release/app-release.apk ../../acceptance-apk/NatureCare-Marketer-acceptance.apk
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging ../../acceptance-apk/NatureCare-Marketer-acceptance.apk | head -3
+      - name: Build the separate test-only Unicode clipboard source (no WhatsApp or app changes)
+        run: python3 tests/acceptance/android_phone_clipboard.py build acceptance-apk/NatureCare-Clipboard-Test.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: marketer-acceptance-apk
-          path: acceptance-apk/NatureCare-Marketer-acceptance.apk
+          path: acceptance-apk/*.apk
           retention-days: 3
           if-no-files-found: error
   http:
@@ -170,8 +172,8 @@ jobs:
             echo "DB_URL=$DB_URL"
           } >> "$GITHUB_ENV"
       - run: npm ci
-      - name: Verify keyboard geometry parsing against the observed Android window formats
-        run: python3 -m unittest discover -s tests/acceptance -p 'keyboard_geometry_test.py'
+      - name: Verify Android keyboard geometry, exact phone actions and complete journey partitioning
+        run: python3 -m unittest discover -s tests/acceptance -p '*_test.py'
       - name: Shared journey over HTTP (registration, approval, order, console, captain, stock, collection, recovery)
         run: node tests/acceptance/journey.mjs acceptance-report
       - name: Summary
@@ -192,9 +194,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # account: the new account from install to the password sign-in; prepared: the prepared marketer's rewards store,
-        # pricing and pickup; diagnostics: an actual native crash reaches the dashboard after restart.
-        part: [account, prepared, diagnostics]
+        # account keeps its entire account/order journey, including checkout's phone check. The pre-sign-up phone
+        # block alone took 23m29s on run 48374907992 and made the combined account job exceed 45m; phone runs that
+        # unchanged block separately. Prepared pricing/rewards/pickup and native crash diagnostics are unchanged.
+        part: [account, phone, prepared, diagnostics]
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
@@ -303,7 +306,7 @@ jobs:
           cat acceptance-report/device/report.md >> "$GITHUB_STEP_SUMMARY" || true
           cat acceptance-report/diagnostics/report.md >> "$GITHUB_STEP_SUMMARY" || true
           mkdir -p acceptance-report/device
-          rm -f acceptance-report/NatureCare-Marketer-acceptance.apk
+          rm -f acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/NatureCare-Clipboard-Test.apk
           # The emulator's own log, so a journey cut short by the emulator going offline shows why.
           tail -n 400 "$RUNNER_TEMP/emulator.log" > acceptance-report/device/emulator-log.txt 2>/dev/null || true
           { cat "$RUNNER_TEMP/host-memory.log"; echo; sudo dmesg 2>/dev/null | grep -iE 'out of memory|killed process|segfault|general protection|traps:' | tail -8; } \
