@@ -105,7 +105,9 @@ import { readStorefrontOptions, type StorefrontOptions } from "./storefront/pref
 import { cardOf } from "./storefront/options";
 import { addCombo } from "./storefront/dealOffers";
 import { idleParts, type WorkspaceParts } from "./workspaceLoad";
-import { productLink } from "./productLink";
+import { productLink, productLinkProvince } from "./productLink";
+import { hiddenProducts } from "./storefront/availability";
+import { loadAvailabilityCatalogue, requestAvailabilityRecheck, setAvailabilityPlace, useAvailabilityCatalogue } from "./storefront/availabilityService";
 import { CartTemplate, OrderCardTemplate, ProductTemplate, RegionProblem } from "./storefront/LoadingTemplates";
 
 // The layers over the tabs (web/routes.ts, which also writes them into the web address).
@@ -155,6 +157,23 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const narrowHeader = header.narrow;
   const tinyHeader = header.tiny;
   const sales = useSales(owner);
+  // Product availability (server 20261209120000): the labels are read with every catalogue load and cached with it; the
+  // products the console hides («يُخفى») leave the lists (the cart and an open product still know them).
+  useEffect(() => { void loadAvailabilityCatalogue(); }, [catalog]);
+  const availability = useAvailabilityCatalogue();
+  const shownCatalog = useMemo(() => {
+    const hidden = hiddenProducts(availability ?? null);
+    return hidden.size ? { ...catalog, products: catalog.products.filter((p) => !hidden.has(p.id)) } : catalog;
+  }, [catalog, availability]);
+  const provincesNow = useRef(catalog.provinces);
+  provincesNow.current = catalog.provinces;
+  /** A product notice or push: open the product and re-check it at the governorate it was about. */
+  const openProductAt = useCallback((id: string, province?: string | null) => {
+    const named = province ? provincesNow.current.find((p) => p.id === province) : undefined;
+    if (province && named) setAvailabilityPlace({ province_id: province, province_name: named.name });
+    requestAvailabilityRecheck();
+    return id;
+  }, []);
   // Web: the screen named in the address (a reload, an iOS tab the browser discarded, a shared window). The money screens
   // are not restored while the wallet lock is on, so a reload never skips the device check (web/routes.ts).
   // After Google came back from linking (`landing`), «حسابي › الملف والأمان» wins over the address.
@@ -407,11 +426,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // opened while it runs. Before the catalogue has arrived the page shows its template (ProductTemplate), then the product.
   useEffect(() => {
     let current = true;
-    const follow = (url: string | null | undefined) => { const id = productLink(url); if (current && id) setLayers([{ k: "product", id }]); };
+    const follow = (url: string | null | undefined) => { const id = productLink(url); if (current && id) { openProductAt(id, productLinkProvince(url)); setLayers([{ k: "product", id }]); } };
     void Linking.getInitialURL().then(follow).catch(() => {});
     const subscription = Linking.addEventListener("url", (event) => follow(event.url));
     return () => { current = false; subscription.remove(); };
-  }, [setLayers]);
+  }, [setLayers, openProductAt]);
   // Statement and pickups are peers inside one wallet. Replacing the peer view
   // retains its loaded balance, filters and scroll context without growing Back.
   const walletView = useCallback((view: "statement" | "pickups") => setLayers((current) => {
@@ -582,6 +601,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     }
     if (notice.pickup_id && !await openWallet("pickups", notice.pickup_id)) return false;
     if (notice.order_id) push({ k: "order", id: notice.order_id });
+    else if (notice.kind === "product" && notice.product_id) push({ k: "product", id: openProductAt(notice.product_id, notice.province_id) });
     else if (notice.kind === "points") {
       // NatureCare Plus opens where the notice points (a new level, a reward request, a voucher…), else where she last was.
       const target = noticePlace(notice);
@@ -732,6 +752,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           } else if (target.kind === "club") {
             // A new club tier: the club opens on «مستواي» in «مكافآتي» and celebrates it, unless this phone already did.
             setLayers([{ k: "programme", focus: { tab: "rewards", section: "level", celebrate: target.celebrate, at: Date.now() } }]);
+          } else if (target.kind === "product") {
+            // A product came back, or the administration answered her inquiry: the product, re-checked at that governorate.
+            setLayers([{ k: "product", id: openProductAt(target.id, target.province) }]);
           } else if (target.kind === "invest") {
             // An investment push: the investment hub, behind the wallet lock like every way into it.
             void openInvest({ k: "hub" }).catch(() => {});
@@ -741,7 +764,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         },
         () => void refresh().catch(() => {}),
       ),
-    [refresh, refreshActivity, openWallet, openInvest, push, setLayers],
+    [refresh, refreshActivity, openWallet, openInvest, push, setLayers, openProductAt],
   );
 
   // Back: the phone's button (BackHandler) and, on the web, the browser's Back, the Android gesture and the iOS swipe.
@@ -1160,7 +1183,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {revalidating && <RefreshStrip />}
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
         <TabPane shown={tab === "home" && !top} enter={paneEnter} delay={paneDelay}>
-          <HomeScreen offersEntry={offersEntry} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
+          <HomeScreen offersEntry={offersEntry} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={shownCatalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
             trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
             active={tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
@@ -1176,19 +1199,19 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             catalogLoading={catalogWaiting} catalogProblem={parts.catalog.error} retryCatalog={retryParts} />
         </TabPane>
         <TabPane shown={homeShown} enter={paneEnter} delay={paneDelay}>
-          <ProductsHome catalog={catalog} cart={sales.cart} favorites={prefs.favorites} profits={profits} hideAmounts={prefs.hideAmounts}
+          <ProductsHome catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}
             open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openDirectory={showDirectory} openAll={openAllStable}
             openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={catalogWaiting || (busy && !catalog.products.length)}
             failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} addCombo={addComboStable} />
         </TabPane>
         <TabPane shown={tab === "products" && !top && productsView === "directory"} enter={paneEnter} delay={paneDelay}>
-          <CategoriesScreen offersEntry={offersEntry} catalog={catalog} loading={catalogWaiting} problem={parts.catalog.error} retry={retryParts}
+          <CategoriesScreen offersEntry={offersEntry} catalog={shownCatalog} loading={catalogWaiting} problem={parts.catalog.error} retry={retryParts}
             layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
             browse={(id) => { if (!id) { openAll({ category: "" }); return; } setCategory(id); setHomeQuery(""); setProductsView("home"); }} />
         </TabPane>
         <TabPane shown={tab === "products" && !top && productsView === "catalog"} enter={paneEnter} delay={paneDelay}>
-          <CatalogScreen key={catalogueVisit} here={tab === "products" && !top && productsView === "catalog" && !quick} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
+          <CatalogScreen key={catalogueVisit} here={tab === "products" && !top && productsView === "catalog" && !quick} catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
             quickAdd={quickFromCatalog} profits={profits} category={category} setCategory={setCategory} openCategories={() => setProductsView("directory")} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
             initialCollection={catalogStart.collection} initialQuery={catalogStart.query} initialFavorites={catalogStart.favorites} initialSort={catalogStart.sort}
@@ -1224,7 +1247,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : arrival ? undefined : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea, !topBefore.current)}
             exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} ref={webUnpin} testID="shell-layer">
             <WebArrival arrival={arrival}>
-            {top.k === "product" && (product ? <ProductScreen product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
+            {top.k === "product" && (product ? <ProductScreen catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
               priceDisplay={prefs.storefront.priceDisplay}
               remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}

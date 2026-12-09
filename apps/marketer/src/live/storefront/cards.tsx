@@ -22,6 +22,7 @@ import { MotionIcon } from "../../design/MotionIcon";
 import { cardSwatches, familyLine, familyOptions } from "./options";
 import { productFree } from "./freeOffers";
 import { cardDelivery, cardHalf, clearanceOf } from "./dealOffers";
+import { ProductAvailabilityBadge } from "./AvailabilityParts";
 
 /** A card's free-piece offer (phase 5): the product's own, else the first option's that has one (a family's card). */
 export function cardFree(product: Product): FreeOffer | undefined {
@@ -363,6 +364,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
             {!!(deal || free) && <OfferLine deal={deal} free={free} />}
             {family && <FamilyLine product={product} />}
             {!!info && <Txt kind="caption" tone={info.tone} numberOfLines={1} style={styles.shopNote}>{info.text}</Txt>}
+            <ProductAvailabilityBadge product={product} />
             <ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact layout="shop" />
           </View>
         </Pressable>
@@ -399,6 +401,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           <View style={styles.rowCopy}>
             <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
             <FamilyLine product={product} />
+            <ProductAvailabilityBadge product={product} />
             {!deal && !free && <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
             {(product.media.length > 1 || media.has("video") || media.has("spin360") || media.has("panorama")) && <View accessible accessibilityLabel={`وسائط المنتج: ${Object.entries(mediaInfo).filter(([kind]) => media.has(kind)).map(([, info]) => info.label).join("، ")}`} style={styles.formats}>{Object.entries(mediaInfo).map(([key, { icon: Icon }]) => media.has(key) && <Icon key={key} size={13} color={color.inkSoft} />)}{product.media.length > 1 && <Txt kind="caption" tone="soft">{product.media.length}</Txt>}</View>}
           </View>
@@ -421,6 +424,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
         <View style={styles.tileCopy}>
           <Txt kind="body" numberOfLines={2} style={[styles.bold, { minHeight: 2 * Math.round(scale.body.line * textScale) }]}>{product.name}</Txt>
           <FamilyLine product={product} />
+          <ProductAvailabilityBadge product={product} />
           {deal || free ? <OfferLine deal={deal} free={free} /> : <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
         </View>
       </Pressable>

@@ -10,7 +10,7 @@ export type NoticeViewMemory = {
   offset?: number;
 };
 
-export const noticeKinds: Record<NoticeKind, string> = { order: "طلبات", pickup: "قبض", points: "نقاط", offer: "عروض", update: "تحديثات", system: "النظام" };
+export const noticeKinds: Record<NoticeKind, string> = { order: "طلبات", pickup: "قبض", points: "نقاط", offer: "عروض", update: "تحديثات", system: "النظام", product: "منتجات" };
 
 export function noticeStatus(notice: Notice) {
   if (notice.kind !== "order") return undefined;
@@ -78,6 +78,8 @@ export type NoticeTarget =
   | { kind: "order"; id: string }
   | { kind: "pickup"; id: string }
   | { kind: "points" }
+  /** A product notice (server 20261209120000): the product, re-checked at the governorate it was about. */
+  | { kind: "product"; id: string; province?: string }
   | { kind: "ads_campaign"; campaign: string; quote?: string; version?: number }
   | { kind: "ads" }
   | { kind: "ads_pages" };
@@ -87,6 +89,7 @@ export function noticeTarget(notice: Notice, { ads = false }: { ads?: boolean } 
   if (notice.pickup_id) return { kind: "pickup", id: notice.pickup_id };
   if (notice.order_id) return { kind: "order", id: notice.order_id };
   if (notice.kind === "points") return { kind: "points" };
+  if (notice.kind === "product" && notice.product_id) return { kind: "product", id: notice.product_id, ...(notice.province_id ? { province: notice.province_id } : {}) };
   if (!ads || notice.kind !== "system") return undefined;
   if (notice.target === "ads_campaign" && notice.ads_campaign_id) {
     return { kind: "ads_campaign", campaign: notice.ads_campaign_id, quote: notice.ads_quote_id ?? undefined, version: notice.ads_quote_version ?? undefined };
@@ -104,12 +107,13 @@ export function noticeActionLabel(target: NoticeTarget | undefined, notice: Noti
     case "ads": return "فتح إعلاناتي";
     case "ads_pages": return "فتح صفحاتي الإعلانية";
     case "pickup": return "فتح طلب القبض";
+    case "product": return "فتح المنتج والتحقق من التوفّر";
     default: return "فتح التفاصيل";
   }
 }
 
 export function hasNoticeDestination(notice: Notice) {
-  return !!(notice.order_id || notice.pickup_id || notice.kind === "points");
+  return !!(notice.order_id || notice.pickup_id || notice.kind === "points" || (notice.kind === "product" && notice.product_id));
 }
 
 /** «إشعار واحد»، «إشعاران»، «6 إشعارات»، «11 إشعاراً»، «100 إشعار». */
@@ -148,7 +152,7 @@ export function restoreRow(entries: Pick<Notice, "id" | "created_at">[], anchor?
   return next >= 0 ? next : entries.length - 1;
 }
 
-const emptyKinds: Record<NoticeKind, string> = { order: "طلبات", pickup: "إشعارات قبض", points: "إشعارات نقاط", offer: "عروض", update: "تحديثات", system: "إشعارات نظام" };
+const emptyKinds: Record<NoticeKind, string> = { order: "طلبات", pickup: "إشعارات قبض", points: "إشعارات نقاط", offer: "عروض", update: "تحديثات", system: "إشعارات نظام", product: "إشعارات منتجات" };
 export type InboxEmpty = { title: string; body: string; action: "all" | "clear" | "retry" | "refresh" };
 /** Why the list is empty, and what helps: everything read, nothing of this type, or no connection. */
 export function inboxEmpty({ failed, filter, kind, total }: { failed: boolean; filter: NoticeViewMemory["filter"]; kind?: NoticeKind; total: number }): InboxEmpty {

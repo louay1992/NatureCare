@@ -3,7 +3,9 @@ export type NotificationDestination = { kind: "order" | "pickup"; id: string } |
   | { kind: "invest" }
   /** A new club tier. The push link keeps the server's word (`club=goals`); the app opens «مكافآتي» › «مستواي» and
    * celebrates `celebrate` (a tier id) unless this phone already did. */
-  | { kind: "club"; tab: "goals"; celebrate?: number };
+  | { kind: "club"; tab: "goals"; celebrate?: number }
+  /** A product notice (server 20261209120000: `/marketer.html?product=<id>&province=<id>`): the product, re-checked there. */
+  | { kind: "product"; id: string; province?: string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The title of the notice the server writes with a new club tier's push (club_tier_push migration). */
 export const CLUB_TIER_NOTICE = "أزهر مستوى جديد";
@@ -25,6 +27,12 @@ export function notificationDestination(value: unknown): NotificationDestination
     if (order && !pickup && uuid.test(order)) return { kind: "order", id: order };
     if (pickup && !order && uuid.test(pickup)) return { kind: "pickup", id: pickup };
     if (order || pickup) return null;
+    const product = url.searchParams.get("product");
+    if (product != null) {
+      if (!uuid.test(product)) return null;
+      const province = url.searchParams.get("province");
+      return province && uuid.test(province) ? { kind: "product", id: product.toLowerCase(), province: province.toLowerCase() } : { kind: "product", id: product.toLowerCase() };
+    }
     const club = url.searchParams.get("club");
     if (club != null) {
       if (club !== "goals") return null;

@@ -11,7 +11,7 @@ import { productStackedAction } from "../../design/webLayout";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
 import { formatMoney, formatAmount } from "../../design/format";
-import type { Item, Product } from "../model";
+import type { Catalog, Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
 import { webUnpin } from "../web/unpinLayer";
 import { productDeckHeight, stackedProductAction } from "../storefront/productLayout";
@@ -22,6 +22,7 @@ import { restingOffset } from "../storefront/viewMemory";
 import { nameKind, nameUnderHeader } from "../storefront/productName";
 import { measureList, useKeyboardRoom } from "../storefront/useKeyboardRoom";
 import { RankingTags } from "../storefront/cards";
+import { ProductAvailability } from "../storefront/AvailabilityParts";
 import { clearanceOf, productDelivery, productHalf } from "../storefront/dealOffers";
 import { rankingTags } from "../storefront/catalogue";
 import { ProductShare } from "./ProductShare";
@@ -311,7 +312,7 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   );
 }
 
-export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart, nameShown }: SalesProps & {
+export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart, nameShown, catalog }: SalesProps & {
   memory?: ProductViewMemory;
   rememberView?: (value: ProductViewMemory) => void;
   openCart: () => void;
@@ -323,6 +324,8 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   open: (product: Product) => void;
   /** Told when the page's name scrolls under the header (true) or back into view (false): the header then carries it. */
   nameShown?: (shown: boolean) => void;
+  /** The governorates and areas for the availability check and «نبّهيني عند التوفّر» (server 20261209120000). */
+  catalog?: Catalog;
 }) {
   const styles = useStyles();
   const color = usePalette();
@@ -504,6 +507,8 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
         </View>
         <OptionChoice card={card} pick={pick} />
+        {/* Availability (server 20261209120000): the badge, the check at her governorate, «نبّهيني عند التوفّر». */}
+        {catalog && <View style={styles.availability}><ProductAvailability product={product} catalog={catalog} qty={purchase.qty} /></View>}
         {pick.out && <Banner tone="warning" message={outNotice(pick.options)} />}
         {!!free && <FreeOfferPanel offer={free} notes={freeNotes(free, !!deal)} icons={offerIcons}
           onEnd={() => setEnded(`انتهى عرض «${free.title}»؛ لا قطع مجانية عند مراجعة الطلب.`)} />}
@@ -608,6 +613,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   quiet: { ...rtlRow, minHeight: 40, gap: space.xs },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
   productTitle: { gap: 2 },
+  availability: { gap: space.xs },
   titleActions: { ...rtlRow, gap: space.xs, alignItems: "center" },
   categoryRow: { ...rtlRow, alignItems: "center", gap: space.sm },
   tags: { ...rtlRow, flexWrap: "wrap", gap: 6, marginVertical: 2 },

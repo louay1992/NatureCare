@@ -2,7 +2,7 @@ import { damascusDay } from "../storefront/calendar";
 import { useSound } from "../../sound/SoundProvider";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Bell, CalendarClock, ChevronDown, ChevronLeft, CircleCheck, Link2, Megaphone, PackageCheck, ReceiptText, Tag, Undo2, Wallet, X, type LucideIcon } from "lucide-react-native";
+import { Bell, CalendarClock, ChevronDown, ChevronLeft, CircleCheck, Link2, Megaphone, PackageCheck, ReceiptText, Tag, Undo2, Wallet, X, type LucideIcon, PackageSearch } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { FlashList, type ViewToken } from "@shopify/flash-list";
 import { RefreshControl, Segmented, SkeletonBlock } from "@naturecare/ui";
@@ -33,7 +33,7 @@ function noticeDay(value: string): string {
   return day === damascusDay(yesterday) ? "أمس" : new Intl.DateTimeFormat("ar-SY", { weekday: "long", month: "long", day: "numeric", timeZone: "Asia/Damascus" }).format(date);
 }
 
-const kindIcons: Record<NoticeKind, LucideIcon> = { order: PackageCheck, pickup: ReceiptText, points: CircleCheck, offer: Tag, update: CalendarClock, system: Bell };
+const kindIcons: Record<NoticeKind, LucideIcon> = { order: PackageCheck, pickup: ReceiptText, points: CircleCheck, offer: Tag, update: CalendarClock, system: Bell, product: PackageSearch };
 const eventIcons: Record<NoticeKind | "returned" | "paid" | "ad" | "adPages", LucideIcon> = { ...kindIcons, returned: Undo2, paid: Wallet, ad: Megaphone, adPages: Link2 };
 /** The icon of the event itself, where the words tell it apart (a return is not a delivery, an offer is not news). */
 function eventIcon(notice: Notice, target?: NoticeTarget): keyof typeof eventIcons {

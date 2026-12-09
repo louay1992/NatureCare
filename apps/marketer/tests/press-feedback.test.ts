@@ -44,6 +44,8 @@ const exceptions: { file: string; fragment: string; reason: string }[] = [
     reason: "the hidden scrim behind a celebration card: the card leaving is the response" },
   { file: "packages/naturecare-ui/src/Tooltip.tsx", fragment: 'accessibilityLabel="إغلاق التلميح"',
     reason: "the full-screen catcher that dismisses a tooltip (captain only): the bubble fading is the response" },
+  { file: "packages/naturecare-ui/src/AvailabilityBadge.tsx", fragment: 'accessibilityLabel="إغلاق قائمة المناطق"',
+    reason: "the full-screen catcher that dismisses the availability badge's area list: the popover fading is the response" },
   { file: "apps/marketer/src/live/screens/ProductsHome.tsx", fragment: "onPress={() => inputRef.current?.focus()}",
     reason: "not an accessibility element: it only focuses the products search field, whose focus ring is the response" },
   { file: "apps/marketer/src/live/storefront/OrdersToolbar.tsx", fragment: "onPress={() => input.current?.focus()}",
