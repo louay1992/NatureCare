@@ -6,6 +6,7 @@ import Animated, { cancelAnimation, Extrapolation, interpolate, useAnimatedProps
 import Svg, { Path } from "react-native-svg";
 import { runOnUISync } from "react-native-worklets";
 import { useFeedback } from "../../design/Feedback";
+import { useSound } from "../../sound/SoundProvider";
 import { Txt } from "../../design/kit";
 import { navLabelFit } from "./navLabel";
 import { EASE_OUT, timing, useReducedMotionSetting } from "../../design/motion";
@@ -152,7 +153,7 @@ function NavTab({ name, Icon, label, active, disabled, attention, floating, play
   );
 }
 
-export function BottomNav({ selected, disabled, orderDisabled, attention, select, newOrder, mode = "original", swipeEnabled = true }: {
+export function BottomNav({ selected, disabled, orderDisabled, attention, select: choose, newOrder, mode = "original", swipeEnabled = true }: {
   selected: Tab | null;
   mode?: StorefrontOptions["tabMode"];
   swipeEnabled?: boolean;
@@ -165,6 +166,9 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   const color = usePalette();
   const inkOnAccent = accentInk(useThemeName());
   const feedback = useFeedback();
+  const sound = useSound();
+  // A new destination, tapped or swiped to, sounds once; the tab already shown stays silent.
+  const select = (tab: Tab) => { if (tab !== selected) sound("tab"); choose(tab); };
   const styles = useStyles();
   const labelSize = navLabelSize(useTextScale());
   const [layout, setLayout] = useState({ width: 0, height: 0 });

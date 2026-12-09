@@ -1,6 +1,7 @@
 import { readAccountCard, type AccountCardOptions } from "./accountCard.ts";
 import type { PriceDisplay } from "./pricing.ts";
 import { readPickupPreference, type PickupPreference } from "./fulfilment.ts";
+import type { SoundLevel, SoundStyle } from "../../../../../packages/naturecare-ui/src/sound.ts";
 
 export const tabModes = { original: "الحالي", curve: "المؤشر الدائري", compact: "مدمج" } as const;
 export const transitions = { fade: "تلاشي", slide: "انزلاق RTL", lift: "صعود", expand: "توسّع" } as const;
@@ -26,6 +27,10 @@ export type StorefrontOptions = {
   accountLayout: "profile" | "shortcuts";
   pausePromotions: boolean;
   haptics: boolean;
+  /** The UI sounds (owner's request, 9 December 2026): every sound by default, only the moments, or none. */
+  sound: SoundLevel;
+  /** «زمرّد» (calm) or «ذهب» (lively). */
+  soundStyle: SoundStyle;
   navSwipe: boolean;
   homeTaskKinds: HomeTaskKind[];
   homePickupShortcut: boolean;
@@ -50,6 +55,8 @@ export function readStorefrontOptions(input?: Partial<StorefrontOptions>): Store
     accountLayout: input?.accountLayout === "shortcuts" ? "shortcuts" : "profile",
     pausePromotions: input?.pausePromotions === true,
     haptics: input?.haptics !== false,
+    sound: input?.sound === "off" || input?.sound === "moments" ? input.sound : "full",
+    soundStyle: input?.soundStyle === "dhahab" ? "dhahab" : "zumurrud",
     navSwipe: input?.navSwipe !== false,
     homeTaskKinds: Array.isArray(input?.homeTaskKinds) ? [...new Set(input.homeTaskKinds.filter((kind) => homeTaskKinds.includes(kind)))] : [...homeTaskKinds],
     homePickupShortcut: input?.homePickupShortcut === true,

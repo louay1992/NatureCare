@@ -392,6 +392,8 @@ export type TossPlan = {
   cues: number[];
   /** Moments for a light haptic (impacts, stamps, the catch, landings): [t, strong 0|1, …]. */
   beats: number[];
+  /** The story's sounds, time-ordered: [t, index in TOSS_SOUNDS, strength 0–1, …] (owner, 9 December 2026). */
+  sounds: number[];
   total: number;
   /** The flower's turn at the end: a whole number of leaves (45°), so it lands on the same picture. */
   upright: number;
@@ -403,16 +405,20 @@ export type TossPlan = {
   clashes: number;
 };
 
+/** What `TossPlan.sounds` names, by index: the app plays them with its UI sounds (the kit's SoundId). */
+export const TOSS_SOUNDS = ["toss_hit", "toss_word", "toss_fall", "toss_dizzy", "toss_rise", "toss_angry", "toss_walk", "toss_pickup", "toss_seat", "toss_home"] as const;
+export type TossSound = (typeof TOSS_SOUNDS)[number];
+export const SOUND_STRIDE = 3;
 export const FLOWER_STRIDE = 6;
 export const WORD_STRIDE = 5;
 export const CUE_STRIDE = 6;
 
 /** A plan's rows as typed arrays: the UI thread receives each one as a single block (react-native-worklets copies a
  * plain array number by number, about 10,000 calls for one throw). */
-export type TossRows = { f: Float64Array; w: Float64Array; c: Float64Array; b: Float64Array; total: number };
-export const NO_TOSS_ROWS: TossRows = { f: new Float64Array(0), w: new Float64Array(0), c: new Float64Array(0), b: new Float64Array(0), total: 0 };
+export type TossRows = { f: Float64Array; w: Float64Array; c: Float64Array; b: Float64Array; s: Float64Array; total: number };
+export const NO_TOSS_ROWS: TossRows = { f: new Float64Array(0), w: new Float64Array(0), c: new Float64Array(0), b: new Float64Array(0), s: new Float64Array(0), total: 0 };
 export function tossRows(plan: TossPlan): TossRows {
-  return { f: Float64Array.from(plan.flower), w: Float64Array.from(plan.word), c: Float64Array.from(plan.cues), b: Float64Array.from(plan.beats), total: plan.total };
+  return { f: Float64Array.from(plan.flower), w: Float64Array.from(plan.word), c: Float64Array.from(plan.cues), b: Float64Array.from(plan.beats), s: Float64Array.from(plan.sounds), total: plan.total };
 }
 
 /** When the first cue (the reaching leaf, the flush, the stars or the vein) starts to show, in ms after the release:
@@ -482,6 +488,18 @@ export function planToss(start: TossStart): TossPlan {
   const wordNames = ["wx", "wy", "wr", "free"] as const;
   const WT = new Tracks(wordNames, tw, { wx: W, wy: w.rest.y, wr: w.rest.r, free: 1 });
   const beats: number[] = [];
+  const sounds: number[] = [];
+  const sound = (at: number, id: TossSound, k = 1) => { sounds.push(at, TOSS_SOUNDS.indexOf(id), Math.max(0, Math.min(1, k))); };
+  // Every knock of the flower and of the word is heard by its strength (its own tap gap of 110 ms; taps too light to
+  // feel stay silent too).
+  for (const [impacts, id] of [[flower.impacts, "toss_hit"], [w.impacts, "toss_word"]] as const) {
+    let last = -1e9;
+    for (const hit of [...impacts].sort((a, b) => a.t - b.t)) {
+      if (hit.k < 0.2 || hit.t - last < 110) continue;
+      sound(hit.t, id, hit.k);
+      last = hit.t;
+    }
+  }
   // Impacts in flight: one light tap per hard one (a medium one for the first very hard hit), never closer than 110 ms.
   let lastBeat = -1e9, strong = false;
   for (const hit of [...flower.impacts].sort((a, b) => a.t - b.t)) {
@@ -501,6 +519,7 @@ export function planToss(start: TossStart): TossPlan {
   const r0 = flower.rest.r;
   M("fsy", t, t + 140, 0.8, "settle"); M("fsx", t, t + 140, 1.12, "settle"); M("fx", t, t + 140, F);
   M("daze", t, t + 180, 1);
+  sound(t, "toss_fall"); sound(t + 180, "toss_dizzy");
   M("fr", t, t + 250, r0 + 5, "inOut"); M("fr", t + 250, t + 450, r0 - 4, "inOut"); M("fr", t + 450, t + 650, r0 + 3, "inOut"); M("fr", t + 650, t + 820, r0, "inOut");
   const tg = Math.max(tf + 850, tw + 250);
 
@@ -508,6 +527,7 @@ export function planToss(start: TossStart): TossPlan {
   t = tg;
   M("fsy", t, t + 90, 0.74); M("fsx", t, t + 90, 1.16);
   M("daze", t, t + 120, 0);
+  sound(t + 90, "toss_rise");
   M("fy", t + 90, t + 230, floor - 16, "rise"); M("fy", t + 230, t + 360, floor, "fall");
   M("fsy", t + 90, t + 230, 1.14); M("fsy", t + 230, t + 360, 1, "linear"); M("fsy", t + 360, t + 420, 0.88); M("fsy", t + 420, t + 540, 1, "settle");
   M("fsx", t + 90, t + 230, 0.9); M("fsx", t + 230, t + 360, 1, "linear"); M("fsx", t + 360, t + 420, 1.1); M("fsx", t + 420, t + 540, 1, "settle");
@@ -522,12 +542,14 @@ export function planToss(start: TossStart): TossPlan {
   M("fsy", t, t + 180, 1.1, "inOut"); M("fsx", t, t + 180, 0.95, "inOut");
   // The flush comes on in a beat, with the vein (a cross-fade from green to red shows olive on its way, so never slowly).
   M("anger", t, t + 80, 1);
+  sound(t, "toss_angry");
   M("vein", t, t + 150, 1.2); M("vein", t + 150, t + 250, 1, "settle");
   for (const at of [t + 260, t + 520]) {
     M("fy", at - 80, at, floor - 9, "rise"); M("fy", at, at + 80, floor, "fall");
     M("fsy", at - 80, at, 1.08); M("fsy", at, at + 80, 0.84, "fall"); M("fsy", at + 80, at + 180, 1.04);
     M("fsx", at - 80, at, 0.96); M("fsx", at, at + 80, 1.14, "fall"); M("fsx", at + 80, at + 180, 0.98);
     beats.push(at + 80, 0);
+    sound(at + 80, "toss_walk", 1);
   }
   const lean = upright + 6 * dir;
   [3, -3, 3, -3].forEach((jit, i) => M("fr", t + 600 + i * 40, t + 640 + i * 40, lean + jit, "linear"));
@@ -547,6 +569,7 @@ export function planToss(start: TossStart): TossPlan {
     M("fsy", t0, t0 + s * 0.15, 1.06); M("fsy", t0 + s * 0.15, t0 + s * 0.85, 1, "inOut"); M("fsy", t0 + s * 0.85, t0 + s, 0.9, "fall");
     M("fsx", t0, t0 + s * 0.15, 0.95); M("fsx", t0 + s * 0.15, t0 + s * 0.85, 1, "inOut"); M("fsx", t0 + s * 0.85, t0 + s, 1.08, "fall");
     M("fr", t0, t0 + s * 0.5, upright + dir * (10 + (i % 2 ? 3 : -3)), "inOut");
+    sound(t0 + s, "toss_walk", 0.85);
   }
   M("anger", tm, tm + steps * stepMs, 0.85, "linear");
 
@@ -557,6 +580,7 @@ export function planToss(start: TossStart): TossPlan {
   M("fr", tp, tp + 140, upright + 4 * dir, "inOut");
   M("arm", tp + 120, tp + 340, 1);
   beats.push(tp + 340, 0);
+  sound(tp + 340, "toss_pickup");
   const wr0 = w.rest.r;
   // It twitches about the edge it lies on (lifted by as much as the turn needs, so no corner sinks into the floor).
   const ground = groundOf(world).ground;
@@ -581,6 +605,7 @@ export function planToss(start: TossStart): TossPlan {
   M("fsx", l1, l1 + 80, 1.06); M("fsx", l1 + 80, l1 + 240, 1, "settle");
   M("fr", l1, l1 + 140, upright, "settle");
   beats.push(l1, 0);
+  sound(l1, "toss_seat");
 
   // 7. Home: calmer hops along the floor, the word riding on its head, then a hop or a leap up to the kept place.
   t = l1 + 240;
@@ -598,6 +623,7 @@ export function planToss(start: TossStart): TossPlan {
     M("fsy", t0, t0 + s * 0.15, 1.04); M("fsy", t0 + s * 0.15, t0 + s * 0.85, 1, "inOut"); M("fsy", t0 + s * 0.85, t0 + s, 0.93, "fall");
     M("fsx", t0, t0 + s * 0.15, 0.97); M("fsx", t0 + s * 0.15, t0 + s * 0.85, 1, "inOut"); M("fsx", t0 + s * 0.85, t0 + s, 1.05, "fall");
     M("fr", t0, t0 + s * 0.5, upright + back * 6, "inOut");
+    sound(t0 + s, "toss_walk", 0.6);
   }
   t += homeSteps * homeMs;
   M("fr", t, t + 100, upright, "inOut");
@@ -620,6 +646,7 @@ export function planToss(start: TossStart): TossPlan {
   M("fsy", t, t + 240, 1, "settle"); M("fsx", t, t + 240, 1, "settle");
   M("fx", t, t + 1, H.x, "linear"); M("fy", t, t + 1, H.y, "linear");
   beats.push(t, 0);
+  sound(t, "toss_home");
   const total = Math.ceil(Math.max(T.end(), WT.end(), t + 240));
   for (const name of names) T.key(name, total, name === "fx" ? H.x : name === "fy" || name === "ground" ? H.y : name === "fr" ? upright : name === "fsx" || name === "fsy" ? 1 : 0, "linear");
 
@@ -661,9 +688,12 @@ export function planToss(start: TossStart): TossPlan {
   const beatPairs: [number, number][] = [];
   for (let i = 0; i < beats.length; i += 2) beatPairs.push([beats[i], beats[i + 1]]);
   beatPairs.sort((a, b) => a[0] - b[0]);
+  const soundRows: [number, number, number][] = [];
+  for (let i = 0; i < sounds.length; i += SOUND_STRIDE) soundRows.push([sounds[i], sounds[i + 1], sounds[i + 2]]);
+  soundRows.sort((a, b) => a[0] - b[0]);
 
   return {
-    flower: flowerRows, word: wordRows, cues: cueRows, beats: beatPairs.flat(), total,
+    flower: flowerRows, word: wordRows, cues: cueRows, beats: beatPairs.flat(), sounds: soundRows.flat(), total,
     upright, restFlower: { t: tf, x: F, y: floor }, restWord: { t: tw, x: W, y: w.rest.y, r: w.rest.r }, handoff: l1,
     clashes: T.clashes + WT.clashes,
   };

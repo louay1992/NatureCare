@@ -50,8 +50,10 @@ export type SwipeDeckProps = {
   height: number;
   /** The app's own reduced-motion setting; the kit's (the system's) when omitted. */
   reduced?: boolean;
-  /** Feedback as another picture comes to the front (the app's tick). */
-  onStep?: () => void;
+  /** Feedback as another picture comes to the front from her own drag (the app's tick and sound), with its index. */
+  onStep?: (index: number) => void;
+  /** A drag thrown past the first or the last picture: nothing turns (the app's soft «end» sound). */
+  onEdge?: () => void;
   /** Drawn over the frame (counters, buttons, dots): it never moves with the cards. A function receives the deck's
    *  fractional position, so page dots can follow the drag. */
   overlay?: ReactNode | ((position: SharedValue<number>) => ReactNode);
@@ -61,7 +63,7 @@ export type SwipeDeckProps = {
   testID?: string;
 };
 
-export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, hint, height, reduced: reducedProp, onStep, overlay, nudge = false, testID }: SwipeDeckProps) {
+export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, hint, height, reduced: reducedProp, onStep, onEdge, overlay, nudge = false, testID }: SwipeDeckProps) {
   const theme = useUITheme();
   const kitReduced = useReduceMotion();
   const reduced = reducedProp ?? kitReduced;
@@ -73,7 +75,7 @@ export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, 
   const report = useCallback((target: number) => { if (target !== index) onIndex(target); }, [index, onIndex]);
   const settleOn = useCallback((target: number, instant = false) => {
     heading.set(target);
-    if (target !== index) onStep?.();
+    if (target !== index) onStep?.(target);
     cancelAnimation(position);
     if (instant) { position.set(target); report(target); return; }
     position.set(withTiming(target, reduced ? SETTLE_REDUCED : SETTLE, (finished) => { if (finished) scheduleOnRN(report, target); }));
@@ -105,11 +107,11 @@ export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, 
     return () => clearTimeout(timer);
   }, [nudge, reduced, count, cardWidth, index, heading, position]);
 
-  const live = useRef({ count, cardWidth, settleOn, index });
+  const live = useRef({ count, cardWidth, settleOn, index, onEdge });
   const draggedAt = useRef(0);
   // When the finger last moved: a release after a still hold is judged without the stale speed (see releaseSpeed).
   const movedAt = useRef(0);
-  useEffect(() => { live.current = { count, cardWidth, settleOn, index }; });
+  useEffect(() => { live.current = { count, cardWidth, settleOn, index, onEdge }; });
   // PanResponder stores these callbacks and invokes them only during a gesture.
   // eslint-disable-next-line react-hooks/refs
   const [drag] = useState(() => PanResponder.create({
@@ -130,9 +132,13 @@ export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, 
     },
     onPanResponderRelease: (_, g) => {
       draggedAt.current = Date.now();
-      const { count: n, cardWidth: w, settleOn: settle } = live.current;
+      const { count: n, cardWidth: w, settleOn: settle, onEdge: edge } = live.current;
       const at = anchor.get();
-      const action = deckRelease(g.dx, releaseSpeed(g.vx, Date.now() - movedAt.current), w, at, n);
+      const speed = releaseSpeed(g.vx, Date.now() - movedAt.current);
+      const action = deckRelease(g.dx, speed, w, at, n);
+      // What the throw meant away from the ends: a turn asked past the first or the last picture is the edge.
+      const meant = n > 1 ? deckRelease(g.dx, speed, w, 1, 3) : "stay";
+      if ((meant === "next" && at === n - 1) || (meant === "previous" && at === 0)) edge?.();
       settle(action === "next" ? at + 1 : action === "previous" ? at - 1 : at);
     },
     onPanResponderTerminate: () => { draggedAt.current = Date.now(); live.current.settleOn(anchor.get()); },

@@ -443,10 +443,19 @@
 
 <script>
 "use strict";
+/* ENGINE:BEGIN */
+/*
+ * NatureCare UI sounds: the one synthesiser behind the preview page (preview/marketer-sounds.html, which carries a copy
+ * between its ENGINE markers) and the files the marketer app plays (scripts/sounds/render.cjs renders every sound and
+ * variant to apps/marketer/assets/sounds and writes src/sound/soundAssets.ts). Plain browser script: it declares globals.
+ * Two personalities: E is «زمرّد» (calm, wood and glass), X is «ذهب» (bright, plucks, brass and sparkle).
+ * Every sound sits in D major pentatonic so sounds that follow each other agree.
+ * Edit here, then run `node scripts/sounds/render.cjs` (it also refreshes the preview's copy).
+ */
 /* ============ Engine ============ */
 const MAKEUP = 2.6;
 /* Swipe ticks climb the D-major pentatonic; wizard steps climb D, E, F#, A. */
-const PENTA = [86, 88, 90, 93, 95], STEP = [74, 76, 78, 81];
+const PENTA = [86, 88, 90, 93, 95], STEP = [74, 76, 78, 81], OTP = [79, 81, 83, 86, 88, 90];
 const N = n => 440 * Math.pow(2, (n - 69) / 12);
 const impulseCache = new WeakMap();
 function impulse(ctx, sec = 1.9, decay = 2.8) {
@@ -615,7 +624,7 @@ const SOUNDS = [
   { group: "لمسات يومية", id: "tab", icon: "tab", title: "تبديل التبويب", when: "الشريط السفلي، مع حركة المؤشر الدائري.", dur: .35,
     hap: "selection", vib: [6], len: "90ms",
     descE: "طرقة زجاجية خفيفة.", descX: "نفَس هواء قصير ثم نغمة.",
-    E(b, t) { click(b, t, { g: .05, f: 1800 }); marimba(b, N(84), t, { g: .08, d: .14, wet: .1 }); },
+    E(b, t) { click(b, t, { g: .08, f: 1800 }); marimba(b, N(84), t, { g: .12, d: .14, wet: .1 }); },
     X(b, t) { whoosh(b, t, { d: .08, from: 1800, to: 5200, g: .06, wet: .05 }); pluck(b, N(86), t + .05, { g: .12, d: .16 }); } },
   { group: "لمسات يومية", id: "refresh", icon: "refresh", title: "سحب للتحديث", when: "عند تجاوز حد السحب ثم عند اكتمال التحديث.", dur: .8,
     hap: "light → success", vib: [6, 280, 12], len: "0.4s",
@@ -708,12 +717,12 @@ const SOUNDS = [
   { group: "التقليب اليدوي", id: "swipe_photo", icon: "photo", title: "تقليب صور المنتج", when: "مع كل صورة جديدة تستقر بيد المسوّقة. لا صوت في التقليب التلقائي.", dur: .3,
     hap: "selection", vib: [4], len: "40ms",
     descE: "طرقة خفيفة كورقة تنقلب، وتعلو نغمتها قليلًا مع كل صورة.", descX: "نقرة أوضح مع نغمة صغيرة تتصاعد مع كل صورة.",
-    E(b, t, i = 0) { click(b, t, { g: .1, f: 1500, q: .9, d: .02 }); marimba(b, N(PENTA[i % 5]), t, { g: .06, d: .07, wet: .06 }); },
-    X(b, t, i = 0) { click(b, t, { g: .13, f: 2600, d: .016 }); pluck(b, N(PENTA[i % 5]), t, { g: .1, d: .08, cut: 8000, wet: .05 }); } },
+    E(b, t, i = 0) { click(b, t, { g: .16, f: 1500, q: .9, d: .02 }); marimba(b, N(PENTA[i % 5]), t, { g: .1, d: .07, wet: .06 }); },
+    X(b, t, i = 0) { click(b, t, { g: .18, f: 2600, d: .016 }); pluck(b, N(PENTA[i % 5]), t, { g: .14, d: .08, cut: 8000, wet: .05 }); } },
   { group: "التقليب اليدوي", id: "swipe_card", icon: "cards", title: "تقليب بطاقات الرئيسية", when: "العروض والهدف والمنتجات الجديدة في الرئيسية، عند السحب اليدوي فقط.", dur: .3,
     hap: "selection", vib: [5], len: "60ms",
     descE: "طرقة خشبية أعمق قليلًا من الصور.", descX: "نفَس صغير ثم نغمة وترية.",
-    E(b, t, i = 0) { click(b, t, { g: .11, f: 1100, d: .022 }); marimba(b, N(PENTA[i % 5] - 12), t, { g: .08, d: .1, wet: .08 }); },
+    E(b, t, i = 0) { click(b, t, { g: .16, f: 1100, d: .022 }); marimba(b, N(PENTA[i % 5] - 12), t, { g: .12, d: .1, wet: .08 }); },
     X(b, t, i = 0) { whoosh(b, t, { d: .06, from: 1200, to: 2600, g: .04, wet: .03 }); pluck(b, N(PENTA[i % 5] - 12), t + .02, { g: .09, d: .12 }); } },
   { group: "التقليب اليدوي", id: "swipe_edge", icon: "edge", title: "الوصول إلى آخر صورة أو بطاقة", when: "عند محاولة التقليب بعد الأخيرة أو قبل الأولى، مع ارتداد خفيف.", dur: .3,
     hap: "rigid خفيف", vib: [10], len: "0.1s",
@@ -819,7 +828,7 @@ const SOUNDS = [
   { group: "رمية Plus", id: "toss_word", icon: "letters", title: "تخبّط كلمة PLUS", when: "ارتطام الكلمة وحدها بعد انفصالها. أخفّ من الزهرة وأقرب إلى رنين الحروف.", dur: .4,
     hap: "—", vib: [0], len: "0.1–0.2s",
     descE: "رنّة معدنية صغيرة.", descX: "رنّتان متلاحقتان كأن الحروف تتخبط.",
-    E(b, t, i = 0) { const k = i || .7; bell(b, 1700 + rand(b) * 500, t, { g: .05 + .1 * k, d: .25, ratio: 2.76, index: .9, wet: .15 }); click(b, t, { g: .02 + .05 * k, f: 4200 }); },
+    E(b, t, i = 0) { const k = i || .7; bell(b, 1700 + rand(b) * 500, t, { g: .07 + .12 * k, d: .25, ratio: 2.76, index: .9, wet: .15 }); click(b, t, { g: .02 + .05 * k, f: 4200 }); },
     X(b, t, i = 0) { const k = i || .7, f = 1800 + rand(b) * 500; bell(b, f, t, { g: .04 + .07 * k, d: .22, ratio: 2.76, index: 1, wet: .15 }); bell(b, f * 1.19, t + .035, { g: .03 + .06 * k, d: .2, ratio: 2.76, index: 1, wet: .15 }); click(b, t, { g: .03 + .05 * k, f: 4600 }); } },
   { group: "رمية Plus", id: "toss_fall", icon: "fall", title: "السقوط أرضًا", when: "حين تستقر الزهرة مسطّحة على الأرض بعد آخر ارتداد.", dur: .9,
     hap: "medium", vib: [24], len: "0.4s",
@@ -861,8 +870,35 @@ const SOUNDS = [
     hap: "success", vib: [0, 300, 14, 50, 10], len: "0.7s",
     descE: "قفزة وهبوط ناعم ثم نغمتان من الشعار الصوتي.", descX: "قفزة وهبوط وثلاث نغمات ولمعة.",
     E(b, t) { glide(b, t, { from: 300, to: 700, d: .14, g: .05 }); thump(b, t + .3, { g: .12, d: .1 }); bell(b, N(74), t + .32, { g: .07, d: 1, index: 1.2 }); bell(b, N(81), t + .44, { g: .06, d: 1, index: 1.2 }); },
-    X(b, t) { glide(b, t, { from: 320, to: 860, d: .14, g: .07 }); thump(b, t + .3, { g: .16, d: .1 }); [74, 78, 81].forEach((n, j) => pluck(b, N(n), t + .32 + j * .06, { g: .12, d: .3 })); sparkle(b, t + .45, { n: 4, span: .25 }); } }
+    X(b, t) { glide(b, t, { from: 320, to: 860, d: .14, g: .07 }); thump(b, t + .3, { g: .16, d: .1 }); [74, 78, 81].forEach((n, j) => pluck(b, N(n), t + .32 + j * .06, { g: .12, d: .3 })); sparkle(b, t + .45, { n: 4, span: .25 }); } },
+  /* ---------- App-only splits of the preview's demo sounds (not shown as cards) ---------- */
+  { group: "مخفي", hidden: true, id: "toggle_on", title: "تشغيل مفتاح", dur: .4, vib: [10], len: "0.12s",
+    E(b, t) { marimba(b, N(79), t, { g: .14, d: .18 }); marimba(b, N(86), t + .07, { g: .14, d: .22 }); },
+    X(b, t) { click(b, t, { g: .1, f: 3200 }); pluck(b, N(81), t, { g: .14, d: .14 }); pluck(b, N(88), t + .05, { g: .14, d: .18 }); } },
+  { group: "مخفي", hidden: true, id: "toggle_off", title: "إيقاف مفتاح", dur: .4, vib: [10], len: "0.12s",
+    E(b, t) { marimba(b, N(86), t, { g: .1, d: .15 }); marimba(b, N(79), t + .06, { g: .1, d: .18 }); },
+    X(b, t) { click(b, t, { g: .08, f: 2600 }); pluck(b, N(88), t, { g: .11, d: .12 }); pluck(b, N(81), t + .05, { g: .11, d: .15 }); } },
+  { group: "مخفي", hidden: true, id: "refresh_pull", title: "بدء التحديث", dur: .4, vib: [6], len: "0.3s",
+    E(b, t) { whoosh(b, t, { d: .3, from: 300, to: 1300, g: .05 }); },
+    X(b, t) { whoosh(b, t, { d: .3, from: 300, to: 2600, g: .09 }); } },
+  { group: "مخفي", hidden: true, id: "refresh_done", title: "اكتمال التحديث", dur: .4, vib: [12], len: "0.25s",
+    E(b, t) { marimba(b, N(88), t, { g: .12, d: .25 }); },
+    X(b, t) { pluck(b, N(86), t, { g: .13, d: .18 }); pluck(b, N(93), t + .06, { g: .12, d: .25 }); } },
+  { group: "مخفي", hidden: true, id: "otp_digit", title: "خانة رمز التحقق", dur: .25, vib: [5], len: "0.12s",
+    E(b, t, i = 0) { click(b, t, { g: .05, f: 2400 }); marimba(b, N(OTP[i % 6]), t, { g: .08, d: .12 }); },
+    X(b, t, i = 0) { pluck(b, N(OTP[i % 6] + 2), t, { g: .12, d: .14 }); } },
+  { group: "مخفي", hidden: true, id: "otp_ok", title: "قبول رمز التحقق", dur: 1.1, vib: [20], len: "0.6s",
+    E(b, t) { bell(b, N(86), t, { g: .1, d: 1, index: 1.2 }); bell(b, N(93), t + .06, { g: .07, d: 1, index: 1 }); },
+    X(b, t) { pluck(b, N(93), t, { g: .14, d: .3 }); sparkle(b, t + .02, { n: 5, span: .25 }); } }
 ];
+
+/* The variants the app plays, rendered one file each: an index (swipe ticks climbing, wizard steps, OTP digits) or an
+ * intensity (throw speed, impact strength). A sound without an entry renders once with its default. */
+const VARIANTS = {
+  swipe_photo: [0, 1, 2, 3, 4], swipe_card: [0, 1, 2, 3, 4], step_next: [0, 1, 2, 3], step_back: [0, 1, 2, 3], otp_digit: [0, 1, 2, 3, 4, 5],
+  toss_throw: [.35, .7, 1], toss_hit: [.2, .55, 1], toss_word: [.2, .55, 1], toss_walk: [1]
+};
+/* ENGINE:END */
 
 /* ============ Playback ============ */
 let live = null, analyser = null, pack = "E", volume = .7, haptics = true;
@@ -922,7 +958,7 @@ function drawScope() {
 
 /* ============ UI ============ */
 const groupsEl = document.getElementById("groups");
-const groups = [...new Set(SOUNDS.map(s => s.group))];
+const groups = [...new Set(SOUNDS.filter(s => !s.hidden).map(s => s.group))];
 const groupLead = {
   "لمسات يومية": "قصيرة جدًا وخفيفة، كي لا تُتعب الأذن مع التكرار.",
   "السلة والطلب": "تأكيد واضح لكل خطوة في رحلة الطلب.",
@@ -938,7 +974,7 @@ groups.forEach(g => {
   const sec = document.createElement("section");
   sec.innerHTML = `<h2>${g}</h2><p class="lead">${groupLead[g]}</p><div class="grid"></div>`;
   const grid = sec.querySelector(".grid");
-  SOUNDS.filter(s => s.group === g).forEach(s => {
+  SOUNDS.filter(s => s.group === g && !s.hidden).forEach(s => {
     const el = document.createElement("article"); el.className = "card"; el.id = "c-" + s.id;
     el.innerHTML = `<span class="ring"></span>
       <h3><i><svg viewBox="0 0 24 24">${ICON[s.icon]}</svg></i>${s.title}</h3>

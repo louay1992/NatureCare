@@ -1,4 +1,5 @@
 import React, { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useRiseSound } from "../../../sound/useRiseSound";
 import { PanResponder, Platform, Pressable, StyleSheet, View, type PointerEvent } from "react-native";
 import Animated, {
   Easing, FadeIn, ReduceMotion, cancelAnimation, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue,
@@ -104,6 +105,7 @@ export function CardPin() {
 
 /** The card's face, shared by the live card and the copy that turns over into the pickup composer. */
 export function BalanceFace({ statement, loading, hidden, ready, pending = false, withCord }: { statement: WalletStatement | null; loading: boolean; hidden: boolean; ready: boolean; pending?: boolean; withCord: boolean }) {
+  useRiseSound(statement?.balance);
   const color = usePalette();
   const styles = useStyles();
   const earned = useMemo(() => earnedLastMonth(statement), [statement]);

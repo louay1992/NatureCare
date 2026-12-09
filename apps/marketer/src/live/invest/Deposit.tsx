@@ -5,6 +5,7 @@
 // Waiting for a captain or for verification is a calm, still state with the time of the request and a way to refresh:
 // never a spinner without an end, never a promised time. The app never asks for a Sham Cash password or login code.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSound } from "../../sound/SoundProvider";
 import { Keyboard, Linking, Platform, Pressable, Share, View } from "react-native";
 import { Buffer } from "buffer";
 import * as ImagePicker from "expo-image-picker";
@@ -540,8 +541,10 @@ function ShamSubmit({ deposit, answering, onDone, reload }: { deposit: Deposit; 
   // No clipboard module ships in this build (adding one needs a new APK). On the phone the action is called what it is,
   // «مشاركة»: it opens the system sheet and never claims a copy. The code itself stays selectable. Only the web build,
   // which has a real clipboard, copies and says so.
+  const sound = useSound();
   const clip = Platform.OS === "web" && typeof navigator !== "undefined" ? navigator.clipboard : undefined;
   async function copy(code: string) {
+    sound("share");
     if (clip) { await clip.writeText(code); return true; }
     await Share.share({ message: code });
     return true;

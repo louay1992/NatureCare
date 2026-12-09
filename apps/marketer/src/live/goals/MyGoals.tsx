@@ -8,6 +8,7 @@
 // retry; a read that failed over a copy → the copy stays with a calm note; a refresh keeps the content.
 // Motion: goals/motion.ts, rows 1–15.
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useSound } from "../../sound/SoundProvider";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Archive, CircleAlert, Pause, Pencil, Play, Plus, ReceiptText, Star, WifiOff, type LucideIcon } from "lucide-react-native";
 import { Celebration, SkeletonBlock, StatePanel, useToast, type CelebrationArtState } from "@naturecare/ui";
@@ -67,6 +68,7 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
   const s = useStyles();
   const toast = useToast();
   const notify = useNotify();
+  const sound = useSound();
   const resource = useResource<GoalsHome>("goals", owner, loadGoalsHome, refreshKey);
   const { data, accept, refresh } = resource;
   const [sheet, setSheet] = useState<SheetState | null>(null);
@@ -101,10 +103,11 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
     if (!scene) return;
     shownArrivals.add(`${owner}:${scene.arrival.key}`);
     notify(true);
+    sound("goal");
     // She saw it: the server remembers, and this copy stops offering it.
     for (const entry of scene.arrival.seen) void markGoalSeen(entry.goal, entry.kinds).catch(() => {});
     accept((current) => markSeen(current, scene.arrival.seen));
-  }, [scene, owner, notify, accept]);
+  }, [scene, owner, notify, accept, sound]);
 
   if (data === undefined) {
     if (resource.error) {

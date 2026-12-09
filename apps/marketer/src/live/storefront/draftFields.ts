@@ -7,6 +7,7 @@ import { cornerStyles, iconStyles, textSizes, type AppearanceOptions } from "../
 import { priceDisplayLabels } from "./pricing.ts";
 import { cartIcons, homeTaskKinds, homeTaskLabels, rewardsLayouts, tabModes, transitions, type StorefrontOptions } from "./preferences.ts";
 import type { AccountCardOptions } from "./accountCard.ts";
+import { soundLevels, soundStyles } from "../../../../../packages/naturecare-ui/src/sound.ts";
 import { homeCardTitles, personalCards, type PersonalCard } from "./personalHome.ts";
 import type { Place } from "../model.ts";
 import { ordersCount } from "./outboxModel.ts";
@@ -38,6 +39,8 @@ export function storefrontFields(areas: Place[]): DraftField<StorefrontOptions>[
       show: (v) => list(homeTaskKinds.filter((kind) => v.homeTaskKinds.includes(kind)).map((kind) => homeTaskLabels[kind])) },
     flag("homePickupShortcut", "اختصار طلبات القبض في الرئيسية"),
     flag("haptics", "الاهتزاز عند التفاعل"),
+    { key: "sound", label: "أصوات التفاعل", show: (v) => soundLevels[v.sound] },
+    { key: "soundStyle", label: "طابع الأصوات", show: (v) => soundStyles[v.soundStyle] },
     flag("navSwipe", "السحب بين التبويبات"),
     { key: "tabMode", label: "شكل القائمة", show: (v) => tabModes[v.tabMode] },
     { key: "transition", label: "حركة التنقل", show: (v) => transitions[v.transition] },

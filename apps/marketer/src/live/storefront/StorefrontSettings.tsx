@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { PlatformNote, useDraft } from "@naturecare/ui";
 import { BellRing, ChevronLeft, CircleDollarSign, ClipboardList, Coins, Hand, HandCoins, House, LayoutGrid, LayoutList, MapPin, Megaphone,
-  Navigation, PanelBottom, Rows3, ShoppingBag, Smartphone, Sparkles, StickyNote, Tag, Target, Truck, UserRound, Vibrate, Wallet, WalletCards, type LucideIcon } from "lucide-react-native";
+  Navigation, PanelBottom, Rows3, ShoppingBag, Smartphone, Sparkles, StickyNote, Tag, Target, Truck, UserRound, Vibrate, Volume2, Wallet, WalletCards, Music, type LucideIcon } from "lucide-react-native";
 import { Banner, Txt } from "../../design/kit";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -22,6 +22,8 @@ import { rtlRow } from "./controls";
 import { DraftSheet } from "./DraftSheet";
 import { InvestLayoutChoice, RewardsLayoutChoice } from "../plus/RewardsLayoutPreview";
 import { storefrontFields } from "./draftFields";
+import { soundLevels, soundStyles, type SoundLevel, type SoundStyle } from "@naturecare/ui";
+import { previewSound } from "../../sound/SoundProvider";
 
 type SectionKey = "display" | "home" | "navigation" | "tracking" | "pickup";
 const sections: PrefSectionItem<SectionKey>[] = [
@@ -35,7 +37,7 @@ const sections: PrefSectionItem<SectionKey>[] = [
 const sectionFields: Record<SectionKey, (keyof StorefrontOptions)[]> = {
   display: ["priceDisplay", "orderDensity", "rewardsLayout", "investLayout", "accountLayout", "pausePromotions", "autofillFromBalance"],
   home: ["homeTaskKinds", "homePickupShortcut"],
-  navigation: ["haptics", "navSwipe", "tabMode", "transition", "cartIcon"],
+  navigation: ["haptics", "sound", "soundStyle", "navSwipe", "tabMode", "transition", "cartIcon"],
   tracking: ["liveTracking", "trackingProfit", "trackingNotes"],
   pickup: ["pickup"],
 };
@@ -106,6 +108,14 @@ export function StorefrontSettings({ current, areas, save, close }: {
         <PrefGroup title="التفاعل" caption="يبقى التنقل بالضغط متاحاً دائماً. يعمل السحب مع المؤشر الدائري.">
           <PrefSwitch icon={Vibrate} title="الاهتزاز عند التفاعل" value={draft.haptics} disabled={busy} onChange={(haptics) => set({ haptics })} />
           <PrefSwitch icon={Hand} title="السحب بين التبويبات" value={draft.navSwipe} disabled={busy} onChange={(navSwipe) => set({ navSwipe })} />
+        </PrefGroup>
+        <PrefGroup title="الأصوات" caption="لا تُسمع في وضع الصامت ولا والتطبيق في الخلفية، ولا توقف ما يُشغَّل على الهاتف.">
+          <PrefChoice icon={Volume2} title="أصوات التفاعل" detail="«اللحظات المهمة»: الطلب والتسليم والعمولة والأهداف والتنبيهات والأخطاء. «كاملة» تضيف اللمسات والتقليب والخطوات."
+            value={draft.sound} disabled={busy} onChange={(sound) => { set({ sound }); if (sound !== "off") previewSound(draft.soundStyle, sound === "full" ? "tap" : "bell_new"); }}
+            options={(Object.keys(soundLevels) as SoundLevel[]).map((key) => ({ key, label: soundLevels[key] }))} />
+          {draft.sound !== "off" && <PrefChoice icon={Music} title="طابع الأصوات" detail="«زمرّد» هادئ من خشب وزجاج، و«ذهب» حماسي بلمعات ونفخات." value={draft.soundStyle} disabled={busy}
+            onChange={(soundStyle) => { set({ soundStyle }); previewSound(soundStyle, "send"); }}
+            options={(Object.keys(soundStyles) as SoundStyle[]).map((key) => ({ key, label: soundStyles[key] }))} />}
         </PrefGroup>
         <PrefGroup title="القائمة السفلية">
           <PrefChoice icon={PanelBottom} title="شكل القائمة" value={draft.tabMode} disabled={busy} onChange={(tabMode) => set({ tabMode })}

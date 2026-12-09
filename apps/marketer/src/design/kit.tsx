@@ -24,6 +24,8 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { useFeedback } from "./Feedback";
+import { useSound } from "../sound/SoundProvider";
+import type { SoundId } from "@naturecare/ui";
 import { SuccessCheck } from "./SuccessCheck";
 import { LinearGradient } from "expo-linear-gradient";
 import { CheckCircle2, Eye, EyeOff, Send, type LucideIcon } from "lucide-react-native";
@@ -115,6 +117,7 @@ export function Button({
   completedIcon,
   glyph,
   brandIcon,
+  sound: pressSound,
 }: {
   title: string;
   onPress: () => void;
@@ -138,10 +141,16 @@ export function Button({
   /** The animated family's icon in place of both the lucide icon and the spinner, one instance through loading, so its
    *  motion can follow the real wait and result. */
   brandIcon?: (state: { pressed: boolean; ink: string }) => React.ReactNode;
+  /** The press sound: a light tap by default (the share sound for «مشاركة …» and «نسخ …»), none for a send button (its outcome has its own sound), or `null` where the
+   *  action plays its own (the order steps). */
+  sound?: SoundId | null;
 }) {
   const color = usePalette();
   const look = useLook();
   const feedback = useFeedback();
+  const sound = useSound();
+  // A share or a copy («مشاركة …», «نسخ …») has its own light «sent off» sound.
+  const tapSound = pressSound === undefined ? (send ? null : typeof title === "string" && /^(مشاركة|نسخ)/.test(title) ? "share" : "tap") : pressSound;
   const corners = useCorners();
   const textScale = useTextScale();
   const onAccent = accentInk(useThemeName());
@@ -180,6 +189,7 @@ export function Button({
         onPressOut={() => { scale.set(timing(1, 140)); depth.set(timing(0, 140)); }}
         onPress={() => {
           feedback();
+          if (tapSound) sound(tapSound);
           onPress();
         }}
         style={{
@@ -433,6 +443,7 @@ export function Chip({
 }) {
   const color = usePalette();
   const tick = useFeedback();
+  const sound = useSound();
   return (
     <Pressable
       testID={testID}
@@ -440,7 +451,7 @@ export function Chip({
       accessibilityState={radio ? { checked: active, disabled } : { selected: active, disabled }}
       aria-checked={radio ? active : undefined}
       disabled={disabled}
-      onPress={() => { if (!active) tick(); onPress(); }}
+      onPress={() => { if (!active) { tick(); sound("tap"); } onPress(); }}
       style={[{ minHeight: touch, justifyContent: "center", opacity: disabled ? 0.5 : 1 }, grow && { flex: 1, minWidth: 0 }]}
     >
       {({ pressed }) => (

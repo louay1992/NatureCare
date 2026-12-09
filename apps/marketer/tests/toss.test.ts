@@ -328,3 +328,28 @@ test("the gesture machine: a fast release of a drag throws, a touch catches it h
     assert.deepEqual(portalStep(phase, { type: "throw" }), { phase, effects: [] }, phase);
   }
 });
+
+test("a throw's sounds tell its story in order, each knock by its strength, and name only kit sounds", async () => {
+  const { TOSS_SOUNDS, SOUND_STRIDE } = await import("../../../packages/naturecare-ui/src/toss.ts");
+  const { soundIds } = await import("../../../packages/naturecare-ui/src/sound.ts");
+  for (const id of TOSS_SOUNDS) assert.ok((soundIds as readonly string[]).includes(id), id);
+  const plan = planToss(startAt(PHONES[1], { fx: 0, fy: 1 }, { x: 2200, y: -1400 }));
+  assert.equal(plan.sounds.length % SOUND_STRIDE, 0);
+  const rows: { t: number; id: string; k: number }[] = [];
+  for (let i = 0; i < plan.sounds.length; i += SOUND_STRIDE) rows.push({ t: plan.sounds[i], id: TOSS_SOUNDS[plan.sounds[i + 1]], k: plan.sounds[i + 2] });
+  for (let i = 1; i < rows.length; i++) assert.ok(rows[i].t >= rows[i - 1].t, "time-ordered");
+  for (const row of rows) { assert.ok(row.k >= 0 && row.k <= 1); assert.ok(row.t >= 0 && row.t <= plan.total); }
+  const first = (id: string) => rows.findIndex((row) => row.id === id);
+  // The story: it knocks about, falls, is dazed, gets up, flares, picks its word up, seats it and goes home last.
+  assert.ok(first("toss_hit") >= 0 && first("toss_hit") < first("toss_fall"));
+  const order = ["toss_fall", "toss_dizzy", "toss_rise", "toss_angry", "toss_pickup", "toss_seat", "toss_home"].map(first);
+  assert.ok(order.every((at) => at >= 0), "every scene is heard");
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.equal(rows[rows.length - 1].id, "toss_home");
+  assert.ok(rows.some((row) => row.id === "toss_walk"));
+  // Knocks never closer than 110 ms on the same body.
+  for (const id of ["toss_hit", "toss_word"]) {
+    const times = rows.filter((row) => row.id === id).map((row) => row.t);
+    for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] >= 110);
+  }
+});

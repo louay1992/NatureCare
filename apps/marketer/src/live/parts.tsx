@@ -1,4 +1,5 @@
 import type { StorefrontOptions } from "./storefront/preferences";
+import { useSound } from "../sound/SoundProvider";
 import React, { useState } from "react";
 import { NightDim } from "../design/NightDim";
 import { useImpact } from "../design/Feedback";
@@ -118,7 +119,8 @@ function AnimatedCartButton({ count, lines = count ? 1 : 0, onPress, icon = "bag
   // One light tap when a product lands in the bag (governed by the haptics preference), never for the flight itself.
   const impact = useImpact();
   const landed = bag.impact.motion === "add" ? bag.impact.seq : 0;
-  React.useEffect(() => { if (landed) impact(false); }, [landed, impact]);
+  const sound = useSound();
+  React.useEffect(() => { if (landed) { impact(false); sound("add"); } }, [landed, impact, sound]);
   // The flying thumbnail lands inside this drawing (Shell measures it), not in the middle of the button and its label.
   const drawing = React.useRef<React.ComponentRef<typeof View>>(null);
   React.useEffect(() => {
@@ -150,7 +152,12 @@ function ClassicCartButton({ count, onPress, icon = "bag", compact = false, hero
   // On the brand bar the pulse follows the landing (`beat`), once; elsewhere every change of the count pops it.
   const trigger = beat ?? count;
   const prev = React.useRef(trigger);
+  const sound = useSound();
+  const counted = React.useRef(count);
   React.useEffect(() => {
+    // More in the bag than before (a product added, an undo): the «added» sound with the pop.
+    if (prev.current !== trigger && count > counted.current) sound("add");
+    counted.current = count;
     if (prev.current !== trigger) {
       if (!reduced) {
         pop.set(1.35);
@@ -158,7 +165,7 @@ function ClassicCartButton({ count, onPress, icon = "bag", compact = false, hero
       }
       prev.current = trigger;
     }
-  }, [trigger, pop, reduced]);
+  }, [trigger, pop, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}

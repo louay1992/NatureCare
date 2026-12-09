@@ -57,6 +57,8 @@ export type { PumpMeterProps } from "./PumpMeter";
 export { SlideToConfirm } from "./SlideToConfirm";
 export type { SlideToConfirmProps } from "./SlideToConfirm";
 export type { HapticKind, HapticHandler } from "./haptics";
+export { createSoundGate, intensitySounds, pickRendered, soundAllowed, soundGap, soundIds, soundLevels, soundStyles, soundTiers } from "./sound";
+export type { SoundHandler, SoundId, SoundLevel, SoundOptions, SoundStyle, SoundTier } from "./sound";
 export { withAlpha } from "./color";
 export { pumpMeterModel, meterCrossing } from "./meter";
 export type { MeterMark, PumpMeterModel } from "./meter";
@@ -80,8 +82,8 @@ export { PORTAL_FRAME, PLUS_SEATS, nextSeat, PORTAL_MOTION, DEFAULT_SPOT, REST a
   pointOf, spotOf, readSpot, clampPoint, markRect, nearestFree, restingPoint, portalFrame, spotOnSide, sceneRoom, portalInset, portalStep, followStep, wordAnchor, tiltOf, FOLLOW, SCENE_REACH, settleMs, portalVisibility } from "./portal";
 export type { SceneFamily, SceneId, Personality, SceneEase, Segment, TrackName, Scene, SceneRoom, Point, Size, Rect, PortalFrame, Bounds, PortalSpot,
   PortalArea, PortalPhase, PortalEvent, PortalEffect, PortalSurface, PortalVisibility, Follower } from "./portal";
-export { TOSS, TOSS_EASE, FLOWER_STRIDE, WORD_STRIDE, CUE_STRIDE, NO_TOSS_ROWS, cueStart, groundOf, isThrow, planToss, releaseVelocity, sampleRows, tossRows } from "./toss";
-export type { PointerSample, TossPlan, TossPoint, TossRows, TossStart, TossWorld } from "./toss";
+export { TOSS, TOSS_EASE, TOSS_SOUNDS, SOUND_STRIDE, FLOWER_STRIDE, WORD_STRIDE, CUE_STRIDE, NO_TOSS_ROWS, cueStart, groundOf, isThrow, planToss, releaseVelocity, sampleRows, tossRows } from "./toss";
+export type { PointerSample, TossPlan, TossPoint, TossRows, TossSound, TossStart, TossWorld } from "./toss";
 // Investment section (3 December 2026): transfers between her own accounts, the states of a funded quantity, a
 // request's events, a code to copy, a balance before and after, a count she chooses, and a subscription bar.
 export { TransferRoute } from "./TransferRoute";

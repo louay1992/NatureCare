@@ -1,4 +1,5 @@
 import { damascusDay } from "../storefront/calendar";
+import { useSound } from "../../sound/SoundProvider";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Bell, CalendarClock, ChevronDown, ChevronLeft, CircleCheck, Link2, Megaphone, PackageCheck, ReceiptText, Tag, Undo2, Wallet, X, type LucideIcon } from "lucide-react-native";
@@ -87,6 +88,7 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
     write?.({ filter: f, kind: k, anchor });
   }, []);
 
+  const sound = useSound();
   async function act(action: () => Promise<void>) {
     if (running.current) return;
     running.current = true;
@@ -117,7 +119,10 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
   }
   async function pull() {
     setPulling(true);
-    try { await act(refreshInbox); } finally { setPulling(false); }
+    sound("refresh_pull");
+    let fresh = false;
+    try { await act(async () => { await refreshInbox(); fresh = true; }); } finally { setPulling(false); }
+    if (fresh) sound("refresh_done");
   }
   async function readAll() {
     const until = notices[0]?.created_at;

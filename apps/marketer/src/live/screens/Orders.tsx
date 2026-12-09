@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useSound } from "../../sound/SoundProvider";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
@@ -299,6 +300,9 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
     setWasRefreshing(refreshing);
     if (wasRefreshing && !refreshing && pulled) { setPulled(false); if (!error) setRefreshes((count) => count + 1); }
   }
+  const sound = useSound();
+  // Her pull finished with fresh orders: the soft landing sound (a failed pull says so in words instead).
+  useEffect(() => { if (refreshes) sound("refresh_done"); }, [refreshes]); // eslint-disable-line react-hooks/exhaustive-deps
   const updatedText = shownAt ? formatDate(new Date(shownAt).toISOString()) : "";
   // A new search, filter or sort starts its results from the top (a status chip remounts the list on its own).
   const listRef = useRef<FlashListRef<Order>>(null);
@@ -328,7 +332,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
         <Animated.View style={[frame ? { height: frame + (canTuck ? bar : 0) } : orderStyles.flex, liftStyle]}>
           <View onLayout={(event) => setBar(Math.round(event.nativeEvent.layout.height))} pointerEvents={collapsed ? "none" : "auto"}
             accessibilityElementsHidden={collapsed} importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}>
-            <OrdersToolbar refresh={<WebRefreshButton quiet refreshing={refreshing} onRefresh={() => { setPulled(true); onRefresh(); }} />}
+            <OrdersToolbar refresh={<WebRefreshButton quiet refreshing={refreshing} onRefresh={() => { setPulled(true); sound("refresh_pull"); onRefresh(); }} />}
               query={query} setQuery={setQuery} active={chips.length} choosing={!!draft} applied={applied}
               openFilters={openFilters} openCustomers={openCustomers} onFocusChange={searchFocus} inputRef={searchInput}
               onSubmit={() => { if (list.length) remember(query); }} />
@@ -363,7 +367,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
                 onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) =>
                   onListScroll(Math.max(0, Math.min(contentOffset.y, contentSize.height - layoutMeasurement.height)))} scrollEventThrottle={32}
                 onContentSizeChange={(_w, height) => setContent(Math.round(height))} onLayout={(event) => setViewport(Math.round(event.nativeEvent.layout.height))} keyExtractor={(order) => order.id} keyboardShouldPersistTaps="handled"
-                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setPulled(true); onRefresh(); }} tintColor={color.brand}
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setPulled(true); sound("refresh_pull"); onRefresh(); }} tintColor={color.brand}
                   title={updatedText ? `آخر تحديث ${updatedText}` : undefined} titleColor={color.inkSoft} />}
                 contentContainerStyle={{ ...orderStyles.records, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom + (canTuck ? bar : 0) }}
                 ListHeaderComponent={<>

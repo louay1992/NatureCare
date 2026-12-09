@@ -15,6 +15,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Circle } from "react-native-svg";
 import { Button, Txt } from "../../design/kit";
 import { DeckDots, SwipeDeck } from "@naturecare/ui/src/SwipeDeck";
+import { useSound } from "../../sound/SoundProvider";
 import { DownloadButton } from "@naturecare/ui/src/DownloadButton";
 import { useKitHaptics } from "../../design/Feedback";
 import { deckStep } from "@naturecare/ui/src/deck";
@@ -496,6 +497,9 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
   const styles = useStyles();
   const reduced = useReducedMotion() ?? false;
   const [selected, setSelected] = useState(0);
+  const sound = useSound();
+  // Her own turn of the pictures (a button or a dot) ticks like a drag does: never an automatic move (there is none here).
+  const pick = (at: number) => { if (at !== index) sound("swipe_photo", { index: at }); setSelected(at); };
   const viewport = useWindowDimensions();
   const textScale = useTextScale();
   const [viewer, setViewer] = useState<{ index: number; from: Rect | null } | null>(null);
@@ -539,6 +543,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
         else if (originRef) (originRef as React.RefObject<React.ComponentRef<typeof View> | null>).current = node;
       }} collapsable={false}>
         <SwipeDeck testID="product-deck" count={media.length} index={index} onIndex={setSelected} height={height} reduced={reduced} nudge={nudge}
+          onStep={(at) => sound("swipe_photo", { index: at })} onEdge={() => sound("swipe_edge")}
           renderItem={(at) => <DeckFace item={media[at]} cover={cover} label={product.name} />}
           onOpen={open} labelOf={counter} hint="اضغطي مرتين لفتح المعاينة، واسحبي للتنقل بين الصور"
           overlay={(position) => <>
@@ -553,11 +558,11 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
                 name and the price card still reach the first screen. */}
             {media.length > 1 && (
               <View style={styles.deckNav} pointerEvents="box-none">
-                <IconButton icon={ChevronRight} label="الصورة السابقة" disabled={index === 0} onPress={() => setSelected(deckStep(index, -1, media.length))} />
+                <IconButton icon={ChevronRight} label="الصورة السابقة" disabled={index === 0} onPress={() => pick(deckStep(index, -1, media.length))} />
                 <View style={styles.dotsPill}>
-                  <DeckDots count={media.length} index={index} position={position} onPick={setSelected} color={color.brand} idle={color.line} labelOf={(at) => counter(at)} />
+                  <DeckDots count={media.length} index={index} position={position} onPick={pick} color={color.brand} idle={color.line} labelOf={(at) => counter(at)} />
                 </View>
-                <IconButton icon={ChevronLeft} label="الصورة التالية" disabled={index === media.length - 1} onPress={() => setSelected(deckStep(index, 1, media.length))} />
+                <IconButton icon={ChevronLeft} label="الصورة التالية" disabled={index === media.length - 1} onPress={() => pick(deckStep(index, 1, media.length))} />
               </View>
             )}
           </>} />
@@ -608,6 +613,7 @@ function MediaViewer({ media, start, from, cover, title, reduced, saves, onClose
   const place = useSharedValue<readonly [number, number]>([start, media.length]);
   const closing = useRef(false);
   const haptic = useKitHaptics();
+  const sound = useSound();
   // The media in view, for callbacks a gesture may hold from an earlier render.
   const current = useRef(start);
   useEffect(() => { current.current = index; place.set([index, media.length]); }, [index, media.length, place]);
@@ -650,7 +656,9 @@ function MediaViewer({ media, start, from, cover, title, reduced, saves, onClose
   const turn = (step: number) => {
     const at = current.current;
     const target = Math.max(0, Math.min(media.length - 1, at + step));
-    if (target === at || turning.current != null) return;
+    if (turning.current != null) return;
+    if (target === at) { if (step) sound("swipe_edge"); return; }
+    sound("swipe_photo", { index: target });
     if (reduced) {
       page.set(0);
       shown.set(0);

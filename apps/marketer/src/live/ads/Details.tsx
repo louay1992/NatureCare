@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useSound } from "../../sound/SoundProvider";
 import { Platform, Share, StyleSheet, View } from "react-native";
 import { CopyCode, EventTimeline, PumpCounter, Segmented } from "@naturecare/ui";
 import { Card, Field, Row, Txt } from "../../design/kit";
@@ -139,6 +140,7 @@ export function AdsDetails({ campaign, page, currency, available, hidden, enable
   onEdit: () => void; onSubmit: () => Promise<boolean>; onAccept: (quoteId: string) => Promise<boolean>; onCancel: () => Promise<boolean>;
   onPause: () => Promise<boolean>; onDuplicate: () => Promise<boolean>; onArchive: () => Promise<boolean>; onSupport: (message: string) => Promise<boolean>;
 }) {
+  const sound = useSound();
   const [dialog, setDialog] = useState<"quote" | "cancel" | "pause" | "support">();
   const [section, setSection] = useState<DetailTab>(() => campaign.status === "quoted" || campaign.status === "stopped" || !!campaign.receipt ? "funding" : "overview");
   const [notice, setNotice] = useState("");
@@ -226,6 +228,7 @@ export function AdsDetails({ campaign, page, currency, available, hidden, enable
       <Txt kind="heading" accessibilityRole="header">رمز إسناد الطلبات</Txt>
       <CopyCode label="رمز الحملة" testID="ads-tracking-code" code={campaign.tracking_code}
         hint="أضيفي الرمز إلى ملاحظة الطلب القابل للإسناد." mode={clipboard ? "copy" : "share"} onCopy={async (code) => {
+          sound("share");
           if (clipboard) await clipboard.writeText(code);
           else await Share.share({ message: code });
           return true;

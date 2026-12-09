@@ -182,7 +182,7 @@ export function profileMotion(previous: boolean | undefined, secured: boolean): 
  *  the home, tracking and pickups. Anything else moves the top knob. */
 const knobOf: Record<string, number> = {
   priceDisplay: 0, orderDensity: 0, accountLayout: 0, pausePromotions: 0, autofillFromBalance: 0, accountCard: 0, categoryLayout: 0, rewardsLayout: 0, investLayout: 0,
-  haptics: 1, navSwipe: 1, tabMode: 1, transition: 1, cartIcon: 1,
+  haptics: 1, sound: 1, soundStyle: 1, navSwipe: 1, tabMode: 1, transition: 1, cartIcon: 1,
   homeTaskKinds: 2, homePickupShortcut: 2, liveTracking: 2, trackingProfit: 2, trackingNotes: 2, pickup: 2,
 };
 /** The knobs of the groups whose options really changed between two applied versions (none for the first read). */

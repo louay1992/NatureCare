@@ -7,6 +7,7 @@
 // toast at the bottom, and while the keyboard is open; quiet (still, no scene) for 2.5 s after any touch on the content,
 // so scrolling and typing are never accompanied.
 import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useSound } from "../../../sound/SoundProvider";
 import { AccessibilityInfo, Keyboard, Platform, useWindowDimensions } from "react-native";
 import {
   DEFAULT_SPOT, PORTAL_MOTION, portalVisibility, spotOnSide, type PortalSpot, type PortalSurface, type Rect, type SceneId, type Size,
@@ -101,6 +102,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
 }>(function PortalHost({ area, reserved = NO_ZONES, surface, overlay, masked, memory, ready, update, notices, programme, open }, ref) {
   const reduced = useReducedMotionSetting();
   const impact = useImpact();
+  const sound = useSound();
   const portal = useRef<PortalHandle>(null);
   const [keyboard, setKeyboard] = useState(false);
   const [interacting, setInteracting] = useState(false);
@@ -203,6 +205,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
       onMove={(next: PortalSpot) => update((m) => ({ ...m, spot: next }))}
       onLift={() => impact()}
       onBeat={(strong) => impact(strong)}
+      onSound={(id, strength) => sound(id, { intensity: strength })}
       onMoveBy={moveBy} />
   );
 });

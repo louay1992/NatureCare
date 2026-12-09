@@ -5,6 +5,7 @@
 // the campaign's details sheet, and turning only while the home is on screen and in front, without a screen reader,
 // reduced motion or paused promotions. The panels now turn by themselves too (owner's decision).
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSound } from "../../sound/SoundProvider";
 import { AppState, Linking, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
 import { Megaphone } from "lucide-react-native";
@@ -127,9 +128,13 @@ export function HomeStage({ owner, data, actions, active, revised, open, pausePr
   // Her panel left the list: the panel shown takes its place now, while rendering (React's adjust-on-change pattern).
   const settled = carouselSettle(ids, place, !feedAnswered);
   if (settled !== place) setPlace(settled);
-  const step = useCallback((by: number, _cause: StageCause) => {
-    setPlace(carouselStep(ids, { id: ids[index], at: index }, by));
-  }, [ids, index]);
+  const sound = useSound();
+  const step = useCallback((by: number, cause: StageCause) => {
+    const next = carouselStep(ids, { id: ids[index], at: index }, by);
+    // Her own turn (a drag or the arrows) ticks; the automatic rotation stays silent (owner, 9 December 2026).
+    if (cause !== "auto" && next.id !== ids[index]) sound("swipe_card", { index: next.at });
+    setPlace(next);
+  }, [ids, index, sound]);
 
   const autoplay = active && foreground && !reduced && !screenReader && !assisted && !pausePromotions;
   return (
