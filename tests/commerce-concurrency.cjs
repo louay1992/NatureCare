@@ -161,5 +161,68 @@ const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs')
   assert.equal(Number(await one(main,"select count(*) from naturecare_private.ledger_entries where order_id=$1 and kind='personal_order_hold'",[submitted[0]])),1);
   assert.equal(Number(await one(main,'select balance from captain_balances where captain_id=$1',[id(2)])),Number(await one(main,'select naturecare_private.custody_balance($1)',[id(2)])),'captain balance stays the custody ledger');
   console.log('Real PostgreSQL verified: wallet return revisions serialize, exact retries post once, partial/full return races refund all goods once, reverse only their saved shares and preserve the captain fee; a racing submission retry makes one order and one hold.');
+
+  // Both checkout generations and wallet purchases lock membership at INSERT, after their unlocked quote.
+  const memberStateSQL='select admin_set_marketer_membership_active($1,$2,$3,$4)';
+  const memberToken=()=>one(main,'select decided_at::text from marketer_memberships where id=$1',[id(9)]);
+  const pidA=await one(a,'select pg_backend_pid()'),pidB=await one(b,'select pg_backend_pid()');
+  await Promise.all([a,b].map(c=>c.query("set lock_timeout='8s';set statement_timeout='10s'")));
+  const waitBlocked=async(blocked,blocker)=>{
+   const deadline=Date.now()+5000;
+   while(Date.now()<deadline){
+    if(await one(main,'select $2=any(pg_blocking_pids($1))',[blocked,blocker]))return;
+    await new Promise(resolve=>setTimeout(resolve,25));
+   }
+   throw Error('Expected the membership operation to wait for the other transaction');
+  };
+  const outcome=promise=>promise.then(value=>({value}),error=>({error}));
+  const membershipItems=JSON.stringify([{product_id:id(1),qty:1,profit:10}]);
+  for(const version of [1,2,3]){
+   const wallet=version===3,label=wallet?'wallet':`v${version}`;
+   const suffix=version===1?'':'_v2';
+   const quoteSQL=wallet?'select personal_order_quote($1,$2,$3::jsonb)':`select commerce_quote_order${suffix}($1,$2,$3::jsonb)`;
+   const submitSQL=wallet?'select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)':`select commerce_submit_order${suffix}($1,$2,$3,$4,$5::jsonb,$6::jsonb)`;
+   const region=wallet?id(7):id(4),basket=wallet?JSON.stringify([{product_id:id(1),qty:1}]):membershipItems;
+   await as(a,'boss@test');await tx(a,memberStateSQL,[id(9),true,id(7),await memberToken()]);
+   await as(b,'marketer@test');
+   const q=await one(b,quoteSQL,[region,id(5),basket]);
+   const blockedRequest=id(9500+version),blockedArgs=[blockedRequest,q.revision,region,id(5),customer,basket];
+   const ordersBefore=Number(await one(main,'select count(*) from orders'));
+   const balanceBefore=Number(await one(main,'select naturecare_private.ledger_balance($1)',[userId('marketer@test')]));
+   await a.query('begin');await one(a,memberStateSQL,[id(9),false,id(7),await memberToken()]);
+   const waitingSubmit=outcome(tx(b,submitSQL,blockedArgs));
+   try{await waitBlocked(pidB,pidA);await a.query('commit');}finally{await a.query('rollback');}
+   const refused=await waitingSubmit;
+   assert.ok(refused.error,`${label}: an uncommitted suspension must block checkout and then refuse it`);
+   assert.match(refused.error.message,/عضوية فعالة/);
+   assert.equal(Number(await one(main,'select count(*) from order_submissions where request_id=$1',[blockedRequest])),0,'a refused insertion rolls back its submission key');
+   assert.equal(Number(await one(main,'select count(*) from orders')),ordersBefore,'the refused transaction creates no order');
+   assert.equal(Number(await one(main,'select naturecare_private.ledger_balance($1)',[userId('marketer@test')])),balanceBefore,'a refused wallet order cannot hold money');
+
+   await tx(a,memberStateSQL,[id(9),true,id(7),await memberToken()]);
+   await as(a,'marketer@test');await as(b,'boss@test');
+   const currentQuote=await one(a,quoteSQL,[region,id(5),basket]);
+   if(wallet)assert.ok(Number(await one(main,'select naturecare_private.ledger_balance($1)',[userId('marketer@test')]))>=currentQuote.total,'the wallet race starts with enough available funds');
+   await a.query('begin');
+   const accepted=await one(a,submitSQL,[id(9510+version),currentQuote.revision,region,id(5),customer,basket]);
+   const waitingSuspend=outcome(tx(b,memberStateSQL,[id(9),false,id(7),await memberToken()]));
+   try{await waitBlocked(pidB,pidA);await a.query('commit');}finally{await a.query('rollback');}
+   const stopped=await waitingSuspend;assert.ifError(stopped.error);
+   assert.equal(await one(main,'select status from marketer_memberships where id=$1',[id(9)]),'suspended');
+   if(wallet)assert.equal(await one(main,'select buyer_id from naturecare_private.personal_orders where order_id=$1',[accepted]),userId('marketer@test'),'the earlier wallet purchase survives suspension');
+   else assert.equal(await one(main,'select membership_id from orders where id=$1',[accepted]),id(9),`${label}: the earlier accepted order survives suspension`);
+  }
+  // A concurrent phone/profile or team edit cannot deadlock reactivation via an inverted row lock.
+  await as(a,'boss@test');await b.query('reset role');
+  for(const [table,key] of [['marketers',id(8)],['sales_teams',id(7)]]){
+   const token=await memberToken();
+   await b.query('begin');await b.query(`update public.${table} set name=name where id=$1`,[key]);
+   try{await assert.rejects(tx(a,memberStateSQL,[id(9),true,id(7),token]),/تحديث جارٍ/);}
+   finally{await b.query('rollback');}
+   assert.equal(await memberToken(),token,'a busy eligibility record cannot change the membership decision');
+  }
+  await tx(a,memberStateSQL,[id(9),true,id(7),await memberToken()]);
+  assert.equal(await one(main,'select status from marketer_memberships where id=$1',[id(9)]),'approved');
+  console.log('Real PostgreSQL verified: v1, v2 and wallet checkout cannot cross membership suspension, earlier orders survive, and busy profile/team edits give a retry without changing the decision.');
  }finally{await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
