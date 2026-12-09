@@ -13,8 +13,9 @@ import { EASE_OUT, motionDuration, useReducedMotionSetting } from "../../design/
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { watchScreenReader } from "../../design/screenReader";
 import { useFeedback } from "../../design/Feedback";
-import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr, unbroken } from "../../design/format";
+import { formatAmount, formatDate, formatMoney } from "../../design/format";
 import { orderProfit, orderStatusLabel, type Order, type OrderEvent } from "../model";
+import { SyrianMobileText } from "../SyrianMobileText";
 import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
 import { rtlRow, Sheet } from "../storefront/controls";
@@ -584,7 +585,10 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         <Row label={moment.label} value={moment.date ? formatDate(moment.date) : "غير متاح"} tone="soft" />
         {moment.date !== o.created_at && <Row label="إنشاء الطلب" value={formatDate(o.created_at)} tone="soft" />}
         <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
-          <Txt selectable style={orderStyles.contact}>{o.customer_name} · {isolateLtr(unbroken(formatPhone(o.customer_phone)))}</Txt>
+          <View style={[orderStyles.contact, { flexDirection: "row-reverse", flexWrap: "wrap", columnGap: space.xs, minWidth: 0 }]}>
+            <Txt selectable>{o.customer_name}</Txt>
+            <SyrianMobileText value={o.customer_phone} testID="order-customer-phone" />
+          </View>
           <ContactButtons name={o.customer_name} phone={o.customer_phone} orderNo={o.order_no} />
         </View>
         {(o.area || o.province) && <Row label="المنطقة" value={[o.province, o.area].filter(Boolean).join(" · ")} tone="soft" />}

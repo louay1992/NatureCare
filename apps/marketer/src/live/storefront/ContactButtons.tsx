@@ -4,7 +4,7 @@ import { MessageCircle, Phone } from "lucide-react-native";
 import { IconButton, rtlRow, Sheet } from "./controls";
 import { Txt } from "../../design/kit";
 import { callLink, orderMessage, whatsappLink } from "./contact";
-import { formatPhone, isolateLtr } from "../../design/format";
+import { SyrianMobileText } from "../SyrianMobileText";
 
 export function ContactButtons({ name, phone, orderNo, dark }: { name: string; phone: string; orderNo?: number; dark?: boolean }) {
   const [failed, setFailed] = useState(false);
@@ -19,7 +19,7 @@ export function ContactButtons({ name, phone, orderNo, dark }: { name: string; p
     </View>
     {failed && <Sheet title="تعذّر فتح وسيلة التواصل" onClose={() => setFailed(false)}>
       <Txt>يمكنك نسخ الرقم والتواصل مع {name} من التطبيق المتاح على هاتفك.</Txt>
-      <Txt kind="title" selectable>{isolateLtr(formatPhone(phone))}</Txt>
+      <SyrianMobileText kind="title" value={phone} style={{ alignSelf: "flex-end" }} />
       <Txt kind="small" tone="soft">اضغطي مطولاً على الرقم ثم اختاري «نسخ».</Txt>
     </Sheet>}
   </>;

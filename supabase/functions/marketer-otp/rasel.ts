@@ -1,3 +1,4 @@
+import { canonicalSyrianMobile } from "../_shared/syrian-mobile.ts";
 // Delivery of the marketer one-time codes through Rasel (raselsms.com, owner's choice of 9 December 2026): SMS and
 // WhatsApp. The code is still made, hashed, counted and checked by the database (marketer_otp_*); Rasel only carries
 // it, as an `otp` message on POST /api/v2/messages/send. WhatsApp goes first when it is asked for, and local SMS takes
@@ -22,10 +23,8 @@ const endpoint = "https://raselsms.com/api/v2/messages/send";
 
 /** «0933000111» as Rasel wants it: «+963933000111». Null for anything that is not a Syrian mobile number. */
 export function raselNumber(phone: string): string | null {
-  const digits = String(phone || "").trim();
-  if (/^09[0-9]{8}$/.test(digits)) return "+963" + digits.slice(1);
-  if (/^\+9639[0-9]{8}$/.test(digits)) return digits;
-  return null;
+  // Login/reset may address an existing historical allocation. Registration was already checked strictly.
+  return canonicalSyrianMobile(phone, { allowLegacyPrefix: true });
 }
 
 async function idempotencyKey(parts: string[]): Promise<string> {

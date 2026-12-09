@@ -117,10 +117,12 @@ jobs:
           mkdir -p ../../acceptance-apk
           cp android/app/build/outputs/apk/release/app-release.apk ../../acceptance-apk/NatureCare-Marketer-acceptance.apk
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging ../../acceptance-apk/NatureCare-Marketer-acceptance.apk | head -3
+      - name: Build the separate test-only Unicode clipboard source (no WhatsApp or app changes)
+        run: python3 tests/acceptance/android_phone_clipboard.py build acceptance-apk/NatureCare-Clipboard-Test.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: marketer-acceptance-apk
-          path: acceptance-apk/NatureCare-Marketer-acceptance.apk
+          path: acceptance-apk/*.apk
           retention-days: 3
           if-no-files-found: error
   http:
@@ -303,7 +305,7 @@ jobs:
           cat acceptance-report/device/report.md >> "$GITHUB_STEP_SUMMARY" || true
           cat acceptance-report/diagnostics/report.md >> "$GITHUB_STEP_SUMMARY" || true
           mkdir -p acceptance-report/device
-          rm -f acceptance-report/NatureCare-Marketer-acceptance.apk
+          rm -f acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/NatureCare-Clipboard-Test.apk
           # The emulator's own log, so a journey cut short by the emulator going offline shows why.
           tail -n 400 "$RUNNER_TEMP/emulator.log" > acceptance-report/device/emulator-log.txt 2>/dev/null || true
           { cat "$RUNNER_TEMP/host-memory.log"; echo; sudo dmesg 2>/dev/null | grep -iE 'out of memory|killed process|segfault|general protection|traps:' | tail -8; } \

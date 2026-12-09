@@ -1,5 +1,6 @@
 import { cents, digits, localPhone, orderProfit, type Order } from "../model.ts";
 import { fold } from "./catalogue.ts";
+import { canonicalSyrianMobile, normalizeSyrianMobileInput } from "../syrianMobile.ts";
 
 export function orderMoment(order: Order) {
   if (order.status === "delivered") return { label: "تاريخ التسليم", date: order.delivered_at ?? order.status_at };
@@ -61,13 +62,16 @@ export function profitRate(order: Order) {
 export function deliveredCustomers(orders: Order[]) {
   const grouped = new Map<string, Order[]>();
   for (const order of orders) {
-    const phone = localPhone(order.customer_phone || "");
+    const raw = order.customer_phone || "";
+    const phone = canonicalSyrianMobile(raw, { allowLegacyPrefix: true, allowLegacyFormat: true })
+      ?? normalizeSyrianMobileInput(raw);
     if (!phone) continue;
     const group = grouped.get(phone);
     if (group) group.push(order);
     else grouped.set(phone, [order]);
   }
-  return [...grouped].flatMap(([phone, history]) => {
+  return [...grouped].flatMap(([key, history]) => {
+    const phone = localPhone(key);
     const sorted = recentOrders(history);
     const received = sorted.filter((order) => order.status === "delivered");
     return received.length ? [{ phone, name: received[0].customer_name, address: received[0].customer_address,
@@ -77,7 +81,9 @@ export function deliveredCustomers(orders: Order[]) {
 
 
 export function phoneSearch(value: string) {
-  const normalized = digits(value).replace(/[\s()\-–.\u200e\u200f\u202a-\u202e]/g, "");
+  // Search also recognizes punctuation in older saved/contact-card numbers. This
+  // is deliberately not the validator used for creating or editing a number.
+  const normalized = normalizeSyrianMobileInput(value).replace(/[().]/g, "");
   return /^\+?\d+$/.test(normalized) ? localPhone(normalized) : "";
 }
 

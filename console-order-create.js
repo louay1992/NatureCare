@@ -4,6 +4,7 @@
 import {escapeHTML as E,money as M,number as N,areaReady} from './console-model.js';
 import {icon,button} from './console-views.js';
 import {sheetHead} from './console-forms.js';
+import {normalizeSyrianMobileInput,validateSyrianMobile} from './syrian-mobile.js';
 
 export const newLine=()=>({product:'',qty:'1',profit:'0'});
 export const newOrderDraft=(request=globalThis.crypto?.randomUUID?.()||'')=>({
@@ -33,7 +34,9 @@ export function draftPayload(draft,d){
   if(!draft.province)return {error:'اختر المحافظة.'};
   if(!draft.area)return {error:'اختر المنطقة.'};
   if(!customer.name||customer.name.length>120)return {error:'اكتب اسم الزبون (حتى 120 حرفًا).'};
-  if(customer.phone.length<7||customer.phone.length>24)return {error:'اكتب رقم هاتف صالحًا.'};
+  const parsedPhone=validateSyrianMobile(customer.phone);
+  if(!parsedPhone.valid)return {error:parsedPhone.message,field:'phone'};
+  customer.phone=parsedPhone.local;
   if(customer.address.length<3||customer.address.length>1000)return {error:'اكتب عنوان الزبون.'};
   const seen=new Set(),items=[];
   for(const [index,line] of draft.lines.entries()){
@@ -138,11 +141,28 @@ export function orderCreateSheet(d,draft){
     +`</section><section class="detail-block"><h3>الزبون والمنطقة</h3><div class="form-grid"><label class="field"><span>المحافظة</span><select name="province">${options(provinces,draft.province,'اختر المحافظة')}</select></label>`
     +`<label class="field"><span>المنطقة</span><select name="area" ${draft.province?'':'disabled'}>${options(areas,draft.area,draft.province?'اختر المنطقة':'اختر المحافظة أولاً')}</select></label>`
     +`<label class="field"><span>اسم الزبون</span><input name="name" maxlength="120" autocomplete="off" value="${E(draft.name)}"></label>`
-    +`<label class="field"><span>الهاتف</span><input name="phone" dir="ltr" inputmode="tel" maxlength="24" autocomplete="off" value="${E(draft.phone)}"></label>`
+    +`<label class="field"><span>رقم موبايل الزبون</span><input name="phone" type="tel" dir="ltr" style="text-align:left;unicode-bidi:isolate" inputmode="tel" autocomplete="tel" aria-describedby="order-phone-error" value="${E(draft.phone)}"><small id="order-phone-error" class="form-error" aria-live="polite"></small></label>`
     +`<label class="field wide"><span>العنوان</span><textarea name="address" rows="2" maxlength="1000">${E(draft.address)}</textarea></label>`
     +`<label class="field wide"><span>ملاحظة (اختيارية)</span><textarea name="note" rows="2" maxlength="500">${E(draft.note)}</textarea></label></div></section>`
     +`<section class="detail-block"><h3>المنتجات</h3><div id="order-lines">${draft.lines.map((l,i)=>lineRow(l,i,d,draft.mode)).join('')}</div>${button('إضافة منتج','order-line-add','','secondary','plus')}</section>`
     +`<section class="detail-block"><div id="order-quote">${quoteView(draft.quote,d,draft.area)}</div>${button('احتساب الملخص','order-quote','','secondary','check')}</section>`
     +`<div id="order-form-error" class="form-error" role="alert">${E(draft.error)}</div></div>`
     +`<footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary" ${draft.quote?'':'disabled'}>${icon('check')}<span>إنشاء الطلب</span></button></footer></form>`;
+}
+
+/** Normalize only formatting, mapping selection through the removed characters.
+ * Never regroup/expand/reverse a value while the administrator edits its middle. */
+export function syncOrderPhone(form,{force=false}={}){
+  const input=form?.elements?.phone,box=form?.querySelector('#order-phone-error');
+  if(!input||!box)return true;
+  const original=input.value,start=input.selectionStart,end=input.selectionEnd;
+  const cleaned=normalizeSyrianMobileInput(original);
+  if(cleaned!==original){
+    input.value=cleaned;
+    if(start!=null&&end!=null)input.setSelectionRange(normalizeSyrianMobileInput(original.slice(0,start)).length,normalizeSyrianMobileInput(original.slice(0,end)).length);
+  }
+  const result=validateSyrianMobile(cleaned),message=(force||cleaned)?result.message||'':'';
+  input.setAttribute('aria-invalid',message?'true':'false');
+  box.textContent=message;
+  return result.valid;
 }

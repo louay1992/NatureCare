@@ -6,6 +6,7 @@ import { ChoiceField, WebForm, WebFormSubmit, provinceCountLabel, type ChoiceLab
 import { useCorners, usePalette } from "../design/Theme";
 import { space, touch } from "../design/tokens";
 import { registerProblems, type RegisterForm } from "./model";
+import { SyrianMobileField } from "./SyrianMobileField";
 import { visibleProblems } from "./authDrafts";
 import { service } from "./api";
 import { AuthAction } from "./AuthAction";
@@ -159,7 +160,7 @@ export function RegisterScreen({ googleEnabled, onBack, onVerify, serverError, f
             <View style={{ gap: space.lg + space.xs }}>
             <Field glow editable={!busy} label="الاسم الكامل" inputRef={(input) => { inputs.current.name = input ?? undefined; }} value={f.name} onChangeText={set("name")} error={problems.name} autoComplete="name" textContentType="name" maxLength={120}
               returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.phone?.focus()} onBlur={left("name")} />
-            <Field glow editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} ltr value={f.phone} onChangeText={set("phone")} error={problems.phone} keyboardType="phone-pad" autoComplete={Platform.OS === "web" ? "username" : "tel"} textContentType="telephoneNumber" placeholder="09xx xxx xxx"
+            <SyrianMobileField glow editable={!busy} label="رقم الموبايل" inputRef={(input) => { inputs.current.phone = input ?? undefined; }} value={f.phone} onChangeText={set("phone")} error={problems.phone} autoComplete={Platform.OS === "web" ? "username" : "tel"} textContentType="telephoneNumber" placeholder="09xx xxx xxx"
               returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.password?.focus()} onBlur={left("phone")} />
             <ChoiceField ref={provinceField} labels={provinceLabels} items={provinceState === "ready" ? provinces : null} ordered={false}
               value={f.province} onChange={(id) => set("province")(id)} error={problems.province} minHeight={touch + 8} radius={corners.md}

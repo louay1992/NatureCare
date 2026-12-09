@@ -20,6 +20,10 @@ function fake(answers: Array<{ status: number; body?: unknown } | Error>) {
 test("Syrian mobile numbers go to Rasel in international form", () => {
   assert.equal(raselNumber("0933000111"), "+963933000111");
   assert.equal(raselNumber("+963933000111"), "+963933000111");
+  assert.equal(raselNumber("+٩٦٣ ٩٣٣-٠٠٠-١١١"), "+963933000111");
+  assert.equal(raselNumber("\u200f٠٩٣٣٠٠٠١١١\u2069"), "+963933000111");
+  assert.equal(raselNumber("0911234567"), "+963911234567", "the provider still supports an existing historical account");
+  assert.equal(raselNumber("0933abc000111"), null);
   assert.equal(raselNumber("12345"), null);
 });
 

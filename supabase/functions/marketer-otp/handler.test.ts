@@ -218,3 +218,23 @@ test("the client key is a salted hash of the first forwarded address", async () 
   assert.equal(key, await hashedClientKey(new Request(base, { headers: { "x-forwarded-for": "10.0.0.1" } }), "salt"));
   assert.notEqual(key, await hashedClientKey(request, "other"));
 });
+
+test("the Edge endpoint shares normalization, field errors and legacy-reset policy with the app", async () => {
+  const { calls, post } = setup({ marketer_otp_start: started });
+  for (const phone of ["0941234567", "٠٩٤١٢٣٤٥٦٧", "+963 941-234-567", "+٩٦٣ ٩٤١-٢٣٤-٥٦٧", "\u200f٠9٤12٣٤5٦7\u2069"]) {
+    assert.equal((await post({ action: "start", purpose: "register", phone })).status, 200);
+    assert.equal(calls.at(-1)?.params.p_phone, "0941234567");
+  }
+  const count = calls.length;
+  for (const [phone, code] of [["094123456", "too_short"], ["09412345678", "too_long"], ["09412x34567", "characters"],
+    ["+964941234567", "prefix"], ["7654321490", "prefix"], ["0941234567+", "direction"], ["0911234567", "prefix"]]) {
+    const r = await post({ action: "start", purpose: "register", phone });
+    assert.equal(r.status, 400);
+    assert.equal(r.body.field, "phone");
+    assert.equal(r.body.phone_error, code);
+    assert.ok(typeof r.body.error === "string" && r.body.error.length > 10);
+  }
+  assert.equal(calls.length, count, "invalid inputs never start a challenge or send a code");
+  assert.equal((await post({ action: "start", purpose: "reset", phone: "+٩٦٣ ٩١١-٢٣٤-٥٦٧" })).status, 200);
+  assert.equal(calls.at(-1)?.params.p_phone, "0911234567", "historical account recovery still uses its existing identity");
+});

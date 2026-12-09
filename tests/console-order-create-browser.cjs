@@ -69,7 +69,7 @@ window.supabase={createClient:()=>({
   const fill=async()=>{
    await form.locator('[name=province]').selectOption('p1');
    await form.locator('[name=area]').selectOption('a1');
-   await form.locator('[name=name]').fill('زبون الاختبار');await form.locator('[name=phone]').fill('0911111111');
+   await form.locator('[name=name]').fill('زبون الاختبار');await form.locator('[name=phone]').fill('0941111111');
    await form.locator('[name=address]').fill('شارع الاختبار');
   };
 
@@ -83,6 +83,17 @@ window.supabase={createClient:()=>({
 
   // 2) Direct order: quote, see the server total, then the quote goes stale when the quantity changes.
   await fill();
+  const phone=form.locator('[name=phone]');
+  for(const [value,expected] of [['094123456','ناقص'],['09412345678','زائدة'],['0911234567','بادئة'],['09412a34567','أحرف'],['963941234567+','ترتيب']]){
+   await phone.fill(value);
+   assert.match(await form.locator('#order-phone-error').textContent(),new RegExp(expected));
+   assert.equal(await phone.inputValue(),value,'invalid characters remain editable');
+  }
+  for(const value of ['0941234567','٠٩٤١٢٣٤٥٦٧','+963 941-234-567','+٩٦٣ ٩٤١-٢٣٤-٥٦٧']){
+   await phone.fill(value);
+   assert.equal(await form.locator('#order-phone-error').textContent(),'');
+  }
+  await phone.fill('0941111111');
   await form.locator('[name=product]').selectOption('x1');await form.locator('[name=qty]').fill('2');
   await form.getByRole('button',{name:'احتساب الملخص'}).click();
   await sheet.locator('.quote-box').waitFor();
