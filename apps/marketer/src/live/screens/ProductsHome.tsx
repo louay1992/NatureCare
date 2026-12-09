@@ -17,9 +17,9 @@ import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated";
-import { ArrowLeft, BadgePercent, Droplets, Flame, LayoutGrid, Leaf, Pill, Scale, Search, SearchX, Smile, Sparkles, Sprout, Sun, Wind, type LucideIcon } from "lucide-react-native";
-import { CategoryCircles, PromoBanner, duration, inputFontSize, offerTagColors, useUITheme, type CircleItem } from "@naturecare/ui";
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import { ArrowLeft, Droplets, LayoutGrid, Leaf, Pill, Scale, Search, SearchX, Smile, Sparkles, Sun, Wind, type LucideIcon } from "lucide-react-native";
+import { CategoryCircles, PromoBanner, inputFontSize, type CircleItem } from "@naturecare/ui";
 import { Button, Empty, Skeleton, Txt } from "../../design/kit";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -33,9 +33,10 @@ import { ProductTile, type ViewNode } from "../storefront/cards";
 import { SearchClear, rtlRow } from "../storefront/controls";
 import type { Sort } from "../storefront/catalogue";
 import type { PriceDisplay } from "../storefront/pricing";
-import { RtlRail } from "../storefront/RtlRail";
 import { HomeDeals } from "../storefront/HomeDeals";
-import { categoryMark, categoryRow, homeBanner, homeLayout, homeProducts, homeRails, matchCategories, railCardWidth, railEntrance, searchScope, sectionTitle,
+import { HomeRailRow, type Wave } from "../storefront/HomeRailRow";
+import { useHomeRails } from "../storefront/useHomeRails";
+import { categoryMark, categoryRow, homeBanner, homeLayout, homeProducts, matchCategories, railCardWidth, searchScope, sectionTitle,
   type CategoryMark, type HomeBanner, type HomeRail } from "../storefront/productsHome";
 
 // A wide browser window: the band stays full width, its row and search read in the centred column like the screen.
@@ -120,78 +121,11 @@ function GridRow({ appear, children, style }: { appear: SharedValue<number>; chi
   return <Animated.View style={[style, settle]}>{children}</Animated.View>;
 }
 
-/** The rails' first wave: «waiting» until the entry is first on screen with a rail, «playing» once, «played» from the moment
- *  the rails step aside (a category or a search). Rails drawn after that settle with the grid instead. */
-type Wave = "waiting" | "playing" | "played";
-/** A rail's picture is a little taller than the grid's: its cards are narrower. */
 const railAspect = 1.3;
-
-/** One element's part in the rails' wave (railEntrance): it rises `rise` dp and fades in after `delay`. Reduced motion (the
- *  system's or the browser's, followed live) and anything drawn after the wave show it in place. Never blocks a press. */
-function Arrive({ wave, reduced, delay, duration: ms, rise, style, children }: {
-  wave: Wave; reduced: boolean; delay: number; duration: number; rise: number; style?: object; children: React.ReactNode;
-}) {
-  const progress = useSharedValue(wave === "played" || reduced ? 1 : 0);
-  useEffect(() => {
-    if (wave === "waiting" && !reduced) return;
-    if (wave !== "playing" || reduced) { progress.set(1); return; }
-    progress.set(withDelay(delay, withTiming(1, { duration: ms, easing: settleCurve, reduceMotion: ReduceMotion.System })));
-  }, [wave, reduced, delay, ms, progress]);
-  const enter = useAnimatedStyle(() => ({ opacity: progress.get(), transform: [{ translateY: (1 - progress.get()) * rise }] }));
-  return <Animated.View style={[style, enter]}>{children}</Animated.View>;
-}
 
 /** A shop card's slot: the grid, or one of the rails. The same product can be in more than one at once. */
 type Slot = "grid" | HomeRail["key"];
 const slots: Slot[] = ["grid", "offers", "new", "popular"];
-
-/** One of the entry's rails: its mark, title and the window it covers, «عرض الكل», then a right-to-left row of shop cards
- *  with the next one peeking at the left edge (railCardWidth). Its cards leave out the tag its title already says. */
-function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, showWindow, seeAll, card }: {
-  rail: HomeRail; order: number; wave: Wave; reduced: boolean; cardWidth: number; gutter: number; showWindow: boolean;
-  seeAll: (rail: HomeRail) => void; card: (product: Product, slot: Slot) => React.ReactNode;
-}) {
-  const color = usePalette();
-  const styles = useStyles();
-  const lead = railEntrance(order, 0, duration.enter, duration.stagger);
-  const popular = rail.key === "popular";
-  const offers = rail.key === "offers";
-  const deal = offerTagColors(useUITheme(), "deal");
-  const hint = offers ? "يفتح كل المنتجات، العروض أولاً" : popular ? "يفتح كل المنتجات، الأكثر طلباً أولاً" : "يفتح كل المنتجات، الأحدث أولاً";
-  return (
-    <View style={styles.rail} testID={`rail-${rail.key}`}>
-      {/* The header is decoration in the wave: it fades with the rail's first card and does not move. */}
-      <Arrive wave={wave} reduced={reduced} delay={lead.delay} duration={duration.feedback} rise={0} style={[styles.section, { paddingHorizontal: gutter }]}>
-        <View style={styles.sectionTitle}>
-          <View style={[styles.railMark, offers ? { backgroundColor: deal.fill } : popular ? styles.railMarkGold : styles.railMarkBrand]} accessible={false} importantForAccessibility="no-hide-descendants">
-            {offers ? <BadgePercent size={15} color={deal.ink} strokeWidth={2.2} aria-hidden />
-              : popular ? <Flame size={15} color={color.goldInk} strokeWidth={2.2} aria-hidden /> : <Sprout size={15} color={color.brand} strokeWidth={2.2} aria-hidden />}
-          </View>
-          <Txt kind="heading" accessibilityRole="header" numberOfLines={1} style={[styles.bold, styles.sectionName]} testID={`rail-title-${rail.key}`}
-            accessibilityLabel={rail.window ? `${rail.title}، ${rail.window}` : undefined}>{rail.title}</Txt>
-          {showWindow && !!rail.window && <Txt kind="caption" tone="soft" numberOfLines={1} style={styles.railWindow} accessible={false}>{rail.window}</Txt>}
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={`عرض الكل: ${rail.title}`}
-          accessibilityHint={hint}
-          onPress={() => seeAll(rail)} testID={`see-all-${rail.key}`} hitSlop={{ top: 6, bottom: 6 }} style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}>
-          <Txt kind="small" tone="brand" style={styles.bold}>عرض الكل</Txt>
-          <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft size={16} color={color.brand} aria-hidden /> }} size={16} color={color.brand} />
-        </Pressable>
-      </Arrive>
-      <RtlRail fade={color.ivory} contentContainerStyle={[styles.railStrip, { paddingHorizontal: gutter }]}
-        accessibilityLabel={`${rail.title}، ${productsCount(rail.items.length)}`}>
-        {rail.items.map((product, index) => {
-          const step = railEntrance(order, index, duration.enter, duration.stagger);
-          return (
-            <Arrive key={product.id} wave={wave} reduced={reduced} delay={step.delay} duration={step.duration} rise={step.rise} style={{ width: cardWidth }}>
-              {card(product, rail.key)}
-            </Arrive>
-          );
-        })}
-      </RtlRail>
-    </View>
-  );
-}
 
 /** A state in the list's place: what happened, and what she can do next. */
 function Notice({ icon: Icon, title, body, primary, secondary }: {
@@ -293,7 +227,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   }, [items, columns]);
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
-  const rails = useMemo(() => homeRails(catalog), [catalog]);
+  const { rails, offerRevision } = useHomeRails(catalog, here);
   // The rails belong to the entry itself: a category or a search steps them aside, as it does the banner.
   const railsShown = !category && !search && rails.length > 0;
   const motionOff = useReducedMotionSetting();
@@ -370,7 +304,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const shopCard = (product: Product, slot: Slot) => (
     <ProductTile variant="shop" aspect={slot === "grid" ? aspect : railAspect} product={product} compact={false} favorite={favoriteIds.has(product.id)}
       inCart={inCart.has(product.id)} hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[product.id]} open={open}
-      toggleFavorite={toggleFavorite} quickAdd={adds[slot]} here={here} frame={frames[slot]} omitTag={slot === "new" || slot === "popular" ? slot : undefined} />
+      toggleFavorite={toggleFavorite} quickAdd={adds[slot]} here={here} frame={frames[slot]} offerRevision={offerRevision} omitTag={slot === "new" || slot === "popular" ? slot : undefined} />
   );
 
   // At the entry the search finds products in the whole catalogue; the categories whose name matches come first as chips
@@ -491,12 +425,6 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   pillInput: { flex: 1, minWidth: 0, minHeight: touch, fontSize: inputFontSize(15), fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", outlineWidth: 0, outlineStyle: "solid" },
   pillIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" },
   circles: { marginTop: 6 },
-  rail: { marginBottom: space.sm },
-  railStrip: { gap: 10, paddingBottom: 4, paddingTop: 2 },
-  railMark: { width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center" },
-  railMarkBrand: { backgroundColor: color.brandSoft },
-  railMarkGold: { backgroundColor: color.goldSoft },
-  railWindow: { flexShrink: 1 },
   // The row is 36 high; «عرض الكل» keeps a 48dp target through its hit slop.
   section: { ...rtlRow, justifyContent: "space-between", gap: space.sm, marginTop: 2, minHeight: 36 },
   sectionTitle: { ...rtlRow, flex: 1, minWidth: 0, gap: space.sm },

@@ -49,6 +49,7 @@ import { createAppearanceStore } from "../design/appearanceStore";
 import { push as notifications } from "./push";
 import { relatedOf, type Catalog, type Item, type Order, type Product, type Profile } from "./model";
 import { HomeScreen } from "./screens/Home";
+import { HomeLimitedOffers } from "./storefront/HomeLimitedOffers";
 import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHome";
 import { homeLayout, searchScope, type HomeBanner } from "./storefront/productsHome";
 import { AccountSettings } from "./screens/AccountSettings";
@@ -236,6 +237,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const frameCard = useCallback((id: string, node: React.ComponentRef<typeof View> | null) => { if (node) cardFrames.set(id, node); else if (cardFrames.get(id)) cardFrames.delete(id); }, [cardFrames]);
   const quickClose = useRef<(() => void) | null>(null);
   const quickFrom = useRef<"home" | "catalog">("catalog");
+  // Keep the pressed picture for this sheet: saving re-renders cards in every mounted tab, including hidden ones.
+  const quickCardFrame = useRef<React.ComponentRef<typeof View> | null>(null);
   const homeAdd = useRef<{ id: string; qty: number; name: string } | null>(null);
   const [catalogueVisit, setCatalogueVisit] = useState(0);
   const [emptyCartHint, setEmptyCartHint] = useState(false);
@@ -978,7 +981,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   function landFromCard(added: { id: string; qty: number; name: string }) {
     AccessibilityInfo.announceForAccessibility(`أُضيف إلى السلة: ${added.name}، الكمية ${added.qty}`);
     const pulse = pulseCart;
-    const node = cardFrames.get(added.id);
+    const node = quickCardFrame.current;
     const product = cardOf(catalog, added.id);
     if (!node || !product || motionReduced || !contentArea || !rootView.current) { pulse(); return; }
     node.measureInWindow((x, y, width, height) => {
@@ -992,8 +995,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       });
     });
   }
-  const quickFromHome = useCallback((item: Product) => { quickFrom.current = "home"; setQuick(item); }, []);
-  const quickFromCatalog = useCallback((item: Product) => { quickFrom.current = "catalog"; setQuick(item); }, []);
+  const quickFromHome = useCallback((item: Product) => { quickCardFrame.current = cardFrames.get(item.id) ?? null; quickFrom.current = "home"; setQuick(item); }, [cardFrames]);
+  const quickFromCatalog = useCallback((item: Product) => { quickCardFrame.current = null; quickFrom.current = "catalog"; setQuick(item); }, []);
   const version = `الإصدار ${Constants.expoConfig?.version ?? ""}`;
   // Stable identities (useStableCallback): the cards' memo holds, so a change elsewhere does not re-render every card.
   const openProduct = useStableCallback((p: Product) => push({ k: "product", id: p.id }));
@@ -1043,6 +1046,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // The catalogue's entry is memoized: everything it is handed keeps its identity between renders.
   const openBannerStable = useStableCallback(openBanner);
   const openAllStable = useStableCallback(openAll);
+  const openHomeOffers = useStableCallback(() => {
+    go("products");
+    openAll({ category: "", sort: "offers" });
+  });
   // «أضيفي الباقة» on the home (8 December 2026): one more set of the bundle's pieces in the cart; the cart pulses once.
   const addComboStable = useStableCallback((id: string) => {
     const combo = readCombos(catalog.combos).find((entry) => entry.id === id);
@@ -1160,7 +1167,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {revalidating && <RefreshStrip />}
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
         <TabPane shown={tab === "home" && !top} enter={paneEnter} delay={paneDelay}>
-          <HomeScreen offersEntry={offersEntry} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
+          <HomeScreen limitedOffers={<HomeLimitedOffers catalog={catalog} cart={sales.cart} favorites={prefs.favorites} profits={profits}
+            hideAmounts={prefs.hideAmounts || protection.locks.wallet} priceDisplay={prefs.storefront.priceDisplay} open={openProduct}
+            quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openHomeOffers} frame={frameCard}
+            here={tab === "home" && !top && !quick && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} />}
+            offersEntry={offersEntry} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={catalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
             trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
             active={tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
@@ -1326,9 +1337,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             const landed = homeAdd.current;
             homeAdd.current = null;
             if (landed) landFromCard(landed);
+            quickCardFrame.current = null;
             giftAsks.release();
           }}
-          openCart={() => { setQuick(null); push({ k: "cart" }); }}
+          openCart={() => { quickCardFrame.current = null; setQuick(null); push({ k: "cart" }); }}
           save={(line, origin) => {
             if (!cardOf(catalog, quick.id)) {
               bagHints.emit({ type: "reject", at: Date.now() });
