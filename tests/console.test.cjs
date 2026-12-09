@@ -1,5 +1,19 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+test('membership controls require full administration and respect approved, suspended and inactive-team states',async()=>{
+ const {userSheet}=await import('../console-users.js');
+ const member={id:'member',role:'marketer',name:'مسوّقة',user_id:'user',status:'approved',team:{id:'team',name:'الفريق',active:true}};
+ const allowed={canApproveMembership:true};
+ assert.match(userSheet(member,allowed),/data-action="user-suspend-membership"/);
+ assert.doesNotMatch(userSheet(member),/data-action="user-(?:suspend|reactivate)-membership"/,'a scoped/read-only view gets no membership action');
+ assert.match(userSheet({...member,status:'suspended'},allowed),/data-action="user-reactivate-membership"/);
+ assert.doesNotMatch(userSheet({...member,status:'suspended'},allowed),/data-action="user-approve-membership"/,'reactivation retains the original membership');
+ const disabledTeam={...member,team:{...member.team,active:false}};
+ assert.match(userSheet(disabledTeam,allowed),/data-action="user-suspend-membership"/,'suspension is still available for an inactive team');
+ assert.doesNotMatch(userSheet({...disabledTeam,status:'suspended'},allowed),/data-action="user-reactivate-membership"/);
+ assert.match(userSheet({...disabledTeam,status:'suspended'},allowed),/فعّل الفريق أولاً/);
+ for(const status of ['pending','rejected','no_team'])assert.doesNotMatch(userSheet({...member,status},allowed),/data-action="user-(?:suspend|reactivate)-membership"/);
+});
 test('new console explains incomplete coverage and does not infer cash or membership approval',async()=>{
  const {blankData,attention,areaReady,orderState,searchResults}=await import('../console-model.js');
  const d=blankData();Object.assign(d,{settings:{supervisor_min:5,supervisor_max:15},provinces:[{id:'p',active:true,name:'محافظة اختبار'}],areas:[{id:'a',province_id:'p',captain_id:'c',active:true}],captains:[{id:'c',active:true,warehouse_id:'w'}],warehouses:[{id:'w',name:'مصدر'}],memberships:[{id:'m',name:'عضوية اختبار',status:'pending'}],operations:{waiting:[],waiting_count:201,reservations:[]}});

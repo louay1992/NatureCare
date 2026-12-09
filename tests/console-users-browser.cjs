@@ -5,12 +5,14 @@ const fs=require('node:fs/promises'),path=require('node:path'),http=require('nod
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const fixture=`
 const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example.test'},access_token:'fixture'};
-window.calls=[];window.invokes=[];
+window.calls=[];window.invokes=[];window.failMembership=false;window.membershipDelay=150;
 const answer=data=>Promise.resolve({data,error:null}),failure=message=>Promise.resolve({data:null,error:{message}});
 const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const marketers=Array.from({length:120},(_,i)=>({id:uuid(1000+i),user_id:uuid(5000+i),name:'مسوّقة '+String(i+1).padStart(3,'0'),phone:'0955'+String(i+1).padStart(6,'0'),
   status:i===0?'no_team':'approved',team:i===0?null:'فريق الشام',team_code:i===0?null:'SHAM2026',supervisor:i===0?null:'سلمى',province:'دمشق',balance:i===1?-3:12.5,held:i===1?0:2}));
 marketers[1].name='<b>رنا</b>';
+for(const m of marketers)m.decided_at='2026-12-09T10:00:00Z';
+window.changeMembershipElsewhere=()=>{const m=marketers[1];m.decided_at=new Date(Date.parse(m.decided_at)+2000).toISOString();};
 const captains=[{id:uuid(1),user_id:uuid(2),name:'كابتن سامي',phone:'0944000001',active:true,linked:true,warehouse:'مستودع المزة',province:'دمشق',areas:2,due:150000,delivered:12,collections:null}];
 const leaders={supervisor:[{id:uuid(3),user_id:uuid(3),name:'سلمى',phone:'0911000003',province:'دمشق',teams:'فريق الشام · SHAM2026',marketers:119,balance:40,held:0,suspended:false}],manager:[],deputy:[]};
 const counts={captain:1,marketer:120,supervisor:1,manager:0,deputy:0};
@@ -41,7 +43,14 @@ window.supabase={createClient:()=>({
    return answer({role:'marketer',id:m.id,user_id:m.user_id,name:m.name,phone:m.phone,status:m.status,province_id:uuid(9),province:'دمشق',
      google_signup:true,google_linked:true,google_email:'marketer@example.test',
      team:m.team?{id:uuid(30),name:m.team,code:m.team_code,active:true,supervisor:'سلمى',supervisor_phone:'0911000003',manager:'هدى',deputy:null}:null,
-     balance:m.balance,held:m.held,orders:{total:9,open:2,delivered:6,returned:1,cancelled:0},requested_at:'2026-11-20T10:00:00Z'});
+     balance:m.balance,held:m.held,orders:{total:9,open:2,delivered:6,returned:1,cancelled:0},requested_at:'2026-11-20T10:00:00Z',decided_at:m.decided_at});
+  }
+  if(name==='admin_set_marketer_membership_active'){
+   const m=marketers.find(x=>x.id===args.p_member);
+   if(window.failMembership)return failure('تعذّر الاتصال بالخادم. حاول مجدداً.');
+   if(args.p_expected_team!==uuid(30)||args.p_expected_decided_at!==m.decided_at)return failure('تغيّرت العضوية. حدّث التفاصيل ثم حاول مجدداً.');
+   m.status=args.p_active?'approved':'suspended';m.decided_at=new Date(Date.parse(m.decided_at)+1000).toISOString();
+   return new Promise(resolve=>setTimeout(()=>resolve({data:null,error:null}),window.membershipDelay));
   }
   if(name==='admin_user_update'){if(!args.p_data.name)return failure('اكتب الاسم');const m=marketers.find(x=>x.id===args.p_id);if(m)m.name=args.p_data.name;return answer(null);}
   if(name==='staff_recovery_begin')return answer({});
@@ -134,11 +143,78 @@ window.supabase={createClient:()=>({
   assert.equal((await page.evaluate(()=>window.invokes.at(-1)))[1].user_id,'00000000-0000-4000-8000-000000005001');
   await sheet.getByRole('button',{name:'تم التسليم'}).click();
 
+  // Membership access is reversible, explicit, confirmed, and only reflected after the server accepts it.
+  const memberCalls=()=>page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_set_marketer_membership_active'));
+  for(const viewport of [{width:1280,height:900},{width:375,height:812},{width:812,height:375}]){
+   await page.setViewportSize(viewport);
+   await page.emulateMedia({reducedMotion:viewport.width===375?'reduce':'no-preference'});
+   await rows.filter({hasText:'رنا حداد'}).locator('[data-action="user-details"]').first().click();
+   const deactivate=sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true});
+   await deactivate.waitFor({timeout:3000});
+   const before=await memberCalls();
+   await deactivate.click();
+   const confirm=page.locator('#confirm');
+   await confirm.getByRole('heading',{name:'إلغاء تفعيل عضوية «رنا حداد»؟'}).waitFor();
+   assert.match(await confirm.textContent(),/طلبات.*أرصدتها/,'the consequence and preserved history are explained');
+   await confirm.getByRole('button',{name:'إلغاء',exact:true}).click();
+   assert.equal((await memberCalls()).length,before.length,'cancel does not call the server');
+   if(viewport.width===1280){
+    await deactivate.click();await page.keyboard.press('Escape');
+    assert.equal((await memberCalls()).length,before.length,'Escape does not call the server');
+    await page.evaluate(()=>window.membershipDelay=800);
+   }
+   await deactivate.click();await confirm.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).click();
+   if(viewport.width===1280){
+    assert.equal(await deactivate.isDisabled(),true,'disable the action while its request is pending');
+    assert.equal(await deactivate.getAttribute('aria-busy'),'true');
+    assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعالة/,'keep the confirmed status until the server responds');
+    await deactivate.evaluate(button=>{button.dispatchEvent(new MouseEvent('click',{bubbles:true}));button.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+    assert.equal((await memberCalls()).length,before.length+1,'repeated clicks cannot send a second decision');
+   }
+   await sheet.getByRole('button',{name:'إعادة تفعيل العضوية',exact:true}).waitFor();
+   assert.equal((await memberCalls()).length,before.length+1);
+   assert.equal((await memberCalls()).at(-1)[1].p_active,false);
+   assert.equal((await memberCalls()).at(-1)[1].p_expected_team,'00000000-0000-4000-8000-000000000030');
+   assert.ok((await memberCalls()).at(-1)[1].p_expected_decided_at);
+   assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/موقوفة/);
+   assert.match(await sheet.textContent(),/9.*مفتوحة 2.*مسلّمة 6/,'the historical order counts remain visible');
+   assert.equal(await sheet.getByRole('button',{name:'تفعيل العضوية',exact:true}).count(),0,'reactivation does not use first approval');
+   await sheet.getByRole('button',{name:'إعادة تفعيل العضوية',exact:true}).click();
+   await confirm.getByRole('button',{name:'إعادة تفعيل العضوية',exact:true}).click();
+   await deactivate.waitFor();
+   assert.equal((await memberCalls()).at(-1)[1].p_active,true);
+   assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعالة/);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,'no horizontal overflow');
+   await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
+   await page.evaluate(()=>window.membershipDelay=150);
+  }
+  await rows.filter({hasText:'رنا حداد'}).locator('[data-action="user-details"]').first().click();
+  await sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).waitFor();
+  await page.evaluate(()=>window.failMembership=true);
+  await sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).click();
+  await page.locator('#confirm').getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).click();
+  await page.getByText('تعذّر الاتصال بالخادم. حاول مجدداً.',{exact:true}).waitFor();
+  assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعالة/,'a rejected request never changes local status');
+  await sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).waitFor();
+  await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
+  await page.setViewportSize({width:1280,height:900});
+
+  // Another administrator can make a newer decision while the confirmation remains open.
+  await page.evaluate(()=>window.failMembership=false);
+  await rows.filter({hasText:'رنا حداد'}).locator('[data-action="user-details"]').first().click();
+  await sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).click();
+  await page.evaluate(()=>window.changeMembershipElsewhere());
+  await page.locator('#confirm').getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).click();
+  await page.getByText('تغيّرت العضوية. حدّث التفاصيل ثم حاول مجدداً.',{exact:true}).waitFor();
+  await sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).waitFor();
+  assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعالة/,'a stale confirmation does not overwrite the newer decision');
+  await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
+
   // 5) Leaders: teams and marketers in their teams.
   await page.getByRole('tab',{name:/المشرفات/}).click();
   await rows.filter({hasText:'سلمى'}).waitFor();
   assert.ok((await rows.first().textContent()).includes('SHAM2026'));
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
-  console.log('Console users passed: per-kind paged lists, server search, captain details and password, marketer details, edit and recovery.');
+  console.log('Console users passed: paged lists, server search, details, recovery, confirmed membership suspension/reactivation, cancellation, duplicate clicks, stale decisions, errors and responsive layouts.');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
