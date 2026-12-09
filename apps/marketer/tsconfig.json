@@ -57,6 +57,7 @@
     "../../packages/naturecare-ui/src/**/*.tsx"
   ],
   "exclude": [
-    "../../packages/naturecare-ui/src/SwipeConfirm.tsx"
+    "../../packages/naturecare-ui/src/SwipeConfirm.tsx",
+    "../../packages/naturecare-ui/src/SwipeActions.tsx"
   ]
 }

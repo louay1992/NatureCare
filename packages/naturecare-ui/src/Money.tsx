@@ -114,22 +114,67 @@ export type QuickActionItem = {
   badge?: number;
   /** A short line under the label (the last round's state). */
   caption?: string;
+  /** The caption says something done: a small check is drawn before it (never a ✓ typed in the text). */
+  captionDone?: boolean;
   disabled?: boolean;
   /** Why it is disabled, read by screen readers. */
   hint?: string;
   testID?: string;
 };
 
-/** Up to four round actions under a balance, as banks do: the label under each, never icon-only. */
-export function QuickActions({ items }: { items: QuickActionItem[] }) {
+/** Up to four round actions under a balance, as banks do: the label under each, never icon-only. More than four keep
+ *  three and an «المزيد» that opens the rest in rows of four under them (owner's review, 8 December 2026: eight circles
+ *  in one row overlapped, the first was cut at the edge and «الإيداعات» broke inside the word). */
+export function QuickActions({ items, max = 4, moreIcon, testID }: {
+  items: QuickActionItem[]; max?: number; moreIcon?: (color: string) => ReactNode; testID?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const reduced = useReduceMotion();
+  const reveal = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) reveal.setValue(open ? 1 : 0);
+    else Animated.timing(reveal, { toValue: open ? 1 : 0, duration: open ? duration.enter : duration.exit, easing: open ? ease.out : ease.in, useNativeDriver: native }).start();
+  }, [open, reduced, reveal]);
+  const folded = items.length > max;
+  // What is waiting never hides: actions with a badge take the visible places first, then the rest in order; both rows
+  // keep the order they were given.
+  const shown = new Set<string>();
+  if (folded) {
+    for (const i of items) if ((i.badge ?? 0) > 0 && shown.size < max - 1) shown.add(i.key);
+    for (const i of items) if (shown.size < max - 1) shown.add(i.key);
+  }
+  const first = folded ? items.filter((i) => shown.has(i.key)) : items;
+  const rest = folded ? items.filter((i) => !shown.has(i.key)) : [];
+  const waiting = rest.reduce((n, i) => n + (i.badge ?? 0), 0);
+  const more: QuickActionItem & { expanded?: boolean } = {
+    key: "more", testID: (testID ?? "quick") + "-more", label: open ? "أقل" : "المزيد", badge: open ? 0 : waiting,
+    icon: (c) => moreIcon ? moreIcon(c) : <T size={20} bold center fixed color={c} style={{ lineHeight: 24 }}>{open ? "−" : "⋯"}</T>,
+    onPress: () => setOpen(!open), expanded: open,
+  };
+  const rows: QuickActionItem[][] = [];
+  for (let i = 0; i < rest.length; i += max) rows.push(rest.slice(i, i + max));
   return (
-    <View style={[rtlRow, { alignItems: "flex-start", justifyContent: "space-between", gap: 4 }]}>
-      {items.map((item) => <QuickAction key={item.key} item={item} />)}
+    <View testID={testID} style={{ gap: 10 }}>
+      <View style={[rtlRow, { alignItems: "flex-start", justifyContent: "space-between", gap: 4 }]}>
+        {first.map((item) => <QuickAction key={item.key} item={item} />)}
+        {folded && <QuickAction item={more} />}
+      </View>
+      {folded && open && (
+        <Animated.View style={{ gap: 10, opacity: reveal, transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }] }}>
+          {rows.map((row, r) => (
+            <View key={r} style={[rtlRow, { alignItems: "flex-start", justifyContent: "space-between", gap: 4 }]}>
+              {row.map((item) => <QuickAction key={item.key} item={item} />)}
+              {/* Keep the grid: a short last row leaves empty cells, not wider buttons. */}
+              {Array.from({ length: max - row.length }, (_, k) => <View key={"gap" + k} style={{ flex: 1 }} />)}
+            </View>
+          ))}
+        </Animated.View>
+      )}
     </View>
   );
 }
 
-function QuickAction({ item }: { item: QuickActionItem }) {
+function QuickAction({ item }: { item: QuickActionItem & { expanded?: boolean } }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const press = useRef(new Animated.Value(1)).current;
@@ -147,7 +192,7 @@ function QuickAction({ item }: { item: QuickActionItem }) {
   const ink = item.accent ? theme.onGold ?? "#14301f" : theme.brand;
   return (
     <Pressable testID={item.testID} accessibilityRole="button" accessibilityLabel={item.label + (item.badge ? `، ${digits(item.badge)}` : "") + (item.caption ? `، ${item.caption}` : "")}
-      accessibilityHint={item.hint} accessibilityState={{ disabled: !!item.disabled }} disabled={item.disabled} onPress={item.onPress}
+      accessibilityHint={item.hint} accessibilityState={{ disabled: !!item.disabled, ...(item.expanded !== undefined ? { expanded: item.expanded } : {}) }} disabled={item.disabled} onPress={item.onPress}
       onPressIn={() => pressTo(press, 0.96, duration.press, reduced)}
       onPressOut={() => pressTo(press, 1, duration.feedback, reduced)}
       style={{ flex: 1, minWidth: 0, alignItems: "center", gap: 6, minHeight: touch + 24, opacity: item.disabled ? 0.45 : 1 }}>
@@ -163,7 +208,12 @@ function QuickAction({ item }: { item: QuickActionItem }) {
         )}
       </Animated.View>
       <T size={12} bold center fixed numberOfLines={2} style={{ lineHeight: 17, alignSelf: "stretch" }}>{item.label}</T>
-      {!!item.caption && <T size={11} center fixed numberOfLines={1} color={theme.inkSoft} style={{ marginTop: -4, alignSelf: "stretch" }}>{item.caption}</T>}
+      {!!item.caption && (
+        <View style={[rtlRow, { alignSelf: "stretch", justifyContent: "center", alignItems: "center", gap: 3, marginTop: -4 }]}>
+          {item.captionDone && <View style={{ width: 6, height: 10, marginTop: -3, borderColor: theme.success, borderBottomWidth: 2, borderRightWidth: 2, transform: [{ rotate: "45deg" }] }} />}
+          <T size={11} center fixed numberOfLines={1} color={theme.inkSoft} style={{ flexShrink: 1 }}>{item.caption}</T>
+        </View>
+      )}
     </Pressable>
   );
 }

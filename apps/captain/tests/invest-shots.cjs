@@ -9,6 +9,15 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
+// A quick action past the first three folds behind «المزيد» unless it has waiting work (8 December 2026): open the fold
+// when the action is not on screen.
+async function unfoldQuick(page, id) {
+  const el = page.getByTestId(id);
+  const more = page.getByTestId("quick-actions-more");
+  if (!(await el.count()) && (await more.count()) && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
+  return el;
+}
+
 
 const variants = {
   "390-cedar": { width: 390, theme: "cedar", full: true },
@@ -251,7 +260,7 @@ const variants = {
       await page.getByTestId("home-invest-deposits").scrollIntoViewIfNeeded();
       await shot("01-home-card"); await fits("home");
       await page.getByTestId("tab-account").click();
-      await page.getByTestId("quick-invest-deposits").waitFor();
+      await (await unfoldQuick(page, "quick-invest-deposits")).waitFor();
       await shot("02-finance-quick-actions", 900); await fits("finance");
       if (v.full) {
         await page.getByTestId("open-hub").click();
@@ -262,7 +271,7 @@ const variants = {
         await page.getByTestId("sheet-panel").getByRole("button", { name: "طلب إيداع محفظة NC-DEP-31", exact: true }).click();
         await shot("04-notification");
         await page.getByTestId("sheet-panel").getByRole("button", { name: "عرض إيداعات المحفظة", exact: true }).click();
-      } else await page.getByTestId("quick-invest-deposits").click();
+      } else await (await unfoldQuick(page, "quick-invest-deposits")).click();
 
       // ───── The list ─────
       await inv.getByTestId("invest-task-31").waitFor();
@@ -398,13 +407,13 @@ const variants = {
 
         // ───── Empty, offline first load, and a server without the section ─────
         s.rows = s.rows.filter((d) => d.status !== "pending");
-        await page.getByTestId("quick-invest-deposits").click();
+        await (await unfoldQuick(page, "quick-invest-deposits")).click();
         await inv.getByTestId("invest-empty").waitFor();
         await shot("33-empty");
         await inv.getByTestId("invest-back").click();
         s.down = true;
         // The snapshot keeps the last page; a fresh visit with no connection shows it with the failure in the band.
-        await page.getByTestId("quick-invest-deposits").click();
+        await (await unfoldQuick(page, "quick-invest-deposits")).click();
         await inv.getByTestId("invest-refresh-error").waitFor();
         await shot("34-offline-visit");
         await inv.getByRole("tab", { name: /^المنتهية/ }).click();
@@ -416,9 +425,9 @@ const variants = {
         await inv.getByTestId("invest-back").click();
         // Let the account's own re-read (asked for by the screen) finish before the server "loses" the section.
         await page.waitForTimeout(1200);
-        await page.getByTestId("quick-invest-deposits").waitFor({ timeout: 8000 }).catch(() => { throw new Error("the quick action is gone before the section went missing"); });
+        await (await unfoldQuick(page, "quick-invest-deposits")).waitFor({ timeout: 8000 }).catch(() => { throw new Error("the quick action is gone before the section went missing"); });
         s.missing = true;
-        await page.getByTestId("quick-invest-deposits").click();
+        await (await unfoldQuick(page, "quick-invest-deposits")).click();
         await inv.getByTestId("invest-unavailable").waitFor();
         await shot("36-older-server");
         await inv.getByTestId("invest-back").click();

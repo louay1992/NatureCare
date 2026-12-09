@@ -110,6 +110,9 @@ export function CircularReveal({ at, onCovered, onDone }: { at: { x: number; y: 
   const r = Math.ceil(Math.hypot(Math.max(at.x, width - at.x), Math.max(at.y, height - at.y))) + 8;
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={() => {}}>
+      {/* A modal renders outside the app root, which fixes the direction to ltr (rows mirror with row-reverse); without
+          the same direction here the web page's rtl mirrors the menu a second time. */}
+      <View style={{ flex: 1, direction: "ltr" }}>
       <Animated.View pointerEvents="none" style={{ flex: 1, opacity: fade }}>
         <Animated.View
           style={{
@@ -124,6 +127,7 @@ export function CircularReveal({ at, onCovered, onDone }: { at: { x: number; y: 
           }}
         />
       </Animated.View>
+      </View>
     </Modal>
   );
 }

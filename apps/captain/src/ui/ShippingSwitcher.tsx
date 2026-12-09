@@ -2,6 +2,7 @@
 // pieces the shipping screens share: DirectionalSwap (a screen or step that enters from the side it came from) and
 // Collapsible (a section that opens and closes by height). Right to left: the first segment sits on the right, going to the
 // second one slides the new screen in from the left. Reduced motion (app preference or system) swaps at once.
+import { countAr, ORDERS } from "../domain/arabic";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, Platform, Pressable, View } from "react-native";
 import * as Haptics from "expo-haptics";
@@ -30,7 +31,7 @@ function Segment({ on, label, icon, count, urgent, onPress, testID }: {
     <Pressable
       testID={testID}
       accessibilityRole="tab"
-      accessibilityLabel={`${label}: ${count} طلب${urgent ? "، " + urgent + " تحتاج متابعة" : ""}`}
+      accessibilityLabel={`${label}: ${countAr(count, ORDERS)}${urgent ? "، " + urgent + " تحتاج متابعة" : ""}`}
       accessibilityState={{ selected: on }}
       onPress={onPress}
       style={({ pressed }) => ({
@@ -43,7 +44,8 @@ function Segment({ on, label, icon, count, urgent, onPress, testID }: {
         <Icon name={icon} size={18} color={ink} />
         <Text style={{ fontSize: 13, fontWeight: "700", color: on ? colors.text : colors.muted }}>{label}</Text>
       </View>
-      <View style={{ minWidth: 20, borderRadius: 10, paddingHorizontal: 3, backgroundColor: on ? colors.soft : "transparent" }}>
+      {/* Both counts in the same pill (owner's review, 8 December 2026): only its colours tell the chosen one. */}
+      <View style={{ minWidth: 20, borderRadius: 10, paddingHorizontal: 3, backgroundColor: on ? colors.soft : colors.bg }}>
         <RollingNumber value={count} format={(n) => n > 99 ? "99+" : String(n)} style={{ fontSize: 11, fontWeight: "700", textAlign: "center", color: ink, fontVariant: ["tabular-nums"] }} />
       </View>
       <Animated.View

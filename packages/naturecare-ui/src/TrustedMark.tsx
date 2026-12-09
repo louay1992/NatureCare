@@ -1,6 +1,8 @@
 // «زبون دائم وموثوق» (server 20261206110000): two or more of the customer's other orders were delivered. Two forms, one
 // look, in the "done" colours of the app's theme (the console shows the same words in its own green):
 //   - "chip" on an order card: a check in a ring and «زبون دائم وموثوق».
+//   - "icon" beside the name on compact and dense cards (owner's review, 8 December 2026: the chip took a whole row):
+//     the glyph alone in a 24 box, its words read by screen readers.
 //   - "notice" in the order: the larger glyph, the words, and «استلم طلبين أو أكثر من قبل.».
 // The owner wrote it with ✔️; the check is drawn by StateGlyph instead of an emoji, so it looks the same on every phone and
 // keeps to the kit's icons. Screen readers hear the words once; the glyph is hidden from them.
@@ -17,7 +19,7 @@ import { TRUSTED_CUSTOMER, TRUSTED_CUSTOMER_HINT } from "./duplicate";
 export function TrustedMark({ trusted, variant = "chip", hint = TRUSTED_CUSTOMER_HINT, play = true, testID }: {
   /** isTrustedCustomer(order); nothing renders when false. */
   trusted: boolean;
-  variant?: "chip" | "notice";
+  variant?: "chip" | "icon" | "notice";
   /** The notice's second line. */
   hint?: string;
   /** False while the card is off screen, so its check waits to be seen. */
@@ -27,6 +29,14 @@ export function TrustedMark({ trusted, variant = "chip", hint = TRUSTED_CUSTOMER
   const theme = useUITheme();
   if (!trusted) return null;
   const { ink, fill } = meaningColors(theme, "done");
+  if (variant === "icon") {
+    return (
+      <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={TRUSTED_CUSTOMER}
+        style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+        <StateGlyph meaning="done" size={18} play={play} />
+      </View>
+    );
+  }
   if (variant === "chip") {
     return (
       <View testID={testID} accessible accessibilityRole="text" accessibilityLabel={TRUSTED_CUSTOMER}

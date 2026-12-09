@@ -834,7 +834,7 @@ export function PlusTab({ on, label, count, onPress, inline = false }: { on: boo
       onPress={onPress}
       onPressIn={() => motion && Animated.spring(press, { toValue: 0.92, useNativeDriver: native, speed: 40, bounciness: 0 }).start()}
       onPressOut={() => Animated.spring(press, { toValue: 1, useNativeDriver: native, speed: 20, bounciness: 10 }).start()}
-      style={{ flex: 1, alignItems: "center", justifyContent: inline ? "center" : "flex-end", minHeight: inline ? 50 : 58, gap: inline ? 2 : 0 }}
+      style={{ flex: 1, alignItems: "center", justifyContent: inline ? "center" : "flex-end", minHeight: inline ? 50 : 58, gap: inline ? 2 : 0, paddingBottom: inline ? 0 : 6 }}
     >
       {/* Raised in the current bar; inside the bar in the circular and compact shapes. */}
       <Animated.View
