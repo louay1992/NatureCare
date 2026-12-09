@@ -69,11 +69,23 @@ export function routeText(l: Pick<OrderWaitLine, "name" | "route" | "source_capt
   return `استلم ${l.name} من ${MAIN_WAREHOUSE}`;
 }
 
+/** The card's compact form, source first so a long product name is what gets cut: «من الرئيسي: الشامبو ×1». */
+export function routeShort(l: Pick<OrderWaitLine, "name" | "route" | "source_captain" | "qty">) {
+  const from = l.route === "shipping" ? "بمناقلة شحن" : l.route === "direct_peer" ? (l.source_captain ? `من الكابتن ${firstName(l.source_captain.name)}` : "من كابتن آخر") : "من الرئيسي";
+  return `${from}: ${l.name} ×${l.qty}`;
+}
+export const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+/** «ومنتج آخر» / «ومنتجان آخران» / «و3 منتجات أخرى»; empty for none. */
+export function moreText(n: number) {
+  return n === 1 ? "ومنتج آخر" : n === 2 ? "ومنتجان آخران" : n > 2 ? `و${n} منتجات أخرى` : "";
+}
+
 /** The card's one line: the first products' routes and how many more. */
 export function waitSummary(lines: OrderWaitLine[], max = 1) {
   if (!lines.length) return "";
-  const more = lines.length - max;
-  return lines.slice(0, max).map(routeText).join("، ") + (more === 1 ? " ومنتج آخر" : more === 2 ? " ومنتجان آخران" : more > 2 ? ` و${more} منتجات أخرى` : "");
+  const more = moreText(lines.length - max);
+  return lines.slice(0, max).map(routeText).join("، ") + (more ? " " + more : "");
 }
 
 /** Orders that waited and no longer do while still open: their products reached the warehouse. */

@@ -2430,7 +2430,7 @@ function AppContent() {
     }
     if (overlay.kind === "pickup") {
       return (
-        <Sheet title="قائمة الاستلام" testID="pickup-sheet" onClose={() => setOverlay(null)}>
+        <Sheet title="قائمة الاستلام" onClose={() => setOverlay(null)}>
           <PickupListView list={pickup} captainName={data.captain.name} onError={(m) => show(m, true)}
             onOrder={(no) => { const o = data.orders.find((x) => x.order_no === no); if (o) setOverlay({ kind: "details", order: o }); else show("هذا الطلب غير محفوظ على الجهاز", true); }} />
         </Sheet>

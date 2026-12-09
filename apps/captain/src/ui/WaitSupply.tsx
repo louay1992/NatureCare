@@ -11,7 +11,7 @@ import { MeaningBadge, StateGlyph } from "@naturecare/ui";
 import { Button, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import {
-  MAIN_WAREHOUSE, pickupCount, pickupEmpty, pickupText, readyTitle, routeText, waitSummary, waitTitle,
+  MAIN_WAREHOUSE, firstName, moreText, routeShort, pickupCount, pickupEmpty, pickupText, readyTitle, routeText, waitTitle,
   type OrderWaitLine, type PickupList, type PickupProduct, type WaitCaptain,
 } from "../domain/wait-supply";
 import { countAr, ORDERS, PRODUCTS } from "../domain/arabic";
@@ -68,9 +68,13 @@ export function WaitStrip({ lines, onPress, dense, testID }: { lines: OrderWaitL
       </Animated.View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={{ fontSize: 13, lineHeight: 22, fontWeight: "700", color: colors.info }}>{waitTitle}</Text>
-        {lines.length <= shown
-          ? lines.map((l) => <Text key={l.product_id} numberOfLines={1} style={{ fontSize: 12, lineHeight: 20, color: colors.text }}>{routeText(l)} · ×{l.qty}</Text>)
-          : <Text numberOfLines={dense ? 1 : 2} style={{ fontSize: 12, lineHeight: 20, color: colors.text }}>{waitSummary(lines, shown)}</Text>}
+        {/* Up to two products, source first; a third and more are counted. Dense cards keep one line. */}
+        {(lines.length <= shown ? lines : lines.slice(0, shown - 1 || 1)).map((l) => (
+          <Text key={l.product_id} numberOfLines={1} style={{ fontSize: 12, lineHeight: 20, color: colors.text }}>
+            {routeShort(l)}{dense && lines.length > 1 ? " " + moreText(lines.length - 1) : ""}
+          </Text>
+        ))}
+        {!dense && lines.length > shown && <Text numberOfLines={1} style={{ fontSize: 12, lineHeight: 20, color: colors.muted }}>{moreText(lines.length - 1)}</Text>}
       </View>
       <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={14} color={colors.info} /></View>
     </Pressable>
@@ -138,7 +142,7 @@ function WaitLineRow({ line, index, readonly, onAssign }: { line: OrderWaitLine;
       </View>
       {peer && (
         <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-          {peer.phone && <LineAction testID={"wait-call-" + line.product_id} label={`اتصال بـ${peer.name}`} icon="phone" tone="primary" onPress={() => call(peer.phone)} />}
+          {peer.phone && <LineAction testID={"wait-call-" + line.product_id} label={`اتصال ب${firstName(peer.name)}`} icon="phone" tone="primary" onPress={() => call(peer.phone)} />}
           {onAssign && !readonly && <LineAction testID={"wait-assign-" + line.product_id} label="إسناد الطلب له" icon="swap" tone="info" onPress={() => onAssign(peer)} />}
         </View>
       )}

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  clearedOrders, pickupCount, pickupEmpty, pickupList, pickupText, routeText, validWaitGroups, waitByOrder, waitSummary,
+  clearedOrders, firstName, moreText, routeShort, pickupCount, pickupEmpty, pickupList, pickupText, routeText, validWaitGroups, waitByOrder, waitSummary,
 } from "../src/domain/wait-supply.ts";
 
 const raw = [
@@ -45,6 +45,15 @@ test("each order lists its products with the route, in owner's wording", () => {
   assert.equal(waitSummary(o1, 2), "استلم الشامبو من المستودع الرئيسي، خذ زيت الأرغان من الكابتن سامر");
   assert.equal(waitSummary([]), "");
   assert.equal(waitByOrder(undefined).size, 0);
+});
+
+test("the card's compact line puts the source first", () => {
+  const byOrder = waitByOrder(validWaitGroups(raw));
+  assert.deepEqual(byOrder.get("o1")!.map(routeShort), ["من الرئيسي: الشامبو ×1", "من الكابتن سامر: زيت الأرغان ×1"]);
+  assert.equal(routeShort(byOrder.get("o4")![0]), "بمناقلة شحن: الشامبو ×4");
+  assert.equal(routeShort(byOrder.get("o3")![0]), "من كابتن آخر: صابون ×2");
+  assert.equal(firstName("  سامر الحلبي "), "سامر");
+  assert.deepEqual([0, 1, 2, 5].map(moreText), ["", "ومنتج آخر", "ومنتجان آخران", "و5 منتجات أخرى"]);
 });
 
 test("an order that stopped waiting while still open is ready; a closed or reassigned one is not", () => {
