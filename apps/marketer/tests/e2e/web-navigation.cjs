@@ -42,7 +42,11 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const product = (i, name, price, cat) => ({ id: "p" + i, name, category_id: cat, description: "وصف " + name, price, max_profit: 5000, max_order_qty: 20, media: [{ kind: "image", url: img }] });
 const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة" }, { id: "c2", name: "العناية بالشعر" }], provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1" }],
   products: [product(1, "كريم مرطّب", 45000, "c1"), product(2, "شامبو بالأعشاب الطبيعية للشعر الجاف والمتضرر", 30000, "c2"), product(3, "سيروم فيتامين سي", 80000, "c1")] };
-const orders = [{ id: ORDER, order_no: 101, status: "new", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }];
+const orders = [{ id: ORDER, order_no: 101, status: "new", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] },
+  // Older delivered orders, so the list scrolls (Back keeps its offset, below).
+  ...Array.from({ length: 24 }, (_, k) => ({ id: `00000000-0000-4000-8000-0000000000${String(k + 10)}`, order_no: 80 - k, status: "delivered", customer_name: "سلمى الحسن",
+    customer_phone: "0933111" + String(300 + k), customer_address: "المالكي", created_at: new Date(Date.now() - (k + 1) * 86400000).toISOString(), delivered_at: new Date(Date.now() - (k + 1) * 86400000).toISOString(),
+    delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }))];
 const statement = { balance: 120000, held: 20000, settings: { enabled: true, min: 100, note: "", fee: 5000 }, entries: [], withdrawals: [
   { id: PICKUP, request_no: 44, status: "pending", amount: 20000, fee: 5000, net: 15000, captain: "سامي", area: "المزة", area_id: "a1", recipient_name: "ريم", recipient_phone: "0933123456", revision: 0, requested_at: new Date().toISOString(), decided_at: null }] };
 const activity = { notices: [{ id: "n1", kind: "order", title: "طلب 101", body: "تحديث من الكابتن", order_id: ORDER, created_at: new Date().toISOString(), read_at: null }], unread: 1, followups: [] };
@@ -150,16 +154,21 @@ const server = http.createServer((q, r) => {
     // An order: forward, and the address names it.
     await tap(page.getByRole("button", { name: /^طلب 101،/ }));
     // The order enters with an animation of its own (the default «تلاشي»: on the web a fade that leans in from the left,
-    // forward in right-to-left): the control for the reduced-motion check below.
+    // forward in right-to-left): the control for the reduced-motion check below. Opened over a tab it is a CSS animation
+    // on the layer's first child (Shell's WebArrival), painted on the first frame; over another screen, the layer's own.
     const entrance = await page.waitForFunction(() => {
-      const run = document.getAnimations().find((a) => a.effect.target.matches("[data-testid=shell-layer]"));
+      const run = document.getAnimations().find((a) => a.effect.target.matches("[data-testid=shell-layer], [data-testid=shell-layer] > *"));
       if (!run) return null;
       const first = run.effect.getKeyframes()[0] || {};
-      return { name: run.animationName, from: String(first.transform || "") };
+      return { name: run.animationName, from: String(first.transform || ""), easing: String(first.easing || ""), delay: run.effect.getTiming().delay };
     }, null, { timeout: 2000 });
-    const { from } = await entrance.jsonValue();
+    const { from, easing, delay } = await entrance.jsonValue();
     const shift = /translateX\((-?[\d.]+)px\)/.exec(from) || /matrix\([^,]+,[^,]+,[^,]+,[^,]+,\s*(-?[\d.]+)/.exec(from);
     assert.ok(shift && Number(shift[1]) < 0, "forward enters from the left: " + from);
+    // An ease-out curve, not a linear fade (Reanimated on the web drops a keyframe step's bezier), and no wait over a tab:
+    // the tab plays no exit, so a delay would only leave the content area blank.
+    assert.match(easing, /cubic-bezier\((0\.23, 1, 0\.32|0\.16, 1, 0\.3), 1\)/, "the entrance eases out: " + easing);
+    assert.equal(delay, 0, "opened over a tab, the entrance starts at once");
     await page.getByRole("heading", { name: "طلب 101", exact: true }).waitFor();
     await page.waitForFunction(() => location.search.includes("order:"));
     assert.equal(address(), "/?s=orders/order:" + ORDER);
@@ -177,6 +186,32 @@ const server = http.createServer((q, r) => {
     await page.getByRole("button", { name: /^طلب 101،/ }).waitFor();
     assert.equal(address(), "/?s=orders", "Back closed the restored order");
     await shot("05-back-to-orders");
+    // Back keeps her place in the list: the tab hides with display:none while an order is open, and the browser forgot the
+    // offset (QA on WebKit, 8 December 2026: 1400 px came back as 253).
+    const scroller = () => [...document.querySelectorAll("div")].filter((d) => d.scrollHeight > d.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(d).overflowY)
+      && d.getBoundingClientRect().height > 200 && d.getBoundingClientRect().width > 0).sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+    const offset = () => page.evaluate(`(${scroller})()?.scrollTop ?? -1`);
+    for (let step = 0; step < 8; step++) { await page.evaluate(`(${scroller})().scrollBy(0, 100)`); await page.waitForTimeout(40); }
+    await page.waitForTimeout(500);
+    const scrolled = await offset();
+    assert.ok(scrolled >= 400, "the orders list scrolls: " + scrolled);
+    const deeper = page.getByRole("button", { name: /^طلب 7\d،/ }).filter({ visible: true });
+    let opened = null;
+    for (const button of await deeper.all()) {
+      const box = await button.boundingBox();
+      if (box && box.y > 160 && box.y + box.height < (await page.viewportSize()).height - 120) { opened = button; break; }
+    }
+    assert.ok(opened, "an order is on screen to open");
+    await tap(opened);
+    await page.waitForFunction(() => location.search.includes("order:"));
+    await page.waitForTimeout(500);
+    await back();
+    await page.waitForFunction(() => location.search === "?s=orders");
+    await page.waitForTimeout(600);
+    const returned = await offset();
+    assert.ok(Math.abs(returned - scrolled) <= 4, `Back returns to the same place in the list: ${scrolled} → ${returned}`);
+    await shot("05b-back-keeps-list-offset");
+    for (let step = 0; step < 10; step++) { await page.evaluate(`(${scroller})().scrollBy(0, -100)`); await page.waitForTimeout(30); }
     await back();
     await page.waitForSelector("text=أهلاً ليلى");
     assert.equal(address(), "/", "Back from a tab returns home");
@@ -281,7 +316,7 @@ const server = http.createServer((q, r) => {
     await tap(page.getByRole("button", { name: /^طلب 101،/ }));
     await page.waitForFunction(() => location.search.includes("order:"));
     // The screen's entrance is a CSS animation on its own element (FadeIn…, or a keyframe Reanimated generated); none runs.
-    const animated = await page.evaluate(() => document.getAnimations().filter((a) => a.effect.target.matches("[data-testid=shell-layer]")).map((a) => a.animationName));
+    const animated = await page.evaluate(() => document.getAnimations().filter((a) => a.effect.target.matches("[data-testid=shell-layer], [data-testid=shell-layer] > *")).map((a) => a.animationName));
     assert.deepEqual(animated, [], "no screen animation runs under reduced motion");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await back(); await back();

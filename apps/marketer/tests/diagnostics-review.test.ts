@@ -7,6 +7,8 @@ import * as policy from "../src/diagnosticPolicy.ts";
 import { createDiagnosticDelivery, type DiagnosticSession } from "../src/diagnosticTransport.ts";
 import * as core from "../../../diagnostics-core.js";
 import * as installationReport from "../src/live/installationReport.ts";
+import * as tokens from "../src/design/tokens.ts";
+import * as press from "../src/design/press.ts";
 
 test("expected access, feature and business errors never reach the RPC reporter", () => {
   for (const code of ["401", "403", "408", "42501", "PGRST202", "P0001", "PT403"]) {
@@ -113,8 +115,12 @@ function adapter(savedQueue?: string) {
   let stored = savedQueue ?? null;
   const module = { exports: {} as Record<string, any> };
   const imports: Record<string, unknown> = {
-    react: { Component: class {}, createElement() {} },
-    "react-native": { AppState: { addEventListener() {} }, Platform: { OS: "web", Version: "test" } },
+    // createElement builds a plain tree, so the crash fallback's render can be read (the report id, its colours).
+    react: { Component: class { props: unknown; state: unknown; constructor(props: unknown) { this.props = props; } },
+      createElement: (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }) },
+    "react-native": { AppState: { addEventListener() {} }, Platform: { OS: "web", Version: "test" }, View: "View", Text: "Text", Pressable: "Pressable" },
+    "./design/tokens": tokens,
+    "./design/press": press,
     "expo-constants": { expoConfig: { version: "1.3.2", android: { versionCode: 10302 } } },
     "@react-native-async-storage/async-storage": { getItem: async () => stored, setItem: async (_key: string, value: string) => { stored = value; } },
     expo: { requireOptionalNativeModule: () => null },
@@ -142,6 +148,7 @@ function adapter(savedQueue?: string) {
     return imports[id];
   }, module, module.exports);
   return {
+    DiagnosticBoundary: module.exports.DiagnosticBoundary as unknown,
     diagnosticContext: module.exports.diagnosticContext as (route?: string, operation?: string) => void,
     diagnosticFetch: module.exports.diagnosticFetch as typeof fetch,
     diagnostics: module.exports.diagnostics as core.Reporter,
@@ -234,4 +241,70 @@ test("a restored report cannot become anonymous when Auth resolves during its fi
     assert.equal(app.requests.length, 1);
     assert.equal(app.requests[0].authorization, "Bearer restored-session");
   } finally { release(); app.diagnostics.stop(); }
+});
+
+type Tree = { type: unknown; props: Record<string, any>; children: unknown[] } | string | number | null | undefined | false | Tree[];
+type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
+const texts = (node: Tree): string[] => {
+  if (node == null || node === false) return [];
+  if (typeof node === "string" || typeof node === "number") return [String(node)];
+  if (Array.isArray(node)) return node.flatMap(texts);
+  return node.children.flatMap((child) => texts(child as Tree));
+};
+const nodes = (node: Tree): Node[] => {
+  if (node == null || node === false || typeof node !== "object") return [];
+  if (Array.isArray(node)) return node.flatMap(nodes);
+  return [node, ...node.children.flatMap((child) => nodes(child as Tree))];
+};
+function flat(style: unknown): Record<string, unknown> {
+  if (!style) return {};
+  if (Array.isArray(style)) return Object.assign({}, ...style.map(flat));
+  return style as Record<string, unknown>;
+}
+
+test("the crash fallback speaks NatureCare: the palette and Arabic face from the tokens, never the retired teal", () => {
+  const source = readFileSync(new URL("../src/diagnostics.tsx", import.meta.url), "utf8");
+  for (const retired of ["#f4f3ed", "#153e35", "#334b43"]) assert.ok(!source.toLowerCase().includes(retired), retired);
+  // Static values, not the theme hook: the fallback renders after a crash, outside ThemeProvider.
+  assert.match(source, /from "\.\/design\/tokens"/);
+  assert.doesNotMatch(source, /usePalette/);
+});
+
+test("the crash fallback shows the report id she can quote to support, as a selectable Latin line, and answers a press", () => {
+  const app = adapter();
+  try {
+    const Boundary = app.DiagnosticBoundary as unknown as (new (props: Record<string, unknown>) => {
+      state: Record<string, unknown>; setState: (next: Record<string, unknown>) => void; componentDidCatch: (error: Error) => void; render: () => Tree;
+    }) & { getDerivedStateFromError: (error: Error) => Record<string, unknown> };
+    const boundary = new Boundary({ children: "app" });
+    boundary.setState = (next) => { boundary.state = { ...boundary.state, ...next }; };
+    const error = new Error("render exploded");
+    boundary.state = { ...boundary.state, ...Boundary.getDerivedStateFromError(error) };
+    boundary.componentDidCatch(error);
+    const tree = boundary.render();
+    const words = texts(tree).join(" ");
+    assert.match(words, /تعذّر عرض هذه الصفحة/);
+    const id = String(boundary.state.report);
+    assert.match(id, /^[0-9a-f-]{36}$/, "the id diagnostics.capture returned is kept");
+    assert.ok(words.includes(id), "and shown");
+    const line = nodes(tree).find((node) => node.type === "Text" && texts(node.children as Tree).join("").includes(id));
+    assert.ok(line, "the id is a Text line");
+    assert.equal(line.props.selectable, true);
+    assert.equal(flat(line.props.style).writingDirection, "ltr");
+    // Palette and face from tokens.
+    assert.equal(flat(nodes(tree)[0].props.style).backgroundColor, tokens.color.ivory);
+    const title = nodes(tree).find((node) => node.type === "Text" && texts(node.children as Tree).join("").includes("تعذّر عرض"));
+    assert.equal(flat(title?.props.style).fontFamily, tokens.font.bold);
+    assert.equal(flat(title?.props.style).color, tokens.color.ink);
+    // «إعادة المحاولة» answers on pressIn: the brand button dims and shrinks a little while pressed.
+    const retry = nodes(tree).find((node) => node.type === "Pressable");
+    assert.ok(retry && typeof retry.props.style === "function");
+    assert.equal(flat(retry.props.style({ pressed: false })).backgroundColor, tokens.color.brand);
+    const pressed = flat(retry.props.style({ pressed: true }));
+    assert.ok(Number(pressed.opacity) < 1 && Array.isArray(pressed.transform));
+    // Retrying clears the report with the failure.
+    retry.props.onPress();
+    assert.equal(boundary.state.failed, false);
+    assert.equal(boundary.state.report ?? null, null);
+  } finally { app.diagnostics.stop(); }
 });

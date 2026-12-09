@@ -5,7 +5,7 @@
 // or grows in place. `drum` sets each digit in a faint recessed slot with a soft shade at its top and foot, like a
 // fuel pump's drum (the comma stays a narrow bare cell between them). Reduced motion (or `still`): the figures change at once. The rules live in drum.ts.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { Animated, Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { withAlpha } from "./color";
 import { carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming, type DrumFlight, type DrumSlot, type RollDirection, type RollPace } from "./drum";
@@ -66,12 +66,22 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
   }), [fontSize, color, theme.font.bold]);
   const look: Look = { height, fontSize, color, drum, shade, figure, padX: drum ? Math.max(2, Math.round(fontSize * 0.12)) : 0, gap: drum ? 2 : 0, pace };
   const label = accessibilityLabel ?? (hidden ? "المبلغ مخفي" : currency ? `${text} ${currency}` : text);
+  const face = <>
+    {/* The currency on the left of the figures, as every amount in the apps reads in Arabic. */}
+    {!!currency && <Text allowFontScaling={false} style={[figure, styles.currency, { fontSize: Math.round(fontSize * 0.42), paddingBottom: Math.round(height * 0.16) }]}>{currency}</Text>}
+    {hidden ? <Text allowFontScaling={false} style={[figure, { lineHeight: height }]}>••••</Text>
+      : shown.slots.map((slot) => <Slot key={slot.key} slot={slot} direction={shown.direction} moving={moving} look={look} widths={widths} onGone={gone} />)}
+  </>;
+  if (Platform.OS !== "web") {
+    return <View testID={testID} accessible={accessible} accessibilityLabel={accessible ? label : undefined} style={[styles.row, style]}>{face}</View>;
+  }
+  // The browser: every wheel's 0-9 strip is real text in the page. The figure is named once (an image with its label,
+  // which WebKit reads; a role-less label may be ignored), the wheels are hidden from assistive tech and from selection,
+  // and a visually hidden copy of the figure keeps the amount selectable as «120,000 ل.س» (QA, 8 December 2026).
   return (
-    <View testID={testID} accessible={accessible} accessibilityLabel={accessible ? label : undefined} style={[styles.row, style]}>
-      {/* The currency on the left of the figures, as every amount in the apps reads in Arabic. */}
-      {!!currency && <Text allowFontScaling={false} style={[figure, styles.currency, { fontSize: Math.round(fontSize * 0.42), paddingBottom: Math.round(height * 0.16) }]}>{currency}</Text>}
-      {hidden ? <Text allowFontScaling={false} style={[figure, { lineHeight: height }]}>••••</Text>
-        : shown.slots.map((slot) => <Slot key={slot.key} slot={slot} direction={shown.direction} moving={moving} look={look} widths={widths} onGone={gone} />)}
+    <View testID={testID} role={accessible ? "img" : undefined} aria-label={accessible ? label : undefined} style={[styles.row, style]}>
+      <View aria-hidden style={styles.face}>{face}</View>
+      {accessible && !hidden && <Text style={styles.copy}>{label}</Text>}
     </View>
   );
 }
@@ -178,6 +188,9 @@ const styles = StyleSheet.create({
   // Figures read left to right inside the right-to-left layouts.
   row: { flexDirection: "row", alignItems: "flex-end", justifyContent: "center", direction: "ltr" },
   currency: { marginRight: 6, opacity: 0.85 },
+  // The web only: the drawn figure as one unselectable block, and its plain copy, there for selection and copying.
+  face: { flexDirection: "row", alignItems: "flex-end", direction: "ltr", userSelect: "none" },
+  copy: { position: "absolute", left: 0, bottom: 0, width: 1, height: 1, overflow: "hidden", opacity: 0 },
   separator: { opacity: 0.7 },
   shadeTop: { position: "absolute", left: 0, right: 0, top: 0 },
   shadeFoot: { position: "absolute", left: 0, right: 0, bottom: 0 },

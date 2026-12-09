@@ -1,87 +1,134 @@
 import { ProtectionSettings, type AmountsPreference, type Protection } from "./Protection";
 import { GoogleAccount } from "./GoogleAccount";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Camera, KeyRound, PencilLine, Smartphone, UserRound } from "lucide-react-native";
-import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { WebForm } from "@naturecare/ui";
-import { Banner, Button, Field, Txt } from "../../design/kit";
+import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { useToast, WebForm } from "@naturecare/ui";
+import { Banner, Button, Field, Skeleton, Txt } from "../../design/kit";
 import { formatPhone, isolateLtr } from "../../design/format";
-import { font, radius, space, touch } from "../../design/tokens";
+import { continuous, font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
+import { useNotify } from "../../design/Feedback";
+import { KeyboardFocus } from "../../design/KeyboardFocus";
 import { avatarUrl, changePassword, changePhone, marketerAccount, updateProfile, uploadAvatar, uploadAvatarBytes, type Account } from "../account";
 import { imageProblem } from "../media/imagePrep";
 import { openPhoto, PhotoError, type Picked } from "../media/webImage";
 import { PhotoCropSheet } from "../media/PhotoCropSheet";
-import { useReducedMotionSetting } from "../../design/motion";
-import { localPhone, phoneProblem, type Profile } from "../model";
+import { motionDuration, useReducedMotionSetting } from "../../design/motion";
+import { localPhone, type Profile } from "../model";
 import { Sheet, rtlRow } from "../storefront/controls";
+import { editProblems, firstProblem, type EditKey, type EditValues } from "./accountEdit";
 
 type Edit = "name" | "phone" | "password";
 const headings = { name: "تعديل الاسم", phone: "تغيير رقم الموبايل", password: "تغيير كلمة المرور" } as const;
+/** A save that went through: the account as the server now has it, and what the toast says. */
+type Saved = { account: Account; title: string; message?: string };
+
+/** The server's refusal of a save, kept in view: inside the sheet it asks the sheet to bring it above the footer and
+ *  the keyboard, as the kit Field does for its error line (it arrives after a footer press, not on a focused field). */
+function Refusal({ message }: { message: string }) {
+  const reveal = useContext(KeyboardFocus);
+  const box = useRef<React.ComponentRef<typeof View>>(null);
+  useEffect(() => { reveal(box); }, [message, reveal]);
+  return <View ref={box}><Banner tone="danger" message={message} /></View>;
+}
 
 function EditAccount({ field, account, close, saved }: {
   field: Edit;
   account: Account;
   close: () => void;
-  saved: (account: Account, message: string) => void;
+  saved: (result: Saved) => void;
 }) {
-  const [value, setValue] = useState(field === "name" ? account.name : "");
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState("");
+  const [values, setValues] = useState<EditValues>({ value: field === "name" ? account.name : "", password: "", confirm: "" });
+  // A field's problem shows once she has typed in it and left it, or after «حفظ التغيير»; then it follows her typing.
+  const [shown, setShown] = useState<Partial<Record<EditKey, boolean>>>({});
+  const edited = useRef<Partial<Record<EditKey, boolean>>>({});
+  // The server's answer: a wrong current password goes on its field, anything else in the banner under the form.
+  const [refused, setRefused] = useState<{ key?: EditKey; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<Saved | null>(null);
   const running = useRef(false);
+  const notify = useNotify();
+  const passwordInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const valueInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const confirmInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const problems = editProblems(field, values);
+  const problemOf = (key: EditKey) => (refused?.key === key ? refused.message : shown[key] ? problems[key] : undefined);
+  const change = (key: EditKey) => (text: string) => {
+    edited.current[key] = true;
+    setValues((now) => ({ ...now, [key]: text }));
+    if (refused?.key === key) setRefused(null);
+  };
+  const leave = (key: EditKey) => () => { if (edited.current[key]) setShown((now) => ({ ...now, [key]: true })); };
+  const bind = (key: EditKey) => ({ onChangeText: change(key), onBlur: leave(key), error: problemOf(key) });
   async function submit() {
-    if (running.current) return;
+    if (running.current || done) return;
+    const first = firstProblem(editProblems(field, values));
+    if (first) {
+      // Every problem shows under its field, and the first one takes the focus (the sheet brings it above the keyboard).
+      setShown({ value: true, password: true, confirm: true });
+      notify(false);
+      ({ password: passwordInput, value: valueInput, confirm: confirmInput })[first].current?.focus();
+      return;
+    }
     running.current = true;
     setBusy(true);
-    setError("");
+    setRefused(null);
     try {
-      if (field === "name") {
-        if (value.trim().length < 2) throw Error("اكتبي الاسم الكامل.");
-        const profile = await updateProfile(value);
-        saved(profile, "حُفظ الاسم.");
-      } else if (field === "phone") {
-        if (phoneProblem(value)) throw Error(phoneProblem(value));
-        if (!password) throw Error("اكتبي كلمة المرور الحالية.");
-        const phone = localPhone(value);
-        await changePhone(phone, password);
-        saved(await marketerAccount().catch(() => ({ ...account, phone })), "تغيّر رقم الدخول. استخدمي الرقم الجديد عند تسجيل الدخول.");
+      let result: Saved;
+      if (field === "name") result = { account: await updateProfile(values.value), title: "حُفظ الاسم." };
+      else if (field === "phone") {
+        const phone = localPhone(values.value);
+        await changePhone(phone, values.password);
+        result = { account: await marketerAccount().catch(() => ({ ...account, phone })), title: "تغيّر رقم الدخول.", message: "استخدمي الرقم الجديد عند تسجيل الدخول." };
       } else {
-        if (!password || value.length < 8) throw Error("اكتبي كلمة المرور الحالية وكلمة جديدة من 8 أحرف على الأقل.");
-        if (value !== confirm) throw Error("كلمتا المرور غير متطابقتين.");
-        if (value === password) throw Error("اختاري كلمة مرور مختلفة.");
-        await changePassword(password, value);
-        saved(account, "تغيّرت كلمة المرور.");
+        await changePassword(values.password, values.value);
+        result = { account, title: "تغيّرت كلمة المرور." };
       }
+      notify(true);
+      setDone(result);
     } catch (problem) {
-      setError((problem as Error).message);
+      const message = (problem as Error)?.message || "تعذّر حفظ التغيير. أعيدي المحاولة.";
+      notify(false);
+      setRefused({ key: /كلمة المرور الحالية/.test(message) ? "password" : undefined, message });
     } finally {
       running.current = false;
       setBusy(false);
     }
   }
+  // Saved: the sheet leaves with its own exit (it refuses to close while busy, so once busy has cleared), and the account
+  // screen takes the result as it goes (the toast comes down as the sheet slides away).
+  const closeRef = useRef<(() => void) | null>(null);
+  useEffect(() => { if (done && !busy) closeRef.current?.(); }, [done, busy]);
   // «حفظ التغيير» sits in the sheet's footer, which rides on the on-screen keyboard: reachable while typing even on a
   // 320-wide phone, where the fields and a button in the body never fit above the keyboard together. It submits the
   // browser's form (password managers still see the change).
   const send = useRef<(() => void) | null>(null);
+  const sendNow = () => (send.current ? send.current() : void submit());
+  // Return on the keyboard moves to the next field (the keyboard stays up), and on the last one saves.
+  const next = { returnKeyType: "next" as const, submitBehavior: "submit" as const };
+  const last = { returnKeyType: "done" as const, onSubmitEditing: sendNow };
   return (
-    <Sheet title={headings[field]} busy={busy} onClose={() => { if (!busy) close(); }}
-      footer={<Button title="حفظ التغيير" loading={busy} onPress={() => (send.current ? send.current() : void submit())} />}>
+    <Sheet title={headings[field]} busy={busy} closeRef={closeRef} onClose={() => (done ? saved(done) : close())}
+      footer={<Button title={done ? "حُفظ التغيير" : "حفظ التغيير"} loading={busy} completed={!!done} onPress={sendNow} />}>
       {/* Password managers update the saved entry: her phone (the new one when it changes) and the new password. */}
       <WebForm onSubmit={() => void submit()} username={field === "password" ? account.phone : undefined} submitRef={send}>
-      {field !== "name" && <Field label="كلمة المرور الحالية" ltr password value={password} onChangeText={setPassword} maxLength={256} autoComplete="current-password" textContentType="password" />}
-      {field === "name" && <Field label="الاسم الكامل" value={value} onChangeText={setValue} maxLength={120} autoComplete="name" />}
-      {field === "phone" && <Field label="رقم الموبايل الجديد" value={value} onChangeText={setValue} keyboardType="phone-pad" maxLength={24} ltr autoComplete={Platform.OS === "web" ? "username" : "tel"} />}
+      {field !== "name" && <Field label="كلمة المرور الحالية" ltr password value={values.password} {...bind("password")} inputRef={passwordInput} maxLength={256}
+        autoComplete="current-password" textContentType="password" {...next} onSubmitEditing={() => valueInput.current?.focus()} />}
+      {field === "name" && <Field label="الاسم الكامل" value={values.value} {...bind("value")} inputRef={valueInput} maxLength={120} autoComplete="name" {...last} />}
+      {field === "phone" && <Field label="رقم الموبايل الجديد" value={values.value} {...bind("value")} inputRef={valueInput} keyboardType="phone-pad" maxLength={24} ltr
+        autoComplete={Platform.OS === "web" ? "username" : "tel"} {...last} />}
       {field === "password" && (
         <>
-          <Field label="كلمة المرور الجديدة" ltr password value={value} onChangeText={setValue} maxLength={256} autoComplete="new-password" textContentType="newPassword" />
-          <Field label="تأكيد كلمة المرور" ltr password value={confirm} onChangeText={setConfirm} maxLength={256} autoComplete="new-password" textContentType="newPassword" />
+          <Field label="كلمة المرور الجديدة" ltr password value={values.value} {...bind("value")} inputRef={valueInput} maxLength={256} autoComplete="new-password"
+            textContentType="newPassword" hint="8 أحرف على الأقل، مختلفة عن الحالية." {...next} onSubmitEditing={() => confirmInput.current?.focus()} />
+          <Field label="تأكيد كلمة المرور" ltr password value={values.confirm} {...bind("confirm")} inputRef={confirmInput} maxLength={256} autoComplete="new-password"
+            textContentType="newPassword" {...last} />
         </>
       )}
-      {!!error && <Banner tone="danger" message={error} />}
+      {!!refused && !refused.key && <Refusal message={refused.message} />}
       </WebForm>
     </Sheet>
   );
@@ -90,15 +137,20 @@ function EditAccount({ field, account, close, saved }: {
 export function AccountSettings({ profile, onChanged, protection, amounts }: { profile: Profile; onChanged: () => void; protection: Protection; amounts?: AmountsPreference }) {
   const color = usePalette();
   const styles = useStyles();
+  const toast = useToast();
+  const notify = useNotify();
   const [account, setAccount] = useState<Account | null>(null);
   const [photo, setPhoto] = useState<string>();
   const [edit, setEdit] = useState<Edit>();
   const [target, setTarget] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  // The account could not be read (its retry sits under the hero), and a photo that could not be opened or saved (under
+  // the photo row): two different problems with two different ways out.
+  const [loadError, setLoadError] = useState("");
+  const [photoError, setPhotoError] = useState("");
   const [loading, setLoading] = useState(true);
   const savingPhoto = useRef(false);
+  const photoSaved = useRef(false);
   const reduced = useReducedMotionSetting();
   // Web: the picked photo waiting in «ضبط الصورة الشخصية», and the short wait while the browser decodes it.
   const [cropping, setCropping] = useState<Picked | null>(null);
@@ -115,7 +167,7 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
         const url = await avatarUrl(details.avatar_path);
         if (active) setPhoto(url);
       } catch {
-        if (active) setError("تعذّر تحميل بيانات الملف الشخصي.");
+        if (active) setLoadError("تعذّر تحميل بيانات الملف الشخصي.");
       } finally {
         if (active) setLoading(false);
       }
@@ -123,13 +175,13 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
     void load();
     return () => { active = false; };
   }, [target]);
+  const confirm = ({ title, message }: { title: string; message?: string }) => toast.show({ title, message, meaning: "done", durationMs: 2600 });
 
   // Web: the browser's picker returns the original file (no crop, often 2–6 MB, PNG or WebP), which the server would
   // refuse. It opens in the crop sheet instead, which makes the 512 px JPEG the phone's picker makes.
   async function pickOnWeb() {
     if (!account || opening) return;
-    setError("");
-    setMessage("");
+    setPhotoError("");
     try {
       // Opened straight from the tap: the browser shows its file picker only within the tap.
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: false });
@@ -141,7 +193,7 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
       setOpening(true);
       setCropping(await openPhoto(file));
     } catch (problem) {
-      setError(problem instanceof PhotoError ? problem.message : "تعذّر فتح الصور. أعيدي المحاولة.");
+      setPhotoError(problem instanceof PhotoError ? problem.message : "تعذّر فتح الصور. أعيدي المحاولة.");
     } finally {
       setOpening(false);
     }
@@ -153,7 +205,8 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
     const url = await avatarUrl(updated.avatar_path).catch(() => undefined);
     setAccount(updated);
     setPhoto(url);
-    setMessage("حُفظت الصورة الشخصية.");
+    // Confirmed once the crop sheet has left (its onClose), so the toast is not drawn under the sheet's scrim.
+    photoSaved.current = true;
     onChanged();
   }
 
@@ -162,7 +215,7 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
     if (!account || savingPhoto.current) return;
     savingPhoto.current = true;
     setBusy(true);
-    setError("");
+    setPhotoError("");
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.7, base64: true });
       if (result.canceled) return;
@@ -173,10 +226,12 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
       const url = await avatarUrl(updated.avatar_path).catch(() => undefined);
       setAccount(updated);
       setPhoto(url);
-      setMessage("حُفظت الصورة الشخصية.");
+      notify(true);
+      confirm({ title: "حُفظت الصورة الشخصية." });
       onChanged();
     } catch (problem) {
-      setError((problem as Error).message);
+      notify(false);
+      setPhotoError((problem as Error)?.message || "تعذّر حفظ الصورة. أعيدي المحاولة.");
     } finally {
       savingPhoto.current = false;
       setBusy(false);
@@ -193,37 +248,53 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.hero}>
         <View style={styles.avatar}>
-          {photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" transition={reduced ? 0 : 240} accessibilityLabel="الصورة الشخصية" onError={() => setPhoto(undefined)} testID="account-avatar" /> : <UserRound size={37} color={color.brand} />}
+          {photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" transition={reduced ? 0 : motionDuration.reveal} accessibilityLabel="الصورة الشخصية" onError={() => setPhoto(undefined)} testID="account-avatar" /> : <UserRound size={37} color={color.brand} />}
         </View>
         <View style={styles.flex}>
           <Txt kind="title" tone="onHero">{account?.name || profile.name}</Txt>
           <Txt kind="caption" tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt>
         </View>
       </View>
-      {loading && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">جارٍ تحديث بيانات الملف…</Txt>}
-      <Pressable accessibilityRole="button" accessibilityLabel="اختيار صورة شخصية" accessibilityState={{ disabled: !account || busy || opening, busy: busy || opening }} disabled={!account || busy || opening}
-        onPress={() => void choosePhoto()} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-        <Camera size={21} color={color.brand} />
-        <Txt style={styles.bold}>{busy ? "جارٍ حفظ الصورة…" : opening ? "نفتح الصورة…" : "الصورة الشخصية"}</Txt>
-      </Pressable>
-      {actions.map(({ key, Icon, value }) => (
-        <Pressable key={key} accessibilityRole="button" accessibilityLabel={headings[key]}
-          disabled={!account || busy} onPress={() => { setMessage(""); setEdit(key); }} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-          <Icon size={21} color={color.brand} />
-          <View style={styles.flex}>
-            <Txt style={styles.bold}>{headings[key]}</Txt>
-            {!!value && <Txt kind="caption" tone="soft">{value}</Txt>}
-          </View>
-        </Pressable>
-      ))}
+      {/* The account could not be read: said right under the hero, with its retry, never at the foot of the page. */}
+      {!!loadError && !account && <Banner tone="danger" message={loadError} action={{ title: "تحديث الحساب", onPress: () => { setLoadError(""); setTarget((count) => count + 1); } }} />}
+      {loading && !account ? (
+        // Placeholders shaped like the photo row and the three edit rows (two of them carry a caption) until the account
+        // exists, so a dead disabled row is never the only signal. The line is for screen readers only.
+        <View style={styles.rows} testID="account-settings-loading">
+          <Txt kind="small" tone="soft" accessibilityLiveRegion="polite" style={styles.announce}>جارٍ تحديث بيانات الملف…</Txt>
+          {[touch + 10, 70, 70, touch + 10].map((height, index) => <Skeleton key={index} height={height} />)}
+        </View>
+      ) : account ? (
+        <View style={styles.rows}>
+          <Pressable accessibilityRole="button" accessibilityLabel="اختيار صورة شخصية" accessibilityState={{ disabled: busy || opening, busy: busy || opening }}
+            aria-busy={busy || opening} aria-disabled={busy || opening} disabled={busy || opening}
+            onPress={() => void choosePhoto()} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+            <Camera size={21} color={color.brand} />
+            <Txt style={styles.bold}>{busy ? "جارٍ حفظ الصورة…" : opening ? "نفتح الصورة…" : "الصورة الشخصية"}</Txt>
+          </Pressable>
+          {!!photoError && <Banner tone="danger" message={photoError} action={{ title: "اختيار صورة أخرى", onPress: () => void choosePhoto() }} />}
+          {actions.map(({ key, Icon, value }) => (
+            <Pressable key={key} accessibilityRole="button" accessibilityLabel={headings[key]}
+              disabled={busy} onPress={() => setEdit(key)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+              <Icon size={21} color={color.brand} />
+              <View style={styles.flex}>
+                <Txt style={styles.bold}>{headings[key]}</Txt>
+                {!!value && <Txt kind="caption" tone="soft">{value}</Txt>}
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       <GoogleAccount />
       <ProtectionSettings protection={protection} amounts={amounts} />
-      {!!message && <Banner tone="success" message={message} />}
-      {!!error && <Banner tone="danger" message={error} action={{ title: "تحديث الحساب", onPress: () => { setError(""); setTarget((count) => count + 1); } }} />}
-      {cropping && <PhotoCropSheet key={cropping.url} picked={cropping} onSave={saveCropped} onPickAnother={() => void pickOnWeb()} onClose={() => setCropping(null)} />}
+      {cropping && <PhotoCropSheet key={cropping.url} picked={cropping} onSave={saveCropped} onPickAnother={() => void pickOnWeb()}
+        onClose={() => {
+          setCropping(null);
+          if (photoSaved.current) { photoSaved.current = false; confirm({ title: "حُفظت الصورة الشخصية." }); }
+        }} />}
       {account && edit && (
         <EditAccount key={edit} field={edit} account={account} close={() => setEdit(undefined)}
-          saved={(updated, feedback) => { setAccount(updated); setMessage(feedback); setEdit(undefined); onChanged(); }} />
+          saved={(result) => { setAccount(result.account); setEdit(undefined); confirm(result); onChanged(); }} />
       )}
     </ScrollView>
   );
@@ -232,9 +303,12 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
 const useStyles = themedStyles((color) => StyleSheet.create({
   pressed: { opacity: 0.75 },
   content: { padding: space.lg, gap: space.md },
+  rows: { gap: space.md },
+  // Read by screen readers (a polite live region), never drawn: the placeholders show the wait.
+  announce: { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" },
   flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
-  hero: { ...rtlRow, gap: space.lg, padding: space.lg, borderRadius: radius.xl, backgroundColor: color.heroFrom },
+  hero: { ...rtlRow, gap: space.lg, padding: space.lg, borderRadius: radius.xl, ...continuous, backgroundColor: color.heroFrom },
   avatar: { height: 72, width: 72, borderRadius: 36, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  row: { ...rtlRow, gap: space.md, minHeight: touch + 10, padding: space.md, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: radius.md },
+  row: { ...rtlRow, gap: space.md, minHeight: touch + 10, padding: space.md, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: radius.md, ...continuous },
 }));

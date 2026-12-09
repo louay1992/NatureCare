@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Linking, Platform, StyleSheet, View } from "react-native";
 import { Link2 } from "lucide-react-native";
 import { connectWording } from "./connectFlow";
@@ -32,15 +32,31 @@ export function AdsPageRequestSheet({ busy, operation, error, initialPlatform = 
   const normalized = metaLink(url, platform);
   const pageError = checked && !normalized ? `أضيفي رابطاً صالحاً على ${platformName[platform]}.` : undefined;
   const labelError = checked && label.trim().length < 2 ? "أضيفي اسم الصفحة الظاهر للعملاء." : undefined;
+  // A typed name or a pasted link is not thrown away by the scrim, the close button or Back: the footer asks first
+  // (keep editing, or let it go), as the goal editor does. A sent request closes through closeRef, past the question,
+  // from an effect once busy has dropped: the closeRef captured while busy refuses to close (ChallengeEditor, DraftSheet).
+  const [leaving, setLeaving] = useState(false);
+  const [sent, setSent] = useState(false);
+  const close = useRef<(() => void) | null>(null);
+  const typed = !!(label.trim() || url.trim());
+  useEffect(() => { if (sent && !busy) { if (close.current) close.current(); else onClose(); } }, [sent, busy]); // eslint-disable-line react-hooks/exhaustive-deps
   async function submit() {
+    if (sent) return;
     Keyboard.dismiss();
     setChecked(true);
     if (!normalized || label.trim().length < 2) return;
-    if (await onRequest({ platform, url: normalized, label: label.trim() })) onClose();
+    if (await onRequest({ platform, url: normalized, label: label.trim() })) setSent(true);
   }
-  return <Sheet title="إضافة صفحة بالرابط" busy={busy} onClose={onClose} footer={
-    <AdButton title="اطلبي التفويض" mark="identity" testID="ads-page-request" loading={operation === "request_page"} disabled={busy && operation !== "request_page"} onPress={() => void submit()} />
-  }>
+  const footer = leaving ? <View style={styles.group} testID="ads-page-leave">
+    <Txt kind="small">تتركي ما كتبتِه؟ ما انبعت الطلب بعد.</Txt>
+    <View style={styles.connectRow}>
+      <View style={styles.grow}><AdButton title="كمّلي الطلب" mark="forward" variant="secondary" testID="ads-page-keep" onPress={() => setLeaving(false)} /></View>
+      <View style={styles.grow}><AdButton title="اتركيه" mark="cancel" variant="danger" testID="ads-page-discard" onPress={() => close.current?.()} /></View>
+    </View>
+  </View>
+    : <AdButton title="اطلبي التفويض" mark="identity" testID="ads-page-request" loading={operation === "request_page"} disabled={sent || (busy && operation !== "request_page")} onPress={() => void submit()} />;
+  return <Sheet title="إضافة صفحة بالرابط" busy={busy} onClose={onClose} closeRef={close} footer={footer}
+    holdClose={() => { if (!typed || busy || sent) return false; Keyboard.dismiss(); setLeaving(true); return true; }}>
     <Segmented label="المنصة" options={platforms} value={platform} onChange={setPlatform} disabled={busy} />
     <Field label="اسم الصفحة" testID="ads-page-label" value={label} error={labelError} onChangeText={setLabel} maxLength={120} />
     <Field label="رابط الصفحة" testID="ads-page-url" ltr value={url} error={pageError} keyboardType="url" autoCapitalize="none" maxLength={2048} onChangeText={setUrl}

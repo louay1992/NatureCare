@@ -37,7 +37,7 @@ function MissingRow({ points }: { points: number }) {
   const c = usePalette();
   return (
     <View accessible accessibilityLabel={`ينقصكِ ${pointsCount(points)} لهذه المكافأة`}
-      style={{ ...rtlRow, gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: 12, backgroundColor: c.warningSoft }}>
+      style={{ ...rtlRow, gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: 12, borderCurve: "continuous", backgroundColor: c.warningSoft }}>
       <Hourglass size={16} color={c.warning} strokeWidth={1.8} aria-hidden />
       <Txt kind="small" tone="warning" style={{ flex: 1 }}>ينقصكِ</Txt>
       <Txt kind="small" tone="warning" style={[tabular, { fontFamily: "ArabicBold" }]}>{keepUnit(pointsCount(points))}</Txt>
@@ -45,8 +45,10 @@ function MissingRow({ points }: { points: number }) {
   );
 }
 
-export function RewardSheet({ offer, data, hasClub, pending, goal, busy, error, hidden, recipient, setRecipient, largeText, onClose, onRedeem, onTarget }: {
+export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeeming, targeting, error, hidden, recipient, setRecipient, largeText, onClose, onRedeem, onTarget }: {
   offer: Reward; data: Programme | null | undefined; hasClub: boolean; pending: boolean; goal: boolean; busy: boolean; error: string; hidden: boolean;
+  /** Which action runs: only its button spins; the other waits disabled (busy alone holds the sheet open). */
+  redeeming: boolean; targeting: boolean;
   recipient: RewardRecipient; setRecipient: (change: (current: RewardRecipient) => RewardRecipient) => void; largeText: boolean;
   onClose: () => void; onRedeem: () => void; onTarget: (reward: string | null) => void;
 }) {
@@ -73,9 +75,9 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, error, 
   let action: React.ReactNode;
   if (soldOut && !pending && hasClub && !goal) {
     // Sold out: the useful action is to aim for it; the unavailable state is said once, in the banner.
-    action = <Button title={isTarget ? "إزالة من هدفي" : "هذه مكافأتي القادمة"} loading={busy} onPress={() => onTarget(isTarget ? null : offer.id)} />;
+    action = <Button title={isTarget ? "إزالة من هدفي" : "هذه مكافأتي القادمة"} loading={targeting} disabled={redeeming} onPress={() => onTarget(isTarget ? null : offer.id)} />;
   } else if (pending) {
-    action = <Button send title="التحقق من الاستبدال السابق" loading={busy} onPress={onRedeem} />;
+    action = <Button send title="التحقق من الاستبدال السابق" loading={redeeming} disabled={targeting} onPress={onRedeem} />;
   } else if (soldOut) {
     action = <Button send title="نفدت الكمية" disabled onPress={() => {}} />;
   } else if (missing == null) {
@@ -86,7 +88,7 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, error, 
     // Never a silent disabled button: it says what is missing and takes her to the first field to complete.
     action = <Button send title="أكملي بيانات الاستلام" onPress={completeForm} />;
   } else {
-    action = <Button send title="تأكيد الاستبدال" loading={busy} onPress={onRedeem} />;
+    action = <Button send title="تأكيد الاستبدال" loading={redeeming} disabled={targeting} onPress={onRedeem} />;
   }
   return (
     <Sheet title="مكافأتكِ" busy={busy} onClose={onClose} footer={action}>
@@ -126,7 +128,7 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, error, 
       {pending && <Txt kind="small" tone="soft">لم يصلنا ردّ على استبدالكِ الأخير. التحقق يسأل عن العملية نفسها بمعرّفها، فلا تُخصم النقاط مرتين.</Txt>}
       {!!error && <Banner tone="warning" message={error} />}
       {hasClub && !goal && !soldOut && (
-        <Button title={isTarget ? "إزالة من هدفي" : "هذه مكافأتي القادمة"} variant="secondary" loading={busy} onPress={() => onTarget(isTarget ? null : offer.id)} />
+        <Button title={isTarget ? "إزالة من هدفي" : "هذه مكافأتي القادمة"} variant="secondary" loading={targeting} disabled={redeeming} onPress={() => onTarget(isTarget ? null : offer.id)} />
       )}
       <Txt kind="caption" tone="soft">اختيار هدف لا يحجز نقاطاً أو مخزوناً. تُحجز النقاط عند الاستبدال؛ إعادتها عند الإلغاء تخضع لصلاحية دفعاتها.</Txt>
     </Sheet>
@@ -181,7 +183,7 @@ export function ClaimSheet({ claim, hidden, onClose }: { claim: Claim; hidden: b
       )}
       <Row label="النقاط" value={claim.cost ? keepUnit(pointsCount(claim.cost)) : "دون خصم نقاط"} />
       <Row label="تاريخ الطلب" value={programmeDate(claim.created_at)} />
-      {!!claim.address && <Txt kind="small">{claim.recipient_name} · {claim.phone}{"\n"}{claim.address}</Txt>}
+      {!!claim.address && <Txt kind="small" selectable>{claim.recipient_name} · {claim.phone}{"\n"}{claim.address}</Txt>}
       {!!claim.note && <Txt kind="small">{maskMoney(claim.note, hidden)}</Txt>}
       <Txt kind="caption" tone="soft" selectable>مرجع الاستبدال {claim.request_no ? `#${claim.request_no}` : claim.id}</Txt>
       <Button title="تم" onPress={onClose} />
@@ -190,5 +192,5 @@ export function ClaimSheet({ claim, hidden, onClose }: { claim: Claim; hidden: b
 }
 
 const styles = StyleSheet.create({
-  icon: { width: 48, height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  icon: { width: 48, height: 48, borderRadius: 14, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
 });

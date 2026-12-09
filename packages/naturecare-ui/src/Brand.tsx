@@ -8,6 +8,7 @@ import { AnimatedLogo } from "./AnimatedLogo";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { digits, rtlRow, T } from "./internal";
+import { kitShadow } from "./shadow";
 
 export function StoreButton({ image, label = "متجرك", hint, badge = 0, onPress, testID }: {
   image?: ImageSourcePropType; label?: string; hint?: string; badge?: number; onPress: () => void; testID?: string;
@@ -24,7 +25,7 @@ export function StoreButton({ image, label = "متجرك", hint, badge = 0, onPr
       onPress={onPress} onPressIn={() => to(1, duration.press)} onPressOut={() => to(0, duration.feedback)} hitSlop={4}>
       <Animated.View style={[rtlRow, { gap: 8, minHeight: 48, paddingStart: 4, paddingEnd: 12, borderRadius: 24, backgroundColor: theme.surface,
         borderWidth: 1, borderColor: theme.line, transform: [{ scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.95] }) }],
-        shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 }]}>
+        boxShadow: kitShadow.chip }]}>
         <View style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
           <Animated.View pointerEvents="none" style={{ position: "absolute", width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: theme.gold,
             opacity: press, transform: [{ scale: press.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.08] }) }] }} />

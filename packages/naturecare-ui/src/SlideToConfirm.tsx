@@ -14,7 +14,7 @@
 // double-taps (the activate action) and a keyboard confirms with Enter or Space.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dragSurface } from "./webTouch";
-import { Animated, PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState, type PointerEvent, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, PanResponder, Platform, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type PanResponderGestureState, type PointerEvent, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path } from "react-native-svg";
 import { withAlpha } from "./color";
@@ -24,10 +24,12 @@ import { duration, ease, native } from "./motion";
 import { firedTicks, slideOffset, slidePhase, slideProgress, slideRelease, slideRules, slideTap } from "./slide";
 import { StateGlyph } from "./StateGlyph";
 import { useReduceMotion, useUITheme } from "./theme";
+import { SLIDE_HEIGHT, slideTrackHeight } from "./trackMath";
 
 const THUMB = 48;
 const INSET = 4;
-const HEIGHT = THUMB + INSET * 2;
+// 56dp at the default text size; the track grows with the label's two lines at larger sizes (slideTrackHeight).
+const HEIGHT = SLIDE_HEIGHT;
 const FAILED_MS = 2500;
 // If the parent does not start sending soon after a confirm (it refused), the thumb goes home without a fuss. A parent
 // whose onConfirm returns a promise is waited for instead (a device check can take longer than this).
@@ -70,6 +72,12 @@ export function SlideToConfirm({ label, armedLabel = "أفلتي للإرسال"
   const reduced = useReduceMotion();
   const fillColor = theme.brandFill ?? theme.brand;
   const [width, setWidth] = useState(0);
+  // Tall enough for the label's two lines at her text size (the app's and the phone's), so a long label such as
+  // «اسحبي لإعلان التحدّي وحجز الجائزة» keeps its top and bottom; the thumb, the dock and the train stay centred in it.
+  const { fontScale } = useWindowDimensions();
+  const height = slideTrackHeight(theme.textScale ?? 1, fontScale);
+  const half = height / 2;
+  const thumbTop = (height - THUMB) / 2;
   const travel = Math.max(0, width - THUMB - INSET * 2);
   const [mode, setMode] = useState<Mode>(done ? "done" : busy ? "busy" : "idle");
   const modeRef = useRef(mode);
@@ -414,9 +422,9 @@ export function SlideToConfirm({ label, armedLabel = "أفلتي للإرسال"
       accessibilityActions={[{ name: "activate" }]} onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === "activate") confirmDirect(); }}
       onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}
       {...webKeys}
-      style={[styles.track, { backgroundColor: theme.brandSoft }, style, disabled && !busy && !done && styles.disabled]}>
-      <View pointerEvents="none" style={styles.clip}>
-        {!!width && <Animated.View style={[styles.fill, { width, backgroundColor: fillColor, opacity: derived.fillOpacity, transform: [{ translateX: derived.edge }] }]} />}
+      style={[styles.track, { height, borderRadius: half, backgroundColor: theme.brandSoft }, style, disabled && !busy && !done && styles.disabled]}>
+      <View pointerEvents="none" style={[styles.clip, { borderRadius: half }]}>
+        {!!width && <Animated.View style={[styles.fill, { borderRadius: half, width, backgroundColor: fillColor, opacity: derived.fillOpacity, transform: [{ translateX: derived.edge }] }]} />}
         {(mode === "busy" || mode === "launch") && !reduced && !!width && (
           <Animated.View style={[styles.sheen, { transform: [{ translateX: derived.sheenX }] }]}>
             <LinearGradient colors={[withAlpha(theme.onBrand, 0), withAlpha(theme.onBrand, 0.3), withAlpha(theme.onBrand, 0)]}
@@ -436,10 +444,10 @@ export function SlideToConfirm({ label, armedLabel = "أفلتي للإرسال"
         ))}
       </Animated.View>
       {/* The dock: a ring at the end that lights up when letting go would send. */}
-      <Animated.View pointerEvents="none" style={[styles.dock, { borderColor: theme.gold, opacity: derived.dockRest, transform: [{ scale: derived.dockScale }] }]} />
-      <Animated.View pointerEvents="none" style={[styles.dock, { borderColor: theme.goldInk, opacity: derived.dockLit, transform: [{ scale: derived.dockScale }] }]} />
+      <Animated.View pointerEvents="none" style={[styles.dock, { top: thumbTop - 3, borderColor: theme.gold, opacity: derived.dockRest, transform: [{ scale: derived.dockScale }] }]} />
+      <Animated.View pointerEvents="none" style={[styles.dock, { top: thumbTop - 3, borderColor: theme.goldInk, opacity: derived.dockLit, transform: [{ scale: derived.dockScale }] }]} />
       <Animated.View {...responder.panHandlers} testID={thumbTestID} onPointerDown={Platform.OS === "web" ? holdWebPointer : undefined}
-        style={[styles.thumbHost, dragSurface, { transform: [{ translateX: offset }] }]}>
+        style={[styles.thumbHost, dragSurface, { top: thumbTop, transform: [{ translateX: offset }] }]}>
         <Animated.View pointerEvents="none" style={[styles.halo, { backgroundColor: fillColor, opacity: derived.haloOpacity, transform: [{ scale: derived.haloScale }] }]} />
         <Animated.View style={[styles.thumb, { backgroundColor: fillColor, transform: [{ scale: lift }] }]}>
           {/* The chevron and the plane stay mounted while sending (the plane has flown, the chevron has faded), so a

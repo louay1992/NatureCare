@@ -1,20 +1,20 @@
 import React, { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { PanResponder, Platform, Pressable, StyleSheet, View } from "react-native";
+import { PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { swipeSurface, useWebKeyboard } from "@naturecare/ui";
 import { ClipboardList, House, Plus, ShoppingBasket, UserRound, type LucideIcon } from "lucide-react-native";
-import Animated, { cancelAnimation, Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { cancelAnimation, Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { runOnUISync } from "react-native-worklets";
 import { useFeedback } from "../../design/Feedback";
 import { useSound } from "../../sound/SoundProvider";
 import { Txt } from "../../design/kit";
 import { navLabelFit } from "./navLabel";
-import { EASE_OUT, timing, useReducedMotionSetting } from "../../design/motion";
+import { EASE_OUT, springRelease, timing, useReducedMotionSetting } from "../../design/motion";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { usePalette, useTextScale, useThemeName, themedStyles } from "../../design/Theme";
 import { accentInk } from "../../design/palettes";
 import type { StorefrontOptions } from "./preferences";
-import { liquidOutline, markerDrag, navigationCenter } from "./navigationGeometry";
+import { dragClickGuard, liquidOutline, markerDrag, navigationCenter } from "./navigationGeometry";
 import { MotionIcon } from "../../design/MotionIcon";
 import { BrandIcon, OrderPlusGlyph, markerArrival, orderPress, productTiming, tabBarTop, tabPlay, useIconStyle, useTabMotion } from "../../design/icons";
 
@@ -45,6 +45,14 @@ type Pill = { x: number; scale: number; opacity: number };
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 // Five labels share a phone's width: with the larger app text they cap at 14 so «طلب جديد» and its neighbours keep a gap.
 const navLabelSize = (scale: number) => Math.min(14, Math.round(13 * scale));
+/** When the touch event happened (ms, the same clock for every event of one gesture), or now when it carries no time. */
+/** What made a responder event: in the browser react-native-web passes the DOM event's type (mousemove, touchend...); the
+ *  phones only ever see a finger. */
+const pointerOf = (e: GestureResponderEvent): "mouse" | "touch" => {
+  const type = (e.nativeEvent as { type?: unknown }).type;
+  return Platform.OS === "web" && typeof type === "string" && (type.startsWith("mouse") || type.startsWith("pointer")) ? "mouse" : "touch";
+};
+const eventTime = (e: GestureResponderEvent) => (Number.isFinite(e.nativeEvent?.timestamp) ? e.nativeEvent.timestamp : Date.now());
 
 /** Stops the marker's running animation and returns where it stopped, as one step. On a phone both happen in the same UI
  *  thread turn, so the drag's origin is exactly where the marker came to rest: a cancel from JS reaches the UI thread
@@ -94,7 +102,7 @@ function MarkerInk({ pill, center, children }: { pill: SharedValue<Pill>; center
   return <Animated.View pointerEvents="none" style={[styles.inkWindow, opening]}><Animated.View style={[styles.inkLayer, inside]}>{children}</Animated.View></Animated.View>;
 }
 
-function NavTab({ name, Icon, label, active, disabled, attention, floating, play, wait, pill, center, onPress, cell }: {
+function NavTab({ name, Icon, label, active, disabled, attention, floating, play, wait, pill, center, onPress, onPressIn, cell }: {
   name: Tab;
   /** «متحرّك وتفاعلي»: changes only when this tab is chosen (useTabMotion); the icon plays then, once. */
   play: number;
@@ -110,6 +118,7 @@ function NavTab({ name, Icon, label, active, disabled, attention, floating, play
   attention: boolean;
   floating: boolean;
   onPress: () => void;
+  onPressIn: () => void;
   cell?: number;
 }) {
   const color = usePalette();
@@ -129,6 +138,7 @@ function NavTab({ name, Icon, label, active, disabled, attention, floating, play
       accessibilityState={{ selected: active, disabled }}
       aria-selected={active}
       disabled={disabled}
+      onPressIn={onPressIn}
       onPress={onPress}
       style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
     >
@@ -202,6 +212,11 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   // PanResponder stores these callbacks and invokes them only during a gesture.
   // The drag's origin lives in this plain JS object, never in a shared value read back from JS (markerDrag says why).
   const [drag] = useState(() => markerDrag(() => catchMarker(cursor)));
+  // A mouse that drags the marker and lets go over the tab it started on still sends that tab a click, and the throw was
+  // undone by that tab's own press. Only that one click is dropped (dragClickGuard): every real tap begins with its own
+  // press, touch input sends no such click, and the phones' Pressable is cancelled when the drag takes the touch.
+  const [clickGuard] = useState(() => dragClickGuard<Tab>());
+  const [pressTab] = useState(() => (key: Tab) => { if (clickGuard.allows(key)) live.current.select(key); });
   // eslint-disable-next-line react-hooks/refs
   const [swipe] = useState(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, gesture) => {
@@ -212,19 +227,27 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
     // Catch the marker where it is. It is often still moving when the drag begins (the 330 ms travel after a tap, the
     // settle after the last swipe): a plain read left that animation running until the first move's write reached the UI
     // thread, and the marker then jumped back to the value read here.
-    onPanResponderGrant: () => { drag.grant(); },
-    onPanResponderMove: (_, gesture) => { cursor.set(drag.position(gesture.dx, live.current.width)); },
-    onPanResponderRelease: (_, gesture) => {
+    // Timed by the touch events themselves, not by when JS gets to them: a busy frame between the last move and the lift
+    // must not turn a throw into a finger at rest.
+    onPanResponderGrant: (e) => { drag.grant(eventTime(e)); },
+    onPanResponderMove: (e, gesture) => { cursor.set(drag.position(gesture.dx, live.current.width, eventTime(e))); },
+    onPanResponderRelease: (e, gesture) => {
       const bar = live.current;
-      const { target, settle } = drag.release(bar.width, bar.height, bar.current, gesture.dx, gesture.dy);
-      // Straight to the centre the bar will show: no first step back toward the old tab, and the bar's retarget below
-      // leaves this settle alone (drag.settlingTo), so it is the only motion after the finger lifts. A new drag can still
-      // catch the marker mid-settle (the grant cancels it).
-      cursor.set(timing(settle, 230));
+      // Judged by where the finger was heading (a throw moves a tab, a firm one further; navigationGeometry), and the
+      // marker leaves with the finger's speed: a spring, critically damped or 0.8 after a throw, carrying vx toward the
+      // centre it settles on (never outward past the bar, and clamped at an end tab). Straight to the centre the bar will show: no first step back
+      // toward the old tab, and the bar's retarget below leaves this settle alone (drag.settlingTo), so it is the only
+      // motion after the finger lifts. A new drag can still catch the marker mid-settle (the grant cancels it).
+      const { target, settle, velocity, end } = drag.release(bar.width, bar.height, bar.current, gesture.dx, gesture.dy, gesture.vx, eventTime(e));
+      // A tab at the bar's end: critically damped and clamped there, so a firm throw never carries the round marker past
+      // the bar's edge. The inner tabs keep the 0.8 flick spring.
+      cursor.set(withSpring(settle, { ...springRelease(velocity, { duration: 380, ...(end ? { flick: false } : {}) }), overshootClamping: end }));
+      clickGuard.dragEnd(pointerOf(e));
       if (target != null && target !== bar.current) bar.select(tabs[target].key);
     },
     onPanResponderTerminate: () => {
       const bar = live.current;
+      clickGuard.dragEnd("touch");
       cursor.set(timing(navigationCenter(bar.width, bar.current), 230));
     },
     onPanResponderTerminationRequest: () => true,
@@ -298,7 +321,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
               {index === 2 && <View style={styles.gap} />}
               <NavTab name={key} play={tabPlay(tabMotion, key)} wait={key === selected ? travel.wait : 0} pill={animatedIcons && layout.width > 0 ? pill : null}
                 center={navigationCenter(layout.width, index)} Icon={Icon} label={tabLabels[key]} active={key === selected} disabled={disabled}
-                floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => select(key)}
+                floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => pressTab(key)} onPressIn={() => clickGuard.pressIn(key)}
                   /* The browser (a 320 px page, a zoomed page) fits the labels to the cell; the phones keep theirs. */
                   cell={Platform.OS === "web" ? cell : undefined} />
             </Fragment>

@@ -30,7 +30,7 @@ import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { useReduceMotion, useUITheme } from "./theme";
 import { withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
-import { STAGE_DWELL, STAGE_FOOTER, stageDrag, stageHeight, stageMotion, stagePlace, stageRelease, stageSegments } from "./stage";
+import { STAGE_DWELL, STAGE_FOOTER, stageDrag, stageHeight, stageMotion, stagePlace, stageRelease, stageReleaseSpeed, stageSegments } from "./stage";
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const NEVER = ReduceMotion.Never;
@@ -153,23 +153,29 @@ export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: f
   // A new panel in front starts from an untouched place.
   useEffect(() => { drag.set(0); }, [current?.id, drag]);
 
+  // When the finger last moved (ms): a finger held still before it lifts lets go with no speed (stageReleaseSpeed).
+  const movedAt = useSharedValue(0);
   const commitDrag = useCallback((by: number) => { onHaptic?.("light"); step(by, "drag"); }, [onHaptic, step]);
   const pan = usePanGesture({
     enabled: count > 1,
     activeOffsetX: [-12, 12],
     failOffsetY: [-12, 12],
     onActivate: () => { "worklet"; scheduleOnRN(setHolding, true); },
-    onUpdate: (e) => { "worklet"; drag.set(stageDrag(e.translationX, count)); },
+    onUpdate: (e) => { "worklet"; movedAt.set(Date.now()); drag.set(stageDrag(e.translationX, count)); },
     onDeactivate: (e) => {
       "worklet";
-      const by = count > 1 ? stageRelease(e.translationX, e.velocityX, width) : 0;
+      const speed = stageReleaseSpeed(e.velocityX, Date.now() - movedAt.get());
+      const by = count > 1 ? stageRelease(e.translationX, speed, width) : 0;
+      // With reduced motion a release lands at once: the turn happens (its fade still tells a new panel came) and a
+      // short drag is simply back in place.
       if (by !== 0) {
-        drag.set(withTiming(by * width * 0.42, { duration: 140, easing: EASE_OUT, reduceMotion: NEVER }, (finished) => {
+        if (reduced) scheduleOnRN(commitDrag, by);
+        else drag.set(withTiming(by * width * 0.42, { duration: 140, easing: EASE_OUT, reduceMotion: NEVER }, (finished) => {
           "worklet";
           if (finished) scheduleOnRN(commitDrag, by);
         }));
       } else {
-        drag.set(withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: e.velocityX, reduceMotion: NEVER }));
+        drag.set(reduced ? 0 : withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: speed, reduceMotion: NEVER }));
       }
     },
     onFinalize: () => { "worklet"; scheduleOnRN(setHolding, false); },

@@ -1,8 +1,8 @@
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import { CircleX, DoorClosed, MapPin, Motorbike, Package, PackageCheck, PhoneCall, PhoneOff, Shuffle, StickyNote, Truck, Undo2, UserCheck, type LucideIcon } from "lucide-react-native";
-import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence } from "react-native-reanimated";
-import { timing } from "../../design/motion";
+import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence } from "react-native-reanimated";
+import { timing, useReducedMotionSetting } from "../../design/motion";
 import type { ShippingStop, TrackingStatus } from "./orderTracking";
 import type { ShippingStage } from "./shipping";
 
@@ -25,7 +25,7 @@ export function shippingMotion(stage: ShippingStage): { status: TrackingStatus; 
   }
 }
 export function DeliveryMotion({ status, ink, size = 58, icon }: { status: TrackingStatus; ink: string; size?: number; icon?: LucideIcon }) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const phase = useSharedValue(0);
   useEffect(() => {
     phase.set(0);

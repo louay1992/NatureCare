@@ -331,14 +331,12 @@ async function runRankReview({ page, shot, fixture, out }) {
   await snap("05-account-upgrade");
   await steady(page, targets, reduced ? 600 : 1200, "account upgrade");
   await waitPhase(page, account, "rest", 3000);
-  // (Its first frame is sampled on the next animation frame, so a tap at its very start reads a little below 0.)
-  const buzz = await page.evaluate(() => window.__buzz.filter((b) => b.at >= window.__upAt - 100 && b.pattern.join() === "40")
-    .map((b) => ({ ms: Math.round(b.at - window.__upAt), pattern: b.pattern })));
-  assert.equal(buzz.length, 1, "one light tap per upgrade: " + JSON.stringify(buzz));
-  // As the new name takes over (52% of the upgrade); at once with reduced motion, where the new name is there at once.
-  if (reduced) assert.ok(Math.abs(buzz[0].ms) < 250, `with reduced motion the tap comes at once (${buzz[0].ms} ms)`);
-  else assert.ok(buzz[0].ms > 0.45 * 1900 && buzz[0].ms < 0.65 * 1900, `the tap lands as the new name takes over (${buzz[0].ms} ms of 1900)`);
-  console.log(`Rank review (${tag}): the upgrade's tap came ${buzz[0].ms} ms into it.`);
+  // The upgrade's light tap (useImpact, as the new name takes over) plays on the phones only: since the Apple pass the web
+  // stays silent (design/Feedback.tsx, webHaptics "none", owner item O-2), where expo-haptics turned every tap into a
+  // navigator.vibrate on Android Chrome. The browser must not buzz at all during the upgrade.
+  const buzz = await page.evaluate(() => window.__buzz.filter((b) => b.at >= window.__upAt - 100));
+  assert.deepEqual(buzz, [], "the web plays no haptic for the upgrade: " + JSON.stringify(buzz));
+  console.log(`Rank review (${tag}): the upgrade played no haptic in the browser.`);
   const shared = await page.evaluate(() => window.__rankLine);
   assert.ok(shared.some(([line]) => line > 0), "the line was sampled while it showed");
   assert.ok(shared.every(([, team]) => team >= 0), "the team line stays on the card");

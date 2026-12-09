@@ -12,7 +12,7 @@ import { Banner, Button, Txt } from "../../design/kit";
 import { usePalette, useThemeName } from "../../design/Theme";
 import { timing } from "../../design/motion";
 import { formatQty, keepUnit, pointsCount } from "../../design/format";
-import { radius, space } from "../../design/tokens";
+import { radius, space, tabular } from "../../design/tokens";
 import { Sheet, rtlRow, useSheetClose } from "../storefront/controls";
 import { lastScene, rememberScene, scenePlays } from "./memory";
 import { symbolAt, type Rank } from "./rank";
@@ -92,7 +92,7 @@ function Body({ account, rank, dropped, onGoals }: { account: string; rank: Rank
     <View style={styles.block}>
       <View style={[rtlRow, styles.between]}>
         <Txt kind="small" tone="soft" style={styles.flex}>{`نقاط الإنجاز خلال آخر ${days} يوماً`}</Txt>
-        <Txt kind="heading">{formatQty(rank.points)}</Txt>
+        <Txt kind="heading" style={tabular}>{formatQty(rank.points)}</Txt>
       </View>
       <LevelProgress value={rank.progress} label={rank.top ? "أعلى رتبة" : `التقدم إلى ${rank.next!.title}`} />
       <Txt kind="small" tone={rank.top ? "brand" : "soft"} accessibilityLiveRegion="polite">{status}</Txt>
@@ -139,6 +139,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: "ArabicBold" },
   ladder: { gap: space.xs },
-  step: { ...rtlRow, gap: space.md, padding: space.sm, borderRadius: radius.md, borderWidth: 1, borderColor: "transparent" },
+  step: { ...rtlRow, gap: space.md, padding: space.sm, borderRadius: radius.md, borderCurve: "continuous", borderWidth: 1, borderColor: "transparent" },
   actions: { gap: space.sm },
 });

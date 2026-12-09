@@ -72,6 +72,8 @@ export function ChallengeStudio({ resource, walletLock, requireVerification }: {
   const running = useRef(false);
   const mounted = useRef(true);
   const closeFollow = useRef<(() => void) | null>(null);
+  // «تعديل المسودة» in the check sheet: the editor rises once the check sheet has finished leaving (as MyGoals does).
+  const editAfter = useRef<Challenge | null>(null);
   const closing = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { if (!busy && closing.current) { closing.current = false; closeFollow.current?.(); } }, [busy]);
@@ -157,7 +159,8 @@ export function ChallengeStudio({ resource, walletLock, requireVerification }: {
       {editor && <ChallengeEditor page={page} existing={editor.existing} now={now} onSaved={upsert} onClose={() => setEditor(null)} />}
       {checking && (
         <ChallengeCheckSheet challenge={checking} page={page} now={now} walletLock={walletLock} requireVerification={requireVerification}
-          onAnnounced={upsert} onPage={(next) => accept(next)} onEdit={() => { setCheckFor(null); setEditor({ existing: checking }); }} onClose={() => setCheckFor(null)} />
+          onAnnounced={upsert} onPage={(next) => accept(next)} onEdit={() => { editAfter.current = checking; }}
+          onClose={() => { setCheckFor(null); const next = editAfter.current; editAfter.current = null; if (next) setEditor({ existing: next }); }} />
       )}
       {following && (
         <FollowSheet c={following} now={now} busy={busy} problem={problem} closeRef={closeFollow} onCancel={() => void cancel(following)}

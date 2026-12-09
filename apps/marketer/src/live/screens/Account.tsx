@@ -4,7 +4,7 @@ import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } fr
 import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import {Card, Banner, Button, Chip, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
-import { font, radius, space, touch } from "../../design/tokens";
+import { continuous, font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { orderProfit, type Order, type Profile } from "../model";
@@ -40,8 +40,14 @@ type RowBrand = AccountIconOptions extends infer P ? P extends unknown ? Omit<P,
 // One settings row: icon, title, optional detail, and a chevron when it opens something. With `brand`, «متحرّك وتفاعلي»
 // draws the family's icon in the same box (entering once per visit when the row is first seen, see rows.tsx);
 // «كلاسيكي» keeps exactly the icon and chevron below.
-function SettingsRow({ icon: Icon, brand, item, quietBusy = false, title, label, detail, value, onPress, danger, busy, trailing }: {
-  icon: LucideIcon; title: string; label?: string; detail?: string; value?: string; onPress?: () => void; danger?: boolean; busy?: boolean; trailing?: React.ReactNode;
+function SettingsRow({ icon: Icon, brand, item, quietBusy = false, title, label, detail, value, onPress, danger, busy, disabled = false, numericDetail = false, trailing }: {
+  icon: LucideIcon; title: string; label?: string; detail?: string; value?: string; onPress?: () => void; danger?: boolean; trailing?: React.ReactNode;
+  /** This row's own operation runs: the spinner replaces the trailing (classic) and the row cannot be pressed again. */
+  busy?: boolean;
+  /** Another operation runs: the row is dimmed and cannot be pressed, without a spinner (it is not the one working). */
+  disabled?: boolean;
+  /** The detail line carries a figure that changes (the held amount): tabular digits keep its width. */
+  numericDetail?: boolean;
   /** The row's icon in both styles (BrandIcon). */
   brand?: RowBrand;
   /** Its key in the visit's entrance memory (defaults to the icon's name). */
@@ -65,9 +71,10 @@ function SettingsRow({ icon: Icon, brand, item, quietBusy = false, title, label,
         {/* Safari's engine misplaces the line-clamp ellipsis in Arabic that carries a Latin run («iPhone», «NatureCare»):
             on the web these short sentences wrap whole instead. */}
         <Txt style={danger ? [styles.bold, { color: color.danger }] : styles.bold} numberOfLines={rowClamp}>{title}</Txt>
-        {!!detail && <Txt kind="caption" tone="soft" numberOfLines={rowClamp}>{detail}</Txt>}
+        {!!detail && <Txt kind="caption" tone="soft" numberOfLines={rowClamp} numeric={numericDetail}>{detail}</Txt>}
       </View>
-      {!!value && <Txt kind="small" tone="brand" style={styles.bold} numberOfLines={1}>{value}</Txt>}
+      {/* A balance or a profit that changes on a refresh or when shown again: tabular digits keep the row still. */}
+      {!!value && <Txt kind="small" tone="brand" style={styles.bold} numberOfLines={1} numeric>{value}</Txt>}
       {busy && !(animated && quietBusy) ? <ActivityIndicator color={color.brand} /> : trailing ?? (onPress && (brand
         ? <BrandIcon name="chevron" classic={{ draw: () => <ChevronLeft size={18} color={color.inkSoft} /> }} size={18} color={color.inkSoft} pressed={pressed} />
         : <ChevronLeft size={18} color={color.inkSoft} />))}
@@ -75,8 +82,10 @@ function SettingsRow({ icon: Icon, brand, item, quietBusy = false, title, label,
   );
   if (!onPress) return <View style={styles.row} accessible={!trailing} accessibilityLabel={trailing ? undefined : [title, value, detail].filter(Boolean).join("، ")}>{body(false)}</View>;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label ?? title} accessibilityState={{ busy }} disabled={busy} onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>{({ pressed }) => body(pressed)}</Pressable>
+    // aria-*: the web build does not pass accessibilityState on, and the browser's screen reader reads these.
+    <Pressable accessibilityRole="button" accessibilityLabel={label ?? title} accessibilityState={{ busy, disabled: busy || disabled }} aria-busy={!!busy} aria-disabled={!!(busy || disabled)}
+      disabled={busy || disabled} onPress={onPress}
+      style={({ pressed }) => [styles.row, disabled && !busy && styles.dimmed, pressed && styles.pressed]}>{({ pressed }) => body(pressed)}</Pressable>
   );
 }
 
@@ -134,14 +143,21 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   const customerPhones = useMemo(() => deliveredCustomers(orders).map((customer) => customer.phone), [orders]);
   // Her refresh from this row: the animated icon turns only while it runs, then checks or keeps a warning until the next
   // try. A press turned away (another operation runs) shows no result. Text and announcements are classic's, unchanged.
+  // `refreshing` (both styles) is this row's own refresh: only this row waits on it; the sign-out row is just dimmed.
   const [refreshState, dispatchRefresh] = useReducer(refreshReducer, initialRefresh);
+  const [refreshing, setRefreshing] = useState(false);
   const refreshRun = useRef(0);
   const refreshNow = () => {
     const asked = onRefresh();
-    if (!animatedIcons || !asked) return;
+    if (!asked) return;
     const id = ++refreshRun.current;
-    dispatchRefresh({ type: "start", id });
-    void asked.then((ok) => dispatchRefresh({ type: "end", id, ok }), () => dispatchRefresh({ type: "end", id, ok: false }));
+    setRefreshing(true);
+    if (animatedIcons) dispatchRefresh({ type: "start", id });
+    const end = (ok: boolean) => {
+      if (refreshRun.current === id) setRefreshing(false);
+      if (animatedIcons) dispatchRefresh({ type: "end", id, ok });
+    };
+    void asked.then(end, () => end(false));
   };
   const live = orders.filter((o) => !["cancelled", "returned", "delivered"].includes(o.status));
   const expected = live.reduce((a, o) => a + orderProfit(o).profit, 0);
@@ -164,7 +180,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   const earnings = (
     <SettingsGroup title="أرباحي">
       <SettingsRow icon={Wallet} brand={{ name: "wallet", balance: wallet?.balance, hidden: hideAmounts || amountsLocked }} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.balance ? wallet ? hide(wallet.balance) : undefined : undefined}
-        detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف حركات الرصيد"} onPress={openWallet} />
+        detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف حركات الرصيد"} numericDetail={!!wallet && wallet.held > 0} onPress={openWallet} />
       <SettingsRow icon={ReceiptText} brand={{ name: "receipt" }} title="طلبات القبض" detail="إنشاء طلب ومتابعة الطلبات والإيصالات" onPress={openPickups} />
       <SettingsRow title="NatureCare Plus" detail="مكافآتي وأهدافي واستثماري" icon={Gift} brand={{ name: "gift" }} onPress={openProgramme} />
       {(shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.expected) && <SettingsRow icon={TrendingUp} brand={{ name: "trend" }} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />}
@@ -180,7 +196,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openRewards ?? openProgramme}
         customize={() => setCardOpen(true)} toggleHidden={() => setHideAmounts(!hideAmounts)} />
-      {overview.programme?.preferences?.account_target && overview.programme.target && <Card><Txt kind="caption" tone="brand">مكافأتي القادمة</Txt><Txt kind="heading">{rewardLabel(overview.programme.target.name, overview.programme.target.kind, hideAmounts || amountsLocked)}</Txt><Txt kind="small" tone="soft">{overview.programme.target.available_now?`المتبقي ${Math.max(0,overview.programme.target.points-overview.programme.available)} نقطة`:"الجائزة غير متاحة حالياً"}</Txt><Button title="متابعة هدفي" small variant="secondary" onPress={openRewards ?? openProgramme}/></Card>}
+      {overview.programme?.preferences?.account_target && overview.programme.target && <Card><Txt kind="caption" tone="brand">مكافأتي القادمة</Txt><Txt kind="heading">{rewardLabel(overview.programme.target.name, overview.programme.target.kind, hideAmounts || amountsLocked)}</Txt><Txt kind="small" tone="soft" numeric>{overview.programme.target.available_now?`المتبقي ${Math.max(0,overview.programme.target.points-overview.programme.available)} نقطة`:"الجائزة غير متاحة حالياً"}</Txt><Button title="متابعة هدفي" small variant="secondary" onPress={openRewards ?? openProgramme}/></Card>}
       {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
       <SettingsGroup title="الحساب">
@@ -198,10 +214,12 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
       </SettingsGroup>
       <SettingsGroup>
         <SettingsRow icon={RefreshCw} brand={{ name: "refresh", state: refreshState }} quietBusy={refreshState.phase === "loading"} title="تحديث بيانات الحساب والكتالوج"
-          busy={busy} onPress={refreshNow} />
-        <SettingsRow icon={LogOut} brand={{ name: "logout", phase: leaving?.phase, seq: leaving?.seq }} title="تسجيل الخروج" danger busy={busy} onPress={onLogout} />
+          busy={refreshing} disabled={busy} onPress={refreshNow} />
+        <SettingsRow icon={LogOut} brand={{ name: "logout", phase: leaving?.phase, seq: leaving?.seq }} title="تسجيل الخروج" danger
+          busy={leaving?.phase === "leaving"} disabled={busy} onPress={onLogout} />
       </SettingsGroup>
-      <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{version}</Txt>
+      {/* Support asks for the version: it can be long-pressed and copied. */}
+      <Txt kind="caption" tone="faint" style={{ textAlign: "center" }} selectable>{version}</Txt>
       {cardOpen && <CardSettings current={storefront.accountCard} save={saveCard} close={() => setCardOpen(false)}
         preview={(options) => <ProfileCard preview profile={profile} photo={photo} overview={overview} options={options} rank={rankView} hidden={hideAmounts} locked={amountsLocked}
           expected={expected} wallet={() => {}} points={() => {}} />} />}
@@ -247,12 +265,13 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   hero: { borderRadius: radius.xl, padding: space.lg, gap: space.xs },
   bold: { fontFamily: font.bold },
   pressed: { opacity: 0.75 },
+  dimmed: { opacity: 0.55 },
   group: { gap: space.xs },
   groupTitle: { paddingHorizontal: space.sm },
-  groupBody: { backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, overflow: "hidden" },
+  groupBody: { backgroundColor: color.surface, borderRadius: radius.lg, ...continuous, borderWidth: 1, borderColor: color.line, overflow: "hidden" },
   separator: { borderTopWidth: 1, borderColor: color.line },
   row: { ...rtlRow, gap: space.md, minHeight: touch + 8, paddingHorizontal: space.md, paddingVertical: space.sm },
-  rowIcon: { width: 36, height: 36, borderRadius: radius.sm, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
+  rowIcon: { width: 36, height: 36, borderRadius: radius.sm, ...continuous, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
   rowIconDanger: { backgroundColor: color.dangerSoft },
   rowText: { flex: 1, minWidth: 0, gap: 1 },
   webBadgeRow: { ...rtlRow, gap: space.xs, flexShrink: 0 },
@@ -284,10 +303,12 @@ function Notifications() {
     if (Platform.OS === "web") web.addEventListener?.(SIMULATED_PUSH_STATUS, simulate);
     return () => { active = false; listener.remove(); if (Platform.OS === "web") web.removeEventListener?.(SIMULATED_PUSH_STATUS, simulate); };
   }, []);
-  // The web app: the notifications sheet changes the state; the row follows it (the shared status it sets).
+  // One source for every surface: the header bell, «تفعيل إشعارات التوصيل» in the display preferences and, on the web
+  // app, the notifications sheet set the shared status; the row follows it while the tab stays mounted (an Android
+  // permission dialog never sends the app to the background, and a permission already granted shows none at all).
   const shared = useSignal(pushStatus);
   useEffect(() => {
-    if (!shared?.web || running.current) return;
+    if (!shared || running.current) return;
     setState(shared as PushState);
     dispatchAlerts({ type: "status", mode: alertMode(shared) });
   }, [shared]);

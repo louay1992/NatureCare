@@ -1,7 +1,7 @@
 import { customerArea, recentAreas, recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
+import { BackHandler, Keyboard, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { FlexSwitch } from "../../design/FlexSwitch";
 import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { shareText, textShareNotice } from "../share/shareText";
@@ -19,6 +19,8 @@ import { BagGlyph, bagHints, useIconStyle, type OrderSend } from "../../design/i
 import type { BagShape } from "../../design/icons/bag";
 import { Sheet } from "../storefront/controls";
 import { useKeyboardReveal } from "../storefront/useKeyboardReveal";
+import { checkoutBack, checkoutErrors, checkoutStages, newestBack, stageIndex, type CheckoutStage } from "../storefront/checkoutSteps";
+import { useWebBack } from "../web/history";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { checkoutCustomer, localPhone, type Catalog, type Item, type Order, type Product } from "../model";
@@ -361,7 +363,7 @@ function PendingCard({ sales, resume }: { sales: Sales; resume: () => void }) {
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
       <Card tone="gold">
         <Txt kind="title">طلب بانتظار التأكيد</Txt>
-        <Txt>{p.p_customer.name} · {p.p_customer.phone}</Txt>
+        <Txt selectable>{p.p_customer.name} · {isolateLtr(formatPhone(p.p_customer.phone))}</Txt>
         <Txt tone="soft">لم يصلنا تأكيد استلام هذا الطلب (ربما انقطع الاتصال). أعيدي التحقق: النظام يحتفظ برقم واحد لهذا الطلب ولن ينشئ نسخة ثانية.</Txt>
         <Button title="التحقق من إرسال الطلب" onPress={resume} />
       </Card>
@@ -370,6 +372,32 @@ function PendingCard({ sales, resume }: { sales: Sales; resume: () => void }) {
 }
 
 // ---- Checkout: customer -> place -> review/confirm ---------------------------------------------------------
+/**
+ * The system's Back steps through checkout before it leaves it (checkoutSteps.ts), while `active`; `onBack` returning
+ * false passes Back on to the shell. The phone: BackHandler calls the newest listener first, and the shell adds its own
+ * again whenever its state changes, in an effect that runs after this screen's in the same commit. So this listener is
+ * added again after every commit, on a timer that runs once the shell's effect has, and stays the newest; the old one is
+ * removed only once the new one is in (newestBack), so Back never finds the shell's on top between the two. The web: the
+ * browser's Back, Android's gesture and the iOS edge swipe through useWebBack, registered once when checkout opens, so a
+ * sheet or the place picker opened later (newer) still closes before a step goes back.
+ */
+function useStepBack(active: boolean, onBack: () => boolean) {
+  const handler = useRef(onBack);
+  useEffect(() => { handler.current = onBack; });
+  useWebBack(Platform.OS === "web" && active, () => handler.current());
+  const held = useRef<ReturnType<typeof newestBack> | null>(null);
+  // Every commit puts the listener back on top (the shell may just have re-added its own); the old one stays until then.
+  useEffect(() => {
+    if (Platform.OS === "web" || !active) return;
+    held.current ??= newestBack(BackHandler, () => handler.current());
+    held.current.refresh();
+  });
+  useEffect(() => {
+    if (Platform.OS === "web" || !active) return;
+    return () => { held.current?.dispose(); held.current = null; };
+  }, [active]);
+}
+
 type KnownCustomer = { name: string; phone: string; address?: string | null };
 // Shipping areas seen online (area id → company), so an order written without a connection still knows it is shipped,
 // and the payment methods last offered for shipping orders.
@@ -389,7 +417,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   /** The cart shape she chose: the animated bag of the send button follows it. */
   cartShape?: BagShape }) {
   const color = usePalette();
-  type Stage = "customer" | "place" | "payment" | "review";
+  type Stage = CheckoutStage;
   const [stage, setStage] = useState<Stage>(sales.pending ? "review" : sales.quote || sales.estimate || (sales.fromBalance && sales.balanceQuote && sales.balanceQuote.remaining >= 0) ? "review" : "customer");
   // Door delivery and Sham Cash (20261202150000): what the administration allows now, read when the area is known.
   // undefined while loading; null on a server without the feature. The last answer is kept for offline orders.
@@ -506,10 +534,20 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const tiers = useMemo(() => readBasketTiers(wallet ? context?.basket_offers ?? catalog.basket_offers : catalog.basket_offers),
     [wallet, context?.basket_offers, catalog.basket_offers]);
   const shipped = q?.fulfillment === "shipping";
-  const stages: Stage[] = choices ? ["customer", "place", "payment", "review"] : ["customer", "place", "review"];
+  const stages = checkoutStages(choices);
   const stageTitles: Record<Stage, string> = { customer: "الزبون", place: shipping ? "الشحن" : choices ? "التوصيل" : "العنوان", payment: "الدفع", review: "المراجعة" };
   const steps = stages.map((key) => stageTitles[key]);
-  const stepIndex = Math.max(0, stages.indexOf(stage === "payment" && !choices ? "review" : stage));
+  const stepIndex = stageIndex(stages, stage);
+  // The system's Back walks the steps too (checkoutSteps.ts): from «المراجعة» to «الدفع», never out of the order at once.
+  // An order sent, being sent or on its receipt leaves as before; a price review in flight keeps the step until it lands.
+  const back = checkoutBack(stages, stage, { locked: !!sales.pending || sales.sending || !!confirmationId || !!queued, busy });
+  useStepBack(back.kind !== "pass", () => {
+    if (back.kind === "pass") return false;
+    if (back.kind === "step") { setFieldError(""); if (back.clearQuote) sales.setQuote(null); setStage(back.to); }
+    return true;
+  });
+  // A failed request shows above the button that asked for it; a field problem at the top (checkoutErrors).
+  const errors = checkoutErrors({ stage, fieldError, error });
   const previous = sales.pending ? undefined : recentCustomerOrder(orders, c.phone);
   const duplicate = previous && previous.id !== duplicateApproved ? previous : undefined;
   const door = choices && !shipping && choice.mode === "door";
@@ -660,6 +698,14 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   // it, «التالي» included, can be scrolled above it. The padding sits inside this frame, whose outer box (what the
   // keyboard is measured against) never changes. The web has no keyboard events: KeyboardRoom measures the browser's
   // on-screen keyboard (visualViewport) instead and keeps the field and the step's action above it (reveal).
+  // A request that failed (a price review, the send), right above the button that asked for it: the place and payment
+  // steps' review buttons and the review's send, with the way to try again: on the review a price that moved offers the
+  // new review in place; a review that did not go through (no connection, a refusal) is asked again from the same step,
+  // the inputs untouched.
+  const actionError = !!errors.action && <Banner tone="danger" message={errors.action}
+    action={sales.pending ? undefined
+      : stage === "review" && !wallet && !!q && priceMoved(errors.action) ? { title: "مراجعة السعر الجديد", onPress: () => void run(async () => { await sales.review(catalog, sendOptions); }) }
+      : !busy && (stage === "place" || stage === "payment") ? { title: "إعادة المحاولة", onPress: next } : undefined} />;
   const checkoutFrame = (children: React.ReactNode) => Platform.OS === "web"
     ? <KeyboardRoom reveal style={{ flex: 1 }}>{children}</KeyboardRoom>
     : <View ref={keyboardFrame} collapsable={false} style={{ flex: 1, paddingBottom: keyboardInset }}>{children}</View>;
@@ -675,12 +721,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
         if (index >= stepIndex) return;
         setFieldError(""); if (stage === "review") sales.setQuote(null); setStage(stages[index]);
       }} />
-      {/* The server's answer stays where she acts, with the way to try again: a moved price is reviewed anew; a review that
-          did not go through (no connection, a refusal) is asked again from the same step, the inputs untouched. */}
-      {!!(fieldError || error) && <Banner tone="danger" message={fieldError || error}
-        action={fieldError || !error || sales.pending ? undefined
-          : stage === "review" && !wallet && !!q && priceMoved(error) ? { title: "مراجعة السعر الجديد", onPress: () => void run(async () => { await sales.review(catalog, sendOptions); }) }
-          : !busy && (stage === "place" || stage === "payment") ? { title: "إعادة المحاولة", onPress: next } : undefined} />}
+      {!!errors.top && <Banner tone="danger" message={errors.top} />}
       {stage === "review" && !wallet && !recovering && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, sendOptions); })} />}
       {stage === "customer" && (
         <Card style={{ gap: space.md }}>
@@ -729,7 +770,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           <Field label={shipping ? "ملاحظة للطلب (اختياري)" : "ملاحظة للكابتن (اختياري)"} multiline maxLength={1000} value={c.note} onChangeText={(v) => set("note", v)} />
           {estimate && <OffersCard offers={context?.offers} items={estimate.counted} applied={estimate.applied} hidden={hideAmounts} />}
           {estimate?.short && <Banner tone="danger" message={balanceShort} />}
-          <View ref={keyboardAction} collapsable={false}>
+          <View ref={keyboardAction} collapsable={false} style={{ gap: space.md }}>
+            {actionError}
             <Button title={choices ? "التالي: طريقة الدفع" : shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} disabled={!!estimate?.short || (options === undefined || optionsFor !== (sales.area || "")) && !wallet} sound={null} onPress={next} />
           </View>
           <Button variant="ghost" title="رجوع" sound={null} onPress={() => setStage("customer")} />
@@ -739,6 +781,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
         <Card style={{ gap: space.md }}>
           <Txt kind="heading">طريقة الدفع</Txt>
           <PaymentChoice options={options} choice={choice} offline={optionsSaved} onChange={(next) => { setFieldError(""); sales.setChoice(next); }} />
+          {actionError}
           <Button title={shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} sound={null} onPress={next} />
           <Button variant="ghost" title="رجوع" sound={null} onPress={() => setStage("place")} />
         </Card>
@@ -752,7 +795,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
               <>
                 <Txt kind="title">مراجعة الطلب</Txt>
                 <Banner tone="info" message={balanceNotice} />
-                <Txt>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
+                <Txt selectable>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
                 <Txt tone="soft">{c.address}</Txt>
                 {soldLines(sales.balanceQuote.items).map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
                 <QuoteFreeLines lines={sales.balanceQuote.items} arrive tiers={tiers} testID="balance-free-lines" />
@@ -775,7 +818,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             <>
               <Txt kind="title">مراجعة الطلب دون اتصال</Txt>
               <Banner tone="warning" message={`لا يوجد اتصال بالنظام. الأسعار تقديرية من النسخة المحفوظة على ${Platform.OS === "web" ? "هذا الجهاز" : "الهاتف"}، ويتحقق منها النظام عند الإرسال؛ إن تغيّرت نطلب موافقتك قبل الإرسال.`} />
-              <Txt>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
+              <Txt selectable>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
               <Txt tone="soft">{[sales.estimate.place, shipping ? shippingLine(options) : c.address].filter(Boolean).join(" · ")}</Txt>
               {soldLines(sales.estimate.lines).map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
               <QuoteFreeLines lines={sales.estimate.lines} testID="estimate-free-lines" />
@@ -793,7 +836,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             q && (
               <>
                 <Txt kind="title">مراجعة الطلب</Txt>
-                <Txt>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
+                <Txt selectable>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
                 <Txt tone="soft">{shipped ? [catalog.areas.find((a) => a.id === sales.area)?.name, shippingLine(q)].filter(Boolean).join(" · ") : sales.orderCustomer().address}</Txt>
                 {shipped && <Txt kind="small" tone="soft">{q.payment_method === "shamcash_prepaid"
                   ? "يحوّل الزبون المبلغ بشام كاش مسبقاً إلى رمز الإدارة، فتُشحن الطلبية بعد تأكيد الدفع ويستلمها من فرع الشركة دون أي مبلغ."
@@ -834,6 +877,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           {phase === "sending" && <View accessibilityLiveRegion="polite" accessible accessibilityRole="text" testID="checkout-sending">
             <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>جارٍ إرسال الطلب… انتظري تأكيد النظام، ولن يُرسل مرتين.</Txt>
           </View>}
+          {actionError}
           {sales.estimate && !q && !sales.pending && !wallet && keepOffline ? <>
             <Button send title="حفظ الطلب وإرساله عند الاتصال" loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline(sendOptions)} />
             <Button variant="secondary" title="إعادة المحاولة بالاتصال الآن" disabled={busy} onPress={() => void run(async () => { await sales.review(catalog, sendOptions); })} />

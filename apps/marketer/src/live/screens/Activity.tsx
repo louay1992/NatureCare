@@ -5,14 +5,14 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Bell, CalendarClock, ChevronDown, ChevronLeft, CircleCheck, Link2, Megaphone, PackageCheck, ReceiptText, Tag, Undo2, Wallet, X, type LucideIcon } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { FlashList, type ViewToken } from "@shopify/flash-list";
-import { RefreshControl, Segmented } from "@naturecare/ui";
+import { RefreshControl, Segmented, SkeletonBlock } from "@naturecare/ui";
 import { Banner, Button, Card, Empty, Txt } from "../../design/kit";
 import { BrandLoading } from "../../design/BrandLoading";
 import { useFeedback } from "../../design/Feedback";
 import { ValuePulse } from "../../design/ValuePulse";
 import { moveFocus } from "../../design/moveFocus";
 import { useReducedMotionSetting } from "../../design/motion";
-import { font, radius, space, touch } from "../../design/tokens";
+import { continuous, font, radius, space, touch } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
 import { useIconStyle } from "../../design/icons";
 import { requestRpc } from "../api";
@@ -211,7 +211,7 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
       {!!kind && <IconButton icon={X} label="مسح فلتر النوع" onPress={() => chooseKind(undefined)} />}
       {/* The count and the refresh mark share the row's free middle: never on a filter, never on a button. */}
       <View style={styles.status} accessibilityLiveRegion="polite">
-        <ValuePulse value={entries.length}><Txt kind="caption" tone="soft" numberOfLines={1} testID="notice-count">{activity ? noticeCount(entries.length) : " "}</Txt></ValuePulse>
+        <ValuePulse value={entries.length}><Txt kind="caption" tone="soft" numeric numberOfLines={1} testID="notice-count">{activity ? noticeCount(entries.length) : " "}</Txt></ValuePulse>
         {refreshing && <View testID="notice-refreshing"><BrandLoading compact quiet size={18} label="نحدّث الإشعارات…" /></View>}
       </View>
       {!!unread && <Pressable accessibilityRole="button" accessibilityLabel="تعليم الجميع كمقروء" hitSlop={4}
@@ -221,7 +221,7 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
       </Pressable>}
       {/* A computer refreshes here (a phone pulls the list); the row's own mark shows the refresh. Slim like the row's
           other controls, so the filters stay as tall and the first notice as high as on a phone. */}
-      <WebRefreshButton quiet slim refreshing={pulling} onRefresh={() => void pull()} />
+      <WebRefreshButton quiet slim failed={failed} refreshing={pulling} onRefresh={() => void pull()} />
     </View>
     {!!kind && !!unread && <Txt kind="caption" tone="faint" numberOfLines={1}>«قراءة الجميع» تشمل كل الأنواع، لا هذا النوع وحده.</Txt>}
     {failed && !!activity && <Banner tone="warning" message={error || loadError} action={{ title: "إعادة المحاولة", onPress: () => void act(refreshInbox) }} />}
@@ -310,13 +310,14 @@ function NoticeRow({ notice, hidden, ads, busy, first, last, focus, onFocused, e
     style={[styles.group, first && styles.groupTop, last && styles.groupEnd, { backgroundColor: color.surface, borderColor: color.line }]}>{row}{line}</Animated.View>;
 }
 
+/** A notice row while the inbox loads: the icon tile and two lines, the kit's placeholder (its light sweeps right to left and
+ *  stops under reduced motion), the size of the rows that replace it. */
 function RowSkeleton() {
-  const color = usePalette();
   return <View style={[styles.rowInner, styles.row]}>
-    <View style={[styles.icon, { backgroundColor: color.surfaceAlt }]} />
-    <View style={[styles.flex, { gap: space.xs }]}>
-      <View style={[styles.bar, { width: "70%", backgroundColor: color.surfaceAlt }]} />
-      <View style={[styles.bar, { width: "45%", backgroundColor: color.surfaceAlt }]} />
+    <SkeletonBlock width={34} height={34} radius={12} style={styles.skeletonIcon} />
+    <View style={[styles.flex, styles.skeletonLines]}>
+      <SkeletonBlock width="70%" height={12} radius={6} />
+      <SkeletonBlock width="45%" height={12} radius={6} />
     </View>
   </View>;
 }
@@ -341,7 +342,7 @@ function KindOptions({ kinds, value, total, onChoose }: { kinds: { key: NoticeKi
       style={({ pressed }) => [styles.option, { backgroundColor: active ? color.brandSoft : pressed ? color.surfaceAlt : "transparent", borderColor: active ? color.brand : color.line }]}>
       <Icon size={18} color={active ? color.brand : color.inkSoft} aria-hidden />
       <Txt kind="body" style={[styles.flex, active && styles.bold]}>{title}</Txt>
-      <Txt kind="caption" tone="soft">{count}</Txt>
+      <Txt kind="caption" tone="soft" numeric>{count}</Txt>
       <View style={[styles.radio, { borderColor: active ? color.brand : color.lineStrong }]}>{active && <View style={[styles.radioDot, { backgroundColor: color.brand }]} />}</View>
     </Pressable>;
   };
@@ -378,17 +379,19 @@ export function FollowupCard({ task, order, confirm }: { task: Followup; order: 
 const styles = StyleSheet.create({
   fill: { flex: 1, width: "100%" },
   pinned: { paddingHorizontal: space.md, paddingTop: space.xs + 2, paddingBottom: space.xs, gap: space.xs + 2, borderBottomWidth: StyleSheet.hairlineWidth },
-  tools: { ...rtlRow, gap: space.xs },
+  // At 320 points with the largest text, a chosen type and unread notices, the pieces outgrow one line: «قراءة الجميع» and
+  // the computer's refresh then wrap to a second line instead of running off the screen; the type's pill gives way first.
+  tools: { ...rtlRow, flexWrap: "wrap", rowGap: space.xs, columnGap: space.xs },
   // 40dp tall with a 4dp slop all round: a 48dp target in a slimmer row.
-  kind: { ...rtlRow, gap: space.xs, minHeight: touch - 8, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, maxWidth: "58%" },
+  kind: { ...rtlRow, gap: space.xs, minHeight: touch - 8, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, maxWidth: "58%", flexShrink: 1 },
   kindValue: { fontFamily: font.bold, flexShrink: 1 },
-  readAll: { minHeight: touch - 8, justifyContent: "center", paddingHorizontal: space.sm },
+  readAll: { minHeight: touch - 8, justifyContent: "center", paddingHorizontal: space.sm, flexShrink: 0 },
   status: { ...rtlRow, flex: 1, minWidth: 0, gap: space.xs, paddingHorizontal: space.xs },
   page: { paddingHorizontal: space.md, paddingBottom: space.md, paddingTop: space.xs },
   skeletons: { padding: space.md, gap: 0 },
   day: { marginTop: space.md, marginBottom: space.xs, fontFamily: font.bold },
   // One surface per day: rows share it, divided by hairlines.
-  group: { borderLeftWidth: 1, borderRightWidth: 1, overflow: "hidden" },
+  group: { borderLeftWidth: 1, borderRightWidth: 1, overflow: "hidden", ...continuous },
   groupTop: { borderTopWidth: 1, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   groupEnd: { borderBottomWidth: 1, borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
   row: { paddingHorizontal: space.md, paddingVertical: space.sm + 2 },
@@ -400,7 +403,8 @@ const styles = StyleSheet.create({
   chevronSpace: { width: 16 },
   action: { ...rtlRow, alignSelf: "flex-end", gap: 2, marginTop: space.xs, paddingHorizontal: space.md, minHeight: 32, borderRadius: radius.pill },
   divider: { height: StyleSheet.hairlineWidth, marginHorizontal: space.md },
-  bar: { height: 12, borderRadius: 6 },
+  skeletonIcon: { marginTop: 2 },
+  skeletonLines: { gap: space.xs, alignItems: "flex-end" },
   empty: { paddingVertical: space.xl },
   footer: { gap: space.sm, paddingVertical: space.md },
   option: { ...rtlRow, gap: space.md, minHeight: touch + 4, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 1 },

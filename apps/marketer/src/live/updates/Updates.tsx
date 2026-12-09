@@ -7,6 +7,8 @@ import { Button, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
+import { useReducedMotionSetting } from "../../design/motion";
+import { pressFeedback } from "../../design/press";
 import { Sheet, rtlRow, useSheetClose } from "../storefront/controls";
 import { checkRelease, type MarketerRelease } from "./releases";
 import { applyUpdate, checkWorker, latestBuild, onWorkerUpdate, pwaEnabled, runningBuild } from "../web/pwa";
@@ -240,7 +242,7 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
           {phase === "current" && <Txt tone="success" accessibilityLiveRegion="polite">التطبيق محدّث.</Txt>}
           {phase === "downloading" && (
             <View>
-              <Txt kind="small" tone="brand">تنزيل التحديث · {Math.round(progress * 100)}%</Txt>
+              <Txt kind="small" tone="brand" numeric>تنزيل التحديث · {Math.round(progress * 100)}%</Txt>
               <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} style={styles.bar}>
                 <View style={[styles.progress, { width: `${Math.round(progress * 100)}%` }]} />
               </View>
@@ -261,13 +263,14 @@ export function UpdateNotice({ settings = false }: { settings?: boolean }) {
   const color = usePalette();
   const styles = useStyles();
   const updates = useContext(Updates);
+  const reduced = useReducedMotionSetting();
   if (!updates.enabled || (!settings && !["available", "ready", "downloading"].includes(updates.phase))) return null;
   const ready = updates.phase === "ready";
   const label = settings ? (pwaEnabled && ready ? "تحديثات التطبيق · نسخة أحدث جاهزة" : "تحديثات التطبيق")
     : pwaEnabled && ready ? "نسخة أحدث جاهزة · اضغطي للتحديث" : ready ? "التحديث جاهز للتثبيت" :
     updates.phase === "downloading" ? "جارٍ تنزيل التحديث" : `تحديث ${updates.offer?.version ?? ""} متاح`;
   return (
-    <Pressable accessibilityRole="button" onPress={updates.open} style={({ pressed }) => [styles.notice, pressed && styles.pressed]} testID={settings ? "update-notice-settings" : "update-notice"}>
+    <Pressable accessibilityRole="button" onPress={updates.open} style={({ pressed }) => [styles.notice, pressFeedback(pressed, { reduced, scale: 0.98 })]} testID={settings ? "update-notice-settings" : "update-notice"}>
       {ready ? <ArrowUpCircle size={19} color={color.brand} /> : <ArrowDownToLine size={19} color={color.brand} />}
       <Txt kind="small" tone="brand" style={styles.noticeText}>{label}</Txt>
     </Pressable>
@@ -284,5 +287,4 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   webHero: { ...rtlRow, gap: space.md, backgroundColor: color.ivory, padding: space.md, borderRadius: radius.md },
   webBadge: { width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: color.brandSoft },
   webBadgeReady: { backgroundColor: color.brand },
-  pressed: { opacity: 0.74 },
 }));

@@ -8,7 +8,7 @@ import * as Sharing from "expo-sharing";
 import { File, Paths } from "expo-file-system";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Download, ExternalLink, ImageOff, MessageCircle, RefreshCw, Send, Truck, X } from "lucide-react-native";
-import Animated, { cancelAnimation, Easing, FadeIn, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, FadeIn, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { Banner, Button, Card, Txt } from "../../design/kit";
 import { ToastLayer } from "@naturecare/ui";
 import { NightDim } from "../../design/NightDim";
@@ -21,6 +21,7 @@ import { StateBadge } from "../parts";
 import { IconButton, rtlRow, Sheet } from "./controls";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Zoomable } from "./Gallery";
+import { useReducedMotionSetting } from "../../design/motion";
 import { whatsappLink } from "./contact";
 import { useWebBack } from "../web/history";
 import { isolateLtr } from "../../design/format";
@@ -68,21 +69,24 @@ export function ShippingOutcome({ shipping }: { shipping: ShippingOrder }) {
   </Animated.View>;
 }
 
+// Reduced motion is followed live: turned on while the spinner turns or the placeholder pulses, they stop at rest.
 function Spinner({ icon: Icon, color }: { icon: typeof RefreshCw; color: string }) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const turn = useSharedValue(0);
   useEffect(() => {
-    if (!reduced) turn.set(withRepeat(withTiming(1, { duration: 1400, easing: Easing.linear }), -1));
+    if (reduced) { turn.set(0); return; }
+    turn.set(withRepeat(withTiming(1, { duration: 1400, easing: Easing.linear }), -1));
     return () => cancelAnimation(turn);
   }, [turn, reduced]);
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * -360}deg` }] }));
   return <Animated.View style={style}><Icon size={18} color={color} /></Animated.View>;
 }
 function Pulse({ height }: { height: number }) {
-  const color = usePalette(), reduced = useReducedMotion();
+  const color = usePalette(), reduced = useReducedMotionSetting();
   const level = useSharedValue(1);
   useEffect(() => {
-    if (!reduced) level.set(withRepeat(withTiming(0.55, { duration: 800, easing: Easing.inOut(Easing.quad) }), -1, true));
+    if (reduced) { level.set(1); return; }
+    level.set(withRepeat(withTiming(0.55, { duration: 800, easing: Easing.inOut(Easing.quad) }), -1, true));
     return () => cancelAnimation(level);
   }, [level, reduced]);
   const style = useAnimatedStyle(() => ({ opacity: level.get() }));
@@ -141,7 +145,7 @@ export function ShippingBlock({ order, shipping, offline = false }: { order: Ord
 }
 
 function NoticePanel({ order, shipping, notice }: { order: Order; shipping: ShippingOrder; notice: ShippingNotice }) {
-  const color = usePalette(), styles = useStyles(), reduced = useReducedMotion();
+  const color = usePalette(), styles = useStyles(), reduced = useReducedMotionSetting();
   const receipt = currentReceipt(notice);
   const signed = useRef<SignedReceipt | undefined>(undefined);
   const [url, setUrl] = useState<string>();
@@ -201,7 +205,7 @@ function NoticePanel({ order, shipping, notice }: { order: Order; shipping: Ship
 }
 
 function ReceiptViewer({ ensure, initial, onClose }: { ensure: (force?: boolean) => Promise<string>; initial: string; onClose: () => void }) {
-  const styles = useStyles(), reduced = useReducedMotion();
+  const styles = useStyles(), reduced = useReducedMotionSetting();
   const [url, setUrl] = useState(initial);
   useEffect(() => { void ensure().then(setUrl).catch(() => {}); }, [ensure]);
   // The browser's Back closes the receipt first, like Android's Back.

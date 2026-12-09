@@ -204,7 +204,7 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
       {reviewing && (
         <Panel testID="invest-transfer-review" style={{ alignItems: "stretch" }}>
           <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>{directionTitle(direction)}</Txt>
-          <Txt kind="display" tone="brand" style={{ textAlign: "center" }} accessibilityLabel={`المبلغ ${money(amount, currency)}`}>{money(amount, currency)}</Txt>
+          <Txt selectable kind="display" tone="brand" style={{ textAlign: "center" }} accessibilityLabel={`المبلغ ${money(amount, currency)}`}>{money(amount, currency)}</Txt>
         </Panel>
       )}
       {(previewing || matches) && amount != null && amount > 0 && (

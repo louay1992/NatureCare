@@ -9,13 +9,19 @@ import { Platform, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Copy, Download, Hand } from "lucide-react-native";
 import { Button, Txt } from "../../design/kit";
-import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
+import { EASE_OUT, motionDuration, useReducedMotionSetting } from "../../design/motion";
 import { usePalette } from "../../design/Theme";
-import { radius, space } from "../../design/tokens";
-import { Sheet, rtlRow } from "../storefront/controls";
+import { continuous, radius, space } from "../../design/tokens";
+import { Sheet, rtlRow, useSheetClose } from "../storefront/controls";
 import { saveMode, type ShareNavigator } from "./webShare";
 
 const nav = (): ShareNavigator => (typeof navigator === "undefined" ? {} : navigator);
+
+/** «تم»: the sheet leaves the way it came (its own exit), instead of vanishing with its parent. */
+function DoneButton() {
+  const close = useSheetClose();
+  return <Button title="تم" variant="ghost" onPress={close} testID="image-save-done" />;
+}
 
 /** Downloads a File through a temporary link (the browsers that have downloads). */
 export function downloadFile(file: File) {
@@ -53,7 +59,7 @@ export function ImageSaveSheet({ file, label, message, reason, onClose }: {
   useEffect(() => { if (copied !== "done") return; const t = setTimeout(() => setCopied(""), 2500); return () => clearTimeout(t); }, [copied]);
   // The picture settles in under the title as the sheet rises (a short fade and lift; still with reduced motion).
   const shown = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => { if (!reduced) shown.set(withTiming(1, { duration: 240, easing: EASE_OUT })); }, [reduced, shown]);
+  useEffect(() => { if (!reduced) shown.set(withTiming(1, { duration: motionDuration.reveal, easing: EASE_OUT })); }, [reduced, shown]);
   const enter = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateY: (1 - shown.get()) * 10 }, { scale: 0.97 + shown.get() * 0.03 }] }));
   /** The copy was refused (Safari without permission, an in-app browser): the message is selected and brought into
    *  view, so a long press (or the keyboard's copy) takes it from there. */
@@ -79,7 +85,7 @@ export function ImageSaveSheet({ file, label, message, reason, onClose }: {
         onPress={() => { downloadFile(file); setDownloaded(true); }} testID="image-save-download" />}
       {!!message && <Button title={copied === "done" ? "نُسخت الرسالة" : "نسخ الرسالة"} icon={Copy} variant="secondary" completed={copied === "done"}
         onPress={copy} testID="image-save-copy" />}
-      <Button title="تم" variant="ghost" onPress={onClose} testID="image-save-done" />
+      <DoneButton />
     </View>
   );
   return (
@@ -116,9 +122,9 @@ export function ImageSaveSheet({ file, label, message, reason, onClose }: {
 }
 
 const styles = StyleSheet.create({
-  frame: { borderRadius: radius.lg, borderWidth: 1, padding: space.sm, alignItems: "center", overflow: "hidden" },
-  hint: { ...rtlRow, gap: space.sm, alignItems: "center", padding: space.md, borderRadius: radius.md },
+  frame: { borderRadius: radius.lg, ...continuous, borderWidth: 1, padding: space.sm, alignItems: "center", overflow: "hidden" },
+  hint: { ...rtlRow, gap: space.sm, alignItems: "center", padding: space.md, borderRadius: radius.md, ...continuous },
   hintText: { flex: 1, minWidth: 0 },
-  message: { padding: space.md, borderRadius: radius.md, borderWidth: 1 },
+  message: { padding: space.md, borderRadius: radius.md, ...continuous, borderWidth: 1 },
   messageText: { userSelect: "text" } as never,
 });

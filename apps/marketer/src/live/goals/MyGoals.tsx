@@ -127,7 +127,7 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
   const others = live.filter((g) => g.id !== primary?.id);
   const archived = archivedGoals(home);
   const goalOf = (id: string) => home.goals.find((g) => g.id === id) ?? null;
-  const saved = (next: GoalsHome, message: string) => { accept(next); toast.show({ title: message, meaning: "done" }); };
+  const saved = (next: GoalsHome, message: string, partial?: string) => { accept(next); toast.show({ title: message, message: partial, meaning: partial ? "attention" : "done" }); };
   const create = (path: GoalPath | null, then?: { action: "primary" }) =>
     setSheet({ k: "editor", start: { mode: "create", draft: pathStart(path, today, home.baseline), then } });
 
@@ -299,7 +299,7 @@ function ManageSheet({ goal, home, confirm, onClose, onDone, onNext }: {
         <View style={s.group} testID="goal-archive-confirm">
           <Txt kind="body" style={s.bold}>أرشفة هذا الهدف؟</Txt>
           <Txt kind="small" tone="soft">يتوقف عدّه ويُحفظ في السجل بما تحقق فيه. لا يُحذف شيء، ولا يتغيّر رصيدكِ ولا أرباحكِ.</Txt>
-          {!!problem && <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">{problem}</Txt>}
+          {!!problem && <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite" selectable>{problem}</Txt>}
           <Button title="أرشفة الهدف" variant="danger" icon={Archive} loading={busy === "archive"} onPress={() => void run("archive", "حُفظ الهدف في السجل")} />
           <Button title="تراجع" variant="ghost" disabled={!!busy} onPress={() => (confirm ? closeRef.current?.() : setAsking(false))} />
         </View>
@@ -316,7 +316,7 @@ function ManageSheet({ goal, home, confirm, onClose, onDone, onNext }: {
           {!!problem && (
             <View style={s.problem}>
               <CircleAlert size={16} color={s.problemInk.color} aria-hidden />
-              <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.flex}>{problem}</Txt>
+              <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite" selectable style={s.flex}>{problem}</Txt>
             </View>
           )}
         </View>
@@ -392,7 +392,7 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   menu: { gap: space.xs },
   menuRow: { ...rtlRow, gap: space.md, minHeight: touch + 12, paddingHorizontal: space.sm, paddingVertical: space.sm, borderRadius: corners.md, borderCurve: "continuous" },
   menuTile: { width: 38, height: 38, borderRadius: corners.sm, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
-  problem: { ...rtlRow, alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: corners.md, backgroundColor: c.dangerSoft },
+  problem: { ...rtlRow, alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: corners.md, borderCurve: "continuous", backgroundColor: c.dangerSoft },
   problemInk: { color: c.danger },
   skeletonCard: { gap: space.md, padding: space.lg, borderRadius: corners.lg, borderCurve: "continuous", borderWidth: 1, borderColor: c.line, backgroundColor: c.surface },
 }));

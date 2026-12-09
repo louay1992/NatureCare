@@ -10,7 +10,7 @@ import { ActivityIndicator, AppState, Modal, PanResponder, Platform, Pressable, 
 import { dragSurface } from "@naturecare/ui";
 import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Animated, { Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Circle } from "react-native-svg";
 import { Button, Txt } from "../../design/kit";
@@ -18,7 +18,8 @@ import { DeckDots, SwipeDeck } from "@naturecare/ui/src/SwipeDeck";
 import { useSound } from "../../sound/SoundProvider";
 import { DownloadButton } from "@naturecare/ui/src/DownloadButton";
 import { useKitHaptics } from "../../design/Feedback";
-import { deckStep } from "@naturecare/ui/src/deck";
+import { deckStep, releaseSpeed } from "@naturecare/ui/src/deck";
+import { useReducedMotionSetting } from "../../design/motion";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import type { Product } from "../model";
@@ -41,7 +42,7 @@ const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 function Picture({ url, label, fallback, onOpen, onDark }: { url: string; label: string; fallback?: string; onOpen?: () => void; onDark?: boolean }) {
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [retry, setRetry] = useState(0);
   return (
@@ -119,11 +120,12 @@ function releaseLift(motion: Pick<ViewerMotion, "lift" | "close" | "reduced" | "
  *  play button and the progress bar keep their touches. */
 function DragToClose({ motion, children }: { motion: ViewerMotion; children: React.ReactNode }) {
   const styles = useStyles();
+  const movedAt = useSharedValue(0);
   const drag = usePanGesture({
     activeOffsetY: [-12, 12],
     failOffsetX: [-12, 12],
-    onUpdate: (e) => { "worklet"; liftTo(motion.lift, e.translationY); },
-    onDeactivate: (e) => { "worklet"; releaseLift(motion, e.velocityY); },
+    onUpdate: (e) => { "worklet"; movedAt.set(Date.now()); liftTo(motion.lift, e.translationY); },
+    onDeactivate: (e) => { "worklet"; releaseLift(motion, releaseSpeed(e.velocityY, Date.now() - movedAt.get())); },
   });
   return <GestureDetector gesture={drag}><View style={styles.fill} collapsable={false}>{children}</View></GestureDetector>;
 }
@@ -136,7 +138,7 @@ type Pan = "none" | "pending" | "move" | "page" | "lift";
  *  viewer (plan 006). Reduced motion: zoom changes at once; her own drags still follow the finger. */
 export function Zoomable({ url, label, flat, motion }: { url: string; label: string; flat?: boolean; motion?: ViewerMotion }) {
   const styles = useStyles();
-  const systemReduced = useReducedMotion() ?? false;
+  const systemReduced = useReducedMotionSetting();
   // Alone (the shipping receipt) the picture only zooms: no media to turn to and no viewer to close by dragging.
   const ownLift = useSharedValue(0), ownPage = useSharedValue(0);
   const ownPlace = useSharedValue<readonly [number, number]>([0, 1]);
@@ -148,6 +150,9 @@ export function Zoomable({ url, label, flat, motion }: { url: string; label: str
   const size = useSharedValue({ width: 1, height: 1 });
   const pinching = useSharedValue(false);
   const mode = useSharedValue<Pan>("none");
+  // When the finger last moved: Gesture Handler keeps the last move's speed through a hold, so a drag held still before
+  // the lift must not turn the media or close the viewer as a flick would (the deck's releaseSpeed).
+  const movedAt = useSharedValue(0);
   const origin = useSharedValue({ scale: 1, x: 0, y: 0, fx: 0, fy: 0 });
   // The zoom buttons' disabled states follow the scale's thresholds (not every frame).
   const [level, setLevel] = useState(0);
@@ -218,6 +223,7 @@ export function Zoomable({ url, label, flat, motion }: { url: string; label: str
     },
     onUpdate: (e) => {
       "worklet";
+      movedAt.set(Date.now());
       if (pinching.get()) return;
       if (mode.get() === "pending") {
         if (Math.abs(e.translationX) + Math.abs(e.translationY) < 1) return;
@@ -243,17 +249,19 @@ export function Zoomable({ url, label, flat, motion }: { url: string; label: str
       "worklet";
       const m = mode.get();
       mode.set("none");
+      const since = Date.now() - movedAt.get();
+      const vx = releaseSpeed(e.velocityX, since), vy = releaseSpeed(e.velocityY, since);
       if (m === "move") { settle(scale.get(), x.get(), y.get()); return; }
-      if (m === "lift") { if (motion) releaseLift(motion, e.velocityY); return; }
+      if (m === "lift") { if (motion) releaseLift(motion, vy); return; }
       if (m !== "page" || !turn) return;
       const [at, count] = place.get();
       const width = size.get().width;
-      const fling = Math.abs(e.velocityX) > TURN_SPEED;
+      const fling = Math.abs(vx) > TURN_SPEED;
       const far = Math.abs(e.translationX) > width * TURN_SHARE;
-      const step = (fling ? e.velocityX : e.translationX) > 0 ? 1 : -1;
+      const step = (fling ? vx : e.translationX) > 0 ? 1 : -1;
       const target = at + step;
       if ((far || fling) && target >= 0 && target < count && Math.sign(e.translationX) === step) scheduleOnRN(turn, step);
-      else page.set(reduced ? withTiming(0, { duration: 160, easing: EASE_OUT }) : withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: e.velocityX, reduceMotion: ReduceMotion.Never }));
+      else page.set(reduced ? withTiming(0, { duration: 160, easing: EASE_OUT }) : withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: vx, reduceMotion: ReduceMotion.Never }));
     },
   });
 
@@ -294,14 +302,16 @@ function Spin({ frames, label, cover }: { frames: string[]; label: string; cover
   const [retry, setRetry] = useState(0);
   const index = useRef(0);
   const start = useRef(0);
+  // The finger has travelled the claim's slop before the drag is granted: that distance is not a turn (no jump).
+  const grab = useRef(0);
   const uri = frames[frame];
   const go = (count: number) => { index.current = wrapFrame(count, frames.length); setFrame(index.current); };
   // PanResponder stores these callbacks and invokes them only during a gesture.
   // eslint-disable-next-line react-hooks/refs
   const [drag] = useState(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 7 && Math.abs(g.dx) > Math.abs(g.dy),
-    onPanResponderGrant: () => { start.current = index.current; },
-    onPanResponderMove: (_, g) => go(start.current - Math.round(g.dx / 12)),
+    onPanResponderGrant: (_, g) => { start.current = index.current; grab.current = g.dx; },
+    onPanResponderMove: (_, g) => go(start.current - Math.round((g.dx - grab.current) / 12)),
     onPanResponderTerminationRequest: () => false,
   }));
   useEffect(() => {
@@ -495,7 +505,7 @@ let deckHinted = false;
 export function Gallery({ product, height, originRef }: { product: Product; height: number; originRef?: React.Ref<React.ComponentRef<typeof View>> }) {
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotion() ?? false;
+  const reduced = useReducedMotionSetting();
   const [selected, setSelected] = useState(0);
   const sound = useSound();
   // Her own turn of the pictures (a button or a dot) ticks like a drag does: never an automatic move (there is none here).

@@ -3,15 +3,17 @@
 // and the step she was on comes back when she reopens it. Money is priced by the server only (ads_member_price), and
 // the one submit button sends the request with her approval of the cap shown above it.
 import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Image, Keyboard, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Dimensions, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Film, ImagePlus, Images, Link2, MessageCircle, MousePointerClick, Radio, RefreshCw, Sparkles, ThumbsUp, Type, UserPlus, Video, ShoppingBag } from "lucide-react-native";
 import { ChoiceCards, RangeSlider, Segmented } from "@naturecare/ui";
 import * as ImagePicker from "expo-image-picker";
 import { Badge, Button, Card, Chip, Field, Row, Skeleton, Txt } from "../../design/kit";
 import { formatAmount, formatDate } from "../../design/format";
-import { useFeedback } from "../../design/Feedback";
-import { space } from "../../design/tokens";
+import { useFeedback, useNotify } from "../../design/Feedback";
+import { useReducedMotionSetting } from "../../design/motion";
+import { pressTint } from "../../design/press";
+import { continuous, shadow, space } from "../../design/tokens";
 import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
 import type { Catalog } from "../model";
 import { readAdPosts, readAdPrice, uploadAdsCreative, type AdAction } from "./api";
@@ -19,6 +21,7 @@ import { rtlRow, Sheet } from "../storefront/controls";
 import { AdButton, AdOutcome, AdScene, AdScroll, AdStepper, AdWait, type AdDirection } from "./Motion";
 import { AdCreativePreview } from "./Preview";
 import { connectWording } from "./connectFlow";
+import { modeSwitchPlan, quickModeSentence } from "./wizardMode";
 import { dropLocal, keepLocal, moveLocal, readLocal } from "./localDrafts";
 import {
   afterSave, autosaveRetryMs, copyPlan, leaveOutcome, localKey, olderKey, restoredForm, sameDraft, sameForm, savedCopies, seed, type Form, type LocalEntry,
@@ -63,6 +66,9 @@ export type WizardApproval = { approved_total: number; pricing_version: string }
  * phone records), and whether what was asked after it went through too. `done` is false only when the draft was saved
  * but sending it failed (refused, short of funds): the form is safe on the server, the request is not sent. */
 export type WizardSaved = { id: string; version: string | null; done: boolean };
+/** How deleting a draft ended: gone from her list, cancelled but still listed (the archive step failed), or nothing
+ * changed (the cancel failed). */
+export type DraftDeletion = "removed" | "cancelled" | "failed";
 
 /** The wizard's inputs that change what Meta would run; a change after approval needs a new approval. */
 export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, busy, operation, error, hidden, onSave, onDelete,
@@ -71,7 +77,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   wallet?: AdsWorkspace["wallet"]; busy: boolean; operation?: AdAction; error: string; hidden: boolean;
   /** Saves the draft (auto: quietly), then sends it for «submit». Null when the save itself failed. */
   onSave: (draft: AdDraft, id: string | null, intent: WizardIntent, approval?: WizardApproval) => Promise<WizardSaved | null>;
-  onDelete: (id: string) => Promise<boolean>;
+  onDelete: (id: string) => Promise<DraftDeletion>;
   /** Connecting from the wizard: the draft is saved first, so the connection is bound to it and she returns to this step. */
   onConnect: (platform: AdPlatform, context: { draftId: string | null; step: number }) => void;
   /** Adding by link is the only way in here (the browser): the connect button says it opens that explanation. */
@@ -97,6 +103,10 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   const [pasting, setPasting] = useState(!!initial.creative_url && initial.creative_type === "post" && !initial.post);
   const [modeSwitch, setModeSwitch] = useState<AdDraft["mode"]>();
   const [deleteReview, setDeleteReview] = useState(false);
+  const [deleteTried, setDeleteTried] = useState(false);
+  // The cancel went through and only the archive failed: the draft is dead (the server takes no more saves for it), so
+  // nothing here edits or saves it again, and every way out of the sheet closes the wizard instead of returning to it.
+  const [cancelled, setCancelled] = useState(false);
   const [exitReview, setExitReview] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [sending, setSending] = useState<WizardIntent>();
@@ -125,6 +135,11 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   const [leaveFailed, setLeaveFailed] = useState(false);
   const [leaveSaving, setLeaveSaving] = useState(false);
   const [leaveRetried, setLeaveRetried] = useState(false);
+  // The quiet save before leaving: the button she pressed waits with it (a slow network otherwise looked like a dead tap).
+  const [leaving, setLeaving] = useState(false);
+  // Connecting an identity saves the draft first: the connect button shows that wait.
+  const [connectingTo, setConnectingTo] = useState<AdPlatform>();
+  const [tourHeight, setTourHeight] = useState(0);
   const [localFailed, setLocalFailed] = useState(false);
   const alive = useRef(true);
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -142,7 +157,13 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   // Set when she throws the edits away on purpose: the unmount cleanup must not write them back.
   const discarded = useRef(false);
   const connecting = useRef(false);
+  const failureRef = useRef<React.ComponentRef<typeof View>>(null);
+  const scrollY = useRef(0);
+  const reduced = useReducedMotionSetting();
   const tick = useFeedback();
+  const notify = useNotify();
+  const color = usePalette();
+  const postStyles = usePostStyles();
   const steps = form.mode === "quick" ? quickSteps : advancedSteps;
   const last = steps.length - 1;
   const page = identities.find((p) => p.id === form.page_id);
@@ -228,6 +249,8 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   // Saving -------------------------------------------------------------------------------------------------------
   async function persist(intent: WizardIntent, approval?: WizardApproval) {
     if (saving.current) await saving.current.catch(() => null);
+    // A cancelled draft takes no saves (the server refuses them): nothing is sent, so no retry loop starts.
+    if (discarded.current) return draftRef.current;
     const snapshot = form;
     const before = draftRef.current;
     const run = onSave(toPayload(snapshot), before, intent, approval);
@@ -260,6 +283,9 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
         setAutoState({ kind: "failed" });
         setAutoFailures((count) => count + 1);
       } else setFailed({ intent, json: sent, saved: false });
+      // An explicit save or send that failed answers on the phones with the error notification, with its message by the
+      // buttons (failure below); the quiet save stays quiet.
+      if (intent !== "auto" && (!saved || !saved.done)) notify(false);
       return id;
     } finally { if (saving.current === run) saving.current = null; }
   }
@@ -269,17 +295,17 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   const savable = !fields.page && !fields.title;
   const autosave = useEffectEvent(() => { void persist("auto"); });
   useEffect(() => {
-    if (!dirty || !savable || busy || uploading || sending) return;
+    if (!dirty || !savable || busy || uploading || sending || cancelled) return;
     const timer = setTimeout(autosave, AUTOSAVE_MS);
     return () => clearTimeout(timer);
-  }, [dirty, savable, busy, uploading, sending, form]);
+  }, [dirty, savable, busy, uploading, sending, cancelled, form]);
   // A failed quiet save tries again by itself, backing off (3 s, 6 s … 30 s), until it lands or she edits (the
   // debounce above then saves sooner). Without this the failure waited for her next keystroke and was lost on leaving.
   useEffect(() => {
-    if (autoState.kind !== "failed" || !dirty || !savable || busy || uploading || sending) return;
+    if (autoState.kind !== "failed" || !dirty || !savable || busy || uploading || sending || cancelled) return;
     const timer = setTimeout(autosave, autosaveRetryMs(autoFailures));
     return () => clearTimeout(timer);
-  }, [autoState.kind, autoFailures, dirty, savable, busy, uploading, sending]);
+  }, [autoState.kind, autoFailures, dirty, savable, busy, uploading, sending, cancelled]);
 
   // The copy on the phone ----------------------------------------------------------------------------------------
   /** Writes what is on screen as this draft's copy, unless it is what the server already holds. Refs only, so the
@@ -396,8 +422,10 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
    * saved first; when that save fails she is asked, instead of the wizard closing on edits only it held. */
   async function leave() {
     if (dirty && !savable) { Keyboard.dismiss(); setExitReview(true); return; }
+    if (dirty) setLeaving(true);
     const savedId = dirty ? await persist("auto") : draftRef.current;
     if (!alive.current) return;
+    setLeaving(false);
     const outcome = leaveOutcome({ dirty, savable, savedId });
     if (outcome === "failed") { Keyboard.dismiss(); setLeaveRetried(false); setLeaveFailed(true); return; }
     onClose();
@@ -421,6 +449,13 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     setExitReview(false);
     onClose();
   }
+  /** «اتركيها بالقائمة», the scrim or Back once the draft is cancelled but still listed: the wizard closes, and the
+   * list shows the cancelled draft, which she can archive from its details. */
+  function leaveCancelled() {
+    discarded.current = true;
+    setDeleteReview(false);
+    onClose();
+  }
   /** «اخرجي دون حفظ»: she chose to lose the edits, so the phone forgets them too. */
   function leaveWithout() {
     discarded.current = true;
@@ -429,8 +464,9 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   }
   useEffect(() => {
     registerBack(() => {
-      if (uploading || busy || sending || leaveSaving) return true;
+      if (uploading || busy || sending || leaveSaving || leaving) return true;
       if (tour !== null) { setTour(null); return true; }
+      if (cancelled) { leaveCancelled(); return true; }
       if (modeSwitch || deleteReview || exitReview || leaveFailed) {
         setModeSwitch(undefined); setDeleteReview(false); setExitReview(false); setLeaveFailed(false); return true;
       }
@@ -448,10 +484,19 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     tick();
     goTo(step + 1);
   }
+  /** Quick → advanced loses nothing and switches at once; advanced → quick asks only when quick would leave something
+   * she filled out of the draft (owner item O-4), and the sheet names it. */
   function switchMode(next: AdDraft["mode"]) {
-    if (next === form.mode) return;
-    if (dirty || draftId) { Keyboard.dismiss(); setModeSwitch(next); return; }
-    edit("mode", next);
+    const plan = modeSwitchPlan(form, next);
+    if (plan === "same") return;
+    if (plan === "confirm") { Keyboard.dismiss(); setModeSwitch(next); return; }
+    applyMode(next);
+  }
+  function applyMode(next: AdDraft["mode"]) {
+    setModeSwitch(undefined);
+    setChecked(false);
+    setDirection("peer");
+    setForm((previous) => ({ ...previous, mode: next }));
     setStep(0);
   }
 
@@ -538,13 +583,14 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     // A second tap while the draft is being saved waits for the first instead of saving it twice.
     if (connecting.current) return;
     connecting.current = true;
+    setConnectingTo(target);
     try {
       const id = dirty && savable ? (await persist("auto")) ?? draftRef.current : draftRef.current;
       // The Facebook round trip can unmount this screen (the wallet lock): whatever the save did not carry is on the
       // phone before she goes, under the id it returns to (or the new-draft copy, when there is no id yet).
       await keepCopy();
       if (alive.current) onConnect(target, { draftId: id, step });
-    } finally { connecting.current = false; }
+    } finally { connecting.current = false; if (alive.current) setConnectingTo(undefined); }
   }
   // The identity she just connected is chosen once it appears in her list (adjusting state while rendering, not in an effect).
   const [appliedSelect, setAppliedSelect] = useState<string>();
@@ -562,7 +608,8 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   // Sections -----------------------------------------------------------------------------------------------------
   const disabled = busy || uploading || !!sending;
   const identitySection = <IdentitySection identities={identities} platform={platform} setPlatform={setPlatform} value={form.page_id}
-    onChoose={choosePage} disabled={disabled} onConnect={(target) => void connect(target)} error={checked ? fields.page : ""} linkOnly={linkOnly} />;
+    onChoose={choosePage} disabled={disabled} onConnect={(target) => void connect(target)} connectingTo={connectingTo}
+    error={checked ? fields.page : ""} linkOnly={linkOnly} />;
   const creativeSection = <Card style={styles.group}>
     <Txt kind="heading" accessibilityRole="header">شو بدك تروّجي؟</Txt>
     {page ? <PostPicker page={page} selected={form.post} onChoose={choosePost} disabled={disabled} /> : <Txt kind="small" tone="soft">اختاري الهوية أولاً لتظهر منشوراتها.</Txt>}
@@ -649,7 +696,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     title={form.headline || form.title} body={form.body} post={form.post} />;
   const summary = <Card style={styles.group}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: summaryOpen }} testID="ads-summary-toggle" onPress={() => setSummaryOpen((open) => !open)}
-      style={({ pressed }) => [styles.summaryHead, pressed && styles.pressed]}>
+      style={({ pressed }) => [postStyles.summaryHead, pressTint(pressed, color.surfaceAlt)]}>
       <Txt kind="heading">ملخص الطلب</Txt>
       <Txt kind="small" tone="brand">{summaryOpen ? "إخفاء" : "عرض وتعديل"}</Txt>
     </Pressable>
@@ -671,7 +718,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   const finalActions = <View style={styles.group}>
     {instant && price && <View style={styles.capLine} testID="ads-cap">
       <Txt kind="small" tone="soft">سقف الخصم الذي توافقين عليه</Txt>
-      <Txt kind="heading" tone="brand">{hidden ? "••••" : `${formatAmount(price.total)} ${price.wallet_currency}`}</Txt>
+      <Txt kind="heading" tone="brand" selectable numeric>{hidden ? "••••" : `${formatAmount(price.total)} ${price.wallet_currency}`}</Txt>
     </View>}
     {page && page.status !== "verified" && <AdOutcome meaning="info" label="الحجز بعد اكتمال التفويض"
       detail="بنحفظ موافقتكِ الآن، وبنتحقق من الرصيد والشروط ونحجز مرة واحدة بعد ما تصير الهوية جاهزة." />}
@@ -697,12 +744,30 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   // An explicit save or submit that failed: its message stays by the buttons she pressed (not only at the top of the
   // scroll, out of sight), with a retry, until she edits the form it tried.
   const failure = failed && failed.json === formJson && error && !operation ? failed.intent : undefined;
+  // The message grows above the button she pressed, which can push its bottom past the screen edge (a narrow phone,
+  // larger text): it is brought into view once, by the least scroll that shows it (instant under reduced motion).
+  useEffect(() => {
+    if (!failure) return;
+    const frame = requestAnimationFrame(() => {
+      const node = failureRef.current;
+      if (!node) return;
+      if (Platform.OS === "web") {
+        (node as unknown as HTMLElement).scrollIntoView?.({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+        return;
+      }
+      node.measureInWindow((_x, y, _w, h) => {
+        const over = y + h + space.lg - Dimensions.get("window").height;
+        if (over > 0) scroller.current?.scrollTo({ y: scrollY.current + over, animated: !reduced });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [failure, reduced]);
   const keptNote = failed?.saved ? "مسودتكِ محفوظة، بس الطلب ما انبعت."
     : localFailed ? "كل ما أدخلتِه باقٍ هنا." : "كل ما أدخلتِه باقٍ، ومحفوظ على جهازكِ.";
 
   if (restoring) return <View style={styles.body}><Skeleton height={44} /><Skeleton height={220} /></View>;
   return <View style={styles.flex}>
-    <AdScroll scroll={scroller} contentContainerStyle={styles.body}>
+    <AdScroll scroll={scroller} contentContainerStyle={styles.body} onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}>
       <View style={styles.group}>
         <Segmented label="نوع الترويج" value={form.mode} options={modes} onChange={switchMode} disabled={disabled} />
         <View style={styles.statusRow}>
@@ -743,7 +808,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
         {content}
         <View style={styles.group}>
           {!!(checked && problem) && <AdOutcome meaning="attention" label={problem} />}
-          {failure && <View style={styles.group} testID="ads-save-failed">
+          {failure && <View ref={failureRef} style={styles.group} testID="ads-save-failed">
             <AdOutcome meaning="problem" label={error} detail={keptNote} />
             <AdButton title="أعيدي المحاولة" mark="retry" variant="secondary" small testID="ads-save-retry" disabled={disabled}
               onPress={() => void (failure === "draft" ? saveDraft() : submit())} />
@@ -752,37 +817,53 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
           <AdButton title="احفظي واخرجي" mark="save" testID="ads-save" variant="secondary" loading={sending === "draft"}
             disabled={disabled && sending !== "draft" || !savable} onPress={() => void saveDraft()} />
           {step > 0 ? <AdButton title="الخطوة السابقة" mark="back" variant="ghost" small disabled={disabled} onPress={() => goTo(step - 1)} />
-            : <AdButton title="العودة لإعلاناتي" mark="back" variant="ghost" small disabled={disabled} onPress={() => void leave()} />}
-          {draftId && <Button title="حذف المسودة" small variant="ghost" testID="ads-delete-draft" disabled={disabled} onPress={() => setDeleteReview(true)} />}
+            : <AdButton title="العودة لإعلاناتي" mark="back" variant="ghost" small loading={leaving} disabled={disabled || leaving} onPress={() => void leave()} />}
+          {draftId && <Button title="حذف المسودة" small variant="ghost" testID="ads-delete-draft" disabled={disabled} onPress={() => { setDeleteTried(false); setDeleteReview(true); }} />}
         </View>
+        {/* While the tour card floats over the bottom, the step ends that much lower, so its last actions can be scrolled
+            clear of the card (at the largest text size too, where the card grows). A spacer inside the step, not the
+            scroll's padding: the step's own box is what the scroll measures on the web. */}
+        {tour !== null && tourHeight > 0 && <View style={{ height: tourRoom(tourHeight) }} testID="ads-tour-room" aria-hidden />}
       </AdScene>
     </AdScroll>
-    {tour !== null && <TourCard index={tour} steps={tourSteps} onStep={(next) => {
+    {tour !== null && <TourCard index={tour} steps={tourSteps} onHeight={setTourHeight} onStep={(next) => {
       if (next >= tourSteps.length) { setTour(null); void AsyncStorage.setItem(tourKey, "1").catch(() => {}); return; }
       setTour(next);
       if (tourSteps[next].step !== step) { setDirection(tourSteps[next].step > step ? "forward" : "back"); setStep(tourSteps[next].step); }
     }} onSkip={() => { setTour(null); void AsyncStorage.setItem(tourKey, "1").catch(() => {}); }} />}
-    {modeSwitch && <Sheet title={modeSwitch === "advanced" ? "التحويل إلى الترويج المتقدم" : "التحويل إلى الترويج السريع"} onClose={() => setModeSwitch(undefined)} footer={
+    {modeSwitch && <Sheet title="التحويل إلى الترويج السريع" onClose={() => setModeSwitch(undefined)} footer={
       <View style={styles.group}>
-        <AdButton title="حوّلي" mark="forward" testID="ads-mode-confirm" onPress={() => {
-          const next = modeSwitch; setModeSwitch(undefined); setDirection("peer"); setForm((previous) => ({ ...previous, mode: next })); setStep(0);
-        }} />
-        <AdButton title="ابقي هنا" mark="back" variant="ghost" onPress={() => setModeSwitch(undefined)} />
+        <AdButton title="حوّلي للسريع" mark="forward" testID="ads-mode-confirm" onPress={() => applyMode(modeSwitch)} />
+        <AdButton title="ابقي بالمتقدّم" mark="back" variant="ghost" testID="ads-mode-stay" onPress={() => setModeSwitch(undefined)} />
       </View>
-    }><Txt>{modeSwitch === "advanced" ? "بتنتقلي للمراحل الأربع مع الجمهور والمواضع والجدولة." : "بترجعي للخطوات الثلاث، والمواضع والجدولة بتصير تلقائية."} كل ما أدخلتِه بيبقى بنفس المسودة.</Txt></Sheet>}
-    {deleteReview && draftId && <Sheet title="حذف المسودة" busy={busy} onClose={() => setDeleteReview(false)} footer={
+    }><Txt testID="ads-mode-lost">{`بترجعي للخطوات الثلاث. ${quickModeSentence(form)} باقي ما أدخلتِه بيبقى بنفس المسودة، وإذا رجعتِ للمتقدّم قبل ما تطلعي بترجعلكِ.`}</Txt></Sheet>}
+    {deleteReview && draftId && <Sheet title={cancelled ? "انلغت المسودة" : "حذف المسودة"} busy={busy}
+      onClose={() => { if (cancelled) leaveCancelled(); else setDeleteReview(false); }} footer={
       <View style={styles.group}>
-        <AdButton title="احذفي المسودة" mark="cancel" testID="ads-delete-confirm" loading={busy && operation === "cancel"} disabled={busy}
+        <AdButton title={cancelled ? "أعيدي المحاولة" : "احذفي المسودة"} mark={cancelled ? "retry" : "cancel"} testID="ads-delete-confirm"
+          loading={busy && (operation === "cancel" || operation === "archive")} disabled={busy}
           onPress={async () => {
-            if (!await onDelete(draftId)) return;
+            setDeleteTried(true);
+            const result = await onDelete(draftId);
+            if (result === "failed") { notify(false); return; }
+            // Cancelled from here on, whatever the archive did: the edits on screen and on the phone are of no use.
             discarded.current = true;
             void AsyncStorage.removeItem(stepKey(draftId)).catch(() => {});
             void dropLocal(owner, [draftId, olderKey(draftId)]);
+            if (result === "cancelled") { setCancelled(true); notify(false); return; }
             setDeleteReview(false); onClose();
           }} />
-        <AdButton title="تراجعي" mark="back" variant="ghost" disabled={busy} onPress={() => setDeleteReview(false)} />
+        {cancelled
+          ? <AdButton title="اتركيها بالقائمة" mark="back" variant="ghost" testID="ads-delete-leave" disabled={busy} onPress={leaveCancelled} />
+          : <AdButton title="تراجعي" mark="back" variant="ghost" testID="ads-delete-back" disabled={busy} onPress={() => setDeleteReview(false)} />}
       </View>
-    }><Txt>بتنحذف المسودة من قائمتكِ. ما في حجز أو خصم عليها.</Txt></Sheet>}
+    }>
+      <Txt testID="ads-delete-body">{cancelled
+        ? "انلغت المسودة، بس ما قدرنا نشيلها من قائمتكِ. أعيدي المحاولة، أو اتركيها ملغاة بالقائمة وأرشفيها بعدين من تفاصيلها."
+        : "بتنحذف المسودة من قائمتكِ. ما في حجز أو خصم عليها."}</Txt>
+      {/* A failed step keeps the sheet open with its reason (a cancelled draft that could not leave the list says so). */}
+      {deleteTried && !busy && !!error && <AdOutcome meaning="problem" label={error} />}
+    </Sheet>}
     {exitReview && <Sheet title="الخروج من الإعلان" busy={leaveSaving} onClose={() => setExitReview(false)} footer={
       <View style={styles.group}>
         <AdButton title="أكملي التعبئة" mark="forward" disabled={leaveSaving} onPress={() => setExitReview(false)} />
@@ -833,9 +914,9 @@ function AutoSaveNote({ state, dirty, savable, kept }: { state: { kind: string; 
   </View>;
 }
 
-function IdentitySection({ identities, platform, setPlatform, value, onChoose, disabled, onConnect, error, linkOnly }: {
+function IdentitySection({ identities, platform, setPlatform, value, onChoose, disabled, onConnect, connectingTo, error, linkOnly }: {
   identities: AdPage[]; platform: AdPlatform; setPlatform: (platform: AdPlatform) => void; value: string; onChoose: (page: AdPage) => void;
-  disabled: boolean; onConnect: (platform: AdPlatform) => void; error: string; linkOnly: boolean;
+  disabled: boolean; onConnect: (platform: AdPlatform) => void; connectingTo?: AdPlatform; error: string; linkOnly: boolean;
 }) {
   const shown = identities.filter((page) => page.platform === platform);
   return <Card style={styles.group}>
@@ -847,7 +928,8 @@ function IdentitySection({ identities, platform, setPlatform, value, onChoose, d
       options={shown.map((page) => ({ key: page.id, title: page.label, testID: "ads-identity-" + page.id, disabled,
         detail: page.status === "verified" ? "جاهزة للإعلان" : `${pageState[page.status][0]} · الحجز بعد اكتمال التفويض` }))} />
       : <Txt kind="small" tone="soft">{platform === "facebook" ? "ما في صفحة فيسبوك مضافة بعد." : "ما في حساب إنستغرام مهني مضاف بعد."}</Txt>}
-    <Button title={connectWording(platform, linkOnly).wizard} icon={Link2} small variant="secondary" disabled={disabled}
+    <Button title={connectWording(platform, linkOnly).wizard} icon={Link2} small variant="secondary"
+      loading={connectingTo === platform} disabled={disabled || !!connectingTo}
       testID={"ads-wizard-connect-" + platform} onPress={() => onConnect(platform)} />
     {error ? <Txt kind="small" tone="danger">{error}</Txt> : null}
   </Card>;
@@ -971,6 +1053,7 @@ function MoneyCard({ price, loading, error, hidden, waiting, onAdjust, onRetry }
   const { width, fontScale } = useWindowDimensions();
   const textScale = useTextScale();
   const narrow = width / (Math.max(fontScale, 1) * textScale) < 360;
+  const color = usePalette();
   return <View testID="ads-money"><Card style={styles.group}>
     <View style={styles.statusRow}>
       <Txt kind="heading" accessibilityRole="header" style={styles.flex}>ملخص الدفع</Txt>
@@ -980,17 +1063,17 @@ function MoneyCard({ price, loading, error, hidden, waiting, onAdjust, onRetry }
     {error ? <View style={styles.group}><AdOutcome meaning="problem" label={error} /><Button title="أعيدي الحساب" small variant="ghost" onPress={onRetry} /></View> : null}
     {!price && loading && <><Skeleton height={20} /><Skeleton height={20} /><Skeleton height={20} /></>}
     {price && <View style={[styles.group, loading && styles.stale]} accessibilityLiveRegion="polite">
-      <Row stacked={narrow} label={price.budget_type === "daily" ? `ميزانية Meta لـ ${price.duration_days} أيام` : "ميزانية Meta الإجمالية"} ltr
+      <Row stacked={narrow} selectable numeric label={price.budget_type === "daily" ? `ميزانية Meta لـ ${price.duration_days} أيام` : "ميزانية Meta الإجمالية"} ltr
         value={price.budget_type === "daily" ? `${formatAmount(price.daily_budget ?? 0)} × ${price.duration_days} = ${formatAmount(price.provider_budget)} ${price.provider_currency}`
           : `${formatAmount(price.provider_budget)} ${price.provider_currency}`} />
-      <Row stacked={narrow} label="سعر الصرف المثبت" value={`1 ${price.provider_currency} = ${formatAmount(price.fx_rate)} ${price.wallet_currency}`} ltr />
-      <Row stacked={narrow} label="ميزانية الإعلان بعملة محفظتكِ" value={show(price.media_budget, price.wallet_currency)} />
-      <Row stacked={narrow} label={`رسوم الخدمة (${formatAmount(Math.round(price.fee_rate * 10000) / 100)}٪)`} value={show(price.fee, price.wallet_currency)} />
-      {price.tax_rate > 0 && <Row stacked={narrow} label={`الضريبة (${formatAmount(Math.round(price.tax_rate * 10000) / 100)}٪)`} value={show(price.tax, price.wallet_currency)} />}
-      <View style={styles.divider} />
-      <Row stacked={narrow} label="سقف الخصم" value={show(price.total, price.wallet_currency)} strong tone="brand" />
-      <Row stacked={narrow} label="رصيدكِ المتاح" value={show(price.balance, price.wallet_currency)} />
-      <Row stacked={narrow} label="المتاح بعد الحجز" value={show(price.after_hold, price.wallet_currency)} tone={price.after_hold < 0 ? "danger" : "success"} />
+      <Row stacked={narrow} selectable numeric label="سعر الصرف المثبت" value={`1 ${price.provider_currency} = ${formatAmount(price.fx_rate)} ${price.wallet_currency}`} ltr />
+      <Row stacked={narrow} selectable numeric label="ميزانية الإعلان بعملة محفظتكِ" value={show(price.media_budget, price.wallet_currency)} />
+      <Row stacked={narrow} selectable numeric label={`رسوم الخدمة (${formatAmount(Math.round(price.fee_rate * 10000) / 100)}٪)`} value={show(price.fee, price.wallet_currency)} />
+      {price.tax_rate > 0 && <Row stacked={narrow} selectable numeric label={`الضريبة (${formatAmount(Math.round(price.tax_rate * 10000) / 100)}٪)`} value={show(price.tax, price.wallet_currency)} />}
+      <View style={[styles.divider, { backgroundColor: color.line }]} />
+      <Row stacked={narrow} selectable numeric label="سقف الخصم" value={show(price.total, price.wallet_currency)} strong tone="brand" />
+      <Row stacked={narrow} selectable numeric label="رصيدكِ المتاح" value={show(price.balance, price.wallet_currency)} />
+      <Row stacked={narrow} selectable numeric label="المتاح بعد الحجز" value={show(price.after_hold, price.wallet_currency)} tone={price.after_hold < 0 ? "danger" : "success"} />
       <Txt kind="caption" tone="soft">صالح حتى {formatDate(price.expires_at)}. بنحجز السقف فقط، وبنخصم الصرف الفعلي عند الإقفال، والباقي بيرجع لرصيدكِ. ما في خصم فوق السقف.</Txt>
       {price.shortfall > 0 && <View style={styles.group}>
         <AdOutcome meaning="attention" label={`ينقصكِ ${show(price.shortfall, price.wallet_currency)} للحجز`} detail="خففي الميزانية أو المدة، أو اشحني رصيدكِ." />
@@ -1016,10 +1099,15 @@ function tourScript(mode: AdDraft["mode"]): TourStep[] {
   ];
 }
 
-function TourCard({ index, steps, onStep, onSkip }: { index: number; steps: TourStep[]; onStep: (next: number) => void; onSkip: () => void }) {
+/** The room under a step's last action while the tour card floats over the bottom: the card's height and its offset
+ * from the bottom (the step's gap before this room and its bottom padding add the clearance above the card). */
+const tourRoom = (height: number) => height + space.lg;
+function TourCard({ index, steps, onStep, onSkip, onHeight }: { index: number; steps: TourStep[]; onStep: (next: number) => void; onSkip: () => void;
+  onHeight: (height: number) => void }) {
   const s = usePostStyles();
   const item = steps[index];
-  return <View style={s.tour} testID="ads-tour" accessibilityViewIsModal accessibilityLiveRegion="polite">
+  return <View style={s.tour} testID="ads-tour" accessibilityViewIsModal accessibilityLiveRegion="polite"
+    onLayout={(e) => onHeight(e.nativeEvent.layout.height)}>
     <View style={styles.statusRow}>
       <Txt kind="caption" tone="soft" style={styles.flex}>{index + 1} من {steps.length}</Txt>
       <Button title="تخطي الجولة" small variant="ghost" testID="ads-tour-skip" onPress={onSkip} />
@@ -1039,21 +1127,21 @@ const styles = StyleSheet.create({
   wrap: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
   flex: { flex: 1, minWidth: 0 },
   statusRow: { ...rtlRow, gap: space.sm, minHeight: 32 },
-  summaryHead: { ...rtlRow, justifyContent: "space-between", minHeight: 44 },
-  pressed: { opacity: 0.74 },
   summaryRow: { ...rtlRow, gap: space.sm, alignItems: "flex-start" },
   capLine: { gap: 2 },
   stale: { opacity: 0.6 },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(127,127,127,0.4)" },
+  divider: { height: StyleSheet.hairlineWidth },
 });
 
 const usePostStyles = themedStyles((color, corners) => StyleSheet.create({
-  post: { ...rtlRow, gap: space.md, padding: space.sm, borderRadius: corners.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  post: { ...rtlRow, gap: space.md, padding: space.sm, borderRadius: corners.md, ...continuous, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
   postActive: { borderColor: color.brand, borderWidth: 1.5, backgroundColor: color.brandSoft },
   postOff: { opacity: 0.75 },
-  thumb: { width: 56, height: 56, borderRadius: corners.sm, backgroundColor: color.surfaceAlt },
+  thumb: { width: 56, height: 56, borderRadius: corners.sm, ...continuous, backgroundColor: color.surfaceAlt },
   thumbEmpty: { alignItems: "center", justifyContent: "center" },
   tour: { position: "absolute", left: space.lg, right: space.lg, bottom: space.lg, padding: space.lg, gap: space.sm, borderRadius: corners.lg,
-    backgroundColor: color.surface, borderWidth: 1, borderColor: color.brand, shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 }, elevation: 8 },
+    ...continuous, backgroundColor: color.surface, borderWidth: 1, borderColor: color.brand, ...shadow.raised },
+  // A row-sized tint target: the pressed tint reaches a little past the words instead of hugging them.
+  summaryHead: { ...rtlRow, justifyContent: "space-between", minHeight: 44, marginHorizontal: -space.sm, paddingHorizontal: space.sm,
+    borderRadius: corners.sm, ...continuous },
 }));

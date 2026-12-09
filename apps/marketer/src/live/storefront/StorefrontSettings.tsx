@@ -1,12 +1,15 @@
-import React, { useMemo, useState } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import React, { useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { PlatformNote, useDraft } from "@naturecare/ui";
-import { BellRing, ChevronLeft, CircleDollarSign, ClipboardList, Coins, Hand, HandCoins, House, LayoutGrid, LayoutList, MapPin, Megaphone,
+import { BellRing, Check, ChevronLeft, CircleDollarSign, ClipboardList, Coins, Hand, HandCoins, House, LayoutGrid, LayoutList, MapPin, Megaphone,
   Navigation, PanelBottom, Rows3, ShoppingBag, Smartphone, Sparkles, StickyNote, Tag, Target, Truck, UserRound, Vibrate, Volume2, Wallet, WalletCards, Music, type LucideIcon } from "lucide-react-native";
 import { Banner, Txt } from "../../design/kit";
 import { usePalette, themedStyles } from "../../design/Theme";
-import { font, radius, space, touch } from "../../design/tokens";
+import { continuous, font, motion, radius, space, touch } from "../../design/tokens";
+import { pressTint } from "../../design/press";
+import { useNotify } from "../../design/Feedback";
+import { pushStatus } from "../../design/icons/signals";
 import { PrefChoice, PrefGroup, PrefSections, PrefSwitch, type PrefSectionItem } from "./PrefRows";
 import { priceDisplayLabels, type PriceDisplay } from "./pricing";
 import type { Place } from "../model";
@@ -52,7 +55,6 @@ export function StorefrontSettings({ current, areas, save, close }: {
   const styles = useStyles();
   const color = usePalette();
   const [section, setSection] = useState<SectionKey>("display");
-  const [actionError, setActionError] = useState("");
   const [tab, setTab] = useState<Tab>("home");
   const fields = useMemo(() => storefrontFields(areas), [areas]);
   const prefs = useDraft(current, fields, { save, fallbackError: "تعذّر حفظ التفضيلات على الجهاز. حاولي مجدداً." });
@@ -61,14 +63,14 @@ export function StorefrontSettings({ current, areas, save, close }: {
   function pickup(mode: PickupPreference["mode"]) {
     edit({ ...draft, pickup: { mode, area: mode === "fixed" ? (draft.pickup.area ?? areas[0]?.id) : undefined } });
   }
-  const pickSection = (key: SectionKey) => { setSection(key); setActionError(""); };
+  const pickSection = (key: SectionKey) => setSection(key);
   const set = (patch: Partial<StorefrontOptions>) => edit({ ...draft, ...patch });
   return (
     <DraftSheet expanded title="تفضيلات العرض" draft={prefs} onClose={close} applyTitle="اعتماد التفضيلات"
       idle="تُجمع اختياراتك هنا، ولا يُعتمد شيء قبل مراجعة التغييرات.">
       <PrefSections value={section} onChange={pickSection}
         items={sections.map((item) => ({ ...item, dot: prefs.changes.some((change) => (sectionFields[item.key] as string[]).includes(change.key)) }))} />
-      <Animated.View key={section} entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)} style={styles.sectionBody}>
+      <Animated.View key={section} entering={FadeInUp.duration(motion.base).reduceMotion(ReduceMotion.System)} style={styles.sectionBody}>
       {section === "display" && <>
         <PrefGroup title="الكتالوج والطلبات">
           <PrefChoice icon={Tag} title="صيغة السعر في الكتالوج" value={draft.priceDisplay} disabled={busy} onChange={(priceDisplay) => set({ priceDisplay })}
@@ -145,12 +147,11 @@ export function StorefrontSettings({ current, areas, save, close }: {
             onChange={(trackingNotes) => set({ trackingNotes })} />
         </PrefGroup>
         {trackingSupported && <PrefGroup title="على هذا الهاتف">
-          <PrefAction icon={BellRing} title="تفعيل إشعارات التوصيل" disabled={busy}
-            onPress={() => { setActionError(""); void push.enable().catch((problem: unknown) => setActionError(notificationProblem(problem))); }} />
-          <PrefAction icon={LayoutGrid} title="إضافة ويجيت التوصيل للشاشة الرئيسية" disabled={busy}
-            onPress={() => { setActionError(""); void tracking.pinWidget().catch((problem: Error) => setActionError(problem.message)); }} />
+          <PrefAction icon={BellRing} title="تفعيل إشعارات التوصيل" doneTitle="فُعّلت إشعارات التوصيل على هذا الهاتف" disabled={busy}
+            run={enableDeliveryAlerts} />
+          <PrefAction icon={LayoutGrid} title="إضافة ويجيت التوصيل للشاشة الرئيسية" doneTitle="أكّدي الإضافة في نافذة الهاتف" disabled={busy}
+            run={() => tracking.pinWidget()} />
         </PrefGroup>}
-        {!!actionError && <Banner tone="warning" message={actionError} />}
       </>}
       {section === "pickup" && <PrefGroup title="طلبات القبض" caption="المنطقة المقترحة تُعبّأ تلقائياً عند إنشاء طلب قبض، ويمكنك تغييرها دائماً.">
         <PrefChoice icon={MapPin} title="اقتراح منطقة القبض" value={draft.pickup.mode} disabled={busy} onChange={pickup}
@@ -167,15 +168,63 @@ export function StorefrontSettings({ current, areas, save, close }: {
   );
 }
 
-function PrefAction({ icon: Icon, title, disabled, onPress }: { icon: LucideIcon; title: string; disabled?: boolean; onPress: () => void }) {
+/** «تفعيل إشعارات التوصيل»: whatever the answer, the shared status is read again, so the account's notifications row and
+ *  the header bell show the real binding at once. A refusal reaches PrefAction in words she can act on. */
+async function enableDeliveryAlerts() {
+  try {
+    await push.enable();
+  } catch (problem) {
+    throw Error(notificationProblem(problem));
+  } finally {
+    await push.status().then(pushStatus.set).catch(() => {});
+  }
+}
+
+/** An action on this phone (Android only: the section exists where the tracking module does). It waits with a spinner
+ *  in place of the chevron and refuses a second tap while it runs; success says so under its title, with the success
+ *  haptic; a failure says why, in danger, with a retry. */
+function PrefAction({ icon: Icon, title, doneTitle, disabled, run }: { icon: LucideIcon; title: string; doneTitle: string; disabled?: boolean; run: () => Promise<unknown> }) {
   const color = usePalette();
   const styles = useStyles();
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [styles.action, (pressed || disabled) && { opacity: 0.6 }]}>
-    <View style={styles.actionIcon}><Icon size={18} color={color.brand} aria-hidden /></View>
-    <Txt style={styles.actionText}>{title}</Txt>
-    <ChevronLeft size={18} color={color.inkSoft} aria-hidden />
-  </Pressable>;
+  const notify = useNotify();
+  const [phase, setPhase] = useState<"idle" | "busy" | "done" | "failed">("idle");
+  const [problem, setProblem] = useState("");
+  const running = useRef(false);
+  const start = async () => {
+    if (running.current) return;
+    running.current = true;
+    setPhase("busy");
+    setProblem("");
+    try {
+      await run();
+      setPhase("done");
+      notify(true);
+    } catch (error) {
+      setPhase("failed");
+      setProblem((error as Error)?.message || "تعذّر إكمال الإجراء. أعيدي المحاولة.");
+      notify(false);
+    } finally {
+      running.current = false;
+    }
+  };
+  const waiting = phase === "busy";
+  return <View>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ busy: waiting, disabled: disabled || waiting }}
+      aria-busy={waiting} aria-disabled={!!(disabled || waiting)} disabled={disabled || waiting}
+      onPress={() => void start()} style={({ pressed }) => [styles.action, pressTint(pressed, color.surfaceAlt), disabled && { opacity: 0.6 }]}>
+      <View style={styles.actionIcon}><Icon size={18} color={color.brand} aria-hidden /></View>
+      <View style={styles.actionBody}>
+        <Txt style={styles.actionText}>{title}</Txt>
+        {phase === "done" && <Txt kind="caption" tone="success" accessibilityLiveRegion="polite">{doneTitle}</Txt>}
+      </View>
+      {waiting ? <ActivityIndicator color={color.brand} />
+        : phase === "done" ? <Check size={18} strokeWidth={2.4} color={color.success} aria-hidden />
+          : <ChevronLeft size={18} color={color.inkSoft} aria-hidden />}
+    </Pressable>
+    {phase === "failed" && <View style={styles.inset}>
+      <Banner tone="danger" message={problem} action={{ title: "إعادة المحاولة", onPress: () => void start() }} />
+    </View>}
+  </View>;
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
@@ -185,6 +234,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   preview: { paddingHorizontal: space.sm, paddingBottom: space.sm },
   inset: { paddingHorizontal: space.md, paddingBottom: space.md },
   action: { ...rtlRow, gap: space.md, minHeight: touch + 8, paddingHorizontal: space.md, paddingVertical: space.sm },
-  actionIcon: { width: 34, height: 34, borderRadius: radius.sm, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
-  actionText: { flex: 1, fontFamily: font.bold },
+  actionIcon: { width: 34, height: 34, borderRadius: radius.sm, ...continuous, backgroundColor: color.brandSoft, alignItems: "center", justifyContent: "center" },
+  actionBody: { flex: 1, minWidth: 0, gap: 1 },
+  actionText: { fontFamily: font.bold },
 }));

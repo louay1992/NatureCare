@@ -9,6 +9,7 @@ import { PumpCounter, coarsePointer, useHoldKeyboardRoom, withAlpha } from "@nat
 import { Txt } from "../../../design/kit";
 import { formatMoney } from "../../../design/format";
 import { font, radius, space, touch } from "../../../design/tokens";
+import { EASE_IN_OUT, EASE_OUT, useReducedMotionSetting } from "../../../design/motion";
 import { themedStyles, usePalette, useTextScale } from "../../../design/Theme";
 import { rtlRow } from "../../storefront/controls";
 import { SIMULATED_KEYBOARD_EVENT, focusScrollTarget, keepVisibleTarget, keyboardOverlap, stepCaption, stripFits, type ComposerStripModel } from "./composerKeyboard";
@@ -19,8 +20,6 @@ import { SIMULATED_KEYBOARD_EVENT, focusScrollTarget, keepVisibleTarget, keyboar
 // root: the screen's size, measured with the card, so the first frame is drawn at once; turned: the live card already
 // turned to edge-on under the finger, so the composer starts at the hand-off instead of turning a copy first.
 export type Rect = { x: number; y: number; w: number; h: number; root?: { w: number; h: number }; turned?: boolean };
-const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 // Picks up the live card's turn at the speed the finger left it (initial slope 2 ≈ 430°/s), then settles.
 const HAND_OFF = Easing.bezier(0.25, 0.5, 0.25, 1);
 // Keyboard (compact) mode: the hero folds away quickly as the keyboard comes up, and returns a little slower.
@@ -96,7 +95,9 @@ const web = Platform.OS === "web";
  *  transform of a drawn layer rather than a repaint of the composer (the phones' native views already work this way). */
 const layer = web ? ({ willChange: "transform, opacity" } as object) : null;
 
-export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway = false, strip, steps, step, children, footer, floatFooter = false, accessory, onClose, busy, front, handle }: {
+export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway = false, strip, steps, step, children, footer, floatFooter = false, accessory, onClose, onBack, busy, front, handle }: {
+  /** Android's Back and the browser's Back: the form steps back first (onClose, the X, always closes). */
+  onBack?: () => void;
   visible: boolean; origin: Rect | null; onExited: () => void; title: string; hero: React.ReactNode; steps: string[]; step: number;
   /** The step has no use for the hero (the amount step shows its own meter, the confirm step its summary): it folds away. */
   heroAway?: boolean;
@@ -305,6 +306,20 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
   // other steps' footer fades away and back rather than popping. While typing it stays a plain footer on the keyboard.
   const floating = floatFooter && !compact;
   useEffect(() => { covered.current = floating ? footerHeight : 0; }, [floating, footerHeight]);
+  // The floating footer grew while it floats (a failure shown above the slide): the content's padding grows with it, and
+  // the view scrolls by as much, so what was just above the footer (the confirm step's hold note) stays in view instead
+  // of slipping under the banner (QA, 8 December 2026: covered at 375 × 667 until she scrolled).
+  const reduceMotion = useReducedMotionSetting();
+  const lastFooter = useRef({ floating, height: footerHeight });
+  useEffect(() => {
+    const before = lastFooter.current;
+    lastFooter.current = { floating, height: footerHeight };
+    const grew = floating && before.floating ? footerHeight - before.height : 0;
+    if (grew <= 2) return;
+    const at = viewport.current.y;
+    const frame = requestAnimationFrame(() => scroll.current?.scrollTo({ y: at + grew, animated: !reduceMotion }));
+    return () => cancelAnimationFrame(frame);
+  }, [floating, footerHeight, reduceMotion]);
   const surface = useSharedValue(floating ? 0 : 1);
   useEffect(() => {
     surface.set(withTiming(floating ? 0 : 1, { duration: SURFACE_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
@@ -319,9 +334,9 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
   const dock = React.useMemo(() => ({ docked, measure: measureAccessory }), [docked, measureAccessory]);
 
   useEffect(() => {
-    const handler = BackHandler.addEventListener("hardwareBackPress", () => { if (!busy) onClose(); return true; });
+    const handler = BackHandler.addEventListener("hardwareBackPress", () => { if (!busy) (onBack ?? onClose)(); return true; });
     return () => handler.remove();
-  }, [busy, onClose]);
+  }, [busy, onBack, onClose]);
   const from = origin ?? { x: size.w * 0.08, y: size.h * 0.25, w: size.w * 0.84, h: 190 };
   // The dim grows from nothing wherever the composer starts (a hand-off starts halfway through the turn).
   const dimFrom = origin?.turned ? 0.5 : 0;
@@ -576,7 +591,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   backdrop: { backgroundColor: "#000" },
   front: { position: "absolute" },
   // Keeps the card's rounded corners as it grows; at rest it reads as a sheet under the header.
-  back: { backgroundColor: color.ivory, overflow: "hidden", borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
+  back: { backgroundColor: color.ivory, overflow: "hidden", borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderCurve: "continuous" },
   bar: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xs },
   hero: { paddingHorizontal: space.lg, paddingTop: space.xs, paddingBottom: space.lg, gap: space.sm, overflow: "hidden" },
   glow: { position: "absolute", width: 260, height: 260, borderRadius: 130, top: -150, left: -80, backgroundColor: color.gold, opacity: 0.16 },

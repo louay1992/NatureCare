@@ -234,7 +234,8 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
     </>
   ) : (
     <>
-      {asked && !!problem && <Banner tone="danger" animate={false} message={problem} />}
+      {/* When the problem is also written under its field, the field's line is the one alert (heard once). */}
+      {asked && !!problem && <Banner tone="danger" animate={false} message={problem} announce={!wrong} />}
       {failure && (
         <Banner tone={failure.connection ? "warning" : "danger"} animate={false}
           message={failure.connection ? `${failure.message} بياناتكِ محفوظة هنا، وإعادة الحفظ لا تنشئ مسودة ثانية.` : failure.message} />

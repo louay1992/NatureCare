@@ -11,15 +11,15 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Rect, Stop } from "react-native-svg";
-import Animated, { cancelAnimation, ReduceMotion, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useToast } from "@naturecare/ui";
 import { usePalette, useCorners, useThemeName } from "../../design/Theme";
 import type { Palette } from "../../design/palettes";
 import { Button, Txt } from "../../design/kit";
-import { font, space, touch } from "../../design/tokens";
+import { font, space, tabular, touch } from "../../design/tokens";
 import { formatQty } from "../../design/format";
-import { EASE_OUT } from "../../design/motion";
+import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { useFeedback, useNotify } from "../../design/Feedback";
 import { vault } from "../vault";
 import { Sheet } from "./controls";
@@ -208,7 +208,7 @@ const PlantSlot = memo(function PlantSlot({ plant, width, form, colors, script, 
           <Txt kind="caption" numberOfLines={1} style={[styles.center, { fontFamily: font.bold }]} tone={plant.status === "ghost" ? "soft" : "ink"}>
             {plant.tier.title.replace(/\s*NatureCare\s*/, " ").trim() || plant.tier.title}
           </Txt>
-          <Txt kind="caption" numberOfLines={1} style={styles.center} tone={plant.current ? "gold" : plant.status === "growing" ? "brand" : "soft"}>
+          <Txt kind="caption" numberOfLines={1} style={[styles.center, tabular]} tone={plant.current ? "gold" : plant.status === "growing" ? "brand" : "soft"}>
             {plant.status === "bloomed" ? plant.current ? "مستواكِ" : "مكتمل"
               // Narrow slots (many tiers at 360) keep the number alone; the button label and sheet carry the words.
               : `${width < 76 ? "" : plant.status === "growing" ? "باقي " : "عند "}${formatQty(plant.status === "growing" ? plant.remaining : plant.tier.threshold)}`}
@@ -261,7 +261,8 @@ export function ClubGarden({
   onCelebrate?: (tier: GardenTier) => void;
 }) {
   const c = usePalette(), corners = useCorners(), night = useThemeName() === "night";
-  const reduced = useReducedMotion();
+  // Read live, like Programme: the host's celebration timing and the garden's growth must agree after a change mid-session.
+  const reduced = useReducedMotionSetting();
   const toast = useToast(), notify = useNotify(), select = useFeedback();
   const club = !!tiers?.length && levelPoints != null && Number.isFinite(levelPoints);
   // Without tiers the garden is one plant for the given progress (backward compatible).
@@ -506,7 +507,7 @@ const styles = StyleSheet.create({
   compact: { flexDirection: "row-reverse", gap: space.md, alignItems: "center" },
   vignette: { width: 72, height: 72, borderRadius: 36, overflow: "hidden", alignItems: "center", justifyContent: "center", minHeight: touch },
   flex: { flex: 1, minWidth: 0 },
-  scene: { overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, minHeight: PLANT_H + 46 },
+  scene: { overflow: "hidden", borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth, minHeight: PLANT_H + 46 },
   row: { flexDirection: "row-reverse" },
   label: { marginTop: -2, paddingHorizontal: 2, paddingBottom: space.xs },
   center: { textAlign: "center" },

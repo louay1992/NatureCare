@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
   Animated,
   AppState,
@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
-import { ease } from "@naturecare/ui";
+import { ease, type HapticHandler } from "@naturecare/ui";
 import { Button, Card, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { cashDue, money, prepaidPaid, walletPaid } from "../domain/model";
@@ -121,6 +121,12 @@ export function HoldToConfirm({
   const motion = useMotion();
   const holdSeconds =
     prefs.deliveryHold === "tap" ? 0 : Number(prefs.deliveryHold);
+  // The swipe's haptics through the captain's own preference (the kit's HapticHandler contract): a click as the thumb
+  // crosses the point of no return, a firm one on the confirm.
+  const swipeHaptic = useCallback<HapticHandler>((kind) => {
+    if (!prefs.haptics || Platform.OS === "web") return;
+    void (kind === "selection" ? Haptics.selectionAsync() : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)).catch(() => {});
+  }, [prefs.haptics]);
   // A confirmation that ends without leaving this screen (refused, or no answer) drains the fill quickly, so a full bar
   // never suggests it went through.
   const wasPending = useRef(pending);
@@ -176,7 +182,7 @@ export function HoldToConfirm({
           pendingLabel={pendingLabel}
           pending={pending}
           disabled={disabled}
-          haptics={prefs.haptics}
+          onHaptic={swipeHaptic}
           onConfirm={onConfirm}
         />
       </View>

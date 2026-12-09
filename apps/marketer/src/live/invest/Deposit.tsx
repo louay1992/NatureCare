@@ -6,7 +6,8 @@
 // never a spinner without an end, never a promised time. The app never asks for a Sham Cash password or login code.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSound } from "../../sound/SoundProvider";
-import { Keyboard, Linking, Platform, Pressable, Share, View } from "react-native";
+import { Keyboard, Linking, Platform, Pressable, Share, TextInput, View } from "react-native";
+import { fold } from "../storefront/catalogue";
 import { Buffer } from "buffer";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
@@ -24,7 +25,7 @@ import { investApi, signedProofUrl, uploadProof } from "./api";
 import { imageProblem } from "../media/imagePrep";
 import { compressPhoto, PhotoError } from "../media/webImage";
 import { actorName, channelName, depositCorrected, depositOpen, depositShownLabel, depositShownMeaning, eventMeaning, requestsCount } from "./labels";
-import { AmountInput, BusyBar, DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, StaleNote, tabular, TermLine, when, useSize } from "./parts";
+import { AmountInput, BusyBar, DetailSkeleton, Divider, Line, ListPage, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, StaleNote, tabular, TermLine, when, useSize } from "./parts";
 import { amountProblem, cashProblems, cleanReference, draftKey, parseAmount, proofPath, proofProblem, rangeHint, referenceProblem, writeOutcome } from "./rules";
 import { confirmationIsNews, markConfirmationSeen, useBackGuard, useInvest, useLoaded } from "./session";
 import { limitedHome } from "./gate";
@@ -39,6 +40,16 @@ const remember = (deposit: Deposit) => { justRead.set(deposit.id, deposit); retu
 const noBalanceYet = "إرسال الطلب لا يضيف رصيداً. يُضاف المبلغ إلى محفظتكِ بعد تأكيد استلامه فقط.";
 
 type CashDraft = { amount: number; area: string; name: string; phone: string; note: string };
+
+// The cash form she has not sent yet, per account (in memory only, like justRead): Back from the form no longer loses
+// the amount and the note. Forgotten once the request is sent or she drops a pending one («لا أريدها»).
+type CashFields = { raw: string; area: string; name: string; phone: string; note: string };
+const cashDrafts = new Map<string, CashFields>();
+const cashOrder = ["amount", "area", "name", "phone", "note"] as const;
+/** The first field that still needs her, in the order the form shows them. */
+function firstCashProblem(problems: Partial<Record<(typeof cashOrder)[number], string>>) {
+  return cashOrder.find((key) => !!problems[key]) ?? null;
+}
 type ShamDraft = { amount: number };
 const validCash = (v: Record<string, unknown>) => typeof v.amount === "number" && typeof v.area === "string" && typeof v.name === "string" && typeof v.phone === "string";
 const validSham = (v: Record<string, unknown>) => typeof v.amount === "number" && v.amount > 0;
@@ -85,12 +96,27 @@ function CashForm({ options }: { options: DepositOptions }) {
   const notify = useNotify();
   const currency = options.currency || home.currency;
   const cash = options.cash;
-  const [raw, setRaw] = useState("");
-  const [area, setArea] = useState<string>(cash.last_area_id && cash.areas.some((item) => item.id === cash.last_area_id) ? cash.last_area_id : "");
-  const [name, setName] = useState(cash.contact?.name ?? "");
-  const [phone, setPhone] = useState(cash.contact?.phone ?? "");
-  const [note, setNote] = useState("");
+  const [kept] = useState(() => cashDrafts.get(owner));
+  const defaults = { area: cash.last_area_id && cash.areas.some((item) => item.id === cash.last_area_id) ? cash.last_area_id : "", name: cash.contact?.name ?? "", phone: cash.contact?.phone ?? "" };
+  const [raw, setRaw] = useState(kept?.raw ?? "");
+  const [area, setArea] = useState<string>(kept?.area && cash.areas.some((item) => item.id === kept.area) ? kept.area : defaults.area);
+  const [name, setName] = useState(kept?.name ?? defaults.name);
+  const [phone, setPhone] = useState(kept?.phone ?? defaults.phone);
+  const [note, setNote] = useState(kept?.note ?? "");
+  // Each field says what is wrong once she has left it (or asked for the review), not while she is still typing it.
   const [shown, setShown] = useState(false);
+  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
+  const touch = (key: (typeof cashOrder)[number]) => setTouched((current) => (current.has(key) ? current : new Set(current).add(key)));
+  const told = (key: (typeof cashOrder)[number]) => shown || touched.has(key);
+  const amountInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const phoneInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const noteInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    const wrote = !!raw || !!note.trim() || area !== defaults.area || name !== defaults.name || phone !== defaults.phone;
+    if (wrote) cashDrafts.set(owner, { raw, area, name, phone, note });
+    else cashDrafts.delete(owner);
+  }, [owner, raw, area, name, phone, note, defaults.area, defaults.name, defaults.phone]);
   const [reviewing, setReviewing] = useState(false);
   const [picking, setPicking] = useState(false);
   const write = usePendingWrite<CashDraft, Deposit>({ storageKey: draftKey(owner, "cash"), valid: validCash,
@@ -112,6 +138,7 @@ function CashForm({ options }: { options: DepositOptions }) {
     Keyboard.dismiss();
     const result = check ? await write.resolve() : await write.send(retry ? null : { amount: amount!, area, name: name.trim().replace(/\s+/g, " "), phone: localPhone(phone), note: note.trim() });
     if (result.ok) {
+      cashDrafts.delete(owner);
       notify(true); changed();
       nav.replace({ k: "deposit", id: remember(result.result).id, fresh: !check });
     } else if (result.outcome === "refused" || result.outcome === "moved" || result.outcome === "off") {
@@ -123,7 +150,7 @@ function CashForm({ options }: { options: DepositOptions }) {
   if (write.pending === undefined) return <Page><DetailSkeleton rows={4} /></Page>;
   if (write.pending) return (
     <Page testID="invest-cash-pending">
-      <PendingPanel title="طلب إيداع لم يصلنا تأكيده" state={write} onCheck={() => void send(true, true)} onRun={() => void send(true)} onDrop={() => void write.drop()}>
+      <PendingPanel title="طلب إيداع لم يصلنا تأكيده" state={write} onCheck={() => void send(true, true)} onRun={() => void send(true)} onDrop={() => { cashDrafts.delete(owner); void write.drop(); }}>
         <Line label="المبلغ" value={money(write.pending.amount, currency, hidden)} strong />
         <Line label="القناة" value={channelName("captain_cash")} />
         <Line label="وقت المحاولة" value={when(new Date(write.pending.at).toISOString())} ltr />
@@ -140,12 +167,20 @@ function CashForm({ options }: { options: DepositOptions }) {
   return (
     <Page testID="invest-cash-form" footer={reviewing
       ? <Button send title="إرسال طلب الإيداع" loading={write.busy} onPress={() => void send(false)} />
-      : <Button title="مراجعة الطلب" onPress={() => { Keyboard.dismiss(); setShown(true); if (ready) setReviewing(true); }} />}>
+      : <Button title="مراجعة الطلب" onPress={() => {
+        setShown(true);
+        if (ready) { Keyboard.dismiss(); setReviewing(true); return; }
+        // Straight to the first problem: its field takes the focus (inside the tap, so Safari raises the keyboard), or
+        // the area list opens.
+        const first = firstCashProblem(problems);
+        if (first === "area") { Keyboard.dismiss(); setPicking(true); return; }
+        ({ amount: amountInput, name: nameInput, phone: phoneInput, note: noteInput } as const)[first ?? "amount"].current?.focus();
+      }} />}>
       {!reviewing ? (
         <>
           <View style={[rtl, { gap: space.sm }]}><Banknote size={20} color={color.brand} strokeWidth={1.8} aria-hidden /><Txt kind="heading" accessibilityRole="header" style={{ flex: 1 }}>إيداع نقدي عبر الكابتن</Txt></View>
           <AmountInput testID="invest-cash-amount" label="مبلغ الإيداع" currency={currency} raw={raw} onRaw={setRaw} error={shown || raw ? problems.amount : undefined}
-            hint={rangeHint(cash, currency) || undefined} />
+            hint={rangeHint(cash, currency) || undefined} inputRef={amountInput} />
           <View style={{ gap: space.xs }}>
             <Txt kind="small" tone="soft">منطقة التسليم</Txt>
             <PressCard testID="invest-cash-area" onPress={() => setPicking(true)} label={place ? `منطقة التسليم: ${place.name}، ${place.province}` : "اختيار منطقة التسليم"} hint="يفتح قائمة المناطق" style={{ padding: space.md }}>
@@ -155,11 +190,14 @@ function CashForm({ options }: { options: DepositOptions }) {
                 <Txt kind="small" tone="brand">{place ? "تغيير" : "اختيار"}</Txt>
               </View>
             </PressCard>
-            {shown && !!problems.area && <Txt kind="caption" tone="danger" accessibilityLiveRegion="polite">{problems.area}</Txt>}
+            {told("area") && !!problems.area && <Txt kind="caption" tone="danger" selectable accessibilityLiveRegion="polite">{problems.area}</Txt>}
           </View>
-          <Field label="اسم من يسلّم المبلغ" value={name} onChangeText={setName} error={shown ? problems.name : undefined} maxLength={80} />
-          <Field label="رقم الموبايل للتواصل" value={phone} onChangeText={setPhone} ltr keyboardType="phone-pad" inputMode="tel" error={shown ? problems.phone : undefined} maxLength={20} />
-          <Field label="ملاحظة للكابتن (اختيارية)" value={note} onChangeText={setNote} multiline maxLength={300} error={shown ? problems.note : undefined} hint="مثلاً: الوقت المناسب للاستلام." />
+          <Field label="اسم من يسلّم المبلغ" value={name} onChangeText={setName} onBlur={() => touch("name")} error={told("name") ? problems.name : undefined} maxLength={80}
+            inputRef={nameInput} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => phoneInput.current?.focus()} />
+          <Field label="رقم الموبايل للتواصل" value={phone} onChangeText={setPhone} onBlur={() => touch("phone")} ltr keyboardType="phone-pad" inputMode="tel" error={told("phone") ? problems.phone : undefined} maxLength={20}
+            inputRef={phoneInput} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => noteInput.current?.focus()} />
+          <Field label="ملاحظة للكابتن (اختيارية)" value={note} onChangeText={setNote} onBlur={() => touch("note")} multiline maxLength={300} error={told("note") ? problems.note : undefined} hint="مثلاً: الوقت المناسب للاستلام."
+            inputRef={noteInput} />
           <Panel tone="soft" style={{ padding: space.md }}><TermLine text={noBalanceYet} /></Panel>
         </>
       ) : (
@@ -180,24 +218,37 @@ function CashForm({ options }: { options: DepositOptions }) {
           <Button variant="ghost" title="تعديل البيانات" disabled={write.busy} onPress={() => { setReviewing(false); write.setError(""); }} />
         </>
       )}
-      {picking && <AreaSheet areas={cash.areas} value={area} onPick={setArea} onClose={() => setPicking(false)} />}
+      {picking && <AreaSheet areas={cash.areas} value={area} onPick={setArea} onClose={() => { setPicking(false); touch("area"); }} />}
     </Page>
   );
 }
 
+// The sheet's body is already a scroll view, so a long list of areas is drawn a page at a time instead of nesting a
+// virtualised list in it: the search narrows it first, and «عرض المزيد» draws the next page.
+const AREA_PAGE = 60;
+
 function AreaSheet({ areas, value, onPick, onClose }: { areas: DepositArea[]; value: string; onPick: (id: string) => void; onClose: () => void }) {
   const [query, setQuery] = useState("");
-  const shown = useMemo(() => {
-    const text = query.trim();
-    return text ? areas.filter((area) => area.name.includes(text) || area.province.includes(text)) : areas;
+  const [limit, setLimit] = useState(AREA_PAGE);
+  // The wallet's search rules: «أ/إ/آ» find «ا», «ة» finds «ه», «ى» finds «ي», diacritics and Arabic digits ignored.
+  const matches = useMemo(() => {
+    const text = fold(query);
+    return text ? areas.filter((area) => fold(area.name).includes(text) || fold(area.province).includes(text)) : areas;
   }, [areas, query]);
+  // The chosen area is always drawn, even past the page.
+  const shown = useMemo(() => {
+    const page = matches.slice(0, limit);
+    const chosen = matches.find((area) => area.id === value);
+    return chosen && !page.includes(chosen) ? [chosen, ...page] : page;
+  }, [matches, limit, value]);
   return (
     <Sheet title="منطقة التسليم" expanded onClose={onClose}>
-      <Field label="بحث عن منطقة" hideLabel placeholder="اكتبي اسم المنطقة أو المحافظة" icon={Search} value={query} onChangeText={setQuery} />
-      {!shown.length && <Txt tone="soft" style={{ textAlign: "center", paddingVertical: space.lg }}>لا توجد منطقة بهذا الاسم.</Txt>}
+      <Field label="بحث عن منطقة" hideLabel placeholder="اكتبي اسم المنطقة أو المحافظة" icon={Search} value={query} onChangeText={(text) => { setQuery(text); setLimit(AREA_PAGE); }} />
+      {!matches.length && <Txt tone="soft" style={{ textAlign: "center", paddingVertical: space.lg }}>لا توجد منطقة بهذا الاسم.</Txt>}
       <View accessibilityRole="radiogroup" accessibilityLabel="المناطق" style={{ gap: space.xs }}>
         {shown.map((area) => <AreaRow key={area.id} area={area} active={area.id === value} onPick={onPick} />)}
       </View>
+      {matches.length > limit && <Button variant="ghost" small title={`عرض المزيد من المناطق (${matches.length - limit})`} onPress={() => setLimit((current) => current + AREA_PAGE)} />}
     </Sheet>
   );
 }
@@ -278,30 +329,27 @@ export function DepositsScreen() {
   const rows = useMemo(() => mergeRows(first.data?.rows ?? [], more.rows, first.data?.rows.length ?? 0), [first.data, more.rows]);
   const counts = first.data?.counts;
   const canDeposit = !limitedHome(home) && (home.features.cash_deposit || home.features.shamcash);
+  const fetching = useRef(false);
   async function loadMore() {
+    if (fetching.current) return;
+    fetching.current = true;
     setMore((current) => ({ ...current, loading: true, error: "" }));
     try {
       const page = await investApi.deposits(state, rows.length);
       setMore((current) => ({ rows: mergeRows(current.rows, page.rows, 1), loading: false, error: "" }));
     } catch (problem) { setMore((current) => ({ ...current, loading: false, error: (problem as Error).message || "تعذّر تحميل المزيد." })); }
+    finally { fetching.current = false; }
   }
+  const hasMore = !!first.data && rows.length < (first.data.total ?? 0);
+  const openHeld = !!counts && state === "open" && counts.open > 0;
   return (
-    <Page testID="invest-deposits" refreshing={first.refreshing} onRefresh={() => void first.reload()}
-      footer={canDeposit ? <Button title="إيداع جديد" onPress={() => nav.push({ k: "depositNew" })} /> : undefined}>
-      <Segmented testID="invest-deposits-tabs" label="حالة الطلبات" value={state} onChange={setState} options={[
-        { key: "open", label: counts ? `مفتوحة (${counts.open})` : "مفتوحة", testID: "invest-deposits-open" },
-        { key: "done", label: counts ? `منتهية (${counts.done})` : "منتهية", testID: "invest-deposits-done" },
-      ]} />
-      {first.loading && <RowsSkeleton count={3} />}
-      {!first.loading && !first.data && <LoadProblem connection={first.connection} message={first.error} onRetry={() => void first.reload()} />}
-      {!!first.data && !!first.error && <StaleNote message={first.error} onRetry={() => void first.reload()} />}
-      {!!first.data && !rows.length && (
-        <StatePanel testID="invest-deposits-empty" icon={<Banknote size={28} color={color.brand} strokeWidth={1.8} />}
-          title={state === "open" ? "لا طلبات إيداع مفتوحة" : "لا طلبات منتهية بعد"}
-          body={state === "open" ? "طلب الإيداع الجديد يظهر هنا برقمه حتى يُؤكَّد أو يُلغى." : "الطلبات المؤكدة والملغاة والمرفوضة تُحفظ هنا."} />
-      )}
-      {rows.map((deposit) => (
-        <PressCard key={deposit.id} testID={`invest-deposit-row-${deposit.deposit_no}`} onPress={() => { remember(deposit); nav.push({ k: "deposit", id: deposit.id }); }} style={{ padding: space.md, gap: space.sm }}
+    <ListPage testID="invest-deposits" refreshing={first.refreshing} onRefresh={() => void first.reload()}
+      footer={canDeposit ? <Button title="إيداع جديد" onPress={() => nav.push({ k: "depositNew" })} /> : undefined}
+      data={rows} keyExtractor={(deposit) => deposit.id} extraData={hidden}
+      onEndReached={() => { if (hasMore && !more.loading && !more.error) void loadMore(); }}
+      renderItem={(deposit) => (
+        <View style={{ paddingTop: space.md }}>
+        <PressCard testID={`invest-deposit-row-${deposit.deposit_no}`} onPress={() => { remember(deposit); nav.push({ k: "deposit", id: deposit.id }); }} style={{ padding: space.md, gap: space.sm }}
           label={`طلب ${deposit.reference}، ${channelName(deposit.channel)}، ${hidden ? "المبلغ مخفي" : money(deposit.amount, deposit.currency)}، ${depositShownLabel(deposit)}`} hint="يفتح الطلب">
           <View style={[rtl, { gap: space.sm, justifyContent: "space-between" }]}>
             <Txt selectable={false} style={{ fontFamily: "ArabicBold", writingDirection: "ltr" }}>{deposit.reference}</Txt>
@@ -315,15 +363,29 @@ export function DepositsScreen() {
             <Txt style={[{ fontFamily: "ArabicBold", fontSize: size(17) }, tabular]}>{money(deposit.confirmed_amount ?? deposit.amount, deposit.currency, hidden)}</Txt>
           </View>
         </PressCard>
-      ))}
-      {!!first.data && rows.length < (first.data.total ?? 0) && (
-        <View style={{ gap: space.sm }}>
-          {!!more.error && <Banner tone="warning" message={more.error} />}
-          <Button variant="ghost" title="عرض المزيد" loading={more.loading} onPress={() => void loadMore()} />
         </View>
       )}
-      {!!counts && state === "open" && counts.open > 0 && <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{requestsCount(counts.open)} خارج الرصيد المتاح حتى التأكيد.</Txt>}
-    </Page>
+      more={hasMore || openHeld ? <>
+        {hasMore && <>
+          {!!more.error && <Banner tone="warning" message={more.error} />}
+          <Button variant="ghost" title="عرض المزيد" loading={more.loading} onPress={() => void loadMore()} />
+        </>}
+        {openHeld && <Txt kind="caption" tone="faint" style={{ textAlign: "center" }}>{requestsCount(counts?.open ?? 0)} خارج الرصيد المتاح حتى التأكيد.</Txt>}
+      </> : null}
+      header={<>
+      <Segmented testID="invest-deposits-tabs" label="حالة الطلبات" value={state} onChange={setState} options={[
+        { key: "open", label: counts ? `مفتوحة (${counts.open})` : "مفتوحة", testID: "invest-deposits-open" },
+        { key: "done", label: counts ? `منتهية (${counts.done})` : "منتهية", testID: "invest-deposits-done" },
+      ]} />
+      {first.loading && <RowsSkeleton count={3} />}
+      {!first.loading && !first.data && <LoadProblem connection={first.connection} message={first.error} onRetry={() => void first.reload()} />}
+      {!!first.data && !!first.error && <StaleNote message={first.error} onRetry={() => void first.reload()} />}
+      {!!first.data && !rows.length && (
+        <StatePanel testID="invest-deposits-empty" icon={<Banknote size={28} color={color.brand} strokeWidth={1.8} />}
+          title={state === "open" ? "لا طلبات إيداع مفتوحة" : "لا طلبات منتهية بعد"}
+          body={state === "open" ? "طلب الإيداع الجديد يظهر هنا برقمه حتى يُؤكَّد أو يُلغى." : "الطلبات المؤكدة والملغاة والمرفوضة تُحفظ هنا."} />
+      )}
+      </>} />
   );
 }
 
