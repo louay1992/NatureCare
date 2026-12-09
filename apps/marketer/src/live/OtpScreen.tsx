@@ -87,20 +87,18 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
     setMessage(c.demo_code ?? null);
     setBlocked(false);
   }, []);
-  // The request itself sets state only once the server answers; `send` (the retry) shows the waiting state first.
-  const request = useCallback(async () => {
-    try {
-      const c = await otp.start(purpose, phone);
-      if (alive.current) arrived(c);
-    } catch (e) {
-      if (alive.current) setSendError((e as Error).message);
-    } finally {
-      if (alive.current) setSending(false);
-    }
-  }, [purpose, phone, arrived]);
+  // The request sets state only once the server answers; `send` (the retry) shows the waiting state first.
+  const request = useCallback(() => otp.start(purpose, phone).then(
+    (c) => { if (alive.current) { arrived(c); setSending(false); } },
+    (e: Error) => { if (alive.current) { setSendError(e.message); setSending(false); } },
+  ), [purpose, phone, arrived]);
   const send = () => { setSending(true); setSendError(""); void request(); };
   useEffect(() => {
-    if (!initial) void request();
+    if (initial) return;
+    otp.start(purpose, phone).then(
+      (c) => { if (alive.current) { arrived(c); setSending(false); } },
+      (e: Error) => { if (alive.current) { setSendError(e.message); setSending(false); } },
+    );
     // Once per visit of the step.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
