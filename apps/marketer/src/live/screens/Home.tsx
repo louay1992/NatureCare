@@ -50,8 +50,10 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry, catalogLoading = false, catalogProblem, retryCatalog }: {
+export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry, limitedOffers, catalogLoading = false, catalogProblem, retryCatalog }: {
   offersEntry?: React.ReactNode;
+  /** The catalogue's limited offers, below the work cards and before browsing by category. */
+  limitedOffers?: React.ReactNode;
   /** Her wallet and her points (the account's overview): the stage's money, pickup, points and rewards panels. */
   wallet?: WalletStatement | null;
   programme?: Programme | null;
@@ -181,6 +183,8 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
       </SteadyWhilePressed>
       {wantsInvest && <InvestProbe owner={owner} turn={revised} onHome={setInvest} />}
       <HomeStage owner={owner} data={stageData} actions={stageActions} active={active} revised={revised} open={openPromotion} pausePromotions={pausePromotions} />
+
+      {limitedOffers}
 
       {catalogLoading && !catalog.products.length && <HomeCatalogTemplate productWidth={productWidth} />}
       {!catalogLoading && !catalog.products.length && catalogProblem && retryCatalog &&

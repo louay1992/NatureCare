@@ -6,12 +6,12 @@
 //   h3  the long serum: −15% under a long offer title, no end date.
 //   h6  «واقي الشمس»: −25%, ends in 20 days (a date), 2 pieces left.
 //   h5  «شامبو الأعشاب»: −10%, ends in 2 hours on the catalogue, but the quote finds it ended (the re-quote's notice).
-// The walk: the entry's rails («عروض محدودة» first) → «عرض الكل» (the catalogue in «العروض أولاً», grid then list)
+// The walk: the home's matching rail (navigation, favourite and quick add) → the entry's rails («عروض محدودة» first) → «عرض الكل» (the catalogue in «العروض أولاً», grid then list)
 // → the product page (offer block, struck price, limits, the lower cap, no points; a saved profit above the cap starts at
 // the cap) → the cart (struck prices, the estimated saving) → the review (the server's offer lines, «وفّرت للزبونة»,
 // the ended offer explained) → an order's details with its offer lines.
 //   REVIEW_OFFERS=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
-// Optional: VIEWPORT_WIDTH/HEIGHT, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1.
+// Optional: VIEWPORT_WIDTH/HEIGHT, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1, OFFERS_HOME_STATE=expired|dual.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -49,9 +49,19 @@ function createOffersFixture(catalog, orders, savedProfit) {
     items: [line("كريم الترطيب العميق", 2, 43600, 2000, offers.h4, 54000), line("زيت الأرغان المغربي النقي", 1, 37000, 2000, offers.h2, 47000),
       line("معجون أسنان بالأعشاب", 1, 20000, 2000, null)],
     items_total: 144200, delivery_fee: 5000, total: 149200 });
+  const limitedState = process.env.OFFERS_HOME_STATE || "";
+  if (limitedState === "expired") for (const offer of Object.values(offers)) offer.ends_at = at(-1);
+  if (limitedState === "dual") {
+    for (const [id, offer] of Object.entries(offers)) offer.ends_at = at(id === "h4" ? 2 : -1);
+    home.full.products.find((product) => product.id === "h4").free_offer = {
+      id: "home-dual-bundle", kind: "bundle", title: "قطعة وقطعة هدية", description: "", buy_qty: 1, get_qty: 1,
+      gift_product_id: null, gift_name: "", starts_at: at(-5), ends_at: at(1), max_per_order: null, remaining: null, unit_price: 52000,
+    };
+  }
   const quotes = [];
   return {
     ...home,
+    limitedState,
     quotes,
     offers,
     /** commerce_quote_order(_v2): the server's own lines, offers applied, h5's offer gone. */
@@ -81,7 +91,7 @@ async function runOffersReview({ page, shot, out, fixture }) {
   const night = process.env.DESIGN_THEME === "night";
   const larger = process.env.DESIGN_TEXT_SIZE === "larger";
   const viewport = page.viewportSize() ?? { width: 390, height: 800 };
-  const tag = [`${viewport.width}x${viewport.height}`, night ? "night" : "", larger ? "larger" : "", reduced ? "still" : ""].filter(Boolean).join("-");
+  const tag = [`${viewport.width}x${viewport.height}`, night ? "night" : "", larger ? "larger" : "", reduced ? "still" : "", fixture.limitedState].filter(Boolean).join("-");
   const name = (n) => `offers-${tag}-${n}`;
   const report = { scope: "React Native Web export, synthetic server answers", viewport, theme: night ? "night" : "nature", textSize: larger ? "larger" : "default",
     reducedMotion: reduced, checks: [] };
@@ -114,6 +124,85 @@ async function runOffersReview({ page, shot, out, fixture }) {
     await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 8000 }).catch(() => {});
   };
 
+  // 0. The main home shows the same offers after the work cards and before categories. Its actions reuse the same
+  // product, favourites and cart; both tabs stay mounted, so scope selectors to this new entry point.
+  await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
+  await heading("تسوّقي حسب الصنف").waitFor();
+  await settle();
+  if (fixture.limitedState === "expired") {
+    assert.equal(await testId("home-limited-offers").count(), 0, "no empty section when every offer has ended");
+    await shot(name("00-home-no-live-offers"));
+    await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+    await testId("products-band").waitFor();
+    assert.equal(await testId("rail-offers").count(), 0, "the products entry applies the same live-offer rule");
+    mark("both home and products hide the limited-offers rail when every offer has ended; categories and products remain available");
+    fs.writeFileSync(path.join(out, name("report") + ".json"), JSON.stringify(report, null, 2));
+    return;
+  }
+  const homeRail = testId("home-rail-offers");
+  if (fixture.limitedState === "dual") {
+    const dualCard = homeRail.getByTestId("shop-card-h4");
+    await dualCard.getByTestId("free-offer-tag").waitFor();
+    await dualCard.getByTestId("discount-tag").waitFor();
+    await page.clock.fastForward(90_000);
+    await dualCard.getByTestId("free-offer-tag").waitFor({ state: "detached" });
+    await dualCard.getByTestId("discount-tag").waitFor();
+    assert.equal(await homeRail.getByTestId("shop-card-h4").count(), 1, "the product stays while its discount remains live");
+    await page.clock.fastForward(60_000);
+    await testId("home-limited-offers").waitFor({ state: "detached" });
+    await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+    await testId("products-band").waitFor();
+    assert.equal(await testId("rail-offers").count(), 0, "a hidden tab also drops expired offers when revisited");
+    mark("a gift expires without leaving its badge on the still-discounted card; the last timed offer removes the home rail without fetching, and a revisited products tab agrees");
+    fs.writeFileSync(path.join(out, name("report") + ".json"), JSON.stringify(report, null, 2));
+    return;
+  }
+  // Visit products first to leave its cards mounted; they must never become the home card's cart-flight source.
+  await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+  await visible(testId("rail-offers")).waitFor();
+  await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
+  const expectedOffers = ["shop-card-h5", "shop-card-h4", "shop-card-h2", "shop-card-h6", "shop-card-h3"];
+  await homeRail.waitFor();
+  assert.deepEqual(await homeRail.locator('[data-testid^="shop-card-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-testid"))), expectedOffers);
+  const beforeCategories = await homeRail.evaluate((node) => {
+    const heading = [...document.querySelectorAll('[role="heading"]')].find((item) => item.textContent === "تسوّقي حسب الصنف");
+    return !!heading && !!(node.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  assert.equal(beforeCategories, true, "offers are before category browsing, after the home stage");
+  await homeRail.scrollIntoViewIfNeeded();
+  await shot(name("00-home-offers"));
+  const homeCard = homeRail.getByTestId("shop-card-h4");
+  await homeCard.getByRole("button").first().click();
+  await visible(testId("offer-panel")).waitFor();
+  await text("عرض الشتاء").waitFor();
+  await button("رجوع").first().click();
+  await homeRail.waitFor();
+  await homeCard.getByRole("button", { name: "إضافة كريم الترطيب العميق إلى المفضلة", exact: true }).click();
+  await homeCard.getByRole("button", { name: "إزالة كريم الترطيب العميق من المفضلة", exact: true }).waitFor();
+  const homeAddCard = homeRail.getByTestId("shop-card-h5");
+  await homeAddCard.scrollIntoViewIfNeeded();
+  const pictureIsVisible = await homeAddCard.evaluate((node) => {
+    const picture = node.firstElementChild.firstElementChild.getBoundingClientRect();
+    const bottom = document.querySelector('[data-testid="bottom-navigation"]').getBoundingClientRect().top;
+    return picture.top >= 60 && picture.bottom <= bottom;
+  });
+  await homeAddCard.getByTestId("shop-add").click();
+  await heading("إضافة سريعة").waitFor();
+  await visible(page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" })).fill("1000");
+  await button("أضيفي إلى السلة").click();
+  await heading("إضافة سريعة").waitFor({ state: "hidden" });
+  if (!reduced && pictureIsVisible) {
+    await testId("cart-flight").waitFor({ timeout: 2000 });
+    mark("quick add flies from the visible home card even after the products cards were mounted");
+  }
+  await homeAddCard.getByRole("button", { name: "تعديل في السلة: شامبو الأعشاب للشعر الجاف", exact: true }).waitFor();
+  assert.equal(Number(await visible(testId("cart-count")).textContent()), 1, "home quick add enters the shared cart once");
+  await testId("home-see-all-offers").click();
+  await visible(testId("catalogue-sort")).waitFor();
+  await text("العروض أولاً").waitFor();
+  await shot(name("00b-home-see-all"));
+  mark("home shows the same limited offers, opens the product and returns, shares favourites and quick add with the existing cart, and «عرض الكل» switches to products in «العروض أولاً»");
+
   // 1. The entry: «عروض محدودة» is the first rail, the soonest ending first, each card with its tag and struck price.
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
   await visible(testId("rail-offers")).waitFor();
@@ -125,6 +214,8 @@ async function runOffersReview({ page, shot, out, fixture }) {
   await visible(testId("rail-offers")).scrollIntoViewIfNeeded();
   await shot(name("01-entry-rail"));
   const card = page.locator('[data-testid="rail-offers"] [data-testid="shop-card-h4"]');
+  await card.getByRole("button", { name: "إزالة كريم الترطيب العميق من المفضلة", exact: true }).waitFor();
+  await page.locator('[data-testid="rail-offers"] [data-testid="shop-card-h5"]').getByTestId("shop-add").filter({ hasText: "تعديل" }).waitFor();
   await card.getByText("−20%").first().waitFor();
   await card.getByText(/^5 س (19|20) د$/).first().waitFor();
   assert.equal(await card.getByText(/نقطة إضافية/).count(), 0, "no points on an offer card");
@@ -175,20 +266,24 @@ async function runOffersReview({ page, shot, out, fixture }) {
   await shot(name("05-product-terms"));
   mark("the product page shows the offer's block, the struck price, its per-order limit, the cap at the offer's price and no points; a saved profit above that cap starts at the cap with the reason");
   for (let i = 0; i < 2; i++) await visible(button("زيادة الكمية")).click().catch(() => {});
+  assert.equal(await visible(page.locator('[aria-label="الكمية"][aria-valuenow]')).getAttribute("aria-valuenow"), "3", "h4 reaches its three-piece offer limit");
   await visible(button("أضيفي إلى السلة")).click();
   await visible(button("أُضيف إلى السلة")).waitFor();
   await button("رجوع").first().click();
 
-  // 4. The cart: the struck piece price, the tag, the estimated saving; h5 (its offer about to end) added from its card.
+  // 4. The cart: h5 was added from home; editing it through the products rail preserves its one piece and profit.
+  // The card updates the shared line rather than adding a second copy, while h4 keeps its three pieces.
   await visible(testId("rail-offers")).waitFor();
   await visible(page.locator('[data-testid="rail-offers"] [data-testid="shop-card-h5"]').getByTestId("shop-add")).click();
-  await heading("إضافة سريعة").waitFor();
-  await visible(page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" })).fill("1000");
+  await heading("تعديل المنتج في السلة").waitFor();
+  assert.equal(await visible(page.locator('[aria-label="الكمية"][aria-valuenow]')).getAttribute("aria-valuenow"), "1", "the products sheet reads h5 quantity from the home add");
+  assert.equal(await visible(page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" })).inputValue(), "1000", "the products sheet preserves the home profit");
   await page.waitForTimeout(200);
   await shot(name("05b-quick-sheet"));
-  await visible(button("أضيفي إلى السلة")).click();
-  await heading("إضافة سريعة").waitFor({ state: "hidden" });
+  await visible(button("تحديث السلة")).click();
+  await heading("تعديل المنتج في السلة").waitFor({ state: "hidden" });
   await page.waitForTimeout(700);
+  assert.equal(Number(await visible(testId("cart-count")).textContent()), 4, "updating h5 retains one piece alongside h4 quantity three");
   await visible(page.getByRole("button", { name: /^السلة، \d+ قطعة$/ })).click();
   await visible(testId("cart-savings")).waitFor();
   await shot(name("06-cart"));
@@ -208,6 +303,10 @@ async function runOffersReview({ page, shot, out, fixture }) {
   await visible(testId("quote-savings")).waitFor();
   await text("انتهى عرض «عرض الشعر»؛ عاد السعر العادي.").waitFor();
   assert.equal(await page.getByTestId("quote-offer-line").count(), 1, "one line keeps its offer, the ended one does not");
+  const quoted = fixture.quotes.at(-1);
+  assert.equal(quoted.find((line) => line.product_id === "h4").qty, 3, "h4 keeps its three pieces through checkout");
+  assert.equal(quoted.find((line) => line.product_id === "h5").qty, 1, "h5 is not duplicated between home and products");
+  assert.equal(quoted.find((line) => line.product_id === "h5").profit, 1000, "h5 keeps its chosen profit");
   await shot(name("07-review"));
   mark("the review lists the server's lines with each offer's tag and struck unit price, «وفّرت للزبونة» from the quote, and names the offer that ended since the catalogue");
 

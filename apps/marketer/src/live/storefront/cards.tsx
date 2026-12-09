@@ -317,6 +317,8 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   aspect?: number;
   /** Reports the shop card's picture, where the thumbnail's flight to the cart starts. */
   frame?: (id: string, node: ViewNode | null) => void;
+  /** Invalidates memoized live-offer labels when one of a product's offers ends; keeps its key, position and motion. */
+  offerRevision?: number;
   /** In a rail, the tag its title already says («وصل حديثاً» leaves out «جديد»). */
   omitTag?: RankingTag["kind"];
 }) {

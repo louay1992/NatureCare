@@ -3,7 +3,7 @@ import test from "node:test";
 import type { Catalog, Product } from "../src/live/model.ts";
 import { catalogueResults, sorts, sortsFor } from "../src/live/storefront/catalogue.ts";
 import { homeRails } from "../src/live/storefront/productsHome.ts";
-import { cartOfferSavings, liveOffer, offerLimitNote, offerPrefill, offerProducts, offerQty } from "../src/live/storefront/offers.ts";
+import { cartOfferSavings, liveOffer, nextOfferEnd, offerLimitNote, offerPrefill, offerProducts, offerQty } from "../src/live/storefront/offers.ts";
 import { lineFor } from "../src/live/model.ts";
 import { offerPriceLines } from "../src/live/storefront/pricing.ts";
 
@@ -121,4 +121,21 @@ test("a free-piece offer (1+1, 2+1, a gift) joins «عروض محدودة» and 
   assert.deepEqual(homeRails(withFree, 10, NOW)[0].items.map((item) => item.id), ["both", "bundle", "soon", "late", "open", "bundleOpen"]);
   const onlyFree = { ...catalog, products: [product("plain"), product("bundle", { free_offer: free("bundle", null) as never })] };
   assert.ok(sortsFor(onlyFree, "default", NOW).some((sort) => sort.key === "offers"), "a catalogue with only a 1+1 still offers «العروض أولاً»");
+});
+
+
+test("the visible rails wake at the next discount or gift end and stop scheduling when no timed offer remains", () => {
+  assert.equal(nextOfferEnd(catalog, NOW), NOW + 5 * 3_600_000);
+  assert.equal(nextOfferEnd(catalog, NOW + 5 * 3_600_000), NOW + 100 * 3_600_000);
+  assert.equal(nextOfferEnd(catalog, NOW + 101 * 3_600_000), undefined, "an open-ended offer needs no timer");
+  assert.equal(nextOfferEnd({ ...catalog, products: [] }, NOW), undefined);
+  const dual = { ...catalog, products: [product("both", {
+    offer: offer("discount", hours(5)),
+    free_offer: { id: "gift", kind: "bundle", title: "1+1", description: "", buy_qty: 1, get_qty: 1,
+      gift_product_id: null, gift_name: "", starts_at: hours(-5), ends_at: hours(1), max_per_order: null, remaining: null, unit_price: 80000 } as never,
+  })] };
+  assert.equal(nextOfferEnd(dual, NOW), NOW + 3_600_000, "a gift ending before its discount is the next wake-up");
+  assert.equal(nextOfferEnd(dual, NOW + 3_600_000), NOW + 5 * 3_600_000);
+  assert.equal(nextOfferEnd(dual, NOW + 5 * 3_600_000), undefined);
+  assert.equal(homeRails(dual, 10, NOW + 5 * 3_600_000).length, 0, "no empty rail remains after the last offer ends");
 });
