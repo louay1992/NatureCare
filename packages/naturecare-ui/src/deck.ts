@@ -15,8 +15,10 @@ export const DECK_FLICK = 0.45;
 /** A finger still for longer than this (ms) before it lifts is not flicking, whatever the last move's speed was. */
 export const DECK_STILL = 100;
 /** The release speed to judge: PanResponder keeps the last move's vx through a hold, so a nudge, a pause and a lift
- *  would read as a flick. A speed measured more than DECK_STILL before the lift counts as zero. */
+ *  would read as a flick. A speed measured more than DECK_STILL before the lift counts as zero. Gesture Handler does the
+ *  same (the full-screen viewer's drags read it on the UI thread, hence the worklet). */
 export function releaseSpeed(vx: number, sinceMove: number): number {
+  "worklet";
   return sinceMove > DECK_STILL ? 0 : vx;
 }
 /** The share of the frame's width a slow drag must cover to commit. */

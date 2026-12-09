@@ -82,6 +82,20 @@ export function stageRelease(dx: number, vx: number, width: number): -1 | 0 | 1 
   return dx > 0 ? 1 : -1;
 }
 
+/** A finger still for longer than this (ms) before it lifts is not flicking, whatever its last move's speed was. */
+export const STAGE_STILL = 100;
+
+/**
+ * The release speed to judge (pt/s): Gesture Handler keeps the last move's velocity through a hold (on the web it is not
+ * updated on the lift at all), so a slow short drag, a pause and a lift would read as a flick and turn the panel. A speed
+ * whose last move is more than STAGE_STILL old counts as zero, as the deck's releaseSpeed does.
+ */
+export function stageReleaseSpeed(vx: number, sinceMove: number): number {
+  "worklet";
+  if (!Number.isFinite(vx) || sinceMove > STAGE_STILL) return 0;
+  return vx;
+}
+
 /** The drag as the content follows it: one to one, resisted when the stage has a single panel. */
 export function stageDrag(dx: number, count: number): number {
   "worklet";

@@ -148,12 +148,18 @@ const server = http.createServer((q, r) => {
     await page.mouse.up();
     return halfway ? { half, end } : end;
   };
-  // A flick for Gesture Handler's pans, which read the speed from the moves' times: four quick moves 8 ms apart (a drag
-  // with no pause at all can reach it as one move, with no speed). Short of a turn's distance, so only the speed turns.
+  // A flick for Gesture Handler's pans, which read the speed from the moves' times: the finger takes the view with a
+  // first short move past its slop, then four quick moves 8 ms apart carry it on (a drag with no pause at all can reach
+  // it as one move, with no speed) and it lifts while moving. Gesture Handler's speed counts only moves less than 40 ms
+  // apart, so the first move's work (the view taking the finger and drawing it) stays out of the quick ones: the app's
+  // frame is waited for first. Short of a turn's distance, so only the speed turns.
   const flick = async (x, y, dx) => {
+    const take = Math.sign(dx) * 14;
     await page.mouse.move(x, y);
     await page.mouse.down();
-    for (let i = 1; i <= 4; i++) { await page.mouse.move(x + (dx * i) / 4, y); await page.waitForTimeout(8); }
+    await page.mouse.move(x + take, y);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    for (let i = 1; i <= 4; i++) { await page.mouse.move(x + take + ((dx - take) * i) / 4, y); await page.waitForTimeout(8); }
     await page.mouse.up();
   };
   const centre = async (locator) => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2, box }; };
@@ -221,16 +227,31 @@ const server = http.createServer((q, r) => {
     const swipe = page.getByTestId("home-stage-frame").filter({ visible: true }).first();
     await swipe.waitFor({ timeout: 20000 });
     await button("البطاقة التالية").first().waitFor({ timeout: 15000 });
-    if (await button("إيقاف التنقل التلقائي").count()) await tap(button("إيقاف التنقل التلقائي").first());
+    // The panels turn by themselves once the home is on screen and in front (HomeStage's autoplay; never with reduced
+    // motion, where the stage draws no pause button): her pause button stops them, and the stage says so by offering
+    // to play again. Waited for, not looked for once, so a stage whose autoplay starts a moment later is paused too.
+    if (!reduced) {
+      await button("إيقاف التنقل التلقائي").first().waitFor({ timeout: 15000 });
+      await tap(button("إيقاف التنقل التلقائي").first());
+      await button("تشغيل التنقل التلقائي").first().waitFor({ timeout: 3000 });
+    } else assert.equal(await button("إيقاف التنقل التلقائي").count(), 0, "with reduced motion the panels never turn by themselves");
     // The home's panels arrive with its data (a panel that arrives before the one in front moves its place): wait until
-    // the stage's place and count have held still for a while.
-    const fullPlace = () => page.evaluate(() => document.querySelector('[data-testid="home-stage-frame"] [aria-label^="البطاقة "][aria-label*=" من "]')?.getAttribute("aria-label"));
-    for (let still = 0, last = await fullPlace(), tries = 0; still < 1500 && tries < 60; tries++) {
+    // the stage's place and count, and its paused autoplay, have held still for a while.
+    const stageState = () => page.evaluate(() => {
+      const frame = [...document.querySelectorAll('[data-testid="home-stage-frame"]')].find((el) => el.getBoundingClientRect().width > 0);
+      const place = frame?.querySelector('[aria-label^="البطاقة "][aria-label*=" من "]')?.getAttribute("aria-label");
+      const play = frame?.querySelector('[aria-label="إيقاف التنقل التلقائي"], [aria-label="تشغيل التنقل التلقائي"]')?.getAttribute("aria-label");
+      return `${place} ${play || "no autoplay"}`;
+    });
+    let still = 0;
+    for (let last = await stageState(), tries = 0; still < 1500 && tries < 60; tries++) {
       await page.waitForTimeout(250);
-      const now = await fullPlace();
+      const now = await stageState();
       still = now === last ? still + 250 : 0;
       last = now;
     }
+    assert.ok(still >= 1500, `the stage settles before it is dragged (${await stageState()})`);
+    if (!reduced) assert.match(await stageState(), /تشغيل التنقل التلقائي$/, "and its autoplay stays paused");
     const card = await centre(swipe);
     const rest = await carouselOffset();
     const before = await carouselPlace();
@@ -267,10 +288,16 @@ const server = http.createServer((q, r) => {
     if (!reduced) {
       // Caught on its way home, 40 ms and 120 ms after a slow release at 150 px: the touch stops it where it is drawn (no
       // run home under a held finger), and the next move carries it from there one to one (QA, 8 December 2026).
+      // The time is counted in the page from the release itself (its pointerup), and the panel read in the same round
+      // trip, so the test's own round trips do not add to it.
+      await page.evaluate(() => { addEventListener("pointerup", (e) => { window.__released = e.timeStamp; }, true); });
       for (const after of [40, 120]) {
         await drag(handle.x, handle.y, 0, 150, { steps: 10 });
-        await page.waitForTimeout(after);
-        const drawn = await grabTop();
+        const drawn = await page.evaluate((wait) => new Promise((done) => {
+          const read = () => [...document.querySelectorAll('[data-testid="sheet-grab"]')].find((el) => el.getBoundingClientRect().height > 0).getBoundingClientRect().y;
+          const left = window.__released + wait - performance.now();
+          setTimeout(() => done(read()), Math.max(0, left));
+        }), after);
         await page.mouse.move(handle.x, drawn + (handle.y - top));
         await page.mouse.down();
         const caught = await grabTop();

@@ -172,15 +172,20 @@ test("the stage, the viewer, spin and panorama follow the finger and read reduce
   for (const [name, source] of [["Gallery", gallery], ["Panorama", panorama], ["ShippingParts", shipping]] as const) {
     assert.doesNotMatch(source, /\buseReducedMotion\b(?!Setting)/, `${name} reads reduced motion live`);
   }
-  assert.match(stage, /onUpdate: \(e\) => \{ "worklet"; drag\.set\(stageDrag\(e\.translationX, count\)\); \}/, "the stage tracks the finger");
-  assert.match(stage, /withSpring\(0, \{[^}]*velocity: e\.velocityX/, "and springs home at the finger's speed");
+  assert.match(stage, /onUpdate: \(e\) => \{ "worklet"; movedAt\.set\(Date\.now\(\)\); drag\.set\(stageDrag\(e\.translationX, count\)\); \}/, "the stage tracks the finger");
+  // A finger held still before it lifts lets go with no speed (stageReleaseSpeed): Gesture Handler keeps the last
+  // move's velocity through a hold, so a slow drag held and lifted read as a flick (CI, 8 December 2026).
+  assert.match(stage, /const speed = stageReleaseSpeed\(e\.velocityX, Date\.now\(\) - movedAt\.get\(\)\);/, "the release speed ignores a hold");
+  assert.match(stage, /stageRelease\(e\.translationX, speed, width\)/, "and decides the turn");
+  assert.match(stage, /withSpring\(0, \{[^}]*velocity: speed/, "and springs home at the finger's speed");
   // With reduced motion every release lands at once (the Apple pass's rule, apple-gestures.cjs): no spring home, no
   // throw before the turn.
   assert.match(stage, /drag\.set\(reduced \? 0 : withSpring\(0,/, "with reduced motion a release lands at once");
   assert.match(stage, /if \(reduced\) scheduleOnRN\(commitDrag, by\);/, "and a turn by drag happens at once");
   assert.doesNotMatch(gallery, /setView\(/, "no React render per pinch or pan move");
   assert.match(gallery, /usePinchGesture\(/);
-  assert.match(gallery, /withSpring\(0, \{[^}]*velocity: e\.velocityX/, "a page let go short springs home at the finger's speed");
+  assert.match(gallery, /const vx = releaseSpeed\(e\.velocityX, since\), vy = releaseSpeed\(e\.velocityY, since\);/, "the viewer's release speed ignores a hold");
+  assert.match(gallery, /withSpring\(0, \{[^}]*velocity: vx/, "a page let go short springs home at the finger's speed");
   assert.match(gallery, /grab\.current = g\.dx/, "spin keeps its grab offset");
   assert.match(panorama, /panoramaGlide\(/);
   assert.match(panorama, /grab\.current = \{ dx: g\.dx, dy: g\.dy \}/);
