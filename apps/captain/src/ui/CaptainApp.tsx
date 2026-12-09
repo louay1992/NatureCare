@@ -78,7 +78,7 @@ import {
   LedgerScreen,
 } from "./screens";
 import { PreferencesScreen } from "./Preferences";
-import { AnimatedLogo as KitLogo, ChangeRow, basketChosen, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, readBasket, readBasketTiers, readOrderTiers, type BasketTier, type OrderTier } from "@naturecare/ui";
+import { AnimatedLogo as KitLogo, StateGlyph, ChangeRow, basketChosen, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, readBasket, readBasketTiers, readOrderTiers, type BasketTier, type OrderTier } from "@naturecare/ui";
 import { BrandImage, useBrandSource } from "../services/branding";
 import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
@@ -104,6 +104,8 @@ import { EditItemsForm } from "./EditItems";
 import { StockHoldPanel } from "./StockHold";
 import { SupplyScreen } from "./Supply";
 import { holdsByOrder, type StockHold } from "../domain/supply";
+import { clearedOrders, pickupCount, pickupList, waitByOrder } from "../domain/wait-supply";
+import { PickupListView, WaitFollowEntry, WaitPanel } from "./WaitSupply";
 import {ClubRewards} from "./ClubRewards";
 import { InvestDepositsScreen } from "./InvestDeposits";
 import { PaymentRequestsScreen } from "./PaymentRequests";
@@ -191,7 +193,10 @@ type Overlay =
     }
   | { kind: "notifications"; anchor?: Anchor }
   | { kind: "basket" }
-  | { kind: "handoff" | "edit"; order: Order; priceMode?: undefined }
+  | { kind: "handoff" | "edit"; order: Order; priceMode?: undefined; to?: string }
+  // «بانتظار التوفّر»: the routes of one order, and «قائمة الاستلام» of all of them.
+  | { kind: "wait"; order: Order; priceMode?: undefined }
+  | { kind: "pickup" }
   | { kind: "cart" }
   | { kind: "receipt"; order: Order; priceMode?: undefined }
   // `hold` is the one the sheet opened with: a background refresh that clears it mid-check does not swap the sheet away.
@@ -431,6 +436,20 @@ function AppContent() {
   const byOrder = useMemo(() => followupsByOrder(ops?.followups), [ops?.followups]);
   const revByOrder = useMemo(() => new Map((ops?.revisions || []).map((r) => [r.order_id, r])), [ops?.revisions]);
   const holdByOrder = useMemo(() => holdsByOrder(data?.holds), [data?.holds]);
+  // «بانتظار التوفّر»: each order's products and routes, the pickup list, and the orders whose products just arrived
+  // (they waited at the last read and no longer do while still open). Kept for this session until he hides them.
+  const waitOrders = useMemo(() => waitByOrder(data?.waitSupply), [data?.waitSupply]);
+  const pickup = useMemo(() => pickupList(data?.waitSupply), [data?.waitSupply]);
+  const waitSeen = useRef<Set<string> | null>(null);
+  const [readyOrders, setReadyOrders] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    if (!data?.waitSupply) return;
+    const open = new Set(data.orders.filter((o) => openStatuses.includes(o.status)).map((o) => o.id));
+    const cleared = waitSeen.current ? clearedOrders(waitSeen.current, waitOrders, open) : [];
+    waitSeen.current = new Set(waitOrders.keys());
+    if (cleared.length) setReadyOrders((r) => new Set([...r, ...cleared]));
+  }, [data?.waitSupply, data?.orders, waitOrders]);
+  const hideReady = (id: string) => setReadyOrders((r) => { const n = new Set(r); n.delete(id); return n; });
   const decByOrder = useMemo(() => {
     const m = new Map<string, Decision>();
     for (const d of ops?.decisions || []) if (!m.has(d.order_id)) m.set(d.order_id, d);
@@ -1406,6 +1425,10 @@ function AppContent() {
     <View style={{ gap: 12 }}>
       <Text accessibilityRole="header" style={s.pageTitle}>المخزون</Text>
       {data?.peerAvailable && <Button label="مناقلة لكابتن" icon="box" outline onPress={() => openPeer("stock")} />}
+      {data?.waitSupply !== undefined && data.waitSupply.length > 0 && (
+        <Button testID="stock-pickup" label={`قائمة الاستلام · ${pickupCount(pickup) ? pickupCount(pickup) + " للاستلام" : waitOrders.size + " بانتظار التوفّر"}`}
+          icon="boxes" outline onPress={() => setOverlay({ kind: "pickup" })} />
+      )}
       {data?.holds !== undefined && !model.readonly && (
         <Button testID="stock-supply" label={data.holds.length ? `طلب من مسؤول التوريد · ${data.holds.length} طلب ينتظر` : "طلب من مسؤول التوريد"}
           icon="truck" outline onPress={() => openSupply(screen === "stock-transfers" || screen === "stock-invoices" ? screen : "stock")} />
@@ -1450,6 +1473,7 @@ function AppContent() {
           top={
             <>
               {!!data.peerAttention && menu(`عمليات بانتظارك (${data.peerAttention})`, "inbox", () => openPeer())}
+              <WaitFollowEntry orders={waitOrders.size} products={pickupCount(pickup)} ready={readyOrders.size} onPress={() => setOverlay({ kind: "pickup" })} />
               <IncomingHandoffs
                 items={data.workbench?.incoming || []}
                 currency={currency}
@@ -1819,6 +1843,10 @@ function AppContent() {
               onPlan={model.readonly ? undefined : (o) => setOverlay({ kind: "plan", order: o, start: false })}
               hold={holdByOrder.get(item.id)}
               onHold={(o) => setOverlay({ kind: "hold", order: o, hold: holdByOrder.get(o.id) })}
+              wait={waitOrders.get(item.id)}
+              onWait={(o) => setOverlay({ kind: "wait", order: o })}
+              ready={readyOrders.has(item.id)}
+              onReady={(o) => hideReady(o.id)}
               onPayment={model.readonly ? undefined : (kind, o) => setOverlay(kind === "confirm" ? { kind: "payment", order: o } : { kind: "payment-method", order: o })}
             />
             </FlashFrame>
@@ -2381,6 +2409,33 @@ function AppContent() {
         </Sheet>
       );
     }
+    if (overlay.kind === "wait") {
+      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, lines = waitOrders.get(o.id), hold = holdByOrder.get(o.id);
+      return (
+        <Sheet title="توفير منتجات الطلب" onClose={() => setOverlay(null)}>
+          {lines?.length ? (
+            <WaitPanel key={o.id} orderNo={o.order_no} lines={lines} readonly={model.readonly}
+              onAssign={(c) => setOverlay({ kind: "handoff", order: o, to: c.id })}
+              onPickup={() => setOverlay({ kind: "pickup" })}
+              onCheck={hold ? () => setOverlay({ kind: "hold", order: o, hold }) : undefined} />
+          ) : (
+            <View testID="wait-cleared" style={{ alignItems: "center", gap: 8, paddingVertical: 12 }}>
+              <StateGlyph meaning="done" size={52} />
+              <Text style={{ fontWeight: "700" }}>تم تأكيد توفّر المنتجات</Text>
+              <Button label="إغلاق" outline onPress={() => setOverlay(null)} />
+            </View>
+          )}
+        </Sheet>
+      );
+    }
+    if (overlay.kind === "pickup") {
+      return (
+        <Sheet title="قائمة الاستلام" testID="pickup-sheet" onClose={() => setOverlay(null)}>
+          <PickupListView list={pickup} captainName={data.captain.name} onError={(m) => show(m, true)}
+            onOrder={(no) => { const o = data.orders.find((x) => x.order_no === no); if (o) setOverlay({ kind: "details", order: o }); else show("هذا الطلب غير محفوظ على الجهاز", true); }} />
+        </Sheet>
+      );
+    }
     if (overlay.kind === "hold") {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, hold = holdByOrder.get(o.id) ?? overlay.hold;
       return (
@@ -2529,6 +2584,8 @@ function AppContent() {
             }
             onEdit={() => setOverlay({ kind: "edit", order: overlay.order })}
             onHold={() => setOverlay({ kind: "hold", order: overlay.order, hold: holdByOrder.get(overlay.order.id) })}
+            onWaitAssign={(to) => setOverlay({ kind: "handoff", order: overlay.order, to })}
+            onPickup={() => setOverlay({ kind: "pickup" })}
             onPayment={model.readonly ? undefined : (kind) => setOverlay(kind === "confirm" ? { kind: "payment", order: overlay.order } : { kind: "payment-method", order: overlay.order })}
             onOpenOrder={(id) => void openOrder(id)}
             onHandoff={() => setOverlay({ kind: "handoff", order: overlay.order })}
@@ -2541,6 +2598,7 @@ function AppContent() {
             key={overlay.order.id}
             order={overlay.order}
             readonly={model.readonly}
+            preselect={overlay.to}
             onSend={async (id, to, note) => {
               await run(() => api.offerHandoff(id, overlay.order.id, to.id, note), `أُرسل الطلب إلى ${to.name} بانتظار قبوله`).catch(() => {});
             }}

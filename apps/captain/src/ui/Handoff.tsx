@@ -13,16 +13,19 @@ export function HandoffForm({
   order,
   readonly,
   onSend,
+  preselect,
 }: {
   order: Order;
   readonly: boolean;
+  /** «إسناد الطلب له» from a waiting product: the captain who has it, chosen when he is among the candidates. */
+  preselect?: string;
   onSend: (id: string, to: HandoffCandidate, note: string) => Promise<void>;
 }) {
   const { colors, s } = useTheme();
   const [list, setList] = useState<HandoffCandidate[] | null>(null),
     [error, setError] = useState(""),
     [query, setQuery] = useState(""),
-    [chosen, setChosen] = useState<string | null>(null),
+    [chosen, setChosen] = useState<string | null>(preselect ?? null),
     [note, setNote] = useState(""),
     [sending, setSending] = useState(false),
     [key] = useState(() => randomUUID());
