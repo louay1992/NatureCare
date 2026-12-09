@@ -1117,6 +1117,27 @@ async function approveMarketerMembership(id,control){
  }catch(e){if(snapshot===generation)notify(e.message||'تعذّر تفعيل العضوية. حاول مجدداً.');}
  finally{if(snapshot===generation)busy=false;control.disabled=false;}
 }
+async function setMarketerMembershipActive(id,active,control){
+ const d=state.users.details,modal=modalGeneration,snapshot=generation;
+ const source=active?'suspended':'approved',target=active?'approved':'suspended';
+ if(busy||!canApproveMembership()||d?.id!==id||d.role!=='marketer'||d.status!==source||!d.user_id||!d.team||(active&&!d.team.active))return;
+ const label=active?'إعادة تفعيل العضوية':'إلغاء تفعيل العضوية';
+ const title=(active?'إعادة تفعيل':'إلغاء تفعيل')+' عضوية «'+d.name+'»؟';
+ const description=active?'تستعيد المسوّقة العمل ضمن فريق «'+d.team.name+'» بالحساب نفسه وطلباتها وأرصدتها السابقة.':'ستتوقف صلاحيات عضوية المسوّقة ضمن فريق «'+d.team.name+'». تبقى طلباتها السابقة وأرصدتها محفوظة، ويمكن إعادة التفعيل لاحقاً.';
+ if(!await confirmAction(title,description,label,active?'primary':'danger'))return;
+ if(busy||snapshot!==generation||modal!==modalGeneration||!sheet.open||state.users.details!==d||!canApproveMembership())return;
+ const refresh=async()=>Promise.all([sheet.open&&modal===modalGeneration&&state.route==='staff'?showUser(id):null,state.route==='staff'?loadUsers():null]);
+ busy=true;control.disabled=true;control.classList.add('is-loading');control.setAttribute('aria-busy','true');
+ try{
+  await backend.rpc('admin_set_marketer_membership_active',{p_member:id,p_active:active,p_expected_team:d.team.id,p_expected_decided_at:d.decided_at??null});
+  if(snapshot!==generation)return;
+  const member=state.data.memberships.find(m=>m.id===id);
+  if(member)member.status=target;
+  notify(active?'تمت إعادة تفعيل عضوية المسوّقة.':'تم إلغاء تفعيل عضوية المسوّقة.');
+  await refresh();
+ }catch(e){if(snapshot===generation){notify(e.message||'تعذّر تغيير حالة العضوية. حاول مجدداً.');await refresh();}}
+ finally{if(snapshot===generation)busy=false;control.disabled=false;control.classList.remove('is-loading');control.removeAttribute('aria-busy');}
+}
 // One captain's account. Balances and payments arrive with the full refresh, which sections such as «الشحن» do not run
 // (they reload their own data), so the sheet rereads them first: its figures and whether «استلام دفعة» shows (and the
 // payment form's caps) follow the server now, not the last full refresh.
@@ -1178,7 +1199,7 @@ const sameRecord=(a,b)=>!!a&&!!b&&a.kind===b.kind&&a.id===b.id;
 // Opening, going deeper, back and swapping records each have their own short movement (console.css); none under reduced motion.
 function settle(kind){if(calm())return;sheet.dataset.motion=kind;clearTimeout(settle.timer);settle.timer=setTimeout(()=>{delete sheet.dataset.motion;},360);}
 
-function confirmAction(title,description,label='متابعة'){return new Promise(resolve=>{const d=$('confirm');d.innerHTML=`<div class="confirm-body"><span class="round-icon amber">${icon('warning-circle')}</span><h2 id="confirm-title">${E(title)}</h2><p>${E(description)}</p><div class="button-row">${button('إلغاء','confirm-no','','secondary')}${button(label,'confirm-yes','','primary')}</div></div>`;const done=v=>{d.close();d.removeEventListener('click',click);d.removeEventListener('cancel',cancel);resolve(v);},click=e=>{if(e.target.closest('[data-action="confirm-yes"]'))done(true);if(e.target.closest('[data-action="confirm-no"]'))done(false);},cancel=e=>{e.preventDefault();done(false);};d.addEventListener('click',click);d.addEventListener('cancel',cancel);d.showModal();});}
+function confirmAction(title,description,label='متابعة',tone='primary'){return new Promise(resolve=>{const d=$('confirm');d.innerHTML=`<div class="confirm-body"><span class="round-icon amber">${icon('warning-circle')}</span><h2 id="confirm-title">${E(title)}</h2><p>${E(description)}</p><div class="button-row">${button('إلغاء','confirm-no','','secondary')}${button(label,'confirm-yes','',tone==='danger'?'danger':'primary')}</div></div>`;const done=v=>{d.close();d.removeEventListener('click',click);d.removeEventListener('cancel',cancel);resolve(v);},click=e=>{if(e.target.closest('[data-action="confirm-yes"]'))done(true);if(e.target.closest('[data-action="confirm-no"]'))done(false);},cancel=e=>{e.preventDefault();done(false);};d.addEventListener('click',click);d.addEventListener('cancel',cancel);d.showModal();});}
 function promptAction({title,description,label,note='optional',initial='',restock=false}){return new Promise(resolve=>{
  const d=$('confirm');
  d.innerHTML=`<div class="confirm-body"><span class="round-icon amber">${icon('warning-circle')}</span><h2 id="confirm-title">${E(title)}</h2><p>${E(description)}</p>${note==='none'?'':`<label class="prompt-field"><span>${note==='required'?'الملاحظة (مطلوبة)':'الملاحظة (اختيارية)'}</span><textarea id="prompt-note" maxlength="500" rows="3">${E(initial)}</textarea></label>`}${restock?'<label class="prompt-check"><input type="checkbox" id="prompt-restock" checked><span>إعادة البضاعة إلى المستودع</span></label>':''}<div id="prompt-error" class="form-error" role="alert"></div><div class="button-row">${button('إلغاء','confirm-no','','secondary')}${button(label,'confirm-yes','','primary')}</div></div>`;
@@ -2181,6 +2202,8 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
  if(!canEdit()&&isSectionWriteControl(b))return;
  if(a==='user-approve-membership')return approveMarketerMembership(v,b);
+ if(a==='user-suspend-membership')return setMarketerMembershipActive(v,false,b);
+ if(a==='user-reactivate-membership')return setMarketerMembershipActive(v,true,b);
  if(a==='admin-ai-open'){if(!busy&&!command.open)adminAi.open(v||null,b);return;}
  if(a==='users-invite-admin'){openAdminInvite();return;}
  if(a==='users-edit-access'){openAdminInvite(v);return;}
