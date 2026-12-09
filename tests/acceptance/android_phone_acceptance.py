@@ -7,6 +7,7 @@ on the owner's Android device remains required before that particular acceptance
 import base64
 from contextlib import contextmanager
 from pathlib import Path
+import re
 import time
 from types import SimpleNamespace
 from uuid import uuid4
@@ -121,8 +122,45 @@ class AndroidPhoneAcceptance:
         self.ui.adb("shell", "input keyevent KEYCODE_PASTE")
         self.value(label, expected)
 
+    def error_on_screen(self, error, field):
+        # Blur/submit can open a different IME and leave the phone's caption below it. Close the real window
+        # before inspecting feedback; reveal clipped content inside its observed ScrollView, not the keyboard.
+        self.ui.hide_keyboard()
+        self.ui.wait_keyboard_hidden()
+        for attempt in range(4):
+            root = self.ui.dump()
+            nodes = list(self.ui.nodes(root))
+            phone = next((n for n in nodes if n.get("class") == "android.widget.EditText"
+                          and field in (n.get("content-desc"), n.get("hint"))), None)
+            message = next((n for n in nodes if error in self.ui.label(n)), None)
+            parents = {child: parent for parent in root.iter() for child in parent}
+            scroll = parents.get(phone) if phone is not None else None
+            while scroll is not None and scroll.get("class") != "android.widget.ScrollView":
+                scroll = parents.get(scroll)
+            if phone is not None and message is not None and self.ui.on_screen(phone) and self.ui.on_screen(message):
+                return
+            if attempt < 3 and scroll is not None and scroll.get("scrollable") == "true":
+                left, top, right, bottom = map(int, re.findall(r"-?\d+", scroll.get("bounds")))
+                target = phone if not self.ui.on_screen(phone) else message if message is not None else phone
+                _, target_top, _, target_bottom = map(int, re.findall(r"-?\d+", target.get("bounds")))
+                if right - left > 40 and bottom - top > 40:
+                    inset = min(80, max(8, (bottom - top) // 10))
+                    x = (left + right) // 2
+                    if target_top < top + 4:
+                        start, end = top + inset, min(bottom - inset, top + inset + 600)
+                    elif target_bottom > bottom - 120 or target_bottom <= target_top:
+                        start, end = bottom - inset, max(top + inset, bottom - inset - 600)
+                    else:
+                        start = end = 0  # The field has room: a missing error must not count as success.
+                    if start != end:
+                        self.ui.adb("shell", f"input swipe {x} {start} {x} {end} 300", check=False)
+            if attempt < 3:
+                time.sleep(0.4)
+        raise RuntimeError("not found on screen: " + error)
+
     def blocked(self, label, error, field):
         self.ui.hide_keyboard()
+        self.ui.wait_keyboard_hidden()
         target = None
         # The registration help text also contains "إنشاء الحساب". Generic substring scrolling can stop at
         # that banner while the actual button is clipped below the fold. Look for the exact action at every
@@ -142,7 +180,7 @@ class AndroidPhoneAcceptance:
         if target.get("enabled") != "false":
             self.ui.adb("shell", "input tap %d %d" % self.ui.center(target))
             time.sleep(0.5)
-        self.ui.find(error, timeout=8)
+        self.error_on_screen(error, field)
         self.focus(field)
 
     def copy_and_paste_back(self, label, expected):
@@ -182,7 +220,7 @@ class AndroidPhoneAcceptance:
                 for source, error in invalid:
                     self.paste(PHONE, source, source)
                     self.focus("كلمة المرور")  # actual blur, rather than invoking a validation helper
-                    self.ui.find(error, timeout=8)
+                    self.error_on_screen(error, PHONE)
                     self.blocked("تسجيل الدخول", error, PHONE)
 
             with self.record("phone-middle-edit"):
@@ -209,15 +247,29 @@ class AndroidPhoneAcceptance:
             with self.record("phone-registration-clipboard"):
                 for source, expected in FORMS[:4]:
                     self.paste(PHONE, source, expected)
+            # The four clipboard forms can consume Android screenrecord's 175-second limit by themselves.
+            # Keep both prefix assertions in their own real recording instead of losing the failure frame.
+            with self.record("phone-registration-prefixes"):
                 self.paste(PHONE, "0971234567", "0971234567")
                 self.focus("الاسم الكامل")
-                self.ui.find("بادئة الموبايل غير معتمدة حاليًا", timeout=8)
+                self.error_on_screen("بادئة الموبايل غير معتمدة حاليًا", PHONE)
                 self.blocked("إنشاء الحساب", "بادئة الموبايل غير معتمدة حاليًا", PHONE)
                 self.paste(PHONE, "٠٩٠١٢٣٤٥٦٧", "0901234567")
                 self.focus("الاسم الكامل")
+                self.ui.hide_keyboard()
+                self.ui.wait_keyboard_hidden()
                 assert not any("بادئة الموبايل غير معتمدة حاليًا" in self.ui.label(node)
                                for node in self.ui.nodes(self.ui.dump())), "The current 090 allocation must be accepted"
                 self.ui.shot("phone-registration-current-prefix")
+        except Exception as error:
+            # The outer journey's FAILED shot is taken after this method's finally restores sign-in. Preserve
+            # a fresh hierarchy and screenshot on the actual failing form before that cleanup changes it.
+            try:
+                self.ui.dump()
+                self.ui.shot("FAILED-phone-before-cleanup")
+            except Exception as capture_error:
+                error.add_note("Phone failure evidence capture failed: " + type(capture_error).__name__)
+            raise
         finally:
             # Keep the existing registration/order journey independent even when an assertion above fails.
             self.ui.launch()
@@ -239,7 +291,7 @@ class AndroidPhoneAcceptance:
         with self.record("phone-checkout-clipboard"):
             self.paste(label, "٠٩٤٤٠٠٠٢٢", "094400022")
             self.focus("اسم الزبون")
-            self.ui.find("رقم الموبايل ناقص", timeout=8)
+            self.error_on_screen("رقم الموبايل ناقص", label)
             self.blocked("التالي", "رقم الموبايل ناقص", label)
             self.paste(label, "+٩٦٣ ٩٤٤-٠٠٠-٢٢٢", "+963944000222")
             self.copy_and_paste_back(label, "+963944000222")
