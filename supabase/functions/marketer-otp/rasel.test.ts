@@ -42,11 +42,11 @@ test("an SMS code is one otp message to Rasel with the key in its header, never 
 test("WhatsApp goes first and SMS takes over when WhatsApp cannot deliver", async () => {
   const ok = fake([{ status: 200, body: { success: true, status: "sent" } }]);
   assert.equal(await raselSender({ apiKey: "k", fetch: ok.fetcher })(message("whatsapp")), "whatsapp");
-  assert.equal(ok.sent[0].body.channel, "whatsapp_web");
+  assert.equal(ok.sent[0].body.channel, "whatsapp_user_session");
 
   const fallback = fake([{ status: 400, body: { success: false, code: "WHATSAPP_NOT_REGISTERED" } }, { status: 202, body: { success: true, status: "queued" } }]);
   assert.equal(await raselSender({ apiKey: "k", fetch: fallback.fetcher })(message("whatsapp")), "sms");
-  assert.deepEqual(fallback.sent.map(s => s.body.channel), ["whatsapp_web", "sms_syria"]);
+  assert.deepEqual(fallback.sent.map(s => s.body.channel), ["whatsapp_user_session", "sms_syria"]);
   assert.notEqual(fallback.sent[0].headers["idempotency-key"], fallback.sent[1].headers["idempotency-key"]);
 
   const network = fake([new Error("connection reset"), { status: 200, body: { success: true } }]);

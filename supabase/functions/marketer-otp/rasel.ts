@@ -5,7 +5,8 @@
 //
 // The key lives in the Edge Function secret RASEL_API_KEY, never in the repository, the app or a request body.
 // The Rasel channel names are those GET /api/v2/messages/policies lists for the key (checked 9 December 2026):
-// sms_syria (MTN, Syriatel) and whatsapp_web (Rasel's own WhatsApp session, plain text). They can be overridden with
+// sms_syria (MTN, Syriatel) and whatsapp_user_session (the WhatsApp number NatureCare linked in Rasel, plain text;
+// whatsapp_web is Rasel's own system session, which this account does not have). They can be overridden with
 // RASEL_SMS_CHANNEL and RASEL_WHATSAPP_CHANNEL.
 
 export type RaselMessage = { phoneNumber: string; code: string; channel: "sms" | "whatsapp"; challenge?: string };
@@ -47,7 +48,7 @@ async function idempotencyKey(parts: string[]): Promise<string> {
 /** A sender for the marketer-otp handler: the channel that carried the code, or false when none could. */
 export function raselSender(options: RaselOptions) {
   const call = options.fetch ?? fetch;
-  const channels = { sms: options.smsChannel || "sms_syria", whatsapp: options.whatsappChannel || "whatsapp_web" };
+  const channels = { sms: options.smsChannel || "sms_syria", whatsapp: options.whatsappChannel || "whatsapp_user_session" };
   const timeout = options.timeoutMs ?? 10000;
 
   const deliver = async (to: string, message: RaselMessage, via: "sms" | "whatsapp") => {
