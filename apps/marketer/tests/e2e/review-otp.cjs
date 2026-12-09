@@ -92,6 +92,16 @@ async function runOtpLogin({ page, shot, otp }) {
   await shot("otp-20-two-step");
   assert.equal(otp.starts.at(-1), "login");
   await page.getByTestId("otp-fill").click();
+  // The solve plays at every sign-in, so a tap on the tiles skips it: «تم التحقق» and «متابعة» come at once.
+  if (process.env.REDUCED_MOTION !== "1") {
+    await page.getByTestId("otp-field-skip").waitFor({ timeout: 4000 });
+    await pause(250);
+    const tapped = Date.now();
+    await page.getByTestId("otp-field-skip").click();
+    await page.getByTestId("otp-continue").waitFor({ timeout: 1500 });
+    assert.ok(Date.now() - tapped < 1500, "the skip goes straight to the card");
+    await page.getByTestId("otp-field-card").waitFor();
+  }
   await page.getByText("تم التحقق", { exact: true }).first().waitFor({ timeout: 8000 });
   await pause(500);
   await shot("otp-21-two-step-verified");

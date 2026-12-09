@@ -12,8 +12,8 @@ import { useStageEntry } from "./HeroStage";
 import { PumpCounter, type PumpCounterProps } from "./PumpCounter";
 import { useUITheme } from "./theme";
 import { withAlpha } from "./color";
+import { EASE_OUT } from "./curves";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const NEVER = ReduceMotion.Never;
 const Arc = Animated.createAnimatedComponent(Circle);
 const clamp = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0);

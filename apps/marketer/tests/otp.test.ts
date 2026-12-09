@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  OTP_COLS, OTP_LENGTH, OTP_ROWS, cleanCode, maskPhone, neighbours, otpMessage, otpTimeline, resendLabel, scramble, slotOf, solveTime,
+  OTP_COLS, OTP_LENGTH, OTP_ROWS, cleanCode, maskPhone, neighbours, otpMessage, otpTimeline, readyTime, resendLabel, scramble, slotOf, solveTime, SWEEP_LOOP,
 } from "../../../packages/naturecare-ui/src/otp.ts";
 
 test("typed, pasted and autofilled codes become at most six ASCII digits", () => {
@@ -69,6 +69,15 @@ test("the solve takes about three seconds and every server answer has its own li
   assert.match(otpMessage("locked"), /رمزًا جديدًا/);
   assert.match(otpMessage("connection"), /الإنترنت/);
   assert.ok(otpMessage("unexpected-code").length > 0);
+});
+
+test("«متابعة» arrives as the gaps start closing, not after the glow, and the checking ring loops around the grid", () => {
+  // The solve plays at every sign-in, so its end never holds her back: the card forms while the action is already there.
+  assert.equal(readyTime(8), solveTime(8) - otpTimeline.merge - otpTimeline.glow);
+  assert.ok(readyTime(8) < solveTime(8) - 800);
+  // The «checking» sweep visits every tile once per loop, one neighbour at a time, the last back next to the first.
+  assert.deepEqual([...SWEEP_LOOP].sort(), [0, 1, 2, 3, 4, 5]);
+  SWEEP_LOOP.forEach((slot, i) => assert.ok(neighbours(slot).includes(SWEEP_LOOP[(i + 1) % SWEEP_LOOP.length]), `${slot} → next`));
 });
 
 test("the sign-in card's faces turn forward along each journey and back the way they came", async () => {

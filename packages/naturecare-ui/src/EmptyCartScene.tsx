@@ -12,8 +12,8 @@ import { StyleSheet, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import Svg, { Circle, G, Line, Path } from "react-native-svg";
 import { useReduceMotion, useUITheme } from "./theme";
+import { EASE_OUT } from "./curves";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const W = 176, H = 120;
 /** How far the cart rolls in, and the wheel's radius (its turn follows the distance: 2πr per turn). */
 const ROLL = 46, WHEEL = 8;

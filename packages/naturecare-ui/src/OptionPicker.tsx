@@ -11,6 +11,7 @@ import type { HapticHandler } from "./haptics";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow, T } from "./internal";
 import { withAlpha } from "./color";
+import { EASE_OUT as arrive } from "./curves";
 
 export type PickerOption = {
   id: string;
@@ -25,7 +26,6 @@ export type PickerOption = {
 
 /** The glide: the kit's arrival curve over 220ms. */
 export const pickerTiming = { glide: 220 } as const;
-const arrive = Easing.bezier(0.23, 1, 0.32, 1);
 const SWATCH = 36, TOUCH = 48;
 
 export function OptionPicker({ name, options, value, onChange, note, onHaptic, testID, style }: {

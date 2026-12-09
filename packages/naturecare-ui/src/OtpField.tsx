@@ -8,18 +8,23 @@
 // Accepted: the tiles turn over one after another to show pieces of the NatureCare success picture (the gold ring of the
 // emblem and an ivory check on forest green), one tile hides, the puzzle plays its scramble backwards slide by slide, the
 // hidden piece returns, the gaps close into one card and it glows. `onSolved` then lets the screen say «تم التحقق».
-// Reduced motion: no shake, flip or slides; the card fades in, and every state keeps its colour and words.
+// Waiting for the code to be sent: the ring breathes on the first tile.
+// «متابعة» arrives as the gaps start closing (`onSolved`), and a tap on the tiles skips to the card: the solve plays at
+// every sign-in, so it never holds her back (motion audit, 9 December 2026).
+// Reduced motion (the app's setting or the system's): no shake, flip, slides, drop or glide; the card, the ring and the
+// digits fade in place, and every state keeps its colour and words.
 //
 // The tiles are read left to right like the digits of a number, in both directions of the app. Sounds and haptics are
 // the app's (SoundHandler, HapticHandler), so the user's preferences govern them. Needs reanimated and react-native-svg.
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import Animated, {
   Easing, ReduceMotion, cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withDelay, withRepeat,
   withSequence, withTiming, type SharedValue,
 } from "react-native-reanimated";
-import { OTP_COLS, OTP_LENGTH, cleanCode, otpTimeline as T, scramble, slotOf } from "./otp.ts";
+import { OTP_COLS, OTP_LENGTH, SWEEP_LOOP, cleanCode, otpTimeline as T, scramble, slotOf } from "./otp.ts";
+import { EASE_IN_OUT, EASE_OUT } from "./curves";
 import type { HapticHandler } from "./haptics";
 import type { SoundHandler } from "./sound";
 import { useReduceMotion, useUITheme } from "./theme";
@@ -36,8 +41,11 @@ export type OtpFieldProps = {
   failure?: number;
   /** The digits have left after a refusal: clear `value` and go back to "entry". */
   onCleared?: () => void;
-  /** The card has formed after an accepted code. */
+  /** The accepted code: called as the gaps start closing (or at once on a tap that skips the solve), so the screen's
+   *  «تم التحقق» and its action arrive while the card forms. */
   onSolved?: () => void;
+  /** The code is still being sent: the ring breathes on the first tile. */
+  waiting?: boolean;
   disabled?: boolean;
   autoFocus?: boolean;
   /** Read by screen readers on the input, e.g. «رمز التحقق المكوّن من 6 أرقام». */
@@ -55,13 +63,17 @@ export type OtpFieldHandle = { focus: () => void; blur: () => void };
 
 const GAP = 10;
 const PAD = 10;
-const out = Easing.bezier(0.23, 1, 0.32, 1);
-const inOut = Easing.bezier(0.77, 0, 0.175, 1);
-const tm = (to: number, duration: number, easing = out) => withTiming(to, { duration, easing, reduceMotion: ReduceMotion.System });
+const out = EASE_OUT;
+const inOut = EASE_IN_OUT;
+// Fades and colours always play: every movement below is gated by `reduced` (the app's setting or the system's), so
+// Reduce Motion takes the movement away and keeps the answer, never both.
+const tm = (to: number, duration: number, easing = out) => withTiming(to, { duration, easing, reduceMotion: ReduceMotion.Never });
+const LOOP: number[] = [...SWEEP_LOOP];
+const HOME = Array.from({ length: OTP_LENGTH }, (_, i) => i);
 
 export const OtpField = forwardRef<OtpFieldHandle, OtpFieldProps>(function OtpField(props, ref) {
-  const { value, onChange, onComplete, phase, failure = 0, onCleared, onSolved, disabled, autoFocus, label, haptic, sound, maxTile = 62,
-    testID = "otp-field" } = props;
+  const { value, onChange, onComplete, phase, failure = 0, onCleared, onSolved, waiting = false, disabled, autoFocus, label, haptic, sound,
+    maxTile = 62, testID = "otp-field" } = props;
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -89,20 +101,34 @@ export const OtpField = forwardRef<OtpFieldHandle, OtpFieldProps>(function OtpFi
   const later = (ms: number, fn: () => void) => { timers.current.push(setTimeout(fn, ms)); };
   useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
 
+  // «تم التحقق» once per accepted code, as the gaps start closing or on a skip.
+  const told = useRef(false);
+  const tell = () => { if (told.current) return; told.current = true; onSolved?.(); };
+  // A tap on the tiles while the puzzle plays: straight to the card, its glow and the action.
+  const finish = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    setSlots(HOME); setHoleHidden(false); setStage("done");
+    gap.set(tm(0, 160)); corner.set(tm(0, 160)); card.set(tm(1, 160));
+    glow.set(withSequence(tm(1, T.glow * 0.45), tm(0.72, T.glow * 0.55, inOut)));
+    sound?.("otp_ok"); haptic?.("success");
+    tell();
+  };
+
   // The accepted code: flip, hide, slide, return, merge, glow.
   useEffect(() => {
-    if (phase !== "solved") return;
+    if (phase !== "solved") { told.current = false; return; }
     timers.current.forEach(clearTimeout);
     timers.current = [];
     input.current?.blur();
     if (reduced) {
-      setSlots(Array.from({ length: OTP_LENGTH }, (_, i) => i));
+      setSlots(HOME);
       setStage("done");
       gap.set(0); corner.set(0);
-      card.set(withTiming(1, { duration: 200, reduceMotion: ReduceMotion.Never }));
+      card.set(tm(1, 200));
       glow.set(1);
       sound?.("otp_ok"); haptic?.("success");
-      later(260, () => onSolved?.());
+      later(260, tell);
       return;
     }
     setSlots([...puzzle.start]);
@@ -127,6 +153,7 @@ export const OtpField = forwardRef<OtpFieldHandle, OtpFieldProps>(function OtpFi
       gap.set(tm(0, T.merge, inOut));
       corner.set(tm(0, T.merge, inOut));
       sound?.("otp_merge"); haptic?.("medium");
+      tell();
     });
     t += T.merge;
     later(t, () => {
@@ -135,7 +162,6 @@ export const OtpField = forwardRef<OtpFieldHandle, OtpFieldProps>(function OtpFi
       glow.set(withSequence(tm(1, T.glow * 0.45), tm(0.72, T.glow * 0.55, inOut)));
       sound?.("otp_ok"); haptic?.("success");
     });
-    later(t + T.glow, () => onSolved?.());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
@@ -144,7 +170,7 @@ export const OtpField = forwardRef<OtpFieldHandle, OtpFieldProps>(function OtpFi
     if (phase === "solved") return;
     if (stage !== "none") {
       timers.current.forEach(clearTimeout); timers.current = [];
-      setStage("none"); setHoleHidden(false); setSlots(Array.from({ length: OTP_LENGTH }, (_, i) => i));
+      setStage("none"); setHoleHidden(false); setSlots(HOME);
       gap.set(GAP); corner.set(theme.radius.md); card.set(0); glow.set(0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -173,20 +199,34 @@ export const OtpField = forwardRef<OtpFieldHandle, OtpFieldProps>(function OtpFi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [failure]);
 
-  // ---- the ring: glides to the active tile; sweeps the tiles while checking ----
-  const ringAt = useSharedValue(0);
-  const [sweep, setSweep] = useState(0);
+  // ---- the ring: glides to the active tile; loops around the tiles while checking ----
+  // Column and row move on their own, as the tiles do, so the step from the third tile to the fourth is one glide down
+  // and back, never a run past the edge and a jump. The checking loop runs on the UI thread, at a constant pace.
+  const ringTarget = waiting ? 0 : active;
+  const ringCol = useSharedValue(slotOf(ringTarget).col);
+  const ringRow = useSharedValue(slotOf(ringTarget).row);
   useEffect(() => {
-    if (phase !== "checking" || reduced) return;
-    let i = 0;
-    const id = setInterval(() => { i = (i + 1) % OTP_LENGTH; setSweep(i); }, T.sweep);
-    return () => clearInterval(id);
+    const at = slotOf(ringTarget);
+    if (reduced) { ringCol.set(at.col); ringRow.set(at.row); return; }
+    ringCol.set(tm(at.col, T.ring, inOut)); ringRow.set(tm(at.row, T.ring, inOut));
+  }, [ringTarget, reduced, ringCol, ringRow]);
+  const sweep = useSharedValue(-1);
+  useEffect(() => {
+    if (phase === "checking" && !reduced) {
+      const from = Math.max(0, LOOP.indexOf(active));
+      sweep.set(from);
+      sweep.set(withRepeat(withTiming(from + OTP_LENGTH, { duration: T.sweep * OTP_LENGTH, easing: Easing.linear, reduceMotion: ReduceMotion.Never }), -1, false));
+    } else { cancelAnimation(sweep); sweep.set(-1); }
+    return () => cancelAnimation(sweep);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, reduced]);
-  const ringTarget = phase === "checking" ? (reduced ? active : sweep) : active;
-  useEffect(() => { ringAt.set(tm(ringTarget, phase === "checking" ? T.sweep : T.ring)); }, [ringTarget, phase, ringAt]);
-  const ringShown = (focused && phase === "entry" && !clearing) || phase === "checking";
+  const ringShown = (focused && phase === "entry" && !clearing) || phase === "checking" || (waiting && phase === "entry");
   const ringOpacity = useSharedValue(0);
-  useEffect(() => { ringOpacity.set(tm(ringShown ? 1 : 0, 160)); }, [ringShown, ringOpacity]);
+  useEffect(() => {
+    if (waiting && phase === "entry" && !reduced) ringOpacity.set(withRepeat(withSequence(tm(1, 700, inOut), tm(0.35, 700, inOut)), -1, false));
+    else { cancelAnimation(ringOpacity); ringOpacity.set(tm(ringShown ? (waiting ? 0.7 : 1) : 0, 160)); }
+    return () => cancelAnimation(ringOpacity);
+  }, [ringShown, waiting, phase, reduced, ringOpacity]);
 
   // ---- typing ----
   const previous = useRef(code);
@@ -215,8 +255,14 @@ export const OtpField = forwardRef<OtpFieldHandle, OtpFieldProps>(function OtpFi
   const trayStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.get() }] }));
   const ringStyle = useAnimatedStyle(() => {
     const g = gap.get();
-    const slot = ringAt.get();
-    const col = slot % OTP_COLS, row = Math.floor(slot / OTP_COLS + 0.0001);
+    let col = ringCol.get(), row = ringRow.get();
+    const s = sweep.get();
+    if (s >= 0) {
+      const k = Math.floor(s), f = s - k;
+      const a = LOOP[k % OTP_LENGTH], b = LOOP[(k + 1) % OTP_LENGTH];
+      col = (a % OTP_COLS) + ((b % OTP_COLS) - (a % OTP_COLS)) * f;
+      row = Math.floor(a / OTP_COLS) + (Math.floor(b / OTP_COLS) - Math.floor(a / OTP_COLS)) * f;
+    }
     return { opacity: ringOpacity.get(), transform: [{ translateX: (GAP - g) + col * (size + g) - 3 }, { translateY: (GAP - g) / 2 + row * (size + g) - 3 }] };
   });
   const cardStyle = useAnimatedStyle(() => ({ opacity: card.get() }));
@@ -268,6 +314,11 @@ export const OtpField = forwardRef<OtpFieldHandle, OtpFieldProps>(function OtpFi
           accessibilityValue={{ text: status }}
           style={[StyleSheet.absoluteFill, styles.input, Platform.OS === "web" && webInput]}
         />
+        {phase === "solved" && !reduced && (stage === "flip" || stage === "play" || stage === "merge") && (
+          // A tap skips the solve to the card. Screen readers already hear «تم التحقق», so it stays out of their way.
+          <Pressable onPress={finish} style={StyleSheet.absoluteFill} testID={testID + "-skip"} accessible={false}
+            importantForAccessibility="no-hide-descendants" accessibilityElementsHidden />
+        )}
       </Animated.View>
     </View>
   );
@@ -347,9 +398,11 @@ function Tile({ index, size, char, slot, gap, corner, errorInk, flipped, hidden,
     borderRadius: corner.get(),
     transform: [{ perspective: 600 }, { rotateY: `${flip.get() * 180 - 180}deg` }],
   }));
+  // Reduced motion: the digit fades in and out in place, without the drop or the shrink.
   const digit = useAnimatedStyle(() => ({
     opacity: land.get() * fade.get() * (1 - dimmed.get() * 0.45),
-    transform: [{ translateY: (1 - land.get()) * -8 + (1 - fade.get()) * 6 }, { scale: 1.22 - land.get() * 0.22 - (1 - fade.get()) * 0.3 }],
+    transform: reduced ? [{ translateY: 0 }, { scale: 1 }]
+      : [{ translateY: (1 - land.get()) * -8 + (1 - fade.get()) * 6 }, { scale: 1.22 - land.get() * 0.22 - (1 - fade.get()) * 0.3 }],
   }));
   const caretStyle = useAnimatedStyle(() => ({ opacity: blink.get() }));
   const dot = useAnimatedStyle(() => ({ opacity: (1 - land.get()) * 0.45 }));

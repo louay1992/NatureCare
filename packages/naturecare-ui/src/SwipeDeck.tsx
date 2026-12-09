@@ -22,9 +22,8 @@ import { useReduceMotion, useUITheme } from "./theme";
 import { PageDots } from "./PageDots";
 import { swipeSurface } from "./webTouch";
 import { axisLock, deckDrag, deckPose, deckRelease, deckStep, releaseSpeed, DECK_THROW } from "./deck";
+import { EASE_IN_OUT, EASE_OUT } from "./curves";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 /** The first-visit hint: the front card leans 14pt the way the next picture comes, then springs home. */
 const NUDGE = 14, NUDGE_DELAY = 600;
 const SETTLE = { duration: 260, easing: EASE_OUT, reduceMotion: ReduceMotion.Never } as const;

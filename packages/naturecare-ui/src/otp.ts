@@ -42,6 +42,17 @@ export function solveTime(moves: number): number {
   return t.flipStagger * (OTP_LENGTH - 1) + t.flip + t.settle + t.holeOut + moves * (t.slide + t.slideGap) + t.holeIn + t.merge + t.glow;
 }
 
+/**
+ * When «متابعة» appears: as the gaps start closing. The solve plays at every sign-in, so the card forms and glows while
+ * the action is already there, and a tap on the tiles skips to the card (motion audit, 9 December 2026).
+ */
+export function readyTime(moves: number): number {
+  return solveTime(moves) - otpTimeline.merge - otpTimeline.glow;
+}
+
+/** The «checking» ring's loop: around the grid one neighbour at a time (top row, then the bottom row back), never across it. */
+export const SWEEP_LOOP = [0, 1, 2, 5, 4, 3] as const;
+
 const DIGITS: Record<string, string> = {
   "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
   "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4", "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9",

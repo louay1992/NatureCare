@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeInUp, FadeOutUp, ReduceMotion, useAnimatedProps, useSharedValue, withTiming, Easing } from "react-native-reanimated";
+import Animated, {
+  FadeIn, FadeInDown, FadeInUp, FadeOutUp, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming, Easing,
+} from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 import { MessageSquareText, RotateCw, ShieldCheck } from "lucide-react-native";
 import { OtpField, maskPhone, otpMessage, resendLabel, type OtpFieldHandle, type OtpPhase } from "@naturecare/ui";
@@ -9,7 +11,8 @@ import { usePalette } from "../design/Theme";
 import { font, space } from "../design/tokens";
 import { useKitHaptics } from "../design/Feedback";
 import { KitTheme } from "../design/KitBridge";
-import { useReducedMotionSetting } from "../design/motion";
+import { EASE_OUT, useReducedMotionSetting } from "../design/motion";
+import { pressFeedback } from "../design/press";
 import { SoundProvider, useSound } from "../sound/SoundProvider";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 import { AuthAction } from "./AuthAction";
@@ -189,7 +192,7 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
   const title = solved ? copy.done : copy.title;
   const lead = solved ? copy.doneLead : copy.lead;
   return (
-    <AuthFrame publicAuth title={title} lead={lead} subtitle={subtitle} alternate
+    <AuthFrame publicAuth swapTitle title={title} lead={lead} subtitle={subtitle} alternate
       mark={<Seal solved={solved} />}>
       {!!message && phase === "entry" && <DemoMessage code={message} onFill={fill} onClose={() => setMessage(null)} />}
       <View style={styles.body} testID="otp-screen">
@@ -204,7 +207,7 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
           onComplete={(v) => void verify(v)} phase={phase} failure={failure}
           onCleared={() => { setCode(""); setPhase("entry"); }}
           onSolved={() => { setSolved(true); AccessibilityInfo.announceForAccessibility(copy.done); }}
-          disabled={!challenge || blocked} autoFocus={Platform.OS !== "web"} label={`رمز التحقق المكوّن من 6 أرقام، المرسل إلى ${masked}`}
+          disabled={!challenge || blocked} waiting={sending && !challenge} autoFocus={Platform.OS !== "web"} label={`رمز التحقق المكوّن من 6 أرقام، المرسل إلى ${masked}`}
           sound={sound} haptic={haptic} testID="otp-field" />
         <View accessibilityLiveRegion="polite" role="status" style={styles.line} testID="otp-line">
           {!!line.text && <Animated.View key={line.text} entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}>
@@ -213,7 +216,7 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
         </View>
         {!!sendError && !challenge && <Banner tone="warning" message={sendError} action={{ title: "إعادة الإرسال", onPress: send }} />}
         {solved ? (
-          <Animated.View entering={FadeInUp.duration(260).reduceMotion(ReduceMotion.System)} style={{ gap: space.sm }}>
+          <Animated.View entering={(reduced ? FadeIn : FadeInUp).duration(260).reduceMotion(ReduceMotion.Never)} style={{ gap: space.sm }}>
             <AuthAction loading={continueBusy} onPress={() => onContinue({ ticket })} label={copy.action} busyLabel={copy.busyAction} testID="otp-continue" />
             {!!continueError && <Banner tone="danger" message={continueError} />}
           </Animated.View>
@@ -226,11 +229,25 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
   );
 }
 
-/** The card's medallion: a shield that becomes a check once the code is accepted. */
+/**
+ * The card's medallion: a shield that turns from the brand green to the success green once the code is accepted, with
+ * a small pop (a spring of 500 ms, damping 0.7) as «تم التحقق» arrives. Reduced motion keeps the colour, not the pop.
+ */
 function Seal({ solved }: { solved: boolean }) {
   const color = usePalette();
-  return <Animated.View key={solved ? "ok" : "ask"} entering={FadeIn.duration(240).reduceMotion(ReduceMotion.System)}>
-    <ShieldCheck size={32} color={solved ? color.success : color.brand} strokeWidth={1.8} accessibilityLabel={solved ? "تم التحقق" : "رمز التحقق"} />
+  const reduced = useReducedMotionSetting();
+  const done = useSharedValue(solved ? 1 : 0);
+  const pop = useSharedValue(1);
+  useEffect(() => {
+    done.set(withTiming(solved ? 1 : 0, { duration: 240, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
+    if (solved && !reduced) { pop.set(0.86); pop.set(withSpring(1, { duration: 500, dampingRatio: 0.7, reduceMotion: ReduceMotion.Never })); }
+  }, [solved, reduced, done, pop]);
+  const box = useAnimatedStyle(() => ({ transform: [{ scale: pop.get() }] }));
+  const ask = useAnimatedStyle(() => ({ opacity: 1 - done.get() }));
+  const ok = useAnimatedStyle(() => ({ opacity: done.get() }));
+  return <Animated.View style={box} accessible accessibilityRole="image" accessibilityLabel={solved ? "تم التحقق" : "رمز التحقق"} testID="otp-seal">
+    <Animated.View style={ask}><ShieldCheck size={32} color={color.brand} strokeWidth={1.8} aria-hidden /></Animated.View>
+    <Animated.View style={[StyleSheet.absoluteFill, ok]}><ShieldCheck size={32} color={color.success} strokeWidth={1.8} aria-hidden /></Animated.View>
   </Animated.View>;
 }
 
@@ -239,6 +256,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 /** «إعادة الإرسال بعد 0:29» with a ring that empties as the seconds pass; then the action itself. */
 function Resend({ left, total, busy, urgent, onPress }: { left: number; total: number; busy: boolean; urgent: boolean; onPress: () => void }) {
   const color = usePalette();
+  const reduced = useReducedMotionSetting();
   const r = 8, c = 2 * Math.PI * r;
   const progress = useSharedValue(total ? left / total : 0);
   useEffect(() => {
@@ -250,7 +268,7 @@ function Resend({ left, total, busy, urgent, onPress }: { left: number; total: n
     <Pressable accessibilityRole="button" accessibilityLabel={resendLabel(left)} accessibilityState={{ disabled: !ready || busy, busy }} disabled={!ready || busy}
       onPress={onPress} testID="otp-resend"
       style={({ pressed }) => [styles.resend, { borderColor: ready ? color.brand : color.line, backgroundColor: ready && urgent ? color.brandSoft : "rgba(255,255,255,0.6)" },
-        pressed && { opacity: 0.7 }]}>
+        pressFeedback(pressed, { reduced, opacity: 0.7 })]}>
       {ready ? <RotateCw size={16} color={color.brand} aria-hidden /> : (
         <Svg width={20} height={20} viewBox="0 0 20 20" aria-hidden>
           <Circle cx={10} cy={10} r={r} stroke={color.line} strokeWidth={2} fill="none" />
@@ -266,12 +284,15 @@ function Resend({ left, total, busy, urgent, onPress }: { left: number; total: n
 /** The demo code, until a provider is linked: a message that drops in at the top of the card, with «تعبئة». */
 function DemoMessage({ code, onFill, onClose }: { code: string; onFill: () => void; onClose: () => void }) {
   const color = usePalette();
+  const reduced = useReducedMotionSetting();
   useEffect(() => {
     const id = setTimeout(onClose, 12000);
     return () => clearTimeout(id);
   }, [onClose]);
   return (
-    <Animated.View entering={FadeInUp.springify().damping(16).reduceMotion(ReduceMotion.System)} exiting={FadeOutUp.duration(180).reduceMotion(ReduceMotion.System)}
+    // Like the phone's own message, it drops in from the top edge and leaves the way it came; reduced motion fades it.
+    <Animated.View entering={reduced ? FadeIn.duration(200).reduceMotion(ReduceMotion.Never) : FadeInDown.springify().damping(16).reduceMotion(ReduceMotion.Never)}
+      exiting={reduced ? undefined : FadeOutUp.duration(180).reduceMotion(ReduceMotion.Never)}
       style={[styles.message, { backgroundColor: color.surface, borderColor: color.line }]} testID="otp-demo-message" accessibilityLiveRegion="polite">
       <View style={[styles.messageIcon, { backgroundColor: color.success }]}><MessageSquareText size={18} color={color.onBrand} aria-hidden /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -281,7 +302,7 @@ function DemoMessage({ code, onFill, onClose }: { code: string; onFill: () => vo
         </Txt>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="تعبئة الرمز" onPress={onFill} testID="otp-fill" hitSlop={8}
-        style={({ pressed }) => [styles.fill, { backgroundColor: color.brand }, pressed && { opacity: 0.75 }]}>
+        style={({ pressed }) => [styles.fill, { backgroundColor: color.brand }, pressFeedback(pressed, { reduced, opacity: 0.75 })]}>
         <Txt kind="small" style={{ color: color.onBrand, fontFamily: font.bold }}>تعبئة</Txt>
       </Pressable>
     </Animated.View>

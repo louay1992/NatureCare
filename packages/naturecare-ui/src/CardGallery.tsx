@@ -25,9 +25,8 @@ import { kitShadow } from "./shadow";
 import { cardPose, focusIndex, galleryCounter, galleryPosition, galleryTarget, galleryWindow } from "./gallery";
 import { GradientFill } from "./GradientFill";
 import { PageDots } from "./PageDots";
+import { EASE_IN_OUT, EASE_OUT } from "./curves";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 /** The settle: ease-out in 300 ms (owner's brief). With reduced motion a short slide, never a jump: the card is the
  * content her own finger moved, and it has no tilt, scale or parallax left. */
 const SETTLE = { duration: 300, easing: EASE_OUT, reduceMotion: ReduceMotion.Never } as const;

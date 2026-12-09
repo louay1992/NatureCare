@@ -14,8 +14,8 @@ import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, w
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow } from "./internal";
 import { BAR, DOT, DOT_SLOT, dotPlace, dotScale, dotStretch, dotWindow, DOTS_MAX } from "./dots";
+import { EASE_OUT } from "./curves";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 export type PageDotsProps = {
   count: number;

@@ -3,7 +3,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, View, type ViewStyle } fro
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path } from "react-native-svg";
 import { GradientFill, KeyboardRoom } from "@naturecare/ui";
-import Animated, { FadeInUp, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInUp, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import type { LucideIcon } from "lucide-react-native";
 import { useChrome } from "../design/Chrome";
 import { ThemeProvider, themedStyles, usePalette, useThemeName } from "../design/Theme";
@@ -93,7 +93,12 @@ function Backdrop() {
  * The glass card: a top medallion (the NatureCare logo on sign-in, the face's own mark elsewhere), the title, then the
  * form. `mark` replaces the logo, as sign-up's user mark does.
  */
-export function AuthCard({ title, lead, mark, children }: { title: string; lead?: string; mark?: React.ReactNode; children: React.ReactNode }) {
+export function AuthCard({ title, lead, mark, swapTitle = false, children }: {
+  title: string; lead?: string; mark?: React.ReactNode;
+  /** The title changes in place on this face (the code step's «تم التحقق»): the new words fade in rather than jump. */
+  swapTitle?: boolean;
+  children: React.ReactNode;
+}) {
   const color = usePalette();
   const styles = useStyles();
   return (
@@ -109,15 +114,22 @@ export function AuthCard({ title, lead, mark, children }: { title: string; lead?
         <View style={styles.medallion}>
           {mark ?? <LiveBrandMark animated size={52} label="شعار NatureCare" />}
         </View>
-        <Txt kind="title" accessibilityRole="header" style={styles.cardTitle}>{title}</Txt>
-        {!!lead && <Txt kind="body" style={[styles.cardLead, { color: color.ink }]}>{lead}</Txt>}
+        {swapTitle ? (
+          <Animated.View key={title} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.Never)} style={styles.cardHead}>
+            <Txt kind="title" accessibilityRole="header" style={styles.cardTitle}>{title}</Txt>
+            {!!lead && <Txt kind="body" style={[styles.cardLead, { color: color.ink }]}>{lead}</Txt>}
+          </Animated.View>
+        ) : <>
+          <Txt kind="title" accessibilityRole="header" style={styles.cardTitle}>{title}</Txt>
+          {!!lead && <Txt kind="body" style={[styles.cardLead, { color: color.ink }]}>{lead}</Txt>}
+        </>}
       </View>
       {children}
     </View>
   );
 }
 
-export function AuthFrame({ title, subtitle, lead, mark, alternate = false, appearance, publicAuth = false, children }: {
+export function AuthFrame({ title, subtitle, lead, mark, alternate = false, appearance, publicAuth = false, swapTitle = false, children }: {
   title: string;
   subtitle: string;
   /** Public pages: the short line under the title («أهلًا بعودتكِ»). */
@@ -127,11 +139,13 @@ export function AuthFrame({ title, subtitle, lead, mark, alternate = false, appe
   alternate?: boolean;
   appearance?: AppearanceOptions;
   publicAuth?: boolean;
+  /** Public pages: the title changes in place (see AuthCard). */
+  swapTitle?: boolean;
   children: React.ReactNode;
 }) {
   const staged = useContext(AuthStage);
-  if (publicAuth && staged) return <AuthCard title={title} lead={lead} mark={mark}>{children}</AuthCard>;
-  if (publicAuth) return <AuthScene subtitle={subtitle}><AuthCard title={title} lead={lead} mark={mark}>{children}</AuthCard></AuthScene>;
+  if (publicAuth && staged) return <AuthCard title={title} lead={lead} mark={mark} swapTitle={swapTitle}>{children}</AuthCard>;
+  if (publicAuth) return <AuthScene subtitle={subtitle}><AuthCard title={title} lead={lead} mark={mark} swapTitle={swapTitle}>{children}</AuthCard></AuthScene>;
   return <ThemeProvider value={appearance ?? "night"}>
     <AuthLayout title={title} subtitle={subtitle} alternate={alternate}>{children}</AuthLayout>
   </ThemeProvider>;
