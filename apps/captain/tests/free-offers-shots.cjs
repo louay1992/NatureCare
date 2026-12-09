@@ -222,7 +222,7 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
       await shot("01-order-card"); await fits("order card");
 
       // 2. The order's details (the delivery sheet's list): the same lines, the free one tagged «هدية» at 0.
-      await card.getByRole("button", { name: "التفاصيل", exact: true }).first().click();
+      await card.getByRole("button", { name: /^كل تفاصيل الطلب/ }).first().click();
       await page.getByTestId("order-products").waitFor();
       await page.getByTestId("order-products").getByTestId("free-line-" + freeId).scrollIntoViewIfNeeded();
       await shot("02-order-details"); await fits("order details");

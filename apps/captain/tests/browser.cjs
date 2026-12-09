@@ -4,6 +4,15 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
+// A quick action past the first three folds behind «المزيد» unless it has waiting work (8 December 2026): open the fold
+// when the action is not on screen.
+async function unfoldQuick(page, id) {
+  const el = page.getByTestId(id);
+  const more = page.getByTestId("quick-actions-more");
+  if (!(await el.count()) && (await more.count()) && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
+  return el;
+}
+
 (async () => {
   const dist = path.resolve(__dirname, "../dist/web"),
     out = path.resolve(__dirname, "../test-results");
@@ -830,16 +839,16 @@ const http = require("node:http");
     await home.getByText("نبض يومك", { exact: true }).waitFor();
     await home.getByText("يحتاج تصرفك", { exact: true }).waitFor();
     assert.equal(await home.getByTestId("today-calm-card").count(), 0, "the calm card stays away while work is waiting");
-    const itemsToggle = nextCard.getByRole("button", { name: /قطعة في الطلب، عرض المنتجات/ });
+    const itemsToggle = nextCard.getByRole("button", { name: /في الطلب، عرض المنتجات/ });
     await itemsToggle.waitFor();
     await page.setViewportSize({ width: 390, height: 2000 });
     await page.waitForTimeout(1400);
     await page.screenshot({ path: path.join(out, "today-main.png") });
     await itemsToggle.click();
-    await nextCard.getByRole("button", { name: /قطعة في الطلب، إخفاء المنتجات/ }).waitFor();
+    await nextCard.getByRole("button", { name: /في الطلب، إخفاء المنتجات/ }).waitFor();
     await page.waitForTimeout(300);
     await nextCard.screenshot({ path: path.join(out, "today-items.png") });
-    await nextCard.getByRole("button", { name: /قطعة في الطلب، إخفاء المنتجات/ }).click();
+    await nextCard.getByRole("button", { name: /في الطلب، إخفاء المنتجات/ }).click();
     await page.setViewportSize({ width: 360, height: 2000 });
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(out, "today-360.png") });
@@ -847,7 +856,7 @@ const http = require("node:http");
     // 3.3.0: the stock alert tells out of stock from low, shows what is free, and opens the stock tab on it.
     const alert=home.getByTestId("today-stock-alert");
     await alert.getByText("منتجات نفدت من مستودعك",{exact:true}).waitFor();
-    await alert.getByText("1 نفد",{exact:true}).waitFor();
+    await alert.getByText("نفد · منتج واحد",{exact:true}).waitFor();
     await alert.getByText("منتج نفد",{exact:true}).waitFor();
     assert.equal(await home.getByText("شغلك مرتب",{exact:true}).count(),0,"the calm card must not sit above what needs action");
     // The private-sale label is whole, never «بيع خا…».
@@ -1059,7 +1068,7 @@ const http = require("node:http");
     await home.waitFor();
     await page.screenshot({ path: path.join(out, "dashboard-cedar.png") });
     await home
-      .getByRole("button", { name: "جديد، 1 طلب", exact: true })
+      .getByRole("button", { name: "جديد، طلب واحد", exact: true })
       .click();
     await page.getByTestId("order-" + id).waitFor({ timeout: 20000 });
     assert.equal(
@@ -1150,7 +1159,7 @@ const http = require("node:http");
       .getByText(base.customer_address, { exact: true })
       .waitFor();
     await compactCard.getByText(base.note, { exact: true }).waitFor();
-    await compactCard.getByText(/للتحصيل.*2 قطعة/).waitFor();
+    await compactCard.getByText(/للتحصيل.*قطعتان/).waitFor();
     await compactCard.getByText("65,000 ل.س", { exact: true }).waitFor();
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({ width, height: 844 });
@@ -1193,7 +1202,7 @@ const http = require("node:http");
       .click();
     await marketerCard.getByText("ملاحظة الطلب", {exact:true}).waitFor();
     await marketerCard
-      .getByRole("button", { name: "التفاصيل", exact: true })
+      .getByRole("button", { name: /^كل تفاصيل الطلب/ })
       .click();
     await page
       .getByText("أسعار منتجات المسوّقة مثبتة. المنتج المضاف يُسعَّر بربحها المحفوظ أو ينتظر موافقتها.", {
@@ -1406,7 +1415,7 @@ const http = require("node:http");
     // Height of a card with a one-line name: a longer name's extra lines are its own, not the density's.
     const cardHeight = async () => {
       const card = page.locator('[data-testid^="order-0000"]').first();
-      const name = card.getByRole("button", { name: /^تفاصيل الطلب / }).locator("div").first();
+      const name = card.locator('[data-testid^="card-name-"]').first();
       const lines = await name.evaluate((e) => { const st = getComputedStyle(e); return Math.max(1, Math.round(e.getBoundingClientRect().height / parseFloat(st.lineHeight))); });
       const lineHeight = await name.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
       return (await card.boundingBox()).height - (lines - 1) * lineHeight;
@@ -1493,7 +1502,7 @@ const http = require("node:http");
       .getByRole("button", { name: "توسيع الطلب", exact: true })
       .click();
     await auditedCard
-      .getByRole("button", { name: "التفاصيل", exact: true })
+      .getByRole("button", { name: /^كل تفاصيل الطلب/ })
       .click();
     for (const height of [360, 480, 640]) {
       await page.setViewportSize({ width: 320, height });
@@ -1571,7 +1580,7 @@ const http = require("node:http");
     await card
       .getByRole("button", { name: "توسيع الطلب", exact: true })
       .click();
-    await card.getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await card.getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
     await page.getByRole("button", { name: "سجل الطلب", exact: true }).click();
     await page.getByText("تم إسناد الطلب", { exact: true }).waitFor();
     await page
@@ -1588,7 +1597,7 @@ const http = require("node:http");
         .p_new_total,
       70000,
     );
-    await card.getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await card.getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
     await page
       .getByRole("button", { name: "تعديل السعر مباشرة", exact: true })
       .click();
@@ -1859,7 +1868,7 @@ const http = require("node:http");
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
     await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "توسيع الطلب", exact: true }).click();
-    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
     await page.getByTestId("edit-items").click();
     await page.getByTestId("edit-add").click();
     await page.getByTestId("add-p3").click();
@@ -1895,7 +1904,7 @@ const http = require("node:http");
     await page.getByText("حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة", { exact: true }).waitFor();
     const edit = calls.find((c) => c.path.endsWith("/captain_edit_order"));
     assert.deepEqual(edit.body.p_items.map((i) => i.product_id).sort(), ["p1", "p3"]);
-    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
     await page.getByTestId("edit-pending").waitFor();
     await page.screenshot({ path: path.join(out, "order-details.png") });
     await page.getByTestId("handoff").click();
@@ -1983,7 +1992,7 @@ const http = require("node:http");
     await menuCard.getByRole("button", { name: /^إجراءات الطلب / }).click();
     const menu = page.getByTestId("context-menu");
     await menu.waitFor();
-    for (const item of ["اتصال", "نسخ الرقم", "تفاصيل الطلب"]) await menu.getByRole("menuitem", { name: item, exact: true }).waitFor();
+    for (const item of ["نسخ رقم الزبون", "تفاصيل الطلب"]) await menu.getByRole("menuitem", { name: item, exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "context-menu.png") });
     await menu.getByRole("menuitem", { name: "تفاصيل الطلب", exact: true }).click();
     await page.getByTestId("order-products").waitFor();
@@ -2192,7 +2201,7 @@ const http = require("node:http");
     // «لم يتم الرد»: the WhatsApp offer once after the save, then «ذكّرني أتصل».
     await page.getByTestId("order-" + fresh.id).getByRole("button", { name: "تغيير حالة الطلب", exact: true }).click();
     await page.getByTestId("sheet-panel").getByRole("radio", { name: "لم يتم الرد" }).click();
-    await page.getByTestId("sheet-panel").getByRole("button", { name: "حفظ", exact: true }).click();
+    await page.getByTestId("sheet-panel").getByRole("button", { name: "احفظ: لم يتم الرد", exact: true }).click();
     await page.getByText("إبلاغ الزبون عبر واتساب؟", { exact: true }).waitFor();
     assert.match(await page.getByTestId("wa-text").inputValue(), /مرحباً زبون جديد/);
     assert.match(await page.getByTestId("wa-text").inputValue(), /رقم 1299/);
@@ -2227,7 +2236,8 @@ const http = require("node:http");
       await page.getByTestId("account-screen").getByLabel(expected, { exact: true }).waitFor();
       if (settle) await page.waitForFunction((text) => {
         const number = Array.from(document.querySelectorAll('[aria-label]')).find(el => el.getAttribute('aria-label') === text);
-        return number?.textContent === text;
+        // The digits and the half-size currency are separate texts (8 December 2026): compare without the space.
+        return number?.textContent.replace(/\s/g, "") === text.replace(/\s/g, "");
       }, expected, { timeout: 3000 });
     };
     await financeBalance(500.25, "آخر 7 أيام");
@@ -2332,7 +2342,7 @@ const http = require("node:http");
     await page.screenshot({ path: path.join(out, "ops-hub.png") });
     // Preferences opened from «الإعدادات» say where back goes, and go there.
     await page.getByTestId("hub-preferences").click();
-    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى الأقسام", exact: true }).click();
     await page.getByTestId("hub-screen").waitFor();
     // «جوائز NatureCare Plus»: marketers' Plus rewards use their own delivery task, without entering the sale/cash path.
     await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز NatureCare Plus",exact:true}).click();
@@ -2416,7 +2426,7 @@ const http = require("node:http");
     await club.getByTestId("club-task-900").getByText("ليلى حسن",{exact:true}).waitFor();
     await club.getByTestId("club-task-903").waitFor();
     assert.equal(clubDeliveries,2);
-    await page.getByRole("button",{name:"رجوع إلى الإعدادات",exact:true}).click();
+    await page.getByRole("button",{name:"رجوع إلى الأقسام",exact:true}).click();
     await page.getByTestId("hub-screen").waitFor();
     await page.getByTestId("tab-account").click();await page.getByTestId("open-hub").click();
     // Pickups: every state as a filter, the floating custody counter.
@@ -2760,7 +2770,7 @@ const http = require("node:http");
     // The counter leads to «حسابي»: the deposits are in the period's summary, the waterfall and the ledger.
     await page.getByTestId("custody-fab").click();
     await page.getByTestId("custody-card").getByLabel(/870,000/).first().waitFor();
-    await page.getByTestId("quick-invest-deposits").waitFor();
+    await (await unfoldQuick(page, "quick-invest-deposits")).waitFor();
     assert.equal(inorm(await page.getByTestId("summary-invest").getAttribute("aria-label")), "إيداعات المحفظة المستلمة: 400,000 ل.س. 4 إيداع · صافي ما دخل عهدتك منها");
     await page.getByTestId("how-formed").click();
     assert.match(inorm(await page.getByTestId("how-waterfall").innerText()), /\+ استلام إيداعات المحفظة[\s\S]*400,000 ل\.س/);
@@ -2819,7 +2829,7 @@ const http = require("node:http");
     await invPanel.getByRole("button", { name: "عرض إيداعات المحفظة", exact: true }).click();
     await inv.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     await page.getByTestId("custody-card").waitFor();
-    await page.getByTestId("quick-invest-deposits").click();
+    await (await unfoldQuick(page, "quick-invest-deposits")).click();
     await inv.getByTestId("invest-empty").waitFor();
     await inv.getByTestId("invest-back").click();
     await page.getByTestId("custody-card").waitFor();
@@ -2868,7 +2878,7 @@ const http = require("node:http");
     await page.getByTestId("confirm-delivery-hold").waitFor({ state: "detached" });
     assert.equal(calls.filter((c) => c.path.endsWith("/deliver_order") && c.body?.p_order === personal.id).length, 0);
     await personalCard.getByRole("button", { name: "توسيع الطلب", exact: true }).click();
-    await personalCard.getByRole("button", { name: "التفاصيل", exact: true }).click();
+    await personalCard.getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
     await page.getByTestId("order-cash-due").waitFor();
     assert.equal(norm(await page.getByTestId("order-cash-due").innerText()), "المطلوب 0 ل.س");
     assert.match(norm(await page.getByTestId("order-wallet-note").innerText()), /لا تحصيل نقدي من المستلمة[\s\S]*أجرتك 7,000 ل\.س/);
@@ -3081,7 +3091,7 @@ const http = require("node:http");
     await page.getByTestId("sheet-panel").waitFor({state:"hidden"});
     stockServer = true;
     await page.getByTestId("tab-account").click();
-    await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
+    await page.getByTestId("open-hub").click();
     await page.getByTestId("hub-settings").click();
     // Settings' two inner screens: the notification check lists each link with its state; the update screen
     // leads with the version. Both name their way back.
@@ -3092,7 +3102,7 @@ const http = require("node:http");
     await page.getByText("ربط الهاتف بحسابك", { exact: true }).waitFor();
     await page.getByRole("button", { name: "إعادة الفحص", exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "settings-diagnostics.png") });
-    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى الأمان والتحديثات", exact: true }).click();
     await page.getByRole("button", { name: /^تحديث التطبيق/ }).click();
     await page.getByTestId("updates-screen").getByText("الإصدار الحالي", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "settings-updates.png") });
@@ -3110,7 +3120,8 @@ const http = require("node:http");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
     await page.getByText("كابتن ثانٍ", { exact: true }).first().waitFor();
-    await identity.getByText("المحافظة غير محددة", { exact: true }).waitFor();
+    // An unset province is not shown as a warning; the phone line stands in.
+    assert.equal(await identity.getByText("المحافظة غير محددة", { exact: true }).count(), 0);
     // 3.7: with nothing waiting, the animated logo breathes in a calm card instead of an empty screen.
     await page.getByTestId("tab-home").click();
     await page.getByTestId("today-calm-card").waitFor();

@@ -148,7 +148,7 @@ export function ClubRewards({ prefs, readonly, onBack }: { prefs: Preferences; r
         <ScrollView contentContainerStyle={[s.content, { gap: 14 }]}>
           <View style={[s.row, { gap: 10, alignItems: "flex-start" }]}>
             {!!onBack && (
-              <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى الإعدادات" onPress={onBack} style={s.iconButton} hitSlop={4}>
+              <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى الأقسام" onPress={onBack} style={s.iconButton} hitSlop={4}>
                 <Icon name="back" size={20} color={colors.text} />
               </Pressable>
             )}
