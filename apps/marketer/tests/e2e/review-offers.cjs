@@ -181,19 +181,32 @@ async function runOffersReview({ page, shot, out, fixture }) {
   await homeCard.getByRole("button", { name: "إزالة كريم الترطيب العميق من المفضلة", exact: true }).waitFor();
   const homeAddCard = homeRail.getByTestId("shop-card-h5");
   await homeAddCard.scrollIntoViewIfNeeded();
-  const pictureIsVisible = await homeAddCard.evaluate((node) => {
-    const picture = node.firstElementChild.firstElementChild.getBoundingClientRect();
-    const bottom = document.querySelector('[data-testid="bottom-navigation"]').getBoundingClientRect().top;
-    return picture.top >= 60 && picture.bottom <= bottom;
-  });
   await homeAddCard.getByTestId("shop-add").click();
   await heading("إضافة سريعة").waitFor();
   await visible(page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" })).fill("1000");
+  // Clicking the add button can scroll a tall card's picture out of a landscape viewport. Measure after that scroll,
+  // against the home ScrollView (not its horizontal rail), using landFromCard's half-picture visibility threshold.
+  const shownPart = await homeAddCard.evaluate((node) => {
+    const picture = node.firstElementChild.firstElementChild.getBoundingClientRect();
+    let scroll = node.parentElement;
+    while (scroll && !/^(auto|scroll)$/.test(getComputedStyle(scroll).overflowY)) scroll = scroll.parentElement;
+    if (!scroll || picture.width <= 0 || picture.height <= 0) throw new Error("home card picture or vertical viewport is missing");
+    const viewport = scroll.getBoundingClientRect();
+    if (picture.right < viewport.left || picture.left > viewport.right) return 0;
+    return Math.max(0, Math.min(picture.bottom, viewport.bottom) - Math.max(picture.top, viewport.top)) / picture.height;
+  });
+  report.homeQuickAddShownPart = shownPart;
+  if (!reduced && viewport.width === 375 && viewport.height === 812) {
+    assert.ok(shownPart >= 0.5, "the portrait journey keeps the home picture visible and must exercise the flight");
+  }
   await button("أضيفي إلى السلة").click();
   await heading("إضافة سريعة").waitFor({ state: "hidden" });
-  if (!reduced && pictureIsVisible) {
+  if (!reduced && shownPart >= 0.5) {
     await testId("cart-flight").waitFor({ timeout: 2000 });
     mark("quick add flies from the visible home card even after the products cards were mounted");
+  } else {
+    await page.waitForTimeout(150);
+    assert.equal(await testId("cart-flight").count(), 0, reduced ? "reduced motion: no flight" : `a home picture ${Math.round(shownPart * 100)}% on screen: the pulse alone`);
   }
   await homeAddCard.getByRole("button", { name: "تعديل في السلة: شامبو الأعشاب للشعر الجاف", exact: true }).waitFor();
   assert.equal(Number(await visible(testId("cart-count")).textContent()), 1, "home quick add enters the shared cart once");
