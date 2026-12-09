@@ -144,16 +144,25 @@ async function runOffersReview({ page, shot, out, fixture }) {
     const dualCard = homeRail.getByTestId("shop-card-h4");
     await dualCard.getByTestId("free-offer-tag").waitFor();
     await dualCard.getByTestId("discount-tag").waitFor();
+    // Both tabs keep their cards mounted. Let the gift end while products is visible and home has no expiry timer:
+    // the visible rail refreshes on its timer, and revisiting home must also re-evaluate the memoized card's badges.
+    await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+    const productsDualCard = testId("rail-offers").getByTestId("shop-card-h4");
+    await productsDualCard.getByTestId("free-offer-tag").waitFor();
+    await productsDualCard.getByTestId("discount-tag").waitFor();
     await page.clock.fastForward(90_000);
+    await productsDualCard.getByTestId("free-offer-tag").waitFor({ state: "detached" });
+    await productsDualCard.getByTestId("discount-tag").waitFor();
+    await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
     await dualCard.getByTestId("free-offer-tag").waitFor({ state: "detached" });
     await dualCard.getByTestId("discount-tag").waitFor();
-    assert.equal(await homeRail.getByTestId("shop-card-h4").count(), 1, "the product stays while its discount remains live");
+    assert.equal(await homeRail.getByTestId("shop-card-h4").count(), 1, "the revisited home keeps the product while its discount remains live");
     await page.clock.fastForward(60_000);
     await testId("home-limited-offers").waitFor({ state: "detached" });
     await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
     await testId("products-band").waitFor();
     assert.equal(await testId("rail-offers").count(), 0, "a hidden tab also drops expired offers when revisited");
-    mark("a gift expires without leaving its badge on the still-discounted card; the last timed offer removes the home rail without fetching, and a revisited products tab agrees");
+    mark("the visible products rail drops an expired gift badge; revisiting the mounted home also drops it while keeping the live discount; the last offer removes the visible home rail and the revisited products rail without fetching");
     fs.writeFileSync(path.join(out, name("report") + ".json"), JSON.stringify(report, null, 2));
     return;
   }

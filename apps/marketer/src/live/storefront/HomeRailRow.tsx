@@ -57,7 +57,7 @@ export function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, sho
             {offers ? <BadgePercent size={15} color={deal.ink} strokeWidth={2.2} aria-hidden />
               : popular ? <Flame size={15} color={color.goldInk} strokeWidth={2.2} aria-hidden /> : <Sprout size={15} color={color.brand} strokeWidth={2.2} aria-hidden />}
           </View>
-          <Txt kind="heading" accessibilityRole="header" numberOfLines={1} style={[styles.bold, styles.sectionName]} testID={`${testIDPrefix}rail-title-${rail.key}`}
+          <Txt kind="heading" accessibilityRole="header" style={[styles.bold, styles.sectionName]} testID={`${testIDPrefix}rail-title-${rail.key}`}
             accessibilityLabel={rail.window ? `${rail.title}، ${rail.window}` : undefined}>{rail.title}</Txt>
           {showWindow && !!rail.window && <Txt kind="caption" tone="soft" numberOfLines={1} style={styles.railWindow} accessible={false}>{rail.window}</Txt>}
         </View>
