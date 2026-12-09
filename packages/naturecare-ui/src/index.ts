@@ -74,7 +74,7 @@ export { PlacePicker, placeTiming } from "./PlacePicker";
 export { FocusGlow } from "./FocusGlow";
 export { OtpField } from "./OtpField";
 export type { OtpFieldHandle, OtpFieldProps, OtpPhase } from "./OtpField";
-export { OTP_COLS, OTP_LENGTH, OTP_ROWS, cleanCode, maskPhone, otpMessage, otpTimeline, resendLabel, scramble, solveTime } from "./otp";
+export { OTP_COLS, OTP_LENGTH, OTP_ROWS, cleanCode, maskPhone, otpMessage, otpTimeline, resendLabel, scramble, sentVia, solveTime } from "./otp";
 export type { OtpMove, OtpScramble } from "./otp";
 export type { FocusGlowProps } from "./FocusGlow";
 export { GLOW_REACH, glowInk, glowTiming, glowStrokes, glowOffset, roundedPerimeter } from "./glow.ts";

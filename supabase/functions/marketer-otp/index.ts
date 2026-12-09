@@ -4,6 +4,7 @@ import { corsHeaders, passwordProblem } from "../_shared/admin-set-password.ts";
 import { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import { hashedClientKey, marketerOtpHandler } from "./handler.ts";
+import { raselSender } from "./rasel.ts";
 // One-time codes for the marketer app. Public for registration and reset (no session yet); login and claim steps
 // are bound to the caller's live session, which PostgREST verifies (marketer_otp_session). The app never holds a
 // service key.
@@ -14,6 +15,10 @@ const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(url, serviceKey, options);
 const runtime = runtimeSettings(Deno.env);
+// Rasel carries the codes once the secret RASEL_API_KEY is set and otp_settings.provider is 'sms' or 'whatsapp'.
+const raselKey = Deno.env.get("RASEL_API_KEY") || "";
+const rasel = raselKey ? raselSender({ apiKey: raselKey, smsChannel: Deno.env.get("RASEL_SMS_CHANNEL") || undefined,
+  whatsappChannel: Deno.env.get("RASEL_WHATSAPP_CHANNEL") || undefined }) : null;
 
 serveWithDiagnostics("marketer-otp", marketerOtpHandler({
   async rpc(name, params) {
@@ -31,8 +36,8 @@ serveWithDiagnostics("marketer-otp", marketerOtpHandler({
     const { error } = await admin.auth.admin.updateUserById(user, { password });
     return !error;
   },
-  // No SMS or WhatsApp provider yet (otp_settings.provider = 'fixed'). Connecting one means filling in this step.
-  send: null,
+  // While otp_settings.provider is 'fixed' this is never called (the demo code 123456).
+  send: rasel,
   allowedOrigin: origin => marketerRequestOrigin(origin, runtime.appOrigin),
   clientKey: request => hashedClientKey(request, serviceKey.slice(-16)),
   passwordProblem,

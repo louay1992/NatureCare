@@ -1,7 +1,9 @@
 // One-time codes for the marketer app: registration, two-factor sign-in and password reset. The database judges every
 // step (marketer_otp_* functions, service role only); this handler validates input, binds login steps to the caller's
 // live session, sends the code through the configured provider and maps outcomes to the app's Arabic messages.
-// With provider 'fixed' (no SMS/WhatsApp provider yet) nothing is sent and the reply carries demo_code.
+// With provider 'fixed' (no SMS/WhatsApp provider yet) nothing is sent and the reply carries demo_code. With 'sms' the
+// code goes by SMS; with 'whatsapp' it goes by WhatsApp first and SMS takes over (rasel.ts), and a resend may ask for
+// SMS. The reply names the channel that carried it.
 
 type Data = Record<string, unknown>;
 export type Identity = { user: string; session: string };
@@ -14,8 +16,9 @@ export type Dependencies = {
   identify(bearer: string): Promise<Identity | null>;
   // Set the account's password (Auth admin API). True on success.
   setPassword(user: string, password: string): Promise<boolean>;
-  // Deliver the code with a real provider. Null until a provider is connected.
-  send: null | ((message: OtpMessage & { phoneNumber: string }) => Promise<boolean>);
+  // Deliver the code with a real provider: the channel that carried it (or true), false when none could. Null until a
+  // provider is connected.
+  send: null | ((message: OtpMessage & { phoneNumber: string; challenge: string }) => Promise<boolean | "sms" | "whatsapp">);
   // The allowed CORS origin for a browser origin, or null when refused.
   allowedOrigin(origin: string): string | null;
   clientKey(request: Request): Promise<string>;
@@ -67,16 +70,18 @@ export function marketerOtpHandler(deps: Dependencies) {
     const caller = async () => bearer.split(".").length === 3 ? await deps.identify(bearer).catch(() => null) : null;
 
     // Start/resend reply: the plain code goes to the provider, or (fixed provider only) back as demo_code.
-    const challengeReply = async (result: Data) => {
+    const challengeReply = async (result: Data, asked?: unknown) => {
       if (!result.ok) return fail(String(result.code), result.code === "wait" ? { resend_in: result.resend_in } : {});
       const fixed = result.provider === "fixed";
+      let channel = result.channel === "whatsapp" && asked !== "sms" ? "whatsapp" : "sms";
       if (!fixed) {
         if (!deps.send) return fail("unavailable");
         const delivered = await deps.send({ phone: String(result.phone), phoneNumber: String(result.to), code: String(result.code),
-          channel: result.channel === "whatsapp" ? "whatsapp" : "sms", purpose: String(result.purpose) }).catch(() => false);
+          channel: channel as "sms" | "whatsapp", purpose: String(result.purpose), challenge: String(result.challenge) }).catch(() => false);
         if (!delivered) return fail("unavailable");
-      }
-      return reply({ challenge: result.challenge, phone: result.phone, channel: result.channel, expires_in: result.expires_in,
+        if (delivered === "sms" || delivered === "whatsapp") channel = delivered;
+      } else channel = String(result.channel);
+      return reply({ challenge: result.challenge, phone: result.phone, channel, expires_in: result.expires_in,
         resend_in: result.resend_in, ...(fixed ? { demo_code: result.code } : {}) });
     };
 
@@ -106,7 +111,7 @@ export function marketerOtpHandler(deps: Dependencies) {
         if (typeof body.challenge !== "string" || !uuid.test(body.challenge)) return fail("invalid");
         const who = await caller();
         return challengeReply(data(await deps.rpc("marketer_otp_resend",
-          { p_challenge: body.challenge, p_user: who?.user ?? null, p_session: who?.session ?? null })));
+          { p_challenge: body.challenge, p_user: who?.user ?? null, p_session: who?.session ?? null })), body.channel);
       }
 
       if (action === "verify") {
