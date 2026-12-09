@@ -266,7 +266,7 @@ async function runOffersReview({ page, shot, out, fixture }) {
   await shot(name("05-product-terms"));
   mark("the product page shows the offer's block, the struck price, its per-order limit, the cap at the offer's price and no points; a saved profit above that cap starts at the cap with the reason");
   for (let i = 0; i < 2; i++) await visible(button("زيادة الكمية")).click().catch(() => {});
-  assert.equal(await visible(page.locator('[aria-label="الكمية"][aria-valuenow]')).getAttribute("aria-valuenow"), "3", "h4 reaches its three-piece offer limit");
+  await visible(page.getByRole("slider", { name: "الكمية", exact: true })).getByText("3", { exact: true }).waitFor();
   await visible(button("أضيفي إلى السلة")).click();
   await visible(button("أُضيف إلى السلة")).waitFor();
   await button("رجوع").first().click();
@@ -276,7 +276,7 @@ async function runOffersReview({ page, shot, out, fixture }) {
   await visible(testId("rail-offers")).waitFor();
   await visible(page.locator('[data-testid="rail-offers"] [data-testid="shop-card-h5"]').getByTestId("shop-add")).click();
   await heading("تعديل المنتج في السلة").waitFor();
-  assert.equal(await visible(page.locator('[aria-label="الكمية"][aria-valuenow]')).getAttribute("aria-valuenow"), "1", "the products sheet reads h5 quantity from the home add");
+  await visible(page.getByRole("slider", { name: "الكمية", exact: true })).getByText("1", { exact: true }).waitFor();
   assert.equal(await visible(page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" })).inputValue(), "1000", "the products sheet preserves the home profit");
   await page.waitForTimeout(200);
   await shot(name("05b-quick-sheet"));
