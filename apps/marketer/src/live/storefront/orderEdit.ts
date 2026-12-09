@@ -3,7 +3,7 @@
 // before saving and the list of changes in her review. Pure, so it is tested without React Native.
 import type { Customer, Order } from "../model";
 import type { Change } from "./changes";
-import { preservesOriginalPhone } from "../phoneEditing.ts";
+import { preservesOriginalPhone, storedPhoneForEditing } from "../phoneEditing.ts";
 import { freeEditMin, freeLinesOf, soldLines } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
 import { dealLineTag, editableLines, followingLines } from "../../../../../packages/naturecare-ui/src/deals.ts";
 
@@ -37,7 +37,7 @@ export function editDraft(o: Order, maxOf: (productId: string) => number | null 
       // The server allows keeping a quantity above a lowered maximum, never raising past it.
       max: Math.max(i.qty, maxOf(i.product_id as string) ?? 10000), removed: false,
     })),
-    customer: { name: o.customer_name, phone: o.customer_phone, address: o.customer_address, note: o.customer_note ?? "" },
+    customer: { name: o.customer_name, phone: storedPhoneForEditing(o.customer_phone), address: o.customer_address, note: o.customer_note ?? "" },
   };
 }
 

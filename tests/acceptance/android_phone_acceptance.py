@@ -123,13 +123,22 @@ class AndroidPhoneAcceptance:
 
     def blocked(self, label, error, field):
         self.ui.hide_keyboard()
-        self.ui.scroll_to(label)
-        candidates = [node for node in self.ui.nodes(self.ui.dump())
-                      if node.get("content-desc") == label and self.ui.on_screen(node)]
-        assert candidates, "No submit button found: " + label
+        target = None
+        # The registration help text also contains "إنشاء الحساب". Generic substring scrolling can stop at
+        # that banner while the actual button is clipped below the fold. Look for the exact action at every
+        # scroll position, including after the final bounded swipe; captions and off-screen controls do not count.
+        for attempt in range(9):
+            candidates = [node for node in self.ui.nodes(self.ui.dump())
+                          if node.get("content-desc") == label and self.ui.on_screen(node)
+                          and (node.get("class") == "android.widget.Button" or node.get("clickable") == "true")]
+            if candidates:
+                target = candidates[0]
+                break
+            if attempt < 8:
+                self.ui.adb("shell", "input swipe 95 1450 95 600 300", check=False)
+        assert target is not None, "No submit button found: " + label
         # Auth deliberately leaves its action usable so tapping reveals inline guidance. A handler-level guard
         # is valid too: tap it and require the same form plus its specific phone error, not a network/login error.
-        target = candidates[0]
         if target.get("enabled") != "false":
             self.ui.adb("shell", "input tap %d %d" % self.ui.center(target))
             time.sleep(0.5)

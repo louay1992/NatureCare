@@ -6,13 +6,29 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { openAllProducts } = require("./products-entry.cjs");
 
-async function runSyrianMobileReview({ page, shot, out }) {
+async function runSyrianMobileReview({ page, shot, out, orders }) {
   const report = { scope: "React Native Web, Arabic interface, synthetic API answers; WhatsApp-style clipboard text",
     viewport: page.viewportSize(), reducedMotion: process.env.REDUCED_MOTION === "1",
     signedInTheme: process.env.DESIGN_THEME || "nature", signedInTextSize: process.env.DESIGN_TEXT_SIZE || "normal", checks: [] };
   const mark = (check) => { report.checks.push(check); console.log("syrian-mobile:", check); };
   const button = (name) => page.getByRole("button", { name, exact: true });
   const field = (name = "رقم الموبايل") => page.locator(`input[aria-label=${JSON.stringify(name)}]`);
+  // A stored spelling accepted only for historical reads must open as copyable text, while an unrelated edit
+  // retains the original stored identity. The actual editor and clipboard run against this isolated fixture.
+  const legacy = { ...orders[0], id: "phone-legacy", order_no: 111, status: "new", customer_name: "سارة اختبار",
+    customer_phone: "00963941234567", customer_address: "المزة - عنوان قديم", province: "دمشق", area: "المزة", area_id: "a1",
+    items: [{ product_id: "p1", name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }] };
+  orders.push(legacy);
+  const legacyEdits = [];
+  await page.route("**/rest/v1/rpc/marketer_edit_order", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.fallback();
+    const input = route.request().postDataJSON();
+    assert.equal(input.p_order, legacy.id);
+    legacyEdits.push(input);
+    Object.assign(legacy, { customer_phone: input.p_customer.phone, customer_address: input.p_customer.address });
+    return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ order_id: legacy.id, status: legacy.status, changed: true, total: legacy.total }) });
+  });
   const requests = [];
   page.on("request", (request) => {
     if (request.method() === "POST" && /\/auth\/v1\/token|\/functions\/v1\/marketer-otp/.test(request.url()))
@@ -151,6 +167,39 @@ async function runSyrianMobileReview({ page, shot, out }) {
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "+963933111222");
   await shot("phone-06-saved-number-copy");
   mark("a saved order phone displays and copies as clean LTR E.164 without invisible direction controls");
+  await button("رجوع").click();
+  await page.getByRole("button", { name: /^طلب 111، سارة اختبار،/ }).click();
+  await button("تعديل الطلب").click();
+  await page.getByRole("heading", { name: "تعديل الطلب 111", exact: true }).waitFor();
+  const legacyField = field("رقم موبايل الزبون");
+  assert.equal(await legacyField.inputValue(), "+963941234567");
+  assert.equal(await legacyField.evaluate((el) => getComputedStyle(el).direction), "ltr");
+  assert.equal(await page.getByTestId("changes-bar").count(), 0, "normalizing a stored spelling is not an identity change");
+  await legacyField.focus();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.press("ControlOrMeta+C");
+  const copiedLegacy = await page.evaluate(() => navigator.clipboard.readText());
+  assert.equal(copiedLegacy, "+963941234567");
+  await page.keyboard.press("ControlOrMeta+V");
+  assert.equal(await legacyField.inputValue(), copiedLegacy);
+  await legacyField.evaluate((el) => el.setSelectionRange(6, 7));
+  await page.keyboard.insertText("٢");
+  assert.equal(await legacyField.inputValue(), "+963942234567");
+  assert.deepEqual(await legacyField.evaluate((el) => [el.selectionStart, el.selectionEnd]), [7, 7]);
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.press("ControlOrMeta+V");
+  assert.equal(await legacyField.inputValue(), copiedLegacy);
+  await page.getByTestId("changes-bar").waitFor({ state: "detached" });
+  await shot("phone-07-legacy-edit-copy");
+  await page.getByRole("textbox", { name: "العنوان التفصيلي", exact: true }).fill("المزة - عنوان محدث فقط");
+  await button("مراجعة التغييرات").click();
+  await page.getByRole("heading", { name: "مراجعة التعديل", exact: true }).waitFor();
+  await button("حفظ التعديل").click();
+  await page.getByText("حُفظ تعديل الطلب 111", { exact: true }).waitFor();
+  assert.equal(legacyEdits.length, 1);
+  assert.equal(legacyEdits[0].p_customer.phone, "00963941234567", "address-only save keeps the stored phone unchanged");
+  assert.equal(legacyEdits[0].p_customer.address, "المزة - عنوان محدث فقط");
+  mark("legacy 00963 order opens and copies as reusable E.164, preserves middle caret, and address-only save retains its original stored phone");
   await products.click();
   await openAllProducts(page);
   await button("كريم مرطّب").click();
@@ -167,6 +216,10 @@ async function runSyrianMobileReview({ page, shot, out }) {
     assert.equal(await field("رقم موبايل الزبون").isVisible(), true);
   }
   await shot("phone-04-customer-inline-error");
+  await field("رقم موبايل الزبون").focus();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.press("ControlOrMeta+V");
+  assert.equal(await field("رقم موبايل الزبون").inputValue(), copiedLegacy, "the copied legacy number can be pasted into a strict new-order field");
   await field("رقم موبايل الزبون").fill("+٩٦٣ ٩٤١-٢٣٤-٥٦٧");
   await shot("phone-05-customer-valid");
   await button("التالي").click();

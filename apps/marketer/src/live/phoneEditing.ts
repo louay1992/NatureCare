@@ -2,6 +2,16 @@ import { normalizeSyrianMobileInput, validateSyrianMobile } from "./syrianMobile
 
 export type PhoneSelection = { start: number; end: number };
 
+/** Initialize/reset a saved-order field with text both native and web copy can paste into a phone field. Keep normal
+ * 09/+963 input forms; only a recognized stored-only spelling (00963/963/bare 9) needs conversion to E.164. Never run
+ * this during typing. The original stored value stays separate and is preserved by editedCustomer for the same identity. */
+export function storedPhoneForEditing(value: string): string {
+  const normal = validateSyrianMobile(value, { allowLegacyPrefix: true });
+  if (normal.valid) return normal.normalized;
+  const stored = validateSyrianMobile(value, { allowLegacyPrefix: true, allowLegacyFormat: true });
+  return stored.canonical ?? stored.normalized;
+}
+
 /** Editing another field of a saved order must not replace its historical phone. Only the same recognized identity
  * is exempt from today's allocation rules; a changed subscriber number still passes the strict new-number check. */
 export function preservesOriginalPhone(value: string, original?: string): boolean {

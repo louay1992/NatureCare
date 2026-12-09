@@ -162,9 +162,15 @@ const files = http.createServer((q, r) => {
     // The order's lines keep each amount and the customer's phone whole («80,000 ل.س» never splits over two lines).
     await page.goto(base + "/?s=orders/order:" + ORDER);
     await page.getByRole("heading", { name: "طلب 101", exact: true }).filter({ visible: true }).first().waitFor();
-    const split = await page.evaluate(() => [...document.querySelectorAll("div[dir]")].filter((el) => el.children.length === 0 && /^(\d[\d,]*\s?ل\.س|0933\s?111\s?222)/.test(el.textContent.replace(/[‪-‮⁦-⁩]/g, "").trim()))
+    const orderPhone = page.getByTestId("order-customer-phone").filter({ visible: true });
+    await orderPhone.waitFor();
+    assert.equal(await orderPhone.count(), 1, "the order's phone is present before checking its line height");
+    assert.equal(await orderPhone.textContent(), "+963933111222", "the order's phone is the clean canonical number");
+    const phoneLine = await orderPhone.evaluate((el) => ({ height: el.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(el).lineHeight) || 24 }));
+    assert.ok(phoneLine.height <= phoneLine.lineHeight * 1.5, "the phone number stays on one line");
+    const split = await page.evaluate(() => [...document.querySelectorAll("div[dir]")].filter((el) => el.children.length === 0 && /^\d[\d,]*\s?ل\.س/.test(el.textContent.replace(/[‪-‮⁦-⁩]/g, "").trim()))
       .filter((el) => { const line = parseFloat(getComputedStyle(el).lineHeight) || 24; return el.getBoundingClientRect().height > line * 1.5; }).map((el) => el.textContent));
-    assert.deepEqual(split, [], "an amount or the phone number broke over two lines");
+    assert.deepEqual(split, [], "an amount broke over two lines");
     await shot("03-order-lines");
 
     // 2. A page zoomed to 260 px (the largest text in Safari or Chrome narrows the page): the home header keeps the

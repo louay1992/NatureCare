@@ -424,11 +424,12 @@ const server = http.createServer((q, r) => {
       await page.mouse.up();
       await page.getByRole("button", { name: /^طلبات / }).filter({ visible: true }).first().waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
       await page.waitForTimeout(500);
-      const phone = await page.evaluate(() => {
-        const el = [...document.querySelectorAll("div, span")].find((node) => node.childElementCount === 0 && /0944/.test(node.textContent.replace(/\s/g, "")) && node.getBoundingClientRect().height > 0);
-        return el ? getComputedStyle(el).userSelect || getComputedStyle(el).webkitUserSelect : "missing";
-      });
+      const customerPhone = page.getByTestId("customer-phone").filter({ visible: true });
+      await customerPhone.waitFor();
+      const phone = await customerPhone.evaluate((el) => getComputedStyle(el).userSelect || getComputedStyle(el).webkitUserSelect);
       assert.ok(phone !== "none" && phone !== "missing", `the customer's phone can be selected (${phone})`);
+      assert.equal(await customerPhone.textContent(), "+963944100037", "the customer's selectable phone contains its clean canonical number");
+      assert.equal(await customerPhone.evaluate((el) => getComputedStyle(el).direction), "ltr", "the customer's phone keeps + before its digits");
       await shot("07-customer-detail");
       await page.goBack();
       await callButtons.first().waitFor({ timeout: 5000 });
