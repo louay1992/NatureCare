@@ -19,5 +19,5 @@ test('JavaScript provenance does not alter the preview native configuration or i
  assert.deepEqual(a,b);assert.deepEqual(a.runtimeVersion,{policy:'fingerprint'});
 });
 test('official identity, native version and update behavior retain their existing defaults',()=>{
- const p=config({});assert.equal(p.android.package,'net.naturecare.delivery.captain');assert.equal(p.android.versionCode,38001);assert.equal(p.version,'3.8.1');assert.equal(p.extra.delivery.quickPreview,undefined);assert.equal(p.extra.eas,undefined);assert.equal(p.updates.enabled,false);
+ const p=config({});assert.equal(p.android.package,'net.naturecare.delivery.captain');assert.equal(p.android.versionCode,39000);assert.equal(p.version,'3.9.0');assert.equal(p.extra.delivery.quickPreview,undefined);assert.equal(p.extra.eas,undefined);assert.equal(p.updates.enabled,false);
 });
