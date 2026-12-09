@@ -27,13 +27,13 @@ function practiceTeams(d){
 function pendingMembers(d,query){
  const all=d.memberships.filter(m=>m.status==='pending'),q=(query||'').trim().toLowerCase();
  const rows=all.filter(m=>!q||(m.name+' '+m.phone+' '+lookup(d.teams,m.team_id)).toLowerCase().includes(q)).slice(0,100);
- return `<section class="panel">${panelHead('طلبات الانضمام','الموافقة من حساب مشرفة الفريق، وهذه مساحة للمتابعة. كل المسوّقات في صفحة المستخدمين.',button('كل المسوّقات','users-marketers','','secondary','users-three'))}
+ return `<section class="panel">${panelHead('طلبات الانضمام','تعتمد المشرفة طلبات فريقها. يمكن للإدارة الكاملة تفعيل العضوية من تفاصيل المسوّقة في صفحة المستخدمين.',button('كل المسوّقات','users-marketers','','secondary','users-three'))}
   ${rows.length?`<div class="table-scroll"><table><thead><tr><th>المسوّقة</th><th>الموبايل</th><th>الفريق</th><th>تاريخ الطلب</th><th>الحالة</th></tr></thead><tbody>${rows.map(m=>`<tr><td><b>${E(m.name)}</b></td><td><bdi>${E(m.phone)}</bdi></td><td>${E(lookup(d.teams,m.team_id))}</td><td>${m.requested_at?date(m.requested_at):'—'}</td><td>${badge(MEMBER_STATES[m.status],'amber')}</td></tr>`).join('')}</tbody></table></div>${all.length>rows.length?`<p class="table-caption">يظهر أول ${N(rows.length)} من ${N(all.length)} طلب.</p>`:''}`:empty('لا توجد طلبات انضمام معلّقة','تظهر طلبات المسوّقات هنا حتى توافق المشرفة.','','','users-three')}</section>`;
 }
 
 export function teamsPage(s){
  const t=s.teams||blankTeams(),f=t.filters,res=t.result,o=t.options||{},sum=res?.summary||{};
- const metrics=`<section class="metrics three">${metric('فرق فعالة',N(sum.active??0),'من '+N(sum.teams??0)+' فريق','users-three')}${metric('عضويات معتمدة',N(sum.approved??0),'موافقة المشرفة أساس التفعيل','check-circle')}${metric('طلبات انضمام',N(sum.pending??0),'بانتظار مشرفات الفرق','clock-counter-clockwise')}</section>`;
+ const metrics=`<section class="metrics three">${metric('فرق فعالة',N(sum.active??0),'من '+N(sum.teams??0)+' فريق','users-three')}${metric('عضويات معتمدة',N(sum.approved??0),'اعتمدتها المشرفة أو الإدارة','check-circle')}${metric('طلبات انضمام',N(sum.pending??0),'بانتظار الموافقة','clock-counter-clockwise')}</section>`;
  const toolbar=`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-teams-search aria-label="ابحث باسم الفريق أو رقمه أو كوده" placeholder="ابحث باسم الفريق أو رقمه أو كوده…" value="${E(f.search)}"></label>
   <div class="toolbar-end filters">${leaderFilter('supervisor','المشرفة','كل المشرفات','',o.supervisors,f.supervisor)}${leaderFilter('manager','مديرة المبيعات','كل مديرات المبيعات','بلا مديرة',o.managers,f.manager)}${leaderFilter('deputy','النائبة','كل النائبات','بلا نائبة',o.deputies,f.deputy)}
   <label class="filter-control"><span class="sr-only">الحالة</span><select data-teams-filter="status" aria-label="الحالة">${[['all','كل الحالات'],['active','فعالة'],['inactive','موقوفة']].map(([v,l])=>`<option value="${v}" ${v===f.status?'selected':''}>${l}</option>`).join('')}</select>${icon('caret-down')}</label>
