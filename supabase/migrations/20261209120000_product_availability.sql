@@ -94,10 +94,23 @@ create table public.availability_inquiries (
 );
 create unique index availability_inquiries_open on public.availability_inquiries(member_id, product_id, province_id) where status = 'open';
 
+-- Direct supply (owner, 9 December 2026): the main warehouse is in Damascus, whose seven captains collect from it (an
+-- invoice of products) or take from one another (peer transfer); no shipment. Damascus and its countryside are one
+-- governorate. Other governorates are supplied by shipped transfers.
+alter table public.commerce_settings
+  add column direct_supply_hours integer not null default 48 check (direct_supply_hours between 1 and 720),
+  add column direct_supply_provinces uuid[] not null default '{}',
+  -- The owner's switch for the server gate (on by default; an emergency stop that leaves labels and alerts running).
+  add column availability_gate boolean not null default true;
+update public.commerce_settings s set direct_supply_provinces = array[w.province_id]
+  from public.warehouses w where s.id and w.is_main and w.province_id is not null;
+
 create table public.order_supply_claims (
   order_id uuid not null references public.orders(id) on delete cascade,
   product_id uuid not null references public.products(id) on delete restrict,
   warehouse_id uuid not null references public.warehouses(id) on delete restrict,
+  source_warehouse_id uuid not null references public.warehouses(id) on delete restrict,
+  route text not null check (route in ('shipping', 'direct_main', 'direct_peer')),
   qty integer not null check (qty > 0),
   province_id uuid references public.delivery_provinces(id) on delete set null,
   area_id uuid references public.delivery_areas(id) on delete set null,
@@ -108,6 +121,7 @@ create table public.order_supply_claims (
   primary key (order_id, product_id)
 );
 create index order_supply_claims_open on public.order_supply_claims(product_id, warehouse_id) where status = 'open';
+create index order_supply_claims_source on public.order_supply_claims(product_id, source_warehouse_id) where status = 'open';
 
 alter table public.product_availability enable row level security;
 alter table public.product_availability_provinces enable row level security;
@@ -150,12 +164,12 @@ language sql stable security definer set search_path = '' as $$
       where t.destination_id = p_destination and t.status in ('in_transit', 'partial') and i.product_id = p_product and i.remaining > 0), 0)
 $$;
 
--- Pieces of the main warehouse promised to waiting orders that no transfer covers yet.
-create function naturecare_private.claims_uncovered(p_product uuid) returns bigint
+-- Pieces of a source warehouse promised to waiting orders that no transfer covers yet (transfers leave only the main).
+create function naturecare_private.claims_uncovered(p_source uuid, p_product uuid) returns bigint
 language sql stable security definer set search_path = '' as $$
-  select coalesce(sum(greatest(0, c.qty - naturecare_private.transfer_cover(c.warehouse_id, p_product))), 0)
-  from (select warehouse_id, sum(qty) qty from public.order_supply_claims
-    where product_id = p_product and status = 'open' group by warehouse_id) c
+  select coalesce(sum(greatest(0, c.qty - case when c.route = 'shipping' then naturecare_private.transfer_cover(c.warehouse_id, p_product) else 0 end)), 0)
+  from (select warehouse_id, route, sum(qty) qty from public.order_supply_claims
+    where product_id = p_product and source_warehouse_id = p_source and status = 'open' group by warehouse_id, route) c
 $$;
 
 -- Net sellable of one product in one warehouse: on hand (with openable sachets) less reserved, less pieces committed to
@@ -163,9 +177,16 @@ $$;
 create function naturecare_private.warehouse_net(p_warehouse uuid, p_product uuid) returns bigint
 language sql stable security definer set search_path = '' as $$
   select (x.pos ->> 'on_hand')::bigint - (x.pos ->> 'reserved')::bigint - (x.pos ->> 'pending')::bigint
-    - case when w.is_main then naturecare_private.claims_uncovered(p_product) else 0 end
+    - naturecare_private.claims_uncovered(p_warehouse, p_product)
   from (select naturecare_private.stock_position(p_warehouse, p_product) pos) x
   join public.warehouses w on w.id = p_warehouse
+$$;
+
+-- Governorates supplied directly (no shipment): the console's list, else the main warehouse's governorate.
+create function naturecare_private.direct_provinces() returns uuid[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select nullif(s.direct_supply_provinces, '{}') from public.commerce_settings s where s.id),
+    (select array_remove(array[w.province_id], null) from public.warehouses w where w.is_main limit 1), '{}')
 $$;
 
 -- Active areas with the warehouse that serves each of them.
@@ -200,9 +221,9 @@ language sql stable security definer set search_path = '' as $$
       jsonb_agg(jsonb_build_object('id', m.area_id, 'name', m.area_name) order by m.area_name) filter (where m.covered) covered_areas
     from marked m group by m.province_id)
   select jsonb_build_object(
-    'provinces', coalesce((select jsonb_agg(jsonb_build_object('id', b.province_id, 'name', p.name,
+    'provinces', coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', b.province_id, 'name', p.name,
         'coverage', case when b.covered = b.total then 'full' else 'partial' end,
-        'areas', case when b.covered < b.total and b.warehouses > 1 then b.covered_areas end) order by p.name)
+        'areas', case when b.covered < b.total and b.warehouses > 1 then b.covered_areas end)) order by p.name)
       from by_province b join public.delivery_provinces p on p.id = b.province_id where b.covered > 0), '[]'::jsonb),
     'served', (select count(*) from by_province),
     'full', (select count(*) from by_province where covered = total),
@@ -285,23 +306,40 @@ begin
   deficit := p_qty - local_free;
   main := naturecare_private.main_warehouse();
   base := base || jsonb_build_object('warehouse_id', wh, 'short', deficit, 'local_free', local_free, 'in_scope', allowed);
+  if province = any(naturecare_private.direct_provinces()) then
+    -- Direct supply: the main warehouse first, then the captains of the governorate with the largest net.
+    if main is not null and main <> wh and naturecare_private.warehouse_net(main, p_product) >= deficit then
+      return base || jsonb_build_object('state', 'on_request', 'route', 'direct_main', 'source_warehouse_id', main,
+        'eta_basis', 'direct', 'direct_hours', s.direct_supply_hours, 'eta', now() + make_interval(hours => s.direct_supply_hours));
+    end if;
+    select jsonb_agg(jsonb_build_object('warehouse_id', x.warehouse_id, 'captain_id', x.captain_id, 'captain_name', x.captain_name, 'net', x.net)
+        order by x.net desc, x.captain_name) into lines
+      from (select distinct on (sa.warehouse_id) sa.warehouse_id, sa.captain_id, sa.captain_name, naturecare_private.warehouse_net(sa.warehouse_id, p_product) net
+        from naturecare_private.served_areas() sa where sa.province_id = province and sa.warehouse_id <> wh and sa.warehouse_id is distinct from main
+        order by sa.warehouse_id, sa.captain_name) x where x.net >= deficit;
+    if lines is not null then
+      return base || jsonb_build_object('state', 'on_request', 'route', 'direct_peer', 'source_warehouse_id', lines -> 0 ->> 'warehouse_id',
+        'sources', lines, 'eta_basis', 'direct', 'direct_hours', s.direct_supply_hours, 'eta', now() + make_interval(hours => s.direct_supply_hours));
+    end if;
+    return base || '{"state":"unavailable"}';
+  end if;
   if main is null or main = wh then return base || '{"state":"unavailable"}'; end if;
   main_net := naturecare_private.warehouse_net(main, p_product);
   if main_net < deficit then return base || '{"state":"unavailable"}'; end if;
   pos := naturecare_private.stock_position(wh, p_product);
   incoming := (pos ->> 'incoming')::bigint - (pos ->> 'held_short')::bigint;
   if incoming >= deficit and jsonb_typeof(pos -> 'transfer') = 'object' then
-    return base || jsonb_build_object('state', 'on_request', 'in_transit', true, 'eta_basis', 'transit', 'transit_hours', s.stock_transit_hours,
+    return base || jsonb_build_object('state', 'on_request', 'route', 'shipping', 'source_warehouse_id', main, 'in_transit', true, 'eta_basis', 'transit', 'transit_hours', s.stock_transit_hours,
       'eta', greatest(now(), (pos -> 'transfer' ->> 'dispatched_at')::timestamptz + make_interval(hours => s.stock_transit_hours)));
   end if;
-  return base || jsonb_build_object('state', 'on_request', 'in_transit', false, 'eta_basis', 'lead', 'lead_days', s.stock_lead_days,
+  return base || jsonb_build_object('state', 'on_request', 'route', 'shipping', 'source_warehouse_id', main, 'in_transit', false, 'eta_basis', 'lead', 'lead_days', s.stock_lead_days,
     'eta', now() + make_interval(days => s.stock_lead_days));
 end $$;
 
 -- The marketer sees the decision, never a warehouse figure except the pieces available now on a partial line.
 create function naturecare_private.availability_public(p_line jsonb) returns jsonb
 language sql immutable set search_path = '' as $$
-  select (p_line - 'warehouse_id' - 'in_scope')
+  select (p_line - 'warehouse_id' - 'in_scope' - 'source_warehouse_id' - 'sources')
     || case when (p_line ->> 'local_free')::bigint > 0 then '{}'::jsonb else jsonb_build_object('local_free', 0) end
 $$;
 
@@ -522,14 +560,14 @@ create constraint trigger availability_on_decision after insert or update of mod
 create function naturecare_private.close_supply_claims_on_order() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if new.status not in ('new', 'assigned') then
-    update public.order_supply_claims set status = 'closed', closed_reason = new.status, closed_at = now()
+  if new.status not in ('new', 'assigned') or new.captain_id is distinct from old.captain_id then
+    update public.order_supply_claims set status = 'closed', closed_reason = case when new.status in ('new', 'assigned') then 'reassigned' else new.status end, closed_at = now()
       where order_id = new.id and status = 'open';
   end if;
   return null;
 end $$;
-create trigger close_supply_claims_on_order after update of status on public.orders
-  for each row when (old.status is distinct from new.status) execute function naturecare_private.close_supply_claims_on_order();
+create trigger close_supply_claims_on_order after update of status, captain_id on public.orders
+  for each row when (old.status is distinct from new.status or old.captain_id is distinct from new.captain_id) execute function naturecare_private.close_supply_claims_on_order();
 
 create function naturecare_private.supply_claim_on_hold() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -583,11 +621,14 @@ declare province uuid := p_province; wh uuid; main uuid := naturecare_private.ma
   problems jsonb := '[]'::jsonb; claims jsonb := '[]'::jsonb; consent jsonb; ok boolean;
 begin
   if jsonb_typeof(p_items) is distinct from 'array' then return claims; end if;
+  if not coalesce((select availability_gate from public.commerce_settings where id), true) then return claims; end if;
   if p_area is not null then select d.province_id into province from public.delivery_areas d where d.id = p_area; end if;
   select array_agg(distinct x.product_id order by x.product_id) into ids from jsonb_to_recordset(p_items) x(product_id uuid) where x.product_id is not null;
   if ids is null then return claims; end if;
   wh := case when p_area is not null then naturecare_private.area_warehouse(p_area) end;
-  perform public.lock_stock(array_remove(array[wh, main], null), ids);
+  -- The destination, the main warehouse and, in a direct-supply governorate, its other captains' warehouses.
+  perform public.lock_stock(array_remove(array[wh, main], null) || coalesce((select array_agg(distinct sa.warehouse_id)
+    from naturecare_private.served_areas() sa where sa.province_id = province and province = any(naturecare_private.direct_provinces())), '{}'), ids);
   for it in select x.product_id, sum(x.qty)::int qty,
       (array_agg(x.wait) filter (where x.wait is not null and x.wait <> 'false'::jsonb))[1] wait
     from jsonb_to_recordset(p_items) x(product_id uuid, qty numeric, wait jsonb) where x.product_id is not null
@@ -610,7 +651,7 @@ begin
         and (consent ->> 'qty')::int is not distinct from it.qty));
       if ok then
         claims := claims || jsonb_build_array(jsonb_build_object('product_id', it.product_id, 'warehouse_id', line ->> 'warehouse_id',
-          'qty', (line ->> 'short')::int));
+          'source_warehouse_id', line ->> 'source_warehouse_id', 'route', line ->> 'route', 'qty', (line ->> 'short')::int));
         continue;
       end if;
       problems := problems || jsonb_build_array(naturecare_private.availability_public(line)
@@ -627,10 +668,10 @@ end $$;
 
 create function naturecare_private.record_supply_claims(p_order uuid, p_province uuid, p_area uuid, p_claims jsonb)
 returns void language sql security definer set search_path = '' as $$
-  insert into public.order_supply_claims(order_id, product_id, warehouse_id, qty, province_id, area_id)
-  select p_order, x.product_id, x.warehouse_id, x.qty,
+  insert into public.order_supply_claims(order_id, product_id, warehouse_id, source_warehouse_id, route, qty, province_id, area_id)
+  select p_order, x.product_id, x.warehouse_id, x.source_warehouse_id, x.route, x.qty,
     coalesce(p_province, (select province_id from public.delivery_areas where id = p_area)), p_area
-  from jsonb_to_recordset(coalesce(p_claims, '[]'::jsonb)) x(product_id uuid, warehouse_id uuid, qty integer)
+  from jsonb_to_recordset(coalesce(p_claims, '[]'::jsonb)) x(product_id uuid, warehouse_id uuid, source_warehouse_id uuid, route text, qty integer)
   where p_order is not null and x.qty > 0
   on conflict (order_id, product_id) do nothing
 $$;
@@ -759,8 +800,8 @@ begin
       'linked', exists (select 1 from serve x where x.warehouse_id = wh.id),
       'record', case when wh.has_row then 'stock' else 'none' end,
       'on_hand', (wh.pos ->> 'on_hand')::bigint, 'reserved', (wh.pos ->> 'reserved')::bigint,
-      'committed', (wh.pos ->> 'pending')::bigint + case when wh.is_main then naturecare_private.claims_uncovered(p_product) else 0 end,
-      'claims', case when wh.is_main then naturecare_private.claims_uncovered(p_product) else 0 end,
+      'committed', (wh.pos ->> 'pending')::bigint + naturecare_private.claims_uncovered(wh.id, p_product),
+      'claims', naturecare_private.claims_uncovered(wh.id, p_product),
       'net', naturecare_private.warehouse_net(wh.id, p_product),
       'incoming', (wh.pos ->> 'incoming')::bigint)
     order by wh.is_main desc, wh.name) into warehouses from wh;
@@ -936,44 +977,66 @@ begin
   return n;
 end $$;
 
--- Draft transfers per governorate and captain for waiting orders (apart from the captain's own supply requests).
-create function public.admin_wait_supply_drafts() returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
-declare main uuid := naturecare_private.main_warehouse();
-begin
-  if not public.is_admin() then raise exception 'غير مسموح'; end if;
-  return coalesce((select jsonb_agg(d order by d ->> 'province_name', d ->> 'captain_name') from (
-    select jsonb_build_object('warehouse_id', c.warehouse_id, 'warehouse_name', w.name, 'captain_id', cap.id, 'captain_name', cap.name,
-      'captain_phone', cap.phone, 'source_id', main, 'source_name', (select name from public.warehouses where id = main),
+-- «طلبات انتظار المنتجات»: per destination captain, what waiting orders need. Shipping lines become a draft transfer
+-- from the main warehouse for the shipping officer; direct lines become a pickup list for the captain (collect from the
+-- main warehouse, or take from another captain). Kept apart from the captain's own supply requests.
+create function naturecare_private.wait_supply_groups(p_captain uuid default null) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(g order by g ->> 'route', g ->> 'province_name', g ->> 'captain_name'), '[]'::jsonb) from (
+    select jsonb_build_object('route', case when c.route = 'shipping' then 'shipping' else 'direct' end,
+      'warehouse_id', c.warehouse_id, 'warehouse_name', w.name, 'captain_id', cap.id, 'captain_name', cap.name, 'captain_phone', cap.phone,
+      'source_id', naturecare_private.main_warehouse(), 'source_name', (select name from public.warehouses where is_main limit 1),
       'province_name', (select string_agg(distinct v.name, '، ') from public.order_supply_claims k join public.delivery_provinces v on v.id = k.province_id
         where k.warehouse_id = c.warehouse_id and k.status = 'open'),
       'areas', (select jsonb_agg(distinct a.name) from public.delivery_areas a where a.captain_id = cap.id and a.active),
       'oldest', min(c.consent_at),
-      'items', jsonb_agg(jsonb_build_object('product_id', c.product_id, 'name', p.name, 'barcode', p.barcode, 'waiting', c.qty,
-        'covered', naturecare_private.transfer_cover(c.warehouse_id, c.product_id),
-        'qty', greatest(0, c.qty - naturecare_private.transfer_cover(c.warehouse_id, c.product_id)),
-        'orders', c.orders) order by p.name)) d
-    from (select k.warehouse_id, k.product_id, sum(k.qty)::int qty, min(k.consent_at) consent_at,
+      'items', jsonb_agg(jsonb_build_object('product_id', c.product_id, 'name', p.name, 'barcode', p.barcode, 'route', c.route,
+        'source_warehouse_id', c.source_warehouse_id,
+        'source_captain', (select jsonb_build_object('id', x.id, 'name', x.name, 'phone', x.phone) from public.captains x
+          where c.route = 'direct_peer' and x.warehouse_id = c.source_warehouse_id and x.active order by x.name limit 1),
+        'waiting', c.qty,
+        'covered', case when c.route = 'shipping' then naturecare_private.transfer_cover(c.warehouse_id, c.product_id) else 0 end,
+        'qty', greatest(0, c.qty - case when c.route = 'shipping' then naturecare_private.transfer_cover(c.warehouse_id, c.product_id) else 0 end),
+        'orders', c.orders) order by p.name)) g
+    from (select k.warehouse_id, k.product_id, k.route, k.source_warehouse_id, sum(k.qty)::int qty, min(k.consent_at) consent_at,
         jsonb_agg(jsonb_build_object('order_id', o.id, 'order_no', o.order_no, 'qty', k.qty, 'since', k.consent_at,
           'marketer', (select mk.name from public.marketer_memberships m join public.marketers mk on mk.id = m.marketer_id where m.id = o.membership_id))
           order by k.consent_at) orders
-      from public.order_supply_claims k join public.orders o on o.id = k.order_id where k.status = 'open' group by k.warehouse_id, k.product_id) c
+      from public.order_supply_claims k join public.orders o on o.id = k.order_id
+      where k.status = 'open' and (p_captain is null or o.captain_id = p_captain)
+      group by k.warehouse_id, k.product_id, k.route, k.source_warehouse_id) c
     join public.warehouses w on w.id = c.warehouse_id join public.products p on p.id = c.product_id
     join lateral (select x.id, x.name, x.phone from public.captains x where x.warehouse_id = c.warehouse_id and x.active order by x.name limit 1) cap on true
-    group by c.warehouse_id, w.name, cap.id, cap.name, cap.phone) s), '[]'::jsonb);
+    group by case when c.route = 'shipping' then 'shipping' else 'direct' end, c.warehouse_id, w.name, cap.id, cap.name, cap.phone) s
+$$;
+
+create function public.admin_wait_supply_drafts() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'غير مسموح'; end if;
+  return naturecare_private.wait_supply_groups(null);
+end $$;
+
+-- The captain's own waiting orders: collect from the main warehouse, take from captain X, or hand the order to him.
+create function public.captain_wait_supply() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := public.my_captain_id();
+begin
+  if me is null then raise exception 'غير مسموح'; end if;
+  return naturecare_private.wait_supply_groups(me);
 end $$;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Grants and console access
 -- ---------------------------------------------------------------------------------------------------------------
-revoke all on function naturecare_private.main_warehouse(), naturecare_private.transfer_cover(uuid, uuid),
-  naturecare_private.claims_uncovered(uuid), naturecare_private.warehouse_net(uuid, uuid), naturecare_private.served_areas(),
+revoke all on function naturecare_private.main_warehouse(), naturecare_private.direct_provinces(), naturecare_private.transfer_cover(uuid, uuid),
+  naturecare_private.claims_uncovered(uuid, uuid), naturecare_private.warehouse_net(uuid, uuid), naturecare_private.served_areas(),
   naturecare_private.province_multi_warehouse(uuid), naturecare_private.availability_auto_scope(uuid), naturecare_private.availability_label(uuid),
   naturecare_private.availability_line(uuid, integer, uuid, uuid), naturecare_private.availability_public(jsonb),
   naturecare_private.marketer_visible_product(uuid), naturecare_private.product_notice(uuid, uuid, uuid, text, text),
   naturecare_private.refresh_product_availability(uuid), naturecare_private.availability_gate(uuid, uuid, jsonb, text),
   naturecare_private.record_supply_claims(uuid, uuid, uuid, jsonb), naturecare_private.submission_seen(uuid),
-  naturecare_private.availability_decision(uuid), naturecare_private.availability_demand(uuid),
+  naturecare_private.availability_decision(uuid), naturecare_private.availability_demand(uuid), naturecare_private.wait_supply_groups(uuid),
   naturecare_private.commerce_submit_order_before_availability(uuid, text, uuid, uuid, jsonb, jsonb),
   naturecare_private.commerce_submit_order_v2_before_availability(uuid, text, uuid, uuid, jsonb, jsonb, jsonb),
   naturecare_private.personal_order_submit_before_availability(uuid, text, uuid, uuid, jsonb, jsonb),
@@ -992,7 +1055,7 @@ revoke all on function public.commerce_submit_order(uuid, text, uuid, uuid, json
   public.marketer_watch_availability(uuid, uuid, uuid, integer), public.marketer_unwatch_availability(uuid), public.marketer_availability_watches(),
   public.admin_product_stock_scan(uuid), public.admin_product_availability(uuid), public.admin_save_product_availability(uuid, integer, jsonb),
   public.admin_availability_overview(), public.admin_availability_inquiries(text), public.admin_answer_availability_inquiry(uuid[], text, text),
-  public.admin_wait_supply_drafts()
+  public.admin_wait_supply_drafts(), public.captain_wait_supply()
   from public, anon;
 grant execute on function public.commerce_submit_order(uuid, text, uuid, uuid, jsonb, jsonb),
   public.commerce_submit_order_v2(uuid, text, uuid, uuid, jsonb, jsonb, jsonb),
@@ -1004,7 +1067,7 @@ grant execute on function public.commerce_submit_order(uuid, text, uuid, uuid, j
   public.marketer_watch_availability(uuid, uuid, uuid, integer), public.marketer_unwatch_availability(uuid), public.marketer_availability_watches(),
   public.admin_product_stock_scan(uuid), public.admin_product_availability(uuid), public.admin_save_product_availability(uuid, integer, jsonb),
   public.admin_availability_overview(), public.admin_availability_inquiries(text), public.admin_answer_availability_inquiry(uuid[], text, text),
-  public.admin_wait_supply_drafts()
+  public.admin_wait_supply_drafts(), public.captain_wait_supply()
   to authenticated;
 
 insert into naturecare_private.console_rpc_access(rpc, section, write_required) values
