@@ -139,6 +139,12 @@ export function scramble(seed: number, count = 8, hole = OTP_LENGTH - 1): OtpScr
   return { start: [...place], hole, moves };
 }
 
+/** Where the code went, for the line above the tiles: «عبر واتساب» or «برسالة SMS»; nothing for the demo code. */
+export function sentVia(channel: string, demoCode?: string | null): string {
+  if (demoCode) return "";
+  return channel === "whatsapp" ? "عبر واتساب" : channel === "sms" ? "برسالة SMS" : "";
+}
+
 /** The resend button's words: the countdown, then the action. */
 export function resendLabel(seconds: number): string {
   if (seconds <= 0) return "إعادة إرسال الرمز";

@@ -5,7 +5,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 import { MessageSquareText, RotateCw, ShieldCheck } from "lucide-react-native";
-import { OtpField, maskPhone, otpMessage, resendLabel, type OtpFieldHandle, type OtpPhase } from "@naturecare/ui";
+import { OtpField, maskPhone, otpMessage, resendLabel, sentVia, type OtpFieldHandle, type OtpPhase } from "@naturecare/ui";
 import { Banner, Txt } from "../design/kit";
 import { usePalette } from "../design/Theme";
 import { font, space } from "../design/tokens";
@@ -151,16 +151,16 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
     if (line.text && line.tone === "danger" && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(line.text);
   }, [line]);
 
-  const resend = async () => {
+  const resend = async (channel?: "sms") => {
     if (!challenge || left > 0 || sending) return;
     sound("tap");
     setSending(true);
     try {
-      const c = await otp.resend(challenge.challenge);
+      const c = await otp.resend(challenge.challenge, channel);
       if (!alive.current) return;
       arrived(c);
       setCode(""); setPhase("entry");
-      setLine({ tone: "soft", text: "أرسلنا رمزًا جديدًا." });
+      setLine({ tone: "soft", text: c.demo_code ? "أرسلنا رمزًا جديدًا." : `أرسلنا رمزًا جديدًا ${sentVia(c.channel)}.` });
       setTimeout(() => field.current?.focus(), 50);
     } catch (e) {
       if (!alive.current) return;
@@ -189,6 +189,7 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
   };
 
   const masked = maskPhone(challenge?.phone ?? phone ?? "");
+  const via = challenge ? sentVia(challenge.channel, challenge.demo_code) : "";
   const title = solved ? copy.done : copy.title;
   const lead = solved ? copy.doneLead : copy.lead;
   return (
@@ -199,11 +200,11 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
         <Animated.View key={solved ? "done" : "ask"} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)}>
           <Txt kind="small" tone="soft" style={styles.center}>
             {solved ? "يمكنكِ المتابعة الآن." : sending && !challenge ? "جارٍ إرسال الرمز…" : (
-              <>أدخلي الرمز المكوّن من 6 أرقام المرسل إلى <Txt kind="small" style={[styles.phone, { color: color.ink }]}>{masked ? `\u2066${masked}\u2069` : "رقمكِ"}</Txt></>
+              <>أدخلي الرمز المكوّن من 6 أرقام المرسل {via ? via + " " : ""}إلى <Txt kind="small" style={[styles.phone, { color: color.ink }]}>{masked ? `\u2066${masked}\u2069` : "رقمكِ"}</Txt></>
             )}
           </Txt>
         </Animated.View>
-        <OtpField ref={field} value={code} onChange={(v) => { setCode(v); if (line.tone === "danger" || line.text === "أرسلنا رمزًا جديدًا.") setLine({ tone: "soft", text: "" }); }}
+        <OtpField ref={field} value={code} onChange={(v) => { setCode(v); if (line.tone === "danger" || line.text.startsWith("أرسلنا رمزًا جديدًا")) setLine({ tone: "soft", text: "" }); }}
           onComplete={(v) => void verify(v)} phase={phase} failure={failure}
           onCleared={() => { setCode(""); setPhase("entry"); }}
           onSolved={() => { setSolved(true); AccessibilityInfo.announceForAccessibility(copy.done); }}
@@ -222,6 +223,12 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
           </Animated.View>
         ) : challenge && (
           <Resend left={left} total={challenge.resend_in} busy={sending} urgent={blocked} onPress={() => void resend()} />
+        )}
+        {!solved && challenge?.channel === "whatsapp" && !challenge.demo_code && left <= 0 && !sending && (
+          // WhatsApp missed her: the next code can come by SMS.
+          <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.Never)}>
+            <AuthLink publicAuth title="أرسليه برسالة SMS" onPress={() => void resend("sms")} />
+          </Animated.View>
         )}
         {!(solved && continueBusy) && <AuthLink publicAuth title={backLabel} onPress={onBack} disabled={continueBusy || phase === "checking"} />}
       </View>

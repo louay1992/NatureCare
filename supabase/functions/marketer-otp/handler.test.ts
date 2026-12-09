@@ -57,11 +57,28 @@ test("a real provider sends the code and never returns it; without a sender it i
   assert.equal(r.status, 200);
   assert.equal(r.body.demo_code, undefined);
   assert.equal(JSON.stringify(r.body).includes("482913"), false);
-  assert.deepEqual(sent, [{ phone: "09•• ••• 111", phoneNumber: "0933000111", code: "482913", channel: "sms", purpose: "register" }]);
+  assert.deepEqual(sent, [{ phone: "09•• ••• 111", phoneNumber: "0933000111", code: "482913", channel: "sms", purpose: "register", challenge }]);
   r = await setup({ marketer_otp_start: sms }).post({ action: "start", purpose: "register", phone: "0933000111" });
   assert.deepEqual([r.status, r.body.code], [503, "unavailable"]);
   r = await setup({ marketer_otp_start: sms }, { send: async () => false }).post({ action: "start", purpose: "register", phone: "0933000111" });
   assert.deepEqual([r.status, r.body.code], [503, "unavailable"]);
+});
+
+test("the reply names the channel that carried the code, and a resend may ask for SMS instead of WhatsApp", async () => {
+  const whatsapp = { ...started, provider: "whatsapp", channel: "whatsapp", code: "482913" };
+  const asked: string[] = [];
+  const send = async (message: { channel: string }) => { asked.push(message.channel); return message.channel === "whatsapp" ? "whatsapp" as const : "sms" as const; };
+  let r = await setup({ marketer_otp_start: whatsapp }, { send }).post({ action: "start", purpose: "register", phone: "0933000111" });
+  assert.deepEqual([r.status, r.body.channel], [200, "whatsapp"]);
+  // WhatsApp could not deliver and SMS took over: the app says where to look.
+  r = await setup({ marketer_otp_start: whatsapp }, { send: async () => "sms" as const }).post({ action: "start", purpose: "register", phone: "0933000111" });
+  assert.equal(r.body.channel, "sms");
+  r = await setup({ marketer_otp_resend: whatsapp }, { send }).post({ action: "resend", challenge, channel: "sms" });
+  assert.deepEqual([r.status, r.body.channel], [200, "sms"]);
+  // An SMS-only setup never turns into WhatsApp because the app asked.
+  r = await setup({ marketer_otp_resend: { ...whatsapp, provider: "sms", channel: "sms" } }, { send }).post({ action: "resend", challenge, channel: "whatsapp" });
+  assert.equal(r.body.channel, "sms");
+  assert.deepEqual(asked, ["whatsapp", "sms", "sms"]);
 });
 
 test("refusals map to the agreed codes and statuses with Arabic messages", async () => {

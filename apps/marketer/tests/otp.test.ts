@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  OTP_COLS, OTP_LENGTH, OTP_ROWS, cleanCode, maskPhone, neighbours, otpMessage, otpTimeline, readyTime, resendLabel, scramble, slotOf, solveTime, SWEEP_LOOP,
+  OTP_COLS, OTP_LENGTH, OTP_ROWS, cleanCode, maskPhone, neighbours, otpMessage, otpTimeline, readyTime, resendLabel, sentVia, scramble, slotOf, solveTime, SWEEP_LOOP,
 } from "../../../packages/naturecare-ui/src/otp.ts";
 
 test("typed, pasted and autofilled codes become at most six ASCII digits", () => {
@@ -78,6 +78,13 @@ test("«متابعة» arrives as the gaps start closing, not after the glow, an
   // The «checking» sweep visits every tile once per loop, one neighbour at a time, the last back next to the first.
   assert.deepEqual([...SWEEP_LOOP].sort(), [0, 1, 2, 3, 4, 5]);
   SWEEP_LOOP.forEach((slot, i) => assert.ok(neighbours(slot).includes(SWEEP_LOOP[(i + 1) % SWEEP_LOOP.length]), `${slot} → next`));
+});
+
+test("she is told where the code went: WhatsApp or SMS, and nothing for the demo code", () => {
+  assert.equal(sentVia("whatsapp"), "عبر واتساب");
+  assert.equal(sentVia("sms"), "برسالة SMS");
+  assert.equal(sentVia("sms", "123456"), "", "the demo code arrives on the screen itself");
+  assert.equal(sentVia("other"), "");
 });
 
 test("the sign-in card's faces turn forward along each journey and back the way they came", async () => {
