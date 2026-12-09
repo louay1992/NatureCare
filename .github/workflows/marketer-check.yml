@@ -165,6 +165,12 @@ jobs:
               # Templates while each part really waits, the data in their place, an error with a retry, a cached open with the refresh line, a product link
               REVIEW_SKELETON=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-skeleton
               REVIEW_SKELETON=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-skeleton-night
+          - group: one-time-code
+            title: 'One-time code: registration, forgotten password and two-step sign-in'
+            runs: |
+              # A refused phone, the code step (ring, wrong code shakes and clears, Arabic digits, the self-solving puzzle), a new password, two-step sign-in
+              REVIEW_OTP=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-otp
+              REVIEW_OTP=1 DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-otp-320
           - group: celebration-plus
             title: 'Level celebration and NatureCare Plus'
             runs: |

@@ -211,6 +211,8 @@ window.supabase={createClient:()=>({
   // 6) The supervisor approves her; she then reads her profile and the catalogue.
   const supervisorUid=team.supervisor_auth_id,marketerUid=(await sql("select id from auth.users where email='0911000003@sales.naturecare.local'"))[0].id;
   await sql("insert into auth.sessions(id,user_id) values($1,$1) on conflict do nothing",[supervisorUid]);await sql("insert into auth.sessions(id,user_id) values($1,$1) on conflict do nothing",[marketerUid]);
+  // These sessions stand for sign-ins that already passed the marketer OTP step.
+  await sql("insert into naturecare_private.otp_verified_sessions(session_id,user_id) values($1,$1),($2,$2) on conflict do nothing",[supervisorUid,marketerUid]);
   const asSupervisor={email:'0911000002@sales.naturecare.local',uid:supervisorUid},asMarketer={email:'0911000003@sales.naturecare.local',uid:marketerUid};
   const before=await callRpc('staff_my_profile',{},asMarketer);assert.equal(before.data.membership,'pending');
   const approved=await callRpc('commerce_decide_member',{p_member:member.id,p_approve:true},asSupervisor);assert.equal(approved.error,null,approved.error?.message);

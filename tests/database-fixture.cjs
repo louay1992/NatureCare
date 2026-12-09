@@ -11,6 +11,9 @@ const claims=(email,uid=userId(email),options={})=>{
 };
 async function seedSession(db,uid,session=uid){
  await db.query('insert into auth.sessions(id,user_id) values($1,$2) on conflict do nothing',[session,uid]);
+ // Seeded sessions have passed the marketer OTP step (once the migration that adds it has run).
+ if((await db.query("select to_regclass('naturecare_private.otp_verified_sessions') is not null as ready")).rows[0].ready)
+  await db.query('insert into naturecare_private.otp_verified_sessions(session_id,user_id) values($1,$2) on conflict do nothing',[session,uid]);
 }
 async function seedAccount(db,email,uid=userId(email)){
  await db.query("insert into auth.users(id,email,email_confirmed_at,encrypted_password) values($1,$2,now(),'fixture-password')",[uid,email]);

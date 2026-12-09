@@ -94,6 +94,11 @@ productDetailsReview?.install(catalog);
 const skeletonReview = process.env.REVIEW_SKELETON === "1" ? require("./review-skeleton-loading.cjs").createSkeletonFixture() : null;
 skeletonReview?.install(catalog);
 let registered = null, membership = "approved", mustChange = false, changedTo = "";
+// The one-time codes (marketer-otp, owner's request of 9 December 2026): every code is 123456, as the server answers
+// until an SMS or WhatsApp provider is linked. `otpRequired` turns the sign-in second step on for a part of the journey;
+// a password sign-in starts an unverified session, a verified code or a claimed ticket verifies it.
+let otpRequired = false, sessionVerified = true, otpLeft = 5, resetTo = "";
+const otpState = { verifies: [], starts: [], resets: [], claims: [] };
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
@@ -211,10 +216,32 @@ const server = http.createServer((q, r) => {
       assert.ok(event.event_id && !('message' in event) && !('request' in event));
       return j({accepted:true},202);
     }
+    if (u.pathname.endsWith("/functions/v1/marketer-otp")) {
+      const b = JSON.parse(r.request().postData() || "{}");
+      const challenge = (purpose, phone) => ({ challenge: "challenge-" + purpose, phone: phone ? phone.slice(0, 2) + "•• ••• " + phone.slice(-3) : "09•• ••• 678",
+        channel: "sms", expires_in: 300, resend_in: 30, demo_code: "123456" });
+      if (b.action === "start") {
+        otpState.starts.push(b.purpose); otpLeft = 5;
+        if (b.purpose === "reset" && b.phone !== "0912345678") return j({ error: "لا يوجد حساب مسوّقة بهذا الرقم.", code: "unknown" }, 404);
+        return j(challenge(b.purpose, b.phone));
+      }
+      if (b.action === "resend") return j(challenge(b.challenge.replace("challenge-", ""), null));
+      if (b.action === "verify") {
+        otpState.verifies.push(b.code);
+        if (b.code !== "123456") { otpLeft--; return otpLeft <= 0 ? j({ error: "تجاوزتِ عدد المحاولات.", code: "locked" }, 429) : j({ error: "الرمز غير صحيح.", code: "mismatch", left: otpLeft }, 400); }
+        const purpose = b.challenge.replace("challenge-", "");
+        if (purpose === "login") { sessionVerified = true; return j({ verified: true }); }
+        return j({ verified: true, ticket: "ticket-" + purpose });
+      }
+      if (b.action === "reset") { assert.equal(b.ticket, "ticket-reset"); otpState.resets.push(b.password); resetTo = b.password; return j({ reset: true }); }
+      if (b.action === "claim") { otpState.claims.push(b.ticket); sessionVerified = true; return j({ claimed: true }); }
+      return j({ error: "طلب غير صالح", code: "invalid" }, 400);
+    }
+    if (u.pathname.endsWith("/marketer_session_check")) return j({ otp_required: otpRequired && !sessionVerified, phone: "09•• ••• 678" });
     if (u.pathname.endsWith("/auth/v1/token")) {
       const body = JSON.parse(r.request().postData() || "{}");
-      if (body.password) lastPasswordLogin = body.email;
-      return body.password === "good" || body.password === "Secret-pass1" ? j({ access_token: jwt, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user }) : j({ error_description: "Invalid login credentials", error: "invalid_grant" }, 400);
+      if (body.password) { lastPasswordLogin = body.email; sessionVerified = false; }
+      return body.password === "good" || body.password === "Secret-pass1" || (resetTo && body.password === resetTo) ? j({ access_token: jwt, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user }) : j({ error_description: "Invalid login credentials", error: "invalid_grant" }, 400);
     }
     if (u.pathname.endsWith("/auth/v1/settings")) return j({ external: { google: true }, disable_signup: true });
     if (u.pathname.endsWith("/marketer_google_signup_status")) return j({ available: true, eligible: membership === "pending" && registered?.with_google === true });
@@ -225,6 +252,7 @@ const server = http.createServer((q, r) => {
     }
     if (u.pathname.endsWith("/functions/v1/marketer-register")) {
       const b = JSON.parse(r.request().postData());
+      if (b.otp_ticket !== "ticket-register") return j({ error: "أكدي رقم موبايلكِ برمز التحقق أولًا.", code: "otp" }, 400);
       if (b.code !== "DAM2026") return j({ error: "كود الفريق غير صحيح. تأكدي منه مع مشرفتك." }, 400);
       registered = b; return j({ created: true });
     }
@@ -601,6 +629,20 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "the auth review has no browser runtime errors");
     return;
   }
+  if (process.env.REVIEW_OTP === "1") {
+    otpRequired = true;
+    const review = require("./review-otp.cjs");
+    await review.runOtpReview({ page, shot, otp: otpState });
+    assert.deepEqual(otpState.claims, ["ticket-reset"], "the reset code verifies the session it signs in");
+    await page.getByRole("tab", { name: "حسابي", exact: true }).click();
+    await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).click();
+    await page.getByRole("heading", { name: "تأكيد تسجيل الخروج", exact: true }).waitFor();
+    await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).last().click();
+    await page.waitForSelector('input[aria-label="رقم الموبايل"]');
+    await review.runOtpLogin({ page, shot, otp: otpState });
+    assert.deepEqual(errors, [], "the one-time code review has no browser runtime errors");
+    return;
+  }
   if (process.env.REVIEW_UI === "1") {
     await require("./review-ui.cjs").runUIReview({ page, shot, out });
     assert.deepEqual(errors, [], "December UI review has no browser runtime errors");
@@ -663,6 +705,19 @@ const server = http.createServer((q, r) => {
   await page.fill('input[aria-label="تأكيد كلمة المرور"]', "Secret-pass1");
   await page.fill('input[aria-label="كود الفريق"]', "wrong99");
   await page.click('[aria-label="إنشاء الحساب"]');
+  // The last step of sign-up is the code to her phone (owner's request, 9 December 2026); the account is created only
+  // after it is accepted. A wrong code first: refused, the tiles clear; then the right one solves the puzzle.
+  await page.getByTestId("otp-screen").waitFor();
+  assert.deepEqual(otpState.starts, ["register"]);
+  assert.equal(registered, null, "no account before the code");
+  await page.getByTestId("otp-field-input").fill("111111");
+  await page.getByText("الرمز غير صحيح. بقيت 4 محاولات.").waitFor();
+  await page.waitForTimeout(1300);
+  assert.equal(await page.getByTestId("otp-field-input").inputValue(), "", "the refused digits leave");
+  await page.getByTestId("otp-field-input").fill("123456");
+  await page.getByText("تم تأكيد رقمكِ", { exact: true }).waitFor({ timeout: 8000 });
+  await page.getByTestId("otp-continue").click();
+  // The team code is refused when the account is created: back to sign-up with the server's words.
   await page.waitForSelector("text=كود الفريق غير صحيح");
   await page.waitForTimeout(300); await shot("00-register-error");
   await page.fill('input[aria-label="كود الفريق"]', "dam2026");

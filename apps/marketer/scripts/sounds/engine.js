@@ -10,6 +10,8 @@
 const MAKEUP = 2.6;
 /* Swipe ticks climb the D-major pentatonic; wizard steps climb D, E, F#, A. */
 const PENTA = [86, 88, 90, 93, 95], STEP = [74, 76, 78, 81], OTP = [79, 81, 83, 86, 88, 90];
+/* The OTP puzzle's slides climb two octaves of the pentatonic as it nears the picture. */
+const SLIDE = [74, 76, 78, 81, 83, 86, 88, 90];
 const N = n => 440 * Math.pow(2, (n - 69) / 12);
 const impulseCache = new WeakMap();
 function impulse(ctx, sec = 1.9, decay = 2.8) {
@@ -443,12 +445,26 @@ const SOUNDS = [
     X(b, t, i = 0) { pluck(b, N(OTP[i % 6] + 2), t, { g: .12, d: .14 }); } },
   { group: "مخفي", hidden: true, id: "otp_ok", title: "قبول رمز التحقق", dur: 1.1, vib: [20], len: "0.6s",
     E(b, t) { bell(b, N(86), t, { g: .1, d: 1, index: 1.2 }); bell(b, N(93), t + .06, { g: .07, d: 1, index: 1 }); },
-    X(b, t) { pluck(b, N(93), t, { g: .14, d: .3 }); sparkle(b, t + .02, { n: 5, span: .25 }); } }
+    X(b, t) { pluck(b, N(93), t, { g: .14, d: .3 }); sparkle(b, t + .02, { n: 5, span: .25 }); } },
+  /* The self-solving code field (OtpField): each tile turning over, each slide of the puzzle, the pieces closing into
+   * one card, and the wrong code. The success itself is otp_ok. */
+  { group: "مخفي", hidden: true, id: "otp_flip", title: "انقلاب خانة الرمز", dur: .2, vib: [4], len: "0.08s",
+    E(b, t) { click(b, t, { g: .05, f: 1900, q: 1.1 }); marimba(b, N(86), t + .01, { g: .07, d: .08, wet: .1 }); },
+    X(b, t) { click(b, t, { g: .05, f: 2600 }); pluck(b, N(90), t, { g: .08, d: .08 }); } },
+  { group: "مخفي", hidden: true, id: "otp_slide", title: "انزلاق قطعة الأحجية", dur: .22, vib: [6], len: "0.1s",
+    E(b, t, i = 0) { whoosh(b, t, { d: .09, from: 700, to: 1700, g: .012, wet: .05 }); marimba(b, N(SLIDE[i % 8]), t + .07, { g: .05, d: .1, wet: .1 }); },
+    X(b, t, i = 0) { whoosh(b, t, { d: .08, from: 900, to: 2600, g: .018, wet: .04 }); pluck(b, N(SLIDE[i % 8] + 2), t + .06, { g: .08, d: .1 }); } },
+  { group: "مخفي", hidden: true, id: "otp_merge", title: "التحام قطع الرمز", dur: .5, vib: [14], len: "0.2s",
+    E(b, t) { thump(b, t, { g: .16, from: 120, to: 58, d: .16 }); marimba(b, N(74), t + .02, { g: .1, d: .3 }); marimba(b, N(81), t + .05, { g: .08, d: .32 }); },
+    X(b, t) { thump(b, t, { g: .2, from: 150, to: 60, d: .15 }); pluck(b, N(74), t, { g: .11, d: .22 }); pluck(b, N(81), t + .03, { g: .1, d: .24 }); pluck(b, N(86), t + .06, { g: .09, d: .26 }); } },
+  { group: "مخفي", hidden: true, id: "otp_fail", title: "رمز غير صحيح", dur: .7, vib: [20, 40, 20, 40, 20], len: "0.42s",
+    E(b, t) { click(b, t, { g: .06, f: 900, q: 1 }); marimba(b, N(69), t, { g: .19, d: .2, wet: .08 }); marimba(b, N(66), t + .12, { g: .18, d: .22, wet: .08 }); marimba(b, N(62), t + .24, { g: .17, d: .34, wet: .1 }); },
+    X(b, t) { thump(b, t, { g: .16, from: 150, to: 62, d: .14 }); pluck(b, N(64), t, { g: .15, d: .16, cut: 1600 }); pluck(b, N(61), t + .11, { g: .15, d: .18, cut: 1400 }); pluck(b, N(57), t + .22, { g: .15, d: .3, cut: 1200 }); } }
 ];
 
 /* The variants the app plays, rendered one file each: an index (swipe ticks climbing, wizard steps, OTP digits) or an
  * intensity (throw speed, impact strength). A sound without an entry renders once with its default. */
 const VARIANTS = {
-  swipe_photo: [0, 1, 2, 3, 4], swipe_card: [0, 1, 2, 3, 4], step_next: [0, 1, 2, 3], step_back: [0, 1, 2, 3], otp_digit: [0, 1, 2, 3, 4, 5],
+  swipe_photo: [0, 1, 2, 3, 4], swipe_card: [0, 1, 2, 3, 4], step_next: [0, 1, 2, 3], step_back: [0, 1, 2, 3], otp_digit: [0, 1, 2, 3, 4, 5], otp_slide: [0, 1, 2, 3, 4, 5, 6, 7],
   toss_throw: [.35, .7, 1], toss_hit: [.2, .55, 1], toss_word: [.2, .55, 1], toss_walk: [1]
 };

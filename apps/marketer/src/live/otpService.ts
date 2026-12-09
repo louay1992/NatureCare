@@ -1,0 +1,64 @@
+// The marketer-otp Edge Function (owner's request of 9 December 2026): one code at the end of sign-up, at every sign-in
+// (two-factor) and before a new password. The function keeps the challenge; the app only sends what she typed. Until an
+// SMS or WhatsApp provider is linked the server answers with `demo_code` (always 123456) and the screen shows it as an
+// incoming message she can fill from.
+import { client, rpc, ServerError } from "./api";
+
+export type OtpPurpose = "register" | "login" | "reset";
+export type OtpChallenge = {
+  challenge: string;
+  /** Masked by the server: «09•• ••• 111». */
+  phone: string;
+  channel: "sms" | "whatsapp" | string;
+  expires_in: number;
+  resend_in: number;
+  /** Only while no provider is linked. */
+  demo_code?: string;
+};
+/** A refusal from the server, with its code (mismatch, expired, locked, wait, limit, registered, unknown, auth). */
+export class OtpError extends Error {
+  constructor(message: string, public code: string, public left?: number, public resendIn?: number, public connection = false) {
+    super(message);
+  }
+}
+
+const OFFLINE = "تعذّر الاتصال. تحققي من الإنترنت وأعيدي المحاولة.";
+
+async function call<T>(body: Record<string, unknown>): Promise<T> {
+  let result: { data: unknown; error: unknown };
+  try {
+    result = await client.functions.invoke("marketer-otp", { body });
+  } catch {
+    throw new OtpError(OFFLINE, "connection", undefined, undefined, true);
+  }
+  const { data, error } = result as { data: T | null; error: { context?: Response } | null };
+  if (!error && data) return data;
+  const response = error?.context;
+  if (response && typeof response.json === "function") {
+    const payload = await response.json().catch(() => null) as { error?: string; code?: string; left?: number; resend_in?: number } | null;
+    if (payload?.error) throw new OtpError(payload.error, payload.code ?? "invalid", payload.left, payload.resend_in, response.status >= 500);
+    if (response.status >= 500) throw new OtpError(OFFLINE, "connection", undefined, undefined, true);
+  }
+  throw new OtpError(OFFLINE, "connection", undefined, undefined, true);
+}
+
+export const otp = {
+  /** Sign-up and reset are asked for a phone; sign-in sends the code to her account's phone (the session's). */
+  start: (purpose: OtpPurpose, phone?: string) => call<OtpChallenge>(purpose === "login" ? { action: "start", purpose } : { action: "start", purpose, phone }),
+  resend: (challenge: string) => call<OtpChallenge>({ action: "resend", challenge }),
+  verify: (challenge: string, code: string) => call<{ verified: true; ticket?: string }>({ action: "verify", challenge, code }),
+  /** The new password after a verified reset; every other session of hers is signed out. */
+  reset: (ticket: string, password: string) => call<{ reset: true }>({ action: "reset", ticket, password }),
+  /** Right after sign-up or a reset: the session she then signs in with counts as verified by that same code. */
+  claim: (ticket: string) => call<{ claimed: true }>({ action: "claim", ticket }),
+};
+
+/** Whether this session still needs its sign-in code. An older server without the check reads as "no". */
+export async function sessionCheck(): Promise<{ otp_required: boolean; phone: string | null }> {
+  try {
+    return await rpc<{ otp_required: boolean; phone: string | null }>("marketer_session_check");
+  } catch (problem) {
+    if (problem instanceof ServerError && (problem.code === "PGRST202" || problem.status === 404)) return { otp_required: false, phone: null };
+    throw problem;
+  }
+}

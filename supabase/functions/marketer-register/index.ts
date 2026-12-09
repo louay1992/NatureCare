@@ -4,6 +4,8 @@ import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 // service key. The database judges the request (team code, team state, phone, existing account, rate limits) and
 // issues a short ticket; this function then creates the Auth identity <phone>@sales.naturecare.local with the
 // ticket, and a database trigger turns it into a marketer profile with a *pending* membership.
+// The phone must be verified first: the body carries the one-time ticket marketer-otp issued for purpose register
+// and this phone. It is checked before anything else is judged and spent once the account is confirmed created.
 import {createClient} from "npm:@supabase/supabase-js@2.89.0";
 import {marketerRequestOrigin} from "../_shared/app-origins.ts";
 import {corsHeaders, passwordProblem} from "../_shared/admin-set-password.ts";
@@ -39,6 +41,9 @@ serveWithDiagnostics("marketer-register", async req => {
       || typeof v.province_id !== "string" || !uuid.test(v.province_id) || typeof v.password !== "string"
       || (v.with_google !== undefined && typeof v.with_google !== "boolean"))
       return reply({error: "أكملي كل الحقول."}, 400);
+    if (!/^09[0-9]{8}$/.test(v.phone.trim())) return reply({error: "اكتبي رقماً سورياً من 10 خانات يبدأ بـ 09."}, 400);
+    if (typeof v.otp_ticket !== "string" || !/^[0-9a-f]{64}$/.test(v.otp_ticket))
+      return reply({error: "تحققي من رقم الموبايل بالرمز أولاً.", code: "otp"}, 400);
     const problem = passwordProblem(v.password);
     if (problem) return reply({error: problem}, 400);
     const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, options);
@@ -48,6 +53,11 @@ serveWithDiagnostics("marketer-register", async req => {
     // A retry after a lost reply: the account may already exist for this very request.
     const before = await status();
     if (before.data?.created) return reply({created: true});
+    const otp = {p_ticket: v.otp_ticket, p_purpose: "register", p_phone: v.phone.trim()};
+    const ticket = await admin.rpc("marketer_otp_ticket_check", otp);
+    if (ticket.error) return reply({error: "تعذر إكمال التسجيل الآن. أعيدي المحاولة."}, 503);
+    if (!ticket.data?.ok)
+      return reply({error: "انتهت صلاحية التحقق من رقم الموبايل. أعيدي التحقق بالرمز.", code: "otp"}, 400);
     const {data, error} = await admin.rpc("marketer_register_prepare", fields);
     if (error) return reply({error: "تعذر إكمال التسجيل الآن. أعيدي المحاولة."}, 503);
     if (!data?.ok) return reply({error: data?.error || "تعذر التسجيل."}, data?.error?.includes("محاولات") ? 429 : 400);
@@ -68,6 +78,9 @@ serveWithDiagnostics("marketer-register", async req => {
         await admin.auth.admin.deleteUser(result.data.user.id).catch(() => {});
       return reply({error: "تعذر التحقق من إنشاء الحساب. جرّبي تسجيل الدخول بعد قليل."}, 503);
     }
+    // The account exists: spend the ticket (the app then claims it for her first session). A failure here does not
+    // undo the account; the ticket simply expires.
+    await admin.rpc("marketer_otp_ticket_use", otp).then(() => {}, () => {});
     return reply({created: true});
   } catch {
     return reply({error: "طلب غير صالح."}, 400);

@@ -1,0 +1,40 @@
+import { createClient } from "npm:@supabase/supabase-js@2.89.0";
+import { marketerRequestOrigin } from "../_shared/app-origins.ts";
+import { corsHeaders, passwordProblem } from "../_shared/admin-set-password.ts";
+import { runtimeSettings } from "../_shared/runtime-settings.ts";
+import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
+import { hashedClientKey, marketerOtpHandler } from "./handler.ts";
+// One-time codes for the marketer app. Public for registration and reset (no session yet); login and claim steps
+// are bound to the caller's live session, which PostgREST verifies (marketer_otp_session). The app never holds a
+// service key.
+
+const url = Deno.env.get("SUPABASE_URL")!;
+const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
+const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const options = { auth: { persistSession: false, autoRefreshToken: false } };
+const admin = createClient(url, serviceKey, options);
+const runtime = runtimeSettings(Deno.env);
+
+serveWithDiagnostics("marketer-otp", marketerOtpHandler({
+  async rpc(name, params) {
+    const { data, error } = await admin.rpc(name, params);
+    if (error) throw Error("MARKETER_OTP_STATE");
+    return data;
+  },
+  async identify(bearer) {
+    const caller = createClient(url, anon, { ...options, global: { headers: { Authorization: "Bearer " + bearer } } });
+    const { data, error } = await caller.rpc("marketer_otp_session");
+    if (error || !data || typeof data.user_id !== "string" || typeof data.session_id !== "string") return null;
+    return { user: data.user_id, session: data.session_id };
+  },
+  async setPassword(user, password) {
+    const { error } = await admin.auth.admin.updateUserById(user, { password });
+    return !error;
+  },
+  // No SMS or WhatsApp provider yet (otp_settings.provider = 'fixed'). Connecting one means filling in this step.
+  send: null,
+  allowedOrigin: origin => marketerRequestOrigin(origin, runtime.appOrigin),
+  clientKey: request => hashedClientKey(request, serviceKey.slice(-16)),
+  passwordProblem,
+  corsHeaders,
+}));

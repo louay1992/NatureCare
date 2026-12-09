@@ -46,7 +46,14 @@ async function load(){
  globalThis.Deno={env:{get:k=>k==='SUPABASE_SERVICE_ROLE_KEY'?'service-role-key-0123456789abcdef':env[k]},serve:h=>{handler=h;}};
  await import(pathToFileURL(path.resolve('supabase/functions/marketer-register/index.ts')).href);
 }
+// The phone is verified first (marketer-otp, fixed provider): one register ticket per phone, spent on success.
+const tickets={};let otpClients=0;
+const otpStart=phone=>exclusive(async()=>{await db.exec('reset role');
+ return (await db.query("select marketer_otp_start('register',$1,null,null,$2) v",[phone,'registration-test-'+String(++otpClients).padStart(6,'0')])).rows[0].v;});
+const ticketFor=async phone=>tickets[phone]??=await (async()=>{const s=await otpStart(phone);assert.equal(s.ok,true,phone+' '+s.code);
+ return exclusive(async()=>(await db.query('select marketer_otp_verify($1,$2,null,null) v',[s.challenge,s.code])).rows[0].v.ticket);})();
 const call=async(body,{ip='10.0.0.1',origin}={})=>{
+ if(body.otp_ticket===undefined&&/^09[0-9]{8}$/.test(body.phone))body={...body,otp_ticket:await ticketFor(body.phone)};
  const headers={'content-type':'application/json','x-forwarded-for':ip};if(origin)headers.origin=origin;
  const r=await handler(new Request('https://example.supabase.co/functions/v1/marketer-register',{method:'POST',headers,body:JSON.stringify(body)}));
  return {status:r.status,body:await r.json()};
@@ -100,17 +107,18 @@ test('a marketer registers herself with the team code and waits for her supervis
 
   // The same request again (lost reply) answers created without a second account.
   r=await call(req(7),{ip:'10.0.0.4'});assert.deepEqual(r.body,{created:true});
-  // A new request for the same phone is an existing account.
-  r=await call(req(8),{ip:'10.0.0.5'});assert.match(r.body.error,/مسجّل مسبقاً/);
+  // The ticket was spent with the account: a new request for the same phone is refused, and no new code is sent to it.
+  r=await call(req(8),{ip:'10.0.0.5'});assert.deepEqual([r.status,r.body.code],[400,'otp']);
+  assert.equal((await otpStart('0933000111')).code,'registered');
   assert.equal(Number(await one("select count(*) from auth.users where email like '0933000111%'")),1);
 
   // A console-created marketer's phone and a captain's phone cannot be self-registered.
   const CONSOLE='0944000222@sales.naturecare.local';await seedAccount(db,CONSOLE);
   await db.exec(`insert into naturecare_private.staff_accounts(user_id,request_id,created_by,role,name,phone,province_id)
    values('${userId(CONSOLE)}','${id(903)}','${userId(ADMIN)}','marketer','لوحة','0944000222','${id(1)}')`);
-  r=await call({...req(9),phone:'0944000222'},{ip:'10.0.0.6'});assert.match(r.body.error,/مسجّل مسبقاً/);
+  assert.equal((await otpStart('0944000222')).code,'registered');
   await db.exec(`insert into captains(name,phone) values('كابتن','0955000333')`);
-  r=await call({...req(9),phone:'0955000333'},{ip:'10.0.0.6'});assert.match(r.body.error,/مسجّل مسبقاً/);
+  assert.equal((await otpStart('0955000333')).code,'registered');
 
   // The supervisor sees the request in her team and approves it; only then can the marketer sell.
   await as(SUP,sup);

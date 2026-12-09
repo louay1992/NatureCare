@@ -24,6 +24,9 @@ verify_jwt = false
 [functions.marketer-register]
 verify_jwt = false
 
+[functions.marketer-otp]
+verify_jwt = false
+
 [functions.staff-recover-access]
 verify_jwt = false
 

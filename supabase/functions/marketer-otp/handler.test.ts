@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { hashedClientKey, marketerOtpHandler, type Dependencies } from "./handler.ts";
+
+const base = "https://example.supabase.co/functions/v1/marketer-otp";
+const user = "10000000-0000-4000-8000-000000000001";
+const session = "10000000-0000-4000-8000-000000000002";
+const challenge = "10000000-0000-4000-8000-000000000003";
+const ticket = "a".repeat(64);
+const good = "header.payload.signature";
+const started = { ok: true, challenge, phone: "09•• ••• 111", to: "0933000111", channel: "sms", provider: "fixed", code: "123456",
+  purpose: "register", expires_in: 300, resend_in: 30 };
+
+type Call = { name: string; params: Record<string, unknown> };
+function setup(answers: Record<string, unknown | ((p: Record<string, unknown>) => unknown)>, overrides: Partial<Dependencies> = {}) {
+  const calls: Call[] = [];
+  const handler = marketerOtpHandler({
+    async rpc(name, params) {
+      calls.push({ name, params });
+      const answer = answers[name];
+      if (answer instanceof Error) throw answer;
+      return typeof answer === "function" ? (answer as (p: Record<string, unknown>) => unknown)(params) : answer;
+    },
+    identify: async bearer => bearer === good ? { user, session } : null,
+    setPassword: async () => true,
+    send: null,
+    allowedOrigin: origin => origin === "https://dashboard.nature-care.net" ? origin : null,
+    clientKey: async () => "client-key-0123456789",
+    passwordProblem: password => password.length < 8 ? "كلمة المرور يجب أن تكون 8 أحرف على الأقل" : null,
+    corsHeaders: origin => ({ "access-control-allow-origin": origin }),
+    ...overrides,
+  });
+  const post = async (body: unknown, { bearer, origin }: { bearer?: string; origin?: string } = {}) => {
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (bearer) headers.authorization = "Bearer " + bearer;
+    if (origin) headers.origin = origin;
+    const response = await handler(new Request(base, { method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body) }));
+    return { status: response.status, body: await response.json() as Record<string, unknown> };
+  };
+  return { calls, post, handler };
+}
+
+test("start register returns the masked phone and, for the fixed provider only, the demo code", async () => {
+  const { calls, post } = setup({ marketer_otp_start: started });
+  const r = await post({ action: "start", purpose: "register", phone: " 0933000111 " });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { challenge, phone: "09•• ••• 111", channel: "sms", expires_in: 300, resend_in: 30, demo_code: "123456" });
+  assert.deepEqual(calls[0], { name: "marketer_otp_start",
+    params: { p_purpose: "register", p_phone: "0933000111", p_user: null, p_session: null, p_client: "client-key-0123456789" } });
+});
+
+test("a real provider sends the code and never returns it; without a sender it is unavailable", async () => {
+  const sent: unknown[] = [];
+  const sms = { ...started, provider: "sms", code: "482913" };
+  let r = await setup({ marketer_otp_start: sms }, { send: async message => { sent.push(message); return true; } })
+    .post({ action: "start", purpose: "register", phone: "0933000111" });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.demo_code, undefined);
+  assert.equal(JSON.stringify(r.body).includes("482913"), false);
+  assert.deepEqual(sent, [{ phone: "09•• ••• 111", phoneNumber: "0933000111", code: "482913", channel: "sms", purpose: "register" }]);
+  r = await setup({ marketer_otp_start: sms }).post({ action: "start", purpose: "register", phone: "0933000111" });
+  assert.deepEqual([r.status, r.body.code], [503, "unavailable"]);
+  r = await setup({ marketer_otp_start: sms }, { send: async () => false }).post({ action: "start", purpose: "register", phone: "0933000111" });
+  assert.deepEqual([r.status, r.body.code], [503, "unavailable"]);
+});
+
+test("refusals map to the agreed codes and statuses with Arabic messages", async () => {
+  const cases: [Record<string, unknown>, number, string][] = [
+    [{ ok: false, code: "registered" }, 409, "registered"],
+    [{ ok: false, code: "unknown" }, 404, "unknown"],
+    [{ ok: false, code: "limit" }, 429, "limit"],
+    [{ ok: false, code: "invalid" }, 400, "invalid"],
+  ];
+  for (const [answer, status, code] of cases) {
+    const r = await setup({ marketer_otp_start: answer }).post({ action: "start", purpose: "reset", phone: "0933000111" });
+    assert.deepEqual([r.status, r.body.code], [status, code]);
+    assert.match(String(r.body.error), /[؀-ۿ]/);
+  }
+  const wait = await setup({ marketer_otp_resend: { ok: false, code: "wait", resend_in: 12 } }).post({ action: "resend", challenge });
+  assert.deepEqual([wait.status, wait.body.code, wait.body.resend_in], [429, "wait", 12]);
+  const mismatch = await setup({ marketer_otp_verify: { ok: false, code: "mismatch", left: 3 } }).post({ action: "verify", challenge, code: "000000" });
+  assert.deepEqual([mismatch.status, mismatch.body.code, mismatch.body.left], [400, "mismatch", 3]);
+  assert.match(String(mismatch.body.error), /3/);
+  const locked = await setup({ marketer_otp_verify: { ok: false, code: "locked" } }).post({ action: "verify", challenge, code: "000000" });
+  assert.deepEqual([locked.status, locked.body.code], [429, "locked"]);
+  const expired = await setup({ marketer_otp_verify: { ok: false, code: "expired" } }).post({ action: "verify", challenge, code: "123456" });
+  assert.deepEqual([expired.status, expired.body.code], [410, "expired"]);
+});
+
+test("input is validated before the database is asked", async () => {
+  const { calls, post } = setup({});
+  for (const body of [{ action: "start", purpose: "register", phone: "12345" }, { action: "start", purpose: "admin", phone: "0933000111" },
+    { action: "resend", challenge: "nope" }, { action: "verify", challenge, code: "12" }, { action: "reset", ticket: "short", password: "Secret-pass1" },
+    { action: "reset", ticket, password: "short" }, { action: "claim", ticket: "x", }, { action: "other" }, "not json"]) {
+    const r = await post(body, { bearer: good });
+    assert.ok(r.status === 400, JSON.stringify(body) + " → " + r.status);
+    assert.ok(typeof r.body.code === "string");
+  }
+  assert.equal(calls.length, 0);
+  const big = await post({ action: "start", purpose: "register", phone: "0933000111", pad: "x".repeat(3000) });
+  assert.equal(big.status, 400);
+  const refused = await post({ action: "start", purpose: "register", phone: "0933000111" }, { origin: "https://evil.example" });
+  assert.equal(refused.status, 403);
+});
+
+test("login steps are bound to the caller's verified session", async () => {
+  const { calls, post } = setup({ marketer_otp_start: { ...started, purpose: "login" }, marketer_otp_verify: { ok: true },
+    marketer_otp_resend: { ...started, purpose: "login" } });
+  let r = await post({ action: "start", purpose: "login" });
+  assert.deepEqual([r.status, r.body.code], [401, "auth"]);
+  r = await post({ action: "start", purpose: "login" }, { bearer: "forged.jwt.token" });
+  assert.deepEqual([r.status, r.body.code], [401, "auth"]);
+  r = await post({ action: "start", purpose: "login" }, { bearer: "sb_publishable_signed_out_app_key" });
+  assert.deepEqual([r.status, r.body.code], [401, "auth"], "a signed-out app's publishable key names no session");
+  assert.equal(calls.length, 0);
+  r = await post({ action: "start", purpose: "login", phone: "0999999999" }, { bearer: good });
+  assert.equal(r.status, 200);
+  assert.deepEqual(calls[0].params, { p_purpose: "login", p_phone: null, p_user: user, p_session: session, p_client: "client-key-0123456789" });
+  r = await post({ action: "resend", challenge }, { bearer: good });
+  assert.deepEqual(calls[1].params, { p_challenge: challenge, p_user: user, p_session: session });
+  r = await post({ action: "verify", challenge, code: "123456" }, { bearer: good });
+  assert.deepEqual([r.status, r.body], [200, { verified: true }]);
+  assert.deepEqual(calls[2].params, { p_challenge: challenge, p_code: "123456", p_user: user, p_session: session });
+  // Without a session the database receives nulls and refuses a login challenge itself.
+  await post({ action: "verify", challenge, code: "123456" });
+  assert.deepEqual(calls[3].params, { p_challenge: challenge, p_code: "123456", p_user: null, p_session: null });
+});
+
+test("verify for register returns the one-time ticket", async () => {
+  const r = await setup({ marketer_otp_verify: { ok: true, ticket } }).post({ action: "verify", challenge, code: "123456" });
+  assert.deepEqual([r.status, r.body], [200, { verified: true, ticket }]);
+});
+
+test("reset spends the ticket, sets the password, then signs the account out; a failed password gives the ticket back", async () => {
+  let passwords: [string, string][] = [];
+  let ctx = setup({ marketer_otp_ticket_use: { ok: true, user_id: user, phone: "0933000111" }, marketer_otp_reset_done: { ok: true } },
+    { setPassword: async (u, p) => { passwords.push([u, p]); return true; } });
+  let r = await ctx.post({ action: "reset", ticket, password: "New-secret1" });
+  assert.deepEqual([r.status, r.body], [200, { reset: true }]);
+  assert.deepEqual(passwords, [[user, "New-secret1"]]);
+  assert.deepEqual(ctx.calls.map(c => c.name), ["marketer_otp_ticket_use", "marketer_otp_reset_done"]);
+  assert.deepEqual(ctx.calls[0].params, { p_ticket: ticket, p_purpose: "reset", p_phone: null });
+  assert.deepEqual(ctx.calls[1].params, { p_user: user });
+
+  passwords = [];
+  ctx = setup({ marketer_otp_ticket_use: { ok: true, user_id: user }, marketer_otp_ticket_release: null }, { setPassword: async () => false });
+  r = await ctx.post({ action: "reset", ticket, password: "New-secret1" });
+  assert.deepEqual([r.status, r.body.code], [503, "unavailable"]);
+  assert.deepEqual(ctx.calls.map(c => c.name), ["marketer_otp_ticket_use", "marketer_otp_ticket_release"]);
+
+  ctx = setup({ marketer_otp_ticket_use: { ok: false, code: "expired" } });
+  r = await ctx.post({ action: "reset", ticket, password: "New-secret1" });
+  assert.deepEqual([r.status, r.body.code], [410, "expired"]);
+  assert.equal(ctx.calls.length, 1);
+});
+
+test("claim needs the session and marks it verified through the database", async () => {
+  const ctx = setup({ marketer_otp_claim: (p: Record<string, unknown>) => p.p_session === session ? { ok: true } : { ok: false, code: "invalid" } });
+  let r = await ctx.post({ action: "claim", ticket });
+  assert.deepEqual([r.status, r.body.code], [401, "auth"]);
+  r = await ctx.post({ action: "claim", ticket }, { bearer: good });
+  assert.deepEqual([r.status, r.body], [200, { claimed: true }]);
+  assert.deepEqual(ctx.calls[0].params, { p_ticket: ticket, p_user: user, p_session: session });
+});
+
+test("a database failure is a retryable error, and CORS preflight is answered", async () => {
+  const r = await setup({ marketer_otp_start: new Error("down") }).post({ action: "start", purpose: "register", phone: "0933000111" });
+  assert.deepEqual([r.status, r.body.code], [503, "unavailable"]);
+  const { handler } = setup({});
+  const preflight = await handler(new Request(base, { method: "OPTIONS", headers: { origin: "https://dashboard.nature-care.net" } }));
+  assert.equal(preflight.status, 200);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), "https://dashboard.nature-care.net");
+});
+
+test("the client key is a salted hash of the first forwarded address", async () => {
+  const request = new Request(base, { headers: { "x-forwarded-for": "10.0.0.1, 10.0.0.2" } });
+  const key = await hashedClientKey(request, "salt");
+  assert.match(key, /^[0-9a-f]{64}$/);
+  assert.equal(key, await hashedClientKey(new Request(base, { headers: { "x-forwarded-for": "10.0.0.1" } }), "salt"));
+  assert.notEqual(key, await hashedClientKey(request, "other"));
+});
