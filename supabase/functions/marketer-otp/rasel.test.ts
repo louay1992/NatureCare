@@ -43,6 +43,10 @@ test("WhatsApp goes first and SMS takes over when WhatsApp cannot deliver", asyn
   const ok = fake([{ status: 200, body: { success: true, status: "sent" } }]);
   assert.equal(await raselSender({ apiKey: "k", fetch: ok.fetcher })(message("whatsapp")), "whatsapp");
   assert.equal(ok.sent[0].body.channel, "whatsapp_user_session");
+  // Rasel sends an otp message with its own fixed text («رمز التحقق: …»); NatureCare's own WhatsApp session carries
+  // our text, with the autofill line, only as free text.
+  assert.equal(ok.sent[0].body.messageType, "free_text");
+  assert.deepEqual(ok.sent[0].body.content, { text: otpText("482193") });
 
   const fallback = fake([{ status: 400, body: { success: false, code: "WHATSAPP_NOT_REGISTERED" } }, { status: 202, body: { success: true, status: "queued" } }]);
   assert.equal(await raselSender({ apiKey: "k", fetch: fallback.fetcher })(message("whatsapp")), "sms");

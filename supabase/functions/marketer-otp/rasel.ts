@@ -61,7 +61,12 @@ export function raselSender(options: RaselOptions) {
           // One key per code and channel: a retry of the same send is not billed twice, a new code is a new send.
           "Idempotency-Key": await idempotencyKey([message.challenge || to, message.code, via]),
         },
-        body: JSON.stringify({ to, channel: channels[via], messageType: "otp", content: { otpCode: message.code, text: otpText(message.code, options.webHost) } }),
+        // SMS stays an otp message: Rasel's Syriatel route takes nothing else, and sends its own text with the code.
+        // On NatureCare's own WhatsApp session an otp message also gets Rasel's fixed text, so the code goes as free
+        // text, which carries our wording and the autofill line.
+        body: JSON.stringify(via === "whatsapp"
+          ? { to, channel: channels.whatsapp, messageType: "free_text", content: { text: otpText(message.code, options.webHost) } }
+          : { to, channel: channels.sms, messageType: "otp", content: { otpCode: message.code, text: otpText(message.code, options.webHost) } }),
         signal: AbortSignal.timeout(timeout),
       });
       const answer = await response.json().catch(() => ({})) as { success?: boolean; error?: unknown; message?: unknown };
