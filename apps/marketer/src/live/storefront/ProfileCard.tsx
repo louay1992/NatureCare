@@ -1,4 +1,5 @@
 import React from "react";
+import { useRiseSound } from "../../sound/useRiseSound";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { columnWidth as readingWidth } from "../../design/webColumn";
 import { Image } from "expo-image";
@@ -28,6 +29,7 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
   /** The living rank under her name. The card's own preview shows it at rest. */
   rank?: RankView;
 }) {
+  useRiseSound(overview.wallet?.balance);
   const color = usePalette();
   const corners = useCorners();
   const styles = useStyles();

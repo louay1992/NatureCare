@@ -1,0 +1,1461 @@
+{
+  "rate": 44100,
+  "styles": [
+    "zumurrud",
+    "dhahab"
+  ],
+  "sounds": {
+    "tap": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/tap.m4a",
+            "seconds": 0.107,
+            "body": 0.048,
+            "peak": 0.06
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/tap.m4a",
+            "seconds": 0.301,
+            "body": 0.07,
+            "peak": 0.08
+          }
+        ]
+      }
+    },
+    "tab": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/tab.m4a",
+            "seconds": 0.494,
+            "body": 0.077,
+            "peak": 0.08
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/tab.m4a",
+            "seconds": 0.68,
+            "body": 0.118,
+            "peak": 0.21
+          }
+        ]
+      }
+    },
+    "add": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/add.m4a",
+            "seconds": 1.359,
+            "body": 0.254,
+            "peak": 0.58
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/add.m4a",
+            "seconds": 1.58,
+            "body": 0.466,
+            "peak": 0.35
+          }
+        ]
+      }
+    },
+    "remove": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/remove.m4a",
+            "seconds": 1.203,
+            "body": 0.192,
+            "peak": 0.38
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/remove.m4a",
+            "seconds": 1.111,
+            "body": 0.168,
+            "peak": 0.38
+          }
+        ]
+      }
+    },
+    "share": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/share.m4a",
+            "seconds": 1.265,
+            "body": 0.437,
+            "peak": 0.17
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/share.m4a",
+            "seconds": 1.558,
+            "body": 0.502,
+            "peak": 0.3
+          }
+        ]
+      }
+    },
+    "send": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/send.m4a",
+            "seconds": 2.02,
+            "body": 0.927,
+            "peak": 0.55
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/send.m4a",
+            "seconds": 2.143,
+            "body": 1.048,
+            "peak": 0.49
+          }
+        ]
+      }
+    },
+    "delivered": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/delivered.m4a",
+            "seconds": 1.689,
+            "body": 0.616,
+            "peak": 0.5
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/delivered.m4a",
+            "seconds": 1.781,
+            "body": 0.703,
+            "peak": 0.35
+          }
+        ]
+      }
+    },
+    "commission": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/commission.m4a",
+            "seconds": 1.771,
+            "body": 0.914,
+            "peak": 0.31
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/commission.m4a",
+            "seconds": 1.997,
+            "body": 0.955,
+            "peak": 0.32
+          }
+        ]
+      }
+    },
+    "goal": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/goal.m4a",
+            "seconds": 1.876,
+            "body": 0.922,
+            "peak": 0.41
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/goal.m4a",
+            "seconds": 1.927,
+            "body": 0.81,
+            "peak": 0.62
+          }
+        ]
+      }
+    },
+    "rank": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/rank.m4a",
+            "seconds": 2.771,
+            "body": 1.624,
+            "peak": 0.48
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/rank.m4a",
+            "seconds": 2.921,
+            "body": 1.753,
+            "peak": 0.64
+          }
+        ]
+      }
+    },
+    "customer": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/customer.m4a",
+            "seconds": 1.486,
+            "body": 0.604,
+            "peak": 0.31
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/customer.m4a",
+            "seconds": 1.643,
+            "body": 0.556,
+            "peak": 0.28
+          }
+        ]
+      }
+    },
+    "bell_new": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/bell_new.m4a",
+            "seconds": 1.491,
+            "body": 0.719,
+            "peak": 0.3
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/bell_new.m4a",
+            "seconds": 1.658,
+            "body": 0.796,
+            "peak": 0.26
+          }
+        ]
+      }
+    },
+    "bell_remind": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/bell_remind.m4a",
+            "seconds": 1.072,
+            "body": 0.591,
+            "peak": 0.06
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/bell_remind.m4a",
+            "seconds": 1.221,
+            "body": 0.55,
+            "peak": 0.08
+          }
+        ]
+      }
+    },
+    "bell_open": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/bell_open.m4a",
+            "seconds": 0.904,
+            "body": 0.189,
+            "peak": 0.21
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/bell_open.m4a",
+            "seconds": 1.075,
+            "body": 0.202,
+            "peak": 0.2
+          }
+        ]
+      }
+    },
+    "swipe_photo": {
+      "params": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/swipe_photo-0.m4a",
+            "seconds": 0.106,
+            "body": 0.044,
+            "peak": 0.07
+          },
+          {
+            "file": "zumurrud/swipe_photo-1.m4a",
+            "seconds": 0.215,
+            "body": 0.045,
+            "peak": 0.06
+          },
+          {
+            "file": "zumurrud/swipe_photo-2.m4a",
+            "seconds": 0.172,
+            "body": 0.042,
+            "peak": 0.07
+          },
+          {
+            "file": "zumurrud/swipe_photo-3.m4a",
+            "seconds": 0.101,
+            "body": 0.04,
+            "peak": 0.08
+          },
+          {
+            "file": "zumurrud/swipe_photo-4.m4a",
+            "seconds": 0.103,
+            "body": 0.04,
+            "peak": 0.09
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/swipe_photo-0.m4a",
+            "seconds": 0.108,
+            "body": 0.046,
+            "peak": 0.08
+          },
+          {
+            "file": "dhahab/swipe_photo-1.m4a",
+            "seconds": 0.11,
+            "body": 0.048,
+            "peak": 0.07
+          },
+          {
+            "file": "dhahab/swipe_photo-2.m4a",
+            "seconds": 0.106,
+            "body": 0.047,
+            "peak": 0.07
+          },
+          {
+            "file": "dhahab/swipe_photo-3.m4a",
+            "seconds": 0.112,
+            "body": 0.047,
+            "peak": 0.07
+          },
+          {
+            "file": "dhahab/swipe_photo-4.m4a",
+            "seconds": 0.105,
+            "body": 0.047,
+            "peak": 0.07
+          }
+        ]
+      }
+    },
+    "swipe_card": {
+      "params": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/swipe_card-0.m4a",
+            "seconds": 0.311,
+            "body": 0.052,
+            "peak": 0.09
+          },
+          {
+            "file": "zumurrud/swipe_card-1.m4a",
+            "seconds": 0.35,
+            "body": 0.055,
+            "peak": 0.09
+          },
+          {
+            "file": "zumurrud/swipe_card-2.m4a",
+            "seconds": 0.247,
+            "body": 0.053,
+            "peak": 0.1
+          },
+          {
+            "file": "zumurrud/swipe_card-3.m4a",
+            "seconds": 0.312,
+            "body": 0.056,
+            "peak": 0.08
+          },
+          {
+            "file": "zumurrud/swipe_card-4.m4a",
+            "seconds": 0.385,
+            "body": 0.056,
+            "peak": 0.08
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/swipe_card-0.m4a",
+            "seconds": 0.403,
+            "body": 0.087,
+            "peak": 0.08
+          },
+          {
+            "file": "dhahab/swipe_card-1.m4a",
+            "seconds": 0.374,
+            "body": 0.088,
+            "peak": 0.08
+          },
+          {
+            "file": "dhahab/swipe_card-2.m4a",
+            "seconds": 0.51,
+            "body": 0.085,
+            "peak": 0.08
+          },
+          {
+            "file": "dhahab/swipe_card-3.m4a",
+            "seconds": 0.515,
+            "body": 0.087,
+            "peak": 0.08
+          },
+          {
+            "file": "dhahab/swipe_card-4.m4a",
+            "seconds": 0.41,
+            "body": 0.085,
+            "peak": 0.08
+          }
+        ]
+      }
+    },
+    "swipe_edge": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/swipe_edge.m4a",
+            "seconds": 0.119,
+            "body": 0.057,
+            "peak": 0.05
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/swipe_edge.m4a",
+            "seconds": 0.122,
+            "body": 0.056,
+            "peak": 0.08
+          }
+        ]
+      }
+    },
+    "st_new": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/st_new.m4a",
+            "seconds": 1.339,
+            "body": 0.526,
+            "peak": 0.22
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/st_new.m4a",
+            "seconds": 1.127,
+            "body": 0.269,
+            "peak": 0.27
+          }
+        ]
+      }
+    },
+    "st_assigned": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/st_assigned.m4a",
+            "seconds": 1.312,
+            "body": 0.456,
+            "peak": 0.35
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/st_assigned.m4a",
+            "seconds": 1.075,
+            "body": 0.265,
+            "peak": 0.4
+          }
+        ]
+      }
+    },
+    "st_in_delivery": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/st_in_delivery.m4a",
+            "seconds": 1.257,
+            "body": 0.377,
+            "peak": 0.38
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/st_in_delivery.m4a",
+            "seconds": 1.231,
+            "body": 0.366,
+            "peak": 0.43
+          }
+        ]
+      }
+    },
+    "st_no_answer": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/st_no_answer.m4a",
+            "seconds": 1.02,
+            "body": 0.569,
+            "peak": 0.19
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/st_no_answer.m4a",
+            "seconds": 1.419,
+            "body": 0.88,
+            "peak": 0.15
+          }
+        ]
+      }
+    },
+    "st_other": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/st_other.m4a",
+            "seconds": 1.208,
+            "body": 0.447,
+            "peak": 0.15
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/st_other.m4a",
+            "seconds": 0.986,
+            "body": 0.243,
+            "peak": 0.25
+          }
+        ]
+      }
+    },
+    "st_cancelled": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/st_cancelled.m4a",
+            "seconds": 1.242,
+            "body": 0.385,
+            "peak": 0.31
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/st_cancelled.m4a",
+            "seconds": 1.121,
+            "body": 0.313,
+            "peak": 0.29
+          }
+        ]
+      }
+    },
+    "st_returned": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/st_returned.m4a",
+            "seconds": 1.297,
+            "body": 0.426,
+            "peak": 0.36
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/st_returned.m4a",
+            "seconds": 1.218,
+            "body": 0.41,
+            "peak": 0.24
+          }
+        ]
+      }
+    },
+    "st_closed": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/st_closed.m4a",
+            "seconds": 1.038,
+            "body": 0.232,
+            "peak": 0.26
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/st_closed.m4a",
+            "seconds": 0.955,
+            "body": 0.204,
+            "peak": 0.23
+          }
+        ]
+      }
+    },
+    "step_next": {
+      "params": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/step_next-0.m4a",
+            "seconds": 1.114,
+            "body": 0.234,
+            "peak": 0.35
+          },
+          {
+            "file": "zumurrud/step_next-1.m4a",
+            "seconds": 1.046,
+            "body": 0.232,
+            "peak": 0.34
+          },
+          {
+            "file": "zumurrud/step_next-2.m4a",
+            "seconds": 1.092,
+            "body": 0.233,
+            "peak": 0.35
+          },
+          {
+            "file": "zumurrud/step_next-3.m4a",
+            "seconds": 1.206,
+            "body": 0.241,
+            "peak": 0.36
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/step_next-0.m4a",
+            "seconds": 0.955,
+            "body": 0.22,
+            "peak": 0.24
+          },
+          {
+            "file": "dhahab/step_next-1.m4a",
+            "seconds": 1.019,
+            "body": 0.219,
+            "peak": 0.25
+          },
+          {
+            "file": "dhahab/step_next-2.m4a",
+            "seconds": 1.084,
+            "body": 0.207,
+            "peak": 0.27
+          },
+          {
+            "file": "dhahab/step_next-3.m4a",
+            "seconds": 1.06,
+            "body": 0.223,
+            "peak": 0.24
+          }
+        ]
+      }
+    },
+    "step_back": {
+      "params": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/step_back-0.m4a",
+            "seconds": 1.035,
+            "body": 0.223,
+            "peak": 0.27
+          },
+          {
+            "file": "zumurrud/step_back-1.m4a",
+            "seconds": 1.086,
+            "body": 0.221,
+            "peak": 0.28
+          },
+          {
+            "file": "zumurrud/step_back-2.m4a",
+            "seconds": 1.123,
+            "body": 0.221,
+            "peak": 0.28
+          },
+          {
+            "file": "zumurrud/step_back-3.m4a",
+            "seconds": 1.101,
+            "body": 0.22,
+            "peak": 0.28
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/step_back-0.m4a",
+            "seconds": 0.919,
+            "body": 0.199,
+            "peak": 0.24
+          },
+          {
+            "file": "dhahab/step_back-1.m4a",
+            "seconds": 0.892,
+            "body": 0.197,
+            "peak": 0.25
+          },
+          {
+            "file": "dhahab/step_back-2.m4a",
+            "seconds": 0.96,
+            "body": 0.201,
+            "peak": 0.25
+          },
+          {
+            "file": "dhahab/step_back-3.m4a",
+            "seconds": 1.094,
+            "body": 0.201,
+            "peak": 0.24
+          }
+        ]
+      }
+    },
+    "step_review": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/step_review.m4a",
+            "seconds": 1.351,
+            "body": 0.513,
+            "peak": 0.3
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/step_review.m4a",
+            "seconds": 1.583,
+            "body": 0.539,
+            "peak": 0.32
+          }
+        ]
+      }
+    },
+    "inv_required": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/inv_required.m4a",
+            "seconds": 0.572,
+            "body": 0.332,
+            "peak": 0.08
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/inv_required.m4a",
+            "seconds": 0.871,
+            "body": 0.152,
+            "peak": 0.12
+          }
+        ]
+      }
+    },
+    "inv_value": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/inv_value.m4a",
+            "seconds": 0.336,
+            "body": 0.145,
+            "peak": 0.27
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/inv_value.m4a",
+            "seconds": 0.913,
+            "body": 0.138,
+            "peak": 0.23
+          }
+        ]
+      }
+    },
+    "inv_rejected": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/inv_rejected.m4a",
+            "seconds": 0.884,
+            "body": 0.235,
+            "peak": 0.58
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/inv_rejected.m4a",
+            "seconds": 1.072,
+            "body": 0.23,
+            "peak": 0.32
+          }
+        ]
+      }
+    },
+    "inv_fixed": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/inv_fixed.m4a",
+            "seconds": 0.828,
+            "body": 0.132,
+            "peak": 0.16
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/inv_fixed.m4a",
+            "seconds": 0.749,
+            "body": 0.141,
+            "peak": 0.13
+          }
+        ]
+      }
+    },
+    "toss_throw": {
+      "params": [
+        0.35,
+        0.7,
+        1
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toss_throw-0.m4a",
+            "seconds": 0.823,
+            "body": 0.274,
+            "peak": 0.1
+          },
+          {
+            "file": "zumurrud/toss_throw-1.m4a",
+            "seconds": 1.053,
+            "body": 0.316,
+            "peak": 0.13
+          },
+          {
+            "file": "zumurrud/toss_throw-2.m4a",
+            "seconds": 1.158,
+            "body": 0.353,
+            "peak": 0.16
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toss_throw-0.m4a",
+            "seconds": 1.022,
+            "body": 0.261,
+            "peak": 0.13
+          },
+          {
+            "file": "dhahab/toss_throw-1.m4a",
+            "seconds": 1.181,
+            "body": 0.302,
+            "peak": 0.19
+          },
+          {
+            "file": "dhahab/toss_throw-2.m4a",
+            "seconds": 1.287,
+            "body": 0.34,
+            "peak": 0.23
+          }
+        ]
+      }
+    },
+    "toss_hit": {
+      "params": [
+        0.2,
+        0.55,
+        1
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toss_hit-0.m4a",
+            "seconds": 0.147,
+            "body": 0.07,
+            "peak": 0.09
+          },
+          {
+            "file": "zumurrud/toss_hit-1.m4a",
+            "seconds": 0.15,
+            "body": 0.067,
+            "peak": 0.14
+          },
+          {
+            "file": "zumurrud/toss_hit-2.m4a",
+            "seconds": 0.16,
+            "body": 0.065,
+            "peak": 0.23
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toss_hit-0.m4a",
+            "seconds": 0.31,
+            "body": 0.107,
+            "peak": 0.09
+          },
+          {
+            "file": "dhahab/toss_hit-1.m4a",
+            "seconds": 0.391,
+            "body": 0.117,
+            "peak": 0.14
+          },
+          {
+            "file": "dhahab/toss_hit-2.m4a",
+            "seconds": 0.629,
+            "body": 0.119,
+            "peak": 0.22
+          }
+        ]
+      }
+    },
+    "toss_word": {
+      "params": [
+        0.2,
+        0.55,
+        1
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toss_word-0.m4a",
+            "seconds": 0.575,
+            "body": 0.174,
+            "peak": 0.05
+          },
+          {
+            "file": "zumurrud/toss_word-1.m4a",
+            "seconds": 0.869,
+            "body": 0.173,
+            "peak": 0.08
+          },
+          {
+            "file": "zumurrud/toss_word-2.m4a",
+            "seconds": 0.963,
+            "body": 0.149,
+            "peak": 0.11
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toss_word-0.m4a",
+            "seconds": 0.563,
+            "body": 0.148,
+            "peak": 0.07
+          },
+          {
+            "file": "dhahab/toss_word-1.m4a",
+            "seconds": 0.718,
+            "body": 0.142,
+            "peak": 0.1
+          },
+          {
+            "file": "dhahab/toss_word-2.m4a",
+            "seconds": 0.925,
+            "body": 0.139,
+            "peak": 0.15
+          }
+        ]
+      }
+    },
+    "toss_fall": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toss_fall.m4a",
+            "seconds": 0.876,
+            "body": 0.204,
+            "peak": 0.25
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toss_fall.m4a",
+            "seconds": 0.813,
+            "body": 0.199,
+            "peak": 0.26
+          }
+        ]
+      }
+    },
+    "toss_dizzy": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toss_dizzy.m4a",
+            "seconds": 1.596,
+            "body": 0.902,
+            "peak": 0.08
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toss_dizzy.m4a",
+            "seconds": 1.533,
+            "body": 0.799,
+            "peak": 0.13
+          }
+        ]
+      }
+    },
+    "toss_rise": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toss_rise.m4a",
+            "seconds": 0.521,
+            "body": 0.474,
+            "peak": 0.2
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toss_rise.m4a",
+            "seconds": 0.558,
+            "body": 0.51,
+            "peak": 0.13
+          }
+        ]
+      }
+    },
+    "toss_angry": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toss_angry.m4a",
+            "seconds": 0.748,
+            "body": 0.623,
+            "peak": 0.58
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toss_angry.m4a",
+            "seconds": 1.016,
+            "body": 0.623,
+            "peak": 0.79
+          }
+        ]
+      }
+    },
+    "toss_walk": {
+      "params": [
+        1
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toss_walk.m4a",
+            "seconds": 0.095,
+            "body": 0.039,
+            "peak": 0.05
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toss_walk.m4a",
+            "seconds": 0.351,
+            "body": 0.044,
+            "peak": 0.05
+          }
+        ]
+      }
+    },
+    "toss_pickup": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toss_pickup.m4a",
+            "seconds": 1.233,
+            "body": 0.784,
+            "peak": 0.06
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toss_pickup.m4a",
+            "seconds": 1.643,
+            "body": 0.808,
+            "peak": 0.22
+          }
+        ]
+      }
+    },
+    "toss_seat": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toss_seat.m4a",
+            "seconds": 1.049,
+            "body": 0.198,
+            "peak": 0.2
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toss_seat.m4a",
+            "seconds": 1.364,
+            "body": 0.325,
+            "peak": 0.19
+          }
+        ]
+      }
+    },
+    "toss_home": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toss_home.m4a",
+            "seconds": 1.639,
+            "body": 0.785,
+            "peak": 0.26
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toss_home.m4a",
+            "seconds": 1.818,
+            "body": 0.748,
+            "peak": 0.35
+          }
+        ]
+      }
+    },
+    "toggle_on": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toggle_on.m4a",
+            "seconds": 1.158,
+            "body": 0.153,
+            "peak": 0.34
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toggle_on.m4a",
+            "seconds": 0.984,
+            "body": 0.133,
+            "peak": 0.21
+          }
+        ]
+      }
+    },
+    "toggle_off": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/toggle_off.m4a",
+            "seconds": 0.91,
+            "body": 0.133,
+            "peak": 0.22
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/toggle_off.m4a",
+            "seconds": 0.834,
+            "body": 0.121,
+            "peak": 0.16
+          }
+        ]
+      }
+    },
+    "refresh_pull": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/refresh_pull.m4a",
+            "seconds": 0.346,
+            "body": 0.251,
+            "peak": 0.05
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/refresh_pull.m4a",
+            "seconds": 0.974,
+            "body": 0.251,
+            "peak": 0.09
+          }
+        ]
+      }
+    },
+    "refresh_done": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/refresh_done.m4a",
+            "seconds": 0.943,
+            "body": 0.141,
+            "peak": 0.08
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/refresh_done.m4a",
+            "seconds": 1.041,
+            "body": 0.171,
+            "peak": 0.2
+          }
+        ]
+      }
+    },
+    "otp_digit": {
+      "params": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/otp_digit-0.m4a",
+            "seconds": 0.657,
+            "body": 0.068,
+            "peak": 0.06
+          },
+          {
+            "file": "zumurrud/otp_digit-1.m4a",
+            "seconds": 0.591,
+            "body": 0.07,
+            "peak": 0.06
+          },
+          {
+            "file": "zumurrud/otp_digit-2.m4a",
+            "seconds": 0.713,
+            "body": 0.071,
+            "peak": 0.05
+          },
+          {
+            "file": "zumurrud/otp_digit-3.m4a",
+            "seconds": 0.622,
+            "body": 0.078,
+            "peak": 0.05
+          },
+          {
+            "file": "zumurrud/otp_digit-4.m4a",
+            "seconds": 0.575,
+            "body": 0.073,
+            "peak": 0.06
+          },
+          {
+            "file": "zumurrud/otp_digit-5.m4a",
+            "seconds": 0.539,
+            "body": 0.067,
+            "peak": 0.06
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/otp_digit-0.m4a",
+            "seconds": 0.657,
+            "body": 0.087,
+            "peak": 0.06
+          },
+          {
+            "file": "dhahab/otp_digit-1.m4a",
+            "seconds": 0.714,
+            "body": 0.082,
+            "peak": 0.06
+          },
+          {
+            "file": "dhahab/otp_digit-2.m4a",
+            "seconds": 0.539,
+            "body": 0.093,
+            "peak": 0.06
+          },
+          {
+            "file": "dhahab/otp_digit-3.m4a",
+            "seconds": 0.807,
+            "body": 0.09,
+            "peak": 0.06
+          },
+          {
+            "file": "dhahab/otp_digit-4.m4a",
+            "seconds": 0.645,
+            "body": 0.077,
+            "peak": 0.06
+          },
+          {
+            "file": "dhahab/otp_digit-5.m4a",
+            "seconds": 0.605,
+            "body": 0.088,
+            "peak": 0.06
+          }
+        ]
+      }
+    },
+    "otp_ok": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/otp_ok.m4a",
+            "seconds": 1.323,
+            "body": 0.475,
+            "peak": 0.23
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/otp_ok.m4a",
+            "seconds": 1.496,
+            "body": 0.406,
+            "peak": 0.23
+          }
+        ]
+      }
+    }
+  }
+}

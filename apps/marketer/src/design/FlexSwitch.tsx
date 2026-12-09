@@ -7,6 +7,7 @@ import { timing } from "./motion";
 import { shadow, touch } from "./tokens";
 import { useIconStyle } from "./icons/runtime";
 import { SwitchMark } from "./icons/SupportIcons";
+import { useSound } from "../sound/SoundProvider";
 
 // Arabic switches read like the phone's own Arabic settings: «on» puts the knob on the left, «off» on the right (owner
 // item O-1, applied by default). One constant, so the old direction is a one-line change back.
@@ -21,6 +22,9 @@ export function FlexSwitch({ value = false, onValueChange, disabled = false, acc
   // «متحرّك وتفاعلي»: the knob's mark is the family's (the check is drawn when it turns on); classic keeps lucide's.
   const animatedMark = useIconStyle() === "animated";
   const [focused, setFocused] = useState(false);
+  const sound = useSound();
+  // Her flip sounds (on rises, off falls); a value the screen sets on its own stays silent.
+  const flip = () => { sound(value ? "toggle_off" : "toggle_on"); onValueChange?.(!value); };
   const position = useSharedValue(value ? 1 : 0);
   const stretch = useSharedValue(0);
   useEffect(() => {
@@ -39,13 +43,13 @@ export function FlexSwitch({ value = false, onValueChange, disabled = false, acc
     const { key, repeat } = event.nativeEvent;
     if (key !== " " && key !== "Spacebar") return;
     event.preventDefault();
-    if (!disabled && !repeat) onValueChange?.(!value);
+    if (!disabled && !repeat) flip();
   };
   const keyboard = Platform.OS === "web" ? { onKeyDown } : {};
   return <Pressable {...keyboard} accessibilityRole="switch" accessibilityLabel={accessibilityLabel} aria-checked={value}
     accessibilityState={{ ...accessibilityState, checked: value, disabled }} disabled={disabled}
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-    onPress={() => onValueChange?.(!value)}
+    onPress={flip}
     style={({ pressed }) => [styles.target, focused && { borderColor: color.brand }, (pressed || disabled) && styles.dimmed]}>
     <Animated.View pointerEvents="none" style={[styles.track, track, { borderColor: value ? trackColor?.true ?? color.brand : color.fieldLine }]}>
       <Animated.View style={[styles.knob, { backgroundColor: color.surface, borderWidth: 1, borderColor: color.fieldLine }, knob]}>

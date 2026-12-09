@@ -41,12 +41,12 @@ import Animated, {
 import { Gift, X } from "lucide-react-native";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import {
-  CUE_STRIDE, endTouchHere, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, NO_TOSS_ROWS, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, WORD_STRIDE, boundsOf, buildScene, clampPoint,
+  CUE_STRIDE, SOUND_STRIDE, TOSS, TOSS_SOUNDS, endTouchHere, FLOWER_SHADE_DROP, FLOWER_SIDE_DROP, FLOWER_STRIDE, NO_TOSS_ROWS, PORTAL_FRAME, PORTAL_MOTION, PORTAL_REST, WORD_STRIDE, boundsOf, buildScene, clampPoint,
   cueStart, flushRelief, followStep, isLight, isThrow, nearestFree, nextSeat, pickScene, planToss, portalStep, releaseVelocity, restingPoint, sampleRows, sceneGap, sceneRoom,
   settleMs, spotOf, tiltOf, tossRows as typedRows, wordAnchor,
   FlowerShade as FlowerShadeDrawing, FlowerSide as FlowerSideDrawing, NatureCareFlower as FlowerDrawing, PlusWord as PlusWordDrawing, type Bounds, type Personality,
   type PointerSample, type PortalEffect, type PortalEvent, type PortalPhase, type PortalSpot, type PortalVisibility, type Rect, type Relief, type SceneEase, type SceneId,
-  type Size, type TossPlan, type TossPoint, type TossRows, type TrackName,
+  type Size, type TossPlan, type TossPoint, type TossRows, type TossSound, type TrackName,
 } from "@naturecare/ui";
 import { Txt } from "../../../design/kit";
 import { usePalette } from "../../../design/Theme";
@@ -184,6 +184,9 @@ export type PlusPortalProps = {
   /** A moment of the throw to feel (an impact, a stamp, the catch of its word, a landing): a light haptic, governed by
    * the preference; `strong` for the hardest impact. */
   onBeat: (strong: boolean) => void;
+  /** A sound of the throw on its frame (the release by its speed, each knock by its strength, the fall, the daze, the
+   *  anger, the steps, the catch of its word and the way home), played with the app's UI sounds. */
+  onSound?: (id: TossSound | "toss_throw", strength: number) => void;
   onMoveBy: (action: "left" | "right" | "reset") => void;
 };
 
@@ -260,6 +263,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const wRow = useSharedValue(0);
   const cRow = useSharedValue(0);
   const bRow = useSharedValue(0);
+  const sRow = useSharedValue(0);
   const tossTurn = useSharedValue(0);
   /** 1 while «PLUS» is off its spring: thrown, lying on the floor, or lifted back by the leaf. */
   const free = useSharedValue(0);
@@ -313,6 +317,10 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const onBeatNow = useCallback((strong: boolean, id: number) => {
     if (mounted.current && id === tossSeq.current && phase.current === "tossed") live.current.onBeat(strong);
   }, []);
+  const onSoundNow = useCallback((code: number, strength: number, id: number) => {
+    const sound = TOSS_SOUNDS[code];
+    if (sound && mounted.current && id === tossSeq.current && phase.current === "tossed") live.current.onSound?.(sound, strength);
+  }, []);
   const tossDoneRef = useRef<(id: number) => void>(() => {});
   const tossDone = useCallback((id: number) => tossDoneRef.current(id), []);
 
@@ -349,6 +357,12 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       let beat = bRow.get();
       while (beat * 2 < plan.b.length && plan.b[beat * 2] <= t) { scheduleOnRN(onBeatNow, plan.b[beat * 2 + 1] === 1, tossId.get()); beat++; }
       bRow.set(beat);
+      let tick = sRow.get();
+      while (tick * SOUND_STRIDE < plan.s.length && plan.s[tick * SOUND_STRIDE] <= t) {
+        scheduleOnRN(onSoundNow, plan.s[tick * SOUND_STRIDE + 1], plan.s[tick * SOUND_STRIDE + 2], tossId.get());
+        tick++;
+      }
+      sRow.set(tick);
       if (t >= plan.total) { tossOn.set(0); scheduleOnRN(tossDone, tossId.get()); }
     }
     const cx = bx.get() + v.x.get();
@@ -511,6 +525,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     });
     tossPlan.current = plan;
     const rows = typedRows(plan);
+    // The release: a whoosh as hard as the throw (from the least throw to the fastest the plan allows).
+    live.current.onSound?.("toss_throw", 0.3 + 0.7 * Math.max(0, Math.min(1, (Math.hypot(velocity.x, velocity.y) - TOSS.minSpeed) / (TOSS.maxSpeed - TOSS.minSpeed))));
     setTossing(true);
     timers.current.cues = setTimeout(() => { if (mounted.current && tossSeq.current === id) setCues(true); }, Math.max(CUE_MIN, cueStart(plan.cues) - CUE_LEAD));
     scheduleOnUI(() => {
@@ -524,7 +540,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       v.x.set(0); v.y.set(0); v.rotate.set(0); v.wr.set(0); v.wx.set(0); v.wy.set(0);
       tossRows.set(rows);
       tossId.set(id);
-      fRow.set(0); wRow.set(0); cRow.set(0); bRow.set(0);
+      fRow.set(0); wRow.set(0); cRow.set(0); bRow.set(0); sRow.set(0);
       recalling.set(0);
       free.set(1);
       tossT0.set(-1);

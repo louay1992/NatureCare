@@ -31,6 +31,7 @@ import { ProfitInput } from "../storefront/ProfitInput";
 import { purchasePreview } from "../storefront/pricing";
 import type { Sales } from "../sales";
 import { sendPhase } from "../sendPhase";
+import { useSound } from "../../sound/SoundProvider";
 import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
@@ -78,6 +79,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const color = usePalette();
   const corners = useCorners();
   const textScale = useTextScale();
+  const sound = useSound();
   const { width, fontScale } = useWindowDimensions();
   const compactWidth = width < 360 || fontScale * textScale > 1.15;
   const [undo, setUndo] = useState<Item | null>(null);
@@ -136,6 +138,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
     // The last line removed: the empty scene plays its arrival (the «تراجع» stays above it).
     if (sales.cart.length === 1 && sales.cart[0].product_id === i.product_id) setEmptied((n) => n + 1);
     sales.remove(i.product_id);
+    sound("remove");
     if (editing === i.product_id) setEditing(null);
     setUndoError("");
     setUndo(i);
@@ -149,6 +152,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
     if (valid && !sales.cart.some((item) => item.product_id === undo.product_id)) {
       // The animated bag receives it back with the real count (and her choice about the offer).
       bagHints.emit({ type: "undo", at: Date.now() });
+      sound("add");
       sales.upsert(keepOfferChoice(undo, valid));
     }
     else setUndoError("تعذّر استرجاع البند. راجعي توفر المنتج وحدود الكمية والربح في الكتالوج.");
@@ -439,6 +443,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const c = sales.customer;
   const insets = useSafeAreaInsets();
   const kitHaptic = useKitHaptics();
+  const sound = useSound();
   // ---- Keyboard ------------------------------------------------------------------------------------------------
   // The customer and place steps type into fields with «التالي» right under them. The page makes its own room for the
   // keyboard (edge-to-edge Android and iOS keep its full height: useKeyboardReveal) and keeps the field and that button
@@ -517,7 +522,12 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     if (next.mode !== sales.choice.mode || next.payment !== sales.choice.payment) sales.setChoice(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options, stage]);
-  const set = (k: keyof typeof c, v: string) => { setFieldError(""); sales.editCustomer({ ...c, [k]: v }); };
+  const set = (k: keyof typeof c, v: string) => {
+    const edited = { ...c, [k]: v };
+    // The field she was asked to fix now passes: a short resolving chime (the error line clears as she types).
+    if (fieldError && passes(edited)) sound("inv_fixed");
+    setFieldError(""); sales.editCustomer(edited);
+  };
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const q = sales.quote;
   // The live basket gift tiers (phase 6): their pictures for the gift line and the bar (a quote sends none).
@@ -541,6 +551,40 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const previous = sales.pending ? undefined : recentCustomerOrder(orders, c.phone);
   const duplicate = previous && previous.id !== duplicateApproved ? previous : undefined;
   const door = choices && !shipping && choice.mode === "door";
+  /** Whether the typed details now pass this step's check (for the «fixed» sound). */
+  function passes(edited: typeof c) {
+    try {
+      if (stage === "customer") { checkoutCustomer({ ...edited, address: edited.address || "---" }); return true; }
+      if (stage === "place" && !door && !shipping) return !!sales.province && !!sales.area && edited.address.trim().length >= 3;
+    } catch { /* still needs a fix */ }
+    return false;
+  }
+  /** An empty required field (rather than a wrong value) stopped this step. */
+  const missing = () => stage === "customer" ? !c.name.trim() || !c.phone.trim()
+    : stage === "place" ? !sales.province || !sales.area || door || (!shipping && !c.address.trim()) : false;
+  // The wizard's steps: forward rises (the review lands), back falls, each step on its own note (assets/sounds).
+  const shownStep = useRef(stepIndex);
+  useEffect(() => {
+    const before = shownStep.current;
+    shownStep.current = stepIndex;
+    if (stepIndex > before) sound(stage === "review" ? "step_review" : "step_next", { index: stepIndex });
+    else if (stepIndex < before) sound("step_back", { index: stepIndex });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepIndex]);
+  // The server refused (a reason appears above the button): its own sound, once per new reason.
+  const shownError = useRef(error);
+  useEffect(() => {
+    if (error && error !== shownError.current) sound("inv_rejected");
+    shownError.current = error;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error]);
+  // The order was created: the send flourish, once, when its confirmation arrives (not when reopening it).
+  const shownConfirmation = useRef(confirmationId);
+  useEffect(() => {
+    if (confirmationId && confirmationId !== shownConfirmation.current) sound("send");
+    shownConfirmation.current = confirmationId;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirmationId]);
   function review() {
     void run(async () => { await sales.review(catalog, sendOptions); setStage("review"); });
   }
@@ -572,7 +616,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
         }
         if (choices) setStage("payment"); else review();
       } else if (stage === "payment") review();
-    } catch (e) { setFieldError((e as Error).message); }
+    } catch (e) { setFieldError((e as Error).message); sound(missing() ? "inv_required" : "inv_value"); }
   }
   async function send() {
     setSendFailed(false);
@@ -709,7 +753,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           <Field inputRef={nameInput} error={fieldError && c.name.trim().length < 2 ? "اكتبي اسم الزبون" : undefined} label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
           <Field inputRef={phoneInput} error={fieldError && localPhone(c.phone).length !== 10 ? "راجعي رقم الموبايل" : undefined} label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
           <View ref={keyboardAction} collapsable={false}>
-            <Button title="التالي" disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
+            <Button title="التالي" sound={null} disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
           </View>
         </Card>
       )}
@@ -728,9 +772,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           {estimate?.short && <Banner tone="danger" message={balanceShort} />}
           <View ref={keyboardAction} collapsable={false} style={{ gap: space.md }}>
             {actionError}
-            <Button title={choices ? "التالي: طريقة الدفع" : shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} disabled={!!estimate?.short || (options === undefined || optionsFor !== (sales.area || "")) && !wallet} onPress={next} />
+            <Button title={choices ? "التالي: طريقة الدفع" : shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} disabled={!!estimate?.short || (options === undefined || optionsFor !== (sales.area || "")) && !wallet} sound={null} onPress={next} />
           </View>
-          <Button variant="ghost" title="رجوع" onPress={() => setStage("customer")} />
+          <Button variant="ghost" title="رجوع" sound={null} onPress={() => setStage("customer")} />
         </Card>
       )}
       {stage === "payment" && choices && options && (
@@ -738,8 +782,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           <Txt kind="heading">طريقة الدفع</Txt>
           <PaymentChoice options={options} choice={choice} offline={optionsSaved} onChange={(next) => { setFieldError(""); sales.setChoice(next); }} />
           {actionError}
-          <Button title={shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} onPress={next} />
-          <Button variant="ghost" title="رجوع" onPress={() => setStage("place")} />
+          <Button title={shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} sound={null} onPress={next} />
+          <Button variant="ghost" title="رجوع" sound={null} onPress={() => setStage("place")} />
         </Card>
       )}
       {stage === "review" && (
@@ -840,7 +884,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           </> : <Button send title={recovering ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
             loadingIcon={sendBag("sending")} glyph={sendBag(sendFailed ? "failed" : undefined)}
             disabled={!sales.ready || !!duplicate || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
-          {!recovering && <Button variant="ghost" title="تعديل البيانات" disabled={phase === "sending"} onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
+          {!recovering && <Button variant="ghost" title="تعديل البيانات" sound={null} disabled={phase === "sending"} onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
         </Card>
       )}
       </KeyboardFocus.Provider>

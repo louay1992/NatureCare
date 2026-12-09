@@ -15,6 +15,7 @@
 // - The space is reserved: loading and failure keep the badge's frame, and the upgrade line floats over the page, so no
 //   name or balance ever moves.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSound } from "../../sound/SoundProvider";
 import { AccessibilityInfo, AppState, Dimensions, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import Animated, {
@@ -150,8 +151,9 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   /** «رتبتي» is about to open after a tap at rest. */
   const opening = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // The latest props for callbacks that outlive a render (the UI thread's end of a play, timers).
-  const live = useRef({ reduced, symbol, rank, stage, impact, onUpgradeEnd });
-  useLayoutEffect(() => { live.current = { reduced, symbol, rank, stage, impact, onUpgradeEnd }; });
+  const sound = useSound();
+  const live = useRef({ reduced, symbol, rank, stage, impact, onUpgradeEnd, sound });
+  useLayoutEffect(() => { live.current = { reduced, symbol, rank, stage, impact, onUpgradeEnd, sound }; });
   const root = useRef<ViewRef>(null);
   /** The focusable part: «رتبتي» returns focus here when it closes. */
   const press = useRef<ViewRef>(null);
@@ -231,6 +233,8 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
     if (buzzed.current) return;
     buzzed.current = true;
     live.current.impact();
+    // The rank's fanfare lands with the new name (assets/sounds: «زمرّد» or «ذهب»).
+    live.current.sound("rank");
   }, []);
 
   const playUpgrade = useCallback((previous: RankFrom, staged: boolean, token: number, done?: Play["done"]) => {

@@ -9,6 +9,7 @@ import { timing } from "../../design/motion";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { useFeedback } from "../../design/Feedback";
+import { useSound } from "../../sound/SoundProvider";
 import { rtlRow } from "./controls";
 
 // The preferences vocabulary: a section bar of icon tiles, grouped cards with divided rows, a switch row and a
@@ -30,13 +31,14 @@ function SectionTile<K extends string>({ item, active, onPress }: { item: PrefSe
   const color = usePalette();
   const styles = useStyles();
   const tick = useFeedback();
+  const sound = useSound();
   const on = useSharedValue(active ? 1 : 0);
   useEffect(() => { on.set(timing(active ? 1 : 0, 180)); }, [active, on]);
   const lift = useAnimatedStyle(() => ({ opacity: on.get(), transform: [{ scale: 0.92 + on.get() * 0.08 }] }));
   const Icon = item.icon;
   return (
     <Pressable accessibilityRole="radio" accessibilityLabel={item.title} accessibilityHint={item.dot ? "فيه تغييرات غير معتمدة" : undefined} accessibilityState={{ checked: active }} aria-checked={active}
-      onPress={() => { if (!active) { tick(); onPress(); } }} style={({ pressed }) => [styles.tile, pressed && { transform: [{ scale: 0.97 }] }]}>
+      onPress={() => { if (!active) { tick(); sound("tap"); onPress(); } }} style={({ pressed }) => [styles.tile, pressed && { transform: [{ scale: 0.97 }] }]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.tileOn, lift]} />
       <View style={styles.tileContent}>
         <Icon size={20} color={active ? color.onBrand : color.brand} aria-hidden />
@@ -86,6 +88,7 @@ export function PrefChoice<K extends string>({ icon: Icon, title, detail, option
   const color = usePalette();
   const styles = useStyles();
   const tick = useFeedback();
+  const sound = useSound();
   const [width, setWidth] = useState(0);
   const index = Math.max(0, options.findIndex((option) => option.key === value));
   const segment = options.length ? (width - 8) / options.length : 0;
@@ -118,7 +121,7 @@ export function PrefChoice<K extends string>({ icon: Icon, title, detail, option
           const active = option.key === value;
           return (
             <Pressable key={option.key} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: active, disabled: disabled || option.disabled }}
-              aria-checked={active} disabled={disabled || option.disabled} onPress={() => { if (!active) { tick(); onChange(option.key); } }}
+              aria-checked={active} disabled={disabled || option.disabled} onPress={() => { if (!active) { tick(); sound("tap"); onChange(option.key); } }}
               style={({ pressed }) => [styles.segment, wrap && styles.segmentWrap, wrap && active && styles.segmentOn, (disabled || option.disabled) && styles.dim, pressed && { opacity: 0.8 }]}>
               <Txt kind="small" tone={active ? "onBrand" : "brand"} numberOfLines={2} style={styles.segmentLabel}>{option.label}</Txt>
             </Pressable>

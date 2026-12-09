@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSound } from "../../sound/SoundProvider";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
@@ -302,6 +303,9 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
     setWasRefreshing(refreshing);
     if (wasRefreshing && !refreshing && pulled) { setPulled(false); if (!error) setRefreshes((count) => count + 1); }
   }
+  const sound = useSound();
+  // Her pull finished with fresh orders: the soft landing sound (a failed pull says so in words instead).
+  useEffect(() => { if (refreshes) sound("refresh_done"); }, [refreshes]); // eslint-disable-line react-hooks/exhaustive-deps
   const updatedText = shownAt ? formatDate(new Date(shownAt).toISOString()) : "";
   // A new search, filter or sort starts its results from the top (a status chip remounts the list on its own).
   const listRef = useRef<FlashListRef<Order>>(null);
@@ -329,7 +333,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
     } catch (problem) { setFilterError((problem as Error).message); return false; }
   }
   const showAll = () => { setQuery(""); setFilters((current) => clearOrderFilter(current, "all")); setGroup("all"); };
-  const retry = () => { setPulled(true); onRefresh(); };
+  const retry = () => { setPulled(true); sound("refresh_pull"); onRefresh(); };
   // The same renderItem and header while she scrolls: the toolbar's tuck and the hairline flip re-render this screen, and
   // a new function or element each time made FlashList redraw every visible card with it.
   const renderOrder = useCallback(({ item, target }: { item: Order; target?: string }) => <OrderCard order={item} shipping={shipping?.get(item.id)} density={density}

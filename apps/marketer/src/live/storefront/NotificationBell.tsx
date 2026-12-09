@@ -1,11 +1,13 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AppState, Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Bell } from "lucide-react-native";
-import Animated, { ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
-import { timing } from "../../design/motion";
+import Animated, { FadeIn, FadeOut, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
+import { EASE_OUT, timing } from "../../design/motion";
 import { usePalette } from "../../design/Theme";
-import { useFeedback } from "../../design/Feedback";
+import { useFeedback, useImpact } from "../../design/Feedback";
+import { useSound } from "../../sound/SoundProvider";
+import { radius, shadow } from "../../design/tokens";
 import { moveFocus } from "../../design/moveFocus";
 import { Txt } from "../../design/kit";
 import { IconButton } from "./controls";
@@ -45,6 +47,59 @@ function useFocusOnClose(expanded: boolean | undefined) {
   return button;
 }
 
+/** «لديكِ … غير مقروء» with the Arabic number agreement (1, 2, 3–10, 11+). */
+export function unreadHint(n: number) {
+  if (n === 1) return "لديكِ إشعار غير مقروء";
+  if (n === 2) return "لديكِ إشعاران غير مقروءين";
+  if (n <= 10) return `لديكِ ${n} إشعارات غير مقروءة`;
+  return `لديكِ ${n > 99 ? "99+" : n} إشعاراً غير مقروء`;
+}
+// Unread news already reminded about this session (its count and newest notice), so returning home does not ring again.
+let reminded = "";
+const hintIn = FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+const hintOut = FadeOut.duration(160).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+
+/** The bell's voice (owner, 9 December 2026): a notice arriving rings it (bell_new); unread news found on the home
+ *  screen reminds once, a moment after it appears (bell_remind). Each comes with a double tap of the phone and a short
+ *  line under the bell saying how many are unread; opening the centre has its own soft sound (bell_open). */
+function useBellCue(notices: Notice[] | undefined, unread: number) {
+  const sound = useSound();
+  const impact = useImpact();
+  const [hint, setHint] = useState(0);
+  const key = `${unread}:${notices?.[0]?.id ?? ""}`;
+  const cue = (id: "bell_new" | "bell_remind") => {
+    reminded = key;
+    sound(id);
+    impact(true);
+    setTimeout(() => impact(), 150);
+    setHint((n) => n + 1);
+  };
+  useEffect(() => {
+    if (unread < 1 || reminded === key) return;
+    const timer = setTimeout(() => cue("bell_remind"), 1400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, unread]);
+  useEffect(() => {
+    if (!hint) return;
+    const timer = setTimeout(() => setHint(0), 3600);
+    return () => clearTimeout(timer);
+  }, [hint]);
+  return {
+    arrive: () => cue("bell_new"),
+    open: () => { setHint(0); sound("bell_open"); },
+    hint: hint > 0 && unread > 0 ? <BellHint text={unreadHint(unread)} /> : null,
+  };
+}
+function BellHint({ text }: { text: string }) {
+  const color = usePalette();
+  return <Animated.View entering={hintIn} exiting={hintOut} pointerEvents="none" testID="bell-unread-hint"
+    accessible accessibilityRole="text" accessibilityLiveRegion="polite" accessibilityLabel={text}
+    style={[styles.hint, shadow.card, { backgroundColor: color.ink }]}>
+    <Txt kind="caption" style={{ color: color.surface, fontFamily: "ArabicBold" }} numberOfLines={2}>{text}</Txt>
+  </Animated.View>;
+}
+
 /** The phone's notification state for the bell: read when it appears and whenever the app comes back to the front. */
 function useBellMode(): BellMode {
   const status = useSignal(pushStatus);
@@ -78,11 +133,13 @@ function AnimatedBell({ notices, unread, open, visit, delay = 0, expanded }: { n
   const beat = useBellBeat(bell.state);
   const { motion, seq } = bell.state;
   // A new notification while the bell is on screen: the same tap of the phone as before.
-  useEffect(() => { if (motion === "arrive") feedback(); }, [motion, seq, feedback]);
+  const cue = useBellCue(notices, unread);
+  useEffect(() => { if (motion === "arrive") { feedback(); cue.arrive(); } }, [motion, seq, feedback]); // eslint-disable-line react-hooks/exhaustive-deps
   function expand() {
     Keyboard.dismiss();
     bell.press();
     feedback();
+    cue.open();
     anchor.current?.measureInWindow((x, y, width, height) => open({ x, y, width, height }));
   }
   return <View ref={anchor} collapsable={false}>
@@ -90,6 +147,7 @@ function AnimatedBell({ notices, unread, open, visit, delay = 0, expanded }: { n
       visual={({ pressed }) => <BellGlyph state={bell.state} pressed={pressed} color={color.brand} halo={color.surface} delay={delay} size={24} testID="brand-icon-bell" />} />
     <IconBadge count={unread} tone="danger" beat={beat} entrance={motion === "ring" ? { seq, delay: delay + 120 } : undefined}
       style={styles.badge} testID="brand-badge-bell" />
+    {cue.hint}
   </View>;
 }
 
@@ -99,6 +157,7 @@ function ClassicBell({ notices, unread, open, expanded }: { notices?: Notice[]; 
   const feedback = useFeedback();
   const anchor = useRef<React.ComponentRef<typeof View>>(null);
   const seen = useRef<Set<string> | undefined>(undefined);
+  const cue = useBellCue(notices, unread);
   const angle = useSharedValue(0);
   const draw = useSharedValue(1);
   const arrival = () => {
@@ -112,13 +171,15 @@ function ClassicBell({ notices, unread, open, expanded }: { notices?: Notice[]; 
     if (fresh) {
       angle.set(withSequence(ReduceMotion.System, timing(-22, 90), timing(22, 125), timing(-12, 110), timing(7, 100), timing(0, 190)));
       feedback();
+      cue.arrive();
     }
-  }, [notices, angle, feedback]);
+  }, [notices, angle, feedback]); // eslint-disable-line react-hooks/exhaustive-deps
   const motion = useAnimatedStyle(() => ({ transform: [{ rotate: `${angle.get()}deg` }] }));
   const outline = useAnimatedProps(() => ({ strokeDashoffset: 92 * (1 - draw.get()) }));
   function expand() {
     Keyboard.dismiss();
     arrival();
+    cue.open();
     anchor.current?.measureInWindow((x, y, width, height) => open({ x, y, width, height }));
   }
   return <View ref={anchor} collapsable={false}>
@@ -133,9 +194,11 @@ function ClassicBell({ notices, unread, open, expanded }: { notices?: Notice[]; 
     {unread > 0 && <View pointerEvents="none" accessible={false} style={[styles.badge, { backgroundColor: color.danger }]}>
       <Txt kind="caption" maxFontSizeMultiplier={1} numeric style={[styles.count, { color: color.surface }]}>{unread > 99 ? "99+" : String(unread)}</Txt>
     </View>}
+    {cue.hint}
   </View>;
 }
 const styles = StyleSheet.create({
   badge: { position: "absolute", top: 0, right: -3, minWidth: 20, height: 20, paddingHorizontal: 3, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  hint: { position: "absolute", top: 46, left: -6, width: 196, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.md, zIndex: 20 },
   count: { fontSize: 11, lineHeight: 17, textAlign: "center", writingDirection: "ltr" },
 });
