@@ -191,3 +191,9 @@ export { readDealOffer, halfWords, dealLabel, dealTerms, dealPieces, dealNext, d
   deliveryLabel, deliveryNote, readCombos, comboSavingRate, comboPartsText, comboItems, comboSets, readDailyDeals, dailyClock, dailyNextText, readOfferStyle,
   clearanceLeftText, provincesText, dealLineRegular } from "./deals";
 export type { DealOffer, DeliveryOffer, Combo, ComboPart, DailyDeals, DailyLive, DailyNext, OfferStyle } from "./deals";
+// Product availability by governorate (server 20261209120000): the catalogue badge with its areas, the cart line's
+// panel that opens by its height, the bell's nudge, and the pure words both apps read the server's labels with.
+export { AvailabilityBadge, HeightReveal, Nudge } from "./AvailabilityBadge";
+export type { AvailabilityBadgeProps } from "./AvailabilityBadge";
+export { availabilityBadge, provinceScopeBadge, readAvailabilityLabel, hiddenByLabel, soonLine, etaDateWords, joinNames } from "./availability";
+export type { AvailabilityLabel, AvailabilityBadgeView, AvailabilityProvince, AvailabilityArea, AvailabilityMeaning } from "./availability";

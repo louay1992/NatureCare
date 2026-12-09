@@ -4,7 +4,9 @@ import type { FreeOffer } from "../../../../packages/naturecare-ui/src/freeOffer
 import { liveOffer } from "./storefront/offers.ts";
 // `offer: false` asks the server to sell the line at its regular price, outside every offer (offers phase 2). The cart
 // sends it when she removes a free-piece offer («إزالة العرض», phase 5, storefront/freeOffers.ts); «إعادة العرض» drops it.
-export type Item = { product_id: string; qty: number; profit: number; offer?: false };
+/** `wait`: her consent to wait for supply at this destination and quantity (server 20261209120000): sent with the order
+ *  as `item.wait`, dropped once the governorate, the area or the quantity changes (storefront/availability.ts). */
+export type Item = { product_id: string; qty: number; profit: number; offer?: false; wait?: { province_id: string; area_id: string | null; qty: number } };
 export type Customer = {
   name: string;
   phone: string;

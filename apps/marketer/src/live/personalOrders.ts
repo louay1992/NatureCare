@@ -1,4 +1,5 @@
 import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
+import { withoutConsent, type WaitConsent } from "./storefront/availability";
 import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
 import { rpc, ServerError } from "./api";
 import { personalMissing, personalUnavailable } from "./personalAccess";
@@ -13,7 +14,8 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
   }
 }
 // `offer: false`: she removed a free-piece offer from the line in the cart (phase 5); the balance quote sells it normally.
-export type PersonalItem = { product_id: string; qty: number; offer?: false };
+export /** `wait`: her consent to wait for supply (server 20261209120000), sent with the order only, never with the quote. */
+type PersonalItem = { product_id: string; qty: number; offer?: false; wait?: WaitConsent };
 export type PersonalContext = {
   enabled: boolean;
   name: string;
@@ -110,7 +112,7 @@ export const personalOrders = {
     call<PersonalQuote>("personal_order_quote", {
       p_team: team,
       p_area: area,
-      p_items: withBasketGift(items, gift),
+      p_items: withBasketGift(withoutConsent(items), gift),
     }),
   submit: ({ basket_gift: gift, ...packet }: PersonalPacket) =>
     call<string>("personal_order_submit", { ...packet, p_items: withBasketGift(packet.p_items, gift) }),

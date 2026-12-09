@@ -12,9 +12,11 @@ import { allowedChoice, blankChoice, doorProblems, doorSentence, hasChoices, isS
 import { productIndex } from "./storefront/options";
 import { discountLines, endedFree } from "./storefront/freeOffers";
 import { basketDroppedText, readBasket } from "../../../../packages/naturecare-ui/src/basket.ts";
+import { itemsWithConsent, readRefusal, type CheckLine, type WaitConsent } from "./storefront/availability";
 
 /** A cart line as the balance functions take it: no profit; a line sold without its offer says so. */
-const personalItem = (item: Item) => ({ product_id: item.product_id, qty: item.qty, ...(item.offer === false ? { offer: false as const } : {}) });
+const personalItem = (item: Item) => ({ product_id: item.product_id, qty: item.qty, ...(item.offer === false ? { offer: false as const } : {}),
+  ...(item.wait ? { wait: item.wait } : {}) });
 
 export const blankCustomer = (): Customer => ({ name: "", phone: "", address: "", note: "" });
 type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string; choice?: CheckoutChoice; basketGift?: string | null };
@@ -52,6 +54,9 @@ export function useSales(owner: string) {
   // Kept with the draft; a quote that no longer offers it drops it and says so (giftNotice).
   const [basketGift, setBasketGift] = useState<string | null>(null);
   const [giftNotice, setGiftNotice] = useState("");
+  // The availability gate refused the send (server 20261209120000): the lines it named, shown beside each line until the
+  // next check; the cart and the customer stay as they were.
+  const [refusal, setRefusal] = useState<{ lines: CheckLine[]; at: number } | null>(null);
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState("");
   // A failed restore can be tried again from the cart (owner's brief, 7 December 2026: the error stays until a result).
@@ -134,6 +139,15 @@ export function useSales(owner: string) {
     setArea(a);
     forget();
   };
+  /** Her consent to wait for supply on one line (null withdraws it). It does not change the price: the quote stays. */
+  const setLineWait = useCallback((id: string, wait: WaitConsent | null) => {
+    setCart((items) => items.map((item) => {
+      if (item.product_id !== id) return item;
+      if (wait) return { ...item, wait };
+      const { wait: _drop, ...rest } = item;
+      return rest;
+    }));
+  }, []);
   // The next order starts with «اختاري المحافظة» and «اختاري المنطقة»: the last order's place is never carried over
   // (owner, 3 December 2026). Her recent areas and the customer's are offered in the picker instead.
   const clearPlace = () => {
@@ -278,7 +292,7 @@ export function useSales(owner: string) {
           p_team: balanceTeam,
           p_area: area,
           p_customer: checkoutCustomer(customer),
-          p_items: cart.map(personalItem),
+          p_items: itemsWithConsent(cart.map(personalItem), province, area),
           // Only the gift the reviewed quote holds, so the order matches the price she saw.
           ...(quotedGift(balanceQuote.basket) ? { basket_gift: quotedGift(balanceQuote.basket) } : {}),
         };
@@ -290,7 +304,8 @@ export function useSales(owner: string) {
           p_province: province,
           p_area: area,
           p_customer: checkoutCustomer(orderCustomer(customer, quote.fulfillment === "shipping"), quote.fulfillment === "shipping"),
-          p_items: cart,
+          // Her consent to wait goes with each line it still covers (storefront/availability.ts).
+          p_items: itemsWithConsent(cart, province, area),
           // A v2 quote names its payment method: the same choice goes with the order.
           ...(quote.payment_method ? { p_options: optionsPacket(choice) } : {}),
           ...(quotedGift(quote.basket) ? { basket_gift: quotedGift(quote.basket) } : {}),
@@ -303,6 +318,8 @@ export function useSales(owner: string) {
     try {
       id = "p_team" in packet ? await personalOrders.submit(packet) : await service.submit(packet);
     } catch (e) {
+      const refused = readRefusal(e);
+      if (refused) setRefusal({ lines: refused, at: Date.now() });
       if (e instanceof ServerError && e.definitive) {
         await vault.remove(sendKey);
         // The cart (with its profits) is still in memory; the wallet packet carries no profit, so it only restores the customer.
@@ -320,6 +337,7 @@ export function useSales(owner: string) {
     if (!id) throw Error("تعذر تأكيد الاستلام. أعيدي التحقق من نفس الإرسال.");
     lastLines.current = null;
     setOfferNotice("");
+    setRefusal(null);
     await saves.current;
     await vault.remove(draftKey);
     await vault.remove(sendKey);
@@ -335,7 +353,7 @@ export function useSales(owner: string) {
   }
 
   return { offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
-    choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift };
+    choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift, setLineWait, refusal, clearRefusal: useCallback(() => setRefusal(null), []) };
 }
 export type Sales = ReturnType<typeof useSales>;
 
