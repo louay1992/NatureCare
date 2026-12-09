@@ -16,21 +16,9 @@ export type RaselOptions = {
   smsChannel?: string;
   whatsappChannel?: string;
   timeoutMs?: number;
-  /** The host of the marketer web, for the message's autofill line. */
-  webHost?: string;
 };
 
 const endpoint = "https://raselsms.com/api/v2/messages/send";
-export const MARKETER_WEB_HOST = "web.nature-care.net";
-
-/**
- * The SMS text (owner, 9 December 2026): the code early in the first line, which Android keyboards and the iPhone
- * offer to fill in, and the WebOTP / domain-bound last line «@host #code», with which Chrome on Android and Safari
- * fill it in on the marketer web only. Short enough for one Unicode SMS (70 characters).
- */
-export function otpText(code: string, host = MARKETER_WEB_HOST): string {
-  return `رمز NatureCare: ${code}\nلا تشاركيه.\n\n@${host} #${code}`;
-}
 
 /** «0933000111» as Rasel wants it: «+963933000111». Null for anything that is not a Syrian mobile number. */
 export function raselNumber(phone: string): string | null {
@@ -61,12 +49,9 @@ export function raselSender(options: RaselOptions) {
           // One key per code and channel: a retry of the same send is not billed twice, a new code is a new send.
           "Idempotency-Key": await idempotencyKey([message.challenge || to, message.code, via]),
         },
-        // SMS stays an otp message: Rasel's Syriatel route takes nothing else, and sends its own text with the code.
-        // On NatureCare's own WhatsApp session an otp message also gets Rasel's fixed text, so the code goes as free
-        // text, which carries our wording and the autofill line.
-        body: JSON.stringify(via === "whatsapp"
-          ? { to, channel: channels.whatsapp, messageType: "free_text", content: { text: otpText(message.code, options.webHost) } }
-          : { to, channel: channels.sms, messageType: "otp", content: { otpCode: message.code, text: otpText(message.code, options.webHost) } }),
+        // Rasel's own short OTP wording on both channels (owner, 9 December 2026): no link and no custom text, which
+        // keeps NatureCare's WhatsApp number clear of spam flags.
+        body: JSON.stringify({ to, channel: channels[via], messageType: "otp", content: { otpCode: message.code } }),
         signal: AbortSignal.timeout(timeout),
       });
       const answer = await response.json().catch(() => ({})) as { success?: boolean; error?: unknown; message?: unknown };
