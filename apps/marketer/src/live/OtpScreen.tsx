@@ -16,6 +16,7 @@ import { pressFeedback } from "../design/press";
 import { SoundProvider, useSound } from "../sound/SoundProvider";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 import { AuthAction } from "./AuthAction";
+import { SwitchRow } from "./goals/parts";
 import { otp, OtpError, type OtpChallenge, type OtpPurpose } from "./otpService";
 
 /*
@@ -51,8 +52,9 @@ type OtpScreenProps = {
   phone?: string;
   /** A code the page before already asked for (sign-up and reset check the phone there); otherwise sent on arrival. */
   initial?: OtpChallenge | null;
-  /** The code was accepted: `ticket` for sign-up and reset. Return to stay on the card (busy) until the next step ends. */
-  onContinue: (result: { ticket?: string }) => void;
+  /** The code was accepted: `ticket` for sign-up and reset; `remember` when she asked to skip the code on this device
+   *  next time (sign-in only). Return to stay on the card (busy) until the next step ends. */
+  onContinue: (result: { ticket?: string; remember?: boolean }) => void;
   continueBusy?: boolean;
   /** A problem of the step after the code (the account could not be created): shown under «متابعة». */
   continueError?: string;
@@ -78,6 +80,8 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
   const [blocked, setBlocked] = useState(false);
   const [ticket, setTicket] = useState<string | undefined>();
   const [solved, setSolved] = useState(false);
+  // «تذكّري هذا الجهاز» (owner, 9 December 2026): offered after the code, off unless she turns it on.
+  const [remember, setRemember] = useState(false);
   const [message, setMessage] = useState<string | null>(initial?.demo_code ?? null);
   const [until, setUntil] = useState(() => (initial ? Date.now() + initial.resend_in * 1000 : 0));
   const [now, setNow] = useState(() => Date.now());
@@ -218,7 +222,11 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
         {!!sendError && !challenge && <Banner tone="warning" message={sendError} action={{ title: "إعادة الإرسال", onPress: send }} />}
         {solved ? (
           <Animated.View entering={(reduced ? FadeIn : FadeInUp).duration(260).reduceMotion(ReduceMotion.Never)} style={{ gap: space.sm }}>
-            <AuthAction loading={continueBusy} onPress={() => onContinue({ ticket })} label={copy.action} busyLabel={copy.busyAction} testID="otp-continue" />
+            {purpose === "login" && (
+              <SwitchRow title="تذكّري هذا الجهاز" detail="لن نطلب الرمز عند الدخول من هذا الجهاز لمدة 30 يومًا." value={remember}
+                onChange={setRemember} busy={continueBusy} testID="otp-remember" />
+            )}
+            <AuthAction loading={continueBusy} onPress={() => onContinue({ ticket, remember: purpose === "login" && remember })} label={copy.action} busyLabel={copy.busyAction} testID="otp-continue" />
             {!!continueError && <Banner tone="danger" message={continueError} />}
           </Animated.View>
         ) : challenge && (

@@ -14,9 +14,21 @@ export type RaselOptions = {
   smsChannel?: string;
   whatsappChannel?: string;
   timeoutMs?: number;
+  /** The host of the marketer web, for the message's autofill line. */
+  webHost?: string;
 };
 
 const endpoint = "https://raselsms.com/api/v2/messages/send";
+export const MARKETER_WEB_HOST = "web.nature-care.net";
+
+/**
+ * The SMS text (owner, 9 December 2026): the code early in the first line, which Android keyboards and the iPhone
+ * offer to fill in, and the WebOTP / domain-bound last line «@host #code», with which Chrome on Android and Safari
+ * fill it in on the marketer web only. Short enough for one Unicode SMS (70 characters).
+ */
+export function otpText(code: string, host = MARKETER_WEB_HOST): string {
+  return `رمز NatureCare: ${code}\nلا تشاركيه.\n\n@${host} #${code}`;
+}
 
 /** «0933000111» as Rasel wants it: «+963933000111». Null for anything that is not a Syrian mobile number. */
 export function raselNumber(phone: string): string | null {
@@ -47,7 +59,7 @@ export function raselSender(options: RaselOptions) {
           // One key per code and channel: a retry of the same send is not billed twice, a new code is a new send.
           "Idempotency-Key": await idempotencyKey([message.challenge || to, message.code, via]),
         },
-        body: JSON.stringify({ to, channel: channels[via], messageType: "otp", content: { otpCode: message.code } }),
+        body: JSON.stringify({ to, channel: channels[via], messageType: "otp", content: { otpCode: message.code, text: otpText(message.code, options.webHost) } }),
         signal: AbortSignal.timeout(timeout),
       });
       const answer = await response.json().catch(() => ({})) as { success?: boolean };

@@ -104,9 +104,27 @@ async function runOtpLogin({ page, shot, otp }) {
   }
   await page.getByText("تم التحقق", { exact: true }).first().waitFor({ timeout: 8000 });
   await pause(500);
+  // «تذكّري هذا الجهاز»: off until she turns it on.
+  const remember = page.getByTestId("otp-remember").getByRole("switch");
+  assert.equal(await remember.getAttribute("aria-checked"), "false");
+  await remember.click();
+  assert.equal(await remember.getAttribute("aria-checked"), "true");
+  await pause(300);
   await shot("otp-21-two-step-verified");
   await page.getByTestId("otp-continue").click();
   await page.waitForSelector("text=أهلاً ليلى", { timeout: 15000 });
+  assert.equal(otp.remembers, 1);
 }
 
-module.exports = { runOtpReview, runOtpLogin };
+// The same device signs in again: the remembered token verifies the session, and no code screen appears.
+async function runRememberedLogin({ page, shot, otp }) {
+  await page.fill('input[aria-label="رقم الموبايل"]', "0912345678");
+  await page.fill('input[aria-label="كلمة المرور"]', "good");
+  await page.click('[aria-label="تسجيل الدخول"]');
+  await page.waitForSelector("text=أهلاً ليلى", { timeout: 15000 });
+  assert.equal(await page.getByTestId("otp-screen").count(), 0);
+  assert.equal(otp.trusts.length, 1);
+  await shot("otp-22-remembered");
+}
+
+module.exports = { runOtpReview, runOtpLogin, runRememberedLogin };
