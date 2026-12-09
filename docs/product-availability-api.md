@@ -87,3 +87,6 @@ A **line** (one product, one quantity, one destination) has `state`:
 - `captain_wait_supply()` → the same groups for his own orders: what to collect from the main warehouse, or take from
   captain X (`source_captain {name, phone}`), with the waiting orders. The existing holds (`captain_stock_holds`) keep
   marking the order; a covered wait clears through the existing flow.
+- `admin_availability_settings()` → `{stock_lead_days, stock_transit_hours, direct_supply_hours, availability_gate,
+  direct_supply_provinces:[{id,name}], provinces:[{id,name}]}`; `admin_save_availability_settings(p_data)` with the same
+  keys (`direct_supply_provinces` as ids). Section access `stock`.

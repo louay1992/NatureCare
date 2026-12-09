@@ -1026,6 +1026,43 @@ begin
   return naturecare_private.wait_supply_groups(me);
 end $$;
 
+-- The wait settings in one place: what the marketer sees when she waits (days), the captain's receipt after the shipping
+-- officer confirms (hours), the direct-supply hours and governorates, and the owner's switch for the gate.
+create function public.admin_availability_settings() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'غير مسموح'; end if;
+  return (select jsonb_build_object('stock_lead_days', s.stock_lead_days, 'stock_transit_hours', s.stock_transit_hours,
+      'direct_supply_hours', s.direct_supply_hours, 'availability_gate', s.availability_gate,
+      'direct_supply_provinces', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by p.name)
+        from public.delivery_provinces p where p.id = any(naturecare_private.direct_provinces())), '[]'::jsonb),
+      'provinces', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by p.name)
+        from public.delivery_provinces p where p.active), '[]'::jsonb))
+    from public.commerce_settings s where s.id);
+end $$;
+
+create function public.admin_save_availability_settings(p_data jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare provinces uuid[];
+begin
+  if not public.is_admin() then raise exception 'غير مسموح'; end if;
+  if jsonb_typeof(p_data) is distinct from 'object' then raise exception 'إعدادات غير صالحة'; end if;
+  if p_data ? 'direct_supply_provinces' then
+    select array_agg(distinct x::uuid) into provinces from jsonb_array_elements_text(p_data -> 'direct_supply_provinces') x;
+    if coalesce(cardinality(provinces), 0) <> (select count(*) from public.delivery_provinces where id = any(provinces)) then raise exception 'محافظة غير معروفة'; end if;
+  end if;
+  if (p_data ->> 'stock_lead_days')::int not between 1 and 60 or (p_data ->> 'stock_transit_hours')::int not between 1 and 720
+    or (p_data ->> 'direct_supply_hours')::int not between 1 and 720 then raise exception 'راجعي المدد: الأيام من 1 إلى 60 والساعات من 1 إلى 720'; end if;
+  update public.commerce_settings set
+    stock_lead_days = coalesce((p_data ->> 'stock_lead_days')::int, stock_lead_days),
+    stock_transit_hours = coalesce((p_data ->> 'stock_transit_hours')::int, stock_transit_hours),
+    direct_supply_hours = coalesce((p_data ->> 'direct_supply_hours')::int, direct_supply_hours),
+    direct_supply_provinces = case when p_data ? 'direct_supply_provinces' then coalesce(provinces, '{}') else direct_supply_provinces end,
+    availability_gate = coalesce((p_data ->> 'availability_gate')::boolean, availability_gate)
+  where id;
+  return public.admin_availability_settings();
+end $$;
+
 -- ---------------------------------------------------------------------------------------------------------------
 -- Grants and console access
 -- ---------------------------------------------------------------------------------------------------------------
@@ -1055,7 +1092,7 @@ revoke all on function public.commerce_submit_order(uuid, text, uuid, uuid, json
   public.marketer_watch_availability(uuid, uuid, uuid, integer), public.marketer_unwatch_availability(uuid), public.marketer_availability_watches(),
   public.admin_product_stock_scan(uuid), public.admin_product_availability(uuid), public.admin_save_product_availability(uuid, integer, jsonb),
   public.admin_availability_overview(), public.admin_availability_inquiries(text), public.admin_answer_availability_inquiry(uuid[], text, text),
-  public.admin_wait_supply_drafts(), public.captain_wait_supply()
+  public.admin_wait_supply_drafts(), public.captain_wait_supply(), public.admin_availability_settings(), public.admin_save_availability_settings(jsonb)
   from public, anon;
 grant execute on function public.commerce_submit_order(uuid, text, uuid, uuid, jsonb, jsonb),
   public.commerce_submit_order_v2(uuid, text, uuid, uuid, jsonb, jsonb, jsonb),
@@ -1067,7 +1104,7 @@ grant execute on function public.commerce_submit_order(uuid, text, uuid, uuid, j
   public.marketer_watch_availability(uuid, uuid, uuid, integer), public.marketer_unwatch_availability(uuid), public.marketer_availability_watches(),
   public.admin_product_stock_scan(uuid), public.admin_product_availability(uuid), public.admin_save_product_availability(uuid, integer, jsonb),
   public.admin_availability_overview(), public.admin_availability_inquiries(text), public.admin_answer_availability_inquiry(uuid[], text, text),
-  public.admin_wait_supply_drafts(), public.captain_wait_supply()
+  public.admin_wait_supply_drafts(), public.captain_wait_supply(), public.admin_availability_settings(), public.admin_save_availability_settings(jsonb)
   to authenticated;
 
 insert into naturecare_private.console_rpc_access(rpc, section, write_required) values
@@ -1077,7 +1114,9 @@ insert into naturecare_private.console_rpc_access(rpc, section, write_required) 
   ('admin_availability_overview', 'catalogue', false),
   ('admin_availability_inquiries', 'catalogue', false),
   ('admin_answer_availability_inquiry', 'catalogue', true),
-  ('admin_wait_supply_drafts', 'stock', false)
+  ('admin_wait_supply_drafts', 'stock', false),
+  ('admin_availability_settings', 'stock', false),
+  ('admin_save_availability_settings', 'stock', true)
 on conflict do nothing;
 
 commit;
