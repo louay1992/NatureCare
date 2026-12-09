@@ -45,7 +45,16 @@ def api(path, body, token=None):
 
 
 def login(email, password):
-    return api("/auth/v1/token?grant_type=password", {"email": email, "password": password})["access_token"]
+    token = api("/auth/v1/token?grant_type=password", {"email": email, "password": password})["access_token"]
+    # The app's second step for marketer-side accounts (marketer-otp, fixed provider 123456): without it the server
+    # answers nothing of the account to this session.
+    if email.endswith("@sales.naturecare.local"):
+        started = api("/functions/v1/marketer-otp", {"action": "start", "purpose": "login"}, token)
+        verified = api("/functions/v1/marketer-otp",
+                       {"action": "verify", "challenge": started["challenge"], "code": started["demo_code"]}, token)
+        if verified != {"verified": True}:
+            raise RuntimeError("the sign-in code was not accepted: " + json.dumps(verified))
+    return token
 
 
 last_dump_error = ""
