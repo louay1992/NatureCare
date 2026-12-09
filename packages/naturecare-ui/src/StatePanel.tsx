@@ -25,11 +25,11 @@ export function StatePanel({ icon, title, body, tone = "neutral", action, testID
   const pad = theme.density === "compact" ? 20 : 24;
   return (
     <Animated.View testID={testID} accessibilityLiveRegion={tone === "problem" ? "polite" : "none"}
-      style={{ alignItems: "center", gap: 12, paddingVertical: pad, paddingHorizontal: 16, borderRadius: theme.radius.lg, borderWidth: 1,
+      style={{ alignItems: "center", gap: 12, paddingVertical: pad, paddingHorizontal: 16, borderRadius: theme.radius.lg, borderCurve: "continuous", borderWidth: 1,
         borderColor: theme.line, backgroundColor: theme.surface, opacity: enter,
         transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}>
       {!!icon && <View accessible={false} importantForAccessibility="no-hide-descendants"
-        style={{ width: 60, height: 60, borderRadius: theme.radius.md, backgroundColor: tile, alignItems: "center", justifyContent: "center" }}>{icon}</View>}
+        style={{ width: 60, height: 60, borderRadius: theme.radius.md, borderCurve: "continuous", backgroundColor: tile, alignItems: "center", justifyContent: "center" }}>{icon}</View>}
       <Text accessibilityRole="header" selectable={tone === "problem"} maxFontSizeMultiplier={1.6}
         style={{ color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700", fontSize: Math.round(18 * scale),
           lineHeight: Math.round(28 * scale), textAlign: "center", writingDirection: "rtl" }}>{title}</Text>

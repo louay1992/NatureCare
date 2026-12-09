@@ -19,6 +19,7 @@ import { changesCount, type Change } from "./draft";
 import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow, T, touch } from "./internal";
+import { kitShadow } from "./shadow";
 
 const FADE = 150;
 
@@ -113,7 +114,7 @@ export function ChangesBar({ count, onDiscard, onReview, disabled = false, idle,
         <Animated.View testID={testID} pointerEvents={count > 0 ? "auto" : "none"} renderToHardwareTextureAndroid={moving} style={[rtlRow, {
           gap: 4, backgroundColor: fill, borderRadius: 999, padding: 4, minHeight: touch + 8, opacity: fade,
           transform: [{ translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
-          shadowColor: "#08341d", shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 4,
+          boxShadow: kitShadow.bar,
         }]}>
           <Animated.View accessible accessibilityRole="text" accessibilityLiveRegion="polite" accessibilityLabel={`${text} لم تُعتمد بعد`}
             style={{ minHeight: touch - 8, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: alpha(theme.onBrand, 0.16), transform: [{ scale: pop }] }}>

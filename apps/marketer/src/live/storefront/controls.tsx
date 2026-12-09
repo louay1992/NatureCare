@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from "react-native";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  type GestureResponderEvent, type TextStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
@@ -9,10 +10,12 @@ import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 import { useWebBack } from "../web/history";
-import { endTouchHere, KeyboardRoom, revealFocusedField, ToastLayer } from "@naturecare/ui";
+import { dragSurface, endTouchHere, KeyboardRoom, revealFocusedField, ToastLayer } from "@naturecare/ui";
+import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
+import { swallowDragClick } from "./dragClick";
 
-import Animated, { cancelAnimation, Easing, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
+import Animated, { cancelAnimation, Easing, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion, springRelease, useReducedMotionSetting } from "../../design/motion";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
 const frameTransition = LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System);
@@ -148,6 +151,14 @@ function brandedTitle(title: string): React.ReactNode {
     ? <Text key={index} style={{ fontFamily: font.wordmark }}>{part}</Text> : part);
 }
 
+/** A responder event's time (ms), for the finger's speed on release; the clock only has to be the same within a drag. */
+const stampOf = (e: GestureResponderEvent) => {
+  const t = e.nativeEvent.timestamp;
+  return typeof t === "number" && t > 0 ? t : Date.now();
+};
+/** The web: a text field has the focus (the phones say it through the keyboard's own events). */
+const typingOnWeb = () => Platform.OS === "web" && typeof document !== "undefined" && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "");
+
 export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, opensItself = false }: {
   title: string;
   children: React.ReactNode;
@@ -182,10 +193,20 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
   // height over 200ms behind it.
   const [keyboardHold, setKeyboardHold] = useState(false);
   const [held, setHeld] = useState<number | null>(null);
+  // Read by the handle's responder, which is made once: no pull while sending, closing or typing.
+  const keyboardRef = useRef(false);
+  const busyRef = useRef(busy);
+  useEffect(() => { keyboardRef.current = keyboardOpen; busyRef.current = busy; }, [keyboardOpen, busy]);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [isClosing, setIsClosing] = useState(false);
   const [closed, setClosed] = useState(false);
   const progress = useSharedValue(0);
+  // The pull on the handle: added to the panel's rise, so the enter and the exit keep their own motion. `leaving` holds
+  // the panel's opacity while it leaves by the handle (it slides away whole); `panelHeight` is the panel's measured
+  // height, for the release and the scrim.
+  const drag = useSharedValue(0);
+  const leaving = useSharedValue(0);
+  const panelHeight = useSharedValue(0);
   const closing = useRef(false);
   const closeFinished = useRef(false);
   const mounted = useRef(false);
@@ -202,8 +223,13 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
       cancelAnimation(progress);
     };
   }, [progress]);
-  const shade = useAnimatedStyle(() => ({ opacity: progress.get() }));
-  const panel = useAnimatedStyle(() => ({ opacity: progress.get(), transform: [{ translateY: (1 - progress.get()) * 36 }] }));
+  // The scrim fades as the panel is pulled down, so it is always as faded as the sheet is dismissed (one source: drag).
+  const shade = useAnimatedStyle(() => {
+    const h = panelHeight.get();
+    const pulled = h > 0 ? Math.min(1, Math.max(0, drag.get()) / h) : 0;
+    return { opacity: progress.get() * (1 - pulled) };
+  });
+  const panel = useAnimatedStyle(() => ({ opacity: leaving.get() ? 1 : progress.get(), transform: [{ translateY: (1 - progress.get()) * 36 + drag.get() }] }));
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // With reduced motion the field is brought into view at once.
   const reduced = useReducedMotionSetting();
@@ -265,22 +291,95 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     setClosed(true);
     onCloseRef.current();
   }, []);
-  const close = useCallback((force: boolean, via: "back" | "close" = "close") => {
-    if (busy || closing.current || !mounted.current) return;
-    if (!force && holdRef.current?.(via)) return;
+  // `release`: let go on the handle past the line (where the panel was and the finger's speed, dp and dp per ms). The
+  // panel then leaves whole along sheet.ts's exit curve, which starts at her speed, and the scrim fades with it; ✕, the
+  // scrim, Back and a parent's close fade it down as before. Returns whether the sheet is closing (holdClose may keep it).
+  const close = useCallback((force: boolean, via: "back" | "close" = "close", release?: { offset: number; velocity: number }) => {
+    if (busy || closing.current || !mounted.current) return false;
+    if (!force && holdRef.current?.(via)) return false;
     closing.current = true;
     setIsClosing(true);
     clearTimeout(timer.current);
     Keyboard.dismiss();
+    const height = panelHeight.get();
+    if (release && !still.current && height > 0) {
+      const { duration, bezier } = sheetLeave({ ...release, height });
+      const curve = Easing.bezier(...bezier);
+      closeTimer.current = setTimeout(finishClose, duration + 160);
+      leaving.set(1);
+      cancelAnimation(drag);
+      drag.set(withTiming(height, { duration, easing: curve, reduceMotion: ReduceMotion.System }, () => { runOnJS(finishClose)(); }));
+      progress.set(withTiming(0, { duration, easing: curve, reduceMotion: ReduceMotion.System }));
+      return true;
+    }
     // A cancelled animation still closes. The timer also covers a missing UI-thread callback.
     closeTimer.current = setTimeout(finishClose, 300);
     progress.set(withTiming(0, { duration: 180, easing: EASE_OUT, reduceMotion: ReduceMotion.System }, () => {
       runOnJS(finishClose)();
     }));
-  }, [busy, finishClose, progress]);
-  const requestClose = useCallback(() => close(false), [close]);
-  const requestBack = useCallback(() => close(false, "back"), [close]);
-  const closeNow = useCallback(() => close(true), [close]);
+    return true;
+  }, [busy, finishClose, progress, drag, leaving, panelHeight]);
+  const requestClose = useCallback(() => { close(false); }, [close]);
+  const requestBack = useCallback(() => { close(false, "back"); }, [close]);
+  const closeNow = useCallback(() => { close(true); }, [close]);
+  // The handle and the title pull the sheet (OC-04, ASM-09): it follows the finger down one to one and gives with the
+  // rubber band up (sheetDrag.ts). Let go, it closes when the release would carry it past half the panel (a quick flick
+  // from a short pull, a slow pull past the middle), through holdClose and busy like ✕; otherwise it springs home at its
+  // own speed, critically damped (0.8 after a flick). The responder claims only a clear vertical move, never the touch
+  // start, so ✕, the keyboard button and the title's focus keep their taps; the body's list keeps its own scroll. No
+  // pull while sending, closing or typing. Reduced motion: past the line it closes, otherwise it is home at once.
+  const closeLatest = useRef(close);
+  useEffect(() => { closeLatest.current = close; }, [close]);
+  const [trail] = useState(() => fingerTrail());
+  const grabbed = useRef(0);
+  // While the panel springs home, a touch on the handle stops it where it is (a scroll view in motion): the responder
+  // takes the touch start then, not only a move past the slop, or the spring would carry the panel on under a held
+  // finger and the grab would start from wherever it had got to. Cleared when the spring ends or the finger takes it.
+  const moving = useRef(false);
+  const springs = useRef(0);
+  const homeDone = useCallback((run: number) => { if (springs.current === run) moving.current = false; }, []);
+  const pull = useMemo(() => {
+    const note = (e: GestureResponderEvent) => trail.note(stampOf(e), e.nativeEvent.pageX, e.nativeEvent.pageY);
+    const settle = (offset: number, velocity: number) => {
+      const run = ++springs.current;
+      if (still.current) { cancelAnimation(drag); moving.current = false; drag.set(0); return; }
+      moving.current = true;
+      drag.set(withSpring(0, springRelease(pullSpeed(offset, velocity)), (finished) => { if (finished) runOnJS(homeDone)(run); }));
+    };
+    const catchable = () => moving.current && !(busyRef.current || closing.current || keyboardRef.current || typingOnWeb());
+    // PanResponder stores these callbacks and invokes them only during a gesture.
+    // eslint-disable-next-line react-hooks/refs
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: catchable,
+      onStartShouldSetPanResponder: catchable,
+      onMoveShouldSetPanResponder: (_, g) => !(busyRef.current || closing.current || keyboardRef.current || typingOnWeb()) && claimsSheetDrag(g.dx, g.dy),
+      // Once she holds the sheet, the scroll view or the page does not take the finger away.
+      onPanResponderTerminationRequest: () => false,
+      // Caught on its way home, it is taken where it is drawn (no jump).
+      onPanResponderGrant: (e) => {
+        trail.reset();
+        note(e);
+        springs.current += 1;
+        moving.current = false;
+        cancelAnimation(drag);
+        grabbed.current = grabbedOffset(drag.get());
+      },
+      onPanResponderMove: (e, g) => {
+        note(e);
+        drag.set(sheetPull({ grabbed: grabbed.current, dy: g.dy }).translate);
+      },
+      onPanResponderRelease: (e, g) => {
+        // A mouse let go over ✕ or the title does not press it.
+        swallowDragClick(e);
+        const { offset } = sheetPull({ grabbed: grabbed.current, dy: g.dy });
+        const velocity = trail.velocity(stampOf(e)).y;
+        if (sheetLetGo({ offset, velocity, height: panelHeight.get() }) === "dismiss" && closeLatest.current(false, "close", { offset, velocity })) return;
+        settle(offset, velocity);
+      },
+      // Another view took the touch: the panel comes home from rest.
+      onPanResponderTerminate: () => settle(0, 0),
+    });
+  }, [drag, panelHeight, trail, homeDone]);
   // The browser's Back, the Android back gesture and the iOS edge swipe reach the sheet before the screen under it, and
   // go through the same path as Android's Back (holdClose asks about unsaved changes; busy keeps it open). Answered until
   // the sheet is gone, so a second Back during its exit never reaches the screen under it either; once the exit has
@@ -314,15 +413,20 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
         <Animated.View layout={frame}
           onLayout={(event) => { if (holdHeight && held == null) setHeld(event.nativeEvent.layout.height); }}
           style={[styles.frame, expanded && { height: "92%", maxHeight: "94%" }, held != null && { minHeight: held }]}>
-        <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[styles.sheet, expanded ? styles.flex : held != null && styles.grow, panel]}>
+        <Animated.View pointerEvents={isClosing ? "none" : "auto"} onLayout={(event) => panelHeight.set(event.nativeEvent.layout.height)}
+          style={[styles.sheet, expanded ? styles.flex : held != null && styles.grow, panel]}>
         <View pointerEvents="none" style={styles.tail} />
         {/* Expanded, the sheet has a fixed height: the body fills it, so the footer stays at the foot whatever the content. */}
         <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, expanded ? styles.flex : held != null && styles.grow]}>
-          <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
-          <View style={styles.sheetHeader}>
-            <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
-            {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
-            <IconButton icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
+          {/* The handle and the header are where she pulls the sheet (dragSurface: on the web the finger belongs to them,
+              the page neither scrolls nor selects under it). */}
+          <View {...pull.panHandlers} style={dragSurface} testID="sheet-grab">
+            <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
+            <View style={styles.sheetHeader}>
+              <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
+              {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
+              <IconButton icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
+            </View>
           </View>
           <KeyboardFocus.Provider value={reveal}>
             {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
@@ -366,7 +470,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   handle: { width: 34, height: 4, marginTop: space.sm, borderRadius: radius.pill, alignSelf: "center", backgroundColor: color.lineStrong },
   sheetFooter: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm, gap: space.sm, borderTopWidth: 1, borderColor: color.line },
   frame: { width: "100%", maxWidth: 580, maxHeight: "90%" },
-  sheet: { flexShrink: 1, backgroundColor: color.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
+  sheet: { flexShrink: 1, backgroundColor: color.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderCurve: "continuous" },
   tail: { position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: color.surface },
   sheetHeader: { ...rtlRow, padding: space.lg, paddingBottom: space.sm, gap: space.md },
   sheetContent: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },

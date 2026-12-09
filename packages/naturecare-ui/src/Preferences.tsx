@@ -25,6 +25,7 @@ import { Segmented, type SegmentOption } from "./Segmented";
 import { ChangesBar } from "./ChangesBar";
 import { PendingDot } from "./PendingDot";
 import { changesCount } from "./draft";
+import { kitShadow } from "./shadow";
 
 export type PrefSectionItem<K extends string> = {
   key: K;
@@ -310,7 +311,7 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
   return (
     <Animated.View testID={testID} pointerEvents={wanted ? "auto" : "none"} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
       style={{ gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: theme.surface, borderTopWidth: 1, borderColor: theme.line,
-        shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: -3 }, elevation: 6,
+        boxShadow: kitShadow.footer,
         opacity: slide, transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [height || 80, 0] }) }] }}>
       {!!error && asking && (
         <View accessibilityRole="alert" style={[rtlRow, { gap: 8, padding: 10, borderRadius: theme.radius.md, backgroundColor: theme.dangerSoft }]}>

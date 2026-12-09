@@ -69,7 +69,7 @@ export function SkeletonCard({ lines = 2, amount = true }: { lines?: number; amo
   const theme = useUITheme();
   const pad = theme.density === "compact" ? 12 : 16;
   return (
-    <View accessible accessibilityLabel="جارٍ التحميل" style={{ backgroundColor: theme.surface, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.line, padding: pad, gap: 10 }}>
+    <View accessible accessibilityLabel="جارٍ التحميل" style={{ backgroundColor: theme.surface, borderRadius: theme.radius.md, borderCurve: "continuous", borderWidth: 1, borderColor: theme.line, padding: pad, gap: 10 }}>
       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12 }}>
         <SkeletonBlock width={40} height={40} radius={theme.radius.sm} />
         <View style={{ flex: 1, gap: 8, alignItems: "flex-end" }}>

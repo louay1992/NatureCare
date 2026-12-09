@@ -1,7 +1,7 @@
 import React, { useEffect, type ReactNode } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
-import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
-import { motionDuration, timing } from "./motion";
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { motionDuration, timing, useReducedMotionSetting } from "./motion";
 
 // One small entrance for a newly displayed state. Keep this on the section
 // container, rather than replaying entrances for every virtualized row.
@@ -10,7 +10,7 @@ export function StateReveal({ stateKey, children, style }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const progress = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
     cancelAnimation(progress);

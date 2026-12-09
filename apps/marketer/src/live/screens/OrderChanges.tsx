@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Ban, Gift, PencilLine, RotateCcw, Trash2 } from "lucide-react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
@@ -6,7 +6,7 @@ import { randomUUID } from "expo-crypto";
 import { ChangesBar, DealLineTag, FreeLine, StateGlyph, basketEditNote, basketGiftImage, readBasketTiers, readOrderOffer, useToast } from "@naturecare/ui";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
-import { font, space, touch } from "../../design/tokens";
+import { continuous, font, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { isMovedOn, service, ServerError } from "../api";
 import { checkoutCustomer, orderStatusLabel, type Catalog, type Order } from "../model";
@@ -86,12 +86,13 @@ function editOfferNote(order: Order) {
 /** A total before and after the edit: the new value leads, the previous one stays readable under it. */
 function CompareRow({ label, before, after, strong = false, tone }: { label: string; before: string; after: string; strong?: boolean; tone?: "brand" | "success" }) {
   const styles = useStyles();
-  if (before === after) return <Row label={label} value={after} strong={strong} tone={tone} />;
+  // The totals change with every stepper tap: tabular digits keep each amount's width, so the column never jitters.
+  if (before === after) return <Row label={label} value={after} strong={strong} tone={tone} numeric />;
   return <View style={styles.compare} accessible accessibilityLabel={`${label}: ${after}، كان ${before}`}>
     <Txt kind={strong ? "heading" : "body"} style={styles.flexShrink}>{label}</Txt>
     <View style={styles.compareValues}>
-      <Txt kind={strong ? "heading" : "body"} tone={tone ?? "ink"} style={styles.left}>{after}</Txt>
-      <Txt kind="caption" tone="soft" style={[styles.left, styles.before]}>{before}</Txt>
+      <Txt kind={strong ? "heading" : "body"} tone={tone ?? "ink"} numeric style={styles.left}>{after}</Txt>
+      <Txt kind="caption" tone="soft" numeric style={[styles.left, styles.before]}>{before}</Txt>
     </View>
   </View>;
 }
@@ -112,6 +113,11 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
   const [fieldError, setFieldError] = useState("");
   const requestId = useRequestId();
   const address = useRef<React.ComponentRef<typeof TextInput>>(null);
+  // A saved edit leaves with the sheet's own exit (as from ✕, the scrim or Back), once the sheet is no longer busy: Sheet
+  // ignores a close while busy. The parent forgets the sheet in onClose, after the exit.
+  const sheet = useRef<(() => void) | null>(null);
+  const [closing, setClosing] = useState(false);
+  useEffect(() => { if (closing && !busy) sheet.current?.(); }, [closing, busy]);
   const changes = useMemo(() => editChanges(order, draft), [order, draft]);
   const before = editTotals(order, editDraft(order));
   const after = editTotals(order, draft);
@@ -140,7 +146,13 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
     if (!editChanges(order, next).length) setStep("edit");
   };
   const leaving = leftWith !== null && leftWith === draft;
-  const holdClose = () => { if (!changes.length) return false; setLeftWith(draft); return true; };
+  // Back from the review steps back to the edit; «إغلاق», the scrim and Back from the edit ask about unsaved changes.
+  const holdClose = (via: "back" | "close") => {
+    if (via === "back" && step === "review") { setOutcome(undefined); setLeftWith(null); setStep("edit"); return true; }
+    if (!changes.length) return false;
+    setLeftWith(draft);
+    return true;
+  };
   async function save() {
     setBusy(true); setOutcome(undefined);
     const payload = editPayload(draft);
@@ -149,16 +161,17 @@ function EditOrderSheet({ order, catalog, hideAmounts, close, onChanged }: {
       await service.editOrder(requestId({ order: order.id, status: order.status, ...payload, customer }), order.id, order.status, payload.items, customer);
       toast.show({ title: `حُفظ تعديل الطلب ${order.order_no}`, message: order.status === "assigned" ? "وصل الكابتن إشعار بالتعديل." : undefined, meaning: "done" });
       setBusy(false);
-      close();
+      setClosing(true);
       void Promise.resolve(onChanged()).catch(() => {});
     } catch (problem) {
       setBusy(false);
       setOutcome(outcomeOf(problem));
     }
   }
-  const refresh = () => { close(); void Promise.resolve(onChanged()).catch(() => {}); };
+  const refresh = () => { setClosing(true); void Promise.resolve(onChanged()).catch(() => {}); };
   return (
-    <Sheet title={step === "edit" ? `تعديل الطلب ${order.order_no}` : "مراجعة التعديل"} expanded busy={busy} onClose={close} holdClose={outcome?.kind === "moved" ? undefined : holdClose}
+    <Sheet title={step === "edit" ? `تعديل الطلب ${order.order_no}` : "مراجعة التعديل"} expanded busy={busy} onClose={close} closeRef={sheet} focusKey={step}
+      holdClose={outcome?.kind === "moved" ? undefined : holdClose}
       footer={outcome?.kind === "moved" ? undefined : leaving ? (
       // In the review the totals are already in view, so the way forward is saving; in the edit it is reviewing first.
       <LeavePrompt busy={busy} count={changes.length} applyTitle={step === "review" ? "حفظ التعديل" : "مراجعة التعديل"}
@@ -254,6 +267,10 @@ function CancelOrderSheet({ order, close, onChanged }: { order: Order; close: ()
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>();
   const requestId = useRequestId();
+  // As the edit sheet: a cancel that went through, «الإبقاء على الطلب» and «تحديث الطلب» leave with the sheet's exit.
+  const sheet = useRef<(() => void) | null>(null);
+  const [closing, setClosing] = useState(false);
+  useEffect(() => { if (closing && !busy) sheet.current?.(); }, [closing, busy]);
   const reason = choice === otherReason ? other.trim() : choice;
   const valid = reason.length >= 3;
   async function cancel() {
@@ -262,20 +279,20 @@ function CancelOrderSheet({ order, close, onChanged }: { order: Order; close: ()
       await service.cancelOrder(requestId({ order: order.id, status: order.status, reason }), order.id, order.status, reason);
       toast.show({ title: `أُلغي الطلب ${order.order_no}`, message: order.status === "assigned" ? "وصل الكابتن إشعار بالإلغاء." : undefined, meaning: "done" });
       setBusy(false);
-      close();
+      setClosing(true);
       void Promise.resolve(onChanged()).catch(() => {});
     } catch (problem) {
       setBusy(false);
       setOutcome(outcomeOf(problem));
     }
   }
-  const refresh = () => { close(); void Promise.resolve(onChanged()).catch(() => {}); };
+  const refresh = () => { setClosing(true); void Promise.resolve(onChanged()).catch(() => {}); };
   return (
-    <Sheet title={`إلغاء الطلب ${order.order_no}`} busy={busy} onClose={close} footer={outcome?.kind === "moved" ? undefined : <>
+    <Sheet title={`إلغاء الطلب ${order.order_no}`} busy={busy} onClose={close} closeRef={sheet} footer={outcome?.kind === "moved" ? undefined : <>
       {outcome?.kind === "error" && <Banner tone={outcome.retry ? "warning" : "danger"} message={outcome.message} />}
       <Button variant="danger" icon={Ban} title={outcome?.kind === "error" && outcome.retry ? "إعادة محاولة الإلغاء" : `تأكيد إلغاء الطلب ${order.order_no}`}
         disabled={!valid} loading={busy} onPress={() => void cancel()} hint="لا يمكن التراجع عن الإلغاء" />
-      <Button variant="ghost" title="الإبقاء على الطلب" disabled={busy} onPress={close} />
+      <Button variant="ghost" title="الإبقاء على الطلب" disabled={busy} onPress={() => sheet.current?.()} />
     </>}>
       {outcome?.kind === "moved" ? <MovedOn message={outcome.message} refresh={refresh} /> : <>
         <View style={styles.warning}>
@@ -307,7 +324,7 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   bold: { fontFamily: font.bold },
   center: { textAlign: "center" },
   stretch: { alignSelf: "stretch" },
-  line: { borderWidth: 1, borderColor: color.line, borderRadius: corners.md, padding: space.md, gap: space.sm, backgroundColor: color.surface },
+  line: { borderWidth: 1, borderColor: color.line, borderRadius: corners.md, ...continuous, padding: space.md, gap: space.sm, backgroundColor: color.surface },
   removed: { backgroundColor: color.surfaceAlt, borderStyle: "dashed" },
   struck: { textDecorationLine: "line-through", color: color.inkSoft },
   lineHead: { ...rtlRow, gap: space.sm, alignItems: "flex-start" },
@@ -319,8 +336,8 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   compare: { ...rtlRow, justifyContent: "space-between", alignItems: "flex-start", gap: space.md },
   compareValues: { alignItems: "flex-start", flexShrink: 1 },
   left: { textAlign: "left" },
-  summary: { backgroundColor: color.surfaceAlt, borderRadius: corners.md, padding: space.md, gap: space.xs },
+  summary: { backgroundColor: color.surfaceAlt, borderRadius: corners.md, ...continuous, padding: space.md, gap: space.xs },
   moved: { alignItems: "center", gap: space.sm, paddingVertical: space.xl },
-  warning: { ...rtlRow, gap: space.sm, alignItems: "flex-start", backgroundColor: color.warningSoft, borderRadius: corners.md, padding: space.md },
+  warning: { ...rtlRow, gap: space.sm, alignItems: "flex-start", backgroundColor: color.warningSoft, borderRadius: corners.md, ...continuous, padding: space.md },
   reasons: { ...rtlRow, flexWrap: "wrap", gap: space.xs },
 }));

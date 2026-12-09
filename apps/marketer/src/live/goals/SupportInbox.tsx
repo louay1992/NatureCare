@@ -106,7 +106,7 @@ export function SupportInbox({ owner, refreshKey }: SupportInboxProps) {
             {item.shared ? (
               <Txt kind="caption" tone="soft" style={tabular}>شاركت معكِ: تقدّم هدفها {item.shared.percent}%{item.shared.remaining_days > 0 ? `، وبقي ${daysCount(item.shared.remaining_days)}` : "، وانتهت فترته"}.</Txt>
             ) : <Txt kind="caption" tone="faint">لم تشارك تقدّم هدفها، وهذا خيارها.</Txt>}
-            {problem?.id === item.id && <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">{problem.message}</Txt>}
+            {problem?.id === item.id && <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite" selectable>{problem.message}</Txt>}
             {!done && <Button title="تمّ التواصل" small variant="secondary" icon={CircleCheck} loading={closing === item.id} disabled={!!closing && closing !== item.id}
               hint={`يسجّل أنكِ تواصلتِ مع ${item.name}`} onPress={() => void close(item)} />}
           </Card>

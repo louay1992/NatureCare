@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, ReduceMotion, useReducedMotion } from "react-native-reanimated";
+import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { useReducedMotionSetting } from "../design/motion";
 import { Hourglass } from "lucide-react-native";
 import { Banner, Txt } from "../design/kit";
 import { font, radius, space, touch } from "../design/tokens";
@@ -17,7 +18,7 @@ export function GoogleAuthButton({ title, onPress, disabled = false, loading = f
   loading?: boolean;
   loadingLabel?: string;
 }) {
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = useReducedMotionSetting();
   const label = loading ? loadingLabel ?? (googleLeavesPage ? "جارٍ فتح صفحة Google…" : "جارٍ ربط حساب Google…") : title;
   const waitingIcon = reducedMotion
     ? <Hourglass size={20} color="#1f1f1f" aria-hidden />

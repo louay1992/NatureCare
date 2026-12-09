@@ -18,13 +18,13 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { AccessibilityInfo, AppState, Dimensions, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import Animated, {
-  cancelAnimation, Easing, interpolateColor, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useReducedMotion,
+  cancelAnimation, Easing, interpolateColor, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useDerivedValue,
   useSharedValue, withSequence, withTiming, type DerivedValue, type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { usePalette, useTextScale, useThemeName } from "../../design/Theme";
 import { useImpact } from "../../design/Feedback";
-import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
+import { EASE_IN_OUT, EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { font, radius, scale, space, touch as touchSize } from "../../design/tokens";
 import { MaskReveal } from "../../design/MaskReveal";
 import { useRankStage } from "./context";
@@ -115,7 +115,8 @@ export function RankBadge({ rank, size = "compact", tone = "surface", slot, prio
   const palette = usePalette();
   const theme = useThemeName();
   const textScale = useTextScale();
-  const systemReduced = useReducedMotion();
+  // The app's live setting (system or web, followed while the app runs); the review gallery can still override it.
+  const systemReduced = useReducedMotionSetting();
   const reduced = reducedProp ?? systemReduced;
   const impact = useImpact();
   const stage = useRankStage();

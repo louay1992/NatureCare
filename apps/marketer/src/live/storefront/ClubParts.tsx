@@ -14,7 +14,7 @@ import { useFeedback } from "../../design/Feedback";
 import { RtlRail } from "./RtlRail";
 import { usePalette, useCorners } from "../../design/Theme";
 import { formatQty, isolateLtr, keepUnit, pointsCount, pointsUnit } from "../../design/format";
-import { radius, shadow, space, touch } from "../../design/tokens";
+import { radius, shadow, space, tabular, touch } from "../../design/tokens";
 import { rtlRow } from "./controls";
 import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import type { Reward } from "../programme";
@@ -24,7 +24,8 @@ import { GallerySkeleton } from "../gallery/GalleryParts";
 import type { RewardsLayout } from "./preferences";
 import { programmeTime, recordAmountLabel, recordTone, type PointsDay, type PointsRecord } from "./pointsHistory";
 
-export const tabular = { fontVariant: ["tabular-nums" as const] };
+// The shared tabular-digits style (design/tokens), re-exported for the Plus files that import it from here.
+export { tabular };
 const reduce = ReduceMotion.System;
 
 /** Pops once when `value` changes (new points, a tier up): scale 0.88 → 1.08 → 1 with a small turn. Never loops; a
@@ -136,10 +137,10 @@ export function RewardArt({ reward, compact = false, featured = false, label }: 
   const size = compact ? 64 : 140;
   return reward.image_url ? (
     <Image source={{ uri: reward.image_url }} accessibilityLabel={label ?? reward.name} contentFit="contain" transition={0}
-      style={{ width: compact ? 64 : "100%", height: size, borderRadius: radius.md, backgroundColor: featured ? c.goldSoft : c.surfaceAlt }} />
+      style={{ width: compact ? 64 : "100%", height: size, borderRadius: radius.md, borderCurve: "continuous", backgroundColor: featured ? c.goldSoft : c.surfaceAlt }} />
   ) : (
     <LinearGradient colors={[featured ? c.goldSoft : c.brandSoft, c.surfaceAlt]}
-      style={{ height: size, width: compact ? 64 : "100%", borderRadius: radius.md, alignItems: "center", justifyContent: "center" }}>
+      style={{ height: size, width: compact ? 64 : "100%", borderRadius: radius.md, borderCurve: "continuous", alignItems: "center", justifyContent: "center" }}>
       <Gift color={featured ? c.goldInk : c.brand} size={compact ? 30 : 48} strokeWidth={1.6} aria-hidden />
     </LinearGradient>
   );

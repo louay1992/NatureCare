@@ -115,3 +115,71 @@ jobs:
           path: apps/marketer/out/shots/pwa
           retention-days: 7
           if-no-files-found: ignore
+  # The Apple pass's journeys (8 December 2026) on the production build: the shell and sign-in, the shop and its sheets,
+  # orders, money, the account, Plus and goals, and the gestures (finger tracking, sheets, the product deck and the
+  # viewer), on Android Chrome through Chromium and the gestures and the shop on iPhone Safari through WebKit; «إعلاناتي»
+  # against the web export. One journey per job (fail-fast off), so «Re-run failed jobs» repeats only the one that failed.
+  apple:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    name: apple (${{ matrix.journey }}, ${{ matrix.device }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { journey: shell, device: android, engine: chromium }
+          - { journey: shop, device: android, engine: chromium }
+          - { journey: shop, device: iphone, engine: webkit }
+          - { journey: orders, device: android, engine: chromium }
+          - { journey: money, device: android, engine: chromium }
+          - { journey: account, device: android, engine: chromium }
+          - { journey: plus-goals, device: android, engine: chromium }
+          - { journey: gestures, device: android, engine: chromium }
+          - { journey: gestures, device: iphone, engine: webkit }
+          - { journey: ads, device: android, engine: chromium }
+          - { journey: ads, device: iphone, engine: webkit }
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/marketer/package-lock.json
+      - run: npm ci
+        working-directory: apps/marketer
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+        working-directory: apps/marketer
+      # Only the marketer web is needed: the site build (npm run build) is not, so dist/ is created empty first.
+      - name: Build the production marketer web
+        if: matrix.journey != 'ads'
+        run: mkdir -p dist && node scripts/build-marketer-web.cjs
+      - name: Apple pass, ${{ matrix.journey }} (${{ matrix.device }}, ${{ matrix.engine }})
+        if: matrix.journey != 'ads'
+        working-directory: apps/marketer
+        env:
+          DEVICE: ${{ matrix.device }}
+        run: node tests/e2e/apple-${{ matrix.journey }}.cjs ../../dist/marketer out/shots/apple/${{ matrix.journey }}-${{ matrix.device }} ../../netlify.toml
+      - name: Apple pass, «إعلاناتي» (${{ matrix.engine }})
+        if: matrix.journey == 'ads'
+        working-directory: apps/marketer
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          npm run export:web
+          node tests/e2e/serve-web.cjs dist 4788 &
+          sleep 1
+          node tests/e2e/apple-ads.cjs http://localhost:4788 out/shots/apple/ads-${{ matrix.engine }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: marketer-web-apple-${{ matrix.journey }}-${{ matrix.device }}
+          path: apps/marketer/out/shots/apple
+          retention-days: 7
+          if-no-files-found: ignore

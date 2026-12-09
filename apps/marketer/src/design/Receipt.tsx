@@ -17,16 +17,16 @@ export function Receipt({ title, number, rows, children, mark }: {
     <View style={styles.heading}>
       {mark ?? <SuccessCheck size={32} />}
       <Txt kind="heading" accessibilityRole="header">{title}</Txt>
-      <Txt kind="title" tone="brand">{String(number)}</Txt>
+      <Txt kind="title" tone="brand" selectable numeric>{String(number)}</Txt>
     </View>
     <View style={styles.perforation} />
-    {rows.map((row) => <Row key={row.label} {...row} />)}
+    {rows.map((row) => <Row key={row.label} selectable numeric {...row} />)}
     {children}
   </Animated.View>;
 }
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
   paper: { backgroundColor: color.surface, padding: space.xl, gap: space.md, borderWidth: 1,
-    borderColor: color.lineStrong, borderRadius: corners.lg, overflow: "hidden" },
+    borderColor: color.lineStrong, borderRadius: corners.lg, borderCurve: "continuous", overflow: "hidden" },
   heading: { alignItems: "center", gap: space.sm },
   perforation: { borderTopWidth: 1, borderStyle: "dashed", borderColor: color.lineStrong, marginVertical: space.sm },
 }));

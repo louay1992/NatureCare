@@ -13,7 +13,8 @@ import { SuccessCheck } from "../../design/SuccessCheck";
 import { formatAmount, formatDate, keepUnit } from "../../design/format";
 import { timing, useReducedMotionSetting } from "../../design/motion";
 import { themedStyles, useCorners, usePalette, useTextScale } from "../../design/Theme";
-import { shadow, space, touch } from "../../design/tokens";
+import { shadow, space, tabular, touch } from "../../design/tokens";
+import { FlashList } from "@shopify/flash-list";
 import { useFeedback } from "../../design/Feedback";
 import { Photo, safeUrl } from "../parts";
 import { amountTyping, formatAmountText, rawAmountText } from "../screens/wallet/amountInput";
@@ -22,7 +23,10 @@ import { MASK } from "./view";
 import { WebRefreshBar } from "../storefront/WebRefresh";
 
 export const rtl = { flexDirection: "row-reverse", alignItems: "center" } as const;
-export const tabular = { fontVariant: ["tabular-nums" as const] };
+export { tabular } from "../../design/tokens";
+/** A figure kept on one line by shrinking it, on the phones only: react-native-web ignores adjustsFontSizeToFit and would
+ *  cut the figure with an ellipsis, so on the web it wraps instead. */
+export const shrinkToFit = Platform.OS === "web" ? {} : { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75 } as const;
 
 /** An amount with the server's currency label, figure and unit kept on one line; «••••» while amounts are hidden. */
 export const money = (amount: number | null | undefined, currency: string, hidden = false) =>
@@ -77,6 +81,32 @@ export function Page({ children, footer, refreshing = false, onRefresh, testID, 
         {onRefresh && <WebRefreshBar refreshing={refreshing} onRefresh={onRefresh} />}
         {children}
       </ScrollView>
+      {!!footer && <View style={styles.footer}>{footer}</View>}
+    </KeyboardRoom>
+  );
+}
+
+/** A long list of the section (the statement, deposits, participations): the same frame as Page (pull to refresh, the
+ *  web's refresh button, a foot bar that rides on the keyboard), but its rows are recycled (FlashList) instead of all
+ *  drawn, and the next page is asked for as she nears the end. `more` stays under the rows as the visible fallback and
+ *  the retry when a page fails. Each row brings its own top spacing. */
+export function ListPage<T>({ data, renderItem, keyExtractor, getItemType, extraData, header, empty, more, footer, refreshing = false, onRefresh, onEndReached, testID }: {
+  data: readonly T[]; renderItem: (item: T) => React.ReactElement | null; keyExtractor: (item: T) => string; getItemType?: (item: T) => string;
+  /** What the rows read besides their item (the currency, hidden amounts): the rows are drawn again when it changes. */
+  extraData?: unknown;
+  header?: React.ReactNode; empty?: React.ReactElement | null; more?: React.ReactNode; footer?: React.ReactNode;
+  refreshing?: boolean; onRefresh?: () => void; onEndReached?: () => void; testID?: string;
+}) {
+  const color = usePalette();
+  const styles = useStyles();
+  return (
+    <KeyboardRoom reveal style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined} testID={testID}>
+      <FlashList data={data} keyExtractor={keyExtractor} getItemType={getItemType} extraData={extraData} renderItem={({ item }) => renderItem(item)}
+        style={styles.flex} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={<View style={styles.listHead}>{onRefresh && <WebRefreshBar refreshing={refreshing} onRefresh={onRefresh} />}{header}</View>}
+        ListEmptyComponent={empty} ListFooterComponent={more ? <View style={styles.listFoot}>{more}</View> : null}
+        onEndReached={onEndReached} onEndReachedThreshold={0.6}
+        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brand} /> : undefined} />
       {!!footer && <View style={styles.footer}>{footer}</View>}
     </KeyboardRoom>
   );
@@ -145,32 +175,37 @@ export function FigureTile({ icon: Icon, label, value, note, tone = "plain", tes
   const size = useSize();
   const color = usePalette();
   const styles = useStyles();
+  // Larger text: each tile takes the whole row, so the figure keeps its size and its line.
+  const wide = useTextScale() > 1.05;
   const ink = tone === "gold" ? color.goldInk : tone === "success" ? color.success : color.brand;
   const soft = tone === "gold" ? color.goldSoft : tone === "success" ? color.successSoft : color.brandSoft;
   return (
-    <View testID={testID} accessible accessibilityLabel={`${label}: ${spoken ?? value}. ${note}`} style={styles.tile}>
+    <View testID={testID} accessible accessibilityLabel={`${label}: ${spoken ?? value}. ${note}`} style={[styles.tile, wide && styles.tileWide]}>
       <View style={[rtl, { gap: space.sm }]}>
         <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: soft, alignItems: "center", justifyContent: "center" }}>
           <Icon size={16} color={ink} strokeWidth={2} aria-hidden />
         </View>
         <Txt kind="small" tone="soft" style={{ flex: 1 }} numberOfLines={2}>{label}</Txt>
       </View>
-      <Txt style={[{ fontFamily: "ArabicBold", fontSize: size(17), lineHeight: size(26) }, tabular]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{value}</Txt>
+      <Txt style={[{ fontFamily: "ArabicBold", fontSize: size(17), lineHeight: size(26) }, tabular]} {...shrinkToFit}>{value}</Txt>
       <Txt kind="caption" tone="faint">{note}</Txt>
     </View>
   );
 }
 
-/** A label and its value inside a card; the value keeps its line and wraps under the label when the screen is narrow. */
-export function Line({ label, value, strong = false, tone = "ink", ltr = false, testID, note }: {
+/** A label and its value inside a card; the value keeps its line and wraps under the label when the screen is narrow.
+ *  The value can be long-pressed and copied (an amount, an account name, a reference); the label never. */
+export function Line({ label, value, strong = false, tone = "ink", ltr = false, testID, note, selectable = true }: {
   label: string; value: string; strong?: boolean; tone?: "ink" | "success" | "danger" | "gold" | "soft" | "warning"; ltr?: boolean; testID?: string; note?: string;
+  /** Off only for a Line inside something pressable (a long press there must not select text on the web). */
+  selectable?: boolean;
 }) {
   const size = useSize();
   return (
     <View testID={testID} accessible accessibilityLabel={`${label}: ${value}${note ? "، " + note : ""}`} style={{ gap: 1 }}>
       <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: space.md, rowGap: 0 }}>
         <Txt kind="small" tone="soft" style={{ flexShrink: 1 }}>{label}</Txt>
-        <Txt selectable={ltr} tone={tone === "ink" ? "ink" : tone} style={[strong && { fontFamily: "ArabicBold", fontSize: size(18) }, tabular, { textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: 1 }]}>{value}</Txt>
+        <Txt selectable={selectable} tone={tone === "ink" ? "ink" : tone} style={[strong && { fontFamily: "ArabicBold", fontSize: size(18) }, tabular, { textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: 1 }]}>{value}</Txt>
       </View>
       {!!note && <Txt kind="caption" tone="faint">{note}</Txt>}
     </View>
@@ -347,10 +382,15 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   flex: { flex: 1 },
   page: { padding: space.lg, paddingBottom: space.xxl, gap: space.md },
   footer: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md, gap: space.sm, borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface },
-  card: { backgroundColor: color.surface, borderRadius: corners.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, minHeight: touch, ...shadow.card },
-  panel: { backgroundColor: color.surface, borderRadius: corners.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
-  tile: { flexBasis: "47%", flexGrow: 1, minWidth: 140, backgroundColor: color.surface, borderRadius: corners.md, borderWidth: 1, borderColor: color.line, padding: space.md, gap: 4 },
-  paper: { backgroundColor: color.surface, padding: space.xl, gap: space.md, borderWidth: 1, borderColor: color.lineStrong, borderRadius: corners.lg, overflow: "hidden" },
+  // Continuous corners (iOS's squircle, like the kit's cards); Android and the web draw them round as before.
+  card: { backgroundColor: color.surface, borderRadius: corners.lg, borderCurve: "continuous", borderWidth: 1, borderColor: color.line, padding: space.lg, minHeight: touch, ...shadow.card },
+  panel: { backgroundColor: color.surface, borderRadius: corners.lg, borderCurve: "continuous", borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
+  tile: { flexBasis: "47%", flexGrow: 1, minWidth: 140, backgroundColor: color.surface, borderRadius: corners.md, borderCurve: "continuous", borderWidth: 1, borderColor: color.line, padding: space.md, gap: 4 },
+  tileWide: { flexBasis: "100%" },
+  paper: { backgroundColor: color.surface, padding: space.xl, gap: space.md, borderWidth: 1, borderColor: color.lineStrong, borderRadius: corners.lg, borderCurve: "continuous", overflow: "hidden" },
+  list: { padding: space.lg, paddingBottom: space.xxl },
+  listHead: { gap: space.md },
+  listFoot: { gap: space.md, paddingTop: space.md },
   perforation: { borderTopWidth: 1, borderStyle: "dashed", borderColor: color.lineStrong, marginVertical: space.xs },
 }));
 

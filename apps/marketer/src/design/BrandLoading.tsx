@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
-import Animated, { cancelAnimation, ReduceMotion, useAnimatedProps, useReducedMotion, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
+import Animated, { cancelAnimation, ReduceMotion, useAnimatedProps, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
 import { LiveBrandMark } from "../live/BrandLogo";
 import { AnimatedLogo } from "@naturecare/ui";
 import { themedStyles, usePalette } from "./Theme";
 import { Txt } from "./kit";
 import { space } from "./tokens";
-import { motionDuration } from "./motion";
+import { motionDuration, useReducedMotionSetting } from "./motion";
 
 const Outline = Animated.createAnimatedComponent(Rect);
 export function BrandLoading({ label = "جارٍ فتح NatureCare…", compact = false, size = 58, onHero = false, quiet = false }: {
@@ -17,7 +17,7 @@ export function BrandLoading({ label = "جارٍ فتح NatureCare…", compact 
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const [active, setActive] = useState(AppState.currentState === "active");
   const progress = useSharedValue(0);
   const frame = size + 22;

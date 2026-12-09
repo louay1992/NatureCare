@@ -21,6 +21,7 @@ import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useS
 import { scheduleOnRN } from "react-native-worklets";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow, T } from "./internal";
+import { kitShadow } from "./shadow";
 import { cardPose, focusIndex, galleryCounter, galleryPosition, galleryTarget, galleryWindow } from "./gallery";
 import { GradientFill } from "./GradientFill";
 import { PageDots } from "./PageDots";
@@ -34,7 +35,7 @@ const SETTLE_REDUCED = { duration: 200, easing: EASE_OUT, reduceMotion: ReduceMo
 /** The backdrop showing above the card, and the room under it for a leaning card. */
 const ABOVE = 40, BELOW = 22;
 const PAD = 12, GAP = 8;
-const cardShadow = { shadowColor: "#1a2c21", shadowOpacity: 0.07, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 } as const;
+const cardShadow = { boxShadow: kitShadow.card } as const;
 const tabular = { fontVariant: ["tabular-nums" as const] };
 
 /** Runs a tap unless a drag ended a moment ago (the click the browser sends when the button goes up after a drag). */

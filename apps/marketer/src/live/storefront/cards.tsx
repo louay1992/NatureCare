@@ -5,10 +5,10 @@ import { Image } from "expo-image";
 import { Box, Check, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { DealTag, DeliveryTag, DiscountTag, FreeOfferTag, OfferCountdown, OfferPrice, OfferTag, OptionSwatches, clearanceLeftText, offerTagColors, useUITheme, type DealOffer, type FreeOffer, type OfferTagSize } from "@naturecare/ui";
-import { useReducedMotion } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
-import { font, radius, shadow, space, touch } from "../../design/tokens";
-import { usePalette, themedStyles } from "../../design/Theme";
+import { continuous, font, radius, scale, shadow, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
+import { useReducedMotionSetting } from "../../design/motion";
 import type { Place, Product } from "../model";
 import { thumbOf } from "../parts";
 import { categoryCover, rankingTags, type RankingTag } from "./catalogue";
@@ -80,7 +80,7 @@ export function Categories({ places, selected, select, includeAll = true, lead }
 function TileImage({ uri, name, compact, item, visit, children }: { uri?: string; name: string; compact: boolean; item: string; visit?: string; children?: React.ReactNode }) {
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const [failure, fail] = useState(false);
   return (
     <View style={[styles.tileImage, compact && styles.tileImageSmall]}>
@@ -103,8 +103,8 @@ function TileImage({ uri, name, compact, item, visit, children }: { uri?: string
 function RankMark({ rank, size }: { rank: number; size: OfferTagSize }) {
   const theme = useUITheme();
   const gold = offerTagColors(theme, "gold");
-  const scale = theme.textScale ?? 1;
-  const disc = Math.round((size === "small" ? 14 : 16) * scale);
+  const textScale = theme.textScale ?? 1;
+  const disc = Math.round((size === "small" ? 14 : 16) * textScale);
   return (
     <View accessible={false} importantForAccessibility="no-hide-descendants"
       style={{ width: disc, height: disc, borderRadius: disc / 2, backgroundColor: gold.ink, alignItems: "center", justifyContent: "center" }}>
@@ -214,7 +214,7 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
     const note = [label, lines.note].filter(Boolean).join(" · ");
     return (
       <View style={styles.price} accessible accessibilityLabel={[lines.label, lines.amount, lines.note].filter(Boolean).join("، ")}>
-        <Txt kind="body" tone="brand" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.bold, styles.shopAmount, range && styles.shopRange]}>{amount}</Txt>
+        <Txt kind={range ? "small" : "body"} tone="brand" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.bold}>{amount}</Txt>
         {!!note && <Txt kind="caption" tone={lines.noteTone} numberOfLines={1} style={styles.shopNote}>{note}</Txt>}
       </View>
     );
@@ -245,7 +245,7 @@ function ShopImage({ product, uri, name, aspect, visit, frame, tags, deal, free,
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const [failure, fail] = useState(false);
   const media = product.media.find((entry) => entry.kind === "image" && entry.url.startsWith("https://"));
   const fit = imageFit(media ?? {});
@@ -283,7 +283,7 @@ function OfferLine({ deal, free }: { deal?: LiveOffer; free?: FreeOffer }) {
   const offer = free ?? deal?.offer;
   if (!offer) return null;
   if (offer.ends_at) {
-    return <OfferCountdown short endsAt={offer.ends_at} size={11.5} color={color.goldInk} style={styles.offerLine}
+    return <OfferCountdown short endsAt={offer.ends_at} size={scale.caption.size} color={color.goldInk} style={styles.offerLine}
       icon={(ink) => <Timer size={12} color={ink} strokeWidth={2.2} aria-hidden />} />;
   }
   return <Txt kind="caption" numberOfLines={1} style={[styles.shopNote, styles.offerTitle, { color: color.goldInk }]}>{offer.title}</Txt>;
@@ -322,6 +322,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
 }) {
   const color = usePalette();
   const styles = useStyles();
+  const textScale = useTextScale();
   const uri = thumbOf(product);
   // A compact row has room for one tag (the best seller wins); the cards show both.
   const tags = rankingTags(product, { compact: compact && variant !== "shop", omit: omitTag });
@@ -358,7 +359,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           style={({ pressed }) => [styles.shopOpen, pressed && styles.shopPressed]}>
           <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} more={more} />
           <View style={styles.shopCopy}>
-            <Txt kind="small" numberOfLines={2} style={[styles.bold, styles.shopName]}>{product.name}</Txt>
+            <Txt kind="small" numberOfLines={2} style={[styles.bold, { minHeight: 2 * Math.round(scale.small.line * textScale) }]}>{product.name}</Txt>
             {!!(deal || free) && <OfferLine deal={deal} free={free} />}
             {family && <FamilyLine product={product} />}
             {!!info && <Txt kind="caption" tone={info.tone} numberOfLines={1} style={styles.shopNote}>{info.text}</Txt>}
@@ -404,7 +405,8 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
         </Pressable>
         <View style={styles.rowActions}>
           {favoriteButton}
-          <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => quickAdd(product)} style={[styles.rowQuick, { backgroundColor: color.brandSoft }]}>{({ pressed }) => <>{quickIcon(19, color.brandSoft, pressed)}<Txt kind="caption" tone="brand">{shown ? "تعديل" : "أضيفي"}</Txt></>}</Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => quickAdd(product)}
+            style={({ pressed }) => [styles.rowQuick, { backgroundColor: color.brandSoft }, pressed && styles.pressed]}>{({ pressed }) => <>{quickIcon(19, color.brandSoft, pressed)}<Txt kind="caption" tone="brand">{shown ? "تعديل" : "أضيفي"}</Txt></>}</Pressable>
         </View>
       </View>
     );
@@ -417,7 +419,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           <RankingTags tags={tags} deal={deal} free={free} {...more} lifted style={styles.cornerTags} />
         </TileImage>
         <View style={styles.tileCopy}>
-          <Txt kind="body" numberOfLines={2} style={[styles.bold, styles.name]}>{product.name}</Txt>
+          <Txt kind="body" numberOfLines={2} style={[styles.bold, { minHeight: 2 * Math.round(scale.body.line * textScale) }]}>{product.name}</Txt>
           <FamilyLine product={product} />
           {deal || free ? <OfferLine deal={deal} free={free} /> : <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
         </View>
@@ -449,10 +451,10 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   category: { minHeight: touch, maxWidth: 195, ...rtlRow, gap: space.sm, paddingHorizontal: space.md, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.pill },
   categoryActive: { backgroundColor: color.brandSoft, borderColor: color.brand },
   categoryImage: { width: 26, height: 26, borderRadius: 13 },
-  tile: { flex: 1, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, backgroundColor: color.surface, overflow: "hidden" },
+  tile: { flex: 1, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, ...continuous, backgroundColor: color.surface, overflow: "hidden" },
   tileOpen: { flex: 1, padding: space.sm, gap: space.sm },
   // Square photo, filled edge to edge: product photos are square, so nothing is letterboxed.
-  tileImage: { width: "100%", aspectRatio: 1, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  tileImage: { width: "100%", aspectRatio: 1, borderRadius: radius.md, ...continuous, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   tileImageSmall: { width: 76, height: 76, aspectRatio: undefined, borderRadius: radius.sm },
   // The tags laid over a picture: at its top right (where a right-to-left eye starts; the heart keeps the top left),
   // stacked when there are two, lifted off the photo by a soft shadow.
@@ -462,30 +464,26 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   rowTag: { position: "absolute", bottom: -9, left: -4, right: -4, alignItems: "center" },
   centred: { alignSelf: "center" },
   tileCopy: { paddingHorizontal: 3, gap: 2 },
-  name: { minHeight: 43, lineHeight: 21 },
   price: { gap: 0 },
   tileFavorite: { position: "absolute", left: 9, top: 9 },
   row: { ...rtlRow, alignItems: "center", paddingLeft: space.xs },
   rowOpen: { ...rtlRow, flex: 1, alignItems: "center", gap: space.md, padding: space.sm },
   rowCopy: { flex: 1, minWidth: 0, gap: 2 },
   rowActions: { gap: 2 },
-  rowQuick: { minWidth: touch, minHeight: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.sm, paddingHorizontal: space.xs },
+  rowQuick: { minWidth: touch, minHeight: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.sm, ...continuous, paddingHorizontal: space.xs },
   tileFooter: { paddingHorizontal: space.sm, ...rtlRow, justifyContent: "space-between", borderTopWidth: 1, borderColor: color.line, gap: 2 },
   quick: { ...rtlRow, minHeight: touch, flexShrink: 1, gap: space.xs },
   formats: { flexDirection: "row", gap: 2, flexWrap: "wrap", justifyContent: "flex-end", maxWidth: 36 },
   // The shop card: the picture inset in the card, two lines of name, the price, and the add button pinned at the foot so
   // the buttons of one row line up.
-  shop: { flex: 1, borderRadius: radius.md + 2, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, padding: 5, gap: 5, overflow: "hidden" },
+  shop: { flex: 1, borderRadius: radius.md + 2, ...continuous, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, padding: 5, gap: 5, overflow: "hidden" },
   shopOpen: { flexGrow: 1, gap: 5 },
   shopPressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
-  shopImage: { width: "100%", borderRadius: radius.sm + 2, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  shopImage: { width: "100%", borderRadius: radius.sm + 2, ...continuous, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   shopBackdrop: { opacity: 0.5, transform: [{ scale: 1.2 }] },
   shopContained: { position: "absolute", top: 6, right: 6, bottom: 6, left: 6 },
   shopCopy: { paddingHorizontal: 3, gap: 1 },
-  shopName: { minHeight: 34, lineHeight: 17 },
-  shopAmount: { fontSize: 15, lineHeight: 19 },
-  shopRange: { fontSize: 14 },
-  shopNote: { fontSize: 11.5, lineHeight: 15, writingDirection: "rtl" },
+  shopNote: { writingDirection: "rtl" },
   offerLine: { minHeight: 15 },
   offerTitle: { fontFamily: font.bold },
   shopHeart: { position: "absolute", top: 4, left: 4, width: touch, height: touch, alignItems: "center", justifyContent: "center" },

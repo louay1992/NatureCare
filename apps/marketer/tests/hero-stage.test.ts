@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { STAGE_HEIGHT, stageDrag, stageHeight, stagePlace, stageRelease, stageSegments, stageStep } from "../../../packages/naturecare-ui/src/stage.ts";
+import { STAGE_HEIGHT, stageDrag, stageHeight, stagePlace, stageRelease, stageReleaseSpeed, stageSegments, stageStep } from "../../../packages/naturecare-ui/src/stage.ts";
 
 test("the stage keeps one height for every panel: 232 at the default text size, taller only for larger text", () => {
   assert.equal(STAGE_HEIGHT, 232);
@@ -45,6 +45,18 @@ test("a drag turns the panel past its share of the width or on a flick, the next
   assert.equal(stageRelease(4, 900, 390), 0, "a tap that shivers is not a flick");
   assert.equal(stageDrag(100, 3), 100);
   assert.ok(stageDrag(100, 1) < 50);
+});
+
+test("a finger held still before it lifts is not a flick, whatever its last move's speed was", () => {
+  // Gesture Handler keeps the last move's velocity through a hold (on the web it is not updated on the lift), so a slow
+  // short drag, a pause and a lift read as a flick and turned the panel (the Apple pass's journey, 8 December 2026).
+  assert.equal(stageReleaseSpeed(520, 300), 0, "held still 300 ms: no speed");
+  assert.equal(stageReleaseSpeed(-900, 101), 0);
+  assert.equal(stageReleaseSpeed(900, 16), 900, "a flick lifts within a frame of its last move");
+  assert.equal(stageReleaseSpeed(-900, 100), -900);
+  assert.equal(stageReleaseSpeed(Number.NaN, 0), 0, "a speed that is not a number is none");
+  assert.equal(stageRelease(30, stageReleaseSpeed(520, 300), 390), 0, "a slow short drag held still settles back");
+  assert.equal(stageRelease(30, stageReleaseSpeed(520, 8), 390), 1, "the same drag lifted while moving is a flick");
 });
 
 test("the place is spoken in Arabic", () => {

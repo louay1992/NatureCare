@@ -131,7 +131,7 @@ function ClassicBell({ notices, unread, open, expanded }: { notices?: Notice[]; 
         </Svg>
       </Animated.View>} />
     {unread > 0 && <View pointerEvents="none" accessible={false} style={[styles.badge, { backgroundColor: color.danger }]}>
-      <Txt kind="caption" maxFontSizeMultiplier={1} style={[styles.count, { color: color.surface }]}>{unread > 99 ? "99+" : String(unread)}</Txt>
+      <Txt kind="caption" maxFontSizeMultiplier={1} numeric style={[styles.count, { color: color.surface }]}>{unread > 99 ? "99+" : String(unread)}</Txt>
     </View>}
   </View>;
 }

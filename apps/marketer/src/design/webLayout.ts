@@ -34,5 +34,18 @@ export function rowLayout(label: string, value: string, os: string) {
   return { label: keepTimes(label), value: figure, valueLines: short ? 1 : undefined, valueShrink: short ? 0 : 1, labelFill: true };
 }
 
-/** The wallet's pull hint drops under the screen's header on the web, so Back and «طلبات القبض» stay in reach. */
-export const walletHintBelow = (os: string): number | undefined => (isWeb(os) ? 64 : undefined);
+/** Where the hint is measured from, in window coordinates: the toast stack's top, the screen header's bottom edge, the
+ *  gold weight's bottom edge, the window's height, the hint's height and the room the bottom bar takes. */
+export type WalletHintPlace = { stackTop: number; headerBottom: number; weightBottom: number; windowHeight: number; toastHeight: number; bottomRoom: number };
+const HINT_GAP = 8;
+
+/** The wallet's pull hint on the web: under the gold weight it describes, so the balance, the title and Back stay
+ *  clear; with no room there above the bottom bar, under the header's measured bottom edge (a title on two lines moves
+ *  it down). Unmeasured, under a one-line header (64 px). The phones keep the hint at the top, as they always had it. */
+export function walletHintBelow(os: string, place?: WalletHintPlace): number | undefined {
+  if (!isWeb(os)) return undefined;
+  if (!place) return 64;
+  const underWeight = place.weightBottom + HINT_GAP;
+  const fits = underWeight + place.toastHeight <= place.windowHeight - place.bottomRoom;
+  return Math.max(0, (fits ? underWeight : place.headerBottom + HINT_GAP) - place.stackTop);
+}

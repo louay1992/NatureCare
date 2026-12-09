@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useFonts } from "expo-font";
 import { installWebFontFallback } from "../design/webFontFallback";
+import { installEnteringCleanup } from "./web/enteringCleanup";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { Chrome, ChromeTop } from "../design/Chrome";
@@ -38,6 +39,7 @@ import { color, space } from "../design/tokens";
 import { WEB_COLUMN } from "../design/webColumn";
 import { defaultAppearance, readAppearance, type AppearanceOptions } from "../design/appearance";
 import { ShellTemplate } from "./storefront/LoadingTemplates";
+import { CatalogSkeleton } from "./storefront/CatalogSkeleton";
 import { BrandLoading } from "../design/BrandLoading";
 import { Shell } from "./Shell";
 import { plusPlaceKey } from "./plus/place";
@@ -635,6 +637,7 @@ function Home() {
   </View>;
 }
 installWebFontFallback();
+installEnteringCleanup();
 export default function App() {
   const [loaded, fontError] = useFonts({
     Arabic: require("../../assets/fonts/Arabic-Regular.ttf"),
@@ -763,7 +766,8 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
   </View>;
   if (investing) return <InvestRoot owner={owner} initial={{ k: "hub" }} hidden={hideAmounts} requireVerification={requireVerification} onExit={leaveInvest}
     layout={investLayout} onLayout={saveInvestLayout} />;
-  const shop = access.open === undefined ? <BrandLoading />
+  // The frame (entries, sign-out) draws at once; what is still being read waits in place, shaped like what comes (SA-14).
+  const shop = access.open === undefined ? <CatalogSkeleton kind="categories" />
     : access.open ? <PersonalShop owner={owner} walletLock={walletLock} requireVerification={requireVerification} />
       : (
         // A designed state (the kit's panel), not a bare banner: what is closed, why, and the one next step.
@@ -778,15 +782,17 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
               onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />} />
         </ScrollView>
       );
-  // The first answer about challenges decides which of the two she sees; a read that failed leaves her where she was.
-  if (challenges.data === undefined && challenges.loading) return <BrandLoading />;
+  // The first answer about challenges decides which of the two she sees (until then the region waits in place); a read
+  // that failed leaves her where she was.
+  const deciding = challenges.data === undefined && challenges.loading;
   const sponsor = challenges.data?.enabled && challenges.data.role === "sponsor";
   const body = (
     <>
       {canRequestAds && <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}><AdsEntry owner={owner} open={openAds} turn={attempt} /></View>}
       {(sponsor || access.open !== undefined) && <LeaderInvestEntry owner={owner} hidden={hideAmounts || walletLock} onOpen={openInvest} />}
       <View style={{ flex: 1 }}>
-        {sponsor ? <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop} /> : shop}
+        {deciding ? <CatalogSkeleton kind="categories" />
+          : sponsor ? <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop} /> : shop}
       </View>
       {/* Inside the page's margins and above the bottom edge, like the marketer's own «تسجيل الخروج». */}
       <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}><Button title="تسجيل الخروج" variant="ghost" onPress={logout} /></View>

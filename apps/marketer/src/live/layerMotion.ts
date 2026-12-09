@@ -1,0 +1,98 @@
+/*
+ * How a screen enters and leaves the shell's layer stack, as plain data (Shell turns it into Reanimated builders), so the
+ * node tests read the table and the phone and the browser share it (development plan §8, design standard: in
+ * right-to-left, forward enters from the left and Back from the right).
+ *
+ * Entrances, on both platforms, by the move and her «حركة التنقل»:
+ *   «انزلاق»  forward from the left, Back from the right;
+ *   «صعود»    forward rises; Back leans back from the right;
+ *   «توسّع»   forward grows from the card she tapped (a fade that leans left without a tap); Back leans from the right;
+ *   «تلاشي»   (the default) a fade that leans 12 px the way she moved, waiting for four fifths of the exit (exitWait),
+ *             so two screens never show at once;
+ *   a tab or a swap fades. Nothing when the browser already animated the move (the iOS edge swipe).
+ * A tab uncovered by a screen leaving over it waits for that exit too (paneUncovered).
+ *
+ * Exits follow the move on both platforms. Reanimated reads `exiting` from the last props a view had, so when the move
+ * changes while a screen is on top (moveCommitsFirst), the shell commits the move before the stack: in the browser with
+ * flushSync, on the phone by holding the new stack for one layout effect (a second commit before anything is drawn).
+ *
+ * Pure, with no React Native import, so tests/apple-shell.test.ts loads it.
+ */
+export type LayerMode = "fade" | "slide" | "lift" | "expand";
+export type LayerMove = { dir: "forward" | "back" | "replace" | "tab" | "none"; system: boolean; origin?: { fx: number; fy: number } };
+export type LayerPlatform = "web" | "native";
+
+/** `from`: the opacity the entrance starts at when it is not 0 (over a tab, which hides at once). */
+export type LayerEntrance =
+  | { kind: "fadeInLeft" | "fadeInRight" | "fadeInUp" | "fadeIn"; duration: number; from?: number }
+  | { kind: "leanForward" | "leanBack"; duration: number; delay: number; from?: number }
+  | { kind: "expand"; duration: number; origin: { fx: number; fy: number }; from?: number };
+export type LayerExit = { kind: "fadeOutRight" | "fadeOutLeft" | "fadeOutDown" | "shrink" | "leanForward" | "leanBack" | "fadeOut"; duration: number };
+export type PaneEntrance = "forward" | "back" | "rise" | "expand" | "fade" | "reveal";
+
+/** How long an entrance waits for the screen leaving above or beside it: four fifths of that exit. The exits fade on an
+ *  ease-in curve, so by then under a quarter of the old screen's opacity is left, and the new one, rising from nothing on
+ *  an ease-out curve, passes 40 % only once the old one is gone: no frame shows both screens' text (QA, 8 December 2026:
+ *  waiting 60 ms of a 110 ms exit, and a tab uncovered at once at 30 %, both showed two screens at once). */
+export function exitWait(exit: LayerExit | null): number {
+  return exit ? Math.round(exit.duration * 0.8) : 0;
+}
+/** The lean's wait: four fifths of the lean exit (110 ms). */
+export const LEAN_WAIT = 88;
+
+/** The opacity a screen opened over a tab starts at: the tab hides at once (display: none), so from nothing the first
+ *  frames were an empty content area (the same reason ScreenTransition's tab fade starts at 30 %). */
+export const OVER_TAB_FROM = 0.3;
+
+/** A screen's entrance. `area`: the content area is measured, so «توسّع» can grow from the tapped card. `overTab`: no
+ *  screen was on top, so nothing plays an exit (the tab simply hides): the lean starts at once and every forward entrance
+ *  starts at OVER_TAB_FROM, with no blank content area between the two (QA, 8 December 2026). */
+export function layerEntrance(mode: LayerMode, move: LayerMove, _platform: LayerPlatform, area: boolean, overTab = false): LayerEntrance | null {
+  if (move.system) return null;
+  if (move.dir === "forward") {
+    const from = overTab ? { from: OVER_TAB_FROM } : {};
+    if (mode === "slide") return { kind: "fadeInLeft", duration: 240, ...from };
+    if (mode === "lift") return { kind: "fadeInUp", duration: 240, ...from };
+    if (mode === "expand" && move.origin && area) return { kind: "expand", duration: 260, origin: move.origin, ...from };
+    return { kind: "leanForward", duration: 220, delay: overTab ? 0 : LEAN_WAIT, ...from };
+  }
+  if (move.dir === "back") return mode === "slide" ? { kind: "fadeInRight", duration: 240 } : { kind: "leanBack", duration: 220, delay: LEAN_WAIT };
+  return { kind: "fadeIn", duration: 170 };
+}
+
+/** A screen's exit, shorter than the entrances, the same on the phone and in the browser. */
+export function layerExit(mode: LayerMode, move: LayerMove, _platform: LayerPlatform): LayerExit | null {
+  if (move.system) return null;
+  if (mode === "slide" && move.dir === "forward") return { kind: "fadeOutRight", duration: 160 };
+  if (mode === "slide" && move.dir === "back") return { kind: "fadeOutLeft", duration: 160 };
+  if (mode === "lift" && move.dir === "back") return { kind: "fadeOutDown", duration: 160 };
+  if (mode === "expand" && move.dir === "back") return { kind: "shrink", duration: 160 };
+  if (move.dir === "forward") return { kind: "leanForward", duration: 110 };
+  if (move.dir === "back") return { kind: "leanBack", duration: 110 };
+  return { kind: "fadeOut", duration: 120 };
+}
+
+/** The entrance of a tab's screen as it shows again: a fade from another tab, Back from the right, deeper from the left
+ *  (the products' entry into its full list), as «حركة التنقل» says; nothing after a browser-animated swipe. */
+export function paneEntrance(mode: LayerMode, move: LayerMove): PaneEntrance | null {
+  if (move.system) return null;
+  if (move.dir === "back") return mode === "slide" ? "back" : "fade";
+  if (move.dir === "forward") return mode === "slide" ? "forward" : mode === "lift" ? "rise" : mode === "expand" ? "expand" : "fade";
+  return "fade";
+}
+
+/** The entrance of a tab's screen uncovered by a screen leaving over it (Back to the tab, a tab chosen with a screen on
+ *  top): as paneEntrance, but waiting for that screen's exit (exitWait), and a fade starts from nothing ("reveal"), not
+ *  from 30 % as after a tab switch, where the old tab disappears at once. */
+export function paneUncovered(mode: LayerMode, move: LayerMove): { kind: PaneEntrance; delay: number } | null {
+  const kind = paneEntrance(mode, move);
+  if (!kind) return null;
+  return { kind: kind === "fade" ? "reveal" : kind, delay: exitWait(layerExit(mode, move, "web")) };
+}
+
+/** Whether the move must be committed on its own before the layer stack changes: a screen is on top (`onScreen` layers)
+ *  and the move differs from the one it last rendered with, so its exit (read from its last props) would be the old one. */
+export function moveCommitsFirst(previous: LayerMove, next: LayerMove, onScreen: number): boolean {
+  if (onScreen <= 0) return false;
+  return previous.dir !== next.dir || previous.system !== next.system || previous.origin?.fx !== next.origin?.fx || previous.origin?.fy !== next.origin?.fy;
+}

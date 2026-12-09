@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, type ReactNode } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
-import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue } from "react-native-reanimated";
-import { motionDuration, timing } from "./motion";
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { motionDuration, timing, useReducedMotionSetting } from "./motion";
 
 // Render the correct value immediately. Only its presentation responds to a change;
 // neither financial calculations nor screen-reader content wait for a count-up.
@@ -10,7 +10,7 @@ export function ValuePulse({ value, children, style }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionSetting();
   const progress = useSharedValue(1);
   const previous = useRef(value);
   useEffect(() => {
