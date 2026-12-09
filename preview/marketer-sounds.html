@@ -38,6 +38,7 @@
     border-radius:var(--radius-md);padding:12px;display:grid;gap:10px;grid-template-columns:1fr;
     box-shadow:0 8px 24px rgba(15,74,43,.08)}
   @media (min-width:760px){.controls{grid-template-columns:auto 1fr auto auto;align-items:center}}
+  @media (max-width:759px){.controls{position:relative}}
   .seg{display:inline-flex;background:var(--surfaceAlt);border-radius:999px;padding:4px;gap:4px}
   .seg button{border:0;background:transparent;padding:8px 16px;border-radius:999px;min-height:40px;font-weight:700;
     transition:background .2s var(--ease-out),color .2s}
@@ -105,6 +106,99 @@
   ol.rules{margin:0;padding-inline-start:20px;font-size:14.5px}
   ol.rules li{margin-bottom:6px}
   footer{margin-top:28px;font-size:12.5px;color:var(--inkSoft);text-align:center}
+  /* demos */
+  .demos{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
+  .demo{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+  .demo.wide{grid-column:1/-1}
+  .demo h3{margin:0;font-size:16.5px}
+  .note{margin:0;font-size:13px;color:var(--inkSoft)}
+  .demo-actions{display:flex;flex-wrap:wrap;gap:8px}
+  .btn.ghost{background:var(--surfaceAlt);color:var(--ink)}
+  .btn[disabled]{opacity:.5;cursor:default}
+  /* bell */
+  .appbar{position:relative;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(160deg,var(--heroFrom),var(--heroTo));
+    color:var(--onBrand);border-radius:var(--radius-md);padding:12px 14px;min-height:64px}
+  .appbar-title{font-weight:700}
+  .bellwrap{position:relative}
+  .bellbtn{position:relative;width:48px;height:48px;border-radius:50%;border:0;background:rgba(255,250,240,.1);display:grid;place-items:center}
+  .bellsvg{width:24px;height:24px;stroke:var(--onBrand);fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;transform-origin:50% 8%}
+  .bellbtn.ring .bellsvg{animation:swing .9s var(--ease-out)}
+  .bellbtn.nudge .bellsvg{animation:nudge .5s var(--ease-out)}
+  @keyframes swing{0%{transform:rotate(0)}15%{transform:rotate(16deg)}30%{transform:rotate(-13deg)}45%{transform:rotate(9deg)}60%{transform:rotate(-6deg)}75%{transform:rotate(3deg)}100%{transform:rotate(0)}}
+  @keyframes nudge{0%,100%{transform:rotate(0)}30%{transform:rotate(8deg)}65%{transform:rotate(-5deg)}}
+  .badge{position:absolute;top:4px;inset-inline-end:2px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--gold);color:#2b1d05;
+    font-size:12px;font-weight:700;line-height:20px;text-align:center;box-shadow:0 0 0 2px var(--heroTo)}
+  .badge.pop{animation:pop .4s var(--ease-out)}
+  .badge.out{animation:out .22s ease-in forwards}
+  @keyframes pop{0%{transform:scale(.3)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+  @keyframes out{to{transform:scale(0);opacity:0}}
+  .tip{position:absolute;top:calc(100% + 10px);inset-inline-end:0;width:min(260px,70vw);background:var(--surface);color:var(--ink);border:1px solid var(--line);
+    border-radius:var(--radius-sm);padding:10px 12px;font-size:13.5px;box-shadow:0 10px 24px rgba(8,30,18,.18);z-index:2;animation:tipin .28s var(--ease-out)}
+  .tip::before{content:"";position:absolute;top:-6px;inset-inline-end:18px;width:10px;height:10px;background:var(--surface);border-top:1px solid var(--line);border-inline-start:1px solid var(--line);transform:rotate(45deg)}
+  .tip b{color:var(--goldInk)}
+  @keyframes tipin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  #demoBell .demo-actions{margin-top:86px}
+  /* carousels */
+  .carousel-label{font-size:13px;font-weight:700;color:var(--brand)}
+  .photos,.homecards{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:var(--radius-sm)}
+  .photos::-webkit-scrollbar,.homecards::-webkit-scrollbar{display:none}
+  .photos>div{flex:0 0 100%;height:170px;scroll-snap-align:center;border-radius:var(--radius-sm);display:grid;place-items:center}
+  .photos svg{height:120px}
+  .homecards>div{flex:0 0 72%;scroll-snap-align:start;border-radius:var(--radius-sm);padding:14px;min-height:96px;display:flex;flex-direction:column;justify-content:space-between;color:var(--onBrand)}
+  .homecards b{font-size:15px} .homecards span{font-size:12.5px;opacity:.85}
+  .dots{display:flex;gap:6px;justify-content:center}
+  .dots i{width:7px;height:7px;border-radius:99px;background:var(--line);transition:width .25s var(--ease-out),background .25s}
+  .dots i.on{width:18px;background:var(--brand)}
+  /* status */
+  .ordercard{border:1px solid var(--line);border-radius:var(--radius-sm);padding:12px}
+  .order-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .order-sub{font-size:13px;color:var(--inkSoft)}
+  .chip{font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
+  .chip.swap{animation:pop .35s var(--ease-out)}
+  [data-m="info"]{background:#dcedf4;color:#1f5f7a} [data-m="done"]{background:#dff2e6;color:#1f7a4d}
+  [data-m="attention"]{background:#fdecc8;color:#9a5b00} [data-m="neutral"]{background:var(--surfaceAlt);color:var(--inkSoft)}
+  .track{list-style:none;margin:10px 0 0;padding:0;display:flex;gap:4px}
+  .track li{flex:1;height:5px;border-radius:9px;background:var(--line);transition:background .3s}
+  .track li.on{background:var(--brand)} .track li.warn{background:#d9a441}
+  .statusgrid{display:flex;flex-wrap:wrap;gap:6px}
+  .statusgrid button{border:0;min-height:36px}
+  /* wizard */
+  .stepper{list-style:none;margin:0;padding:0;display:flex;gap:6px}
+  .stepper li{flex:1;min-width:0}
+  .stepper button{width:100%;border:0;background:none;padding:0;display:flex;flex-direction:column;gap:5px;align-items:stretch;font-size:12.5px;color:var(--inkSoft);min-height:40px}
+  .stepper button::before{content:"";height:5px;border-radius:9px;background:var(--line);transition:background .3s}
+  .stepper li.done button{color:var(--brand)} .stepper li.done button::before{background:var(--brand)}
+  .stepper li.now button{color:var(--ink);font-weight:700} .stepper li.now button::before{background:var(--gold)}
+  .stage{overflow:hidden;min-height:180px}
+  .panel{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+  .panel[hidden]{display:none}
+  .panel.in-next{animation:inNext .26s var(--ease-out)} .panel.in-back{animation:inBack .26s var(--ease-out)}
+  @keyframes inNext{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
+  @keyframes inBack{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+  .field{display:flex;flex-direction:column;gap:4px;border:0;margin:0;padding:0;font-size:14px;min-width:0}
+  .field>span i{color:var(--danger);font-style:normal}
+  .field legend{font-size:14px;margin-bottom:4px}
+  .field input:not([type=radio]),.field select{font:inherit;font-size:16px;min-height:46px;border:1.5px solid var(--line);border-radius:var(--radius-sm);padding:8px 12px;background:var(--surface);color:var(--ink);width:100%;transition:border-color .2s,box-shadow .2s}
+  .field input:focus,.field select:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brandSoft)}
+  .field.bad input,.field.bad select{border-color:var(--danger);box-shadow:0 0 0 3px #fbe3de}
+  .field.ok input{border-color:#1f7a4d}
+  .field .err{font-size:12.5px;color:var(--danger);min-height:0}
+  .field .okmsg{font-size:12.5px;color:#1f7a4d}
+  .field.shake input,.field.shake select{animation:shake .32s ease-in-out}
+  @keyframes shake{20%{transform:translateX(6px)}40%{transform:translateX(-5px)}60%{transform:translateX(4px)}80%{transform:translateX(-2px)}}
+  .radio{display:flex;align-items:center;gap:8px;min-height:40px}
+  .radio input{accent-color:var(--brand);width:18px;height:18px}
+  .coupon{display:flex;gap:8px} .coupon input{flex:1}
+  .coupon .btn{min-width:84px}
+  .btn.loading{opacity:.7}
+  .summary{display:grid;gap:6px;font-size:14px;background:var(--surfaceAlt);border-radius:var(--radius-sm);padding:12px}
+  .summary div{display:flex;justify-content:space-between;gap:10px}
+  .summary span{color:var(--inkSoft)}
+  .sent{display:flex;flex-direction:column;align-items:center;gap:4px;padding:30px 10px;text-align:center}
+  .sent b{font-size:19px;color:var(--brand)} .sent span{color:var(--inkSoft);font-size:14px}
+  .wizard-actions{display:flex;gap:8px;justify-content:space-between}
+  .wizard-actions .btn{flex:1;max-width:220px}
+  #wNext{margin-inline-start:auto}
   :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
   @media (prefers-reduced-motion:reduce){
     *{animation:none!important;transition:none!important}
@@ -162,6 +256,96 @@
     </div>
   </section>
 
+  <section id="demos">
+    <h2>جرّبيها في سياقها</h2>
+    <p class="lead">الطلبات الخمسة الجديدة في نماذج تفاعلية صغيرة تشبه شاشات التطبيق، وكلها تتبع الشخصية المختارة في الأعلى.</p>
+    <div class="demos">
+
+      <article class="demo" id="demoBell">
+        <h3>١. جرس الإشعارات</h3>
+        <div class="appbar">
+          <span class="appbar-title">الرئيسية</span>
+          <div class="bellwrap">
+            <button class="bellbtn" id="bellBtn" aria-label="الإشعارات، لا يوجد غير مقروء">
+              <svg class="bellsvg" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+              <span class="badge" id="badge" hidden>0</span>
+            </button>
+            <div class="tip" id="bellTip" role="status" aria-live="polite" hidden></div>
+          </div>
+        </div>
+        <div class="demo-actions">
+          <button class="btn" id="bellArrive">وصول إشعار</button>
+          <button class="btn ghost" id="bellRemind">تذكير بعد مدة</button>
+          <button class="btn ghost" id="bellOpen">فتح الإشعارات</button>
+        </div>
+        <p class="note" id="bellNote">التلميح يختفي وحده بعد 4 ثوانٍ، والشارة تبقى حتى تُفتح القائمة.</p>
+      </article>
+
+      <article class="demo" id="demoSwipe">
+        <h3>٢. التقليب اليدوي</h3>
+        <p class="note">اسحبي الصور والبطاقات بإصبعك أو بلوحة اللمس، أو استخدمي الأسهم. التقليب التلقائي صامت.</p>
+        <div class="carousel-label">صور المنتج</div>
+        <div class="photos" id="photos" tabindex="0" aria-label="صور المنتج"></div>
+        <div class="dots" id="photoDots" aria-hidden="true"></div>
+        <div class="carousel-label">بطاقات الرئيسية</div>
+        <div class="homecards" id="homecards" tabindex="0" aria-label="بطاقات الرئيسية"></div>
+        <div class="demo-actions">
+          <button class="btn ghost" data-car="photos" data-dir="-1" aria-label="الصورة السابقة">→ السابقة</button>
+          <button class="btn ghost" data-car="photos" data-dir="1" aria-label="الصورة التالية">التالية ←</button>
+          <button class="btn ghost" id="autoSlide">تقليب تلقائي (صامت)</button>
+        </div>
+      </article>
+
+      <article class="demo" id="demoStatus">
+        <h3>٣. حالات الطلب</h3>
+        <div class="ordercard">
+          <div class="order-head"><b>طلب #1048</b><span class="chip" id="statusChip" data-m="info">بانتظار الإسناد</span></div>
+          <div class="order-sub">أم خالد · دمشق، المزة · 3 منتجات</div>
+          <ol class="track" id="track"></ol>
+        </div>
+        <div class="statusgrid" id="statusGrid"></div>
+        <div class="demo-actions">
+          <button class="btn" id="pathOk">مسار ناجح</button>
+          <button class="btn ghost" id="pathBad">مسار متعثّر</button>
+        </div>
+      </article>
+
+      <article class="demo wide" id="demoWizard">
+        <h3>٤ و٥. خطوات إنشاء الطلب والتحقق من الإدخال</h3>
+        <p class="note">جرّبي «التالي» والحقول فارغة، أو أدخلي رقمًا ناقصًا، أو كود خصم خاطئًا (الكود الصحيح للتجربة: <b dir="ltr">NATURE10</b>)، ثم صحّحي.</p>
+        <ol class="stepper" id="stepper"></ol>
+        <div class="stage" id="stage">
+          <div class="panel" data-step="0">
+            <label class="field"><span>اسم الزبون <i>*</i></span><input id="fName" autocomplete="off" data-required></label>
+            <label class="field"><span>رقم الهاتف <i>*</i></span><input id="fPhone" inputmode="tel" dir="ltr" placeholder="09xxxxxxxx" data-required data-rule="phone"></label>
+          </div>
+          <div class="panel" data-step="1" hidden>
+            <label class="field"><span>المحافظة <i>*</i></span>
+              <select id="fCity" data-required><option value="">اختاري المحافظة</option><option>دمشق</option><option>ريف دمشق</option><option>حلب</option><option>حمص</option><option>اللاذقية</option></select></label>
+            <label class="field"><span>تفاصيل العنوان <i>*</i></span><input id="fAddr" autocomplete="off" placeholder="الحي، الشارع، أقرب معلم" data-required></label>
+          </div>
+          <div class="panel" data-step="2" hidden>
+            <fieldset class="field"><legend>طريقة الدفع</legend>
+              <label class="radio"><input type="radio" name="pay" checked> نقدًا عند التسليم</label>
+              <label class="radio"><input type="radio" name="pay"> شام كاش مقدّمًا</label></fieldset>
+            <div class="field"><span>كود الخصم (اختياري)</span>
+              <div class="coupon"><input id="fCoupon" dir="ltr" autocomplete="off" placeholder="CODE"><button class="btn ghost" id="applyCoupon">تطبيق</button></div></div>
+          </div>
+          <div class="panel" data-step="3" hidden>
+            <div class="summary" id="summary"></div>
+          </div>
+          <div class="panel" data-step="4" hidden>
+            <div class="sent"><b>أُرسل الطلب</b><span>سيصلك إشعار عند إسناده لكابتن.</span></div>
+          </div>
+        </div>
+        <div class="wizard-actions">
+          <button class="btn ghost" id="wBack">رجوع</button>
+          <button class="btn" id="wNext">التالي</button>
+        </div>
+      </article>
+    </div>
+  </section>
+
   <section>
     <h2>رحلة كاملة</h2>
     <p class="lead">تسلسل واقعي ليوم المسوّقة بالشخصية المختارة، لتسمع كيف تتناغم الأصوات معًا.</p>
@@ -207,6 +391,8 @@
 "use strict";
 /* ============ Engine ============ */
 const MAKEUP = 2.6;
+/* Swipe ticks climb the D-major pentatonic; wizard steps climb D, E, F#, A. */
+const PENTA = [86, 88, 90, 93, 95], STEP = [74, 76, 78, 81];
 const N = n => 440 * Math.pow(2, (n - 69) / 12);
 const impulseCache = new WeakMap();
 function impulse(ctx, sec = 1.9, decay = 2.8) {
@@ -230,9 +416,11 @@ function rand(b) { b.seed = (b.seed * 16807) % 2147483647; return b.seed / 21474
 function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
 function osc(b, type, f, t, dur) { const o = b.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.start(t); o.stop(t + dur + .1); return o; }
 function gainNode(b) { return b.ctx.createGain(); }
-function send(b, node, wet) {
-  node.connect(b.dry);
-  if (wet) { const s = gainNode(b); s.gain.value = wet; node.connect(s); s.connect(b.verb); }
+function send(b, node, wet, pan) {
+  let n = node;
+  if (pan) { const p = b.ctx.createStereoPanner(); p.pan.value = pan; node.connect(p); n = p; }
+  n.connect(b.dry);
+  if (wet) { const s = gainNode(b); s.gain.value = wet; n.connect(s); s.connect(b.verb); }
 }
 function noiseSrc(b, t, dur) {
   const len = Math.floor(b.ctx.sampleRate * dur), buf = b.ctx.createBuffer(1, len, b.ctx.sampleRate), d = buf.getChannelData(0);
@@ -241,25 +429,25 @@ function noiseSrc(b, t, dur) {
 }
 /* voices */
 function bell(b, f, t, o = {}) {
-  const { g = .2, d = 1.2, ratio = 3.5, index = 1.6, wet = .35 } = o;
+  const { g = .2, d = 1.2, ratio = 3.5, index = 1.6, wet = .35, pan = 0 } = o;
   const c = osc(b, "sine", f, t, d), m = osc(b, "sine", f * ratio, t, d), mg = gainNode(b);
   mg.gain.setValueAtTime(f * index, t); mg.gain.exponentialRampToValueAtTime(1, t + d * .8);
   m.connect(mg); mg.connect(c.frequency);
-  const v = gainNode(b); env(v, t, .004, g, d); c.connect(v); send(b, v, wet);
+  const v = gainNode(b); env(v, t, .004, g, d); c.connect(v); send(b, v, wet, pan);
 }
 function marimba(b, f, t, o = {}) {
-  const { g = .25, d = .42, wet = .18 } = o;
+  const { g = .25, d = .42, wet = .18, pan = 0 } = o;
   const a = osc(b, "sine", f, t, d), h = osc(b, "sine", f * 3.98, t, .08), h2 = osc(b, "sine", f * 9.9, t, .03);
   const va = gainNode(b), vh = gainNode(b), vh2 = gainNode(b);
   env(va, t, .002, g, d); env(vh, t, .001, g * .4, .06); env(vh2, t, .001, g * .12, .02);
   a.connect(va); h.connect(vh); h2.connect(vh2);
-  const mix = gainNode(b); va.connect(mix); vh.connect(mix); vh2.connect(mix); send(b, mix, wet);
+  const mix = gainNode(b); va.connect(mix); vh.connect(mix); vh2.connect(mix); send(b, mix, wet, pan);
 }
 function pluck(b, f, t, o = {}) {
-  const { g = .18, d = .32, wet = .16, type = "triangle", cut = 5000 } = o;
+  const { g = .18, d = .32, wet = .16, type = "triangle", cut = 5000, pan = 0 } = o;
   const s = osc(b, type, f, t, d), lp = b.ctx.createBiquadFilter(); lp.type = "lowpass";
   lp.frequency.setValueAtTime(cut, t); lp.frequency.exponentialRampToValueAtTime(Math.max(f * 1.2, 200), t + d);
-  const v = gainNode(b); env(v, t, .003, g, d); s.connect(lp); lp.connect(v); send(b, v, wet);
+  const v = gainNode(b); env(v, t, .003, g, d); s.connect(lp); lp.connect(v); send(b, v, wet, pan);
 }
 function click(b, t, o = {}) {
   const { g = .12, f = 3000, q = 1.4, d = .025, wet = 0 } = o;
@@ -308,7 +496,23 @@ const ICON = {
   crown: '<path d="M4 17l-1-9 5 4 4-6 4 6 5-4-1 9z"/><path d="M4 20h16"/>',
   person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/><path d="M19 4v4M17 6h4"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
-  warn: '<path d="M12 4 2 20h20z"/><path d="M12 10v4M12 17v.5"/>'
+  warn: '<path d="M12 4 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',
+  photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>',
+  cards: '<rect x="6" y="4" width="12" height="16" rx="2"/><path d="M3 7v10M21 7v10"/>',
+  edge: '<path d="M4 4v16"/><path d="M20 12H9M13 8l-4 4 4 4"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  handshake: '<path d="M3 12l4-4 5 3 5-3 4 4-6 6-3-2-3 2z"/>',
+  truck: '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+  note: '<path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h5"/>',
+  x: '<circle cx="12" cy="12" r="8"/><path d="M9 9l6 6M15 9l-6 6"/>',
+  back: '<path d="M9 7 4 12l5 5"/><path d="M4 12h11a5 5 0 0 1 0 10h-2"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  next: '<path d="M14 6l-6 6 6 6"/>',
+  prev: '<path d="M10 6l6 6-6 6"/>',
+  check: '<circle cx="12" cy="12" r="8"/><path d="M8 12l3 3 5-6"/>',
+  asterisk: '<path d="M12 5v14M6 8.5l12 7M18 8.5l-12 7"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.5 8-8 9-4.5-1-8-4.5-8-9V6z"/><path d="M9 9l6 6M15 9l-6 6"/>'
 };
 
 const SOUNDS = [
@@ -363,7 +567,7 @@ const SOUNDS = [
     E(b, t) { whoosh(b, t, { d: .4, from: 400, to: 2600, g: .07 }); [74, 78, 81, 86].forEach((n, i) => bell(b, N(n), t + .32 + i * .035, { g: .085, d: 1.4, index: 1.2 })); },
     X(b, t) { whoosh(b, t, { d: .35, from: 300, to: 4500, g: .13 }); [74, 78, 81, 85, 86].forEach((n, i) => pluck(b, N(n), t + .25 + i * .06, { g: .14, d: .3 }));
               [62, 66, 69].forEach(n => brass(b, N(n), t + .55, { g: .06, d: .6 })); sparkle(b, t + .58, { n: 6, span: .4 }); } },
-  { group: "السلة والطلب", id: "delivered", icon: "box", title: "تم تسليم الطلب", when: "إشعار داخل التطبيق عند تأكيد الكابتن للتسليم.", dur: 1.6,
+  { group: "حالات الطلب", id: "delivered", icon: "box", title: "تم التسليم", meaning: "done", when: "أكّد الكابتن تسليم الطلب للزبون.", dur: 1.6,
     hap: "success", vib: [10, 70, 10, 70, 18], len: "0.8s",
     descE: "ثلاث نغمات هادئة تختمها نغمة جرس.", descX: "أربع نغمات حيوية مع ارتطام خفيف ولمعة.",
     E(b, t) { [79, 83, 86].forEach((n, i) => marimba(b, N(n), t + i * .12, { g: .16, d: .4 })); bell(b, N(91), t + .36, { g: .07, d: 1.2, index: 1 }); },
@@ -397,16 +601,124 @@ const SOUNDS = [
     E(b, t) { bell(b, N(81), t, { g: .1, d: 1.1, index: 1 }); bell(b, N(86), t + .16, { g: .1, d: 1.2, index: 1 }); },
     X(b, t) { pluck(b, N(81), t, { g: .15, d: .25 }); pluck(b, N(86), t + .09, { g: .15, d: .3 }); pluck(b, N(93), t + .18, { g: .12, d: .4 }); sparkle(b, t + .2, { n: 5, span: .3 }); } },
 
-  { group: "تنبيهات", id: "notify", icon: "bell", title: "تنبيه داخل التطبيق", when: "طلب مؤجل يحتاج إجراء، رسالة من الإدارة، تذكير.", dur: 1.4,
-    hap: "warning (خفيف)", vib: [14, 80, 14], len: "0.6s",
-    descE: "نغمتان من الشعار الصوتي بجرس واضح.", descX: "ثلاث نغمات أسرع مع لمعة.",
-    E(b, t) { bell(b, N(81), t, { g: .13, d: 1.1, index: 1.4 }); bell(b, N(90), t + .16, { g: .12, d: 1.2, index: 1.4 }); },
-    X(b, t) { [81, 86, 90].forEach((n, i) => { pluck(b, N(n), t + i * .09, { g: .12, d: .2 }); bell(b, N(n), t + i * .09, { g: .05, d: .8, index: 1 }); }); sparkle(b, t + .2, { n: 3, span: .2 }); } },
-  { group: "تنبيهات", id: "error", icon: "warn", title: "خطأ أو تعذّر", when: "رفض الخادم أو انقطاع الاتصال. منخفض ودافئ، لا يوبّخ.", dur: .7,
+  /* ---------- جرس الإشعارات ---------- */
+  { group: "جرس الإشعارات", id: "bell_new", icon: "bell", title: "إشعار جديد غير مقروء", when: "يهتز الجرس، وتظهر الشارة بالعدد مع تلميح «لديكِ إشعار غير مقروء».", dur: 1.6,
+    hap: "notification · نقرتان", vib: [18, 90, 14, 90, 26], len: "0.7s",
+    descE: "ضربتا جرس تتأرجحان بين اليمين واليسار مثل لسان الجرس.", descX: "ثلاث ضربات متأرجحة أسرع مع لمعة ذهبية.",
+    E(b, t) { click(b, t, { g: .04, f: 4200 }); bell(b, N(81), t, { g: .14, d: 1.3, index: 1.4, pan: -.35 });
+              click(b, t + .17, { g: .03, f: 4200 }); bell(b, N(90), t + .17, { g: .12, d: 1.4, index: 1.4, pan: .35 }); },
+    X(b, t) { [81, 90, 93].forEach((n, i) => { click(b, t + i * .12, { g: .05, f: 4600 }); bell(b, N(n), t + i * .12, { g: .1, d: 1.1, index: 1.6, pan: [-.45, .45, -.15][i] }); });
+              sparkle(b, t + .3, { n: 4, span: .25 }); } },
+  { group: "جرس الإشعارات", id: "bell_remind", icon: "bell", title: "تذكير بإشعار لم يُقرأ", when: "مرة واحدة إذا بقي الإشعار غير مقروء مدة تحددها الإدارة، أهدأ من الأول.", dur: 1.3,
+    hap: "light", vib: [10], len: "0.4s",
+    descE: "ضربة جرس واحدة خافتة.", descX: "ضربة جرس مع نغمة وترية خفيفة.",
+    E(b, t) { bell(b, N(90), t, { g: .07, d: 1.1, index: .9, pan: .2 }); },
+    X(b, t) { bell(b, N(90), t, { g: .08, d: 1, index: 1.1, pan: .2 }); pluck(b, N(90), t, { g: .06, d: .2 }); } },
+  { group: "جرس الإشعارات", id: "bell_open", icon: "bell", title: "فتح الإشعارات وقراءتها", when: "عند فتح القائمة تختفي الشارة ويهدأ الجرس.", dur: .6,
+    hap: "selection", vib: [6], len: "0.2s",
+    descE: "طرقتان نازلتان كأن الجرس يستقر.", descX: "هبّة قصيرة ثم نغمتان نازلتان.",
+    E(b, t) { marimba(b, N(88), t, { g: .1, d: .2 }); marimba(b, N(81), t + .07, { g: .08, d: .3 }); },
+    X(b, t) { whoosh(b, t, { d: .15, from: 3000, to: 900, g: .05 }); pluck(b, N(86), t + .04, { g: .11, d: .15 }); pluck(b, N(81), t + .1, { g: .1, d: .25 }); } },
+
+  /* ---------- التقليب اليدوي ---------- */
+  { group: "التقليب اليدوي", id: "swipe_photo", icon: "photo", title: "تقليب صور المنتج", when: "مع كل صورة جديدة تستقر بيد المسوّقة. لا صوت في التقليب التلقائي.", dur: .3,
+    hap: "selection", vib: [4], len: "40ms",
+    descE: "طرقة خفيفة كورقة تنقلب، وتعلو نغمتها قليلًا مع كل صورة.", descX: "نقرة أوضح مع نغمة صغيرة تتصاعد مع كل صورة.",
+    E(b, t, i = 0) { click(b, t, { g: .1, f: 1500, q: .9, d: .02 }); marimba(b, N(PENTA[i % 5]), t, { g: .06, d: .07, wet: .06 }); },
+    X(b, t, i = 0) { click(b, t, { g: .13, f: 2600, d: .016 }); pluck(b, N(PENTA[i % 5]), t, { g: .1, d: .08, cut: 8000, wet: .05 }); } },
+  { group: "التقليب اليدوي", id: "swipe_card", icon: "cards", title: "تقليب بطاقات الرئيسية", when: "العروض والهدف والمنتجات الجديدة في الرئيسية، عند السحب اليدوي فقط.", dur: .3,
+    hap: "selection", vib: [5], len: "60ms",
+    descE: "طرقة خشبية أعمق قليلًا من الصور.", descX: "نفَس صغير ثم نغمة وترية.",
+    E(b, t, i = 0) { click(b, t, { g: .11, f: 1100, d: .022 }); marimba(b, N(PENTA[i % 5] - 12), t, { g: .08, d: .1, wet: .08 }); },
+    X(b, t, i = 0) { whoosh(b, t, { d: .06, from: 1200, to: 2600, g: .04, wet: .03 }); pluck(b, N(PENTA[i % 5] - 12), t + .02, { g: .09, d: .12 }); } },
+  { group: "التقليب اليدوي", id: "swipe_edge", icon: "edge", title: "الوصول إلى آخر صورة أو بطاقة", when: "عند محاولة التقليب بعد الأخيرة أو قبل الأولى، مع ارتداد خفيف.", dur: .3,
+    hap: "rigid خفيف", vib: [10], len: "0.1s",
+    descE: "ارتطام ناعم مكتوم.", descX: "ارتطام أوضح قليلًا.",
+    E(b, t) { thump(b, t, { g: .1, from: 120, to: 70, d: .1 }); click(b, t, { g: .04, f: 700 }); },
+    X(b, t) { thump(b, t, { g: .16, from: 140, to: 70, d: .1 }); click(b, t, { g: .06, f: 900 }); } },
+
+  /* ---------- حالات الطلب ---------- */
+  { group: "حالات الطلب", id: "st_new", icon: "clock", title: "بانتظار الإسناد", meaning: "info", when: "الطلب وصل إلى الإدارة وينتظر كابتنًا.", dur: 1.2,
+    hap: "light", vib: [8], len: "0.5s",
+    descE: "نغمتان مفتوحتان معلّقتان: انتظار هادئ.", descX: "نغمتان وتريتان مع هبّة قصيرة.",
+    E(b, t) { bell(b, N(74), t, { g: .09, d: 1, index: 1 }); bell(b, N(81), t + .1, { g: .07, d: 1, index: 1 }); },
+    X(b, t) { whoosh(b, t, { d: .15, from: 700, to: 1800, g: .04 }); pluck(b, N(74), t + .05, { g: .13, d: .25 }); pluck(b, N(81), t + .14, { g: .12, d: .35 }); } },
+  { group: "حالات الطلب", id: "st_assigned", icon: "handshake", title: "أُسند للكابتن", meaning: "info", when: "اختارت الإدارة كابتنًا للطلب.", dur: 1.1,
+    hap: "medium", vib: [10, 50, 10], len: "0.5s",
+    descE: "نغمتان تلتقيان من الجانبين ثم جرس: مصافحة.", descX: "نغمتان من الجانبين وارتطام ونغمة عالية.",
+    E(b, t) { marimba(b, N(76), t, { g: .15, d: .3, pan: -.45 }); marimba(b, N(81), t + .09, { g: .15, d: .35, pan: .45 }); bell(b, N(86), t + .2, { g: .06, d: .9, index: 1 }); },
+    X(b, t) { pluck(b, N(76), t, { g: .14, d: .2, pan: -.5 }); pluck(b, N(81), t + .07, { g: .14, d: .22, pan: .5 }); thump(b, t + .14, { g: .14, d: .1 }); pluck(b, N(88), t + .15, { g: .13, d: .35 }); } },
+  { group: "حالات الطلب", id: "st_in_delivery", icon: "truck", title: "قيد التوصيل", meaning: "info", when: "الكابتن في الطريق إلى الزبون.", dur: 1.2,
+    hap: "light × 3", vib: [6, 90, 6, 90, 10], len: "0.6s",
+    descE: "ثلاث نبضات صاعدة فوق هبّة متحركة: حركة إلى الأمام.", descX: "نبضات إيقاعية وتآلف صاعد وهبّة أقوى.",
+    E(b, t) { whoosh(b, t, { d: .5, from: 500, to: 2000, g: .05 }); [74, 78, 81].forEach((n, i) => marimba(b, N(n), t + i * .13, { g: .13, d: .25, pan: -.3 + i * .3 })); },
+    X(b, t) { whoosh(b, t, { d: .45, from: 400, to: 3200, g: .09 }); [74, 78, 81, 86].forEach((n, i) => { thump(b, t + i * .1, { g: .08, d: .07 }); pluck(b, N(n), t + i * .1, { g: .12, d: .2, pan: -.4 + i * .27 }); }); } },
+  { group: "حالات الطلب", id: "st_no_answer", icon: "phone", title: "لم يردّ الزبون", meaning: "attention", when: "الكابتن اتصل ولم يُجب الزبون: يحتاج متابعة من المسوّقة.", dur: 1.1,
+    hap: "warning", vib: [30, 80, 30], len: "0.8s",
+    descE: "رنّتان مكتومتان تنتهيان دون حلّ: سؤال معلّق.", descX: "رنّتان أوضح بنغمة متسائلة.",
+    E(b, t) { for (let k = 0; k < 2; k++) for (let j = 0; j < 4; j++) marimba(b, N(j % 2 ? 85 : 83), t + k * .38 + j * .05, { g: .06, d: .08, wet: .1 }); },
+    X(b, t) { for (let k = 0; k < 2; k++) for (let j = 0; j < 4; j++) pluck(b, N(j % 2 ? 85 : 83), t + k * .36 + j * .045, { g: .07, d: .07, cut: 6000 }); pluck(b, N(86), t + .8, { g: .06, d: .2 }); } },
+  { group: "حالات الطلب", id: "st_other", icon: "note", title: "ملاحظة من الكابتن", meaning: "info", when: "كتب الكابتن ملاحظة على الطلب.", dur: 1,
+    hap: "light", vib: [8, 40, 8], len: "0.4s",
+    descE: "حفيف ورقة ثم جرس صغير.", descX: "حفيف ونغمتان مشرقتان.",
+    E(b, t) { whoosh(b, t, { d: .1, from: 1500, to: 3500, g: .03 }); bell(b, N(86), t + .08, { g: .08, d: .8, ratio: 2, index: .8 }); },
+    X(b, t) { whoosh(b, t, { d: .1, from: 1500, to: 4500, g: .05 }); pluck(b, N(86), t + .07, { g: .12, d: .2 }); pluck(b, N(90), t + .13, { g: .11, d: .3 }); } },
+  /* "delivered" lives in this group too (defined above). */
+  { group: "حالات الطلب", id: "st_cancelled", icon: "x", title: "ملغي", meaning: "neutral", when: "أُلغي الطلب. هادئ ومحايد، ليس صوت خطأ.", dur: 1.1,
+    hap: "light", vib: [12], len: "0.6s",
+    descE: "ثلاث نغمات نازلة تخفت.", descX: "هبّة نازلة ونغمات تنزل.",
+    E(b, t) { [77, 74, 70].forEach((n, i) => marimba(b, N(n), t + i * .13, { g: .12 - i * .02, d: .4 })); },
+    X(b, t) { whoosh(b, t, { d: .3, from: 2500, to: 400, g: .06 }); [77, 74, 70].forEach((n, i) => pluck(b, N(n), t + i * .1, { g: .12, d: .3, cut: 3000 })); } },
+  { group: "حالات الطلب", id: "st_returned", icon: "back", title: "مرتجع", meaning: "attention", when: "عاد الطلب دون تسليم.", dur: 1.1,
+    hap: "medium", vib: [14, 60, 10], len: "0.6s",
+    descE: "عكس «قيد التوصيل»: هبّة ونغمات تعود إلى الخلف.", descX: "ارتطام ثم نغمات نازلة تعود.",
+    E(b, t) { whoosh(b, t, { d: .45, from: 2000, to: 500, g: .05 }); [81, 78, 74].forEach((n, i) => marimba(b, N(n), t + .08 + i * .13, { g: .12, d: .28, pan: .3 - i * .3 })); },
+    X(b, t) { thump(b, t, { g: .14, d: .12 }); whoosh(b, t, { d: .4, from: 3000, to: 400, g: .08 }); [86, 81, 78, 74].forEach((n, i) => pluck(b, N(n), t + .06 + i * .09, { g: .12, d: .2, pan: .4 - i * .27 })); } },
+  { group: "حالات الطلب", id: "st_closed", icon: "lock", title: "مغلق", meaning: "neutral", when: "أُغلق الطلب نهائيًا من الإدارة.", dur: .9,
+    hap: "rigid", vib: [16], len: "0.4s",
+    descE: "إغلاق باب ناعم ونغمة منخفضة.", descX: "إغلاق أوضح ونغمة وترية منخفضة.",
+    E(b, t) { thump(b, t, { g: .18, from: 110, to: 55, d: .2 }); click(b, t, { g: .07, f: 600 }); marimba(b, N(62), t + .05, { g: .12, d: .5 }); },
+    X(b, t) { thump(b, t, { g: .24, from: 120, to: 50, d: .2 }); click(b, t, { g: .09, f: 800 }); pluck(b, N(62), t + .04, { g: .14, d: .4, cut: 2000 }); } },
+
+  /* ---------- خطوات إنشاء الطلب ---------- */
+  { group: "خطوات إنشاء الطلب", id: "step_next", icon: "next", title: "الانتقال للخطوة التالية", when: "الزبون ← العنوان ← الدفع ← المراجعة. النغمة تعلو مع كل خطوة فتسمع التقدّم.", dur: .5,
+    hap: "light", vib: [8], len: "0.25s",
+    descE: "هبّة إلى الأمام ونغمتان تعلوان مع رقم الخطوة.", descX: "هبّة أسرع ونغمة وترية مع أوكتاف.",
+    E(b, t, i = 0) { whoosh(b, t, { d: .16, from: 700, to: 2200, g: .04 }); marimba(b, N(STEP[i % 4]), t + .08, { g: .14, d: .3 }); marimba(b, N(STEP[i % 4] + 7), t + .13, { g: .07, d: .3 }); },
+    X(b, t, i = 0) { whoosh(b, t, { d: .14, from: 600, to: 3800, g: .07 }); pluck(b, N(STEP[i % 4]), t + .07, { g: .14, d: .22 }); pluck(b, N(STEP[i % 4] + 12), t + .12, { g: .08, d: .25 }); } },
+  { group: "خطوات إنشاء الطلب", id: "step_back", icon: "prev", title: "الرجوع لخطوة سابقة", when: "زر «رجوع» أو لمس خطوة مكتملة في المؤشر. البيانات تبقى كما هي.", dur: .5,
+    hap: "selection", vib: [5], len: "0.2s",
+    descE: "عكس التالي: هبّة إلى الخلف ونغمتان تنزلان.", descX: "هبّة نازلة ونغمتان وتريتان.",
+    E(b, t, i = 0) { whoosh(b, t, { d: .16, from: 2200, to: 700, g: .035 }); marimba(b, N(STEP[i % 4] + 7), t + .06, { g: .09, d: .2 }); marimba(b, N(STEP[i % 4]), t + .12, { g: .1, d: .28 }); },
+    X(b, t, i = 0) { whoosh(b, t, { d: .14, from: 3500, to: 700, g: .06 }); pluck(b, N(STEP[i % 4] + 12), t + .06, { g: .09, d: .15 }); pluck(b, N(STEP[i % 4]), t + .11, { g: .12, d: .22 }); } },
+  { group: "خطوات إنشاء الطلب", id: "step_review", icon: "check", title: "الوصول إلى المراجعة", when: "كل البيانات مكتملة وجاهزة للإرسال؛ يمهّد لصوت «إرسال الطلب».", dur: 1,
+    hap: "medium", vib: [10, 40, 14], len: "0.5s",
+    descE: "تآلف جرسين يوحي بالاكتمال.", descX: "تآلف وتري صاعد ولمعة صغيرة.",
+    E(b, t) { whoosh(b, t, { d: .16, from: 700, to: 2400, g: .04 }); [81, 86].forEach((n, i) => bell(b, N(n), t + .1 + i * .05, { g: .08, d: .9, index: 1 })); },
+    X(b, t) { whoosh(b, t, { d: .14, from: 600, to: 4000, g: .07 }); [81, 85, 88].forEach((n, i) => pluck(b, N(n), t + .08 + i * .05, { g: .12, d: .3 })); sparkle(b, t + .2, { n: 3, span: .2 }); } },
+
+  /* ---------- التحقق من الإدخال ---------- */
+  { group: "التحقق من الإدخال", id: "inv_required", icon: "asterisk", title: "حقل إجباري فارغ", when: "عند «التالي» وفي النموذج حقول مطلوبة فارغة: صوت واحد فقط مهما كان عدد الحقول، والتركيز على أولها.", dur: .7,
+    hap: "warning خفيف", vib: [16], len: "0.3s",
+    descE: "نغمة منخفضة واحدة لطيفة: «انتبهي هنا».", descX: "نغمة مكتومة مع ارتطام صغير.",
+    E(b, t) { click(b, t, { g: .05, f: 900 }); bell(b, N(69), t, { g: .09, d: .6, index: .5, wet: .12 }); },
+    X(b, t) { thump(b, t, { g: .1, from: 130, to: 70, d: .1 }); pluck(b, N(69), t, { g: .15, d: .3, cut: 1800 }); } },
+  { group: "التحقق من الإدخال", id: "inv_value", icon: "warn", title: "قيمة خاطئة", when: "صيغة غير صحيحة بعد مغادرة الحقل، مثل رقم هاتف ناقص، مع اهتزاز الحقل.", dur: .5,
+    hap: "error خفيف", vib: [12, 40, 12], len: "0.25s",
+    descE: "طرقتان منخفضتان قصيرتان: «لا، ليس هكذا».", descX: "طرقتان مكتومتان أوضح.",
+    E(b, t) { marimba(b, N(62), t, { g: .15, d: .12, wet: .04 }); marimba(b, N(62), t + .09, { g: .11, d: .14, wet: .04 }); },
+    X(b, t) { click(b, t, { g: .06, f: 1200 }); pluck(b, N(62), t, { g: .16, d: .1, cut: 1200 }); pluck(b, N(62), t + .085, { g: .13, d: .12, cut: 1100 }); } },
+  { group: "التحقق من الإدخال", id: "inv_rejected", icon: "shield", title: "رفض من الخادم", when: "كود خصم غير صالح، كمية غير متوفرة، أو رفض الإرسال. أوضح من القيمة الخاطئة دون قسوة.", dur: .7,
     hap: "error", vib: [20, 40, 20], len: "0.3s",
-    descE: "نغمتان منخفضتان متقاربتان.", descX: "نغمتان مكتومتان مع ارتطام لطيف.",
+    descE: "نغمتان منخفضتان متقاربتان تنزلان.", descX: "نغمتان مكتومتان مع ارتطام لطيف.",
     E(b, t) { marimba(b, N(69), t, { g: .2, d: .25, wet: .08 }); marimba(b, N(68), t + .13, { g: .2, d: .35, wet: .08 }); },
-    X(b, t) { thump(b, t, { g: .15, from: 140, to: 60, d: .14 }); pluck(b, N(64), t, { g: .16, d: .2, cut: 1600 }); pluck(b, N(63), t + .12, { g: .16, d: .3, cut: 1400 }); } }
+    X(b, t) { thump(b, t, { g: .15, from: 140, to: 60, d: .14 }); pluck(b, N(64), t, { g: .16, d: .2, cut: 1600 }); pluck(b, N(63), t + .12, { g: .16, d: .3, cut: 1400 }); } },
+  { group: "التحقق من الإدخال", id: "inv_fixed", icon: "check", title: "تصحيح القيمة", when: "حين تصبح القيمة صحيحة بعد خطأ، أو يقبل الخادم الكود: يختفي التنبيه بلطف.", dur: .4,
+    hap: "selection", vib: [6], len: "0.15s",
+    descE: "طرقتان صاعدتان صغيرتان: «تمام».", descX: "نغمتان وتريتان صاعدتان.",
+    E(b, t) { marimba(b, N(86), t, { g: .08, d: .12 }); marimba(b, N(90), t + .05, { g: .08, d: .2 }); },
+    X(b, t) { pluck(b, N(86), t, { g: .1, d: .1 }); pluck(b, N(93), t + .045, { g: .1, d: .2 }); } }
+
 ];
 
 /* ============ Playback ============ */
@@ -418,10 +730,10 @@ function ensureLive() {
   analyser = ctx.createAnalyser(); analyser.fftSize = 1024; live.comp.disconnect(); live.comp.connect(analyser); analyser.connect(ctx.destination);
   drawScope(); return live;
 }
-function play(id, which = pack) {
+function play(id, which = pack, i = 0) {
   const s = SOUNDS.find(x => x.id === id), b = ensureLive();
   b.master.gain.setValueAtTime(volume * MAKEUP, b.ctx.currentTime);
-  s[which](b, b.ctx.currentTime + .02);
+  s[which](b, b.ctx.currentTime + .02, i);
   if (haptics && navigator.vibrate) navigator.vibrate(s.vib);
   const card = document.getElementById("c-" + id);
   if (card) { card.classList.remove("on"); void card.offsetWidth; card.classList.add("on"); clearTimeout(card._t); card._t = setTimeout(() => card.classList.remove("on"), Math.max(900, s.dur * 1000)); }
@@ -472,7 +784,11 @@ const groupLead = {
   "لمسات يومية": "قصيرة جدًا وخفيفة، كي لا تُتعب الأذن مع التكرار.",
   "السلة والطلب": "تأكيد واضح لكل خطوة في رحلة الطلب.",
   "المال والإنجاز": "هنا تعلو الحماسة: لحظات المكافأة والاحتفال.",
-  "تنبيهات": "تلفت الانتباه بلطف، والخطأ لا يكون قاسيًا."
+  "جرس الإشعارات": "الجرس يرنّ ويتأرجح فقط عند إشعار غير مقروء، مع الشارة والتلميح والاهتزاز.",
+  "التقليب اليدوي": "أخفّ أصوات التطبيق، لأنها تتكرر كثيرًا. نغمتها تتصاعد قليلًا مع كل صورة.",
+  "حالات الطلب": "لكل حالة صوت يعبّر عن معناها: التقدّم يصعد، والتعثّر يتساءل، والإلغاء يخفت، والإرجاع يعود إلى الخلف.",
+  "خطوات إنشاء الطلب": "الأمام يصعد والرجوع ينزل، والنغمة تعلو مع رقم الخطوة فتسمع المسوّقة تقدّمها.",
+  "التحقق من الإدخال": "ثلاث درجات واضحة: حقل فارغ، قيمة خاطئة، رفض من الخادم، ثم صوت صغير عند التصحيح."
 };
 groups.forEach(g => {
   const sec = document.createElement("section");
@@ -507,25 +823,214 @@ document.getElementById("hap").onchange = e => { haptics = e.target.checked; };
 
 /* Journey */
 const JOURNEY = [
-  ["tab", "فتح الكتالوج", 600], ["add", "إضافة منتج", 900], ["add", "إضافة منتج آخر", 1000], ["share", "نسخ رابط العميلة", 1100],
-  ["send", "إرسال الطلب", 2000], ["notify", "تنبيه من الإدارة", 1500], ["delivered", "تم التسليم", 1700],
+  ["swipe_card", "تقليب بطاقات الرئيسية", 350, 0], ["swipe_card", "", 350, 1], ["swipe_card", "", 700, 2],
+  ["swipe_photo", "تقليب صور منتج", 300, 0], ["swipe_photo", "", 300, 1], ["swipe_photo", "", 700, 2],
+  ["add", "إضافة إلى السلة", 900], ["step_next", "الزبون", 700, 0], ["inv_required", "حقل إجباري فارغ", 800], ["inv_fixed", "تصحيح", 700],
+  ["step_next", "العنوان", 700, 1], ["step_next", "الدفع", 700, 2], ["inv_rejected", "كود مرفوض", 900], ["step_review", "المراجعة", 1100],
+  ["send", "إرسال الطلب", 2000], ["st_assigned", "أُسند للكابتن", 1400], ["bell_new", "إشعار غير مقروء", 1600], ["bell_open", "قراءة الإشعار", 800],
+  ["st_in_delivery", "قيد التوصيل", 1400], ["delivered", "تم التسليم", 1700],
   ["commission", "العمولة تُضاف", 2000], ["goal", "محطة في الهدف", 2100], ["rank", "ترقية اللقب", 2800]
 ];
 const stepsEl = document.getElementById("steps");
-JOURNEY.forEach(([, label], i) => { const li = document.createElement("li"); li.textContent = `${i + 1}. ${label}`; stepsEl.appendChild(li); });
+const journeyLis = JOURNEY.map(([, label]) => { if (!label) return null; const li = document.createElement("li"); li.textContent = `${stepsEl.children.length + 1}. ${label}`; stepsEl.appendChild(li); return li; });
+let lastLi = null; JOURNEY.forEach((j, k) => { if (journeyLis[k]) lastLi = journeyLis[k]; journeyLis[k] = lastLi; });
 let journeyTimers = [];
 function runJourney() {
   journeyTimers.forEach(clearTimeout); journeyTimers = [];
   const lis = [...stepsEl.children]; lis.forEach(l => l.className = "");
   let at = 0;
   JOURNEY.forEach(([id, , gap], i) => {
-    journeyTimers.push(setTimeout(() => { lis.forEach((l, j) => l.className = j < i ? "done" : j === i ? "now" : ""); play(id); }, at));
+    journeyTimers.push(setTimeout(() => { const pos = lis.indexOf(journeyLis[i]); lis.forEach((l, j) => l.className = j < pos ? "done" : j === pos ? "now" : ""); play(id, pack, JOURNEY[i][3] || 0); }, at));
     at += gap;
   });
   journeyTimers.push(setTimeout(() => lis.forEach(l => l.className = "done"), at));
 }
 document.getElementById("journeyBtn").onclick = () => { runJourney(); stepsEl.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" }); };
 document.getElementById("journeyBtn2").onclick = runJourney;
+
+/* ============ Demos ============ */
+const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function restart(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+const toAscii = s => s.replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d));
+const arNum = n => String(n).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
+
+/* 1. Bell */
+(() => {
+  const btn = document.getElementById("bellBtn"), badge = document.getElementById("badge"), tip = document.getElementById("bellTip"), note = document.getElementById("bellNote");
+  const samples = ["طلب أم خالد أُسند للكابتن", "الكابتن ترك ملاحظة على طلب #1043", "عمولة جديدة أُضيفت لرصيدك", "تذكير: طلب مؤجل يحتاج إجراء"];
+  let unread = 0, tipTimer;
+  function showTip(html) { tip.innerHTML = html; tip.hidden = false; restart(tip, "show"); clearTimeout(tipTimer); tipTimer = setTimeout(() => tip.hidden = true, 4000); }
+  function label() { btn.setAttribute("aria-label", unread ? `الإشعارات، ${unread} غير مقروء` : "الإشعارات، لا يوجد غير مقروء"); }
+  document.getElementById("bellArrive").onclick = () => {
+    unread++; badge.hidden = false; badge.classList.remove("out"); badge.textContent = arNum(unread); restart(badge, "pop"); restart(btn, "ring");
+    showTip(`لديكِ <b>${arNum(unread)}</b> ${unread === 1 ? "إشعار غير مقروء" : "إشعارات غير مقروءة"}<br>«${samples[(unread - 1) % samples.length]}»`);
+    play("bell_new"); label(); note.textContent = "الشارة تبقى حتى تُفتح القائمة.";
+  };
+  document.getElementById("bellRemind").onclick = () => {
+    if (!unread) { note.textContent = "لا يوجد إشعار غير مقروء، فلا تذكير ولا صوت."; play("tap"); return; }
+    restart(btn, "nudge"); showTip(`ما زال لديكِ <b>${arNum(unread)}</b> غير مقروء`); play("bell_remind");
+    note.textContent = "التذكير مرة واحدة لكل إشعار، وأهدأ من الصوت الأول.";
+  };
+  function open() {
+    tip.hidden = true;
+    if (!unread) { play("tap"); note.textContent = "القائمة مفتوحة، ولا جديد."; return; }
+    unread = 0; badge.classList.add("out"); setTimeout(() => { if (!unread) badge.hidden = true; }, 230);
+    play("bell_open"); label(); note.textContent = "قُرئت الإشعارات: اختفت الشارة واستقر الجرس.";
+  }
+  document.getElementById("bellOpen").onclick = open; btn.onclick = open;
+})();
+
+/* 2. Carousels */
+(() => {
+  const photos = document.getElementById("photos"), cards = document.getElementById("homecards"), dots = document.getElementById("photoDots");
+  const tints = [["#e3efe2", "#81BA5A"], ["#f7ecd3", "#d4aa5c"], ["#dcedf4", "#1f5f7a"], ["#ecf0e5", "#0f4a2b"], ["#fbe3de", "#a8321f"]];
+  tints.forEach(([bg, fg], i) => {
+    const d = document.createElement("div"); d.style.background = bg; d.setAttribute("aria-label", `صورة ${i + 1} من ${tints.length}`);
+    d.innerHTML = `<svg viewBox="0 0 60 120" aria-hidden="true"><rect x="22" y="4" width="16" height="14" rx="3" fill="${fg}" opacity=".8"/><rect x="12" y="18" width="36" height="96" rx="12" fill="${fg}"/><rect x="18" y="50" width="24" height="30" rx="4" fill="#fffaf0" opacity=".85"/></svg>`;
+    photos.appendChild(d); const dot = document.createElement("i"); if (!i) dot.className = "on"; dots.appendChild(dot);
+  });
+  [["عرض الأسبوع", "خصم 15% على العناية بالبشرة", "#0f4a2b,#2c6a40"], ["هدفك اليوم", "بقي طلبان على المحطة التالية", "#7a5516,#b88a3a"], ["منتج جديد", "زيت الأرغان العضوي", "#1f5f7a,#2f7d9c"], ["عمولتك هذا الشهر", "‏148,000 ل.س", "#08341d,#0f4a2b"], ["تحدّي الأسبوع", "5 عميلات جديدات", "#5e3a7a,#7d539c"]]
+    .forEach(([t, s, g]) => { const d = document.createElement("div"); d.style.background = `linear-gradient(150deg,${g})`; d.innerHTML = `<b>${t}</b><span>${s}</span>`; cards.appendChild(d); });
+
+  function wire(el, soundId, onIndex) {
+    let last = 0, lastT = 0, userUntil = 0, edgeT = 0, startX = null;
+    const step = () => Math.abs(el.children[1].offsetLeft - el.children[0].offsetLeft) || el.clientWidth;
+    const maxI = () => Math.round((el.scrollWidth - el.clientWidth) / step());
+    const mark = () => { userUntil = performance.now() + 900; };
+    ["pointerdown", "wheel", "keydown"].forEach(ev => el.addEventListener(ev, mark, { passive: true }));
+    el.addEventListener("touchstart", e => { mark(); startX = e.touches[0].clientX; }, { passive: true });
+    el.addEventListener("touchend", e => {
+      // Pulling past the first or last item: a soft bump instead of a tick.
+      if (startX == null) return; const dx = e.changedTouches[0].clientX - startX; startX = null;
+      const i = Math.min(maxI(), Math.round(Math.abs(el.scrollLeft) / step()));
+      if (Math.abs(dx) > 30 && ((dx < 0 && i === 0) || (dx > 0 && i === maxI())) && performance.now() - edgeT > 400) { edgeT = performance.now(); play("swipe_edge"); }
+    }, { passive: true });
+    el.addEventListener("scroll", () => {
+      const now = performance.now(), manual = now < userUntil;
+      if (manual) userUntil = Math.max(userUntil, now + 250);
+      const i = Math.min(maxI(), Math.round(Math.abs(el.scrollLeft) / step()));
+      if (i === last) return; last = i; onIndex && onIndex(i);
+      if (manual && now - lastT > 70) { lastT = now; play(soundId, pack, i); }
+    }, { passive: true });
+    return {
+      go(dir) { mark(); const i = Math.min(maxI(), Math.round(Math.abs(el.scrollLeft) / step())), n = i + dir;
+        if (n < 0 || n > maxI()) { if (now() - edgeT > 300) { edgeT = now(); play("swipe_edge"); } return; }
+        el.scrollTo({ left: -n * step(), behavior: reduce() ? "auto" : "smooth" }); },
+      auto() { userUntil = 0; const i = Math.min(maxI(), Math.round(Math.abs(el.scrollLeft) / step())), n = i >= maxI() ? 0 : i + 1;
+        el.scrollTo({ left: -n * step(), behavior: reduce() ? "auto" : "smooth" }); }
+    };
+  }
+  const now = () => performance.now();
+  const ph = wire(photos, "swipe_photo", i => [...dots.children].forEach((d, j) => d.classList.toggle("on", j === i)));
+  const hc = wire(cards, "swipe_card");
+  document.querySelectorAll("[data-car]").forEach(b => b.onclick = () => ph.go(+b.dataset.dir));
+  let autoTimer = null; const autoBtn = document.getElementById("autoSlide");
+  autoBtn.onclick = () => {
+    if (autoTimer) { clearInterval(autoTimer); autoTimer = null; autoBtn.textContent = "تقليب تلقائي (صامت)"; return; }
+    autoBtn.textContent = "إيقاف التقليب التلقائي"; ph.auto(); hc.auto();
+    autoTimer = setInterval(() => { ph.auto(); hc.auto(); }, 1800);
+  };
+  photos.addEventListener("keydown", e => { if (e.key === "ArrowLeft") ph.go(1); if (e.key === "ArrowRight") ph.go(-1); });
+  cards.addEventListener("keydown", e => { if (e.key === "ArrowLeft") hc.go(1); if (e.key === "ArrowRight") hc.go(-1); });
+})();
+
+/* 3. Order statuses */
+(() => {
+  const ORDER = [["st_new", "بانتظار الإسناد", 1], ["st_assigned", "أُسند للكابتن", 2], ["st_in_delivery", "قيد التوصيل", 3], ["st_no_answer", "لم يردّ الزبون", 3],
+    ["st_other", "ملاحظة من الكابتن", 3], ["delivered", "تم التسليم", 4], ["st_cancelled", "ملغي", 0], ["st_returned", "مرتجع", 3], ["st_closed", "مغلق", 0]];
+  const meaningOf = id => (SOUNDS.find(s => s.id === id).meaning) || "done";
+  const chip = document.getElementById("statusChip"), track = document.getElementById("track"), grid = document.getElementById("statusGrid");
+  for (let i = 0; i < 4; i++) track.appendChild(document.createElement("li"));
+  function set(id) {
+    const [, label, progress] = ORDER.find(o => o[0] === id), m = meaningOf(id);
+    chip.textContent = label; chip.dataset.m = m; restart(chip, "swap");
+    [...track.children].forEach((li, i) => { li.className = i < progress ? (m === "attention" && i === progress - 1 ? "warn" : "on") : ""; });
+    play(id);
+  }
+  ORDER.forEach(([id, label]) => { const b = document.createElement("button"); b.className = "chip"; b.dataset.m = meaningOf(id); b.textContent = label; b.onclick = () => set(id); grid.appendChild(b); });
+  let timers = [];
+  function path(ids) { timers.forEach(clearTimeout); timers = []; ids.forEach((id, i) => timers.push(setTimeout(() => set(id), i * 1500))); }
+  document.getElementById("pathOk").onclick = () => path(["st_new", "st_assigned", "st_in_delivery", "delivered"]);
+  document.getElementById("pathBad").onclick = () => path(["st_new", "st_assigned", "st_in_delivery", "st_no_answer", "st_returned"]);
+})();
+
+/* 4 & 5. Order wizard with validation */
+(() => {
+  const fName = document.getElementById("fName"), fPhone = document.getElementById("fPhone"), fCity = document.getElementById("fCity"), fAddr = document.getElementById("fAddr");
+  const titles = ["الزبون", "العنوان", "الدفع", "المراجعة"];
+  const stepper = document.getElementById("stepper"), panels = [...document.querySelectorAll("#stage .panel")];
+  const back = document.getElementById("wBack"), next = document.getElementById("wNext");
+  let cur = 0;
+  titles.forEach((t, i) => { const li = document.createElement("li"); li.innerHTML = `<button type="button">${t}</button>`; li.firstChild.onclick = () => { if (i < cur && cur < 4) go(i, true); }; stepper.appendChild(li); });
+  // each field gets an error line
+  document.querySelectorAll("#stage .field").forEach(f => { if (f.querySelector("[data-required],#fCoupon")) { const e = document.createElement("span"); e.className = "err"; e.setAttribute("aria-live", "polite"); f.appendChild(e); } });
+  const fieldOf = input => input.closest(".field");
+  function problem(input) {
+    const v = toAscii(input.value.trim());
+    if (input.hasAttribute("data-required") && !v) return "هذا الحقل مطلوب";
+    if (input.dataset.rule === "phone" && v && !/^09\d{8}$/.test(v)) return "رقم الهاتف يبدأ بـ 09 ويتكوّن من 10 أرقام";
+    return "";
+  }
+  function show(input, msg, kind) {
+    const f = fieldOf(input), err = f.querySelector(".err"), was = f.classList.contains("bad");
+    f.classList.toggle("bad", !!msg); err.textContent = msg; input.setAttribute("aria-invalid", msg ? "true" : "false");
+    if (msg && kind) { if (!reduce()) restart(f, "shake"); play(kind); }
+    if (!msg && was) { f.classList.add("ok"); play("inv_fixed"); setTimeout(() => f.classList.remove("ok"), 900); }
+  }
+  document.querySelectorAll("#stage [data-required]").forEach(input => {
+    input.addEventListener("blur", () => { const p = problem(input); if (p && p !== "هذا الحقل مطلوب") show(input, p, "inv_value"); });
+    input.addEventListener("input", () => { if (fieldOf(input).classList.contains("bad") && !problem(input)) show(input, ""); });
+    input.addEventListener("change", () => { if (fieldOf(input).classList.contains("bad") && !problem(input)) show(input, ""); });
+  });
+  // coupon: rejected by the "server" unless NATURE10
+  const coupon = document.getElementById("fCoupon"), apply = document.getElementById("applyCoupon");
+  let couponOk = false;
+  apply.onclick = () => {
+    const v = coupon.value.trim().toUpperCase(); const f = fieldOf(coupon), err = f.querySelector(".err");
+    if (!v) { show(coupon, "اكتبي الكود أولًا", "inv_required"); return; }
+    apply.disabled = true; apply.classList.add("loading"); apply.textContent = "جارٍ التحقق…"; err.textContent = "";
+    setTimeout(() => {
+      apply.disabled = false; apply.classList.remove("loading"); apply.textContent = "تطبيق";
+      if (v === "NATURE10") { couponOk = true; f.classList.remove("bad"); f.classList.add("ok"); err.className = "err okmsg"; err.textContent = "تم تطبيق خصم 10%"; play("inv_fixed"); }
+      else { couponOk = false; err.className = "err"; show(coupon, "الكود غير صالح أو منتهي الصلاحية", "inv_rejected"); }
+    }, 650);
+  };
+  coupon.addEventListener("input", () => { const f = fieldOf(coupon); f.classList.remove("bad", "ok"); f.querySelector(".err").textContent = ""; couponOk = false; });
+
+  function validate(i) {
+    const inputs = [...panels[i].querySelectorAll("[data-required]")], bad = [];
+    inputs.forEach(inp => { const p = problem(inp); fieldOf(inp).classList.toggle("bad", !!p); fieldOf(inp).querySelector(".err").textContent = p; inp.setAttribute("aria-invalid", p ? "true" : "false"); if (p) bad.push([inp, p]); });
+    if (!bad.length) return true;
+    // one sound however many fields: "required" wins if any is empty, else "wrong value"
+    const kind = bad.some(([, p]) => p === "هذا الحقل مطلوب") ? "inv_required" : "inv_value";
+    bad.forEach(([inp]) => { if (!reduce()) restart(fieldOf(inp), "shake"); });
+    play(kind); bad[0][0].focus({ preventScroll: false });
+    return false;
+  }
+  function render(dir) {
+    panels.forEach((p, i) => { p.hidden = i !== cur; p.classList.remove("in-next", "in-back"); });
+    if (dir && !reduce()) restart(panels[cur], dir > 0 ? "in-next" : "in-back");
+    [...stepper.children].forEach((li, i) => li.className = cur >= 4 || i < cur ? "done" : i === cur ? "now" : "");
+    back.disabled = cur === 0 || cur === 4;
+    next.textContent = cur === 3 ? "إرسال الطلب" : cur === 4 ? "طلب جديد" : "التالي";
+    next.classList.toggle("gold", cur === 3);
+    if (cur === 3) document.getElementById("summary").innerHTML =
+      `<div><span>الزبون</span><b>${esc(fName.value)}</b></div><div><span>الهاتف</span><b dir="ltr">${esc(toAscii(fPhone.value))}</b></div>` +
+      `<div><span>العنوان</span><b>${esc(fCity.value)}، ${esc(fAddr.value)}</b></div><div><span>الخصم</span><b>${couponOk ? "10%" : "لا يوجد"}</b></div>`;
+  }
+  const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function go(i, isBack) { const from = cur; cur = i; render(isBack ? -1 : 1); if (isBack) play("step_back", pack, i); else if (i === 3) play("step_review"); else if (i < 4) play("step_next", pack, i); return from; }
+  next.onclick = () => {
+    if (cur === 4) { document.querySelectorAll("#stage input:not([type=radio])").forEach(x => x.value = ""); fCity.value = ""; couponOk = false;
+      document.querySelectorAll("#stage .field").forEach(f => { f.classList.remove("bad", "ok"); const e = f.querySelector(".err"); if (e) { e.textContent = ""; e.className = "err"; } });
+      cur = 0; render(-1); play("tap"); return; }
+    if (cur === 3) { cur = 4; render(1); play("send"); return; }
+    if (!validate(cur)) return;
+    go(cur + 1, false);
+  };
+  back.onclick = () => { if (cur > 0 && cur < 4) go(cur - 1, true); };
+  render(0);
+})();
 </script>
 </body>
 </html>
