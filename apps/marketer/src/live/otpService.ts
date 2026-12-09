@@ -53,10 +53,12 @@ export const otp = {
   claim: (ticket: string) => call<{ claimed: true }>({ action: "claim", ticket }),
 };
 
-/** Whether this session still needs its sign-in code. An older server without the check reads as "no". */
+/** Whether this session still needs its sign-in code. An older server without the check reads as "no", and so does an
+ *  empty answer: the server refuses an unverified session's every read on its own, so this only picks the screen. */
 export async function sessionCheck(): Promise<{ otp_required: boolean; phone: string | null }> {
   try {
-    return await rpc<{ otp_required: boolean; phone: string | null }>("marketer_session_check");
+    const answer = await rpc<{ otp_required?: boolean; phone?: string | null } | null>("marketer_session_check");
+    return { otp_required: answer?.otp_required === true, phone: answer?.phone ?? null };
   } catch (problem) {
     if (problem instanceof ServerError && (problem.code === "PGRST202" || problem.status === 404)) return { otp_required: false, phone: null };
     throw problem;
