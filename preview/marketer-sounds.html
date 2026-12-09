@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08341d">
+<title>أصوات تطبيق المسوّقة · معاينة</title>
+<style>
+  :root{
+    --surface:#ffffff; --surfaceAlt:#ecf0e5; --ink:#14301f; --inkSoft:#4a6253; --line:#e1e7d9;
+    --brand:#0f4a2b; --brandSoft:#e3efe2; --onBrand:#fffaf0; --gold:#d4aa5c; --goldSoft:#f7ecd3; --goldInk:#7a5516;
+    --heroFrom:#08341d; --heroTo:#0f4a2b; --danger:#a8321f; --radius-sm:10px; --radius-md:16px; --radius-lg:24px;
+    --ease-out:cubic-bezier(.23,1,.32,1);
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--surfaceAlt);color:var(--ink);
+    font-family:"Noto Kufi Arabic","Noto Sans Arabic","Segoe UI","Tahoma",system-ui,sans-serif;line-height:1.75;
+    -webkit-tap-highlight-color:transparent}
+  button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 16px calc(32px + env(safe-area-inset-bottom))}
+
+  /* hero */
+  header.hero{background:linear-gradient(160deg,var(--heroFrom),var(--heroTo));color:var(--onBrand);
+    padding:calc(20px + env(safe-area-inset-top)) 0 22px;border-radius:0 0 var(--radius-lg) var(--radius-lg)}
+  .hero-top{display:flex;align-items:center;gap:14px}
+  .hero h1{margin:0;font-size:clamp(21px,5vw,28px);line-height:1.5}
+  .hero p{margin:6px 0 0;color:#d9e6d6;font-size:14.5px;max-width:62ch}
+  .mark{width:52px;height:52px;flex:none}
+  .mark .petal{transform-origin:50px 50px;transition:transform .5s var(--ease-out)}
+  body.playing .mark .petal{animation:bloom .6s var(--ease-out)}
+  @keyframes bloom{0%{transform:scale(1)}40%{transform:scale(1.08)}100%{transform:scale(1)}}
+  canvas#scope{display:block;width:100%;height:56px;margin-top:16px;border-radius:var(--radius-sm);
+    background:rgba(255,250,240,.06);border:1px solid rgba(255,250,240,.12)}
+
+  /* controls */
+  .controls{position:sticky;top:0;z-index:5;margin-top:-14px;background:var(--surface);border:1px solid var(--line);
+    border-radius:var(--radius-md);padding:12px;display:grid;gap:10px;grid-template-columns:1fr;
+    box-shadow:0 8px 24px rgba(15,74,43,.08)}
+  @media (min-width:760px){.controls{grid-template-columns:auto 1fr auto auto;align-items:center}}
+  .seg{display:inline-flex;background:var(--surfaceAlt);border-radius:999px;padding:4px;gap:4px}
+  .seg button{border:0;background:transparent;padding:8px 16px;border-radius:999px;min-height:40px;font-weight:700;
+    transition:background .2s var(--ease-out),color .2s}
+  .seg button[aria-pressed="true"]{background:var(--brand);color:var(--onBrand)}
+  .seg button.gold[aria-pressed="true"]{background:var(--gold);color:#2b1d05}
+  .vol{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--inkSoft)}
+  .vol input{flex:1;accent-color:var(--brand);min-width:120px}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--inkSoft)}
+  .chk input{accent-color:var(--brand);width:18px;height:18px}
+  .btn{border:0;border-radius:999px;padding:10px 18px;min-height:44px;font-weight:700;background:var(--brand);color:var(--onBrand);
+    display:inline-flex;align-items:center;gap:8px;justify-content:center;transition:transform .16s var(--ease-out),background .2s}
+  .btn:active{transform:scale(.97)}
+  .btn.gold{background:var(--gold);color:#2b1d05}
+
+  section{margin-top:28px}
+  h2{font-size:19px;margin:0 0 4px}
+  .lead{margin:0 0 14px;color:var(--inkSoft);font-size:14.5px}
+
+  /* ideas */
+  .ideas{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+  .idea{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:14px 16px}
+  .idea b{display:block;margin-bottom:2px;color:var(--brand)}
+  .idea span{font-size:14px;color:var(--inkSoft)}
+
+  /* sound cards */
+  .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}
+  .card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:14px;
+    display:flex;flex-direction:column;gap:8px;overflow:hidden;transition:border-color .25s,box-shadow .25s}
+  .card.on{border-color:var(--gold);box-shadow:0 0 0 3px var(--goldSoft)}
+  .card .ring{position:absolute;inset:auto auto -60px -60px;width:160px;height:160px;border-radius:50%;
+    background:radial-gradient(circle,var(--goldSoft),transparent 70%);opacity:0;transform:scale(.6);pointer-events:none}
+  .card.on .ring{animation:ripple .9s var(--ease-out)}
+  @keyframes ripple{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(1.6)}}
+  .card h3{margin:0;font-size:16.5px;line-height:1.6;display:flex;align-items:center;gap:8px}
+  .card h3 i{font-style:normal;width:30px;height:30px;border-radius:9px;background:var(--brandSoft);display:grid;place-items:center;flex:none}
+  .card h3 i svg{width:18px;height:18px;stroke:var(--brand);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .when{margin:0;font-size:13.5px;color:var(--inkSoft)}
+  .meta{display:flex;flex-wrap:wrap;gap:6px}
+  .tag{font-size:12px;padding:2px 9px;border-radius:999px;background:var(--surfaceAlt);color:var(--inkSoft)}
+  .tag.g{background:var(--goldSoft);color:var(--goldInk)}
+  .desc{font-size:13px;color:var(--inkSoft);margin:0}
+  .desc em{font-style:normal;color:var(--ink)}
+  .play{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto}
+  .play button{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius-sm);min-height:46px;padding:6px 10px;
+    display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:14px;
+    transition:transform .16s var(--ease-out),background .2s,border-color .2s}
+  .play button:active{transform:scale(.97)}
+  .play button.e:hover{border-color:var(--brand)} .play button.x:hover{border-color:var(--gold)}
+  .play button .dot{width:9px;height:9px;border-radius:50%;background:var(--brand)}
+  .play button.x .dot{background:var(--gold)}
+  .dl{display:flex;gap:12px;font-size:12.5px}
+  .dl button{border:0;background:none;padding:4px 0;color:var(--brand);text-decoration:underline;text-underline-offset:3px;min-height:32px}
+
+  /* journey */
+  .journey{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:14px}
+  .steps{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px;padding:0;list-style:none}
+  .steps li{font-size:13px;padding:4px 10px;border-radius:999px;background:var(--surfaceAlt);color:var(--inkSoft);transition:background .2s,color .2s}
+  .steps li.now{background:var(--brand);color:var(--onBrand)}
+  .steps li.done{background:var(--brandSoft);color:var(--brand)}
+
+  table{width:100%;border-collapse:collapse;background:var(--surface);border-radius:var(--radius-md);overflow:hidden;font-size:14px}
+  th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+  th{background:var(--brandSoft);color:var(--brand)}
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius-md)}
+  ol.rules{margin:0;padding-inline-start:20px;font-size:14.5px}
+  ol.rules li{margin-bottom:6px}
+  footer{margin-top:28px;font-size:12.5px;color:var(--inkSoft);text-align:center}
+  :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+    .card.on{box-shadow:0 0 0 3px var(--goldSoft)}
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-top">
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+        <g class="petal">
+          <g fill="#81BA5A" stroke="#3E6B2B" stroke-width="1.5">
+            <ellipse cx="50" cy="26" rx="11" ry="20"/><ellipse cx="50" cy="74" rx="11" ry="20"/>
+            <ellipse cx="26" cy="50" rx="20" ry="11"/><ellipse cx="74" cy="50" rx="20" ry="11"/>
+          </g>
+          <g fill="#B4DC8E" stroke="#3E6B2B" stroke-width="1.2" transform="rotate(45 50 50)">
+            <ellipse cx="50" cy="30" rx="8" ry="15"/><ellipse cx="50" cy="70" rx="8" ry="15"/>
+            <ellipse cx="30" cy="50" rx="15" ry="8"/><ellipse cx="70" cy="50" rx="15" ry="8"/>
+          </g>
+          <circle cx="50" cy="50" r="8" fill="#d4aa5c"/>
+        </g>
+      </svg>
+      <div>
+        <h1>أصوات تطبيق المسوّقة</h1>
+        <p>هوية صوتية مقترحة لـ NatureCare بشخصيتين: <b>«زمرّد»</b> راقية وهادئة، و<b>«ذهب»</b> حماسية ومحتفلة. كل الأصوات تتولّد مباشرة في المتصفح، وجميعها في سلّم موسيقي واحد (ري الكبير الخماسي) فتتناغم إذا تتابعت.</p>
+      </div>
+    </div>
+    <canvas id="scope" aria-hidden="true"></canvas>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="controls" role="group" aria-label="إعدادات المعاينة">
+    <div class="seg" role="group" aria-label="شخصية الصوت">
+      <button id="pkE" aria-pressed="true">زمرّد · راقٍ</button>
+      <button id="pkX" class="gold" aria-pressed="false">ذهب · حماسي</button>
+    </div>
+    <label class="vol">مستوى الصوت <input id="vol" type="range" min="0" max="100" value="70" aria-label="مستوى الصوت"></label>
+    <label class="chk"><input id="hap" type="checkbox" checked> اهتزاز مرافق (Android)</label>
+    <button class="btn gold" id="journeyBtn">▶ شغّل رحلة كاملة</button>
+  </div>
+
+  <section>
+    <h2>الفكرة</h2>
+    <p class="lead">الأصوات هنا مكافأة وتأكيد، لا ضجيج. كل صوت مربوط بحدث مؤكد من الخادم، ويمكن للمسوّقة اختيار الشخصية أو إطفاء الصوت.</p>
+    <div class="ideas">
+      <div class="idea"><b>مادة طبيعية</b><span>خشب الماريمبا للّمسات، وجرس زجاجي للتأكيد، ولمعة ذهبية للمال والإنجاز. الهوية نفسها في الأصوات والألوان: أخضر عميق وذهب.</span></div>
+      <div class="idea"><b>شعار صوتي من ثلاث نغمات</b><span>ري، لا، فا♯. يُسمع في التنبيه وفي الوصول إلى هدف، فتعرف المسوّقة أنه من NatureCare قبل أن تنظر.</span></div>
+      <div class="idea"><b>سُلّم الحماسة</b><span>كلما زادت قيمة الحدث طال الصوت وغنِي: لمسة ‎30ms، سلة ‎0.3s، إرسال طلب ‎1s، عمولة ‎1.5s، ترقية لقب حتى ‎2.2s.</span></div>
+      <div class="idea"><b>العدّاد يرنّ</b><span>عند زيادة الرصيد تُسمع نقرات صاعدة تتبع حركة الأرقام ثم جرس ختامي، فيُسمع المال وهو يُعدّ.</span></div>
+      <div class="idea"><b>صوت واهتزاز معًا</b><span>كل صوت له نمط اهتزاز مطابق (expo-haptics)، والاهتزاز وحده يكفي عندما يكون الهاتف صامتًا.</span></div>
+      <div class="idea"><b>احترام اللحظة</b><span>لا صوت عند فتح التطبيق، ولا في وضع الصامت، ولا تكرار عند التمرير، واحتفال واحد فقط للأحداث التي وقعت أثناء الغياب.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>رحلة كاملة</h2>
+    <p class="lead">تسلسل واقعي ليوم المسوّقة بالشخصية المختارة، لتسمع كيف تتناغم الأصوات معًا.</p>
+    <div class="journey">
+      <ul class="steps" id="steps"></ul>
+      <button class="btn" id="journeyBtn2">▶ تشغيل الرحلة</button>
+    </div>
+  </section>
+
+  <div id="groups"></div>
+
+  <section>
+    <h2>متى يُسمع الصوت؟ (إعدادات مقترحة في التطبيق)</h2>
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>المستوى</th><th>ما يُسمع</th><th>لمن</th></tr></thead>
+      <tbody>
+        <tr><td><b>مطفأ</b></td><td>اهتزاز فقط حسب تفضيل الاهتزاز</td><td>الافتراضي عند أول تثبيت إذا قرر المالك ذلك</td></tr>
+        <tr><td><b>لحظات مهمة</b></td><td>إرسال الطلب، التسليم، العمولة، الهدف، الترقية، التنبيه</td><td>اقتراح الافتراضي: هادئ ولا يتكرر كثيرًا</td></tr>
+        <tr><td><b>كامل</b></td><td>كل ما سبق مع اللمسات والسلة والتبويبات</td><td>من تحب التفاعل الصوتي الكامل</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>قواعد التنفيذ المقترحة</h2>
+    <ol class="rules">
+      <li>ملفات قصيرة ‎.m4a بتردد 48kHz، أقل من ‎40KB لكل صوت، مُحمّلة مسبقًا عبر <code>expo-audio</code> عند فتح التطبيق دون تشغيل.</li>
+      <li>على iOS لا يُشغَّل الصوت في وضع الصامت، وعلى Android يتبع مستوى صوت الوسائط، ولا يقاطع موسيقى المستخدمة (خفض مؤقت لا إيقاف).</li>
+      <li>الاحتفالات (الهدف، الترقية) تُشغَّل فقط بعد حدث مؤكد من الخادم ومرة واحدة لكل حساب، كما في مرجع التصميم.</li>
+      <li>حدّ أدنى ‎80ms بين لمستين متتاليتين، وصوت واحد في الوقت نفسه للأحداث الكبيرة، والأحدث يلغي الأقدم.</li>
+      <li>تُضاف شاشة «الأصوات والاهتزاز» في التفضيلات مع زر معاينة لكل صوت، واختيار الشخصية «زمرّد» أو «ذهب».</li>
+      <li>تقليل الحركة لا يطفئ الصوت، لكن الاحتفال الصوتي يُختصر إلى جرس واحد إذا اختارت المسوّقة «أقل حماسة».</li>
+      <li>المكوّن يُبنى في الحزمة المشتركة <code>@naturecare/ui</code> (‏<code>useSound("orderSent")</code>) ليستفيد منه تطبيق الكابتن لاحقًا.</li>
+    </ol>
+  </section>
+
+  <footer>معاينة للنقاش فقط · الأصوات مولّدة رقميًا ويمكن تنزيل أي صوت كملف WAV لتجربته على الهاتف.</footer>
+</div>
+
+<script>
+"use strict";
+/* ============ Engine ============ */
+const MAKEUP = 2.6;
+const N = n => 440 * Math.pow(2, (n - 69) / 12);
+const impulseCache = new WeakMap();
+function impulse(ctx, sec = 1.9, decay = 2.8) {
+  if (impulseCache.has(ctx)) return impulseCache.get(ctx);
+  const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, len, ctx.sampleRate);
+  let s = 7;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647 * 2 - 1; };
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = rnd() * Math.pow(1 - i / len, decay); }
+  impulseCache.set(ctx, b); return b;
+}
+function makeBus(ctx, volume) {
+  const master = ctx.createGain(); master.gain.value = volume * MAKEUP;
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = .003; comp.release.value = .2;
+  master.connect(comp); comp.connect(ctx.destination);
+  const dry = ctx.createGain(); dry.connect(master);
+  const verb = ctx.createConvolver(); verb.buffer = impulse(ctx);
+  const wetOut = ctx.createGain(); wetOut.gain.value = .9; verb.connect(wetOut); wetOut.connect(master);
+  return { ctx, master, comp, dry, verb, seed: 11 };
+}
+function rand(b) { b.seed = (b.seed * 16807) % 2147483647; return b.seed / 2147483647; }
+function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+function osc(b, type, f, t, dur) { const o = b.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.start(t); o.stop(t + dur + .1); return o; }
+function gainNode(b) { return b.ctx.createGain(); }
+function send(b, node, wet) {
+  node.connect(b.dry);
+  if (wet) { const s = gainNode(b); s.gain.value = wet; node.connect(s); s.connect(b.verb); }
+}
+function noiseSrc(b, t, dur) {
+  const len = Math.floor(b.ctx.sampleRate * dur), buf = b.ctx.createBuffer(1, len, b.ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = rand(b) * 2 - 1;
+  const s = b.ctx.createBufferSource(); s.buffer = buf; s.start(t); return s;
+}
+/* voices */
+function bell(b, f, t, o = {}) {
+  const { g = .2, d = 1.2, ratio = 3.5, index = 1.6, wet = .35 } = o;
+  const c = osc(b, "sine", f, t, d), m = osc(b, "sine", f * ratio, t, d), mg = gainNode(b);
+  mg.gain.setValueAtTime(f * index, t); mg.gain.exponentialRampToValueAtTime(1, t + d * .8);
+  m.connect(mg); mg.connect(c.frequency);
+  const v = gainNode(b); env(v, t, .004, g, d); c.connect(v); send(b, v, wet);
+}
+function marimba(b, f, t, o = {}) {
+  const { g = .25, d = .42, wet = .18 } = o;
+  const a = osc(b, "sine", f, t, d), h = osc(b, "sine", f * 3.98, t, .08), h2 = osc(b, "sine", f * 9.9, t, .03);
+  const va = gainNode(b), vh = gainNode(b), vh2 = gainNode(b);
+  env(va, t, .002, g, d); env(vh, t, .001, g * .4, .06); env(vh2, t, .001, g * .12, .02);
+  a.connect(va); h.connect(vh); h2.connect(vh2);
+  const mix = gainNode(b); va.connect(mix); vh.connect(mix); vh2.connect(mix); send(b, mix, wet);
+}
+function pluck(b, f, t, o = {}) {
+  const { g = .18, d = .32, wet = .16, type = "triangle", cut = 5000 } = o;
+  const s = osc(b, type, f, t, d), lp = b.ctx.createBiquadFilter(); lp.type = "lowpass";
+  lp.frequency.setValueAtTime(cut, t); lp.frequency.exponentialRampToValueAtTime(Math.max(f * 1.2, 200), t + d);
+  const v = gainNode(b); env(v, t, .003, g, d); s.connect(lp); lp.connect(v); send(b, v, wet);
+}
+function click(b, t, o = {}) {
+  const { g = .12, f = 3000, q = 1.4, d = .025, wet = 0 } = o;
+  const s = noiseSrc(b, t, d + .02), bp = b.ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = f; bp.Q.value = q;
+  const v = gainNode(b); env(v, t, .001, g, d); s.connect(bp); bp.connect(v); send(b, v, wet);
+}
+function whoosh(b, t, o = {}) {
+  const { d = .35, from = 400, to = 3000, g = .1, wet = .25, q = .9 } = o;
+  const s = noiseSrc(b, t, d + .05), bp = b.ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = q;
+  bp.frequency.setValueAtTime(from, t); bp.frequency.exponentialRampToValueAtTime(to, t + d);
+  const v = gainNode(b); v.gain.setValueAtTime(.0001, t); v.gain.linearRampToValueAtTime(g, t + d * .7); v.gain.exponentialRampToValueAtTime(.0001, t + d);
+  s.connect(bp); bp.connect(v); send(b, v, wet);
+}
+function thump(b, t, o = {}) {
+  const { g = .4, from = 170, to = 48, d = .22 } = o;
+  const s = osc(b, "sine", from, t, d); s.frequency.exponentialRampToValueAtTime(to, t + d);
+  const v = gainNode(b); env(v, t, .003, g, d); s.connect(v); send(b, v, 0);
+}
+function sparkle(b, t, o = {}) {
+  const { n = 6, g = .045, span = .35, wet = .55, lo = 2400, hi = 5600 } = o;
+  for (let i = 0; i < n; i++) { const f = lo + rand(b) * (hi - lo); bell(b, f, t + rand(b) * span, { g: g * (.6 + rand(b) * .6), d: .35, ratio: 2.01, index: .6, wet }); }
+}
+function brass(b, f, t, o = {}) {
+  const { g = .09, d = .55, wet = .25 } = o;
+  const lp = b.ctx.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = 1.2;
+  lp.frequency.setValueAtTime(500, t); lp.frequency.exponentialRampToValueAtTime(3200, t + .06); lp.frequency.exponentialRampToValueAtTime(900, t + d);
+  const v = gainNode(b); env(v, t, .02, g, d);
+  [-7, 7].forEach(c => { const s = osc(b, "sawtooth", f, t, d + .03); s.detune.value = c; s.connect(lp); });
+  lp.connect(v); send(b, v, wet);
+}
+
+/* ============ Sound catalogue ============ */
+const ICON = {
+  tap: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/>',
+  toggle: '<rect x="3" y="8" width="18" height="8" rx="4"/><circle cx="16" cy="12" r="2.4"/>',
+  tab: '<path d="M4 18h16M7 14v4M12 10v8M17 14v4"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>',
+  otp: '<rect x="3" y="7" width="4" height="10" rx="1"/><rect x="10" y="7" width="4" height="10" rx="1"/><rect x="17" y="7" width="4" height="10" rx="1"/>',
+  cart: '<path d="M4 5h2l2 10h10l2-7H7"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
+  remove: '<path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12"/>',
+  share: '<circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="M8 11l8-4M8 13l8 4"/>',
+  send: '<path d="M21 3 3 11l7 2 2 7z"/><path d="M10 13l11-10"/>',
+  box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+  coin: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4"/>',
+  goal: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/>',
+  crown: '<path d="M4 17l-1-9 5 4 4-6 4 6 5-4-1 9z"/><path d="M4 20h16"/>',
+  person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/><path d="M19 4v4M17 6h4"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  warn: '<path d="M12 4 2 20h20z"/><path d="M12 10v4M12 17v.5"/>'
+};
+
+const SOUNDS = [
+  { group: "لمسات يومية", id: "tap", icon: "tap", title: "لمسة زر", when: "الأزرار الأساسية: إضافة، متابعة، حفظ.", dur: .25,
+    hap: "selection", vib: [8], len: "30ms",
+    descE: "نقرة خشبية ناعمة مع لمعة قصيرة جدًا.", descX: "نقرة أوضح مع نغمة وترية مشرقة.",
+    E(b, t) { click(b, t, { g: .14, f: 2200 }); marimba(b, N(91), t, { g: .09, d: .08, wet: .04 }); },
+    X(b, t) { click(b, t, { g: .2, f: 3600, d: .018 }); pluck(b, N(88), t, { g: .15, d: .12, cut: 7000, wet: .06 }); } },
+  { group: "لمسات يومية", id: "toggle", icon: "toggle", title: "مفتاح تشغيل وإيقاف", when: "التفضيلات والمرشحات: تشغيل يصعد، وإيقاف ينزل.", dur: .6,
+    hap: "light", vib: [10, 40, 10], len: "120ms",
+    descE: "نغمتا ماريمبا صاعدتان ثم نازلتان.", descX: "نغمتان وتريتان أسرع مع نقرة.",
+    E(b, t) { marimba(b, N(79), t, { g: .14, d: .18 }); marimba(b, N(86), t + .07, { g: .14, d: .22 });
+              marimba(b, N(86), t + .34, { g: .1, d: .15 }); marimba(b, N(79), t + .4, { g: .1, d: .18 }); },
+    X(b, t) { click(b, t, { g: .1, f: 3200 }); pluck(b, N(81), t, { g: .14, d: .14 }); pluck(b, N(88), t + .05, { g: .14, d: .18 });
+              click(b, t + .32, { g: .08, f: 2600 }); pluck(b, N(88), t + .32, { g: .11, d: .12 }); pluck(b, N(81), t + .37, { g: .11, d: .15 }); } },
+  { group: "لمسات يومية", id: "tab", icon: "tab", title: "تبديل التبويب", when: "الشريط السفلي، مع حركة المؤشر الدائري.", dur: .35,
+    hap: "selection", vib: [6], len: "90ms",
+    descE: "طرقة زجاجية خفيفة.", descX: "نفَس هواء قصير ثم نغمة.",
+    E(b, t) { click(b, t, { g: .05, f: 1800 }); marimba(b, N(84), t, { g: .08, d: .14, wet: .1 }); },
+    X(b, t) { whoosh(b, t, { d: .08, from: 1800, to: 5200, g: .06, wet: .05 }); pluck(b, N(86), t + .05, { g: .12, d: .16 }); } },
+  { group: "لمسات يومية", id: "refresh", icon: "refresh", title: "سحب للتحديث", when: "عند تجاوز حد السحب ثم عند اكتمال التحديث.", dur: .8,
+    hap: "light → success", vib: [6, 280, 12], len: "0.4s",
+    descE: "هبّة هواء خفيفة ثم طرقة اكتمال.", descX: "هبّة صاعدة ثم نغمتان مشرقتان.",
+    E(b, t) { whoosh(b, t, { d: .3, from: 300, to: 1300, g: .05 }); marimba(b, N(88), t + .32, { g: .12, d: .25 }); },
+    X(b, t) { whoosh(b, t, { d: .3, from: 300, to: 2600, g: .09 }); pluck(b, N(86), t + .3, { g: .13, d: .18 }); pluck(b, N(93), t + .36, { g: .12, d: .25 }); } },
+  { group: "لمسات يومية", id: "otp", icon: "otp", title: "إدخال رمز التحقق", when: "طرقة مع كل خانة تتصاعد، ثم جرس النجاح بعد قبول الخادم.", dur: 1.6,
+    hap: "selection × 4 → success", vib: [5, 115, 5, 115, 5, 115, 5, 180, 20], len: "1.2s",
+    descE: "أربع طرقات صاعدة ثم جرس هادئ.", descX: "أربع نغمات صاعدة سريعة ثم وميض.",
+    E(b, t) { [79, 81, 83, 86].forEach((n, i) => { click(b, t + i * .12, { g: .05, f: 2400 }); marimba(b, N(n), t + i * .12, { g: .08, d: .12 }); });
+              bell(b, N(86), t + .6, { g: .1, d: 1, index: 1.2 }); bell(b, N(93), t + .66, { g: .07, d: 1, index: 1 }); },
+    X(b, t) { [81, 83, 86, 88].forEach((n, i) => pluck(b, N(n), t + i * .1, { g: .12, d: .14 }));
+              pluck(b, N(93), t + .48, { g: .14, d: .3 }); sparkle(b, t + .5, { n: 5, span: .25 }); } },
+
+  { group: "السلة والطلب", id: "add", icon: "cart", title: "إضافة إلى السلة", when: "مع حركة تأكيد الإضافة (الأيقونة تتحول إلى علامة صح).", dur: 1,
+    hap: "medium", vib: [14], len: "0.3s",
+    descE: "نقرة ثم نغمتان صاعدتان ولمعة صغيرة.", descX: "ارتطام ناعم ثم ثلاث نغمات ورذاذ ذهبي.",
+    E(b, t) { click(b, t, { g: .07, f: 1800 }); marimba(b, N(81), t, { g: .2 }); marimba(b, N(88), t + .08, { g: .2, d: .5 }); bell(b, N(100), t + .13, { g: .025, d: .5, ratio: 2, index: .5, wet: .5 }); },
+    X(b, t) { thump(b, t, { g: .22, from: 230, to: 90, d: .12 }); [76, 81, 88].forEach((n, i) => pluck(b, N(n), t + i * .055, { g: .16, d: .25 })); sparkle(b, t + .12, { n: 5, span: .3 }); } },
+  { group: "السلة والطلب", id: "remove", icon: "remove", title: "حذف من السلة", when: "بعد تأكيد الحذف، مع تطاير حروف الزر.", dur: .7,
+    hap: "rigid", vib: [10, 30, 6], len: "0.3s",
+    descE: "نغمتان نازلتان وهبّة خفيفة، دون إحساس بالخطأ.", descX: "هبّة نازلة واضحة ونغمتان.",
+    E(b, t) { marimba(b, N(84), t, { g: .15, d: .2 }); marimba(b, N(77), t + .09, { g: .15, d: .3 }); whoosh(b, t + .02, { d: .2, from: 2500, to: 500, g: .04 }); },
+    X(b, t) { whoosh(b, t, { d: .22, from: 3200, to: 300, g: .1 }); pluck(b, N(79), t, { g: .14, d: .15 }); pluck(b, N(72), t + .07, { g: .14, d: .25 }); thump(b, t + .07, { g: .12, d: .12 }); } },
+  { group: "السلة والطلب", id: "share", icon: "share", title: "نسخ الرمز ومشاركة الرابط", when: "نسخ رمز الدعوة أو رابط المنتج أو الكتالوج.", dur: .9,
+    hap: "light", vib: [8, 50, 8], len: "0.35s",
+    descE: "هبّة قصيرة ثم جرس زجاجي واحد.", descX: "هبّة سريعة ونغمتان ولمعة.",
+    E(b, t) { whoosh(b, t, { d: .18, from: 800, to: 3500, g: .05 }); bell(b, N(93), t + .14, { g: .08, d: .7, ratio: 2, index: 1 }); },
+    X(b, t) { whoosh(b, t, { d: .18, from: 600, to: 5000, g: .1 }); pluck(b, N(88), t + .14, { g: .14, d: .2 }); pluck(b, N(95), t + .2, { g: .13, d: .3 }); sparkle(b, t + .2, { n: 3, span: .2 }); } },
+  { group: "السلة والطلب", id: "send", icon: "send", title: "إرسال الطلب", when: "بعد قبول الخادم للطلب، مع انطلاق حركة الإرسال.", dur: 2,
+    hap: "success", vib: [12, 60, 24], len: "1s",
+    descE: "هبّة صاعدة ثم وتر أجراس دافئ ينفتح.", descX: "انطلاقة ثم تآلف صاعد سريع ونفخة نحاسية.",
+    E(b, t) { whoosh(b, t, { d: .4, from: 400, to: 2600, g: .07 }); [74, 78, 81, 86].forEach((n, i) => bell(b, N(n), t + .32 + i * .035, { g: .085, d: 1.4, index: 1.2 })); },
+    X(b, t) { whoosh(b, t, { d: .35, from: 300, to: 4500, g: .13 }); [74, 78, 81, 85, 86].forEach((n, i) => pluck(b, N(n), t + .25 + i * .06, { g: .14, d: .3 }));
+              [62, 66, 69].forEach(n => brass(b, N(n), t + .55, { g: .06, d: .6 })); sparkle(b, t + .58, { n: 6, span: .4 }); } },
+  { group: "السلة والطلب", id: "delivered", icon: "box", title: "تم تسليم الطلب", when: "إشعار داخل التطبيق عند تأكيد الكابتن للتسليم.", dur: 1.6,
+    hap: "success", vib: [10, 70, 10, 70, 18], len: "0.8s",
+    descE: "ثلاث نغمات هادئة تختمها نغمة جرس.", descX: "أربع نغمات حيوية مع ارتطام خفيف ولمعة.",
+    E(b, t) { [79, 83, 86].forEach((n, i) => marimba(b, N(n), t + i * .12, { g: .16, d: .4 })); bell(b, N(91), t + .36, { g: .07, d: 1.2, index: 1 }); },
+    X(b, t) { thump(b, t, { g: .18, d: .14 }); [79, 83, 86, 91].forEach((n, i) => pluck(b, N(n), t + i * .08, { g: .15, d: .3 })); sparkle(b, t + .3, { n: 6, span: .35 }); } },
+
+  { group: "المال والإنجاز", id: "commission", icon: "coin", title: "عمولة جديدة · العدّاد يرتفع", when: "عند إضافة العمولة للرصيد مع حركة BalanceShift للأرقام.", dur: 1.9,
+    hap: "light × 6 → success", vib: [4, 50, 4, 50, 4, 50, 4, 50, 4, 120, 24], len: "1.4s",
+    descE: "نقرات صاعدة تتبع الأرقام ثم جرسان ذهبيان.", descX: "تساقط عملات سريع ثم لمعة ونفخة احتفال.",
+    E(b, t) { [81, 83, 86, 88, 90, 93].forEach((n, i) => { click(b, t + i * .055, { g: .035, f: 3200 }); marimba(b, N(n), t + i * .055, { g: .06, d: .1, wet: .1 }); });
+              bell(b, N(86), t + .38, { g: .08, d: 1.4, index: 1 }); bell(b, N(98), t + .4, { g: .07, d: 1.4, ratio: 2, index: .8 }); },
+    X(b, t) { thump(b, t, { g: .2, d: .12 });
+              for (let i = 0; i < 8; i++) { const tt = t + i * .055; pluck(b, N(95) * (1 + (rand(b) - .5) * .01), tt, { g: .05, d: .05, cut: 9000, wet: .1 }); pluck(b, N(100), tt + .03, { g: .06, d: .12, cut: 9000, wet: .15 }); }
+              sparkle(b, t + .46, { n: 9, span: .45 }); brass(b, N(74), t + .46, { g: .05, d: .45 }); brass(b, N(81), t + .46, { g: .05, d: .45 }); } },
+  { group: "المال والإنجاز", id: "goal", icon: "goal", title: "الوصول إلى محطة في الهدف", when: "عند تحقق محطة في مسار الهدف، مع رسم الجزء الجديد من المسار.", dur: 2,
+    hap: "success", vib: [10, 90, 10, 90, 10, 90, 30], len: "1.2s",
+    descE: "الشعار الصوتي: ري، فا♯، لا، ري بأجراس.", descX: "الشعار نفسه بنفخ نحاسي وارتطام ولمعة.",
+    E(b, t) { [74, 78, 81, 86].forEach((n, i) => bell(b, N(n), t + i * .14, { g: .11, d: 1.3, index: 1.5 })); },
+    X(b, t) { [74, 78, 81, 86].forEach((n, i) => { pluck(b, N(n + 12), t + i * .1, { g: .1, d: .25 }); brass(b, N(n), t + i * .1, { g: .055, d: i === 3 ? .8 : .2 }); });
+              thump(b, t + .3, { g: .2 }); sparkle(b, t + .32, { n: 8, span: .5 }); } },
+  { group: "المال والإنجاز", id: "rank", icon: "crown", title: "ترقية اللقب", when: "مرة واحدة بعد ترقية مؤكدة («وصلتِ إلى محترفة»)، وقابلة للتخطي.", dur: 2.7,
+    hap: "heavy → success", vib: [20, 60, 40, 120, 60], len: "2.2s",
+    descE: "صعود هادئ ثم تآلف أجراس واسع ورذاذ ذهبي.", descX: "تسارع ثم ارتطام ونفخة نحاسية وتآلف صاعد.",
+    E(b, t) { whoosh(b, t, { d: .6, from: 200, to: 3000, g: .06 }); thump(b, t + .55, { g: .18 });
+              [62, 69, 74, 78, 81, 86].forEach((n, i) => bell(b, N(n), t + .55 + i * .04, { g: .065, d: 2.1, index: 1 })); sparkle(b, t + .6, { n: 10, span: 1, g: .035 }); },
+    X(b, t) { for (let i = 0; i < 8; i++) click(b, t + .5 * (1 - Math.pow(1 - i / 8, 1.6)), { g: .05 + i * .012, f: 2000 + i * 250, d: .03 });
+              thump(b, t + .55, { g: .26 }); [62, 66, 69, 74].forEach(n => brass(b, N(n), t + .55, { g: .05, d: 1 }));
+              [86, 90, 93, 98].forEach((n, i) => pluck(b, N(n), t + .62 + i * .06, { g: .12, d: .35 })); sparkle(b, t + .6, { n: 14, span: 1.2 }); } },
+  { group: "المال والإنجاز", id: "customer", icon: "person", title: "عميلة جديدة من رابطك", when: "عند تسجيل عميلة أو أول طلب عبر رابط المسوّقة.", dur: 1.4,
+    hap: "light", vib: [10, 50, 14], len: "0.7s",
+    descE: "جرسان دافئان كترحيب.", descX: "نغمتان وتريتان مع لمعة.",
+    E(b, t) { bell(b, N(81), t, { g: .1, d: 1.1, index: 1 }); bell(b, N(86), t + .16, { g: .1, d: 1.2, index: 1 }); },
+    X(b, t) { pluck(b, N(81), t, { g: .15, d: .25 }); pluck(b, N(86), t + .09, { g: .15, d: .3 }); pluck(b, N(93), t + .18, { g: .12, d: .4 }); sparkle(b, t + .2, { n: 5, span: .3 }); } },
+
+  { group: "تنبيهات", id: "notify", icon: "bell", title: "تنبيه داخل التطبيق", when: "طلب مؤجل يحتاج إجراء، رسالة من الإدارة، تذكير.", dur: 1.4,
+    hap: "warning (خفيف)", vib: [14, 80, 14], len: "0.6s",
+    descE: "نغمتان من الشعار الصوتي بجرس واضح.", descX: "ثلاث نغمات أسرع مع لمعة.",
+    E(b, t) { bell(b, N(81), t, { g: .13, d: 1.1, index: 1.4 }); bell(b, N(90), t + .16, { g: .12, d: 1.2, index: 1.4 }); },
+    X(b, t) { [81, 86, 90].forEach((n, i) => { pluck(b, N(n), t + i * .09, { g: .12, d: .2 }); bell(b, N(n), t + i * .09, { g: .05, d: .8, index: 1 }); }); sparkle(b, t + .2, { n: 3, span: .2 }); } },
+  { group: "تنبيهات", id: "error", icon: "warn", title: "خطأ أو تعذّر", when: "رفض الخادم أو انقطاع الاتصال. منخفض ودافئ، لا يوبّخ.", dur: .7,
+    hap: "error", vib: [20, 40, 20], len: "0.3s",
+    descE: "نغمتان منخفضتان متقاربتان.", descX: "نغمتان مكتومتان مع ارتطام لطيف.",
+    E(b, t) { marimba(b, N(69), t, { g: .2, d: .25, wet: .08 }); marimba(b, N(68), t + .13, { g: .2, d: .35, wet: .08 }); },
+    X(b, t) { thump(b, t, { g: .15, from: 140, to: 60, d: .14 }); pluck(b, N(64), t, { g: .16, d: .2, cut: 1600 }); pluck(b, N(63), t + .12, { g: .16, d: .3, cut: 1400 }); } }
+];
+
+/* ============ Playback ============ */
+let live = null, analyser = null, pack = "E", volume = .7, haptics = true;
+function ensureLive() {
+  if (live) { if (live.ctx.state === "suspended") live.ctx.resume(); return live; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  live = makeBus(ctx, volume);
+  analyser = ctx.createAnalyser(); analyser.fftSize = 1024; live.comp.disconnect(); live.comp.connect(analyser); analyser.connect(ctx.destination);
+  drawScope(); return live;
+}
+function play(id, which = pack) {
+  const s = SOUNDS.find(x => x.id === id), b = ensureLive();
+  b.master.gain.setValueAtTime(volume * MAKEUP, b.ctx.currentTime);
+  s[which](b, b.ctx.currentTime + .02);
+  if (haptics && navigator.vibrate) navigator.vibrate(s.vib);
+  const card = document.getElementById("c-" + id);
+  if (card) { card.classList.remove("on"); void card.offsetWidth; card.classList.add("on"); clearTimeout(card._t); card._t = setTimeout(() => card.classList.remove("on"), Math.max(900, s.dur * 1000)); }
+  document.body.classList.remove("playing"); void document.body.offsetWidth; document.body.classList.add("playing");
+}
+
+/* WAV export */
+async function download(id, which) {
+  const s = SOUNDS.find(x => x.id === id), sr = 48000, len = Math.ceil((s.dur + 1.2) * sr);
+  const off = new OfflineAudioContext(2, len, sr), b = makeBus(off, .8);
+  s[which](b, .02);
+  const buf = await off.startRendering();
+  const blob = toWav(buf), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `naturecare-${id}-${which === "E" ? "zumurrud" : "dhahab"}.wav`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function toWav(buf) {
+  const ch = buf.numberOfChannels, len = buf.length, sr = buf.sampleRate, data = new DataView(new ArrayBuffer(44 + len * ch * 2));
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) data.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); data.setUint32(4, 36 + len * ch * 2, true); w(8, "WAVE"); w(12, "fmt "); data.setUint32(16, 16, true);
+  data.setUint16(20, 1, true); data.setUint16(22, ch, true); data.setUint32(24, sr, true); data.setUint32(28, sr * ch * 2, true);
+  data.setUint16(32, ch * 2, true); data.setUint16(34, 16, true); w(36, "data"); data.setUint32(40, len * ch * 2, true);
+  const chans = []; for (let c = 0; c < ch; c++) chans.push(buf.getChannelData(c));
+  let o = 44; for (let i = 0; i < len; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, chans[c][i])); data.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
+  return new Blob([data], { type: "audio/wav" });
+}
+
+/* Scope */
+const scope = document.getElementById("scope");
+function drawScope() {
+  const c = scope.getContext("2d"), arr = new Uint8Array(analyser.fftSize);
+  (function frame() {
+    const dpr = window.devicePixelRatio || 1, w = scope.clientWidth, h = scope.clientHeight;
+    if (scope.width !== w * dpr) { scope.width = w * dpr; scope.height = h * dpr; }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+    analyser.getByteTimeDomainData(arr);
+    const grad = c.createLinearGradient(0, 0, w, 0); grad.addColorStop(0, "#81BA5A"); grad.addColorStop(.5, "#d4aa5c"); grad.addColorStop(1, "#B4DC8E");
+    c.strokeStyle = grad; c.lineWidth = 2; c.beginPath();
+    for (let i = 0; i < arr.length; i++) { const x = i / (arr.length - 1) * w, y = h / 2 + (arr[i] - 128) / 128 * (h / 2) * 1.6; i ? c.lineTo(x, y) : c.moveTo(x, y); }
+    c.stroke(); requestAnimationFrame(frame);
+  })();
+}
+
+/* ============ UI ============ */
+const groupsEl = document.getElementById("groups");
+const groups = [...new Set(SOUNDS.map(s => s.group))];
+const groupLead = {
+  "لمسات يومية": "قصيرة جدًا وخفيفة، كي لا تُتعب الأذن مع التكرار.",
+  "السلة والطلب": "تأكيد واضح لكل خطوة في رحلة الطلب.",
+  "المال والإنجاز": "هنا تعلو الحماسة: لحظات المكافأة والاحتفال.",
+  "تنبيهات": "تلفت الانتباه بلطف، والخطأ لا يكون قاسيًا."
+};
+groups.forEach(g => {
+  const sec = document.createElement("section");
+  sec.innerHTML = `<h2>${g}</h2><p class="lead">${groupLead[g]}</p><div class="grid"></div>`;
+  const grid = sec.querySelector(".grid");
+  SOUNDS.filter(s => s.group === g).forEach(s => {
+    const el = document.createElement("article"); el.className = "card"; el.id = "c-" + s.id;
+    el.innerHTML = `<span class="ring"></span>
+      <h3><i><svg viewBox="0 0 24 24">${ICON[s.icon]}</svg></i>${s.title}</h3>
+      <p class="when">${s.when}</p>
+      <div class="meta"><span class="tag">المدة ‎${s.len}</span><span class="tag g">اهتزاز: ${s.hap}</span></div>
+      <p class="desc"><em>زمرّد:</em> ${s.descE}<br><em>ذهب:</em> ${s.descX}</p>
+      <div class="play">
+        <button class="e" data-id="${s.id}" data-w="E" aria-label="تشغيل ${s.title} بشخصية زمرّد"><span class="dot"></span>زمرّد</button>
+        <button class="x" data-id="${s.id}" data-w="X" aria-label="تشغيل ${s.title} بشخصية ذهب"><span class="dot"></span>ذهب</button>
+      </div>
+      <div class="dl"><button data-dl="${s.id}" data-w="E">تنزيل زمرّد WAV</button><button data-dl="${s.id}" data-w="X">تنزيل ذهب WAV</button></div>`;
+    grid.appendChild(el);
+  });
+  groupsEl.appendChild(sec);
+});
+document.addEventListener("click", e => {
+  const p = e.target.closest(".play button"); if (p) play(p.dataset.id, p.dataset.w);
+  const d = e.target.closest("[data-dl]"); if (d) download(d.dataset.dl, d.dataset.w);
+});
+
+const pkE = document.getElementById("pkE"), pkX = document.getElementById("pkX");
+function setPack(p) { pack = p; pkE.setAttribute("aria-pressed", p === "E"); pkX.setAttribute("aria-pressed", p === "X"); play("tap", p); }
+pkE.onclick = () => setPack("E"); pkX.onclick = () => setPack("X");
+document.getElementById("vol").oninput = e => { volume = e.target.value / 100; if (live) live.master.gain.setTargetAtTime(volume * MAKEUP, live.ctx.currentTime, .02); };
+document.getElementById("hap").onchange = e => { haptics = e.target.checked; };
+
+/* Journey */
+const JOURNEY = [
+  ["tab", "فتح الكتالوج", 600], ["add", "إضافة منتج", 900], ["add", "إضافة منتج آخر", 1000], ["share", "نسخ رابط العميلة", 1100],
+  ["send", "إرسال الطلب", 2000], ["notify", "تنبيه من الإدارة", 1500], ["delivered", "تم التسليم", 1700],
+  ["commission", "العمولة تُضاف", 2000], ["goal", "محطة في الهدف", 2100], ["rank", "ترقية اللقب", 2800]
+];
+const stepsEl = document.getElementById("steps");
+JOURNEY.forEach(([, label], i) => { const li = document.createElement("li"); li.textContent = `${i + 1}. ${label}`; stepsEl.appendChild(li); });
+let journeyTimers = [];
+function runJourney() {
+  journeyTimers.forEach(clearTimeout); journeyTimers = [];
+  const lis = [...stepsEl.children]; lis.forEach(l => l.className = "");
+  let at = 0;
+  JOURNEY.forEach(([id, , gap], i) => {
+    journeyTimers.push(setTimeout(() => { lis.forEach((l, j) => l.className = j < i ? "done" : j === i ? "now" : ""); play(id); }, at));
+    at += gap;
+  });
+  journeyTimers.push(setTimeout(() => lis.forEach(l => l.className = "done"), at));
+}
+document.getElementById("journeyBtn").onclick = () => { runJourney(); stepsEl.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" }); };
+document.getElementById("journeyBtn2").onclick = runJourney;
+</script>
+</body>
+</html>
