@@ -199,6 +199,36 @@
   .wizard-actions{display:flex;gap:8px;justify-content:space-between}
   .wizard-actions .btn{flex:1;max-width:220px}
   #wNext{margin-inline-start:auto}
+  /* toss arena */
+  .arena{position:relative;height:420px;border-radius:var(--radius-md);overflow:hidden;background:var(--surfaceAlt);border:1px solid var(--line);user-select:none;-webkit-user-select:none}
+  .a-top{position:absolute;inset:0 0 auto 0;height:44px;background:linear-gradient(160deg,var(--heroFrom),var(--heroTo));color:var(--onBrand);display:flex;align-items:center;padding:0 14px;font-weight:700;font-size:14px}
+  .a-tabs{position:absolute;inset:auto 0 0 0;height:56px;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;color:var(--inkSoft);font-size:11.5px}
+  .a-cards{position:absolute;inset:56px 12px auto 12px;display:grid;grid-template-columns:1fr 1fr;gap:10px;pointer-events:none}
+  .a-cards div{height:84px;border-radius:var(--radius-sm);background:var(--surface);border:1px solid var(--line)}
+  .a-cards div.half{grid-column:1/-1;height:60px;background:var(--brandSoft)}
+  .p-flower{position:absolute;left:0;top:0;width:44px;height:44px;touch-action:none;cursor:grab;will-change:transform;z-index:3;border-radius:50%}
+  .p-flower:focus-visible{outline-offset:6px}
+  .p-flower.held{cursor:grabbing}
+  .p-inner{width:100%;height:100%;transform-origin:50% 100%;position:relative}
+  .p-inner>svg:first-child{width:100%;height:100%;display:block;filter:drop-shadow(0 1.5px 1px rgba(20,48,31,.35));transition:filter .2s}
+  .p-flower.held .p-inner>svg:first-child{filter:drop-shadow(0 8px 8px rgba(20,48,31,.35))}
+  .pt-outer ellipse{fill:#81BA5A;stroke:#3E6B2B;stroke-width:2.5;transition:fill 80ms,stroke 80ms}
+  .pt-inner ellipse{fill:#B4DC8E;stroke:#3E6B2B;stroke-width:2;transition:fill 80ms,stroke 80ms}
+  .pt-core{fill:#5E9A3C;stroke:#3E6B2B;stroke-width:2}
+  .p-flower.angry .pt-outer ellipse{fill:#c8402c;stroke:#7a1f12}
+  .p-flower.angry .pt-inner ellipse{fill:#e2674f;stroke:#7a1f12}
+  .p-flower.angry .pt-core{fill:#a8321f;stroke:#7a1f12}
+  .p-anger{position:absolute;width:16px;height:16px;top:-12px;right:-8px;stroke:#a8321f;stroke-width:2.4;fill:none;stroke-linecap:round;opacity:0;transform:scale(.4);transition:opacity .12s,transform .12s}
+  .p-flower.angry .p-anger{opacity:1;animation:angerPulse .32s ease-in-out infinite alternate}
+  @keyframes angerPulse{from{transform:scale(.85)}to{transform:scale(1.15)}}
+  .p-word{position:absolute;left:0;top:0;width:52px;height:18px;font:900 12.5px/18px "Cinzel","Trajan Pro",Georgia,"Times New Roman",serif;letter-spacing:.12em;color:#3D6D25;text-align:center;
+    text-shadow:0 0 2px #fff,0 0 2px #fff,0 1.5px 1px rgba(20,48,31,.35);pointer-events:none;z-index:2;will-change:transform}
+  .p-stars{position:absolute;left:0;top:0;width:60px;height:24px;pointer-events:none;opacity:0;transition:opacity .2s;z-index:4}
+  .p-stars.on{opacity:1}
+  .p-stars i{position:absolute;left:24px;top:6px;width:12px;height:12px;background:#d4aa5c;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);animation:orbit .9s linear infinite}
+  .p-stars i:nth-child(2){animation-delay:-.3s} .p-stars i:nth-child(3){animation-delay:-.6s}
+  @keyframes orbit{0%{transform:translate(20px,0) scale(.8)}25%{transform:translate(0,7px) scale(1.1)}50%{transform:translate(-20px,0) scale(.8)}75%{transform:translate(0,-5px) scale(.55)}100%{transform:translate(20px,0) scale(.8)}}
+  .toss-hint{position:absolute;inset:auto 12px 66px 12px;background:var(--ink);color:var(--onBrand);font-size:13px;padding:8px 12px;border-radius:var(--radius-sm);text-align:center;z-index:5;animation:tipin .25s var(--ease-out)}
   :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
   @media (prefers-reduced-motion:reduce){
     *{animation:none!important;transition:none!important}
@@ -258,7 +288,7 @@
 
   <section id="demos">
     <h2>جرّبيها في سياقها</h2>
-    <p class="lead">الطلبات الخمسة الجديدة في نماذج تفاعلية صغيرة تشبه شاشات التطبيق، وكلها تتبع الشخصية المختارة في الأعلى.</p>
+    <p class="lead">الأصوات الجديدة في نماذج تفاعلية صغيرة تشبه شاشات التطبيق، وكلها تتبع الشخصية المختارة في الأعلى.</p>
     <div class="demos">
 
       <article class="demo" id="demoBell">
@@ -307,6 +337,30 @@
         <div class="demo-actions">
           <button class="btn" id="pathOk">مسار ناجح</button>
           <button class="btn ghost" id="pathBad">مسار متعثّر</button>
+        </div>
+      </article>
+
+      <article class="demo wide" id="demoToss">
+        <h3>٦. رمية Plus: الرمي والتخبّط والوقوع</h3>
+        <p class="note">اضغطي على الزهرة مطوّلًا (350ms) حتى ترتفع، ثم اسحبيها بسرعة وأفلتيها. كل ارتطام يُسمع بقوته الفعلية، ثم تكتمل القصة: سقوط ودوار، نهوض وغضب، التقاط الكلمة، ثم العودة إلى المكان. لمسة أثناء القصة تمسك الزهرة فورًا.</p>
+        <div class="arena" id="arena">
+          <div class="a-top">الرئيسية</div>
+          <div class="a-cards" aria-hidden="true"><div></div><div></div><div class="half"></div></div>
+          <div class="a-tabs" aria-hidden="true"><span>الرئيسية</span><span>الكتالوج</span><span>السلة</span><span>طلباتي</span><span>حسابي</span></div>
+          <div class="p-stars" id="pStars" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="p-word" id="pWord" aria-hidden="true">PLUS</div>
+          <div class="p-flower" id="pFlower" role="button" tabindex="0" aria-label="NatureCare Plus. اضغطي مطوّلًا للسحب أو الرمي">
+            <div class="p-inner">
+              <svg viewBox="-50 -50 100 100" aria-hidden="true"><g class="pt-outer"></g><g class="pt-inner"></g><circle r="7" class="pt-core"/></svg>
+              <svg class="p-anger" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8c3 0 5-2 5-5M12 3c0 3 2 5 5 5M17 12c-3 0-5 2-5 5M8 17c0-3-2-5-5-5"/></svg>
+            </div>
+          </div>
+          <div class="toss-hint" id="tossHint" role="status" aria-live="polite" hidden>اسحبي لتغيير المكان أو ارميه</div>
+        </div>
+        <div class="demo-actions">
+          <button class="btn" id="tossStrong">رمية قوية</button>
+          <button class="btn ghost" id="tossSoft">رمية خفيفة</button>
+          <span class="note" id="tossState" aria-live="polite"></span>
         </div>
       </article>
 
@@ -479,6 +533,26 @@ function brass(b, f, t, o = {}) {
   lp.connect(v); send(b, v, wet);
 }
 
+function glide(b, t, o = {}) {
+  const { from = 300, to = 800, d = .15, g = .06, wet = .1 } = o;
+  const s = osc(b, "sine", from, t, d); s.frequency.exponentialRampToValueAtTime(to, t + d);
+  const v = gainNode(b); env(v, t, .005, g, d); s.connect(v); send(b, v, wet);
+}
+function boing(b, t, o = {}) {
+  const { f = 300, g = .08, d = .25, wet = .08 } = o;
+  const s = osc(b, "sine", f, t, d); s.frequency.exponentialRampToValueAtTime(f * .6, t + d);
+  const l = osc(b, "sine", 22, t, d), lg = gainNode(b); lg.gain.value = f * .08; l.connect(lg); lg.connect(s.frequency);
+  const v = gainNode(b); env(v, t, .003, g, d); s.connect(v); send(b, v, wet);
+}
+function growl(b, t, o = {}) {
+  const { f = 95, to = 105, d = .28, g = .05 } = o;
+  const s = osc(b, "sawtooth", f, t, d); s.frequency.linearRampToValueAtTime(to, t + d);
+  const lp = b.ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 700;
+  const v = gainNode(b); env(v, t, .03, g, d);
+  const l = osc(b, "sine", 26, t, d), lg = gainNode(b); lg.gain.value = g * .5; l.connect(lg); lg.connect(v.gain);
+  s.connect(lp); lp.connect(v); send(b, v, .05);
+}
+
 /* ============ Sound catalogue ============ */
 const ICON = {
   tap: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/>',
@@ -512,6 +586,16 @@ const ICON = {
   prev: '<path d="M10 6l6 6-6 6"/>',
   check: '<circle cx="12" cy="12" r="8"/><path d="M8 12l3 3 5-6"/>',
   asterisk: '<path d="M12 5v14M6 8.5l12 7M18 8.5l-12 7"/>',
+  throw: '<path d="M4 18c4-1 8-5 10-10"/><path d="M10 7l4 1 1 4"/><circle cx="18" cy="5" r="2"/>',
+  wall: '<path d="M20 3v18"/><circle cx="12" cy="12" r="4"/><path d="M3 9h3M3 15h3M7 5l2 2M7 19l2-2"/>',
+  letters: '<path d="M4 18V6h4a3 3 0 0 1 0 6H4M14 6v12h6"/>',
+  fall: '<circle cx="12" cy="7" r="3"/><path d="M12 12v4M5 20h14M8 17l-2 1M16 17l2 1"/>',
+  stars: '<path d="M12 3l1.8 3.7 4 .6-2.9 2.8.7 4L12 12.2 8.4 14l.7-4L6.2 7.3l4-.6z"/><path d="M5 18h14"/>',
+  rise: '<circle cx="12" cy="6" r="3"/><path d="M12 11v9M8 15l4-4 4 4"/>',
+  angry: '<circle cx="12" cy="13" r="7"/><path d="M8 10l3 1.5M16 10l-3 1.5M9 17c1.5-1.5 4.5-1.5 6 0M18 3l-2 3M21 6l-3 1"/>',
+  steps: '<path d="M7 20c-2 0-3-2-3-4s1-3 3-3 3 1 3 3-1 4-3 4zM17 11c-2 0-3-2-3-4s1-3 3-3 3 1 3 3-1 4-3 4z"/>',
+  grab: '<path d="M4 15c4 0 6-3 9-3h4"/><path d="M17 9l3 3-3 3"/><path d="M4 9h5"/>',
+  home: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.5 8-8 9-4.5-1-8-4.5-8-9V6z"/><path d="M9 9l6 6M15 9l-6 6"/>'
 };
 
@@ -718,7 +802,66 @@ const SOUNDS = [
     descE: "طرقتان صاعدتان صغيرتان: «تمام».", descX: "نغمتان وتريتان صاعدتان.",
     E(b, t) { marimba(b, N(86), t, { g: .08, d: .12 }); marimba(b, N(90), t + .05, { g: .08, d: .2 }); },
     X(b, t) { pluck(b, N(86), t, { g: .1, d: .1 }); pluck(b, N(93), t + .045, { g: .1, d: .2 }); } }
-
+,
+  /* ---------- رمية Plus ---------- */
+  { group: "رمية Plus", id: "toss_throw", icon: "throw", title: "الرمي", when: "لحظة إفلات الزهرة بسرعة. قوة الهبّة وارتفاعها يتبعان سرعة الرمية.", dur: .8,
+    hap: "—", vib: [0], len: "0.3–0.45s",
+    descE: "هبّة هواء تتبع السرعة ونغمة تنزلق إلى أعلى.", descX: "هبّة أقوى وانزلاق أعلى ونقرة مرحة.",
+    E(b, t, i = 0) { const k = i || .7; whoosh(b, t, { d: .28 + .15 * k, from: 300, to: 1500 + 2500 * k, g: .05 + .08 * k }); glide(b, t, { from: N(69), to: N(81) + 300 * k, d: .18, g: .05 }); },
+    X(b, t, i = 0) { const k = i || .7; whoosh(b, t, { d: .26 + .15 * k, from: 300, to: 2000 + 3500 * k, g: .08 + .1 * k }); glide(b, t, { from: N(72), to: N(86) + 400 * k, d: .16, g: .07 }); pluck(b, N(86), t + .05, { g: .06, d: .12 }); } },
+  { group: "رمية Plus", id: "toss_hit", icon: "wall", title: "تخبّط الزهرة بالجدران", when: "مع كل ارتطام بجدار أو سقف أو أرض. الأقوى أعلى صوتًا، ولا يتكرر أسرع من 110ms.", dur: .45,
+    hap: "قوي أول مرة ثم خفيف", vib: [30], len: "0.1–0.25s",
+    descE: "ارتطام خشبي مكتوم تتغير نغمته قليلًا في كل مرة.", descX: "ارتطام مع «بوينغ» نابضي مرح.",
+    E(b, t, i = 0) { const k = i || .7; thump(b, t, { g: .08 + .3 * k, from: 150 + 120 * k, to: 70, d: .12 }); click(b, t, { g: .03 + .08 * k, f: 700 + 600 * k, q: 1 });
+                     marimba(b, N(62 + Math.round(rand(b) * 5)), t, { g: .04 + .08 * k, d: .12, wet: .05 }); },
+    X(b, t, i = 0) { const k = i || .7; thump(b, t, { g: .08 + .3 * k, from: 160 + 120 * k, to: 70, d: .12 }); click(b, t, { g: .04 + .08 * k, f: 900 + 600 * k });
+                     boing(b, t, { f: (240 + 160 * k) * (.92 + rand(b) * .16), g: .05 + .1 * k, d: .2 + .1 * k }); } },
+  { group: "رمية Plus", id: "toss_word", icon: "letters", title: "تخبّط كلمة PLUS", when: "ارتطام الكلمة وحدها بعد انفصالها. أخفّ من الزهرة وأقرب إلى رنين الحروف.", dur: .4,
+    hap: "—", vib: [0], len: "0.1–0.2s",
+    descE: "رنّة معدنية صغيرة.", descX: "رنّتان متلاحقتان كأن الحروف تتخبط.",
+    E(b, t, i = 0) { const k = i || .7; bell(b, 1700 + rand(b) * 500, t, { g: .05 + .1 * k, d: .25, ratio: 2.76, index: .9, wet: .15 }); click(b, t, { g: .02 + .05 * k, f: 4200 }); },
+    X(b, t, i = 0) { const k = i || .7, f = 1800 + rand(b) * 500; bell(b, f, t, { g: .04 + .07 * k, d: .22, ratio: 2.76, index: 1, wet: .15 }); bell(b, f * 1.19, t + .035, { g: .03 + .06 * k, d: .2, ratio: 2.76, index: 1, wet: .15 }); click(b, t, { g: .03 + .05 * k, f: 4600 }); } },
+  { group: "رمية Plus", id: "toss_fall", icon: "fall", title: "السقوط أرضًا", when: "حين تستقر الزهرة مسطّحة على الأرض بعد آخر ارتداد.", dur: .9,
+    hap: "medium", vib: [24], len: "0.4s",
+    descE: "ارتطام ثقيل ناعم ونفخة غبار ونغمة منخفضة.", descX: "ارتطام أثقل و«بوينغ» منخفض يهبط.",
+    E(b, t) { thump(b, t, { g: .38, from: 140, to: 40, d: .3 }); whoosh(b, t + .01, { d: .25, from: 900, to: 250, g: .04, q: .6 }); marimba(b, N(57), t + .05, { g: .08, d: .4 }); },
+    X(b, t) { thump(b, t, { g: .45, from: 150, to: 38, d: .3 }); click(b, t, { g: .12, f: 500 }); boing(b, t + .02, { f: 190, g: .08, d: .32 }); whoosh(b, t + .01, { d: .25, from: 900, to: 250, g: .05, q: .6 }); } },
+  { group: "رمية Plus", id: "toss_dizzy", icon: "stars", title: "الدوار والنجوم", when: "النجوم الذهبية الثلاث تدور فوق الزهرة المسطّحة.", dur: 1.3,
+    hap: "—", vib: [0], len: "0.85s",
+    descE: "ثلاث نجوم تلمع وتدور من اليمين إلى اليسار.", descX: "النجوم نفسها بلمعان وتري أوضح.",
+    E(b, t) { [93, 97, 100, 93, 97, 100].forEach((n, j) => bell(b, N(n), t + j * .14, { g: .035, d: .45, ratio: 2, index: .5, wet: .4, pan: Math.sin(j * 2.1) * .6 })); },
+    X(b, t) { [93, 97, 100, 93, 97, 100].forEach((n, j) => { bell(b, N(n), t + j * .13, { g: .035, d: .4, ratio: 2, index: .6, wet: .4, pan: Math.sin(j * 2.1) * .6 }); pluck(b, N(n), t + j * .13, { g: .03, d: .08, cut: 9000, pan: Math.sin(j * 2.1) * .6 }); }); } },
+  { group: "رمية Plus", id: "toss_rise", icon: "rise", title: "النهوض والنفضة", when: "انخفاض ثم قفزة صغيرة واعتدال، ثم نفضة.", dur: .7,
+    hap: "light", vib: [10], len: "0.45s",
+    descE: "نغمة تقفز إلى أعلى ثم هبوط خفيف ونفضة سريعة.", descX: "قفزة أوضح و«بوينغ» صغير ونفضة أطول.",
+    E(b, t) { glide(b, t, { from: 250, to: 600, d: .12, g: .06 }); thump(b, t + .24, { g: .1, d: .08 }); for (let j = 0; j < 3; j++) click(b, t + .36 + j * .05, { g: .04, f: 2600, d: .02 }); },
+    X(b, t) { glide(b, t, { from: 260, to: 760, d: .12, g: .08 }); boing(b, t + .24, { f: 320, g: .06, d: .14 }); for (let j = 0; j < 4; j++) click(b, t + .36 + j * .045, { g: .05, f: 2800, d: .02 }); } },
+  { group: "رمية Plus", id: "toss_angry", icon: "angry", title: "الغضب وضربتا الأرض", when: "تنتفخ الزهرة وتحمرّ، ثم تضرب الأرض مرتين بفاصل 260ms.", dur: 1,
+    hap: "ضربتان", vib: [0, 300, 40, 220, 40], len: "0.75s",
+    descE: "همهمة غاضبة قصيرة ثم ضربتان مكتومتان.", descX: "همهمة تعلو ثم ضربتان أثقل.",
+    E(b, t) { growl(b, t, { f: 95, to: 105, d: .28, g: .05 }); [.3, .56].forEach(o => { thump(b, t + o, { g: .28, from: 110, to: 40, d: .18 }); click(b, t + o, { g: .08, f: 350 }); }); },
+    X(b, t) { growl(b, t, { f: 90, to: 125, d: .28, g: .07 }); [.3, .56].forEach(o => { thump(b, t + o, { g: .32, from: 120, to: 38, d: .2 }); click(b, t + o, { g: .1, f: 420 }); pluck(b, N(45), t + o, { g: .08, d: .15, cut: 600 }); }); } },
+  { group: "رمية Plus", id: "toss_walk", icon: "steps", title: "الخطوات", when: "خطوة مع كل 30dp نحو الكلمة، ثم في طريق العودة إلى المكان.", dur: .9,
+    hap: "—", vib: [0], len: "40ms لكل خطوة",
+    descE: "خطوات خشبية صغيرة متناوبة.", descX: "خطوات وترية مرحة.",
+    E(b, t, i = 0) { const n = i || 4; for (let j = 0; j < n; j++) { click(b, t + j * .2, { g: .09, f: j % 2 ? 1200 : 1500, d: .02 }); marimba(b, N(j % 2 ? 69 : 71), t + j * .2, { g: .07, d: .06, wet: .04 }); } },
+    X(b, t, i = 0) { const n = i || 4; for (let j = 0; j < n; j++) { click(b, t + j * .2, { g: .08, f: j % 2 ? 1400 : 1800, d: .02 }); pluck(b, N(j % 2 ? 74 : 76), t + j * .2, { g: .1, d: .07 }); } } },
+  { group: "رمية Plus", id: "toss_pickup", icon: "grab", title: "التقاط الكلمة", when: "تمدّ الزهرة ورقة حتى الكلمة، ترتعش الكلمة، ثم ترتفع بقوس إلى مقعدها.", dur: 1.1,
+    hap: "light", vib: [0, 260, 10], len: "0.85s",
+    descE: "نغمة تتمدّد، ثم إمساك ورعشة حروف، ثم هبّة صاعدة.", descX: "الشيء نفسه مع نغمات تصعد مع القوس.",
+    E(b, t) { glide(b, t, { from: N(69), to: N(81), d: .25, g: .05 }); click(b, t + .26, { g: .06, f: 2000 }); [.3, .34, .38].forEach(o => click(b, t + o, { g: .02, f: 4200 })); whoosh(b, t + .42, { d: .44, from: 600, to: 2400, g: .05 }); },
+    X(b, t) { glide(b, t, { from: N(71), to: N(86), d: .24, g: .07 }); click(b, t + .25, { g: .08, f: 2200 }); [.29, .33, .37].forEach(o => bell(b, 2100, t + o, { g: .02, d: .1, ratio: 2.76, index: .6 }));
+              whoosh(b, t + .42, { d: .44, from: 600, to: 3200, g: .08 }); [81, 86, 90].forEach((n, j) => pluck(b, N(n), t + .45 + j * .14, { g: .09, d: .2 })); } },
+  { group: "رمية Plus", id: "toss_seat", icon: "check", title: "جلوس الكلمة في مقعدها", when: "لحظة استقرار PLUS فوق الزهرة، ويزول الغضب معها.", dur: .8,
+    hap: "light", vib: [12], len: "0.3s",
+    descE: "نقرة ونغمتان صاعدتان: «رجعت لمكانها».", descX: "نغمتان مع لمعة صغيرة.",
+    E(b, t) { click(b, t, { g: .06, f: 3000 }); marimba(b, N(86), t, { g: .1, d: .25 }); marimba(b, N(93), t + .06, { g: .08, d: .35 }); },
+    X(b, t) { click(b, t, { g: .07, f: 3400 }); pluck(b, N(86), t, { g: .12, d: .2 }); pluck(b, N(93), t + .05, { g: .11, d: .3 }); sparkle(b, t + .08, { n: 3, span: .15 }); } },
+  { group: "رمية Plus", id: "toss_home", icon: "home", title: "العودة إلى المكان", when: "النطّة الأخيرة والهبوط في المكان المحفوظ: نهاية القصة.", dur: 1.3,
+    hap: "success", vib: [0, 300, 14, 50, 10], len: "0.7s",
+    descE: "قفزة وهبوط ناعم ثم نغمتان من الشعار الصوتي.", descX: "قفزة وهبوط وثلاث نغمات ولمعة.",
+    E(b, t) { glide(b, t, { from: 300, to: 700, d: .14, g: .05 }); thump(b, t + .3, { g: .12, d: .1 }); bell(b, N(74), t + .32, { g: .07, d: 1, index: 1.2 }); bell(b, N(81), t + .44, { g: .06, d: 1, index: 1.2 }); },
+    X(b, t) { glide(b, t, { from: 320, to: 860, d: .14, g: .07 }); thump(b, t + .3, { g: .16, d: .1 }); [74, 78, 81].forEach((n, j) => pluck(b, N(n), t + .32 + j * .06, { g: .12, d: .3 })); sparkle(b, t + .45, { n: 4, span: .25 }); } }
 ];
 
 /* ============ Playback ============ */
@@ -730,11 +873,11 @@ function ensureLive() {
   analyser = ctx.createAnalyser(); analyser.fftSize = 1024; live.comp.disconnect(); live.comp.connect(analyser); analyser.connect(ctx.destination);
   drawScope(); return live;
 }
-function play(id, which = pack, i = 0) {
+function play(id, which = pack, i = 0, vibOverride) {
   const s = SOUNDS.find(x => x.id === id), b = ensureLive();
   b.master.gain.setValueAtTime(volume * MAKEUP, b.ctx.currentTime);
   s[which](b, b.ctx.currentTime + .02, i);
-  if (haptics && navigator.vibrate) navigator.vibrate(s.vib);
+  const v = vibOverride || s.vib; if (haptics && navigator.vibrate && v.some(Boolean)) navigator.vibrate(v);
   const card = document.getElementById("c-" + id);
   if (card) { card.classList.remove("on"); void card.offsetWidth; card.classList.add("on"); clearTimeout(card._t); card._t = setTimeout(() => card.classList.remove("on"), Math.max(900, s.dur * 1000)); }
   document.body.classList.remove("playing"); void document.body.offsetWidth; document.body.classList.add("playing");
@@ -788,6 +931,7 @@ const groupLead = {
   "التقليب اليدوي": "أخفّ أصوات التطبيق، لأنها تتكرر كثيرًا. نغمتها تتصاعد قليلًا مع كل صورة.",
   "حالات الطلب": "لكل حالة صوت يعبّر عن معناها: التقدّم يصعد، والتعثّر يتساءل، والإلغاء يخفت، والإرجاع يعود إلى الخلف.",
   "خطوات إنشاء الطلب": "الأمام يصعد والرجوع ينزل، والنغمة تعلو مع رقم الخطوة فتسمع المسوّقة تقدّمها.",
+  "رمية Plus": "قصة صوتية كاملة لرمية الزهرة: كل ارتطام بقوته الفعلية، ثم السقوط والدوار والغضب والالتقاط والعودة.",
   "التحقق من الإدخال": "ثلاث درجات واضحة: حقل فارغ، قيمة خاطئة، رفض من الخادم، ثم صوت صغير عند التصحيح."
 };
 groups.forEach(g => {
@@ -1030,6 +1174,181 @@ const arNum = n => String(n).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
   };
   back.onclick = () => { if (cur > 0 && cur < 4) go(cur - 1, true); };
   render(0);
+})();
+
+/* 6. Plus toss */
+(() => {
+  const arena = document.getElementById("arena"), fl = document.getElementById("pFlower"), inner = fl.querySelector(".p-inner"),
+    wd = document.getElementById("pWord"), stars = document.getElementById("pStars"), hint = document.getElementById("tossHint"), state = document.getElementById("tossState");
+  // flower petals: 8 outer + 8 inner
+  const NS = "http://www.w3.org/2000/svg";
+  for (let k = 0; k < 8; k++) {
+    const a = document.createElementNS(NS, "ellipse"); a.setAttribute("cx", 0); a.setAttribute("cy", -27); a.setAttribute("rx", 10); a.setAttribute("ry", 18); a.setAttribute("transform", `rotate(${k * 45})`); fl.querySelector(".pt-outer").appendChild(a);
+    const c = document.createElementNS(NS, "ellipse"); c.setAttribute("cx", 0); c.setAttribute("cy", -15); c.setAttribute("rx", 5.5); c.setAttribute("ry", 9); c.setAttribute("transform", `rotate(${k * 45 + 22.5})`); fl.querySelector(".pt-inner").appendChild(c);
+  }
+  const TOP = 44, BOT = 56, G = 2600, SEAT = -34;
+  let W = 0, H = 0;
+  const F = { x: 0, y: 0, vx: 0, vy: 0, r: 22, e: .55, rot: 0, vr: 0, sx: 1, sy: 1, oy: 0, last: 0, rest: true, restAt: 0, name: "flower" };
+  const P = { x: 0, y: 0, vx: 0, vy: 0, r: 13, e: .45, rot: 0, vr: 0, last: 0, rest: true, restAt: 0, name: "word" };
+  let home = { x: 0, y: 0 }, mode = "idle", seated = true, firstBig = true, token = { off: false }, hintShown = false, lastVib = 0;
+  const floorY = b => H - BOT - b.r;
+  const clampX = (x, r) => Math.max(r, Math.min(W - r, x)), clampY = (y, r) => Math.max(TOP + r, Math.min(H - BOT - r, y));
+  function measure() { const oldW = W; W = arena.clientWidth; H = arena.clientHeight; if (!oldW) { home = { x: 52, y: floorY(F) }; F.x = home.x; F.y = home.y; seatWord(); } else { home.x = clampX(home.x, F.r); F.x = clampX(F.x, F.r); } }
+  function seatWord() { P.x = F.x; P.y = F.y + SEAT; P.rot = 0; }
+  function render() {
+    fl.style.transform = `translate(${F.x - 22}px,${F.y - 22 + F.oy}px) rotate(${F.rot}rad)`;
+    inner.style.transform = `scale(${F.sx},${F.sy})`;
+    wd.style.transform = `translate(${P.x - 26}px,${P.y - 9}px) rotate(${P.rot}rad)`;
+    stars.style.transform = `translate(${F.x - 30}px,${F.y - 34}px)`;
+  }
+  const say = s => { state.textContent = s; };
+  const now = () => performance.now();
+  function vib(pattern) { if (haptics && navigator.vibrate && now() - lastVib > 110) { lastVib = now(); navigator.vibrate(pattern); } }
+
+  /* physics */
+  function hit(b, imp) {
+    if (b === F) { const q = Math.min(.28, imp / 5000); F.sx = 1 + q; F.sy = 1 - q; }
+    if (imp < 150 || now() - b.last < 110) return;
+    b.last = now(); const k = Math.max(.08, Math.min(1, imp / 2600));
+    play(b === F ? "toss_hit" : "toss_word", pack, k, [0]);
+    if (b === F) { if (imp > 900 && firstBig) { firstBig = false; vib([35]); } else vib([8]); }
+  }
+  function stepBody(b, dt) {
+    if (b.rest) return;
+    b.vy += G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vr * dt;
+    if (b.x < b.r) { b.x = b.r; if (b.vx < 0) { const i = -b.vx; b.vx = i * b.e; b.vr *= -.6; hit(b, i); } }
+    if (b.x > W - b.r) { b.x = W - b.r; if (b.vx > 0) { const i = b.vx; b.vx = -i * b.e; b.vr *= -.6; hit(b, i); } }
+    if (b.y < TOP + b.r) { b.y = TOP + b.r; if (b.vy < 0) { const i = -b.vy; b.vy = i * b.e; hit(b, i); } }
+    const fy = floorY(b);
+    if (b.y > fy) { b.y = fy; if (b.vy > 0) { const i = b.vy; b.vy = -i * b.e; b.vx *= .82; b.vr = b.vx / b.r * .6; hit(b, i); } }
+    if (b.y >= fy - .5) { b.vx *= 1 - 3 * dt; b.vr = b.vx / b.r * .5;
+      if (Math.abs(b.vy) < 70 && Math.abs(b.vx) < 35) { b.rest = true; b.vx = b.vy = b.vr = 0; b.y = fy; b.restAt = now(); if (b === F) onFlowerDown(); } }
+  }
+  function toss(vx, vy) {
+    const sp = Math.hypot(vx, vy), cap = Math.min(1, 3200 / sp); vx *= cap; vy *= cap;
+    mode = "fly"; seated = false; firstBig = true; hint.hidden = true;
+    F.vx = vx; F.vy = vy; F.vr = vx / 500; F.rest = false;
+    const ux = vx / (sp || 1), uy = vy / (sp || 1); let wvx = vx * 1.3 + ux * 260, wvy = vy * 1.3 + uy * 260; const ws = Math.hypot(wvx, wvy); if (ws > 3800) { wvx *= 3800 / ws; wvy *= 3800 / ws; }
+    P.vx = wvx; P.vy = wvy; P.vr = wvx / 300; P.rest = false;
+    play("toss_throw", pack, Math.min(1, Math.hypot(vx, vy) / 3200), [0]); say("طارت!");
+  }
+  function onFlowerDown() {
+    play("toss_fall", pack, 0, [0]); vib([24]); say("سقطت… ودارت بها النجوم");
+    anim(140, p => { F.sx = 1 + .12 * p; F.sy = 1 - .2 * p; F.rot = F.rot * (1 - p) + snapFlat(F.rot) * p; });
+    stars.classList.add("on"); setTimeout(() => { if (mode === "fly" || mode === "story") play("toss_dizzy", pack, 0, [0]); }, 150);
+  }
+  const snapFlat = r => Math.round(r / (Math.PI / 4)) * (Math.PI / 4);
+
+  /* tiny tween engine */
+  const ease = p => 1 - Math.pow(1 - p, 3), inout = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+  function anim(dur, fn, tok = token, e = ease) { return new Promise(res => { const t0 = now(); (function f() { if (tok.off) return res(false); const p = Math.min(1, (now() - t0) / dur); fn(e(p), p); p < 1 ? requestAnimationFrame(f) : res(true); })(); }); }
+  const wait = (ms, tok = token) => new Promise(res => setTimeout(() => res(!tok.off), Math.max(0, ms)));
+  async function stepTo(x, tok, sound = true) {
+    const x0 = F.x; if (sound) play("toss_walk", pack, 1, [0]);
+    return anim(200, (p, raw) => { F.x = x0 + (x - x0) * p; F.oy = -4 * Math.sin(Math.PI * raw); if (seated) seatWord(); }, tok, t => t);
+  }
+  async function story(tok) {
+    mode = "story";
+    if (!await wait(Math.max(F.restAt + 850, P.restAt + 250) - now(), tok)) return;
+    // rise
+    stars.classList.remove("on"); play("toss_rise", pack, 0, [0]); vib([10]); say("تنهض وتنفض نفسها");
+    const r0 = F.rot, r1 = snapFlat(F.rot);
+    if (!await anim(260, (p, raw) => { F.sx = 1.12 - .12 * p; F.sy = .8 + .2 * p; F.oy = -16 * Math.sin(Math.PI * raw); F.rot = r0 + (r1 - r0) * p; }, tok, t => t)) return;
+    if (!await anim(150, (p, raw) => { F.rot = r1 + Math.sin(raw * Math.PI * 4) * .12 * (1 - raw); }, tok)) return;
+    if (!await wait(660, tok)) return;
+    // anger
+    fl.classList.add("angry"); play("toss_angry", pack, 0, [0]); if (haptics && navigator.vibrate) navigator.vibrate([0, 300, 40, 220, 40]); say("غاضبة! تضرب الأرض مرتين");
+    if (!await anim(280, p => { const s = 1 + .1 * Math.sin(Math.PI * p); F.sx = s; F.sy = s; }, tok)) return;
+    for (const o of [0, 1]) { if (!await anim(130, (p, raw) => { F.sy = 1 - .14 * Math.sin(Math.PI * raw); F.sx = 1 + .08 * Math.sin(Math.PI * raw); }, tok)) return; if (!o && !await wait(130, tok)) return; }
+    if (!await wait(380, tok)) return;
+    // walk to the word
+    say("تذهب لتلتقط الكلمة");
+    while (Math.abs(P.x - F.x) > 52) { const d = Math.sign(P.x - F.x), left = Math.abs(P.x - F.x) - 52; if (!await stepTo(F.x + d * Math.min(30, left), tok)) return; }
+    // pickup
+    play("toss_pickup", pack, 0, [0]); if (haptics && navigator.vibrate) navigator.vibrate([0, 260, 10]); say("تلتقط PLUS");
+    if (!await wait(260, tok)) return;
+    const pr = P.rot; if (!await anim(160, (p, raw) => { P.rot = pr + Math.sin(raw * Math.PI * 6) * .15; }, tok)) return;
+    const sx = P.x, sy = P.y, rr = Math.atan2(Math.sin(P.rot), Math.cos(P.rot));
+    if (!await anim(440, (p, raw) => { const tx = F.x, ty = F.y + SEAT; P.x = sx + (tx - sx) * p; P.y = sy + (ty - sy) * p - 40 * Math.sin(Math.PI * raw); P.rot = rr * (1 - p); }, tok, inout)) return;
+    seated = true; fl.classList.remove("angry"); play("toss_seat", pack, 0, [0]); vib([12]);
+    if (!await anim(160, (p, raw) => { const q = .08 * Math.sin(Math.PI * raw); F.sx = 1 + q; F.sy = 1 - q; }, tok)) return;
+    // walk home
+    say("تعود إلى مكانها");
+    while (Math.abs(home.x - F.x) > 34) { const d = Math.sign(home.x - F.x); if (!await stepTo(F.x + d * 32, tok)) return; }
+    const hx = F.x, hy = F.y, up = Math.max(24, (hy - home.y) + 24);
+    if (!await anim(420, (p, raw) => { F.x = hx + (home.x - hx) * p; F.y = hy + (home.y - hy) * p - up * Math.sin(Math.PI * raw); F.oy = 0; seatWord(); }, tok, t => t)) return;
+    play("toss_home", pack, 0, [0]); if (haptics && navigator.vibrate) navigator.vibrate([14, 50, 10]);
+    await anim(180, (p, raw) => { const q = .1 * Math.sin(Math.PI * raw); F.sx = 1 + q; F.sy = 1 - q; }, tok);
+    F.sx = F.sy = 1; mode = "idle"; say("عادت إلى مكانها المحفوظ");
+  }
+  function cancelStory(silent) {
+    token.off = true; token = { off: false };
+    stars.classList.remove("on"); fl.classList.remove("angry"); F.rest = P.rest = true; F.vx = F.vy = P.vx = P.vy = 0; F.oy = 0; F.sx = F.sy = 1; F.rot = snapFlat(F.rot);
+    if (!seated) { const sx = P.x, sy = P.y, rr = Math.atan2(Math.sin(P.rot), Math.cos(P.rot)), tk = token;
+      anim(360, p => { P.x = sx + (F.x - sx) * p; P.y = sy + (F.y + SEAT - sy) * p; P.rot = rr * (1 - p); }, tk).then(ok => { if (ok) seated = true; });
+      if (!silent) play("toss_seat", pack, 0, [12]); }
+  }
+
+  /* frame loop */
+  let lastT = now(), acc = 0;
+  (function frame() {
+    const t = now(); let dt = Math.min(.05, (t - lastT) / 1000); lastT = t;
+    if (mode === "fly") {
+      acc += dt; const h = 1 / 240;
+      while (acc >= h) { stepBody(F, h); stepBody(P, h); acc -= h; }
+      if (!F.rest) { F.sx += (1 - F.sx) * .25; F.sy += (1 - F.sy) * .25; }
+      if (F.rest && P.rest) { const tk = token; story(tk); }
+    } else if (mode === "held") {
+      P.x += (F.x - P.x) * .22; P.y += (F.y + SEAT - P.y) * .22; P.rot += (Math.max(-.6, Math.min(.6, (F.x - P.x) / 60)) - P.rot) * .2;
+    } else if (mode === "idle" && seated) { P.x += (F.x - P.x) * .3; P.y += (F.y + SEAT - P.y) * .3; P.rot *= .8; }
+    render(); requestAnimationFrame(frame);
+  })();
+
+  /* pointer: long-press, drag, fling */
+  let holdTimer = null, down = null, samples = [];
+  const local = e => { const r = arena.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  fl.addEventListener("pointerdown", e => {
+    ensureLive(); fl.setPointerCapture(e.pointerId); const p = local(e); down = { ...p, id: e.pointerId, t: now(), dx: p.x - F.x, dy: p.y - F.y, moved: false };
+    if (mode === "fly" || mode === "story") { cancelStory(); mode = "grabbed"; say("أمسكتِها! اسحبي لنقلها أو ارميها من جديد"); vib([10]); }
+    else holdTimer = setTimeout(lift, 350);
+  });
+  function lift() {
+    holdTimer = null; mode = "held"; fl.classList.add("held"); vib([12]); play("tap", pack, 0, [0]); samples = [];
+    if (!hintShown) { hintShown = true; hint.textContent = reduce() ? "اسحبي لتغيير المكان" : "اسحبي لتغيير المكان أو ارميه"; hint.hidden = false; setTimeout(() => hint.hidden = true, 2600); }
+  }
+  fl.addEventListener("pointermove", e => {
+    if (!down || e.pointerId !== down.id) return; const p = local(e);
+    if (mode === "grabbed" && Math.hypot(p.x - down.x, p.y - down.y) > 10) { mode = "held"; fl.classList.add("held"); samples = []; }
+    if (mode !== "held") { if (holdTimer && Math.hypot(p.x - down.x, p.y - down.y) > 10) { clearTimeout(holdTimer); holdTimer = null; } return; }
+    F.x = clampX(p.x - down.dx, F.r); F.y = clampY(p.y - down.dy, F.r); F.rot = 0;
+    samples.push({ t: now(), x: F.x, y: F.y }); while (samples.length && now() - samples[0].t > 90) samples.shift();
+  });
+  function release(e) {
+    if (!down || (e && e.pointerId !== down.id)) return; down = null;
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; play("tap"); say("النقرة القصيرة تفتح Plus في التطبيق."); return; }
+    fl.classList.remove("held");
+    if (mode === "grabbed") { mode = "idle"; F.x = home.x; F.y = home.y; say("أُمسكت دون سحب، فعادت إلى مكانها"); return; }
+    if (mode !== "held") return;
+    const last = samples[samples.length - 1], first = samples[0];
+    let vx = 0, vy = 0;
+    if (last && first && last !== first && now() - last.t < 70) { const dt = (last.t - first.t) / 1000; vx = (last.x - first.x) / dt; vy = (last.y - first.y) / dt; }
+    if (Math.hypot(vx, vy) >= 900 && !reduce()) { toss(vx, vy); return; }
+    mode = "idle"; home = { x: F.x, y: F.y }; seatWord(); play("toss_seat", pack, 0, [8]); say("نُقلت إلى مكان جديد");
+  }
+  fl.addEventListener("pointerup", release); fl.addEventListener("pointercancel", release);
+  fl.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); demoToss(.85); } });
+
+  function demoToss(power) {
+    ensureLive();
+    if (reduce()) { say("مع تقليل الحركة لا توجد رمية، والسحب ينقل الزهرة فقط."); return; }
+    if (mode === "fly" || mode === "story") cancelStory(true);
+    if (!seated) seatWord(); seated = true; F.x = home.x; F.y = home.y; F.rot = 0; F.sx = F.sy = 1;
+    const dir = F.x < W / 2 ? 1 : -1, sp = 3200 * power;
+    toss(dir * sp * .82, -sp * .57);
+  }
+  document.getElementById("tossStrong").onclick = () => demoToss(.95);
+  document.getElementById("tossSoft").onclick = () => demoToss(.34);
+  new ResizeObserver(measure).observe(arena); measure(); render();
 })();
 </script>
 </body>
