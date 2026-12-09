@@ -19,15 +19,12 @@ import { useReducedMotionSetting } from "./motion";
 
 const family = (name: string) => (Platform.OS === "web" ? `${name}, Roboto, "Segoe UI", "Noto Sans", Arial, sans-serif` : name);
 
-export function KitBridge({ children, topInset }: { children: ReactNode; topInset?: number }) {
-  const insets = useSafeAreaInsets();
-  const top = topInset ?? insets.top;
+function useKitTheme(): Partial<UITheme> {
   const color = usePalette();
   const corners = useCorners();
   const textScale = useTextScale();
   const dark = isDark(useThemeName());
-  const reduceMotion = useReducedMotionSetting();
-  const theme = useMemo<Partial<UITheme>>(() => ({
+  return useMemo<Partial<UITheme>>(() => ({
     surface: color.surface, surfaceAlt: color.surfaceAlt, ink: color.ink, inkSoft: color.inkSoft, line: color.line,
     brand: color.brand, brandSoft: color.brandSoft, onBrand: color.onBrand, gold: color.gold, goldSoft: color.goldSoft, goldInk: color.goldInk,
     success: color.success, successSoft: color.successSoft, warning: color.warning, warningSoft: color.warningSoft,
@@ -35,5 +32,19 @@ export function KitBridge({ children, topInset }: { children: ReactNode; topInse
     heroFrom: color.heroFrom, heroTo: color.heroTo, onHero: color.onHero, heroEdge: dark ? color.heroTo : undefined,
     radius: { sm: corners.sm, md: corners.md, lg: corners.lg, xl: corners.xl }, font: { regular: family(font.regular), bold: family(font.bold) }, textScale,
   }), [color, corners, textScale, dark]);
+}
+
+export function KitBridge({ children, topInset }: { children: ReactNode; topInset?: number }) {
+  const insets = useSafeAreaInsets();
+  const top = topInset ?? insets.top;
+  const theme = useKitTheme();
+  const reduceMotion = useReducedMotionSetting();
   return <NatureCareUIProvider theme={theme} reduceMotion={reduceMotion}><ToastProvider topInset={top}>{children}</ToastProvider></NatureCareUIProvider>;
+}
+
+/** The kit's colours for a part of the screen drawn in another theme than the app's (the public sign-in pages' «nature»). */
+export function KitTheme({ children }: { children: ReactNode }) {
+  const theme = useKitTheme();
+  const reduceMotion = useReducedMotionSetting();
+  return <NatureCareUIProvider theme={theme} reduceMotion={reduceMotion}>{children}</NatureCareUIProvider>;
 }

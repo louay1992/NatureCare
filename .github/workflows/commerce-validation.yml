@@ -21,7 +21,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run check && npm run build
-      - run: node --test supabase/functions/ads-meta-connect/handler.test.ts supabase/functions/ads-meta-connect/partner.test.ts supabase/functions/ads-partner-invite/handler.test.ts
+      - run: node --test supabase/functions/ads-meta-connect/handler.test.ts supabase/functions/ads-meta-connect/partner.test.ts supabase/functions/ads-partner-invite/handler.test.ts supabase/functions/marketer-otp/handler.test.ts
   tests:
     name: tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04

@@ -55,6 +55,10 @@ export const soundAssets: Record<SoundStyle, Record<SoundId, SoundFile[]>> = {
     refresh_done: [{ file: require("../../assets/sounds/zumurrud/refresh_done.m4a"), param: 0 }],
     otp_digit: [{ file: require("../../assets/sounds/zumurrud/otp_digit-0.m4a"), param: 0 }, { file: require("../../assets/sounds/zumurrud/otp_digit-1.m4a"), param: 1 }, { file: require("../../assets/sounds/zumurrud/otp_digit-2.m4a"), param: 2 }, { file: require("../../assets/sounds/zumurrud/otp_digit-3.m4a"), param: 3 }, { file: require("../../assets/sounds/zumurrud/otp_digit-4.m4a"), param: 4 }, { file: require("../../assets/sounds/zumurrud/otp_digit-5.m4a"), param: 5 }],
     otp_ok: [{ file: require("../../assets/sounds/zumurrud/otp_ok.m4a"), param: 0 }],
+    otp_flip: [{ file: require("../../assets/sounds/zumurrud/otp_flip.m4a"), param: 0 }],
+    otp_slide: [{ file: require("../../assets/sounds/zumurrud/otp_slide-0.m4a"), param: 0 }, { file: require("../../assets/sounds/zumurrud/otp_slide-1.m4a"), param: 1 }, { file: require("../../assets/sounds/zumurrud/otp_slide-2.m4a"), param: 2 }, { file: require("../../assets/sounds/zumurrud/otp_slide-3.m4a"), param: 3 }, { file: require("../../assets/sounds/zumurrud/otp_slide-4.m4a"), param: 4 }, { file: require("../../assets/sounds/zumurrud/otp_slide-5.m4a"), param: 5 }, { file: require("../../assets/sounds/zumurrud/otp_slide-6.m4a"), param: 6 }, { file: require("../../assets/sounds/zumurrud/otp_slide-7.m4a"), param: 7 }],
+    otp_merge: [{ file: require("../../assets/sounds/zumurrud/otp_merge.m4a"), param: 0 }],
+    otp_fail: [{ file: require("../../assets/sounds/zumurrud/otp_fail.m4a"), param: 0 }],
   },
   dhahab: {
     tap: [{ file: require("../../assets/sounds/dhahab/tap.m4a"), param: 0 }],
@@ -106,5 +110,9 @@ export const soundAssets: Record<SoundStyle, Record<SoundId, SoundFile[]>> = {
     refresh_done: [{ file: require("../../assets/sounds/dhahab/refresh_done.m4a"), param: 0 }],
     otp_digit: [{ file: require("../../assets/sounds/dhahab/otp_digit-0.m4a"), param: 0 }, { file: require("../../assets/sounds/dhahab/otp_digit-1.m4a"), param: 1 }, { file: require("../../assets/sounds/dhahab/otp_digit-2.m4a"), param: 2 }, { file: require("../../assets/sounds/dhahab/otp_digit-3.m4a"), param: 3 }, { file: require("../../assets/sounds/dhahab/otp_digit-4.m4a"), param: 4 }, { file: require("../../assets/sounds/dhahab/otp_digit-5.m4a"), param: 5 }],
     otp_ok: [{ file: require("../../assets/sounds/dhahab/otp_ok.m4a"), param: 0 }],
+    otp_flip: [{ file: require("../../assets/sounds/dhahab/otp_flip.m4a"), param: 0 }],
+    otp_slide: [{ file: require("../../assets/sounds/dhahab/otp_slide-0.m4a"), param: 0 }, { file: require("../../assets/sounds/dhahab/otp_slide-1.m4a"), param: 1 }, { file: require("../../assets/sounds/dhahab/otp_slide-2.m4a"), param: 2 }, { file: require("../../assets/sounds/dhahab/otp_slide-3.m4a"), param: 3 }, { file: require("../../assets/sounds/dhahab/otp_slide-4.m4a"), param: 4 }, { file: require("../../assets/sounds/dhahab/otp_slide-5.m4a"), param: 5 }, { file: require("../../assets/sounds/dhahab/otp_slide-6.m4a"), param: 6 }, { file: require("../../assets/sounds/dhahab/otp_slide-7.m4a"), param: 7 }],
+    otp_merge: [{ file: require("../../assets/sounds/dhahab/otp_merge.m4a"), param: 0 }],
+    otp_fail: [{ file: require("../../assets/sounds/dhahab/otp_fail.m4a"), param: 0 }],
   },
 };

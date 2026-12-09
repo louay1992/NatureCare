@@ -43,10 +43,17 @@ async function http(path, { method = "POST", token, body, apikey = PUB, headers 
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   return { status: r.status, data };
 }
-const login = async (email, password) => {
+// Sign-in only: a sales-app account's session has no business identity until it passes the code.
+const signIn = async (email, password) => {
   const r = await http("/auth/v1/token?grant_type=password", { body: { email, password } });
   assert.equal(r.status, 200, "sign-in " + email + ": " + JSON.stringify(r.data));
   return r.data;
+};
+// The app's whole sign-in: for <phone>@sales.naturecare.local the second step (marketer-otp, fixed provider 123456).
+const login = async (email, password) => {
+  const session = await signIn(email, password);
+  if (email.endsWith("@sales.naturecare.local")) await passOtp(session.access_token);
+  return session;
 };
 const rpc = async (token, name, args = {}) => {
   const r = await http("/rest/v1/rpc/" + name, { token, body: args });
@@ -60,6 +67,24 @@ const rpcFails = async (token, name, args, pattern) => {
 };
 const fn = (name, body, { token, origin } = {}) =>
   http("/functions/v1/" + name, { token: token || PUB, body, headers: origin ? { origin } : {} });
+async function passOtp(token) {
+  const started = await fn("marketer-otp", { action: "start", purpose: "login" }, { token });
+  assert.equal(started.status, 200, "otp start: " + JSON.stringify(started.data));
+  assert.equal(started.data.demo_code, "123456", "the fixed provider shows its code");
+  const verified = await fn("marketer-otp", { action: "verify", challenge: started.data.challenge, code: started.data.demo_code }, { token });
+  assert.deepEqual([verified.status, verified.data], [200, { verified: true }], "otp verify");
+}
+// Registration needs a one-time ticket from verifying the phone first.
+async function registerTicket(phone) {
+  const started = await fn("marketer-otp", { action: "start", purpose: "register", phone });
+  assert.equal(started.status, 200, "otp register start " + phone + ": " + JSON.stringify(started.data));
+  const verified = await fn("marketer-otp", { action: "verify", challenge: started.data.challenge, code: started.data.demo_code });
+  assert.equal(verified.status, 200, JSON.stringify(verified.data));
+  assert.match(verified.data.ticket, /^[0-9a-f]{64}$/);
+  return verified.data.ticket;
+}
+const tickets = {};
+const register = async (body) => fn("marketer-register", { otp_ticket: tickets[body.phone] ??= await registerTicket(body.phone), ...body });
 
 const P = "Accept#2026";
 const ids = {};
@@ -68,6 +93,9 @@ try {
     const [{ v }] = await sql("select count(*)::int v from supabase_migrations.schema_migrations");
     const [{ n }] = await sql("select count(*)::int n from public.orders");
     assert.equal(n, 0, "a fresh acceptance database");
+    // Every call here comes from one local address and signs the same phones in many times; the hourly OTP limits
+    // themselves are proven in tests/marketer-otp.test.cjs.
+    await sql("update naturecare_private.otp_settings set phone_hourly=100, client_hourly=1000");
     return { migrations: v };
   });
 
@@ -116,13 +144,22 @@ try {
 
   await step("self-registration: wrong code refused, right code makes a pending account without selling rights", async () => {
     const body = { request: randomUUID(), code: "WRONG99", name: "سلمى قبول", phone: "0933000111", province_id: ids.province, password: P };
-    let r = await fn("marketer-register", body);
+    let r = await fn("marketer-register", { ...body, code: "ACCEPT26" });
+    assert.deepEqual([r.status, r.data.code], [400, "otp"], "the phone must be verified first");
+    r = await register(body);
     assert.equal(r.status, 400); assert.match(r.data.error, /كود الفريق/);
-    r = await fn("marketer-register", { ...body, request: randomUUID(), code: "accept26" });
+    r = await register({ ...body, request: randomUUID(), code: "accept26" });
     assert.deepEqual([r.status, r.data], [200, { created: true }], JSON.stringify(r.data));
-    const again = await fn("marketer-register", { ...body, request: randomUUID(), code: "ACCEPT26" });
-    assert.match(again.data.error, /مسجّل مسبقاً/, "the same phone cannot register twice");
-    const s = await login("0933000111@sales.naturecare.local", P);
+    const again = await register({ ...body, request: randomUUID(), code: "ACCEPT26" });
+    assert.deepEqual([again.status, again.data.code], [400, "otp"], "the ticket was spent with the account");
+    const taken = await fn("marketer-otp", { action: "start", purpose: "register", phone: "0933000111" });
+    assert.deepEqual([taken.status, taken.data.code], [409, "registered"], "the same phone cannot register twice");
+    // Right after registering, her first session claims the spent ticket instead of a second code.
+    const s = await signIn("0933000111@sales.naturecare.local", P);
+    assert.deepEqual(await rpc(s.access_token, "marketer_session_check"), { otp_required: true, phone: "09•• ••• 111" });
+    const claimed = await fn("marketer-otp", { action: "claim", ticket: tickets["0933000111"] }, { token: s.access_token });
+    assert.deepEqual([claimed.status, claimed.data], [200, { claimed: true }]);
+    assert.equal((await rpc(s.access_token, "marketer_session_check")).otp_required, false);
     ids.marketer = s.access_token; ids.marketerRefresh = s.refresh_token; ids.marketerUser = s.user.id;
     const profile = await rpc(ids.marketer, "staff_my_profile");
     assert.equal(profile.membership, "pending");
@@ -361,7 +398,7 @@ try {
   });
 
   await step("access: another marketer and another captain cannot see the order", async () => {
-    const r = await fn("marketer-register", { request: randomUUID(), code: "ACCEPT26", name: "منافسة", phone: "0933000999", province_id: ids.province, password: P });
+    const r = await register({ request: randomUUID(), code: "ACCEPT26", name: "منافسة", phone: "0933000999", province_id: ids.province, password: P });
     assert.equal(r.status, 200);
     const rival = (await login("0933000999@sales.naturecare.local", P)).access_token;
     await rpcFails(rival, "commerce_my_orders", {}, /عضوية/);
@@ -515,6 +552,60 @@ try {
     return { offer: offer.id, reserved: 2, issued: 2, partial_return_refused: true, returned_whole: true };
   });
 
+  await step("two-factor sign-in refuses an unverified session; forgot password resets through the phone", async () => {
+    const email = "0933000111@sales.naturecare.local";
+    const raw = await signIn(email, P);
+    assert.equal(await rpc(raw.access_token, "staff_my_profile"), null, "no business identity before the code");
+    await rpcFails(raw.access_token, "commerce_my_orders", {}, /.+/);
+    assert.deepEqual(await rpc(raw.access_token, "marketer_session_check"), { otp_required: true, phone: "09•• ••• 111" });
+    assert.deepEqual(await rpc(ids.captainToken, "marketer_session_check"), { otp_required: false, phone: null });
+    let r = await fn("marketer-otp", { action: "start", purpose: "login" });
+    assert.deepEqual([r.status, r.data.code], [401, "auth"]);
+    const started = await fn("marketer-otp", { action: "start", purpose: "login" }, { token: raw.access_token });
+    assert.equal(started.status, 200, JSON.stringify(started.data));
+    assert.deepEqual([started.data.phone, started.data.channel, started.data.demo_code, started.data.expires_in, started.data.resend_in],
+      ["09•• ••• 111", "sms", "123456", 300, 30]);
+    const challenge = started.data.challenge;
+    r = await fn("marketer-otp", { action: "verify", challenge, code: "000000" }, { token: raw.access_token });
+    assert.deepEqual([r.status, r.data.code, r.data.left], [400, "mismatch", 4]);
+    r = await fn("marketer-otp", { action: "verify", challenge, code: "123456" }, { token: ids.marketer });
+    assert.deepEqual([r.status, r.data.code], [401, "auth"], "another session cannot pass this session's code");
+    r = await fn("marketer-otp", { action: "resend", challenge }, { token: raw.access_token });
+    assert.deepEqual([r.status, r.data.code], [429, "wait"]);
+    assert.ok(r.data.resend_in > 0);
+    r = await fn("marketer-otp", { action: "verify", challenge, code: "123456" }, { token: raw.access_token });
+    assert.deepEqual([r.status, r.data], [200, { verified: true }]);
+    assert.equal((await rpc(raw.access_token, "staff_my_profile")).role, "marketer");
+    r = await fn("marketer-otp", { action: "start", purpose: "reset", phone: "0933000777" });
+    assert.deepEqual([r.status, r.data.code], [404, "unknown"]);
+    r = await fn("marketer-otp", { action: "start", purpose: "reset", phone: "0955000001" });
+    assert.deepEqual([r.status, r.data.code], [404, "unknown"], "captains do not reset through the sales app");
+
+    const reset = await fn("marketer-otp", { action: "start", purpose: "reset", phone: "0933000111" });
+    assert.equal(reset.status, 200, JSON.stringify(reset.data));
+    const verified = await fn("marketer-otp", { action: "verify", challenge: reset.data.challenge, code: reset.data.demo_code });
+    const ticket = verified.data.ticket;
+    assert.match(ticket, /^[0-9a-f]{64}$/);
+    r = await fn("marketer-otp", { action: "reset", ticket, password: "short" });
+    assert.deepEqual([r.status, r.data.code], [400, "invalid"]);
+    r = await fn("marketer-otp", { action: "reset", ticket, password: "Reset-pass7" });
+    assert.deepEqual([r.status, r.data], [200, { reset: true }]);
+    r = await fn("marketer-otp", { action: "reset", ticket, password: "Reset-pass8" });
+    assert.deepEqual([r.status, r.data.code], [400, "invalid"], "the ticket works once");
+    const oldRefresh = await http("/auth/v1/token?grant_type=refresh_token", { body: { refresh_token: raw.refresh_token } });
+    assert.notEqual(oldRefresh.status, 200, "every earlier session is signed out");
+    const oldPassword = await http("/auth/v1/token?grant_type=password", { body: { email, password: P } });
+    assert.equal(oldPassword.status, 400);
+    const fresh = await signIn(email, "Reset-pass7");
+    r = await fn("marketer-otp", { action: "claim", ticket }, { token: fresh.access_token });
+    assert.deepEqual([r.status, r.data], [200, { claimed: true }], "no second code right after the reset");
+    r = await fn("marketer-otp", { action: "claim", ticket }, { token: fresh.access_token });
+    assert.deepEqual([r.status, r.data.code], [400, "invalid"]);
+    assert.equal((await rpc(fresh.access_token, "staff_my_profile")).must_change_password, false);
+    ids.marketer = fresh.access_token; ids.marketerRefresh = fresh.refresh_token;
+    return { otp: "fixed", reset: true, claimed: true };
+  });
+
   await step("recovery: one-time password, old session revoked, forced change proven by the server", async () => {
     const [{ user_id }] = await sql("select user_id from naturecare_private.staff_accounts where phone='0933000111'");
     const r = await fn("staff-recover-access", { request: randomUUID(), user_id, reason: "فقدت الهاتف — قبول" }, { token: ids.admin, origin: CONSOLE });
@@ -532,7 +623,7 @@ try {
 
   await step("prepared accounts for the device journey", async () => {
     // An approved marketer for the app on the emulator, and a team code for registering through the app.
-    const r = await fn("marketer-register", { request: randomUUID(), code: "ACCEPT26", name: "مسوّقة الجهاز", phone: "0933000222", province_id: ids.province, password: P });
+    const r = await register({ request: randomUUID(), code: "ACCEPT26", name: "مسوّقة الجهاز", phone: "0933000222", province_id: ids.province, password: P });
     assert.equal(r.status, 200);
     const team = await rpc(ids.supervisor, "commerce_team_console", { p_team: ids.team });
     await rpc(ids.supervisor, "commerce_decide_member", { p_member: team.members.find((x) => x.phone === "0933000222").id, p_approve: true });

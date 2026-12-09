@@ -28,7 +28,17 @@ async function rpc(token,name,args={}){
  if(r.status>=300)throw Error(name+': '+JSON.stringify(r.data));return r.data;
 }
 async function rejected(token,name,args,pattern){await assert.rejects(rpc(token,name,args),pattern);}
-async function login(email){const r=await http('/auth/v1/token?grant_type=password',{body:{email,password:config.password}});assert.equal(r.status,200,JSON.stringify(r.data));return r.data;}
+// Sales-app accounts pass the second step (marketer-otp; the preview uses the fixed provider and its demo code).
+async function passOtp(token){
+ const s=await http('/functions/v1/marketer-otp',{token,body:{action:'start',purpose:'login'}});assert.equal(s.status,200,JSON.stringify(s.data));
+ const v=await http('/functions/v1/marketer-otp',{token,body:{action:'verify',challenge:s.data.challenge,code:s.data.demo_code}});assert.deepEqual([v.status,v.data],[200,{verified:true}]);
+}
+async function registerTicket(phone){
+ const s=await http('/functions/v1/marketer-otp',{body:{action:'start',purpose:'register',phone}});assert.equal(s.status,200,JSON.stringify(s.data));
+ const v=await http('/functions/v1/marketer-otp',{body:{action:'verify',challenge:s.data.challenge,code:s.data.demo_code}});assert.equal(v.status,200,JSON.stringify(v.data));return v.data.ticket;
+}
+async function login(email){const r=await http('/auth/v1/token?grant_type=password',{body:{email,password:config.password}});assert.equal(r.status,200,JSON.stringify(r.data));
+ if(email.endsWith('@sales.naturecare.local'))await passOtp(r.data.access_token);return r.data;}
 async function step(name,fn){
  if(state.completed.includes(name)){console.log('already passed: '+name);return;}
  const start=Date.now();try{const facts=await fn();state.steps=state.steps.filter(x=>x.name!==name);state.steps.push({name,ok:true,ms:Date.now()-start,facts});state.completed.push(name);save();report();console.log('passed: '+name+' '+JSON.stringify(facts));}
@@ -63,7 +73,7 @@ try{
  ids.supervisor=(await login('0911000002@sales.naturecare.local')).access_token;
  const teams=await http('/rest/v1/sales_teams?select=id&join_code=eq.PREVIEW26',{method:'GET',token:ids.admin});assert.equal(teams.status,200);assert.equal(teams.data.length,1);ids.team=teams.data[0].id;save();
  await step('self-registration rejects invalid team and creates pending marketer',async()=>{
-  const body={request:uid('registration'),code:'WRONG99',name:'مسوّقة المعاينة',phone:'0933000222',province_id:ids.province,password:config.password};
+  const body={request:uid('registration'),code:'WRONG99',name:'مسوّقة المعاينة',phone:'0933000222',province_id:ids.province,password:config.password,otp_ticket:await registerTicket('0933000222')};
   const wrong=await http('/functions/v1/marketer-register',{body});assert.equal(wrong.status,400);assert.match(wrong.data.error,/كود الفريق/);
   const created=await http('/functions/v1/marketer-register',{body:{...body,code:'PREVIEW26'}});assert.deepEqual([created.status,created.data],[200,{created:true}],JSON.stringify(created));
   ids.marketer=(await login('0933000222@sales.naturecare.local')).access_token;

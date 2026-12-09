@@ -45,7 +45,16 @@ def api(path, body, token=None):
 
 
 def login(email, password):
-    return api("/auth/v1/token?grant_type=password", {"email": email, "password": password})["access_token"]
+    token = api("/auth/v1/token?grant_type=password", {"email": email, "password": password})["access_token"]
+    # The app's second step for marketer-side accounts (marketer-otp, fixed provider 123456): without it the server
+    # answers nothing of the account to this session.
+    if email.endswith("@sales.naturecare.local"):
+        started = api("/functions/v1/marketer-otp", {"action": "start", "purpose": "login"}, token)
+        verified = api("/functions/v1/marketer-otp",
+                       {"action": "verify", "challenge": started["challenge"], "code": started["demo_code"]}, token)
+        if verified != {"verified": True}:
+            raise RuntimeError("the sign-in code was not accepted: " + json.dumps(verified))
+    return token
 
 
 last_dump_error = ""
@@ -561,6 +570,20 @@ def _():
     return {"wrong_details_message": True}
 
 
+def pass_code(done, action, name):
+    # The one-time code step (sign-up, every sign-in, a forgotten password; 9 December 2026): the server answers 123456
+    # until an SMS or WhatsApp provider is linked. The device types it like a keyboard would; «تعبئة» is the browser's.
+    field = find("رمز التحقق المكوّن من 6 أرقام", timeout=40)
+    shot(name + "-code")
+    adb("shell", "input tap %d %d" % center(field))
+    adb("shell", "input text 123456")
+    find(done, timeout=30)
+    time.sleep(1.2)
+    shot(name + "-verified")
+    hide_keyboard()
+    tap(action, exact=True)
+
+
 @step("register through the app with the team code; lands on the pending screen")
 def _():
     start_recording("auth-flow")
@@ -594,6 +617,7 @@ def _():
     shot("02-register-filled")
     scroll_to("إنشاء الحساب")
     tap("إنشاء الحساب", exact=True)
+    pass_code("تم تأكيد رقمكِ", "إنشاء الحساب", "02c-register")
     find("بانتظار موافقة المشرفة", timeout=40)
     find("تم إرسال طلب الانضمام")
     shot("03-pending")
@@ -910,6 +934,7 @@ def _():
     scroll_to("تسجيل الدخول")
     action = next(n for n in nodes(dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and on_screen(n))
     adb("shell", "input tap %d %d" % center(action))
+    pass_code("تم التحقق", "متابعة إلى التطبيق", "16b-two-step")
     find_home()
     adb("shell", "input keyevent KEYCODE_HOME")
     find("متابعة طلباتك", timeout=30)
@@ -931,6 +956,7 @@ def sign_in_prepared():
     # The visible heading and action share a title; select the actual accessible button.
     action = next(n for n in nodes(dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and on_screen(n))
     adb("shell", "input tap %d %d" % center(action))
+    pass_code("تم التحقق", "متابعة إلى التطبيق", "20-two-step")
     find("منتجات بانتظار تسعيرك", timeout=60)
 
 

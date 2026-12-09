@@ -1456,6 +1456,189 @@
           }
         ]
       }
+    },
+    "otp_flip": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/otp_flip.m4a",
+            "seconds": 0.282,
+            "body": 0.057,
+            "peak": 0.07
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/otp_flip.m4a",
+            "seconds": 0.345,
+            "body": 0.049,
+            "peak": 0.04
+          }
+        ]
+      }
+    },
+    "otp_slide": {
+      "params": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/otp_slide-0.m4a",
+            "seconds": 0.201,
+            "body": 0.117,
+            "peak": 0.11
+          },
+          {
+            "file": "zumurrud/otp_slide-1.m4a",
+            "seconds": 0.202,
+            "body": 0.119,
+            "peak": 0.12
+          },
+          {
+            "file": "zumurrud/otp_slide-2.m4a",
+            "seconds": 0.209,
+            "body": 0.119,
+            "peak": 0.12
+          },
+          {
+            "file": "zumurrud/otp_slide-3.m4a",
+            "seconds": 0.274,
+            "body": 0.119,
+            "peak": 0.12
+          },
+          {
+            "file": "zumurrud/otp_slide-4.m4a",
+            "seconds": 0.2,
+            "body": 0.118,
+            "peak": 0.12
+          },
+          {
+            "file": "zumurrud/otp_slide-5.m4a",
+            "seconds": 0.211,
+            "body": 0.119,
+            "peak": 0.12
+          },
+          {
+            "file": "zumurrud/otp_slide-6.m4a",
+            "seconds": 0.284,
+            "body": 0.12,
+            "peak": 0.12
+          },
+          {
+            "file": "zumurrud/otp_slide-7.m4a",
+            "seconds": 0.246,
+            "body": 0.118,
+            "peak": 0.11
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/otp_slide-0.m4a",
+            "seconds": 0.412,
+            "body": 0.111,
+            "peak": 0.12
+          },
+          {
+            "file": "dhahab/otp_slide-1.m4a",
+            "seconds": 0.457,
+            "body": 0.112,
+            "peak": 0.12
+          },
+          {
+            "file": "dhahab/otp_slide-2.m4a",
+            "seconds": 0.556,
+            "body": 0.11,
+            "peak": 0.12
+          },
+          {
+            "file": "dhahab/otp_slide-3.m4a",
+            "seconds": 0.354,
+            "body": 0.11,
+            "peak": 0.12
+          },
+          {
+            "file": "dhahab/otp_slide-4.m4a",
+            "seconds": 0.484,
+            "body": 0.111,
+            "peak": 0.13
+          },
+          {
+            "file": "dhahab/otp_slide-5.m4a",
+            "seconds": 0.398,
+            "body": 0.112,
+            "peak": 0.12
+          },
+          {
+            "file": "dhahab/otp_slide-6.m4a",
+            "seconds": 0.418,
+            "body": 0.109,
+            "peak": 0.12
+          },
+          {
+            "file": "dhahab/otp_slide-7.m4a",
+            "seconds": 0.414,
+            "body": 0.11,
+            "peak": 0.12
+          }
+        ]
+      }
+    },
+    "otp_merge": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/otp_merge.m4a",
+            "seconds": 0.961,
+            "body": 0.182,
+            "peak": 0.22
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/otp_merge.m4a",
+            "seconds": 0.912,
+            "body": 0.169,
+            "peak": 0.23
+          }
+        ]
+      }
+    },
+    "otp_fail": {
+      "params": [
+        0
+      ],
+      "files": {
+        "zumurrud": [
+          {
+            "file": "zumurrud/otp_fail.m4a",
+            "seconds": 1.159,
+            "body": 0.343,
+            "peak": 0.52
+          }
+        ],
+        "dhahab": [
+          {
+            "file": "dhahab/otp_fail.m4a",
+            "seconds": 1.168,
+            "body": 0.329,
+            "peak": 0.33
+          }
+        ]
+      }
     }
   }
 }

@@ -1,7 +1,7 @@
 // The auth pages review (owner's auth brief, 7 December 2026): the glass card with the NatureCare logo, the ivory-gold
 // glow moving from field to field, the wrong-details shake of both fields, the card turning to sign-up and back in both
 // directions in RTL, the governorate sheet (fourteen governorates, search by part of a name, no result and clear, pick,
-// reopen marked, close without change), and the request reaching «تم إرسال طلب الانضمام».
+// reopen marked, close without change), the phone confirmed by its code, and the request reaching «تم إرسال طلب الانضمام».
 // Run through web-journey.cjs with REVIEW_AUTH=1 (RECORD_MOTION=1 keeps a video of the whole sequence).
 const assert = require("node:assert/strict");
 
@@ -102,6 +102,11 @@ async function runAuthReview({ page, shot, registered }) {
   await typeSlowly(page, 'input[aria-label="تأكيد كلمة المرور"]', "Secret-pass1");
   await pause(500);
   await page.click('[aria-label="إنشاء الحساب"]');
+  // The code step (owner's request, 9 December 2026): «تعبئة» on the demo message fills 123456, the puzzle solves itself,
+  // and «إنشاء الحساب» there creates the account.
+  await page.getByTestId("otp-fill").click();
+  await page.getByText("تم تأكيد رقمكِ", { exact: true }).waitFor({ timeout: 8000 });
+  await page.getByTestId("otp-continue").click();
   await page.getByText("تم إرسال طلب الانضمام").waitFor();
   await page.getByText("بانتظار موافقة المشرفة").waitFor();
   assert.equal(registered().province_id, "gov13", "the request carries the governorate's id from the source");

@@ -30,6 +30,7 @@ export function AuthScreen({
   environment,
   onLogin,
   onRegister,
+  onForgot,
   onGoogle,
   googleOpening = false,
   phone: heldPhone,
@@ -44,6 +45,8 @@ export function AuthScreen({
   environment?: string;
   onLogin: (phone: string, password: string) => void;
   onRegister?: () => void;
+  /** «نسيتِ كلمة المرور؟»: the reset journey (a code to her phone, then a new password). */
+  onForgot?: () => void;
   onGoogle?: () => void;
   /** Held by AuthPages so a turn to sign-up and back keeps what she typed (authDrafts.ts); the phone is shared with
    *  sign-up. Without them the screen keeps its own values, which are lost when it unmounts. */
@@ -62,7 +65,6 @@ export function AuthScreen({
   const [touched, setTouched] = useState(false);
   // The phone speaks once she has left it with something typed, never while she types (SA-11).
   const [phoneLeft, setPhoneLeft] = useState(false);
-  const [help, setHelp] = useState(false);
   const passwordInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const notify = useNotify();
   // Wrong details (owner, 7 December 2026): both fields shake together, once per refused attempt, with an error haptic
@@ -140,8 +142,7 @@ export function AuthScreen({
             {onGoogle && <GoogleAuthButton title="الدخول بحساب Google المربوط" disabled={busy} loading={googleOpening} onPress={onGoogle}
               loadingLabel={googleLeavesPage ? "جارٍ فتح صفحة Google…" : "جارٍ الدخول بحساب Google…"} />}
             {onGoogle && googleLeavesPage && <Txt kind="caption" tone="soft" style={styles.center}>{GOOGLE_ROUND_TRIP}</Txt>}
-            <AuthLink publicAuth title="نسيتِ كلمة المرور؟" expanded={help} onPress={() => setHelp((v) => !v)} />
-            {help && <Banner tone="info" message="لاستعادة الدخول، اطلبي من مشرفة فريقكِ أو الإدارة إعادة تعيين كلمة المرور. بعدها تدخلين بكلمة مؤقتة وتختارين كلمة جديدة." />}
+            {onForgot && <AuthLink publicAuth title="نسيتِ كلمة المرور؟" disabled={busy} onPress={onForgot} />}
             {onRegister && <AuthLink publicAuth wide icon={UserPlus} title="مسوّقة جديدة؟ أنشئي حسابًا" disabled={busy} onPress={onRegister} />}
             {/* The marketer web only, while it is not installed: under the links, so «تسجيل الدخول» stays in the first view. */}
             <InstallEntry auth />

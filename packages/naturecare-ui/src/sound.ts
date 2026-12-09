@@ -5,6 +5,8 @@
 export const soundIds = [
   // everyday touches
   "tap", "toggle_on", "toggle_off", "tab", "refresh_pull", "refresh_done", "otp_digit", "otp_ok",
+  // the self-solving code field
+  "otp_flip", "otp_slide", "otp_merge", "otp_fail",
   // cart and order
   "add", "remove", "share", "send",
   // money and achievement
@@ -31,7 +33,7 @@ export type SoundTier = "touch" | "moment";
 export const soundLevels: Record<SoundLevel, string> = { off: "مطفأة", moments: "اللحظات المهمة", full: "كاملة" };
 export const soundStyles: Record<SoundStyle, string> = { zumurrud: "زمرّد · راقٍ", dhahab: "ذهب · حماسي" };
 
-const touches: SoundId[] = ["tap", "toggle_on", "toggle_off", "tab", "refresh_pull", "refresh_done", "otp_digit", "add", "remove", "share",
+const touches: SoundId[] = ["tap", "toggle_on", "toggle_off", "tab", "refresh_pull", "refresh_done", "otp_digit", "otp_flip", "otp_slide", "otp_merge", "add", "remove", "share",
   "bell_open", "swipe_photo", "swipe_card", "swipe_edge", "step_next", "step_back", "step_review", "inv_fixed", "toss_walk"];
 export const soundTiers = Object.fromEntries(soundIds.map((id) => [id, touches.includes(id) ? "touch" : "moment"])) as Record<SoundId, SoundTier>;
 
@@ -48,6 +50,7 @@ export type SoundHandler = (id: SoundId, options?: SoundOptions) => void;
 export function soundGap(id: SoundId): number {
   if (id === "toss_hit" || id === "toss_word") return 110;
   if (id === "swipe_photo" || id === "swipe_card" || id === "otp_digit" || id === "toss_walk") return 60;
+  if (id === "otp_flip" || id === "otp_slide") return 50;
   return 80;
 }
 export function createSoundGate() {

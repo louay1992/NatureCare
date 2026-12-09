@@ -11,7 +11,13 @@ async function request(path,{token,body,method='POST',requestOrigin=origin}={}){
  const r=await fetch(c.API_URL+path,{method,headers:{apikey:c.PUBLISHABLE_KEY,'content-type':'application/json',origin:requestOrigin,...(token?{authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body)});
  const data=await r.json().catch(()=>null);return {status:r.status,data,origin:r.headers.get('access-control-allow-origin')};
 }
-async function login(email){const r=await request('/auth/v1/token?grant_type=password',{body:{email,password:c.password}});assert.equal(r.status,200,'synthetic login failed');return r.data;}
+async function login(email){const r=await request('/auth/v1/token?grant_type=password',{body:{email,password:c.password}});assert.equal(r.status,200,'synthetic login failed');
+ // Sales-app accounts pass the second step (marketer-otp; the preview uses the fixed provider and its demo code).
+ if(email.endsWith('@sales.naturecare.local')){
+  const s=await request('/functions/v1/marketer-otp',{token:r.data.access_token,body:{action:'start',purpose:'login'}});assert.equal(s.status,200,'otp start failed');
+  const v=await request('/functions/v1/marketer-otp',{token:r.data.access_token,body:{action:'verify',challenge:s.data.challenge,code:s.data.demo_code}});assert.equal(v.status,200,'otp verify failed');
+ }
+ return r.data;}
 async function rpc(token,name,body={}){const r=await request('/rest/v1/rpc/'+name,{token,body});assert.ok(r.status>=200&&r.status<300,name+': '+(r.data?.message||r.status));return r.data;}
 const record=(name,data)=>{facts.push({name,ok:true,...data});console.log('passed: '+name);};
 try{

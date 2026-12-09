@@ -3,27 +3,47 @@ import { AccessibilityInfo, Keyboard, Platform, View, useWindowDimensions } from
 import Animated, { FadeIn, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, ease, ReduceMotion, useReducedMotionSetting } from "../design/motion";
 import { AuthScreen, type AuthNotice } from "./AuthScreen";
-import { RegisterScreen, savedRegisterDraft } from "./RegisterScreen";
+import { randomUUID } from "expo-crypto";
+import { RegisterScreen, forgetRegisterDraft, savedRegisterDraft } from "./RegisterScreen";
+import { ForgotScreen, NewPasswordScreen } from "./ForgotPassword";
+import { OtpScreen } from "./OtpScreen";
+import { otp, type OtpChallenge } from "./otpService";
 import { AuthScene } from "./AuthFrame";
 import {
-  emptyAuthDrafts, registerFormOf, withLoginPassword, withLoginPhone, withRegisterField, withRegisterTouched, withoutPasswords,
+  emptyAuthDrafts, registerFormOf, registerRequestFor, withLoginPassword, withLoginPhone, withRegisterField, withRegisterTouched, withoutPasswords,
   type RegisterRequest,
 } from "./authDrafts";
-import { turnPhases } from "./authTurn";
+import { localPhone } from "./model";
+import { service, ServerError } from "./api";
+import { pageForward, registerPage, turnPhases, type AuthPage } from "./authTurn";
 import { authPageHref, readsRegister, withSavedDraft } from "./web/registerDraft";
 import { webBack } from "./web/history";
 
 const webPage = Platform.OS === "web" && typeof location !== "undefined";
+const announcements: Record<AuthPage, string> = {
+  login: "تسجيل الدخول", register: "إنشاء حساب مسوّقة", "register-otp": "تأكيد رقم موبايلكِ",
+  forgot: "نسيتِ كلمة المرور", "forgot-otp": "استعادة الدخول", "forgot-password": "كلمة مرور جديدة",
+};
+// A code accepted for a phone stays good for this long on the server (marketer-otp's ticket); a little less here, so a
+// wrong team code fixed within it creates the account without a second code.
+const TICKET_REUSE_MS = 13 * 60 * 1000;
 
 /**
  * Turn the visible page at its edge; only the visible form can receive focus or submit.
  *
+ * The faces (authTurn.ts): sign-in; sign-up and its code step; and «نسيتِ كلمة المرور؟» with its code step and the new
+ * password (owner's request, 9 December 2026). Deeper into a journey turns forward, back toward sign-in turns back.
+ *
  * The page turned away is unmounted (so its fields, hardware-back listener and submit are gone), but what she typed
- * is not: the drafts, the sign-up request id and the province list live here, and AuthPages lives exactly as long as
- * the public auth flow. Sign-in, «مسوّقة جديدة؟» and back again finds her phone, name, province and code where she
- * left them (authDrafts.ts). None of it is written to storage by this module; on the web only, the sign-up fields
- * that are not secret also wait in this tab's sessionStorage (web/registerDraft.ts, written by RegisterScreen), so a
- * reload or a discarded Safari tab seeds the drafts from them. Passwords are never stored.
+ * is not: the drafts, the sign-up request id, the accepted code's ticket and the province list live here, and AuthPages
+ * lives exactly as long as the public auth flow. Sign-in, «مسوّقة جديدة؟» and back again finds her phone, name, province
+ * and code where she left them (authDrafts.ts). None of it is written to storage by this module; on the web only, the
+ * sign-up fields that are not secret also wait in this tab's sessionStorage (web/registerDraft.ts, written by
+ * RegisterScreen), so a reload or a discarded Safari tab seeds the drafts from them. Passwords are never stored.
+ *
+ * Sign-up: «إنشاء الحساب» checks the fields and sends a code (the server refuses a phone that already has an account);
+ * the code step creates the account once the code is accepted, with the server's one-time ticket. A refusal of the
+ * creation (a wrong team code) turns back to sign-up with its message; the ticket is reused for this phone for a while.
  *
  * Only the glass card turns (owner's auth brief, 7 December 2026): the backdrop and the app's name are AuthScene's and
  * stay still, so the eye keeps its place. The card turns out on its vertical axis with perspective (230 ms), the face is
@@ -32,15 +52,19 @@ const webPage = Platform.OS === "web" && typeof location !== "undefined";
  * in). Reduced motion swaps the face with a short cross-fade.
  * On first arrival the card fades up 8 dp in 280 ms.
  */
-export function AuthPages({ busy, error, notice, googleOpening, environment, onLogin, onRegistered, onGoogle }: {
+export function AuthPages({ busy, error, notice, googleOpening, environment, onLogin, onRegistered, onReset, onGoogle }: {
   busy: boolean; error: string; notice?: AuthNotice | null; googleOpening?: boolean; environment?: string;
   onLogin: (phone: string, password: string) => void;
   onGoogle?: () => void;
-  onRegistered: (phone: string, password: string, withGoogle: boolean) => Promise<boolean>;
+  /** Signs her in after sign-up; `ticket` lets that session count as verified by the same code. */
+  onRegistered: (phone: string, password: string, withGoogle: boolean, ticket: string) => Promise<boolean>;
+  /** Signs her in with the new password after a reset. */
+  onReset: (phone: string, password: string, ticket: string) => Promise<boolean>;
 }) {
   // Web: the address names the registration page (?auth=register), so a reload or a discarded Safari tab reopens it.
-  const [register, setRegister] = useState(() => webPage && readsRegister(location.search));
-  const registerRef = useRef(register);
+  const [page, setPage] = useState<AuthPage>(() => (webPage && readsRegister(location.search) ? "register" : "login"));
+  const pageRef = useRef(page);
+  const register = registerPage(page);
   React.useEffect(() => {
     if (webPage) webBack()?.setUrl(authPageHref(location.href, register));
   }, [register]);
@@ -50,11 +74,17 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   }, []);
   const [turning, setTurning] = useState(false);
   const [drafts, setDrafts] = useState(() => webPage ? withSavedDraft(emptyAuthDrafts(), savedRegisterDraft()) : emptyAuthDrafts());
-  // The sign-up idempotency id, filled by RegisterScreen on its first submit. It has to outlive the page: a retry
-  // after a lost reply must reuse it even if she went to sign-in and came back in between.
+  // The sign-up idempotency id: a retry after a lost reply must reuse it even if she went to sign-in and came back.
   const registerRequest = useRef<RegisterRequest | null>(null);
   // Provinces cached across page turns, so a return to sign-up shows her chosen chip at once instead of loading again.
   const [provinces, setProvinces] = useState<{ id: string; name: string }[] | null>(null);
+  // The code steps: the challenge the page before asked for, and the ticket of an accepted code.
+  const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
+  const ticket = useRef<{ purpose: "register" | "reset"; phone: string; value: string; at: number } | null>(null);
+  const withGoogle = useRef(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [registerError, setRegisterError] = useState("");
   const running = useRef(false);
   const phase = useSharedValue(0);
   const reduced = useReducedMotionSetting();
@@ -65,41 +95,120 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   const entry = useSharedValue(reduced ? 1 : 0);
   useEffect(() => { entry.set(withTiming(1,{duration:280,easing:ease,reduceMotion:ReduceMotion.System})); }, [entry]);
   const entryStyle = useAnimatedStyle(() => ({ opacity: entry.get(), transform: [{ translateY: (1 - entry.get()) * 8 }] }));
-  const announce = (next: boolean) => AccessibilityInfo.announceForAccessibility(next ? "إنشاء حساب مسوّقة" : "تسجيل الدخول");
-  function finish() { running.current = false; setTurning(false); announce(registerRef.current); }
-  function reveal(next: boolean) {
-    registerRef.current = next;
+  const announce = (next: AuthPage) => AccessibilityInfo.announceForAccessibility(announcements[next]);
+  function finish() { running.current = false; setTurning(false); announce(pageRef.current); }
+  function reveal(next: AuthPage, forward: boolean) {
+    pageRef.current = next;
     // The new page takes touches as soon as it starts turning in, and a tap on it turns it back from where it is
     // (withTiming starts from the current phase; this turn's end is then cancelled).
     running.current = false; setTurning(false);
-    setRegister(next);
-    phase.set(turnPhases(next).enter);
+    setPage(next);
+    phase.set(turnPhases(forward).enter);
     phase.set(withTiming(0,{duration:350,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(finish)();}));
   }
-  function flip(next: boolean) {
-    if (busy || running.current) return;
+  function flip(next: AuthPage) {
+    if (running.current || next === pageRef.current) return;
     Keyboard.dismiss();
-    if (reduced) { registerRef.current = next; setRegister(next); announce(next); return; }
+    const forward = pageForward(pageRef.current, next);
+    if (reduced) { pageRef.current = next; setPage(next); announce(next); return; }
     running.current=true;setTurning(true);
-    phase.set(withTiming(turnPhases(next).leave,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(reveal)(next);}));
+    phase.set(withTiming(turnPhases(forward).leave,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(reveal)(next, forward);}));
   }
-  // Once an account is created and signed in, the session screen takes over and unmounts this anyway; dropping the
-  // passwords first means they do not outlive the step that needed them even for that last frame.
-  async function registered(phone: string, password: string, withGoogle: boolean) {
-    const ok = await onRegistered(phone, password, withGoogle);
-    if (ok) setDrafts(withoutPasswords);
-    return ok;
+  const fresh = (purpose: "register" | "reset", phone: string) => {
+    const t = ticket.current;
+    return t && t.purpose === purpose && t.phone === phone && Date.now() - t.at < TICKET_REUSE_MS ? t.value : null;
+  };
+
+  // Sign-up: the fields are fine; send the code (or create at once with a code already accepted for this phone).
+  async function verifyRegistration(google: boolean): Promise<string | null> {
+    withGoogle.current = google;
+    setRegisterError("");
+    const phone = localPhone(drafts.phone);
+    const kept = fresh("register", phone);
+    if (kept) { const problem = await createAccount(kept); return problem; }
+    try {
+      setChallenge(await otp.start("register", phone));
+      setCreateError("");
+      flip("register-otp");
+      return null;
+    } catch (e) {
+      return (e as Error).message;
+    }
   }
+  // The account itself, once the code is accepted. A refusal of the details turns back to sign-up with its message.
+  async function createAccount(value: string): Promise<string | null> {
+    const f = registerFormOf(drafts);
+    const phone = localPhone(f.phone);
+    ticket.current = { purpose: "register", phone, value, at: ticket.current?.value === value ? ticket.current.at : Date.now() };
+    setCreating(true); setCreateError("");
+    const google = withGoogle.current;
+    const details = { code: f.code.trim().toUpperCase(), name: f.name.trim(), phone, province: f.province, password: f.password, withGoogle: google };
+    try {
+      registerRequest.current = registerRequestFor(registerRequest.current, details, randomUUID);
+      await service.register({
+        request: registerRequest.current.id, code: details.code, name: details.name, phone, province_id: f.province, password: f.password,
+        otp_ticket: value, ...(google ? { with_google: true } : {}),
+      });
+      forgetRegisterDraft();
+      const ok = await onRegistered(phone, f.password, google, value);
+      if (ok) { setDrafts(withoutPasswords); return null; }
+      const problem = "تم إنشاء حسابكِ. تعذّر تسجيل الدخول؛ ادخلي برقم موبايلكِ وكلمة المرور.";
+      setCreateError(problem);
+      return problem;
+    } catch (e) {
+      const message = (e as Error).message;
+      // A refusal (wrong code, existing account) is final for this attempt; a network failure keeps the same id.
+      if (e instanceof ServerError && e.definitive) {
+        registerRequest.current = null;
+        if (pageRef.current === "register-otp") { setRegisterError(message); flip("register"); }
+      } else setCreateError(message);
+      return message;
+    } finally {
+      setCreating(false);
+    }
+  }
+  // «نسيتِ كلمة المرور؟»: the phone has an account; send the code.
+  async function sendReset(phone: string): Promise<string | null> {
+    try {
+      setChallenge(await otp.start("reset", phone));
+      flip("forgot-otp");
+      return null;
+    } catch (e) {
+      return (e as Error).message;
+    }
+  }
+  async function saveReset(password: string): Promise<string | null> {
+    const t = ticket.current;
+    if (!t || t.purpose !== "reset") { flip("forgot"); return "انتهت خطوة التحقق. أعيدي إرسال الرمز."; }
+    try {
+      await otp.reset(t.value, password);
+    } catch (e) {
+      return (e as Error).message;
+    }
+    setDrafts((d) => withLoginPassword(d, ""));
+    const ok = await onReset(t.phone, password, t.value);
+    return ok ? null : "تم حفظ كلمة المرور. تعذّر الدخول الآن؛ ادخلي بها من صفحة تسجيل الدخول.";
+  }
+
+  const resetPhone = localPhone(drafts.phone);
   return <View style={{flex:1}} testID="auth-pages"><AuthScene subtitle="تطبيق المسوّقات">
     <Animated.View style={entryStyle}>
     <Animated.View testID="auth-turn" style={[{backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
       {/* Reduced motion swaps the page without the turn, as a short cross-fade so the change is still seen. */}
-      <Animated.View key={register ? "register" : "login"} testID="auth-page" entering={reduced ? FadeIn.duration(160).reduceMotion(ReduceMotion.Never) : undefined}>
-      {register ? <RegisterScreen googleEnabled={!!onGoogle} onBack={()=>flip(false)} onRegistered={registered}
+      <Animated.View key={page} testID="auth-page" entering={reduced ? FadeIn.duration(160).reduceMotion(ReduceMotion.Never) : undefined}>
+      {page === "register" ? <RegisterScreen googleEnabled={!!onGoogle} onBack={()=>flip("login")} onVerify={verifyRegistration} serverError={registerError}
           form={registerFormOf(drafts)} touched={drafts.register.touched}
           onField={(key,value)=>setDrafts((d)=>withRegisterField(d,key,value))} onTouched={()=>setDrafts(withRegisterTouched)}
-          requestRef={registerRequest} provinces={provinces} onProvinces={setProvinces} /> :
-        <AuthScreen onRegister={()=>flip(true)} busy={busy} error={error} notice={notice} googleOpening={googleOpening} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
+          provinces={provinces} onProvinces={setProvinces} />
+      : page === "register-otp" ? <OtpScreen purpose="register" phone={localPhone(drafts.phone)} initial={challenge}
+          onContinue={({ ticket: value }) => { if (value) void createAccount(value); }} continueBusy={creating} continueError={createError}
+          backLabel="تعديل بيانات التسجيل" onBack={()=>flip("register")} />
+      : page === "forgot" ? <ForgotScreen phone={drafts.phone} onPhone={(v)=>setDrafts((d)=>withLoginPhone(d,v))} onSend={sendReset} onBack={()=>flip("login")} />
+      : page === "forgot-otp" ? <OtpScreen purpose="reset" phone={resetPhone} initial={challenge}
+          onContinue={({ ticket: value }) => { if (value) { ticket.current = { purpose: "reset", phone: resetPhone, value, at: Date.now() }; flip("forgot-password"); } }}
+          backLabel="تغيير الرقم" onBack={()=>flip("forgot")} />
+      : page === "forgot-password" ? <NewPasswordScreen phone={resetPhone} onSave={saveReset} onBack={()=>{ ticket.current = null; flip("login"); }} />
+      : <AuthScreen onRegister={()=>{ if (!busy) flip("register"); }} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={error} notice={notice} googleOpening={googleOpening} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
           phone={drafts.phone} password={drafts.loginPassword}
           onPhone={(v)=>setDrafts((d)=>withLoginPhone(d,v))} onPassword={(v)=>setDrafts((d)=>withLoginPassword(d,v))} />}
       </Animated.View>

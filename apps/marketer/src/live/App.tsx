@@ -57,6 +57,8 @@ import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallation, syncCampaigns } from "./programme";
 import { AuthPages, SessionEntry } from "./AuthPages";
+import { OtpScreen } from "./OtpScreen";
+import { otp, sessionCheck } from "./otpService";
 import { PreviewTools } from "./preview/PreviewTools";
 import { clearUnlock, confirmOnDevice, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin, noLocks, unlockBiometricLogin, webReviewLocks, type LocalLocks } from "./authProtection";
 import { completeGoogleReturn, googleAvailable, googleError, GoogleCancelled, GoogleReturnError, googleReturnPending, holdGoogleLinkResult, signInWithGoogle, takeGoogleLinkResult } from "./google";
@@ -122,6 +124,11 @@ function Home() {
   const [googleReturning, setGoogleReturning] = useState(googleReturnPending);
   const [signupGoogleNotice, setSignupGoogleNotice] = useState("");
   const signupLink = useRef<string | null>(null);
+  // Two-factor sign-in (owner's request, 9 December 2026): a new session waits for its code before her account is read.
+  // Right after sign-up or a reset the code she just confirmed counts instead (its ticket is claimed for the session).
+  const [otpGate, setOtpGate] = useState<{ phone: string | null } | null>(null);
+  const [gateLeaving, setGateLeaving] = useState(false);
+  const claimTicket = useRef<string | null>(null);
   // «تحديث الحالة» on the approval waiting screen: its own waiting state and the time of the last answer.
   const [refreshing, setRefreshing] = useState(false);
   const [checkedAt, setCheckedAt] = useState<number>();
@@ -150,6 +157,26 @@ function Home() {
     if (!user) return;
     const seq = ++version.current;
     const current = () => seq === version.current && user === owner.current;
+    // The session's sign-in code comes first: nothing of her account is read (not even the copy on the phone) until the
+    // server counts this session as verified. A lost connection falls through to the profile, whose own offline path
+    // decides (a copy kept on the phone was saved by a session that was verified).
+    try {
+      let check = await sessionCheck();
+      if (check.otp_required && claimTicket.current) {
+        const held = claimTicket.current;
+        claimTicket.current = null;
+        await otp.claim(held).catch(() => undefined);
+        check = await sessionCheck();
+      }
+      if (!current()) return;
+      if (check.otp_required) { setOtpGate({ phone: check.phone }); return; }
+      setOtpGate(null);
+    } catch (problem) {
+      if (!(problem instanceof ServerError && problem.connection)) {
+        if (current()) fail((problem as Error).message);
+        throw problem;
+      }
+    }
     const onScreen = () => (shown.current.owner === user ? shown.current : { owner: user, catalog: false, orders: false, kept: undefined });
     // Nothing on screen yet: the copy kept on the phone opens the workspace at once while the server is asked, with a
     // light refresh indicator; a part the server already answered is never replaced by the older copy.
@@ -283,6 +310,7 @@ function Home() {
         setGateAppearance(defaultAppearance);
         setLocked(false);
         lockRef.current = noLocks;
+        setOtpGate(null);
         fail("");
       }
       if (id && passwordLogin.current) biometricOwner.current = id;
@@ -426,9 +454,18 @@ function Home() {
       setBusy(false);
     }
   }
-  async function loginAfterRegistration(phone: string, password: string, withGoogle: boolean) {
+  async function loginAfterRegistration(phone: string, password: string, withGoogle: boolean, ticket: string) {
+    claimTicket.current = ticket;
     const user = await login(phone, password);
+    if (!user) claimTicket.current = null;
     if (withGoogle && user && owner.current === user) setGoogleSignupUser(user);
+    return !!user;
+  }
+  // After «نسيتِ كلمة المرور؟»: signed in with the new password, the code she just confirmed verifies this session.
+  async function loginAfterReset(phone: string, password: string, ticket: string) {
+    claimTicket.current = ticket;
+    const user = await login(phone, password);
+    if (!user) claimTicket.current = null;
     return !!user;
   }
   // Google sign-in for an account the marketer already linked (google.ts). Hidden until the server offers Google.
@@ -539,6 +576,10 @@ function Home() {
   };
   if (googleReturning) return <BrandLoading label="جارٍ إكمال الدخول بحساب Google…" />;
   if (!authReady || !biometricReady) return <BrandLoading />;
+  if (session && otpGate)
+    return <OtpScreen key={session.user.id} purpose="login" phone={otpGate.phone ?? phoneOf(session)} continueBusy={gateLeaving}
+      onContinue={() => { setGateLeaving(true); void reload().catch(() => {}).finally(() => setGateLeaving(false)); }}
+      backLabel="تسجيل الخروج" onBack={leaveGate} />;
   if (session && snapshot?.profile.must_change_password)
     return <ChangePasswordScreen name={snapshot.profile.name} phone={phoneOf(session)} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
   const membership = snapshot?.profile.membership;
@@ -632,7 +673,7 @@ function Home() {
   return <View style={{flex:1}}>
     <UpdateNotice />
     <AuthPages busy={busy} error={error} notice={notice ?? (ephemeral ? { tone: "info", message: STORAGE_BLOCKED } : null)} googleOpening={googleOpening} environment={server.label}
-      onLogin={(phone,password)=>void login(phone,password)} onRegistered={loginAfterRegistration}
+      onLogin={(phone,password)=>void login(phone,password)} onRegistered={loginAfterRegistration} onReset={loginAfterReset}
       onGoogle={google && !ephemeral ? () => void loginWithGoogle() : undefined} />
   </View>;
 }
