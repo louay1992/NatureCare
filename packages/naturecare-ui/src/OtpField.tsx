@@ -250,6 +250,20 @@ export const OtpField = forwardRef<OtpFieldHandle, OtpFieldProps>(function OtpFi
     if (next.length === OTP_LENGTH) onComplete?.(next);
   };
 
+  // The browser (Chrome on Android): WebOTP reads the SMS whose last line is «@web.nature-care.net #123456» and fills
+  // the code in, like a paste. Safari and the native apps use the input's one-time-code autofill instead.
+  const latestChange = useRef(change);
+  latestChange.current = change;
+  useEffect(() => {
+    if (Platform.OS !== "web" || phase !== "entry" || disabled || typeof window === "undefined" || !("OTPCredential" in window)) return;
+    const stop = new AbortController();
+    const credentials = navigator.credentials as unknown as { get(o: object): Promise<{ code?: string } | null> };
+    credentials.get({ otp: { transport: ["sms"] }, signal: stop.signal })
+      .then((found) => { const next = cleanCode(found?.code ?? ""); if (next.length === OTP_LENGTH) latestChange.current(next); })
+      .catch(() => {});
+    return () => stop.abort();
+  }, [phase, disabled]);
+
   const gridW = size * OTP_COLS + GAP * (OTP_COLS - 1);
   const gridH = size * 2 + GAP;
   const trayStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.get() }] }));

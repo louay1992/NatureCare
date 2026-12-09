@@ -98,7 +98,8 @@ let registered = null, membership = "approved", mustChange = false, changedTo = 
 // until an SMS or WhatsApp provider is linked. `otpRequired` turns the sign-in second step on for a part of the journey;
 // a password sign-in starts an unverified session, a verified code or a claimed ticket verifies it.
 let otpRequired = false, sessionVerified = true, otpLeft = 5, resetTo = "";
-const otpState = { verifies: [], starts: [], resets: [], claims: [] };
+const otpState = { verifies: [], starts: [], resets: [], claims: [], remembers: 0, trusts: [] };
+const rememberedToken = "d".repeat(64);
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
@@ -235,6 +236,12 @@ const server = http.createServer((q, r) => {
       }
       if (b.action === "reset") { assert.equal(b.ticket, "ticket-reset"); otpState.resets.push(b.password); resetTo = b.password; return j({ reset: true }); }
       if (b.action === "claim") { otpState.claims.push(b.ticket); sessionVerified = true; return j({ claimed: true }); }
+      if (b.action === "remember") { assert.equal(sessionVerified, true, "only a verified session remembers its device"); otpState.remembers++; return j({ token: rememberedToken, days: 30 }); }
+      if (b.action === "trust") {
+        otpState.trusts.push(b.token);
+        if (b.token !== rememberedToken) return j({ error: "طلب غير صالح", code: "invalid" }, 400);
+        sessionVerified = true; return j({ verified: true });
+      }
       return j({ error: "طلب غير صالح", code: "invalid" }, 400);
     }
     if (u.pathname.endsWith("/marketer_session_check")) return j({ otp_required: otpRequired && !sessionVerified, phone: "09•• ••• 678" });
@@ -640,6 +647,16 @@ const server = http.createServer((q, r) => {
     await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).last().click();
     await page.waitForSelector('input[aria-label="رقم الموبايل"]');
     await review.runOtpLogin({ page, shot, otp: otpState });
+    // «تذكّري هذا الجهاز» was on: signed out and in again on this device, no code is asked.
+    const starts = otpState.starts.length;
+    await page.getByRole("tab", { name: "حسابي", exact: true }).click();
+    await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).click();
+    await page.getByRole("heading", { name: "تأكيد تسجيل الخروج", exact: true }).waitFor();
+    await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).last().click();
+    await page.waitForSelector('input[aria-label="رقم الموبايل"]');
+    await review.runRememberedLogin({ page, shot, otp: otpState });
+    assert.equal(otpState.starts.length, starts, "a remembered device asks for no code");
+    assert.deepEqual(otpState.trusts, [rememberedToken]);
     assert.deepEqual(errors, [], "the one-time code review has no browser runtime errors");
     return;
   }

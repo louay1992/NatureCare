@@ -31,7 +31,7 @@ test("an SMS code is one otp message to Rasel with the key in its header, never 
   assert.equal(sent[0].url, "https://raselsms.com/api/v2/messages/send");
   assert.equal(sent[0].headers["x-api-key"], "test-key");
   assert.equal(sent[0].headers["content-type"], "application/json");
-  assert.deepEqual(sent[0].body, { to: "+963933000111", channel: "local_sms", messageType: "otp", content: { otpCode: "482193" } });
+  assert.deepEqual(sent[0].body, { to: "+963933000111", channel: "sms_syria", messageType: "otp", content: { otpCode: "482193" } });
   assert.ok(!JSON.stringify(sent[0].body).includes("test-key"));
   // The same send retried carries the same key; a new code or channel gets a new one, and the code is not in it.
   const key = sent[0].headers["idempotency-key"];
@@ -42,11 +42,15 @@ test("an SMS code is one otp message to Rasel with the key in its header, never 
 test("WhatsApp goes first and SMS takes over when WhatsApp cannot deliver", async () => {
   const ok = fake([{ status: 200, body: { success: true, status: "sent" } }]);
   assert.equal(await raselSender({ apiKey: "k", fetch: ok.fetcher })(message("whatsapp")), "whatsapp");
-  assert.equal(ok.sent[0].body.channel, "system_whatsapp_sessions");
+  assert.equal(ok.sent[0].body.channel, "whatsapp_user_session");
+  // The owner's choice (9 December 2026): Rasel's own short OTP wording («رمز التحقق: …») on both channels, with no
+  // link or custom text, which keeps NatureCare's WhatsApp number clear of spam flags.
+  assert.equal(ok.sent[0].body.messageType, "otp");
+  assert.deepEqual(ok.sent[0].body.content, { otpCode: "482193" });
 
   const fallback = fake([{ status: 400, body: { success: false, code: "WHATSAPP_NOT_REGISTERED" } }, { status: 202, body: { success: true, status: "queued" } }]);
   assert.equal(await raselSender({ apiKey: "k", fetch: fallback.fetcher })(message("whatsapp")), "sms");
-  assert.deepEqual(fallback.sent.map(s => s.body.channel), ["system_whatsapp_sessions", "local_sms"]);
+  assert.deepEqual(fallback.sent.map(s => s.body.channel), ["whatsapp_user_session", "sms_syria"]);
   assert.notEqual(fallback.sent[0].headers["idempotency-key"], fallback.sent[1].headers["idempotency-key"]);
 
   const network = fake([new Error("connection reset"), { status: 200, body: { success: true } }]);

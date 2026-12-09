@@ -52,7 +52,14 @@ export const otp = {
   reset: (ticket: string, password: string) => call<{ reset: true }>({ action: "reset", ticket, password }),
   /** Right after sign-up or a reset: the session she then signs in with counts as verified by that same code. */
   claim: (ticket: string) => call<{ claimed: true }>({ action: "claim", ticket }),
+  /** «تذكّري هذا الجهاز»: a verified session gets a token that verifies her later sign-ins on this device. */
+  remember: () => call<{ token: string; days: number }>({ action: "remember" }),
+  /** A remembered device signing in again: its token verifies this session without a code. */
+  trust: (token: string) => call<{ verified: true }>({ action: "trust", token }),
 };
+
+/** Where this device keeps its remembered-device token for an account (the app's encrypted vault). */
+export const trustKey = (user: string) => "otp-trust." + user;
 
 /** Whether this session still needs its sign-in code. An older server without the check reads as "no", and so does an
  *  empty answer: the server refuses an unverified session's every read on its own, so this only picks the screen. */

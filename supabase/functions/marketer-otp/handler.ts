@@ -140,6 +140,24 @@ export function marketerOtpHandler(deps: Dependencies) {
         return reply({ reset: true });
       }
 
+      // «تذكّري هذا الجهاز»: a session that passed the code gets a device token; the token verifies her later sessions.
+      if (action === "remember") {
+        const who = await caller();
+        if (!who) return fail("auth");
+        const result = data(await deps.rpc("marketer_otp_remember", { p_user: who.user, p_session: who.session }));
+        if (!result.ok || typeof result.token !== "string") return fail(String(result.code ?? "auth"));
+        return reply({ token: result.token, days: result.days });
+      }
+
+      if (action === "trust") {
+        const who = await caller();
+        if (!who) return fail("auth");
+        if (typeof body.token !== "string" || !ticketPattern.test(body.token)) return fail("invalid");
+        const result = data(await deps.rpc("marketer_otp_trust", { p_token: body.token, p_user: who.user, p_session: who.session }));
+        if (!result.ok) return fail(String(result.code));
+        return reply({ verified: true });
+      }
+
       if (action === "claim") {
         if (typeof body.ticket !== "string" || !ticketPattern.test(body.ticket)) return fail("invalid");
         const who = await caller();

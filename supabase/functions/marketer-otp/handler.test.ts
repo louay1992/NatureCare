@@ -81,6 +81,28 @@ test("the reply names the channel that carried the code, and a resend may ask fo
   assert.deepEqual(asked, ["whatsapp", "sms", "sms"]);
 });
 
+test("a verified session can remember its device, and the device token verifies a later session of the same account", async () => {
+  const token = "b".repeat(64);
+  const answers = {
+    marketer_otp_remember: (p: Record<string, unknown>) => p.p_session === session ? { ok: true, token, days: 30 } : { ok: false, code: "auth" },
+    marketer_otp_trust: (p: Record<string, unknown>) => p.p_token === token ? { ok: true } : { ok: false, code: "invalid" },
+  };
+  const { post, calls } = setup(answers);
+  assert.deepEqual((await post({ action: "remember" }, { bearer: good })).body, { token, days: 30 });
+  assert.deepEqual(calls.at(-1), { name: "marketer_otp_remember", params: { p_user: user, p_session: session } });
+  let r = await post({ action: "remember" });
+  assert.deepEqual([r.status, r.body.code], [401, "auth"], "signed out: no device to remember");
+
+  assert.deepEqual((await post({ action: "trust", token }, { bearer: good })).body, { verified: true });
+  assert.deepEqual(calls.at(-1), { name: "marketer_otp_trust", params: { p_token: token, p_user: user, p_session: session } });
+  r = await post({ action: "trust", token: "c".repeat(64) }, { bearer: good });
+  assert.deepEqual([r.status, r.body.code], [400, "invalid"]);
+  r = await post({ action: "trust", token: "short" }, { bearer: good });
+  assert.deepEqual([r.status, r.body.code], [400, "invalid"]);
+  r = await post({ action: "trust", token });
+  assert.deepEqual([r.status, r.body.code], [401, "auth"]);
+});
+
 test("refusals map to the agreed codes and statuses with Arabic messages", async () => {
   const cases: [Record<string, unknown>, number, string][] = [
     [{ ok: false, code: "registered" }, 409, "registered"],

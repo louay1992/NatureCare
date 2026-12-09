@@ -58,7 +58,7 @@ import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScr
 import { reportInstallation, syncCampaigns } from "./programme";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { OtpScreen } from "./OtpScreen";
-import { otp, sessionCheck } from "./otpService";
+import { otp, sessionCheck, trustKey } from "./otpService";
 import { PreviewTools } from "./preview/PreviewTools";
 import { clearUnlock, confirmOnDevice, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin, noLocks, unlockBiometricLogin, webReviewLocks, type LocalLocks } from "./authProtection";
 import { completeGoogleReturn, googleAvailable, googleError, GoogleCancelled, GoogleReturnError, googleReturnPending, holdGoogleLinkResult, signInWithGoogle, takeGoogleLinkResult } from "./google";
@@ -167,6 +167,18 @@ function Home() {
         claimTicket.current = null;
         await otp.claim(held).catch(() => undefined);
         check = await sessionCheck();
+      }
+      // A remembered device («تذكّري هذا الجهاز»): its token verifies this session without a code. A token the server
+      // refuses (expired, a password reset, another account) is forgotten; a lost connection keeps it for next time.
+      if (check.otp_required) {
+        const token = await vault.get<string>(trustKey(user)).catch(() => null);
+        if (typeof token === "string" && token) {
+          const trusted = await otp.trust(token).then(() => true, (problem: { connection?: boolean }) => {
+            if (!problem?.connection) void vault.remove(trustKey(user)).catch(() => {});
+            return false;
+          });
+          if (trusted) check = await sessionCheck();
+        }
       }
       if (!current()) return;
       if (check.otp_required) { setOtpGate({ phone: check.phone }); return; }
@@ -578,7 +590,13 @@ function Home() {
   if (!authReady || !biometricReady) return <BrandLoading />;
   if (session && otpGate)
     return <OtpScreen key={session.user.id} purpose="login" phone={otpGate.phone ?? phoneOf(session)} continueBusy={gateLeaving}
-      onContinue={() => { setGateLeaving(true); void reload().catch(() => {}).finally(() => setGateLeaving(false)); }}
+      onContinue={({ remember }) => {
+        setGateLeaving(true);
+        const user = session.user.id;
+        // Remembering the device is a convenience: if it fails she is signed in all the same and asked next time.
+        const kept = remember ? otp.remember().then((r) => vault.set(trustKey(user), r.token)).catch(() => {}) : Promise.resolve();
+        void kept.then(() => reload()).catch(() => {}).finally(() => setGateLeaving(false));
+      }}
       backLabel="تسجيل الخروج" onBack={leaveGate} />;
   if (session && snapshot?.profile.must_change_password)
     return <ChangePasswordScreen name={snapshot.profile.name} phone={phoneOf(session)} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
