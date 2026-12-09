@@ -117,6 +117,7 @@ function toggleRail(){
 function notify(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').classList.remove('visible'),4500);}
 function canRead(route){return (state.routes||ROUTES).some(([id])=>id===route);}
 function canEdit(route=state.route){return !state.scoped||state.permissions.get(route)==='write';}
+function canApproveMembership(){return !!state.user&&state.route==='staff'&&!state.scoped&&!state.adsOnly;}
 function routeFromHash(hash=location.hash){const id=hash.slice(1);return canRead(id)?id:(state.routes||ROUTES)[0]?.[0]||'home';}
 function paintSectionControls(){
  const readOnly=!canEdit();
@@ -1095,8 +1096,25 @@ async function showUser(id){
  try{
   const d=await backend.userDetails(role,id);
   if(modal!==modalGeneration||snapshot!==generation||!sheet.open)return;
-  state.users.details=d;sheet.innerHTML=sheetHead(d.name)+userSheet(d);
+  state.users.details=d;sheet.innerHTML=sheetHead(d.name)+userSheet(d,{canApproveMembership:canApproveMembership()});
  }catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تفاصيل المستخدم')+userSheet(null,{error:e.message||'تعذر تحميل التفاصيل.'});}
+}
+async function approveMarketerMembership(id,control){
+ const d=state.users.details,modal=modalGeneration,snapshot=generation;
+ if(busy||!canApproveMembership()||d?.id!==id||d.role!=='marketer'||d.status!=='pending'||!d.user_id||!d.team?.active)return;
+ if(!await confirmAction('تفعيل عضوية «'+d.name+'»؟','بعد التفعيل تستطيع المسوّقة العمل ضمن فريق «'+d.team.name+'».','تفعيل العضوية'))return;
+ if(busy||snapshot!==generation||modal!==modalGeneration||!sheet.open||!canApproveMembership())return;
+ busy=true;control.disabled=true;
+ try{
+  await backend.rpc('admin_approve_marketer_membership',{p_member:id,p_expected_team:d.team.id});
+  if(snapshot!==generation)return;
+  const member=state.data.memberships.find(m=>m.id===id);
+  if(member)member.status='approved';
+  notify('تم تفعيل عضوية المسوّقة.');
+  const details=sheet.open&&modal===modalGeneration&&state.route==='staff'?showUser(id):null;
+  await Promise.all([details,state.route==='staff'?loadUsers():null]);
+ }catch(e){if(snapshot===generation)notify(e.message||'تعذّر تفعيل العضوية. حاول مجدداً.');}
+ finally{if(snapshot===generation)busy=false;control.disabled=false;}
 }
 // One captain's account. Balances and payments arrive with the full refresh, which sections such as «الشحن» do not run
 // (they reload their own data), so the sheet rereads them first: its figures and whether «استلام دفعة» shows (and the
@@ -2159,6 +2177,7 @@ document.addEventListener('click',async e=>{
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
  if(!canEdit()&&isSectionWriteControl(b))return;
+ if(a==='user-approve-membership')return approveMarketerMembership(v,b);
  if(a==='admin-ai-open'){if(!busy&&!command.open)adminAi.open(v||null,b);return;}
  if(a==='users-invite-admin'){openAdminInvite();return;}
  if(a==='users-edit-access'){openAdminInvite(v);return;}
