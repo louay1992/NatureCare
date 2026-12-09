@@ -32,6 +32,8 @@ const pressables = new Set(["Pressable", "Animated.Pressable", "AnimatedPressabl
 // The places that are right without a press state, each for a reason read in the code. An entry names its file and a
 // fragment of the element's own props that stays put when lines move (a label, a test id, the handler), never a line.
 const exceptions: { file: string; fragment: string; reason: string }[] = [
+  { file: "packages/naturecare-ui/src/OtpField.tsx", fragment: "onPress={finish}",
+    reason: "the invisible catcher over a solving one-time code: the puzzle jumping to its finished card is the response" },
   { file: "apps/marketer/src/live/storefront/NotificationCenter.tsx", fragment: 'accessibilityLabel="إغلاق الإشعارات"',
     reason: "the scrim behind the notification centre: the centre leaving is the response to the tap" },
   { file: "packages/naturecare-ui/src/PlacePicker.tsx", fragment: 'accessibilityLabel="إغلاق النافذة"',

@@ -28,6 +28,7 @@ import * as Haptics from "expo-haptics";
 import type { HapticHandler } from "./haptics";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T } from "./internal";
+import { EASE_OUT } from "./curves";
 
 const HEIGHT = 60;
 const PAD = 4;
@@ -133,7 +134,7 @@ export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, o
   const markDrag = () => { draggedAt.current = Date.now(); };
   const nudge = () => {
     if (reduced || off || committed) return;
-    x.set(withSequence(withTiming(18, { duration: 180, easing: Easing.bezier(0.23, 1, 0.32, 1) }), withSpring(0, { duration: 400, dampingRatio: 0.8 })));
+    x.set(withSequence(withTiming(18, { duration: 180, easing: EASE_OUT }), withSpring(0, { duration: 400, dampingRatio: 0.8 })));
   };
 
   useEffect(() => { maxV.set(max); }, [max, maxV]);
@@ -150,7 +151,7 @@ export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, o
   // Committed: the thumb rests at the end as a check, and a ring turns while the server answers.
   useEffect(() => {
     if (committed) {
-      done.set(reduced ? 1 : withTiming(1, { duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1) }));
+      done.set(reduced ? 1 : withTiming(1, { duration: 220, easing: EASE_OUT }));
       if (!reduced) spin.set(withRepeat(withTiming(1, { duration: 900, easing: Easing.linear }), -1, false));
     }
   }, [committed, done, spin, reduced]);
@@ -194,9 +195,9 @@ export function SwipeConfirm({ label, pendingLabel, pending, disabled = false, o
     .onBegin(() => {
       cancelAnimation(x);
       startX.set(x.get());
-      if (!reduced) held.set(withTiming(1, { duration: 120, easing: Easing.bezier(0.23, 1, 0.32, 1) }));
+      if (!reduced) held.set(withTiming(1, { duration: 120, easing: EASE_OUT }));
     })
-    .onFinalize(() => { held.set(withTiming(0, { duration: 150, easing: Easing.bezier(0.23, 1, 0.32, 1) })); })
+    .onFinalize(() => { held.set(withTiming(0, { duration: 150, easing: EASE_OUT })); })
     .onStart(() => { scheduleOnRN(markDrag); })
     .onUpdate((e) => {
       // Forward is toward the left: a negative translation moves the thumb ahead.

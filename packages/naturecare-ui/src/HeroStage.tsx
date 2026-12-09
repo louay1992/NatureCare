@@ -31,8 +31,8 @@ import { useReduceMotion, useUITheme } from "./theme";
 import { withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
 import { STAGE_DWELL, STAGE_FOOTER, stageDrag, stageHeight, stageMotion, stagePlace, stageRelease, stageReleaseSpeed, stageSegments } from "./stage";
+import { EASE_OUT } from "./curves";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const NEVER = ReduceMotion.Never;
 
 export type StagePanel = {

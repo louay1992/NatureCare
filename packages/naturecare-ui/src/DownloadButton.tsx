@@ -22,11 +22,10 @@ import type { HapticHandler } from "./haptics";
 import { T, touch } from "./internal";
 import { duration } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
+import { EASE_IN_OUT, EASE_OUT } from "./curves";
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 const NEVER = ReduceMotion.Never;
 const TWO_PI = Math.PI * 2;
 

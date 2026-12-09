@@ -12,9 +12,8 @@ import Animated, { Easing, FadeIn, FadeOut, LinearTransition, ReduceMotion, useA
 import Svg, { Path } from "react-native-svg";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow, T, touch } from "./internal";
+import { EASE_IN_OUT, EASE_OUT } from "./curves";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 
 export type DisclosureProps = {
   title: string;
