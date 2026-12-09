@@ -39,6 +39,13 @@ export function offerProducts(catalog: Catalog, now = Date.now()) {
     .map((entry) => entry.product);
 }
 
+/** The next end that can change the limited-offers rail (including a product with both a discount and a gift).
+ * Missing and already-ended offers have no timer; the catalogue remains the source of prices and availability. */
+export function nextOfferEnd(catalog: Catalog, now = Date.now()): number | undefined {
+  const end = catalog.products.reduce((next, product) => Math.min(next, endsAt(product, now)), Number.POSITIVE_INFINITY);
+  return Number.isFinite(end) ? end : undefined;
+}
+
 /** «العروض أولاً»: the live offers first (soonest ending first), then the rest in the catalogue's order. */
 export function byOffer(items: Product[], now = Date.now()) {
   const offers = offerProducts({ products: items, categories: [], provinces: [], areas: [] }, now);
