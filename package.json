@@ -1,6 +1,6 @@
 {
   "name": "delivery-apps",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "description": "نظام إدارة كباتن التوصيل: تطبيق إداري وتطبيق كابتن على Supabase",
