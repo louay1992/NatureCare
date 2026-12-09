@@ -162,14 +162,17 @@ test("a preferences choice opens with its pill already on the chosen option", ()
 test("order and customer details can be long-pressed and copied; the cards stay unselectable", () => {
   const orders = source("screens/Orders.tsx");
   assert.match(orders, /<Txt kind="title" selectable style=\{orderStyles\.title\}>طلب \{o\.order_no\}<\/Txt>/);
-  assert.match(orders, /<Txt selectable style=\{orderStyles\.contact\}>\{o\.customer_name\}/);
+  assert.match(orders, /<Txt selectable>\{o\.customer_name\}<\/Txt>/);
+  assert.match(orders, /<SyrianMobileText value=\{o\.customer_phone\}/);
   assert.match(orders, /<Txt tone="soft" selectable>\{o\.customer_address\}<\/Txt>/);
   // A note is a sentence: past a few words it goes under its label, so a large text never squeezes the label to a letter.
   assert.match(orders, /<Row label="ملاحظة الطلب" value=\{o\.customer_note\} tone="soft" selectable stacked=\{o\.customer_note\.length > 24\} \/>/);
   const card = orders.slice(orders.indexOf("export function OrderCard"), orders.indexOf("const initialFlags"));
   assert.doesNotMatch(card, /selectable/);
   const customers = source("screens/Customers.tsx");
-  assert.match(customers, /<Txt tone="onHero" selectable>\{isolateLtr\(formatPhone\(customer\.phone\)\)\}<\/Txt>/);
+  assert.match(customers, /<SyrianMobileText tone="onHero" value=\{customer\.phone\}/);
+  // The number has a separate selectable LTR run, so copying it cannot carry the old invisible bidi wrappers.
+  assert.match(source("SyrianMobileText.tsx"), /<Txt \{\.\.\.props\} selectable/);
   assert.match(customers, /<Txt kind="small" tone="onHero" selectable>\{customer\.address\}<\/Txt>/);
   assert.match(source("storefront/OutboxPanel.tsx"), /<Txt selectable>\{discarding\.packet\.p_customer\.name\}/);
 });
