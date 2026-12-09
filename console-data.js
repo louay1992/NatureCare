@@ -124,6 +124,58 @@ export class ConsoleBackend {
   saveProductPack(sachet,pack){return this.rpc('admin_save_product_pack',{p_sachet:sachet,p:pack});}
   packAction(warehouse,product,action,boxes){return this.rpc('admin_pack_action',{p_warehouse:warehouse,p_product:product,p_action:action,p_boxes:boxes});}
   attention(){return this.rpc('admin_attention');}
+  // Product availability (docs/product-availability-api.md, 20261209120000). The server decides every label and every
+  // quantity; these read its answers and record the console's decisions. Shapes are checked so a partial answer is
+  // reported, never drawn as zero.
+  async availabilityOverview(){
+    const r=await this.rpc('admin_availability_overview');
+    if(!r||typeof r!=='object'||Array.isArray(r))throw Error('تعذّرت قراءة توفّر المنتجات.');
+    return r;
+  }
+  async productAvailability(id){
+    const r=await this.rpc('admin_product_availability',{p_product:id});
+    if(!r?.decision||!r.label||!r.demand)throw Error('تعذّرت قراءة قرار التوفّر. أعد المحاولة.');
+    return r;
+  }
+  async productStockScan(id){
+    const r=await this.rpc('admin_product_stock_scan',{p_product:id});
+    if(!r||!Array.isArray(r.warehouses)||!Array.isArray(r.provinces)||!r.suggestion)throw Error('تعذّر قراءة الرصيد.');
+    return r;
+  }
+  async saveProductAvailability(id,revision,data){
+    const r=await this.rpc('admin_save_product_availability',{p_product:id,p_revision:revision,p_data:data});
+    if(!r?.decision||Number(r.decision.revision)<=Number(revision))throw Error('تعذّر تأكيد حفظ قرار التوفّر. أعد فتح المنتج.');
+    return r;
+  }
+  async availabilityInquiries(status='open'){
+    const r=await this.rpc('admin_availability_inquiries',{p_status:status});
+    if(!Array.isArray(r))throw Error('تعذّرت قراءة استعلامات التوفّر.');
+    return r;
+  }
+  async answerAvailabilityInquiry(ids,kind,text){
+    const n=await this.rpc('admin_answer_availability_inquiry',{p_ids:ids,p_kind:kind,p_text:text});
+    if(!Number.isInteger(n))throw Error('تعذّر تأكيد إرسال الرد. حدّث القائمة.');
+    return n;
+  }
+  async waitSupplyDrafts(){
+    const r=await this.rpc('admin_wait_supply_drafts');
+    if(!Array.isArray(r))throw Error('تعذّرت قراءة طلبات انتظار المنتجات.');
+    return r;
+  }
+  async availabilitySettings(){
+    const r=await this.rpc('admin_availability_settings');
+    if(!r||!Number.isFinite(Number(r.stock_lead_days))||!Array.isArray(r.provinces))throw Error('تعذّرت قراءة إعدادات الانتظار.');
+    return r;
+  }
+  async saveAvailabilitySettings(data){
+    const r=await this.rpc('admin_save_availability_settings',{p_data:data});
+    if(!r||Number(r.stock_lead_days)!==data.stock_lead_days||Number(r.stock_transit_hours)!==data.stock_transit_hours||
+      Number(r.direct_supply_hours)!==data.direct_supply_hours||r.availability_gate!==data.availability_gate)
+      throw Error('تعذّر تأكيد حفظ إعدادات الانتظار. أعد فتح الإعدادات وتحقق من القيم.');
+    return r;
+  }
+  // A wait-supply shipping group becomes a real transfer draft (the same call and request id rule as console-transfers.js).
+  waitSupplyTransfer(id,request,payload){return this.rpc('stock_transfer_action',{p_id:id,p_request:request,p_revision:0,p_action:'create',p_payload:payload});}
   // Stock holds and supply requests; null on a server without them.
   async stockAttention(){const r=await this.client.rpc('admin_stock_attention');if(r.error){if(r.error.code==='PGRST202'||r.status===404)return null;throw Error(r.error.message||'تعذر تحميل التوريد');}return r.data&&typeof r.data==='object'&&!Array.isArray(r.data)&&Array.isArray(r.data.requests)?r.data:null;}
   supplyAction(id,action,note){return this.rpc('admin_supply_request_action',{p_id:id,p_action:action,p_note:note||null});}

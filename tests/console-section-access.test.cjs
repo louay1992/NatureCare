@@ -28,8 +28,11 @@ test('console grants take effect through activation, individual sections, update
   for(const [person,grants] of [[reader,readGrants],[writer,writeGrants],[full,null],[legacy,['ads_operations']]]) {
    await db.query('insert into public.admins(email,auth_user_id,perms) values($1,$2,$3)',[email(person),id(person),grants]);
   }
-  const {ROUTES}=await import('../console-model.js');
-  assert.deepEqual((await query('select naturecare_private.console_sections()')).sort(),ROUTES.map(([route])=>route).sort());
+  // Every grantable page is a server section; a page that reads another section's grants (ROUTE_SECTION) has none.
+  const {SECTION_ROUTES,ROUTE_SECTION}=await import('../console-model.js');
+  const sections=await query('select naturecare_private.console_sections()');
+  assert.deepEqual([...sections].sort(),SECTION_ROUTES.map(([route])=>route).sort());
+  for(const section of Object.values(ROUTE_SECTION))assert.ok(sections.includes(section),section);
   await db.query("insert into public.orders(id,customer_name,customer_phone) values($1,'طلب الاختبار','0999555000')",[id(201)]);
 
   await t.test('rejects unknown sections, duplicate levels and implicit full invitations',async ()=>{

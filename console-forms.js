@@ -132,8 +132,8 @@ export function editForm(kind,id,d){
  if(kind==='stock-hold-settings'){
   const r=d.stockAttention?.settings||{lead_days:3,transit_hours:24};
   title='تقدير وقت توفر المخزون';
-  body=field('lead_days','مدة التوريد حين لا شيء في الطريق (أيام)',r.lead_days,'number','required min="1" max="60" step="1" inputmode="numeric"')
-   +field('transit_hours','مدة شحن المناقلة بعد إرسالها (ساعات)',r.transit_hours,'number','required min="1" max="336" step="1" inputmode="numeric"');
+  body=field('lead_days','ما تراه المسوّقة عند اختيار الانتظار (أيام)',r.lead_days,'number','required min="1" max="60" step="1" inputmode="numeric"')
+   +field('transit_hours','استلام الكابتن بعد تأكيد مسؤول الشحن (ساعات)',r.transit_hours,'number','required min="1" max="336" step="1" inputmode="numeric"');
   note='يظهر الوقت المتوقع للمسوّقة قبل الإرسال وعلى الطلب، وللكابتن في طلبات التوريد. يُعاد حساب الطلبات المنتظرة فور الحفظ.';
  }
  if(kind==='supply-cancel'){

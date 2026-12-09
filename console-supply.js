@@ -4,6 +4,7 @@
 // Read from admin_stock_attention(); null on a server without it, and then nothing here renders.
 import {escapeHTML as E,number as N} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
+import {waitHomeItems} from './console-wait-supply.js';
 
 const ago=v=>{if(!v)return '';const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'منذ أقل من ساعة':h<24?'منذ '+N(Math.floor(h))+' ساعة':'منذ '+N(Math.floor(h/24))+' يوم';};
 // «اليوم» / «غداً» / «خلال 3 أيام» / the date, in Damascus days.
@@ -66,9 +67,9 @@ export function supplyPanel(s){
   `<button type="button" class="button ${tab===k?'selected':'plain'}" aria-pressed="${tab===k}" data-action="supply-tab" data-value="${k}">${E(l)}${n!==''?` <b class="tab-count">${N(n)}</b>`:''}</button>`).join('')}</nav>`;
  let body;
  if(tab==='holds')body=a.holds.length?`<div class="hold-list">${a.holds.map(holdRow).join('')}</div>`:empty('لا طلبات تنتظر مخزوناً','كل الطلبات المفتوحة يغطيها مخزون مستودعات كباتنها.','','','check-circle');
- else if(tab==='settings')body=`<div class="supply-settings"><div class="settings-values"><span><b>${N(a.settings.lead_days)}</b> يوم<small>مدة التوريد حين لا شيء في الطريق</small></span><span><b>${N(a.settings.transit_hours)}</b> ساعة<small>مدة شحن المناقلة بعد إرسالها</small></span></div>
+ else if(tab==='settings')body=`<div class="supply-settings"><div class="settings-values"><span><b>${N(a.settings.lead_days)}</b> يوم<small>ما تراه المسوّقة عند اختيار الانتظار</small></span><span><b>${N(a.settings.transit_hours)}</b> ساعة<small>استلام الكابتن بعد تأكيد مسؤول الشحن</small></span></div>
   <p class="info-note">${icon('clock-counter-clockwise')} الوقت المتوقع للمسوّقة والكابتن: إن كانت مناقلة مُرسلة إلى المستودع تكفي ما ينقص، فهو وقت إرسالها + مدة الشحن؛ وإلا فبداية الانتظار + مدة التوريد. يُعاد حساب الطلبات المنتظرة فور الحفظ.</p>
-  ${button('تعديل التقدير','edit','stock-hold-settings','primary','sliders-horizontal')}</div>`;
+  <div class="button-row wrap">${button('تعديل التقدير','edit','stock-hold-settings','primary','sliders-horizontal')}${button('كل إعدادات الانتظار','wsup-home','settings','text','arrow-left')}</div></div>`;
  else body=open.length||closed.length?`<div class="supply-list">${open.map(requestRow).join('')}${closed.length?`<details class="supply-closed"><summary>طلبات مغلقة (${N(closed.length)})</summary>${closed.map(requestRow).join('')}</details>`:''}</div>`
   :empty('لا طلبات توريد بعد','يرسلها الكابتن من تطبيقه حين ينقص مخزونه، مع الطلبات التي تنتظر كل منتج.','','','truck');
  const caption=a.counts.urgent_requests?`${N(a.counts.urgent_requests)} طلب توريد عاجل: طلبات زبائن تنتظر.`:'ما يطلبه الكباتن، والطلبات التي ينقصها مخزون، وكيف يُقدَّر وقت التوفر.';
@@ -78,14 +79,19 @@ export function supplyPanel(s){
 /** Home: one row per signal, only when there is something to do. */
 // The warehouses' part of «يحتاج تدخلك» on the home page.
 export function supplyHomeItems(s){
+ // «طلبات انتظار المنتجات» and the marketers' open availability inquiries sit with the warehouses' rows.
+ const inquiries=Number(s.data?.inquiriesOpen)||0;
+ const extra=[...waitHomeItems(s),inquiries>0&&{tone:'amber',icon:'chat-circle',title:`${N(inquiries)} استعلام توفّر بانتظار الرد`,
+  text:'مسوّقات ضغطن «نبّهيني عند التوفّر» على منتج غير متاح في محافظتهن.',meta:'المسؤول: الكتالوج',label:'الرد على الاستعلامات',action:'inq-home',value:''}].filter(Boolean);
  const a=stockAttention(s);
- if(!a)return [];
+ if(!a)return extra;
  const urgent=a.counts.urgent_requests>0;
  return [
   a.counts.open_requests>0&&{tone:urgent?'red':'amber',icon:'truck',title:`${N(a.counts.open_requests)} طلب توريد من الكباتن${urgent?' · '+N(a.counts.urgent_requests)+' عاجل':''}`,
    text:a.requests.filter(q=>q.status==='open'||q.status==='seen').slice(0,3).map(q=>q.captain_name+' ('+q.warehouse_name+')').join('، '),meta:'المسؤول: المستودعات',label:'مراجعة الطلبات',action:'supply-open',value:'requests'},
   a.counts.held_orders>0&&{tone:'amber',icon:'package',title:`${N(a.counts.held_orders)} طلب بانتظار توفر المخزون`,
-   text:a.holds.slice(0,3).map(h=>'#'+h.order_no+' · '+h.lines.map(l=>l.name).join('، ')).join(' — '),meta:'المسؤول: المستودعات · الأقدم '+ago(a.holds[0]?.since),label:'عرض الطلبات',action:'supply-open',value:'holds'}
+   text:a.holds.slice(0,3).map(h=>'#'+h.order_no+' · '+h.lines.map(l=>l.name).join('، ')).join(' — '),meta:'المسؤول: المستودعات · الأقدم '+ago(a.holds[0]?.since),label:'عرض الطلبات',action:'supply-open',value:'holds'},
+  ...extra
  ].filter(Boolean);
 }
 export const supplyHomeCount=s=>supplyHomeItems(s).length;
