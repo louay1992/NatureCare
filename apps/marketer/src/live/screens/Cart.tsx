@@ -1,3 +1,4 @@
+import { RewardVoucherEntry } from "../plus/RewardVoucherEntry";
 import { customerArea, recentAreas, recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -751,6 +752,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             {estimate && <OffersCard offers={context?.offers} items={estimate.counted} applied={estimate.applied} hidden={hideAmounts} />}
             {estimate?.short && <Banner tone="danger" message={balanceShort} />}
           </View>}
+          <RewardVoucherEntry key={`${sales.owner}:${wallet ? "personal" : "customer"}`} channel={wallet ? "personal" : "customer"} selected={sales.rewardVoucher} onSelect={sales.setRewardVoucher} hidden={hideAmounts} disabled={busy || !!sales.pending} />
           {!!customers.length && <SearchSelect label="زبون سابق" placeholder="البحث بالاسم أو الرقم" value={selectedCustomer || ""}
             options={customers.map((customer) => ({ id: customer.phone, name: customer.name, detail: isolateLtr(formatPhone(customer.phone)), keywords: localPhone(customer.phone) }))}
             onChange={(phone) => { const customer = customers.find((item) => item.phone === phone); if (customer) {

@@ -1,3 +1,4 @@
+import { rewardVoucherLabels, type RewardVoucherKind } from "./rewardVoucherModel";
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -9,7 +10,7 @@ import { useReducedMotionSetting } from "../../design/motion";
 import { isDark } from "../../design/palettes";
 import { usePalette, useThemeName } from "../../design/Theme";
 
-export type WheelDialPrize = { id: string; kind: "cash" | "points"; label: string; value: number; remaining: number };
+export type WheelDialPrize = { id: string; kind: "cash" | "points" | RewardVoucherKind; label: string; value: number; remaining: number };
 type WheelDialDraw = { id: string; prize_id: string };
 type WheelPlan = { draw: string; count: number; sector: number; stop: number };
 
@@ -136,10 +137,10 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, onSettled 
                       fill="none" stroke={ink} strokeWidth={1.5} strokeLinejoin="round" />}
                   </G>
                   <SvgText x={0} y={-3} textAnchor="middle" fontFamily="ArabicBold" fontSize={fontSize} fill={ink}>
-                    {prize.kind === "cash" ? "رصيد" : "نقاط"}
+                    {prize.kind === "cash" ? "رصيد" : prize.kind === "points" ? "نقاط" : ({ delivery_min: "توصيل", gift_min: "هدية", product_delivery: "منتج", invoice_percent: "خصم %", product_amount: "خصم", product_credit: "قسيمة" }[prize.kind] ?? rewardVoucherLabels[prize.kind])}
                   </SvgText>
-                  {!((hidden && prize.kind === "cash") || count > 12) && <SvgText x={0} y={fontSize * 0.9} textAnchor="middle"
-                    fontSize={fontSize * 0.82} fontWeight="600" fill={ink}>{formatQty(prize.value)}</SvgText>}
+                  {!((hidden && prize.kind !== "points") || count > 12 || ["delivery_min", "gift_min", "product_delivery"].includes(prize.kind)) && <SvgText x={0} y={fontSize * 0.9} textAnchor="middle"
+                    fontSize={fontSize * 0.82} fontWeight="600" fill={ink}>{formatQty(prize.value)}{prize.kind === "invoice_percent" ? "٪" : ""}</SvgText>}
                 </G>
               </G>;
             })}

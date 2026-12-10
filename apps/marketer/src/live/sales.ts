@@ -17,7 +17,7 @@ import { basketDroppedText, readBasket } from "../../../../packages/naturecare-u
 const personalItem = (item: Item) => ({ product_id: item.product_id, qty: item.qty, ...(item.offer === false ? { offer: false as const } : {}) });
 
 export const blankCustomer = (): Customer => ({ name: "", phone: "", address: "", note: "" });
-type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string; choice?: CheckoutChoice; basketGift?: string | null };
+type Draft = { cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string; choice?: CheckoutChoice; basketGift?: string | null; rewardVoucher?: string | null };
 
 /** The basket gift a quote holds (the one she picked, when a reached tier still offers it). */
 const quotedGift = (basket: unknown) => readBasket(basket)?.chosen ?? undefined;
@@ -51,6 +51,7 @@ export function useSales(owner: string) {
   // The basket gift she picked in the review (20261207130000): only a suggestion until she picks it, sent with the items.
   // Kept with the draft; a quote that no longer offers it drops it and says so (giftNotice).
   const [basketGift, setBasketGift] = useState<string | null>(null);
+  const [rewardVoucher, setRewardVoucherState] = useState<string | null>(null);
   const [giftNotice, setGiftNotice] = useState("");
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState("");
@@ -77,6 +78,7 @@ export function useSales(owner: string) {
           setBalanceTeam(d.balanceTeam ?? "");
           if (d.choice) setChoiceState({ ...blankChoice(), ...d.choice, door: { ...blankChoice().door, ...d.choice.door } });
           setBasketGift(d.basketGift ?? null);
+          setRewardVoucherState(d.rewardVoucher ?? null);
         }
         if (p) setPending(p);
         setReady(true);
@@ -95,19 +97,19 @@ export function useSales(owner: string) {
   }, [draftKey]);
   useEffect(() => {
     if (!ready || pending) return;
-    void saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift }).then(() => {
+    void saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift, rewardVoucher }).then(() => {
       if (mounted.current) setStorageError("");
     }).catch(() => {
       if (mounted.current) setStorageError("تعذر حفظ مسودة الطلب على الجهاز.");
     });
-  }, [ready, pending, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift, saveDraft]);
+  }, [ready, pending, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift, rewardVoucher, saveDraft]);
 
   async function flushDraft() {
     if (!ready || pending) {
       await saves.current;
       return;
     }
-    await saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift });
+    await saveDraft({ cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift, rewardVoucher });
   }
 
   const forget = useCallback(() => {
@@ -144,6 +146,7 @@ export function useSales(owner: string) {
     setCustomer(c);
     forget();
   };
+  const setRewardVoucher = (id: string | null) => { setRewardVoucherState(id); forget(); };
   const setFromBalance = (on: boolean) => {
     setFromBalanceState(on);
     forget();
@@ -190,7 +193,7 @@ export function useSales(owner: string) {
       const context = await personalOrders.context();
       if (!context.enabled) throw Error("الشراء من الرصيد غير متاح حالياً.");
       if (!context.team_id) throw Error("لا يوجد فريق مرتبط بحسابك لإتمام الطلب من الرصيد.");
-      const q = await personalOrders.quote(context.team_id, area, cart.map(personalItem), gift);
+      const q = await personalOrders.quote(context.team_id, area, cart.map(personalItem), gift, rewardVoucher);
       setBalanceTeam(context.team_id);
       setBalanceQuote(q);
       checkGift(q.basket, gift);
@@ -204,7 +207,7 @@ export function useSales(owner: string) {
     const chosen = hasChoices(options) || shipping ? allowedChoice(choice, options) : null;
     if (chosen && (chosen.mode !== choice.mode || chosen.payment !== choice.payment)) setChoiceState(chosen);
     try {
-      const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined, gift);
+      const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined, gift, rewardVoucher);
       // Before: the previous quote, else what the saved catalogue promised (an offer stopped since it was loaded). A free
       // offer below its condition or removed by her did not end; one the catalogue promised and the quote dropped did.
       const promised: { product_id?: string; name: string; offer?: unknown }[] | null = lastLines.current ?? (catalog ? predictedLines(catalog, cart) : null);
@@ -216,7 +219,7 @@ export function useSales(owner: string) {
       return q;
     } catch (problem) {
       // No connection: price it from the catalogue saved on the phone, to be confirmed by the server when it is back.
-      if (!catalog || !(problem instanceof ServerError) || !problem.connection) throw problem;
+      if (rewardVoucher || !catalog || !(problem instanceof ServerError) || !problem.connection) throw problem;
       const offline = offlineEstimate(catalog, cart, province, area, chosen?.mode === "door" ? options?.door_fee ?? null : 0);
       if (offline.missing.length) throw Error("بعض منتجات السلة غير موجودة في النسخة المحفوظة. اتصلي بالإنترنت لمراجعة الطلب.");
       setQuote(null);
@@ -279,6 +282,7 @@ export function useSales(owner: string) {
           p_area: area,
           p_customer: checkoutCustomer(customer),
           p_items: cart.map(personalItem),
+          ...(balanceQuote.reward_voucher ? { reward_voucher: balanceQuote.reward_voucher.id } : {}),
           // Only the gift the reviewed quote holds, so the order matches the price she saw.
           ...(quotedGift(balanceQuote.basket) ? { basket_gift: quotedGift(balanceQuote.basket) } : {}),
         };
@@ -291,6 +295,7 @@ export function useSales(owner: string) {
           p_area: area,
           p_customer: checkoutCustomer(orderCustomer(customer, quote.fulfillment === "shipping"), quote.fulfillment === "shipping"),
           p_items: cart,
+          ...(quote.reward_voucher ? { reward_voucher: quote.reward_voucher.id } : {}),
           // A v2 quote names its payment method: the same choice goes with the order.
           ...(quote.payment_method ? { p_options: optionsPacket(choice) } : {}),
           ...(quotedGift(quote.basket) ? { basket_gift: quotedGift(quote.basket) } : {}),
@@ -325,6 +330,7 @@ export function useSales(owner: string) {
     await vault.remove(sendKey);
     setPending(null);
     setFromBalanceState(false);
+    setRewardVoucherState(null);
     setBasketGift(null);
     setGiftNotice("");
     changeCart([]);
@@ -334,8 +340,8 @@ export function useSales(owner: string) {
     return id;
   }
 
-  return { offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
-    choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift };
+  return { owner, offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
+    choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift, rewardVoucher, setRewardVoucher };
 }
 export type Sales = ReturnType<typeof useSales>;
 

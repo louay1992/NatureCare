@@ -1,0 +1,20 @@
+import React, { useEffect, useState } from "react";
+import { Button, Txt } from "../../design/kit";
+import type { RewardVoucherProps } from "./RewardVouchers";
+// Load the list/form only on demand; keep the storefront's initial bundle within its existing budget.
+export function RewardVoucherEntry(props: RewardVoucherProps & { list?: boolean }) {
+ const [open, setOpen] = useState(props.list === true);
+ const [module, setModule] = useState<typeof import("./RewardVouchers")>();
+ const [failed, setFailed] = useState(false);
+ const [attempt, setAttempt] = useState(0);
+ useEffect(() => {
+  if (!open) return;
+  let live = true;
+  import("./RewardVouchers").then((value) => { if (live) { setModule(value); setFailed(false); } }).catch(() => { if (live) setFailed(true); });
+  return () => { live = false; };
+ }, [open, attempt]);
+ if (!open) return <Button title={props.selected ? "قسيمة جائزة محددة · تغيير" : "استخدام قسيمة جائزة"} variant="secondary" small disabled={props.disabled} onPress={() => setOpen(true)} />;
+ if (module) return <module.RewardVouchers {...props} />;
+ if (failed) return <Button title="إعادة تحميل قسائم الجوائز" variant="secondary" onPress={() => setAttempt((n) => n + 1)} />;
+ return <Txt kind="small" accessibilityLiveRegion="polite">جارٍ فتح قسائم الجوائز…</Txt>;
+}

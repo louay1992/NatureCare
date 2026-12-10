@@ -1,3 +1,4 @@
+import { rewardVoucherLabels, type RewardVoucherKind } from "./rewardVoucherModel";
 import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { ChevronDown, ChevronUp, Gift } from "lucide-react-native";
@@ -189,7 +190,7 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
       {result && revealed && <View testID="reward-wheel-result"><Card style={s.details}>
         <Txt kind="small" tone="brand">{confirmedDraw ? "جائزتكِ" : "آخر جائزة"}</Txt>
         <Txt kind="heading">{maskMoney(result.label, hidden)}</Txt>
-        <Txt kind="body" tone="brand" accessibilityLiveRegion="polite">{result.kind === "points" ? pointsCount(result.value) : hidden ? "•••" : formatMoney(result.value)}</Txt>
+        <Txt kind="body" tone="brand" accessibilityLiveRegion="polite">{awardValue(result.kind, result.value, hidden)}</Txt>
         <Button title={wheelAwardDestination(result.kind).title} small variant="secondary" onPress={() => {
           close(); onNavigate(wheelAwardDestination(result.kind).destination);
         }} />
@@ -197,7 +198,7 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
     </Sheet>
     {confirmedDraw && <Celebration visible={celebrating && active} testID="reward-wheel-celebration"
       eyebrow="جائزة مؤكدة" title="مبروك، وصلت جائزتكِ!"
-      body={`${maskMoney(confirmedDraw.label, hidden)}\n${confirmedDraw.kind === "points" ? pointsCount(confirmedDraw.value) : hidden ? "•••" : formatMoney(confirmedDraw.value)}`}
+      body={`${maskMoney(confirmedDraw.label, hidden)}\n${awardValue(confirmedDraw.kind, confirmedDraw.value, hidden)}`}
       note={wheelAwardDestination(confirmedDraw.kind).receipt}
       label={maskMoney(`مبروك، ${confirmedDraw.label}. ${wheelAwardDestination(confirmedDraw.kind).receipt}`, hidden)}
       art={(state) => <WheelWinArt state={state} />} pulse={celebrating ? 1 : 0}
@@ -240,3 +241,11 @@ const s = StyleSheet.create({
   count: { flexDirection: "row-reverse", justifyContent: "center", alignItems: "center", gap: space.sm, minHeight: 32 },
   details: { gap: space.sm },
 });
+
+function awardValue(kind: string, value: number, hidden: boolean) {
+ if (kind === "points") return pointsCount(value);
+ if (hidden) return "•••";
+ if (kind === "cash") return formatMoney(value);
+ if (kind === "invoice_percent") return `خصم ${formatQty(value)}٪`;
+ return rewardVoucherLabels[kind as RewardVoucherKind] ?? "قسيمة جائزة";
+}
