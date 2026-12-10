@@ -1,5 +1,9 @@
 # خريطة مشروع NatureCare
 
+## تصدير كشف الحركات المالية إلى Excel وPDF
+
+`console-financial-export.js` يبني XLSX ونسخة طباعة عربية للحفظ إلىPDF، من `admin_financial_statement_export` بلقطة خادمية واحدة وبصلاحية قراءة الكشف نفسها. الترحيل `20261211001000_financial_statement_export.sql`، والحد5000 حركة مع رفض التجاوز دون بتر. [التنفيذ والتحقق](handoff/2026-12-10-2240-chatgpt-financial-exports.ar.md).
+
 معاينة مشتركة مستقلة للإدارة والكابتن والمسوّقة: [البنية والقبول والحالة](shared-quick-preview.ar.md). مشروعها `hhlxiiflagorbnodmhed`؛ لا تستخدم قواعد أو جلسات الإنتاج.
 
 معاينة APK كابتن مستقلة: [الحزمة والقناة والقبول](captain-quick-preview.ar.md)؛ الحزمة `net.naturecare.delivery.captain.preview` وقناة `captain-preview` ومشروع Expo مستقل. Firebase مؤجل بطلب المالك.
