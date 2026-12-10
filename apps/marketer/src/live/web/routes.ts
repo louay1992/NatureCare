@@ -30,7 +30,7 @@ export type NavDirection = "forward" | "back" | "replace" | "none";
 
 export const ROUTE_PARAM = "s";
 /** The parameters of a push link, opened once and then removed from the address. */
-export const DEEP_LINK_PARAMS = ["order", "pickup", "club", "celebrate", "notification", "invest", "binding_id", "app_scope"] as const;
+export const DEEP_LINK_PARAMS = ["order", "pickup", "club", "goal", "celebrate", "notification", "invest", "binding_id", "app_scope"] as const;
 const TABS: readonly Tab[] = ["home", "products", "orders", "account"];
 const MAX_LAYERS = 8;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

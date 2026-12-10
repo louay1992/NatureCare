@@ -25,7 +25,7 @@ const PAD = space.xs;
 
 export type TabItem<K extends string> = { key: K; label: string; icon?: LucideIcon; dot?: boolean; hint?: string; testID?: string };
 
-export function PlusTabs<K extends string>({ items, value, onChange, label, disabled = false }: { items: readonly TabItem<K>[]; value: K; onChange: (key: K) => void; label: string; disabled?: boolean }) {
+export function PlusTabs<K extends string>({ items, value, onChange, label, disabled = false, multiline = false }: { items: readonly TabItem<K>[]; value: K; onChange: (key: K) => void; label: string; disabled?: boolean; multiline?: boolean }) {
   const c = usePalette();
   const corners = useCorners();
   const tick = useFeedback();
@@ -38,7 +38,7 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
   // The longest compact label («استثماري») needs about 4.3 times its font size in the app's Arabic face.
   const labelWidth = Math.ceil(4.3 * size * Math.min(fontScale, 1.6)) + 2 * space.xs;
   const wrap = fourTabs && available < 4 * labelWidth;
-  const stacked = fourTabs && !wrap && available < 4 * (labelWidth + 26);
+  const stacked = multiline || (fourTabs && !wrap && available < 4 * (labelWidth + 26));
   const x = useSharedValue(0);
   const placed = useRef(false);
   const index = Math.max(0, items.findIndex((item) => item.key === value));
@@ -72,9 +72,9 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
                 opacity: pressed && !active ? 0.7 : 1, transform: [{ scale: pressed && !reduced ? 0.97 : 1 }],
                 transitionProperty: "transform", transitionDuration: PLUS_MOTION.press, transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1) }}>
                 {Icon && <Icon size={19} color={ink} strokeWidth={active ? 2.1 : 1.7} aria-hidden />}
-                <Txt kind="small" numberOfLines={fourTabs ? undefined : 1} maxFontSizeMultiplier={fourTabs ? 1.6 : 1.15}
+                <Txt kind="small" numberOfLines={fourTabs || multiline ? undefined : 1} maxFontSizeMultiplier={fourTabs || multiline ? 1.6 : 1.15}
                   style={[{ flexShrink: 1, fontFamily: active ? "ArabicBold" : "Arabic", fontSize: size, lineHeight: Math.round(size * 1.6), color: ink },
-                    fourTabs && { textAlign: "center" }]}>{item.label}</Txt>
+                    (fourTabs || multiline) && { textAlign: "center" }]}>{item.label}</Txt>
               </Animated.View>
             )}
           </Pressable>
