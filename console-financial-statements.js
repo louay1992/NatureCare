@@ -169,6 +169,12 @@ function statementPanel(model) {
    [statement?.person.role ? role(statement.person.role) : '', statement?.person.team, 'بتوقيت دمشق'].filter(Boolean).join(' · '),
    button('تحديث الكشف','fs-refresh','','secondary','arrows-clockwise'))}
   ${filterPanel(model)}
+  <div class="finance-export" aria-busy="${model.exportBusy}">
+   <div class="finance-export-actions">${[['excel','تصدير Excel','download-simple'],['pdf','تصدير PDF / طباعة','file-text']].map(([format,text,image]) =>
+    button(text,'fs-export-'+format,'','secondary',image).replace('<button ',model.exportBusy || statementBusy || statementError || !statement ? '<button disabled ' : '<button ')).join('')}</div>
+   <p class="finance-export-hint">كل الحركات المطابقة للفلاتر المعروضة، حتى 5000 حركة. لتصدير أكثر حدّد فترة أقصر. PDF يُحفظ من نافذة الطباعة.</p>
+   <p role="${model.exportError ? 'alert' : 'status'}" aria-live="polite">${E(model.exportError || (model.exportBusy ? 'جارٍ تجهيز الكشف الكامل…' : model.exportMessage))}</p>
+  </div>
   ${statementBusy ? '<p class="padded" role="status">جارٍ تحميل الحركات…</p>' :
    statementError ? `<p class="padded" role="alert">${E(statementError)}</p>` :
    statement ? `
@@ -188,12 +194,89 @@ function blankModel() {
   search:'', role:'', people:null, peopleOffset:0, peopleBusy:false, peopleError:'',
   selected:null, personName:'', statement:null, summaries:[], kinds:[], statementBusy:false, statementError:'',
   filters:{...DEFAULT_FILTERS}, cursors:[null], rowOffsets:[0],
+  exportBusy:false, exportError:'', exportMessage:'',
  };
 }
 
 export function financialStatementsController({backend}) {
  let model = blankModel();
  let host, peopleRequest = 0, statementRequest = 0;
+ let exportRequest = 0, pendingPrintWindow;
+
+ function cancelExport() {
+  ++exportRequest;
+  pendingPrintWindow?.close();
+  pendingPrintWindow = null;
+  model.exportBusy = false;
+  model.exportError = '';
+  model.exportMessage = '';
+ }
+
+ async function exportStatement(format) {
+  if (!model.statement || model.statementBusy || model.statementError || model.exportBusy) return;
+  const request = ++exportRequest;
+  const [personType,id] = model.selected.split('~');
+  const {book,from,to,flow,kind} = model.filters;
+  let printWindow, printReady;
+  model.exportBusy = true;
+  model.exportError = '';
+  model.exportMessage = '';
+  try {
+   if (format === 'pdf') {
+    printWindow = window.open('/console-financial-print.html','_blank');
+    if (!printWindow) throw Error('اسمح بفتح نافذة الكشف المنبثقة ثم أعد تصدير PDF.');
+    printWindow.opener = null;
+    printReady = new Promise((resolve,reject) => {
+     const timer = setTimeout(()=>reject(Error('تعذّر تحميل نافذة الطباعة. أعد المحاولة.')),30000);
+     printWindow.addEventListener('load',()=>{clearTimeout(timer);resolve();},{once:true});
+    });
+    printReady.catch(()=>{});
+    pendingPrintWindow = printWindow;
+   }
+   paint();
+   const report = await backend.rpc('admin_financial_statement_export',{
+    p_id:id,p_person_type:personType,p_book:book || null,p_from:from || null,p_to:to || null,
+    p_flow:flow || null,p_kind:kind || null,
+   });
+   if (request !== exportRequest) return;
+   if (report?.person?.id !== id || report?.person?.person_type !== personType ||
+       !Array.isArray(report.rows) || report.total !== report.rows.length || !Array.isArray(report.summaries) ||
+       !report.filters || !Number.isFinite(Date.parse(report.issued_at))) throw Error('تعذّر قراءة الكشف الكامل. أعد المحاولة.');
+   const exports = await import('./console-financial-export.js');
+   const labels = {books:BOOKS,kinds:KINDS,roles:ROLES,statuses:STATUSES};
+   if (format === 'excel') {
+    const {excelLibrary} = await import('./console-inventory.js');
+    const Excel = await excelLibrary();
+    const buffer = await exports.buildFinancialWorkbook(Excel,report,labels);
+    if (request !== exportRequest) return;
+    exports.downloadFinancialWorkbook(buffer,report);
+    model.exportMessage = `تم تجهيز Excel · ${N(report.total)} حركة مطابقة.`;
+   } else {
+    if (printWindow.closed) throw Error('أُغلقت نافذة الكشف. أعد تصدير PDF.');
+    await printReady;
+    if (request !== exportRequest || printWindow.closed) return;
+    if (typeof printWindow.renderFinancialStatement !== 'function') throw Error('تعذّر تحميل أداة الطباعة. حدّث الصفحة ثم أعد المحاولة.');
+    await printWindow.renderFinancialStatement(report,labels);
+    printWindow.focus();
+    if (request !== exportRequest || printWindow.closed) return;
+    const print = () => {printWindow.focus();printWindow.print();};
+    pendingPrintWindow = null;
+    model.exportMessage = `تم تجهيز ${N(report.total)} حركة. اختر «حفظ بتنسيق PDF» في نافذة الطباعة.`;
+    model.exportBusy = false;
+    paint();
+    print();
+   }
+  } catch (error) {
+   printWindow?.close();
+   if (request === exportRequest) model.exportError = error.message || 'تعذّر التصدير. أعد المحاولة.';
+  } finally {
+   if (request === exportRequest) {
+    pendingPrintWindow = null;
+    model.exportBusy = false;
+    paint();
+   }
+  }
+ }
 
  function paint() {
   if (!host?.isConnected) return;
@@ -250,6 +333,7 @@ export function financialStatementsController({backend}) {
 
  async function loadStatement() {
   if (!model.selected) return;
+  cancelExport();
   const request = ++statementRequest;
   const [personType, id] = model.selected.split('~');
   const {book,from,to,flow,kind} = model.filters;
@@ -308,6 +392,7 @@ export function financialStatementsController({backend}) {
   model.cursors = [null];
   model.rowOffsets = [0];
   if (values.from && values.to && values.from > values.to) {
+   cancelExport();
    ++statementRequest;
    model.statementBusy = false;
    model.statementError = 'تاريخ النهاية يجب أن يكون في يوم البداية أو بعده.';
@@ -337,6 +422,7 @@ export function financialStatementsController({backend}) {
   const control = event.target.closest('[data-action]');
   if (!control) return;
   const action = control.dataset.action;
+  if (action === 'fs-export-excel' || action === 'fs-export-pdf') return exportStatement(action.slice('fs-export-'.length));
   if (action === 'fs-select') {
    const p = model.people?.rows.find(p => personKey(p) === control.dataset.value);
    if (p) return select(personKey(p),p.name);
@@ -371,6 +457,7 @@ export function financialStatementsController({backend}) {
   },
   select,
   reset() {
+   cancelExport();
    ++peopleRequest;
    ++statementRequest;
    host = null;

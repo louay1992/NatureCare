@@ -37,6 +37,15 @@ window.supabase={createClient:()=>({
    if(window.holdOne&&args.p_id==='one')return new Promise(resolve=>window.releaseOne=()=>resolve({data:payload,error:null}));
    return answer(payload);
   }
+  if(name==='admin_financial_statement_export'){
+   if(window.exportFailure)return Promise.resolve({data:null,error:{message:'تعذّر تجهيز الكشف. أعد المحاولة.'}});
+   const payload={person:people.find(p=>p.id===args.p_id),issued_at:'2026-12-10T22:42:19Z',total:122,
+    filters:{book:args.p_book,from:args.p_from,to:args.p_to,flow:args.p_flow,kind:args.p_kind},
+    summaries:[{book:'wallet',currency:'ل.س',opening:0,closing:5000,total_in:11000,total_out:6000}],
+    rows:Array.from({length:122},(_,i)=>({...current,entry_key:'export-'+i,reason:'حركة اختبار '+(i+1)+' · <b>نص حرفي</b>'}))};
+   if(window.holdExport)return new Promise(resolve=>window.releaseExport=()=>resolve({data:payload,error:null}));
+   return answer(payload);
+  }
   return answer([]);
  },
  channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
@@ -50,7 +59,7 @@ window.supabase={createClient:()=>({
   try{
    const bytes=await fs.readFile(file);
    res.setHeader('content-type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':
-    file.endsWith('.svg')?'image/svg+xml':file.endsWith('.json')?'application/json':'text/html; charset=utf-8');
+    file.endsWith('.ttf')?'font/ttf':file.endsWith('.svg')?'image/svg+xml':file.endsWith('.json')?'application/json':'text/html; charset=utf-8');
    res.end(bytes);
   }catch{res.statusCode=404;res.end();}
  });
@@ -89,6 +98,51 @@ window.supabase={createClient:()=>({
   await row.locator('summary').click();
   assert.equal(await row.locator('details dd b').count(),0);
   assert.match(await row.locator('details').textContent(),/<b>طلب قبض<\/b>/);
+  // Export starts from the complete server snapshot, not the visible or next page.
+  const downloadWait=page.waitForEvent('download',{timeout:10000});
+  downloadWait.catch(()=>{});
+  await workspace.getByRole('button',{name:'تصدير Excel',exact:true}).click();
+  const download=await downloadWait.catch(async e=>{throw Error(e.message+' EXPORT: '+await workspace.locator('.finance-export').innerText()+' ERRORS: '+JSON.stringify(errors));});
+  assert.match(download.suggestedFilename(),/NatureCare-كشف-.*\.xlsx/);
+  const Excel=require('exceljs'),book=new Excel.Workbook();
+  await book.xlsx.readFile(await download.path());
+  assert.equal(book.getWorksheet('الحركات').rowCount,129);
+  assert.match(book.getWorksheet('الحركات').getCell('D129').value,/حركة اختبار 122/);
+  assert.equal((await request('admin_financial_statement_export')).p_id,'one');
+  assert.equal((await request('admin_financial_statement_export')).p_book,null);
+  const popupWait=page.waitForEvent('popup');
+  await workspace.getByRole('button',{name:'تصدير PDF / طباعة',exact:true}).click();
+  const popup=await popupWait;
+  await popup.bringToFront();
+  await popup.locator('[data-print]').waitFor();
+  assert.equal(await popup.locator('table.movements tbody tr').count(),122);
+  assert.equal(await popup.locator('table.movements b').count(),0);
+  assert.match(await popup.locator('body').textContent(),/حركة اختبار 122/);
+  assert.equal(await popup.evaluate(()=>window.opener),null);
+  await workspace.locator('.finance-export [role="status"]').filter({hasText:'اختر'}).waitFor({timeout:10000}).catch(async e=>{throw Error(e.message+' EXPORT: '+await workspace.locator('.finance-export').innerText()+' FONTS: '+JSON.stringify(await popup.evaluate(()=>({status:document.fonts.status,base:document.baseURI,fonts:[...document.fonts].map(f=>({status:f.status,family:f.family}))})))+' ERRORS: '+JSON.stringify(errors));});
+  await popup.emulateMedia({media:'print'});
+  assert.equal(await popup.locator('.toolbar').isVisible(),false);
+  const pdf=await popup.pdf({preferCSSPageSize:true,printBackground:true});
+  assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+  await fs.mkdir('artifacts/financial-export',{recursive:true});
+  await fs.writeFile('artifacts/financial-export/statement-test.pdf',pdf);
+  await popup.close();
+  await page.evaluate(()=>{window.exportFailure=true;});
+  await workspace.getByRole('button',{name:'تصدير Excel',exact:true}).click();
+  await workspace.locator('.finance-export [role="alert"]').waitFor();
+  assert.equal(await workspace.getByRole('button',{name:'تصدير Excel',exact:true}).isEnabled(),true);
+  await page.evaluate(()=>{window.exportFailure=false;window.holdExport=true;});
+  await workspace.getByRole('button',{name:'تصدير Excel',exact:true}).click();
+  await page.waitForFunction(()=>!!window.releaseExport);
+  assert.equal(await workspace.getByRole('button',{name:'تصدير Excel',exact:true}).isDisabled(),true);
+  let staleDownloads=0;
+  const staleDownload=()=>staleDownloads++;
+  page.on('download',staleDownload);
+  await workspace.getByRole('button',{name:'تحديث الكشف',exact:true}).click();
+  await page.evaluate(()=>{window.releaseExport();window.holdExport=false;});
+  await row.waitFor();
+  assert.equal(staleDownloads,0);
+  page.off('download',staleDownload);
   await workspace.getByRole('navigation',{name:'صفحات الحركات'}).getByRole('button',{name:'التالية'}).click();
   await row.getByText('new_financial_kind',{exact:true}).waitFor();
   assert.equal((await request('admin_financial_statement')).p_cursor_key,'l0001');
@@ -154,7 +208,7 @@ window.supabase={createClient:()=>({
   await search.getByRole('button',{name:'بحث',exact:true}).click();
   assert.equal(await page.evaluate(()=>window.calls.filter(([name])=>name==='admin_financial_people').length),count);
   assert.deepEqual(errors,[]);
-  console.log('Financial statements: scoped reader, selection, Damascus time, amounts, cursor, filters, numbered responsive table, search-only selection and stale responses passed.');
+  console.log('Financial statements: full XLSX/PDF export, Arabic fonts, read-only access, failure/retry, stale export cancellation, selection, numbered responsive table and filters passed.');
  }finally{
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));
