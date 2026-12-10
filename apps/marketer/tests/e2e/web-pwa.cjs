@@ -392,6 +392,13 @@ async function android(base, open, h) {
     await h.signIn(page);
     const running = () => page.evaluate(() => document.querySelector('meta[name="source-commit"]').content);
     const before = await running();
+    const previousChunk = "/marketer/_expo/static/js/web/previous-deadbeef.js";
+    const previousCache = await page.evaluate(async (url) => {
+      const name = (await caches.keys()).find((key) => key.startsWith("naturecare-marketer-"));
+      const cache = await caches.open(name);
+      await cache.put(url, new Response("previous release chunk", { headers: { "content-type": "text/javascript" } }));
+      return name;
+    }, previousChunk);
     const next = nextBuild();
     try {
       serving.root = next.dir;
@@ -407,7 +414,10 @@ async function android(base, open, h) {
       assert.doesNotMatch(page.url(), /nc-update/, "the update mark leaves the address bar");
       const state = await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration("/"); return { waiting: !!r.waiting, caches: await caches.keys() }; });
       assert.equal(state.waiting, false, "the new worker took over");
-      assert.equal(state.caches.filter((n) => n.startsWith("naturecare-marketer-")).length, 1, `the old build's files are dropped (${state.caches})`);
+      assert.deepEqual(state.caches.filter((n) => n.startsWith("naturecare-marketer-")).sort(), [previousCache, previousCache + "-next"].sort(),
+        "the worker keeps the current and previous releases");
+      const retained = await page.evaluate((url) => fetch(url).then((response) => response.text()), previousChunk);
+      assert.equal(retained, "previous release chunk", "the active worker still serves a file absent from the new deployment");
       await page.waitForTimeout(6000);
       assert.equal(await page.getByTestId("update-notice").count(), 0, "no update offered once on the new build");
       await shot("08b-updated");

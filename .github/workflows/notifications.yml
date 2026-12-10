@@ -39,7 +39,7 @@ jobs:
         env:
           PG_TEST_URL: postgresql://postgres:isolated-test-only@localhost:5432/delivery_test
   browser:
-    # Playwright's Linux dependencies are verified on 24.04; ubuntu-latest now includes 26.04.
+    # Pin the supported Playwright dependency set; ubuntu-latest has moved to 26.04.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -101,7 +101,8 @@ jobs:
 
   # «تأكيد الدفعات والمصاريف»: a short job of its own, beside the long browser job.
   captain-requests-browser:
-    runs-on: ubuntu-latest
+    # Pin the supported Playwright dependency set; ubuntu-latest has moved to 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -115,7 +116,8 @@ jobs:
 
   # «حوافز التوصيل»: the console's board, settings, approval and payouts, a short job of its own.
   incentives-browser:
-    runs-on: ubuntu-latest
+    # Pin the supported Playwright dependency set; ubuntu-latest has moved to 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -129,7 +131,8 @@ jobs:
 
   # The shared pager of the console's orders and inventory tables: a short job of its own, beside the long browser job.
   console-pagination-browser:
-    runs-on: ubuntu-latest
+    # Pin the supported Playwright dependency set; ubuntu-latest has moved to 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
