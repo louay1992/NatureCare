@@ -36,6 +36,8 @@ on:
       - 'index.html'
       - 'console-assets/marketer-icon-*.png'
       - 'app-config.js'
+      - 'config/app-build-policy.json'
+      - 'scripts/app-build-policy.cjs'
   # Nightly on main: keeps this journey's Gradle cache warm for every pull request (GitHub drops a cache unused
   # for 7 days) and checks main itself. Not after each merge: a running check holds back the OTA publish (HTTP 409).
   schedule:
@@ -59,15 +61,18 @@ jobs:
       checks: read
     outputs:
       run: ${{ steps.gate.outputs.run }}
+      android: ${{ steps.policy.outputs.enabled }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: policy
+        run: node scripts/app-build-policy.cjs
       - id: gate
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/check-gate.cjs .github/workflows/marketer-acceptance.yml
   apk:
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.android == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -187,7 +192,7 @@ jobs:
           retention-days: 14
   acceptance:
     needs: [changes, apk]
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.android == 'true'
     name: acceptance (${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
