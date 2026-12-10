@@ -1,21 +1,22 @@
-import React, { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import Animated, { cancelAnimation, useAnimatedProps, useSharedValue, type SharedValue } from "react-native-reanimated";
-import Svg, { Path } from "react-native-svg";
-import { GradientFill, PumpCounter } from "@naturecare/ui";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import Animated, { cancelAnimation, interpolateColor, useAnimatedProps, useSharedValue, type SharedValue } from "react-native-reanimated";
+import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
+import { PumpCounter } from "@naturecare/ui";
 import { keepUnit } from "../../design/format";
 import { Txt } from "../../design/kit";
 import { timing } from "../../design/motion";
-import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
+import { usePalette, useTextScale } from "../../design/Theme";
 import { font, space } from "../../design/tokens";
 import { Progress } from "../plus/Progress";
 import { rtlRow } from "../storefront/controls";
 import type { GoalPreview } from "./GoalDeck";
+import { goalDialLayout } from "./GoalGalleryWaiting";
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-const dialRadius = 45;
-const dialLength = 1.5 * Math.PI * dialRadius;
-const dialPath = "M92.82 88.82 A45 45 0 1 0 29.18 88.82";
+const dialRadius = 38;
+const dialLength = (4 * Math.PI / 3) * dialRadius;
+const dialPath = "M86.909 66 A38 38 0 1 0 21.091 66";
 const progressDuration = 360;
 
 function ratioFor(value: number | null) {
@@ -32,8 +33,7 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
   item: GoalPreview; width?: number; animate: boolean; onEntry?: () => void; reduced: boolean; compact?: boolean; testID?: string;
 }) {
   const c = usePalette();
-  const s = useStyles();
-  const scale = useTextScale();
+  const scale = useTextScale() * useWindowDimensions().fontScale;
   const confirmed = ratioFor(item.fraction);
   const first = useRef(!!onEntry);
   const [waiting, setWaiting] = useState(!!onEntry && !reduced && confirmed != null);
@@ -56,8 +56,7 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
   }, [animate, confirmed, fraction, reduced, waiting]);
   const rolling = animate && !reduced;
   const shown = (value: number) => waiting && rolling ? 0 : value;
-  const narrow = width != null && (width < 193 || (width < 252 && scale > 1.2));
-  const dialSize = width == null || narrow ? 92 : Math.min(134, Math.floor(width * 0.45));
+  const { stacked: narrow, dialWidth: dialSize, dialHeight } = goalDialLayout(width, scale);
   const detail = item.progressDetail;
   const numbers = item.meter;
   const showRemaining = numbers?.remaining != null && numbers.remainingUnit && numbers.remaining < 100000000;
@@ -66,9 +65,9 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
   const percent = confirmed == null ? null : goalPercent(confirmed);
   const percentage = (face: boolean) => percent == null ? null : (
     <View style={s.percentLine} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-      <PumpCounter value={shown(percent)} color={face ? c.onHero : c.brand} size={face ? 28 : 13}
+      <PumpCounter value={shown(percent)} color={face ? c.ink : c.goldInk} size={face ? Math.floor(dialSize * 0.25) : 13}
         currency={false} accessible={false} still={!rolling} pace="brisk" testID={testID && `${testID}-percent-counter`} />
-      <Txt kind={face ? "small" : "caption"} tone={face ? "onHero" : "brand"} style={s.bold}>%</Txt>
+      <Txt kind={face ? "small" : "caption"} tone="gold" style={s.bold}>%</Txt>
     </View>
   );
 
@@ -76,14 +75,11 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
     <View style={!compact && !narrow ? s.row : s.stack}>
       {!compact && confirmed != null && <View style={[s.dial, narrow ? s.dialWide : { width: dialSize }]}
         accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-        <View style={StyleSheet.absoluteFill}><GradientFill colors={[c.heroTo, c.heroFrom]} /></View>
-        <View style={{ width: dialSize, height: dialSize }}>
+        <View style={{ width: dialSize, height: dialHeight }}>
           <GoalDial fraction={fraction} testID={testID && `${testID}-dial`} />
-          <View style={s.dialCopy}>
-            {percentage(true)}
-            <Txt kind="caption" tone="onHero" style={s.dialCaption}>إنجاز مؤكّد</Txt>
-          </View>
+          <View style={s.dialCopy}>{percentage(true)}</View>
         </View>
+        <Txt kind="caption" tone="soft" style={s.dialCaption}>إنجاز مؤكّد</Txt>
       </View>}
       <View style={s.facts}>
         {compact && <View style={s.compactPercent}>{percentage(false)}</View>}
@@ -122,30 +118,37 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
 
 function GoalDial({ fraction, testID }: { fraction: SharedValue<number>; testID?: string }) {
   const c = usePalette();
+  const gold = `goal-gold-${useId().replace(/[^\w-]/g, "")}`;
   const stroke = useAnimatedProps(() => ({
     strokeDashoffset: dialLength * (1 - fraction.get()),
     opacity: fraction.get() > 0 ? 1 : 0,
   }));
   return (
-    <Svg viewBox="0 0 122 122" width="100%" height="100%" accessible={false}>
-      <Path d={dialPath} fill="none" stroke={c.heroMuted} opacity={0.25} strokeWidth={8} strokeLinecap="round" />
-      <AnimatedPath d={dialPath} fill="none" stroke={c.gold} strokeWidth={8} strokeLinecap="round"
+    <Svg viewBox="0 0 108 72" width="100%" height="100%" accessible={false}>
+      <Defs>
+        <LinearGradient id={gold} x1={0} y1={0} x2={108} y2={72} gradientUnits="userSpaceOnUse">
+          <Stop offset={0} stopColor={interpolateColor(0.30, [0, 1], [c.goldInk, c.gold])} />
+          <Stop offset={1} stopColor={c.goldInk} />
+        </LinearGradient>
+      </Defs>
+      <Path d={dialPath} fill="none" stroke={c.lineStrong} strokeWidth={4} strokeLinecap="round" />
+      <AnimatedPath d={dialPath} fill="none" stroke={`url(#${gold})`} strokeWidth={5} strokeLinecap="round"
         strokeDasharray={[dialLength, dialLength]} animatedProps={stroke} testID={testID} />
     </Svg>
   );
 }
 
-const useStyles = themedStyles((c, r) => StyleSheet.create({
+const s = StyleSheet.create({
   row: { ...rtlRow, alignItems: "center", gap: space.sm },
   stack: { gap: space.xs },
-  dial: { backgroundColor: c.heroFrom, overflow: "hidden", borderRadius: r.md, borderCurve: "continuous", alignItems: "center" },
+  dial: { alignItems: "center" },
   dialWide: { alignSelf: "stretch" },
-  dialCopy: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", paddingBottom: space.xs },
+  dialCopy: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", paddingTop: space.sm },
   dialCaption: { textAlign: "center" },
   percentLine: { flexDirection: "row", direction: "ltr", alignItems: "baseline" },
-  compactPercent: { alignSelf: "flex-end", paddingHorizontal: space.xs, borderRadius: r.sm, backgroundColor: c.brandSoft },
+  compactPercent: { alignSelf: "flex-end" },
   numberLine: { ...rtlRow, alignItems: "baseline", gap: space.xs, flexWrap: "wrap" },
   targetLine: { ...rtlRow, alignItems: "baseline", gap: space.xs },
   facts: { flex: 1, minWidth: 0, gap: space.xs },
   bold: { fontFamily: font.bold },
-}));
+});

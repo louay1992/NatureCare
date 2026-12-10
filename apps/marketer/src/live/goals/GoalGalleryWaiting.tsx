@@ -11,6 +11,12 @@ import { rtlRow } from "../storefront/controls";
 export const GOAL_GALLERY_RATIO = 0.82;
 export const goalCoverHeight = (inner: number) => Math.min(144, Math.max(94, inner * 0.48));
 
+export function goalDialLayout(inner: number | undefined, textScale: number) {
+  const stacked = inner != null && (inner < 193 || (inner < 252 && textScale > 1.2));
+  const dialWidth = inner == null || stacked ? 100 : Math.min(126, Math.floor(inner * 0.43));
+  return { stacked, dialWidth, dialHeight: Math.round(dialWidth * 2 / 3) };
+}
+
 /** The original NatureCare emblem assembles once while a goal read is actually pending. */
 export function GoalWaitingMark({ size = 38 }: { size?: number }) {
   const reduced = useReducedMotionSetting();
@@ -31,8 +37,7 @@ export function GoalGalleryWaiting({ label, testID, layout = "cards" }: { label:
   const inner = card - space.md * 2;
   const cover = goalCoverHeight(inner);
   const gallery = layout === "cards";
-  const wrap = gallery && (inner < 193 || (inner < 252 && textScale > 1.2));
-  const dial = gallery ? wrap ? 92 : Math.min(134, Math.floor(inner * 0.45)) : 48;
+  const { stacked: wrap, dialWidth, dialHeight } = goalDialLayout(gallery ? inner : undefined, textScale);
 
   return (
     <View testID={testID} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }} style={s.waiting}>
@@ -48,7 +53,10 @@ export function GoalGalleryWaiting({ label, testID, layout = "cards" }: { label:
               <Txt kind="caption" tone="soft" style={s.label}>{label}</Txt>
             </View>
             <View style={wrap ? s.stacked : s.details}>
-              <SkeletonBlock width={wrap ? "100%" : gallery ? dial : "38%"} height={dial} />
+              {gallery ? <View style={[s.dial, { width: dialWidth, height: dialHeight + 21 * textScale }]}>
+                <SkeletonBlock width="45%" height={17} />
+                <SkeletonBlock width="64%" height={10} />
+              </View> : <SkeletonBlock width="38%" height={48} />}
               <View style={s.figures}>
                 <SkeletonBlock width="68%" height={14} />
                 <SkeletonBlock height={5} />
@@ -73,6 +81,7 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   cover: { alignItems: "center", justifyContent: "center", gap: space.xs, padding: space.sm, borderRadius: corners.md, backgroundColor: c.brandSoft },
   label: { textAlign: "center" },
   details: { ...rtlRow, alignItems: "center", gap: space.sm },
+  dial: { alignItems: "center", alignSelf: "center", justifyContent: "center", gap: space.sm },
   stacked: { gap: space.sm },
   figures: { flex: 1, minWidth: 0, alignItems: "flex-end", gap: space.sm },
   date: { alignSelf: "flex-end" },
