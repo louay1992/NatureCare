@@ -39,7 +39,6 @@ const STATUSES = {
 };
 const DEFAULT_FILTERS = {book:'', from:'', to:'', flow:'', kind:''};
 const DAY = new Intl.DateTimeFormat('ar-SY', {timeZone:'Asia/Damascus', year:'numeric', month:'short', day:'numeric'});
-const MINUTE = new Intl.DateTimeFormat('ar-SY', {timeZone:'Asia/Damascus', hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
 const SECOND = new Intl.DateTimeFormat('ar-SY', {timeZone:'Asia/Damascus', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'});
 const money = (amount, currency) => `<bdi dir="ltr">${E(N(amount))} ${E(currency)}</bdi>`;
 const option = (value, label, selected) => `<option value="${E(value)}"${value === selected ? ' selected' : ''}>${E(label)}</option>`;
@@ -61,12 +60,13 @@ function peoplePanel(model) {
  return `<section class="panel finance-picker">
   ${panelHead('اختيار المستخدم')}
   <form class="finance-fields" data-finance-search>
-   <label>البحث<input type="search" name="search" maxlength="120" value="${E(search)}" placeholder="الاسم، الموبايل أو الفريق"></label>
+   <label>البحث<input type="search" name="search" maxlength="120" aria-describedby="finance-search-hint" value="${E(search)}" placeholder="الاسم، الموبايل أو الفريق"></label>
    <label>الدور<select name="role">${option('', 'كل الأدوار', selectedRole)}${Object.entries(ROLES).map(([id,label]) => option(id,label,selectedRole)).join('')}</select></label>
    <button class="button secondary" type="submit" data-action="fs-submit">${icon('magnifying-glass')} بحث</button>
   </form>
-  <div data-finance-people aria-busy="${peopleBusy}">
-   ${peopleBusy ? '<p class="padded" role="status">جارٍ جلب الحسابات…</p>' :
+  <p id="finance-search-hint" class="finance-search-hint">اكتب الاسم أو رقم الموبايل أو الفريق ثم اضغط بحث. لا تظهر الحسابات قبل البحث.</p>
+  <div data-finance-people aria-busy="${peopleBusy}" aria-live="polite">
+   ${!search || (!people && !peopleBusy && !peopleError) ? '<p class="padded" role="status">ابحث لاختيار المستخدم المطلوب.</p>' : peopleBusy ? '<p class="padded" role="status">جارٍ جلب الحسابات…</p>' :
     peopleError ? `<p class="padded" role="alert">${E(peopleError)} ${button('إعادة المحاولة','fs-people-retry')}</p>` :
     people?.rows.length ? `<div class="finance-people-list">${people.rows.map(p => `<button class="finance-person" type="button"
      data-action="fs-select" data-value="${E(personKey(p))}" aria-pressed="${selected === personKey(p)}">
@@ -128,24 +128,33 @@ function rowDetails(row) {
  </dl>`;
 }
 
-function movementTable(rows) {
- return `<div class="table-scroll finance-movement-scroll" role="region" aria-label="جدول الحركات المالية" tabindex="0">
+function movementTable(rows, offset) {
+ return `<p class="finance-table-hint">الحركات من الأحدث إلى الأقدم. «داخل» يزيد رصيد الحساب و«خارج» ينقصه. الترقيم لترتيب العرض؛ مرجع العملية يميّز الحركة.</p>
+ <div class="table-scroll finance-movement-scroll" role="region" aria-label="جدول الحركات المالية" tabindex="0">
   <table class="finance-movement-table" role="table">
-   <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">التاريخ والوقت</th><th scope="col" role="columnheader">الحركة</th><th scope="col" role="columnheader">داخل</th><th scope="col" role="columnheader">خارج</th>
-    <th scope="col" role="columnheader">الرصيد قبل</th><th scope="col" role="columnheader">الرصيد بعد</th></tr></thead>
-   <tbody role="rowgroup">${rows.map(row => {
+   <caption>كشف الحركات المالية · الحركات ${N(offset + 1)}–${N(offset + rows.length)} · بتوقيت دمشق</caption>
+   <thead role="rowgroup"><tr role="row">
+    ${['م','التاريخ والوقت','الحركة والسبب','الحساب','المرجع','داخل','خارج','الرصيد قبل','الرصيد بعد','تفاصيل'].map(label => `<th scope="col" role="columnheader">${label}</th>`).join('')}
+   </tr></thead>
+   <tbody role="rowgroup">${rows.map((row,index) => {
     const date = new Date(row.at);
-    const reference = row.order_no ? ' · #' + row.order_no : row.detail?.request_no ? ' · طلب قبض ' + row.detail.request_no : '';
-    const source = ['backfill','reconstructed'].includes(row.detail?.source) ? ' · سجل مُعاد بناؤه' : '';
+    const reference = row.order_no ? 'طلب #' + row.order_no : row.detail?.request_no ? 'طلب قبض #' + row.detail.request_no : row.detail?.ref || row.ref_id;
+    const source = ['backfill','reconstructed'].includes(row.detail?.source) ? 'سجل مُعاد بناؤه' : '';
     return `<tr data-finance-row role="row">
-     <td role="cell"><time datetime="${E(row.at)}">${E(DAY.format(date))}<small><bdi dir="ltr">${E(MINUTE.format(date))}</bdi></small></time></td>
-     <th scope="row" role="rowheader"><details class="finance-movement-detail"><summary><span>${E(title(row.kind))}${E(reference)}</span>
-      <small>${E(BOOKS[row.book])}${E(source)}${Number(row.amount) === 0 ? ' · بلا أثر على الرصيد' : ''}</small>
-     </summary>${rowDetails(row)}</details></th>
-     <td class="finance-in" role="cell"><span class="finance-cell-label" aria-hidden="true">داخل</span>${Number(row.amount) > 0 ? money(row.amount,row.currency) : '—'}</td>
-     <td class="finance-out" role="cell"><span class="finance-cell-label" aria-hidden="true">خارج</span>${Number(row.amount) < 0 ? money(-Number(row.amount),row.currency) : '—'}</td>
-     <td role="cell"><span class="finance-cell-label" aria-hidden="true">الرصيد قبل</span>${money(row.before,row.currency)}</td>
-     <td role="cell"><span class="finance-cell-label" aria-hidden="true">الرصيد بعد</span><strong>${money(row.balance_after,row.currency)}</strong></td>
+     <td class="finance-row-number" role="cell">${N(offset + index + 1)}</td>
+     <td role="cell"><time datetime="${E(row.at)}">${E(DAY.format(date))}<small><bdi dir="ltr">${E(SECOND.format(date))}</bdi></small></time></td>
+     <th class="finance-description" scope="row" role="rowheader"><span>${E(title(row.kind))}</span>
+      ${row.reason ? `<small class="finance-reason">السبب: ${E(row.reason)}</small>` : ''}
+      ${row.actor ? `<small>المنفّذ: ${E(row.actor)}</small>` : ''}
+      ${source ? `<small>${source}</small>` : ''}
+      ${Number(row.amount) === 0 ? '<small>بلا أثر إضافي على الرصيد</small>' : ''}</th>
+     <td class="finance-account" role="cell">${E(BOOKS[row.book] || row.book)}</td>
+     <td class="finance-reference" role="cell">${reference ? `<bdi>${E(reference)}</bdi>` : 'غير مسجّل'}</td>
+     <td class="finance-in" role="cell">${Number(row.amount) > 0 ? money(row.amount,row.currency) : '—'}</td>
+     <td class="finance-out" role="cell">${Number(row.amount) < 0 ? money(-Number(row.amount),row.currency) : '—'}</td>
+     <td class="finance-amount" role="cell">${money(row.before,row.currency)}</td>
+     <td class="finance-amount" role="cell"><strong>${money(row.balance_after,row.currency)}</strong></td>
+     <td role="cell"><details class="finance-movement-detail"><summary>التفاصيل<span class="sr-only"> للحركة ${N(offset + index + 1)}</span></summary>${rowDetails(row)}</details></td>
     </tr>`;
    }).join('')}</tbody>
   </table>
@@ -167,7 +176,7 @@ function statementPanel(model) {
       .map(s => accountSummary(s, !!(filters.from || filters.to))).join('')}</div>
     ${statement.summaries.some(s => s.book === 'legacy') && (!filters.book || filters.book === 'legacy') ?
        '<p class="info-note">أرباح النظام القديم مُعاد بناؤها من الطلبات المحفوظة. الدفعات تظهر من سجلها الأصلي.</p>' : ''}
-    ${statement.rows.length ? movementTable(statement.rows) :
+    ${statement.rows.length ? movementTable(statement.rows, model.rowOffsets.at(-1)) :
       empty('لا توجد حركات مطابقة','غيّر الفترة أو الفلاتر لعرض حركات أخرى.','','','wallet')}
     ${cursors.length > 1 || statement.has_more ? pager('fs-prev','fs-next',cursors.length - 1,statement.has_more,'صفحات الحركات') : ''}
    ` : ''}
@@ -178,7 +187,7 @@ function blankModel() {
  return {
   search:'', role:'', people:null, peopleOffset:0, peopleBusy:false, peopleError:'',
   selected:null, personName:'', statement:null, summaries:[], kinds:[], statementBusy:false, statementError:'',
-  filters:{...DEFAULT_FILTERS}, cursors:[null],
+  filters:{...DEFAULT_FILTERS}, cursors:[null], rowOffsets:[0],
  };
 }
 
@@ -212,6 +221,14 @@ export function financialStatementsController({backend}) {
 
  async function loadPeople() {
   const request = ++peopleRequest;
+  if (!model.search.trim()) {
+   model.people = null;
+   model.peopleBusy = false;
+   model.peopleError = '';
+   model.peopleOffset = 0;
+   paint();
+   return;
+  }
   model.peopleBusy = true;
   model.peopleError = '';
   paint();
@@ -272,6 +289,7 @@ export function financialStatementsController({backend}) {
   model.kinds = [];
   model.filters = {...DEFAULT_FILTERS};
   model.cursors = [null];
+  model.rowOffsets = [0];
   return loadStatement();
  }
 
@@ -288,6 +306,7 @@ export function financialStatementsController({backend}) {
   if (values.book !== model.filters.book) values.kind = '';
   model.filters = values;
   model.cursors = [null];
+  model.rowOffsets = [0];
   if (values.from && values.to && values.from > values.to) {
    ++statementRequest;
    model.statementBusy = false;
@@ -296,6 +315,22 @@ export function financialStatementsController({backend}) {
    return;
   }
   return loadStatement();
+ }
+
+ function onInput(event) {
+  if (!event.target.matches('[data-finance-search] [name="search"], [data-finance-search] [name="role"]')) return;
+  ++peopleRequest;
+  const form = event.target.form;
+  model.search = form.elements.search.value.trim();
+  model.role = form.elements.role.value;
+  model.people = null;
+  model.peopleOffset = 0;
+  model.peopleBusy = false;
+  model.peopleError = '';
+  // Keep typing uninterrupted; only replace the stale result region.
+  const results = host.querySelector('[data-finance-people]');
+  results.setAttribute('aria-busy','false');
+  results.innerHTML = '<p class="padded" role="status">اضغط بحث لعرض الحسابات المطابقة.</p>';
  }
 
  function onClick(event) {
@@ -311,10 +346,15 @@ export function financialStatementsController({backend}) {
    model.peopleOffset += action === 'fs-people-prev' ? -PEOPLE_PAGE : PEOPLE_PAGE;
    return loadPeople();
   }
-  if (action === 'fs-next' && model.statement?.has_more) model.cursors.push(model.statement.next);
-  else if (action === 'fs-prev' && model.cursors.length > 1) model.cursors.pop();
-  else if (action === 'fs-refresh' || action === 'fs-clear') {
+  if (action === 'fs-next' && model.statement?.has_more && !model.statementBusy) {
+   model.rowOffsets.push(model.rowOffsets.at(-1) + model.statement.rows.length);
+   model.cursors.push(model.statement.next);
+  } else if (action === 'fs-prev' && model.cursors.length > 1 && !model.statementBusy) {
+   model.cursors.pop();
+   model.rowOffsets.pop();
+  } else if (action === 'fs-refresh' || action === 'fs-clear') {
    model.cursors = [null];
+   model.rowOffsets = [0];
    if (action === 'fs-clear') model.filters = {...DEFAULT_FILTERS};
   } else return;
   return loadStatement();
@@ -326,8 +366,8 @@ export function financialStatementsController({backend}) {
    host = slot;
    host.addEventListener('click',onClick);
    host.addEventListener('submit',submit);
+   host.addEventListener('input',onInput);
    paint();
-   if (!model.people && !model.peopleBusy && !model.peopleError) void loadPeople();
   },
   select,
   reset() {

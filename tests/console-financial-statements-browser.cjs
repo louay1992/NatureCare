@@ -10,7 +10,7 @@ const people=[{id:'one',person_type:'user',name:'مسوّقة دمشق',phone:'0
  {id:'two',person_type:'user',name:'المشرفة الثانية',role:'supervisor'}];
 const cursor={at:'2026-12-09T22:42:19Z',key:'l0001'};
 const current={at:cursor.at,book:'wallet',entry_key:cursor.key,kind:'withdrawal',amount:-6000,before:11000,balance_after:5000,
- currency:'ل.س',reason:'<b>طلب قبض</b>',detail:{request_no:27,status:'pending'},ref_id:'w-one'};
+ currency:'ل.س',actor:'موظفة الحسابات',reason:'<b>طلب قبض</b>',detail:{request_no:27,status:'pending'},ref_id:'w-one'};
 const older={...current,kind:'new_financial_kind',entry_key:'l0000',amount:11000,before:0,balance_after:11000,reason:null,detail:null};
 window.calls=[];
 const answer=data=>Promise.resolve({data,error:null});
@@ -26,7 +26,8 @@ window.supabase={createClient:()=>({
     window.malformedPeople=false;
     return answer([]);
    }
-   return answer({rows:args.p_search?people.filter(p=>p.phone?.includes(args.p_search)):people,has_more:false});
+   if(window.holdPeople)return new Promise(resolve=>window.releasePeople=()=>resolve({data:{rows:people,has_more:false},error:null}));
+   return answer({rows:args.p_search?people.filter(p=>[p.name,p.phone,p.team].some(value=>value?.includes(args.p_search))):people,has_more:false});
   }
   if(name==='admin_financial_statement'){
    const person=people.find(p=>p.id===args.p_id);
@@ -69,16 +70,29 @@ window.supabase={createClient:()=>({
   const request=async name=>page.evaluate(n=>window.calls.filter(([rpc])=>rpc===n).at(-1)?.[1],name);
 
   await workspace.getByRole('heading',{name:'سجل الحركات المالية'}).waitFor();
+  const search=workspace.locator('[data-finance-search]');
+  assert.equal(await workspace.locator('.finance-person').count(),0);
+  assert.equal(await page.evaluate(()=>window.calls.filter(([name])=>name==='admin_financial_people').length),0);
+  await search.getByRole('button',{name:'بحث',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.calls.filter(([name])=>name==='admin_financial_people').length),0);
+  await search.getByRole('searchbox').fill('دمشق');
+  assert.equal(await workspace.locator('.finance-person').count(),0);
+  await search.getByRole('button',{name:'بحث',exact:true}).click();
   await workspace.getByRole('button',{name:/مسوّقة دمشق/}).click();
   await row.waitFor();
   assert.match(await row.textContent(),/01:42|٠١:٤٢/);
   assert.match(await row.textContent(),/6,000.*11,000.*5,000/s);
+  assert.equal(await row.locator('.finance-row-number').textContent(),'1');
+  assert.match(await row.locator('.finance-description').textContent(),/السبب: <b>طلب قبض<\/b>.*المنفّذ: موظفة الحسابات/s);
+  assert.equal(await row.locator('.finance-description b').count(),0);
+  assert.equal(await row.locator('.finance-reference').textContent(),'طلب قبض #27');
   await row.locator('summary').click();
   assert.equal(await row.locator('details dd b').count(),0);
   assert.match(await row.locator('details').textContent(),/<b>طلب قبض<\/b>/);
   await workspace.getByRole('navigation',{name:'صفحات الحركات'}).getByRole('button',{name:'التالية'}).click();
   await row.getByText('new_financial_kind',{exact:true}).waitFor();
   assert.equal((await request('admin_financial_statement')).p_cursor_key,'l0001');
+  assert.equal(await row.locator('.finance-row-number').textContent(),'2');
   await workspace.getByRole('navigation',{name:'صفحات الحركات'}).getByRole('button',{name:'السابقة'}).click();
   await row.getByText('حجز طلب قبض أو سحب',{exact:false}).waitFor();
 
@@ -95,9 +109,22 @@ window.supabase={createClient:()=>({
   assert.equal(args.p_cursor_key,null);
 
   await page.setViewportSize({width:375,height:812});
-  await row.locator('.finance-cell-label').getByText('الرصيد قبل',{exact:true}).waitFor();
-  assert.ok(await row.locator('.finance-cell-label').getByText('الرصيد بعد',{exact:true}).isVisible());
+  assert.ok(await workspace.getByRole('columnheader',{name:'الرصيد قبل',exact:true}).isVisible());
+  assert.equal(await row.evaluate(el=>getComputedStyle(el).display),'table-row');
+  assert.equal(await workspace.locator('.finance-movement-scroll').evaluate(el=>el.scrollWidth>el.clientWidth),true);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+  for(const viewport of [{width:375,height:812},{width:740,height:410},{width:1280,height:900}]){
+   await page.setViewportSize(viewport);
+   await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'});
+   await page.evaluate(()=>document.documentElement.dataset.type='large');
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   assert.equal(await row.evaluate(el=>getComputedStyle(el).display),'table-row');
+   assert.equal(await row.locator('.finance-row-number').textContent(),'1');
+  }
+  if(process.env.FINANCIAL_SCREENSHOT) await page.screenshot({path:process.env.FINANCIAL_SCREENSHOT,fullPage:true});
+  await search.getByRole('searchbox').fill('ة');
+  await search.getByRole('button',{name:'بحث',exact:true}).click();
+  await workspace.getByRole('button',{name:/المشرفة الثانية/}).waitFor();
   await page.evaluate(()=>{window.holdOne=true;});
   await workspace.getByRole('button',{name:/مسوّقة دمشق/}).click();
   await workspace.getByRole('button',{name:/المشرفة الثانية/}).click();
@@ -106,7 +133,6 @@ window.supabase={createClient:()=>({
   await workspace.getByRole('heading',{name:'لا توجد حركات مطابقة'}).waitFor();
   assert.equal(await row.count(),0);
 
-  const search=workspace.locator('[data-finance-search]');
   await page.evaluate(()=>{window.malformedPeople=true;});
   await search.getByRole('button',{name:'بحث',exact:true}).click();
   await workspace.getByRole('alert').getByText('تعذّر قراءة قائمة المستخدمين.',{exact:false}).waitFor();
@@ -117,8 +143,18 @@ window.supabase={createClient:()=>({
   await workspace.getByRole('button',{name:/مسوّقة دمشق/}).waitFor();
   assert.equal((await request('admin_financial_people')).p_search,'0911000012');
   assert.equal(await workspace.getByRole('button',{name:/المشرفة الثانية/}).count(),0);
+  // Editing or clearing a search removes results immediately and invalidates late responses.
+  await page.evaluate(()=>{window.holdPeople=true;});
+  await search.getByRole('button',{name:'بحث',exact:true}).click();
+  await page.waitForFunction(()=>!!window.releasePeople);
+  await search.getByRole('searchbox').fill('');
+  await page.evaluate(()=>window.releasePeople());
+  assert.equal(await workspace.locator('.finance-person').count(),0);
+  const count=await page.evaluate(()=>window.calls.filter(([name])=>name==='admin_financial_people').length);
+  await search.getByRole('button',{name:'بحث',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.calls.filter(([name])=>name==='admin_financial_people').length),count);
   assert.deepEqual(errors,[]);
-  console.log('Financial statements: scoped reader, selection, Damascus time, amounts, cursor, filters, responsive cards and stale responses passed.');
+  console.log('Financial statements: scoped reader, selection, Damascus time, amounts, cursor, filters, numbered responsive table, search-only selection and stale responses passed.');
  }finally{
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));
