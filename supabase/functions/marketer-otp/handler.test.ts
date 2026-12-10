@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hashedClientKey, marketerOtpHandler, type Dependencies } from "./handler.ts";
+import { hashedClientKey } from "../_shared/client-address.ts";
+import { marketerOtpHandler, type Dependencies } from "./handler.ts";
 
 const base = "https://example.supabase.co/functions/v1/marketer-otp";
 const user = "10000000-0000-4000-8000-000000000001";

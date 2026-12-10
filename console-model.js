@@ -17,10 +17,12 @@ export const ORDER_STATES = {
 export const MEMBER_STATES={pending:'بانتظار المشرفة',approved:'عضوية فعالة',suspended:'موقوفة',rejected:'مرفوضة'};
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const numeric = v => Number.isFinite(Number(v)) ? Number(v) : 0;
-export const number = v => new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(numeric(v));
+const numberFormat = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+const dateFormat = new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+export const number = v => numberFormat.format(numeric(v));
 export const money = (v,currency='ل.س') => `${number(v)} ${currency}`;
 export const matches = (query,...values) => values.join(' ').toLocaleLowerCase('ar').includes(String(query).trim().toLocaleLowerCase('ar'));
-export const date = v => v && Number.isFinite(Date.parse(v)) ? new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(v)) : '—';
+export const date = v => v && Number.isFinite(Date.parse(v)) ? dateFormat.format(new Date(v)) : '—';
 export const blankData = () => ({staff:[],salesResults:{margins:[],rewards:[]},products:[],captains:[],warehouses:[],stock:[],orders:[],priceRequests:[],balances:[],payments:[],memberships:[],teams:[],categories:[],media:[],provinces:[],areas:[],audit:[],notifications:[],operations:{waiting:[],waiting_count:0,reservations:[]},settings:null,earnings:{totals:null,negative:[],withdrawals:[],settings:null}});
 export const lookup=(rows,id,fallback='غير محدد')=>rows.find(r=>r.id===id)?.name||fallback;
 export function areaReady(area,d){const p=d.provinces.find(p=>p.id===area.province_id),c=d.captains.find(c=>c.id===area.captain_id);return !!(area.active&&p?.active&&c?.active&&d.warehouses.some(w=>w.id===c.warehouse_id));}

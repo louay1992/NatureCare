@@ -708,6 +708,19 @@ async function unfoldQuick(page, id) {
       }
     }
     await page.setViewportSize({ width: 390, height: 844 });
+    // A full local cache must not block the dashboard when the server verified this account.
+    await page.evaluate(() => {
+      const setItem = Storage.prototype.setItem;
+      window.__snapshotWriteAttempts = 0;
+      window.__restoreSnapshotStorage = () => { Storage.prototype.setItem = setItem; };
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key).endsWith(":snapshot")) {
+          window.__snapshotWriteAttempts++;
+          throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+        }
+        return setItem.call(this, key, value);
+      };
+    });
     await page.getByTestId("login-phone").fill("٠٩٩١٢٣٤٥٦٧");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
@@ -745,6 +758,8 @@ async function unfoldQuick(page, id) {
       await page.mouse.up();
     };
     await home.waitFor();
+    await page.waitForFunction(() => window.__snapshotWriteAttempts > 0);
+    await page.evaluate(() => window.__restoreSnapshotStorage());
     const identity = page.getByTestId("captain-header-identity");
     const identityCard = page.getByTestId("store-card");
     const openSettings = page.getByTestId("open-hub");

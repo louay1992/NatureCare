@@ -107,7 +107,7 @@ import { readStorefrontOptions, type StorefrontOptions } from "./storefront/pref
 import { cardOf, productIndex } from "./storefront/options";
 import { expiredDiscount, priceRefreshMessage } from "./storefront/offers";
 import { addCombo } from "./storefront/dealOffers";
-import { idleParts, type WorkspaceParts } from "./workspaceLoad";
+import { idleParts, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
 import { productLink } from "./productLink";
 import { CartTemplate, OrderCardTemplate, ProductTemplate, RegionProblem } from "./storefront/LoadingTemplates";
 
@@ -123,7 +123,7 @@ if (Platform.OS === "web") { installBackHandlerBridge(BackHandler); provideLayer
 type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
-type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: { keepSnapshot?: boolean }) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
+type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
   /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الملف والأمان» after Google came back from linking. */
   landing?: "settings" };
 
@@ -657,10 +657,16 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return write;
   }
   const savePrefs = (next: Prefs) => { setPrefs(next); void persistPreferences(next).catch(() => {}); };
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (background = false) => {
     // The screen she is on stays through a failed refresh (a server error included): the stale banner and the message
     // say it failed. Only an answer that ends the account's access (App.reload's definitive errors) leaves the app.
-    try { await reload({ keepSnapshot: true }); setStale(false); setUpdatedAt(Date.now()); } catch { setStale(true); throw new Error("تعذّر التحديث. تحققي من الاتصال."); }
+    try {
+      await reload({ keepSnapshot: true, background });
+      if (mounted.current) { setStale(false); setUpdatedAt(Date.now()); }
+    } catch (problem) {
+      if (mounted.current && (problem as Error)?.name !== "AbortError") setStale(true);
+      throw new Error("تعذّر التحديث. تحققي من الاتصال.");
+    }
   }, [reload]);
   // Offline: the copy saved on the phone is shown, the connection is checked every 15 seconds, and orders kept on
   // the phone are sent as soon as the server answers again.
@@ -686,7 +692,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const queueCounts = outboxCounts(outbox.entries);
   const check = useCallback(async () => {
     setChecking(true);
-    try { await refreshRef.current(); } catch { /* still offline: the banner stays */ } finally { if (mounted.current) setChecking(false); }
+    try { await refreshRef.current(true); } catch { /* still offline: the banner stays */ } finally { if (mounted.current) setChecking(false); }
   }, []);
   useEffect(() => {
     if (!offline) return;
@@ -736,10 +742,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
   useEffect(() => {
-    if (tab !== "orders" && tab !== "home") return;
-    const t = setInterval(() => { if (AppState.currentState === "active") void refresh().catch(() => {}); }, 30000);
+    if (offline || (tab !== "orders" && tab !== "home")) return;
+    const t = setInterval(() => { if (AppState.currentState === "active") void refresh(true).catch(() => {}); }, 30000);
     return () => clearInterval(t);
-  }, [tab, refresh]);
+  }, [offline, tab, refresh]);
 
   // A tapped notification opens its order; the order screen shows it only if it is in her own list.
   useEffect(
@@ -845,7 +851,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     if (!sales.pending) return;
     const retry = () => {
       if (AppState.currentState === "active" || AppState.currentState == null) {
-        void reload({ keepSnapshot: true }).then(() => confirmPending()).catch(() => {});
+        void reload({ keepSnapshot: true, background: true }).then(() => confirmPending()).catch(() => {});
       }
     };
     const timer = setInterval(retry, 12000);

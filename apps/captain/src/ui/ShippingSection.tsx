@@ -334,7 +334,7 @@ export function ShippingSection({
   template: string;
   /** Ids already reminded today. */
   reminded: Set<string>;
-  matches: Record<string, string[]>;
+  matches: ReadonlySet<string>;
   readonly: boolean;
   refresh: Refresh;
   currency: string;
@@ -539,7 +539,7 @@ export function ShippingSection({
                                 ? { name: companies[o.shipping_company_id].name, tracking_url_template: companies[o.shipping_company_id].tracking_url } : null,
                               shippingVisible: open && start + i < 6,
                               // The match chip only where it changes a decision: the new confirmed order, or a parcel at risk of a return.
-                              shippingMatch: Boolean(matches[o.id]?.length) && (o.shipping_stage === "awaiting_handoff" || o.shipping_stage === "delivery_failed"
+                              shippingMatch: matches.has(o.id) && (o.shipping_stage === "awaiting_handoff" || o.shipping_stage === "delivery_failed"
                                 || due.map[o.id]?.state === "return"),
                               shippingReminded: reminded.has(o.id),
                               onReassign,

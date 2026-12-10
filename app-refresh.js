@@ -4,7 +4,7 @@ class DeliveryRefresh {
     this.options=options;this.role=options.role;this.pending=false;this.pendingVersion=null;this.dirty=new Set();
     this.build=options.buildVersion||document.querySelector('meta[name="delivery-build"]')?.content||'';
     this.viewKey='delivery-refresh-view-'+this.role;this.attemptKey='delivery-update-attempt-'+this.role;
-    this.lastData=0;this.lastInteraction=0;this.timeout=options.timeout||15000;
+    this.lastData=0;this.lastInteraction=0;this.updateRetryAt=0;this.timeout=options.timeout||15000;
     if(options.mount!==false)this.mount();
   }
   active(){return this.options.active()&&!document.hidden;}
@@ -57,42 +57,58 @@ class DeliveryRefresh {
         const response=await fetch('/app-version.json',{cache:'no-store',signal:abort.signal});if(!response.ok)return;
         const manifest=await response.json(),version=manifest[this.role];
         if(manifest.schema!==1||typeof version!=='string'||!/^[a-f0-9]{64}$/.test(version))return;
-        if(version===this.build){this.pendingVersion=null;try{sessionStorage.removeItem(this.attemptKey)}catch(_){}return;}
-        this.pendingVersion=version;this.updateNotice();await this.applyUpdate(false);
+        if(version===this.build){
+          this.pendingVersion=null;this.updateRetryAt=0;this.updateNotice();
+          try{sessionStorage.removeItem(this.attemptKey)}catch(_){}
+          return;
+        }
+        if(this.pendingVersion!==version)this.updateRetryAt=0;
+        this.pendingVersion=version;this.updateNotice();await this.applyUpdate(false,version);
       }catch(_){/* Offline/version endpoint failures never interrupt the application. */}
       finally{clearTimeout(timer);this.versionFlight=null;}
     })();return this.versionFlight;
   }
   updateNotice(){
-    const box=document.getElementById('upd');if(!box)return;box.style.display=this.safe()?'block':'none';
+    const box=document.getElementById('upd');if(!box)return;
+    box.style.display=this.pendingVersion&&this.safe()?'block':'none';
+    if(!this.pendingVersion)return;
     if(!box.querySelector('#delivery-update-now')){
       box.innerHTML='<div class="delivery-update-note" role="status"><span>تحديث جديد جاهز؛ سيُطبّق تلقائيًا بعد الانتهاء من العمل الحالي.</span><button type="button" id="delivery-update-now">تحديث الآن</button></div>';
       box.querySelector('button').onclick=()=>this.applyUpdate(true);
     }
   }
-  async applyUpdate(manual=false){
+  async applyUpdate(manual=false,verifiedVersion){
     if(!this.pendingVersion||this.applying||navigator.onLine===false)return;
     if(this.flight||!this.safe()||(!manual&&Date.now()-this.lastInteraction<1200)){
       if(manual)this.options.toast('احفظ التغييرات أو أغلق النموذج قبل تطبيق التحديث.','err');return;
     }
     const version=this.pendingVersion;
+    const verified=verifiedVersion===version;
+    if(!manual&&!verified&&Date.now()<this.updateRetryAt)return;
     try{const attempt=JSON.parse(sessionStorage.getItem(this.attemptKey)||'null');if(!manual&&attempt?.version===version&&Date.now()-attempt.at<300000)return;}catch(_){}
     this.applying=true;
     // A release may have waited behind a draft for hours. Verify connectivity
     // and the current deployment before clearing any offline shell.
-    const probe=new AbortController(),probeTimer=setTimeout(()=>probe.abort(),4000);
-    try{
-      const response=await fetch('/app-version.json',{cache:'no-store',signal:probe.signal});
-      const manifest=response.ok?await response.json():null;
-      if(manifest?.schema!==1||manifest[this.role]!==version){this.applying=false;return;}
-    }catch(_){this.applying=false;if(manual)this.options.toast('تعذّر تحميل التحديث. حاول مجددًا عند استقرار الاتصال.','err');return;}
-    finally{clearTimeout(probeTimer);}
+    if(!verified){
+      const probe=new AbortController(),probeTimer=setTimeout(()=>probe.abort(),4000);
+      try{
+        const response=await fetch('/app-version.json',{cache:'no-store',signal:probe.signal});
+        const manifest=response.ok?await response.json():null;
+        if(manifest?.schema!==1||manifest[this.role]!==version)throw new Error('release changed');
+      }catch(_){
+        if(this.pendingVersion===version)this.updateRetryAt=Date.now()+15000;
+        this.applying=false;
+        if(manual)this.options.toast('تعذّر تحميل التحديث. حاول مجددًا عند استقرار الاتصال.','err');
+        return;
+      }finally{clearTimeout(probeTimer);}
+    }
+    if(this.pendingVersion!==version||!this.safe()||navigator.onLine===false){this.applying=false;return;}
     // Only this application's shell cache is touched. Auth and the other app remain intact.
     let timer;
     try{
       if(globalThis.caches)await Promise.race([(async()=>{const names=await caches.keys();await Promise.all(names.filter(k=>k.startsWith('shell-'+this.role+'-')).map(k=>caches.delete(k)));})(),new Promise(resolve=>{timer=setTimeout(resolve,1500)})]);
     }catch(_){}finally{clearTimeout(timer);}
-    if(!this.safe()||navigator.onLine===false){this.applying=false;return;}
+    if(this.pendingVersion!==version||!this.safe()||navigator.onLine===false){this.applying=false;return;}
     try{
       sessionStorage.setItem(this.attemptKey,JSON.stringify({version,at:Date.now()}));
       sessionStorage.setItem(this.viewKey,JSON.stringify(this.options.captureView?.()||{}));
@@ -106,7 +122,7 @@ class DeliveryRefresh {
   tick(){
     if(!this.active())return;
     if(this.pending&&this.safe())void this.refresh({reason:'idle'});
-    if(this.pendingVersion){const box=document.getElementById('upd');if(box)box.style.display=this.safe()?'block':'none';void this.applyUpdate(false);}
+    if(this.pendingVersion){this.updateNotice();void this.applyUpdate(false);}
   }
   resume(){if(this.active()){void this.refresh({reason:'resume'});void this.checkUpdate();}}
   paint(state){

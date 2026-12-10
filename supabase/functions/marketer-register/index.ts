@@ -1,6 +1,8 @@
 import { validateSyrianMobile } from "../_shared/syrian-mobile.ts";
 import { marketerRequestOriginForAuth } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
+import { hashedClientKey } from "../_shared/client-address.ts";
+import { readBoundedFormText } from "../_shared/request-body.ts";
 // Self-registration of a marketer from the mobile app. Public endpoint (no session yet); the app never holds a
 // service key. The database judges the request (team code, team state, phone, existing account, rate limits) and
 // issues a short ticket; this function then creates the Auth identity <phone>@sales.naturecare.local with the
@@ -14,15 +16,6 @@ const url = Deno.env.get("SUPABASE_URL")!;
 const options = {auth: {persistSession: false, autoRefreshToken: false}};
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// The caller's address is only kept as a salted hash, for rate limiting.
-async function clientKey(req: Request) {
-  const address = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim()
-    || req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || "unknown";
-  const salt = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!.slice(-16);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + "|" + address));
-  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-}
-
 serveWithDiagnostics("marketer-register", async req => {
   // A native app sends no Origin; a browser must come from a NatureCare origin or the marketer web.
   const sent = req.headers.get("origin");
@@ -33,8 +26,8 @@ serveWithDiagnostics("marketer-register", async req => {
   if (req.method === "OPTIONS") return new Response(null, {headers});
   if (req.method !== "POST") return reply({error: "طلب غير صالح"}, 405);
   try {
-    const raw = await req.text();
-    if (raw.length > 4096) return reply({error: "طلب كبير"}, 413);
+    const raw = await readBoundedFormText(req, 4096);
+    if (raw === null) return reply({error: "طلب كبير"}, 413);
     const v = JSON.parse(raw);
     if (!v || typeof v !== "object" || typeof v.request !== "string" || !uuid.test(v.request)
       || typeof v.code !== "string" || typeof v.name !== "string" || typeof v.phone !== "string"
@@ -47,9 +40,10 @@ serveWithDiagnostics("marketer-register", async req => {
       return reply({error: "تحققي من رقم الموبايل بالرمز أولاً.", code: "otp"}, 400);
     const problem = passwordProblem(v.password);
     if (problem) return reply({error: problem}, 400);
-    const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, options);
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const admin = createClient(url, serviceKey, options);
     const fields = {p_request: v.request, p_code: v.code, p_name: v.name, p_phone: phone.local, p_province: v.province_id,
-      p_client: await clientKey(req)};
+      p_client: await hashedClientKey(req, serviceKey.slice(-16))};
     const status = () => admin.rpc("marketer_register_status", {p_request: v.request});
     // A retry after a lost reply: the account may already exist for this very request.
     const before = await status();

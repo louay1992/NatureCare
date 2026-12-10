@@ -6,7 +6,7 @@ import { groupByArea, type AreaName } from "./operations34.ts";
 
 export type SectionFilter = { area?: string; company?: string; chip?: string };
 export type FilterContext = {
-  due: ShippingDueMap; reminded: Set<string>; matches: Record<string, string[]>;
+  due: ShippingDueMap; reminded: Set<string>; matches: ReadonlySet<string>;
   /** Company names by id. */
   companies: Record<string, string>;
   areas: AreaName[]; provinces: { id: string; name: string }[];
@@ -28,8 +28,8 @@ const sectionChips: Partial<Record<ShippingSectionKey, Chip[]>> = {
     { key: "other", label: "ملاحظة", test: (o) => o.shipping_contact === "other" },
   ],
   ready: [
-    { key: "match", label: "لها شحنة مطابقة", test: (o, c) => Boolean(c.matches[o.id]?.length) },
-    { key: "no_match", label: "دون مطابقة", test: (o, c) => !c.matches[o.id]?.length },
+    { key: "match", label: "لها شحنة مطابقة", test: (o, c) => c.matches.has(o.id) },
+    { key: "no_match", label: "دون مطابقة", test: (o, c) => !c.matches.has(o.id) },
   ],
   at_company: [
     { key: "handed", label: "سُلّمت للشركة", test: (o) => o.shipping_stage === "handed_to_carrier" },

@@ -39,7 +39,11 @@ const fixture=`
    window.calls.push([name,args]);
    if(name==='my_access')return answer({role:'full',perms:[]});
    if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
-   if(name==='commerce_admin_data')return answer({categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}});
+   if(name==='commerce_admin_data'){
+    const data={categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}};
+    if(window.holdWorkspace)return new Promise(resolve=>{window.releaseWorkspace=()=>resolve({data,error:null});});
+    return answer(data);
+   }
    if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
    if(name==='working_orders')return answer(orders.slice(0,10));
    if(name==='admin_attention')return answer({items:[{id:'stale',tone:'red',count:10,oldest:past(50),route:'orders',filter:{stale:true}}],at:new Date().toISOString()});
@@ -90,6 +94,22 @@ const fixture=`
   const calls=(page,name)=>page.evaluate(n=>window.calls.filter(c=>c[0]===n).map(c=>c[1]),name);
   const noSideScroll=async(page,where)=>{const [w,c]=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);assert.ok(w<=c,`${where}: no sideways scrolling (${w} > ${c})`);};
   const inView=async(locator,page,what)=>{const box=await locator.boundingBox(),vp=page.viewportSize();assert.ok(box&&box.y>=0&&box.y+box.height<=vp.height+1&&box.x>=0&&box.x+box.width<=vp.width+1,what+' is fully visible');};
+
+  {
+   const {context,page,errors}=await open({width:390,height:844});
+   await context.addInitScript(()=>{window.holdWorkspace=true;});
+   await page.goto(origin+'/console#home');
+   await page.waitForFunction(()=>typeof window.releaseWorkspace==='function');
+   await page.waitForFunction(()=>['admin_attention','admin_stock_attention'].every(
+    name=>window.calls.some(([called])=>called===name),
+   ),null,{timeout:3000});
+   assert.equal(await page.locator('[data-action="refresh"]').getAttribute('aria-busy'),'true');
+   await page.evaluate(()=>window.releaseWorkspace());
+   await page.locator('[data-action="attention-open"][data-value="stale"]').waitFor();
+   assert.equal(await page.locator('[data-action="refresh"]').getAttribute('aria-busy'),null);
+   assert.deepEqual(errors,[]);
+   await context.close();
+  }
 
   // ---------- Phone ----------
   for(const width of [390,320]){

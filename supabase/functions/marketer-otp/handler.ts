@@ -1,4 +1,5 @@
 import { validateSyrianMobile } from "../_shared/syrian-mobile.ts";
+import { readBoundedFormText } from "../_shared/request-body.ts";
 // One-time codes for the marketer app: registration, two-factor sign-in and password reset. The database judges every
 // step (marketer_otp_* functions, service role only); this handler validates input, binds login steps to the caller's
 // live session, sends the code through the configured provider and maps outcomes to the app's Arabic messages.
@@ -86,8 +87,8 @@ export function marketerOtpHandler(deps: Dependencies) {
     };
 
     try {
-      const raw = await request.text();
-      if (raw.length > 2048) return fail("invalid", {}, "طلب كبير.");
+      const raw = await readBoundedFormText(request, 2048);
+      if (raw === null) return fail("invalid", {}, "طلب كبير.");
       let parsed: unknown;
       try { parsed = JSON.parse(raw); } catch { return fail("invalid"); }
       const body = data(parsed);
@@ -172,12 +173,4 @@ export function marketerOtpHandler(deps: Dependencies) {
       return fail("unavailable", {}, "تعذّر إكمال التحقق الآن. أعيدي المحاولة.");
     }
   };
-}
-
-// The caller's address is only kept as a salted hash, for rate limiting (same scheme as marketer-register).
-export async function hashedClientKey(request: Request, salt: string) {
-  const address = (request.headers.get("x-forwarded-for") || "").split(",")[0].trim()
-    || request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || "unknown";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + "|" + address));
-  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
 }

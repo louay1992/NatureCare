@@ -4,6 +4,7 @@ import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { marketerRequestOrigin } from "../_shared/app-origins.ts";
 import { corsHeaders } from "../_shared/admin-set-password.ts";
+import { readBoundedFormText } from "../_shared/request-body.ts";
 
 const url = Deno.env.get("SUPABASE_URL")!;
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -22,8 +23,8 @@ serveWithDiagnostics("marketer-change-phone", async (request) => {
   if (!bearer.startsWith("Bearer ")) return reply({ error: "سجّلي الدخول مجدداً." }, 401);
 
   try {
-    const raw = await request.text();
-    if (raw.length > 2048) return reply({ error: "طلب غير صالح" }, 400);
+    const raw = await readBoundedFormText(request, 2048);
+    if (raw === null) return reply({ error: "طلب غير صالح" }, 400);
     const body = JSON.parse(raw);
     if (typeof body?.phone !== "string" || !/^09[0-9]{8}$/.test(body.phone) ||
         typeof body.password !== "string" || body.password.length < 1 || body.password.length > 256) {

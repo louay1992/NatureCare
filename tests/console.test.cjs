@@ -31,6 +31,34 @@ test('read errors fail the complete load; a missing finance response never becom
  const client={rpc:async name=>({data:name==='commerce_admin_data'?{}:[],error:null}),from:table=>{const q={select:()=>q,eq:()=>q,order:()=>q,range:async()=>({data:[],error:table==='captain_balances'?{message:'finance unavailable'}:null}),limit:async()=>({data:[],error:null})};return q;}};
  await assert.rejects(new ConsoleBackend(client).load(),/finance unavailable/);
 });
+test('captain payment summaries ignore late reads from replaced sessions and older refreshes',async t=>{
+ const {blankCaptainRequests,captainRequestsController}=await import('../console-captain-requests.js');
+ const document={addEventListener(){},querySelector(){return null;}};
+ Object.defineProperty(globalThis,'document',{configurable:true,value:document});
+ t.after(()=>{delete globalThis.document;});
+ let session=1;
+ const requests=[];
+ const state={user:{id:'first'},route:'home',captainRequests:blankCaptainRequests()};
+ const backend={rpc:()=>new Promise(resolve=>requests.push(resolve))};
+ const controller=captainRequestsController({state,backend,session:()=>session});
+ const response=count=>({rows:[],counts:{pending:count},pending_total:count*100,pending_by_captain:{captain:{count}}});
+
+ const previousSession=controller.loadSummary();
+ session++;
+ state.user={id:'second'};
+ state.captainRequests=blankCaptainRequests();
+ requests[0](response(7));
+ await previousSession;
+ assert.equal(state.captainRequests.pendingBy,null);
+
+ const previous=controller.loadSummary();
+ const latest=controller.loadSummary();
+ requests[2](response(2));
+ await latest;
+ requests[1](response(3));
+ await previous;
+ assert.deepEqual(state.captainRequests.summary,{count:2,total:200});
+});
 test('server supplied names and descriptions remain text, not markup',async()=>{
  const {blankData}=await import('../console-model.js'),{catalogue}=await import('../console-views.js');
  const d=blankData();d.products=[{id:'test',name:'<img src=x onerror=alert(1)>',price:11,app_published:false}];

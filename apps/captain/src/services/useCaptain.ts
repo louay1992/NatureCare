@@ -20,6 +20,7 @@ import {
   type Preferences,
 } from "../domain/preferences";
 import { reconcilePrepared, type Prepared } from "../domain/picking";
+import { createRefreshQueue } from "./refreshQueue";
 type Gate = "checking" | "offline" | "unavailable" | "access" | "expired";
 const privateKey = (owner: string, key: string) =>
   "private:" + owner + ":" + key;
@@ -38,10 +39,9 @@ export function useCaptain() {
   const current = useRef<Snapshot | null>(null),
     epoch = useRef(0),
     revision = useRef(0),
-    reconcileRequested = useRef(false),
-    reconciling = useRef(false),
     locked = useRef(false),
     flight = useRef<Promise<boolean> | null>(null),
+    refreshQueue = useRef<ReturnType<typeof createRefreshQueue> | null>(null),
     mutation = useRef(false),
     online = useRef(true),
     blocked = useRef(false),
@@ -69,6 +69,10 @@ export function useCaptain() {
     const next = writes.current.then(() => vault.set(key, value));
     writes.current = next.catch(() => {});
     return next;
+  }, []);
+  const discardSnapshot = useCallback(async (owner: string) => {
+    await writes.current;
+    await vault.remove(privateKey(owner, "snapshot"));
   }, []);
   const clear = useCallback(async () => {
     const owner = current.current?.owner;
@@ -119,7 +123,7 @@ export function useCaptain() {
           // A denied response invalidates cached access even across a restart.
           blocked.current = true;
           guard("checking");
-          await vault.remove(privateKey(session.user.id, "snapshot"));
+          await discardSnapshot(session.user.id);
           if (!fresh()) return false;
           if (
             subscription.reason === "session_refresh" &&
@@ -145,6 +149,7 @@ export function useCaptain() {
           }
         }
         const captain = await api.profile(session);
+        if (!fresh()) return false;
         const data = await api.load(session, captain, subscription);
         if (!fresh()) return false;
         const latest = await client.auth.getSession();
@@ -156,8 +161,8 @@ export function useCaptain() {
         const oldOwner = current.current?.owner;
         if (oldOwner !== data.owner) {
           const [preferences, saved] = await Promise.all([
-            vault.get("preferences:" + data.owner),
-            vault.get<Prepared>(privateKey(data.owner, "prepared")),
+            vault.get("preferences:" + data.owner).catch(() => null),
+            vault.get<Prepared>(privateKey(data.owner, "prepared")).catch(() => null),
           ]);
           if (!fresh()) return false;
           savedPreferences.current = normalizePreferences(preferences);
@@ -168,11 +173,6 @@ export function useCaptain() {
         const changed =
           JSON.stringify(reconciled) !== JSON.stringify(packing.current);
         packing.current = reconciled;
-        await persist(privateKey(data.owner, "snapshot"), data);
-        if (!fresh()) return false;
-        if (changed && packing.current === reconciled)
-          await persist(privateKey(data.owner, "prepared"), reconciled);
-        if (!fresh()) return false;
         if (!readableOffline(data, data.owner)) {
           guard(localSubscriptionExpired(data) ? "expired" : "unavailable");
           return false;
@@ -184,6 +184,10 @@ export function useCaptain() {
         setError("");
         assign(data);
         guard(null);
+        // Keep verified online data available if the offline cache is slow or full.
+        void persist(privateKey(data.owner, "snapshot"), data).catch(() => {});
+        if (changed)
+          void persist(privateKey(data.owner, "prepared"), reconciled).catch(() => {});
         return true;
       } catch (e) {
         if (!fresh()) return false;
@@ -238,9 +242,9 @@ export function useCaptain() {
         } else {
           if (err instanceof AccessError) {
             blocked.current = true;
+            guard("checking");
             const owner = session?.user.id ?? memory?.owner;
-            if (owner)
-              await vault.remove(privateKey(owner, "snapshot")).catch(() => {});
+            if (owner) await discardSnapshot(owner).catch(() => {});
             if (!fresh()) return false;
             guard("access");
           } else if (
@@ -265,7 +269,11 @@ export function useCaptain() {
     } finally {
       if (flight.current === work) flight.current = null;
     }
-  }, [assign, clear, guard, persist]);
+  }, [assign, clear, discardSnapshot, guard, persist]);
+  const refreshAfterChange = useCallback(() => {
+    refreshQueue.current ??= createRefreshQueue();
+    return refreshQueue.current(() => flight.current, refresh);
+  }, [refresh]);
   // The native notification service masks amounts unless the captain turned that off (lock-screen privacy).
   useEffect(() => applyNotificationPrivacy(prefs.hideNotificationAmounts), [prefs.hideNotificationAmounts]);
   // Management sees which build each captain runs (console → الكباتن → إصدارات التطبيق).
@@ -292,7 +300,7 @@ export function useCaptain() {
       }
     };
     const interval = setInterval(() => {
-      if (canSync()) void refresh();
+      if (canSync() && online.current) void refresh();
     }, syncInterval);
     const auth = client.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
@@ -353,14 +361,15 @@ export function useCaptain() {
         "postgres_changes",
         { event: "*", schema: "public", table },
         () => {
-          void refresh();
+          if (online.current && AppState.currentState === "active" && current.current?.captain.id === captainId)
+            void refreshAfterChange();
         },
       );
     channel.subscribe();
     return () => {
       void client.removeChannel(channel);
     };
-  }, [captainId, refresh]);
+  }, [captainId, refreshAfterChange]);
   const login = async (id: string, password: string) => {
     if (mutation.current || locked.current) return;
     mutation.current = true;
@@ -411,25 +420,6 @@ export function useCaptain() {
       setBusy(false);
     }
   };
-  const reconcileAfterChange = () => {
-    reconcileRequested.current = true;
-    if (reconciling.current) return;
-    reconciling.current = true;
-    const synchronize = async () => {
-      try {
-        while (reconcileRequested.current) {
-          reconcileRequested.current = false;
-          if (flight.current) await flight.current;
-          // A newer change may have committed while an older read was in flight.
-          reconcileRequested.current = false;
-          await refresh();
-        }
-      } finally {
-        reconciling.current = false;
-      }
-    };
-    void synchronize().catch(() => {});
-  };
   const mutate = async <T>(
     work: () => Promise<T>,
     afterCommit?: (s: Snapshot) => Snapshot,
@@ -466,7 +456,7 @@ export function useCaptain() {
           );
         }
         assign(next);
-        reconcileAfterChange();
+        void refreshAfterChange();
       } else {
         if (flight.current) await flight.current;
         await refresh();

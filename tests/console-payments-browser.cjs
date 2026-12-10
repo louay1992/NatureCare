@@ -6,6 +6,12 @@ const fs=require('node:fs/promises'),path=require('node:path'),http=require('nod
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const fixture=`
 const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example.test'},access_token:'fixture'};
+let authChanged,financeReader=false;
+window.switchToFinanceReader=()=>{
+ financeReader=true;
+ session.user={id:'f0000000-0000-4000-8000-123456789013',email:'reader@example.test'};
+ authChanged('SIGNED_IN',session);
+};
 window.calls=[];
 const answer=data=>Promise.resolve({data,error:null}),failure=message=>Promise.resolve({data:null,error:{message}});
 const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -35,13 +41,14 @@ const breakdown={from:'2026-11-03',to:'2026-12-02',awaiting:1,
  totals:{orders:8,company:400000,wages:43000,door_fees:3000,door_orders:2,received:443000,cash:275000,shamcash:168000},
  captains:[{captain_id:C1,name:'سامي',awaiting:1,totals:{orders:8,company:400000,wages:43000,door_fees:3000,door_orders:2,received:443000,cash:275000,shamcash:168000}}]};
 window.supabase={createClient:()=>({
- auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
+ auth:{getSession:async()=>({data:{session}}),onAuthStateChange:callback=>{authChanged=callback;return {};},stopAutoRefresh:()=>{}},
  from:table=>{const rows={captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1,phone:'0944000001'}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:[{captain_id:C1,name:'سامي',balance:150000,delivered_total:400000,paid_total:250000,fees_total:43000}]}[table]||[];
   const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
  storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:()=>({data:{publicUrl:''}})})},
  rpc:(name,args)=>{
   window.calls.push([name,args]);
-  if(name==='my_access')return answer({role:'full',perms:[]});
+  if(name==='my_access')return answer(financeReader?{role:'staff',perms:['console:finance:read']}:{role:'full',perms:[]});
+  if(name==='console_section_data'&&args.p_section==='finance')return answer({});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[{id:P,name:'دمشق',active:true}],areas:[{id:A,name:'المزة',province_id:P,captain_id:C1,delivery_fee:5000,active:true}],audit:[],teams:[],memberships:[],media:[],settings:{...settings}});
   if(name==='admin_products')return answer([{id:uuid(10),name:'ورد',price:45000}]);
@@ -57,7 +64,12 @@ window.supabase={createClient:()=>({
   }
   if(name==='admin_captain_payment_accounts')return answer(account?[account]:[]);
   if(name==='admin_save_captain_payment_account'){account={captain_id:args.p_captain,code:args.p_code,account_name:args.p_name,updated_at:'2026-12-02T11:00:00Z'};return answer(account);}
-  if(name==='admin_payment_breakdown')return answer(breakdown);
+  if(name==='admin_payment_breakdown'){
+   if(financeReader)return new Promise(resolve=>{
+    window.releaseFinanceReader=()=>resolve({data:{methods:[],totals:{}},error:null});
+   });
+   return answer(breakdown);
+  }
   if(name==='admin_user_directory')return answer({role:'captain',total:1,offset:0,limit:50,rows:[{id:C1,name:'سامي',phone:'0944000001',active:true,warehouse:'مستودع المزة',areas:1,due:150000}],counts:{captain:1}});
   if(name==='admin_user_details')return answer({role:'captain',id:C1,name:'سامي',phone:'0944000001',active:true,linked:true,warehouse:{name:'مستودع المزة',province:'دمشق'},account:{due:150000,delivered_total:400000,fees_total:43000,paid_total:250000,delivered:8},open_orders:2,areas:[{name:'المزة',province:'دمشق',fee:5000,active:true}],payments:[]});
   if(name==='admin_order_directory'){
@@ -200,6 +212,12 @@ window.supabase={createClient:()=>({
   await page.locator('#sheet.record[open]').waitFor();
   const box=await sheet.boundingBox();assert.ok(box.width>=389&&box.x<=1,'the account fills the phone screen');
   await sheet.getByRole('button',{name:'رجوع'}).click();await page.waitForFunction(()=>!document.querySelector('#sheet[open]'));
+  await page.evaluate(()=>window.switchToFinanceReader());
+  await page.waitForFunction(()=>typeof window.releaseFinanceReader==='function');
+  assert.equal(await stats.count(),0,'the new session has no figures before its payment breakdown arrives');
+  await page.evaluate(()=>window.releaseFinanceReader());
+  await stats.waitFor();
+  assert.equal(await stats.locator('tbody tr').count(),0);
   assert.deepEqual(errors,[]);
   console.log('console payments browser: settings, Sham Cash code, flags, filters, order block, finance breakdown and captain accounts passed');
  }finally{await browser?.close();server.close();}
