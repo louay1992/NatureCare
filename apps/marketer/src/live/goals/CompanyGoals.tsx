@@ -11,7 +11,7 @@ import { useSound } from "../../sound/SoundProvider";
 import { GallerySkeleton } from "../gallery/GalleryParts";
 import { useCoversScene } from "../plus/ambience/screen";
 import type { Goal, GoalVoucher, Programme } from "../programme";
-import { goalClaimAction } from "../storefront/club";
+import { goalClaimAction, maskMoney } from "../storefront/club";
 import { Sheet } from "../storefront/controls";
 import { goalVoucher, usableStatus, voucherCreditForBase, voucherStatus } from "../storefront/vouchers";
 import { vault } from "../vault";
@@ -69,18 +69,16 @@ export function CompanyGoals(p: Props) {
     if (!current || previous !== null) return;
     // The first confirmed visit establishes a baseline. Only later issuances open the scene.
     const ids = (vouchers ?? []).filter((v) => v.goal_id).map((v) => v.id);
-    setPrevious(ids);
-    void vault.set(voucherKey, ids).catch(() => {});
+    let active = true;
+    void vault.set(voucherKey, ids).catch(() => {}).then(() => { if (active) setPrevious(ids); });
+    return () => { active = false; };
   }, [current, previous, voucherKey, vouchers]);
 
   const issued = previous && vouchers?.find((v) =>
     !!v.goal_id && !previous.includes(v.id) && usableStatus(voucherStatus(v, p.now)) && goals.some((goal) => goal.id === v.goal_id));
   const celebrateGoal = goals.find((g) => g.id === issued?.goal_id);
   const quiet = p.quiet || !current || !!selected || !!scene;
-  useEffect(() => {
-    if (quiet || !celebrateGoal || !issued) return;
-    setScene({ goal: celebrateGoal, voucherId: issued.id, visible: true });
-  }, [quiet, celebrateGoal, issued]);
+  if (!quiet && celebrateGoal && issued) setScene({ goal: celebrateGoal, voucherId: issued.id, visible: true });
 
   function markCelebrationShown() {
     if (!scene || !previous || previous.includes(scene.voucherId)) return;
@@ -114,8 +112,8 @@ export function CompanyGoals(p: Props) {
       </Sheet>}
       {scene && (
         <Celebration visible={scene.visible && !p.quiet} testID="company-goal-arrival" eyebrow="أهداف الشركة التنافسية"
-          title={`اكتمل «${scene.goal.title}»`} body="صدرت قسيمة هدفكِ. تجدينها في مكافآتي ← قسائمي."
-          label={`اكتمل ${scene.goal.title} وصدرت القسيمة`}
+          title={maskMoney(`اكتمل «${scene.goal.title}»`, p.hidden)} body="صدرت قسيمة هدفكِ. تجدينها في مكافآتي ← قسائمي."
+          label={maskMoney(`اكتمل ${scene.goal.title} وصدرت القسيمة`, p.hidden)}
           art={(state) => <GoalArrivalArt icon="gift" reached height={state.heroHeight} entered={state.entered} reduced={state.reduced} />}
           pulse={scene.visible ? 1 : 0} onShown={markCelebrationShown}
           primary={{ label: "متابعة", onPress: () => setScene({ ...scene, visible: false }) }}

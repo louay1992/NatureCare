@@ -62,7 +62,6 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
   const sound = useSound();
   const palette = usePalette();
   const toast = useToast();
-  const s = useStyles();
   const [joinFor, setJoinFor] = useState<string | null>(null);
   const [detailsFor, setDetailsFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
