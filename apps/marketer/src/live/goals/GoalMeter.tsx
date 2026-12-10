@@ -36,7 +36,7 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
   const scale = useTextScale();
   const confirmed = ratioFor(item.fraction);
   const first = useRef(!!onEntry);
-  const [waiting, setWaiting] = useState(first.current && !reduced && confirmed != null);
+  const [waiting, setWaiting] = useState(!!onEntry && !reduced && confirmed != null);
   const fraction = useSharedValue(waiting ? 0 : confirmed ?? 0);
   useEffect(() => {
     if (!first.current) return;

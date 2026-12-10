@@ -74,8 +74,8 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
   const [returning, setReturning] = useState<{ id: string; visit: number }>();
   const rows = useRef(new Map<string, React.ComponentRef<typeof View>>());
   const restored = useRef(0);
-  const entered = useRef(false);
-  const onEntry = useCallback(() => { entered.current = true; }, []);
+  const [entered, setEntered] = useState(false);
+  const onEntry = useCallback(() => setEntered(true), []);
   if (detail && detail.visible !== dialogOpen) {
     if (dialogOpen) setDetail({ ...detail, visible: true });
     else {
@@ -121,7 +121,7 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
               <GoalCover item={item} inner={inner} testID={active ? testID : undefined} />
               <View style={s.facts}>
                 <GoalMeter item={item} width={inner} animate={active} reduced={reduced}
-                  onEntry={active && !entered.current ? onEntry : undefined} testID={active ? testID : undefined} />
+                  onEntry={active && !entered ? onEntry : undefined} testID={active ? testID : undefined} />
                 <GoalFoot item={item} testID={active ? testID : undefined} />
               </View>
             </>
@@ -153,7 +153,7 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
                     </View>
                     <Txt kind="caption" tone="soft">{item.state}</Txt>
                     <GoalMeter item={item} animate={item.id === focused.id} reduced={reduced} compact
-                      onEntry={item.id === focused.id && !entered.current ? onEntry : undefined} />
+                      onEntry={item.id === focused.id && !entered ? onEntry : undefined} />
                     <GoalFoot item={item} />
                   </View>
                 </Card>
