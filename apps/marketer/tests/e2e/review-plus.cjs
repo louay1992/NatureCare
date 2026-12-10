@@ -290,8 +290,8 @@ async function runPlusReview({ page, shot, fixture }) {
   // Nearest action owns a section. The top-level shortcut still reaches the existing level, garden and challenges.
   assert.equal(await page.getByTestId("plus-nearest-step").count(), 0, "nearest action no longer fills the level page");
   await nearestTab.click();
-  assert.deepEqual(await selectedTabs(), ["مكافآتي", "خطوتكِ الأقرب"], "the nearest action opens its section");
   await page.getByTestId("plus-nearest-step").getByText("خطوتكِ الأقرب", { exact: true }).waitFor();
+  assert.deepEqual(await selectedTabs(), ["مكافآتي", "خطوتكِ الأقرب"], "the nearest action opens its section");
   await noHorizontalOverflow("nearest action");
   await tab("مستواي").click();
   await page.getByTestId("rank-badge-level").waitFor();
