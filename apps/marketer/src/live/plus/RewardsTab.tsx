@@ -75,6 +75,11 @@ export function RewardsTab(p: RewardsTabProps) {
       () => setWheelLoadError(true),
     );
   }
+  function dismissWheelPlaceholder() {
+    // The loaded sheet can replace this one mid-exit, before its animated close notifies the parent.
+    setDetail(null);
+    return true;
+  }
   const sections: TabItem<RewardsSection>[] = [
     { key: "store", label: "المتجر" },
     { key: "next", label: "خطوتكِ الأقرب" },
@@ -102,7 +107,7 @@ export function RewardsTab(p: RewardsTabProps) {
       {detail === "wheel" && (WheelSheet
         ? <WheelSheet key={p.owner} owner={p.owner} hidden={p.hidden} snapshot={p.wheel}
             onState={p.onWheelState} onAward={p.onWheelAward} onClose={() => setDetail(null)} />
-        : <Sheet title="قرص الجوائز" onClose={() => setDetail(null)}>
+        : <Sheet title="قرص الجوائز" onClose={() => setDetail(null)} holdClose={dismissWheelPlaceholder}>
             {wheelLoadError ? <StatePanel title="تعذّر فتح قرص الجوائز" body="تحققي من الاتصال وأعيدي المحاولة."
               action={<Button title="إعادة المحاولة" onPress={openWheel} />} /> :
               <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">جارٍ فتح قرص الجوائز…</Txt>}

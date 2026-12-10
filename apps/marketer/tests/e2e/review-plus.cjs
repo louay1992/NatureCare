@@ -471,7 +471,25 @@ async function runPlusReview({ page, shot, fixture }) {
   // 4. «مكافآتي»: the shortcuts open the wheel status and the points breakdown. The store is its own section.
   await tab("مكافآتي").click();
   await tab("المتجر").click();
-  await page.getByTestId("rewards-shortcut-wheel").click();
+  const wheelEntry = page.getByTestId("rewards-shortcut-wheel");
+  const wheelChunk = /\/RewardWheelSheet-[\da-f]+\.js(?:\?.*)?$/;
+  let releaseWheelChunk;
+  const wheelChunkHeld = new Promise((resolve) => { releaseWheelChunk = resolve; });
+  await page.route(wheelChunk, async (route) => {
+    await wheelChunkHeld;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await wheelEntry.click();
+    const openingWheel = page.getByText("جارٍ فتح قرص الجوائز…", { exact: true });
+    await openingWheel.waitFor();
+    await button("إغلاق").click();
+    assert.equal(await openingWheel.count(), 0, "the loading sheet is dismissed before the chunk replaces it");
+  } finally { releaseWheelChunk(); }
+  await page.waitForFunction((pattern) => performance.getEntriesByType("resource").some((entry) => new RegExp(pattern).test(entry.name)), wheelChunk.source);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await heading("قرص الجوائز").count(), 0, "finishing the import does not reopen a dismissed wheel");
+  await wheelEntry.click();
   await heading("قرص الجوائز").waitFor();
   await page.getByText("لا توجد حملة نشطة حالياً.", { exact: true }).waitFor();
   await button("إغلاق").click();
