@@ -1,5 +1,10 @@
 # خريطة مشروع NatureCare
 
+## مركز ربحية المنتجات · مرشح11 كانون الأول2026
+
+`/console#profitability` يستخدم `console-profitability.js` وRPC `admin_profitability_report`: سبعة تبويبات، فلاتر خادمية ومقارنة وتصدير ومصاريف موثقة، وربط العروض والمرتجعات وشراء الرصيد والاستثمار. الترحيل `20261211030000_product_profitability.sql`. النتيجة مؤقتة حتى اكتمال المطابقة، ولا يمثل هذا المرشح نشر إنتاج. [المعادلات والمصادر والفجوات](product-profitability-center.ar.md).
+
+
 ## تصدير كشف الحركات المالية إلى Excel وPDF
 
 `console-financial-export.js` يبني XLSX ونسخة طباعة عربية للحفظ إلىPDF، من `admin_financial_statement_export` بلقطة خادمية واحدة وبصلاحية قراءة الكشف نفسها. الترحيل `20261211001000_financial_statement_export.sql`، والحد5000 حركة مع رفض التجاوز دون بتر. [التنفيذ والتحقق](handoff/2026-12-10-2240-chatgpt-financial-exports.ar.md).

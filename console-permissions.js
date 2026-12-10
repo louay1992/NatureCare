@@ -104,6 +104,7 @@ const READ_ACTIONS = new Set([
  // «حوافز التوصيل»: reading staff open a captain, page, filter and switch the order groups; settings, review, prepare,
  // approve and pay stay write controls (the server checks the section and, for payouts, finance too).
  'inc-refresh','inc-page','inc-clear','inc-open','inc-group','inc-orders-more','inc-step-cancel','inc-review-cancel',
+ 'pf-compare','pf-columns','pf-apply','pf-refresh','pf-clear','pf-period','pf-save-view','pf-restore','pf-tab','pf-prev','pf-next','pf-excel','pf-print',
 ]);
 
 export function isSectionWriteControl(control) {
