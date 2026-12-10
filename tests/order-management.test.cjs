@@ -225,7 +225,7 @@ test('orders management: filters, details, change marketer, reassign, cancellati
 
   await t.test('a cancelled sale can be restored by its holder or reactivated directly with another captain',async()=>{
    await db.exec('reset role');
-   await db.query('update stock set qty=20 where warehouse_id=$1 and product_id=$2',[id(3),id(4)]);
+   await db.query('update stock set qty=20 where warehouse_id=any($1::uuid[]) and product_id=$2',[[id(3),id(5)],id(4)]);
    await as('cap2');
    await assert.rejects(one('select restore_order($1,null)',[o3]),/غير مسموح/);
    await as('cap1');
@@ -251,6 +251,33 @@ test('orders management: filters, details, change marketer, reassign, cancellati
    assert.equal(reactivated.reserved,false);
    assert.equal(reactivated.events.filter(e=>/استرجاع من الإلغاء وإعادة إسناد/.test(e.note||'')).length,1);
    await as('cap1');await assert.rejects(one("select set_order_status($1,'in_delivery',null)",[o3]),/غير مسموح/);
+   await as('cap2');await one("select set_order_status($1,'in_delivery',null)",[o3]);
+
+   const ids={marketer:who('Rana').uid,supervisor:who('supB').uid};
+   const credits=async()=>(await db.query("select role, user_id, amount::float8 from naturecare_private.ledger_entries where order_id=$1 and kind='order_profit' order by role",[o3])).rows;
+   const balance=role=>one('select naturecare_private.ledger_balance($1)::float8',[ids[role]]);
+   await db.exec('reset role');
+   assert.deepEqual(await credits(),[]);
+   const before=Object.fromEntries(await Promise.all(Object.keys(ids).map(async role=>[role,await balance(role)])));
+   await as('admin');const inTransit=await one('select admin_order_details($1)',[o3]);
+   assert.ok(inTransit.profits.every(p=>p.balance_before===null&&p.balance_after===null));
+   await as('cap2');await one('select deliver_order($1,null)',[o3]);
+
+   await as('admin');
+   const delivered=await one('select admin_order_details($1)',[o3]);
+   assert.equal(delivered.status,'delivered');
+   await db.exec('reset role');
+   const posted=await credits();
+   assert.deepEqual(posted,inTransit.profits.map(p=>({role:p.role,user_id:ids[p.role],amount:Number(p.profit)})));
+   assert.ok(posted.length>0&&posted.every(p=>p.amount>0));
+   for(const p of delivered.profits){
+    assert.equal(Number(p.balance_before),before[p.role]);
+    assert.equal(Number(p.balance_after),before[p.role]+Number(p.profit));
+    assert.equal(await balance(p.role),Number(p.balance_after));
+   }
+   await as('cap2');
+   await assert.rejects(one('select deliver_order($1,null)',[o3]),/مسل|تسليم|مغلق/);
+   await db.exec('reset role');assert.deepEqual(await credits(),posted);
 
    await as('admin');await one('select restore_order($1,null)',[o4]);
    assert.equal((await one('select admin_order_details($1)',[o4])).status,'assigned');

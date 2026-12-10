@@ -3654,7 +3654,7 @@ small.offer-was{display:block;font-size:11px}
  .catalogue-panel .orders-bar .page-search:has([data-cat-filter=offerSearch]){flex:1 1 150px}
 }
 /* Short screens (landscape phones, 200% zoom): the tall bar scrolls away with the page instead of covering the list. */
-@media(max-width:760px) and (max-height:600px){.catalogue-panel>.orders-bar{position:relative;top:auto}}
+@media(max-width:760px) and (max-height:600px){:is(.catalogue-panel,.orders-panel)>.orders-bar{position:relative;top:auto}}
 /* The tab's tools: the status row reuses the ranking switch; phones get the same choice as a sheet. */
 .offer-opt.active:has(input:checked) .icon{color:#2f6b3f}
 .offer-opt.scheduled:has(input:checked) .icon{color:#4d55a8}
