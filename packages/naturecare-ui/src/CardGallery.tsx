@@ -32,7 +32,7 @@ import { EASE_IN_OUT, EASE_OUT } from "./curves";
 const SETTLE = { duration: 300, easing: EASE_OUT, reduceMotion: ReduceMotion.Never } as const;
 const SETTLE_REDUCED = { duration: 200, easing: EASE_OUT, reduceMotion: ReduceMotion.Never } as const;
 /** The backdrop showing above the card, and the room under it for a leaning card. */
-const ABOVE = 40, BELOW = 22;
+const DEFAULT_INSETS = { top: 40, bottom: 22 };
 const PAD = 12, GAP = 8;
 const cardShadow = { boxShadow: kitShadow.card } as const;
 const tabular = { fontVariant: ["tabular-nums" as const] };
@@ -85,6 +85,10 @@ export type CardGalleryProps<T> = {
   dim?: boolean;
   /** The page's side padding: the stage bleeds over it to the screen's edges. */
   bleed: number;
+  /** Fraction of the stage occupied by a card, before the screen-height cap. */
+  cardShare?: number;
+  /** Vertical room for the backdrop and for the cards as they lean. */
+  stageInsets?: { top: number; bottom: number };
   /** The app's own reduced-motion setting; the kit's (the system's) when omitted. */
   reduced?: boolean;
   /** Called with the items whenever they change, so the app fetches their pictures ahead. */
@@ -95,12 +99,16 @@ export type CardGalleryProps<T> = {
    *  follows the drag, a tap on a dot moves there, and past seven items a window of dots with «3 من 12». The function
    *  says what a screen reader reads for each dot; `place` is «3 من 7». */
   dots?: (item: T, place: string) => string;
+  /** Changes after a detail sheet closes to restore focus to the selected card. */
+  restoreFocus?: number;
+  /** Controls above the cards, including a button alternative to dragging. */
+  toolbar?: (state: { position: string | null; previous?: () => void; next?: () => void }) => ReactNode;
   /** The gallery's testID; the middle card is `${testID}-card`. */
   testID: string;
 };
 
 export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, renderOverlay, renderBackdrop, backdropFallback, edgeOf, labelOf, hint, steps, onOpen, footer,
-  page, dim = false, bleed, reduced: reducedProp, prefetch, onStep, dots, testID }: CardGalleryProps<T>) {
+  page, dim = false, bleed, cardShare = 0.62, stageInsets = DEFAULT_INSETS, reduced: reducedProp, prefetch, onStep, dots, toolbar, restoreFocus, testID }: CardGalleryProps<T>) {
   const theme = useUITheme();
   const kitReduced = useReduceMotion();
   const reduced = reducedProp ?? kitReduced;
@@ -114,7 +122,7 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
   // screen (a phone on its side) no wider than the height allows, so the card keeps to the screen's height (a tall card
   // with large text on a small phone still puts the action a short scroll below). On a wide
   // screen the gap grows so the neighbours still show only an edge (about a fifth of a card), never most of one.
-  const cardWidth = Math.round(Math.max(160, Math.min(460, width * 0.62, screen.height * 0.45)));
+  const cardWidth = Math.round(Math.max(160, Math.min(460, width * cardShare, screen.height * 0.45)));
   const step = cardWidth + Math.max(12, Math.round((width - cardWidth) / 2 - cardWidth * 0.22));
   const [cardHeight, setCardHeight] = useState(0);
   // The card the focus moves to once it reaches the middle (a keyboard or screen reader step), then cleared; it holds
@@ -189,7 +197,7 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
     },
     onPanResponderMove: (_, g) => { position.set(galleryPosition(anchor.get(), origin.get() + g.dx, live.current.step, live.current.count)); },
     onPanResponderRelease: (_, g) => { draggedAt.current = Date.now(); live.current.settleOn(galleryTarget(anchor.get(), position.get(), g.vx, live.current.count)); },
-    onPanResponderTerminate: () => { draggedAt.current = Date.now(); live.current.settleOn(galleryTarget(anchor.get(), position.get(), 0, live.current.count)); },
+    onPanResponderTerminate: () => { draggedAt.current = Date.now(); live.current.settleOn(anchor.get()); },
     onPanResponderTerminationRequest: () => false,
     onShouldBlockNativeResponder: () => true,
   }));
@@ -198,7 +206,8 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
   const current = items[index];
   const [from, to] = galleryWindow(index, count);
   const shown = items.slice(from, to + 1);
-  const stageHeight = ABOVE + (cardHeight || cardWidth * 1.6) + BELOW;
+  const stageHeight = stageInsets.top + (cardHeight || cardWidth * 1.6) + stageInsets.bottom;
+  const action = footer(current);
   // `follow`: a step from the keyboard or a screen reader's action, whose focus moves on to the new middle card (the one
   // it was on is hidden once it leaves the middle). A tap on a neighbour's edge moves no focus.
   const go = (delta: number, follow = false) => {
@@ -210,6 +219,11 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
   const guard = (act: () => void) => unlessJustDragged(draggedAt, act);
   return (
     <View style={{ gap: GAP }} testID={testID}>
+      {toolbar?.({
+        position: count > 1 ? galleryCounter(index, count) : null,
+        previous: index > 0 ? () => go(-1) : undefined,
+        next: index < count - 1 ? () => go(1) : undefined,
+      })}
       <Animated.View style={[styles.stage, { marginHorizontal: -bleed, height: stageHeight }, swipeSurface, stageIn]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} {...drag.panHandlers}>
         <View pointerEvents="none" accessible={false} style={[styles.backdrop, { height: Math.round(stageHeight * 0.86), opacity: dim ? 0.5 : 1 }]}>
           <View style={StyleSheet.absoluteFill}>{backdropFallback}</View>
@@ -224,20 +238,20 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
           const active = at === index;
           return (
             <GalleryCard key={ids[at]} index={at} active={active} count={count} position={position} reduced={reduced}
-              width={cardWidth} left={(width - cardWidth) / 2} step={step} minHeight={cardHeight} onHeight={onCardHeight}
+              width={cardWidth} left={(width - cardWidth) / 2} top={stageInsets.top} step={step} minHeight={cardHeight} onHeight={onCardHeight}
               label={labelOf(item, count > 1 ? galleryCounter(at, count) : null)} hint={hint} steps={steps} edge={edgeOf?.(item)} testID={active ? `${testID}-card` : undefined}
-              onOpen={() => guard(() => (active ? onOpen(item) : go(at - index)))} onStep={go} takeFocus={followTo?.at === at && followTo.ids === idsKey} onFocusTaken={followed}
+              onOpen={() => guard(() => (active ? onOpen(item) : go(at - index)))} onStep={go} takeFocus={followTo?.at === at && followTo.ids === idsKey} onFocusTaken={followed} restoreFocus={active ? restoreFocus : undefined}
               overlay={renderOverlay?.(item, active, guard)}>
               {(pressed) => renderCard(item, { active, pressed, inner: cardWidth - PAD * 2 })}
             </GalleryCard>
           );
         })}
       </Animated.View>
-      {count > 1 && (dots
+      {count > 1 && !toolbar && (dots
         ? <PageDots count={count} index={index} position={position} reduced={reduced} onPick={(at) => go(at - index)} color={theme.brand} idle={theme.line}
             labelOf={(at) => dots(items[at], galleryCounter(at, count))} testID={`${testID}-dots`} />
         : <T size={13} color={theme.inkSoft} center style={tabular} accessible={false} importantForAccessibility="no">{galleryCounter(index, count)}</T>)}
-      <View style={styles.action}>{footer(current)}</View>
+      {action != null && action !== false && <View style={styles.action}>{action}</View>}
     </View>
   );
 }
@@ -258,26 +272,29 @@ const Backdrop = memo(function Backdrop({ index, position, reduced, children }: 
 
 type CardProps = {
   index: number; active: boolean; count: number; position: SharedValue<number>; reduced: boolean;
-  width: number; left: number; step: number; minHeight: number; onHeight: (h: number) => void;
+  width: number; left: number; top: number; step: number; minHeight: number; onHeight: (h: number) => void;
   label: string; hint: { one: string; many: string }; steps: { next: string; previous: string }; edge?: { color: string; width: number }; testID?: string;
   onOpen: () => void; onStep: (delta: number, follow: boolean) => void; overlay?: ReactNode; children: (pressed: boolean) => ReactNode;
   /** Move the focus here once this card is in the middle (it was reached by the keyboard or a screen reader's action). */
-  takeFocus: boolean; onFocusTaken: () => void;
+  takeFocus: boolean; onFocusTaken: () => void; restoreFocus?: number;
 };
 
 /** A vertical card. Only the card in the middle is read by a screen reader: it opens the item, says where she is and
  * carries the next and previous item as actions; the cards at the edges are only there for the eye and the finger. With
  * a keyboard (the web, a hardware keyboard), the arrows step as the cards lie: ← the next item, → the previous one
  * (WCAG 2.5.7, an alternative to the drag), and the focus follows the card into the middle. */
-function GalleryCard({ index, active, count, position, reduced, width, left, step, minHeight, onHeight, label, hint, steps, edge, testID,
-  onOpen, onStep, overlay, takeFocus, onFocusTaken, children }: CardProps) {
+function GalleryCard({ index, active, count, position, reduced, width, left, top, step, minHeight, onHeight, label, hint, steps, edge, testID,
+  onOpen, onStep, overlay, takeFocus, onFocusTaken, children, restoreFocus }: CardProps) {
   const theme = useUITheme();
   const self = useRef<React.ComponentRef<typeof View>>(null);
   // The keyboard's focus as a brand ring following the card's corners (2 px, 3 px out), never the browser's square
   // outline; a tap or a click focuses the card on the web too, and shows no ring (`:focus-visible`).
   const [ring, setRing] = useState(false);
+  const lastRestore = useRef(restoreFocus);
   useEffect(() => {
-    if (!active || !takeFocus) return;
+    const returning = restoreFocus != null && restoreFocus > 0 && lastRestore.current !== restoreFocus;
+    lastRestore.current = restoreFocus;
+    if (!active || (!takeFocus && !returning)) return;
     const node = self.current;
     if (node) {
       // The web's keyboard focus; on a phone, the screen reader's (TalkBack, VoiceOver).
@@ -285,7 +302,7 @@ function GalleryCard({ index, active, count, position, reduced, width, left, ste
       else AccessibilityInfo.sendAccessibilityEvent(node, "focus");
     }
     onFocusTaken();
-  }, [active, takeFocus, onFocusTaken]);
+  }, [active, takeFocus, onFocusTaken, restoreFocus]);
   const pose = useAnimatedStyle(() => {
     const d = index - position.get();
     const p = cardPose(d, reduced);
@@ -293,7 +310,7 @@ function GalleryCard({ index, active, count, position, reduced, width, left, ste
     return { opacity: p.fade, transform: [{ translateX: -d * step }, { translateY: p.lift }, { rotate: `${p.rotate}deg` }, { scale: p.scale }] };
   });
   return (
-    <Animated.View style={[styles.slot, { width, left, top: ABOVE }, pose]}
+    <Animated.View style={[styles.slot, { width, left, top }, pose]}
       accessibilityElementsHidden={!active} importantForAccessibility={active ? "auto" : "no-hide-descendants"} aria-hidden={!active}>
       <Pressable ref={self} onPress={onOpen} onLayout={(e) => onHeight(e.nativeEvent.layout.height)} unstable_pressDelay={90}
         // The edges are hidden from a screen reader, so the keyboard skips them too: Tab reaches the middle card only.
@@ -337,7 +354,7 @@ export type ViewToggleOption<K extends string> = { key: K; label: string; icon: 
  * moment while the pill slides between them in 160 ms (a few-times-a-day choice), retargeting on a quick second tap.
  * Each choice is as wide as its label needs (large text never cuts a word), and the count moves under the toggle when
  * the line is too short. */
-export function ViewToggle<K extends string>({ label, options, value, onChange, aside, testID, onTick }: {
+export function ViewToggle<K extends string>({ label, options, value, onChange, aside, testID, onTick, minTarget }: {
   /** The group's accessible name («طريقة عرض الجوائز»). */
   label: string;
   options: ViewToggleOption<K>[];
@@ -347,6 +364,7 @@ export function ViewToggle<K extends string>({ label, options, value, onChange, 
   aside?: string;
   testID?: string;
   onTick?: () => void;
+  minTarget?: number;
 }) {
   const theme = useUITheme();
   // Where each choice sits in the track (x from the track's left edge, width), measured: the pill travels between them.
@@ -374,7 +392,7 @@ export function ViewToggle<K extends string>({ label, options, value, onChange, 
                 const { x, width } = e.nativeEvent.layout;
                 setPlaces((prev) => (prev[option.key]?.x === x && prev[option.key]?.width === width ? prev : { ...prev, [option.key]: { x, width } }));
               }}
-              style={({ pressed }) => [styles.segment, pressed && { opacity: 0.8 }]}>
+              style={({ pressed }) => [styles.segment, minTarget != null && { minHeight: minTarget, minWidth: minTarget }, pressed && { opacity: 0.8 }]}>
               {option.icon(active ? theme.brand : theme.inkSoft)}
               <T size={13} bold color={active ? theme.brand : theme.inkSoft}>{option.label}</T>
             </Pressable>

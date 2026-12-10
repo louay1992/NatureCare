@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Gift } from "lucide-react-native";
 import { PumpCounter, StatePanel } from "@naturecare/ui";
@@ -21,27 +21,6 @@ const conditions = {
   sales: "قيمة المبيعات المسلّمة",
   goal: "تحقيق الهدف المحدد",
 };
-
-export function useWheelState(enabled: boolean, owner: string) {
-  const [snapshot, setSnapshot] = useState<{ owner: string; wheel: WheelState }>();
-  const generation = useRef(0);
-  useEffect(() => {
-    if (!enabled) return;
-    let current = true;
-    const request = ++generation.current;
-    void wheelState().then((wheel) => {
-      if (current && request === generation.current) setSnapshot({ owner, wheel });
-    }).catch(() => {
-      if (current && request === generation.current) setSnapshot(undefined);
-    });
-    return () => { current = false; };
-  }, [enabled, owner]);
-  const update = useCallback((wheel: WheelState) => {
-    generation.current++;
-    setSnapshot({ owner, wheel });
-  }, [owner]);
-  return { snapshot: snapshot?.owner === owner ? snapshot.wheel : undefined, update };
-}
 
 export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, onClose }: {
   owner: string;

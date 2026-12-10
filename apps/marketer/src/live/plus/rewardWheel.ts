@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 import { rpc } from "../api";
 import { vault } from "../vault";
 
@@ -49,3 +50,24 @@ export const closeWheelAttempt = (key: string, attempt: WheelAttempt) => withAtt
 export const wheelState = () => rpc<WheelState>("marketer_reward_wheel");
 export const spinWheel = ({ campaign, request }: WheelAttempt) =>
   rpc<WheelState>("marketer_spin_reward_wheel", { p_campaign: campaign, p_request: request });
+
+export function useWheelState(enabled: boolean, owner: string) {
+  const [snapshot, setSnapshot] = useState<{ owner: string; wheel: WheelState }>();
+  const generation = useRef(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let current = true;
+    const request = ++generation.current;
+    void wheelState().then((wheel) => {
+      if (current && request === generation.current) setSnapshot({ owner, wheel });
+    }).catch(() => {
+      if (current && request === generation.current) setSnapshot(undefined);
+    });
+    return () => { current = false; };
+  }, [enabled, owner]);
+  const update = useCallback((wheel: WheelState) => {
+    generation.current++;
+    setSnapshot({ owner, wheel });
+  }, [owner]);
+  return { snapshot: snapshot?.owner === owner ? snapshot.wheel : undefined, update };
+}

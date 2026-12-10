@@ -530,7 +530,7 @@ function RewardsPanel({ focus, hidden, act, accent, roomy }: { roomy: boolean; f
         <Eyebrow icon={Gift} label={homeCardTitles.rewards} accent={accent} meta="جاهزة" metaTone={accent} />
         <Headline>مكافأتك جاهزة للاستلام</Headline>
         <Support>{focus.goal.title}{focus.goal.reward ? ` · ${focus.goal.reward}` : ""}</Support>
-        <Actions><Action label="استلمي المكافأة" icon={Gift} onPress={() => act.openProgramme({ tab: "goals" })} /></Actions>
+        <Actions><Action label="استلمي المكافأة" icon={Gift} onPress={() => act.openProgramme({ tab: "goals", source: "company", goalId: focus.goal.id })} /></Actions>
       </Frame>
     );
   }
@@ -545,7 +545,7 @@ function RewardsPanel({ focus, hidden, act, accent, roomy }: { roomy: boolean; f
         <Eyebrow icon={Gift} label={homeCardTitles.rewards} accent={accent} meta={focus.daysLeft ? `${daysCount(focus.daysLeft)}${roomy ? " متبقية" : ""}` : "ينتهي اليوم"} />
         <Headline>{goal.title}</Headline>
         <Support>{goal.progress} من {goal.target}{goal.reward ? ` · ${goal.reward}` : ""}</Support>
-        <Actions><Action label="تفاصيل الهدف" onPress={() => act.openProgramme({ tab: "goals" })} quiet /></Actions>
+        <Actions><Action label="تفاصيل الهدف" onPress={() => act.openProgramme({ tab: "goals", source: "company", goalId: focus.goal.id })} quiet /></Actions>
       </Frame>
     );
   }

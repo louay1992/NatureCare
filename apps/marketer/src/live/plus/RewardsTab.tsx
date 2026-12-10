@@ -20,7 +20,6 @@ import { RewardsResults } from "./RewardsView";
 import { SectionTabs, type TabItem } from "./PlusTabs";
 import { Progress } from "./Progress";
 import { RewardsShortcuts } from "./RewardsShortcuts";
-import { RewardWheelSheet } from "./RewardWheelSheet";
 import type { WheelState } from "./rewardWheel";
 
 type Claim = Programme["claims"][number];
@@ -65,6 +64,17 @@ export function RewardsTab(p: RewardsTabProps) {
   const { section } = p;
   const c = usePalette();
   const [detail, setDetail] = useState<"wheel" | "points" | null>(null);
+  const [WheelSheet, setWheelSheet] = useState<typeof import("./RewardWheelSheet").RewardWheelSheet>();
+  const [wheelLoadError, setWheelLoadError] = useState(false);
+  function openWheel() {
+    setDetail("wheel");
+    if (WheelSheet) return;
+    setWheelLoadError(false);
+    void import("./RewardWheelSheet").then(
+      ({ RewardWheelSheet }) => setWheelSheet(() => RewardWheelSheet),
+      () => setWheelLoadError(true),
+    );
+  }
   const sections: TabItem<RewardsSection>[] = [
     { key: "store", label: "المتجر" },
     { key: "next", label: "خطوتكِ الأقرب" },
@@ -76,7 +86,7 @@ export function RewardsTab(p: RewardsTabProps) {
     <>
       <RewardsShortcuts available={p.data.available} levelName={p.levelName} levelSelected={section === "level"}
         wheelSpins={p.wheel?.spins} wheelActive={!!p.wheel?.campaign}
-        onLevel={p.onLevel} onWheel={() => setDetail("wheel")} onPoints={() => setDetail("points")} />
+        onLevel={p.onLevel} onWheel={openWheel} onPoints={() => setDetail("points")} />
       {p.summary}
       <View onLayout={(e) => p.onSectionsLayout?.(e.nativeEvent.layout.y)}>
         <SectionTabs label="أقسام مكافآتي" items={sections} value={section} onChange={p.onSection} />
@@ -89,8 +99,14 @@ export function RewardsTab(p: RewardsTabProps) {
       {section === "vouchers" && <VouchersSection {...p} />}
       {section === "claims" && <ClaimsSection {...p} />}
       {section === "history" && <HistorySection {...p} />}
-      {detail === "wheel" && <RewardWheelSheet key={p.owner} owner={p.owner} hidden={p.hidden} snapshot={p.wheel}
-        onState={p.onWheelState} onAward={p.onWheelAward} onClose={() => setDetail(null)} />}
+      {detail === "wheel" && (WheelSheet
+        ? <WheelSheet key={p.owner} owner={p.owner} hidden={p.hidden} snapshot={p.wheel}
+            onState={p.onWheelState} onAward={p.onWheelAward} onClose={() => setDetail(null)} />
+        : <Sheet title="قرص الجوائز" onClose={() => setDetail(null)}>
+            {wheelLoadError ? <StatePanel title="تعذّر فتح قرص الجوائز" body="تحققي من الاتصال وأعيدي المحاولة."
+              action={<Button title="إعادة المحاولة" onPress={openWheel} />} /> :
+              <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">جارٍ فتح قرص الجوائز…</Txt>}
+          </Sheet>)}
       {detail === "points" && <Sheet title="رصيد النقاط" onClose={() => setDetail(null)}
         footer={<Button title="عرض الجوائز برصيدي" onPress={() => {
           setDetail(null);

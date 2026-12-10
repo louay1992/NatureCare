@@ -44,7 +44,11 @@ function plusClub() {
       { id: "cash", sort_order: 30, badge: null, name: "رصيد 25,000 ل.س", description: "يضاف إلى محفظتك", kind: "cash", category: "cash", points: 300, cash: 25000, quantity: 50 },
       { id: "mask", sort_order: 40, badge: "limited", name: "قناع الطين المغربي", description: "نفد", kind: "product", category: "product", points: 60, cash: 0, quantity: 0 },
     ],
-    goals: [{ id: "goal-1", title: "هدف العناية", progress: 3, target: 5, reward: "منتج هدية", ends_at: days(10), voucher_kind: "percent", voucher_value: "10.00", voucher_cap: "20000.00", voucher_days: 14 }],
+    goals: [
+      { id: "goal-1", title: "هدف العناية", metric: "repeat", progress: 3, target: 5, reward: "منتج هدية", ends_at: days(10), voucher_kind: "percent", voucher_value: "10.00", voucher_cap: "3000.00", voucher_days: 14 },
+      { id: "goal-2", title: "هدف المجتهدين", metric: "orders", progress: 7, target: 10, reward: "قسيمة رصيد", ends_at: days(6), voucher_kind: "fixed", voucher_value: "50000.00", voucher_days: 14 },
+      { id: "goal-3", title: "هدف المغامرين", metric: "points", progress: 1450, target: 2000, reward: "قسيمة رصيد", ends_at: days(8), voucher_kind: "fixed", voucher_value: "5000.00", voucher_days: 14 },
+    ],
     vouchers: [
       { id: "v-fixed", source: "manual", goal_id: null, code: "NC-M4N1-77QA", title: "تعويض من الإدارة", kind: "fixed", value: "15000.00", cap: null, reason: "تعويض عن تأخر توصيل طلب 104",
         issued_at: hoursAgo(30), expires_at: days(30), state: "active", status: "active" },
@@ -174,10 +178,9 @@ async function runPlusReview({ page, shot, fixture }) {
   const reduced = process.env.REDUCED_MOTION === "1";
   const startFrames = () => page.evaluate(() => {
     window.__frames = [];
-    window.__framesStop = false;
-    // One recorder at a time: starting again only begins a new list.
-    if (window.__framesRunning) return;
-    window.__framesRunning = true;
+    // A previous recorder's pending callback cannot write to the new list on a rapid restart.
+    const recorder = Symbol();
+    window.__framesRecorder = recorder;
     const own = (e) => Number(getComputedStyle(e).opacity);
     const scroller = () => {
       for (let e = document.querySelector('[data-testid^="plus-tab-"]'); e; e = e.parentElement) {
@@ -187,7 +190,25 @@ async function runPlusReview({ page, shot, fixture }) {
       return null;
     };
     const tick = () => {
+      if (window.__framesRecorder !== recorder) return;
       const offer = document.querySelector('[role="button"][aria-label^="مجموعة العناية الفاخرة"]');
+      const dial = document.querySelector('[data-testid="company-goals-gallery-dial"]');
+      const fill = document.querySelector('[data-testid="company-goals-gallery-progress-fill"]');
+      const counter = document.querySelector('[data-testid="company-goals-gallery-percent-counter"]');
+      const length = dial ? parseFloat(dial.getAttribute("stroke-dasharray")) : 0;
+      const offset = dial ? parseFloat(getComputedStyle(dial).strokeDashoffset) : NaN;
+      const trackWidth = fill?.parentElement?.getBoundingClientRect().width;
+      const wheels = counter ? [...counter.querySelectorAll("div")].filter((e) => e.style.transform.includes("translateY")) : [];
+      const meter = length > 0 && Number.isFinite(offset) && trackWidth > 0 && counter ? {
+        dial: 1 - offset / length,
+        bar: fill.getBoundingClientRect().width / trackWidth,
+        wheels: wheels.map((e) => e.style.transform).join("|"),
+        figure: Number(wheels.map((e) => {
+          const shift = new DOMMatrixReadOnly(getComputedStyle(e).transform).m42;
+          const height = e.firstElementChild?.getBoundingClientRect().height || 1;
+          return e.children[Math.round(-shift / height)]?.textContent ?? "";
+        }).join("")),
+      } : null;
       window.__frames.push({
         t: performance.now(),
         word: [...document.querySelectorAll('[data-testid="plus-word"]')].map(own),
@@ -199,13 +220,39 @@ async function runPlusReview({ page, shot, fixture }) {
         mainTab: document.querySelector('[role="tablist"][aria-label="أقسام NatureCare Plus"] [role="tab"][aria-selected="true"]')?.getAttribute("aria-label") ?? null,
         heroTier: document.querySelector('[data-testid="rank-badge-hero"]')?.textContent ?? null,
         popup: !!document.querySelector('[data-testid="tier-celebration"]'),
+        meter,
       });
-      if (!window.__framesStop) requestAnimationFrame(tick);
-      else window.__framesRunning = false;
+      requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
-  const stopFrames = () => page.evaluate(() => { window.__framesStop = true; window.__framesRunning = false; return window.__frames; });
+  const stopFrames = () => page.evaluate(() => { window.__framesRecorder = null; return window.__frames; });
+  const checkGoalMotion = async (from, to, label, action, entry = false) => {
+    await startFrames();
+    await action();
+    await page.waitForFunction((wanted) => {
+      const latest = window.__frames.slice(-3);
+      return latest.length === 3 && latest.every(({ meter }) => meter && Math.abs(meter.dial - wanted) < 0.002 && Math.abs(meter.bar - wanted) < 0.002);
+    }, to, { timeout: 8000 });
+    const frames = (await stopFrames()).flatMap(({ meter }) => meter ? [meter] : []);
+    assert.ok(frames.every(({ dial, bar }) => Math.abs(dial - bar) < 0.02), `${label}: dial and track move together`);
+    const low = Math.min(from, to), high = Math.max(from, to);
+    const partial = frames.filter(({ dial }) => dial > low + 0.024 && dial < high - 0.024);
+    const wheelPoses = new Set(frames.map(({ wheels }) => wheels).filter(Boolean)).size;
+    if (reduced) {
+      assert.equal(partial.length, 0, `${label}: no intermediate fills with reduced motion`);
+      if (entry) assert.ok(frames.every(({ bar }) => Math.abs(bar - to) < 0.002), `${label}: reduced motion opens at the real progress`);
+      assert.ok(wheelPoses >= 1 && wheelPoses <= (entry ? 1 : 2), `${label}: no rolling wheel poses with reduced motion`);
+      assert.ok(frames.every(({ dial, figure }) => Math.round(dial * 100) === figure),
+        `${label}: no frame draws a stale or mixed percentage with reduced motion`);
+    } else {
+      assert.ok(partial.length >= 3, `${label}: expected at least three intermediate fills, got ${partial.length}`);
+      assert.ok(to > from ? partial.at(0).dial < partial.at(-1).dial : partial.at(0).dial > partial.at(-1).dial,
+        `${label}: the fills move toward the confirmed total`);
+      assert.ok(wheelPoses >= 3, `${label}: the fuel-pump wheels roll across frames`);
+    }
+    console.log(`plus-review: ${label}, ${frames.length} frames and ${partial.length} intermediate fills`);
+  };
   const login = async () => {
     await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
     await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
@@ -263,7 +310,9 @@ async function runPlusReview({ page, shot, fixture }) {
   await tab("استثماري").click();
   await page.getByTestId("invest-intro").waitFor();
   assert.equal(await heading("تعذّر تحميل نقاطكِ ومكافآتكِ").count(), 0, "«استثماري» needs no programme: no error there");
-  await tab("أهدافي").click();
+  await tab("الأهداف").click();
+  await page.getByTestId("company-goals-error").waitFor();
+  await tab("أهدافي الخاصة").click();
   await page.getByTestId("goals-intro").waitFor();
   assert.equal(await heading("تعذّر تحميل نقاطكِ ومكافآتكِ").count(), 0, "«أهدافي» needs no programme: no error there");
   await snap("02-offline-goals-intro");
@@ -287,7 +336,7 @@ async function runPlusReview({ page, shot, fixture }) {
   assert.ok(entry.every((f) => f.tabs.length > 0), "the tab's content is there from the first frame of Plus");
   await page.getByTestId("rank-badge-level").waitFor({ timeout: 15000 });
   assert.deepEqual(await selectedTabs(), ["مكافآتي", "مستواي"], "the remembered section opens");
-  // Nearest action owns a section. The top-level shortcut still reaches the existing level, garden and challenges.
+  // Nearest action owns a section. The shortcut reaches the level, the garden and the entry to goals.
   assert.equal(await page.getByTestId("plus-nearest-step").count(), 0, "nearest action no longer fills the level page");
   await nearestTab.click();
   await page.getByTestId("plus-nearest-step").getByText("خطوتكِ الأقرب", { exact: true }).waitFor();
@@ -297,14 +346,97 @@ async function runPlusReview({ page, shot, fixture }) {
   await tab("مستواي").click();
   await page.getByTestId("rank-badge-level").waitFor();
   await snap("03-rewards-level-garden");
-  for (const what of ["كيف يُحسب مستواي؟", "تحديات تصنع فرقاً"]) await page.getByText(what, { exact: true }).waitFor();
+  for (const what of ["كيف يُحسب مستواي؟", "عرض الأهداف"]) await page.getByText(what, { exact: true }).waitFor();
   await page.getByText("640 نقطة إنجاز", { exact: true }).waitFor(); // the second chip: never read as spendable points
   await page.getByLabel("رصيدكِ 130 نقطة متاحة", { exact: true }).waitFor();
-  await page.getByText(/^قسيمة عند الإنجاز: 10%/).waitFor();
   await noHorizontalOverflow("level");
   // «أهدافي»: the introduction page only. Nothing to press, no number, and «خطوتكِ الأقرب» is not promised there (it is
   // live in «مكافآتي»).
-  await tab("أهدافي").click();
+  await checkGoalMotion(0, 0.6, "goal meter entrance", async () => {
+    await tab("الأهداف").click();
+    await tab("أهداف الشركة التنافسية").click();
+  }, true);
+  await page.getByTestId("company-goals-gallery-card").waitFor();
+  const company = page.getByTestId("company-goals-gallery");
+  const featuredTitle = page.getByTestId("company-goals-gallery-title");
+  const featured = page.getByTestId("company-goals-gallery-card");
+  await featuredTitle.filter({ hasText: "هدف العناية" }).waitFor();
+  const toolbar = page.getByTestId("company-goals-gallery-toolbar");
+  const nextGoal = toolbar.getByRole("button", { name: "الهدف التالي" });
+  await nextGoal.waitFor();
+  const buttonBox = await nextGoal.boundingBox();
+  const featuredBox = await featured.boundingBox();
+  assert.ok(buttonBox.y + buttonBox.height < featuredBox.y && buttonBox.height >= 48 && buttonBox.width >= 48,
+    "the gallery controls stay above the artwork with a full touch target");
+  assert.match(await featured.getAttribute("aria-label"), /الإنجاز المؤكّد 60 بالمئة.*المتبقي طلبان/);
+  const detailsCue = featured.getByTestId("company-goals-gallery-details-cue");
+  assert.equal(await detailsCue.innerText(), "التفاصيل");
+  await featured.scrollIntoViewIfNeeded();
+  await snap("04a-company-cards");
+  const swipe = async (direction) => {
+    await featured.scrollIntoViewIfNeeded();
+    const box = await featured.boundingBox();
+    const viewport = page.viewportSize();
+    const y = Math.max(box.y + 20, Math.min(box.y + 80, viewport.height - 135));
+    // Cross the middle of the next slot even on a wide goals card, without relying on pointer speed.
+    const distance = Math.min(box.width * 0.72, viewport.width - 32);
+    const x = box.x + (box.width - direction * distance) / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + direction * distance, y, { steps: 10 });
+    const moved = await featured.boundingBox();
+    assert.ok((moved.x - box.x) * direction > 30, "the middle card follows the finger in either direction");
+    await page.mouse.up();
+  };
+  if (!reduced) {
+    await swipe(1);
+    await featuredTitle.filter({ hasText: "هدف المجتهدين" }).waitFor();
+    assert.match(await featured.getAttribute("aria-label"), /7 من 10.*طلبات مسلَّمة.*المتبقي 3/);
+    await swipe(-1);
+    await featuredTitle.filter({ hasText: "هدف العناية" }).waitFor();
+  }
+  await company.getByRole("button", { name: "الهدف التالي" }).click();
+  await featuredTitle.filter({ hasText: "هدف المجتهدين" }).waitFor();
+  await page.getByRole("radio", { name: "قائمة" }).click();
+  await page.getByTestId("company-goals-gallery-row-goal-2").waitFor();
+  assert.equal(await page.getByTestId("company-goals-gallery-list").getByRole("button").count(), 3);
+  await page.getByRole("radio", { name: "بطاقات" }).click();
+  await featuredTitle.filter({ hasText: "هدف المجتهدين" }).waitFor();
+  await company.getByRole("button", { name: "الهدف السابق" }).click();
+  await featuredTitle.filter({ hasText: "هدف العناية" }).waitFor();
+  await detailsCue.click();
+  const voucherBase = page.getByTestId("company-voucher-base");
+  await voucherBase.fill("٥٠٬٠٠٠");
+  const estimate = page.getByTestId("company-voucher-estimate").filter({ hasText: /3,000 ل\.س/ });
+  await estimate.waitFor();
+  assert.ok(await estimate.evaluate((e) => {
+    const b = e.getBoundingClientRect();
+    return b.top >= 0 && b.bottom <= window.visualViewport.height;
+  }), "the voucher estimate appears in view after filling the field");
+  await snap("04b-company-voucher");
+  await button("إغلاق").click();
+  await page.getByTestId("company-goal-details").waitFor({ state: "hidden" });
+  await featuredTitle.filter({ hasText: "هدف العناية" }).waitFor();
+  const refreshBar = page.getByTestId("web-refresh-bar");
+  if (await refreshBar.isVisible()) {
+    // The mouse/keyboard refresh on web keeps this gallery card mounted during the two service responses.
+    const refresh = refreshBar.getByRole("button", { name: "تحديث", exact: true });
+    fixture.club.goals[0].progress = 4;
+    await checkGoalMotion(0.6, 0.8, "goal meter after a confirmed delivery", () => refresh.click());
+    assert.match(await featured.getAttribute("aria-label"), /4 من 5.*80 بالمئة.*المتبقي طلب واحد/);
+    fixture.club.goals[0].progress = 3;
+    await checkGoalMotion(0.8, 0.6, "goal meter after a confirmed return", () => refresh.click());
+    assert.match(await featured.getAttribute("aria-label"), /3 من 5.*60 بالمئة.*المتبقي طلبان/);
+    if (reduced) {
+      fixture.club.goals[0].progress = 5;
+      await checkGoalMotion(0.6, 1, "goal meter reaching three digits", () => refresh.click());
+      fixture.club.goals[0].progress = 0;
+      await checkGoalMotion(1, 0, "goal meter at zero after a refresh", () => refresh.click());
+      fixture.club.goals[0].progress = 3;
+      await checkGoalMotion(0, 0.6, "goal meter refreshing from zero", () => refresh.click());
+    }
+  }
+  await tab("أهدافي الخاصة").click();
   const goals = page.getByTestId("goals-intro");
   await goals.getByText("ستتوفر هذه المساحة لاحقاً.", { exact: true }).waitFor();
   assert.equal(await goals.getByRole("button").count(), 0, "no button in «أهدافي»");
@@ -525,9 +657,9 @@ async function runPlusReview({ page, shot, fixture }) {
   // 9. Rapid taps across the three tabs (interruption): the last tap wins, one tab's content only, nothing left behind.
   await button("NatureCare Plus").click();
   await page.getByTestId("plus-mark").waitFor();
-  for (const name of ["استثماري", "أهدافي", "مكافآتي", "استثماري", "أهدافي", "مكافآتي", "أهدافي"]) await tab(name).click({ delay: 0 });
+  for (const name of ["استثماري", "الأهداف", "مكافآتي", "استثماري", "الأهداف", "مكافآتي", "الأهداف"]) await tab(name).click({ delay: 0 });
   await page.waitForTimeout(500);
-  assert.equal((await selectedTabs())[0], "أهدافي", "the last tap wins");
+  assert.equal((await selectedTabs())[0], "الأهداف", "the last tap wins");
   await page.getByTestId("goals-intro").waitFor();
   assert.equal(await page.getByTestId("invest-intro").count(), 0, "no tab left behind");
   assert.equal(await pointsShortcut.count(), 0, "one tab's content at a time");
