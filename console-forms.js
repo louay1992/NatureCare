@@ -23,7 +23,7 @@ export function syncPaymentCap(form){
  const max=Number(amount.max);
  amount.setCustomValidity(amount.value!==''&&Number(amount.value)>max?`المبلغ أكبر من الحد الأعلى لهذه الدفعة: ${M(max)}.`:'');
 }
-export const sheetHead=(title,subtitle='')=>`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">${E(title)}</h2>${subtitle?`<p>${E(subtitle)}</p>`:''}</div>${button('إغلاق','close','','icon-button','x')}</header>`;
+export const sheetHead=(title,subtitle='',className='')=>`<header class="sheet-head${className?' '+E(className):''}"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">${E(title)}</h2>${subtitle?`<p>${E(subtitle)}</p>`:''}</div>${button('إغلاق','close','','icon-button','x')}</header>`;
 const chooseFile=(name,label,accept)=>`<div class="field"><span>${label}</span>${dropZone({name,label,accept,title:'اسحب الملف',compact:true})}</div>`;
 const imageTypes='image/jpeg,image/png,image/webp,image/avif';
 export function mediaRow(m={}){return `<fieldset class="media-editor-row"><legend>وسيط المنتج</legend><label class="field"><span>النوع</span><select name="media_kind">${[['image','صورة'],['video','فيديو'],['spin360','360° بإطارات'],['panorama','بانوراما كروية']].map(([k,l])=>`<option value="${k}" ${m.kind===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="field wide"><span>رابط الملف، أو روابط إطارات 360° كل رابط بسطر</span><textarea name="media_source" dir="ltr" rows="2" placeholder="https://…">${E(m.kind==='spin360'?(m.frames||[]).join('\n'):m.url||'')}</textarea></label>${chooseFile('media_file','اختيار ملف من الجهاز',imageTypes+',video/mp4,video/webm')}${field('media_alt','وصف الوسيط',m.alt||'')}<div class="media-row-actions">${button('تقديم','media-up','','icon-button','arrow-up-right')}${button('تأخير','media-down','','icon-button','arrow-left')}${button('إزالة الوسيط','media-remove','','text','x')}</div></fieldset>`;}
@@ -92,13 +92,14 @@ export function editForm(kind,id,d){
    +text('note','ملاحظة الطلب (يراها الكابتن والمسوّقة)',o.note||'');
   note='يُعاد احتساب المبلغ على الخادم. سعر البنود الحالية محفوظ، والمنتج المضاف يُسعَّر بسعره الحالي'+(o.order_source==='marketer_app'?' دون ربح إضافي للمسوّقة.':'.');
  }
- if(kind==='order-captain'){
+ if(kind==='order-captain'||kind==='order-restore-captain'){
+  const restoring=kind==='order-restore-captain';
   const o=d.orderEdit||{},area=d.areas.find(a=>a.id===o.area_id);
-  title='إسناد الطلب #'+(o.order_no??'')+' لكابتن آخر';
+  title=(restoring?'استرجاع وإعادة إسناد الطلب #':'إسناد الطلب #')+(o.order_no??'')+' لكابتن آخر';
   const rows=d.captains.filter(c=>c.active!==false&&c.warehouse_id&&c.id!==o.captain_id).map(c=>({id:c.id,name:c.name+(area?.captain_id===c.id?' · كابتن المنطقة':'')+' · '+lookup(d.warehouses,c.warehouse_id,'')}));
   body=`<p class="wide">الكابتن الحالي: <b>${E(o.captain||lookup(d.captains,o.captain_id,'بلا كابتن'))}</b></p>`+choice('captain_id','الكابتن الجديد',rows,'','اختر الكابتن').replace('<select ','<select required ')
    +`<label class="field wide"><span>سبب الإسناد</span><textarea name="reason" rows="2" required minlength="3" maxlength="300"></textarea></label>`;
-  note='يعود الطلب إلى «مسند»، ويُحرَّر أي مخزون محجوز ليحجزه الكابتن الجديد من مستودعه عند بدء التوصيل. يُسجَّل السبب في سجل الطلب.';
+  note=restoring?'سيصبح الطلب «مسند» لدى الكابتن الجديد. يُسجَّل سبب إعادة الإسناد في سجل الطلب.':'يعود الطلب إلى «مسند»، ويُحرَّر أي مخزون محجوز ليحجزه الكابتن الجديد من مستودعه عند بدء التوصيل. يُسجَّل السبب في سجل الطلب.';
  }
  if(kind==='order-marketer'){
   const o=d.orderEdit||{};
@@ -212,7 +213,7 @@ export function editForm(kind,id,d){
    +check('published','نشر المنتج في تطبيق المسوّقة',r.app_published);
   note='تُحتسب النقاط لكل قطعة عند تسليم طلب المسوّقة. أدخل صفراً للدور الذي لا يحصل على نقاط.';
  }
- return sheetHead(title)+`<form id="editor" data-kind="${kind}" data-id="${E(id||'')}"><div class="sheet-body"><div class="form-grid">${body}</div><p class="info-note">${icon('shield-check')}${E(note)}</p><div id="form-error" class="form-error" role="alert"></div></div><footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>${kind==='new-product'?'حفظ المنتج':kind==='payment'?'تأكيد استلام الدفعة':'حفظ التغييرات'}</span></button></footer></form>`;
+ return sheetHead(title)+`<form id="editor" data-kind="${kind}" data-id="${E(id||'')}"><div class="sheet-body"><div class="form-grid">${body}</div><p class="info-note">${icon('shield-check')}${E(note)}</p><div id="form-error" class="form-error" role="alert"></div></div><footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>${kind==='new-product'?'حفظ المنتج':kind==='payment'?'تأكيد استلام الدفعة':kind==='order-restore-captain'?'استرجاع وإعادة إسناد':'حفظ التغييرات'}</span></button></footer></form>`;
 }
 function priceRequestBlock(o,d){
   const r=(d.priceRequests||[]).find(x=>x.order_id===o.id),decision=priceDecision(o,r);
@@ -223,7 +224,7 @@ function priceRequestBlock(o,d){
 }
 function orderActionsBlock(o){
   const {run,blocked}=orderActions(o);
-  return `<section class="detail-block order-actions"><h3>إجراءات الطلب</h3><div class="button-row wrap">${run.map(a=>button(a.label,'order-act:'+o.id+':'+a.kind+':'+a.param,'',a.style,a.icon)).join('')}</div>${blocked.map(b=>`<p class="info-note">${icon('shield-check')} ${E(b.label)} غير متاح: ${E(b.reason)}</p>`).join('')}<p class="info-note">${icon('shield-check')} الخادم يتحقق من كل انتقال، ويحجز المخزون أو يحرره حسب حالة الطلب.</p></section>`;
+  return `<section class="detail-block order-actions"><h3>إجراءات الطلب</h3><div class="button-row wrap">${run.map(a=>button(a.label,'order-act:'+o.id+':'+a.kind+':'+a.param,'',a.style,a.icon)).join('')}${o.can_restore_reassign?button('استرجاع وإسناد لكابتن آخر','edit','order-restore-captain:'+o.id,'secondary','truck'):''}</div>${blocked.map(b=>`<p class="info-note">${icon('shield-check')} ${E(b.label)} غير متاح: ${E(b.reason)}</p>`).join('')}<p class="info-note">${icon('shield-check')} الخادم يتحقق من كل انتقال، ويحجز المخزون أو يحرره حسب حالة الطلب.</p></section>`;
 }
 export function orderSheet(o,d,detail,adminAi=false){
  const full=detail&&!Array.isArray(detail)&&detail.breakdown?detail:null,cur=full?{...o,...full}:o;
@@ -233,7 +234,7 @@ export function orderSheet(o,d,detail,adminAi=false){
  // away with the top of the record. A phone shows them as a toolbar (icon over a short label); the name stays whole.
  const tool=(label,rest,value,i)=>`<button type="button" class="button secondary" data-action="edit" data-value="${E(value)}"${rest?` aria-label="${label}${rest}"`:''}>${icon(i)}<span>${label}${rest?`<span class="label-rest">${rest}</span>`:''}</span></button>`;
  const manage=open?`<footer class="sheet-footer order-manage">${cur.order_source==='personal_wallet'?'':tool('تعديل الطلب','','order-edit:'+cur.id,'pencil-simple')}${tool('إسناد لكابتن',' آخر','order-captain:'+cur.id,'truck')}${cur.order_source==='marketer_app'?tool('تغيير المسوّقة','','order-marketer:'+cur.id,'users-three'):''}</footer>`:'';
- return sheetHead('الطلب #'+cur.order_no,'كل ما يخص الطلب: الزبون والتنفيذ والفريق والأسعار والنسب والسجل.')+`<div class="sheet-body order-sheet"><div class="detail-status">${statusPill(cur)}${cur.status==='cancelled'&&cur.cancelled_by?`<span class="flag ${cur.cancelled_by==='admin'?'admin-cancel':''}">${E(CANCELLED_BY[cur.cancelled_by]||'')}</span>`:''}<small>${date(cur.created_at)}</small></div>${duplicateBlock(cur)}${trustedNote(cur)}${adminAi?`<div class="ai-order-entry">${button('اسأل الوكيل عن هالطلب','admin-ai-open',cur.id,'secondary','leaf')}</div>`:''}${holdBlock(cur,d)}${s.customer}${canAssign?button('إسناد إلى '+lookup(d.captains,area.captain_id),'assign',cur.id,'primary','truck'):''}${s.exec}${s.team}${s.money}${s.notes}${priceRequestBlock(cur,d)}${s.requests}${orderActionsBlock(cur)}${revisionsBlock(detail?.revisions)}${s.ledger}${s.log}<p class="info-note">${icon('shield-check')} تفاصيل التنفيذ لا تعني دخول المال إلى صندوق الشركة. كشف التحصيل مستقل.</p></div>${manage}`;
+ return sheetHead('الطلب #'+cur.order_no,'','order-sheet-head')+`<div class="sheet-body order-sheet"><div class="detail-status">${statusPill(cur)}${cur.status==='cancelled'&&cur.cancelled_by?`<span class="flag ${cur.cancelled_by==='admin'?'admin-cancel':''}">${E(CANCELLED_BY[cur.cancelled_by]||'')}</span>`:''}<time class="order-date" datetime="${E(cur.created_at||'')}">${E(date(cur.created_at))}</time></div>${duplicateBlock(cur)}${trustedNote(cur)}${adminAi?`<div class="ai-order-entry">${button('اسأل الوكيل عن هالطلب','admin-ai-open',cur.id,'secondary','leaf')}</div>`:''}${holdBlock(cur,d)}${s.customer}${canAssign?button('إسناد إلى '+lookup(d.captains,area.captain_id),'assign',cur.id,'primary','truck'):''}${s.exec}${s.team}${s.profits}${s.money}${s.notes}${priceRequestBlock(cur,d)}${s.requests}${orderActionsBlock(cur)}${revisionsBlock(detail?.revisions)}${s.ledger}${s.log}<p class="info-note">${icon('shield-check')} تفاصيل التنفيذ لا تعني دخول المال إلى صندوق الشركة. كشف التحصيل مستقل.</p></div>${manage}`;
 }
 const productOptions=(d,selected)=>'<option value="">اختر المنتج</option>'+d.products.map(p=>`<option value="${E(p.id)}" ${p.id===selected?'selected':''}>${E(p.name)}</option>`).join('');
 export function orderEditLine(d,item){

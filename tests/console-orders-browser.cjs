@@ -14,7 +14,7 @@ const base={customer_address:'المزة، شارع 1',province_id:P,province:'�
 const orders=[
  {...base,id:'o1',order_no:101,status:'assigned',customer_name:'عادل',customer_phone:'0933111111',captain_id:C1,captain:'سامي',captain_phone:'0944000001',team_no:7,team:'فريق الشام',team_code:'SHAM2026',member_id:uuid(30),marketer:'ميرا',
   total:265,items_total:260,items_count:6,products:[{name:'زيت',qty:3},{name:'ورد',qty:2},{name:'صابون',qty:1}],note:'<b>اتصل</b> قبل الوصول',captain_note:'الزبون طلب المساء',pricing:false,stale:true},
- {...base,id:'o2',order_no:102,status:'cancelled',cancelled_by:'admin',customer_name:'بسمة',customer_phone:'0933222222',captain_id:C1,captain:'سامي',team_no:7,team:'فريق الشام',marketer:'ميرا',total:105,items_total:100,items_count:1,products:[{name:'ورد',qty:1}]},
+ {...base,id:'o2',order_no:102,status:'cancelled',cancelled_by:'admin',customer_name:'بسمة',customer_phone:'0933222222',captain_id:C1,captain:'سامي',team_no:7,team:'فريق الشام',marketer:'ميرا',total:405,items_total:400,marketer_profit:100,company_amount:300,can_restore_reassign:true,items_count:1,products:[{name:'ورد',qty:1}]},
  {...base,id:'o3',order_no:103,status:'new',order_source:'operations',customer_name:'شادي',customer_phone:'0933333333',captain_id:null,total:55,items_total:50,items_count:1,products:[{name:'زيت',qty:1}]}
 ];
 window.__orders=orders;
@@ -43,7 +43,19 @@ window.supabase={createClient:()=>({
    const rows=orders.filter(o=>(!st.length||st.includes(o.status)||(st.includes('waiting')&&o.status==='new'&&!o.captain_id))&&(!f.captain||(f.captain==='none'?!o.captain_id:o.captain_id===f.captain))&&(!f.search||(o.customer_name+o.customer_phone+o.order_no).includes(f.search)));
    return answer({total:rows.length,amount:rows.reduce((a,o)=>a+o.total,0),offset:args.p_offset,limit:args.p_limit,rows,facets:{all:3,waiting:1,new:1,assigned:1,in_delivery:0,followup:0,delivered:0,cancelled:1,returned:0,pricing:0,stale:1}});
   }
-  if(name==='admin_order_details')return answer(args.p_order==='o1'?details:{...orders.find(o=>o.id===args.p_order),items:[],breakdown:{items_total:0,delivery_fee:5,total:5},events:[],price_requests:[],ledger:[],can:{}});
+  if(name==='admin_order_details'){
+   const o=orders.find(o=>o.id===args.p_order);
+   return answer(args.p_order==='o1'?details:{...o,items:[],breakdown:{items_total:o.items_total,delivery_fee:5,total:o.total},events:[],price_requests:[],ledger:[],can:{},
+     can_view_profit_balances:true,profits:o.id==='o2'?[{role:'marketer',name:'ميرا',profit:100,balance_before:o.status==='delivered'?260:null,balance_after:o.status==='delivered'?360:null}]:[]});
+  }
+  if(name==='admin_restore_reassign_order'&&args.p_order==='o2'){
+   Object.assign(orders[1],{captain_id:C2,captain:'نور',status:'assigned',cancelled_by:null,can_restore_reassign:false});
+   return answer(null);
+  }
+  if(name==='deliver_order'&&args.p_order==='o2'){
+   Object.assign(orders[1],{status:'delivered',delivered_at:'2026-11-29T12:00:00Z'});
+   return answer(null);
+  }
   if(name==='edit_order'){Object.assign(orders[0],{customer_phone:args.p_info.phone});Object.assign(details,{customer_phone:args.p_info.phone});return answer(null);}
   if(name==='set_order_note'){orders[0].note=args.p_note;details.note=args.p_note;return answer(null);}
   if(name==='admin_order_reassign'){if(!args.p_reason)return failure('اكتب سبب الإسناد');Object.assign(orders[0],{captain_id:C2,captain:'نور'});Object.assign(details,{captain_id:C2,captain:'نور'});return answer(null);}
@@ -272,6 +284,27 @@ window.supabase={createClient:()=>({
   await page.getByRole('button',{name:'تحديث البيانات'}).click();await rows.nth(15).waitFor();
   const visible=await page.evaluate(()=>[...document.querySelectorAll('#page .orders-table tbody tr')].filter(r=>r.getBoundingClientRect().bottom<=innerHeight).length);
   assert.ok(visible>=12,'orders visible at 1366×768: '+visible);
+  // The cancelled order is reactivated under another captain and its settlement is readable in RTL on a phone.
+  await rows.filter({hasText:'#102'}).locator('[data-action="order"]').click();
+  await sheet.getByRole('button',{name:'استرجاع وإسناد لكابتن آخر'}).click();
+  const restore=sheet.locator('form[data-kind="order-restore-captain"]');
+  await restore.locator('[name=captain_id]').selectOption('00000000-0000-4000-8000-000000000002');
+  await restore.locator('[name=reason]').fill('تغطية موعد الزبون');
+  await restore.getByRole('button',{name:'استرجاع وإعادة إسناد'}).click();
+  await sheet.locator('.detail-status').getByText('مسند').waitFor();
+  assert.deepEqual(await lastCall('admin_restore_reassign_order'),{p_order:'o2',p_captain:'00000000-0000-4000-8000-000000000002',p_reason:'تغطية موعد الزبون'});
+  await sheet.getByRole('button',{name:'تأكيد التسليم'}).click();
+  await page.locator('#confirm [data-action="confirm-yes"]').click();
+  await sheet.locator('.detail-status').getByText('تم التسليم').waitFor();
+  for(const size of [{width:375,height:760},{width:760,height:375}]){
+   await page.setViewportSize(size);
+   const profits=sheet.getByRole('region',{name:'الأرباح'});
+   await profits.getByRole('columnheader',{name:'الرصيد قبل التسليم'}).waitFor();
+   assert.deepEqual(await profits.locator('td').allTextContents(),['100 ل.س','260 ل.س','360 ل.س']);
+   assert.match(await sheet.locator('.order-company-amount').textContent(),/300 ل.س/);
+   assert.equal(await sheet.locator('.order-date').evaluate(el=>getComputedStyle(el).color),await page.locator('body').evaluate(el=>{const probe=document.createElement('span');probe.style.color='var(--forest)';el.append(probe);const shade=getComputedStyle(probe).color;probe.remove();return shade;}));
+   assert.ok(await profits.evaluate(el=>el.getBoundingClientRect().right<=innerWidth),'profits stay within the phone viewport');
+  }
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
   console.log('Console orders passed: rich rows, server filters and chips, full view, edit, reassign, marketer change, cancel, export and import.');
  }finally{await browser?.close();server.close();await fs.rm(tmp,{recursive:true,force:true});}
