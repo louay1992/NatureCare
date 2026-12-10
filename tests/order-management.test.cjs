@@ -302,6 +302,14 @@ test('orders management: filters, details, change marketer, reassign, cancellati
    await db.exec("set request.path='/rpc/admin_restore_reassign_order'");
    await assert.rejects(one('select admin_restore_reassign_order($1,$2,$3)',[order,id(6),'تغيير الكابتن']),/إذن/);
    await db.exec('reset role;reset request.path;reset request.method');
+   await as('admin');
+   await one('select cancel_order($1,$2)',[o4,'تغيير موعد التوصيل']);
+   await db.exec('reset role');
+   await db.query("update admins set perms=array['console:orders:write'] where auth_user_id=$1",[userId(email)]);
+   await as('reader');
+   await one('select admin_restore_reassign_order($1,$2,$3)',[o4,id(6),'تغيير الكابتن']);
+   await as('admin');
+   assert.equal((await one('select admin_order_details($1)',[o4])).captain_id,id(6));
   });
 
   await t.test('only the full administration reads or changes orders here',async()=>{

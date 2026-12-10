@@ -77,10 +77,12 @@ declare
   next_status text;
   event_note text;
   old_captain_name text;
+  allowed_admin boolean;
 begin
-  if p_reassign and not public.is_admin() then raise exception 'يلزم إذن تعديل الطلبات'; end if;
+  allowed_admin := case when p_reassign then public.console_can_access('orders', true) else public.is_admin() end;
+  if p_reassign and not allowed_admin then raise exception 'يلزم إذن تعديل الطلبات'; end if;
   select * into o from public.orders where id = p_order for update;
-  if not found or not (public.is_admin() or coalesce(o.captain_id = public.my_captain_id(), false)) then
+  if not found or not (allowed_admin or coalesce(o.captain_id = public.my_captain_id(), false)) then
     raise exception 'غير مسموح';
   end if;
   blocked := naturecare_private.order_restore_block(o);
@@ -126,8 +128,6 @@ revoke all on function naturecare_private.order_restore_block(public.orders),
   naturecare_private.restore_cancelled_order(uuid, uuid, text, boolean),
   public.admin_restore_reassign_order(uuid, uuid, text) from public, anon, authenticated;
 grant execute on function public.admin_restore_reassign_order(uuid, uuid, text) to authenticated;
-insert into naturecare_private.console_rpc_access(rpc, section, write_required)
-values ('admin_restore_reassign_order', 'orders', true);
 
 -- Saved order recipients and their shares, including people with a zero share.
 create function naturecare_private.order_share_participants(p_order uuid)
