@@ -164,7 +164,8 @@ window.supabase={createClient:()=>({
 
   await page.setViewportSize({width:375,height:812});
   assert.ok(await workspace.getByRole('columnheader',{name:'الرصيد قبل',exact:true}).isVisible());
-  assert.equal(await row.evaluate(el=>getComputedStyle(el).display),'table-row');
+  // A responsive repaint can detach the old row during evaluation; assert the same CSS on the live row.
+   await page.waitForFunction(()=>{const el=document.querySelector('[data-finance-row]');return el?.isConnected&&getComputedStyle(el).display==='table-row';});
   assert.equal(await workspace.locator('.finance-movement-scroll').evaluate(el=>el.scrollWidth>el.clientWidth),true);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
   for(const viewport of [{width:375,height:812},{width:740,height:410},{width:1280,height:900}]){
@@ -172,7 +173,8 @@ window.supabase={createClient:()=>({
    await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'});
    await page.evaluate(()=>document.documentElement.dataset.type='large');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   assert.equal(await row.evaluate(el=>getComputedStyle(el).display),'table-row');
+   // A responsive repaint can detach the old row during evaluation; assert the same CSS on the live row.
+   await page.waitForFunction(()=>{const el=document.querySelector('[data-finance-row]');return el?.isConnected&&getComputedStyle(el).display==='table-row';});
    assert.equal(await row.locator('.finance-row-number').textContent(),'1');
   }
   if(process.env.FINANCIAL_SCREENSHOT) await page.screenshot({path:process.env.FINANCIAL_SCREENSHOT,fullPage:true});

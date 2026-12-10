@@ -89,7 +89,7 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
  function apply(values){model.filters={...model.filters,...values};model.pending=null;model.offset=0;model.filtersOpen=false;model.draftError='';return load();}
  async function exportReport(print=false){
   if(model.exporting||!model.result)return;
-  const seq=request,filtersSnapshot=JSON.stringify(model.filters);let popup;
+  const seq=request,exportModel=model,filtersSnapshot=JSON.stringify(model.filters);let popup;
   if(print){popup=window.open('about:blank','_blank');if(!popup){model.error='اسمح بفتح نافذة الطباعة ثم أعد المحاولة.';paint();return;}popup.document.title='تجهيز تقرير الربحية';popup.document.body.textContent='جارٍ تجهيز التقرير…';}
   model.exporting=true;paint();
   try{
@@ -108,7 +108,7 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
     const summary=book.addWorksheet('التعريفات والمجاميع',{views:[{rightToLeft:true}]});Object.entries(r.totals).forEach(([k,v])=>summary.addRow([({products:'عدد المنتجات',qty:'صافي القطع',free_qty:'قطع مجانية',returned_qty:'مرتجع',revenue:'صافي الإيراد',cost:'التكلفة',unrecovered_cost:'تكلفة غير مستردة',leadership:'حصص القيادة',delivery_support:'دعم التوصيل',investment:'استحقاق الاستثمار',investment_paid:'الموزع من الاستثمار',expenses:'مصاريف منسوبة',missing:'بنود ناقصة',disputes:'استحقاقات متنازع عليها',line_discount:'خصومات البنود',order_discount:'خصم الفاتورة',profit:'النتيجة'})[k]||k,v]));summary.addRow(['مصاريف غير موزعة',r.unallocated]);r.coverage.warnings.forEach(w=>summary.addRow([w]));
     const bytes=await book.xlsx.writeBuffer();if(seq!==request||!host?.isConnected)return;const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=url;a.download='NatureCare-Profitability-'+today()+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
    }
-  }catch(e){popup?.close();if(seq===request)model.error=e.message||'تعذر تصدير التقرير';}finally{model.exporting=false;if(seq===request)paint();}
+  }catch(e){popup?.close();if(seq===request)model.error=e.message||'تعذر تصدير التقرير';}finally{if(model===exportModel){model.exporting=false;if(seq===request)paint();}}
  }
  async function submit(e){
   if(!e.target.matches('[data-profit-filters],[data-profit-expense],[data-profit-reverse]'))return;e.preventDefault();e.stopPropagation();
@@ -123,9 +123,9 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
   }
   if(model.saving)return;
   const payload=JSON.stringify(values);if(payload!==expensePayload){expenseRequestId=crypto.randomUUID();expensePayload=payload;}
-  model.saving=true;model.expenseOpen=true;model.error='';const seq=request;paint();
-  try{const r=await backend.rpc('admin_profitability_expense',{p_id:expenseRequestId,p:values});if(seq!==request)return;if(r?.id!==expenseRequestId)throw Error('تعذر تأكيد حفظ المصروف');if(r.reversed)throw Error('المصروف معكوس سابقاً؛ استخدم مرجعاً جديداً لمستند جديد فقط.');model.expenseDraft=null;model.expenseOpen=false;expenseRequestId=null;expensePayload=null;host.querySelector('[data-profit-expense]')?.reset();await load();}
-  catch(err){if(seq===request){model.error=err.message;paint();}}finally{if(seq===request||seq+1===request){model.saving=false;paint();}}
+  model.saving=true;model.expenseOpen=true;model.error='';const seq=request,expenseModel=model;paint();
+  try{const r=await backend.rpc('admin_profitability_expense',{p_id:expenseRequestId,p:values});if(seq!==request)return;if(r?.id!==expenseRequestId)throw Error('تعذر تأكيد حفظ المصروف');if(r.reversed)throw Error('المصروف معكوس سابقاً؛ استخدم مرجعاً جديداً لمستند جديد فقط.');model.expenseDraft=null;model.expenseOpen=false;expenseRequestId=null;expensePayload=null;host.querySelector('[data-profit-expense]')?.remove();await load();}
+  catch(err){if(seq===request){model.error=err.message;paint();}}finally{if(model===expenseModel){model.saving=false;paint();}}
  }
  async function click(e){
   const b=e.target.closest('button');if(!b||!host.contains(b)||b.disabled)return;
