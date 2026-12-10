@@ -102,7 +102,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
       if(name==='admin_club_archive_reward'){const r=tables.marketer_rewards.find(x=>x.id===args.p_id);Object.assign(r,{archived_at:args.p_archived?new Date().toISOString():null,active:false});return {reward:structuredClone(r)};}
       throw Error('unknown rpc '+name);},
      client:{from:table=>({upsert:async row=>{window.clubCalls.push([table,structuredClone(row)]);await sleep(window.delay);const list=tables[table]??(tables[table]=[]);const i=list.findIndex(x=>x.id===row.id);if(i>=0)list[i]={...list[i],...row};else list.push(row);if(table==='marketer_point_campaigns'){const j=programme.campaigns.findIndex(x=>x.id===row.id);if(j>=0)programme.campaigns[j]=row;else programme.campaigns.push(row);}return {error:null};}})}};
-    const data={products:[{id:'product-1',name:'سيروم الورد',active:true}],teams:[{id:'team-1',name:'فريق دمشق',active:true},{id:'team-2',name:'فريق حمص',active:true}],captains:[{id:'captain-1',name:'سامي',active:true}],
+    const data={provinces:[{id:'pr1',name:'دمشق',active:true}],products:[{id:'product-1',name:'سيروم الورد',active:true}],teams:[{id:'team-1',name:'فريق دمشق',active:true},{id:'team-2',name:'فريق حمص',active:true}],captains:[{id:'captain-1',name:'سامي',active:true}],
      salesResults:{rewards:full?[{name:'ليلى حداد',role:'marketer',points:2450},{name:'رنا خوري',role:'marketer',points:820},{name:'سعاد',role:'supervisor',points:610},{name:'هدى سليمان',role:'marketer',points:310}]:[]}};
     try{localStorage.clear();}catch{}
     window.club=createClubCentre({backend,data:()=>data,section,canManageRewardWheels:()=>owner,verifyOwner:async()=>{
@@ -380,6 +380,44 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await club.getByText('رنا خوري',{exact:true}).waitFor();assert.equal(await club.locator('.club-row').count(),1);
   assert.deepEqual(errors,[]);
   await page.close();
+
+  // Every reward exposes its own required terms, preserving coverage on rerender.
+  for (const kind of ['delivery_min','gift_min','product_delivery','invoice_percent','product_amount','product_credit']) {
+    ({page,errors,club,drawer,toast}=await open({section:'reward-wheels'}));
+    await club.getByRole('button',{name:'حملة جديدة',exact:true}).click();
+    const form=drawer.locator('form[data-programme-form="reward-wheel"]');
+    await form.getByLabel('نوع الجائزة').selectOption(kind);
+    await form.getByLabel('صلاحية القسيمة من الفوز (بالأيام)').fill('14');
+    if(['delivery_min','product_delivery'].includes(kind)) await form.getByRole('checkbox',{name:'دمشق'}).check();
+    if(['gift_min','product_delivery'].includes(kind)) await form.getByLabel('منتج الجائزة').selectOption('product-1');
+    if(!['product_delivery','product_credit'].includes(kind)) await form.getByLabel('قناة الاستخدام').selectOption('both');
+    await form.getByLabel('الاسم الظاهر').fill('جائزة جديدة');
+    await form.getByRole('button',{name:'إضافة جائزة',exact:true}).click();
+    const first=form.getByRole('group',{name:'الجائزة 1',exact:true});
+    assert.equal(await first.getByLabel('صلاحية القسيمة من الفوز (بالأيام)').inputValue(),'14');
+    if(kind==='invoice_percent') await first.getByLabel('الحد الأعلى لفاتورة المنتجات (ل.س)').waitFor();
+    if(kind==='product_amount') await first.getByLabel('الحد الأدنى لسعر المنتج الواحد (ل.س)').waitFor();
+    if(kind==='product_credit') assert.equal(await first.getByLabel('قناة الاستخدام').count(),0);
+    if(['delivery_min','product_delivery'].includes(kind)) assert.equal(await first.getByRole('checkbox',{name:'دمشق'}).isChecked(),true);
+    await form.getByRole('group',{name:'الجائزة 2',exact:true}).getByRole('button',{name:'حذف الجائزة',exact:true}).click();
+    await form.getByLabel('اسم الحملة').fill('ستة أنواع '+kind);
+    await form.getByLabel('البداية بتوقيت دمشق').fill('2032-12-01T09:00');
+    await form.getByLabel('النهاية بتوقيت دمشق').fill('2032-12-05T21:00');
+    await form.getByLabel('عدد الطلبات المطلوبة').fill('1');
+    await form.getByLabel('الكمية المخصصة').fill('3');
+    if(kind==='invoice_percent') { await form.getByLabel('نسبة الخصم (%)').fill('10'); await form.getByLabel('الحد الأعلى لفاتورة المنتجات (ل.س)').fill('500000'); }
+    if(kind==='product_amount') { await form.getByLabel('قيمة القسيمة (ل.س)').fill('50000'); await form.getByLabel('الحد الأدنى لسعر المنتج الواحد (ل.س)').fill('500000'); }
+    if(kind==='product_credit') await form.getByLabel('قيمة القسيمة (ل.س)').fill('100000');
+    if(kind==='delivery_min') await form.getByLabel('الحد الأدنى للمنتجات المدفوعة (ل.س)').fill('500000');
+    if(kind==='gift_min') await form.getByLabel('الحد الأدنى للمنتجات الأخرى (ل.س)').fill('500000');
+    await shot(page,'reward-voucher-'+kind);
+    await form.getByRole('button',{name:'حفظ كمسودة',exact:true}).click();
+    await toast.getByText('حُفظت الحملة كمسودة.',{exact:true}).waitFor();
+    const config=(await calls(page,'admin_reward_wheel_create')).at(-1).p_config;
+    assert.equal(config.prizes[0].kind,kind); assert.equal(config.prizes[0].terms.valid_days,14);
+    assert.deepEqual(config.prizes[0].terms.channels,['product_delivery','product_credit'].includes(kind)?['personal']:['customer','personal']);
+    assert.deepEqual(errors,[]); await page.close();
+  }
 
   // Reward wheel campaign: create a draft with a product condition and a funded pool, recover a dropped reply,
   // then change the campaign state explicitly. A non-owner can read the list without seeing the write actions.

@@ -1,9 +1,10 @@
+import type { RewardVoucherKind, RewardTerms } from "./rewardVoucherModel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { rpc } from "../api";
 import { vault } from "../vault";
 
 export type WheelCondition = "orders" | "product" | "sales" | "goal";
-export type WheelPrize = { id: string; kind: "cash" | "points"; label: string; value: number; remaining: number };
+export type WheelPrize = { id: string; kind: "cash" | "points" | RewardVoucherKind; terms?: RewardTerms; label: string; value: number; remaining: number };
 export type WheelDraw = Pick<WheelPrize, "kind" | "label" | "value"> & { id: string; prize_id: string; created_at?: string };
 export type WheelState = {
   campaign: string | null;

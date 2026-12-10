@@ -73,7 +73,7 @@ export function liveFreeOffer(raw: unknown, now = Date.now()): FreeOffer | undef
 export function readFreeLineOffer(raw: unknown): FreeLineOffer | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const o = raw as Record<string, unknown>;
-  if (o.kind === "basket") return readBasketLine(o);
+  if (o.kind === "basket" || (o.kind === "reward" && text(o.reward_voucher))) return readBasketLine(o);
   const kind = kindOf(o.kind), buy = count(o.buy_qty), get = count(o.get_qty);
   const role = o.role === "paid" || o.role === "free" || o.role === "trigger" ? o.role : null;
   if (!kind || !role || !buy || !get || !text(o.id) || !text(o.title)) return undefined;

@@ -190,3 +190,59 @@ jobs:
         env:
           PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5433/goals_concurrency
         run: node tests/goals-concurrency.cjs
+  reward-voucher-concurrency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-test-password
+          POSTGRES_DB: reward_vouchers
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: node tests/reward-vouchers-concurrency.cjs
+        env:
+          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/reward_vouchers
+  reward-voucher-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [phone, night-large, landscape]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm, cache-dependency-path: apps/marketer/package-lock.json}
+      - run: npm ci --ignore-scripts
+        working-directory: apps/marketer
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/marketer
+      - run: npm run export:web
+        working-directory: apps/marketer
+      - name: Accept six rights and a product claim after a lost reply
+        working-directory: apps/marketer
+        env:
+          REVIEW_REWARD_VOUCHERS: '1'
+          VIEWPORT_WIDTH: ${{ matrix.view == 'landscape' && '740' || matrix.view == 'night-large' && '320' || '375' }}
+          VIEWPORT_HEIGHT: ${{ matrix.view == 'landscape' && '410' || '812' }}
+          DESIGN_THEME: ${{ matrix.view == 'night-large' && 'night' || '' }}
+          DESIGN_TEXT_SIZE: ${{ matrix.view == 'night-large' && 'larger' || '' }}
+          REDUCED_MOTION: ${{ matrix.view == 'night-large' && '1' || '0' }}
+        run: node tests/e2e/web-journey.cjs dist out/shots/reward-vouchers
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: reward-voucher-${{ matrix.view }}
+          path: apps/marketer/out/shots/reward-vouchers
+          if-no-files-found: ignore

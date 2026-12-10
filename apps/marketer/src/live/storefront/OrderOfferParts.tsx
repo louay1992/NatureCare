@@ -1,3 +1,5 @@
+import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
+import type { RewardVoucherReceipt as Receipt } from "../plus/rewardVoucherModel";
 // The order discount and free delivery of a basket tier in the marketer app (stage C2, server 20261207150000), built on the
 // kit's OrderTiers, OrderOfferReached and OrderOfferNext:
 // - CartOrderTiers: the catalogue's live tiers in the cart, before any quote.
@@ -26,6 +28,8 @@ export function CartOrderTiers({ tiers, hideAmounts = false }: { tiers: readonly
 
 /** The tier's rows under the delivery fee (nothing without one). */
 export function OrderOfferRows({ source, money, testID = "order-offer-rows" }: { source: unknown; money: (n: number) => string; testID?: string }) {
+  const reward = (source as { reward_voucher?: Receipt } | null)?.reward_voucher;
+  if (reward) return <RewardVoucherReceipt value={reward} money={money} />;
   const rows = orderOfferRows(readOrderOffer(source));
   return <>{rows.map((row) => <View key={row.key} testID={`${testID}-${row.key}`}><Row label={row.label} value={money(-row.amount)} tone="success" /></View>)}</>;
 }

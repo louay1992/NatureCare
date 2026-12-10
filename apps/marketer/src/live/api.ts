@@ -1,3 +1,4 @@
+import { withRewardVoucher } from "./plus/rewardVoucherModel";
 import { diagnostics, attachDiagnosticClient, diagnosticContext, diagnosticFetch } from "../diagnostics";
 import { markDiagnosticReported, shouldReportRpcFailure, wasDiagnosticReported } from "../diagnosticPolicy";
 import "react-native-url-polyfill/auto";
@@ -178,13 +179,13 @@ export const service = {
   // With a delivery and payment choice the order goes through the v2 functions (20261202150000); without one, as before.
   // A shipping area always sends one (street, cash): only v2 lets a shipping order go without a street address.
   // `gift`: the basket gift she picked (20261207130000), sent with the items as {"basket_gift": product}.
-  quote: (province: string, area: string, items: Item[], options?: OptionsPacket, gift?: string | null) =>
+  quote: (province: string, area: string, items: Item[], options?: OptionsPacket, gift?: string | null, voucher?: string | null) =>
     options
-      ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: withBasketGift(items, gift), p_options: options })
+      ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: withRewardVoucher(withBasketGift(items, gift), voucher), p_options: options })
       : rpc<Quote>("commerce_quote_order", {
         p_province: province,
         p_area: area,
-        p_items: withBasketGift(items, gift),
+        p_items: withRewardVoucher(withBasketGift(items, gift), voucher),
       }),
   /** What the administration allows at checkout; null when the server does not offer door delivery and Sham Cash yet. */
   checkoutOptions: async (area?: string): Promise<CheckoutOptions | null> => {
@@ -211,8 +212,8 @@ export const service = {
   submit: async (payload: Submission) => {
     const name = payload.p_options ? "commerce_submit_order_v2" : "commerce_submit_order";
     // The basket gift travels inside the items, as in the quote: the same packet always sends the same items.
-    const { basket_gift: gift, ...args } = payload;
-    const body = { ...args, p_items: withBasketGift(args.p_items, gift) };
+    const { basket_gift: gift, reward_voucher: voucher, ...args } = payload;
+    const body = { ...args, p_items: withRewardVoucher(withBasketGift(args.p_items, gift), voucher) };
     try {
       return await rpc<string>(name, body);
     } catch (error) {

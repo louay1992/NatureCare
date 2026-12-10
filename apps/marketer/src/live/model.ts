@@ -1,3 +1,4 @@
+import type { RewardVoucherReceipt } from "./plus/rewardVoucherModel";
 import type { OptionsPacket, OrderPayment } from "./storefront/checkoutOptions";
 import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
 import type { FreeOffer } from "../../../../packages/naturecare-ui/src/freeOffer.ts";
@@ -139,6 +140,7 @@ export type Profile = {
   must_change_password?: boolean;
 };
 export type Quote = {
+  reward_voucher?: RewardVoucherReceipt | null;
   revision: string;
   items_total: number;
   delivery_fee: number;
@@ -177,6 +179,7 @@ export type Submission = {
   p_options?: OptionsPacket;
   /** The basket gift she picked in the review (20261207130000): sent inside p_items as {"basket_gift": product}. */
   basket_gift?: string;
+  reward_voucher?: string;
 };
 export const statuses: Record<string, string> = {
   new: "بانتظار الإسناد",
