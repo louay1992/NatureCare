@@ -94,6 +94,10 @@ function createPlusFixture(statement) {
   ];
   state.route = (r, u, j) => {
     const name = u.pathname.split("/").pop();
+    if (name === "marketer_reward_delivery_context") {
+      j({ provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1" }] });
+      return true;
+    }
     if (name === "marketer_club_refresh" || name === "marketer_programme") {
       state.reads++;
       if (state.mode === "error") { j({ message: "boom" }, 500); return true; }

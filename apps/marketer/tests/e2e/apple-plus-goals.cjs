@@ -333,7 +333,13 @@ const server = http.createServer((q, r) => {
     const field = (name) => page.getByRole("textbox", { name, exact: true }).filter({ visible: true });
     await field("اسم مستلمة الجائزة").fill("ليلى حسن");
     await field("رقم التواصل").fill("0933123456");
+    // A product reward needs its delivery route before the confirm action can be compared with the target action.
+    await tap(button("اختاري المحافظة"));
+    await tap(button("دمشق"));
+    await tap(page.getByRole("radio", { name: "المزة", exact: true }).filter({ visible: true }));
+    await heading("أين يصل الطلب؟").waitFor({ state: "detached" });
     await field("عنوان استلام الجائزة").fill("المزة، بجانب الحديقة، بناء 5");
+    await field("ملاحظة الطلب (اختياري)").fill("الاتصال قبل الوصول");
     const confirm = button("تأكيد الاستبدال");
     await confirm.waitFor();
     const target = button("هذه مكافأتي القادمة");
