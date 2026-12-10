@@ -130,18 +130,21 @@ const watchSheetBadge = (page) => page.evaluate(() => {
   requestAnimationFrame(tick);
 });
 
-/** How long after the tap «رتبتي» appears, in ms: the click and the sheet's heading, both timed inside the page. */
+/** Time «رتبتي» from the actual tap and remember which phase was on screen at that instant. */
 async function sheetDelay(page, click) {
   await page.evaluate(() => {
-    const w = window; w.__tapAt = 0; w.__sheetAt = 0;
-    addEventListener("click", () => { if (!w.__tapAt) w.__tapAt = performance.now(); }, { capture: true, once: true });
+    const w = window; w.__tapAt = 0; w.__sheetAt = 0; w.__tapPhase = null;
+    addEventListener("click", (event) => {
+      w.__tapAt = performance.now();
+      w.__tapPhase = event.target.closest("[data-rank-phase]")?.getAttribute("data-rank-phase");
+    }, { capture: true, once: true });
     const seen = () => [...document.querySelectorAll('[role="heading"],h1,h2,h3')].some((e) => e.textContent.trim() === "رتبتي");
     const watch = new MutationObserver(() => { if (seen()) { w.__sheetAt = performance.now(); watch.disconnect(); } });
     watch.observe(document.body, { childList: true, subtree: true });
   });
   await click();
   await page.getByRole("heading", { name: "رتبتي", exact: true }).waitFor();
-  return page.evaluate(() => Math.round(window.__sheetAt - window.__tapAt));
+  return page.evaluate(() => ({ ms: Math.round(window.__sheetAt - window.__tapAt), phase: window.__tapPhase }));
 }
 
 async function runRankReview({ page, shot, fixture, out }) {
@@ -264,7 +267,8 @@ async function runRankReview({ page, shot, fixture, out }) {
   // Until its scene starts, «رتبتي»'s symbol waits on its core (the scene's first frame), never complete at rest first;
   // with reduced motion it shows settled at once.
   await watchSheetBadge(page);
-  const restDelay = await sheetDelay(page, () => page.getByRole("button", { name: "رتبتك متألقة، عرض التفاصيل", exact: true }).click());
+  const { ms: restDelay, phase: restPhase } = await sheetDelay(page, () => page.getByRole("button", { name: "رتبتك متألقة، عرض التفاصيل", exact: true }).click());
+  assert.equal(restPhase, "rest", "the reference tap reached the resting badge");
   if (!reduced) assert.ok(restDelay >= 110, `a tap at rest opens «رتبتي» after the touch reaction: ${restDelay} ms`);
   await waitPhase(page, "rank-sheet-badge", "entrance", 2000);
   const before = (await page.evaluate(() => window.__sheetFrames)).filter((f) => f.phase !== "entrance");
@@ -373,8 +377,9 @@ async function runRankReview({ page, shot, fixture, out }) {
   await waitPhase(page, "rank-badge-hero", "entrance", 6000);
   assert.equal((await read(page, "rank-badge-hero")).symbol, "wreath");
   if (!reduced) {
-    await snap("08-club-hero-entrance");
-    const midDelay = await sheetDelay(page, () => page.locator(sel("rank-badge-hero")).getByRole("button").click());
+    // The usual screenshot helper waits 800 ms, which can let this entrance finish before the tap reaches the badge.
+    const { ms: midDelay, phase: midPhase } = await sheetDelay(page, () => page.locator(sel("rank-badge-hero")).getByRole("button").click());
+    assert.equal(midPhase, "entrance", "the test tapped the badge while its entrance was still playing");
     assert.ok(midDelay < restDelay, `a tap mid-scene opens «رتبتي» at once (${midDelay} ms), sooner than a tap at rest (${restDelay} ms)`);
     console.log(`Rank review (${tag}): «رتبتي» opens ${restDelay} ms after a tap at rest, ${midDelay} ms after a tap mid-scene.`);
     await waitPhase(page, "rank-badge-hero", "rest", 700);
