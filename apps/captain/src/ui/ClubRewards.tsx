@@ -20,7 +20,7 @@ import { PlusMark } from "./PlusMark";
 import { useAnimatedValue } from "./animation";
 import { ease } from "@naturecare/ui";
 import { api, NetworkError } from "../services/api";
-import { date, phone } from "../domain/model";
+import { date, money, phone } from "../domain/model";
 import {
   clubChanges, clubCounts, clubFieldNames, clubFilters, clubRefusal, clubRows, clubStageLook, clubStages, clubTimeline, deliveryOutcome,
   rewardKind, rewardKinds, type ClubFilter, type ClubRefusal, type ClubRewardTask,
@@ -505,6 +505,7 @@ const canContact = (t: ClubRewardTask, mine: boolean) => !!t.phone && mine && t.
 /** Which section shows each watched field, in reading order (the stale refusal scrolls to the first changed one). */
 const fieldSection: Record<string, "head" | "recipient" | "address" | "method"> = {
   reward_name: "head", recipient_name: "recipient", phone: "recipient", address: "address", delivery_method: "method",
+  province: "address", area: "address", recipient_note: "address", delivery_fee: "address", currency: "address",
 };
 
 function RewardSheet({ task, mine, prefs, readonly, busy, refusal, refusalKey, reviewed, changed, done, closeRef, onClose, onDeliver, onReviewed, onRefresh }: {
@@ -617,13 +618,15 @@ function RewardSheet({ task, mine, prefs, readonly, busy, refusal, refusalKey, r
             )}
           </Section>
           {!!task.address && (
-            <Section title="عنوان التسليم" flag={flag("address")} onY={(y) => { ys.current.address = y; }}>
+            <Section title="عنوان التسليم" flag={flag("address") || flag("province") || flag("area")} onY={(y) => { ys.current.address = y; }}>
               <View style={[s.row, { alignItems: "flex-start" }]}>
-                <Text style={{ flex: 1 }}>{task.address}</Text>
+                <Text style={{ flex: 1 }}>{[task.province, task.area, task.address].filter(Boolean).join(" · ")}</Text>
                 <CopyButton value={task.address} label="العنوان" />
               </View>
             </Section>
           )}
+          {!!task.recipient_note && <Section title="ملاحظة طلب الاستلام" flag={flag("recipient_note")}><Text>{task.recipient_note}</Text></Section>}
+          {!!task.delivery_fee && <Section title="أجرة توصيل الجائزة" flag={flag("delivery_fee") || flag("currency")}><Text>{money(task.delivery_fee, task.currency || "")} · تخصم من المستحق للشركة بعد تأكيد التسليم، ولا تُحصّل من المستلمة.</Text></Section>}
           {!!task.delivery_method && (
             <Section title="طريقة الاستلام" flag={flag("delivery_method")} onY={(y) => { ys.current.method = y; }}>
               <Text>{task.delivery_method}</Text>

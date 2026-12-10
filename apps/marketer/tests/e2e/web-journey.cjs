@@ -50,7 +50,7 @@ const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders
 const ordersToolbarReview = process.env.REVIEW_ORDERS_TOOLBAR === "1" ? require("./review-orders-toolbar.cjs").createOrdersToolbarFixture(orders) : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
-const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture() : null;
+const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture(statement) : null;
 const ambienceReview = process.env.REVIEW_AMBIENCE === "1" ? require("./review-ambience.cjs").createAmbienceFixture() : null;
 // The two views of the rewards store (cards by default, the list) and the choice kept per account: review-gallery.cjs.
 const galleryReview = process.env.REVIEW_GALLERY === "1" ? require("./review-gallery.cjs").createGalleryFixture() : null;
@@ -420,6 +420,7 @@ const server = http.createServer((q, r) => {
     if (offersReview && offersReview.route(r, u, j)) return;
     if (freeOffersReview && freeOffersReview.route(r, u, j)) return;
     if (u.pathname.endsWith("/commerce_catalog") && productsHomeReview && await productsHomeReview.catalog(r, j)) return;
+    if (u.pathname.endsWith("/marketer_reward_delivery_context")) return j({ provinces: catalog.provinces, areas: catalog.areas });
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
     if (u.pathname.endsWith("/commerce_my_orders") || u.pathname.endsWith("/marketer_order_history")) return j(orders);
     if (u.pathname.endsWith("/commerce_my_order_events")) return j([{ status: "new", at: new Date(Date.now() - 60000).toISOString(), kind: "created" }, { status: "new", at: new Date(Date.now() - 30000).toISOString(), kind: "status" }, { status: "new", at: new Date().toISOString(), kind: "status" }]);

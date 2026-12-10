@@ -158,6 +158,7 @@ export function ProgrammeScreen({
   portal,
   onInvest,
   onAds,
+  onWallet,
   rewardsLayout = "cards",
   onRewardsLayout,
 }: {
@@ -183,6 +184,8 @@ export function ProgrammeScreen({
   /** Opens a screen of the investment section from the «استثماري» tab. Without it the tab stays the introduction. */
   onInvest?: (route: InvestRoute) => void;
   onAds?: () => void;
+  /** Opens the real financial balance through the shell's existing wallet protection. */
+  onWallet?: () => void;
   /** How the store shows its rewards («بطاقات» by default), one choice per account kept by the shell with «تفضيلات العرض».
    * null: not read from this phone yet (the store waits, so a saved «قائمة» never flashes the cards first). */
   rewardsLayout?: RewardsLayout | null;
@@ -792,6 +795,7 @@ export function ProgrammeScreen({
           {tab === "rewards" && (waiting ? <ClubSkeleton layout={rewardsLayout ?? "cards"} /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
               <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy} owner={owner}
                 wheel={rewardWheel.snapshot} onWheelState={rewardWheel.update} onWheelAward={() => void refresh()}
+                onWallet={onWallet}
                 section={place.section} onSection={(section) => choose("rewards", section)}
                 filter={filter} setFilter={(next) => { keepShown(); setFilter(next); }}
                 search={search} setSearch={(next) => { keepShown(); setSearch(next); }} searchOpen={searchOpen} setSearchOpen={setSearchOpen}

@@ -68,6 +68,7 @@ test("NatureCare Plus rewards: a stale refusal names what the console changed", 
   assert.deepEqual(clubChanges(before, { ...before, address: "المزة، شارع الجلاء", phone: "0944" }), ["phone", "address"]);
   assert.deepEqual(clubChanges(before, { ...before }), []);
   assert.equal(clubFieldNames.address, "عنوان التسليم");
+  assert.deepEqual(clubChanges({ delivery_fee: 10, recipient_note: "قديم" }, { delivery_fee: 20, recipient_note: "جديد" }), ["recipient_note", "delivery_fee"]);
   assert.match(clubRefusal("تغير طلب الجائزة").detail, /حُدّثت البيانات أمامك/);
   assert.doesNotMatch(clubRefusal("تغير استحقاق جائزة التحدي").title, /التحدي/, "the title says what it means, not the console's term");
 });

@@ -10,6 +10,7 @@ export type ClubRewardTask = {
   // Also returned by the server today (club_fulfilment_public), older rows may lack them.
   product_id?: string | null; image_url?: string | null; description?: string; terms?: string; delivery_method?: string;
   cash?: number | string; events?: ClubEvent[];
+  province?: string; area?: string; currency?: string; recipient_note?: string; delivery_fee?: number;
 };
 export const clubStages: Record<ClubStage, string> = {
   pending: "قيد المراجعة", preparing: "قيد التجهيز", with_captain: "جاهزة للتسليم", fulfilled: "تم الاستلام", rejected: "ألغي الطلب",
@@ -106,6 +107,7 @@ export function deliveryOutcome(result: Pick<ClubRewardTask, "stage"> | null | u
 /** The fields a captain can see change while he confirms, named for the stale refusal («تغيّر: عنوان التسليم»). */
 export const clubFieldNames: Record<string, string> = {
   reward_name: "اسم الجائزة", recipient_name: "اسم المستلمة", phone: "رقم المستلمة", address: "عنوان التسليم", delivery_method: "طريقة الاستلام",
+  province: "المحافظة", area: "المنطقة", recipient_note: "ملاحظة طلب الاستلام", delivery_fee: "أجرة التوصيل", currency: "العملة",
 };
 export function clubChanges(before: Partial<ClubRewardTask>, after: Partial<ClubRewardTask>) {
   return Object.keys(clubFieldNames).filter((k) => String(before[k as keyof ClubRewardTask] ?? "") !== String(after[k as keyof ClubRewardTask] ?? ""));
