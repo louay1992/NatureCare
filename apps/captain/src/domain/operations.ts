@@ -1,7 +1,7 @@
 // Pure rules for the captain 3.x operations: restored orders, private sales, line edits and cash withdrawals.
 // The server stays the authority; these helpers only shape what the screens show before a request is sent.
 import type { CatalogProduct, Order, Withdrawal } from "./types";
-import { money } from "./model.ts";
+import { money, orderActionAllowed } from "./model.ts";
 import { editMin, followItems, isFreeItem, productOffer, saleLine } from "./offers.ts";
 
 export const PRIVATE_SOURCE = "captain_sale";
@@ -26,7 +26,7 @@ export function canEditItems(order: Order) {
   return order.order_source !== "personal_wallet" && open.includes(order.status) && !isPrivate(order);
 }
 export function canRestore(order: Order) {
-  return order.order_source !== "personal_wallet" && order.status === "cancelled" && !isPrivate(order);
+  return order.status === "cancelled" && orderActionAllowed(order, "assigned");
 }
 
 /** Ceiling of the captain's own profit on one unit: like a marketer without a team margin. */

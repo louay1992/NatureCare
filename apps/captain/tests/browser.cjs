@@ -427,6 +427,11 @@ async function unfoldQuick(page, id) {
         o.id === body.p_order ? { ...o, status: "delivered" } : o,
       );
       result = {};
+    } else if (p.endsWith("/restore_order")) {
+      orders = orders.map((o) => o.id === body.p_order
+        ? { ...o, status: "assigned", restored_at: now(), fulfillment_warehouse_id: null, captain_note: null }
+        : o);
+      result = null;
     } else if (p.endsWith("/set_order_status")) {
       if (rejectStatus) {
         return route.fulfill({
@@ -1236,8 +1241,16 @@ async function unfoldQuick(page, id) {
         .getByRole("button", { name: "استرجاع الطلب", exact: true })
         .count(),
       1,
-      "owner decision 3.1.0: a cancelled marketer order can be restored by its captain",
+      "a cancelled marketer order can be restored by its captain",
     );
+    await marketerCard.getByRole("button", { name: "استرجاع الطلب", exact: true }).click();
+    await page.getByText("سيعود الطلب رقم 1234 إلى طلباتك الجديدة.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "نعم، استرجاع", exact: true }).click();
+    await page.getByText("تم استرجاع الطلب", { exact: true }).waitFor();
+    const restored = calls.filter((c) => c.path.endsWith("/restore_order"));
+    assert.deepEqual(restored.map(c => c.body), [{ p_order: id, p_note: null }]);
+    await marketerCard.waitFor({ state: "hidden" });
+    assert.equal(orders.find(o => o.id === id).status, "assigned");
     orders = originalOrders;
     await page
       .getByRole("button", { name: "تحديث البيانات", exact: true })

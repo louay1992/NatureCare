@@ -1028,7 +1028,7 @@ function AppContent() {
     if (!orderActionAllowed(o, status)) {
       show(
         status === "assigned"
-          ? "إعادة فتح هذا الطلب تحتاج مراجعة الإدارة."
+          ? "تعذّر استرجاع الطلب بحالته الحالية."
           : "ابدأ التوصيل أولًا لتحديد مصدر المنتجات.",
         true,
       );
@@ -1055,7 +1055,7 @@ function AppContent() {
             ? "تم التسليم"
             : status === "in_delivery"
               ? "الطلب الآن قيد التوصيل"
-              : "تم حفظ الحالة",
+              : status === "assigned" ? "تم استرجاع الطلب" : "تم حفظ الحالة",
           true,
           (snapshot) => ({
             ...snapshot,
@@ -1067,6 +1067,9 @@ function AppContent() {
                   : status === "cancelled" || status === "delivered"
                     ? note.trim() || order.captain_note
                     : note.trim() || undefined;
+              if (status === "assigned") {
+                return { ...order, status, captain_note: captainNote, restored_at: new Date().toISOString(), fulfillment_warehouse_id: null };
+              }
               return { ...order, status, captain_note: captainNote };
             }),
           }),
@@ -1100,7 +1103,7 @@ function AppContent() {
         message:
           status === "cancelled"
             ? `هل تريد إلغاء هذا الطلب؟ السبب: «${note.trim()}»`
-            : "استرجاع هذا الطلب ليعود «جديدًا»؟",
+            : `سيعود الطلب رقم ${o.order_no} إلى طلباتك الجديدة.`,
         delivery: status === "delivered" ? o : undefined,
         label:
           status === "delivered"
