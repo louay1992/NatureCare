@@ -1,0 +1,126 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const http=require('node:http');
+const path=require('node:path');
+const {chromium}=require('playwright');
+
+const fixture=`
+const session={user:{id:'finance-reader',email:'qa@example.test'},access_token:'fixture'};
+const people=[{id:'one',person_type:'user',name:'مسوّقة دمشق',phone:'0911000012',role:'marketer',team:'الياسمين'},
+ {id:'two',person_type:'user',name:'المشرفة الثانية',role:'supervisor'}];
+const cursor={at:'2026-12-09T22:42:19Z',key:'l0001'};
+const current={at:cursor.at,book:'wallet',entry_key:cursor.key,kind:'withdrawal',amount:-6000,before:11000,balance_after:5000,
+ currency:'ل.س',reason:'<b>طلب قبض</b>',detail:{request_no:27,status:'pending'},ref_id:'w-one'};
+const older={...current,kind:'new_financial_kind',entry_key:'l0000',amount:11000,before:0,balance_after:11000,reason:null,detail:null};
+window.calls=[];
+const answer=data=>Promise.resolve({data,error:null});
+window.supabase={createClient:()=>({
+ auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({})},
+ rpc:(name,args={})=>{
+  window.calls.push([name,args]);
+  if(name==='my_access')return answer({role:'staff',perms:['console:financial-statements:read']});
+  if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
+  if(name==='console_section_data')return answer({});
+  if(name==='admin_financial_people'){
+   if(window.malformedPeople){
+    window.malformedPeople=false;
+    return answer([]);
+   }
+   return answer({rows:args.p_search?people.filter(p=>p.phone?.includes(args.p_search)):people,has_more:false});
+  }
+  if(name==='admin_financial_statement'){
+   const person=people.find(p=>p.id===args.p_id);
+   const payload={person,summaries:[{book:'wallet',currency:'ل.س',opening:0,closing:5000,total_in:11000,total_out:6000}],
+    kinds:['withdrawal','new_financial_kind'],next:cursor,has_more:!args.p_cursor_key&&!args.p_flow,
+    rows:person.id==='two'?[]:args.p_cursor_key?[older]:[current]};
+   if(window.holdOne&&args.p_id==='one')return new Promise(resolve=>window.releaseOne=()=>resolve({data:payload,error:null}));
+   return answer(payload);
+  }
+  return answer([]);
+ },
+ channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
+})};`;
+
+(async()=>{
+ const root=path.resolve('dist');
+ const server=http.createServer(async(req,res)=>{
+  const pathname=new URL(req.url,'http://127.0.0.1').pathname;
+  const file=path.join(root,pathname==='/console'?'/console.html':pathname);
+  try{
+   const bytes=await fs.readFile(file);
+   res.setHeader('content-type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':
+    file.endsWith('.svg')?'image/svg+xml':file.endsWith('.json')?'application/json':'text/html; charset=utf-8');
+   res.end(bytes);
+  }catch{res.statusCode=404;res.end();}
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ let browser;
+ try{
+  browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1280,height:900},timezoneId:'America/New_York'});
+  await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?
+   r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
+  const page=await context.newPage(),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+'/console#financial-statements');
+  const workspace=page.locator('main');
+  const row=workspace.locator('[data-finance-row]');
+  const request=async name=>page.evaluate(n=>window.calls.filter(([rpc])=>rpc===n).at(-1)?.[1],name);
+
+  await workspace.getByRole('heading',{name:'سجل الحركات المالية'}).waitFor();
+  await workspace.getByRole('button',{name:/مسوّقة دمشق/}).click();
+  await row.waitFor();
+  assert.match(await row.textContent(),/01:42|٠١:٤٢/);
+  assert.match(await row.textContent(),/6,000.*11,000.*5,000/s);
+  await row.locator('summary').click();
+  assert.equal(await row.locator('details dd b').count(),0);
+  assert.match(await row.locator('details').textContent(),/<b>طلب قبض<\/b>/);
+  await workspace.getByRole('navigation',{name:'صفحات الحركات'}).getByRole('button',{name:'التالية'}).click();
+  await row.getByText('new_financial_kind',{exact:true}).waitFor();
+  assert.equal((await request('admin_financial_statement')).p_cursor_key,'l0001');
+  await workspace.getByRole('navigation',{name:'صفحات الحركات'}).getByRole('button',{name:'السابقة'}).click();
+  await row.getByText('حجز طلب قبض أو سحب',{exact:false}).waitFor();
+
+  const filters=workspace.locator('[data-finance-filters]');
+  await filters.locator('[name=from]').fill('2026-12-10');
+  await filters.locator('[name=to]').fill('2026-12-10');
+  await filters.locator('[name=flow]').selectOption('out');
+  await filters.getByRole('button',{name:'عرض',exact:true}).click();
+  await workspace.getByText('الرصيد في نهاية الفترة',{exact:true}).waitFor();
+  const args=await request('admin_financial_statement');
+  assert.equal(args.p_from,'2026-12-10');
+  assert.equal(args.p_to,'2026-12-10');
+  assert.equal(args.p_flow,'out');
+  assert.equal(args.p_cursor_key,null);
+
+  await page.setViewportSize({width:375,height:812});
+  await row.locator('.finance-cell-label').getByText('الرصيد قبل',{exact:true}).waitFor();
+  assert.ok(await row.locator('.finance-cell-label').getByText('الرصيد بعد',{exact:true}).isVisible());
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+  await page.evaluate(()=>{window.holdOne=true;});
+  await workspace.getByRole('button',{name:/مسوّقة دمشق/}).click();
+  await workspace.getByRole('button',{name:/المشرفة الثانية/}).click();
+  await workspace.getByRole('heading',{name:'المشرفة الثانية'}).waitFor();
+  await page.evaluate(()=>window.releaseOne());
+  await workspace.getByRole('heading',{name:'لا توجد حركات مطابقة'}).waitFor();
+  assert.equal(await row.count(),0);
+
+  const search=workspace.locator('[data-finance-search]');
+  await page.evaluate(()=>{window.malformedPeople=true;});
+  await search.getByRole('button',{name:'بحث',exact:true}).click();
+  await workspace.getByRole('alert').getByText('تعذّر قراءة قائمة المستخدمين.',{exact:false}).waitFor();
+  await workspace.getByRole('button',{name:'إعادة المحاولة',exact:true}).click();
+  await workspace.getByRole('button',{name:/المشرفة الثانية/}).waitFor();
+  await search.getByRole('searchbox').fill('٠٩١١٠٠٠٠١٢');
+  await search.getByRole('button',{name:'بحث',exact:true}).click();
+  await workspace.getByRole('button',{name:/مسوّقة دمشق/}).waitFor();
+  assert.equal((await request('admin_financial_people')).p_search,'0911000012');
+  assert.equal(await workspace.getByRole('button',{name:/المشرفة الثانية/}).count(),0);
+  assert.deepEqual(errors,[]);
+  console.log('Financial statements: scoped reader, selection, Damascus time, amounts, cursor, filters, responsive cards and stale responses passed.');
+ }finally{
+  await browser?.close();
+  await new Promise(resolve=>server.close(resolve));
+ }
+})().catch(error=>{console.error(error);process.exitCode=1;});

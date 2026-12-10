@@ -48,3 +48,34 @@ test('a pending release never clears offline caches or reloads while disconnecte
  f.context.navigator.onLine=true;f.context.fetch=async()=>{throw Error('network down')};
  await f.controller.applyUpdate(false);assert.equal(f.reloads,0);assert.deepEqual(f.deleted,[]);
 });
+test('an immediately applicable release uses the version response already fetched', async()=>{
+ const f=fixture(), fetchVersion=f.context.fetch;
+ let requests=0;
+ f.context.fetch=async (...args)=>{requests++;return fetchVersion(...args);};
+ await f.controller.checkUpdate();
+ assert.equal(requests,1);
+ assert.equal(f.reloads,1);
+});
+test('a failed automatic version probe backs off without blocking a manual retry', async()=>{
+ const f=fixture(), fetchVersion=f.context.fetch;
+ f.controller.pendingVersion='b'.repeat(64);
+ let requests=0;
+ f.context.fetch=async()=>{requests++;return {ok:false};};
+ await f.controller.applyUpdate();
+ for(let i=0;i<10;i++)await f.controller.applyUpdate();
+ assert.equal(requests,1);
+ assert.deepEqual(f.deleted,[]);
+ f.context.fetch=fetchVersion;
+ await f.controller.applyUpdate(true);
+ assert.equal(f.reloads,1);
+});
+test('a deployment rollback clears an obsolete update notice', async()=>{
+ const f=fixture(), notice={style:{display:'block'}};
+ f.controller.pendingVersion='b'.repeat(64);
+ f.context.document.getElementById=id=>id==='upd'?notice:null;
+ f.context.fetch=async()=>({ok:true,json:async()=>({schema:1,admin:'a'.repeat(64)})});
+ await f.controller.checkUpdate();
+ assert.equal(f.controller.pendingVersion,null);
+ assert.equal(notice.style.display,'none');
+ assert.equal(f.reloads,0);
+});

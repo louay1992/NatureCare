@@ -20,6 +20,34 @@
       window.history.replaceState(window.history.state, "", window.location.pathname + (rest ? "?" + rest : "") + (window.location.hash || ""));
     }
   } catch (problem) { /* an address that cannot change keeps the mark: the app ignores it */ }
+  // The HTML and its entry script can cross a deployment boundary on the first visit, before a worker is installed.
+  // Retry only the initial bundle and keep the marker until it loads, including when storage is unavailable.
+  var retriedEntry = false;
+  function entryScript(event) {
+    var target = event.target;
+    if (!target || target.tagName !== "SCRIPT" || !target.src) return false;
+    try {
+      var url = new URL(target.src, window.location.href);
+      return url.origin === window.location.origin && /^\/marketer\/_expo\/static\/js\/web\/index-[0-9a-f]+\.js$/.test(url.pathname);
+    } catch (problem) { return false; }
+  }
+  window.addEventListener("error", function (event) {
+    if (retriedEntry || !entryScript(event) || window.navigator.onLine === false) return;
+    var url = new URL(window.location.href);
+    if (url.searchParams.has("nc-retry")) return;
+    retriedEntry = true;
+    url.searchParams.set("nc-retry", "1");
+    url.searchParams.set("nc-update", String(Date.now()));
+    window.location.replace(url.href);
+  }, true);
+  document.addEventListener("load", function (event) {
+    if (!entryScript(event)) return;
+    var url = new URL(window.location.href);
+    if (!url.searchParams.has("nc-retry")) return;
+    url.searchParams.delete("nc-retry");
+    url.searchParams.delete("nc-update");
+    try { window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash); } catch (problem) {}
+  }, true);
   window.addEventListener("beforeinstallprompt", function (event) {
     event.preventDefault();
     state.prompt = event;

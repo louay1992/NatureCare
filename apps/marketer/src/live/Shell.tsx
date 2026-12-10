@@ -107,7 +107,7 @@ import { readStorefrontOptions, type StorefrontOptions } from "./storefront/pref
 import { cardOf, productIndex } from "./storefront/options";
 import { expiredDiscount, priceRefreshMessage } from "./storefront/offers";
 import { addCombo } from "./storefront/dealOffers";
-import { idleParts, type WorkspaceParts } from "./workspaceLoad";
+import { idleParts, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
 import { productLink } from "./productLink";
 import { CartTemplate, OrderCardTemplate, ProductTemplate, RegionProblem } from "./storefront/LoadingTemplates";
 
@@ -123,7 +123,7 @@ if (Platform.OS === "web") { installBackHandlerBridge(BackHandler); provideLayer
 type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
-type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: { keepSnapshot?: boolean }) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
+type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
   /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الملف والأمان» after Google came back from linking. */
   landing?: "settings" };
 
@@ -167,7 +167,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [layers, setLayersState] = useState<Layer[]>(restored?.layers ?? []);
   useEffect(()=>diagnosticContext("screen_"+(layers.at(-1)?.k||tab),"navigation"),[layers,tab]);
   const [category, setCategory] = useState("");
-  // «المنتجات»: its entry (banner, circles, grid), the full list («عرض الكل», with filters and sort), or the directory.
+  // «المنتجات»: its entry, the category directory, or a browsable list of all products or active offers.
   const [productsView, setProductsViewState] = useState<ProductsView>(restored?.productsView ?? "home");
   // ---- Screen motion: every change of screen says which way it went ----
   const [motion, setMotion] = useState<NavMotion>({ dir: "none", system: false });
@@ -483,7 +483,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     setCategory(scope.category);
     setCatalogStart({ collection: scope.collection, query: scope.query, favorites: scope.favorites, sort: scope.sort });
     setCatalogueVisit((visit) => visit + 1);
-    setProductsView("catalog");
+    setProductsView(scope.offersOnly ? "offers" : "catalog");
   };
   const openCheckout = () => {
     setConfirmationId(undefined);
@@ -657,10 +657,16 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return write;
   }
   const savePrefs = (next: Prefs) => { setPrefs(next); void persistPreferences(next).catch(() => {}); };
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (background = false) => {
     // The screen she is on stays through a failed refresh (a server error included): the stale banner and the message
     // say it failed. Only an answer that ends the account's access (App.reload's definitive errors) leaves the app.
-    try { await reload({ keepSnapshot: true }); setStale(false); setUpdatedAt(Date.now()); } catch { setStale(true); throw new Error("تعذّر التحديث. تحققي من الاتصال."); }
+    try {
+      await reload({ keepSnapshot: true, background });
+      if (mounted.current) { setStale(false); setUpdatedAt(Date.now()); }
+    } catch (problem) {
+      if (mounted.current && (problem as Error)?.name !== "AbortError") setStale(true);
+      throw new Error("تعذّر التحديث. تحققي من الاتصال.");
+    }
   }, [reload]);
   // Offline: the copy saved on the phone is shown, the connection is checked every 15 seconds, and orders kept on
   // the phone are sent as soon as the server answers again.
@@ -686,7 +692,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const queueCounts = outboxCounts(outbox.entries);
   const check = useCallback(async () => {
     setChecking(true);
-    try { await refreshRef.current(); } catch { /* still offline: the banner stays */ } finally { if (mounted.current) setChecking(false); }
+    try { await refreshRef.current(true); } catch { /* still offline: the banner stays */ } finally { if (mounted.current) setChecking(false); }
   }, []);
   useEffect(() => {
     if (!offline) return;
@@ -736,10 +742,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
   useEffect(() => {
-    if (tab !== "orders" && tab !== "home") return;
-    const t = setInterval(() => { if (AppState.currentState === "active") void refresh().catch(() => {}); }, 30000);
+    if (offline || (tab !== "orders" && tab !== "home")) return;
+    const t = setInterval(() => { if (AppState.currentState === "active") void refresh(true).catch(() => {}); }, 30000);
     return () => clearInterval(t);
-  }, [tab, refresh]);
+  }, [offline, tab, refresh]);
 
   // A tapped notification opens its order; the order screen shows it only if it is in her own list.
   useEffect(
@@ -845,7 +851,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     if (!sales.pending) return;
     const retry = () => {
       if (AppState.currentState === "active" || AppState.currentState == null) {
-        void reload({ keepSnapshot: true }).then(() => confirmPending()).catch(() => {});
+        void reload({ keepSnapshot: true, background: true }).then(() => confirmPending()).catch(() => {});
       }
     };
     const timer = setInterval(retry, 12000);
@@ -928,8 +934,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // In the browser a screen opened over a tab arrives through a CSS animation instead of Reanimated's `entering`
   // (WebArrival). Read only when the screen mounts.
   const arrival = web && top && !(top.k === "programme" && top.via === "portal") ? webArrival(prefs.storefront.transition, motion, !!columnArea, !topBefore.current) : null;
-  // «المنتجات»: one of its two inner views (homeShown, above, is its entry).
+  // «المنتجات»: a list or the category directory (homeShown, above, is its entry).
   const productsSub = !top && tab === "products" && productsView !== "home";
+  const offersOnly = productsView === "offers";
+  const catalogueShown = productsSub && (productsView === "catalog" || offersOnly);
   // The status bar area takes the brand bar's colour while the entry is on screen.
   const chromeTop = useChromeTop();
   useEffect(() => { chromeTop(homeShown ? color.heroFrom : undefined); }, [chromeTop, homeShown, color.heroFrom]);
@@ -942,7 +950,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const entry = orders.find((item) => item.id === task.order_id);
     return entry ? <FollowupCard key={task.id} task={task} order={entry} confirm={resolveFollowup} /> : null;
   });
-  const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : productsSub ? (productsView === "directory" ? "دليل التصنيفات" : catalogStart.favorites ? "المفضلة" : "كل المنتجات") : tabLabels[tab];
+  const productsTitle = productsView === "directory" ? "دليل التصنيفات" : offersOnly ? "العروض السارية" : catalogStart.favorites ? "المفضلة" : "كل المنتجات";
+  const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : productsSub ? productsTitle : tabLabels[tab];
   // Web: the window's title follows the screen (the task switcher, the history list, a shared window).
   // The investment section draws its own header, so the shell's title chain has no name for it.
   const pageTitle = notificationVisible ? "الإشعارات" : top?.k === "invest" ? "استثماري" : !top && tab === "home" ? "" : title;
@@ -1071,7 +1080,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const openAllStable = useStableCallback(openAll);
   const openHomeOffers = useStableCallback(() => {
     go("products");
-    openAll({ category: "", sort: "offers" });
+    openAll({ category: "", offersOnly: true });
   });
   // «أضيفي الباقة» on the home (8 December 2026): one more set of the bundle's pieces in the cart; the cart pulses once.
   const addComboStable = useStableCallback((id: string) => {
@@ -1221,8 +1230,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
             browse={(id) => { if (!id) { openAll({ category: "" }); return; } setCategory(id); setHomeQuery(""); setProductsView("home"); }} />
         </TabPane>
-        <TabPane shown={tab === "products" && !top && productsView === "catalog"} enter={paneEnter} delay={paneDelay}>
-          <CatalogScreen key={catalogueVisit} here={tab === "products" && !top && productsView === "catalog" && !quick} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
+        <TabPane shown={catalogueShown} enter={paneEnter} delay={paneDelay}>
+          <CatalogScreen key={catalogueVisit} here={catalogueShown && !quick} offersOnly={offersOnly} catalog={catalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
             quickAdd={quickFromCatalog} profits={profits} category={category} setCategory={setCategory} openCategories={() => setProductsView("directory")} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
             initialCollection={catalogStart.collection} initialQuery={catalogStart.query} initialFavorites={catalogStart.favorites} initialSort={catalogStart.sort}

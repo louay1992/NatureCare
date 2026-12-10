@@ -96,7 +96,7 @@ import { ShippingSettings } from "./ShippingSettings";
 import { isResting } from "./shippingBadgeCore";
 import { isShipping } from "../domain/shipping";
 import { opTitles } from "../domain/shipping-flow";
-import { findReassignMatches, markReminded, remindedToday } from "../domain/shipping-match";
+import { findReassignableOrders, markReminded, remindedToday } from "../domain/shipping-match";
 import { ApkUpdate } from "./ApkUpdate";
 import { PreviewTools } from "./PreviewTools";
 import { HandoffForm, IncomingHandoffs } from "./Handoff";
@@ -424,7 +424,7 @@ function AppContent() {
   const dueKey = useMemo(() => shippingOrders.map((o) => o.id + ":" + o.shipping_stage).join(","), [shippingOrders]);
   const shippingDue = useShippingDue(shippingOnline, dueKey);
   const shippingCompanies = useShippingCompanies(shippingOnline);
-  const shippingMatches = useMemo(() => findReassignMatches(shippingOrders), [shippingOrders]);
+  const shippingMatches = useMemo(() => findReassignableOrders(shippingOrders), [shippingOrders]);
   // 3.4: follow-ups, edits and decisions per order. Due times move with a clock that holds still while the captain
   // touches or scrolls the list, so nothing reorders under his finger.
   const ops: Operations | undefined = data?.operations;
@@ -2361,7 +2361,7 @@ function AppContent() {
           onRun={(op, p) => run(() => shippingCall(o.id, op, p), `${opTitles[op]}: تم`, false)}
           onReassign={() => setOverlay({ kind: "reassign", order: o })}
           onChangeMethod={model.readonly ? undefined : () => setOverlay({ kind: "payment-method", order: o })}
-          reassignAvailable={Boolean(shippingMatches[o.id]?.length)}
+          reassignAvailable={shippingMatches.has(o.id)}
           due={shippingDue.map[o.id] ?? null}
           pickupTemplate={prefs.pickupReminderTemplate}
           company={o.shipping_company_id ? shippingCompanies[o.shipping_company_id] : undefined}

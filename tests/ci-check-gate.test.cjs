@@ -333,7 +333,10 @@ test('each gated workflow runs the gate against itself, and each long job waits 
     for (const job of jobs) {
       const block=jobBlock(yml,job);
       assert.match(block,/\n    needs: (changes|\[changes(, [a-z-]+)*\])\n/,`${file}: ${job} waits on the gate`);
-      assert.match(block,/\n    if: needs\.changes\.outputs\.run == 'true'\n/,`${file}: ${job} runs only when the gate says so`);
+      const deferredBuild=(name==='marketer-acceptance' && ['apk','acceptance'].includes(job))
+        || (name==='marketer-apk' && job==='marketer');
+      const condition="needs.changes.outputs.run == 'true'"+(deferredBuild?" && needs.changes.outputs.android == 'true'":"");
+      assert.ok(block.includes(`\n    if: ${condition}\n`),`${file}: ${job} obeys the gate and any owner build policy`);
     }
   }
   assert.ok(!fs.existsSync(path.join(root,'scripts/ci/android-gate.cjs')),'one gate for every check');
@@ -395,12 +398,35 @@ test('every file a gated check names or imports is inside its own filter', () =>
 test('each Android device journey installs an APK built once in its own job', () => {
   for (const [file,job] of [['.github/workflows/marketer-acceptance.yml','acceptance'],['.github/workflows/captain-transfer-acceptance.yml','android'],['.github/workflows/captain-transfer-acceptance.yml','incentives']]) {
     const yml=read(file);
-    assert.ok(yml.includes(`\n  apk:\n    needs: changes\n    if: needs.changes.outputs.run == 'true'\n`),file+': the build waits on the gate');
-    assert.ok(yml.includes(`\n  ${job}:\n    needs: [changes, apk]\n    if: needs.changes.outputs.run == 'true'\n`),file+': journey waits on the gate and the build');
+    const condition="needs.changes.outputs.run == 'true'"+(file.includes('marketer-acceptance')?" && needs.changes.outputs.android == 'true'":"");
+    assert.ok(yml.includes(`\n  apk:\n    needs: changes\n    if: ${condition}\n`),file+': the build waits on the gate and owner policy');
+    assert.ok(yml.includes(`\n  ${job}:\n    needs: [changes, apk]\n    if: ${condition}\n`),file+': journey waits on the gate and the build');
     const device=yml.slice(yml.indexOf(`\n  ${job}:\n`));
     assert.match(device,/actions\/download-artifact@/,file+': the device job installs the APK built once');
     assert.doesNotMatch(device,/gradlew /,file+': the device job builds nothing');
   }
+});
+
+test('the owner can defer marketer Android packages while isolated HTTP acceptance stays enabled', () => {
+  const policy=JSON.parse(read('config/app-build-policy.json'));
+  assert.equal(typeof policy.marketerAndroidBuildsEnabled,'boolean');
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'nc-build-policy-'));
+  try {
+    const output=path.join(temp,'output'),summary=path.join(temp,'summary');
+    const run=spawnSync(process.execPath,['scripts/app-build-policy.cjs'],{
+      cwd:root,env:{...process.env,GITHUB_OUTPUT:output,GITHUB_STEP_SUMMARY:summary},encoding:'utf8',
+    });
+    assert.equal(run.status,0,run.stderr);
+    assert.equal(fs.readFileSync(output,'utf8'),`enabled=${policy.marketerAndroidBuildsEnabled}\n`);
+    for(const name of ['marketer-apk','marketer-acceptance']) {
+      const changes=jobBlock(read(`.github/workflows/${name}.yml`),'changes');
+      assert.ok(changes.includes('android: ${{ steps.policy.outputs.enabled }}'));
+      assert.ok(changes.includes('node scripts/app-build-policy.cjs'));
+    }
+    const http=jobBlock(read('.github/workflows/marketer-acceptance.yml'),'http');
+    assert.match(http,/\n    if: needs\.changes\.outputs\.run == 'true'\n/);
+    assert.doesNotMatch(http,/outputs\.android/,'server acceptance must not depend on an APK');
+  } finally {fs.rmSync(temp,{recursive:true,force:true});}
 });
 
 test('Android builds in CI read Maven Central through the mirror and keep the Gradle cache', () => {

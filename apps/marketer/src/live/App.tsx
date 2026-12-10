@@ -2,7 +2,7 @@ import { PersonalShop } from "./screens/PersonalShop";
 import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
 import { DiagnosticBoundary } from "../diagnostics";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
   BackHandler,
@@ -33,7 +33,7 @@ import { adsMetaHandoff } from "./ads/metaHandoff";
 import { legacyVaultCleared, requestDurableStorage, vault, vaultIsEphemeral } from "./vault";
 import { criticalEntry } from "./vaultCore";
 import { keepsSnapshot } from "./authStatus";
-import { cachedWorkspaceUsable, finishPart, idleParts, roleConfirmed, startParts, type ConfirmedRole, type WorkspacePart, type WorkspaceParts } from "./workspaceLoad";
+import { cachedWorkspaceUsable, createWorkspaceRequests, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId, type ConfirmedRole, type WorkspacePart, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
 import { readStorefrontOptions, type InvestLayout, type StorefrontOptions } from "./storefront/preferences";
 import { color, space } from "../design/tokens";
 import { WEB_COLUMN } from "../design/webColumn";
@@ -85,7 +85,7 @@ function OnMount({ run }: { run: () => void }) {
 /** Her phone, the name she signs in with (accounts are <phone>@sales.naturecare.local), for the password manager. */
 const phoneOf = (session: Session | null) => session?.user.email?.split("@")[0] ?? "";
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
-type CachedWorkspace = { at: number; snapshot: Snapshot };
+type CachedWorkspace = { at: number; sessionId?: string; snapshot: Snapshot };
 const cacheKey = (owner: string) => "workspace." + owner;
 const empty: Catalog = {
   categories: [],
@@ -114,6 +114,8 @@ function Home() {
   const [locked, setLocked] = useState(false);
   const [gateAppearance, setGateAppearance] = useState<AppearanceOptions>(defaultAppearance);
   const sessionRef = useRef<Session | null>(null);
+  const sessionId = useMemo(() => workspaceSessionId(session?.access_token), [session?.access_token]);
+  const currentSessionId = useRef<string | undefined>(undefined);
   const lockRef = useRef(noLocks);
   const [error, fail] = useState(""),
     [busy, setBusy] = useState(false);
@@ -144,59 +146,69 @@ function Home() {
   const [landing, setLanding] = useState<"settings">();
   const snapshotRef = useRef<Snapshot | null>(null);
   useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
-  const owner = useRef(""),
-    version = useRef(0),
-    signing = useRef(false);
+  const owner = useRef(""), signing = useRef(false);
+  const [workspaceRequests] = useState(createWorkspaceRequests);
   // What is on screen for the account, per part (workspaceLoad.ts): a part shown is never sent back to its template, and
   // `kept` names the copy kept on the phone while the server has not confirmed it.
   const shown = useRef<{ owner: string; catalog: boolean; orders: boolean; kept?: number }>({ owner: "", catalog: false, orders: false });
   const [parts, setParts] = useState<WorkspaceParts>(idleParts);
   // The role the server confirmed in this run: the copy kept on the phone may name an older one (workspaceLoad.ts).
   const [confirmedRole, setConfirmedRole] = useState<ConfirmedRole>();
-  const reload = useCallback(async (options?: { keepSnapshot?: boolean }) => {
+  const loadWorkspace = useCallback(async (signal: AbortSignal, options?: WorkspaceReloadOptions) => {
     const user = owner.current;
     if (!user) return;
-    const seq = ++version.current;
-    const current = () => seq === version.current && user === owner.current;
-    // The session's sign-in code comes first: nothing of her account is read (not even the copy on the phone) until the
-    // server counts this session as verified. A lost connection falls through to the profile, whose own offline path
-    // decides (a copy kept on the phone was saved by a session that was verified).
+    const id = currentSessionId.current;
+    const current = () => !signal.aborted && user === owner.current && id === currentSessionId.current;
+    let sessionVerified = false;
+    // The sign-in code comes first. If this check is offline, only a copy saved by this same Auth session is eligible.
     try {
-      let check = await sessionCheck();
+      let check = await sessionCheck(signal);
+      if (!current()) return;
       if (check.otp_required && claimTicket.current) {
         const held = claimTicket.current;
         claimTicket.current = null;
-        await otp.claim(held).catch(() => undefined);
-        check = await sessionCheck();
+        await otp.claim(held, signal).catch(() => undefined);
+        if (!current()) return;
+        check = await sessionCheck(signal);
       }
       // A remembered device («تذكّري هذا الجهاز»): its token verifies this session without a code. A token the server
       // refuses (expired, a password reset, another account) is forgotten; a lost connection keeps it for next time.
       if (check.otp_required) {
         const token = await vault.get<string>(trustKey(user)).catch(() => null);
+        if (!current()) return;
         if (typeof token === "string" && token) {
-          const trusted = await otp.trust(token).then(() => true, (problem: { connection?: boolean }) => {
-            if (!problem?.connection) void vault.remove(trustKey(user)).catch(() => {});
+          const trusted = await otp.trust(token, signal).then(() => true, (problem: { connection?: boolean }) => {
+            if (current() && !problem?.connection) void vault.remove(trustKey(user)).catch(() => {});
             return false;
           });
-          if (trusted) check = await sessionCheck();
+          if (!current()) return;
+          if (trusted) check = await sessionCheck(signal);
         }
       }
       if (!current()) return;
       if (check.otp_required) { setOtpGate({ phone: check.phone }); return; }
+      sessionVerified = true;
       setOtpGate(null);
     } catch (problem) {
+      if (!current()) return;
       if (!(problem instanceof ServerError && problem.connection)) {
-        if (current()) fail((problem as Error).message);
+        fail((problem as Error).message);
         throw problem;
       }
     }
     const onScreen = () => (shown.current.owner === user ? shown.current : { owner: user, catalog: false, orders: false, kept: undefined });
+    let cache: Promise<CachedWorkspace | null> | undefined;
+    const getCache = () => (cache ??= vault.get<CachedWorkspace>(cacheKey(user)).catch(() => null));
+    const usableCache = (kept: CachedWorkspace | null): kept is CachedWorkspace => cachedWorkspaceUsable(kept, {
+      expiresAt: sessionRef.current?.expires_at, id, verified: sessionVerified,
+    }, Date.now());
+    let showKept = true;
     // Nothing on screen yet: the copy kept on the phone opens the workspace at once while the server is asked, with a
     // light refresh indicator; a part the server already answered is never replaced by the older copy.
     if (!onScreen().catalog && !onScreen().orders) {
-      void vault.get<CachedWorkspace>(cacheKey(user)).then((kept) => {
+      void getCache().then((kept) => {
         const now = onScreen();
-        if (!kept || !current() || now.catalog || now.orders || !cachedWorkspaceUsable(kept, sessionRef.current?.expires_at, Date.now())) return;
+        if (!showKept || !current() || now.catalog || now.orders || !usableCache(kept)) return;
         shown.current = { owner: user, catalog: true, orders: true, kept: kept.at };
         setSnapshot((s) => (s ? { ...s, catalog: kept.snapshot.catalog, orders: kept.snapshot.orders } : kept.snapshot));
         setParts(startParts({ catalog: true, orders: true }, true));
@@ -204,24 +216,24 @@ function Home() {
     }
     let p: Profile | null;
     try {
-      p = await service.profile();
+      p = await service.profile(signal);
       if (!p || !["marketer","supervisor","manager","deputy"].includes(p.role))
         throw new ServerError(
           "يتطلب حساب فريق مبيعات فعّالاً. راجعي نوع الحساب والاشتراك في اللوحة.",
           true,
         );
     } catch (e) {
+      showKept = false;
+      if (!current()) return;
       // «تحديث الحالة» that cannot reach the server keeps the screen she sees; the caller says it failed and when.
       if (options?.keepSnapshot && snapshotRef.current && keepsSnapshot(e)) throw e;
-      const localSession = sessionRef.current;
-      const cache = e instanceof ServerError && e.connection && (localSession?.expires_at ?? 0) * 1000 > Date.now()
-        ? await vault.get<CachedWorkspace>(cacheKey(user)).catch(() => null) : null;
+      const kept = e instanceof ServerError && e.connection ? await getCache() : null;
       if (current()) {
-        if (cache?.snapshot.profile.membership === "approved") {
-          shown.current = { owner: user, catalog: true, orders: true, kept: cache.at };
-          setSnapshot(cache.snapshot);
+        if (usableCache(kept)) {
+          shown.current = { owner: user, catalog: true, orders: true, kept: kept.at };
+          setSnapshot(kept.snapshot);
           setParts(idleParts);
-          setCachedAt(cache.at);
+          setCachedAt(kept.at);
           fail("");
         } else {
           shown.current = { owner: user, catalog: false, orders: false };
@@ -245,28 +257,34 @@ function Home() {
       if (keepLocal) {
         void reportInstallation().catch(() => {});
         void syncCampaigns(user).catch(() => {});
-        void vault.set(cacheKey(user), { at: Date.now(), snapshot: { profile, catalog, orders } }).catch(() => {});
+        void vault.set(cacheKey(user), { at: Date.now(), sessionId: id, snapshot: { profile, catalog, orders } }).catch(() => {});
       } else {
         tracking.clear();
         void vault.remove(cacheKey(user)).catch(() => {});
       }
     };
-    if (profile.membership !== "approved") {
+    if (!keepLocal) {
+      showKept = false;
       shown.current = { owner: user, catalog: false, orders: false };
       setSnapshot({ profile, catalog: empty, orders: [] });
       setParts(idleParts);
       save(empty, []);
       return;
     }
-    // A leader's shop waits for both parts as before; a marketer's shell opens with her profile and each region shows
-    // its template until its own part lands.
+    // The leader shop only receives the catalogue. A marketer's shell opens with her profile and each part lands independently.
     if (profile.role !== "marketer") {
-      const [catalog, orders] = await Promise.all([service.catalog(), service.orders()]);
-      if (!current()) return;
-      shown.current = { owner: user, catalog: true, orders: true };
-      setSnapshot({ profile, catalog, orders });
-      setParts(idleParts);
-      save(catalog, orders);
+      try {
+        const catalog = await service.catalog(signal);
+        if (!current()) return;
+        shown.current = { owner: user, catalog: true, orders: true };
+        setSnapshot({ profile, catalog, orders: [] });
+        setParts(idleParts);
+        save(catalog, []);
+      } catch (problem) {
+        showKept = false;
+        if (current() && !onScreen().catalog) fail(partProblem("catalog", problem));
+        throw problem;
+      }
       return;
     }
     const before = onScreen();
@@ -283,7 +301,7 @@ function Home() {
       if (current()) setParts((x) => finishPart(x, part, partProblem(part, problem)));
       throw problem;
     });
-    const [catalog, orders] = await Promise.allSettled([load("catalog", () => service.catalog()), load("orders", () => service.orders())]);
+    const [catalog, orders] = await Promise.allSettled([load("catalog", () => service.catalog(signal)), load("orders", () => service.orders(signal))]);
     if (!current()) return;
     if (catalog.status === "fulfilled" && orders.status === "fulfilled") {
       shown.current = { owner: user, catalog: true, orders: true };
@@ -297,28 +315,34 @@ function Home() {
     if (kept !== undefined && problem instanceof ServerError && problem.connection) setCachedAt(kept);
     throw problem;
   }, []);
+  const reload = useCallback((options?: WorkspaceReloadOptions) =>
+    workspaceRequests.run((signal) => loadWorkspace(signal, options), options?.background), [loadWorkspace, workspaceRequests]);
   useEffect(() => {
     let active = true;
     void Promise.all([hasBiometricLogin(server.sessionKey),vault.get("biometric-appearance")]).then(([enabled,appearance]) => { if (active) {setSavedLogin(enabled);if(enabled) setGateAppearance(readAppearance(appearance));} }).catch(() => {}).finally(() => { if (active) setBiometricReady(true); });
     const { data } = client.auth.onAuthStateChange((_event, next) => {
       if (!active) return;
       const id = next?.user.id || "";
-      if (owner.current !== id) {
-        adsMetaHandoff.clear(owner.current);
+      const nextSession = workspaceSessionId(next?.access_token);
+      if (owner.current !== id || currentSessionId.current !== nextSession) {
+        if (owner.current !== id) adsMetaHandoff.clear(owner.current);
         // Left without «تسجيل الخروج» (a revoked session, the Google link's other account): the web's notifications of
         // the earlier account stop here too (push.ts forget; nothing changes on the phone).
-        if (owner.current) { tracking.clear(); void push.forget(); }
-        version.current++;
+        if (owner.current && owner.current !== id) { tracking.clear(); void push.forget(); }
+        workspaceRequests.cancel();
         owner.current = id;
+        currentSessionId.current = nextSession;
         // Back from linking Google during registration (browser): the waiting screen keeps the Google step.
         setGoogleSignupUser(id && signupLink.current === id ? id : null);
         shown.current = { owner: id, catalog: false, orders: false };
         setParts(idleParts);
+        snapshotRef.current = null;
         setSnapshot(null);
         setCachedAt(undefined);
         setCheckedAt(undefined);
         setFailedAt(undefined);
         setLoadedAt(undefined);
+        setConfirmedRole(undefined);
         setLocks(null);
         setGateAppearance(defaultAppearance);
         setLocked(false);
@@ -390,7 +414,7 @@ function Home() {
     const sub = AppState.addEventListener("change", (st) => {
       if (st === "active") {
         client.auth.startAutoRefresh();
-        if (owner.current) void reload().catch(() => {});
+        if (owner.current) void reload({ background: true }).catch(() => {});
       } else {
         client.auth.stopAutoRefresh();
         if (st === "background" && lockRef.current.app) {
@@ -401,11 +425,12 @@ function Home() {
     });
     return () => {
       active = false;
+      workspaceRequests.cancel();
       data.subscription.unsubscribe();
       sub.remove();
       client.auth.stopAutoRefresh();
     };
-  }, [reload]);
+  }, [reload, workspaceRequests]);
   useEffect(() => {
     if (!session?.user.id) return;
     // Started from a callback: reload sets state, and an effect body must not set state synchronously.
@@ -426,12 +451,12 @@ function Home() {
         if (active) fail("تعذّر قراءة حماية الحساب على هذا الجهاز.");
       });
     void Promise.resolve()
-      .then(() => (active ? reload() : undefined))
+      .then(() => (active ? reload({ background: true }) : undefined))
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [session?.user.id, reload]);
+  }, [session?.user.id, sessionId, reload]);
   async function login(normalized: string, password: string) {
     if (signing.current) return null;
     // Keep every historical Auth email/password identity intact. Both requested

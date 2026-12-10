@@ -23,9 +23,11 @@ on:
       - '.github/workflows/marketer-preview.yml'
       - 'index.html'
       - 'console-assets/marketer-icon-*.png'
+      - 'config/app-build-policy.json'
+      - 'scripts/app-build-policy.cjs'
   push:
     branches: [main]
-    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'supabase/functions/_shared/syrian-mobile.ts', 'app-config.js', '.github/workflows/marketer-apk.yml', 'packages/naturecare-ui/**']
+    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'supabase/functions/_shared/syrian-mobile.ts', 'app-config.js', '.github/workflows/marketer-apk.yml', 'packages/naturecare-ui/**', 'config/app-build-policy.json', 'scripts/app-build-policy.cjs']
 permissions:
   contents: read
 concurrency:
@@ -44,15 +46,18 @@ jobs:
       checks: read
     outputs:
       run: ${{ steps.gate.outputs.run }}
+      android: ${{ steps.policy.outputs.enabled }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: policy
+        run: node scripts/app-build-policy.cjs
       - id: gate
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/check-gate.cjs .github/workflows/marketer-apk.yml
   marketer:
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.android == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:

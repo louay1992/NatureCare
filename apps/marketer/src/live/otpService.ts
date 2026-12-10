@@ -24,10 +24,10 @@ export class OtpError extends Error {
 
 const OFFLINE = "تعذّر الاتصال. تحققي من الإنترنت وأعيدي المحاولة.";
 
-async function call<T>(body: Record<string, unknown>): Promise<T> {
+async function call<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   let result: { data: unknown; error: unknown };
   try {
-    result = await client.functions.invoke("marketer-otp", { body });
+    result = await client.functions.invoke("marketer-otp", { body, signal, timeout: 15_000 });
   } catch {
     throw new OtpError(OFFLINE, "connection", undefined, undefined, true);
   }
@@ -51,11 +51,11 @@ export const otp = {
   /** The new password after a verified reset; every other session of hers is signed out. */
   reset: (ticket: string, password: string) => call<{ reset: true }>({ action: "reset", ticket, password }),
   /** Right after sign-up or a reset: the session she then signs in with counts as verified by that same code. */
-  claim: (ticket: string) => call<{ claimed: true }>({ action: "claim", ticket }),
+  claim: (ticket: string, signal?: AbortSignal) => call<{ claimed: true }>({ action: "claim", ticket }, signal),
   /** «تذكّري هذا الجهاز»: a verified session gets a token that verifies her later sign-ins on this device. */
   remember: () => call<{ token: string; days: number }>({ action: "remember" }),
   /** A remembered device signing in again: its token verifies this session without a code. */
-  trust: (token: string) => call<{ verified: true }>({ action: "trust", token }),
+  trust: (token: string, signal?: AbortSignal) => call<{ verified: true }>({ action: "trust", token }, signal),
 };
 
 /** Where this device keeps its remembered-device token for an account (the app's encrypted vault). */
@@ -63,9 +63,9 @@ export const trustKey = (user: string) => "otp-trust." + user;
 
 /** Whether this session still needs its sign-in code. An older server without the check reads as "no", and so does an
  *  empty answer: the server refuses an unverified session's every read on its own, so this only picks the screen. */
-export async function sessionCheck(): Promise<{ otp_required: boolean; phone: string | null }> {
+export async function sessionCheck(signal?: AbortSignal): Promise<{ otp_required: boolean; phone: string | null }> {
   try {
-    const answer = await rpc<{ otp_required?: boolean; phone?: string | null } | null>("marketer_session_check");
+    const answer = await rpc<{ otp_required?: boolean; phone?: string | null } | null>("marketer_session_check", {}, signal);
     return { otp_required: answer?.otp_required === true, phone: answer?.phone ?? null };
   } catch (problem) {
     if (problem instanceof ServerError && (problem.code === "PGRST202" || problem.status === 404)) return { otp_required: false, phone: null };
