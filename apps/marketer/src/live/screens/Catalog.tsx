@@ -16,6 +16,7 @@ import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBou
 import { IconButton, SearchClear, Sheet, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
 import { BrandIcon, catalogueSight, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
+import { useOfferTime } from "../storefront/useHomeRails";
 import { inCartIds } from "../storefront/options";
 
 /** Both price bounds readable and «إلى» below «من». A bound that cannot be read is explained when she applies (priceBound). */
@@ -130,9 +131,10 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const columns = display.view === "list" || width < 340 || fontScale > 1.25 ? 1 : width >= 900 ? 4 : width >= 650 ? 3 : 2;
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
+  const offerTime = useOfferTime();
   const current = catalog.collections?.find((item) => item.id === collection);
   const items = useMemo(() => catalogueResults(current ? { ...catalog, products: collectionProducts(catalog, current.id) } : catalog,
-    category, search, filters, shown.sort, favoriteIds), [catalog, current, category, search, filters, shown.sort, favoriteIds]);
+    category, search, filters, shown.sort, favoriteIds, offerTime), [catalog, current, category, search, filters, shown.sort, favoriteIds, offerTime]);
   const rows = useMemo(() => {
     const result: Product[][] = [];
     for (let index = 0; index < items.length; index += columns) {
@@ -260,7 +262,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
             {Array.from({ length: columns - row.length }, (_, index) => <View key={index} style={styles.cell} />)}
           </View>
         )} />
-      {choosing && <Filters filters={filters} display={shown} options={sortsFor(catalog, shown.sort)} countResults={(next, preferences) => catalogueResults(current ? { ...catalog, products: collectionProducts(catalog, current.id) } : catalog, category, search, next, preferences.sort, favoriteIds).length} close={() => setChoosing(false)}
+      {choosing && <Filters filters={filters} display={shown} options={sortsFor(catalog, shown.sort, offerTime)} countResults={(next, preferences) => catalogueResults(current ? { ...catalog, products: collectionProducts(catalog, current.id) } : catalog, category, search, next, preferences.sort, favoriteIds, offerTime).length} close={() => setChoosing(false)}
         apply={(next, preferences) => { setFilters(next); setDisplay(preferences); setVisitSort(undefined); setChoosing(false); setApplied((count) => count + 1); }} />}
     </View>
   );

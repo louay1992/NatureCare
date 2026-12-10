@@ -263,6 +263,11 @@ jobs:
               REVIEW_OFFERS=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/home-offers-landscape
               REVIEW_OFFERS=1 OFFERS_HOME_STATE=expired VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=812 node tests/e2e/web-journey.cjs dist out/shots/home-offers-expired
               REVIEW_OFFERS=1 OFFERS_HOME_STATE=dual VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=812 node tests/e2e/web-journey.cjs dist out/shots/home-offers-dual
+          - group: limited-offer-expiry
+            title: 'Offer expiry and discovery: refresh server pricing and update catalogue order'
+            runs: |
+              REVIEW_OFFERS=1 OFFERS_HOME_STATE=reprice VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=812 node tests/e2e/web-journey.cjs dist out/shots/home-offers-reprice
+              REVIEW_OFFERS=1 OFFERS_HOME_STATE=additional VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=812 node tests/e2e/web-journey.cjs dist out/shots/home-offers-types
           - group: icons-products
             title: 'Icon style on products, with the preview tools'
             runs: |

@@ -227,7 +227,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   }, [items, columns]);
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
-  const { rails, offerRevision } = useHomeRails(catalog, here);
+  const rails = useHomeRails(catalog);
   // The rails belong to the entry itself: a category or a search steps them aside, as it does the banner.
   const railsShown = !category && !search && rails.length > 0;
   const motionOff = useReducedMotionSetting();
@@ -304,7 +304,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const shopCard = (product: Product, slot: Slot) => (
     <ProductTile variant="shop" aspect={slot === "grid" ? aspect : railAspect} product={product} compact={false} favorite={favoriteIds.has(product.id)}
       inCart={inCart.has(product.id)} hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[product.id]} open={open}
-      toggleFavorite={toggleFavorite} quickAdd={adds[slot]} here={here} frame={frames[slot]} offerRevision={offerRevision} omitTag={slot === "new" || slot === "popular" ? slot : undefined} />
+      toggleFavorite={toggleFavorite} quickAdd={adds[slot]} here={here} frame={frames[slot]} omitTag={slot === "new" || slot === "popular" ? slot : undefined} />
   );
 
   // At the entry the search finds products in the whole catalogue; the categories whose name matches come first as chips

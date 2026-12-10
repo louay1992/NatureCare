@@ -7,28 +7,32 @@ import type { Item, Product } from "../model.ts";
 import {
   readDealOffer, readDeliveryOffer, readOfferStyle, type Combo, type DealOffer, type DeliveryOffer, type OfferStyle,
 } from "../../../../../packages/naturecare-ui/src/deals.ts";
-import { familyOptions } from "./options.ts";
+import { expiredDiscount } from "./offers.ts";
+import { familyOptions, optionAvailable } from "./options.ts";
 
 type Offered = Pick<Product, "deal_offer" | "delivery_offer" | "offer">;
 
 /** The product's half-price offer while it runs. */
-export const productHalf = (product: Offered, now = Date.now()): DealOffer | undefined => readDealOffer(product.deal_offer, now);
+export function productHalf(product: Offered, now = Date.now()): DealOffer | undefined {
+  const offer = readDealOffer(product.deal_offer, now);
+  return offer?.remaining === 0 ? undefined : offer;
+}
 /** The product's free delivery while it runs. */
 export const productDelivery = (product: Offered, now = Date.now()): DeliveryOffer | undefined => readDeliveryOffer(product.delivery_offer, now);
 
 /** A card's half-price offer: the product's own, else the first option's. */
 export function cardHalf(product: Product, now = Date.now()) {
-  return productHalf(product, now) ?? familyOptions(product).map((option) => productHalf(option, now)).find(Boolean);
+  return productHalf(product, now) ?? familyOptions(product).filter(optionAvailable).map((option) => productHalf(option, now)).find(Boolean);
 }
 /** A card's free delivery: the product's own, else the first option's. */
 export function cardDelivery(product: Product, now = Date.now()) {
-  return productDelivery(product, now) ?? familyOptions(product).map((option) => productDelivery(option, now)).find(Boolean);
+  return productDelivery(product, now) ?? familyOptions(product).filter(optionAvailable).map((option) => productDelivery(option, now)).find(Boolean);
 }
 
 /** The clearance of a product's discount, with the pieces left; undefined for any other discount. */
-export function clearanceOf(product: Pick<Product, "offer">): (OfferStyle & { remaining: number }) | undefined {
+export function clearanceOf(product: Pick<Product, "offer">, now = Date.now()): (OfferStyle & { remaining: number }) | undefined {
   const style = readOfferStyle(product.offer);
-  return style.style === "clearance" && style.remaining != null ? { ...style, remaining: style.remaining } : undefined;
+  return !expiredDiscount(product, now) && style.style === "clearance" && style.remaining != null ? { ...style, remaining: style.remaining } : undefined;
 }
 /** Whether the product's discount is today's 24-hour offer. */
 export const isDaily = (product: Pick<Product, "offer">) => readOfferStyle(product.offer).style === "daily";

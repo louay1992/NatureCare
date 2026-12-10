@@ -1,7 +1,7 @@
 import type { OptionsPacket, OrderPayment } from "./storefront/checkoutOptions";
 import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
 import type { FreeOffer } from "../../../../packages/naturecare-ui/src/freeOffer.ts";
-import { liveOffer } from "./storefront/offers.ts";
+import { expiredDiscount, liveOffer, priceRefreshMessage } from "./storefront/offers.ts";
 import { normalizeSyrianMobileInput, validateSyrianMobile, type SyrianMobileOptions } from "./syrianMobile.ts";
 import { preservesOriginalPhone } from "./phoneEditing.ts";
 // `offer: false` asks the server to sell the line at its regular price, outside every offer (offers phase 2). The cart
@@ -204,6 +204,7 @@ export function localPhone(s: string) {
     .replace(/^(?:\+963|00963|963|(?=9\d{8}$))/, "0");
 }
 export function lineFor(product: Product, qty: string, profit: string, now = Date.now()): Item {
+  if (expiredDiscount(product, now)) throw Error(priceRefreshMessage);
   const q = Number(digits(qty));
   if (!Number.isInteger(q) || q < 1 || q > (product.max_order_qty ?? 10000))
     throw Error("راجعي الكمية المسموحة لهذا المنتج.");

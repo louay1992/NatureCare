@@ -50,10 +50,11 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry, limitedOffers, catalogLoading = false, catalogProblem, retryCatalog }: {
+export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry, limitedOffers, trackScroll, catalogLoading = false, catalogProblem, retryCatalog }: {
   offersEntry?: React.ReactNode;
   /** The catalogue's limited offers, below the work cards and before browsing by category. */
   limitedOffers?: React.ReactNode;
+  trackScroll?: (offset: number) => void;
   /** Her wallet and her points (the account's overview): the stage's money, pickup, points and rewards panels. */
   wallet?: WalletStatement | null;
   programme?: Programme | null;
@@ -152,7 +153,8 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
   }
   const pressHeld = usePressHeld();
   return (
-    <ScrollView contentContainerStyle={[styles.page, { paddingTop: inset.top, paddingBottom: space.xl + inset.bottom }]} showsVerticalScrollIndicator={false}>
+    <ScrollView contentContainerStyle={[styles.page, { paddingTop: inset.top, paddingBottom: space.xl + inset.bottom }]} showsVerticalScrollIndicator={false}
+      scrollEventThrottle={16} onScroll={trackScroll ? ({ nativeEvent }) => trackScroll(nativeEvent.contentOffset.y) : undefined}>
       {/* What sits above the carousel arrives with late answers (the offers, the tasks, a pickup to follow): while she is
           pressing, it waits until her press is delivered, so «البطاقة التالية» never moves away under her finger. */}
       <SteadyWhilePressed held={pressHeld}>
