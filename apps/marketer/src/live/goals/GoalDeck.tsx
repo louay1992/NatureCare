@@ -7,7 +7,7 @@ import { GradientFill, MeaningBadge, type Meaning } from "@naturecare/ui";
 import { CardGallery, ViewToggle } from "@naturecare/ui/src/CardGallery";
 import { keepUnit } from "../../design/format";
 import { useFeedback } from "../../design/Feedback";
-import { Button, Card, Txt } from "../../design/kit";
+import { Card, Txt } from "../../design/kit";
 import { useReducedMotionSetting } from "../../design/motion";
 import { themedStyles, usePalette, useThemeName } from "../../design/Theme";
 import { isDark } from "../../design/palettes";
@@ -16,7 +16,7 @@ import { useSound } from "../../sound/SoundProvider";
 import { GalleryBackdropFallback, layoutOptions, type ViewLayout } from "../gallery/GalleryParts";
 import { rtlRow } from "../storefront/controls";
 import { GoalMeter, goalPercent } from "./GoalMeter";
-import { GOAL_GALLERY_RATIO, goalCoverHeight } from "./GoalGalleryWaiting";
+import { GOAL_GALLERY_RATIO, GOAL_STAGE_INSETS, goalCoverHeight } from "./GoalGalleryWaiting";
 import type { GoalMeterValues } from "./goalViews";
 import { keepCalendarDate } from "./model";
 
@@ -47,7 +47,7 @@ export type GoalPreview = {
 
 const itemKey = (item: GoalPreview) => item.id;
 const readSummary = (item: GoalPreview, position?: string | null) =>
-  [item.title, item.state, item.progress, item.fraction == null ? null : `${goalPercent(item.fraction)} بالمئة`,
+  [item.title, item.state, item.progress ?? item.progressLabel, item.fraction == null ? null : `الإنجاز المؤكّد ${goalPercent(item.fraction)} بالمئة`,
     item.remaining, item.context, item.period, item.reward, position].filter(Boolean).join("، ");
 
 type Props = {
@@ -107,18 +107,18 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
   return (
     <View style={s.deck}>
       {layout === "cards" ? (
-        <CardGallery testID={testID} items={items} keyOf={itemKey} focus={focus} bleed={space.lg} cardShare={GOAL_GALLERY_RATIO} page={c.ivory} dim={dark} reduced={reduced}
+        <CardGallery testID={testID} items={items} keyOf={itemKey} focus={focus} bleed={space.lg} cardShare={GOAL_GALLERY_RATIO} stageInsets={GOAL_STAGE_INSETS} page={c.ivory} dim={dark} reduced={reduced}
           onFocus={(id) => { tick(); sound("swipe_card"); onFocus(id); }} onOpen={(item) => open(item.id)} restoreFocus={returning?.visit}
           steps={{ next: "الهدف التالي", previous: "الهدف السابق" }}
-          hint={{ one: "يفتح تفاصيل الهدف", many: "يفتح التفاصيل. يمكنكِ السحب أو استخدام زري السابق والتالي." }}
+          hint={{ one: `يفتح ${openLabel}`, many: `يفتح ${openLabel}. يمكنكِ السحب أو استخدام زري السابق والتالي.` }}
           labelOf={readSummary}
           edgeOf={(item) => item.meaning === "done" ? { color: c.gold, width: 1.5 } : undefined}
           backdropFallback={<GalleryBackdropFallback />}
           renderBackdrop={(item) => <GradientFill colors={item.art === "points" || item.art === "repeat"
             ? [c.brandSoft, c.ivory] : [c.goldSoft, c.brandSoft]} />}
-          renderCard={(item, { inner, active }) => (
+          renderCard={(item, { inner, active, pressed }) => (
             <>
-              <GoalCover item={item} inner={inner} testID={active ? testID : undefined} />
+              <GoalCover item={item} inner={inner} pressed={active && pressed} testID={active ? testID : undefined} />
               <View style={s.facts}>
                 <GoalMeter item={item} width={inner} animate={active} reduced={reduced}
                   onEntry={active && !entered ? onEntry : undefined} testID={active ? testID : undefined} />
@@ -136,13 +136,13 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
               </View>}
             </View>
           )}
-          footer={(item) => action?.(item) ?? <Button title={openLabel} icon={ChevronLeft} testID={testID + "-open"} onPress={() => open(item.id)} />} />
+          footer={(item) => action?.(item)} />
       ) : (
         <>
           <View style={s.tools}>{layoutControl}</View>
           <View style={s.deck} testID={testID + "-list"}>
             {items.map((item) => (
-              <Pressable key={item.id} ref={(node) => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id); }} accessibilityRole="button" accessibilityLabel={readSummary(item)} testID={testID + "-row-" + item.id}
+              <Pressable key={item.id} ref={(node) => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id); }} accessibilityRole="button" accessibilityLabel={readSummary(item)} accessibilityHint={`يفتح ${openLabel}`} testID={testID + "-row-" + item.id}
                 onPress={() => { onFocus(item.id); open(item.id); }} style={({ pressed }) => [s.listPress, { opacity: pressed ? 0.79 : 1 }]}>
                 <Card style={[s.listCard, focus === item.id && s.selected]}>
                   <View style={s.thumbnail}><Artwork item={item} /></View>
@@ -176,7 +176,7 @@ function GoalState({ item }: { item: GoalPreview }) {
   return <Txt kind="caption" style={[s.title, s.artState]}>{item.state}</Txt>;
 }
 
-function GoalCover({ item, inner, testID }: { item: GoalPreview; inner: number; testID?: string }) {
+function GoalCover({ item, inner, pressed, testID }: { item: GoalPreview; inner: number; pressed: boolean; testID?: string }) {
   const c = usePalette();
   const s = useStyles();
   return (
@@ -184,9 +184,16 @@ function GoalCover({ item, inner, testID }: { item: GoalPreview; inner: number; 
       <View pointerEvents="none" style={s.coverArt}><Artwork item={item} /></View>
       <LinearGradient pointerEvents="none" colors={[c.heroFrom, c.heroFrom, `${c.heroFrom}00`]} locations={[0, 0.41, 0.91]}
         start={{ x: 1, y: 0.55 }} end={{ x: 0, y: 0.55 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient pointerEvents="none" colors={[`${c.heroFrom}00`, `${c.heroFrom}E6`, c.heroFrom]} locations={[0.22, 0.76, 1]}
+        style={StyleSheet.absoluteFill} />
       <View style={s.coverCopy}>
         <View style={s.coverState}><GoalState item={item} /></View>
         <Txt kind="heading" tone="onHero" testID={testID && testID + "-title"} style={s.coverTitle}>{item.title}</Txt>
+        <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          testID={testID && testID + "-details-cue"} style={s.coverCue}>
+          <Txt kind="caption" tone="onHero" style={[s.title, pressed && s.cuePressed]}>التفاصيل</Txt>
+          <ChevronLeft size={15} strokeWidth={2} color={pressed ? c.heroAccent : c.onHero} aria-hidden />
+        </View>
       </View>
     </View>
   );
@@ -231,6 +238,8 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   coverCopy: { gap: space.sm, padding: space.sm, paddingRight: space.md },
   coverState: { alignSelf: "flex-end", maxWidth: "90%" },
   coverTitle: { fontFamily: font.bold, textShadowColor: c.heroFrom, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
+  coverCue: { ...rtlRow, alignSelf: "flex-end", alignItems: "center", gap: space.xs },
+  cuePressed: { color: c.heroAccent },
   facts: { alignSelf: "stretch", flex: 1, gap: space.sm },
   listFacts: { flex: 1, minWidth: 0, gap: space.sm },
   title: { fontFamily: font.bold },

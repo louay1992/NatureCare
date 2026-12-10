@@ -9,6 +9,7 @@ import type { ViewLayout } from "../gallery/GalleryParts";
 import { rtlRow } from "../storefront/controls";
 
 export const GOAL_GALLERY_RATIO = 0.82;
+export const GOAL_STAGE_INSETS = { top: 24, bottom: 18 };
 export const goalCoverHeight = (inner: number) => Math.min(144, Math.max(94, inner * 0.48));
 
 export function goalDialLayout(inner: number | undefined, textScale: number) {
@@ -27,7 +28,7 @@ export function GoalWaitingMark({ size = 38 }: { size?: number }) {
   );
 }
 
-/** Fixed placeholders for the gallery's controls, cover, values and details button. The emblem carries the movement. */
+/** Fixed placeholders for the gallery's controls, cover and values. The emblem carries the movement. */
 export function GoalGalleryWaiting({ label, testID, layout = "cards" }: { label: string; testID: string; layout?: ViewLayout }) {
   const s = useStyles();
   const { fontScale, height, width } = useWindowDimensions();
@@ -66,7 +67,6 @@ export function GoalGalleryWaiting({ label, testID, layout = "cards" }: { label:
             <SkeletonBlock width="70%" height={13} style={s.date} />
           </View>
         </View>
-        {gallery && <SkeletonBlock width={148} height={touch} radius={touch / 2} style={s.action} />}
       </SkeletonActive.Provider>
     </View>
   );
@@ -75,7 +75,7 @@ export function GoalGalleryWaiting({ label, testID, layout = "cards" }: { label:
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
   waiting: { gap: space.sm },
   toolbar: { ...rtlRow, alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  stage: { alignItems: "center", marginHorizontal: -space.lg, paddingTop: 40, paddingBottom: 22 },
+  stage: { alignItems: "center", marginHorizontal: -space.lg, paddingTop: GOAL_STAGE_INSETS.top, paddingBottom: GOAL_STAGE_INSETS.bottom },
   list: { alignItems: "stretch" },
   card: { padding: space.md, gap: space.sm, borderWidth: 1, borderColor: c.line, borderRadius: corners.lg, borderCurve: "continuous", backgroundColor: c.surface },
   cover: { alignItems: "center", justifyContent: "center", gap: space.xs, padding: space.sm, borderRadius: corners.md, backgroundColor: c.brandSoft },
@@ -85,5 +85,4 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   stacked: { gap: space.sm },
   figures: { flex: 1, minWidth: 0, alignItems: "flex-end", gap: space.sm },
   date: { alignSelf: "flex-end" },
-  action: { alignSelf: "center" },
 }));

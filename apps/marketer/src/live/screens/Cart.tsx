@@ -40,7 +40,8 @@ import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
 import { DiscountTag, FreeLineTag, FreeOfferTag, KeyboardRoom, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerTagColors,
   readBasketTiers, readFreeLineOffer, DealLineTag, DealTag, OfferTag, comboSets, dealHint, dealLineTag, dealLineRegular, dealTerms, readCombos, readLineOffer, orderOfferRows, readOrderOffer, readOrderTiers, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
-import { liveOffer, offerQty } from "../storefront/offers";
+import { useOfferTime } from "../storefront/useHomeRails";
+import { expiredDiscount, liveOffer, offerQty, priceRefreshMessage } from "../storefront/offers";
 import { productHalf } from "../storefront/dealOffers";
 import { cartSavingsOf, quoteSavings } from "../storefront/savings";
 import { keepOfferChoice, linePreview, productFree, removeOffer, restoreOffer } from "../storefront/freeOffers";
@@ -73,8 +74,8 @@ function DeleteButton({ label, remove }: { label: string; remove: () => void }) 
   </Pressable>;
 }
 
-export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout, onLine }: {
-  sales: Sales; catalog: Catalog; hideAmounts: boolean; profits: Record<string, number>; browse: () => void; checkout: () => void;
+export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout, refreshPrice, onLine }: {
+  sales: Sales; catalog: Catalog; hideAmounts: boolean; profits: Record<string, number>; browse: () => void; checkout: () => void; refreshPrice: () => void;
   /** A line she changed here (its quantity, its offer): the host asks about a gift it has just reached. */
   onLine?: (before: Item | undefined, after: Item) => void;
 }) {
@@ -101,16 +102,18 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   // A family's option is its own product, named «العنوان · القيمة» (options.ts).
   const index = productIndex(catalog);
+  const now = useOfferTime();
   // A free-piece offer (phase 5): the paid pieces of a bundle at its condition, like a line sold without the offer, sell
   // at the regular price with her profit (owner, 7 December 2026; storefront/freeOffers.ts); the free pieces are predicted
   // until the quote.
   const lines = sales.cart.map((i) => {
     const p = index.get(i.product_id);
-    return { i, p, preview: p ? linePreview(p, i.qty, String(i.profit), i.offer === false) : undefined };
+    return { i, p, preview: p ? linePreview(p, i.qty, String(i.profit), i.offer === false, now) : undefined };
   });
   const estimate = lines.reduce((a, { preview }) => a + (preview?.total ?? 0), 0);
   const profit = lines.reduce((a, { i, preview }) => a + (preview?.profit ?? i.profit) * i.qty, 0);
   const stale = lines.filter((l) => !l.p).length;
+  const priceExpired = lines.some(({ p }) => p && expiredDiscount(p, now));
   const needsReview = lines.some(({ p, preview }) => p && !preview?.line);
   // What the customer saves on the offers, estimated from the catalogue until the server quotes it.
   const saving = cartSavingsOf(sales.cart, catalog);
@@ -167,6 +170,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
       {!!undo && (
         <Banner tone="info" message="أُزيل المنتج من السلة." action={{ title: "تراجع", onPress: restore }} />
       )}
+      {priceExpired && <Banner tone="warning" message={priceRefreshMessage} action={{ title: "تحديث السعر", onPress: refreshPrice }} />}
       {!!undoError && <Banner tone="warning" message={undoError} />}
       {stale > 0 && <Banner tone="danger" message="بعض المنتجات لم تعد في الكتالوج. أزيليها قبل المتابعة." />}
       {!!stock.swapped && <Banner tone="success" message={`استبدلتِ المنتج بـ${stock.swapped}.`} action={{ title: "حسناً", onPress: stock.clearSwapped }} />}
@@ -248,9 +252,11 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
 function CartUnit({ product, unit, removed }: { product: Product; unit?: number; removed?: boolean }) {
   const color = usePalette();
   const theme = useUITheme();
-  const deal = liveOffer(product);
+  const now = useOfferTime();
+  const deal = liveOffer(product, now);
   const free = productFree(product);
   const freeTag = free && !removed ? <FreeOfferTag offer={free} size="small" icon={<Gift size={11} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />} /> : null;
+  if (expiredDiscount(product, now)) return freeTag;
   if (unit != null) {
     return (
       <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>

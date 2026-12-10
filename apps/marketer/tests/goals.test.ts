@@ -25,6 +25,9 @@ test("company cards expose numeric drums without replacing their spoken figures 
   assert.deepEqual(active.meter, { current: 7, target: 10, remaining: 3, remainingUnit: "طلبات" });
   assert.equal(active.fraction, 0.7);
   assert.equal(active.progress, "7 من 10 · طلبات مسلَّمة");
+  assert.equal(active.remaining, "المتبقي 3 طلبات");
+  assert.equal(companyPreview({ ...published, progress: 8 }, undefined, now, false).remaining, "المتبقي طلبان");
+  assert.equal(companyPreview({ ...published, metric: "points", progress: 9 }, undefined, now, false).remaining, "المتبقي نقطة واحدة");
   assert.deepEqual(companyPreview({ ...published, progress: 11 }, undefined, now, false).meter, { current: 11, target: 10 });
   assert.deepEqual(companyPreview({ ...published, ends_at: "2026-12-10T11:00:00Z" }, undefined, now, false).meter, { current: 7, target: 10 });
   assert.equal(companyPreview({ ...published, progress: Number.NaN }, undefined, now, false).meter, undefined);

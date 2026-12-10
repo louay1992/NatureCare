@@ -55,6 +55,7 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
     } else if (!waiting) fraction.set(timing(confirmed ?? 0, progressDuration));
   }, [animate, confirmed, fraction, reduced, waiting]);
   const rolling = animate && !reduced;
+  const instantValue = rolling ? undefined : confirmed ?? 0;
   const shown = (value: number) => waiting && rolling ? 0 : value;
   const { stacked: narrow, dialWidth: dialSize, dialHeight } = goalDialLayout(width, scale);
   const detail = item.progressDetail;
@@ -76,7 +77,7 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
       {!compact && confirmed != null && <View style={[s.dial, narrow ? s.dialWide : { width: dialSize }]}
         accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
         <View style={{ width: dialSize, height: dialHeight }}>
-          <GoalDial fraction={fraction} testID={testID && `${testID}-dial`} />
+          <GoalDial fraction={fraction} instantValue={instantValue} testID={testID && `${testID}-dial`} />
           <View style={s.dialCopy}>{percentage(true)}</View>
         </View>
         <Txt kind="caption" tone="soft" style={s.dialCaption}>إنجاز مؤكّد</Txt>
@@ -95,7 +96,7 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
           </> : <Txt kind="small" style={s.bold}>{keepUnit(item.remaining)}</Txt>}
         </View>}
         {percent != null && <Progress value={percent / 100} animatedValue={fraction}
-          label={item.progressLabel ?? item.progress ?? item.title} height={5} testID={testID && `${testID}-progress`} />}
+          instantValue={instantValue} label={item.progressLabel ?? item.progress ?? item.title} track={c.fieldLine} height={5} testID={testID && `${testID}-progress`} />}
         {showDelivered && numbers ? <View>
           <View style={s.numberLine}>
             <PumpCounter value={shown(numbers.current)} color={c.brand} size={deliveredSize} currency={false} accessible={false} still={!rolling} pace="brisk" />
@@ -116,24 +117,29 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
   );
 }
 
-function GoalDial({ fraction, testID }: { fraction: SharedValue<number>; testID?: string }) {
+function GoalDial({ fraction, instantValue, testID }: { fraction: SharedValue<number>; instantValue?: number; testID?: string }) {
   const c = usePalette();
   const gold = `goal-gold-${useId().replace(/[^\w-]/g, "")}`;
   const stroke = useAnimatedProps(() => ({
     strokeDashoffset: dialLength * (1 - fraction.get()),
     opacity: fraction.get() > 0 ? 1 : 0,
   }));
+  const fill = {
+    d: dialPath, fill: "none", stroke: `url(#${gold})`, strokeWidth: 5, strokeLinecap: "round" as const,
+    strokeDasharray: [dialLength, dialLength], testID,
+  };
   return (
     <Svg viewBox="0 0 108 72" width="100%" height="100%" accessible={false}>
       <Defs>
         <LinearGradient id={gold} x1={0} y1={0} x2={108} y2={72} gradientUnits="userSpaceOnUse">
-          <Stop offset={0} stopColor={interpolateColor(0.30, [0, 1], [c.goldInk, c.gold])} />
+          <Stop offset={0} stopColor={interpolateColor(0.10, [0, 1], [c.goldInk, c.gold])} />
           <Stop offset={1} stopColor={c.goldInk} />
         </LinearGradient>
       </Defs>
-      <Path d={dialPath} fill="none" stroke={c.lineStrong} strokeWidth={4} strokeLinecap="round" />
-      <AnimatedPath d={dialPath} fill="none" stroke={`url(#${gold})`} strokeWidth={5} strokeLinecap="round"
-        strokeDasharray={[dialLength, dialLength]} animatedProps={stroke} testID={testID} />
+      <Path d={dialPath} fill="none" stroke={c.fieldLine} strokeWidth={4} strokeLinecap="round" />
+      {instantValue == null
+        ? <AnimatedPath {...fill} animatedProps={stroke} />
+        : <Path {...fill} strokeDashoffset={dialLength * (1 - instantValue)} opacity={instantValue > 0 ? 1 : 0} />}
     </Svg>
   );
 }

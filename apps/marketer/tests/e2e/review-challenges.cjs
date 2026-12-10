@@ -281,7 +281,7 @@ async function runChallengesReview({ page, shot, fixture }) {
   assert.equal(fixture.challenges[0].members.filter((m) => m.me).length, 1, "one membership on the server after the retry and a refresh");
   assert.equal(await page.getByTestId("people-me").count(), 1, "one chip of hers after a refresh");
   // The quiet way out while joining is open.
-  await button("تفاصيل التحدّي").click();
+  await page.getByTestId("team-goals-gallery-details-cue").click();
   await heading("تفاصيل التحدّي").waitFor();
   await button("الانسحاب").waitFor();
   await text("تظهر الأسماء فقط. مساهمة كل مسوّقة يراها صاحبتها والمشرفة.").waitFor();
@@ -296,7 +296,7 @@ async function runChallengesReview({ page, shot, fixture }) {
     ends_at: at(11 * D + 3 * H + 30 * 60000), total: 27, percent: 67, my: { contribution: 12, estimated_share: 222222, share: null, share_state: null } })];
   await reopen();
   await page.getByRole("progressbar", { name: "مسار الفريق: 27 من 40 طلباً — بقي 13 طلباً", exact: true }).waitFor();
-  await button("تفاصيل التحدّي").click();
+  await page.getByTestId("team-goals-gallery-details-cue").click();
   const part = page.getByTestId("challenge-my-part");
   await part.getByText("12 طلباً", { exact: true }).waitFor();
   await part.getByText("44% من مساهمات الفريق", { exact: true }).waitFor();
@@ -314,7 +314,7 @@ async function runChallengesReview({ page, shot, fixture }) {
   fixture.challenges = [memberChallenge({ state: "reached", phase: "settling", joined: true, can_join: false, members: everyone, join_closes_at: at(-9 * D), starts_at: at(-9 * D), ends_at: at(4 * D),
     reached_at: at(-4 * H), settle_due_at: at(20 * H), total: 40, percent: 100, my: { contribution: 16, estimated_share: 200000, share: null, share_state: null } })];
   await reopen();
-  await button("تفاصيل التحدّي").click();
+  await page.getByTestId("team-goals-gallery-details-cue").click();
   await has("بلغ الفريق الهدف — تُعتمد النتائج").first().waitFor();
   const stages = page.getByTestId("challenge-stages");
   for (const stage of ["بلوغ الهدف", "اعتماد النتائج", "صرف الحصص"]) await stages.getByText(stage, { exact: true }).waitFor();

@@ -5,12 +5,21 @@
 import type { Catalog, Item, Product } from "../model.ts";
 import { clampSavedProfit, offerQtyLimit, perOrderLabel, readOffer, remainingHint, type PublicOffer } from "../../../../../packages/naturecare-ui/src/offer.ts";
 import { liveFreeOffer } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
+import { readDealOffer, readDeliveryOffer } from "../../../../../packages/naturecare-ui/src/deals.ts";
 import { formatMoney } from "../../design/format.ts";
-import { productIndex } from "./options.ts";
+import { familyOptions, optionAvailable, productIndex } from "./options.ts";
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
 export type LiveOffer = { offer: PublicOffer; regular?: number };
+
+export const priceRefreshMessage = "السعر بحاجة إلى تحديث";
+
+/** An expired discount in a cached catalogue still carries its old price and profit ceiling. */
+export function expiredDiscount(product: Pick<Product, "offer">, now = Date.now()) {
+  const offer = readOffer(product.offer);
+  return offer?.ends_at && Date.parse(offer.ends_at) <= now ? offer : undefined;
+}
 
 /** The product's offer while it runs, with its regular price when that is above today's price (else nothing is struck,
  *  but the tag still says the discount the server applied). */
@@ -23,27 +32,44 @@ export function liveOffer(product: Pick<Product, "price"> & { offer?: unknown; r
   return regular == null ? { offer } : { offer, regular };
 }
 
-/** A free-piece offer (1+1, 2+1, a gift; phase 5) is an offer of the rail as much as a discount. */
-const anyOffer = (product: Product, now: number) => !!liveOffer(product, now) || !!liveFreeOffer(product.free_offer, now);
-const endsAt = (product: Product, now: number) => {
-  const ends = [liveOffer(product, now)?.offer.ends_at, liveFreeOffer(product.free_offer, now)?.ends_at].filter((end): end is string => !!end);
-  return ends.length ? Math.min(...ends.map((end) => Date.parse(end))) : Number.POSITIVE_INFINITY;
-};
+function productOffers(product: Product, now: number) {
+  const half = readDealOffer(product.deal_offer, now);
+  return [liveOffer(product, now)?.offer, liveFreeOffer(product.free_offer, now),
+    half?.remaining === 0 ? undefined : half, readDeliveryOffer(product.delivery_offer, now)];
+}
+
+/** Undefined means no active offer; Infinity means at least one active offer without a deadline. */
+export function offerOrder(product: Product, now = Date.now()): number | undefined {
+  let end: number | undefined;
+  for (const item of [product, ...familyOptions(product).filter(optionAvailable)]) {
+    for (const offer of productOffers(item, now)) {
+      if (offer) end = Math.min(end ?? Infinity, offer.ends_at ? Date.parse(offer.ends_at) : Infinity);
+    }
+  }
+  return end;
+}
 
 /** «عروض محدودة»: the products on a live offer, the soonest ending first, those without an end last, each group in
  *  the catalogue's order. */
 export function offerProducts(catalog: Catalog, now = Date.now()) {
-  return catalog.products.map((product, index) => ({ product, index, end: endsAt(product, now), live: anyOffer(product, now) }))
-    .filter((entry) => entry.live)
+  return catalog.products.map((product, index) => ({ product, index, end: offerOrder(product, now) }))
+    .filter((entry): entry is typeof entry & { end: number } => entry.end !== undefined)
     .sort((a, b) => (a.end === b.end ? a.index - b.index : a.end - b.end))
     .map((entry) => entry.product);
 }
 
-/** The next end that can change the limited-offers rail (including a product with both a discount and a gift).
- * Missing and already-ended offers have no timer; the catalogue remains the source of prices and availability. */
+/** The next end can change the rail or remove one of several badges on a card. */
 export function nextOfferEnd(catalog: Catalog, now = Date.now()): number | undefined {
-  const end = catalog.products.reduce((next, product) => Math.min(next, endsAt(product, now)), Number.POSITIVE_INFINITY);
+  const end = catalog.products.reduce((next, product) => Math.min(next, offerOrder(product, now) ?? Infinity), Infinity);
   return Number.isFinite(end) ? end : undefined;
+}
+
+/** Refresh each expired price snapshot once, even when a server reply still contains the same expired offer. */
+export function expiredPriceKeys(catalog: Catalog, now = Date.now()) {
+  return new Set(catalog.products.flatMap((card) => [card, ...familyOptions(card)].flatMap((product) => {
+    const offer = expiredDiscount(product, now);
+    return offer ? [JSON.stringify([product.id, offer.id, offer.ends_at])] : [];
+  })));
 }
 
 /** «العروض أولاً»: the live offers first (soonest ending first), then the rest in the catalogue's order. */

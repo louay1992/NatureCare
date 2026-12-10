@@ -1,8 +1,8 @@
-import { formatMoney, formatQty } from "../../design/format.ts";
+import { formatMoney, formatQty, pointsCount } from "../../design/format.ts";
 import type { Goal, GoalVoucher } from "../programme.ts";
 import { goalClaimAction, maskMoney } from "../storefront/club.ts";
 import { goalVoucher, voucherBadges, voucherStatus } from "../storefront/vouchers.ts";
-import { timeLeft, type Challenge } from "./challenge.ts";
+import { timeLeft, unitsCount, type Challenge } from "./challenge.ts";
 import { calendarDay, cardState, daysCount, goalFigures, goalTimeLine, instantDay, ordersCount, type PersonalGoal } from "./model.ts";
 
 export const goalSources = ["company", "team", "personal"] as const;
@@ -27,6 +27,18 @@ function meterValues(current: number, target: number, remaining: number | null, 
   const [one, few, many] = countUnits[unit];
   return { ...base, remaining, remainingUnit: last >= 3 && last <= 10 ? few : last >= 11 ? many : one };
 }
+
+const remainingCount = {
+  orders: ordersCount,
+  units: unitsCount,
+  points: pointsCount,
+  products: (n: number) => {
+    if (n === 1) return "منتج واحد";
+    if (n === 2) return "منتجان";
+    const last = Math.round(n) % 100;
+    return `${formatQty(n)} ${last >= 3 && last <= 10 ? "منتجات" : last >= 11 ? "منتجاً" : "منتج"}`;
+  },
+};
 
 export function teamGoalMeter(goal: Pick<Challenge, "metric" | "total" | "target">, hidden: boolean): GoalMeterValues | undefined {
   const unit = goal.metric === "sales_value" ? "money" : goal.metric === "product_units" ? "units" : "orders";
@@ -77,7 +89,7 @@ export function companyPreview(goal: Goal, voucher: GoalVoucher | undefined, now
       : completed && goal.eligible !== false ? "done" as const : "info" as const,
     progress, progressDetail, fraction: known ? Math.min(1, goal.progress / goal.target) : null,
     meter: known && metric ? meterValues(goal.progress, goal.target, remaining, metric.meterUnit) : undefined,
-    remaining: remaining != null && metric ? `المتبقي ${formatQty(remaining)}` : undefined,
+    remaining: remaining != null && metric ? `المتبقي ${remainingCount[metric.meterUnit](remaining)}` : undefined,
     context: [contribution, minimum].filter(Boolean).join(" · ") || undefined,
     period: upcoming ? `يبدأ ${calendarDay(instantDay(goal.starts_at!), today)}`
       : ended ? `انتهى ${endsOn}` : timeLeft(goal.ends_at, now) ? `${left <= 1 ? "آخر يوم" : `بقي ${daysCount(left)}`} · حتى ${endsOn}` : undefined,

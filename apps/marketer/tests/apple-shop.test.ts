@@ -391,7 +391,7 @@ test("every shop Pressable answers on pressIn: the list row's quick add, the rel
   const cards = source("storefront/cards.tsx");
   assert.match(cards, /style=\{\(\{ pressed \}\) => \[styles\.rowQuick, \{ backgroundColor: color\.brandSoft \}, pressed && styles\.pressed\]\}/);
   const product = source("screens/Product.tsx");
-  assert.match(product, /accessibilityLabel=\{relatedLabel\(item\)\}/);
+  assert.match(product, /accessibilityLabel=\{relatedLabel\(item, now\)\}/);
 });
 
 test("the shop files follow reduced motion live, never Reanimated's start-up reading", () => {

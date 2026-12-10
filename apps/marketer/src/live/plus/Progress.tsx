@@ -6,8 +6,8 @@ import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from "re
 import { timing } from "../../design/motion";
 import { usePalette } from "../../design/Theme";
 
-export function Progress({ value, label, track, fill: fillColor, height = 8, testID, animatedValue }: {
-  value: number; label: string; track?: string; fill?: string; height?: number; testID?: string; animatedValue?: SharedValue<number>;
+export function Progress({ value, label, track, fill: fillColor, height = 8, testID, animatedValue, instantValue }: {
+  value: number; label: string; track?: string; fill?: string; height?: number; testID?: string; animatedValue?: SharedValue<number>; instantValue?: number;
 }) {
   const c = usePalette();
   const ownProgress = useSharedValue(0);
@@ -17,10 +17,14 @@ export function Progress({ value, label, track, fill: fillColor, height = 8, tes
   const p = animatedValue ?? ownProgress;
   const percent = Math.round(Math.max(0, Math.min(1, value)) * 100);
   const fill = useAnimatedStyle(() => ({ width: `${p.get() * 100}%` as `${number}%` }));
+  const fillStyle = { height, backgroundColor: fillColor ?? c.brand, alignSelf: "flex-end" as const, borderRadius: height / 2 };
+  const fillID = testID && `${testID}-fill`;
   return (
     <View testID={testID} accessible accessibilityRole="progressbar" accessibilityLabel={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} accessibilityValue={{ min: 0, max: 100, now: percent }}
       style={{ height, borderRadius: height / 2, overflow: "hidden", backgroundColor: track ?? c.line }}>
-      <Animated.View testID={testID && `${testID}-fill`} style={[{ height, backgroundColor: fillColor ?? c.brand, alignSelf: "flex-end", borderRadius: height / 2 }, fill]} />
+      {instantValue == null
+        ? <Animated.View testID={fillID} style={[fillStyle, fill]} />
+        : <View testID={fillID} style={[fillStyle, { width: `${instantValue * 100}%` }]} />}
     </View>
   );
 }

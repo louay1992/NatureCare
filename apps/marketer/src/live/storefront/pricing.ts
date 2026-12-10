@@ -67,9 +67,9 @@ export function profitChoices(maximum: number, remembered?: number) {
 }
 
 // A missing or invalid amount has no price preview. A typed or saved zero is a real choice.
-export function purchasePreview(product: Product, quantity: number, amount: string) {
+export function purchasePreview(product: Product, quantity: number, amount: string, now = Date.now()) {
   try {
-    const line = lineFor(product, String(quantity), amount);
+    const line = lineFor(product, String(quantity), amount, now);
     const unit = cents(product.price + line.profit);
     return { line, unit, total: cents(unit * line.qty), problem: "" };
   } catch (error) {

@@ -158,7 +158,7 @@ const server = http.createServer((q, r) => {
     ...(process.env.RECORD_MOTION === "1" ? { recordVideo: { dir: path.join(out, "motion"), size: scale ? { width: width * scale, height: height * scale } : { width: 390, height: 800 } } } : {}),
   });
   const page = await ctx.newPage();
-  if (offersReview?.limitedState === "dual") await page.clock.install();
+  if (["dual", "reprice", "additional"].includes(offersReview?.limitedState)) await page.clock.install();
   // The reviews reload to open the app afresh. The address now names the screen she was on (src/live/web/routes.ts) and
   // a plain reload reopens it, so drop it first; the restore itself is covered by tests/e2e/web-navigation.cjs.
   const reloadPage = page.reload.bind(page);
@@ -1307,7 +1307,7 @@ const server = http.createServer((q, r) => {
   await page.getByTestId("company-goals-gallery-title").filter({ hasText: "تحدي سيروم الورد" }).waitFor();
   const arrival = page.getByTestId("company-goal-arrival");
   if (await arrival.isVisible()) await arrival.getByRole("button", { name: "متابعة", exact: true }).click();
-  await page.getByTestId("company-goals-gallery-open").click();
+  await page.getByTestId("company-goals-gallery-details-cue").click();
   await page.getByRole("button", { name: "فتح قسائمي", exact: true }).click();
   await page.getByText("قسيمتان جاهزتان للاستخدام", { exact: true }).waitFor();
   // Used and expired vouchers are folded under «القسائم السابقة» while some are usable.

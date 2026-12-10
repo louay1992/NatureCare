@@ -1,6 +1,5 @@
 import { digits, type Catalog, type Place, type Product } from "../model.ts";
-import { byOffer, liveOffer } from "./offers.ts";
-import { liveFreeOffer } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
+import { byOffer, expiredDiscount, offerOrder } from "./offers.ts";
 import { optionWords } from "./options.ts";
 
 export type Sort = "default" | "new" | "popular" | "offers" | "low" | "high" | "name";
@@ -35,7 +34,7 @@ export const isFresh = (product: Product) => product.fresh === true;
 export function sortsFor(catalog: Catalog, current: Sort, now = Date.now()) {
   const holds = {
     new: catalog.products.some(isFresh), popular: catalog.products.some((item) => popularRank(item) != null),
-    offers: catalog.products.some((item) => !!liveOffer(item, now) || !!liveFreeOffer(item.free_offer, now)),
+    offers: catalog.products.some((item) => offerOrder(item, now) !== undefined),
   } as const;
   return sorts.filter(({ key }) => key === current || !(key === "new" || key === "popular" || key === "offers") || holds[key]);
 }
@@ -81,9 +80,11 @@ export function catalogueResults(catalog: Catalog, category: string, query: stri
     const haystack = fold([product.name, product.description, product.summary, ...(product.tags ?? []), ...optionWords(product)].filter(Boolean).join(" "));
     return terms.every((term) => haystack.includes(term));
   }
+  const hasPriceFilter = filter.minimum != null || filter.maximum != null;
   const matching = catalog.products.filter((product) =>
     (!category || product.category_id === category) &&
     (!filter.onlyFavorites || favorites.has(product.id)) &&
+    (!hasPriceFilter || !expiredDiscount(product, now)) &&
     (filter.minimum == null || product.price >= filter.minimum) &&
     (filter.maximum == null || product.price <= filter.maximum) &&
     matches(product),
@@ -91,8 +92,8 @@ export function catalogueResults(catalog: Catalog, category: string, query: stri
   if (sort === "new") return byFresh(matching);
   if (sort === "popular") return byRank(matching);
   if (sort === "offers") return byOffer(matching, now);
-  if (sort === "low") matching.sort((a, b) => a.price - b.price);
-  if (sort === "high") matching.sort((a, b) => b.price - a.price);
+  if (sort === "low") return stableBy(matching, (product) => expiredDiscount(product, now) ? Infinity : product.price);
+  if (sort === "high") return stableBy(matching, (product) => expiredDiscount(product, now) ? Infinity : -product.price);
   if (sort === "name") matching.sort((a, b) => a.name.localeCompare(b.name, "ar"));
   return matching;
 }

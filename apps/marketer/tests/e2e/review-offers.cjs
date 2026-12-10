@@ -11,7 +11,8 @@
 // the cap) → the cart (struck prices, the estimated saving) → the review (the server's offer lines, «وفّرت للزبونة»,
 // the ended offer explained) → an order's details with its offer lines.
 //   REVIEW_OFFERS=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
-// Optional: VIEWPORT_WIDTH/HEIGHT, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1, OFFERS_HOME_STATE=expired|dual.
+// Optional: VIEWPORT_WIDTH/HEIGHT, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1.
+// OFFERS_HOME_STATE=expired|dual|reprice|additional.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -50,6 +51,7 @@ function createOffersFixture(catalog, orders, savedProfit) {
       line("معجون أسنان بالأعشاب", 1, 20000, 2000, null)],
     items_total: 144200, delivery_fee: 5000, total: 149200 });
   const limitedState = process.env.OFFERS_HOME_STATE || "";
+  let repriceGate;
   if (limitedState === "expired") for (const offer of Object.values(offers)) offer.ends_at = at(-1);
   if (limitedState === "dual") {
     for (const [id, offer] of Object.entries(offers)) offer.ends_at = at(id === "h4" ? 2 : -1);
@@ -58,14 +60,55 @@ function createOffersFixture(catalog, orders, savedProfit) {
       gift_product_id: null, gift_name: "", starts_at: at(-5), ends_at: at(1), max_per_order: null, remaining: null, unit_price: 52000,
     };
   }
+  const gift = (id, ends) => ({ id, kind: "bundle", title: "قطعة وقطعة هدية", buy_qty: 1, get_qty: 1, ends_at: ends, unit_price: 52000 });
+  if (limitedState === "reprice" || limitedState === "additional") {
+    for (const product of home.full.products) {
+      if (!product.offer) continue;
+      if (limitedState === "reprice" && ["h4", "h5"].includes(product.id)) {
+        product.offer.ends_at = at(product.id === "h4" ? 2 : 4);
+        continue;
+      }
+      Object.assign(product, regular.get(product.id));
+      delete product.offer;
+      delete product.regular_price;
+    }
+  }
+  if (limitedState === "reprice") {
+    savedProfit.h4 = 0;
+    home.full.products.find((product) => product.id === "h4").free_offer = gift("reprice-gift", at(6));
+  }
+  if (limitedState === "additional") {
+    const half = home.full.products.find((product) => product.id === "h6");
+    const delivery = home.full.products.find((product) => product.id === "h8");
+    const family = home.full.products.find((product) => product.id === "h4");
+    half.deal_offer = { id: "half", kind: "multibuy", title: "نصف السعر", buy_qty: 1, get_qty: 1, discount_value: 50, ends_at: at(2) };
+    delivery.delivery_offer = { id: "delivery", title: "توصيل مجاني", ends_at: at(3) };
+    family.options = [{ ...family, id: "family-option", option_value: "كبير", available: true, free_offer: gift("option-gift", at(4)) }];
+    family.family = { id: "family", name: family.name, option_name: "الحجم" };
+  }
   const quotes = [];
   return {
     ...home,
     limitedState,
     quotes,
     offers,
+    holdPrice() {
+      let release;
+      repriceGate = new Promise((resolve) => { release = resolve; });
+      return () => {
+        const product = home.full.products.find((item) => item.id === "h4");
+        Object.assign(product, regular.get(product.id));
+        delete product.offer;
+        delete product.regular_price;
+        release();
+      };
+    },
     /** commerce_quote_order(_v2): the server's own lines, offers applied, h5's offer gone. */
     route(route, url, json) {
+      if (repriceGate && url.pathname.endsWith("/commerce_catalog")) {
+        void repriceGate.then(() => json(catalog));
+        return true;
+      }
       if (!/\/commerce_quote_order(_v2)?$/.test(url.pathname)) return false;
       const body = JSON.parse(route.request().postData());
       const items = body.p_items.map((item) => {
@@ -140,6 +183,56 @@ async function runOffersReview({ page, shot, out, fixture }) {
     return;
   }
   const homeRail = testId("home-rail-offers");
+  if (fixture.limitedState === "additional") {
+    const cards = [["h6", "deal-tag"], ["h8", "delivery-tag"], ["h4", "free-offer-tag"]];
+    for (const [id, tag] of cards) await homeRail.getByTestId(`shop-card-${id}`).getByTestId(tag).waitFor();
+    await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
+    const productsRail = testId("rail-offers");
+    for (const [id, tag] of cards) await productsRail.getByTestId(`shop-card-${id}`).getByTestId(tag).waitFor();
+    await page.clock.fastForward(140_000);
+    await productsRail.getByTestId("shop-card-h6").waitFor({ state: "detached" });
+    await productsRail.getByTestId("shop-card-h8").waitFor();
+    await productsRail.getByTestId("shop-card-h4").waitFor();
+    mark("half-price, free delivery and the gift of an available option appear in both rails and the half-price offer expires independently");
+    return;
+  }
+  if (fixture.limitedState === "reprice") {
+    const card = homeRail.getByTestId("shop-card-h4");
+    await card.getByTestId("discount-tag").waitFor();
+    await testId("home-see-all-offers").click();
+    await visible(testId("catalogue-sort")).waitFor();
+    const cream = visible(page.getByRole("button", { name: /^كريم الترطيب العميق،/ }));
+    const shampoo = visible(page.getByRole("button", { name: /^شامبو الأعشاب للشعر الجاف،/ }));
+    const creamBeforeShampoo = async () => cream.evaluate((node) => {
+      const other = [...document.querySelectorAll('[role="button"]')].find((item) =>
+        item.getClientRects().length && item.getAttribute("aria-label")?.startsWith("شامبو الأعشاب للشعر الجاف،"));
+      return Boolean(other && (node.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING));
+    });
+    assert.ok(await creamBeforeShampoo(), "the sooner offer is initially first");
+    const release = fixture.holdPrice();
+    try {
+      const request = page.waitForRequest((req) => req.url().endsWith("/commerce_catalog"));
+      await page.clock.fastForward(150_000);
+      await request;
+      await cream.getByTestId("offer-price-refresh").waitFor();
+      await cream.getByTestId("free-offer-tag").waitFor();
+      assert.equal(await cream.getByTestId("discount-tag").count(), 0);
+      assert.doesNotMatch(await cream.innerText(), /41,600|49,920/);
+      assert.equal(await creamBeforeShampoo(), false, "the still-valid gift ends later than the shampoo discount");
+      await cream.click();
+      await heading("كريم الترطيب العميق").waitFor();
+      await button("تحديث السعر").waitFor();
+    } finally { release(); }
+    await button("تحديث السعر").waitFor({ state: "detached" });
+    await visible(testId("product-name")).waitFor();
+    await visible(page.getByText(/52,000/)).waitFor();
+    await button("رجوع").first().click();
+    await cream.getByTestId("free-offer-tag").waitFor();
+    assert.match(await cream.innerText(), /52,000/);
+    assert.doesNotMatch(await cream.innerText(), /41,600|49,920/);
+    mark("the open catalogue drops the old badge, reorders the gift and hides the old price before the catalogue response restores the current price");
+    return;
+  }
   if (fixture.limitedState === "dual") {
     const dualCard = homeRail.getByTestId("shop-card-h4");
     await dualCard.getByTestId("free-offer-tag").waitFor();
@@ -162,7 +255,7 @@ async function runOffersReview({ page, shot, out, fixture }) {
     await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
     await testId("products-band").waitFor();
     assert.equal(await testId("rail-offers").count(), 0, "a hidden tab also drops expired offers when revisited");
-    mark("the visible products rail drops an expired gift badge; revisiting the mounted home also drops it while keeping the live discount; the last offer removes the visible home rail and the revisited products rail without fetching");
+    mark("the visible products rail drops an expired gift badge; revisiting the mounted home also drops it while keeping the live discount; the last offer removes the rail in both tabs");
     fs.writeFileSync(path.join(out, name("report") + ".json"), JSON.stringify(report, null, 2));
     return;
   }
@@ -179,6 +272,20 @@ async function runOffersReview({ page, shot, out, fixture }) {
   });
   assert.equal(beforeCategories, true, "offers are before category browsing, after the home stage");
   await homeRail.scrollIntoViewIfNeeded();
+  if (viewport.width === 320 && larger) {
+    await page.waitForFunction(() => {
+      const rail = document.querySelector('[data-testid="home-rail-offers"]');
+      const portal = document.querySelector('[data-testid="portal-logo"]');
+      if (!rail || !portal?.getClientRects().length) return false;
+      const mark = portal.getBoundingClientRect();
+      return [...rail.querySelectorAll('[data-testid="shop-add"]')].every((add) => {
+        const box = add.getBoundingClientRect();
+        return box.right <= 0 || box.left >= innerWidth || box.bottom <= mark.top || box.top >= mark.bottom
+          || box.right <= mark.left || box.left >= mark.right;
+      });
+    });
+    mark("the floating Plus logo leaves the visible offer add buttons clear on a narrow screen");
+  }
   await shot(name("00-home-offers"));
   const homeCard = homeRail.getByTestId("shop-card-h4");
   await homeCard.getByRole("button").first().click();

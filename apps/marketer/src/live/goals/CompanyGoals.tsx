@@ -168,11 +168,11 @@ function VoucherEstimate({ voucher }: { voucher: NonNullable<ReturnType<typeof g
   return (
     <Card>
       <Txt kind="heading" accessibilityRole="header">احسبي قيمة القسيمة</Txt>
+      <Txt kind="small" tone={base ? "brand" : "soft"} accessibilityLiveRegion="polite" testID={base ? "company-voucher-estimate" : undefined}>
+        {base ? `التقدير ${formatMoney(voucherCreditForBase(voucher, base))}` : "أدخلي قيمة المنتجات لعرض التقدير."}
+      </Txt>
       <Field label="قيمة المنتجات بسعر المسوّقة" suffix="ل.س" icon={Calculator} value={raw} onChangeText={setRaw} inputMode="numeric"
         maxLength={16} ltr error={raw && !base ? "أدخلي مبلغاً صحيحاً أكبر من صفر." : undefined} testID="company-voucher-base" />
-      {!!base && <Txt kind="body" tone="brand" accessibilityLiveRegion="polite" testID="company-voucher-estimate">
-        التقدير {formatMoney(voucherCreditForBase(voucher, base))}
-      </Txt>}
     </Card>
   );
 }

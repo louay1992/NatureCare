@@ -169,10 +169,16 @@ async function runPlusReview({ page, shot, fixture }) {
       const length = dial ? parseFloat(dial.getAttribute("stroke-dasharray")) : 0;
       const offset = dial ? parseFloat(getComputedStyle(dial).strokeDashoffset) : NaN;
       const trackWidth = fill?.parentElement?.getBoundingClientRect().width;
+      const wheels = counter ? [...counter.querySelectorAll("div")].filter((e) => e.style.transform.includes("translateY")) : [];
       const meter = length > 0 && Number.isFinite(offset) && trackWidth > 0 && counter ? {
         dial: 1 - offset / length,
         bar: fill.getBoundingClientRect().width / trackWidth,
-        wheels: [...counter.querySelectorAll("div")].map((e) => e.style.transform).filter((value) => value.includes("translateY")).join("|"),
+        wheels: wheels.map((e) => e.style.transform).join("|"),
+        figure: Number(wheels.map((e) => {
+          const shift = new DOMMatrixReadOnly(getComputedStyle(e).transform).m42;
+          const height = e.firstElementChild?.getBoundingClientRect().height || 1;
+          return e.children[Math.round(-shift / height)]?.textContent ?? "";
+        }).join("")),
       } : null;
       window.__frames.push({
         t: performance.now(),
@@ -192,7 +198,7 @@ async function runPlusReview({ page, shot, fixture }) {
     requestAnimationFrame(tick);
   });
   const stopFrames = () => page.evaluate(() => { window.__framesRecorder = null; return window.__frames; });
-  const checkGoalMotion = async (from, to, label, action) => {
+  const checkGoalMotion = async (from, to, label, action, entry = false) => {
     await startFrames();
     await action();
     await page.waitForFunction((wanted) => {
@@ -206,8 +212,10 @@ async function runPlusReview({ page, shot, fixture }) {
     const wheelPoses = new Set(frames.map(({ wheels }) => wheels).filter(Boolean)).size;
     if (reduced) {
       assert.equal(partial.length, 0, `${label}: no intermediate fills with reduced motion`);
-      if (from === 0) assert.ok(frames.every(({ bar }) => Math.abs(bar - to) < 0.002), `${label}: reduced motion opens at the real progress`);
-      assert.ok(wheelPoses >= 1 && wheelPoses <= (from === 0 ? 1 : 2), `${label}: no rolling wheel poses with reduced motion`);
+      if (entry) assert.ok(frames.every(({ bar }) => Math.abs(bar - to) < 0.002), `${label}: reduced motion opens at the real progress`);
+      assert.ok(wheelPoses >= 1 && wheelPoses <= (entry ? 1 : 2), `${label}: no rolling wheel poses with reduced motion`);
+      assert.ok(frames.every(({ dial, figure }) => Math.round(dial * 100) === figure),
+        `${label}: no frame draws a stale or mixed percentage with reduced motion`);
     } else {
       assert.ok(partial.length >= 3, `${label}: expected at least three intermediate fills, got ${partial.length}`);
       assert.ok(to > from ? partial.at(0).dial < partial.at(-1).dial : partial.at(0).dial > partial.at(-1).dial,
@@ -316,7 +324,7 @@ async function runPlusReview({ page, shot, fixture }) {
   await checkGoalMotion(0, 0.6, "goal meter entrance", async () => {
     await tab("الأهداف").click();
     await tab("أهداف الشركة التنافسية").click();
-  });
+  }, true);
   await page.getByTestId("company-goals-gallery-card").waitFor();
   const company = page.getByTestId("company-goals-gallery");
   const featuredTitle = page.getByTestId("company-goals-gallery-title");
@@ -329,7 +337,9 @@ async function runPlusReview({ page, shot, fixture }) {
   const featuredBox = await featured.boundingBox();
   assert.ok(buttonBox.y + buttonBox.height < featuredBox.y && buttonBox.height >= 48 && buttonBox.width >= 48,
     "the gallery controls stay above the artwork with a full touch target");
-  assert.match(await featured.getAttribute("aria-label"), /60 بالمئة/);
+  assert.match(await featured.getAttribute("aria-label"), /الإنجاز المؤكّد 60 بالمئة.*المتبقي طلبان/);
+  const detailsCue = featured.getByTestId("company-goals-gallery-details-cue");
+  assert.equal(await detailsCue.innerText(), "التفاصيل");
   await featured.scrollIntoViewIfNeeded();
   await snap("04a-company-cards");
   const swipe = async (direction) => {
@@ -363,10 +373,15 @@ async function runPlusReview({ page, shot, fixture }) {
   await featuredTitle.filter({ hasText: "هدف المجتهدين" }).waitFor();
   await company.getByRole("button", { name: "الهدف السابق" }).click();
   await featuredTitle.filter({ hasText: "هدف العناية" }).waitFor();
-  await featured.click();
+  await detailsCue.click();
   const voucherBase = page.getByTestId("company-voucher-base");
   await voucherBase.fill("٥٠٬٠٠٠");
-  await page.getByTestId("company-voucher-estimate").getByText(/3,000 ل\.س/).waitFor();
+  const estimate = page.getByTestId("company-voucher-estimate").filter({ hasText: /3,000 ل\.س/ });
+  await estimate.waitFor();
+  assert.ok(await estimate.evaluate((e) => {
+    const b = e.getBoundingClientRect();
+    return b.top >= 0 && b.bottom <= window.visualViewport.height;
+  }), "the voucher estimate appears in view after filling the field");
   await snap("04b-company-voucher");
   await button("إغلاق").click();
   await page.getByTestId("company-goal-details").waitFor({ state: "hidden" });
@@ -377,10 +392,18 @@ async function runPlusReview({ page, shot, fixture }) {
     const refresh = refreshBar.getByRole("button", { name: "تحديث", exact: true });
     fixture.club.goals[0].progress = 4;
     await checkGoalMotion(0.6, 0.8, "goal meter after a confirmed delivery", () => refresh.click());
-    assert.match(await featured.getAttribute("aria-label"), /4 من 5.*80 بالمئة.*المتبقي 1/);
+    assert.match(await featured.getAttribute("aria-label"), /4 من 5.*80 بالمئة.*المتبقي طلب واحد/);
     fixture.club.goals[0].progress = 3;
     await checkGoalMotion(0.8, 0.6, "goal meter after a confirmed return", () => refresh.click());
-    assert.match(await featured.getAttribute("aria-label"), /3 من 5.*60 بالمئة.*المتبقي 2/);
+    assert.match(await featured.getAttribute("aria-label"), /3 من 5.*60 بالمئة.*المتبقي طلبان/);
+    if (reduced) {
+      fixture.club.goals[0].progress = 5;
+      await checkGoalMotion(0.6, 1, "goal meter reaching three digits", () => refresh.click());
+      fixture.club.goals[0].progress = 0;
+      await checkGoalMotion(1, 0, "goal meter at zero after a refresh", () => refresh.click());
+      fixture.club.goals[0].progress = 3;
+      await checkGoalMotion(0, 0.6, "goal meter refreshing from zero", () => refresh.click());
+    }
   }
   await tab("أهدافي الخاصة").click();
   const goals = page.getByTestId("goals-intro");

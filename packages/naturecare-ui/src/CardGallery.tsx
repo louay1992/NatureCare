@@ -32,7 +32,7 @@ import { EASE_IN_OUT, EASE_OUT } from "./curves";
 const SETTLE = { duration: 300, easing: EASE_OUT, reduceMotion: ReduceMotion.Never } as const;
 const SETTLE_REDUCED = { duration: 200, easing: EASE_OUT, reduceMotion: ReduceMotion.Never } as const;
 /** The backdrop showing above the card, and the room under it for a leaning card. */
-const ABOVE = 40, BELOW = 22;
+const DEFAULT_INSETS = { top: 40, bottom: 22 };
 const PAD = 12, GAP = 8;
 const cardShadow = { boxShadow: kitShadow.card } as const;
 const tabular = { fontVariant: ["tabular-nums" as const] };
@@ -87,6 +87,8 @@ export type CardGalleryProps<T> = {
   bleed: number;
   /** Fraction of the stage occupied by a card, before the screen-height cap. */
   cardShare?: number;
+  /** Vertical room for the backdrop and for the cards as they lean. */
+  stageInsets?: { top: number; bottom: number };
   /** The app's own reduced-motion setting; the kit's (the system's) when omitted. */
   reduced?: boolean;
   /** Called with the items whenever they change, so the app fetches their pictures ahead. */
@@ -106,7 +108,7 @@ export type CardGalleryProps<T> = {
 };
 
 export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, renderOverlay, renderBackdrop, backdropFallback, edgeOf, labelOf, hint, steps, onOpen, footer,
-  page, dim = false, bleed, cardShare = 0.62, reduced: reducedProp, prefetch, onStep, dots, toolbar, restoreFocus, testID }: CardGalleryProps<T>) {
+  page, dim = false, bleed, cardShare = 0.62, stageInsets = DEFAULT_INSETS, reduced: reducedProp, prefetch, onStep, dots, toolbar, restoreFocus, testID }: CardGalleryProps<T>) {
   const theme = useUITheme();
   const kitReduced = useReduceMotion();
   const reduced = reducedProp ?? kitReduced;
@@ -204,7 +206,8 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
   const current = items[index];
   const [from, to] = galleryWindow(index, count);
   const shown = items.slice(from, to + 1);
-  const stageHeight = ABOVE + (cardHeight || cardWidth * 1.6) + BELOW;
+  const stageHeight = stageInsets.top + (cardHeight || cardWidth * 1.6) + stageInsets.bottom;
+  const action = footer(current);
   // `follow`: a step from the keyboard or a screen reader's action, whose focus moves on to the new middle card (the one
   // it was on is hidden once it leaves the middle). A tap on a neighbour's edge moves no focus.
   const go = (delta: number, follow = false) => {
@@ -235,7 +238,7 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
           const active = at === index;
           return (
             <GalleryCard key={ids[at]} index={at} active={active} count={count} position={position} reduced={reduced}
-              width={cardWidth} left={(width - cardWidth) / 2} step={step} minHeight={cardHeight} onHeight={onCardHeight}
+              width={cardWidth} left={(width - cardWidth) / 2} top={stageInsets.top} step={step} minHeight={cardHeight} onHeight={onCardHeight}
               label={labelOf(item, count > 1 ? galleryCounter(at, count) : null)} hint={hint} steps={steps} edge={edgeOf?.(item)} testID={active ? `${testID}-card` : undefined}
               onOpen={() => guard(() => (active ? onOpen(item) : go(at - index)))} onStep={go} takeFocus={followTo?.at === at && followTo.ids === idsKey} onFocusTaken={followed} restoreFocus={active ? restoreFocus : undefined}
               overlay={renderOverlay?.(item, active, guard)}>
@@ -248,7 +251,7 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
         ? <PageDots count={count} index={index} position={position} reduced={reduced} onPick={(at) => go(at - index)} color={theme.brand} idle={theme.line}
             labelOf={(at) => dots(items[at], galleryCounter(at, count))} testID={`${testID}-dots`} />
         : <T size={13} color={theme.inkSoft} center style={tabular} accessible={false} importantForAccessibility="no">{galleryCounter(index, count)}</T>)}
-      <View style={styles.action}>{footer(current)}</View>
+      {action != null && action !== false && <View style={styles.action}>{action}</View>}
     </View>
   );
 }
@@ -269,7 +272,7 @@ const Backdrop = memo(function Backdrop({ index, position, reduced, children }: 
 
 type CardProps = {
   index: number; active: boolean; count: number; position: SharedValue<number>; reduced: boolean;
-  width: number; left: number; step: number; minHeight: number; onHeight: (h: number) => void;
+  width: number; left: number; top: number; step: number; minHeight: number; onHeight: (h: number) => void;
   label: string; hint: { one: string; many: string }; steps: { next: string; previous: string }; edge?: { color: string; width: number }; testID?: string;
   onOpen: () => void; onStep: (delta: number, follow: boolean) => void; overlay?: ReactNode; children: (pressed: boolean) => ReactNode;
   /** Move the focus here once this card is in the middle (it was reached by the keyboard or a screen reader's action). */
@@ -280,7 +283,7 @@ type CardProps = {
  * carries the next and previous item as actions; the cards at the edges are only there for the eye and the finger. With
  * a keyboard (the web, a hardware keyboard), the arrows step as the cards lie: ← the next item, → the previous one
  * (WCAG 2.5.7, an alternative to the drag), and the focus follows the card into the middle. */
-function GalleryCard({ index, active, count, position, reduced, width, left, step, minHeight, onHeight, label, hint, steps, edge, testID,
+function GalleryCard({ index, active, count, position, reduced, width, left, top, step, minHeight, onHeight, label, hint, steps, edge, testID,
   onOpen, onStep, overlay, takeFocus, onFocusTaken, children, restoreFocus }: CardProps) {
   const theme = useUITheme();
   const self = useRef<React.ComponentRef<typeof View>>(null);
@@ -307,7 +310,7 @@ function GalleryCard({ index, active, count, position, reduced, width, left, ste
     return { opacity: p.fade, transform: [{ translateX: -d * step }, { translateY: p.lift }, { rotate: `${p.rotate}deg` }, { scale: p.scale }] };
   });
   return (
-    <Animated.View style={[styles.slot, { width, left, top: ABOVE }, pose]}
+    <Animated.View style={[styles.slot, { width, left, top }, pose]}
       accessibilityElementsHidden={!active} importantForAccessibility={active ? "auto" : "no-hide-descendants"} aria-hidden={!active}>
       <Pressable ref={self} onPress={onOpen} onLayout={(e) => onHeight(e.nativeEvent.layout.height)} unstable_pressDelay={90}
         // The edges are hidden from a screen reader, so the keyboard skips them too: Tab reaches the middle card only.
