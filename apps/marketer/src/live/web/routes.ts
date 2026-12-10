@@ -24,7 +24,7 @@ export type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkou
   // The investment section: its own header and stack of screens, started at the screen she opened. `from` names where
   // «back to …» leads when it was opened from the financial wallet (a transfer receipt).
   | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "ads"; entry?: AdsEntry };
-export type ProductsView = "home" | "catalog" | "directory";
+export type ProductsView = "home" | "catalog" | "directory" | "offers";
 export type ShellRoute = { tab: Tab; productsView: ProductsView; layers: Layer[] };
 export type NavDirection = "forward" | "back" | "replace" | "none";
 
@@ -91,7 +91,7 @@ export function readRoute(search: string, { walletLocked }: { walletLocked: bool
   const [root, ...rest] = value.split("/");
   const [tab, view, more] = root.split(":") as [Tab, string | undefined, string | undefined];
   if (!TABS.includes(tab) || more !== undefined) return null;
-  const productsView: ProductsView = tab === "products" && (view === "catalog" || view === "directory") ? view : "home";
+  const productsView: ProductsView = tab === "products" && (view === "catalog" || view === "directory" || view === "offers") ? view : "home";
   if (view !== undefined && productsView === "home") return null;
   const layers: Layer[] = [];
   for (const text of rest) {

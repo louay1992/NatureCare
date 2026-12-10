@@ -27,6 +27,7 @@ test("a route round-trips through the address, readable and private", () => {
 test("every restorable screen reads back as the shell opens it", () => {
   const cases: [string, ShellRoute][] = [
     ["products:catalog", { tab: "products", productsView: "catalog", layers: [] }],
+    ["products:offers/product:p-12", { tab: "products", productsView: "offers", layers: [{ k: "product", id: "p-12" }] }],
     ["products:directory/product:p-12", { tab: "products", productsView: "directory", layers: [{ k: "product", id: "p-12" }] }],
     ["account/wallet:pickups", { tab: "account", productsView: "home", layers: [{ k: "wallet", view: "pickups" }] }],
     ["account/wallet:statement/invest:hub", { tab: "account", productsView: "home", layers: [{ k: "wallet", view: "statement" }, { k: "invest", route: { k: "hub" } }] }],
