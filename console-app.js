@@ -59,7 +59,8 @@ const adminAi=createAdminAi({
  canManage:()=>state.isOwner===true,
  openSource:openAdminAiSource,
 });
-const state={rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},paymentStats:{result:null,loading:false,error:''},data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),incentives:blankIncentives(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest()};
+const blankPaymentStats=()=>({result:null,loading:false,error:''});
+const state={rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},paymentStats:blankPaymentStats(),data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),incentives:blankIncentives(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest()};
 function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{return false;}}
 let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
 // Records (an order, a follow-up) open full screen on phones and beside their list on desktop; each record level is a
@@ -136,7 +137,13 @@ const scopedControls=new MutationObserver(()=>{if(state.scoped)paintSectionContr
 scopedControls.observe(root,{childList:true,subtree:true});
 scopedControls.observe(sheet,{childList:true,subtree:true});
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
-function clean(){financialStatements.reset();state.coverageOptions=null;state.coverageError='';adminAi.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();++generation;OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';}
+function clean(){
+ ++generation;
+ financialStatements.reset();
+ state.paymentStats=blankPaymentStats();
+ state.attentionFailed=false;
+ state.coverageOptions=null;state.coverageError='';adminAi.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';
+}
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console"><span class="brand-mark">${icon('leaf')}</span><span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
@@ -269,17 +276,54 @@ async function refreshScoped(){
  }catch(error){if(current())state.error=error.message||'تعذّر تحميل القسم.';}
  finally{if(current()){state.loading=false;render();}}
 }
+function refreshDirectory(route){
+ const loaders={
+  'ad-funding':()=>adFundingPage().reload(),points:()=>club?.reload(),'my-goals':()=>goalsAdmin?.reload(),
+  shipping:shippingWork.load,coverage:()=>loadCoverageOptions(false),investments:investWork.load,
+  diagnostics:diagnosticWork.load,staff:loadUsers,teams:()=>Promise.all([loadTeams(),loadTeamOptions()]),
+  orders:()=>Promise.all([loadOrders(),loadOrderLeaders()]),catalogue:loadCatalogue,activity:loadAudit,
+  pickups:loadPickups,finance:loadPaymentStats,[REQUESTS_ROUTE]:requestsWork.load,[INCENTIVES_ROUTE]:incentivesWork.load,
+ };
+ if(PEER_ROUTES.includes(route))return peerWork.load(route);
+ if(OPS_ROUTES.includes(route))return captainWork.load(route);
+ return loaders[route]?.();
+}
 async function refresh(){
  if(state.loading||!state.user)return;
  if(state.partnerOnly){await partnerSpace?.reload();return;}
  if(state.scoped)return refreshScoped();
  if(state.adsOnly){render();await adFundingPage().reload();return;}
- const snapshot=generation;state.loading=true;state.error='';render();document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
- const directory=state.route==='ad-funding'?adFundingPage().reload():state.route==='points'&&club?club.reload():state.route==='my-goals'&&goalsAdmin?goalsAdmin.reload():state.route==='shipping'?shippingWork.load():state.route==='coverage'?loadCoverageOptions(false):state.route==='investments'?investWork.load():PEER_ROUTES.includes(state.route)?peerWork.load(state.route):state.route==='diagnostics'?diagnosticWork.load():state.route==='staff'?loadUsers():state.route==='teams'?Promise.all([loadTeams(),loadTeamOptions()]):state.route==='orders'?Promise.all([loadOrders(),loadOrderLeaders()]):state.route==='catalogue'?loadCatalogue():state.route==='activity'?loadAudit():state.route==='pickups'?loadPickups():state.route==='finance'?loadPaymentStats():OPS_ROUTES.includes(state.route)?captainWork.load(state.route):state.route===REQUESTS_ROUTE?requestsWork.load():state.route===INCENTIVES_ROUTE?incentivesWork.load():null;
- void loadPendingCaptainInvoices({force:true});void captainWork.loadSummary();if(state.route!==REQUESTS_ROUTE)void requestsWork.loadSummary();if(state.route==='home'){void peerWork.loadSummary();void loadTrends();}
- try{const data=await backend.load();if(snapshot!==generation)return;state.data=data;state.attentionFailed=false;state.attention=await backend.attention().catch(e=>{state.attentionFailed=!/could not find|PGRST202|schema cache/i.test(e?.message||'');return null;});data.stockAttention=await backend.stockAttention().catch(()=>null);if(snapshot!==generation)return;if(state.route==='teams')await loadTeamDirectories(data);if(snapshot!==generation)return;state.loaded=true;state.synced=new Date().toISOString();void checkProgramme();if(inventoryRoute())await loadInventory({overview:true});}
+ const snapshot=generation,route=state.route;
+ state.loading=true;state.error='';
+ try{
+  render();
+  document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
+  const directory=Promise.resolve().then(()=>refreshDirectory(route)).then(()=>null,error=>({error}));
+  void loadPendingCaptainInvoices({force:true});
+  void captainWork.loadSummary();
+  if(route!==REQUESTS_ROUTE)void requestsWork.loadSummary();
+  if(route==='home'){void peerWork.loadSummary();void loadTrends();}
+  const [data,attentionResult,stockAttention]=await Promise.all([
+   backend.load(),
+   backend.attention().then(value=>({value,failed:false}),error=>({
+    value:null,failed:!/could not find|PGRST202|schema cache/i.test(error?.message||''),
+   })),
+   backend.stockAttention().catch(()=>null),
+  ]);
+  if(snapshot!==generation)return;
+  data.stockAttention=stockAttention;
+  state.data=data;
+  state.attention=attentionResult.value;
+  state.attentionFailed=attentionResult.failed;
+  if(state.route==='teams')await loadTeamDirectories(data);
+  if(snapshot!==generation)return;
+  state.loaded=true;state.synced=new Date().toISOString();
+  void checkProgramme();
+  const [directoryResult]=await Promise.all([directory,inventoryRoute()?loadInventory({overview:true}):null]);
+  if(directoryResult&&snapshot===generation&&route===state.route)throw directoryResult.error;
+ }
  catch(e){if(snapshot===generation)state.error=e.message||'تعذر الاتصال. حاول مجدداً.';}
- finally{await directory;if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();repaintCaptainAccount();}}
+ finally{if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();repaintCaptainAccount();}}
 }
 let coverageRead = 0;
 async function loadCoverageOptions(paint = true) {

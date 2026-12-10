@@ -2,7 +2,8 @@ import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { corsHeaders, passwordProblem } from "../_shared/admin-set-password.ts";
 import { marketerRequestOriginForAuth } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
-import { hashedClientKey, marketerOtpHandler } from "./handler.ts";
+import { hashedClientKey } from "../_shared/client-address.ts";
+import { marketerOtpHandler } from "./handler.ts";
 import { raselSender } from "./rasel.ts";
 // One-time codes for the marketer app. Public for registration and reset (no session yet); login and claim steps
 // are bound to the caller's live session, which PostgREST verifies (marketer_otp_session). The app never holds a

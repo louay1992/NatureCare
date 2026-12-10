@@ -128,6 +128,13 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, onSettled 
                   <Path d={`M${CENTER} ${CENTER}L${start.x} ${start.y}A${FACE} ${FACE} 0 ${sweep > 180 ? 1 : 0} 1 ${end.x} ${end.y}Z`}
                     fill={fill} stroke={c.brandDeep} strokeOpacity={0.38} strokeWidth={1.5} />}
                 <G transform={`translate(${position.x} ${position.y}) rotate(${heading})`}>
+                  <G transform={`translate(-10 ${-fontSize * 2.1 - 10})`}>
+                    {prize.kind === "cash" ? <>
+                      <Circle cx={10} cy={10} r={9} fill="none" stroke={ink} strokeWidth={1.6} />
+                      <Path d="M7 7H12Q15 7 15 10Q15 13 12 13H6M10 4V16" fill="none" stroke={ink} strokeWidth={1.5} strokeLinecap="round" />
+                    </> : <Path d="M10 1L12.8 6.8L19 7.7L14.5 12L15.6 18.3L10 15.3L4.4 18.3L5.5 12L1 7.7L7.2 6.8Z"
+                      fill="none" stroke={ink} strokeWidth={1.5} strokeLinejoin="round" />}
+                  </G>
                   <SvgText x={0} y={-3} textAnchor="middle" fontFamily="ArabicBold" fontSize={fontSize} fill={ink}>
                     {prize.kind === "cash" ? "رصيد" : "نقاط"}
                   </SvgText>
@@ -162,6 +169,6 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, onSettled 
 }
 
 const styles = StyleSheet.create({
-  dial: { width: "100%", maxWidth: 344, aspectRatio: 1, alignSelf: "center" },
+  dial: { width: "100%", maxWidth: 304, aspectRatio: 1, alignSelf: "center" },
   center: { alignItems: "center", justifyContent: "center" },
 });

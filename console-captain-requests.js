@@ -141,8 +141,15 @@ export function requestsHomePanel(summary){const item=requestsHomeItem(summary);
 
 // ---- Controller ----
 export function captainRequestsController(ctx){
- const {state,backend}=ctx;let read=0,searchTimer=null,proofRead=0;
+ const {state,backend}=ctx;let read=0,summaryRead=0,latestSummary=0,searchTimer=null,proofRead=0;
  const st=()=>state.captainRequests;
+ function applySummary(result,request,session){
+  if(request<latestSummary||session!==ctx.session())return false;
+  latestSummary=request;
+  st().pendingBy=result?.pending_by_captain||{};
+  st().summary={count:Number(result?.counts?.pending)||0,total:Number(result?.pending_total)||0};
+  return true;
+ }
  const filter=()=>{const s=st(),f={status:s.status};for(const k of ['kind','method','captain','q'])if(s[k])f[k]=s[k];return f;};
  const paint=()=>{if(state.route!==REQUESTS_ROUTE)return;const active=document.activeElement,key=active?.closest?.('#page')&&active.dataset?.action?[active.dataset.action,active.dataset.value]:null,typing=active?.matches?.('[data-creq-search]')?active.selectionStart:null;
   ctx.render();
@@ -150,21 +157,22 @@ export function captainRequestsController(ctx){
   else if(key)document.querySelector(`#page [data-action="${key[0]}"][data-value="${CSS.escape(key[1]||'')}"]`)?.focus({preventScroll:true});};
  async function load(){
   if(!state.user)return;
-  const s=st(),mine=++read,session=ctx.session();s.loading=true;s.error='';paint();
+  const s=st(),mine=++read,summary=++summaryRead,session=ctx.session();s.loading=true;s.error='';paint();
   try{
    const r=await backend.rpc('admin_captain_payment_requests',{p_filter:filter(),p_limit:REQUEST_PAGE,p_offset:s.offset});
    if(!r||!Array.isArray(r.rows))throw Error('تعذر قراءة الطلبات. حدّث الصفحة بعد قليل.');
-   if(mine===read&&session===ctx.session()){s.result=r;s.pendingBy=r.pending_by_captain||{};s.summary={count:Number(r.counts?.pending)||0,total:Number(r.pending_total)||0};}
+   if(mine===read&&session===ctx.session()){s.result=r;applySummary(r,summary,session);}
   }catch(e){if(mine===read&&session===ctx.session())s.error=missing(e)?'هذا القسم يحتاج تحديث الخادم.':e.message||'تعذر التحميل.';}
   finally{if(mine===read&&session===ctx.session()){s.loading=false;paint();ctx.homeChanged?.();}}
  }
  // Pending counts per captain (finance rows, the home row), read without touching the page's own list.
  async function loadSummary(){
   if(!state.user)return;
+  const request=++summaryRead,session=ctx.session();
   try{const r=await backend.rpc('admin_captain_payment_requests',{p_filter:{status:'pending'},p_limit:1,p_offset:0});
-   const s=st();s.pendingBy=r?.pending_by_captain||{};s.summary={count:Number(r?.counts?.pending)||0,total:Number(r?.pending_total)||0};
+   if(!Array.isArray(r?.rows)||!applySummary(r,request,session))return;
    if(state.route==='finance')ctx.render();
-   const slot=document.querySelector('[data-captain-requests-slot]');if(slot&&state.route==='home'&&!slot.contains(document.activeElement))slot.innerHTML=requestsHomePanel(s.summary);
+   const slot=document.querySelector('[data-captain-requests-slot]');if(slot&&state.route==='home'&&!slot.contains(document.activeElement))slot.innerHTML=requestsHomePanel(st().summary);
    ctx.homeChanged?.();
   }catch{/* no access or an older server: nothing pending to show */}
  }
@@ -258,5 +266,5 @@ export function captainRequestsController(ctx){
  });
  // A click anywhere on a desktop row opens its record (the request number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-creq-row]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;void open(tr.dataset.creqRow);});
- return {load,loadSummary,click,submit,gate,reset:()=>{current=null;}};
+ return {load,loadSummary,click,submit,gate,reset:()=>{clearTimeout(searchTimer);current=null;}};
 }

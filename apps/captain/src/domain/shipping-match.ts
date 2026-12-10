@@ -19,24 +19,29 @@ export function itemsKey(o: Pick<Order, "order_items">): string | null {
 const atCompany = (o: Order) => o.fulfillment_type === "shipping" && o.status === "in_delivery" && !!o.shipping_stage && atCompanyStages.includes(o.shipping_stage);
 const waiting = (o: Order) => o.fulfillment_type === "shipping" && o.status === "assigned" && o.shipping_stage === "awaiting_handoff";
 
-/** For every order that has a match, the ids of its matches: a parcel at the company (stage handed_to_carrier, in_transit,
- *  arrived, delivery_failed or return_started, status in_delivery) pairs with an order awaiting hand-over (status assigned),
- *  with the same items multiset, shipping company, province and captain. Orders without a match are absent. */
-export function findReassignMatches(orders: Order[]): Record<string, string[]> {
-  const sources = orders.filter(atCompany), targets = orders.filter(waiting);
-  const out: Record<string, string[]> = {};
-  const add = (id: string, other: string) => { (out[id] ||= []).push(other); };
-  for (const s of sources) {
-    const key = itemsKey(s);
-    if (!key || !s.shipping_company_id) continue;
-    for (const t of targets) {
-      if (t.id === s.id || t.captain_id !== s.captain_id || t.shipping_company_id !== s.shipping_company_id) continue;
-      if ((t.province_id ?? null) !== (s.province_id ?? null) || itemsKey(t) !== key) continue;
-      add(s.id, t.id);
-      add(t.id, s.id);
+/** Identify cards with a possible replacement without building every possible pair. */
+export function findReassignableOrders(orders: Order[]): ReadonlySet<string> {
+  const groups = new Map<string, { parcels: Set<string>; waiting: Set<string> }>();
+  for (const order of orders) {
+    const atCarrier = atCompany(order);
+    if (!order.shipping_company_id || (!atCarrier && !waiting(order))) continue;
+    const items = itemsKey(order);
+    if (!items) continue;
+    const key = JSON.stringify([order.shipping_company_id, order.captain_id, order.province_id ?? null, items]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { parcels: new Set(), waiting: new Set() };
+      groups.set(key, group);
     }
+    (atCarrier ? group.parcels : group.waiting).add(order.id);
   }
-  return out;
+  const result = new Set<string>();
+  for (const { parcels, waiting } of groups.values()) {
+    if (!parcels.size || !waiting.size) continue;
+    for (const id of parcels) if (waiting.size > 1 || !waiting.has(id)) result.add(id);
+    for (const id of waiting) if (parcels.size > 1 || !parcels.has(id)) result.add(id);
+  }
+  return result;
 }
 
 // ---- «ذكّر الزبائن»: which cards were reminded today (kept in the captain's preferences as "YYYY-MM-DD:id,id") ----

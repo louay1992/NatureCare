@@ -200,3 +200,15 @@ test("wallet deposits in the period's summary and the round: the server's net, n
   assert.deepEqual(rows[2], ["− تصحيح إيداعات المحفظة", -120000]);
   assert.equal(rows.reduce((n, [, v]) => n + v, 0), 230000);
 });
+
+test("the custody explanation includes both peer directions and company-funded reward delivery", () => {
+  const steps = custodySteps(overview({ peer_in: 7000, peer_out: 3000, reward_delivery_fees: 1500, closing: 352500 }));
+  assert.deepEqual(steps.filter(s => /peer_|reward_/.test(s.key)).map(s => [s.key,s.kind,s.value]), [
+    ["peer_in","plus",7000], ["peer_out","minus",3000], ["reward_fees","minus",1500],
+  ]);
+  assert.equal(stepsGap(steps),0);
+  assert.equal(ledgerIcon("reward_delivery_fee"),"truck");
+  assert.equal(ledgerRef({reward_no:41}),"جائزة #41");
+  const money: RoundSummary["money"] = { opening:1000,collections:0,pickups:0,payments:0,adjustments:0,closing:-500,reward_delivery_fees:1500 };
+  assert.ok(roundMoneyRows(money).some(([label,value]) => label === "− أجور توصيل الجوائز" && value === -1500));
+});

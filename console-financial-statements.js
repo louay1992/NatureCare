@@ -26,7 +26,7 @@ const KINDS = {
  basket_fund:'تمويل سلة استثمار', collective_fund:'تمويل استثمار جماعي', collective_refund:'استرداد تمويل جماعي',
  principal_return:'استرداد أصل الاستثمار', profit:'ربح استثمار', close_return:'تسوية إقفال استثمار', admin_adjust:'تسوية استثمار إدارية',
  collection:'تحصيل طلب', collection_reversal:'عكس تحصيل طلب', collection_adjust:'تصحيح تحصيل طلب', admin_payment:'دفعة للإدارة',
- pickup_payout:'صرف طلب قبض', payment_reversal:'عكس دفعة', wallet_delivery_fee:'أجرة طلب مدفوع من الرصيد',
+ pickup_payout:'صرف طلب قبض', payment_reversal:'عكس دفعة', wallet_delivery_fee:'أجرة طلب مدفوع من الرصيد', reward_delivery_fee:'أجرة توصيل جائزة',
  peer_in:'استلام عهدة من كابتن', peer_out:'تسليم عهدة إلى كابتن', peer_reverse_in:'عكس استلام عهدة', peer_reverse_out:'عكس تسليم عهدة',
  invest_deposit:'استلام إيداع استثمار', invest_deposit_reversal:'عكس استلام إيداع استثمار',
  carrier_receipt:'دفعة مستلمة من شركة الشحن', carrier_receipt_void:'إلغاء دفعة شركة الشحن',

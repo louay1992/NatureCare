@@ -273,7 +273,7 @@ export function LedgerScreen({
         : "الطلبات المسلّمة",
     records: any[] = pay
       ? statement?.payments || data.payments
-      : statement?.orders ||
+      : (fees ? statement?.wage_rows : undefined) || statement?.orders ||
         data.orders.filter((o) => o.status === "delivered");
   const timestamp = (r: any) =>
       pay ? r.created_at : r.delivered_at || r.status_at || r.created_at,
@@ -347,9 +347,9 @@ export function LedgerScreen({
             {g.rows.map((r) => (
               <Pressable
                 key={r.id}
-                accessibilityRole={pay ? "text" : "button"}
+                accessibilityRole={pay || r.kind === "reward_delivery_fee" ? "text" : "button"}
                 onPress={() => {
-                  if (!pay) onOrder(r.id);
+                  if (!pay && r.kind !== "reward_delivery_fee") onOrder(r.order_id || r.id);
                 }}
                 style={[
                   s.row,
@@ -366,7 +366,7 @@ export function LedgerScreen({
                 />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 14, fontWeight: "700" }}>
-                    {fee(r) ? "أجرة طلب مدفوع من الرصيد" : pay ? "دفعة مسددة" : `#${r.order_no} — ${r.customer_name}`}
+                    {r.kind === "reward_delivery_fee" ? `أجرة توصيل جائزة #${r.reward_no} — ${r.customer_name}` : fee(r) || r.kind === "wallet_delivery_fee" ? "أجرة طلب مدفوع من الرصيد" : pay ? "دفعة مسددة" : `#${r.order_no} — ${r.customer_name}`}
                   </Text>
                   <Text style={s.muted}>
                     {date(timestamp(r))}

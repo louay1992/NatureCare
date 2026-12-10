@@ -1,7 +1,7 @@
-// findReassignMatches (the «شحنة مطابقة متاحة» hint), the «reminded today» record, and the new preferences.
+// Shipping replacement availability, the «reminded today» record, and preferences.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findReassignMatches, itemsKey, markReminded, normalizeReminded, remindedToday } from "../src/domain/shipping-match.ts";
+import { findReassignableOrders, itemsKey, markReminded, normalizeReminded, remindedToday } from "../src/domain/shipping-match.ts";
 import { defaults, normalizePreferences } from "../src/domain/preferences.ts";
 import { defaultPickupReminderTemplate } from "../src/domain/shipping.ts";
 import type { Order, ShippingStage } from "../src/domain/types.ts";
@@ -24,11 +24,9 @@ test("items key ignores order and splits, and refuses unknown products", () => {
 
 test("a parcel at the company matches a confirmed order with the same items, company, province and captain", () => {
   const parcel = order("arrived"), fresh = order("awaiting_handoff", { order_items: [item("b", 1), item("a", 2)] });
-  const m = findReassignMatches([parcel, fresh]);
-  assert.deepEqual(m[parcel.id], [fresh.id]);
-  assert.deepEqual(m[fresh.id], [parcel.id]);
+  assert.deepEqual(findReassignableOrders([parcel, fresh]), new Set([parcel.id, fresh.id]));
   for (const stage of ["handed_to_carrier", "in_transit", "delivery_failed", "return_started"] as const)
-    assert.ok(findReassignMatches([order(stage), fresh])[fresh.id], stage);
+    assert.ok(findReassignableOrders([order(stage), fresh]).has(fresh.id), stage);
 });
 
 test("no match when anything differs", () => {
@@ -37,19 +35,31 @@ test("no match when anything differs", () => {
   const cases: Partial<Order>[] = [
     { order_items: [item("a", 3), item("b", 1)] }, { order_items: [item("a", 2)] }, { shipping_company_id: "co2" }, { province_id: "p2" }, { captain_id: "c2" },
   ];
-  for (const c of cases) assert.deepEqual(findReassignMatches([parcel, { ...ok, ...c }]), {}, JSON.stringify(c));
+  for (const c of cases) assert.equal(findReassignableOrders([parcel, { ...ok, ...c }]).size, 0, JSON.stringify(c));
   // The new order must be awaiting hand-over with status assigned; two parcels or two new orders never pair.
-  assert.deepEqual(findReassignMatches([parcel, { ...ok, status: "no_answer" }]), {});
-  assert.deepEqual(findReassignMatches([parcel, order("arrived")]), {});
-  assert.deepEqual(findReassignMatches([ok, order("awaiting_handoff")]), {});
-  assert.deepEqual(findReassignMatches([{ ...parcel, status: "delivered" }, ok]), {});
-  assert.deepEqual(findReassignMatches([order("awaiting_confirmation", { status: "assigned" }), ok]), {});
-  assert.deepEqual(findReassignMatches([{ ...parcel, fulfillment_type: "delivery" }, ok]), {});
+  assert.equal(findReassignableOrders([parcel, { ...ok, status: "no_answer" }]).size, 0);
+  assert.equal(findReassignableOrders([parcel, order("arrived")]).size, 0);
+  assert.equal(findReassignableOrders([ok, order("awaiting_handoff")]).size, 0);
+  assert.equal(findReassignableOrders([{ ...parcel, status: "delivered" }, ok]).size, 0);
+  assert.equal(findReassignableOrders([order("awaiting_confirmation", { status: "assigned" }), ok]).size, 0);
+  assert.equal(findReassignableOrders([{ ...parcel, fulfillment_type: "delivery" }, ok]).size, 0);
+  assert.equal(findReassignableOrders([parcel, { ...ok, id: parcel.id }]).size, 0);
 });
 
 test("one parcel can match several new orders", () => {
   const parcel = order("in_transit"), a = order("awaiting_handoff"), b = order("awaiting_handoff");
-  assert.deepEqual(findReassignMatches([parcel, a, b])[parcel.id].sort(), [a.id, b.id].sort());
+  assert.deepEqual(findReassignableOrders([parcel, a, b]), new Set([parcel.id, a.id, b.id]));
+});
+
+test("each candidate's items are read at most once, even when many orders share one item set", () => {
+  let reads = 0;
+  const orders = Array.from({ length: 120 }, (_, i) => {
+    const candidate = order(i < 60 ? "in_transit" : "awaiting_handoff");
+    const items = candidate.order_items;
+    return { ...candidate, get order_items() { reads++; return items; } };
+  });
+  assert.equal(findReassignableOrders(orders).size, orders.length);
+  assert.equal(reads, orders.length);
 });
 
 test("reminded-today record expires at midnight and stays small", () => {

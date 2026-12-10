@@ -43,6 +43,7 @@ export type RewardsTabProps = {
   onReview: (reward: Reward) => void; onFavourite: (reward: Reward) => void; onClaim: (id: string) => void;
   onUseVoucher: (voucher: GoalVoucher) => void; onArrived: (id: string) => void;
   onLevel: () => void; onClearTarget: () => void;
+  onWallet?: () => void;
   /** «منذ زيارتكِ», above the sections. */
   summary?: React.ReactNode;
   /** The current action from the programme, when there is one. */
@@ -106,7 +107,12 @@ export function RewardsTab(p: RewardsTabProps) {
       {section === "history" && <HistorySection {...p} />}
       {detail === "wheel" && (WheelSheet
         ? <WheelSheet key={p.owner} owner={p.owner} hidden={p.hidden} snapshot={p.wheel}
-            onState={p.onWheelState} onAward={p.onWheelAward} onClose={() => setDetail(null)} />
+            onState={p.onWheelState} onAward={p.onWheelAward} onClose={() => setDetail(null)}
+            onNavigate={(destination) => {
+              if (destination === "wallet") { p.onWallet?.(); return; }
+              if (destination === "points") { setDetail("points"); return; }
+              p.onSection(destination);
+            }} />
         : <Sheet title="قرص الجوائز" onClose={() => setDetail(null)} holdClose={dismissWheelPlaceholder}>
             {wheelLoadError ? <StatePanel title="تعذّر فتح قرص الجوائز" body="تحققي من الاتصال وأعيدي المحاولة."
               action={<Button title="إعادة المحاولة" onPress={openWheel} />} /> :

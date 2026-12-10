@@ -9,25 +9,30 @@ const vm = require('node:vm');
 // and registers the service worker for the whole origin once the page has loaded.
 const source = fs.readFileSync(path.join(__dirname, '../apps/marketer/web/boot.js'), 'utf8');
 
-function boot({ pathname = '/', search = '', hash = '', serviceWorker = true, storage = true, saved } = {}) {
+function boot({ pathname = '/', search = '', hash = '', serviceWorker = true, storage = true, saved, online = true } = {}) {
   const listeners = {};
+  const documentListeners = {};
   const registered = [];
   const replaced = [];
+  const navigated = [];
   const stored = new Map();
   if (saved) stored.set('naturecare-install-invite', JSON.stringify(saved));
   const window = {
     addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
-    location: { pathname, search, hash },
+    location: { pathname, search, hash, origin: 'https://web.nature-care.net', href: 'https://web.nature-care.net' + pathname + search + hash, replace: (url) => navigated.push(url) },
     history: { state: null, replaceState: (state, title, url) => { replaced.push(url); } },
   };
   const navigator = serviceWorker ? { serviceWorker: { register: (url, options) => { registered.push([url, options]); return Promise.resolve({ scope: '/' }); } } } : {};
+  navigator.onLine = online;
   const localStorage = storage ? { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)) }
     : { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
   window.navigator = navigator;
   window.localStorage = localStorage;
-  vm.runInNewContext(source, { window, navigator, localStorage, location: window.location, history: window.history, JSON, Date, URLSearchParams });
+  const document = { addEventListener: (type, fn) => { (documentListeners[type] ||= []).push(fn); } };
+  vm.runInNewContext(source, { window, document, navigator, localStorage, location: window.location, history: window.history, JSON, Date, URL, URLSearchParams });
   const fire = (type, event = {}) => (listeners[type] || []).forEach((fn) => fn(event));
-  return { window, fire, registered, replaced, stored, state: () => window.__naturecareInstall };
+  const fireDocument = (type, event) => (documentListeners[type] || []).forEach((fn) => fn(event));
+  return { window, fire, fireDocument, registered, replaced, navigated, stored, state: () => window.__naturecareInstall };
 }
 
 test('the install offer is kept for her tap, and whoever listens hears it', () => {
@@ -89,4 +94,27 @@ test('the mark of the update reload leaves the address bar before the app reads 
   assert.deepEqual(b.replaced, ['/orders?club=abc#x']);
   assert.deepEqual(boot({ pathname: '/', search: '?nc-update=1' }).replaced, ['/']);
   assert.deepEqual(boot({ pathname: '/', search: '?club=abc' }).replaced, [], 'other addresses are left alone');
+});
+
+test('a failed initial bundle load retries once and preserves the current route even without storage', () => {
+  const main = { target: { tagName: 'SCRIPT', src: '/marketer/_expo/static/js/web/index-abc.js' } };
+  const before = boot({ pathname: '/orders', search: '?order=921', hash: '#details', storage: false });
+  before.fire('error', { target: { tagName: 'SCRIPT', src: '/marketer/_expo/static/js/web/share-abc.js' } });
+  before.fire('error', main);
+  before.fire('error', main);
+  assert.equal(before.navigated.length, 1);
+  const target = new URL(before.navigated[0]);
+  assert.equal(target.pathname, '/orders');
+  assert.equal(target.hash, '#details');
+  assert.equal(target.searchParams.get('order'), '921');
+  assert.equal(target.searchParams.get('nc-retry'), '1');
+  assert.ok(target.searchParams.has('nc-update'));
+  const after = boot({ pathname: target.pathname, search: target.search, hash: target.hash });
+  after.fire('error', main);
+  assert.deepEqual(after.navigated, []);
+  after.fireDocument('load', main);
+  assert.equal(after.replaced.at(-1), '/orders?order=921#details');
+  const offline = boot({ online: false });
+  offline.fire('error', main);
+  assert.deepEqual(offline.navigated, []);
 });

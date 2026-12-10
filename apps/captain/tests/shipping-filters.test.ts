@@ -7,7 +7,7 @@ const base = { captain_id: "c", customer_phone: "0944", total: 100, status: "ass
   created_at: "2026-12-02T08:00:00Z", status_at: "2026-12-02T08:00:00Z" } as unknown as Order;
 const o = (n: number, extra: Partial<Order>) => ({ ...base, id: "o" + n, order_no: n, customer_name: "زبون " + n, ...extra }) as Order;
 const areas = [{ id: "a1", name: "الشهباء", province: "حلب" }, { id: "a2", name: "الفرقان", province: "حلب" }, { id: "a3", name: "المزة", province: "دمشق" }];
-const ctx = { due: {}, reminded: new Set<string>(), matches: {} as Record<string, string[]>, companies: { co1: "زاجل", co2: "الأمل" }, areas, provinces: [], now: Date.parse("2026-12-02T12:00:00Z") };
+const ctx = { due: {}, reminded: new Set<string>(), matches: new Set<string>(), companies: { co1: "زاجل", co2: "الأمل" }, areas, provinces: [], now: Date.parse("2026-12-02T12:00:00Z") };
 
 test("confirm: contact outcome chips with counts, an area row when there are two areas or more", () => {
   const list = [o(1, { shipping_stage: "awaiting_confirmation", area_id: "a1" }), o(2, { shipping_stage: "awaiting_confirmation", area_id: "a2", shipping_contact: "no_answer" }),
@@ -26,6 +26,15 @@ test("a filter row appears only when it has two choices or more", () => {
   const opts = sectionFilterOptions("confirm", one, ctx);
   assert.equal(opts.areas.length, 0);
   assert.equal(opts.chips.length, 0, "every order is «لم يُتصل بعد»: nothing to choose");
+});
+
+test("ready: the match badge and filter use the same replacement availability", () => {
+  const list = [o(1, { shipping_stage: "awaiting_handoff" }), o(2, { shipping_stage: "awaiting_handoff" })];
+  const context = { ...ctx, matches: new Set(["o2"]) };
+  const options = sectionFilterOptions("ready", list, context);
+  assert.deepEqual(options.chips.map(({ key, count }) => [key, count]), [["match", 1], ["no_match", 1]]);
+  assert.deepEqual(applySectionFilter("ready", list, { chip: "match" }, context).map((x) => x.id), ["o2"]);
+  assert.deepEqual(applySectionFilter("ready", list, { chip: "no_match" }, context).map((x) => x.id), ["o1"]);
 });
 
 test("at the company: by stage and the notice to update; company row with two companies", () => {

@@ -1,12 +1,12 @@
 // Mounted, virtualized cards share a small request budget. Work for recycled/unmounted
-// cards is discarded before it reaches the server; no customer data is cached globally.
+// cards is removed from the queue or cancelled at the transport; no customer data is cached globally.
 export function createOrderReadQueue(limit = 3) {
   let active = 0;
   const queue: (() => void)[] = [];
   function drain() {
     while (active < limit && queue.length) queue.shift()!();
   }
-  return function run<T>(read: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  return function run<T>(read: (signal?: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
     return new Promise((resolve, reject) => {
       function cancelled() { const error = Error("Order read cancelled"); error.name = "AbortError"; return error; }
       const abort = () => {
@@ -17,7 +17,10 @@ export function createOrderReadQueue(limit = 3) {
         signal?.removeEventListener("abort", abort);
         if (signal?.aborted) { reject(cancelled()); return; }
         active += 1;
-        Promise.resolve().then(read).then(resolve, reject).finally(() => { active -= 1; drain(); });
+        Promise.resolve().then(() => {
+          if (signal?.aborted) throw cancelled();
+          return read(signal);
+        }).then(resolve, reject).finally(() => { active -= 1; drain(); });
       };
       if (signal?.aborted) { reject(cancelled()); return; }
       queue.push(start);
