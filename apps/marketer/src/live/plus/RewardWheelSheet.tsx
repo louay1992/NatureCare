@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Gift } from "lucide-react-native";
-import { randomUUID } from "expo-crypto";
 import { PumpCounter, StatePanel } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
@@ -14,7 +13,7 @@ import { Sheet } from "../storefront/controls";
 import { maskMoney } from "../storefront/club";
 import { Progress } from "./Progress";
 import { RewardWheelDial } from "./RewardWheelDial";
-import { spinWheel, wheelAttemptKey, wheelState, type WheelAttempt, type WheelDraw, type WheelState } from "./rewardWheel";
+import { closeWheelAttempt, spinWheel, takeWheelAttempt, wheelAttemptKey, wheelState, type WheelAttempt, type WheelDraw, type WheelState } from "./rewardWheel";
 
 const conditions = {
   orders: "عدد الطلبات المسلّمة",
@@ -89,7 +88,7 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
 
   const animating = !!confirmedDraw && !revealed;
   const result = confirmedDraw ?? wheel?.last_draw;
-  const canSpin = !!wheel?.campaign && wheel.spins > 0 && !error;
+  const canSpin = !!wheel?.campaign && !!wheel.next_request && wheel.spins > 0 && !error;
   const count = wheel?.spins ?? 0;
   const threshold = wheel?.threshold ?? 0;
   const progress = wheel?.progress ?? 0;
@@ -98,18 +97,19 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
 
   async function spin() {
     if (running.current || loading || busy || animating || (!pending && (!canSpin || !wheel?.campaign))) return;
-    const attempt = pending ?? { campaign: wheel!.campaign!, request: randomUUID() };
+    let attempt: WheelAttempt | null = null;
     running.current = true;
     setBusy(true);
     setError("");
     try {
-      if (!pending) {
-        // If a reply is lost, the same id is retried even after the app is closed.
-        await vault.set(key, attempt);
-        if (mounted.current) setPending(attempt);
-      }
+      // Another tab may already have saved the server-issued turn. Recover it ahead of any new turn.
+      attempt = pending ?? await takeWheelAttempt(key, wheel?.campaign && wheel.next_request
+        ? { campaign: wheel.campaign, request: wheel.next_request } : undefined);
+      if (!mounted.current) return;
+      if (!attempt) { setLoading(true); setLoadTry((n) => n + 1); return; }
+      setPending(attempt);
       const answer = await spinWheel(attempt);
-      await vault.remove(key).catch(() => {});
+      await closeWheelAttempt(key, attempt).catch(() => {});
       if (!mounted.current) return;
       setPending(null);
       setWheel(answer);
@@ -125,8 +125,8 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
     } catch (reason) {
       if (mounted.current) {
         // A definite rejection did not commit this request. A network failure leaves its id available for replay.
-        if (reason instanceof ServerError && reason.definitive) {
-          await vault.remove(key).catch(() => {});
+        if (attempt && reason instanceof ServerError && reason.definitive) {
+          await closeWheelAttempt(key, attempt).catch(() => {});
           if (mounted.current) setPending(null);
         }
         if (mounted.current) setError("تعذّر تأكيد التدوير. إذا بقيت محاولة محفوظة بتقدري تتحققي من نتيجتها بنفس الطلب.");

@@ -43,7 +43,8 @@ test('reward wheel through the isolated production migration chain', async (t) =
       await assert.rejects(call('Mira', 'select * from naturecare_private.reward_wheel_draws'), /permission denied/);
 
       const config = campaignConfig(id(700), 'طلبات ونقاط', {
-        prizes: [{ kind: 'points', label: '٣٠ نقطة', value: 30, quantity: 1, points_days: 30 }],
+        spins_per_member: 2,
+        prizes: [{ kind: 'points', label: '٣٠ نقطة', value: 30, quantity: 2, points_days: 30 }],
       });
       await assert.rejects(create('companyAdmin', config), 'a full company admin is not the system owner');
       await assert.rejects(create('Mira', config));
@@ -59,7 +60,7 @@ test('reward wheel through the isolated production migration chain', async (t) =
       await setState(pointsCampaign, 'active');
     });
 
-    await t.test('only retained deliveries qualify and one stock unit pays one points prize across retries', async () => {
+    await t.test('retained deliveries qualify and the same observed turn never spends the next spin', async () => {
       const first = await c.sell('Mira', id(710));
       await c.giveBack(first);
       const pending = await c.place('Mira', id(711), [{ product_id: id(1), qty: 1, profit: 2 }]);
@@ -68,38 +69,56 @@ test('reward wheel through the isolated production migration chain', async (t) =
       assert.equal(beforeDelivery.campaign, pointsCampaign);
       assert.deepEqual([Number(beforeDelivery.progress), Number(beforeDelivery.spins)], [0, 0], 'pending, returned and a colleague’s delivery do not count');
       assert.equal((await spin('Mira', pointsCampaign, id(720))).draw, null);
+      assert.equal(beforeDelivery.next_request, null);
 
       await c.deliver(pending);
       const afterOneDelivery = await status('Mira');
       assert.deepEqual([Number(afterOneDelivery.progress), Number(afterOneDelivery.spins)], [1, 0]);
       const second = await c.sell('Mira', id(713));
       await c.sell('Rana', id(714));
+      const unobservedTurn = await spin('Mira', pointsCampaign, id(724));
+      assert.deepEqual([unobservedTurn.draw, Number(unobservedTurn.spins), unobservedTurn.next_request], [null, 0, null], 'attempting an unobserved turn cannot reserve stock');
       const unlocked = await status('Mira');
-      assert.deepEqual([Number(unlocked.progress), Number(unlocked.spins), Number(unlocked.prizes[0].remaining)], [2, 1, 1]);
+      assert.deepEqual([Number(unlocked.progress), Number(unlocked.spins), Number(unlocked.prizes[0].remaining)], [2, 2, 2]);
+      assert.match(unlocked.next_request, /^[0-9a-f-]{36}$/i);
+      const observedBySecondTab = (await status('Mira')).next_request;
+      assert.equal(observedBySecondTab, unlocked.next_request, 'independent views initially see one and the same turn');
       const nextClaimant = await status('Rana');
       assert.deepEqual([Number(nextClaimant.progress), Number(nextClaimant.spins)], [2, 0], 'all remaining stock is reserved by the first grant');
+      assert.equal(nextClaimant.next_request, null, 'another member cannot access a reserved request');
 
       await c.giveBack(second);
-      assert.equal((await spin('Mira', pointsCampaign, id(723))).draw, null, 'a return after grant invalidates the draw until eligible again');
+      assert.equal((await spin('Mira', pointsCampaign, unlocked.next_request)).draw, null, 'a return after grant invalidates the draw until eligible again');
       await c.sell('Mira', id(715));
-      assert.equal(Number((await status('Mira')).spins), 1);
+      const ready = await status('Mira');
+      assert.equal(Number(ready.spins), 2);
+      assert.equal(ready.next_request, unlocked.next_request, 'a declined draw did not consume the reserved request');
 
       const pointsBefore = Number((await programme('Mira')).available);
-      const result = await spin('Mira', pointsCampaign, id(721));
+      assert.equal((await spin('Mira', pointsCampaign, id(721))).draw, null, 'a locally generated request cannot spend a turn');
+      const result = await spin('Mira', pointsCampaign, ready.next_request);
       assert.ok(result.draw?.id);
       assert.equal(result.draw.prize_id, unlocked.prizes[0].id);
-      assert.deepEqual([result.draw.kind, Number(result.draw.value), Number(result.spins)], ['points', 30, 0]);
+      assert.deepEqual([result.draw.kind, Number(result.draw.value), Number(result.spins)], ['points', 30, 1]);
+      assert.match(result.next_request, /^[0-9a-f-]{36}$/i);
+      assert.notEqual(result.next_request, ready.next_request);
       assert.equal(Number((await programme('Mira')).available), pointsBefore + 30);
-      assert.equal(Number((await status('Mira')).prizes[0].remaining), 0);
-      assert.equal((await spin('Rana', pointsCampaign, id(722))).draw, null, 'the second eligible user cannot win exhausted stock');
+      const retry = await spin('Mira', pointsCampaign, observedBySecondTab);
+      assert.deepEqual(retry.draw, result.draw, 'a second browser view cannot turn a recovery into a new draw');
+      assert.deepEqual([Number(retry.spins), Number(retry.prizes[0].remaining), retry.next_request], [1, 1, result.next_request]);
+      assert.equal(Number((await programme('Mira')).available), pointsBefore + 30, 'the recovery did not pay again');
+      const secondPrize = await spin('Mira', pointsCampaign, retry.next_request);
+      assert.notEqual(secondPrize.draw.id, result.draw.id);
+      assert.equal(secondPrize.next_request, null);
+      assert.deepEqual([Number(secondPrize.spins), Number(secondPrize.prizes[0].remaining)], [0, 0]);
+      assert.equal((await spin('Rana', pointsCampaign, ready.next_request)).draw, null, 'the second eligible user cannot win exhausted stock');
       assert.equal((await status('Rana')).last_draw, null, 'another member’s draw is private');
-      assert.deepEqual((await spin('Mira', pointsCampaign, id(721))).draw, result.draw);
       await setState(pointsCampaign, 'closed');
       assert.equal((await status('Mira')).campaign, null);
-      assert.deepEqual((await spin('Mira', pointsCampaign, id(721))).draw, result.draw, 'a retry survives a closed campaign');
-      assert.equal(await count('select count(*) n from naturecare_private.reward_wheel_draws where campaign_id=$1', [pointsCampaign]), 1);
-      assert.equal(await count('select count(*) n from naturecare_private.marketer_point_adjustments where member_id=$1 and points=30', [c.members.Mira]), 1);
-      assert.equal(Number((await programme('Mira')).available), pointsBefore + 30, 'neither retry pays another lot');
+      assert.deepEqual((await spin('Mira', pointsCampaign, ready.next_request)).draw, result.draw, 'a retry survives a closed campaign');
+      assert.equal(await count('select count(*) n from naturecare_private.reward_wheel_draws where campaign_id=$1', [pointsCampaign]), 2);
+      assert.equal(await count('select count(*) n from naturecare_private.marketer_point_adjustments where member_id=$1 and points=30', [c.members.Mira]), 2);
+      assert.equal(Number((await programme('Mira')).available), pointsBefore + 60, 'neither retry pays another lot');
     });
 
     await t.test('only the configured product qualifies, and an authorised funded cash prize credits the real ledger once', async () => {
@@ -132,16 +151,18 @@ test('reward wheel through the isolated production migration chain', async (t) =
         end $$;
         create trigger wheel_fixture_refuse_cash before insert on naturecare_private.ledger_entries
         for each row execute function public.wheel_fixture_refuse_cash();`);
-      await assert.rejects(spin('Mira', campaign, id(733)), /fixture payout failure/);
+      assert.match(state.next_request, /^[0-9a-f-]{36}$/i);
+      await assert.rejects(spin('Mira', campaign, state.next_request), /fixture payout failure/);
       assert.equal(await c.balance('Mira'), before);
       assert.equal(await count('select count(*) n from naturecare_private.reward_wheel_draws where campaign_id=$1', [campaign]), 0);
       const afterFailure = await status('Mira');
       assert.deepEqual([Number(afterFailure.spins), Number(afterFailure.prizes[0].remaining)], [1, 1]);
+      assert.equal(afterFailure.next_request, state.next_request, 'rollback preserves the same observed turn');
       await c.db.exec('reset role; drop trigger wheel_fixture_refuse_cash on naturecare_private.ledger_entries; drop function public.wheel_fixture_refuse_cash()');
-      const { draw } = await spin('Mira', campaign, id(733));
+      const { draw } = await spin('Mira', campaign, state.next_request);
       assert.deepEqual([draw.kind, Number(draw.value)], ['cash', 2_500]);
       assert.equal(await c.balance('Mira'), before + 2_500);
-      assert.deepEqual((await spin('Mira', campaign, id(733))).draw, draw);
+      assert.deepEqual((await spin('Mira', campaign, state.next_request)).draw, draw);
       assert.equal(await c.balance('Mira'), before + 2_500);
       assert.equal(await count("select count(*) n from naturecare_private.ledger_entries where user_id=$1 and kind='admin_reward' and amount=2500", [who('Mira').uid]), 1);
       await setState(campaign, 'closed');

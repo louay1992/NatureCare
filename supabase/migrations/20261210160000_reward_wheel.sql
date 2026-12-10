@@ -187,6 +187,7 @@ create table naturecare_private.reward_wheel_grants (
   member_id uuid not null,
   granted integer not null check(granted between 1 and 20),
   used integer not null default 0 check(used between 0 and granted),
+  next_request uuid not null default pg_catalog.gen_random_uuid(),
   granted_at timestamptz not null default now(),
   primary key(campaign_id,member_id)
 );
@@ -284,6 +285,8 @@ create function naturecare_private.reward_wheel_view(
     'progress',p_progress,'spins',p_spins,'target_label',case p_campaign.condition
       when 'product' then (select p.name from public.products p where p.id = p_campaign.product_id)
       when 'goal' then (select g.title from public.marketer_sales_goals g where g.id = p_campaign.goal_id) end,
+    'next_request',case when p_spins > 0 then (select g.next_request from naturecare_private.reward_wheel_grants g
+      where g.campaign_id = p_campaign.id and g.member_id = p_member) end,
     'prizes',coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'kind',p.kind,'label',p.label,
       'value',p.value,'remaining',p.remaining) order by p.position)
       from naturecare_private.reward_wheel_prizes p where p.campaign_id = p_campaign.id),'[]'::jsonb),
@@ -308,13 +311,13 @@ begin
   end if;
   select naturecare_private.reward_wheel_draw_json(d) into last_draw from naturecare_private.reward_wheel_draws d
     where d.member_id = member order by d.created_at desc,d.id desc limit 1;
-  return jsonb_build_object('campaign',null,'spins',0,'prizes','[]'::jsonb,'last_draw',last_draw);
+  return jsonb_build_object('campaign',null,'spins',0,'prizes','[]'::jsonb,'next_request',null,'last_draw',last_draw);
 end $$;
 
 create function public.marketer_spin_reward_wheel(p_campaign uuid,p_request uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare member uuid := naturecare_private.reward_wheel_staff(); campaign naturecare_private.reward_wheel_campaigns;
-  prize naturecare_private.reward_wheel_prizes; draw naturecare_private.reward_wheel_draws;
+  prize naturecare_private.reward_wheel_prizes; draw naturecare_private.reward_wheel_draws; next_request uuid;
   progress numeric; spins integer; stock integer; unit integer; turn_no integer; snapshot jsonb;
 begin
   if p_campaign is null or p_request is null then raise exception 'معرّف الحملة ومحاولة التدوير مطلوبان' using errcode = '22023'; end if;
@@ -325,11 +328,14 @@ begin
   end if;
   if campaign.id is null or campaign.state <> 'active' or clock_timestamp() < campaign.starts_at
     or clock_timestamp() >= campaign.ends_at then
-    return jsonb_build_object('campaign',null,'spins',0,'prizes','[]'::jsonb,
+    return jsonb_build_object('campaign',null,'spins',0,'prizes','[]'::jsonb,'next_request',null,
       'last_draw',naturecare_private.reward_wheel_draw_json(draw),'draw',naturecare_private.reward_wheel_draw_json(draw),
       'message',case when draw.id is null then 'حملة قرص الجوائز غير نشطة حالياً.' end);
   end if;
-  if draw.id is null and campaign.condition in ('orders','product','sales') then
+  -- Only the home RPC can issue a reservation. A spin with a missing or foreign token cannot create one.
+  select g.granted - g.used,g.next_request into spins,next_request from naturecare_private.reward_wheel_grants g
+    where g.campaign_id = campaign.id and g.member_id = member;
+  if draw.id is null and spins > 0 and p_request = next_request and campaign.condition in ('orders','product','sales') then
     -- Returns and settlement lock the order before changing its retained lines, payment state or ledger. Keep that
     -- snapshot pinned through fulfillment. A fixed order also avoids inversions between eligibility operations.
     perform o.id from public.orders o where o.membership_id = member and o.order_source = 'marketer_app'
@@ -339,21 +345,23 @@ begin
   end if;
   progress := coalesce(naturecare_private.reward_wheel_progress(member,campaign.condition,campaign.starts_at,
     campaign.ends_at,campaign.product_id,campaign.goal_id),0);
+  spins := case when progress >= campaign.threshold then coalesce(spins,0) else 0 end;
   if draw.id is not null then
-    select case when progress >= campaign.threshold then g.granted - g.used else 0 end into spins
-      from naturecare_private.reward_wheel_grants g where g.campaign_id = campaign.id and g.member_id = member;
-    return naturecare_private.reward_wheel_view(campaign,member,progress,coalesce(spins,0))
+    return naturecare_private.reward_wheel_view(campaign,member,progress,spins)
       || jsonb_build_object('draw',naturecare_private.reward_wheel_draw_json(draw));
   end if;
   if clock_timestamp() >= campaign.ends_at then
-    return jsonb_build_object('campaign',null,'spins',0,'prizes','[]'::jsonb,'last_draw',null,'draw',null,
+    return jsonb_build_object('campaign',null,'spins',0,'prizes','[]'::jsonb,'next_request',null,'last_draw',null,'draw',null,
       'message','انتهت حملة قرص الجوائز.');
   end if;
-  spins := naturecare_private.reward_wheel_reserve(campaign,member,progress);
   if spins = 0 then
     snapshot := naturecare_private.reward_wheel_view(campaign,member,progress,0);
     return snapshot || jsonb_build_object('draw',null,'message',case when progress < campaign.threshold
       then 'لم يكتمل شرط التدوير.' else 'لا توجد دورات متاحة حالياً.' end);
+  end if;
+  if p_request is distinct from next_request then
+    return naturecare_private.reward_wheel_view(campaign,member,progress,spins)
+      || jsonb_build_object('draw',null,'message','تغيّرت فرصة التدوير. راجعي الفرص المتاحة وحاولي مجدداً.');
   end if;
   select coalesce(sum(remaining),0) into stock from naturecare_private.reward_wheel_prizes where campaign_id = campaign.id;
   unit := naturecare_private.reward_wheel_unit(stock);
@@ -361,7 +369,10 @@ begin
     join (select id,sum(remaining) over(order by position) as boundary from naturecare_private.reward_wheel_prizes
       where campaign_id = campaign.id and remaining > 0) as checked on checked.id = p.id
     where checked.boundary >= unit order by p.position limit 1;
-  update naturecare_private.reward_wheel_grants set used = used + 1 where campaign_id = campaign.id and member_id = member
+  -- The server token names one specific turn. Two tabs see the same token until that turn is committed;
+  -- replay then returns its recorded draw rather than silently spending another available turn.
+  update naturecare_private.reward_wheel_grants set used = used + 1,next_request = pg_catalog.gen_random_uuid()
+    where campaign_id = campaign.id and member_id = member
     returning used into turn_no;
   update naturecare_private.reward_wheel_campaigns set reserved_spins = reserved_spins - 1 where id = campaign.id;
   update naturecare_private.reward_wheel_prizes set remaining = remaining - 1 where id = prize.id;

@@ -72,15 +72,15 @@ function plusClub() {
 
 function createPlusFixture() {
   const state = { mode: "error", club: plusClub(), reads: 0, notices: [], read: [], delay: 0, redeemMode: "ok", redeems: [],
-    wheelActive: false, wheelRequests: [], wheelDraw: null };
+    wheelActive: false, wheelRequests: [], wheelDraw: null, wheelRequest: "10000000-0000-4000-8000-000000000104" };
   const campaign = "10000000-0000-4000-8000-000000000101";
   const prize = "10000000-0000-4000-8000-000000000102";
   const wheel = () => state.wheelActive ? {
     campaign, title: "حملة نقاط العناية", condition: "orders", threshold: 1, progress: 1,
-    spins: state.wheelDraw ? 0 : 1,
+    spins: state.wheelDraw ? 0 : 1, next_request: state.wheelDraw ? null : state.wheelRequest,
     prizes: [{ id: prize, kind: "points", label: "هدية نقاط", value: 30, remaining: state.wheelDraw ? 0 : 1 }],
     last_draw: state.wheelDraw,
-  } : { campaign: null, spins: 0, prizes: [], last_draw: null };
+  } : { campaign: null, spins: 0, prizes: [], last_draw: null, next_request: null };
   state.notices = [
     { id: "n-claim", kind: "points", title: "تحديث جائزتك #42", body: "سيروم فيتامين سي · قيد التجهيز", created_at: hoursAgo(1), read_at: null },
     { id: "n-voucher", kind: "points", title: "حصلتِ على قسيمة", body: "قسيمة جديدة في حسابك", created_at: hoursAgo(2), read_at: null },
@@ -120,15 +120,14 @@ function createPlusFixture() {
     if (name === "marketer_spin_reward_wheel") {
       const request = JSON.parse(r.request().postData() || "{}");
       state.wheelRequests.push(request);
-      if (!state.wheelDraw && request.p_campaign === campaign) {
+      const observedTurn = request.p_campaign === campaign && request.p_request === state.wheelRequest;
+      if (!state.wheelDraw && observedTurn) {
         state.wheelDraw = { id: "10000000-0000-4000-8000-000000000103", prize_id: prize, kind: "points", label: "هدية نقاط", value: 30 };
         state.club.available += state.wheelDraw.value;
         // The server commits the prize, but the reply is lost. A retry should read the very same award.
         j({ message: "unavailable" }, 503);
       } else {
-        const first = state.wheelRequests[0];
-        const sameRequest = request.p_campaign === first.p_campaign && request.p_request === first.p_request;
-        j({ ...wheel(), draw: sameRequest ? state.wheelDraw : null });
+        j({ ...wheel(), draw: observedTurn ? state.wheelDraw : null });
       }
       return true;
     }
@@ -655,7 +654,7 @@ async function runPlusReview({ page, shot, fixture }) {
   await result.getByText("هدية نقاط", { exact: true }).waitFor();
   assert.equal(fixture.wheelRequests.length, 2);
   assert.deepEqual(fixture.wheelRequests[1], fixture.wheelRequests[0]);
-  assert.match(fixture.wheelRequests[0].p_request, /^[0-9a-f-]{36}$/i);
+  assert.equal(fixture.wheelRequests[0].p_request, fixture.wheelRequest, "the client uses the request issued by the server, not a local random id");
   await wheelSheet.getByRole("button", { name: "لا توجد دورات متاحة", exact: true }).waitFor();
   await snap("23-wheel-confirmed-without-double-credit");
   await wheelSheet.getByRole("button", { name: "إغلاق", exact: true }).click();
