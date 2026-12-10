@@ -149,8 +149,12 @@ test('the order sheet renders actions as text-safe buttons with the order identi
  assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;')&&!html.includes('<b>x</b>'));
  const closed=orderSheet({id:'i',order_no:8,status:'delivered',order_source:'marketer_app',customer_name:'a',customer_phone:'1',total:1,delivery_fee:0},d);
  assert.ok(closed.includes('data-value="i:return:"'),'a delivered app order offers the return');
- const cancelledSheet=orderSheet({id:'j',order_no:9,status:'cancelled',order_source:'marketer_app',customer_name:'a',customer_phone:'1',total:1,delivery_fee:0},d);
- assert.ok(!cancelledSheet.includes(':restore:')&&cancelledSheet.includes('غير متاح'));
+ const cancelledOrder={id:'j',order_no:9,status:'cancelled',order_source:'marketer_app',customer_name:'a',customer_phone:'1',total:1,delivery_fee:0};
+ const cancelledSheet=orderSheet({...cancelledOrder,can_restore_reassign:true},d);
+ assert.ok(cancelledSheet.includes('data-value="j:restore:"'));
+ assert.ok(cancelledSheet.includes('data-value="order-restore-captain:j"'));
+ const blocked=orderSheet({...cancelledOrder,restore_block:'الشحنة حُوّلت إلى طلب آخر'},d);
+ assert.ok(!blocked.includes(':restore:')&&blocked.includes('غير متاح'));
 });
 test('order drafts validate early, send exactly what was quoted and never trust the browser for prices',async()=>{
  const {newOrderDraft,draftPayload,orderCreateSheet,quoteView}=await import('../console-order-create.js'),{blankData}=await import('../console-model.js');

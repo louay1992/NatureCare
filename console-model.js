@@ -36,7 +36,7 @@ export function orderActions(o){
   }
   if(!['delivered','cancelled','returned'].includes(s))run.push({kind:'cancel',param:'',label:'إلغاء الطلب',icon:'x',style:'danger',note:'required'});
   if(s==='cancelled'){
-    const reason=o.restore_block||(wallet?'أُعيد المبلغ إلى رصيد صاحبة الطلب الشخصي. يمكنها إنشاء طلب جديد':o.order_source==='captain_sale'?'أُغلق البيع الخاص. يمكن للكابتن إنشاء بيع جديد':'');
+    const reason=o.restore_block||(wallet?'أُعيد المبلغ إلى الرصيد. يمكن لصاحبة الطلب الشخصي إنشاء طلب جديد':o.order_source==='captain_sale'?'أُغلق البيع الخاص. يمكن للكابتن إنشاء بيع جديد':'');
     if(reason)blocked.push({label:'استرجاع الطلب',reason});
     else run.push({kind:'restore',param:'',label:'استرجاع الطلب',icon:'arrows-clockwise',style:'secondary',note:'optional'});
   }
