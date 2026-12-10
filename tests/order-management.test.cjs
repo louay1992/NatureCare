@@ -223,6 +223,87 @@ test('orders management: filters, details, change marketer, reassign, cancellati
    r=await one('select admin_search($1)',['x']);assert.deepEqual([r.orders.length,r.products.length],[0,0],'one letter is too short');
   });
 
+  await t.test('a cancelled sale can be restored by its holder or reactivated directly with another captain',async()=>{
+   await db.exec('reset role');
+   await db.query('update stock set qty=20 where warehouse_id=$1 and product_id=$2',[id(3),id(4)]);
+   await as('cap2');
+   await assert.rejects(one('select restore_order($1,null)',[o3]),/غير مسموح/);
+   await as('cap1');
+   await assert.rejects(one('select admin_restore_reassign_order($1,$2,$3)',[o3,id(6),'تغيير الكابتن']),/إذن/);
+   await one('select restore_order($1,$2)',[o3,'أكد الزبون رغبته']);
+   await assert.rejects(one('select restore_order($1,null)',[o3]),/الملغية فقط/);
+   await one("select set_order_status($1,'in_delivery',null)",[o3]);
+   await one('select cancel_order($1,$2)',[o3,'طلب التوصيل لاحقاً']);
+
+   await as('admin');
+   const closed=await one('select admin_order_details($1)',[o3]);
+   assert.equal(closed.can_restore_reassign,true);
+   await assert.rejects(one('select admin_restore_reassign_order($1,$2,$3)',[o3,id(2),'الكابتن نفسه']),/آخر/);
+   await assert.rejects(one('select admin_restore_reassign_order($1,$2,$3)',[o3,id(999),'كابتن غير متاح']),/فعال/);
+   await one('select admin_restore_reassign_order($1,$2,$3)',[o3,id(6),'متاح لتغطية الموعد']);
+   await assert.rejects(one('select admin_restore_reassign_order($1,$2,$3)',[o3,id(2),'إعادة متزامنة']),/الملغية فقط/);
+   const reactivated=await one('select admin_order_details($1)',[o3]);
+   assert.equal(reactivated.order_no,closed.order_no);
+   assert.equal(reactivated.total,closed.total);
+   assert.equal(reactivated.captain_id,id(6));
+   assert.equal(reactivated.status,'assigned');
+   assert.equal(reactivated.cancelled_by,null);
+   assert.equal(reactivated.reserved,false);
+   assert.equal(reactivated.events.filter(e=>/استرجاع من الإلغاء وإعادة إسناد/.test(e.note||'')).length,1);
+   await as('cap1');await assert.rejects(one("select set_order_status($1,'in_delivery',null)",[o3]),/غير مسموح/);
+
+   await as('admin');await one('select restore_order($1,null)',[o4]);
+   assert.equal((await one('select admin_order_details($1)',[o4])).status,'assigned');
+  });
+
+  await t.test('order profit balances are fixed at delivery, including a zero share, and historical credits stay readable',async()=>{
+   await db.exec('reset role');
+   await db.query('update stock set qty=20 where warehouse_id=$1 and product_id=$2',[id(3),id(1)]);
+   await as('admin');
+   const historical=await one('select admin_order_details($1)',[o2]);
+   assert.equal(historical.can_view_profit_balances,true);
+   assert.deepEqual(historical.profits.map(p=>p.role),['marketer','supervisor','manager','deputy']);
+   assert.ok(historical.profits.every(p=>Number(p.balance_after)-Number(p.balance_before)===Number(p.profit)));
+   const adjustment=(key,amount)=>one("select earnings_admin_adjust($1,$2,'reward',$3,'مكافأة اختبار الرصيد')",[id(key),who('Mira').uid,amount]);
+   await adjustment(89,260);
+   const order=await place('Mira',id(90),[{product_id:id(1),qty:1,profit:0}],customer('Noa','0933666666'));
+
+   await as('admin');
+   const before=await one('select admin_order_details($1)',[order]);
+   assert.equal(Number(before.marketer_profit),0);
+   assert.equal(Number(before.company_amount),Number(before.total)-Number(before.delivery_fee));
+   assert.equal(before.profits.find(p=>p.role==='marketer').balance_before,null);
+   await as('cap1');
+   await one("select set_order_status($1,'in_delivery',null)",[order]);
+   await one('select deliver_order($1,null)',[order]);
+
+   await as('admin');
+   const settled=await one('select admin_order_details($1)',[order]);
+   const zero=settled.profits.find(p=>p.role==='marketer');
+   assert.deepEqual([zero.profit,zero.balance_before,zero.balance_after],[0,271,271]);
+   await adjustment(91,100);
+   const after=await one('select admin_order_details($1)',[order]);
+   assert.deepEqual(after.profits,settled.profits);
+   await db.exec('reset role');
+   await db.query('delete from naturecare_private.order_profit_balances where order_id=$1',[o2]);
+   await as('admin');assert.deepEqual((await one('select admin_order_details($1)',[o2])).profits,historical.profits);
+
+   await db.exec('reset role');
+   const email='om-order-reader@test';
+   await seedAccount(db,email);
+   await db.query('insert into admins(email,auth_user_id,perms) values($1,$2,$3)',[email,userId(email),['console:orders:read']]);
+   managed.reader={email,uid:userId(email)};
+   await as('reader');
+   await db.exec("set request.path='/rpc/admin_order_details';set request.method='POST'");
+   const scoped=await one('select admin_order_details($1)',[order]);
+   assert.equal(scoped.can_view_profit_balances,false);
+   assert.ok(scoped.profits.length);
+   assert.ok(scoped.profits.every(p=>p.balance_before===null&&p.balance_after===null));
+   await db.exec("set request.path='/rpc/admin_restore_reassign_order'");
+   await assert.rejects(one('select admin_restore_reassign_order($1,$2,$3)',[order,id(6),'تغيير الكابتن']),/إذن/);
+   await db.exec('reset role;reset request.path;reset request.method');
+  });
+
   await t.test('only the full administration reads or changes orders here',async()=>{
    for(const role of ['Mira','cap1','supA']){
     await as(role);

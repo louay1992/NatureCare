@@ -203,7 +203,7 @@ export function OrderCard({
   const trackUrl = isShipping(o) ? trackingLink(shippingCompany?.tracking_url_template, o.waybill_no) : null;
   const actionLabel = changing
     ? "جارٍ الحفظ…"
-    : shippingLabel
+    : shippingLabel && action !== "assigned"
       ? shippingLabel
     : action === "in_delivery"
       ? o.status === "assigned"
@@ -648,7 +648,7 @@ export function OrderCard({
               disabled={actionsDisabled}
               accessibilityState={{ disabled: actionsDisabled }}
               onPress={() => onAction(o, action)}
-              style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0 }, { minHeight: btn, paddingHorizontal: 10, backgroundColor: quiet ? colors.card : colors.action, borderWidth: quiet ? 1 : 0, borderColor: colors.border, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
+              style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0 }, { minHeight: action === "assigned" ? Math.max(btn, 48) : btn, paddingHorizontal: 10, backgroundColor: quiet ? colors.card : colors.action, borderWidth: quiet ? 1 : 0, borderColor: colors.border, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
             >
               <Icon name={action === "delivered" ? "checkc" : action === "assigned" ? "undo" : travelIcon} color={quiet ? colors.primary : "#fff"} size={18} />
               <Text

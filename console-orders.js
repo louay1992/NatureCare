@@ -181,14 +181,19 @@ function statusCell(o,hold){
  flags.push(duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
  return `<span class="status-line" title="${E('آخر تغيير: '+date(o.status_at||o.created_at))}">${statusPill(o)}${flags.join('')}</span>`;
 }
+const orderDate=o=>`<time class="order-date" datetime="${E(o.created_at||'')}">${E(shortDate(o.created_at))}</time>`;
+const orderParty=o=>`${o.marketer||o.buyer_name?`<b class="clip">${E(o.marketer||o.buyer_name)}</b>`:''}${o.team?`<small class="clip">${o.team_no?`<bdi dir="ltr">#${E(o.team_no)}</bdi> · `:''}${E(o.team)}</small>`:''}`;
+const moneyOrDash=value=>value==null?'—':M(value);
+const orderAmounts=o=>`<small>الشركة <b>${moneyOrDash(o.company_amount)}</b></small>${o.marketer_profit!=null?`<small>ربح المسوّقة <b>${M(o.marketer_profit)}</b></small>`:''}`;
 export function orderRow(o,hold){
  return `<tr class="order-row s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-row-order="${E(o.id)}">
-  <td><button type="button" class="record-link" data-action="order" data-value="${E(o.id)}" title="${E(date(o.created_at))}"><span class="order-number">#${E(o.order_no)}</span><small>${E(shortDate(o.created_at))}</small></button></td>
+  <td><button type="button" class="record-link" data-action="order" data-value="${E(o.id)}" title="${E(date(o.created_at))}"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${orderDate(o)}</button></td>
   <td><b class="clip">${E(o.customer_name)}</b><small class="clip"><bdi>${E(o.customer_phone||'')}</bdi>${o.area||o.province?' · '+E([o.area,o.province].filter(Boolean).join('، ')):''}</small></td>
   <td>${productsCell(o)}</td>
   <td>${o.captain?`<b class="clip">${E(o.captain)}</b><small><bdi>${E(o.captain_phone||'')}</bdi></small>`:'<span class="flag stale">بانتظار كابتن</span>'}</td>
-  <td>${o.team_no?`<span class="clip" title="${E((o.team||'')+' · '+(o.team_code||''))}"><b>#${E(o.team_no)}</b> · ${E(o.marketer||o.buyer_name||'')}</span>`:`<small>${o.order_source==='marketer_app'?'—':o.order_source==='personal_wallet'?'طلب شخصي · '+E(o.buyer_name||''):o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>
+  <td>${orderParty(o)||`<small>${o.order_source==='marketer_app'?'—':o.order_source==='personal_wallet'?'طلب شخصي':o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>
   <td><b class="amount" title="${E('منها توصيل '+M(o.delivery_fee||0))}">${M(o.total)}</b></td>
+  <td>${orderAmounts(o)}</td>
   <td class="status-cell">${statusCell(o,hold)}</td>
   <td class="notes-cell">${notesCell(o)}</td></tr>`;
 }
@@ -203,7 +208,9 @@ export function orderCards(rows,held=new Map()){
    <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${statusPill(o)}</span>
    <span class="record-card-title">${E(o.customer_name||'—')}</span>
    <span class="record-card-meta">${E([o.area,o.province].filter(Boolean).join('، ')||'—')} · ${o.captain?E(o.captain):'بانتظار كابتن'}</span>
-   <span class="record-card-foot"><b class="amount">${M(o.total)}</b><small>${E(shortDate(o.created_at))}</small>${flags.length?`<span class="record-card-flags">${flags.join('')}</span>`:''}</span>
+   <span class="order-card-party">${orderParty(o)}</span>
+   <span class="record-card-foot"><b class="amount">${M(o.total)}</b>${orderDate(o)}${flags.length?`<span class="record-card-flags">${flags.join('')}</span>`:''}</span>
+   <span class="order-card-amounts">${orderAmounts(o)}</span>
   </button>`;}).join('')}</div>`;
 }
 const inline=(key,label,options,value)=>`<label class="filter-control"><span class="sr-only">${E(label)}</span><select data-order-filter="${key}" aria-label="${E(label)}">${options.map(([v,l])=>`<option value="${E(v)}" ${String(v)===String(value??'')?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
@@ -252,7 +259,7 @@ export function ordersPage(s){
  else if(!res.rows.length)body=`<div class="empty"><span class="empty-icon">${icon('package')}</span><h3>لا توجد طلبات مطابقة</h3><p>${active.length||chosen.size?'غيّر الفلاتر أو امسحها.':'تظهر الطلبات هنا عند إنشائها.'}</p>${active.length||chosen.size?button('مسح كل الفلاتر','order-filters-reset','','secondary'):''}</div>`;
  else{
   const size=st.pageSize||ORDER_PAGE,busy=st.loading?' aria-busy="true"':'';
-  body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>المنتجات</th><th>الكابتن</th><th>الفريق · المسوّقة</th><th>المبلغ</th><th>الحالة</th><th>الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}</div>
+  body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>المنتجات</th><th>الكابتن</th><th>الفريق · المسوّقة</th><th>المبلغ</th><th>الشركة والربح</th><th>الحالة</th><th>الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}</div>
    ${pager({total:res.total,offset:res.offset,size,action:'orders-page',noun:'طلب',label:'صفحات الطلبات',extra:` · مجموع المبالغ <b class="amount">${M(res.amount||0)}</b>`,
     pending:st.loading?st.paging:null,error:st.pageError,failed:st.failed,sizes:PAGE_SIZES,compact:compact()})}`;
  }
@@ -262,7 +269,20 @@ export function ordersPage(s){
 // ---- One order in full ----
 const dl=(rows)=>`<dl>${rows.filter(Boolean).map(([k,v,wide])=>`<div${wide?' class="wide"':''}><dt>${E(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const person=p=>p?`${E(p.name)}${p.phone?` · <bdi>${E(p.phone)}</bdi>`:''}`:'—';
-const ROLE={marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة'};
+const ROLE={marketer:'المسوّقة',supervisor:'مشرفة الفريق',deputy_supervisor:'نائبة مشرفة الفريق',manager:'مديرة المبيعات الأساسية',deputy:'نائبة مديرة المبيعات'};
+function orderProfits(full){
+ if(!full||!Array.isArray(full.profits))return '';
+ const atSettlement=Boolean(full.delivered_at||['delivered','returned'].includes(full.status));
+ const showBalances=atSettlement&&full.can_view_profit_balances;
+ const note=full.profit_pending_settlement
+  ?'تُضاف أرباح الشحن إلى الأرصدة عند التسوية.'
+  :atSettlement&&showBalances&&full.profits.some(p=>p.balance_before==null)
+   ?'تظهر الأرصدة للحركات الموثّقة في دفتر الأرباح.'
+   :atSettlement?'':'تُضاف الأرباح إلى الأرصدة عند التسليم.';
+ const balancesLabel=full.fulfillment_type==='shipping'?'التسوية':'التسليم';
+ const rows=full.profits.map(p=>`<tr><th scope="row"><b>${E(p.name||'—')}</b><small>${E(ROLE[p.role]||p.role||'')}</small></th><td>${moneyOrDash(p.profit)}</td>${showBalances?`<td>${moneyOrDash(p.balance_before)}</td><td>${moneyOrDash(p.balance_after)}</td>`:''}</tr>`).join('');
+ return `<section class="detail-block order-profits"><h3 id="order-profits-heading">الأرباح</h3>${rows?`<div class="table-scroll" tabindex="0" role="region" aria-labelledby="order-profits-heading"><table class="order-lines"><thead><tr><th scope="col">العضو</th><th scope="col">ربح الطلب</th>${showBalances?`<th scope="col">الرصيد قبل ${balancesLabel}</th><th scope="col">الرصيد بعد ${balancesLabel}</th>`:''}</tr></thead><tbody>${rows}</tbody></table></div>${note?`<p class="muted">${E(note)}</p>`:''}`:'<p class="muted">لا توجد حصص أرباح لهذا الطلب.</p>'}</section>`;
+}
 const KIND={personal_order_hold:'حجز شراء من الرصيد',personal_order_refund:'استرداد ثمن منتجات',personal_order_release:'فك حجز شراء',order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع'};
 // A line sold with an offer (order_items.offer, 20261207020000): the offer's title in a gold tag on the product, and the
 // regular prices struck under the prices it was sold at. The line keeps what it was sold with; later edits of the offer
@@ -293,10 +313,11 @@ export function orderSections(o,d,x){
   ['الفريق',full?.team_no?`#${E(full.team_no)} · ${E(full.team)} · <bdi>${E(full.team_code)}</bdi>`:'—'],['المشرفة',person(full?.supervisor)],['مديرة المبيعات',person(full?.manager)],['النائبة',person(full?.deputy)]])}</section>`:'';
  const lines=full?`<div class="table-scroll"><table class="order-lines"><thead><tr><th>المنتج</th><th>الكمية</th><th>سعر القطعة</th><th>الإجمالي</th><th>سعر المنتج</th><th>حصة المشرفة</th><th>ربح المسوّقة</th><th>حصة المديرة</th><th>حصة النائبة</th><th>التكلفة</th></tr></thead><tbody>${items.map(i=>`<tr${i.offer&&i.offer.role!=='basket'?' class="offer-line"':''}><td><b>${E(i.name)}</b>${lineOffer(i)}</td><td>${N(i.qty)}${Number(i.returned_qty)?`<small>مرتجع ${N(i.returned_qty)} · باقٍ ${N(i.remaining_qty)}</small>`:''}</td><td>${M(i.unit_price)}${struck(i.offer?.regular_unit_price,i.unit_price)}</td><td><b>${M(i.line_total)}</b></td><td>${i.admin_price!=null?M(i.admin_price):'—'}${i.admin_price!=null?struck(i.offer?.regular_admin_price,i.admin_price):''}</td><td>${i.supervisor_share!=null?M(i.supervisor_share):'—'}</td><td>${i.marketer_profit!=null?M(i.marketer_profit):'—'}</td><td>${i.manager_share!=null?M(i.manager_share):'—'}</td><td>${i.deputy_share!=null?M(i.deputy_share):'—'}</td><td>${i.cost!=null?M(i.cost):'—'}</td></tr>`).join('')}</tbody></table></div>`
   :items.map(i=>`<div class="line-item"><div><b>${E(lookup(d.products,i.product_id,i.products?.name||i.name))}</b>${lineOffer(i)}<small>${N(i.qty)} × ${M(i.unit_price)}${i.offer?.regular_unit_price!=null&&Number(i.offer.regular_unit_price)!==Number(i.unit_price)?` · <s>${M(i.offer.regular_unit_price)}</s>`:''}</small></div><strong>${M(Number(i.qty)*Number(i.unit_price))}</strong></div>`).join('')||'<p>جارٍ قراءة البنود…</p>';
- const b=full?.breakdown;
+ const b=full?.breakdown,profits=orderProfits(full);
  const personal=o.order_source==='personal_wallet'?`<section class="detail-block"><h3>صاحبة الطلب الشخصي</h3>${dl([['الاسم',E((full||o).buyer_name||'—')],['الدور',E(ROLE[(full||o).buyer_role]||'')],['الفريق',E((full||o).team||'')],['طريقة الدفع','من الرصيد المالي']])}</section>`:'';
  const money=personalReturnHistory(full?.returns)+orderReturnHistory(full?.order_returns)+`<section class="detail-block"><h3>المنتجات والأسعار والنسب</h3>${lines}<div class="line-item"><span>قيمة المنتجات</span><b>${M((full||o).items_total??0)}</b></div><div class="line-item"><span>أجرة التوصيل المحفوظة</span><b>${M((full||o).delivery_fee)}</b></div>${full?.offer&&(Number(full.offer.discount)||Number(full.offer.delivery_discount))?`<div class="line-item"><span>عرض الإدارة${full.offer.label?' · '+E(full.offer.label):''}${Number(full.offer.delivery_discount)?' (توصيل مجاني)':''}</span><b>-${M(Number(full.offer.discount)+Number(full.offer.delivery_discount))}</b></div>`:''}<div class="line-item total"><b>${o.order_source==='personal_wallet'?'التحصيل النقدي من المستلمة':'المبلغ المطلوب من الزبون'}</b><strong>${M(o.order_source==='personal_wallet'?0:(full||o).total)}</strong></div>
   ${o.order_source==='personal_wallet'?`<p class="note-pill admin">طلب شخصي · الدفع من الرصيد المالي · الإجمالي ${M((full||o).total)}. أجرة الكابتن تخصم من المستحق عليه للشركة عند التسليم.</p>`:''}
+  ${full?.company_amount!=null?`<div class="line-item order-company-amount"><span>المبلغ الإجمالي للشركة <small>بدون توصيل وربح المسوّقة</small></span><b>${M(full.company_amount)}</b></div>`:''}
   ${b?`<div class="breakdown">${[['قيمة المنتجات بسعر الإدارة',b.product_value],['التكلفة',b.cost],['حصة المشرفة',b.supervisor],['ربح المسوّقة',b.marketer],['حصة مديرة المبيعات',b.manager],['حصة النائبة',b.deputy],['صافي الشركة من المنتجات',b.company_net]].concat(b.offer_discount?[['خصم عرض الإدارة (تتحمله الشركة)',b.offer_discount]]:[]).map(([k,v])=>`<div><span>${E(k)}</span><b>${M(v||0)}</b></div>`).join('')}</div>`:''}</section>`;
  const pay=(full||o).payment||(o.payment_method?{delivery_mode:o.delivery_mode,door_fee:o.door_fee,area_fee:Number(o.delivery_fee||0)-Number(o.door_fee||0),door_address:o.door_address,method:o.payment_method,status:o.payment_status,paid_at:o.paid_at,changed_at:o.payment_changed_at}:null);
  const payment=pay&&(pay.method!=='cash'||pay.delivery_mode==='door')?paymentBlock(pay):'';
@@ -317,11 +338,11 @@ export function orderSections(o,d,x){
   const facts=`<div class="trace-facts"><span>${icon('warehouse')} ${trace.reserved?.length?'محجوز الآن: '+E(trace.reserved.map(r=>r.product+' × '+r.qty+' في '+r.warehouse).join('، ')):'لا مخزون محجوز الآن'}</span>
    <span>${icon('credit-card')} ${c.counted?'محتسب على الكابتن '+E(c.captain||'')+' بمبلغ '+M(c.owed||0)+' · مستحقه الكلي '+M(c.captain_due||0):'لم يُحتسب على الكابتن بعد (غير مسلّم)'}</span></div>`;
   const log=`<section class="detail-block trace-block"><h3>تتبع الأثر</h3><p class="muted">كل إجراء على الطلب وأثره على المخزون والأرصدة، بالترتيب الزمني. التحصيل من الكابتن مستقل عن التسليم.</p>${facts}<ol class="trace-list">${trace.entries.map(e=>{const [title,sub]=line(e);return `<li class="trace-${e.type}"><span class="activity-dot">${icon(icons[e.type]||'check')}</span><div><b>${E(title)}</b>${e.type==='ledger'?` <b class="amount" dir="ltr">${M(e.amount)}</b>`:''}${sub?`<small>${E(sub)}</small>`:''}${e.note?`<p>${E(e.note)}</p>`:''}<small>${date(e.at)}${e.by?' · '+E(e.by):''}</small></div></li>`;}).join('')}</ol></section>`;
-  return {customer,exec,team:team+personal,money:payment+money,notes,requests,ledger:'',log};
+  return {customer,exec,team:team+personal,profits,money:payment+money,notes,requests,ledger:'',log};
  }
  const events=(full?full.events:x?.events);
  const log=`<section class="detail-block"><h3>سجل الطلب</h3>${events?events.map(e=>`<div class="event-row"><span class="activity-dot">${icon('check')}</span><div><b>${E((STATUS_META[e.status]||[e.status])[0]||'تحديث')}</b>${e.note?`<p>${E(e.note)}</p>`:''}<small>${date(e.at||e.created_at)}${e.by?' · '+E(e.by):''}</small></div></div>`).join('')||'<p>لا توجد أحداث مسجلة.</p>':'<p>جارٍ قراءة السجل…</p>'}</section>`;
- return {customer,exec,team:team+personal,money:payment+money,notes,requests,ledger,log};
+ return {customer,exec,team:team+personal,profits,money:payment+money,notes,requests,ledger,log};
 }
 
 // ---- Spreadsheet export ----
