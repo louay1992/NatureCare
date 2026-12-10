@@ -67,6 +67,18 @@ jobs:
             apps/marketer/out/shots/ad-accounts-console
             apps/marketer/out/shots/ad-partners-console
           if-no-files-found: ignore
+  financial-statements-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/console-financial-statements-browser.cjs
   # The catalogue's automatic rankings, offers, product options and packs in the console: a short job of its own (about
   # four minutes of journeys), so a failure re-runs alone.
   catalogue-browser:
